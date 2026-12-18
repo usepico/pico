@@ -9,12 +9,12 @@ import { type Bound, type DragKit, Drags, DragTo, type Gestures, gesturesOf } fr
 import { FetchedImage, LoadedImage } from "./image.tsx";
 import { Keys } from "./keys.tsx";
 import { Press } from "./press.tsx";
-import { type Measured, Scroll, type TreeProps } from "./scroll.tsx";
+import { type Measured, Scroll, type TreeProps, useReported } from "./scroll.tsx";
 import { Subscription } from "./subscription.tsx";
 import { Bleed, noBleed, Surface } from "./surface.tsx";
 import { gapText, InText, Placeholder, StyledText, topText } from "./text.tsx";
 import { color, resolveStyle, ThemeLayerProvider, useTheme } from "./theme.tsx";
-import { type AnyNode, type AnyTree, reactKey } from "./tree.ts";
+import { type AnyNode, type AnyTree, keyOf, reactKey } from "./tree.ts";
 
 const Children = ({ trees }: { readonly trees: ReadonlyArray<AnyTree> }) => (
   <>
@@ -248,7 +248,8 @@ const NodeView = ({
   }
 };
 
-export const TreeView = ({ tree, onLayout }: TreeProps) => {
+export const TreeView = ({ tree, onLayout: measured }: TreeProps) => {
+  const onLayout = useReported(keyOf(tree), measured);
   const inText = useContext(InText);
   const bleed = useContext(Bleed);
   if (typeof tree === "string")

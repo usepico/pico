@@ -2,10 +2,16 @@
 import { afterEach, expect, it, vi } from "vitest";
 import type * as Schema from "effect/Schema";
 import { type fakeDaemon, snapshot } from "../test/daemon.tsx";
-import { arrange, handlerOf, layOut, textOf } from "../test/layout.ts";
+import { arrange, arrangeDeep, handlerOf, layOut, move, textOf } from "../test/layout.ts";
 import { forgetHeard, recording } from "../test/recording.tsx";
 
-afterEach(forgetHeard);
+afterEach(() => {
+  forgetHeard();
+  vi.useRealTimers();
+});
+
+// react-native-web measures on a timer, which a test that checks nothing scrolled runs by hand.
+const timed = () => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 
 it("scrolls a ScrollView the least that shows the child its reveal names whole, whenever reveal or the layout changes", async () => {
   // Any node that draws one element can be the child reveal names.
@@ -46,7 +52,7 @@ it("scrolls a ScrollView the least that shows the child its reveal names whole, 
   tabs.forEach((tab, at) => layOut(tab, { x: at * 100, width: 100 }));
   expect(scrolled()).toBe(0);
   layOut(scroller, { x: 0, width: 400 });
-  expect(scrolled()).toBe(200);
+  await vi.waitFor(() => expect(scrolled()).toBe(200));
   redraw(strip("t3"));
   await vi.waitFor(() => expect(screen.text()).toContain("reveal t3"));
   expect(scrolled()).toBe(200);
@@ -59,7 +65,7 @@ it("scrolls a ScrollView the least that shows the child its reveal names whole, 
   redraw(strip("t29"));
   await vi.waitFor(() => expect(scrolled()).toBe(2600));
   layOut(tabs[29] ?? scroller, { x: 2950, width: 100 });
-  expect(scrolled()).toBe(2650);
+  await vi.waitFor(() => expect(scrolled()).toBe(2650));
   layOut(scroller, { x: 0, width: 50 });
   expect(scrolled()).toBe(2950);
   screen.unmount();
@@ -88,7 +94,7 @@ it("keeps the revealed child in view when siblings before it are inserted, grow 
   const widths = new Map<string, number>();
   const row = arrange(content, (child) => widths.get(child.textContent) ?? 100);
   layOut(scroller, { x: 0, width: 400 });
-  expect(scroller.scrollLeft).toBe(200);
+  await vi.waitFor(() => expect(scroller.scrollLeft).toBe(200));
 
   const inserted = ["n0", "n1", "n2", ...tabs];
   redraw(tabStrip("t5", inserted));
@@ -104,13 +110,14 @@ it("keeps the revealed child in view when siblings before it are inserted, grow 
   await shows(reordered);
   await vi.waitFor(() => expect(scroller.scrollLeft).toBe(0));
 
-  // React Native reports a layout with no element to measure again.
-  const t20 = (await textOf(screen.container, "t20")).parentElement;
-  const handler = t20 == null ? undefined : handlerOf(t20);
-  handler?.({ nativeEvent: { layout: { x: 2700, y: 0, width: 100, height: 20 } } });
+  redraw(tabStrip("t20", reordered));
+  await vi.waitFor(() => expect(scroller.scrollLeft).toBe(2400));
+  scroller.scrollLeft = 0;
+  scroller.dispatchEvent(new Event("scroll"));
   const removed = reordered.filter((k) => k !== "t20");
   redraw(tabStrip("t20", removed));
   await shows(removed);
+  layOut(scroller, { x: 0, width: 300 });
   expect(scroller.scrollLeft).toBe(0);
   row.stop();
   screen.unmount();
@@ -137,7 +144,7 @@ it("keeps the revealed child in view when a sibling before it grows as much as o
   const widths = new Map<string, number>();
   const row = arrange(content, (child) => widths.get(child.textContent) ?? 100);
   layOut(scroller, { x: 0, width: 400 });
-  expect(scroller.scrollLeft).toBe(200);
+  await vi.waitFor(() => expect(scroller.scrollLeft).toBe(200));
   // react-native-web measures on a timer; each reveal waits out the measurements queued before it.
   redraw(strip("t0"));
   await vi.waitFor(() => expect(scroller.scrollLeft).toBe(0));
@@ -181,7 +188,7 @@ it("keeps the revealed child in view when a row of a view before it grows as muc
   const widths = new Map<string, number>();
   const row = arrange(content, (child) => widths.get(child.textContent) ?? 100);
   layOut(scroller, { x: 0, width: 400 });
-  expect(scroller.scrollLeft).toBe(300);
+  await vi.waitFor(() => expect(scroller.scrollLeft).toBe(300));
   redraw(strip("t0"));
   await vi.waitFor(() => expect(scroller.scrollLeft).toBe(0));
   redraw(strip("t5"));
@@ -190,6 +197,37 @@ it("keeps the revealed child in view when a row of a view before it grows as muc
   widths.set("b0", 0);
   row.lay();
   await vi.waitFor(() => expect(scroller.scrollLeft).toBe(400));
+  row.stop();
+  screen.unmount();
+});
+
+it("keeps the revealed child in view when a view before it drops a row", async () => {
+  const before = { action: "acme/fix/before", input: {} };
+  const { daemon, screen } = await recording({
+    t: "View",
+    c: [
+      {
+        t: "ScrollView",
+        p: { horizontal: true, reveal: "t5" },
+        c: tabs.map((k) => (k === "t4" ? { t: "Subscribe", p: before } : { t: "View", k, c: [k] })),
+      },
+    ],
+  });
+  await vi.waitFor(() => expect(daemon.open(before.action)).toHaveLength(1));
+  daemon.send(before.action, snapshot("a0", "a1"));
+  const content = (await textOf(screen.container, "t0")).parentElement?.parentElement;
+  const scroller = content?.parentElement;
+  if (content == null || scroller == null) throw new Error("the row is not drawn");
+  await vi.waitFor(() => expect(content.children).toHaveLength(31));
+  const row = arrange(content);
+  layOut(scroller, { x: 0, width: 400 });
+  // t5 spans 600 to 700.
+  await vi.waitFor(() => expect(scroller.scrollLeft).toBe(300));
+  scroller.scrollLeft = 600;
+  scroller.dispatchEvent(new Event("scroll"));
+  // Only the content changes size: every child left keeps its own.
+  daemon.send(before.action, { _tag: "Drop", key: "row1" });
+  await vi.waitFor(() => expect(scroller.scrollLeft).toBe(500));
   row.stop();
   screen.unmount();
 });
@@ -216,7 +254,7 @@ it("keeps the revealed child in view when a sibling before it that draws no box 
   const widths = new Map<string, number>();
   const row = arrange(content, (child) => widths.get(child.textContent) ?? 100);
   layOut(scroller, { x: 0, width: 400 });
-  expect(scroller.scrollLeft).toBe(200);
+  await vi.waitFor(() => expect(scroller.scrollLeft).toBe(200));
   redraw(strip("t0"));
   await vi.waitFor(() => expect(scroller.scrollLeft).toBe(0));
   redraw(strip("t5"));
@@ -287,7 +325,7 @@ it.each<Revealed>([
   await vi.waitFor(() => expect(content.children).toHaveLength(30));
   arrange(content).stop();
   layOut(scroller, { x: 0, width: 400 });
-  expect(scroller.scrollLeft).toBe(1700);
+  await vi.waitFor(() => expect(scroller.scrollLeft).toBe(1700));
   screen.unmount();
 });
 
@@ -341,12 +379,16 @@ it.each<Boxless>([
   const scroller = content?.parentElement;
   if (content == null || scroller == null) throw new Error("the row is not drawn");
   await textOf(screen.container, "first");
-  // React Native reports each layout with no element to measure again.
-  [...content.children].forEach((child, at) =>
-    handlerOf(child)?.({ nativeEvent: { layout: { x: at * 100, y: 0, width: 100, height: 20 } } }),
-  );
+  // React Native puts the element on the event's own target, not on nativeEvent.
+  [...content.children].forEach((child, at) => {
+    move(child, { x: at * 100, width: 100 });
+    handlerOf(child)?.({
+      nativeEvent: { layout: { x: at * 100, y: 0, width: 100, height: 20 } },
+      target: child,
+    });
+  });
   layOut(scroller, { x: 0, width: 400 });
-  expect(scroller.scrollLeft).toBe(1700);
+  await vi.waitFor(() => expect(scroller.scrollLeft).toBe(1700));
   redraw(boxless("t0", each.before));
   await vi.waitFor(() => expect(scroller.scrollLeft).toBe(0));
   each.lose(daemon);
@@ -354,6 +396,7 @@ it.each<Boxless>([
   await textOf(screen.container, "lost");
   redraw(boxless("t20", each.after));
   await vi.waitFor(() => expect(screen.text()).toContain("reveal t20"));
+  layOut(scroller, { x: 0, width: 300 });
   expect(scroller.scrollLeft).toBe(0);
   screen.unmount();
 });
@@ -387,6 +430,161 @@ it("drops a measurement that finishes after its child stopped drawing one box", 
   });
   await textOf(screen.container, "second");
   finish();
+  expect(scroller.scrollLeft).toBe(0);
+  screen.unmount();
+});
+
+const chips = Array.from({ length: 20 }, (_, at) => `c${at}`);
+const chip = (k: string) => ({ t: "View", k, c: [k] });
+const nest = (depth: number, c: ReadonlyArray<Schema.Json>): Schema.Json =>
+  depth === 0 ? { t: "View", c } : nest(depth - 1, [{ t: "View", c }]);
+const nested = (
+  reveal: string,
+  { horizontal = true, depth = 0, ks = chips } = {},
+): Readonly<Record<string, Schema.Json>> => ({
+  t: "View",
+  c: [
+    { t: "ScrollView", p: { horizontal, reveal }, c: [nest(depth, ks.map(chip))] },
+    `reveal ${reveal} ${ks.join(" ")}`,
+  ],
+});
+const up = (element: Element | null, levels: number): Element | null =>
+  levels === 0 || element === null ? element : up(element.parentElement, levels - 1);
+
+// The ScrollView around chip c0 whose content holds c0 levels Views down.
+const scrollerOf = async (container: HTMLElement, levels: number) => {
+  const scroller = up(await textOf(container, "c0"), levels + 3);
+  if (scroller === null) throw new Error("the ScrollView is not drawn");
+  return scroller;
+};
+
+interface Nested {
+  readonly name: string;
+  readonly horizontal: boolean;
+  readonly depth: number;
+}
+
+it.each<Nested>([
+  { name: "one View down", horizontal: true, depth: 0 },
+  { name: "two Views down", horizontal: true, depth: 1 },
+  { name: "one View down in a vertical ScrollView", horizontal: false, depth: 0 },
+])(
+  "scrolls a ScrollView the least that shows a keyed node $name whole",
+  async ({ horizontal, depth }) => {
+    const { screen, redraw } = await recording(nested("c12", { horizontal, depth }));
+    const scroller = await scrollerOf(screen.container, depth + 1);
+    const scrolled = () => (horizontal ? scroller.scrollLeft : scroller.scrollTop);
+    arrangeDeep(scroller, horizontal, (element) => (element === scroller ? 300 : undefined));
+    // c12 spans 960 to 1040.
+    await vi.waitFor(() => expect(scrolled()).toBe(740));
+    redraw(nested("c1", { horizontal, depth }));
+    await vi.waitFor(() => expect(scrolled()).toBe(80));
+    screen.unmount();
+  },
+);
+
+it("keeps a keyed node inside the content in view when siblings around it change size or reorder", async () => {
+  const { screen, redraw } = await recording(nested("c12", { depth: 1 }));
+  const scroller = await scrollerOf(screen.container, 2);
+  const widths = new Map<string, number>();
+  const row = arrangeDeep(scroller, true, (element) =>
+    element === scroller
+      ? 300
+      : element.children.length === 0
+        ? widths.get(element.textContent)
+        : undefined,
+  );
+  await vi.waitFor(() => expect(scroller.scrollLeft).toBe(740));
+  // c3 grows as much as c15 shrinks, so nothing around the chips changes size.
+  widths.set("c3", 160);
+  widths.set("c15", 0);
+  row.lay();
+  await vi.waitFor(() => expect(scroller.scrollLeft).toBe(820));
+  const reordered = ["c12", ...chips.filter((k) => k !== "c12")];
+  redraw(nested("c12", { depth: 1, ks: reordered }));
+  await vi.waitFor(() => expect(scroller.scrollLeft).toBe(0));
+  row.stop();
+  screen.unmount();
+});
+
+it("forgets a keyed node inside the content once it unmounts, and reveals nothing for a key no node has", async () => {
+  const { screen, redraw } = await recording(nested("c12", { depth: 1 }));
+  const scroller = await scrollerOf(screen.container, 2);
+  let viewport = 300;
+  const row = arrangeDeep(scroller, true, (element) =>
+    element === scroller ? viewport : undefined,
+  );
+  await vi.waitFor(() => expect(scroller.scrollLeft).toBe(740));
+  scroller.scrollLeft = 0;
+  scroller.dispatchEvent(new Event("scroll"));
+  const gone = chips.filter((k) => k !== "c12");
+  redraw(nested("c12", { depth: 1, ks: gone }));
+  await vi.waitFor(() => expect(screen.text()).toContain(`reveal c12 ${gone.join(" ")}`));
+  viewport = 250;
+  row.lay();
+  expect(scroller.scrollLeft).toBe(0);
+  redraw(nested("nowhere", { depth: 1, ks: gone }));
+  await vi.waitFor(() => expect(screen.text()).toContain("reveal nowhere"));
+  expect(scroller.scrollLeft).toBe(0);
+  row.stop();
+  screen.unmount();
+});
+
+it("leaves a key inside a nested ScrollView to that ScrollView", async () => {
+  const inner = {
+    t: "ScrollView",
+    p: { horizontal: true, reveal: "x" },
+    c: [
+      nest(
+        1,
+        Array.from({ length: 10 }, (_, at) => chip(at === 7 ? "x" : `y${at}`)),
+      ),
+    ],
+  };
+  const { screen } = await recording({
+    t: "View",
+    c: [
+      {
+        t: "ScrollView",
+        p: { horizontal: true, reveal: "x" },
+        c: [nest(1, [...chips.slice(0, 10).map(chip), inner])],
+      },
+    ],
+  });
+  const outer = await scrollerOf(screen.container, 2);
+  const innerScroller = up(await textOf(screen.container, "x"), 5);
+  if (innerScroller === null) throw new Error("the inner ScrollView is not drawn");
+  timed();
+  arrangeDeep(outer, true, (element) =>
+    element === outer ? 300 : element === innerScroller ? 200 : undefined,
+  ).stop();
+  vi.runOnlyPendingTimers();
+  // x spans 560 to 640 in the inner ScrollView, whose viewport is 200 long.
+  expect(innerScroller.scrollLeft).toBe(440);
+  expect(outer.scrollLeft).toBe(0);
+  screen.unmount();
+});
+
+it("reveals nothing for a key on Text inside Text, which draws no box of its own on the phone", async () => {
+  const { screen } = await recording({
+    t: "View",
+    c: [
+      {
+        t: "ScrollView",
+        p: { horizontal: true, reveal: "x" },
+        c: [
+          nest(0, [
+            ...chips.map(chip),
+            { t: "Text", c: ["see ", { t: "Text", k: "x", c: ["x"] }] },
+          ]),
+        ],
+      },
+    ],
+  });
+  const scroller = await scrollerOf(screen.container, 1);
+  timed();
+  arrangeDeep(scroller, true, (element) => (element === scroller ? 300 : undefined)).stop();
+  vi.runOnlyPendingTimers();
   expect(scroller.scrollLeft).toBe(0);
   screen.unmount();
 });

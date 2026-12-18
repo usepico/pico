@@ -57,9 +57,7 @@ export const Subscription = ({
         <Placeholder text={`Cannot show ${call.action}: ${view.problem}`} onLayout={onLayout} />
       );
     case "Shown": {
-      // A row of a view that draws no box still moves what comes after it.
-      const measured =
-        view.rows.size === 1 || onLayout === undefined ? onLayout : () => onLayout(undefined);
+      const measured = view.rows.size === 1 ? onLayout : undefined;
       return (
         <Contain what={call.action} reset={view.rows}>
           <Bleed.Provider value={view.rows.size > 1 ? noBleed : bleed}>

@@ -59,3 +59,46 @@ export const textOf = (container: HTMLElement, text: string) =>
     if (found === undefined) throw new Error(`no ${text}`);
     return found;
   });
+
+// Lays out every element under root as nested Views in rows, or in columns, would be: an element
+// takes the length lengthOf gives it, else a leaf takes 80 and any other element the sum of its
+// children's. It places each element in its parent and reports it as react-native-web does.
+export const arrangeDeep = (
+  root: Element,
+  horizontal: boolean,
+  lengthOf: (element: Element) => number | undefined,
+) => {
+  const lengths = new WeakMap<Element, number>();
+  const place = (element: Element, at: number, length: number) => {
+    const layout = horizontal
+      ? { x: at, y: 0, width: length, height: 20 }
+      : { x: 0, y: at, width: 100, height: length };
+    const offsets = {
+      offsetLeft: layout.x,
+      offsetTop: layout.y,
+      offsetWidth: layout.width,
+      offsetHeight: layout.height,
+      offsetParent: element.parentElement,
+    };
+    for (const [name, value] of Object.entries(offsets))
+      Object.defineProperty(element, name, { value, configurable: true });
+    const handler = handlerOf(element);
+    if (lengths.get(element) === length || handler === undefined) return;
+    lengths.set(element, length);
+    handler({ nativeEvent: { layout, target: element } });
+  };
+  const lay = (element: Element, at: number): number => {
+    let end = 0;
+    for (const child of element.children) end += lay(child, end);
+    const length = lengthOf(element) ?? (element.children.length === 0 ? 80 : end);
+    place(element, at, length);
+    return length;
+  };
+  const all = () => {
+    lay(root, 0);
+  };
+  all();
+  const observer = new MutationObserver(all);
+  observer.observe(root, { childList: true, subtree: true });
+  return { lay: all, stop: () => observer.disconnect() };
+};

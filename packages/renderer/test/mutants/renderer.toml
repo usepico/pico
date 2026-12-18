@@ -24,7 +24,7 @@ catcher = { test = 'packages/renderer/src/roots.test.tsx', title = 'puts a row b
 [[mutant]]
 id = 'renderer: an ended subscription drops the rows it showed'
 file = 'packages/renderer/src/rows.ts'
-find = '    if (settled._tag === "Shown") return settled;'
+find = '    if (showing(current)._tag === "Shown") return current;'
 replace = ''
 catcher = { test = 'packages/renderer/src/roots.test.tsx', title = 'keeps the rows it shows when the subscription ends, and shows the problem when it ends before any row' }
 
@@ -723,8 +723,8 @@ catcher = { test = 'packages/renderer/src/roots.test.tsx', title = "shows what a
 [[mutant]]
 id = "rows: a restarted view that ends before its new stream sends drops the rows it showed"
 file = 'packages/renderer/src/rows.ts'
-find = 'const settled = showing(current);'
-replace = 'const settled = current._tag === "Restarting" ? waiting : current;'
+find = 'if (showing(current)._tag === "Shown") return current;'
+replace = 'if (current._tag === "Shown") return current;'
 catcher = { test = 'packages/renderer/src/roots.test.tsx', title = "keeps showing a restarted subscription's rows when its new stream ends before it sends, as when the connection drops again" }
 
 [[mutant]]
@@ -1230,9 +1230,30 @@ catcher = { test = 'packages/renderer/src/kept.test.tsx', title = "leaves the li
 [[mutant]]
 id = 'kept: a view keeps no rows'
 file = 'packages/renderer/src/subscription.tsx'
-find = 'if (view._tag === "Shown") kept.current?.keep(view.rows);'
-replace = 'if (view._tag === "Waiting") kept.current?.keep(new Map());'
+find = 'if (state._tag === "Shown") kept.current?.keep(state.rows);'
+replace = 'if (state._tag === "Waiting") kept.current?.keep(new Map());'
 catcher = { test = 'packages/renderer/src/kept.test.tsx', title = 'shows the rows a view last showed on this device when it mounts with no connection on the next launch, as they stood after its last Put and Drop' }
+
+[[mutant]]
+id = 'kept: a view keeps the kept rows it shows'
+file = 'packages/renderer/src/subscription.tsx'
+find = 'if (state._tag === "Shown") kept.current?.keep(state.rows);'
+replace = 'const settled = showing(state); if (settled._tag === "Shown") kept.current?.keep(settled.rows);'
+catcher = { test = 'packages/renderer/src/kept.test.tsx', title = 'keeps the live rows of a view, not the kept rows another subscription to the view shows after them, nor once that subscription ends' }
+
+[[mutant]]
+id = 'kept: an ended stream turns the kept rows it shows live'
+file = 'packages/renderer/src/rows.ts'
+find = 'if (showing(current)._tag === "Shown") return current;'
+replace = 'if (showing(current)._tag === "Shown") return showing(current);'
+catcher = { test = 'packages/renderer/src/kept.test.tsx', title = 'keeps the live rows of a view, not the kept rows another subscription to the view shows after them, nor once that subscription ends' }
+
+[[mutant]]
+id = 'kept: a new attempt falls back to the roots read at launch'
+file = 'packages/renderer/src/connection.ts'
+find = 'if (shown.roots !== undefined) setKept({ store, roots: shown.roots });'
+replace = ''
+catcher = { test = 'packages/mobile/src/reconnect.test.tsx', title = 'shows what it showed under a banner when a new link names a pico/server that is out of reach, though it kept nothing before this launch' }
 
 [[mutant]]
 id = 'kept: a dropped row stays kept'

@@ -224,3 +224,17 @@ it("shows what it showed on the last launch under a banner while the stored endp
   await again.sentUntil(app, beta.action, snapshot("beta again"), "AlphaBetabeta again");
   await again.stop();
 });
+
+it("shows what it showed under a banner when a new link names a pico/server that is out of reach, though it kept nothing before this launch", async () => {
+  const first = await served("hello");
+  const gone = await served("gone");
+  await gone.stop();
+  const { platform, open } = phone(keychain(), first.link);
+  const app = launched({ ...platform, sql: memorySql() });
+  await first.shownIn(app, "hello");
+  open(gone.link);
+  await vi.waitFor(() => expect(app.text()).toMatch(/\. Attempting to connect\.\.\.hello$/u), {
+    timeout: 3000,
+  });
+  await first.stop();
+});

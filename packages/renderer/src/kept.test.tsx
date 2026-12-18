@@ -2,7 +2,7 @@
 import { Database } from "bun:sqlite";
 import { afterEach, expect, it, vi } from "vitest";
 import { type Call } from "@usepico/ui-api";
-import { clientStore, type SqlDriver } from "@usepico/renderer";
+import { type ClientStore, clientStore, type SqlDriver } from "@usepico/renderer";
 import { makeRelay } from "@usepico/renderer/testing";
 import { fakeDaemon, sha256, shown, snapshot } from "../test/daemon.tsx";
 import { sqliteDriver } from "../test/sqlite.ts";
@@ -133,6 +133,50 @@ it("shows the rows it kept when the live stream ends before they are read", asyn
   await vi.waitFor(() => expect(second.text()).toBe("Cannot show acme/app/root: the view stopped"));
   open();
   await vi.waitFor(() => expect(second.text()).toBe("kept"));
+});
+
+it("keeps the live rows of a view, not the kept rows another subscription to the view shows after them, nor once that subscription ends", async () => {
+  const db = database();
+  const page = { action: "acme/app/page", input: {} };
+  const before = fakeDaemon();
+  const first = launch(db, before.client);
+  await vi.waitFor(() => expect(before.open(root.action)).toHaveLength(1));
+  before.send(root.action, snapshot(subscribe(page.action)));
+  await vi.waitFor(() => expect(before.open(page.action)).toHaveLength(1));
+  before.send(page.action, snapshot("old"));
+  await vi.waitFor(() => expect(keptRows(db, page)).toStrictEqual(['"old"']));
+  first.unmount();
+  const daemon = fakeDaemon();
+  const store = clientStore(sqliteDriver(db));
+  let pages = 0;
+  // The first subscription's live rows come while the second's kept rows are on their way.
+  const racing: ClientStore = {
+    ...store,
+    view: (call) => {
+      const view = store.view(call);
+      if (call.action === page.action && ++pages === 2)
+        daemon.open(page.action)[0]?.to.item(snapshot("new"));
+      return view;
+    },
+  };
+  const second = shown([root], daemon.client, racing);
+  screens.push(second);
+  await vi.waitFor(() => expect(daemon.open(root.action)).toHaveLength(1));
+  daemon.send(root.action, snapshot(subscribe(page.action), subscribe(page.action)));
+  await vi.waitFor(() => expect(second.text()).toBe("newold"));
+  // Each write of the root waits for every write queued before it.
+  const written = async (nodes: ReadonlyArray<string>) => {
+    for (const node of nodes) {
+      daemon.send(root.action, { _tag: "Put", row: { key: node, order: "9", node } });
+      await vi.waitFor(() => expect(keptRows(db, root)).toContain(JSON.stringify(node)));
+    }
+  };
+  await written(["after", "later"]);
+  expect(keptRows(db, page)).toStrictEqual(['"new"']);
+  daemon.open(page.action)[1]?.to.end("the view stopped");
+  await written(["ended", "since"]);
+  expect(second.text()).toMatch(/^newold/u);
+  expect(keptRows(db, page)).toStrictEqual(['"new"']);
 });
 
 it("shows nothing for a view this device never showed, and the kept rows of a view whose input names the same keys in another order", async () => {

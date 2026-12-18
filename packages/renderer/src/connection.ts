@@ -219,7 +219,7 @@ export const useConnection = <F>(
   useEffect(() => {
     let live = true;
     void store.roots().then((roots) => {
-      if (live) setKept({ store, roots });
+      if (live) setKept((now) => (now?.store === store ? now : { store, roots }));
     });
     return () => {
       live = false;
@@ -231,7 +231,10 @@ export const useConnection = <F>(
   }, [foreground, inFront]);
   useEffect(() => {
     const fiber = Effect.runFork(
-      reconnect(attempt, relay, foreground, store.keepRoots, (shown) => setState({ relay, shown })),
+      reconnect(attempt, relay, foreground, store.keepRoots, (shown) => {
+        setState({ relay, shown });
+        if (shown.roots !== undefined) setKept({ store, roots: shown.roots });
+      }),
     );
     return () => {
       relay.down();

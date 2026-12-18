@@ -62,8 +62,7 @@ export const reduce = (current: View, event: Event): View => {
       ? { _tag: "Stale", showing: { _tag: "Shown", rows: event.rows } }
       : current;
   if (event._tag === "End") {
-    const settled = showing(current);
-    if (settled._tag === "Shown") return settled;
+    if (showing(current)._tag === "Shown") return current;
     const failed: Settled = { _tag: "Failed", problem: event.problem };
     return current._tag === "Failed" ? failed : { _tag: "Stale", showing: failed };
   }

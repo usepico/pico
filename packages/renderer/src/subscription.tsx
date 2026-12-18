@@ -43,10 +43,11 @@ export const Subscription = ({
       view.release();
     };
   }, [client, store, key]);
-  const view = showing(state);
+  // Rows from before this stream may be older than what another subscription to the view kept.
   useEffect(() => {
-    if (view._tag === "Shown") kept.current?.keep(view.rows);
-  }, [view]);
+    if (state._tag === "Shown") kept.current?.keep(state.rows);
+  }, [state]);
+  const view = showing(state);
   useBoxless(onLayout, view._tag === "Waiting" || (view._tag === "Shown" && view.rows.size !== 1));
   switch (view._tag) {
     case "Waiting":

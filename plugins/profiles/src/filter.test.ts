@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { Hooks, Plugin } from "@usepico/kernel-api";
 import { ToolsApi } from "@usepico/tools/api";
-import { called, resultsIn, said, systemIn, toolNamesIn } from "../test/fake-anthropic.ts";
+import { called, resultsIn, said, systemIn, toolNamesIn } from "@usepico/models/testing";
 import {
   assign,
   dataDir,

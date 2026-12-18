@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Logger from "effect/Logger";
 import * as TestClock from "effect/testing/TestClock";
-import { said, toolNamesIn } from "../test/fake-anthropic.ts";
+import { said, toolNamesIn } from "@usepico/models/testing";
 import {
   appending,
   assign,

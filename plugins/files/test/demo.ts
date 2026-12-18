@@ -7,7 +7,7 @@ import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as Formatter from "effect/Formatter";
 import type { Entry } from "@usepico/transcript/api";
-import { called, resultsIn, said } from "./fake-anthropic.ts";
+import { called, resultsIn, said } from "@usepico/models/testing";
 import { askAndWait, readText, tempDir, withFiles, writeText } from "./files.ts";
 
 const shown = ({ seq, kind, data }: Entry) => `  ${seq} ${kind} ${Formatter.formatJson(data)}`;

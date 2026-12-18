@@ -33,7 +33,7 @@ import { tools } from "@usepico/tools";
 import { type ToolGroup, ToolsApi } from "@usepico/tools/api";
 import { transcript } from "@usepico/transcript";
 import { type Entry, SessionId, TranscriptApi } from "@usepico/transcript/api";
-import { fakeAnthropic, type Reply } from "./fake-anthropic.ts";
+import { fakeAnthropic, type Reply } from "@usepico/models/testing";
 
 export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 export const S2 = SessionId.make("01KDVDNA00Y5ZJ9J6DJ1N2CK3M");

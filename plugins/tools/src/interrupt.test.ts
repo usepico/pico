@@ -3,7 +3,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import { Actions } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
-import { called, resultsIn, said } from "../test/fake-anthropic.ts";
+import { called, resultsIn, said } from "@usepico/models/testing";
 import {
   ask,
   dataDir,

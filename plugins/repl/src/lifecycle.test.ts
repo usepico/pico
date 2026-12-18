@@ -7,7 +7,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import { Actions } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
-import { called } from "../test/fake-anthropic.ts";
+import { called } from "@usepico/models/testing";
 import {
   ask,
   cell,

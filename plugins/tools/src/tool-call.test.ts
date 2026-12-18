@@ -12,7 +12,7 @@ import {
   said,
   systemIn,
   toolNamesIn,
-} from "../test/fake-anthropic.ts";
+} from "@usepico/models/testing";
 import {
   ask,
   dataDir,

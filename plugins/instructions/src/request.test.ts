@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { called, resultsIn, said, systemIn } from "../test/fake-anthropic.ts";
+import { called, resultsIn, said, systemIn } from "@usepico/models/testing";
 import {
   create,
   gitInit,

@@ -42,7 +42,7 @@ import { transcript } from "@usepico/transcript";
 import { SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { workspaces } from "@usepico/workspaces";
 import { WorkspacesApi } from "@usepico/workspaces/api";
-import { fakeAnthropic, type Reply, said, systemIn, toolsIn } from "./fake-anthropic.ts";
+import { fakeAnthropic, type Reply, said, systemIn, toolNamesIn } from "@usepico/models/testing";
 
 export const notesPart = "Notes: the user keeps notes.";
 
@@ -294,7 +294,7 @@ export const requestsOf = <A>(
           ),
       ),
     );
-    return { sent: fake.bodies.map(systemIn), tools: fake.bodies.map(toolsIn), seen, statuses };
+    return { sent: fake.bodies.map(systemIn), tools: fake.bodies.map(toolNamesIn), seen, statuses };
   });
 
 export const systemsOf = <A>(

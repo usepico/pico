@@ -5,7 +5,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { everyCase, everyCaseReport, servesEveryCase } from "../test/disk-plugins.ts";
-import { authFile, fakeAnthropic } from "../test/fake-anthropic.ts";
+import { authFile, fakeAnthropic, said, serve } from "@usepico/models/testing";
 import {
   clientOf,
   created,
@@ -288,14 +288,14 @@ describe("the compiled pico-runtime", () => {
           `${home}/user/pico.toml`,
           `[plugins."@usepico/models"]\nauthFile = "${auth}"\n\n[plugins."@usepico/base"]\ncwd = false\n`,
         );
-        const provider = yield* fakeAnthropic("Hello from the fake model.");
+        const provider = fakeAnthropic(() => [said("Hello from the fake model.")]);
         const skill = `${root}/.agents/skills/greet/SKILL.md`;
         yield* writeFile(skill, "---\nname: greet\ndescription: Greets the user.\n---\n");
         const daemon = yield* spawned({
           runtime,
           args: ["--home", home, "daemon"],
           root,
-          env: { ANTHROPIC_BASE_URL: provider.url },
+          env: { ANTHROPIC_BASE_URL: yield* serve(provider) },
         });
         yield* daemon.ready;
         expect(daemon.stdout().split("\n")).toEqual(report);

@@ -8,7 +8,7 @@ import * as Formatter from "effect/Formatter";
 import { type CatalogEntry, Hooks, Kernel, KernelApi, Plugin } from "@usepico/kernel-api";
 import type { ToolGroup } from "@usepico/tools/api";
 import type { Entry } from "@usepico/transcript/api";
-import { called, resultsIn, said, toolSchemasIn } from "./fake-anthropic.ts";
+import { called, resultsIn, said, toolSchemasIn } from "@usepico/models/testing";
 import { ask, dataDir, EchoApi, echoPlugin, runEnds, S1, until, withKernel } from "./tools.ts";
 
 const echoGroup: ToolGroup = {

@@ -7,7 +7,7 @@ import { Actions, Decision, Hooks, KernelApi } from "@usepico/kernel-api";
 import { ProfilesApi } from "@usepico/profiles/api";
 import { ToolsApi } from "@usepico/tools/api";
 import { ShellApi } from "@usepico/shell/api";
-import { called, said, toolSchemasIn } from "../test/fake-anthropic.ts";
+import { called, said, toolSchemasIn } from "@usepico/models/testing";
 import {
   ask,
   cell,

@@ -7,7 +7,7 @@ import * as References from "effect/References";
 import { AuthStorage } from "@oh-my-pi/pi-ai/auth-storage";
 import { Actions } from "@usepico/kernel-api";
 import { modelsPlugin } from "@usepico/models";
-import { type Block, fakeAnthropic } from "./fake-anthropic.ts";
+import { type Block, fakeAnthropic } from "@usepico/models/testing";
 import {
   create,
   fable,

@@ -8,7 +8,7 @@ import { Actions } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { modelsPlugin } from "@usepico/models";
 import type { Entry } from "@usepico/transcript/api";
-import { fakeAnthropic } from "./fake-anthropic.ts";
+import { fakeAnthropic, said } from "@usepico/models/testing";
 import { asUi, authFile, dataDir, fable, I1, I2, readAll, runEnds, S1, until } from "./loop.ts";
 
 const short = (text: string) => text.replace(/01KDVDN[0-9A-Z]{19}/gu, (id) => `…${id.slice(-4)}`);
@@ -41,7 +41,7 @@ const messagesIn = (body: unknown) =>
 const main = Effect.gen(function* () {
   const dir = yield* dataDir;
   const file = yield* authFile(dir, "anthropic", "sk-ant-demo-0123456789");
-  const first = fakeAnthropic(["先看一下电源"]);
+  const first = fakeAnthropic([[said("先看一下电源")]]);
   yield* Console.log(`# kernel 1 on ${dir}`);
   yield* asUi(
     dir,
@@ -69,9 +69,9 @@ const main = Effect.gen(function* () {
       );
       yield* Console.log("entries once the run ends:");
       yield* printEntries(yield* until(S1, runEnds(1)));
-      const [request] = first.seen;
+      const [request] = first.requests;
       yield* Console.log(
-        `the fake model endpoint received ${first.seen.length} request: POST ${String(request?.url)}`,
+        `the fake model endpoint received ${first.requests.length} request: POST ${String(request?.url)}`,
       );
       yield* Console.log(`  body ${Formatter.formatJson(request?.body, { space: 2 })}`);
       yield* Console.log(
@@ -95,7 +95,7 @@ const main = Effect.gen(function* () {
       yield* printEntries(yield* readAll(S1));
     }),
   );
-  const second = fakeAnthropic(["墨盒还有一半"]);
+  const second = fakeAnthropic([[said("墨盒还有一半")]]);
   yield* Console.log(`\n# kernel 1 stopped; kernel 2 on the same dir, no call made`);
   yield* asUi(
     dir,
@@ -104,7 +104,7 @@ const main = Effect.gen(function* () {
       const entries = yield* until(S1, runEnds(2));
       yield* Console.log("entries once the resumed run ends:");
       yield* printEntries(entries.slice(5));
-      yield* Console.log(`  messages kernel 2 sent: ${messagesIn(second.seen[0]?.body)}`);
+      yield* Console.log(`  messages kernel 2 sent: ${messagesIn(second.requests[0]?.body)}`);
     }),
   );
 }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer));

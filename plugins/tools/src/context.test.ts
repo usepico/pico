@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import type { ToolGroup } from "@usepico/tools/api";
-import { called, resultsIn, said, toolSchemasIn } from "../test/fake-anthropic.ts";
+import { called, resultsIn, said, toolSchemasIn } from "@usepico/models/testing";
 import {
   ask,
   dataDir,
@@ -51,7 +51,9 @@ describe("a tool with context and text", () => {
           Effect.andThen(ask("echo a", "/tmp/proj"), until(S1, runEnds(1))),
         );
         expect(echo.inputs).toStrictEqual([{ path: "a", cwd: "/tmp/proj", session: S1 }]);
-        expect(toolSchemasIn(bodies[0])).toStrictEqual([{ name: "echo", input: pathOnly }]);
+        expect(toolSchemasIn(bodies[0]).map(({ name, input }) => ({ name, input }))).toStrictEqual([
+          { name: "echo", input: pathOnly },
+        ]);
         expect(toolResults(entries)).toStrictEqual([
           {
             call: "call_1",
@@ -104,7 +106,7 @@ describe("a tool with context and text", () => {
           { path: "b" },
           { path: "c", cwd: "/mine" },
         ]);
-        expect(toolSchemasIn(bodies[0])).toStrictEqual([
+        expect(toolSchemasIn(bodies[0]).map(({ name, input }) => ({ name, input }))).toStrictEqual([
           { name: "echo", input: pathOnly },
           {
             name: "echo_own",

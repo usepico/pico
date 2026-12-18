@@ -48,7 +48,6 @@ export interface KeptView {
 
 export interface ClientStore {
   readonly saved: (key: DeviceKey) => Promise<Saved>;
-  // The roots of the last Initialize this device heard, or undefined when it heard none.
   readonly roots: () => Promise<ReadonlyArray<Call> | undefined>;
   readonly keepRoots: (roots: ReadonlyArray<Call>) => void;
   // Shows the view: it counts as the most recently shown.
@@ -138,8 +137,8 @@ const upsert = (key: DeviceKey, text: string) =>
       ON CONFLICT (plugin, export) DO UPDATE SET value = excluded.value`;
   });
 
-// Opens the shell's database through its driver, and keeps each value Device code saves there.
-// A Device reads its value before it mounts; after that, the latest save for its key is in memory,
+// Opens the shell's database through its driver, and keeps there each value Device code saves and
+// what this device showed. A Device reads its value before it mounts; after that, the latest save for its key is in memory,
 // so a Device that mounts again reads it even before SQLite has it.
 export const clientStore = (driver: SqlDriver, limits: Limits = defaultLimits): ClientStore => {
   const runtime = ManagedRuntime.make(sqlClientLayer(driver));

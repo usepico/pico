@@ -48,8 +48,6 @@ export const rowToKeep = (row: ShownRow): RowToKeep => ({
   texts: [...textsOf(row.tree, new Set())],
 });
 
-// Rows to write for a view: every row in place of all it had, or the rows that changed and the
-// keys of the rows that went.
 export type Change =
   | { readonly _tag: "All"; readonly rows: ReadonlyArray<RowToKeep> }
   | {
@@ -185,7 +183,6 @@ const dropView = (view: string) =>
     yield* sql`DELETE FROM views WHERE call = ${view}`;
   });
 
-// Deletes each text no kept row names.
 export const collectTexts = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   yield* sql`DELETE FROM texts WHERE sha256 NOT IN (SELECT sha256 FROM row_texts)`;

@@ -1,24 +1,18 @@
 import {
   type Announcements,
+  type Collision,
   type CollisionDetection,
   DndContext,
+  DragOverlay,
   PointerSensor,
+  useDndContext,
+  useDndMonitor,
   useDraggable,
   useDroppable,
   useSensor,
   useSensors,
 } from "@dnd-kit/core";
-import {
-  createContext,
-  type ReactNode,
-  useCallback,
-  useContext,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { type ReactNode, useCallback, useContext, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Dragged, Resized } from "@usepico/ui-api";
 import type { Dispatch } from "./context.ts";
@@ -26,11 +20,13 @@ import {
   type Bound,
   type Drag,
   type DragKit,
+  type Drop,
   DragTo,
   type Gestures,
   type Resize,
 } from "./gestures.ts";
-import { hitOf, type Point, type Target, targetAt, within } from "./hit.ts";
+import { type Candidate, type Hit, hitOf, targetAt } from "./hit.ts";
+import type { Point } from "./zones.ts";
 import { TreeView } from "./nodes.tsx";
 import { decodeDeviceTree, type DeviceTreeOf } from "./tree.ts";
 
@@ -42,14 +38,12 @@ type Grip =
 
 type Held =
   | { readonly _tag: "Item"; readonly drag: Drag; readonly to: string; last: string }
-  | { readonly _tag: "Resize"; readonly resize: Resize; readonly from: Point; last: number };
+  | { readonly _tag: "Resize"; readonly resize: Resize; last: number };
 
-interface Scoped {
-  readonly targets: Set<Target>;
-  readonly pressed: (event: unknown, grip: Grip) => void;
+interface Ghost {
+  readonly tree: DeviceTreeOf;
+  readonly at: Point;
 }
-
-const ScopeContext = createContext<Scoped>({ targets: new Set(), pressed: () => {} });
 
 const ghostOffset: Point = { x: 12, y: 10 };
 
@@ -60,6 +54,14 @@ const silent: Announcements = {
   onDragCancel: () => undefined,
 };
 
+const pointOf = (event: Event | null): Point =>
+  event instanceof MouseEvent ? { x: event.clientX, y: event.clientY } : { x: 0, y: 0 };
+
+const hitIn = (collisions: ReadonlyArray<Collision> | null): Hit | null => {
+  const hit: Hit | undefined = collisions?.[0]?.data?.["hit"];
+  return hit ?? null;
+};
+
 const resizeCursor = (axis: "x" | "y") => {
   const sheet = document.createElement("style");
   sheet.textContent = `* { cursor: ${axis === "x" ? "col-resize" : "row-resize"} !important; }`;
@@ -67,8 +69,28 @@ const resizeCursor = (axis: "x" | "y") => {
   return () => sheet.remove();
 };
 
-const pointOf = (event: Event): Point =>
-  event instanceof MouseEvent ? { x: event.clientX, y: event.clientY } : { x: 0, y: 0 };
+// Forces a splitter's cursor from the press dnd-kit takes, so the move that starts its drag and
+// every move off the thin splitter show it too.
+const ResizeCursor = () => {
+  const { draggableNodes } = useDndContext();
+  const restore = useRef<(() => void) | undefined>(undefined);
+  const unforce = () => {
+    restore.current?.();
+    restore.current = undefined;
+  };
+  useDndMonitor({
+    onDragPending: ({ id }) => {
+      if (restore.current !== undefined) return;
+      const grip: Grip | undefined = draggableNodes.get(id)?.data.current?.["grip"];
+      if (grip?._tag === "Resize") restore.current = resizeCursor(grip.resize.axis);
+    },
+    onDragAbort: unforce,
+    onDragEnd: unforce,
+    onDragCancel: unforce,
+  });
+  useEffect(() => unforce, []);
+  return null;
+};
 
 const Scope = ({
   dispatch,
@@ -79,195 +101,124 @@ const Scope = ({
 }) => {
   const send = useRef(dispatch);
   send.current = dispatch;
-  const [targets] = useState(() => new Set<Target>());
-  const pointer = useRef<Point>({ x: 0, y: 0 });
-  const taken = useRef<PointerEvent | undefined>(undefined);
-  const press = useRef<{ readonly pointer: number } | undefined>(undefined);
   const held = useRef<Held | undefined>(undefined);
-  const restoreCursor = useRef(() => {});
-  const box = useRef<HTMLDivElement>(null);
-  const [ghost, setGhost] = useState<DeviceTreeOf | undefined>(undefined);
-  const sensors = useSensors(
-    useSensor(PointerSensor, {
-      activationConstraint: { distance: 5 },
-      onActivation: ({ event }) => {
-        if (event instanceof PointerEvent) taken.current = event;
-      },
-    }),
-  );
+  const [ghost, setGhost] = useState<Ghost | undefined>(undefined);
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
 
-  const live = useRef({
-    place: () => {
-      const element = box.current;
-      if (element === null) return;
-      element.style.left = `${pointer.current.x + ghostOffset.x}px`;
-      element.style.top = `${pointer.current.y + ghostOffset.y}px`;
-    },
-    over: () => {
-      const item = held.current;
-      if (item?._tag !== "Item") return;
-      const found = targetAt(targets, item.drag.kind, pointer.current);
-      const hit = found === undefined ? null : hitOf(found.drop, found.element, pointer.current);
-      const key = JSON.stringify(hit);
-      if (key === item.last) return;
-      item.last = key;
-      const over: Dragged =
-        hit === null
-          ? { type: "over", drag: item.drag.id, drop: null }
-          : { type: "over", drag: item.drag.id, ...hit };
-      send.current(item.to, over);
-    },
-    resized: (end: boolean) => {
-      const splitter = held.current;
-      if (splitter?._tag !== "Resize") return;
-      const { axis, event } = splitter.resize;
-      const delta =
-        axis === "x" ? pointer.current.x - splitter.from.x : pointer.current.y - splitter.from.y;
-      if (!end && delta === splitter.last) return;
-      splitter.last = delta;
-      const resized: Resized = { delta, end };
-      send.current(event, resized);
-    },
-    force: (axis: "x" | "y") => {
-      live.unforce();
-      restoreCursor.current = resizeCursor(axis);
-    },
-    unforce: () => {
-      restoreCursor.current();
-      restoreCursor.current = () => {};
-    },
-    pressed: (event: unknown, grip: Grip) => {
-      const down = taken.current;
-      taken.current = undefined;
-      if (down === undefined || down !== event) return;
-      press.current = { pointer: down.pointerId };
-      // Forced from the press, so the move that starts a splitter's drag shows its cursor too.
-      if (grip._tag === "Resize") live.force(grip.resize.axis);
-    },
-    // Ends the press and its gesture once, whichever of the pointer and dnd-kit ends it first.
-    finish: (how: "drop" | "cancel") => {
-      press.current = undefined;
-      live.unforce();
-      const gesture = held.current;
-      if (gesture === undefined) return;
-      held.current = undefined;
-      setGhost(undefined);
-      if (gesture._tag === "Resize") {
-        const resized: Resized =
-          how === "drop" ? { delta: gesture.last, end: true } : { delta: 0, end: true };
-        send.current(gesture.resize.event, resized);
-        return;
-      }
-      const found =
-        how === "drop" ? targetAt(targets, gesture.drag.kind, pointer.current) : undefined;
-      const ended: Dragged =
-        found === undefined
-          ? { type: "cancel", drag: gesture.drag.id }
-          : {
-              type: "drop",
-              drag: gesture.drag.id,
-              ...hitOf(found.drop, found.element, pointer.current),
-            };
-      send.current(gesture.to, ended);
-    },
-  }).current;
-  const scope = useRef<Scoped>({ targets, pressed: live.pressed }).current;
-
-  // dnd-kit reports an end only after React has drawn the drag, so a pointer that moves and lets
-  // go within one frame would leave the gesture held; these listeners see each event first.
-  useEffect(() => {
-    const own = (event: PointerEvent) => event.pointerId === press.current?.pointer;
-    const track = (event: PointerEvent) => {
-      if (!own(event)) return;
-      pointer.current = { x: event.clientX, y: event.clientY };
-      live.place();
-      live.over();
-      live.resized(false);
-    };
-    const up = (event: PointerEvent) => {
-      if (!own(event)) return;
-      track(event);
-      live.finish("drop");
-    };
-    // dnd-kit's PointerSensor ends its drag on any pointer's up; added before the sensor adds its
-    // document listeners, this one hides every other pointer from them.
-    const foreign = (event: PointerEvent) => {
-      if (press.current !== undefined && !own(event)) event.stopImmediatePropagation();
-    };
-    const options = { capture: true, passive: true };
-    document.addEventListener("pointermove", track, options);
-    document.addEventListener("pointerup", up, options);
-    const kinds = ["pointermove", "pointerup", "pointercancel"] as const;
-    for (const kind of kinds) document.addEventListener(kind, foreign);
-    return () => {
-      document.removeEventListener("pointermove", track, options);
-      document.removeEventListener("pointerup", up, options);
-      for (const kind of kinds) document.removeEventListener(kind, foreign);
-      const pressing = press.current;
-      live.finish("cancel");
-      // dnd-kit's sensor outlives its DndContext and swallows the next click until a pointer
-      // event ends it.
-      if (pressing !== undefined)
-        document.dispatchEvent(new PointerEvent("pointercancel", { pointerId: pressing.pointer }));
-    };
-  }, []);
-
-  const collisions: CollisionDetection = ({ pointerCoordinates }) => {
+  // dnd-kit measures droppableRects when a drag starts, and a scroll view that scrolls during the
+  // drag moves its targets after that, so this reads each target's element.
+  const collisions: CollisionDetection = ({ droppableContainers, pointerCoordinates }) => {
     const item = held.current;
     if (item?._tag !== "Item" || pointerCoordinates === null) return [];
-    const found = targetAt(targets, item.drag.kind, pointerCoordinates);
-    return found === undefined ? [] : [{ id: found.drop.id }];
+    const candidates = droppableContainers.flatMap((container): ReadonlyArray<Candidate> => {
+      const drop: Drop | undefined = container.data.current?.["drop"];
+      const element = container.node.current;
+      return drop === undefined || element === null ? [] : [{ drop, element }];
+    });
+    const found = targetAt(candidates, item.drag.kind, pointerCoordinates);
+    return found === undefined
+      ? []
+      : [{ id: found.drop.id, data: { hit: hitOf(found, pointerCoordinates) } }];
+  };
+
+  const overAt = (found: ReadonlyArray<Collision> | null) => {
+    const gesture = held.current;
+    if (gesture?._tag !== "Item") return;
+    const hit = hitIn(found);
+    const key = JSON.stringify(hit);
+    if (key === gesture.last) return;
+    gesture.last = key;
+    const over: Dragged =
+      hit === null
+        ? { type: "over", drag: gesture.drag.id, drop: null }
+        : { type: "over", drag: gesture.drag.id, ...hit };
+    send.current(gesture.to, over);
+  };
+
+  const end = (how: "drop" | "cancel", delta: Point, hit: Hit | null) => {
+    const gesture = held.current;
+    if (gesture === undefined) return;
+    held.current = undefined;
+    if (gesture._tag === "Resize") {
+      const moved = gesture.resize.axis === "x" ? delta.x : delta.y;
+      const resized: Resized = { delta: how === "drop" ? moved : 0, end: true };
+      send.current(gesture.resize.event, resized);
+      return;
+    }
+    const ended: Dragged =
+      how === "drop" && hit !== null
+        ? { type: "drop", drag: gesture.drag.id, ...hit }
+        : { type: "cancel", drag: gesture.drag.id };
+    send.current(gesture.to, ended);
   };
 
   return (
-    <ScopeContext.Provider value={scope}>
-      <DndContext
-        sensors={sensors}
-        collisionDetection={collisions}
-        accessibility={{ announcements: silent, screenReaderInstructions: { draggable: "" } }}
-        autoScroll={{
-          layoutShiftCompensation: false,
-          canScroll: (element) =>
-            held.current?._tag === "Item" &&
-            within(element.getBoundingClientRect(), pointer.current),
-        }}
-        onDragStart={({ active, activatorEvent }) => {
-          const grip: Grip | undefined = active.data.current?.grip;
-          if (grip === undefined) return;
-          if (grip._tag === "Resize") {
-            held.current = { ...grip, from: pointOf(activatorEvent), last: 0 };
-            live.force(grip.resize.axis);
-            live.resized(false);
-            return;
-          }
-          held.current = { ...grip, last: JSON.stringify(null) };
-          const start: Dragged = { type: "start", drag: grip.drag.id, kind: grip.drag.kind };
-          send.current(grip.to, start);
-          setGhost(grip.drag.ghost === undefined ? undefined : decodeDeviceTree(grip.drag.ghost));
-          live.place();
-          live.over();
-        }}
-        onDragMove={() => live.over()}
-        onDragEnd={() => live.finish("drop")}
-        onDragCancel={() => live.finish("cancel")}
-        onDragAbort={() => live.finish("cancel")}
-      >
-        {children}
-      </DndContext>
+    <DndContext
+      sensors={sensors}
+      collisionDetection={collisions}
+      accessibility={{ announcements: silent, screenReaderInstructions: { draggable: "" } }}
+      autoScroll={{
+        layoutShiftCompensation: false,
+        canScroll: () => held.current?._tag === "Item",
+      }}
+      onDragStart={({ active, activatorEvent }) => {
+        const grip: Grip | undefined = active.data.current?.["grip"];
+        if (grip === undefined) return;
+        const tree = grip._tag === "Item" ? grip.drag.ghost : undefined;
+        setGhost(
+          tree === undefined
+            ? undefined
+            : { tree: decodeDeviceTree(tree), at: pointOf(activatorEvent) },
+        );
+        if (grip._tag === "Resize") {
+          held.current = { ...grip, last: 0 };
+          return;
+        }
+        held.current = { ...grip, last: JSON.stringify(null) };
+        const start: Dragged = { type: "start", drag: grip.drag.id, kind: grip.drag.kind };
+        send.current(grip.to, start);
+      }}
+      onDragOver={({ collisions: found }) => overAt(found)}
+      onDragMove={({ delta, collisions: found }) => {
+        const gesture = held.current;
+        if (gesture?._tag !== "Resize") {
+          overAt(found);
+          return;
+        }
+        const { axis, event } = gesture.resize;
+        const moved = axis === "x" ? delta.x : delta.y;
+        if (moved === gesture.last) return;
+        gesture.last = moved;
+        const resized: Resized = { delta: moved, end: false };
+        send.current(event, resized);
+      }}
+      onDragEnd={({ delta, collisions: found }) => end("drop", delta, hitIn(found))}
+      onDragCancel={({ delta }) => end("cancel", delta, null)}
+    >
+      <ResizeCursor />
+      {children}
       {createPortal(
-        <div ref={box} style={{ position: "fixed", pointerEvents: "none", zIndex: 2147483647 }}>
-          {ghost === undefined ? null : <TreeView tree={ghost} />}
-        </div>,
+        <DragOverlay
+          dropAnimation={null}
+          zIndex={2147483647}
+          style={{
+            pointerEvents: "none",
+            ...(ghost === undefined
+              ? {}
+              : { left: ghost.at.x + ghostOffset.x, top: ghost.at.y + ghostOffset.y }),
+          }}
+        >
+          {ghost === undefined ? null : <TreeView tree={ghost.tree} />}
+        </DragOverlay>,
         document.body,
       )}
-    </ScopeContext.Provider>
+    </DndContext>
   );
 };
 
 const useGestures = ({ drag, drop, resize }: Gestures): Bound => {
   const own = useId();
   const to = useContext(DragTo);
-  const { targets, pressed } = useContext(ScopeContext);
   const grip: Grip | undefined =
     resize !== undefined
       ? { _tag: "Resize", resize }
@@ -279,39 +230,23 @@ const useGestures = ({ drag, drop, resize }: Gestures): Bound => {
     disabled: grip === undefined,
     data: { grip },
   });
-  const target = useDroppable({ id: drop?.id ?? `${own} drop`, disabled: drop === undefined });
-  const element = useRef<HTMLElement | null>(null);
-  const dropped = useRef(drop);
-  dropped.current = drop;
-  useLayoutEffect(() => {
-    const entry: Target = { element, drop: dropped };
-    targets.add(entry);
-    return () => {
-      targets.delete(entry);
-    };
-  }, [targets]);
+  const target = useDroppable({
+    id: drop?.id ?? `${own} drop`,
+    disabled: drop === undefined,
+    data: { drop },
+  });
   const setSource = source.setNodeRef;
   const setTarget = target.setNodeRef;
   const ref = useCallback(
     (node: unknown) => {
       const html = node instanceof HTMLElement ? node : null;
-      element.current = html;
       setSource(html);
       setTarget(html);
     },
     [setSource, setTarget],
   );
   const down = source.listeners?.onPointerDown;
-  return {
-    ref,
-    onPointerDown:
-      down === undefined || grip === undefined
-        ? undefined
-        : (event) => {
-            down(event);
-            pressed(event.nativeEvent, grip);
-          },
-  };
+  return { ref, onPointerDown: down === undefined ? undefined : (event) => down(event) };
 };
 
 export const drag: DragKit = { Scope, useGestures };

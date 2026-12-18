@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from "vitest";
 import { Platform } from "react-native";
-import { snapshot } from "../test/daemon.tsx";
+import { rgba, snapshot } from "../test/daemon.tsx";
 import {
   button,
   fetchAction,
@@ -71,6 +71,54 @@ it("presses a disabled Pressable for no click", async () => {
   await vi.waitFor(() => expect(hit.getAttribute("aria-disabled")).not.toBe("true"));
   hit.dispatchEvent(new MouseEvent("click", { bubbles: true }));
   await vi.waitFor(() => expect(heard()).toEqual([["enabled", plain]]));
+  screen.unmount();
+});
+
+it("presses neither a disabled Pressable nor the Pressable around it for a click or a ⌃-click on it", async () => {
+  const { screen } = await recording({
+    t: "Pressable",
+    p: { onPress: { event: "tab" }, label: "tab" },
+    c: [{ t: "Pressable", p: { onPress: { event: "close" }, label: "close", disabled: true } }],
+  });
+  const close = await button(screen.container, "close");
+  close.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  close.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, ctrlKey: true, button: 0 }));
+  const tab = await button(screen.container, "tab");
+  tab.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, ctrlKey: true, button: 0 }));
+  await vi.waitFor(() => expect(heard()).toHaveLength(1));
+  expect(heard()).toEqual([["tab", { ...plain, ctrl: true }]]);
+  screen.unmount();
+});
+
+it("draws a Pressable pressed while Enter or Space is held on it, until the key comes up or focus leaves", async () => {
+  const pressable = (color: string) => ({
+    t: "Pressable",
+    p: {
+      onPress: { event: "hit" },
+      label: "hit",
+      style: { backgroundColor: color },
+      pressedStyle: { backgroundColor: "#ff0000" },
+    },
+  });
+  const { screen, redraw } = await recording(pressable("#00ff00"));
+  const hit = await button(screen.container, "hit");
+  const drawn = () => hit.style.backgroundColor;
+  const key = (type: string, key: string) =>
+    hit.dispatchEvent(new KeyboardEvent(type, { bubbles: true, key }));
+  await vi.waitFor(() => expect(drawn()).toBe(rgba("#00ff00")));
+  key("keydown", "a");
+  // The redraw commits after any state the key set, so its color shows whether "a" pressed.
+  redraw(pressable("#0000ff"));
+  await vi.waitFor(() => expect(drawn()).not.toBe(rgba("#00ff00")));
+  expect(drawn()).toBe(rgba("#0000ff"));
+  key("keydown", "Enter");
+  await vi.waitFor(() => expect(drawn()).toBe(rgba("#ff0000")));
+  key("keyup", "Enter");
+  await vi.waitFor(() => expect(drawn()).toBe(rgba("#0000ff")));
+  key("keydown", " ");
+  await vi.waitFor(() => expect(drawn()).toBe(rgba("#ff0000")));
+  hit.dispatchEvent(new FocusEvent("blur"));
+  await vi.waitFor(() => expect(drawn()).toBe(rgba("#0000ff")));
   screen.unmount();
 });
 

@@ -39,7 +39,7 @@ const WebPress = ({ onPress, disabled, label, style, pressedStyle, onLayout, chi
   const latest = useRef({ onPress, disabled });
   latest.current = { onPress, disabled };
   // react-native's View types give onClick a touch event and omit onContextMenu, so the element
-  // gets its mouse listeners directly.
+  // gets its mouse and key listeners directly.
   const listen = useCallback((element: unknown) => {
     if (!(element instanceof HTMLElement)) return;
     const click = (event: MouseEvent) => {
@@ -47,16 +47,27 @@ const WebPress = ({ onPress, disabled, label, style, pressedStyle, onLayout, chi
       if (!latest.current.disabled) latest.current.onPress(modifiersOf(event));
     };
     const contextMenu = (event: MouseEvent) => {
-      if (latest.current.disabled || !event.ctrlKey || event.button !== 0) return;
-      event.preventDefault();
+      if (!event.ctrlKey || event.button !== 0) return;
       event.stopPropagation();
+      if (latest.current.disabled) return;
+      event.preventDefault();
       latest.current.onPress(modifiersOf(event));
     };
+    const keyDown = (event: KeyboardEvent) => {
+      if (event.key === "Enter" || event.key === " ") setPressed(!latest.current.disabled);
+    };
+    const keyUp = () => setPressed(false);
     element.addEventListener("click", click);
     element.addEventListener("contextmenu", contextMenu);
+    element.addEventListener("keydown", keyDown);
+    element.addEventListener("keyup", keyUp);
+    element.addEventListener("blur", keyUp);
     return () => {
       element.removeEventListener("click", click);
       element.removeEventListener("contextmenu", contextMenu);
+      element.removeEventListener("keydown", keyDown);
+      element.removeEventListener("keyup", keyUp);
+      element.removeEventListener("blur", keyUp);
     };
   }, []);
   return (

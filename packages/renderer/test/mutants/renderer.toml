@@ -1137,3 +1137,65 @@ file = 'packages/renderer/src/keys.tsx'
 find = '  useBoxless(onLayout, true);'
 replace = ''
 catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'reveals nothing for a child that no longer draws one box: a View that became Keys' }
+
+[[mutant]]
+id = 'renderer: (reveal) a row of text reports no layout'
+file = 'packages/renderer/src/nodes.tsx'
+find = '    return inText ? tree : <StyledText onLayout={onLayout}>{tree}</StyledText>;'
+replace = '    return inText ? tree : <StyledText>{tree}</StyledText>;'
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'reveals a Subscribe of one row of text' }
+
+[[mutant]]
+id = 'renderer: (reveal) a node the renderer cannot draw reports no layout'
+file = 'packages/renderer/src/nodes.tsx'
+find = '  if (tree._tag === "Gap") return <Placeholder text={gapText(tree.what)} onLayout={onLayout} />;'
+replace = '  if (tree._tag === "Gap") return <Placeholder text={gapText(tree.what)} />;'
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'reveals a Subscribe of one row it cannot draw' }
+
+[[mutant]]
+id = 'renderer: (reveal) a measurement that finishes late brings back a box that is gone'
+file = 'packages/renderer/src/scroll.tsx'
+find = '      if (children.current.get(k)?.host !== host) return;'
+replace = ''
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'drops a measurement that finishes after its child stopped drawing one box' }
+
+[[mutant]]
+id = 'renderer: (input) a ⌃-click on a disabled Pressable reaches the Pressable around it'
+file = 'packages/renderer/src/press.tsx'
+find = '''
+      event.stopPropagation();
+      if (latest.current.disabled) return;
+      event.preventDefault();'''
+replace = '''
+      if (latest.current.disabled) return;
+      event.stopPropagation();
+      event.preventDefault();'''
+catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'presses neither a disabled Pressable nor the Pressable around it for a click or a ⌃-click on it' }
+
+[[mutant]]
+id = 'renderer: (input) Enter and Space draw no pressed Pressable'
+file = 'packages/renderer/src/press.tsx'
+find = '    element.addEventListener("keydown", keyDown);'
+replace = ''
+catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'draws a Pressable pressed while Enter or Space is held on it, until the key comes up or focus leaves' }
+
+[[mutant]]
+id = 'renderer: (input) any key draws a Pressable pressed'
+file = 'packages/renderer/src/press.tsx'
+find = '      if (event.key === "Enter" || event.key === " ") setPressed(!latest.current.disabled);'
+replace = '      setPressed(!latest.current.disabled);'
+catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'draws a Pressable pressed while Enter or Space is held on it, until the key comes up or focus leaves' }
+
+[[mutant]]
+id = 'renderer: (input) a key coming up leaves a Pressable pressed'
+file = 'packages/renderer/src/press.tsx'
+find = '    element.addEventListener("keyup", keyUp);'
+replace = ''
+catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'draws a Pressable pressed while Enter or Space is held on it, until the key comes up or focus leaves' }
+
+[[mutant]]
+id = 'renderer: (input) focus leaving leaves a Pressable pressed'
+file = 'packages/renderer/src/press.tsx'
+find = '    element.addEventListener("blur", keyUp);'
+replace = ''
+catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'draws a Pressable pressed while Enter or Space is held on it, until the key comes up or focus leaves' }

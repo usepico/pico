@@ -276,6 +276,16 @@ it.each<Revealed>([
     serve: serving((daemon) => daemon.send(row.action, snapshot({ t: "View", c: ["row"] }))),
   },
   {
+    name: "a Subscribe of one row of text",
+    target: { t: "Subscribe", p: row },
+    serve: serving((daemon) => daemon.send(row.action, snapshot("row"))),
+  },
+  {
+    name: "a Subscribe of one row it cannot draw",
+    target: { t: "Subscribe", p: row },
+    serve: serving((daemon) => daemon.send(row.action, snapshot({ t: "Hologram" }))),
+  },
+  {
     name: "a Subscribe whose view failed",
     target: { t: "Subscribe", p: row },
     serve: serving((daemon) => daemon.end(row.action, "it broke")),
@@ -360,6 +370,39 @@ it.each<Boxless>([
   await textOf(screen.container, "lost");
   redraw(boxless("t20", each.after));
   await vi.waitFor(() => expect(screen.text()).toContain("reveal t20"));
+  expect(scroller.scrollLeft).toBe(0);
+  screen.unmount();
+});
+
+it("drops a measurement that finishes after its child stopped drawing one box", async () => {
+  const { daemon, screen } = await recording(boxless("t20", { t: "Subscribe", p: row }));
+  await serving((served) => served.send(row.action, snapshot({ t: "View", c: ["first"] })))(daemon);
+  const content = (await textOf(screen.container, "t0")).parentElement?.parentElement;
+  const scroller = content?.parentElement;
+  const t20 = (await textOf(screen.container, "first")).parentElement;
+  if (content == null || scroller == null || t20 == null) throw new Error("the row is not drawn");
+  // Holds each measurement of t20 until the test finishes it, as react-native-web's timer would.
+  const pending: Array<() => void> = [];
+  const finish = () => pending.splice(0).forEach((measured) => measured());
+  Reflect.set(t20, "measureLayout", (_: unknown, measured: (...box: number[]) => void) => {
+    pending.push(() => measured(2000, 0, 100, 20));
+  });
+  arrange(content).stop();
+  layOut(scroller, { x: 0, width: 400 });
+  finish();
+  expect(scroller.scrollLeft).toBe(1700);
+  scroller.scrollLeft = 0;
+  scroller.dispatchEvent(new Event("scroll"));
+  const t3 = content.children[3];
+  if (t3 === undefined) throw new Error("no t3");
+  layOut(t3, { x: 300, width: 100 });
+  expect(pending).toHaveLength(1);
+  daemon.send(row.action, {
+    _tag: "Put",
+    row: { key: "row1", order: "1", node: { t: "View", c: ["second"] } },
+  });
+  await textOf(screen.container, "second");
+  finish();
   expect(scroller.scrollLeft).toBe(0);
   screen.unmount();
 });

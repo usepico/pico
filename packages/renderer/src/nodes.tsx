@@ -286,8 +286,9 @@ const NodeView = ({
 export const TreeView = ({ tree, onLayout }: TreeProps) => {
   const inText = useContext(InText);
   const bleed = useContext(Bleed);
-  if (typeof tree === "string") return inText ? tree : <StyledText>{tree}</StyledText>;
-  if (tree._tag === "Gap") return <Placeholder text={gapText(tree.what)} />;
+  if (typeof tree === "string")
+    return inText ? tree : <StyledText onLayout={onLayout}>{tree}</StyledText>;
+  if (tree._tag === "Gap") return <Placeholder text={gapText(tree.what)} onLayout={onLayout} />;
   return (
     <Bleed.Provider value={tree.node.t === "Theme" ? bleed : noBleed}>
       <NodeView node={tree.node} children={tree.children} onLayout={onLayout} />

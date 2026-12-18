@@ -83,6 +83,7 @@ export const Scroll = ({
     const content = view.current?.getInnerViewNode();
     if (k === undefined || host === undefined || content === undefined) return show();
     host.measureLayout(content, (x, y, width, height) => {
+      if (children.current.get(k)?.host !== host) return;
       children.current.set(k, { box: boxOf(x, y, width, height), host });
       show();
     });

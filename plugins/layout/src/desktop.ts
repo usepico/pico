@@ -30,6 +30,10 @@ type Desk = Screen & { readonly gesture: Gesture };
 const overOf = (screen: Desk) =>
   screen.gesture._tag === "Dragging" ? screen.gesture.over : undefined;
 
+// The renderer reveals a ScrollView's chip again whenever marks inside it move, so not mid-drag.
+const revealing = (screen: Desk, k: string) =>
+  screen.gesture._tag === "Dragging" ? {} : { reveal: k };
+
 const paneView = (screen: Desk, space: Space, pane: Pane, box: Box): DeviceTree => {
   const active = activeOf(pane);
   const focusedTab = focusedOf(space);
@@ -82,9 +86,10 @@ const paneView = (screen: Desk, space: Space, pane: Pane, box: Box): DeviceTree 
               ...(index === undefined ? [] : [tint]),
               {
                 t: "ScrollView",
+                k: "tabs",
                 p: {
                   horizontal: true,
-                  reveal: `tab:${active}`,
+                  ...revealing(screen, `tab:${active}`),
                   style: { flexGrow: 0, flexShrink: 1 },
                 },
                 c: [
@@ -171,7 +176,7 @@ const strip = (screen: Desk): DeviceTree => {
         t: "ScrollView",
         p: {
           horizontal: true,
-          reveal: `space:${screen.layout.current}`,
+          ...revealing(screen, `space:${screen.layout.current}`),
           style: { flexGrow: 0, flexShrink: 1 },
         },
         c: [

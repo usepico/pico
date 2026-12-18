@@ -1203,3 +1203,31 @@ file = 'plugins/layout/src/move.ts'
 find = "if (to.id === from.id) return to.id === layout.current ? layout : switchTo(layout, to.id);"
 replace = "if (to.id === from.id) return switchTo(layout, to.id);"
 catcher = { test = "plugins/layout/src/drag.test.ts", title = "moves a tab dropped on another Space's chip into that Space's focused Pane as its last, active tab, and makes that Space current; its own Space's chip shows the outline but takes nothing" }
+
+[[mutant]]
+id = "layout: (drag) a tab bar's scroll view has no key of its own"
+file = 'plugins/layout/src/desktop.ts'
+find = "                k: \"tabs\",\n"
+replace = ""
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "keeps each tab bar and the Space strip mounted and scrolled where they were while a drag hovers them, and brings the active tab and the current Space back into view once the drag ends" }
+
+[[mutant]]
+id = "layout: (drag) a tab bar and the Space strip reveal their chip mid-drag"
+file = 'plugins/layout/src/desktop.ts'
+find = "screen.gesture._tag === \"Dragging\" ? {} : { reveal: k }"
+replace = "({ reveal: k })"
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "keeps each tab bar and the Space strip mounted and scrolled where they were while a drag hovers them, and brings the active tab and the current Space back into view once the drag ends" }
+
+[[mutant]]
+id = "layout: (drag) a tab bar and the Space strip never reveal their chip again after a drag"
+file = 'plugins/layout/src/desktop.ts'
+find = "screen.gesture._tag === \"Dragging\" ? {} : { reveal: k }"
+replace = "screen.gesture._tag === \"Dragging\" || k !== \"\" ? {} : { reveal: k }"
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "keeps each tab bar and the Space strip mounted and scrolled where they were while a drag hovers them, and brings the active tab and the current Space back into view once the drag ends" }
+
+[[mutant]]
+id = "layout: (resize) a cancelled splitter drag clamps a saved side under 20%"
+file = 'plugins/layout/src/move.ts'
+find = "  if (delta === 0) return layout;\n"
+replace = ""
+catcher = { test = "plugins/layout/src/saved.test.ts", title = "leaves a saved split with a side under 20% as it was when its splitter's drag is cancelled, and clamps it once the splitter moves" }

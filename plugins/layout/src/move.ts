@@ -163,6 +163,7 @@ export const resize = (
   index: number,
   delta: number,
 ): Layout => {
+  if (delta === 0) return layout;
   const space = layout.spaces.find((each) => each.id === id);
   const root = space?.root ?? null;
   const split = root === null ? null : getNodeAtPath<TabId>(root, path);

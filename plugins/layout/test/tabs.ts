@@ -357,6 +357,17 @@ export const splitters = (tree: DeviceTree) =>
     };
   });
 
+// Each ScrollView as the renderer keys it among its siblings (its k, else its place), and the
+// chip it keeps in view.
+export const scrollViews = (tree: DeviceTree) =>
+  nodes(tree).flatMap((node) =>
+    childrenOf(node).flatMap((child, at) =>
+      typeof child === "object" && child.t === "ScrollView"
+        ? [{ key: child.k ?? `#${at}`, reveal: child.p?.reveal }]
+        : [],
+    ),
+  );
+
 // Every drag, drop, resize or onDrag prop anywhere in the tree.
 export const gestureProps = (tree: DeviceTree) =>
   nodes(tree).flatMap((node) =>

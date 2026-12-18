@@ -15,6 +15,7 @@ import {
   note,
   paneDrop,
   panes,
+  scrollViews,
   spaces,
   splitters,
   stripDrop,
@@ -243,6 +244,29 @@ describe("Tabs dragging on the desktop", () => {
     expect(dragMarks(tree()).lines).toStrictEqual(["after Note 2"]);
     moving.drop(barDrop(tree(), "Note 1"), { index: 1 });
     expect(panes(tree())).toStrictEqual([pane(["Note 1", "Note 3", "Note 2"], "Note 3", true)]);
+  });
+
+  it("keeps each tab bar and the Space strip mounted and scrolled where they were while a drag hovers them, and brings the active tab and the current Space back into view once the drag ends", () => {
+    const { tree, drag } = threeNotes();
+    const keys = () => scrollViews(tree()).map((view) => view.key);
+    const reveals = () => scrollViews(tree()).map((view) => view.reveal);
+    const idle = keys();
+    const shown = ["space:s1", "tab:t2", "tab:t3"];
+    expect(reveals()).toStrictEqual(shown);
+    const tab = drag(dragOf(tree(), "Note 3"));
+    tab.over(barDrop(tree(), "Note 1"), { index: 1 });
+    expect(keys()).toStrictEqual(idle);
+    expect(reveals()).toStrictEqual([undefined, undefined, undefined]);
+    tab.over(barDrop(tree(), "Note 1"), { index: 2 });
+    expect(keys()).toStrictEqual(idle);
+    tab.cancel();
+    expect(reveals()).toStrictEqual(shown);
+    const space = drag(dragOf(tree(), "Space Note 3"));
+    space.over(stripDrop(tree()), { index: 0 });
+    expect(keys()).toStrictEqual(idle);
+    expect(reveals()).toStrictEqual([undefined, undefined, undefined]);
+    space.drop(stripDrop(tree()), { index: 0 });
+    expect(reveals()).toStrictEqual(shown);
   });
 
   it("reorders a tab within its own tab bar, counting the gap before the tab leaves, and shows the line but changes nothing at the gaps either side of it", () => {

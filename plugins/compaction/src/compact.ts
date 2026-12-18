@@ -5,7 +5,7 @@ import { LoopApi } from "@usepico/loop/api";
 import { type Message, ModelsApi } from "@usepico/models/api";
 import { type Entry, Seq, type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import type { DropReason } from "./api.ts";
-import { type Compaction, compactionKind } from "./entry.ts";
+import { type Compaction, compactionKind, isCompaction } from "./entry.ts";
 import { added, callsOf, refused, summarizeText, textOf, userMessage } from "./prompt.ts";
 
 type Rendered = Exclude<typeof LoopApi.actions.render.output.Type, { readonly _tag: "NoSession" }>;
@@ -42,17 +42,58 @@ const summarize = (rendered: Rendered) =>
     return { summary, usage: last === first ? first.usage : added(first.usage, last.usage) };
   });
 
-const marksAfter = (session: SessionId, through: Seq) =>
+const kinds = (values: readonly [string, ...Array<string>]) =>
+  ({ _tag: "In", field: "kind", values }) as const;
+
+const read = (input: typeof TranscriptApi.actions.read.input.Type) =>
+  Actions.call(TranscriptApi.actions.read, input);
+
+const marksIn = (session: SessionId, after: Seq | null, before?: Seq) =>
   Effect.gen(function* () {
     const marks: Array<Entry> = [];
     while (true) {
-      const page = yield* Actions.call(TranscriptApi.actions.read, {
+      const from = marks.at(-1)?.seq ?? after;
+      const page = yield* read({
         session,
-        after: marks.at(-1)?.seq ?? through,
-        where: { _tag: "In", field: "kind", values: [rewindKind, compactionKind] },
+        where: kinds([rewindKind, compactionKind]),
+        ...(from === null ? {} : { after: from }),
+        ...(before === undefined ? {} : { before }),
       });
       if (page.entries.length === 0) return { marks, last: page.last };
       marks.push(...page.entries);
+    }
+  });
+
+const hiderOf = (marks: ReadonlyArray<Entry>) => {
+  const ranges = marks.flatMap(({ seq, kind, data }) =>
+    kind === rewindKind && isRewind(data) ? [{ from: data.input, to: seq }] : [],
+  );
+  return (seq: Seq) => ranges.some(({ from, to }) => from <= seq && seq < to);
+};
+
+// Whether the render up to through, as pico/rewind shows it, holds a model result after its
+// newest compaction entry.
+const repliedSinceCompaction = (session: SessionId, through: Seq) =>
+  Effect.gen(function* () {
+    const until = Seq.make(through + 1);
+    const { marks } = yield* marksIn(session, null, until);
+    const hidden = hiderOf(marks);
+    const newest = marks.findLast(
+      ({ seq, kind, data }) => kind === compactionKind && isCompaction(data) && !hidden(seq),
+    );
+    let before = until;
+    while (true) {
+      const { entries } = yield* read({
+        session,
+        where: kinds(["model-result"]),
+        ...(newest === undefined ? {} : { after: newest.seq }),
+        before,
+        order: "desc",
+      });
+      if (entries.some(({ seq }) => !hidden(seq))) return true;
+      const oldest = entries.at(-1);
+      if (oldest === undefined) return false;
+      before = oldest.seq;
     }
   });
 
@@ -65,10 +106,12 @@ const dropReason = (marks: ReadonlyArray<Entry>, through: Seq): DropReason | und
 
 const dropped = (reason: DropReason) => ({ _tag: "Dropped", reason }) as const;
 
-const write = (session: SessionId, compaction: Compaction) =>
+// Writes compaction unless a rewind or compaction entry came after started, the session's last
+// seq before the render.
+const write = (session: SessionId, started: Seq | null, compaction: Compaction) =>
   Effect.gen(function* () {
     while (true) {
-      const { marks, last } = yield* marksAfter(session, compaction.upTo);
+      const { marks, last } = yield* marksIn(session, started);
       const reason = dropReason(marks, compaction.upTo);
       if (reason !== undefined) return dropped(reason);
       const written = yield* Actions.call(TranscriptApi.actions.write, {
@@ -93,15 +136,13 @@ const write = (session: SessionId, compaction: Compaction) =>
 
 export const compactSession = (session: SessionId) =>
   Effect.gen(function* () {
+    const { last: started } = yield* read({ session, order: "desc", limit: 1 });
     const rendered = yield* Actions.call(LoopApi.actions.render, { session });
     if ("_tag" in rendered) return rendered;
-    if (!rendered.messages.some(({ role }) => role === "assistant"))
+    if (!(yield* repliedSinceCompaction(session, rendered.through)))
       return { _tag: "Empty" } as const;
-    const early = dropReason(
-      (yield* marksAfter(session, rendered.through)).marks,
-      rendered.through,
-    );
+    const early = dropReason((yield* marksIn(session, started)).marks, rendered.through);
     if (early !== undefined) return dropped(early);
     const { summary, usage } = yield* summarize(rendered);
-    return yield* write(session, { upTo: rendered.through, summary, usage });
+    return yield* write(session, started, { upTo: rendered.through, summary, usage });
   });

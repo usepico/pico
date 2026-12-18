@@ -1,7 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
-import { Actions } from "@usepico/kernel-api";
+import { ActionFailed, Actions } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import {
   calling,
@@ -366,5 +367,62 @@ describe("a summary the model refuses", () => {
           expect(kit.ran).toEqual(["c1"]);
         }),
       ),
+  );
+});
+
+describe("the lookup of the model's context window", () => {
+  it.effect(
+    "holds back none of the run's requests: the run's next request goes out while it is unanswered, and the summary starts once it answers",
+    () =>
+      Effect.gen(function* () {
+        const asked = Deferred.makeUnsafe<void>();
+        const answered = Deferred.makeUnsafe<void>();
+        yield* withKernel(
+          (kit) =>
+            Effect.gen(function* () {
+              yield* create();
+              yield* kit.send(1, "print the report");
+              yield* kit.answer(calling("c1", filled(0.8)));
+              yield* Deferred.await(asked);
+              yield* settle;
+              expect(kit.seen.map(isSummaryRequest)).toEqual([false, false]);
+              const run = yield* nextRunRequest(kit);
+              yield* Deferred.succeed(answered, undefined);
+              const summary = yield* kit.next;
+              expect(isSummaryRequest(summary.input)).toBe(true);
+              yield* kit.reply(summary, text("SUMMARY-1"));
+              expect(compactions(yield* untilCompactions(1))).toHaveLength(1);
+              yield* kit.reply(run, text("printed"));
+              yield* untilRunEnds(1);
+            }),
+          {
+            beforeCheck: Effect.andThen(
+              Deferred.succeed(asked, undefined),
+              Deferred.await(answered),
+            ),
+          },
+        );
+      }),
+  );
+
+  it.effect("when it fails, starts no summary and the run goes on to Done", () =>
+    withKernel(
+      (kit) =>
+        Effect.gen(function* () {
+          yield* create();
+          yield* kit.send(1, "print the report");
+          yield* kit.answer(calling("c1", filled(0.8)));
+          const next = yield* nextRunRequest(kit);
+          yield* kit.reply(next, text("printed", filled(0.85)));
+          const ends = (yield* untilRunEnds(1)).filter(({ kind }) => kind === "run-end");
+          expect(ends.map(({ data }) => data)).toEqual([{ _tag: "Done" }]);
+          yield* settle;
+          expect(summaries(kit)).toEqual([]);
+          expect(compactions(yield* readAll())).toEqual([]);
+        }),
+      {
+        beforeCheck: Effect.fail(ActionFailed.failed("the catalog no longer lists claude-fable-5")),
+      },
+    ),
   );
 });

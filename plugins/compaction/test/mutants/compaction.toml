@@ -62,8 +62,8 @@ catcher = { test = 'plugins/compaction/src/auto.test.ts', title = "starts a summ
 [[mutant]]
 id = "compaction: the compaction entry's upTo is not the render's through"
 file = 'plugins/compaction/src/compact.ts'
-find = 'return yield* write(session, { upTo: rendered.through, summary, usage });'
-replace = 'return yield* write(session, { upTo: Seq.make(rendered.through - 1), summary, usage });'
+find = 'return yield* write(session, started, { upTo: rendered.through, summary, usage });'
+replace = 'return yield* write(session, started, { upTo: Seq.make(rendered.through - 1), summary, usage });'
 catcher = { test = 'plugins/compaction/src/auto.test.ts', title = "starts a summary beside the run: the run's next request goes out unchanged" }
 
 [[mutant]]
@@ -239,14 +239,8 @@ catcher = { test = 'plugins/compaction/src/compact.test.ts', title = 'answers Bu
 [[mutant]]
 id = 'compaction: a background summary runs under the call that rendered the request'
 file = 'plugins/compaction/src/index.ts'
-find = '''
-        Effect.flatMap(Deferred.await(unparented), (services) =>
-          Effect.provideContext(compactSession(session), services),
-        ).pipe(
-'''
-replace = '''
-        compactSession(session).pipe(
-'''
+find = 'Effect.asVoid(Effect.forkIn(inBackground(consider(session, model, used)), scope));'
+replace = 'Effect.asVoid(Effect.forkIn(consider(session, model, used), scope));'
 catcher = { test = 'plugins/compaction/src/auto.test.ts', title = 'starts a summary at the next render of the session' }
 
 [[mutant]]
@@ -281,7 +275,7 @@ catcher = { test = 'plugins/compaction/src/auto.test.ts', title = 'with a tool c
 id = 'compaction: compact on a session with no reply calls the model'
 file = 'plugins/compaction/src/compact.ts'
 find = '''
-    if (!rendered.messages.some(({ role }) => role === "assistant"))
+    if (!(yield* repliedSinceCompaction(session, rendered.through)))
       return { _tag: "Empty" } as const;
 '''
 replace = ''
@@ -348,3 +342,45 @@ file = 'plugins/compaction/src/api.ts'
 find = 'export const DropReason = Schema.Literals(["Rewound", "Superseded", "Archived", "Deleted"]);'
 replace = 'export const DropReason = Schema.Literals(["Rewound", "Archived", "Deleted", "Superseded "]);'
 catcher = { test = 'plugins/compaction/src/compact.test.ts', title = 'answers Dropped Superseded and writes nothing' }
+
+[[mutant]]
+id = 'compaction: the request waits for the lookup of the context window'
+file = 'plugins/compaction/src/index.ts'
+find = 'Effect.asVoid(Effect.forkIn(inBackground(consider(session, model, used)), scope));'
+replace = 'consider(session, model, used);'
+catcher = { test = 'plugins/compaction/src/auto.test.ts', title = "holds back none of the run's requests" }
+
+[[mutant]]
+id = 'compaction: compact counts a reply from before the newest compaction'
+file = 'plugins/compaction/src/compact.ts'
+find = '        ...(newest === undefined ? {} : { after: newest.seq }),'
+replace = ''
+catcher = { test = 'plugins/compaction/src/compact.test.ts', title = "answers Empty, calling no model, when the session's every reply came before the compaction" }
+
+[[mutant]]
+id = 'compaction: compact counts a reply a rewind hid'
+file = 'plugins/compaction/src/compact.ts'
+find = '      if (entries.some(({ seq }) => !hidden(seq))) return true;'
+replace = '      if (entries.length > 0) return true;'
+catcher = { test = 'plugins/compaction/src/compact.test.ts', title = 'answers Empty, calling no model, when the rewind hid every reply' }
+
+[[mutant]]
+id = 'compaction: compact goes from a compaction a rewind hid'
+file = 'plugins/compaction/src/compact.ts'
+find = '({ seq, kind, data }) => kind === compactionKind && isCompaction(data) && !hidden(seq),'
+replace = '({ kind, data }) => kind === compactionKind && isCompaction(data),'
+catcher = { test = 'plugins/compaction/src/compact.test.ts', title = 'to an input before the newest compaction summarizes the history the rewind left' }
+
+[[mutant]]
+id = 'compaction: compact is dropped for a compaction written before it started'
+file = 'plugins/compaction/src/compact.ts'
+find = 'const early = dropReason((yield* marksIn(session, started)).marks, rendered.through);'
+replace = 'const early = dropReason((yield* marksIn(session, rendered.through)).marks, rendered.through);'
+catcher = { test = 'plugins/compaction/src/compact.test.ts', title = 'made while a reply to a request sent before the compaction runs its tool call' }
+
+[[mutant]]
+id = 'compaction: the write is dropped for a compaction written before the compact started'
+file = 'plugins/compaction/src/compact.ts'
+find = '      const { marks, last } = yield* marksIn(session, started);'
+replace = '      const { marks, last } = yield* marksIn(session, compaction.upTo);'
+catcher = { test = 'plugins/compaction/src/compact.test.ts', title = 'made while a reply to a request sent before the compaction runs its tool call' }

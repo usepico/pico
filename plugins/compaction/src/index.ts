@@ -6,6 +6,7 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Scope from "effect/Scope";
 import {
+  type ActionFailed,
   Actions,
   type HandlerServices,
   Hooks,
@@ -14,7 +15,7 @@ import {
   type Uses,
 } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
-import { ModelsApi } from "@usepico/models/api";
+import { type ModelRef, ModelsApi } from "@usepico/models/api";
 import { type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { CompactionApi } from "./api.ts";
 import { collapsed } from "./collapse.ts";
@@ -48,10 +49,12 @@ export const compaction = Plugin.define(CompactionApi, {
           ),
         { stage: "init" },
       );
-      const inBackground = (session: SessionId, used: number) =>
+      const inBackground = <A>(work: Effect.Effect<A, ActionFailed, JobServices>) =>
         Effect.flatMap(Deferred.await(unparented), (services) =>
-          Effect.provideContext(compactSession(session), services),
-        ).pipe(
+          Effect.provideContext(work, services),
+        );
+      const summary = (session: SessionId, used: number) =>
+        compactSession(session).pipe(
           Effect.flatMap((outcome) =>
             Effect.sync(() => {
               if (outcome._tag === "Compacted") failedAt.delete(session);
@@ -67,14 +70,28 @@ export const compaction = Plugin.define(CompactionApi, {
           ),
           Effect.annotateLogs({ session }),
         );
-      const trigger = ({ session, model, entries }: Request) =>
+      const consider = (session: SessionId, model: ModelRef, used: number) =>
         Effect.gen(function* () {
-          const used = usedTokens(entries);
-          if (used === undefined) return;
           const { contextWindow } = yield* Actions.call(ModelsApi.actions.check, { model });
           if (dueForSummary(used, contextWindow, failedAt.get(session)))
-            yield* jobs.start(session, inBackground(session, used));
-        });
+            yield* jobs.start(session, summary(session, used));
+        }).pipe(
+          Effect.catchCause((cause) =>
+            Cause.hasInterruptsOnly(cause)
+              ? Effect.void
+              : Effect.logWarning(
+                  "the model's context window could not be looked up, so the session was not compacted",
+                  cause,
+                ),
+          ),
+          Effect.annotateLogs({ session }),
+        );
+      const trigger = ({ session, model, entries }: Request) => {
+        const used = usedTokens(entries);
+        return used === undefined
+          ? Effect.void
+          : Effect.asVoid(Effect.forkIn(inBackground(consider(session, model, used)), scope));
+      };
       yield* Hooks.on(
         LoopApi.hooks.request,
         (request) =>

@@ -1,11 +1,12 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
-import { Actions } from "@usepico/kernel-api";
+import { type ActionFailed, Actions } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { RewindApi } from "@usepico/rewind/api";
 import { type Seq, TranscriptApi } from "@usepico/transcript/api";
 import {
+  calling,
   compact,
   compactions,
   create,
@@ -273,6 +274,106 @@ describe("archiving or deleting a session", () => {
           yield* kit.reply(held, text("SUMMARY-1"));
           yield* settle;
           expect(compactions(yield* readAll())).toEqual([]);
+        }),
+      ),
+  );
+});
+
+// The result of effect, or "model request" when a model request comes first.
+const withoutModel = <A, R>(kit: Kit, effect: Effect.Effect<A, ActionFailed, R>) =>
+  Effect.gen(function* () {
+    const fiber = yield* Effect.forkChild(effect);
+    return yield* Effect.raceFirst(
+      Fiber.join(fiber),
+      Effect.as(kit.next, "model request" as const),
+    );
+  });
+
+describe("a compact after a compaction", () => {
+  it.effect(
+    "answers Empty, calling no model, when the session's every reply came before the compaction, also one that landed while its summary was made",
+    () =>
+      withKernel((kit) =>
+        Effect.gen(function* () {
+          yield* create();
+          yield* kit.send(1, "print the report");
+          yield* kit.answer(calling("c1"));
+          const run = yield* kit.next;
+          const compacting = yield* Effect.forkChild(compact());
+          const summary = yield* kit.next;
+          yield* kit.reply(run, text("printed"));
+          yield* untilRunEnds(1);
+          yield* kit.reply(summary, text("SUMMARY-1"));
+          expect(yield* Fiber.join(compacting)).toMatchObject({ _tag: "Compacted" });
+          expect(yield* withoutModel(kit, compact())).toStrictEqual({ _tag: "Empty" });
+        }),
+      ),
+  );
+
+  it.effect(
+    "made while a reply to a request sent before the compaction runs its tool call summarizes the history up to that request and answers Compacted",
+    () =>
+      withKernel(
+        (kit) =>
+          Effect.gen(function* () {
+            yield* create();
+            yield* kit.send(1, "print the report");
+            yield* kit.answer(calling("c1"));
+            const run = yield* kit.next;
+            const first = yield* Effect.forkChild(compact());
+            yield* kit.answer(text("SUMMARY-1"));
+            expect(yield* Fiber.join(first)).toMatchObject({ _tag: "Compacted" });
+            yield* kit.reply(run, calling("c2"));
+            yield* kit.holding("c2");
+            const rendered = yield* render();
+            const second = yield* Effect.forkChild(compact());
+            const raced = yield* Effect.raceFirst(
+              Effect.map(Fiber.join(second), (answer) => ({ answer })),
+              Effect.map(kit.next, (request) => ({ request })),
+            );
+            if ("answer" in raced)
+              return yield* Effect.die(`compact answered ${raced.answer._tag}`);
+            yield* kit.reply(raced.request, text("SUMMARY-2"));
+            expect(yield* Fiber.join(second)).toStrictEqual({
+              _tag: "Compacted",
+              upTo: rendered.through,
+            });
+            expect(
+              compactions(yield* readAll()).map(
+                ({ data }) => (data as { summary: string }).summary,
+              ),
+            ).toEqual(["SUMMARY-1", "SUMMARY-2"]);
+          }),
+        { held: ["c2"] },
+      ),
+  );
+});
+
+describe("a compact after a rewind", () => {
+  it.effect("answers Empty, calling no model, when the rewind hid every reply", () =>
+    withKernel((kit) =>
+      Effect.gen(function* () {
+        const { first } = yield* twoRuns(kit);
+        yield* Actions.call(RewindApi.actions.to, { session: S1, input: first });
+        expect(yield* withoutModel(kit, compact())).toStrictEqual({ _tag: "Empty" });
+      }),
+    ),
+  );
+
+  it.effect(
+    "to an input before the newest compaction summarizes the history the rewind left, with no summary in it",
+    () =>
+      withKernel((kit) =>
+        Effect.gen(function* () {
+          const { second } = yield* twoRuns(kit);
+          const compacting = yield* Effect.forkChild(compact());
+          yield* kit.answer(text("SUMMARY-1"));
+          yield* Fiber.join(compacting);
+          yield* Actions.call(RewindApi.actions.to, { session: S1, input: second });
+          const again = yield* Effect.forkChild(compact());
+          const summary = yield* kit.answer(text("SUMMARY-2"));
+          expect(shown(summary.messages).slice(0, -1)).toEqual(["user: first", "assistant: one"]);
+          expect(yield* Fiber.join(again)).toMatchObject({ _tag: "Compacted" });
         }),
       ),
   );

@@ -180,6 +180,9 @@ export interface Options {
   readonly held?: ReadonlyArray<string>;
   // Runs in pico/kernel's action-call hook before pico/compaction's first pico/transcript/write.
   readonly beforeWrite?: Script<void>;
+  // Runs in pico/kernel's action-call hook before each pico/models/check that pico/compaction
+  // makes; when it fails, the check is denied.
+  readonly beforeCheck?: Effect.Effect<void, ActionFailed>;
 }
 
 // Starts a kernel in a temp directory, runs script as test/ui once every plugin is up, and stops
@@ -278,6 +281,12 @@ export const withKernel = <A>(script: (kit: Kit) => Script<A>, options: Options 
                   beforeWrite = undefined;
                   yield* Effect.scoped(once);
                 }
+                if (
+                  options.beforeCheck !== undefined &&
+                  value.call.by === CompactionApi.name &&
+                  value.call.action === ModelsApi.actions.check.name
+                )
+                  yield* options.beforeCheck;
                 return value;
               }),
             { stage: "extend" },

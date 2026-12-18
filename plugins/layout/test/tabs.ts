@@ -58,7 +58,7 @@ export const panes = (tree: DeviceTree) =>
     return {
       tabs: tabs.map((tab) => labels(tab)[0]),
       active: tabs.filter(selected).map((tab) => labels(tab)[0]),
-      focused: styleOf(pane)?.borderColor === "$ring",
+      focused: nodes(pane).some((node) => styleOf(node)?.borderColor === "$pico/layout.focus"),
       shows:
         views(pane)[0] ??
         (subscribes(pane).length > 0
@@ -164,12 +164,42 @@ export const mount = (
       answer();
     },
     key: (event: string) => instance.dispatch(event, { key: "", repeat: false }),
+    // What the renderer sends the tree's onDrag while a source drags: start, over, drop, cancel.
+    drag: (source: { readonly id: string; readonly kind: string }) => {
+      const send = (value: Schema.Json) => {
+        const onDrag = nodes(tree()).find((node) => node.t === "View" && node.p?.onDrag);
+        const event = onDrag?.t === "View" ? onDrag.p?.onDrag?.event : undefined;
+        if (event === undefined) throw new Error("no View hears drags");
+        instance.dispatch(event, value);
+      };
+      send({ type: "start", drag: source.id, kind: source.kind });
+      const at = (target: { readonly id: string }, where: Hit) => ({
+        drag: source.id,
+        drop: target.id,
+        ...where,
+      });
+      return {
+        over: (target: { readonly id: string } | null, where: Hit = {}) =>
+          send(
+            target === null
+              ? { type: "over", drag: source.id, drop: null }
+              : { type: "over", ...at(target, where) },
+          ),
+        drop: (target: { readonly id: string }, where: Hit = {}) => {
+          send({ type: "drop", ...at(target, where) });
+          answer();
+        },
+        cancel: () => send({ type: "cancel", drag: source.id }),
+      };
+    },
     update: (props: Schema.Json) => {
       instance.update(props);
       answer();
     },
   };
 };
+
+type Hit = { readonly zone?: string; readonly index?: number };
 
 export const fresh = [{ tabs: ["New tab"], active: ["New tab"], focused: true, shows: "launcher" }];
 
@@ -200,3 +230,123 @@ export const splitOf = (children: ReadonlyArray<Schema.Json>, more: object = {})
   ...more,
 });
 export const two = [pane("p1", "t1"), pane("p2", "t2")];
+
+type ViewNode = Extract<Node, { readonly t: "View" }>;
+
+const viewsIn = (tree: DeviceTree) =>
+  nodes(tree).filter((node): node is ViewNode => node.t === "View");
+
+// The chip a user sees with the given title: a tab's, or a Space's when the title starts with
+// "Space ".
+const chipOf = (tree: DeviceTree, title: string) => {
+  const found = viewsIn(tree).find(
+    (node) =>
+      (node.k?.startsWith("tab:") === true || node.k?.startsWith("space:") === true) &&
+      labels(node)[0] === title,
+  );
+  if (found === undefined) throw new Error(`no chip is titled ${title}`);
+  return found;
+};
+
+const paneWith = (tree: DeviceTree, tab: string) => {
+  const found = keyed(tree, "pane:").find((pane) =>
+    keyed(pane, "tab:").some((chip) => labels(chip)[0] === tab),
+  );
+  if (found === undefined) throw new Error(`no Pane holds ${tab}`);
+  return found;
+};
+
+const dropIn = (tree: DeviceTree, mode: "zones" | "list" | "plain") => {
+  const found = viewsIn(tree).find((node) => node.p?.drop?.mode === mode);
+  if (found?.p?.drop === undefined) throw new Error(`nothing takes drops as ${mode}`);
+  return found.p.drop;
+};
+
+export const dragOf = (tree: DeviceTree, title: string) => {
+  const drag = chipOf(tree, title).p?.drag;
+  if (drag === undefined) throw new Error(`${title} is no drag source`);
+  return drag;
+};
+
+// The drop targets the tree declares: the Pane that holds a tab, that Pane's tab bar, a Space's
+// chip, and the Space strip.
+export const paneDrop = (tree: DeviceTree, tab: string) => dropIn(paneWith(tree, tab), "zones");
+export const barDrop = (tree: DeviceTree, tab: string) => dropIn(paneWith(tree, tab), "list");
+export const chipDrop = (tree: DeviceTree, space: string) =>
+  dropIn(chipOf(tree, `Space ${space}`), "plain");
+export const stripDrop = (tree: DeviceTree) => {
+  const found = viewsIn(tree).find(
+    (node) => node.p?.drop?.mode === "list" && node.p.drop.accepts.includes("space"),
+  );
+  if (found?.p?.drop === undefined) throw new Error("no Space strip takes drops");
+  return found.p.drop;
+};
+
+// What a drag shows: each drop indicator as the tabs of its Pane and the part it covers, each
+// insertion line as the chip it is drawn at and on which side, the tab bars tinted, and the
+// Space chips outlined.
+export const dragMarks = (tree: DeviceTree) => ({
+  zones: keyed(tree, "pane:").flatMap((pane) =>
+    keyed(pane, "drop:").map((mark) => ({
+      tabs: keyed(pane, "tab:").map((chip) => labels(chip)[0]),
+      zone: mark.k?.slice("drop:".length),
+    })),
+  ),
+  lines: viewsIn(tree).flatMap((node) => {
+    const line = (node.c ?? []).find(
+      (child) => typeof child === "object" && child.t === "View" && child.k === "insert",
+    );
+    const style = typeof line === "object" ? styleOf(line) : undefined;
+    return style === undefined
+      ? []
+      : [`${style.left === undefined ? "after" : "before"} ${labels(node)[0]}`];
+  }),
+  tinted: keyed(tree, "pane:").flatMap((pane) =>
+    viewsIn(pane).some(
+      (node) => styleOf(node)?.opacity === 0.14 && styleOf(node)?.backgroundColor !== undefined,
+    )
+      ? [keyed(pane, "tab:").map((chip) => labels(chip)[0])]
+      : [],
+  ),
+  outlined: viewsIn(tree).flatMap((node) =>
+    (node.c ?? []).some(
+      (child) => typeof child === "object" && child.t === "View" && child.k === "hot",
+    )
+      ? [labels(node)[0]]
+      : [],
+  ),
+});
+
+// Each drop indicator's part of its Pane, then its fill and its border layer.
+export const dropBoxes = (tree: DeviceTree) =>
+  keyed(tree, "pane:").flatMap((pane) =>
+    keyed(pane, "drop:").map((mark) => [
+      styleOf(mark),
+      ...childrenOf(mark).map((layer) => (typeof layer === "object" ? styleOf(layer) : undefined)),
+    ]),
+  );
+
+export const noMarks = { zones: [], lines: [], tinted: [], outlined: [] };
+
+export const splitters = (tree: DeviceTree) =>
+  keyed(tree, "edge:").map((edge) => {
+    const node = edge.t === "View" ? edge : undefined;
+    const style = styleOf(edge);
+    return {
+      resize: node?.p?.resize,
+      at: [style?.left, style?.top, style?.width, style?.height],
+      cursor: style?.cursor,
+      shown: style?.opacity,
+      hover: node?.p?.hoverStyle?.opacity,
+    };
+  });
+
+// Every drag, drop, resize or onDrag prop anywhere in the tree.
+export const gestureProps = (tree: DeviceTree) =>
+  nodes(tree).flatMap((node) =>
+    node.t === "View" || node.t === "Pressable"
+      ? Object.keys(node.p ?? {}).filter((key) =>
+          ["drag", "drop", "resize", "onDrag"].includes(key),
+        )
+      : [],
+  );

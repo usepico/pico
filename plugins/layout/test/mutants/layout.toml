@@ -591,8 +591,8 @@ catcher = { test = "plugins/layout/src/tabs.test.ts", title = "opens a plain ope
 [[mutant]]
 id = "layout: (tree) the Panes of a row split all start at its left edge"
 file = 'plugins/layout/src/tree.ts'
-find = "        ? { ...box, left: box.left + start * box.width, width: part * box.width }"
-replace = "        ? { ...box, width: part * box.width }"
+find = "      ? { ...box, left: box.left + start * box.width, width: part * box.width }"
+replace = "      ? { ...box, width: part * box.width }"
 catcher = { test = "plugins/layout/src/tabs.test.ts", title = "adds a launcher Pane with split right and split down, removes a Pane with its last tab, lets the other Pane fill its space, and shows the launcher once no Pane is left" }
 
 [[mutant]]
@@ -731,15 +731,15 @@ catcher = { test = "plugins/layout/src/tabs.test.ts", title = "shows only the fo
 [[mutant]]
 id = "layout: (panes) a Pane draws outside its box"
 file = 'plugins/layout/src/desktop.ts'
-find = "        overflow: \"hidden\",\n"
-replace = ""
+find = "        padding: 3,\n        overflow: \"hidden\",\n"
+replace = "        padding: 3,\n"
 catcher = { test = "plugins/layout/src/saved.test.ts", title = "closes and splits the Panes of a saved split with uneven percentages without throwing, and every Pane keeps a box inside the screen and clips what it draws to that box" }
 
 [[mutant]]
 id = "layout: (tabs) it renders after dispose"
 file = 'plugins/layout/src/device.ts'
-find = "    if (!disposed) host.render(render({ layout, catalog, phone, overlay }));"
-replace = "    host.render(render({ layout, catalog, phone, overlay }));"
+find = "    if (!disposed)\n      host.render("
+replace = "    if (true)\n      host.render("
 catcher = { test = "plugins/layout/src/tabs.test.ts", title = "renders nothing more once it is disposed" }
 
 [[mutant]]

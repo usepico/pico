@@ -76,7 +76,28 @@ export interface Box {
   readonly height: number;
 }
 
+export const percent = (value: number) => `${Number(value.toFixed(4))}%` as const;
+
 const whole: Box = { top: 0, left: 0, width: 100, height: 100 };
+
+type Split = Extract<Tree, { readonly type: "split" }>;
+
+export const sharesOf = (split: Split): ReadonlyArray<number> =>
+  split.splitPercentages ?? split.children.map(() => 100 / split.children.length);
+
+const childBoxes = (split: Split, box: Box): ReadonlyArray<Box> => {
+  const shares = sharesOf(split);
+  const total = shares.reduce((sum, share) => sum + share, 0);
+  let offset = 0;
+  return split.children.map((_, at) => {
+    const part = (shares[at] ?? 0) / total;
+    const start = offset;
+    offset += part;
+    return split.direction === "row"
+      ? { ...box, left: box.left + start * box.width, width: part * box.width }
+      : { ...box, top: box.top + start * box.height, height: part * box.height };
+  });
+};
 
 // Each Pane with the box it fills, in percent of the area the tree fills.
 export const boxesOf = (
@@ -84,19 +105,31 @@ export const boxesOf = (
   box: Box = whole,
 ): ReadonlyArray<{ readonly pane: Pane; readonly box: Box }> => {
   if (tree.type === "tabs") return [{ pane: tree, box }];
-  const shares = tree.splitPercentages ?? tree.children.map(() => 1);
-  const total = shares.reduce((sum, share) => sum + share, 0);
-  let offset = 0;
+  const boxes = childBoxes(tree, box);
+  return tree.children.flatMap((child, at) => boxesOf(child, boxes[at] ?? box));
+};
+
+export interface Edge {
+  readonly path: MosaicPath;
+  readonly index: number;
+  readonly direction: "row" | "column";
+  readonly split: Box;
+  readonly after: Box;
+}
+
+export const edgesOf = (
+  tree: Tree,
+  box: Box = whole,
+  path: MosaicPath = [],
+): ReadonlyArray<Edge> => {
+  if (tree.type === "tabs") return [];
+  const boxes = childBoxes(tree, box);
   return tree.children.flatMap((child, at) => {
-    const part = (shares[at] ?? 0) / total;
-    const start = offset;
-    offset += part;
-    return boxesOf(
-      child,
-      tree.direction === "row"
-        ? { ...box, left: box.left + start * box.width, width: part * box.width }
-        : { ...box, top: box.top + start * box.height, height: part * box.height },
-    );
+    const own = boxes[at] ?? box;
+    const inner = edgesOf(child, own, [...path, at]);
+    return at === 0
+      ? inner
+      : [{ path, index: at, direction: tree.direction, split: box, after: own }, ...inner];
   });
 };
 

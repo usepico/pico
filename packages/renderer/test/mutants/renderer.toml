@@ -1087,3 +1087,10 @@ file = 'packages/renderer/src/subscription.tsx'
 find = 'view.rows.size === 1 ? onLayout : undefined'
 replace = 'undefined'
 catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'reveals a Subscribe of a view of one row' }
+
+[[mutant]]
+id = 'renderer: (reveal) a failed Subscribe child is never measured'
+file = 'packages/renderer/src/subscription.tsx'
+find = 'onLayout={onLayout} />'
+replace = '/>'
+catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'reveals a Subscribe whose view failed' }

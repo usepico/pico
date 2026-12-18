@@ -39,7 +39,6 @@ export const Subscription = ({
         <Placeholder text={`Cannot show ${call.action}: ${view.problem}`} onLayout={onLayout} />
       );
     case "Shown": {
-      // A view of one row draws one box, which its parent may measure.
       const measured = view.rows.size === 1 ? onLayout : undefined;
       return (
         <Contain what={call.action} reset={view.rows}>

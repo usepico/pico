@@ -521,27 +521,46 @@ it("keeps the revealed child in view when siblings before it are inserted, grow 
 const pixel =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
 
-it.each([
-  ["an Image", { t: "Image", p: { src: { uri: pixel }, alt: "target", width: 100, height: 20 } }],
-  [
-    "an Image that cannot load",
-    { t: "Image", p: { src: { uri: "https://example.com/a.png" }, alt: "target" } },
-  ],
-  ["an Svg", { t: "Svg", p: { xml: "<svg/>", width: 100, height: 20 } }],
-  [
-    "a Subscribe of a view of one row",
-    { t: "Subscribe", p: { action: "acme/fix/row", input: {} } },
-  ],
-])("reveals %s", async (_, target) => {
+type Daemon = ReturnType<typeof fakeDaemon>;
+const row = { action: "acme/fix/row", input: {} };
+const serving = (serve: (daemon: Daemon) => void) => async (daemon: Daemon) => {
+  await vi.waitFor(() => expect(daemon.open(row.action)).toHaveLength(1));
+  serve(daemon);
+};
+
+interface Revealed {
+  readonly name: string;
+  readonly target: Readonly<Record<string, Schema.Json>>;
+  readonly serve?: (daemon: Daemon) => Promise<void>;
+}
+
+it.each<Revealed>([
+  {
+    name: "an Image",
+    target: { t: "Image", p: { src: { uri: pixel }, alt: "target", width: 100, height: 20 } },
+  },
+  {
+    name: "an Image that cannot load",
+    target: { t: "Image", p: { src: { uri: "https://example.com/a.png" }, alt: "target" } },
+  },
+  { name: "an Svg", target: { t: "Svg", p: { xml: "<svg/>", width: 100, height: 20 } } },
+  {
+    name: "a Subscribe of a view of one row",
+    target: { t: "Subscribe", p: row },
+    serve: serving((daemon) => daemon.send(row.action, snapshot({ t: "View", c: ["row"] }))),
+  },
+  {
+    name: "a Subscribe whose view failed",
+    target: { t: "Subscribe", p: row },
+    serve: serving((daemon) => daemon.end(row.action, "it broke")),
+  },
+])("reveals $name", async ({ target, serve }) => {
   const children = tabs.map((k, at) => (at === 20 ? { ...target, k } : { t: "View", k, c: [k] }));
   const { daemon, screen } = await recording({
     t: "View",
     c: [{ t: "ScrollView", p: { horizontal: true, reveal: "t20" }, c: children }],
   });
-  if (target.t === "Subscribe") {
-    await vi.waitFor(() => expect(daemon.open("acme/fix/row")).toHaveLength(1));
-    daemon.send("acme/fix/row", snapshot({ t: "View", c: ["row"] }));
-  }
+  await serve?.(daemon);
   const content = (await textOf(screen.container, "t0")).parentElement?.parentElement;
   const scroller = content?.parentElement;
   if (content == null || scroller == null) throw new Error("the row is not drawn");

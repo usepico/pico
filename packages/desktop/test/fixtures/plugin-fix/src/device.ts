@@ -45,13 +45,18 @@ const box = (label: string, style: Record<string, Schema.Json>): DeviceTree => (
 
 const tree = (state: State): DeviceTree => ({
   t: "View",
-  p: { style: { flexDirection: "row", padding: 12, gap: 16 } },
+  p: { style: { flexDirection: "row", flexWrap: "wrap", padding: 12, gap: 16 } },
   c: [
-    { t: "View", k: "drive", p: { style: { width: 420, gap: 8 } }, c: drive(state) },
+    {
+      t: "View",
+      k: "drive",
+      p: { style: { width: "100%", maxWidth: 420, gap: 8 } },
+      c: drive(state),
+    },
     {
       t: "View",
       k: "heard",
-      p: { style: { flex: 1, gap: 4 } },
+      p: { style: { flex: 1, minWidth: 300, gap: 4 } },
       c: [
         { t: "Text", p: { style: { fontWeight: "600" } }, c: ["Heard, newest last"] },
         {

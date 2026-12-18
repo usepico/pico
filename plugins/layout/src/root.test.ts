@@ -6,7 +6,7 @@ import * as TestClock from "effect/testing/TestClock";
 import { Actions } from "@usepico/kernel-api";
 import { LayoutApi } from "@usepico/layout/api";
 import { UiApi } from "@usepico/ui/api";
-import { defaults, merge, type Node, type ViewOp } from "@usepico/ui-api";
+import { defaults, merge, type Node, resolveColor, type ViewOp } from "@usepico/ui-api";
 import { deviceSha256, deviceSource, type OpensGate, withLayout } from "../test/layout.ts";
 
 const tokens = {
@@ -109,6 +109,24 @@ describe("pico/layout/root", () => {
           ),
         ),
       ),
+  );
+
+  it.effect(
+    "draws drops in the color a theme sets for pico/layout.drop, or else in the theme's primary",
+    () =>
+      Effect.gen(function* () {
+        const dropIn = (fixture: "red-drop" | "teal-primary") =>
+          withLayout(
+            [fixture],
+            Effect.map(root, (first) =>
+              (["light", "dark"] as const).map((scheme) =>
+                resolveColor(merge(defaults, themeOf(first).p), scheme, "$pico/layout.drop"),
+              ),
+            ),
+          );
+        expect(yield* dropIn("red-drop")).toStrictEqual(["#ff0000", "#ff0000"]);
+        expect(yield* dropIn("teal-primary")).toStrictEqual(["#008080", "#008080"]);
+      }),
   );
 
   it.effect("asks pico/ui for the views and the theme again for each subscriber", () =>

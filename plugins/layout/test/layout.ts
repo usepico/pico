@@ -25,11 +25,23 @@ import alpha from "./fixtures/plugin-alpha/src/index.ts";
 import beta from "./fixtures/plugin-beta/src/index.ts";
 import notes from "./fixtures/plugin-notes/src/index.ts";
 import opener from "./fixtures/plugin-opener/src/index.ts";
+import redDrop from "./fixtures/plugin-red-drop/src/index.ts";
 import shifting from "./fixtures/plugin-shifting/src/index.ts";
 import solar from "./fixtures/plugin-solar/src/index.ts";
+import tealPrimary from "./fixtures/plugin-teal-primary/src/index.ts";
 import tools from "./fixtures/plugin-tools/src/index.ts";
 
-const fixtures = { alpha, beta, notes, opener, shifting, solar, tools };
+const fixtures = {
+  alpha,
+  beta,
+  notes,
+  opener,
+  shifting,
+  solar,
+  tools,
+  "red-drop": redDrop,
+  "teal-primary": tealPrimary,
+};
 type Fixture = keyof typeof fixtures;
 
 export const deviceSource = 'module.exports.Tabs = function Tabs() { return "a stand-in"; };\n';

@@ -51,7 +51,6 @@ const messageOf = ({ sender, ...row }: Row): Message =>
   sender === null ? row : { ...row, from: sender };
 
 const conditions = (sql: SqlClient.SqlClient, scope: Scope) => [
-  sql.literal("1 = 1"),
   ...(scope.role === undefined ? [] : [sql`messages.role = ${scope.role}`]),
   ...(scope.from === undefined ? [] : [sql.in("messages.sender", scope.from)]),
   ...(scope.since === undefined ? [] : [sql`messages.at >= ${scope.since}`]),
@@ -135,31 +134,39 @@ const store = (sql: SqlClient.SqlClient) => {
         ),
       );
     },
+    // words.rowid is the message's seq, and FTS5 reads matches in rowid order, so newest stops
+    // after limit matches; bm25 scores every match. Without a filter, only words is counted.
     search: (
       match: string,
       scope: Scope,
       { order, limit, offset }: { order: "relevance" | "newest"; limit: number; offset: number },
-    ) =>
-      Effect.orDie(
+    ) => {
+      const filters = conditions(sql, scope);
+      return Effect.orDie(
         Effect.all({
           rows: Effect.map(
             sql<Row>`
-            SELECT ${sql.literal(columns)} FROM words JOIN messages ON messages.seq = words.rowid
-            WHERE words MATCH ${match} AND ${sql.and(conditions(sql, scope))}
-            ORDER BY ${sql.literal(order === "relevance" ? "bm25(words), " : "")}messages.seq DESC
-            LIMIT ${limit} OFFSET ${offset}
-          `,
+              SELECT ${sql.literal(columns)} FROM words JOIN messages ON messages.seq = words.rowid
+              WHERE words MATCH ${match} AND ${sql.and(filters)}
+              ORDER BY ${sql.literal(order === "relevance" ? "bm25(words), " : "")}words.rowid DESC
+              LIMIT ${limit} OFFSET ${offset}
+            `,
             (rows) => rows.map(messageOf),
           ),
           total: Effect.map(
-            sql<{ readonly total: number }>`
-            SELECT count(*) AS total FROM words JOIN messages ON messages.seq = words.rowid
-            WHERE words MATCH ${match} AND ${sql.and(conditions(sql, scope))}
-          `,
+            filters.length === 0
+              ? sql<{ readonly total: number }>`
+                  SELECT count(*) AS total FROM words WHERE words MATCH ${match}
+                `
+              : sql<{ readonly total: number }>`
+                  SELECT count(*) AS total FROM words JOIN messages ON messages.seq = words.rowid
+                  WHERE words MATCH ${match} AND ${sql.and(filters)}
+                `,
             ([row]) => row?.total ?? 0,
           ),
         }),
-      ),
+      );
+    },
     page: (session: SessionId, filter: Filter, range: Page) =>
       Effect.orDie(page(session, filter, range)),
     at: (session: SessionId, seq: Seq) =>

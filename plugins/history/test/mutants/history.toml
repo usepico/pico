@@ -263,8 +263,8 @@ catcher = { test = 'plugins/history/src/filters.test.ts', title = "puts the best
 [[mutant]]
 id = 'history: newest puts the oldest first'
 file = 'plugins/history/src/store.ts'
-find = 'ORDER BY ${sql.literal(order === "relevance" ? "bm25(words), " : "")}messages.seq DESC'
-replace = 'ORDER BY ${sql.literal(order === "relevance" ? "bm25(words), " : "")}messages.seq ASC'
+find = 'ORDER BY ${sql.literal(order === "relevance" ? "bm25(words), " : "")}words.rowid DESC'
+replace = 'ORDER BY ${sql.literal(order === "relevance" ? "bm25(words), " : "")}words.rowid ASC'
 catcher = { test = 'plugins/history/src/filters.test.ts', title = "keeps the matches of a role, of senders, from since up to until in the daemon's time zone, in or out of sessions, and pages with limit and offset" }
 
 [[mutant]]

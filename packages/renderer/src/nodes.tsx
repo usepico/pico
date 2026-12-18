@@ -41,24 +41,33 @@ const LoadedImage = ({
   uri,
   alt,
   style,
+  onLayout,
 }: {
   readonly uri: string;
   readonly alt: string;
   readonly style: ReturnType<typeof resolveStyle>;
+  readonly onLayout: Measured | undefined;
 }) => {
   const [state, setState] = useState<Loaded>({ _tag: "Showing" });
   if (!uri.startsWith("data:"))
     return (
       <Placeholder
         text={`Cannot show the image "${alt}": its URI is not a data: URI, so it was not loaded`}
+        onLayout={onLayout}
       />
     );
   if (state._tag === "Failed")
-    return <Placeholder text={`Cannot show the image "${alt}": its image data does not decode`} />;
+    return (
+      <Placeholder
+        text={`Cannot show the image "${alt}": its image data does not decode`}
+        onLayout={onLayout}
+      />
+    );
   return (
     <Image
       source={{ uri }}
       aria-label={alt}
+      onLayout={onLayout}
       style={style}
       onError={() => setState({ _tag: "Failed" })}
     />
@@ -75,10 +84,12 @@ const FetchedImage = ({
   src,
   alt,
   style,
+  onLayout,
 }: {
   readonly src: Fetch;
   readonly alt: string;
   readonly style: ReturnType<typeof resolveStyle>;
+  readonly onLayout: Measured | undefined;
 }) => {
   const { modules } = useRenderer();
   const [state, setState] = useState<Fetched>({ _tag: "Loading" });
@@ -94,11 +105,16 @@ const FetchedImage = ({
   }, [modules]);
   switch (state._tag) {
     case "Loading":
-      return <View style={style} />;
+      return <View style={style} onLayout={onLayout} />;
     case "Shown":
-      return <LoadedImage uri={state.uri} alt={alt} style={style} />;
+      return <LoadedImage uri={state.uri} alt={alt} style={style} onLayout={onLayout} />;
     case "Failed":
-      return <Placeholder text={`Cannot show the image "${alt}": ${state.problem}`} />;
+      return (
+        <Placeholder
+          text={`Cannot show the image "${alt}": ${state.problem}`}
+          onLayout={onLayout}
+        />
+      );
   }
 };
 
@@ -191,7 +207,14 @@ const NodeView = ({
         </ThemeLayerProvider>
       );
     case "Subscribe":
-      return <Subscription key={JSON.stringify(node.p)} call={node.p} Tree={TreeView} />;
+      return (
+        <Subscription
+          key={JSON.stringify(node.p)}
+          call={node.p}
+          Tree={TreeView}
+          onLayout={onLayout}
+        />
+      );
     case "Device":
       return <DeviceView key={mountKey(node)} node={node} Tree={TreeView} onLayout={onLayout} />;
     case "Keys":
@@ -208,13 +231,17 @@ const NodeView = ({
         ...(height === undefined ? {} : { height }),
       });
       if (!("uri" in src))
-        return <FetchedImage key={src.sha256} src={src} alt={alt} style={sized} />;
-      return <LoadedImage key={src.uri} uri={src.uri} alt={alt} style={sized} />;
+        return (
+          <FetchedImage key={src.sha256} src={src} alt={alt} style={sized} onLayout={onLayout} />
+        );
+      return (
+        <LoadedImage key={src.uri} uri={src.uri} alt={alt} style={sized} onLayout={onLayout} />
+      );
     }
     case "Svg": {
       const { xml, width, height } = node.p;
       const painted = inheriting(xml, color(theme, node.p.color ?? "$foreground"));
-      return <Svg xml={painted} width={width} height={height} />;
+      return <Svg xml={painted} width={width} height={height} onLayout={onLayout} />;
     }
     case "ActivityIndicator":
       return (

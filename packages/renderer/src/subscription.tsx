@@ -5,16 +5,18 @@ import { useRenderer } from "./context.ts";
 import { ordered, reduce, showing, waiting } from "./rows.ts";
 import { Bleed, noBleed } from "./surface.tsx";
 import { Placeholder } from "./text.tsx";
-import type { AnyTree } from "./tree.ts";
+import type { TreeProps } from "./scroll.tsx";
 
 // One subscription to a view, open while this element is mounted. Its parent keys it by the call,
 // so another call mounts a new subscription.
 export const Subscription = ({
   call,
   Tree,
+  onLayout,
 }: {
   readonly call: Call;
-  readonly Tree: ComponentType<{ readonly tree: AnyTree }>;
+  readonly Tree: ComponentType<TreeProps>;
+  readonly onLayout?: TreeProps["onLayout"];
 }) => {
   const { client } = useRenderer();
   const bleed = useContext(Bleed);
@@ -33,16 +35,21 @@ export const Subscription = ({
     case "Waiting":
       return null;
     case "Failed":
-      return <Placeholder text={`Cannot show ${call.action}: ${view.problem}`} />;
-    case "Shown":
+      return (
+        <Placeholder text={`Cannot show ${call.action}: ${view.problem}`} onLayout={onLayout} />
+      );
+    case "Shown": {
+      // A view of one row draws one box, which its parent may measure.
+      const measured = view.rows.size === 1 ? onLayout : undefined;
       return (
         <Contain what={call.action} reset={view.rows}>
           <Bleed.Provider value={view.rows.size > 1 ? noBleed : bleed}>
             {ordered(view.rows).map((row) => (
-              <Tree key={row.key} tree={row.tree} />
+              <Tree key={row.key} tree={row.tree} onLayout={measured} />
             ))}
           </Bleed.Provider>
         </Contain>
       );
+    }
   }
 };

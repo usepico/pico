@@ -51,7 +51,14 @@ const platform: Platform = {
         return root;
       });
     },
-    Draw: ({ xml, width, height }) => <SvgXml xml={xml} width={width} height={height} />,
+    Draw: ({ xml, width, height, onLayout }) => (
+      <SvgXml
+        xml={xml}
+        width={width}
+        height={height}
+        {...(onLayout === undefined ? {} : { onLayout })}
+      />
+    ),
   },
 };
 

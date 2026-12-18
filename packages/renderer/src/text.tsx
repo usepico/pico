@@ -37,14 +37,26 @@ export const StyledText = ({
 export const gapText = (what: string) =>
   `Cannot show ${what}: this version of the app does not support it`;
 
-export const Placeholder = ({ text }: { readonly text: string }) => {
+export const Placeholder = ({
+  text,
+  onLayout,
+}: {
+  readonly text: string;
+  readonly onLayout?: ((event: LayoutChangeEvent) => void) | undefined;
+}) => {
   const theme = useTheme();
   const inText = useContext(InText);
   const muted: TextStyle = { color: "$muted-foreground", fontSize: 12 };
-  if (inText) return <StyledText style={muted}>{`[${text}]`}</StyledText>;
+  if (inText)
+    return (
+      <StyledText style={muted} onLayout={onLayout}>
+        {`[${text}]`}
+      </StyledText>
+    );
   return (
     <View
       role="alert"
+      onLayout={onLayout}
       style={resolveStyle(theme, {
         borderWidth: 1,
         borderColor: "$border",

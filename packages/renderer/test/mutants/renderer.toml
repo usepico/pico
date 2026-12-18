@@ -232,7 +232,7 @@ find = """
         <Contain what={call.action} reset={view.rows}>
           <Bleed.Provider value={view.rows.size > 1 ? noBleed : bleed}>
             {ordered(view.rows).map((row) => (
-              <Tree key={row.key} tree={row.tree} />
+              <Tree key={row.key} tree={row.tree} onLayout={measured} />
             ))}
           </Bleed.Provider>
         </Contain>"""
@@ -271,8 +271,8 @@ catcher = { test = 'packages/renderer/src/device.test.tsx', title = "renders a p
 [[mutant]]
 id = "image: a fetched Image shows a placeholder"
 file = 'packages/renderer/src/nodes.tsx'
-find = 'return <FetchedImage key={src.sha256} src={src} alt={alt} style={sized} />;'
-replace = 'return <Placeholder text={gapText("an Image whose bytes a plugin sends")} />;'
+find = '<FetchedImage key={src.sha256} src={src} alt={alt} style={sized} onLayout={onLayout} />'
+replace = '<Placeholder text={gapText("an Image whose bytes a plugin sends")} />'
 catcher = { test = 'packages/renderer/src/image.test.tsx', title = "shows a fetched Image's data: URI once its SHA-256 matches, and fetches it once per SHA-256" }
 
 [[mutant]]
@@ -280,8 +280,10 @@ id = "image: a fetched Image shows without its alt"
 file = 'packages/renderer/src/nodes.tsx'
 find = '''
       aria-label={alt}
+      onLayout={onLayout}
       style={style}'''
 replace = '''
+      onLayout={onLayout}
       style={style}'''
 catcher = { test = 'packages/renderer/src/image.test.tsx', title = "shows a fetched Image's data: URI once its SHA-256 matches, and fetches it once per SHA-256" }
 
@@ -957,8 +959,8 @@ catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'scrolls a Sc
 [[mutant]]
 id = 'renderer: (reveal) a new reveal waits for a layout'
 file = 'packages/renderer/src/scroll.tsx'
-find = '  useEffect(show, [reveal]);'
-replace = ''
+find = '  }, [reveal, order]);'
+replace = '  }, [order]);'
 catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'scrolls a ScrollView the least that shows the child its reveal names whole, whenever reveal or the layout changes' }
 
 [[mutant]]
@@ -985,8 +987,11 @@ catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'scrolls a Sc
 [[mutant]]
 id = 'renderer: (reveal) a Text child is never measured'
 file = 'packages/renderer/src/text.tsx'
-find = '      onLayout={onLayout}'
-replace = ''
+find = '''
+    <Text
+      onLayout={onLayout}'''
+replace = '''
+    <Text'''
 catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'scrolls a ScrollView the least that shows the child its reveal names whole, whenever reveal or the layout changes' }
 
 [[mutant]]
@@ -1009,3 +1014,76 @@ file = 'packages/renderer/src/context.ts'
 find = 'export const OpenContext = createContext<OpenTo | undefined>(undefined);'
 replace = 'export const OpenContext = createContext<OpenTo | undefined>(() => undefined);'
 catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'logs one warning and calls nothing for an open no Device above handles' }
+
+[[mutant]]
+id = 'renderer: (keys) releasing a bare modifier fires nothing while another is held'
+file = 'packages/renderer/src/keys.tsx'
+find = 'modifiers.find((each) => each === keys.trim())'
+replace = 'undefined'
+catcher = { test = 'packages/renderer/src/input.test.tsx', title = "fires a bare modifier's keyup binding when that key is released while other modifiers are still held" }
+
+[[mutant]]
+id = 'renderer: (reveal) reordered children are not measured again'
+file = 'packages/renderer/src/scroll.tsx'
+find = '  }, [reveal, order]);'
+replace = '  }, [reveal]);'
+catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'keeps the revealed child in view when siblings before it are inserted, grow or reorder, and forgets children that are gone' }
+
+[[mutant]]
+id = 'renderer: (reveal) a sibling that grows moves no reveal'
+file = 'packages/renderer/src/scroll.tsx'
+find = '''
+      onContentSizeChange={measure}
+'''
+replace = ''
+catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'keeps the revealed child in view when siblings before it are inserted, grow or reorder, and forgets children that are gone' }
+
+[[mutant]]
+id = 'renderer: (reveal) a moved child keeps the box it had'
+file = 'packages/renderer/src/scroll.tsx'
+find = '"measureLayout" in target'
+replace = 'false'
+catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'keeps the revealed child in view when siblings before it are inserted, grow or reorder, and forgets children that are gone' }
+
+[[mutant]]
+id = 'renderer: (reveal) a removed child keeps its box'
+file = 'packages/renderer/src/scroll.tsx'
+find = '''
+    for (const k of children.current.keys()) if (!present.has(k)) children.current.delete(k);
+'''
+replace = ''
+catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'keeps the revealed child in view when siblings before it are inserted, grow or reorder, and forgets children that are gone' }
+
+[[mutant]]
+id = 'renderer: (reveal) an Image child is never measured'
+file = 'packages/renderer/src/nodes.tsx'
+find = '''
+      aria-label={alt}
+      onLayout={onLayout}'''
+replace = '      aria-label={alt}'
+catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'reveals an Image' }
+
+[[mutant]]
+id = 'renderer: (reveal) a Placeholder is never measured'
+file = 'packages/renderer/src/text.tsx'
+find = '''
+      role="alert"
+      onLayout={onLayout}'''
+replace = '      role="alert"'
+catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'reveals an Image that cannot load' }
+
+[[mutant]]
+id = 'renderer: (reveal) an Svg child is never measured'
+file = 'packages/renderer/src/svg.tsx'
+find = '''
+    onLayout={onLayout}
+'''
+replace = ''
+catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'reveals an Svg' }
+
+[[mutant]]
+id = 'renderer: (reveal) a Subscribe child is never measured'
+file = 'packages/renderer/src/subscription.tsx'
+find = 'view.rows.size === 1 ? onLayout : undefined'
+replace = 'undefined'
+catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'reveals a Subscribe of a view of one row' }

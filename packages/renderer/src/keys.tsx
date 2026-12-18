@@ -12,6 +12,17 @@ const editable = "[contenteditable],input,select,textarea";
 const inInput = (event: KeyboardEvent) =>
   event.target instanceof Element && event.target.matches(editable);
 
+const modifiers = ["Shift", "Meta", "Alt", "Control"] as const;
+
+// tinykeys matches no press while a modifier the binding does not name is held, so releasing a bare
+// modifier lists the others as optional.
+const pattern = ({ keys, on }: Binding): string => {
+  const released = on === "keyup" ? modifiers.find((each) => each === keys.trim()) : undefined;
+  if (released === undefined) return keys;
+  const others = modifiers.filter((each) => each !== released).map((each) => `[${each}]`);
+  return [...others, released].join("+");
+};
+
 interface Group {
   readonly on: "keydown" | "keyup";
   readonly inInputs: boolean;
@@ -48,12 +59,14 @@ export const Keys = ({
     if (Platform.OS !== "web") return;
     const stops = groupsOf(bindings).map(({ on, inInputs, bindings: group }) => {
       const handlers: Record<string, (event: KeyboardEvent) => void> = {};
-      for (const { keys } of group)
+      for (const binding of group) {
+        const keys = pattern(binding);
         handlers[keys] = (event) => {
           event.preventDefault();
           const press: KeyPress = { key: event.key, repeat: event.repeat };
-          for (const each of group) if (each.keys === keys) send.current?.(each.event, press);
+          for (const each of group) if (pattern(each) === keys) send.current?.(each.event, press);
         };
+      }
       return tinykeys(window, handlers, {
         event: on,
         ignore: (event) => event.isComposing || (!inInputs && inInput(event)),

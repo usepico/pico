@@ -8,6 +8,7 @@ import { channels } from "./channels.ts";
 import { openClientDb, SqlCall } from "./client-db.ts";
 import { connectionTo, explainUnopened } from "./connection.ts";
 import { homeFrom } from "./home.ts";
+import { menuTemplate } from "./menu.ts";
 import { windowOptions } from "./window.ts";
 
 export { type Bridge, UnopenedReason } from "./bridge.ts";
@@ -35,6 +36,9 @@ export interface ElectronParts {
     readonly on: (channel: string, listener: (event: { returnValue: unknown }) => void) => void;
   };
   readonly openWindow: (options: Electron.BrowserWindowConstructorOptions) => Window;
+  readonly setApplicationMenu: (
+    template: ReadonlyArray<Electron.MenuItemConstructorOptions>,
+  ) => void;
 }
 
 export interface Window {
@@ -65,7 +69,7 @@ const absolute = (dir: string) =>
   );
 
 export const start = (
-  { app, ipcMain, openWindow }: ElectronParts,
+  { app, ipcMain, openWindow, setApplicationMenu }: ElectronParts,
   { argv, env, dir, platform }: Launch,
 ) => {
   // Set before ready: an accessory app shows no Dock icon and never takes the front, even at launch.
@@ -84,6 +88,7 @@ export const start = (
   );
   app.on("window-all-closed", () => app.quit());
   return app.whenReady().then(() => {
+    setApplicationMenu(menuTemplate(platform));
     const db = openClientDb(`${app.getPath("userData")}/client.db`);
     app.on("will-quit", () => db.close());
     ipcMain.on(channels.load, (event) => {

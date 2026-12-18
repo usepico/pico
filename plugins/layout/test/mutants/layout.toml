@@ -1189,3 +1189,17 @@ file = 'plugins/layout/src/marks.ts'
 find = "color: \"$info-foreground\""
 replace = "color: \"$primary-foreground\""
 catcher = { test = "plugins/layout/src/drag.test.ts", title = "colors each drag ghost like the drop indicator, with the info color's foreground for its title" }
+
+[[mutant]]
+id = "layout: (move) a tab dropped on its own Space's chip keeps the Space its hover switched to"
+file = 'plugins/layout/src/move.ts'
+find = "if (to.id === from.id) return to.id === layout.current ? layout : switchTo(layout, to.id);"
+replace = "if (to.id === from.id) return layout;"
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "returns to a tab's own Space when the tab is dropped on that Space's chip after its hover switched away, moves nothing, and saves the layout it had before the drag" }
+
+[[mutant]]
+id = "layout: (move) a tab dropped on its own current Space's chip saves"
+file = 'plugins/layout/src/move.ts'
+find = "if (to.id === from.id) return to.id === layout.current ? layout : switchTo(layout, to.id);"
+replace = "if (to.id === from.id) return switchTo(layout, to.id);"
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "moves a tab dropped on another Space's chip into that Space's focused Pane as its last, active tab, and makes that Space current; its own Space's chip shows the outline but takes nothing" }

@@ -319,6 +319,7 @@ describe("Tabs dragging on the desktop", () => {
     own.drop(chipDrop(tree(), "Note 2"));
     expect(spaces(tree())).toStrictEqual(["[Note 2]", "Note 3"]);
     expect(panes(tree())).toStrictEqual([pane(["Note 1", "Note 2"], "Note 2", true)]);
+    expect(saves).toHaveLength(before);
     const moving = drag(dragOf(tree(), "Note 2"));
     moving.over(chipDrop(tree(), "Note 3"));
     expect(dragMarks(tree())).toStrictEqual({ ...noMarks, outlined: ["Space Note 3"] });
@@ -399,6 +400,30 @@ describe("Tabs dragging on the desktop", () => {
       "Note 3",
       "Note 4",
     ]);
+  });
+
+  it("returns to a tab's own Space when the tab is dropped on that Space's chip after its hover switched away, moves nothing, and saves the layout it had before the drag", () => {
+    vi.useFakeTimers();
+    const { tree, drag, open, instance, saves } = notes12();
+    drag(dragOf(tree(), "Note 1")).drop(paneDrop(tree(), "Note 1"), { zone: "right" });
+    open(note("3"), { meta: true });
+    instance.dispatch("space:s1");
+    const start = [pane(["Note 2"], "Note 2", false), pane(["Note 1"], "Note 1", true)];
+    expect(panes(tree())).toStrictEqual(start);
+    const before = saves.at(-1);
+    const moving = drag(dragOf(tree(), "Note 2"));
+    moving.over(chipDrop(tree(), "Note 3"));
+    vi.advanceTimersByTime(750);
+    expect(spaces(tree())).toStrictEqual(["Note 1", "[Note 3]"]);
+    moving.over(chipDrop(tree(), "Note 1"));
+    vi.advanceTimersByTime(300);
+    moving.drop(chipDrop(tree(), "Note 1"));
+    expect(spaces(tree())).toStrictEqual(["[Note 1]", "Note 3"]);
+    expect(panes(tree())).toStrictEqual(start);
+    expect(saves.at(-1)).toStrictEqual(before);
+    const reloaded = mount({ saved: saves.at(-1) });
+    expect(spaces(reloaded.tree())).toStrictEqual(["[Note 1]", "Note 3"]);
+    expect(panes(reloaded.tree())).toStrictEqual(start);
   });
 
   it("moves a tab dropped on another Space's chip into that Space's focused Pane, not its first", () => {

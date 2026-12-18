@@ -18,6 +18,7 @@ import {
   replaceSpaces,
   type Side,
   spaceOfTab,
+  switchTo,
 } from "./edit.ts";
 import { keyOf, type Layout, type Space, type SpaceId, withSpace } from "./layout.ts";
 import { type Pane, type PaneId, paneOf, panesOf, type TabId, type Tree, updated } from "./tree.ts";
@@ -123,7 +124,8 @@ export const moveTab = (layout: Layout, tab: TabId, place: Place): Layout => {
   if (from === undefined || from.root === null || source === undefined) return layout;
   if (place._tag === "Space") {
     const to = layout.spaces.find((space) => space.id === place.space);
-    if (to === undefined || to.id === from.id) return layout;
+    if (to === undefined) return layout;
+    if (to.id === from.id) return to.id === layout.current ? layout : switchTo(layout, to.id);
     return moveAcross(layout, tab, to, focusedPath(to), { type: "tab-container" });
   }
   const target = paneById(layout, place.pane);

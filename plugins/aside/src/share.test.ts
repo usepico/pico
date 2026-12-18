@@ -1,16 +1,15 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
-import { AsideApi, ThreadId } from "@usepico/aside/api";
-import { Actions } from "@usepico/kernel-api";
+import { ThreadId } from "@usepico/aside/api";
 import {
   afterA,
-  ask,
   asides,
   failureOf,
   call,
   readAll,
   render,
+  share,
   replyWith,
   S1,
   said,
@@ -19,28 +18,9 @@ import {
   texts,
   untilRunEnds,
   user,
+  withExchange,
   withKernel,
-  type Kit,
 } from "../test/aside.ts";
-
-const share = (thread: ThreadId, note?: string) =>
-  Actions.call(AsideApi.actions.share, {
-    session: S1,
-    thread,
-    ...(note === undefined ? {} : { note }),
-  });
-
-// S1 after A, with one exchange in a thread: q1 answered a1. Returns the thread and the request
-// that asked q1.
-const withExchange = (kit: Kit) =>
-  Effect.gen(function* () {
-    yield* afterA(kit);
-    const asking = yield* Effect.forkChild(ask("q1"));
-    const request = yield* kit.answer(text("a1"));
-    const output = yield* Fiber.join(asking);
-    if (output._tag !== "Answered") return yield* Effect.die(`ask answered ${output._tag}`);
-    return { thread: output.thread, asked: request };
-  });
 
 const message = "Use the printer in room 4; room 3's is broken.";
 
@@ -86,6 +66,7 @@ describe("pico/aside/share", () => {
             note: "room 4",
             text: message,
             input: output._tag === "Shared" ? output.input : undefined,
+            usage: { input: 10, output: 5, cacheRead: 3, cacheWrite: 1 },
           });
         }),
       ),
@@ -106,19 +87,25 @@ describe("pico/aside/share", () => {
     ),
   );
 
-  it.effect("refuses the tool calls of the share's reply and sends the text of the next", () =>
-    withKernel((kit) =>
-      Effect.gen(function* () {
-        const { thread } = yield* withExchange(kit);
-        const sharing = yield* Effect.forkChild(share(thread));
-        yield* kit.answer(replyWith([call("toolu_share")]));
-        const second = yield* kit.answer(text(message));
-        expect(second.messages.at(-1)).toMatchObject({ role: "result", failed: true });
-        yield* kit.answer(text("ok"));
-        expect(yield* Fiber.join(sharing)).toMatchObject({ _tag: "Shared", text: message });
-        expect(kit.ran).toStrictEqual([]);
-      }),
-    ),
+  it.effect(
+    "refuses the tool calls of the share's reply, sends the text of the next, and records the usage of both calls",
+    () =>
+      withKernel((kit) =>
+        Effect.gen(function* () {
+          const { thread } = yield* withExchange(kit);
+          const sharing = yield* Effect.forkChild(share(thread));
+          yield* kit.answer(replyWith([call("toolu_share")]));
+          const second = yield* kit.answer(text(message));
+          expect(second.messages.at(-1)).toMatchObject({ role: "result", failed: true });
+          yield* kit.answer(text("ok"));
+          expect(yield* Fiber.join(sharing)).toMatchObject({ _tag: "Shared", text: message });
+          expect(kit.ran).toStrictEqual([]);
+          expect(asides(yield* readAll(S1)).at(-1)).toMatchObject({
+            _tag: "Shared",
+            usage: { input: 20, output: 10, cacheRead: 6, cacheWrite: 2 },
+          });
+        }),
+      ),
   );
 
   it.effect("fails and sends nothing when the model writes no text", () =>

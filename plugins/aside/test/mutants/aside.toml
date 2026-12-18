@@ -103,11 +103,11 @@ catcher = { test = 'plugins/aside/src/ask.test.ts', title = "answers while the s
 id = 'aside: ask writes no aside entry'
 file = 'plugins/aside/src/index.ts'
 find = '''
-                  yield* write(session, {
+                  const written = yield* write(session, {
                     _tag: "Asked",
 '''
 replace = '''
-                  yield* Effect.void;
+                  const written = { _tag: "Written" };
                   void ({
                     _tag: "Asked",
 '''
@@ -192,15 +192,15 @@ catcher = { test = 'plugins/aside/src/ask.test.ts', title = "runs no tool the as
 [[mutant]]
 id = 'aside: asks on one thread run at once'
 file = 'plugins/aside/src/index.ts'
-find = ') => alone(`${session}/${thread}`, effect);'
-replace = ') => effect;'
+find = 'work.run(session, alone(`${session}/${thread}`, effect));'
+replace = 'work.run(session, effect);'
 catcher = { test = 'plugins/aside/src/ask.test.ts', title = 'runs asks on one thread one at a time, so each later one sees the earlier exchanges, and asks on another thread beside them' }
 
 [[mutant]]
 id = 'aside: asks on one session wait for each other across threads'
 file = 'plugins/aside/src/index.ts'
-find = ') => alone(`${session}/${thread}`, effect);'
-replace = ') => alone(`${session}`, effect);'
+find = 'work.run(session, alone(`${session}/${thread}`, effect));'
+replace = 'work.run(session, alone(`${session}`, effect));'
 catcher = { test = 'plugins/aside/src/ask.test.ts', title = 'runs asks on one thread one at a time, so each later one sees the earlier exchanges, and asks on another thread beside them' }
 
 [[mutant]]
@@ -270,10 +270,11 @@ catcher = { test = 'plugins/aside/src/share.test.ts', title = "asks the model fo
 id = 'aside: share writes no aside entry'
 file = 'plugins/aside/src/index.ts'
 find = '''
-                yield* write(session, {
+                const written = yield* write(session, {
                   _tag: "Shared",
 '''
 replace = '''
+                const written = { _tag: "Written" };
                 void ({
                   _tag: "Shared",
 '''
@@ -292,3 +293,54 @@ file = 'plugins/aside/src/index.ts'
 find = 'if (exchanges.length === 0) return yield* noSessionOrThread(session);'
 replace = ''
 catcher = { test = 'plugins/aside/src/share.test.ts', title = 'answers NoSession for a session pico/loop never made and NoThread for a thread with no exchange, and calls no model' }
+
+[[mutant]]
+id = 'aside: share records no token usage'
+file = 'plugins/aside/src/index.ts'
+find = '''
+                  input,
+                  usage,
+'''
+replace = '''
+                  input,
+                  usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+'''
+catcher = { test = 'plugins/aside/src/share.test.ts', title = "asks the model for a message with the render, the thread and the note, sends its text with notify, and the session's next run reads it after [from pico/aside]" }
+
+[[mutant]]
+id = 'aside: a delete leaves the asks and shares of the session running'
+file = 'plugins/aside/src/index.ts'
+find = '(deleted) => Effect.as(work.stop(deleted.session), deleted),'
+replace = '(deleted) => Effect.succeed(deleted),'
+catcher = { test = 'plugins/aside/src/delete.test.ts', title = 'stops an ask waiting on the model when the session is deleted, so a session created again with its id gets no aside' }
+
+[[mutant]]
+id = 'aside: an ask that starts while a delete runs its cleanup reads the deleted session'
+file = 'plugins/aside/src/session-work.ts'
+find = 'if (origin !== undefined) deleted.add(origin);'
+replace = ''
+catcher = { test = 'plugins/aside/src/delete.test.ts', title = 'answers NoSession, calling no model, for an ask that starts while the delete runs its cleanup' }
+
+[[mutant]]
+id = 'aside: ask answers Answered when the session was gone for its write'
+file = 'plugins/aside/src/index.ts'
+find = '''
+                  if (written._tag === "NoSession") return written;
+                  return { _tag: "Answered", thread, answer: text } as const;
+'''
+replace = '''
+                  return { _tag: "Answered", thread, answer: text } as const;
+'''
+catcher = { test = 'plugins/aside/src/delete.test.ts', title = 'answers NoSession when the session is gone by the time ask writes' }
+
+[[mutant]]
+id = 'aside: share answers Shared when the session was gone for its write'
+file = 'plugins/aside/src/index.ts'
+find = '''
+                if (written._tag === "NoSession") return written;
+                return { _tag: "Shared", text, input } as const;
+'''
+replace = '''
+                return { _tag: "Shared", text, input } as const;
+'''
+catcher = { test = 'plugins/aside/src/delete.test.ts', title = 'answers NoSession when the session is gone by the time share writes' }

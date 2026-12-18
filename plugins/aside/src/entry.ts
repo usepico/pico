@@ -20,6 +20,7 @@ export const Shared = Schema.TaggedStruct("Shared", {
   note: Schema.optionalKey(Schema.String),
   text: Schema.String,
   input: LoopApi.actions.notify.output,
+  usage: Usage,
 });
 export type Shared = typeof Shared.Type;
 

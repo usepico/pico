@@ -3,6 +3,7 @@
 // and a tool to each request, runs that tool's calls, and runs the script.
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Deferred from "effect/Deferred";
+import * as Fiber from "effect/Fiber";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -10,7 +11,7 @@ import * as Queue from "effect/Queue";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import { aside } from "@usepico/aside";
-import { AsideApi } from "@usepico/aside/api";
+import { AsideApi, type ThreadId } from "@usepico/aside/api";
 import * as Kernel from "@usepico/kernel";
 import {
   type ActionFailed,
@@ -156,7 +157,11 @@ const inputIds = [
 // other call is answered "ok".
 export const withKernel = <A>(
   script: (kit: Kit) => Script<A>,
-  options: { readonly held?: ReadonlyArray<string> } = {},
+  options: {
+    readonly held?: ReadonlyArray<string>;
+    // Runs in pico/loop's deleted hook after pico/aside's handler.
+    readonly onDeleted?: (kit: Kit) => Script<void>;
+  } = {},
 ) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -238,6 +243,13 @@ export const withKernel = <A>(
               }),
             { stage: "extend" },
           );
+          const { onDeleted } = options;
+          if (onDeleted !== undefined)
+            yield* Hooks.on(
+              LoopApi.hooks.deleted,
+              (deleted) => Effect.as(Effect.scoped(onDeleted(kit)), deleted),
+              { stage: "filter" },
+            );
           yield* Hooks.on(
             KernelApi.hooks.started,
             () =>
@@ -309,3 +321,22 @@ export const failureOf = <A, R>(effect: Effect.Effect<A, ActionFailed, R>) =>
   Effect.flatMap(Effect.result(effect), (result) =>
     result._tag === "Failure" ? Effect.succeed(result.failure) : Effect.die("the call succeeded"),
   );
+
+export const share = (thread: ThreadId, note?: string) =>
+  Actions.call(AsideApi.actions.share, {
+    session: S1,
+    thread,
+    ...(note === undefined ? {} : { note }),
+  });
+
+// S1 after A, with one exchange in a thread: q1 answered a1. Returns the thread and the request
+// that asked q1.
+export const withExchange = (kit: Kit) =>
+  Effect.gen(function* () {
+    yield* afterA(kit);
+    const asking = yield* Effect.forkChild(ask("q1"));
+    const request = yield* kit.answer(text("a1"));
+    const output = yield* Fiber.join(asking);
+    if (output._tag !== "Answered") return yield* Effect.die(`ask answered ${output._tag}`);
+    return { thread: output.thread, asked: request };
+  });

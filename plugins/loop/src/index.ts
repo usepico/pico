@@ -16,6 +16,7 @@ import { deliveryOf, entriesOf, type Sender } from "./delivery.ts";
 import { type Input, newEntry, SessionModel } from "./entry.ts";
 import type { InputId } from "./input-id.ts";
 import { recovery } from "./recover.ts";
+import { sessionRequest } from "./render.ts";
 import { driveRun } from "./run.ts";
 import { runFibers } from "./run-fibers.ts";
 import {
@@ -185,6 +186,7 @@ export const loop = Plugin.define(LoopApi, {
               return yield* Effect.orDie(decodeModel(entry.data));
             }),
         },
+        render: { run: ({ session }) => sessionRequest(session) },
         "await-input": {
           timeout: ({ timeout }) => Duration.seconds(timeout + 5),
           run: ({ session, timeout }) =>

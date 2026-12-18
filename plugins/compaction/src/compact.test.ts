@@ -289,9 +289,20 @@ const withoutModel = <A, R>(kit: Kit, effect: Effect.Effect<A, ActionFailed, R>)
     );
   });
 
+// The model request the compact in fiber sends; dies naming its answer when it answers first.
+const requestOf = <A extends { readonly _tag: string }, E>(kit: Kit, fiber: Fiber.Fiber<A, E>) =>
+  Effect.gen(function* () {
+    const raced = yield* Effect.raceFirst(
+      Effect.map(Fiber.join(fiber), (answer) => ({ answer })),
+      Effect.map(kit.next, (request) => ({ request })),
+    );
+    if ("answer" in raced) return yield* Effect.die(`compact answered ${raced.answer._tag}`);
+    return raced.request;
+  });
+
 describe("a compact after a compaction", () => {
   it.effect(
-    "answers Empty, calling no model, when the session's every reply came before the compaction, also one that landed while its summary was made",
+    "summarizes the first summary with a reply that landed after its upTo while it was made, and answers Compacted with the render's through",
     () =>
       withKernel((kit) =>
         Effect.gen(function* () {
@@ -305,7 +316,18 @@ describe("a compact after a compaction", () => {
           yield* untilRunEnds(1);
           yield* kit.reply(summary, text("SUMMARY-1"));
           expect(yield* Fiber.join(compacting)).toMatchObject({ _tag: "Compacted" });
-          expect(yield* withoutModel(kit, compact())).toStrictEqual({ _tag: "Empty" });
+          const rendered = yield* render();
+          const again = yield* Effect.forkChild(compact());
+          const second = yield* requestOf(kit, again);
+          yield* kit.reply(second, text("SUMMARY-2"));
+          const said = shown(second.input.messages).slice(0, -1);
+          expect(said).toHaveLength(2);
+          expect(said[0]).toContain("<summary>\nSUMMARY-1\n</summary>");
+          expect(said[1]).toBe("assistant: printed");
+          expect(yield* Fiber.join(again)).toStrictEqual({
+            _tag: "Compacted",
+            upTo: rendered.through,
+          });
         }),
       ),
   );
@@ -327,13 +349,7 @@ describe("a compact after a compaction", () => {
             yield* kit.holding("c2");
             const rendered = yield* render();
             const second = yield* Effect.forkChild(compact());
-            const raced = yield* Effect.raceFirst(
-              Effect.map(Fiber.join(second), (answer) => ({ answer })),
-              Effect.map(kit.next, (request) => ({ request })),
-            );
-            if ("answer" in raced)
-              return yield* Effect.die(`compact answered ${raced.answer._tag}`);
-            yield* kit.reply(raced.request, text("SUMMARY-2"));
+            yield* kit.reply(yield* requestOf(kit, second), text("SUMMARY-2"));
             expect(yield* Fiber.join(second)).toStrictEqual({
               _tag: "Compacted",
               upTo: rendered.through,

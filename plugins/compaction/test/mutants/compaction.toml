@@ -275,7 +275,7 @@ catcher = { test = 'plugins/compaction/src/auto.test.ts', title = 'with a tool c
 id = 'compaction: compact on a session with no reply calls the model'
 file = 'plugins/compaction/src/compact.ts'
 find = '''
-    if (!(yield* repliedSinceCompaction(session, rendered.through)))
+    if (!rendered.messages.some(({ role }) => role === "assistant"))
       return { _tag: "Empty" } as const;
 '''
 replace = ''
@@ -349,27 +349,6 @@ file = 'plugins/compaction/src/index.ts'
 find = 'Effect.asVoid(Effect.forkIn(inBackground(consider(session, model, used)), scope));'
 replace = 'consider(session, model, used);'
 catcher = { test = 'plugins/compaction/src/auto.test.ts', title = "holds back none of the run's requests" }
-
-[[mutant]]
-id = 'compaction: compact counts a reply from before the newest compaction'
-file = 'plugins/compaction/src/compact.ts'
-find = '        ...(newest === undefined ? {} : { after: newest.seq }),'
-replace = ''
-catcher = { test = 'plugins/compaction/src/compact.test.ts', title = "answers Empty, calling no model, when the session's every reply came before the compaction" }
-
-[[mutant]]
-id = 'compaction: compact counts a reply a rewind hid'
-file = 'plugins/compaction/src/compact.ts'
-find = '      if (entries.some(({ seq }) => !hidden(seq))) return true;'
-replace = '      if (entries.length > 0) return true;'
-catcher = { test = 'plugins/compaction/src/compact.test.ts', title = 'answers Empty, calling no model, when the rewind hid every reply' }
-
-[[mutant]]
-id = 'compaction: compact goes from a compaction a rewind hid'
-file = 'plugins/compaction/src/compact.ts'
-find = '({ seq, kind, data }) => kind === compactionKind && isCompaction(data) && !hidden(seq),'
-replace = '({ kind, data }) => kind === compactionKind && isCompaction(data),'
-catcher = { test = 'plugins/compaction/src/compact.test.ts', title = 'to an input before the newest compaction summarizes the history the rewind left' }
 
 [[mutant]]
 id = 'compaction: compact is dropped for a compaction written before it started'

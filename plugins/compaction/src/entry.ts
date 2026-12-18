@@ -8,7 +8,7 @@ export const compactionKind = "compaction";
 export const Compaction = Schema.Struct({ upTo: Seq, summary: Schema.String, usage: Usage });
 export type Compaction = typeof Compaction.Type;
 
-export const isCompaction = Schema.is(Compaction);
+const isCompaction = Schema.is(Compaction);
 
 export interface Marker {
   readonly seq: Seq;

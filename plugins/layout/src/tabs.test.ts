@@ -1,160 +1,28 @@
 import { describe, expect, it } from "vitest";
 import * as Schema from "effect/Schema";
-import { type Call, DeviceTree, type Host, type Modifiers } from "@usepico/ui-api";
-import { Tabs } from "@usepico/layout/device";
-
-const note = (id: string): Call => ({ action: "acme/notes/note", input: { id } });
-const beta: Call = { action: "acme/beta/view", input: {} };
-const inspect: Call = { action: "acme/tools/inspect", input: {} };
-const opener: Call = { action: "acme/opener/list", input: {} };
-
-const catalog = [
-  { title: "Notes", call: note("1"), kind: "document", label: "acme/notes/title" },
-  { title: "Beta", call: beta },
-  { title: "Inspector", call: inspect, kind: "tool" },
-  { title: "Opener", call: opener, kind: "document" },
-] as const;
-
-const slot = (name: string): Call => ({ action: "pico/ui/slot", input: { slot: name } });
-
-type Node = Exclude<DeviceTree, string>;
-
-const childrenOf = (tree: DeviceTree): ReadonlyArray<DeviceTree> =>
-  typeof tree !== "string" && "c" in tree ? (tree.c ?? []) : [];
-
-const nodes = (tree: DeviceTree): ReadonlyArray<Node> =>
-  typeof tree === "string" ? [] : [tree, ...childrenOf(tree).flatMap(nodes)];
-
-const texts = (tree: DeviceTree): ReadonlyArray<string> =>
-  typeof tree === "string" ? [tree] : childrenOf(tree).flatMap(texts);
-
-const subscribes = (tree: DeviceTree) =>
-  nodes(tree).flatMap((node) => (node.t === "Subscribe" ? [node.p] : []));
-
-const views = (tree: DeviceTree) =>
-  subscribes(tree).filter((call) => call.action !== "pico/ui/slot");
-
-const keyed = (tree: DeviceTree, prefix: string) =>
-  nodes(tree).filter((node) => node.t === "View" && node.k?.startsWith(prefix));
-
-const styleOf = (node: Node | undefined) => (node?.t === "View" ? node.p?.style : undefined);
-
-const selected = (node: Node) =>
-  (styleOf(node)?.backgroundColor ?? "transparent") !== "transparent";
-
-const labels = (tree: DeviceTree) =>
-  nodes(tree).flatMap((node) => (node.t === "Pressable" ? [node.p.label] : []));
-
-const launcherItems = (tree: DeviceTree) =>
-  nodes(tree).flatMap((node) =>
-    node.t === "Pressable" && node.p.onPress.event.startsWith("launch:") ? [node.p.label] : [],
-  );
-
-// Each Pane as the user sees it: its tab titles, the selected one, whether it has the focus, and
-// what its content shows.
-const panes = (tree: DeviceTree) =>
-  keyed(tree, "pane:").map((pane) => {
-    const tabs = keyed(pane, "tab:");
-    return {
-      tabs: tabs.map((tab) => labels(tab)[0]),
-      active: tabs.filter(selected).map((tab) => labels(tab)[0]),
-      focused: styleOf(pane)?.borderColor === "$ring",
-      shows:
-        views(pane)[0] ??
-        (subscribes(pane).length > 0
-          ? "launcher"
-          : texts(pane).find((each) => each.includes("not available"))),
-    };
-  });
-
-const spaces = (tree: DeviceTree) =>
-  keyed(tree, "space:").map((space) => {
-    const name = texts(space)[0] ?? "";
-    return selected(space) ? `[${name}]` : name;
-  });
-
-const switcher = (tree: DeviceTree) => {
-  const list = nodes(tree).find((node) => node.k === "switcher");
-  if (list === undefined) return undefined;
-  return keyed(list, "recent:").map((item) => {
-    const title = texts(item).join("");
-    return selected(item) ? `[${title}]` : title;
-  });
-};
-
-const bindingsOf = (tree: DeviceTree) =>
-  typeof tree === "object" && tree.t === "Keys" ? tree.p.bindings : [];
-
-const plain: Modifiers = { meta: false, shift: false, alt: false, ctrl: false };
-
-// A Host that records what the component renders, saves and asks; until told to stop, it answers
-// each label query the way acme/notes/title does: Note and the id.
-const mount = (
-  options: {
-    readonly saved?: Schema.Json | undefined;
-    readonly props?: Schema.Json;
-    readonly answering?: boolean;
-  } = {},
-) => {
-  const renders: Array<DeviceTree> = [];
-  const saves: Array<Schema.Json> = [];
-  const asked: Array<{ readonly id: string; readonly call: Call }> = [];
-  let answering = options.answering ?? true;
-  const host: Host = {
-    render: (tree) => renders.push(Schema.decodeSync(DeviceTree)(tree)),
-    call: (id, call) => asked.push({ id, call }),
-    saved: options.saved,
-    save: (value) => saves.push(value),
-  };
-  const instance = Tabs(options.props ?? { views: catalog }, host);
-  const answer = () => {
-    if (!answering) return;
-    for (const next of asked.splice(0)) {
-      const id = next.call.input["id"];
-      instance.result(next.id, {
-        _tag: "Success",
-        output: `Note ${typeof id === "string" ? id : "?"}`,
-      });
-    }
-  };
-  answer();
-  const tree = () => {
-    const last = renders.at(-1);
-    if (last === undefined) throw new Error("Tabs rendered nothing");
-    return last;
-  };
-  const eventOf = (label: string) => {
-    const found = nodes(tree()).find((node) => node.t === "Pressable" && node.p.label === label);
-    if (found?.t !== "Pressable") throw new Error(`nothing pressable is labelled ${label}`);
-    return found.p.onPress.event;
-  };
-  return {
-    instance,
-    eventOf,
-    renders,
-    saves,
-    asked,
-    tree,
-    stopAnswering: () => {
-      answering = false;
-    },
-    open: (call: Call, modifiers: Partial<Modifiers> = {}) => {
-      instance.dispatch("open", { call, modifiers: { ...plain, ...modifiers } });
-      answer();
-    },
-    press: (label: string, modifiers: Partial<Modifiers> = {}) => {
-      instance.dispatch(eventOf(label), { ...plain, ...modifiers });
-      answer();
-    },
-    key: (event: string) => instance.dispatch(event, { key: "", repeat: false }),
-    update: (props: Schema.Json) => {
-      instance.update(props);
-      answer();
-    },
-  };
-};
-
-const fresh = [{ tabs: ["New tab"], active: ["New tab"], focused: true, shows: "launcher" }];
+import type { Call } from "@usepico/ui-api";
+import {
+  note,
+  beta,
+  inspect,
+  catalog,
+  slot,
+  nodes,
+  texts,
+  subscribes,
+  views,
+  keyed,
+  styleOf,
+  labels,
+  launcherItems,
+  panes,
+  spaces,
+  switcher,
+  bindingsOf,
+  plain,
+  mount,
+  fresh,
+} from "../test/tabs.ts";
 
 describe("Tabs", () => {
   it("starts with one Space holding one Pane whose launcher lists the document views, draws the strip-end slot after the Space strip, subscribes to no view, and saves nothing", () => {

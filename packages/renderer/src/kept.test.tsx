@@ -228,8 +228,8 @@ it("shows a placeholder in place of a Device whose kept code no longer has its S
 });
 
 const page = (n: number) => ({ action: "acme/app/page", input: { n } });
-// A page's one row: 300 bytes of text, then its number.
-const pageText = (n: number) => `${"x".repeat(300)}${n}`;
+// A page's one row: 150 characters of two bytes each, then its number.
+const pageText = (n: number) => `${"é".repeat(150)}${n}`;
 
 // Shows each page in turn in the root, as a tab bar switches the view it subscribes to.
 const shownInTurn = async (

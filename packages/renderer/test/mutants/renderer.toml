@@ -1354,3 +1354,18 @@ file = 'packages/renderer/src/connection.ts'
 find = '  if (kept?.store !== store) return { client: relay.client, shown: initial };'
 replace = '  if (kept?.store !== store) return { client: relay.client, shown };'
 catcher = { test = 'packages/desktop/src/page/app.test.tsx', title = 'shows what it showed on the last launch under a banner while pico/server is not running, a view it showed before when its tab is pressed, and the live views once pico/server starts' }
+
+[[mutant]]
+id = 'kept: the client database has no tables for what it keeps'
+file = 'packages/renderer/src/migrate.ts'
+find = '''      "0002_view_cache": viewCache,
+'''
+replace = ''
+catcher = { test = 'packages/renderer/src/kept.test.tsx', title = 'shows the rows a view last showed on this device when it mounts with no connection on the next launch, as they stood after its last Put and Drop' }
+
+[[mutant]]
+id = 'kept: rows count characters, not bytes'
+file = 'packages/renderer/src/migrations/0002-view-cache.ts'
+find = 'GENERATED ALWAYS AS (length(CAST(node AS BLOB))) STORED'
+replace = 'GENERATED ALWAYS AS (length(node)) STORED'
+catcher = { test = 'packages/renderer/src/kept.test.tsx', title = 'drops whole views, least recently shown first, until the rows it keeps take at most the cap, and keeps the views it shows' }

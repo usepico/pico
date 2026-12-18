@@ -34,6 +34,19 @@ export default Plugin.define(AlphaApi, {
           ]),
         { stage: "extend" },
       );
+      yield* Hooks.on(
+        UiApi.hooks.fills,
+        (fills) =>
+          Effect.succeed([
+            ...fills,
+            {
+              slot: "pico/layout/strip-end",
+              key: "alpha",
+              call: { action: "acme/alpha/badge", input: {} },
+            },
+          ]),
+        { stage: "extend" },
+      );
       return {
         view: {
           run: () =>

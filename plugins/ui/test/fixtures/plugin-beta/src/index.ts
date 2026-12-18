@@ -24,6 +24,30 @@ export default Plugin.define(BetaApi, {
           Effect.succeed([
             ...views,
             { title: "Beta", call: { action: BetaApi.actions.view.name, input: {} } },
+            {
+              title: "Inspector",
+              call: { action: "acme/beta/inspect", input: {} },
+              kind: "tool",
+              label: "acme/beta/title",
+            },
+          ]),
+        { stage: "extend" },
+      );
+      yield* Hooks.on(
+        UiApi.hooks.fills,
+        (fills) =>
+          Effect.succeed([
+            ...fills,
+            {
+              slot: "pico/layout/strip-end",
+              key: "beta",
+              call: { action: "acme/beta/badge", input: {} },
+            },
+            {
+              slot: "pico/layout/status",
+              key: "beta",
+              call: { action: "acme/beta/status", input: {} },
+            },
           ]),
         { stage: "extend" },
       );

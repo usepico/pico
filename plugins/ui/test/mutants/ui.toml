@@ -5,7 +5,7 @@ id = 'ui: (list) the views hook does not run'
 file = 'plugins/ui/src/index.ts'
 find = 'list: { run: () => Hooks.run(UiApi.hooks.views, []) },'
 replace = 'list: { run: () => Effect.succeed([]) },'
-catcher = { test = 'plugins/ui/src/list.test.ts', title = 'answers the views every plugin adds, in plugin-name order' }
+catcher = { test = 'plugins/ui/src/list.test.ts', title = "answers the views every plugin adds, in plugin-name order, with a view's kind and label only when its plugin gives them" }
 
 [[mutant]]
 id = 'ui: (list) the views hook runs only for the first call'
@@ -113,8 +113,12 @@ catcher = { test = 'plugins/ui/src/theme.test.ts', title = "skips a tokens or th
 [[mutant]]
 id = 'ui: (hooks) a view takes any call'
 file = 'plugins/ui/src/api.ts'
-find = 'export const View = Schema.Struct({ title: Schema.String, call: Call });'
-replace = 'export const View = Schema.Struct({ title: Schema.String, call: Schema.Unknown });'
+find = '''
+  title: Schema.String,
+  call: Call,'''
+replace = '''
+  title: Schema.String,
+  call: Schema.Unknown,'''
 catcher = { test = 'plugins/ui/src/list.test.ts', title = 'skips a views handler that fails or returns a value the schema rejects, and keeps the views the other plugins add' }
 
 [[mutant]]
@@ -137,3 +141,159 @@ file = 'plugins/ui/src/api.ts'
 find = 'colors: Schema.requiredKey(ThemeMode.fields.colors),'
 replace = 'colors: ThemeMode.fields.colors,'
 catcher = { test = 'plugins/ui/src/theme.test.ts', title = "promises a full table, so a caller's decode rejects a table missing a scheme's colors, radius or mono font" }
+
+[[mutant]]
+id = "ui: (hooks) a view's kind is any string"
+file = 'plugins/ui/src/api.ts'
+find = 'kind: Schema.optionalKey(Schema.Literals(["document", "tool"])),'
+replace = 'kind: Schema.optionalKey(Schema.String),'
+catcher = { test = 'plugins/ui/src/list.test.ts', title = "skips a views handler that fails or returns a value the schema rejects, and keeps the views the other plugins add" }
+
+[[mutant]]
+id = "ui: (hooks) a view's label is any string"
+file = 'plugins/ui/src/api.ts'
+find = 'label: Schema.optionalKey(ActionName),'
+replace = 'label: Schema.optionalKey(Schema.String),'
+catcher = { test = 'plugins/ui/src/list.test.ts', title = "skips a views handler that fails or returns a value the schema rejects, and keeps the views the other plugins add" }
+
+[[mutant]]
+id = "ui: (hooks) a view must have a kind"
+file = 'plugins/ui/src/api.ts'
+find = 'kind: Schema.optionalKey(Schema.Literals(["document", "tool"])),'
+replace = 'kind: Schema.Literals(["document", "tool"]),'
+catcher = { test = 'plugins/ui/src/list.test.ts', title = "answers the views every plugin adds, in plugin-name order, with a view's kind and label only when its plugin gives them" }
+
+[[mutant]]
+id = "ui: (list) a view without a kind comes back as a document"
+file = 'plugins/ui/src/index.ts'
+find = 'list: { run: () => Hooks.run(UiApi.hooks.views, []) },'
+replace = 'list: { run: () => Effect.map(Hooks.run(UiApi.hooks.views, []), (views) => views.map((view) => ({ kind: "document" as const, ...view }))) },'
+catcher = { test = 'plugins/ui/src/list.test.ts', title = "answers the views every plugin adds, in plugin-name order, with a view's kind and label only when its plugin gives them" }
+
+[[mutant]]
+id = "ui: (hooks) a fills handler that fails fails pico/ui/slot"
+file = 'plugins/ui/src/api.ts'
+find = '''
+
+      value: Schema.Array(Fill),
+      onFailure: "skip",'''
+replace = '''
+
+      value: Schema.Array(Fill),
+      onFailure: "fail",'''
+catcher = { test = 'plugins/ui/src/slot.test.ts', title = "skips a fills handler that fails or returns a value the schema rejects, and keeps the fills the other plugins add" }
+
+[[mutant]]
+id = "ui: (hooks) a fill's slot is any string"
+file = 'plugins/ui/src/api.ts'
+find = 'export const Fill = Schema.Struct({ slot: ActionName,'
+replace = 'export const Fill = Schema.Struct({ slot: Schema.String,'
+catcher = { test = 'plugins/ui/src/slot.test.ts', title = "skips a fills handler that fails or returns a value the schema rejects, and keeps the fills the other plugins add" }
+
+[[mutant]]
+id = "ui: (hooks) a fill's key may be empty"
+file = 'plugins/ui/src/api.ts'
+find = 'key: Schema.NonEmptyString,'
+replace = 'key: Schema.String,'
+catcher = { test = 'plugins/ui/src/slot.test.ts', title = "skips a fills handler that fails or returns a value the schema rejects, and keeps the fills the other plugins add" }
+
+[[mutant]]
+id = "ui: (hooks) a fill takes any call"
+file = 'plugins/ui/src/api.ts'
+find = 'key: Schema.NonEmptyString, call: Call });'
+replace = 'key: Schema.NonEmptyString, call: Schema.Unknown });'
+catcher = { test = 'plugins/ui/src/slot.test.ts', title = "skips a fills handler that fails or returns a value the schema rejects, and keeps the fills the other plugins add" }
+
+[[mutant]]
+id = "ui: (slot) the fills hook does not run"
+file = 'plugins/ui/src/index.ts'
+find = 'Effect.map(Hooks.run(UiApi.hooks.fills, []), (fills) =>'
+replace = 'Effect.map(Effect.succeed<ReadonlyArray<Fill>>([]), (fills) =>'
+catcher = { test = 'plugins/ui/src/slot.test.ts', title = "answers the fills of one slot in plugin-name order, each row a Subscribe node of the filler's call" }
+
+[[mutant]]
+id = "ui: (slot) the fills hook runs only for the first subscription"
+file = 'plugins/ui/src/index.ts'
+find = 'Effect.map(Hooks.run(UiApi.hooks.fills, []), (fills) =>'
+replace = 'Effect.map(Effect.gen(function* () { return ((UiApi as { fills?: ReadonlyArray<Fill> }).fills ??= yield* Hooks.run(UiApi.hooks.fills, [])); }), (fills) =>'
+catcher = { test = 'plugins/ui/src/slot.test.ts', title = "runs the fills hook again for each subscription" }
+
+[[mutant]]
+id = "ui: (slot) a slot answers the fills of every slot"
+file = 'plugins/ui/src/index.ts'
+find = 'if (fill.slot === slot && !kept.has(fill.key))'
+replace = 'if (slot !== "" && !kept.has(fill.key))'
+catcher = { test = 'plugins/ui/src/slot.test.ts', title = "answers the fills of one slot in plugin-name order, each row a Subscribe node of the filler's call" }
+
+[[mutant]]
+id = "ui: (slot) a later fill of a key replaces the earlier one"
+file = 'plugins/ui/src/index.ts'
+find = 'if (fill.slot === slot && !kept.has(fill.key))'
+replace = 'if (fill.slot === slot)'
+catcher = { test = 'plugins/ui/src/slot.test.ts', title = "keeps the first fill of a key in a slot and leaves out the later ones" }
+
+[[mutant]]
+id = "ui: (slot) a row's order is its position without padding"
+file = 'plugins/ui/src/index.ts'
+find = 'order: String(at).padStart(width, "0"),'
+replace = 'order: String(at),'
+catcher = { test = 'plugins/ui/src/slot.test.ts', title = "gives rows orders that sort in hook order, past ten fills" }
+
+[[mutant]]
+id = "ui: (slot) the stream ends after its Snapshot"
+file = 'plugins/ui/src/index.ts'
+find = '''
+
+                Stream.never,'''
+replace = '''
+
+                Stream.empty,'''
+catcher = { test = 'plugins/ui/src/slot.test.ts', title = "sends a Snapshot with no rows for a slot no plugin fills, and nothing after it" }
+
+[[mutant]]
+id = "ui: (open) an open of any action reaches the subscriptions"
+file = 'plugins/ui/src/index.ts'
+find = 'if (!views.some((view) => view.call.action === call.action))'
+replace = 'if (views.length < 0)'
+catcher = { test = 'plugins/ui/src/open.test.ts', title = "fails, naming the action, and delivers nothing when the call's action is no view's" }
+
+[[mutant]]
+id = "ui: (open) the failure does not name the action"
+file = 'plugins/ui/src/index.ts'
+find = '`no view in pico/ui/list calls ${call.action};'
+replace = '`no view in pico/ui/list calls that action;'
+catcher = { test = 'plugins/ui/src/open.test.ts', title = "fails, naming the action, and delivers nothing when the call's action is no view's" }
+
+[[mutant]]
+id = "ui: (open) each subscription gets its own id"
+file = 'plugins/ui/src/index.ts'
+find = 'Queue.offer(queue, open),'
+replace = 'Queue.offer(queue, { ...open, id: crypto.randomUUID() }),'
+catcher = { test = 'plugins/ui/src/open.test.ts', title = "delivers an open once to every pico/ui/opens subscription, with one id, answers how many it reached, and never to a later subscription" }
+
+[[mutant]]
+id = "ui: (open) every open has the same id"
+file = 'plugins/ui/src/index.ts'
+find = 'const open = { id: crypto.randomUUID(), call };'
+replace = 'const open = { id: "open", call };'
+catcher = { test = 'plugins/ui/src/open.test.ts', title = "gives each open a new id" }
+
+[[mutant]]
+id = "ui: (open) an open reaches only the first subscription"
+file = 'plugins/ui/src/index.ts'
+find = 'yield* Effect.forEach(yield* Ref.get(subscribers), (queue) =>'
+replace = 'yield* Effect.forEach([...(yield* Ref.get(subscribers))].slice(0, 1), (queue) =>'
+catcher = { test = 'plugins/ui/src/open.test.ts', title = "delivers an open once to every pico/ui/opens subscription, with one id, answers how many it reached, and never to a later subscription" }
+
+[[mutant]]
+id = "ui: (opens) a subscription that ended still counts"
+file = 'plugins/ui/src/index.ts'
+find = '''
+
+        (queue) =>
+          Effect.andThen('''
+replace = '''
+
+        (queue) =>
+          Effect.as(Effect.void, queue) ?? Effect.andThen('''
+catcher = { test = 'plugins/ui/src/open.test.ts', title = "answers that it reached none when no subscription is open" }

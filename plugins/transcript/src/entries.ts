@@ -28,10 +28,37 @@ const encodeValues = Schema.encodeEffect(Schema.fromJsonString(Schema.Array(Sche
 type Range = typeof TranscriptApi.actions.read.input.Type;
 type Write = typeof TranscriptApi.actions.write.input.Type;
 
-export const entries = (sql: SqlClient.SqlClient, wakeUps: WakeUps) => {
-  const select = sql.literal(
-    "SELECT seq, session_id AS session, created_at AS at, kind, key, data FROM entries",
+const selectOf = (sql: SqlClient.SqlClient) =>
+  sql.literal("SELECT seq, session_id AS session, created_at AS at, kind, key, data FROM entries");
+
+export const readStatement = (
+  sql: SqlClient.SqlClient,
+  { session, after, before, order = "asc", limit = pageSize, where }: Range,
+) =>
+  Effect.map(
+    where === undefined ? Effect.succeed(null) : Effect.orDie(encodeValues(where.values)),
+    (values) => {
+      const direction = sql.literal(order === "asc" ? "ASC" : "DESC");
+      const range = sql`
+        WHERE session_id = ${session}
+        ${after === undefined ? sql.literal("") : sql`AND seq > ${after}`}
+        ${before === undefined ? sql.literal("") : sql`AND seq < ${before}`}
+        ${where === undefined ? sql.literal("") : sql`AND ${sql(where.field)} IN (SELECT value FROM json_each(${values}))`}
+        ORDER BY seq ${direction}
+        LIMIT ${limit}
+      `;
+      if (where === undefined) return sql`${selectOf(sql)} ${range}`;
+      // Unforced, SQLite orders by entries_session_seq and reads every entry of the session to find a rare kind.
+      return sql`
+        ${selectOf(sql)}
+        WHERE seq IN (SELECT seq FROM entries INDEXED BY entries_session_kind_seq ${range})
+        ORDER BY seq ${direction}
+      `;
+    },
   );
+
+export const entries = (sql: SqlClient.SqlClient, wakeUps: WakeUps) => {
+  const select = selectOf(sql);
   const decoded = (rows: ReadonlyArray<unknown>) => Effect.orDie(decodeRows(rows));
   const lastOf = (session: SessionId) =>
     Effect.map(
@@ -41,24 +68,13 @@ export const entries = (sql: SqlClient.SqlClient, wakeUps: WakeUps) => {
       ([row]) => row?.last ?? null,
     );
   return {
-    read: ({ session, after, before, order = "asc", limit = pageSize, where }: Range) =>
+    read: (range: Range) =>
       Effect.gen(function* () {
-        const values = where === undefined ? null : yield* Effect.orDie(encodeValues(where.values));
+        const statement = yield* readStatement(sql, range);
         return yield* sql.withTransaction(
           Effect.all({
-            entries: Effect.flatMap(
-              sql`
-                ${select}
-                WHERE session_id = ${session}
-                ${after === undefined ? sql.literal("") : sql`AND seq > ${after}`}
-                ${before === undefined ? sql.literal("") : sql`AND seq < ${before}`}
-                ${where === undefined ? sql.literal("") : sql`AND ${sql(where.field)} IN (SELECT value FROM json_each(${values}))`}
-                ORDER BY seq ${sql.literal(order === "asc" ? "ASC" : "DESC")}
-                LIMIT ${limit}
-              `,
-              decoded,
-            ),
-            last: lastOf(session),
+            entries: Effect.flatMap(statement, decoded),
+            last: lastOf(range.session),
           }),
         );
       }),

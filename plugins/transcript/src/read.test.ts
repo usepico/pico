@@ -3,11 +3,14 @@ import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Scheduler from "effect/Scheduler";
+import * as TestClock from "effect/testing/TestClock";
 import { Actions } from "@usepico/kernel-api";
-import { type SessionId, TranscriptApi } from "@usepico/transcript/api";
-import { asChat, dataDir, S1, written } from "../test/chat.ts";
+import { Seq, type SessionId, TranscriptApi } from "@usepico/transcript/api";
+import { asChat, dataDir, S1, S2, written } from "../test/chat.ts";
 
 const { create, read } = TranscriptApi.actions;
+
+type Range = typeof read.input.Type;
 
 const writeMany = (count: number) =>
   Effect.forEach(
@@ -107,6 +110,123 @@ describe("read", () => {
           [[s1, s5], s5],
           [[s4], s5],
           [[], s5],
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "with where In answers, for each order, limit and bound, the entries a filter of the session's entries by kind would, while another session's entries interleave",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* dataDir;
+        const cycle = [
+          "input",
+          "run-start",
+          "model-result",
+          "tool-result",
+          "model-result",
+          "run-end",
+        ];
+        const inputs = Array.from({ length: 200 }, (_, n) => ({
+          session: n % 5 === 1 ? S2 : S1,
+          kind: n === 20 || n === 46 ? "rewind" : (cycle[n % cycle.length] ?? "input"),
+          key: n % 4 === 0 ? `key-${n}` : null,
+          data: { n },
+          at: 1_000 + n,
+        }));
+        const kinds = (...values: [string, ...Array<string>]) =>
+          ({ _tag: "In", field: "kind", values }) as const;
+        const { stored, answers, ranges } = yield* asChat(
+          dir,
+          Effect.gen(function* () {
+            yield* Actions.call(create, { id: S1, cwd: "/tmp/w" });
+            yield* Actions.call(create, { id: S2, cwd: "/tmp/w" });
+            const stored = yield* Effect.forEach(inputs, ({ session, kind, key, data, at }) =>
+              Effect.gen(function* () {
+                yield* TestClock.setTime(at);
+                const [seq] = yield* written(session, [
+                  key === null ? { kind, data } : { kind, key, data },
+                ]);
+                return { seq: seq ?? Seq.make(0), session, at, kind, key, data };
+              }),
+            );
+            const at = (n: number) => stored[n]?.seq ?? Seq.make(0);
+            const ranges: ReadonlyArray<Range> = [
+              { session: S1, where: kinds("rewind"), order: "desc", limit: 1 },
+              { session: S1, where: kinds("aside"), order: "desc", limit: 1 },
+              {
+                session: S1,
+                where: kinds("run-start", "run-end", "model-result"),
+                order: "desc",
+                limit: 2,
+              },
+              {
+                session: S1,
+                where: kinds("run-start", "run-end", "model-result"),
+                after: at(30),
+                limit: 7,
+              },
+              { session: S1, where: kinds("model-result"), order: "desc", limit: 5 },
+              { session: S1, where: kinds("model-result"), order: "desc", limit: 50 },
+              { session: S1, where: kinds("run-start", "run-end"), after: at(24) },
+              { session: S1, where: kinds("input", "rewind"), order: "desc", before: at(33) },
+              {
+                session: S1,
+                where: kinds("tool-result", "model-result"),
+                after: at(9),
+                before: at(42),
+                limit: 4,
+              },
+              {
+                session: S1,
+                where: kinds("input", "run-end", "input"),
+                order: "desc",
+                limit: 3,
+              },
+              {
+                session: S1,
+                where: kinds(
+                  "rewind",
+                  "input",
+                  ...Array.from({ length: 16 }, (_, i) => `absent-${i}`),
+                ),
+                order: "desc",
+                limit: 4,
+              },
+              {
+                session: S1,
+                where: kinds(
+                  "model-result",
+                  "run-end",
+                  ...Array.from({ length: 15 }, (_, i) => `absent-${i}`),
+                ),
+                order: "desc",
+                before: at(150),
+                limit: 30,
+              },
+              { session: S2, where: kinds("run-start", "rewind", "input") },
+            ];
+            const answers = yield* Effect.forEach(ranges, (range) => Actions.call(read, range));
+            return { stored, answers, ranges };
+          }),
+        );
+        const expected = ranges.map(({ session, where, order, after, before, limit }) => {
+          const kept = stored.filter(
+            (entry) =>
+              entry.session === session &&
+              (where?.values.includes(entry.kind) ?? true) &&
+              (after === undefined || entry.seq > after) &&
+              (before === undefined || entry.seq < before),
+          );
+          const ordered = order === "desc" ? kept.toReversed() : kept;
+          return {
+            entries: ordered.slice(0, limit ?? 100),
+            last: stored.findLast((entry) => entry.session === session)?.seq,
+          };
+        });
+        expect(answers).toStrictEqual(expected);
+        expect(expected.map(({ entries }) => entries.length)).toStrictEqual([
+          1, 0, 2, 7, 5, 50, 47, 6, 4, 3, 4, 30, 15,
         ]);
       }).pipe(Effect.scoped),
   );

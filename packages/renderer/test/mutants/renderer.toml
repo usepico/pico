@@ -1549,10 +1549,10 @@ catcher = { test = 'packages/renderer/src/drag.test.tsx', title = "draws the sou
 id = 'drag: the ghost stays after the drop'
 file = 'packages/renderer/src/drag.tsx'
 find = '''
-      live.unforce();
+      held.current = undefined;
       setGhost(undefined);'''
 replace = '''
-      live.unforce();'''
+      held.current = undefined;'''
 catcher = { test = 'packages/renderer/src/drag.test.tsx', title = "draws the source's ghost 12 px right of and 10 px below the pointer until the drop" }
 
 [[mutant]]
@@ -1623,7 +1623,7 @@ id = 'drag: Escape drops'
 file = 'packages/renderer/src/drag.tsx'
 find = '        onDragCancel={() => live.finish("cancel")}'
 replace = '        onDragCancel={() => live.finish("drop")}'
-catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'cancels on Escape and removes the ghost, and a click after it presses' }
+catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'cancels on Escape and removes the ghost, and a click 300 ms after it presses' }
 
 [[mutant]]
 id = 'drag: a source drags with no onDrag above it'
@@ -1663,7 +1663,7 @@ catcher = { test = 'packages/renderer/src/drag.test.tsx', title = "draws a View'
 [[mutant]]
 id = 'drag: a Pressable never starts a drag'
 file = 'packages/renderer/src/press.tsx'
-find = '        bound?.onPointerDown?.(event);'
+find = '        if (!disabled) bound?.onPointerDown?.(event);'
 replace = ''
 catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'starts a drag once the pointer passes 5 px, and only once' }
 
@@ -1677,8 +1677,8 @@ catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'on iOS, draws
 [[mutant]]
 id = 'drag: a Device holds no drags'
 file = 'packages/renderer/src/device.tsx'
-find = '              {drag === undefined ? ('
-replace = '              {true ? ('
+find = '                {drag === undefined ? ('
+replace = '                {true ? ('
 catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'tells the onDrag above the source each zone of a pane it crosses once, and drops on the last' }
 
 [[mutant]]
@@ -1698,13 +1698,98 @@ catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'tells the onD
 [[mutant]]
 id = 'drag: a pressed splitter forces its cursor only once its drag starts'
 file = 'packages/renderer/src/drag.tsx'
-find = '            if (grip?._tag === "Resize" && event.nativeEvent.button === 0) press(grip.resize.axis);'
+find = '      if (grip._tag === "Resize") live.force(grip.resize.axis);'
 replace = ''
-catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'forces the resize cursor from the press on a splitter, and drops it when the press ends without a drag' }
+catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'forces the resize cursor from the press on a splitter, and drops it when the press ends or Escape cancels it without a drag' }
 
 [[mutant]]
 id = 'drag: a splitter pressed without a drag keeps forcing its cursor'
 file = 'packages/renderer/src/drag.tsx'
-find = '        onDragAbort={() => live.unforce()}'
+find = '        onDragAbort={() => live.finish("cancel")}'
 replace = ''
-catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'forces the resize cursor from the press on a splitter, and drops it when the press ends without a drag' }
+catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'forces the resize cursor from the press on a splitter, and drops it when the press ends or Escape cancels it without a drag' }
+
+[[mutant]]
+id = 'drag: a Device gone mid-drag leaves its sensor taking clicks'
+file = 'packages/renderer/src/drag.tsx'
+find = '''
+      if (pressing !== undefined)
+        document.dispatchEvent(new PointerEvent("pointercancel", { pointerId: pressing.pointer }));'''
+replace = ''
+catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'lets another Device press 300 ms after a Device goes away in the middle of a drag' }
+
+[[mutant]]
+id = "drag: a Device inside another takes the outer Device's onDrag"
+file = 'packages/renderer/src/device.tsx'
+find = '''              <DragTo.Provider value={undefined}>
+                {drag === undefined ? (
+                  <Tree tree={state.tree} />
+                ) : (
+                  <drag.Scope dispatch={dispatch}>
+                    <Tree tree={state.tree} />
+                  </drag.Scope>
+                )}
+              </DragTo.Provider>'''
+replace = '''              {drag === undefined ? (
+                <Tree tree={state.tree} />
+              ) : (
+                <drag.Scope dispatch={dispatch}>
+                  <Tree tree={state.tree} />
+                </drag.Scope>
+              )}'''
+catcher = { test = 'packages/renderer/src/drag.test.tsx', title = "gives a Device inside another none of the outer Device's onDrag" }
+
+[[mutant]]
+id = 'drag: a press with no gesture keeps its forced cursor'
+file = 'packages/renderer/src/drag.tsx'
+find = '''
+      press.current = undefined;
+      live.unforce();
+      const gesture = held.current;'''
+replace = '''
+      press.current = undefined;
+      const gesture = held.current;'''
+catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'drops the forced resize cursor when its Device goes away while the splitter is pressed' }
+
+[[mutant]]
+id = 'drag: any press forces the resize cursor'
+file = 'packages/renderer/src/drag.tsx'
+find = '''
+      if (down === undefined || down !== event) return;
+      press.current = { pointer: down.pointerId };'''
+replace = '''
+      if (grip._tag === "Resize") live.force(grip.resize.axis);
+      if (down === undefined || down !== event) return;
+      press.current = { pointer: down.pointerId };'''
+catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'neither forces a cursor nor drags for a pointer that is not the primary one' }
+
+[[mutant]]
+id = "drag: another pointer's up ends dnd-kit's drag"
+file = 'packages/renderer/src/drag.tsx'
+find = '      if (press.current !== undefined && !own(event)) event.stopImmediatePropagation();'
+replace = ''
+catcher = { test = 'packages/renderer/src/drag.test.tsx', title = "keeps a drag going while another pointer presses, moves and lets go, and drops where its own pointer lets go" }
+
+[[mutant]]
+id = "drag: another pointer's up drops"
+file = 'packages/renderer/src/drag.tsx'
+find = '''
+      if (!own(event)) return;
+      track(event);'''
+replace = '''
+      track(event);'''
+catcher = { test = 'packages/renderer/src/drag.test.tsx', title = "keeps a drag going while another pointer presses, moves and lets go, and drops where its own pointer lets go" }
+
+[[mutant]]
+id = 'drag: a disabled Pressable drags'
+file = 'packages/renderer/src/press.tsx'
+find = '        if (!disabled) bound?.onPointerDown?.(event);'
+replace = '        bound?.onPointerDown?.(event);'
+catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'drags nothing from a disabled Pressable' }
+
+[[mutant]]
+id = 'drag: a View keeps a hover it lost while it had no hoverStyle'
+file = 'packages/renderer/src/nodes.tsx'
+find = '      if (hovered && hoverStyle === undefined) setHovered(false);'
+replace = ''
+catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'draws no hoverStyle for a pointer that left while the View had none' }

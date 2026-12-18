@@ -46,11 +46,10 @@ type Held =
 
 interface Scoped {
   readonly targets: Set<Target>;
-  // Forces a splitter's cursor from the press, so the move that starts its drag shows it too.
-  readonly press: (axis: "x" | "y") => void;
+  readonly pressed: (event: unknown, grip: Grip) => void;
 }
 
-const ScopeContext = createContext<Scoped>({ targets: new Set(), press: () => {} });
+const ScopeContext = createContext<Scoped>({ targets: new Set(), pressed: () => {} });
 
 const ghostOffset: Point = { x: 12, y: 10 };
 
@@ -82,11 +81,20 @@ const Scope = ({
   send.current = dispatch;
   const [targets] = useState(() => new Set<Target>());
   const pointer = useRef<Point>({ x: 0, y: 0 });
+  const taken = useRef<PointerEvent | undefined>(undefined);
+  const press = useRef<{ readonly pointer: number } | undefined>(undefined);
   const held = useRef<Held | undefined>(undefined);
   const restoreCursor = useRef(() => {});
   const box = useRef<HTMLDivElement>(null);
   const [ghost, setGhost] = useState<DeviceTreeOf | undefined>(undefined);
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
+  const sensors = useSensors(
+    useSensor(PointerSensor, {
+      activationConstraint: { distance: 5 },
+      onActivation: ({ event }) => {
+        if (event instanceof PointerEvent) taken.current = event;
+      },
+    }),
+  );
 
   const live = useRef({
     place: () => {
@@ -128,12 +136,21 @@ const Scope = ({
       restoreCursor.current();
       restoreCursor.current = () => {};
     },
-    // Ends the gesture once, whichever of the pointer and dnd-kit ends it first.
+    pressed: (event: unknown, grip: Grip) => {
+      const down = taken.current;
+      taken.current = undefined;
+      if (down === undefined || down !== event) return;
+      press.current = { pointer: down.pointerId };
+      // Forced from the press, so the move that starts a splitter's drag shows its cursor too.
+      if (grip._tag === "Resize") live.force(grip.resize.axis);
+    },
+    // Ends the press and its gesture once, whichever of the pointer and dnd-kit ends it first.
     finish: (how: "drop" | "cancel") => {
+      press.current = undefined;
+      live.unforce();
       const gesture = held.current;
       if (gesture === undefined) return;
       held.current = undefined;
-      live.unforce();
       setGhost(undefined);
       if (gesture._tag === "Resize") {
         const resized: Resized =
@@ -154,28 +171,44 @@ const Scope = ({
       send.current(gesture.to, ended);
     },
   }).current;
-  const scope = useRef<Scoped>({ targets, press: live.force }).current;
+  const scope = useRef<Scoped>({ targets, pressed: live.pressed }).current;
 
   // dnd-kit reports an end only after React has drawn the drag, so a pointer that moves and lets
   // go within one frame would leave the gesture held; these listeners see each event first.
   useEffect(() => {
+    const own = (event: PointerEvent) => event.pointerId === press.current?.pointer;
     const track = (event: PointerEvent) => {
+      if (!own(event)) return;
       pointer.current = { x: event.clientX, y: event.clientY };
       live.place();
       live.over();
       live.resized(false);
     };
     const up = (event: PointerEvent) => {
+      if (!own(event)) return;
       track(event);
       live.finish("drop");
+    };
+    // dnd-kit's PointerSensor ends its drag on any pointer's up; added before the sensor adds its
+    // document listeners, this one hides every other pointer from them.
+    const foreign = (event: PointerEvent) => {
+      if (press.current !== undefined && !own(event)) event.stopImmediatePropagation();
     };
     const options = { capture: true, passive: true };
     document.addEventListener("pointermove", track, options);
     document.addEventListener("pointerup", up, options);
+    const kinds = ["pointermove", "pointerup", "pointercancel"] as const;
+    for (const kind of kinds) document.addEventListener(kind, foreign);
     return () => {
       document.removeEventListener("pointermove", track, options);
       document.removeEventListener("pointerup", up, options);
+      for (const kind of kinds) document.removeEventListener(kind, foreign);
+      const pressing = press.current;
       live.finish("cancel");
+      // dnd-kit's sensor outlives its DndContext and swallows the next click until a pointer
+      // event ends it.
+      if (pressing !== undefined)
+        document.dispatchEvent(new PointerEvent("pointercancel", { pointerId: pressing.pointer }));
     };
   }, []);
 
@@ -217,7 +250,7 @@ const Scope = ({
         onDragMove={() => live.over()}
         onDragEnd={() => live.finish("drop")}
         onDragCancel={() => live.finish("cancel")}
-        onDragAbort={() => live.unforce()}
+        onDragAbort={() => live.finish("cancel")}
       >
         {children}
       </DndContext>
@@ -234,7 +267,7 @@ const Scope = ({
 const useGestures = ({ drag, drop, resize }: Gestures): Bound => {
   const own = useId();
   const to = useContext(DragTo);
-  const { targets, press } = useContext(ScopeContext);
+  const { targets, pressed } = useContext(ScopeContext);
   const grip: Grip | undefined =
     resize !== undefined
       ? { _tag: "Resize", resize }
@@ -272,11 +305,11 @@ const useGestures = ({ drag, drop, resize }: Gestures): Bound => {
   return {
     ref,
     onPointerDown:
-      down === undefined
+      down === undefined || grip === undefined
         ? undefined
         : (event) => {
-            if (grip?._tag === "Resize" && event.nativeEvent.button === 0) press(grip.resize.axis);
             down(event);
+            pressed(event.nativeEvent, grip);
           },
   };
 };

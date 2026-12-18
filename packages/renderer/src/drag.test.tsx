@@ -4,7 +4,7 @@ import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import type * as Schema from "effect/Schema";
 import { drag } from "@usepico/renderer/drag";
 import { rgba } from "../test/daemon.tsx";
-import { button, forgetHeard, heard, plain, recording } from "../test/recording.tsx";
+import { button, forgetHeard, heard, plain, recorders, recording } from "../test/recording.tsx";
 
 // happy-dom lays nothing out, so an element's box is the sum of the absolute left and top its
 // style and its ancestors' styles give, with the width and height its own style gives.
@@ -34,7 +34,10 @@ afterAll(() => {
   if (measured !== undefined)
     Object.defineProperty(Element.prototype, "getBoundingClientRect", measured);
 });
-afterEach(forgetHeard);
+afterEach(() => {
+  forgetHeard();
+  vi.useRealTimers();
+});
 
 const box = (left: number, top: number, width: number, height: number) => ({
   position: "absolute",
@@ -98,16 +101,17 @@ const layout = (children: { readonly barA?: ReadonlyArray<Schema.Json> } = {}) =
   ],
 });
 
-const pointer = (type: string, x: number, y: number, target: EventTarget = document) =>
+// Pointer 1 is the primary pointer; any other is a second finger or pen.
+const pointer = (type: string, x: number, y: number, target: EventTarget = document, id = 1) =>
   target.dispatchEvent(
     new PointerEvent(type, {
       bubbles: true,
       cancelable: true,
       clientX: x,
       clientY: y,
-      isPrimary: true,
+      isPrimary: id === 1,
       button: 0,
-      pointerId: 1,
+      pointerId: id,
     }),
   );
 
@@ -276,24 +280,24 @@ it("draws the source's ghost 12 px right of and 10 px below the pointer until th
   screen.unmount();
 });
 
-// A click right after a drag is the drag's own, so the next click comes once that one has passed.
-const pressesAgain = async (element: HTMLElement) => {
-  const before = heard().length;
-  await vi.waitFor(() => {
-    if (heard().length === before)
-      element.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    expect(heard().length).toBeGreaterThan(before);
-  });
-};
+const click = (element: HTMLElement) =>
+  element.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+// dnd-kit swallows clicks until 50 ms after a drag ends, on a timer that runs on the clock this
+// moves.
+const timed = () => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+const waited = (millis: number) => vi.advanceTimersByTime(millis);
 
-it("cancels on Escape and removes the ghost, and a click after it presses", async () => {
+it("cancels on Escape and removes the ghost, and a click 300 ms after it presses", async () => {
   const { screen, a1 } = await mounted();
+  timed();
   hold(a1, [60, 75], [400, 200]);
   await vi.waitFor(() => expect(ghost()).toBeDefined());
   escape();
   await vi.waitFor(() => expect(ghost()).toBeUndefined());
   release(400, 200);
-  await pressesAgain(a1);
+  waited(300);
+  click(a1);
+  await settled(5);
   expect(
     heard().map(([event, value]) =>
       event === "drag" ? Reflect.get(Object(value), "type") : event,
@@ -302,13 +306,16 @@ it("cancels on Escape and removes the ghost, and a click after it presses", asyn
   screen.unmount();
 });
 
-it("drops a source back where it was without pressing it, and presses it on a later click", async () => {
+it("drops a source back where it was without pressing it, and presses it on a click 300 ms later", async () => {
   const { screen, a1 } = await mounted();
+  timed();
   hold(a1, [60, 75], [50, 75]);
   release(50, 75);
   a1.dispatchEvent(new MouseEvent("click", { bubbles: true }));
   await settled(4);
-  await pressesAgain(a1);
+  waited(300);
+  click(a1);
+  await settled(5);
   expect(heard()).toEqual([
     ["drag", { type: "start", drag: "tab:a1", kind: "tab" }],
     over("bar:A", { index: 1 }),
@@ -543,14 +550,149 @@ it("tells the innermost target that takes the kind, the index along y of a list 
   screen.unmount();
 });
 
-it("forces the resize cursor from the press on a splitter, and drops it when the press ends without a drag", async () => {
+it("forces the resize cursor from the press on a splitter, and drops it when the press ends or Escape cancels it without a drag", async () => {
   const { screen } = await mounted();
   const element = splitter(screen.container, 600, 100);
   hold(element);
   expect(forcedCursor()).toContain("cursor: col-resize !important");
   release(603, 200);
   expect(forcedCursor()).not.toContain("resize");
+  hold(element);
+  escape();
+  expect(forcedCursor()).not.toContain("resize");
+  release(603, 200);
   await Promise.resolve();
   expect(heard()).toEqual([]);
+  screen.unmount();
+});
+
+it("lets another Device press 300 ms after a Device goes away in the middle of a drag", async () => {
+  const { screen, device, show, root } = await recorders(drag);
+  const other = device("other", {
+    t: "Pressable",
+    p: { onPress: { event: "press" }, label: "other" },
+    c: ["other"],
+  });
+  show(root, device("dragged", layout()), other);
+  const a1 = await button(screen.container, "tab:a1");
+  const press = await button(screen.container, "other");
+  timed();
+  hold(a1, [60, 75], [400, 200]);
+  await vi.waitFor(() => expect(ghost()).toBeDefined());
+  show(root, other);
+  await vi.waitFor(() =>
+    expect(screen.container.querySelector('[aria-label="tab:a1"]')).toBeNull(),
+  );
+  waited(300);
+  click(press);
+  await vi.waitFor(() => expect(heard().at(-1)).toEqual(["other press", plain]));
+  expect(ghost()).toBeUndefined();
+  screen.unmount();
+});
+
+it("gives a Device inside another none of the outer Device's onDrag", async () => {
+  const { daemon, screen, device, show, root } = await recorders(drag);
+  const inner = "acme/app/inner";
+  show(
+    root,
+    device("outer", {
+      t: "View",
+      p: { onDrag: { event: "drag" } },
+      c: [{ t: "Subscribe", p: { action: inner, input: {} } }],
+    }),
+  );
+  await vi.waitFor(() => expect(daemon.open(inner)).toHaveLength(1));
+  show(inner, device("inner", { t: "View", c: [bar("bar:A", 0, [tab("tab:a1", 0)])] }));
+  const a1 = await button(screen.container, "tab:a1");
+  hold(a1, [60, 75], [200, 75]);
+  release(200, 75);
+  click(a1);
+  await settled(1);
+  expect(heard()).toEqual([["inner press:tab:a1", plain]]);
+  screen.unmount();
+});
+
+it("drops the forced resize cursor when its Device goes away while the splitter is pressed", async () => {
+  const { screen } = await mounted();
+  hold(splitter(screen.container, 600, 100));
+  expect(forcedCursor()).toContain("cursor: col-resize !important");
+  screen.unmount();
+  expect(forcedCursor()).not.toContain("resize");
+});
+
+it("neither forces a cursor nor drags for a pointer that is not the primary one", async () => {
+  const { screen } = await mounted();
+  const element = splitter(screen.container, 600, 100);
+  pointer("pointerdown", 603, 200, element, 2);
+  pointer("pointermove", 650, 200, document, 2);
+  expect(forcedCursor()).not.toContain("resize");
+  pointer("pointerup", 650, 200, document, 2);
+  click(element);
+  pointer("pointerdown", 603, 200, element);
+  release(603, 200);
+  const a1 = await button(screen.container, "tab:a1");
+  click(a1);
+  await settled(1);
+  expect(heard()).toEqual([["press:tab:a1", plain]]);
+  screen.unmount();
+});
+
+it("keeps a drag going while another pointer presses, moves and lets go, and drops where its own pointer lets go", async () => {
+  const { screen, a1 } = await mounted();
+  hold(a1, [60, 75], [450, 200]);
+  await settled(3);
+  pointer("pointerdown", 650, 400, document, 2);
+  pointer("pointermove", 660, 400, document, 2);
+  pointer("pointerup", 660, 400, document, 2);
+  pointer("pointermove", 570, 200);
+  release(570, 200);
+  await settled(5);
+  expect(heard().slice(2)).toEqual([
+    over("pane:B", { zone: "center" }),
+    over("pane:B", { zone: "right" }),
+    ["drag", { type: "drop", drag: "tab:a1", drop: "pane:B", zone: "right" }],
+  ]);
+  screen.unmount();
+});
+
+it("drags nothing from a disabled Pressable", async () => {
+  const disabled = tab("tab:a1", 0);
+  const { screen, a1 } = await mounted(
+    layout({ barA: [{ ...disabled, p: { ...disabled.p, disabled: true } }] }),
+  );
+  hold(a1, [60, 75], [450, 200]);
+  release(450, 200);
+  click(await button(screen.container, "S1"));
+  await settled(1);
+  expect(heard()).toEqual([["press:S1", plain]]);
+  expect(ghost()).toBeUndefined();
+  screen.unmount();
+});
+
+it("draws no hoverStyle for a pointer that left while the View had none", async () => {
+  const row = (text: string, hovers: boolean) => ({
+    t: "View",
+    p: {
+      style: { backgroundColor: "#0000ff" },
+      ...(hovers ? { hoverStyle: { backgroundColor: "#00ff00" } } : {}),
+    },
+    c: [text],
+  });
+  const { screen, redraw } = await recording(row("row", true));
+  const drawn = await vi.waitFor(() => {
+    const found = [...screen.container.querySelectorAll<HTMLElement>("div")].find(
+      (each) => each.textContent === "row" && each.style.backgroundColor !== "",
+    );
+    if (found === undefined) throw new Error("no row");
+    return found;
+  });
+  hover(drawn, true);
+  await vi.waitFor(() => expect(drawn.style.backgroundColor).toBe(rgba("#00ff00")));
+  redraw(row("row plain", false));
+  await vi.waitFor(() => expect(drawn.textContent).toBe("row plain"));
+  hover(drawn, false);
+  redraw(row("row again", true));
+  await vi.waitFor(() => expect(drawn.textContent).toBe("row again"));
+  expect(drawn.style.backgroundColor).toBe(rgba("#0000ff"));
   screen.unmount();
 });

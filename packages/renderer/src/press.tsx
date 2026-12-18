@@ -122,7 +122,7 @@ const WebPress = ({
       style={resolveStyle(theme, drawn)}
       onPointerDown={(event) => {
         setPressed(!disabled && event.nativeEvent.button === 0);
-        bound?.onPointerDown?.(event);
+        if (!disabled) bound?.onPointerDown?.(event);
       }}
       onPointerUp={release}
       onPointerEnter={() => setHovered(true)}

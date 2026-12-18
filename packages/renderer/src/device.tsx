@@ -5,7 +5,7 @@ import type { Host, Instance, Node, Open } from "@usepico/ui-api";
 import type { DeviceKey } from "./client-store.ts";
 import { Contain, problemOf, renderFailed } from "./contain.tsx";
 import { DispatchContext, OpenContext, type OpenTo, useRenderer } from "./context.ts";
-import { Drags } from "./gestures.ts";
+import { Drags, DragTo } from "./gestures.ts";
 import { deviceId, refsOf } from "./kept.ts";
 import { Placeholder } from "./text.tsx";
 import { type AnyTree, decodeDeviceTree, type DeviceTreeOf } from "./tree.ts";
@@ -198,13 +198,15 @@ export const DeviceView = ({
               what={node.p.export}
               onError={(error) => fail(lifetime.current, renderFailed(problemOf(error)))}
             >
-              {drag === undefined ? (
-                <Tree tree={state.tree} />
-              ) : (
-                <drag.Scope dispatch={dispatch}>
+              <DragTo.Provider value={undefined}>
+                {drag === undefined ? (
                   <Tree tree={state.tree} />
-                </drag.Scope>
-              )}
+                ) : (
+                  <drag.Scope dispatch={dispatch}>
+                    <Tree tree={state.tree} />
+                  </drag.Scope>
+                )}
+              </DragTo.Provider>
             </Contain>
           </OpenContext.Provider>
         </DispatchContext.Provider>

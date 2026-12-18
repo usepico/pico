@@ -92,6 +92,7 @@ const NodeView = ({
       );
     case "View": {
       const { style, hoverStyle } = node.p ?? {};
+      if (hovered && hoverStyle === undefined) setHovered(false);
       const inner = <Children trees={children} />;
       const draw = (bound: Bound | undefined) => (
         <View

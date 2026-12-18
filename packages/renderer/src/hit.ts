@@ -19,7 +19,8 @@ export const hitOf = ({ drop, element }: Candidate, at: Point): Hit => {
       return { drop: drop.id, zone: zoneAt(element.getBoundingClientRect(), at) };
     case "list": {
       const children = [...element.children].map((child) => child.getBoundingClientRect());
-      return { drop: drop.id, index: indexAt(children, at, drop.axis ?? "x") };
+      const reversed = getComputedStyle(element).flexDirection.endsWith("-reverse");
+      return { drop: drop.id, index: indexAt(children, at, drop.axis ?? "x", reversed) };
     }
     case "plain":
       return { drop: drop.id };

@@ -20,7 +20,13 @@ export const zoneAt = (rect: Box, { x, y }: Point): Zone => {
   return fraction < edge ? zone : "center";
 };
 
-export const indexAt = (children: ReadonlyArray<Box>, { x, y }: Point, axis: "x" | "y") =>
-  children.filter((rect) =>
-    axis === "x" ? rect.left + rect.width / 2 < x : rect.top + rect.height / 2 < y,
+export const indexAt = (
+  children: ReadonlyArray<Box>,
+  { x, y }: Point,
+  axis: "x" | "y",
+  reversed: boolean,
+) =>
+  children.filter(
+    (rect) =>
+      (axis === "x" ? rect.left + rect.width / 2 < x : rect.top + rect.height / 2 < y) !== reversed,
   ).length;

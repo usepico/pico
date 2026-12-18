@@ -40,9 +40,22 @@ const row = [boxAt(0, 0, 100, 30), boxAt(100, 0, 100, 30), boxAt(200, 0, 100, 30
 const column = [boxAt(0, 0, 100, 30), boxAt(0, 30, 100, 30), boxAt(0, 60, 100, 30)];
 
 it("counts the children whose middle along the axis is before the point", () => {
-  expect([10, 50, 60, 160, 260].map((x) => indexAt(row, { x, y: 15 }, "x"))).toEqual([
+  expect([10, 50, 60, 160, 260].map((x) => indexAt(row, { x, y: 15 }, "x", false))).toEqual([
     0, 0, 1, 2, 3,
   ]);
-  expect([5, 20, 50, 80].map((y) => indexAt(column, { x: 500, y }, "y"))).toEqual([0, 1, 2, 3]);
-  expect(indexAt([], { x: 500, y: 500 }, "x")).toBe(0);
+  expect([5, 20, 50, 80].map((y) => indexAt(column, { x: 500, y }, "y", false))).toEqual([
+    0, 1, 2, 3,
+  ]);
+  expect(indexAt([], { x: 500, y: 500 }, "x", false)).toBe(0);
+});
+
+it("counts the children whose middle is after the point in a list drawn from its end", () => {
+  const reversedRow = [...row].reverse();
+  const reversedColumn = [...column].reverse();
+  expect(
+    [290, 260, 240, 140, 40].map((x) => indexAt(reversedRow, { x, y: 15 }, "x", true)),
+  ).toEqual([0, 0, 1, 2, 3]);
+  expect([85, 70, 40, 10].map((y) => indexAt(reversedColumn, { x: 500, y }, "y", true))).toEqual([
+    0, 1, 2, 3,
+  ]);
 });

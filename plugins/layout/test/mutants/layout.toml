@@ -304,15 +304,64 @@ catcher = { test = "plugins/layout/src/tabs.test.ts", title = "asks each label q
 [[mutant]]
 id = "layout: (titles) a call that closes and opens again is never asked again"
 file = 'plugins/layout/src/device.ts'
-find = "    for (const key of asked.keys()) if (!open.has(key)) asked.delete(key);\n"
+find = "    for (const [key, state] of asked) if (!open.has(key) && state !== \"waiting\") asked.delete(key);\n"
 replace = ""
 catcher = { test = "plugins/layout/src/tabs.test.ts", title = "opens each agent open in its props as a plain open, once per id" }
 
 [[mutant]]
+id = "layout: (titles) a waiting label query is forgotten when its tab closes"
+file = 'plugins/layout/src/device.ts'
+find = "!open.has(key) && state !== \"waiting\""
+replace = "!open.has(key)"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "asks a label query once while it waits, even when its tab closes and opens again, and titles the tab with that answer" }
+
+[[mutant]]
+id = "layout: (titles) a tab takes the catalog entry of its action, not of its call"
+file = 'plugins/layout/src/screen.ts'
+find = "  catalog.byCall.get(keyOf(call)) ?? catalog.byAction.get(call.action);"
+replace = "  catalog.byAction.get(call.action);"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "titles a tab after the catalog entry of its own call, after its action's first entry when the catalog does not list the call, and after the entry's new title when it changes" }
+
+[[mutant]]
+id = "layout: (titles) catalog titles are not kept in the saved titles"
+file = 'plugins/layout/src/device.ts'
+find = "    const kept = pruned(withCatalogTitles(next, catalog));"
+replace = "    const kept = pruned(next);"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "keeps a tab whose view no plugin offers under its last title, also after a relaunch, says it is not available, and shows the view again once it is offered" }
+
+[[mutant]]
+id = "layout: (titles) a catalog title replaces the label query's answer"
+file = 'plugins/layout/src/screen.ts'
+find = "      if (view.label === undefined || titles[key] === undefined)"
+replace = "      if (view.label !== null)"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "titles a tab with its view's label query answered for the tab's input, asks once per call, and shows the catalog title until it answers" }
+
+[[mutant]]
+id = "layout: (titles) a renamed catalog entry keeps its old title"
+file = 'plugins/layout/src/screen.ts'
+find = "      if (view.label === undefined || titles[key] === undefined)"
+replace = "      if (titles[key] === undefined)"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "titles a tab after the catalog entry of its own call, after its action's first entry when the catalog does not list the call, and after the entry's new title when it changes" }
+
+[[mutant]]
+id = "layout: (titles) new props do not take the catalog's titles"
+file = 'plugins/layout/src/device.ts'
+find = "      catalog = catalogOf(decoded.views);\n      commit(layout);\n"
+replace = "      catalog = catalogOf(decoded.views);\n"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "titles a tab after the catalog entry of its own call, after its action's first entry when the catalog does not list the call, and after the entry's new title when it changes" }
+
+[[mutant]]
+id = "layout: (phone) a Space in the tab list cannot be closed"
+file = 'plugins/layout/src/phone.ts'
+find = "        return row(`space:${each.id}`, name, each.id === space.id, {\n          event: `close-space:${each.id}`,\n          label: `Close Space ${name}`,\n        });"
+replace = "        return row(`space:${each.id}`, name, each.id === space.id);"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "closes a Space from the phone's tab list and keeps the list open" }
+
+[[mutant]]
 id = "layout: (titles) titles of closed calls stay in the saved value"
 file = 'plugins/layout/src/device.ts'
-find = "    const kept = pruned(next);"
-replace = "    const kept = next;"
+find = "    const kept = pruned(withCatalogTitles(next, catalog));"
+replace = "    const kept = withCatalogTitles(next, catalog);"
 catcher = { test = "plugins/layout/src/saved.test.ts", title = "keeps in its saved value the titles of open calls only" }
 
 [[mutant]]
@@ -486,9 +535,9 @@ catcher = { test = "plugins/layout/src/tabs.test.ts", title = "starts with one S
 [[mutant]]
 id = "layout: (views) a tab whose view is gone subscribes to it anyway"
 file = 'plugins/layout/src/content.ts'
-find = "  if (!screen.catalog.byAction.has(shown.call.action)) return notAvailable(shown.call);\n"
+find = "  if (viewOf(screen.catalog, shown.call) === undefined) return notAvailable(shown.call);\n"
 replace = ""
-catcher = { test = "plugins/layout/src/tabs.test.ts", title = "keeps a tab whose view no plugin offers, says it is not available, and shows the view again once it is offered" }
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "keeps a tab whose view no plugin offers under its last title, also after a relaunch, says it is not available, and shows the view again once it is offered" }
 
 [[mutant]]
 id = "layout: (launcher) a press opens the first view"
@@ -584,8 +633,8 @@ catcher = { test = "plugins/layout/src/tabs.test.ts", title = "adds a launcher P
 [[mutant]]
 id = "layout: (phone) the tab list leaves out the Spaces"
 file = 'plugins/layout/src/phone.ts'
-find = "      ...screen.layout.spaces.map((each) =>\n        row(`space:${each.id}`, spaceName(screen, each), each.id === space.id),\n      ),\n"
-replace = ""
+find = "      ...screen.layout.spaces.map((each) => {\n        const name = spaceName(screen, each);"
+replace = "      ...screen.layout.spaces.slice(0, 0).map((each) => {\n        const name = spaceName(screen, each);"
 catcher = { test = "plugins/layout/src/tabs.test.ts", title = "shows only the focused Pane of the current Space below 600 wide, and switches tabs and Spaces through its tab list" }
 
 [[mutant]]

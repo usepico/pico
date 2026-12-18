@@ -190,6 +190,34 @@ describe("Tabs", () => {
     expect(asked).toHaveLength(1);
   });
 
+  it("titles a tab after the catalog entry of its own call, after its action's first entry when the catalog does not list the call, and after the entry's new title when it changes", () => {
+    const doc = (id: string): Call => ({ action: "acme/docs/doc", input: { id } });
+    const docs = (b: string) => ({
+      views: [
+        { title: "Doc A", call: doc("a") },
+        { title: b, call: doc("b") },
+      ],
+    });
+    const { tree, press, open, update } = mount({ props: docs("Doc B") });
+    press("Doc B");
+    expect(panes(tree())[0]?.tabs).toStrictEqual(["Doc B"]);
+    open(doc("c"));
+    expect(panes(tree())[0]?.tabs).toStrictEqual(["Doc B", "Doc A"]);
+    update(docs("Doc Bee"));
+    expect(panes(tree())[0]?.tabs).toStrictEqual(["Doc Bee", "Doc A"]);
+  });
+
+  it("asks a label query once while it waits, even when its tab closes and opens again, and titles the tab with that answer", () => {
+    const { tree, open, press, asked, instance, titleCalls } = mount({ answering: false });
+    open(note("7"));
+    press("Close Notes");
+    open(note("7"));
+    expect(titleCalls).toStrictEqual([{ action: "acme/notes/title", input: { id: "7" } }]);
+    for (const { id } of asked.splice(0))
+      instance.result(id, { _tag: "Success", output: "Note 7" });
+    expect(panes(tree())[0]?.tabs).toStrictEqual(["Note 7"]);
+  });
+
   it("asks a label query that failed again at the next change, and not before", () => {
     const { tree, open, press, titleCalls, answerWith } = mount({ answering: false });
     answerWith("failures");
@@ -426,20 +454,25 @@ describe("Tabs", () => {
     expect(paneKeys(tree())).toStrictEqual([first]);
   });
 
-  it("keeps a tab whose view no plugin offers, says it is not available, and shows the view again once it is offered", () => {
-    const { tree, open, update } = mount();
+  it("keeps a tab whose view no plugin offers under its last title, also after a relaunch, says it is not available, and shows the view again once it is offered", () => {
+    const { tree, open, update, saves } = mount();
     open(note("1"));
     open(beta);
-    update({ views: catalog.filter((view) => view.call.action !== "acme/beta/view") });
-    expect(panes(tree())).toStrictEqual([
+    const withoutBeta = { views: catalog.filter((view) => view.call.action !== "acme/beta/view") };
+    update(withoutBeta);
+    const unavailable = [
       {
-        tabs: ["Note 1", "acme/beta/view"],
-        active: ["acme/beta/view"],
+        tabs: ["Note 1", "Beta"],
+        active: ["Beta"],
         focused: true,
         shows: "View not available",
       },
-    ]);
+    ];
+    expect(panes(tree())).toStrictEqual(unavailable);
+    expect(spaces(tree())).toStrictEqual(["[Beta]"]);
     expect(views(tree())).toStrictEqual([]);
+    const again = mount({ saved: saves.at(-1), props: withoutBeta, answering: false });
+    expect(panes(again.tree())).toStrictEqual(unavailable);
     update({ views: catalog });
     expect(views(tree())).toStrictEqual([beta]);
   });
@@ -468,6 +501,23 @@ describe("Tabs", () => {
     expect(views(tree())).toStrictEqual([note("5")]);
     instance.resize({ width: 1200, height: 800 });
     expect(panes(tree())).toHaveLength(1);
+  });
+
+  it("closes a Space from the phone's tab list and keeps the list open", () => {
+    const { tree, open, press, instance } = mount();
+    open(note("1"));
+    open(beta, { meta: true });
+    instance.resize({ width: 390, height: 800 });
+    press("1 tab");
+    expect(labels(tree()).filter((label) => label?.startsWith("Close Space"))).toStrictEqual([
+      "Close Space Note 1",
+      "Close Space Beta",
+    ]);
+    press("Close Space Note 1");
+    expect(labels(tree()).filter((label) => label?.startsWith("Close Space"))).toStrictEqual([
+      "Close Space Beta",
+    ]);
+    expect(labels(tree())).toContain("Close tab list");
   });
 
   it("shows one Space with one Pane whose launcher lists no view, and subscribes to the slots only, when there are no views", () => {

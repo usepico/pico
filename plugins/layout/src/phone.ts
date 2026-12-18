@@ -4,7 +4,12 @@ import { button, text } from "./controls.ts";
 import { currentOf, focusedOf } from "./layout.ts";
 import { type Screen, spaceName, titleOf } from "./screen.ts";
 
-const row = (event: string, label: string, selected: boolean, close?: string): DeviceTree => ({
+const row = (
+  event: string,
+  label: string,
+  selected: boolean,
+  close?: { readonly event: string; readonly label: string },
+): DeviceTree => ({
   t: "View",
   p: {
     style: {
@@ -24,7 +29,7 @@ const row = (event: string, label: string, selected: boolean, close?: string): D
       },
       c: [text(label, { style: { fontSize: 16 } })],
     },
-    ...(close === undefined ? [] : [button(close, `Close ${label}`, "×")]),
+    ...(close === undefined ? [] : [button(close.event, close.label, "×")]),
   ],
 });
 
@@ -49,13 +54,20 @@ const phoneList = (screen: Screen): DeviceTree => {
       heading("Tabs"),
       ...space.recent.map((tab) => {
         const title = titleOf(screen, space.tabs[tab]);
-        return row(`focus:${tab}`, title, tab === focused, `close:${tab}`);
+        return row(`focus:${tab}`, title, tab === focused, {
+          event: `close:${tab}`,
+          label: `Close ${title}`,
+        });
       }),
       row("new-tab", "New tab", false),
       heading("Spaces"),
-      ...screen.layout.spaces.map((each) =>
-        row(`space:${each.id}`, spaceName(screen, each), each.id === space.id),
-      ),
+      ...screen.layout.spaces.map((each) => {
+        const name = spaceName(screen, each);
+        return row(`space:${each.id}`, name, each.id === space.id, {
+          event: `close-space:${each.id}`,
+          label: `Close Space ${name}`,
+        });
+      }),
       row("new-space", "New Space", false),
     ],
   };

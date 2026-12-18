@@ -1,7 +1,7 @@
 import type { Call, DeviceTree } from "@usepico/ui-api";
 import { slot, text } from "./controls.ts";
 import { keyOf, type Space } from "./layout.ts";
-import type { Screen } from "./screen.ts";
+import { type Screen, viewOf } from "./screen.ts";
 import type { TabId } from "./tree.ts";
 
 const notAvailable = (call: Call): DeviceTree => ({
@@ -53,6 +53,6 @@ export const launcherOf = (screen: Screen, tab: TabId | undefined): DeviceTree =
 export const contentOf = (screen: Screen, space: Space, tab: TabId): DeviceTree => {
   const shown = space.tabs[tab];
   if (shown === undefined || shown._tag === "Launcher") return launcherOf(screen, tab);
-  if (!screen.catalog.byAction.has(shown.call.action)) return notAvailable(shown.call);
+  if (viewOf(screen.catalog, shown.call) === undefined) return notAvailable(shown.call);
   return { t: "View", p: { style: { flex: 1 } }, c: [{ t: "Subscribe", p: shown.call }] };
 };

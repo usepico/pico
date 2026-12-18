@@ -33,6 +33,8 @@ import {
   type Screen,
   switchable,
   type View,
+  viewOf,
+  withCatalogTitles,
 } from "./screen.ts";
 import { TabId } from "./tree.ts";
 
@@ -56,10 +58,13 @@ const phoneWidth = 600;
 const titlePrefix = "title:";
 
 const catalogOf = (views: ReadonlyArray<View>): Catalog => {
+  const byCall = new Map<string, View>();
   const byAction = new Map<string, View>();
-  for (const view of views)
+  for (const view of views) {
+    if (!byCall.has(keyOf(view.call))) byCall.set(keyOf(view.call), view);
     if (!byAction.has(view.call.action)) byAction.set(view.call.action, view);
-  return { views, byAction };
+  }
+  return { views, byCall, byAction };
 };
 
 const howOf = (value: unknown): How => {
@@ -96,9 +101,9 @@ export const Tabs: Component = (props, host) => {
     for (const space of layout.spaces)
       for (const tab of Object.values(space.tabs))
         if (tab._tag === "View") open.set(keyOf(tab.call), tab.call);
-    for (const key of asked.keys()) if (!open.has(key)) asked.delete(key);
+    for (const [key, state] of asked) if (!open.has(key) && state !== "waiting") asked.delete(key);
     for (const [key, call] of open) {
-      const label = catalog.byAction.get(call.action)?.label;
+      const label = viewOf(catalog, call)?.label;
       const state = asked.get(key);
       if (label === undefined || (state !== undefined && !(again && state === "failed"))) continue;
       asked.set(key, "waiting");
@@ -107,7 +112,7 @@ export const Tabs: Component = (props, host) => {
   };
 
   const commit = (next: Layout) => {
-    const kept = pruned(next);
+    const kept = pruned(withCatalogTitles(next, catalog));
     if (kept !== layout) {
       layout = kept;
       host.save(encode(layout));
@@ -216,6 +221,7 @@ export const Tabs: Component = (props, host) => {
     update: (next) => {
       const decoded = decodeProps(next);
       catalog = catalogOf(decoded.views);
+      commit(layout);
       openRequested(decoded.opens);
       askTitles(true);
       draw();

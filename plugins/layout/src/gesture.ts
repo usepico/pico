@@ -11,7 +11,12 @@ import type { Edge } from "./tree.ts";
 
 export type Gesture =
   | { readonly _tag: "Idle" }
-  | { readonly _tag: "Dragging"; readonly item: Item; readonly over: Target | undefined }
+  | {
+      readonly _tag: "Dragging";
+      readonly item: Item;
+      readonly over: Target | undefined;
+      readonly from: SpaceId;
+    }
   | { readonly _tag: "Resizing"; readonly edge: Pick<Edge, "path" | "index"> };
 
 const decodeDragged = Schema.decodeUnknownOption(Dragged);
@@ -67,7 +72,7 @@ export const gesturesOf = (tabs: {
     if (item === undefined) return;
     switch (event.type) {
       case "start":
-        gesture = { _tag: "Dragging", item, over: undefined };
+        gesture = { _tag: "Dragging", item, over: undefined, from: tabs.layout().current };
         return;
       case "over": {
         if (gesture._tag !== "Dragging") return;
@@ -86,8 +91,13 @@ export const gesturesOf = (tabs: {
         const target = targetOf(event);
         return target === undefined ? undefined : tabs.commit(dropped(tabs.layout(), item, target));
       }
-      case "cancel":
-        return endGesture();
+      case "cancel": {
+        const from = gesture._tag === "Dragging" ? gesture.from : tabs.layout().current;
+        endGesture();
+        return from === tabs.layout().current
+          ? undefined
+          : tabs.commit(switchTo(tabs.layout(), from));
+      }
     }
   };
 

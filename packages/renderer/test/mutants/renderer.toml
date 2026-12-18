@@ -107,7 +107,7 @@ catcher = { test = 'packages/renderer/src/device.test.tsx', title = "renders a p
 [[mutant]]
 id = 'renderer: device code is fetched for every Device'
 file = 'packages/renderer/src/modules.ts'
-find = 'loaded.set(src.sha256, value);'
+find = 'loaded.set(src.sha256, load);'
 replace = ''
 catcher = { test = 'packages/renderer/src/device.test.tsx', title = 'fetches device code once per SHA-256 and runs it only after checking it' }
 
@@ -291,7 +291,7 @@ catcher = { test = 'packages/renderer/src/image.test.tsx', title = "shows a fetc
 [[mutant]]
 id = "image: a fetched Image is fetched for every Image"
 file = 'packages/renderer/src/modules.ts'
-find = 'loaded.set(src.sha256, value);'
+find = 'loaded.set(src.sha256, load);'
 replace = ''
 catcher = { test = 'packages/renderer/src/image.test.tsx', title = "shows a fetched Image's data: URI once its SHA-256 matches, and fetches it once per SHA-256" }
 
@@ -1265,9 +1265,22 @@ catcher = { test = 'packages/renderer/src/kept.test.tsx', title = 'shows nothing
 [[mutant]]
 id = 'kept: fetched code is not kept'
 file = 'packages/renderer/src/modules.ts'
-find = '    store.keepText(src.sha256, text);'
-replace = ''
+find = '''    store.keepText(src.sha256, text);
+    return text;
+'''
+replace = '''    return text;
+'''
 catcher = { test = 'packages/renderer/src/kept.test.tsx', title = "runs a Device's code and shows an Image it fetched before, with no connection on the next launch" }
+
+[[mutant]]
+id = 'kept: a text dropped from the store while the window holds it is not kept again'
+file = 'packages/renderer/src/modules.ts'
+find = '''        store.keepText(src.sha256, text);
+        return value;
+'''
+replace = '''        return value;
+'''
+catcher = { test = 'packages/renderer/src/kept.test.tsx', title = 'keeps the code and image texts again when rows that name them come back after the texts were dropped in the same window' }
 
 [[mutant]]
 id = 'kept: kept code runs without its SHA-256 checked'

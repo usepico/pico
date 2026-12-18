@@ -78,8 +78,10 @@ export const readText = (sha256: string) =>
 export const writeText = (sha256: string, text: string) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    yield* sql`INSERT INTO texts (sha256, text) VALUES (${sha256}, ${text})
-      ON CONFLICT (sha256) DO UPDATE SET text = excluded.text`;
+    const [kept] = yield* sql`SELECT 1 FROM texts WHERE sha256 = ${sha256}`;
+    // A window keeps a text again each time a node names it, so only a missing one is written.
+    if (kept === undefined)
+      yield* sql`INSERT INTO texts (sha256, text) VALUES (${sha256}, ${text})`;
   });
 
 export const dropText = (sha256: string) =>

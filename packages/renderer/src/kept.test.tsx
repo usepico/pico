@@ -303,6 +303,26 @@ it("drops the texts a view's rows named once its rows change to name none of the
   );
 });
 
+it("keeps the code and image texts again when rows that name them come back after the texts were dropped in the same window", async () => {
+  const db = database();
+  await shownOnce(db);
+  const daemon = serving();
+  const screen = launch(db, daemon.client);
+  await vi.waitFor(() => expect(screen.text()).toBe("counter runssibling"));
+  daemon.send(root.action, snapshot("plain"));
+  await vi.waitFor(() =>
+    expect(db.query("SELECT COUNT(*) AS count FROM texts").get()).toStrictEqual({ count: 0 }),
+  );
+  daemon.send(root.action, snapshot(...(await nodes())));
+  await vi.waitFor(() => expect(keptRows(db, root)).toHaveLength(3));
+  screen.unmount();
+  const offlineScreen = launch(db, offline());
+  await vi.waitFor(() => {
+    expect(offlineScreen.text()).toBe("counter runssibling");
+    expect(images(offlineScreen)).toStrictEqual([png]);
+  });
+});
+
 const page = (n: number) => ({ action: "acme/app/page", input: { n } });
 // A page's one row: 150 characters of two bytes each, then its number.
 const pageText = (n: number) => `${"é".repeat(150)}${n}`;

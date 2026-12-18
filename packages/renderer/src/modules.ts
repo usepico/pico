@@ -62,20 +62,6 @@ export interface Modules {
   readonly image: (src: Fetch) => Promise<string>;
 }
 
-const byHash = <A>(load: (src: Fetch) => Promise<A>) => {
-  const loaded = new Map<string, Promise<A>>();
-  return (src: Fetch): Promise<A> => {
-    let value = loaded.get(src.sha256);
-    if (value === undefined) {
-      value = load(src);
-      loaded.set(src.sha256, value);
-      // A failed load is fetched again when a node with this hash mounts next.
-      value.catch(() => loaded.delete(src.sha256));
-    }
-    return value;
-  };
-};
-
 const lostConnection = (outcome: Outcome) =>
   outcome._tag === "Failure" &&
   typeof outcome.error === "object" &&
@@ -113,11 +99,27 @@ export const makeModules = (client: Client, store: ClientStore): Modules => {
     store.keepText(src.sha256, text);
     return text;
   };
-  const exports = byHash(async (module) => evaluate(await checked(code, module)));
+  // A text dropped from the store while this window holds it is kept again each time a node names it.
+  const byHash = <A>(use: Use, make: (text: string) => A) => {
+    const loaded = new Map<string, Promise<{ readonly text: string; readonly value: A }>>();
+    return async (src: Fetch): Promise<A> => {
+      const held = loaded.get(src.sha256);
+      if (held !== undefined) {
+        const { text, value } = await held;
+        store.keepText(src.sha256, text);
+        return value;
+      }
+      const load = checked(use, src).then((text) => ({ text, value: make(text) }));
+      loaded.set(src.sha256, load);
+      // A failed load is fetched again when a node with this hash mounts next.
+      load.catch(() => loaded.delete(src.sha256));
+      return (await load).value;
+    };
+  };
+  const exports = byHash(code, evaluate);
   return {
     component: async (module, name) => exported(await exports(module), name),
-    image: byHash(async (src) => {
-      const uri = await checked(image, src);
+    image: byHash(image, (uri) => {
       if (!uri.startsWith("data:"))
         throw new FetchProblem(`${image.noun} is not a data: URI, so it was not shown`);
       return uri;

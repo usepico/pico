@@ -8,6 +8,7 @@ interface State {
   readonly keyed: boolean;
   readonly withB: boolean;
   readonly reveal: string;
+  readonly inserted: number;
   readonly autoFocus: boolean;
   readonly text: string;
 }
@@ -42,6 +43,16 @@ const box = (label: string, style: Record<string, Schema.Json>): DeviceTree => (
   p: { style: { position: "absolute", width: 120, height: 40, ...style } },
   c: [label],
 });
+
+const tab = (k: string): DeviceTree => ({
+  t: "View",
+  k,
+  p: { style: { width: 60, padding: 4 } },
+  c: [k],
+});
+
+const pixel =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGOwbvr2HwAFYgKzn+LXXwAAAABJRU5ErkJggg==";
 
 const tree = (state: State): DeviceTree => ({
   t: "View",
@@ -85,7 +96,8 @@ const drive = (state: State): ReadonlyArray<DeviceTree> => [
       ),
       button("toggle-b", state.withB ? "remove b" : "add b"),
       button("toggle-keyed", state.keyed ? "parts by place" : "parts by k"),
-      button("reveal", state.reveal === "t29" ? "reveal t0" : "reveal t29"),
+      ...["t0", "t5", "t29", "image"].map((k) => button(`reveal-${k}`, `reveal ${k}`)),
+      button("insert", "insert before"),
       button("toggle-focus", state.autoFocus ? "hide autoFocus input" : "show autoFocus input"),
     ],
   },
@@ -130,12 +142,15 @@ const drive = (state: State): ReadonlyArray<DeviceTree> => [
       {
         t: "ScrollView",
         p: { horizontal: true, reveal: state.reveal },
-        c: Array.from({ length: 30 }, (_, at) => ({
-          t: "View",
-          k: `t${at}`,
-          p: { style: { width: 60, padding: 4 } },
-          c: [`t${at}`],
-        })),
+        c: [
+          ...Array.from({ length: state.inserted }, (_, at) => tab(`n${state.inserted - 1 - at}`)),
+          ...Array.from({ length: 30 }, (_, at) => tab(`t${at}`)),
+          {
+            t: "Image",
+            k: "image",
+            p: { src: { uri: pixel }, alt: "the image", width: 60, height: 24 },
+          },
+        ],
       },
     ],
   },
@@ -159,7 +174,11 @@ const toggles: Readonly<Record<string, (state: State) => Partial<State>>> = {
   "toggle-in-inputs": (state) => ({ paletteInInputs: !state.paletteInInputs }),
   "toggle-b": (state) => ({ withB: !state.withB }),
   "toggle-keyed": (state) => ({ keyed: !state.keyed }),
-  reveal: (state) => ({ reveal: state.reveal === "t29" ? "t0" : "t29" }),
+  "reveal-t0": () => ({ reveal: "t0" }),
+  "reveal-t5": () => ({ reveal: "t5" }),
+  "reveal-t29": () => ({ reveal: "t29" }),
+  "reveal-image": () => ({ reveal: "image" }),
+  insert: (state) => ({ inserted: state.inserted + 10 }),
   "toggle-focus": (state) => ({ autoFocus: !state.autoFocus }),
 };
 
@@ -172,6 +191,7 @@ export const Inputs: Component = (_props, host) => {
     keyed: true,
     withB: true,
     reveal: "t29",
+    inserted: 0,
     autoFocus: false,
     text: "",
   };

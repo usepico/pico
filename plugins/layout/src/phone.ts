@@ -94,7 +94,9 @@ export const phone = (screen: Screen): DeviceTree => {
             t: "Pressable",
             p: {
               onPress: { event: listing ? "phone-list-close" : "phone-list" },
-              label: listing ? "Close tab list" : `${space.recent.length} tabs`,
+              label: listing
+                ? "Close tab list"
+                : `${space.recent.length} ${space.recent.length === 1 ? "tab" : "tabs"}`,
               style: {
                 minWidth: 28,
                 paddingHorizontal: 8,

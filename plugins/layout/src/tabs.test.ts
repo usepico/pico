@@ -520,7 +520,7 @@ describe("Tabs", () => {
     press("2 tabs");
     press("Beta");
     expect(views(tree())).toStrictEqual([beta]);
-    press("1 tabs");
+    press("1 tab");
     press("New tab");
     expect(launcherItems(tree())).toStrictEqual(["Notes", "Beta", "Opener"]);
     open(note("5"));

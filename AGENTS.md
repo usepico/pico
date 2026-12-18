@@ -5,8 +5,8 @@ built on two primitives: actions and hooks.
 
 ## Protected files
 
-Change `AGENTS.md` and `README.md` only when the user asks for that change.
-Otherwise, propose the wording in your reply.
+Change `AGENTS.md` and the root `README.md` only when the user asks; otherwise propose the wording
+in your reply.
 
 ## Principles
 
@@ -22,19 +22,17 @@ Otherwise, propose the wording in your reply.
   legacy branches. A replacement migrates every caller and deletes the old path in the same PR.
 - **Only what is needed.** Add a hook, option, or feature when a real plugin needs it.
 
+## Direct design
+
+Write one path for every case the callers have. Add a branch, flag or size cutoff only for a caller
+that reaches it. Of two paths doing one job, keep the simpler unless a measurement on real data
+shows the gap matters.
+
 ## Effect
 
 Run `bun run vendor:effect` (idempotent), then read `repos/effect/LLMS.md` before writing Effect
 code. Treat `repos/` as read-only reference: never import from it or make the build depend on it.
-The vendored v4 source outranks Effect v3 documentation and model memory. Import one namespace per
-module (`effect/Effect`, `effect/sql/SqlClient`). `bun run lint` rejects the `effect` barrel and area
-barrels such as `effect/sql`. Confirm area APIs such as `effect/sql` and `effect/reactivity` in the
-vendored source.
-
-`bun run typecheck` runs `effect-tsgo tsc`, the Effect-patched TypeScript 7 compiler. It fails on
-the Effect diagnostics set to `error` in `tsconfig.base.json`, among them `globalDate`,
-`globalConsole`, `globalTimers`, `globalFetch`, `nodeBuiltinImport` and `globalJsonInEffect`: use
-the Effect services and `Schema` instead. Only `scripts/**` may use Node built-ins and `console`.
+The vendored v4 source outranks Effect v3 documentation and model memory.
 
 ## Comments
 
@@ -52,10 +50,17 @@ Before writing a message a person or a model reads, such as an error, a status l
 refusal, look up how established tools word the same situation, by running them or reading their
 source. Follow the convention most of them share, and cite the precedents in the PR body.
 
-Model-facing text, meaning action descriptions, schema field descriptions, prompts, instructions,
-and failure messages a model reads, is written after reading the writing-for-agents skill. The PR
-body quotes every such text in full under a "Model-facing text" heading, and the user reviews it
-before merge.
+Model-facing text, such as action and field descriptions, prompts and failure messages, is written
+after reading the writing-for-agents skill. It spends words only on what the model must decide
+(when to call, what comes back, what fails) and leaves out what the schema says. Action
+descriptions address the model; notes for plugin developers go in the plugin README.
+
+## Plugin READMEs
+
+Each directory under `packages/` and `plugins/` has a `README.md` of at most 20 lines: a
+`# @usepico/<dir>` title, one sentence on what it does, `Owns:` its tables, entry kinds, settings and
+terms, and `Rules for other plugins:` when it has conventions types cannot enforce. It states only
+what code and types cannot, never action lists or signatures.
 
 ## Terms
 
@@ -90,11 +95,6 @@ A home installed before the first-party plugins moved out of pico-runtime needs 
 
 ## Tests
 
-A new test is small by default: it runs in the vitest process and starts no other process. A test
-that spawns a process is medium and needs a `[tests]` entry in `.shipyard/tests.toml` under a
-component whose globs are the code it spawns; a test that starts a browser or Electron is large and
-is named `*.large.test.ts`. `bun run lint` enforces both.
-
 Shipyard runs the tests declared in `.shipyard/tests.toml`. `shipyard_plan {checkout}` previews
 what the committed HEAD selects. `shipyard_test {repo: "pico-next", head}` tests a pushed head;
 `wait` on the job it returns.
@@ -115,6 +115,17 @@ A PR that deletes or renames a field, option, action, stage, name or code path d
 and mutants that covered it, and adds no test or mutant that checks it stays gone, such as a
 `@ts-expect-error` for the old name or a mutant that brings it back. Tests and mutants of current
 behavior stay.
+
+## Review
+
+Reviewers also check for:
+
+- model-facing text that breaks the writing-for-agents skill;
+- README claims that are false or translate the code;
+- branches, flags or cutoffs no caller reaches;
+- tests or mutants that only prove a deleted thing stays gone;
+- guards for features usepico never had, such as pico2's `optional?: never`;
+- additions the PR does not need.
 
 ## Pull requests
 

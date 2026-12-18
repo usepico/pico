@@ -55,37 +55,7 @@ const absent = (count: number) => Array.from({ length: count }, (_, i) => `absen
 
 describe("read with where In", () => {
   it.effect(
-    "reads each kind from the session-kind-seq index in seq order with no sort, for one kind or up to 16, either order, with or without bounds",
-    () =>
-      Effect.gen(function* () {
-        const ranges: ReadonlyArray<typeof read.input.Type> = [
-          { session: S1, where: kinds("rewind"), order: "desc", limit: 1 },
-          {
-            session: S1,
-            where: kinds("run-start", "run-end", "model-result"),
-            order: "desc",
-            limit: 2,
-          },
-          { session: S1, where: kinds("run-start", "run-end"), order: "asc", after: Seq.make(7) },
-          {
-            session: S1,
-            where: kinds("input", "model-result"),
-            order: "desc",
-            before: Seq.make(9),
-            limit: 50,
-          },
-          { session: S1, where: kinds("model-result", ...absent(15)), order: "desc", limit: 50 },
-        ];
-        expect(yield* accessesOf(ranges)).toStrictEqual(
-          ranges.map(({ where }) => [
-            where?.values.map(() => "SEARCH entries USING INDEX entries_session_kind_seq"),
-          ]),
-        );
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "past 16 kinds finds the seqs in the session-kind-seq index alone, sorts only those, and reads the rows they name",
+    "finds the seqs in the session-kind-seq index alone, sorts only those, and reads the rows they name",
     () =>
       Effect.gen(function* () {
         const ranges: ReadonlyArray<typeof read.input.Type> = [

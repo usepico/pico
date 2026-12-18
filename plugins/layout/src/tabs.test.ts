@@ -39,7 +39,8 @@ const keyed = (tree: DeviceTree, prefix: string) =>
 
 const styleOf = (node: Node | undefined) => (node?.t === "View" ? node.p?.style : undefined);
 
-const selected = (node: Node) => (styleOf(node)?.backgroundColor ?? "transparent") !== "transparent";
+const selected = (node: Node) =>
+  (styleOf(node)?.backgroundColor ?? "transparent") !== "transparent";
 
 const labels = (tree: DeviceTree) =>
   nodes(tree).flatMap((node) => (node.t === "Pressable" ? [node.p.label] : []));
@@ -90,7 +91,7 @@ const plain: Modifiers = { meta: false, shift: false, alt: false, ctrl: false };
 // each label query the way acme/notes/title does: Note and the id.
 const mount = (
   options: {
-    readonly saved?: Schema.Json;
+    readonly saved?: Schema.Json | undefined;
     readonly props?: Schema.Json;
     readonly answering?: boolean;
   } = {},
@@ -110,7 +111,11 @@ const mount = (
     while (answering) {
       const next = asked.shift();
       if (next === undefined) return;
-      instance.result(next.id, { _tag: "Success", output: `Note ${String(next.call.input["id"])}` });
+      const id = next.call.input["id"];
+      instance.result(next.id, {
+        _tag: "Success",
+        output: `Note ${typeof id === "string" ? id : "?"}`,
+      });
     }
   };
   answer();
@@ -304,11 +309,12 @@ describe("Tabs", () => {
     expect(panes(tree())[0]?.active).toStrictEqual(["Note 1"]);
   });
 
-  it("draws the ⌃Tab list above the Panes, and binds Escape only while it shows", () => {
+  it("draws the ⌃Tab list above the Panes, and binds Escape, with ⌃ and ⇧ held or not, only while it shows", () => {
     const { tree, open, key } = mount();
     open(note("1"));
     open(note("2"));
-    expect(bindingsOf(tree()).map((binding) => binding.keys)).not.toContain("Escape");
+    const cancels = () => bindingsOf(tree()).filter((binding) => binding.event === "cycle-cancel");
+    expect(cancels()).toStrictEqual([]);
     expect(bindingsOf(tree())).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ keys: "Control+Tab", event: "cycle-next" }),
@@ -320,9 +326,9 @@ describe("Tabs", () => {
       ]),
     );
     key("cycle-next");
-    expect(bindingsOf(tree())).toEqual(
-      expect.arrayContaining([expect.objectContaining({ keys: "Escape", event: "cycle-cancel" })]),
-    );
+    expect(cancels()).toStrictEqual([
+      { keys: "[Control]+[Shift]+Escape", event: "cycle-cancel", inInputs: true },
+    ]);
     const overlay = nodes(tree()).find((node) => styleOf(node)?.position === "absolute");
     expect(styleOf(overlay)?.zIndex).toBeGreaterThan(0);
   });
@@ -438,6 +444,17 @@ describe("Tabs", () => {
     ]);
   });
 
+  it("keeps in its saved value the titles of open calls only", () => {
+    const { open, press, saves } = mount();
+    open(note("1"));
+    open(note("2"));
+    press("Close Note 1");
+    const titles = Schema.decodeUnknownSync(
+      Schema.Struct({ titles: Schema.Record(Schema.String, Schema.String) }),
+    )(saves.at(-1)).titles;
+    expect(Object.values(titles)).toStrictEqual(["Note 2"]);
+  });
+
   it("starts fresh and saves nothing from a saved value it cannot read", () => {
     const first = mount();
     first.open(note("1"));
@@ -458,8 +475,9 @@ describe("Tabs", () => {
         titles: {},
       },
     ];
-    expect(mount({ saved: { version: 1, spaces: good.spaces, current: "s1", titles: {} } }).tree())
-      .not.toStrictEqual(mount().tree());
+    expect(
+      mount({ saved: { version: 1, spaces: good.spaces, current: "s1", titles: {} } }).tree(),
+    ).not.toStrictEqual(mount().tree());
     for (const saved of junk) {
       const { tree, saves } = mount({ saved });
       expect(panes(tree())).toStrictEqual(fresh);

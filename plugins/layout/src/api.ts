@@ -6,7 +6,7 @@ export const LayoutApi = Plugin.api("pico/layout", {
   actions: {
     root: Action.query({
       description:
-        "Streams the root of pico's screen: one Snapshot whose one row, with key root, is a Theme node with the table pico/ui/theme answers, around a Device node, which runs pico/layout's Tabs component on the views pico/ui/list answers. pico/layout calls both actions each time a client subscribes. The stream sends nothing after the Snapshot and stays open until the subscriber ends it. pico/layout adds this action to pico/server's roots, so a client finds it when it initializes.",
+        "Streams the root of pico's screen. It starts with a Snapshot whose one row, with key root, is a Theme node with the table pico/ui/theme answers, around a Device node that runs pico/layout's Tabs component on the views pico/ui/list answers, and that takes the opens of the daemon rows inside it. pico/layout calls both actions each time a client subscribes, and subscribes to pico/ui/opens for the subscriber. For each pico/ui/open request after that, the stream puts the root row again with the request's id and call as the open of the Tabs props, and the client's Tabs shows that view. The stream stays open until the subscriber ends it, and fails when pico/ui/opens ends for falling behind. pico/layout adds this action to pico/server's roots, so a client finds it when it initializes.",
       stream: true,
       output: ViewOp,
     }),

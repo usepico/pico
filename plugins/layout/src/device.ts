@@ -1,28 +1,40 @@
 import * as Schema from "effect/Schema";
-import { Call, type Component, Modifiers, Open } from "@usepico/ui-api";
+import { Call, type Component, type DeviceTree, Modifiers, Open } from "@usepico/ui-api";
+import { desktop } from "./desktop.ts";
 import {
   closePane,
   closeSpace,
   closeTab,
-  currentOf,
-  encode,
   focus,
-  focusedOf,
   type How,
-  keyOf,
-  type Layout,
   newSpace,
   newTab,
   open,
-  pruned,
-  restore,
   setTitle,
-  SpaceId,
   split,
   switchTo,
-  TabId,
-} from "./state.ts";
-import { type Catalog, isDocument, type Overlay, render, switchable, type View } from "./view.ts";
+} from "./edit.ts";
+import { bindings } from "./keys.ts";
+import {
+  currentOf,
+  encode,
+  focusedOf,
+  keyOf,
+  type Layout,
+  pruned,
+  restore,
+  SpaceId,
+} from "./layout.ts";
+import { phone as phoneScreen } from "./phone.ts";
+import {
+  type Catalog,
+  isDocument,
+  type Overlay,
+  type Screen,
+  switchable,
+  type View,
+} from "./screen.ts";
+import { TabId } from "./tree.ts";
 
 const ViewSchema = Schema.Struct({
   title: Schema.String,
@@ -59,6 +71,12 @@ const howOf = (value: unknown): How => {
 
 const none: Overlay = { _tag: "None" };
 
+const render = (screen: Screen): DeviceTree => ({
+  t: "Keys",
+  p: { bindings: bindings(screen.overlay) },
+  c: [screen.phone ? phoneScreen(screen) : desktop(screen)],
+});
+
 export const Tabs: Component = (props, host) => {
   const first = decodeProps(props);
   let catalog = catalogOf(first.views);
@@ -73,8 +91,6 @@ export const Tabs: Component = (props, host) => {
     if (!disposed) host.render(render({ layout, catalog, phone, overlay }));
   };
 
-  // Asks each open call's label query once while the call stays open, so a call that closes and
-  // opens again gets a fresh title.
   const askTitles = () => {
     const open = new Map<string, Call>();
     for (const space of layout.spaces)
@@ -95,19 +111,11 @@ export const Tabs: Component = (props, host) => {
       layout = kept;
       host.save(encode(layout));
     }
-    if (overlay._tag === "Switcher") {
-      const space = currentOf(layout);
-      const order = overlay.order.filter((tab) => tab in space.tabs);
-      overlay =
-        order.length === 0
-          ? none
-          : { ...overlay, order, at: Math.min(overlay.at, order.length - 1) };
-    }
     askTitles();
   };
 
-  const openCall = (call: Call, how: How) =>
-    commit(open(layout, call, how, (each) => isDocument(catalog, each)));
+  const openCall = (call: Call, how: How, from: Layout = layout) =>
+    commit(open(from, call, how, (each) => isDocument(catalog, each)));
 
   const openRequested = (request: { readonly id: string; readonly call: Call } | undefined) => {
     if (request === undefined || request.id === opened) return;
@@ -170,8 +178,11 @@ export const Tabs: Component = (props, host) => {
         const view = catalog.views[Number(arg.slice(0, colon))];
         const from = arg.slice(colon + 1);
         if (view === undefined) return;
-        const start = from === "" ? layout : focus(layout, TabId.make(from));
-        return commit(open(start, view.call, howOf(value), (each) => isDocument(catalog, each)));
+        return openCall(
+          view.call,
+          howOf(value),
+          from === "" ? layout : focus(layout, TabId.make(from)),
+        );
       }
       case "cycle-next":
         return cycle(1);

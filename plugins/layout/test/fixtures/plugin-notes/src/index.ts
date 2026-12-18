@@ -56,7 +56,11 @@ export default Plugin.define(NotesApi, {
                     {
                       key: "text",
                       order: "0",
-                      node: { t: "Text" as const, c: [`This is note ${id}.`] },
+                      node: {
+                        t: "View" as const,
+                        p: { style: { padding: 12 } },
+                        c: [{ t: "Text" as const, c: [`This is note ${id}.`] }],
+                      },
                     },
                   ],
                 }),

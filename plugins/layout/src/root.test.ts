@@ -143,8 +143,14 @@ describe("pico/layout/root and pico/ui/open", () => {
           };
           expect(ops).toStrictEqual([
             snapshot(defaults, views),
-            { _tag: "Put", row: rootRow(defaults, { views, open: { id: id(one), call: call(1) } }) },
-            { _tag: "Put", row: rootRow(defaults, { views, open: { id: id(two), call: call(2) } }) },
+            {
+              _tag: "Put",
+              row: rootRow(defaults, { views, open: { id: id(one), call: call(1) } }),
+            },
+            {
+              _tag: "Put",
+              row: rootRow(defaults, { views, open: { id: id(two), call: call(2) } }),
+            },
           ]);
           expect(id(one)).not.toBe(id(two));
           const [, again] = yield* Stream.runCollect(Stream.take(second, 2));

@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { checkLayout } from "./check-layout.ts";
+import { withReadmes } from "./test/readmes.ts";
 
 const roots: string[] = [];
 
@@ -13,7 +14,7 @@ afterEach(() => {
 const check = (files: Record<string, string>) => {
   const root = mkdtempSync(join(tmpdir(), "line-caps-"));
   roots.push(root);
-  const all = { "package.json": `{ "workspaces": ["packages/*"] }`, ...files };
+  const all = { "package.json": `{ "workspaces": ["packages/*"] }`, ...withReadmes(files) };
   for (const [path, text] of Object.entries(all)) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), text);

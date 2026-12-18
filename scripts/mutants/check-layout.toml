@@ -7,6 +7,7 @@ select = [
   'scripts/module-reaches.ts',
   'scripts/package-exports.ts',
   'scripts/service-files.ts',
+  'scripts/test/readmes.ts',
 ]
 
 [[mutant]]
@@ -229,3 +230,38 @@ file = 'scripts/check-layout.ts'
 find = '/\.test\.tsx?$|\.type-test\.ts$/u'
 replace = '/\.test\.tsx?$/u'
 catcher = { test = 'scripts/check-layout.test.ts', title = 'passes never fields in test code' }
+
+[[mutant]]
+id = 'READMEs: a directory without one passes'
+file = 'scripts/check-layout.ts'
+find = 'if (!listed.has(readme))'
+replace = 'if (false)'
+catcher = { test = 'scripts/check-layout.test.ts', title = 'fails a directory under packages/ or plugins/ that holds a file but no README.md, and a README.md over 20 lines' }
+
+[[mutant]]
+id = 'READMEs: 21 lines pass'
+file = 'scripts/check-layout.ts'
+find = 'const readmeLines = 20;'
+replace = 'const readmeLines = 21;'
+catcher = { test = 'scripts/check-layout.test.ts', title = 'fails a directory under packages/ or plugins/ that holds a file but no README.md, and a README.md over 20 lines' }
+
+[[mutant]]
+id = 'READMEs: a trailing blank line goes uncounted'
+file = 'scripts/check-layout.ts'
+find = '.replace(/\n$/u, "")'
+replace = '.trimEnd()'
+catcher = { test = 'scripts/check-layout.test.ts', title = 'fails a directory under packages/ or plugins/ that holds a file but no README.md, and a README.md over 20 lines' }
+
+[[mutant]]
+id = 'READMEs: plugins/ goes unchecked'
+file = 'scripts/check-layout.ts'
+find = '(?:packages|plugins)\/[^/]+'
+replace = '(?:packages)\/[^/]+'
+catcher = { test = 'scripts/check-layout.test.ts', title = 'fails a directory under packages/ or plugins/ that holds a file but no README.md, and a README.md over 20 lines' }
+
+[[mutant]]
+id = 'READMEs: a file right under packages/ counts as a directory'
+file = 'scripts/check-layout.ts'
+find = '[^/]+(?=\/)/u'
+replace = '[^/]+/u'
+catcher = { test = 'scripts/check-layout.test.ts', title = 'passes a README.md of 20 lines, and files outside a directory under packages/ or plugins/' }

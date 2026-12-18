@@ -1,0 +1,69 @@
+[[mutant]]
+id = 'absence: an added @ts-expect-error goes unread'
+file = 'scripts/check-absence.ts'
+find = '.filter((line) => lines[line - 1]?.includes("@ts-expect-error"))'
+replace = '.filter(() => false)'
+catcher = { test = 'scripts/check-absence.test.ts', title = 'fails a @ts-expect-error test or a mutant that names what the change removed' }
+
+[[mutant]]
+id = 'absence: the line after a @ts-expect-error goes unread'
+file = 'scripts/check-absence.ts'
+find = 'lines: lines.slice(line - 1, line + 1),'
+replace = 'lines: lines.slice(line - 1, line),'
+catcher = { test = 'scripts/check-absence.test.ts', title = 'fails a @ts-expect-error test or a mutant that names what the change removed' }
+
+[[mutant]]
+id = 'absence: a string reads as the bare word'
+file = 'scripts/check-absence.ts'
+find = '? [`"${string}"`]'
+replace = '? [string]'
+catcher = { test = 'scripts/check-absence.test.ts', title = 'fails a @ts-expect-error test or a mutant that names what the change removed' }
+
+[[mutant]]
+id = 'absence: every mutant points at the first header'
+file = 'scripts/check-absence.ts'
+find = "where: `${path}:${headers[index]} mutant"
+replace = "where: `${path}:${headers[0]} mutant"
+catcher = { test = 'scripts/check-absence.test.ts', title = 'fails a @ts-expect-error test or a mutant that names what the change removed' }
+
+[[mutant]]
+id = 'absence: a mutant the change kept counts as added'
+file = 'scripts/check-absence.ts'
+find = ' && !before.has(JSON.stringify(entry))'
+replace = ''
+catcher = { test = 'scripts/check-absence.test.ts', title = 'passes tests and mutants that name what still lives in the source code' }
+
+[[mutant]]
+id = 'absence: a mutant of a file that is not code counts'
+file = 'scripts/check-absence.ts'
+find = '.filter((entry) => isSource(entry.file) && '
+replace = '.filter((entry) => '
+catcher = { test = 'scripts/check-absence.test.ts', title = 'passes tests and mutants that name what still lives in the source code' }
+
+[[mutant]]
+id = 'absence: a mutant replace reads without the rest of its line'
+file = 'scripts/check-absence.ts'
+find = 'lines: mutatedLines(read("head", entry.file) ?? "", entry.find, entry.replace),'
+replace = 'lines: entry.replace.split("\n"),'
+catcher = { test = 'scripts/check-absence.test.ts', title = 'passes tests and mutants that name what still lives in the source code' }
+
+[[mutant]]
+id = 'absence: a string that holds a sentence is a name'
+file = 'scripts/check-absence.ts'
+find = 'string !== undefined && oneName.test(string)'
+replace = 'string !== undefined && string !== ""'
+catcher = { test = 'scripts/check-absence.test.ts', title = 'passes tests and mutants that name what still lives in the source code' }
+
+[[mutant]]
+id = 'absence: what still lives in the source code counts as removed'
+file = 'scripts/check-absence.ts'
+find = '.filter((token) => !headTokens.has(token)),'
+replace = ''
+catcher = { test = 'scripts/check-absence.test.ts', title = 'passes tests and mutants that name what still lives in the source code' }
+
+[[mutant]]
+id = 'absence: lines removed from files that are not code count'
+file = 'scripts/check-absence.ts'
+find = '.flatMap(([path, lines]) => (isSource(path) ? lines.flatMap(tokens) : []))'
+replace = '.flatMap(([, lines]) => lines.flatMap(tokens))'
+catcher = { test = 'scripts/check-absence.test.ts', title = 'passes tests and mutants that name what still lives in the source code' }

@@ -24,6 +24,7 @@ mutate = ["bun", "run", "mutate"]
 "fmt:check:rust" = ["bun", "run", "fmt:check:rust"]
 "clippy:rust" = ["bun", "run", "clippy:rust"]
 "check:rust:windows" = ["bun", "run", "check:rust:windows"]
+absence = ["bun", "run", "absence"]
 
 # A medium test's component lists the code the test spawns, which no import reaches.
 [components]
@@ -268,12 +269,21 @@ runtime-build = [
 ]
 # runs scripts/vendor-effect.ts in bun processes on fake checkouts
 vendor-effect = ["scripts/vendor-effect.ts"]
+# runs scripts/check-absence.ts in bun processes on temporary git repos
+check-absence = ["scripts/check-absence.ts"]
 # the Rust workspace: cargo test runs pico-launcher with its fake daemon, then rustfmt, and clippy
 # for this machine and for Windows
 rust = ["packages/launcher/**", "Cargo.toml", "Cargo.lock"]
 
 [tests]
-"*" = ["fmt:check", "lint", "typecheck", "test:all", "mutate changed --direct {base}"]
+"*" = [
+  "fmt:check",
+  "lint",
+  "typecheck",
+  "test:all",
+  "mutate changed --direct {base}",
+  "absence {base}",
+]
 test-tiers = ["test:all scripts/test-tiers.test.ts"]
 oxlint-rules = ["test:all scripts/oxlint-rules.test.ts"]
 oxfmt-rules = ["test:all scripts/oxfmt-rules.test.ts"]
@@ -303,6 +313,7 @@ update-process = [
 ]
 install-home = ["test:all scripts/install-home.test.ts"]
 vendor-effect = ["test:all scripts/vendor-effect.test.ts"]
+check-absence = ["test:all scripts/check-absence.test.ts"]
 rust = ["test:rust", "fmt:check:rust", "clippy:rust", "check:rust:windows"]
 
 [groups]

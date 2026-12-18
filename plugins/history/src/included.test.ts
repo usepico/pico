@@ -47,7 +47,7 @@ describe("pico/history indexes every session's messages", () => {
               session: S1,
               seq: sent.seq,
               role: "user",
-              from: "pico/server",
+              from: "acme/notes",
             }),
           ]);
           const otters = yield* search({ query: "otters" });

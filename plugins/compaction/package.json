@@ -1,0 +1,22 @@
+{
+  "name": "@usepico/compaction",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts"
+  },
+  "dependencies": {
+    "@usepico/kernel-api": "workspace:*",
+    "@usepico/loop": "workspace:*",
+    "@usepico/models": "workspace:*",
+    "@usepico/transcript": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/platform-bun": "catalog:",
+    "@usepico/kernel": "workspace:*",
+    "@usepico/prune": "workspace:*",
+    "@usepico/rewind": "workspace:*"
+  }
+}

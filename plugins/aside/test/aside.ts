@@ -178,7 +178,7 @@ export const withKernel = <A>(
     const models = Plugin.define(ModelsApi, {
       setup: () =>
         Effect.succeed({
-          check: { run: () => Effect.succeed(null) },
+          check: { run: () => Effect.succeed({ contextWindow: null }) },
           reply: {
             run: (input: ReplyInput) =>
               Effect.gen(function* () {

@@ -67,16 +67,18 @@ describe("pico/models' API", () => {
 
 describe("pico/models/check", () => {
   it.effect(
-    "answers null for a catalog model pico/models supports, with or without an effort it lists, and refuses, naming why and sending no request, a model the catalog lacks or pico/models does not support, or an effort the model does not list",
+    "answers the context window pi-catalog lists for a catalog model pico/models supports, with or without an effort it lists, and null when the catalog lists none, and refuses, naming why and sending no request, a model the catalog lacks or pico/models does not support, or an effort the model does not list",
     () =>
       Effect.gen(function* () {
         const { fake, models } = yield* started;
-        for (const model of [
-          gpt5,
-          gpt5High,
-          { provider: "openrouter", model: "aion-labs/aion-2.0" },
-        ])
-          expect(yield* outcome(models.check(model))).toBeNull();
+        for (const [model, contextWindow] of [
+          [{ provider: "anthropic", model: "claude-sonnet-4-5" }, 200000],
+          [gpt5, 400000],
+          [gpt5High, 400000],
+          [{ provider: "openrouter", model: "aion-labs/aion-2.0" }, 131072],
+          [{ provider: "aimlapi", model: "alibaba/qwen-max" }, null],
+        ] as const)
+          expect(yield* outcome(models.check(model))).toStrictEqual({ contextWindow });
         for (const [model, message] of [
           [{ provider: "nope", model: "xx" }, "the model catalog has no provider nope"],
           [{ provider: "openai", model: "gpt-0" }, "the model catalog has no openai/gpt-0"],

@@ -75,7 +75,7 @@ const scriptedModels = Effect.gen(function* () {
   const definition = Plugin.define(ModelsApi, {
     setup: () =>
       Effect.succeed({
-        check: { run: () => Effect.succeed(null) },
+        check: { run: () => Effect.succeed({ contextWindow: null }) },
         reply: {
           run: (input: ReplyInput) =>
             Effect.gen(function* () {

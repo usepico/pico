@@ -1,0 +1,421 @@
+select = ['plugins/compaction/**', '!plugins/compaction/test/mutants/**']
+
+[[mutant]]
+id = 'compaction: the summary request leaves out the rendered messages'
+file = 'plugins/compaction/src/compact.ts'
+find = 'const messages = [...rendered.messages, userMessage(summarizeText)];'
+replace = 'const messages = [userMessage(summarizeText)];'
+catcher = { test = 'plugins/compaction/src/auto.test.ts', title = "starts a summary beside the run: the run's next request goes out unchanged" }
+
+[[mutant]]
+id = 'compaction: the summary request strips the tools'
+file = 'plugins/compaction/src/compact.ts'
+find = 'tools: rendered.tools,'
+replace = 'tools: [],'
+catcher = { test = 'plugins/compaction/src/auto.test.ts', title = "starts a summary beside the run: the run's next request goes out unchanged" }
+
+[[mutant]]
+id = 'compaction: the summary request adds a system part'
+file = 'plugins/compaction/src/compact.ts'
+find = 'system: rendered.system,'
+replace = 'system: [...rendered.system, "You write summaries."],'
+catcher = { test = 'plugins/compaction/src/auto.test.ts', title = "starts a summary beside the run: the run's next request goes out unchanged" }
+
+[[mutant]]
+id = 'compaction: the summary request changes the effort'
+file = 'plugins/compaction/src/compact.ts'
+find = 'model: rendered.model,'
+replace = 'model: { ...rendered.model, effort: "low" },'
+catcher = { test = 'plugins/compaction/src/auto.test.ts', title = "starts a summary beside the run: the run's next request goes out unchanged" }
+
+[[mutant]]
+id = 'compaction: the summary request drops the cache key'
+file = 'plugins/compaction/src/compact.ts'
+find = 'cacheKey: rendered.cacheKey,'
+replace = ''
+catcher = { test = 'plugins/compaction/src/auto.test.ts', title = "starts a summary beside the run: the run's next request goes out unchanged" }
+
+[[mutant]]
+id = 'compaction: the instruction leaves out the decisions'
+file = 'plugins/compaction/src/prompt.ts'
+find = '''
+  "## Decisions",
+  "Each decision made, and why.",
+'''
+replace = ''
+catcher = { test = 'plugins/compaction/src/auto.test.ts', title = "starts a summary beside the run: the run's next request goes out unchanged" }
+
+[[mutant]]
+id = 'compaction: the instruction leaves out the next step'
+file = 'plugins/compaction/src/prompt.ts'
+find = '"Where the work stands: the step in progress, its latest result, and the next step.",'
+replace = '"Where the work stands.",'
+catcher = { test = 'plugins/compaction/src/auto.test.ts', title = "starts a summary beside the run: the run's next request goes out unchanged" }
+
+[[mutant]]
+id = 'compaction: the instruction leaves out that tools are not available'
+file = 'plugins/compaction/src/prompt.ts'
+find = ' Tools are not available here, so answer in text.'
+replace = ''
+catcher = { test = 'plugins/compaction/src/auto.test.ts', title = "starts a summary beside the run: the run's next request goes out unchanged" }
+
+[[mutant]]
+id = "compaction: the compaction entry's upTo is not the render's through"
+file = 'plugins/compaction/src/compact.ts'
+find = '      { upTo: rendered.through, summary, usage },'
+replace = '      { upTo: Seq.make(rendered.through - 1), summary, usage },'
+catcher = { test = 'plugins/compaction/src/auto.test.ts', title = "starts a summary beside the run: the run's next request goes out unchanged" }
+
+[[mutant]]
+id = 'compaction: a later request still sends the history the summary covers'
+file = 'plugins/compaction/src/collapse.ts'
+find = 'return said(entry) && entry.seq <= upTo ? [] : [entry];'
+replace = 'return [entry];'
+catcher = { test = 'plugins/compaction/src/auto.test.ts', title = "has the run's later requests send one user message with the summary in place of every entry up to the compaction" }
+
+[[mutant]]
+id = 'compaction: a later request leaves out the summary'
+file = 'plugins/compaction/src/collapse.ts'
+find = '''
+    if (entry === carrier && isInput(entry))
+      return [{ ...entry, data: { from, text: summaryText(summary) } }];
+'''
+replace = '''
+    if (entry === carrier && isInput(entry)) return [];
+'''
+catcher = { test = 'plugins/compaction/src/auto.test.ts', title = "has the run's later requests send one user message with the summary in place of every entry up to the compaction" }
+
+[[mutant]]
+id = 'compaction: the summary goes without the line that says what it is'
+file = 'plugins/compaction/src/prompt.ts'
+find = '"The conversation before this point is summarized below, and its messages are no longer shown. Continue from where it left off, building on the work it records.",'
+replace = '"",'
+catcher = { test = 'plugins/compaction/src/auto.test.ts', title = "has the run's later requests send one user message with the summary in place of every entry up to the compaction" }
+
+[[mutant]]
+id = 'compaction: a later request drops the start of the run the compaction was made in'
+file = 'plugins/compaction/src/collapse.ts'
+find = '(entry.kind === "input" || entry.kind === "model-result" || entry.kind === "tool-result");'
+replace = '(entry.kind === "input" || entry.kind === "model-result" || entry.kind === "tool-result" || entry.kind === "run-start");'
+catcher = { test = 'plugins/compaction/src/auto.test.ts', title = 'has the next request answer the call the run left without a result, as it would without the compaction' }
+
+[[mutant]]
+id = 'compaction: a later request sends the oldest compaction'
+file = 'plugins/compaction/src/entry.ts'
+find = 'for (let at = entries.length - 1; at >= 0; at--) {'
+replace = 'for (let at = 0; at < entries.length; at++) {'
+catcher = { test = 'plugins/compaction/src/compact.test.ts', title = 'a second compaction summarizes the first summary with what came after it, and later requests send only the second' }
+
+[[mutant]]
+id = 'compaction: a reply to a request sent before the compaction starts another'
+file = 'plugins/compaction/src/trigger.ts'
+find = 'return marker === undefined || entry.data.seen >= marker.seq'
+replace = 'return true'
+catcher = { test = 'plugins/compaction/src/auto.test.ts', title = 'starts no second summary for a reply to a request sent before the compaction' }
+
+[[mutant]]
+id = 'compaction: a reply that filled exactly 75% starts a summary'
+file = 'plugins/compaction/src/trigger.ts'
+find = 'used > threshold * contextWindow &&'
+replace = 'used >= threshold * contextWindow &&'
+catcher = { test = 'plugins/compaction/src/auto.test.ts', title = 'starts no summary and writes no compaction entry' }
+
+[[mutant]]
+id = 'compaction: the threshold is 80%'
+file = 'plugins/compaction/src/trigger.ts'
+find = 'const threshold = 0.75;'
+replace = 'const threshold = 0.8;'
+catcher = { test = 'plugins/compaction/src/auto.test.ts', title = "starts a summary beside the run: the run's next request goes out unchanged" }
+
+[[mutant]]
+id = 'compaction: the tokens sent leave out cacheRead'
+file = 'plugins/compaction/src/trigger.ts'
+find = '  input + cacheRead + cacheWrite;'
+replace = '  input + cacheWrite;'
+catcher = { test = 'plugins/compaction/src/auto.test.ts', title = "starts a summary beside the run: the run's next request goes out unchanged" }
+
+[[mutant]]
+id = 'compaction: the tokens sent leave out cacheWrite'
+file = 'plugins/compaction/src/trigger.ts'
+find = '  input + cacheRead + cacheWrite;'
+replace = '  input + cacheRead;'
+catcher = { test = 'plugins/compaction/src/auto.test.ts', title = "starts a summary beside the run: the run's next request goes out unchanged" }
+
+[[mutant]]
+id = "compaction: the tokens sent count the reply's output"
+file = 'plugins/compaction/src/trigger.ts'
+find = '''
+export const sentTokens = ({ input, cacheRead, cacheWrite }: Usage) =>
+  input + cacheRead + cacheWrite;
+'''
+replace = '''
+export const sentTokens = ({ input, output, cacheRead, cacheWrite }: Usage) =>
+  input + output + cacheRead + cacheWrite;
+'''
+catcher = { test = 'plugins/compaction/src/auto.test.ts', title = 'starts no summary and writes no compaction entry' }
+
+[[mutant]]
+id = 'compaction: an unknown context window counts as full'
+file = 'plugins/compaction/src/trigger.ts'
+find = '''
+  contextWindow !== null &&
+  used > threshold * contextWindow &&
+'''
+replace = '''
+  used > threshold * (contextWindow ?? 0) &&
+'''
+catcher = { test = 'plugins/compaction/src/auto.test.ts', title = 'starts no summary, however full its replies' }
+
+[[mutant]]
+id = 'compaction: a failed summary holds nothing back'
+file = 'plugins/compaction/src/trigger.ts'
+find = '(failedAt === undefined || used >= failedAt + backOffStep * contextWindow);'
+replace = 'true;'
+catcher = { test = 'plugins/compaction/src/auto.test.ts', title = 'when the summary call fails, writes no compaction entry' }
+
+[[mutant]]
+id = 'compaction: a failed summary holds back for 5% of the window'
+file = 'plugins/compaction/src/trigger.ts'
+find = 'const backOffStep = 0.1;'
+replace = 'const backOffStep = 0.05;'
+catcher = { test = 'plugins/compaction/src/auto.test.ts', title = 'when the summary call fails, writes no compaction entry' }
+
+[[mutant]]
+id = 'compaction: an empty summary holds nothing back'
+file = 'plugins/compaction/src/index.ts'
+find = 'Effect.sync(() => failedAt.set(session, used)),'
+replace = 'Effect.void,'
+catcher = { test = 'plugins/compaction/src/auto.test.ts', title = 'when the summary call holds no text, writes no compaction entry' }
+
+[[mutant]]
+id = 'compaction: a background compaction that succeeds leaves the hold'
+file = 'plugins/compaction/src/index.ts'
+find = '''
+              if (outcome._tag === "Compacted") failedAt.delete(session);
+            }),
+'''
+replace = '''
+            }),
+'''
+catcher = { test = 'plugins/compaction/src/auto.test.ts', title = 'when the summary call fails, writes no compaction entry' }
+
+[[mutant]]
+id = 'compaction: a compact that succeeds leaves the hold'
+file = 'plugins/compaction/src/index.ts'
+find = '''
+              const outcome = yield* exit;
+              if (outcome._tag === "Compacted") failedAt.delete(session);
+              return outcome;
+'''
+replace = '''
+              return yield* exit;
+'''
+catcher = { test = 'plugins/compaction/src/auto.test.ts', title = 'holds back no compact, and a compact that succeeds lets the next full reply start a summary' }
+
+[[mutant]]
+id = 'compaction: an empty reply is written as the summary'
+file = 'plugins/compaction/src/compact.ts'
+find = '''
+    if (summary.trim() === "")
+      return yield* ActionFailed.failed("the model wrote no summary, so nothing was written");
+'''
+replace = ''
+catcher = { test = 'plugins/compaction/src/compact.test.ts', title = 'fails and writes nothing when the model call fails or its reply holds no text' }
+
+[[mutant]]
+id = 'compaction: two summaries of a session run at once'
+file = 'plugins/compaction/src/jobs.ts'
+find = '      if (running.has(session)) return undefined;'
+replace = ''
+catcher = { test = 'plugins/compaction/src/auto.test.ts', title = 'runs one summary at a time per session' }
+
+[[mutant]]
+id = 'compaction: compact starts a second summary while one runs'
+file = 'plugins/compaction/src/jobs.ts'
+find = '      if (running.has(session)) return undefined;'
+replace = ''
+catcher = { test = 'plugins/compaction/src/compact.test.ts', title = 'answers Busy while a compaction of the session runs' }
+
+[[mutant]]
+id = 'compaction: a background summary runs under the call that rendered the request'
+file = 'plugins/compaction/src/index.ts'
+find = ': Effect.asVoid(jobs.start(session, inBackground(auto(session, model, found))));'
+replace = ': Effect.asVoid(jobs.start(session, auto(session, model, found)));'
+catcher = { test = 'plugins/compaction/src/auto.test.ts', title = 'starts a summary at the next render of the session' }
+
+[[mutant]]
+id = 'compaction: a tool call in the summary is not refused'
+file = 'plugins/compaction/src/compact.ts'
+find = '''
+    const last =
+      callsOf(first).length === 0
+        ? first
+        : yield* reply(rendered, [...messages, ...refused(first)]);
+'''
+replace = '''
+    const last = first;
+'''
+catcher = { test = 'plugins/compaction/src/auto.test.ts', title = 'with a tool call runs no tool' }
+
+[[mutant]]
+id = 'compaction: the refused call gets no failed result'
+file = 'plugins/compaction/src/prompt.ts'
+find = '    failed: true,'
+replace = '    failed: false,'
+catcher = { test = 'plugins/compaction/src/auto.test.ts', title = 'with a tool call runs no tool' }
+
+[[mutant]]
+id = "compaction: the usage leaves out the refused call's"
+file = 'plugins/compaction/src/compact.ts'
+find = 'return { summary, usage: last === first ? first.usage : added(first.usage, last.usage) };'
+replace = 'return { summary, usage: last.usage };'
+catcher = { test = 'plugins/compaction/src/auto.test.ts', title = 'with a tool call runs no tool' }
+
+[[mutant]]
+id = 'compaction: compact on a session with no reply calls the model'
+file = 'plugins/compaction/src/compact.ts'
+find = '''
+    if (!rendered.messages.some(({ role }) => role === "assistant"))
+      return { _tag: "Empty" } as const;
+'''
+replace = ''
+catcher = { test = 'plugins/compaction/src/compact.test.ts', title = 'answers Busy while a compaction of the session runs, then Empty right after it' }
+
+[[mutant]]
+id = 'compaction: a rewind does not drop the summary'
+file = 'plugins/compaction/src/compact.ts'
+find = 'kind === rewindKind && isRewind(data) && data.input <= through)'
+replace = 'kind === rewindKind && isRewind(data) && data.input < 0)'
+catcher = { test = 'plugins/compaction/src/compact.test.ts', title = "a rewind to an input at or before the render's through while the summary is made drops it" }
+
+[[mutant]]
+id = 'compaction: a compaction written meanwhile does not drop the summary'
+file = 'plugins/compaction/src/compact.ts'
+find = '''
+    : marks.some(({ kind }) => kind === compactionKind)
+      ? "Superseded"
+      : undefined;
+'''
+replace = '''
+    : undefined;
+'''
+catcher = { test = 'plugins/compaction/src/compact.test.ts', title = 'answers Dropped Superseded and writes nothing' }
+
+[[mutant]]
+id = 'compaction: the compaction entry is written whatever came after the check'
+file = 'plugins/compaction/src/compact.ts'
+find = '        expect: { last },'
+replace = ''
+catcher = { test = 'plugins/compaction/src/compact.test.ts', title = 'makes the write conflict, so compact answers Dropped Rewound and writes nothing' }
+
+[[mutant]]
+id = 'compaction: archiving a session leaves its compaction running'
+file = 'plugins/compaction/src/index.ts'
+find = 'value.archived ? jobs.stop(value.session, "Archived") : Effect.void'
+replace = 'Effect.void'
+catcher = { test = 'plugins/compaction/src/compact.test.ts', title = 'stops its compaction, which answers Dropped Archived and writes nothing' }
+
+[[mutant]]
+id = 'compaction: deleting a session leaves its compaction running'
+file = 'plugins/compaction/src/index.ts'
+find = '              jobs.stop(value.session, "Deleted"),'
+replace = '              Effect.void,'
+catcher = { test = 'plugins/compaction/src/compact.test.ts', title = 'stops its compaction, which answers Dropped Deleted and writes nothing' }
+
+[[mutant]]
+id = 'compaction: a stopped compact names no reason'
+file = 'plugins/compaction/src/index.ts'
+find = '                return { _tag: "Dropped", reason } as const;'
+replace = '                return { _tag: "Empty" } as const;'
+catcher = { test = 'plugins/compaction/src/compact.test.ts', title = 'stops its compaction, which answers Dropped Archived and writes nothing' }
+
+[[mutant]]
+id = 'compaction: compact on a session that does not exist answers Empty'
+file = 'plugins/compaction/src/compact.ts'
+find = '    if ("_tag" in rendered) return rendered;'
+replace = '    if ("_tag" in rendered) return { _tag: "Empty" } as const;'
+catcher = { test = 'plugins/compaction/src/compact.test.ts', title = 'answers NoSession on a session that does not exist, calling no model' }
+
+[[mutant]]
+id = 'compaction: compact cannot answer that another compaction superseded it'
+file = 'plugins/compaction/src/api.ts'
+find = 'export const DropReason = Schema.Literals(["Rewound", "Superseded", "Archived", "Deleted"]);'
+replace = 'export const DropReason = Schema.Literals(["Rewound", "Archived", "Deleted", "Superseded "]);'
+catcher = { test = 'plugins/compaction/src/compact.test.ts', title = 'answers Dropped Superseded and writes nothing' }
+
+[[mutant]]
+id = 'compaction: the request waits for the lookup of the context window'
+file = 'plugins/compaction/src/index.ts'
+find = ': Effect.asVoid(jobs.start(session, inBackground(auto(session, model, found))));'
+replace = ': Effect.asVoid(inBackground(auto(session, model, found)));'
+catcher = { test = 'plugins/compaction/src/auto.test.ts', title = "holds back none of the run's requests" }
+
+[[mutant]]
+id = 'compaction: compact is dropped for a compaction written before it started'
+file = 'plugins/compaction/src/compact.ts'
+find = 'const early = dropReason((yield* marksIn(session, started)).marks, rendered.through);'
+replace = 'const early = dropReason((yield* marksIn(session, rendered.through)).marks, rendered.through);'
+catcher = { test = 'plugins/compaction/src/compact.test.ts', title = "made while a reply to a request rendered after the compaction's render runs its tool call" }
+
+[[mutant]]
+id = 'compaction: the write is dropped for a compaction written before the compact started'
+file = 'plugins/compaction/src/compact.ts'
+find = '      const { marks, last } = yield* marksIn(session, start.last);'
+replace = '      const { marks, last } = yield* marksIn(session, compaction.upTo);'
+catcher = { test = 'plugins/compaction/src/compact.test.ts', title = "made while a reply to a request rendered after the compaction's render runs its tool call" }
+
+[[mutant]]
+id = 'compaction: compact summarizes again what the newest compaction covers'
+file = 'plugins/compaction/src/compact.ts'
+find = '    if (yield* covered(session, rendered.through)) return { _tag: "Empty" } as const;'
+replace = ''
+catcher = { test = 'plugins/compaction/src/compact.test.ts', title = 'answers Empty, calling no model, while a reply to the request the compaction summarized runs its tool call' }
+
+[[mutant]]
+id = "compaction: a compaction up to exactly the render's through does not cover it"
+file = 'plugins/compaction/src/compact.ts'
+find = 'newest !== undefined && isCompaction(newest.data) && newest.data.upTo >= through,'
+replace = 'newest !== undefined && isCompaction(newest.data) && newest.data.upTo > through,'
+catcher = { test = 'plugins/compaction/src/compact.test.ts', title = 'answers Empty, calling no model, while a reply to the request the compaction summarized runs its tool call' }
+
+[[mutant]]
+id = "compaction: the window lookup runs outside the session's job, so archiving does not stop it"
+file = 'plugins/compaction/src/index.ts'
+find = ': Effect.asVoid(jobs.start(session, inBackground(auto(session, model, found))));'
+replace = ': Effect.asVoid(Effect.forkIn(inBackground(auto(session, model, found)), scope));'
+catcher = { test = 'plugins/compaction/src/auto.test.ts', title = 'stops when the session is archived while it waits, starting no summary' }
+
+[[mutant]]
+id = "compaction: the window lookup runs outside the session's job, so another render starts a second"
+file = 'plugins/compaction/src/index.ts'
+find = ': Effect.asVoid(jobs.start(session, inBackground(auto(session, model, found))));'
+replace = ': Effect.asVoid(Effect.forkIn(inBackground(auto(session, model, found)), scope));'
+catcher = { test = 'plugins/compaction/src/auto.test.ts', title = 'while it waits, keeps a render of the session from starting another' }
+
+[[mutant]]
+id = 'compaction: a compaction written after the full reply does not stop its summary'
+file = 'plugins/compaction/src/index.ts'
+find = '          return later.entries.length === 0;'
+replace = '          return true;'
+catcher = { test = 'plugins/compaction/src/auto.test.ts', title = 'while the request that holds the reply is rendered keeps that reply from starting a summary' }
+
+[[mutant]]
+id = 'compaction: a compaction before the full reply stops its summary'
+file = 'plugins/compaction/src/index.ts'
+find = '            after: reply,'
+replace = ''
+catcher = { test = 'plugins/compaction/src/auto.test.ts', title = 'and then hidden by a rewind keeps no later reply from starting a summary' }
+
+[[mutant]]
+id = 'compaction: a job that finds no summary due keeps the session busy'
+file = 'plugins/compaction/src/index.ts'
+find = '          if (!dueForSummary(used, contextWindow, failedAt.get(session))) return false;'
+replace = '          if (!dueForSummary(used, contextWindow, failedAt.get(session))) return yield* Effect.never;'
+catcher = { test = 'plugins/compaction/src/auto.test.ts', title = 'when the summary call fails, writes no compaction entry' }
+
+[[mutant]]
+id = 'compaction: a summary of a deleted session lands in the session created again with its id'
+file = 'plugins/compaction/src/compact.ts'
+find = '      if ((yield* originOf(session)) !== start.origin) return dropped("Deleted");'
+replace = ''
+catcher = { test = 'plugins/compaction/src/compact.test.ts', title = 'while a compact that started during the delete runs, keeps its summary out of the session created again with the same id, and the compact answers Dropped Deleted' }

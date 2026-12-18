@@ -66,7 +66,7 @@ const rootRow = (theme: unknown, props: unknown) => ({
 
 const snapshot = (theme: unknown, views: unknown) => ({
   _tag: "Snapshot",
-  rows: [rootRow(theme, { views, opens: [] })],
+  rows: [rootRow(theme, { views })],
 });
 
 describe("pico/layout/root", () => {
@@ -110,9 +110,9 @@ describe("pico/layout/root", () => {
         const first = yield* root;
         const second = yield* root;
         expect(themeOf(first).p.dark?.colors?.card).toBe("#000001");
-        expect(propsOf(first)).toStrictEqual({ views: [view("shifting", "View 1")], opens: [] });
+        expect(propsOf(first)).toStrictEqual({ views: [view("shifting", "View 1")] });
         expect(themeOf(second).p.dark?.colors?.card).toBe("#000002");
-        expect(propsOf(second)).toStrictEqual({ views: [view("shifting", "View 2")], opens: [] });
+        expect(propsOf(second)).toStrictEqual({ views: [view("shifting", "View 2")] });
       }),
     ),
   );

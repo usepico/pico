@@ -66,8 +66,8 @@ catcher = { test = "plugins/layout/src/root.test.ts", title = "wraps the views p
 [[mutant]]
 id = "layout: (root) the Tabs get no views"
 file = 'plugins/layout/src/index.ts'
-find = "props: { views, opens: requests },"
-replace = "props: { views: [], opens: requests },"
+find = "props: requests.length === 0 ? { views } : { views, opens: requests },"
+replace = "props: requests.length === 0 ? { views: [] } : { views: [], opens: requests },"
 catcher = { test = "plugins/layout/src/root.test.ts", title = "wraps the views pico/ui/list answers, in their order, in a Theme of the table pico/ui/theme answers" }
 
 [[mutant]]

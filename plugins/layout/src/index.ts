@@ -65,7 +65,7 @@ export const layout = (deviceFile: URL) =>
                             },
                           },
                           export: "Tabs",
-                          props: { views, opens: requests },
+                          props: requests.length === 0 ? { views } : { views, opens: requests },
                           opens: true,
                         },
                       },

@@ -53,22 +53,16 @@ export const panesOf = (
       ? [{ path, pane: root }]
       : root.children.flatMap((child, at) => panesOf(child, [...path, at]));
 
-// Mosaic answers a tree whose windows may be bare tab ids, and whose tab groups or splits may have
-// emptied; pico/layout keeps every Pane a tabs node with at least one tab, and every split with
-// two children or more.
-const normalized = (node: MosaicNode<TabId> | null): Tree | null => {
-  if (node === null) return null;
+// Mosaic types the tree it answers with bare tab ids as windows and with tab groups that may be
+// empty; pico/layout keeps every Pane a tabs node with at least one tab.
+const normalized = (node: MosaicNode<TabId>): Tree | null => {
   if (typeof node !== "object") return paneOf(node);
-  if (node.type === "tabs") {
-    const [first, ...rest] = node.tabs;
-    return first === undefined
-      ? null
-      : { type: "tabs", tabs: [first, ...rest], activeTabIndex: node.activeTabIndex };
-  }
-  const children = node.children.flatMap((child) => normalized(child) ?? []);
-  const [only] = children;
-  if (children.length === 1 && only !== undefined) return only;
-  return children.length === 0 ? null : { ...node, children };
+  if (node.type === "split")
+    return { ...node, children: node.children.flatMap((child) => normalized(child) ?? []) };
+  const [first, ...rest] = node.tabs;
+  return first === undefined
+    ? null
+    : { type: "tabs", tabs: [first, ...rest], activeTabIndex: node.activeTabIndex };
 };
 
 export const updated = (root: Tree, updates: Array<MosaicUpdate<TabId>>) =>

@@ -10,14 +10,8 @@ export const text = (
   style: Extract<DeviceTree, { readonly t: "Text" }>["p"] = {},
 ): DeviceTree => ({ t: "Text", p: { numberOfLines: 1, ...style }, c: [content] });
 
-export const button = (
-  event: string,
-  label: string,
-  glyph: string,
-  extra: { readonly k?: string } = {},
-): DeviceTree => ({
+export const button = (event: string, label: string, glyph: string): DeviceTree => ({
   t: "Pressable",
-  ...extra,
   p: {
     onPress: { event },
     label,

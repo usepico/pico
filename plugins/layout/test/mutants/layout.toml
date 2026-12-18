@@ -386,6 +386,48 @@ replace = "const view = catalog.views.find((each) => each.title !== arg);"
 catcher = { test = "plugins/layout/src/tabs.test.ts", title = "opens the launcher item that was pressed when the views change before the press arrives" }
 
 [[mutant]]
+id = "layout: (tree) a Pane shows its first tab whatever its active index"
+file = 'plugins/layout/src/tree.ts'
+find = "export const activeOf = (pane: Pane): TabId => pane.tabs[pane.activeTabIndex] ?? pane.tabs[0];"
+replace = "export const activeOf = (pane: Pane): TabId => pane.tabs[0];"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "opens a plain open in place of the launcher tab, then as a new tab of that Pane, shows only the active tab's view, and focuses a tab that already shows the call" }
+
+[[mutant]]
+id = "layout: (tree) a split keeps only its first Pane"
+file = 'plugins/layout/src/tree.ts'
+find = "children: node.children.flatMap((child) => normalized(child) ?? []) };"
+replace = "children: node.children.flatMap((child) => normalized(child) ?? []).slice(0, 1) };"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "adds a launcher Pane with split right and split down, removes a Pane with its last tab, lets the other Pane fill its space, and shows the launcher once no Pane is left" }
+
+[[mutant]]
+id = "layout: (controls) the active tab is not highlighted"
+file = 'plugins/layout/src/controls.ts'
+find = "      backgroundColor: selected ? \"$background\" : \"transparent\","
+replace = "      backgroundColor: \"transparent\","
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "opens a plain open in place of the launcher tab, then as a new tab of that Pane, shows only the active tab's view, and focuses a tab that already shows the call" }
+
+[[mutant]]
+id = "layout: (controls) a button has no label"
+file = 'plugins/layout/src/controls.ts'
+find = "    onPress: { event },\n    label,\n"
+replace = "    onPress: { event },\n"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "adds a launcher Pane with split right and split down, removes a Pane with its last tab, lets the other Pane fill its space, and shows the launcher once no Pane is left" }
+
+[[mutant]]
+id = "layout: (phone) the tab list leaves out the Spaces"
+file = 'plugins/layout/src/phone.ts'
+find = "      ...screen.layout.spaces.map((each) =>\n        row(`space:${each.id}`, spaceName(screen, each), each.id === space.id),\n      ),\n"
+replace = ""
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "shows only the focused Pane of the current Space below 600 wide, and switches tabs and Spaces through its tab list" }
+
+[[mutant]]
+id = "layout: (phone) the count reads 1 tabs"
+file = 'plugins/layout/src/phone.ts'
+find = "`${space.recent.length} ${space.recent.length === 1 ? \"tab\" : \"tabs\"}`"
+replace = "`${space.recent.length} tabs`"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "shows only the focused Pane of the current Space below 600 wide, and switches tabs and Spaces through its tab list" }
+
+[[mutant]]
 id = "layout: (saved) a change is not saved"
 file = 'plugins/layout/src/device.ts'
 find = "      host.save(encode(layout));\n"

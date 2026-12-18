@@ -1035,13 +1035,13 @@ replace = '  }, [reveal]);'
 catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'keeps the revealed child in view when siblings before it are inserted, grow or reorder, and forgets children that are gone' }
 
 [[mutant]]
-id = 'renderer: (reveal) a sibling that grows moves no reveal'
+id = 'renderer: (reveal) a sibling that draws no box grows and moves no reveal'
 file = 'packages/renderer/src/scroll.tsx'
 find = '''
       onContentSizeChange={measure}
 '''
 replace = ''
-catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'keeps the revealed child in view when siblings before it are inserted, grow or reorder, and forgets children that are gone' }
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'keeps the revealed child in view when a sibling before it that draws no box of its own grows' }
 
 [[mutant]]
 id = 'renderer: (reveal) a moved child keeps the box it had'

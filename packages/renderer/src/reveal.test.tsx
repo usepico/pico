@@ -210,6 +210,40 @@ it("keeps the revealed child in view when a sibling before it grows as much as o
   screen.unmount();
 });
 
+it("keeps the revealed child in view when a sibling before it that draws no box of its own grows", async () => {
+  const strip = (reveal: string) => ({
+    t: "View",
+    c: [
+      {
+        t: "ScrollView",
+        p: { horizontal: true, reveal },
+        c: tabs.map((k) =>
+          k === "t4"
+            ? { t: "Keys", k, p: { bindings: [] }, c: [{ t: "View", c: [k] }] }
+            : { t: "View", k, c: [k] },
+        ),
+      },
+    ],
+  });
+  const { screen, redraw } = await recording(strip("t5"));
+  const content = (await textOf(screen.container, "t0")).parentElement?.parentElement;
+  const scroller = content?.parentElement;
+  if (content == null || scroller == null) throw new Error("the row is not drawn");
+  const widths = new Map<string, number>();
+  const row = arrange(content, (child) => widths.get(child.textContent) ?? 100);
+  layOut(scroller, { x: 0, width: 400 });
+  expect(scroller.scrollLeft).toBe(200);
+  redraw(strip("t0"));
+  await vi.waitFor(() => expect(scroller.scrollLeft).toBe(0));
+  redraw(strip("t5"));
+  await vi.waitFor(() => expect(scroller.scrollLeft).toBe(200));
+  widths.set("t4", 200);
+  row.lay();
+  await vi.waitFor(() => expect(scroller.scrollLeft).toBe(300));
+  row.stop();
+  screen.unmount();
+});
+
 const pixel =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
 

@@ -28,6 +28,19 @@ export default Effect.gen(function* () {
   PRIMARY KEY (call, key, sha256)
 ) STRICT, WITHOUT ROWID`;
   yield* sql`CREATE INDEX row_texts_sha256 ON row_texts (sha256)`;
+  yield* sql`CREATE TABLE row_devices (
+  call TEXT NOT NULL,
+  key TEXT NOT NULL,
+  device TEXT NOT NULL,
+  PRIMARY KEY (call, key, device)
+) STRICT, WITHOUT ROWID`;
+  yield* sql`CREATE INDEX row_devices_device ON row_devices (device)`;
+  yield* sql`CREATE TABLE rendered (
+  device TEXT NOT NULL,
+  sha256 TEXT NOT NULL,
+  PRIMARY KEY (device, sha256)
+) STRICT, WITHOUT ROWID`;
+  yield* sql`CREATE INDEX rendered_sha256 ON rendered (sha256)`;
   yield* sql`CREATE TABLE texts (
   sha256 TEXT PRIMARY KEY,
   text TEXT NOT NULL

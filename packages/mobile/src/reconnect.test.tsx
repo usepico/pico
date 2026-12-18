@@ -171,20 +171,56 @@ it("says a new link may be needed once another process has held the stored port 
   await free();
 });
 
-it("shows what it showed on the last launch under a banner while the stored endpoint is out of reach, and the live view once pico/server is back on its port", async () => {
-  const first = await served("hello");
+it("shows what it showed on the last launch under a banner while the stored endpoint is out of reach, a view it showed before when its tab is pressed, and the live views once pico/server is back on its port", async () => {
+  const fetch = { action: "acme/app/device", input: {} };
+  const alpha = { action: "acme/alpha/view", input: {} };
+  const beta = { action: "acme/beta/view", input: {} };
+  const node = {
+    t: "Device",
+    p: {
+      module: { sha256: await sha256(tabs), fetch },
+      export: "Tabs",
+      props: {
+        views: [
+          { title: "Alpha", call: alpha },
+          { title: "Beta", call: beta },
+        ],
+      },
+    },
+  };
+  const answers = { [fetch.action]: tabs };
+  const first = await served(node, { answers });
   const store = keychain();
   const sql = memorySql();
   const before = launched({ ...phone(store, first.link).platform, sql });
-  await first.shownIn(before, "hello");
+  await first.shownIn(before, "AlphaBeta");
+  await first.sentUntil(before, alpha.action, snapshot("alpha's view"), "AlphaBetaalpha's view");
+  before.press("Beta");
+  await first.sentUntil(before, beta.action, snapshot("beta's view"), "AlphaBetabeta's view");
   await vi.waitFor(async () =>
-    expect(await sql.rows("SELECT node FROM view_rows", [])).toStrictEqual([{ node: '"hello"' }]),
+    expect(await sql.rows("SELECT DISTINCT call FROM view_rows ORDER BY call", [])).toStrictEqual(
+      [alpha, root, beta].map((call) => ({ call: JSON.stringify(call) })),
+    ),
   );
   before.quit();
   await first.stop();
   const app = launched({ ...phone(store).platform, sql });
-  await vi.waitFor(() => expect(app.text()).toMatch(/\. Attempting to connect\.\.\.hello$/u));
-  const again = await served("again", { port: first.endpoint.port });
-  await again.shownIn(app, "again");
+  // Whether each text the app showed was a notice in place of the app.
+  const notices: Array<boolean> = [];
+  const observer = new MutationObserver(() =>
+    notices.push(app.text() !== "" && app.container.querySelector('[role="status"]') === null),
+  );
+  observer.observe(app.container, { childList: true, subtree: true, characterData: true });
+  await vi.waitFor(() =>
+    expect(app.text()).toMatch(/\. Attempting to connect\.\.\.AlphaBetaalpha's view$/u),
+  );
+  observer.disconnect();
+  expect(notices).not.toContain(true);
+  app.press("Beta");
+  await vi.waitFor(() =>
+    expect(app.text()).toMatch(/\. Attempting to connect\.\.\.AlphaBetabeta's view$/u),
+  );
+  const again = await served(node, { answers, port: first.endpoint.port });
+  await again.sentUntil(app, beta.action, snapshot("beta again"), "AlphaBetabeta again");
   await again.stop();
 });

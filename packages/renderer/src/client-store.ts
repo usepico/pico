@@ -15,7 +15,7 @@ import {
   writeRoots,
   writeView,
 } from "./kept.ts";
-import { collectTexts, dropText, readText, writeText } from "./kept-texts.ts";
+import { collect, dropText, readText, writeRendered, writeText } from "./kept-texts.ts";
 import { migrate } from "./migrate.ts";
 import type { ShownRow } from "./rows.ts";
 import { type SqlDriver, sqlClientLayer } from "./sql.ts";
@@ -49,6 +49,9 @@ export interface ClientStore {
   readonly keepRoots: (roots: ReadonlyArray<Call>) => void;
   // Shows the view: it counts as the most recently shown.
   readonly view: (call: Call) => KeptView;
+  // Keeps the texts a Device's last render fetches while a kept row names the Device, by the id
+  // deviceId gives its node.
+  readonly rendered: (device: string, texts: ReadonlyArray<string>) => void;
   // The text kept by the SHA-256 its node names, as it was kept: the caller checks it.
   readonly text: (sha256: string) => Promise<string | undefined>;
   readonly keepText: (sha256: string, text: string) => void;
@@ -140,7 +143,7 @@ const upsert = (key: DeviceKey, text: string) =>
 export const clientStore = (driver: SqlDriver, limits: Limits = defaultLimits): ClientStore => {
   const runtime = ManagedRuntime.make(sqlClientLayer(driver));
   const warn = (message: string) => void runtime.runFork(Effect.logWarning(message));
-  const ready = runtime.runPromise(Effect.andThen(migrate, collectTexts));
+  const ready = runtime.runPromise(Effect.andThen(migrate, collect));
   ready.catch((error: unknown) => warn(`Cannot set up the client database: ${problemOf(error)}`));
   const run = <A, E>(work: Effect.Effect<A, E, SqlClient.SqlClient>): Promise<A> =>
     ready.then(() => runtime.runPromise(work));
@@ -156,8 +159,11 @@ export const clientStore = (driver: SqlDriver, limits: Limits = defaultLimits): 
     );
   };
   const known = new Map<string, Known>();
+  const evictNow = () => run(evict(limits.viewBytes, (view) => known.has(view)));
   const forget = (id: string, view: Known) => {
-    if (view.mounts === 0 && !view.writing && known.get(id) === view) known.delete(id);
+    if (view.mounts !== 0 || view.writing || known.get(id) !== view) return;
+    known.delete(id);
+    evictNow().catch((error: unknown) => warn(`Cannot drop old views: ${problemOf(error)}`));
   };
   // Writes the rows the view showed last, until the database holds them; a write that fails
   // leaves the next keep to try again.
@@ -172,7 +178,7 @@ export const clientStore = (driver: SqlDriver, limits: Limits = defaultLimits): 
         const change = changeOf(base, next);
         if (change !== undefined) await run(writeView(id, change));
         view.written = next;
-        await run(evict(limits.viewBytes, (each) => known.has(each)));
+        await evictNow();
       }
     } catch (error) {
       warn(`Cannot keep the rows of ${id}: ${problemOf(error)}`);
@@ -202,7 +208,7 @@ export const clientStore = (driver: SqlDriver, limits: Limits = defaultLimits): 
         writing: false,
       };
       if (found === undefined) known.set(id, view);
-      else void run(markShown(id)).catch(quietly(`mark ${id} shown`, false));
+      else void run(markShown(id)).catch(quietly(`mark ${id} shown`, undefined));
       view.mounts += 1;
       let released = false;
       return {
@@ -223,6 +229,10 @@ export const clientStore = (driver: SqlDriver, limits: Limits = defaultLimits): 
         },
       };
     },
+    rendered: (device, texts) =>
+      void run(writeRendered(device, texts)).catch(
+        quietly("keep the images a Device drew", undefined),
+      ),
     text: (sha256) =>
       run(readText(sha256)).catch(quietly(`read the kept text ${sha256}`, undefined)),
     keepText: (sha256, text) =>

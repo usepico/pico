@@ -286,10 +286,9 @@ it("shows what it showed on the last launch under a banner while pico/server is 
   const pressable = { t: "Pressable", p: { onPress: { call: ping }, label: "Ping" }, c: ["Ping"] };
   await sentUntil(daemon, first.text, "AlphaBetaPing", rowsOf(pressable), beta.action);
   await vi.waitFor(async () =>
-    expect(await bridge.sql("SELECT call FROM views ORDER BY call", [], "values")).toStrictEqual([
-      [JSON.stringify(root)],
-      [JSON.stringify(beta)],
-    ]),
+    expect(
+      await bridge.sql("SELECT DISTINCT call FROM view_rows ORDER BY call", [], "values"),
+    ).toStrictEqual([[JSON.stringify(root)], [JSON.stringify(beta)]]),
   );
   first.quit();
   await daemon.stop();

@@ -30,7 +30,8 @@ type Settled =
 
 // Until its stream sends the first item, a subscription shows rows from before that stream: those
 // its last stream left when it restarted, or those this device kept from when it last showed the
-// view. A stream that ends first leaves them shown, like any stream that ends.
+// view. A stream that ends first leaves them shown, like any stream that ends; one that ends before
+// any rows show leaves its problem shown until the kept rows are read.
 export type View = Settled | { readonly _tag: "Stale"; readonly showing: Settled };
 
 export const waiting: Settled = { _tag: "Waiting" };
@@ -57,12 +58,15 @@ export const reduce = (current: View, event: Event): View => {
   if (event._tag === "Start") return waiting;
   if (event._tag === "Restart") return { _tag: "Stale", showing: showing(current) };
   if (event._tag === "Kept")
-    return showing(current)._tag === "Waiting"
+    return current._tag === "Waiting" ||
+      (current._tag === "Stale" && current.showing._tag !== "Shown")
       ? { _tag: "Stale", showing: { _tag: "Shown", rows: event.rows } }
       : current;
   if (event._tag === "End") {
     const settled = showing(current);
-    return settled._tag === "Shown" ? settled : { _tag: "Failed", problem: event.problem };
+    if (settled._tag === "Shown") return settled;
+    const failed: Settled = { _tag: "Failed", problem: event.problem };
+    return current._tag === "Failed" ? failed : { _tag: "Stale", showing: failed };
   }
   const view = current._tag === "Stale" ? waiting : current;
   if (view._tag === "Failed") return view;

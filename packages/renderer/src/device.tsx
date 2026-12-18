@@ -1,10 +1,11 @@
-import { type ComponentType, useContext, useEffect, useRef, useState } from "react";
+import { type ComponentType, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { type LayoutChangeEvent, View } from "react-native";
 import type * as Schema from "effect/Schema";
 import type { Host, Instance, Node, Open } from "@usepico/ui-api";
 import type { DeviceKey } from "./client-store.ts";
 import { Contain, problemOf, renderFailed } from "./contain.tsx";
 import { DispatchContext, OpenContext, type OpenTo, useRenderer } from "./context.ts";
+import { deviceId, refsOf } from "./kept.ts";
 import { Placeholder } from "./text.tsx";
 import { type AnyTree, decodeDeviceTree, type DeviceTreeOf } from "./tree.ts";
 
@@ -61,6 +62,19 @@ export const DeviceView = ({
   const props = useRef(node.p.props);
   props.current = node.p.props;
   const propsKey = JSON.stringify(node.p.props);
+  const id = useMemo(() => deviceId(node), [node]);
+  // The SHA-256 of each text the Device's last render fetches, and what the store last kept.
+  const fetched = useRef<ReadonlyArray<string> | undefined>(undefined);
+  const kept = useRef<string | undefined>(undefined);
+  const keep = useRef(() => {});
+  keep.current = () => {
+    if (fetched.current === undefined) return;
+    const these = JSON.stringify([id, fetched.current]);
+    if (these === kept.current) return;
+    kept.current = these;
+    store.rendered(id, fetched.current);
+  };
+  useEffect(() => keep.current(), [store, id]);
 
   const end = (life: Lifetime) => {
     life.live = false;
@@ -102,7 +116,11 @@ export const DeviceView = ({
         if (!life.live) return;
         const host: Host = {
           render: (tree) => {
-            if (life.live) setState({ _tag: "Running", tree: decodeDeviceTree(tree) });
+            if (!life.live) return;
+            const decoded = decodeDeviceTree(tree);
+            fetched.current = [...refsOf(decoded).texts].sort();
+            keep.current();
+            setState({ _tag: "Running", tree: decoded });
           },
           call: (id, call) => {
             client.call(call).then(

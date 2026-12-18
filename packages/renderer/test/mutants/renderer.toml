@@ -24,8 +24,8 @@ catcher = { test = 'packages/renderer/src/roots.test.tsx', title = 'puts a row b
 [[mutant]]
 id = 'renderer: an ended subscription drops the rows it showed'
 file = 'packages/renderer/src/rows.ts'
-find = 'return settled._tag === "Shown" ? settled : { _tag: "Failed", problem: event.problem };'
-replace = 'return { _tag: "Failed", problem: event.problem };'
+find = '    if (settled._tag === "Shown") return settled;'
+replace = ''
 catcher = { test = 'packages/renderer/src/roots.test.tsx', title = 'keeps the rows it shows when the subscription ends, and shows the problem when it ends before any row' }
 
 [[mutant]]
@@ -1223,8 +1223,8 @@ catcher = { test = 'packages/renderer/src/kept.test.tsx', title = 'shows the row
 [[mutant]]
 id = 'kept: kept rows read late replace the live ones'
 file = 'packages/renderer/src/rows.ts'
-find = '''    return showing(current)._tag === "Waiting"'''
-replace = '''    return true'''
+find = '''    return current._tag === "Waiting" ||'''
+replace = '''    return true ||'''
 catcher = { test = 'packages/renderer/src/kept.test.tsx', title = "leaves the live rows shown when the rows it kept are read after the live stream's first item" }
 
 [[mutant]]
@@ -1286,8 +1286,8 @@ catcher = { test = 'packages/renderer/src/kept.test.tsx', title = 'shows a place
 [[mutant]]
 id = 'kept: the most recently shown views go first'
 file = 'packages/renderer/src/kept.ts'
-find = 'SELECT call, bytes FROM views ORDER BY shown, call'
-replace = 'SELECT call, bytes FROM views ORDER BY shown DESC, call'
+find = 'SELECT call FROM views ORDER BY shown, call'
+replace = 'SELECT call FROM views ORDER BY shown DESC, call'
 catcher = { test = 'packages/renderer/src/kept.test.tsx', title = 'drops whole views, least recently shown first, until the rows it keeps take at most the cap, and keeps the views it shows' }
 
 [[mutant]]
@@ -1301,14 +1301,14 @@ catcher = { test = 'packages/renderer/src/kept.test.tsx', title = 'drops whole v
 [[mutant]]
 id = 'kept: a view shown again keeps its old place'
 file = 'packages/renderer/src/kept.ts'
-find = 'UPDATE views SET shown = (SELECT MAX(shown) + 1 FROM views)'
-replace = 'UPDATE views SET shown = shown'
+find = 'ON CONFLICT (call) DO UPDATE SET shown = excluded.shown'
+replace = 'ON CONFLICT (call) DO NOTHING'
 catcher = { test = 'packages/renderer/src/kept.test.tsx', title = 'counts showing a view again, with no new rows, as its most recent show' }
 
 [[mutant]]
 id = 'kept: rows replaced still count'
 file = 'packages/renderer/src/kept.ts'
-find = '${added - gone}'
+find = '${added - gone.bytes}'
 replace = '${added}'
 catcher = { test = 'packages/renderer/src/kept.test.tsx', title = 'counts the rows a view keeps as they stand after each write, not every row it ever kept' }
 
@@ -1322,16 +1322,17 @@ catcher = { test = 'packages/renderer/src/kept.test.tsx', title = 'keeps the row
 [[mutant]]
 id = 'kept: texts of dropped views stay'
 file = 'packages/renderer/src/kept.ts'
-find = '''        yield* collectTexts;
+find = '''        yield* prune(removed);
 '''
 replace = ''
-catcher = { test = 'packages/renderer/src/kept.test.tsx', title = 'drops the texts that only the rows of dropped views named' }
+catcher = { test = 'packages/renderer/src/kept.test.tsx', title = 'drops the texts that only the rows of dropped views named, and the images their Devices drew' }
 
 [[mutant]]
 id = 'kept: texts that kept rows name are dropped'
 file = 'packages/renderer/src/kept-texts.ts'
-find = 'DELETE FROM texts WHERE sha256 NOT IN (SELECT sha256 FROM row_texts)'
-replace = 'DELETE FROM texts'
+find = '''        WHERE NOT EXISTS (SELECT 1 FROM row_texts WHERE row_texts.sha256 = texts.sha256)
+        AND NOT EXISTS (SELECT 1 FROM rendered'''
+replace = '''        WHERE NOT EXISTS (SELECT 1 FROM rendered'''
 catcher = { test = 'packages/renderer/src/kept.test.tsx', title = "runs a Device's code and shows an Image it fetched before, with no connection on the next launch" }
 
 [[mutant]]
@@ -1369,3 +1370,72 @@ file = 'packages/renderer/src/migrations/0002-view-cache.ts'
 find = 'GENERATED ALWAYS AS (length(CAST(node AS BLOB))) STORED'
 replace = 'GENERATED ALWAYS AS (length(node)) STORED'
 catcher = { test = 'packages/renderer/src/kept.test.tsx', title = 'drops whole views, least recently shown first, until the rows it keeps take at most the cap, and keeps the views it shows' }
+
+[[mutant]]
+id = 'kept: a stream that ends first keeps the kept rows out'
+file = 'packages/renderer/src/rows.ts'
+find = 'return current._tag === "Failed" ? failed : { _tag: "Stale", showing: failed };'
+replace = 'return failed;'
+catcher = { test = 'packages/renderer/src/kept.test.tsx', title = 'shows the rows it kept when the live stream ends before they are read' }
+
+[[mutant]]
+id = 'kept: a view counts as shown when its rows are first kept'
+file = 'packages/renderer/src/kept.ts'
+find = 'ON CONFLICT (call) DO UPDATE SET bytes = bytes + excluded.bytes'
+replace = 'ON CONFLICT (call) DO UPDATE SET bytes = bytes + excluded.bytes, shown = excluded.shown'
+catcher = { test = 'packages/renderer/src/kept.test.tsx', title = 'counts a view as shown when it mounts, not when its first rows come' }
+
+[[mutant]]
+id = 'kept: views no longer shown stay over the cap'
+file = 'packages/renderer/src/client-store.ts'
+find = """    evictNow().catch((error: unknown) => warn(`Cannot drop old views: ${problemOf(error)}`));
+"""
+replace = ''
+catcher = { test = 'packages/renderer/src/kept.test.tsx', title = 'drops the least recently shown views once the views that held the rows it keeps over the cap are no longer shown' }
+
+[[mutant]]
+id = 'kept: a view that mounts during an eviction loses its rows'
+file = 'packages/renderer/src/kept.ts'
+find = '''        if (dropped.some(inUse)) return yield* new Remounted();
+'''
+replace = ''
+catcher = { test = 'packages/renderer/src/kept.test.tsx', title = 'keeps the rows of a view that mounts while an eviction drops it, and drops the next least recently shown view in its place' }
+
+[[mutant]]
+id = 'kept: texts a changed row no longer names stay'
+file = 'packages/renderer/src/kept.ts'
+find = '''        yield* prune(gone.removed);
+'''
+replace = ''
+catcher = { test = 'packages/renderer/src/kept.test.tsx', title = "drops the texts a view's rows named once its rows change to name none of them" }
+
+[[mutant]]
+id = 'kept: images a dropped Device drew stay'
+file = 'packages/renderer/src/kept-texts.ts'
+find = 'for (const devices of Arr.chunksOf([...removed.devices], chunk))'
+replace = 'for (const devices of Arr.chunksOf([...removed.devices].slice(0, 0), chunk))'
+catcher = { test = 'packages/renderer/src/kept.test.tsx', title = 'drops the texts that only the rows of dropped views named, and the images their Devices drew' }
+
+[[mutant]]
+id = "kept: a Device's render keeps no texts"
+file = 'packages/renderer/src/device.tsx'
+find = '''            keep.current();
+'''
+replace = ''
+catcher = { test = 'packages/renderer/src/kept.test.tsx', title = "shows an Image that a Device's code drew, fetched before, with no connection on the next launch" }
+
+[[mutant]]
+id = 'kept: rows name no Devices'
+file = 'packages/renderer/src/kept.ts'
+find = '    into.devices.add(deviceId(node));'
+replace = ''
+catcher = { test = 'packages/renderer/src/kept.test.tsx', title = "shows an Image that a Device's code drew, fetched before, with no connection on the next launch" }
+
+[[mutant]]
+id = 'kept: collection at launch drops the images Devices drew'
+file = 'packages/renderer/src/kept-texts.ts'
+find = """        AND NOT EXISTS (SELECT 1 FROM rendered WHERE rendered.sha256 = texts.sha256)`;
+    }),"""
+replace = """`;
+    }),"""
+catcher = { test = 'packages/renderer/src/kept.test.tsx', title = "shows an Image that a Device's code drew, fetched before, with no connection on the next launch" }

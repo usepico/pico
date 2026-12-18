@@ -1648,7 +1648,7 @@ id = 'drag: a View hovers on iOS'
 file = 'packages/renderer/src/nodes.tsx'
 find = '  Platform.OS === "web" && hoverStyle !== undefined'
 replace = '  hoverStyle !== undefined'
-catcher = { test = 'packages/renderer/src/hover.test.tsx', title = 'on iOS, draws no cursor and no hoverStyle' }
+catcher = { test = 'packages/renderer/src/hover.test.tsx', title = "draws a tree's cursor and hoverStyle on the web and neither on iOS" }
 
 [[mutant]]
 id = 'drag: a View draws no hoverStyle'
@@ -1676,7 +1676,7 @@ id = 'drag: an iOS style keeps its cursor'
 file = 'packages/renderer/src/theme.tsx'
 find = '    if (key === "cursor" && Platform.OS !== "web") continue;'
 replace = ''
-catcher = { test = 'packages/renderer/src/hover.test.tsx', title = 'on iOS, draws no cursor and no hoverStyle' }
+catcher = { test = 'packages/renderer/src/hover.test.tsx', title = "draws a tree's cursor and hoverStyle on the web and neither on iOS" }
 
 [[mutant]]
 id = 'drag: a Device holds no drags'

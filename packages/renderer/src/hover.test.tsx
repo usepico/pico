@@ -56,9 +56,7 @@ it("draws a View's and a Pressable's hoverStyle while the pointer is over it, an
   screen.unmount();
 });
 
-it("on iOS, draws no cursor and no hoverStyle", async () => {
-  const os = Platform.OS;
-  Reflect.set(Platform, "OS", "ios");
+it("draws a tree's cursor and hoverStyle on the web and neither on iOS", async () => {
   const row = (text: string) => ({
     t: "View",
     p: {
@@ -67,11 +65,11 @@ it("on iOS, draws no cursor and no hoverStyle", async () => {
     },
     c: [text],
   });
-  try {
+  const hovered = async () => {
     const { screen, redraw } = await recording(row("row"));
     const drawn = await vi.waitFor(() => {
       const found = [...screen.container.querySelectorAll<HTMLElement>("div")].find(
-        (each) => each.style.backgroundColor === rgba("#0000ff"),
+        (each) => each.textContent === "row" && each.style.backgroundColor !== "",
       );
       if (found === undefined) throw new Error("no row");
       return found;
@@ -80,8 +78,15 @@ it("on iOS, draws no cursor and no hoverStyle", async () => {
     // The redraw commits after any state the hover set, so its text shows the hover was handled.
     redraw(row("row again"));
     await vi.waitFor(() => expect(drawn.textContent).toBe("row again"));
-    expect([drawn.style.cursor, drawn.style.backgroundColor]).toEqual(["", rgba("#0000ff")]);
+    const drawnStyle = [drawn.style.cursor, drawn.style.backgroundColor];
     screen.unmount();
+    return drawnStyle;
+  };
+  expect(await hovered()).toEqual(["pointer", rgba("#00ff00")]);
+  const os = Platform.OS;
+  Reflect.set(Platform, "OS", "ios");
+  try {
+    expect(await hovered()).toEqual(["", rgba("#0000ff")]);
   } finally {
     Reflect.set(Platform, "OS", os);
   }

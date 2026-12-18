@@ -53,6 +53,7 @@ const built = (root: string, outfile: string, checkout?: string) =>
   );
 
 const report = [
+  expect.stringMatching(/^@usepico\/aside +pico\/aside +on$/u),
   expect.stringMatching(/^@usepico\/base +pico\/base +on$/u),
   expect.stringMatching(/^@usepico\/daemon +pico\/daemon +on$/u),
   expect.stringMatching(/^@usepico\/files +pico\/files +on$/u),

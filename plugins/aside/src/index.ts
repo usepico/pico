@@ -90,7 +90,7 @@ export const aside = Plugin.define(AsideApi, {
                 session,
                 thread,
                 Effect.gen(function* () {
-                  const exchanges = yield* exchangesOf(session, thread);
+                  const exchanges = given === undefined ? [] : yield* exchangesOf(session, thread);
                   if (given !== undefined && exchanges.length === 0)
                     return yield* noSessionOrThread(session);
                   const rendered = yield* Actions.call(LoopApi.actions.render, { session });

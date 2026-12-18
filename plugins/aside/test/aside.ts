@@ -8,6 +8,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
+import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import { aside } from "@usepico/aside";
@@ -131,6 +132,8 @@ export interface Kit {
   readonly seen: ReadonlyArray<ReplyInput>;
   // The id of each tool call the session's runs ran, in order.
   readonly ran: ReadonlyArray<string>;
+  // How many pico/transcript/read calls pico/aside made for aside entries.
+  readonly asideReads: () => number;
   // Waits until the held tool call with this id runs, and returns what finishes it with a text.
   readonly held: (id: string) => Effect.Effect<(text: string) => Effect.Effect<void>>;
   // Sends S1 its nth input, from 1, with text.
@@ -171,6 +174,7 @@ export const withKernel = <A>(
     const requests = yield* Queue.unbounded<Request>();
     const seen: Array<ReplyInput> = [];
     const ran: Array<string> = [];
+    let asideReads = 0;
     const models = Plugin.define(ModelsApi, {
       setup: () =>
         Effect.succeed({
@@ -200,6 +204,7 @@ export const withKernel = <A>(
       reply: (request, output) => Effect.asVoid(Deferred.succeed(request.answer, output)),
       seen,
       ran,
+      asideReads: () => asideReads,
       held: (id) => {
         const hold = holds.get(id);
         return hold === undefined
@@ -246,6 +251,21 @@ export const withKernel = <A>(
               }),
             { stage: "extend" },
           );
+          yield* Hooks.on(
+            KernelApi.hooks["action-call"],
+            (value) =>
+              Effect.sync(() => {
+                if (
+                  value.call.by === "pico/aside" &&
+                  value.call.action === "pico/transcript/read" &&
+                  value.decision._tag === "Continue" &&
+                  isAsideRead(value.decision.input)
+                )
+                  asideReads += 1;
+                return value;
+              }),
+            { stage: "extend" },
+          );
           const { onDeleted } = options;
           if (onDeleted !== undefined)
             yield* Hooks.on(
@@ -285,6 +305,10 @@ export const withKernel = <A>(
       Effect.andThen(Layer.build(Kernel.layer({ plugins })), Deferred.await(done)),
     );
   }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer));
+
+const isAsideRead = Schema.is(
+  Schema.Struct({ where: Schema.Struct({ values: Schema.Tuple([Schema.Literal("aside")]) }) }),
+);
 
 const awaitHold = (hold: Hold) =>
   Effect.andThen(Deferred.succeed(hold.started, undefined), Deferred.await(hold.text));

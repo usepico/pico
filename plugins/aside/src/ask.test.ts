@@ -92,6 +92,28 @@ describe("pico/aside/ask", () => {
       ),
   );
 
+  it.effect(
+    "starts a new thread without reading the session's earlier asides, and reads them for a follow-up",
+    () =>
+      withKernel((kit) =>
+        Effect.gen(function* () {
+          yield* afterA(kit);
+          const first = yield* Effect.forkChild(ask("q1"));
+          yield* kit.answer(text("a1"));
+          const { thread } = yield* answered(yield* Fiber.join(first));
+          const before = kit.asideReads();
+          const fresh = yield* Effect.forkChild(ask("q2"));
+          yield* kit.answer(text("a2"));
+          yield* answered(yield* Fiber.join(fresh));
+          expect(kit.asideReads()).toBe(before);
+          const followUp = yield* Effect.forkChild(ask("q3", thread));
+          yield* kit.answer(text("a3"));
+          yield* answered(yield* Fiber.join(followUp));
+          expect(kit.asideReads()).toBeGreaterThan(before);
+        }),
+      ),
+  );
+
   it.effect("leaves the session's next run request as it would be without the aside", () =>
     withKernel((kit) =>
       Effect.gen(function* () {

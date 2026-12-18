@@ -218,6 +218,13 @@ replace = 'locks.delete(key);'
 catcher = { test = 'plugins/aside/src/ask.test.ts', title = 'runs asks on one thread one at a time, so each later one sees the earlier exchanges, and asks on another thread beside them' }
 
 [[mutant]]
+id = "aside: a new thread reads the session's aside history"
+file = 'plugins/aside/src/index.ts'
+find = 'const exchanges = given === undefined ? [] : yield* exchangesOf(session, thread);'
+replace = 'const exchanges = yield* exchangesOf(session, thread);'
+catcher = { test = 'plugins/aside/src/ask.test.ts', title = "starts a new thread without reading the session's earlier asides, and reads them for a follow-up" }
+
+[[mutant]]
 id = 'aside: ask starts a thread for an id it never answered'
 file = 'plugins/aside/src/index.ts'
 find = 'if (given !== undefined && exchanges.length === 0)'

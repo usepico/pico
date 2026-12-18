@@ -134,3 +134,81 @@ describe("leaves", () => {
     ).toEqual({ t: "Text", p: { numberOfLines: 2 }, c: ["log"] });
   });
 });
+
+const open = {
+  t: "Pressable",
+  p: { onPress: { open: { action: "acme/notes/view", input: { n: 1 } } } },
+  c: ["open"],
+};
+const keys = {
+  t: "Keys",
+  p: {
+    bindings: [
+      { keys: "$mod+KeyK", event: "palette", inInputs: true },
+      { keys: "Control", on: "keyup", event: "commit" },
+    ],
+  },
+  c: [textInput],
+};
+
+describe("input", () => {
+  it("keeps a node's k in both tree kinds, on every node type", () => {
+    const nodes = [
+      { t: "Text", c: ["a"] },
+      { t: "View" },
+      { t: "ScrollView" },
+      pressCall,
+      { t: "Theme", p: {} },
+      subscribe,
+      device,
+      { t: "Image", p: { src: { uri: "data:," }, alt: "A" } },
+      { t: "Svg", p: { xml: "<svg/>", width: 1, height: 1 } },
+      { t: "ActivityIndicator" },
+    ];
+    for (const node of nodes)
+      expect(decoded(Node, { ...node, k: "n1" })).toEqual({ ...node, k: "n1" });
+    for (const node of [pressEvent, textInput, toggle, keys, subscribe])
+      expect(decoded(DeviceTree, { ...node, k: "n1" })).toEqual({ ...node, k: "n1" });
+    expect(decodes(Node, { t: "View", k: 1 })).toBe(false);
+  });
+
+  it("presses open a call in daemon trees only, and fail an open that names no action", () => {
+    expect(decoded(Node, open)).toEqual(open);
+    expect(decodes(DeviceTree, open)).toBe(false);
+    expect(
+      decodes(Node, { t: "Pressable", p: { onPress: { open: { action: "notes", input: {} } } } }),
+    ).toBe(false);
+  });
+
+  it("takes a Device that handles opens", () => {
+    const opens = { ...device, p: { ...device.p, opens: true } };
+    expect(decoded(Node, opens)).toEqual(opens);
+    expect(decodes(Node, { ...device, p: { ...device.p, opens: "yes" } })).toBe(false);
+  });
+
+  it("takes Keys only in device trees, with children of the device kind", () => {
+    expect(decoded(DeviceTree, keys)).toEqual(keys);
+    expect(decodes(Node, keys)).toBe(false);
+    expect(decodes(DeviceTree, { ...keys, c: [device] })).toBe(false);
+  });
+
+  it("fails a binding with a (regex) key or an event type other than keydown and keyup", () => {
+    const binding = (fields: object) => ({
+      t: "Keys",
+      p: { bindings: [{ keys: "Alt+Digit1", event: "space", ...fields }] },
+    });
+    for (const keys of ["Alt+Digit1", "Control+Shift+Tab", "[Control]+Escape", "g i", "Shift+("])
+      expect(decodes(DeviceTree, binding({ keys }))).toBe(true);
+    for (const keys of ["Alt+(Digit[1-9])", "(Digit1)", "g (i|j)"])
+      expect(decodes(DeviceTree, binding({ keys }))).toBe(false);
+    expect(decodes(DeviceTree, binding({ on: "keypress" }))).toBe(false);
+  });
+
+  it("takes a ScrollView's reveal and a TextInput's autoFocus", () => {
+    const scroll = { t: "ScrollView", p: { horizontal: true, reveal: "t29" }, c: [] };
+    const focused = { ...textInput, p: { ...textInput.p, autoFocus: true } };
+    expect(decoded(Node, scroll)).toEqual(scroll);
+    expect(decoded(DeviceTree, focused)).toEqual(focused);
+    expect(decodes(DeviceTree, { ...textInput, p: { ...textInput.p, autoFocus: 1 } })).toBe(false);
+  });
+});

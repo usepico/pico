@@ -13,6 +13,7 @@ export const Call = Schema.Struct({
 export type Call = typeof Call.Type;
 
 export const OnCall = Schema.Struct({ call: Call });
+export const OnOpen = Schema.Struct({ open: Call });
 export const OnEvent = Schema.Struct({ event: Schema.String });
 
 export const Fetch = Schema.Struct({

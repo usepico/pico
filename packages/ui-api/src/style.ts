@@ -47,6 +47,7 @@ export const ViewStyle = Schema.Struct({
   right: Schema.optionalKey(Dimension),
   bottom: Schema.optionalKey(Dimension),
   left: Schema.optionalKey(Dimension),
+  zIndex: Schema.optionalKey(Schema.Int),
   overflow: Schema.optionalKey(Schema.Literals(["visible", "hidden"])),
   backgroundColor: Schema.optionalKey(Color),
   borderColor: Schema.optionalKey(Color),

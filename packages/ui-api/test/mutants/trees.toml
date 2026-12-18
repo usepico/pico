@@ -55,12 +55,12 @@ file = 'packages/ui-api/src/nodes.ts'
 find = '''
   TextInputNode,
   SwitchNode,
-]);'''
+'''
 replace = '''
   TextInputNode,
   SwitchNode,
   Schema.Struct({ t: Schema.Literal("Device"), p: Schema.Unknown }),
-]);'''
+'''
 catcher = { test = 'packages/ui-api/src/nodes.test.ts', title = 'takes Device only in daemon trees' }
 
 [[mutant]]
@@ -68,7 +68,7 @@ id = 'ui-api: (trees) a daemon-tree press names an event'
 file = 'packages/ui-api/src/nodes.ts'
 find = '''
     Schema.suspend((): Schema.Codec<Node> => Node),
-    OnCall,'''
+    Schema.Union([OnCall, OnOpen]),'''
 replace = '''
     Schema.suspend((): Schema.Codec<Node> => Node),
     OnEvent,'''
@@ -98,12 +98,12 @@ file = 'packages/ui-api/src/nodes.ts'
 find = '''
   TextInputNode,
   SwitchNode,
-]);'''
+'''
 replace = '''
   TextInputNode,
   SwitchNode,
   Schema.Struct({ t: Schema.String }),
-]);'''
+'''
 catcher = { test = 'packages/ui-api/src/nodes.test.ts', title = 'fails a node type no tree kind has' }
 
 [[mutant]]
@@ -213,6 +213,6 @@ catcher = { test = 'packages/ui-api/src/view.test.ts', title = 'decodes a put' }
 [[mutant]]
 id = 'ui-api: (trees) Theme is missing'
 file = 'packages/ui-api/src/nodes.ts'
-find = '    Schema.Struct({ t: Schema.Literal("Theme"), p: ThemeLayer, c }),'
+find = '    Schema.Struct({ t: Schema.Literal("Theme"), k, p: ThemeLayer, c }),'
 replace = ''
 catcher = { test = 'packages/ui-api/src/nodes.test.ts', title = 'takes Theme in both tree kinds' }

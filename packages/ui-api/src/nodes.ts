@@ -1,11 +1,14 @@
 import * as Schema from "effect/Schema";
-import { type Call, Call as CallSchema, Fetch, OnCall, OnEvent } from "./call.ts";
+import { type Call, Call as CallSchema, Fetch, OnCall, OnEvent, OnOpen } from "./call.ts";
 import { Color } from "./color.ts";
 import { TextStyle, ViewStyle } from "./style.ts";
 import { ThemeLayer } from "./theme.ts";
 
+const k = Schema.optionalKey(Schema.String);
+
 type TextNode = {
   readonly t: "Text";
+  readonly k?: string;
   readonly p?: {
     readonly style?: TextStyle;
     readonly numberOfLines?: number;
@@ -15,6 +18,7 @@ type TextNode = {
 };
 const TextNode: Schema.Codec<TextNode> = Schema.Struct({
   t: Schema.Literal("Text"),
+  k,
   p: Schema.optionalKey(
     Schema.Struct({
       style: Schema.optionalKey(TextStyle),
@@ -31,6 +35,7 @@ const TextNode: Schema.Codec<TextNode> = Schema.Struct({
 
 const ImageNode = Schema.Struct({
   t: Schema.Literal("Image"),
+  k,
   p: Schema.Struct({
     src: Schema.Union([Schema.Struct({ uri: Schema.String }), Fetch]),
     alt: Schema.String,
@@ -43,6 +48,7 @@ type ImageNode = typeof ImageNode.Type;
 
 const SvgNode = Schema.Struct({
   t: Schema.Literal("Svg"),
+  k,
   p: Schema.Struct({
     xml: Schema.String,
     width: Schema.Finite,
@@ -54,6 +60,7 @@ type SvgNode = typeof SvgNode.Type;
 
 const ActivityIndicatorNode = Schema.Struct({
   t: Schema.Literal("ActivityIndicator"),
+  k,
   p: Schema.optionalKey(
     Schema.Struct({
       size: Schema.optionalKey(Schema.Literals(["small", "large"])),
@@ -76,16 +83,23 @@ type Kind = keyof Trees;
 
 type ViewNode<K extends Kind> = {
   readonly t: "View";
+  readonly k?: string;
   readonly p?: { readonly style?: ViewStyle };
   readonly c?: ReadonlyArray<Trees[K]>;
 };
 type ScrollViewNode<K extends Kind> = {
   readonly t: "ScrollView";
-  readonly p?: { readonly horizontal?: boolean; readonly style?: ViewStyle };
+  readonly k?: string;
+  readonly p?: {
+    readonly horizontal?: boolean;
+    readonly reveal?: string;
+    readonly style?: ViewStyle;
+  };
   readonly c?: ReadonlyArray<Trees[K]>;
 };
 type PressableNode<K extends Kind, Press> = {
   readonly t: "Pressable";
+  readonly k?: string;
   readonly p: {
     readonly onPress: Press;
     readonly disabled?: boolean;
@@ -97,6 +111,7 @@ type PressableNode<K extends Kind, Press> = {
 };
 type ThemeNode<K extends Kind> = {
   readonly t: "Theme";
+  readonly k?: string;
   readonly p: ThemeLayer;
   readonly c?: ReadonlyArray<Trees[K]>;
 };
@@ -106,14 +121,17 @@ const containers = <N, Press>(node: Schema.Codec<N>, onPress: Schema.Codec<Press
   return [
     Schema.Struct({
       t: Schema.Literal("View"),
+      k,
       p: Schema.optionalKey(Schema.Struct({ style: Schema.optionalKey(ViewStyle) })),
       c,
     }),
     Schema.Struct({
       t: Schema.Literal("ScrollView"),
+      k,
       p: Schema.optionalKey(
         Schema.Struct({
           horizontal: Schema.optionalKey(Schema.Boolean),
+          reveal: Schema.optionalKey(Schema.String),
           style: Schema.optionalKey(ViewStyle),
         }),
       ),
@@ -121,6 +139,7 @@ const containers = <N, Press>(node: Schema.Codec<N>, onPress: Schema.Codec<Press
     }),
     Schema.Struct({
       t: Schema.Literal("Pressable"),
+      k,
       p: Schema.Struct({
         onPress,
         disabled: Schema.optionalKey(Schema.Boolean),
@@ -130,25 +149,32 @@ const containers = <N, Press>(node: Schema.Codec<N>, onPress: Schema.Codec<Press
       }),
       c,
     }),
-    Schema.Struct({ t: Schema.Literal("Theme"), p: ThemeLayer, c }),
+    Schema.Struct({ t: Schema.Literal("Theme"), k, p: ThemeLayer, c }),
   ] as const;
 };
 
 type SubscribeNode = {
   readonly t: "Subscribe";
+  readonly k?: string;
   readonly p: Call;
 };
-const SubscribeNode = Schema.Struct({ t: Schema.Literal("Subscribe"), p: CallSchema });
+const SubscribeNode = Schema.Struct({ t: Schema.Literal("Subscribe"), k, p: CallSchema });
 type DeviceNode = {
   readonly t: "Device";
-  readonly p: { readonly module: Fetch; readonly export: string; readonly props: Schema.Json };
+  readonly k?: string;
+  readonly p: {
+    readonly module: Fetch;
+    readonly export: string;
+    readonly props: Schema.Json;
+    readonly opens?: boolean;
+  };
 };
 
 export type Node =
   | Leaf
   | ViewNode<"daemon">
   | ScrollViewNode<"daemon">
-  | PressableNode<"daemon", { readonly call: Call }>
+  | PressableNode<"daemon", { readonly call: Call } | { readonly open: Call }>
   | ThemeNode<"daemon">
   | SubscribeNode
   | DeviceNode;
@@ -157,17 +183,24 @@ export const Node: Schema.Codec<Node> = Schema.Union([
   ...leaves,
   ...containers(
     Schema.suspend((): Schema.Codec<Node> => Node),
-    OnCall,
+    Schema.Union([OnCall, OnOpen]),
   ),
   SubscribeNode,
   Schema.Struct({
     t: Schema.Literal("Device"),
-    p: Schema.Struct({ module: Fetch, export: Schema.String, props: Schema.Json }),
+    k,
+    p: Schema.Struct({
+      module: Fetch,
+      export: Schema.String,
+      props: Schema.Json,
+      opens: Schema.optionalKey(Schema.Boolean),
+    }),
   }),
 ]);
 
 const TextInputNode = Schema.Struct({
   t: Schema.Literal("TextInput"),
+  k,
   p: Schema.Struct({
     value: Schema.String,
     onChangeText: OnEvent,
@@ -175,6 +208,7 @@ const TextInputNode = Schema.Struct({
     placeholder: Schema.optionalKey(Schema.String),
     multiline: Schema.optionalKey(Schema.Boolean),
     secure: Schema.optionalKey(Schema.Boolean),
+    autoFocus: Schema.optionalKey(Schema.Boolean),
     style: Schema.optionalKey(TextStyle),
   }),
 });
@@ -182,6 +216,7 @@ type TextInputNode = typeof TextInputNode.Type;
 
 const SwitchNode = Schema.Struct({
   t: Schema.Literal("Switch"),
+  k,
   p: Schema.Struct({
     value: Schema.Boolean,
     onChange: OnEvent,
@@ -189,6 +224,27 @@ const SwitchNode = Schema.Struct({
   }),
 });
 type SwitchNode = typeof SwitchNode.Type;
+
+// tinykeys' binding grammar without its (regex) keys, which Hermes cannot compile.
+const keys = Schema.String.check(
+  Schema.isPattern(/^(?!.*(?:^|[ +])\([^ ]+\)(?: |$))/, {
+    expected: "a tinykeys key binding without a (regex) key",
+  }),
+);
+
+const Binding = Schema.Struct({
+  keys,
+  on: Schema.optionalKey(Schema.Literals(["keydown", "keyup"])),
+  inInputs: Schema.optionalKey(Schema.Boolean),
+  event: Schema.String,
+});
+
+type KeysNode = {
+  readonly t: "Keys";
+  readonly k?: string;
+  readonly p: { readonly bindings: ReadonlyArray<typeof Binding.Type> };
+  readonly c?: ReadonlyArray<DeviceTree>;
+};
 
 export type DeviceTree =
   | Leaf
@@ -198,7 +254,8 @@ export type DeviceTree =
   | ThemeNode<"device">
   | SubscribeNode
   | TextInputNode
-  | SwitchNode;
+  | SwitchNode
+  | KeysNode;
 
 export const DeviceTree: Schema.Codec<DeviceTree> = Schema.Union([
   ...leaves,
@@ -209,4 +266,10 @@ export const DeviceTree: Schema.Codec<DeviceTree> = Schema.Union([
   SubscribeNode,
   TextInputNode,
   SwitchNode,
+  Schema.Struct({
+    t: Schema.Literal("Keys"),
+    k,
+    p: Schema.Struct({ bindings: Schema.Array(Binding) }),
+    c: Schema.optionalKey(Schema.Array(Schema.suspend((): Schema.Codec<DeviceTree> => DeviceTree))),
+  }),
 ]);

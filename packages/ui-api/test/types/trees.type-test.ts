@@ -108,3 +108,41 @@ export const noInstance: Component = (_props, _host) => undefined;
 
 // @ts-expect-error device ABI: a component gets Json props, not a typed value
 export const typedProps: Component = (_props: { readonly views: number }, _host) => instance;
+
+const opened = { action: "acme/notes/view", input: { n: 1 } } as const;
+export const openInNode: Node = {
+  t: "View",
+  k: "row",
+  c: [{ t: "Pressable", k: "open", p: { onPress: { open: opened } }, c: ["open"] }],
+};
+
+export const openInDeviceTree: DeviceTree = {
+  t: "Pressable",
+  // @ts-expect-error tree kinds: a device-tree press names an event, not an open
+  p: { onPress: { open: opened } },
+};
+
+export const opensDevice: Node = {
+  t: "Device",
+  p: { module, export: "Layout", props: {}, opens: true },
+};
+
+const bindings = [{ keys: "Control", on: "keyup", event: "commit" }] as const;
+export const keysInDeviceTree: DeviceTree = { t: "Keys", p: { bindings }, c: [{ t: "View" }] };
+
+// @ts-expect-error tree kinds: Keys is device-only
+export const keysInNode: Node = { t: "Keys", p: { bindings } };
+
+export const keyUpOnly: DeviceTree = {
+  t: "Keys",
+  // @ts-expect-error input: a binding fires on keydown or keyup
+  p: { bindings: [{ keys: "Control", on: "keypress", event: "commit" }] },
+};
+
+export const revealed: DeviceTree = {
+  t: "ScrollView",
+  p: { horizontal: true, reveal: "t29", style: { zIndex: 1 } },
+  c: [
+    { t: "TextInput", k: "t29", p: { value: "", onChangeText: { event: "q" }, autoFocus: true } },
+  ],
+};

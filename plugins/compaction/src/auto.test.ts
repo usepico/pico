@@ -4,6 +4,8 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import { ActionFailed, Actions } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
+import { RewindApi } from "@usepico/rewind/api";
+import { TranscriptApi } from "@usepico/transcript/api";
 import {
   calling,
   compact,
@@ -44,6 +46,36 @@ const nextRunRequest = (kit: Kit) =>
       ? Effect.die("a summary request came where the run's request was due")
       : Effect.succeed(request),
   );
+
+// Answers each summary request that comes first with SUMMARY-n, n counting the summary requests
+// so far, and returns the first run request.
+const untilRunRequest = (kit: Kit): Effect.Effect<Request> =>
+  Effect.flatMap(kit.next, (request) =>
+    isSummaryRequest(request.input)
+      ? Effect.andThen(
+          kit.reply(request, text(`SUMMARY-${summaries(kit).length}`)),
+          untilRunRequest(kit),
+        )
+      : Effect.succeed(request),
+  );
+
+// pico/compaction's first pico/models/check, which waits until released; later ones go through.
+const firstCheckHeld = () => {
+  const asked = Deferred.makeUnsafe<void>();
+  const released = Deferred.makeUnsafe<void>();
+  let checks = 0;
+  const beforeCheck = Effect.suspend(() => {
+    checks += 1;
+    return checks === 1
+      ? Effect.andThen(Deferred.succeed(asked, undefined), Deferred.await(released))
+      : Effect.void;
+  });
+  return {
+    beforeCheck,
+    asked: Deferred.await(asked),
+    release: Effect.asVoid(Deferred.succeed(released, undefined)),
+  };
+};
 
 const lastText = (request: Request) =>
   request.input.messages
@@ -405,6 +437,60 @@ describe("the lookup of the model's context window", () => {
       }),
   );
 
+  it.effect(
+    "while it waits, keeps a render of the session from starting another, and the one summary starts once the lookup answers, after a reply to a request sent before it and one after it",
+    () =>
+      Effect.gen(function* () {
+        const check = firstCheckHeld();
+        yield* withKernel(
+          (kit) =>
+            Effect.gen(function* () {
+              yield* create();
+              yield* kit.send(1, "print the report");
+              yield* kit.answer(calling("c1", filled(0.8)));
+              yield* check.asked;
+              const run = yield* nextRunRequest(kit);
+              yield* render();
+              yield* settle;
+              expect(summaries(kit)).toEqual([]);
+              yield* kit.reply(run, calling("c2", filled(0.8)));
+              yield* kit.reply(yield* nextRunRequest(kit), text("printed", filled(0.3)));
+              yield* untilRunEnds(1);
+              yield* check.release;
+              const summary = yield* kit.next;
+              expect(isSummaryRequest(summary.input)).toBe(true);
+              yield* kit.reply(summary, text("SUMMARY-1"));
+              yield* untilCompactions(1);
+              yield* settle;
+              expect(summaries(kit)).toHaveLength(1);
+              expect(compactions(yield* readAll())).toHaveLength(1);
+            }),
+          { beforeCheck: check.beforeCheck },
+        );
+      }),
+  );
+
+  it.effect("stops when the session is archived while it waits, starting no summary", () =>
+    Effect.gen(function* () {
+      const check = firstCheckHeld();
+      yield* withKernel(
+        (kit) =>
+          Effect.gen(function* () {
+            yield* create();
+            yield* kit.send(1, "print the report");
+            yield* kit.answer(calling("c1", filled(0.8)));
+            yield* check.asked;
+            yield* Actions.call(LoopApi.actions.archive, { session: S1, archived: true });
+            yield* check.release;
+            yield* settle;
+            expect(summaries(kit)).toEqual([]);
+            expect(compactions(yield* readAll())).toEqual([]);
+          }),
+        { beforeCheck: check.beforeCheck },
+      );
+    }),
+  );
+
   it.effect("when it fails, starts no summary and the run goes on to Done", () =>
     withKernel(
       (kit) =>
@@ -423,6 +509,79 @@ describe("the lookup of the model's context window", () => {
       {
         beforeCheck: Effect.fail(ActionFailed.failed("the catalog no longer lists claude-fable-5")),
       },
+    ),
+  );
+});
+
+describe("a compaction written after the reply that filled the window", () => {
+  it.effect(
+    "while the request that holds the reply is rendered keeps that reply from starting a summary",
+    () =>
+      Effect.gen(function* () {
+        const held = Deferred.makeUnsafe<void>();
+        const released = Deferred.makeUnsafe<void>();
+        yield* withKernel(
+          (kit) =>
+            Effect.gen(function* () {
+              yield* create();
+              const first = yield* kit.send(1, "print the report");
+              yield* kit.answer(calling("c1", filled(0.8)));
+              yield* Deferred.await(held);
+              yield* Actions.call(TranscriptApi.actions.write, {
+                session: S1,
+                entries: [
+                  {
+                    kind: "compaction",
+                    data: { upTo: first, summary: "SUMMARY-0", usage: filled(0.05) },
+                  },
+                ],
+              });
+              yield* Deferred.succeed(released, undefined);
+              yield* kit.reply(yield* untilRunRequest(kit), text("printed"));
+              yield* untilRunEnds(1);
+              yield* settle;
+              expect(summaries(kit)).toEqual([]);
+              expect(compactions(yield* readAll())).toHaveLength(1);
+            }),
+          {
+            beforeRequest: (nth) =>
+              nth === 2
+                ? Effect.andThen(Deferred.succeed(held, undefined), Deferred.await(released))
+                : Effect.void,
+          },
+        );
+      }),
+  );
+
+  it.effect("and then hidden by a rewind keeps no later reply from starting a summary", () =>
+    withKernel((kit) =>
+      Effect.gen(function* () {
+        yield* create();
+        yield* kit.send(1, "first");
+        yield* kit.answer(text("one"));
+        yield* untilRunEnds(1);
+        const second = yield* kit.send(2, "second");
+        yield* kit.answer(text("two"));
+        yield* untilRunEnds(2);
+        const compacting = yield* Effect.forkChild(compact());
+        yield* kit.answer(text("SUMMARY-1"));
+        expect(yield* Fiber.join(compacting)).toMatchObject({ _tag: "Compacted" });
+        yield* Actions.call(RewindApi.actions.to, { session: S1, input: second });
+        yield* kit.send(3, "third");
+        yield* kit.answer(calling("c1", filled(0.8)));
+        const { run, summary } = yield* runAndSummary(kit);
+        expect(shown(summary.input.messages).slice(0, -1)).toEqual([
+          "user: first",
+          "assistant: one",
+          "user: third",
+          "assistant: call c1",
+          "result c1: ok",
+        ]);
+        yield* kit.reply(summary, text("SUMMARY-2"));
+        yield* untilCompactions(2);
+        yield* kit.reply(run, text("printed"));
+        yield* untilRunEnds(3);
+      }),
     ),
   );
 });

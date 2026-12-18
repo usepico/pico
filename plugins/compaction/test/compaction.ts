@@ -183,6 +183,9 @@ export interface Options {
   // Runs in pico/kernel's action-call hook before each pico/models/check that pico/compaction
   // makes; when it fails, the check is denied.
   readonly beforeCheck?: Effect.Effect<void, ActionFailed>;
+  // Runs in a filter handler of pico/loop's request hook, so before every final handler, with the
+  // number of requests rendered so far, from 1.
+  readonly beforeRequest?: (nth: number) => Effect.Effect<void>;
 }
 
 // Starts a kernel in a temp directory, runs script as test/ui once every plugin is up, and stops
@@ -254,6 +257,19 @@ export const withKernel = <A>(script: (kit: Kit) => Script<A>, options: Options 
                 tools: [...request.tools, lpstat],
               }),
             { stage: "extend" },
+          );
+          let rendered = 0;
+          yield* Hooks.on(
+            LoopApi.hooks.request,
+            (request) =>
+              Effect.as(
+                Effect.suspend(() => {
+                  rendered += 1;
+                  return options.beforeRequest?.(rendered) ?? Effect.void;
+                }),
+                request,
+              ),
+            { stage: "filter" },
           );
           yield* Hooks.on(
             LoopApi.hooks["tool-call"],

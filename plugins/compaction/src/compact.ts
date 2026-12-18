@@ -5,7 +5,7 @@ import { LoopApi } from "@usepico/loop/api";
 import { type Message, ModelsApi } from "@usepico/models/api";
 import { type Entry, Seq, type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import type { DropReason } from "./api.ts";
-import { type Compaction, compactionKind } from "./entry.ts";
+import { Compaction, compactionKind } from "./entry.ts";
 import { added, callsOf, refused, summarizeText, textOf, userMessage } from "./prompt.ts";
 
 type Rendered = Exclude<typeof LoopApi.actions.render.output.Type, { readonly _tag: "NoSession" }>;
@@ -13,6 +13,7 @@ type Rendered = Exclude<typeof LoopApi.actions.render.output.Type, { readonly _t
 // pico/rewind's entry: its later requests leave out every entry from input up to the entry.
 const rewindKind = "rewind";
 const isRewind = Schema.is(Schema.Struct({ input: Seq }));
+const isCompaction = Schema.is(Compaction);
 
 const reply = (rendered: Rendered, messages: ReadonlyArray<Message>) =>
   Effect.gen(function* () {
@@ -97,6 +98,20 @@ const write = (session: SessionId, started: Seq | null, compaction: Compaction) 
     }
   });
 
+// Whether the session's newest compaction already summarizes everything up to through, as when
+// through is a reply's seen that came before that compaction was written.
+const covered = (session: SessionId, through: Seq) =>
+  Effect.map(
+    read({
+      session,
+      where: { _tag: "In", field: "kind", values: [compactionKind] },
+      order: "desc",
+      limit: 1,
+    }),
+    ({ entries: [newest] }) =>
+      newest !== undefined && isCompaction(newest.data) && newest.data.upTo >= through,
+  );
+
 export const compactSession = (session: SessionId) =>
   Effect.gen(function* () {
     const { last: started } = yield* read({ session, order: "desc", limit: 1 });
@@ -106,6 +121,7 @@ export const compactSession = (session: SessionId) =>
       return { _tag: "Empty" } as const;
     const early = dropReason((yield* marksIn(session, started)).marks, rendered.through);
     if (early !== undefined) return dropped(early);
+    if (yield* covered(session, rendered.through)) return { _tag: "Empty" } as const;
     const { summary, usage } = yield* summarize(rendered);
     return yield* write(session, started, { upTo: rendered.through, summary, usage });
   });

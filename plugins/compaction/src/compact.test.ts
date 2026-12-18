@@ -333,7 +333,7 @@ describe("a compact after a compaction", () => {
   );
 
   it.effect(
-    "made while a reply to a request sent before the compaction runs its tool call summarizes the history up to that request and answers Compacted",
+    "answers Empty, calling no model, while a reply to the request the compaction summarized runs its tool call",
     () =>
       withKernel(
         (kit) =>
@@ -344,12 +344,48 @@ describe("a compact after a compaction", () => {
             const run = yield* kit.next;
             const first = yield* Effect.forkChild(compact());
             yield* kit.answer(text("SUMMARY-1"));
-            expect(yield* Fiber.join(first)).toMatchObject({ _tag: "Compacted" });
+            const compacted = yield* Fiber.join(first);
             yield* kit.reply(run, calling("c2"));
             yield* kit.holding("c2");
+            expect(compacted).toStrictEqual({ _tag: "Compacted", upTo: (yield* render()).through });
+            expect(yield* withoutModel(kit, compact())).toStrictEqual({ _tag: "Empty" });
+            expect(compactions(yield* readAll())).toHaveLength(1);
+          }),
+        { held: ["c2"] },
+      ),
+  );
+
+  it.effect(
+    "made while a reply to a request rendered after the compaction's render runs its tool call summarizes the history up to that request and answers Compacted",
+    () =>
+      withKernel(
+        (kit) =>
+          Effect.gen(function* () {
+            yield* create();
+            yield* kit.send(1, "print the report");
+            yield* kit.answer(calling("c1"));
+            const answered = yield* kit.next;
+            const first = yield* Effect.forkChild(compact());
+            const summary = yield* kit.next;
+            yield* kit.reply(answered, calling("c2"));
+            const run = yield* kit.next;
+            yield* kit.reply(summary, text("SUMMARY-1"));
+            const compacted = yield* Fiber.join(first);
+            yield* kit.reply(run, calling("c3"));
+            yield* kit.holding("c3");
             const rendered = yield* render();
+            expect(compacted).toMatchObject({ _tag: "Compacted" });
+            expect((compacted as { upTo: number }).upTo).toBeLessThan(rendered.through);
             const second = yield* Effect.forkChild(compact());
-            yield* kit.reply(yield* requestOf(kit, second), text("SUMMARY-2"));
+            const request = yield* requestOf(kit, second);
+            yield* kit.reply(request, text("SUMMARY-2"));
+            expect(shown(request.input.messages).slice(0, -1)).toEqual([
+              "user: print the report",
+              "assistant: call c1",
+              "result c1: ok",
+              "assistant: call c2",
+              "result c2: ok",
+            ]);
             expect(yield* Fiber.join(second)).toStrictEqual({
               _tag: "Compacted",
               upTo: rendered.through,
@@ -360,7 +396,7 @@ describe("a compact after a compaction", () => {
               ),
             ).toEqual(["SUMMARY-1", "SUMMARY-2"]);
           }),
-        { held: ["c2"] },
+        { held: ["c3"] },
       ),
   );
 });

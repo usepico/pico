@@ -20,8 +20,9 @@ import { type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { CompactionApi } from "./api.ts";
 import { collapsed } from "./collapse.ts";
 import { compactSession } from "./compact.ts";
+import { compactionKind } from "./entry.ts";
 import { sessionJobs } from "./jobs.ts";
-import { dueForSummary, usedTokens } from "./trigger.ts";
+import { dueForSummary, type Trigger, triggerOf } from "./trigger.ts";
 
 type Request = typeof LoopApi.hooks.request.value.Type;
 
@@ -70,27 +71,39 @@ export const compaction = Plugin.define(CompactionApi, {
           ),
           Effect.annotateLogs({ session }),
         );
-      const consider = (session: SessionId, model: ModelRef, used: number) =>
+      const due = (session: SessionId, model: ModelRef, { used, reply }: Trigger) =>
         Effect.gen(function* () {
           const { contextWindow } = yield* Actions.call(ModelsApi.actions.check, { model });
-          if (dueForSummary(used, contextWindow, failedAt.get(session)))
-            yield* jobs.start(session, summary(session, used));
+          if (!dueForSummary(used, contextWindow, failedAt.get(session))) return false;
+          const later = yield* Actions.call(TranscriptApi.actions.read, {
+            session,
+            where: { _tag: "In", field: "kind", values: [compactionKind] },
+            after: reply,
+            limit: 1,
+          });
+          return later.entries.length === 0;
         }).pipe(
-          Effect.catchCause((cause) =>
-            Cause.hasInterruptsOnly(cause)
-              ? Effect.void
-              : Effect.logWarning(
-                  "the model's context window could not be looked up, so the session was not compacted",
+          Effect.catchCauseIf(
+            (cause) => !Cause.hasInterruptsOnly(cause),
+            (cause) =>
+              Effect.as(
+                Effect.logWarning(
+                  "could not decide whether the session needs a summary, so it was not compacted",
                   cause,
                 ),
+                false,
+              ),
           ),
-          Effect.annotateLogs({ session }),
         );
+      const auto = (session: SessionId, model: ModelRef, trigger: Trigger) =>
+        Effect.gen(function* () {
+          if (yield* due(session, model, trigger)) yield* summary(session, trigger.used);
+        }).pipe(Effect.annotateLogs({ session }));
       const trigger = ({ session, model, entries }: Request) => {
-        const used = usedTokens(entries);
-        return used === undefined
+        const found = triggerOf(entries);
+        return found === undefined
           ? Effect.void
-          : Effect.asVoid(Effect.forkIn(inBackground(consider(session, model, used)), scope));
+          : Effect.asVoid(jobs.start(session, inBackground(auto(session, model, found))));
       };
       yield* Hooks.on(
         LoopApi.hooks.request,

@@ -1,5 +1,5 @@
 import { createContext, type ReactNode, useContext } from "react";
-import { View } from "react-native";
+import { type LayoutChangeEvent, View } from "react-native";
 import { color, useTheme } from "./theme.tsx";
 
 export interface Insets {
@@ -17,11 +17,18 @@ export const noBleed: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
 export const Bleed = createContext<Insets>(noBleed);
 
 // The background of the nearest theme, filling the space its parent gives it.
-export const Surface = ({ children }: { readonly children: ReactNode }) => {
+export const Surface = ({
+  onLayout,
+  children,
+}: {
+  readonly onLayout?: ((event: LayoutChangeEvent) => void) | undefined;
+  readonly children: ReactNode;
+}) => {
   const theme = useTheme();
   const bleed = useContext(Bleed);
   return (
     <View
+      onLayout={onLayout}
       style={{
         flexGrow: 1,
         backgroundColor: color(theme, "$background"),

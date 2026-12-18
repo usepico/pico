@@ -1,5 +1,5 @@
 import { createContext, type ReactNode, useContext } from "react";
-import { Text, View } from "react-native";
+import { type LayoutChangeEvent, Text, View } from "react-native";
 import type { TextStyle } from "@usepico/ui-api";
 import { resolveStyle, useTheme } from "./theme.tsx";
 
@@ -11,9 +11,11 @@ export const StyledText = ({
   style,
   numberOfLines,
   selectable,
+  onLayout,
   children,
 }: {
   readonly style?: TextStyle | undefined;
+  readonly onLayout?: ((event: LayoutChangeEvent) => void) | undefined;
   readonly numberOfLines?: number | undefined;
   readonly selectable?: boolean | undefined;
   readonly children: ReactNode;
@@ -22,6 +24,7 @@ export const StyledText = ({
   const inText = useContext(InText);
   return (
     <Text
+      onLayout={onLayout}
       style={resolveStyle(theme, inText ? style : { ...topText, ...style })}
       {...(numberOfLines === undefined ? {} : { numberOfLines })}
       {...(selectable === undefined ? {} : { selectable })}

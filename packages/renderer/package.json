@@ -9,7 +9,8 @@
   },
   "dependencies": {
     "@usepico/ui-api": "workspace:*",
-    "effect": "catalog:"
+    "effect": "catalog:",
+    "tinykeys": "catalog:"
   },
   "devDependencies": {
     "@types/react": "catalog:",

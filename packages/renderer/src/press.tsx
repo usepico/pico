@@ -1,0 +1,107 @@
+import { type ReactNode, useCallback, useRef, useState } from "react";
+import { type LayoutChangeEvent, Platform, Pressable, View } from "react-native";
+import type { Modifiers, ViewStyle } from "@usepico/ui-api";
+import { resolveStyle, useTheme } from "./theme.tsx";
+
+interface Held {
+  readonly metaKey: boolean;
+  readonly shiftKey: boolean;
+  readonly altKey: boolean;
+  readonly ctrlKey: boolean;
+}
+
+const modifiersOf = (event: Held): Modifiers => ({
+  meta: event.metaKey,
+  shift: event.shiftKey,
+  alt: event.altKey,
+  ctrl: event.ctrlKey,
+});
+
+export const noModifiers: Modifiers = { meta: false, shift: false, alt: false, ctrl: false };
+
+interface Props {
+  readonly onPress: (modifiers: Modifiers) => void;
+  readonly disabled: boolean;
+  readonly label: string | undefined;
+  readonly style: ViewStyle | undefined;
+  readonly pressedStyle: ViewStyle | undefined;
+  readonly onLayout: ((event: LayoutChangeEvent) => void) | undefined;
+  readonly children: ReactNode;
+}
+
+// react-native-web's Pressable never presses on an ⌥-click, and macOS sends a ⌃-click as a
+// contextmenu event with no click. react-native-web draws role="button" as a <button>, which the
+// browser clicks on Enter and Space.
+const WebPress = ({ onPress, disabled, label, style, pressedStyle, onLayout, children }: Props) => {
+  const theme = useTheme();
+  const [pressed, setPressed] = useState(false);
+  const release = () => setPressed(false);
+  const latest = useRef({ onPress, disabled });
+  latest.current = { onPress, disabled };
+  // react-native's View types give onClick a touch event and omit onContextMenu, so the element
+  // gets its mouse listeners directly.
+  const listen = useCallback((element: unknown) => {
+    if (!(element instanceof HTMLElement)) return;
+    const click = (event: MouseEvent) => {
+      event.stopPropagation();
+      if (!latest.current.disabled) latest.current.onPress(modifiersOf(event));
+    };
+    const contextMenu = (event: MouseEvent) => {
+      if (latest.current.disabled || !event.ctrlKey || event.button !== 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      latest.current.onPress(modifiersOf(event));
+    };
+    element.addEventListener("click", click);
+    element.addEventListener("contextmenu", contextMenu);
+    return () => {
+      element.removeEventListener("click", click);
+      element.removeEventListener("contextmenu", contextMenu);
+    };
+  }, []);
+  return (
+    <View
+      ref={listen}
+      role="button"
+      tabIndex={disabled ? -1 : 0}
+      aria-disabled={disabled}
+      {...(label === undefined ? {} : { "aria-label": label })}
+      onLayout={onLayout}
+      style={resolveStyle(theme, pressed ? { ...style, ...pressedStyle } : style)}
+      onPointerDown={({ nativeEvent }) => setPressed(!disabled && nativeEvent.button === 0)}
+      onPointerUp={release}
+      onPointerLeave={release}
+      onPointerCancel={release}
+    >
+      {children}
+    </View>
+  );
+};
+
+// A tap on iOS carries no modifiers.
+const NativePress = ({
+  onPress,
+  disabled,
+  label,
+  style,
+  pressedStyle,
+  onLayout,
+  children,
+}: Props) => {
+  const theme = useTheme();
+  return (
+    <Pressable
+      role="button"
+      disabled={disabled}
+      {...(label === undefined ? {} : { "aria-label": label })}
+      onLayout={onLayout}
+      onPress={() => onPress(noModifiers)}
+      style={({ pressed }) => resolveStyle(theme, pressed ? { ...style, ...pressedStyle } : style)}
+    >
+      {children}
+    </Pressable>
+  );
+};
+
+export const Press = (props: Props) =>
+  Platform.OS === "web" ? <WebPress {...props} /> : <NativePress {...props} />;

@@ -1,0 +1,70 @@
+import { type ReactNode, useContext, useLayoutEffect, useRef } from "react";
+import { Platform } from "react-native";
+import { tinykeys } from "tinykeys";
+import type { DeviceTree, KeyPress } from "@usepico/ui-api";
+import { DispatchContext } from "./context.ts";
+
+type Binding = Extract<DeviceTree, { readonly t: "Keys" }>["p"]["bindings"][number];
+
+// The elements tinykeys' default ignore treats as text entry.
+const editable = "[contenteditable],input,select,textarea";
+
+const inInput = (event: KeyboardEvent) =>
+  event.target instanceof Element && event.target.matches(editable);
+
+interface Group {
+  readonly on: "keydown" | "keyup";
+  readonly inInputs: boolean;
+  readonly bindings: Array<Binding>;
+}
+
+// tinykeys takes one event type and one ignore per listener, so bindings share a listener when they
+// share both.
+const groupsOf = (bindings: ReadonlyArray<Binding>): ReadonlyArray<Group> => {
+  const groups = new Map<string, Group>();
+  for (const binding of bindings) {
+    const on = binding.on ?? "keydown";
+    const inInputs = binding.inInputs ?? false;
+    const id = `${on} ${inInputs}`;
+    const group = groups.get(id) ?? { on, inInputs, bindings: [] };
+    group.bindings.push(binding);
+    groups.set(id, group);
+  }
+  return [...groups.values()];
+};
+
+// Binds its bindings on the window while it is mounted, and draws its children. A match is
+// prevented at once and reaches the Device's instance as dispatch(event, KeyPress). iOS binds
+// nothing.
+export const Keys = ({
+  bindings,
+  children,
+}: {
+  readonly bindings: ReadonlyArray<Binding>;
+  readonly children: ReactNode;
+}) => {
+  const dispatch = useContext(DispatchContext);
+  const send = useRef(dispatch);
+  send.current = dispatch;
+  const key = JSON.stringify(bindings);
+  useLayoutEffect(() => {
+    if (Platform.OS !== "web") return;
+    const stops = groupsOf(bindings).map(({ on, inInputs, bindings: group }) => {
+      const handlers: Record<string, (event: KeyboardEvent) => void> = {};
+      for (const { keys } of group)
+        handlers[keys] = (event) => {
+          event.preventDefault();
+          const press: KeyPress = { key: event.key, repeat: event.repeat };
+          for (const each of group) if (each.keys === keys) send.current?.(each.event, press);
+        };
+      return tinykeys(window, handlers, {
+        event: on,
+        ignore: (event) => event.isComposing || (!inInputs && inInput(event)),
+      });
+    });
+    return () => {
+      for (const stop of stops) stop();
+    };
+  }, [key]);
+  return <>{children}</>;
+};

@@ -322,8 +322,8 @@ catcher = { test = 'packages/renderer/src/tree.test.tsx', title = "lays a Scroll
 
 [[mutant]]
 id = "scrollview: child layout is dropped"
-file = 'packages/renderer/src/nodes.tsx'
-find = 'contentContainerStyle={resolveStyle(theme, content)}'
+file = 'packages/renderer/src/scroll.tsx'
+find = 'contentContainerStyle={contentStyle}'
 replace = ''
 catcher = { test = 'packages/renderer/src/tree.test.tsx', title = "lays a ScrollView's children out through its content container, as React Native requires, and renders them" }
 

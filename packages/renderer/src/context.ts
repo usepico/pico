@@ -1,5 +1,6 @@
 import { type ComponentType, createContext, useContext } from "react";
-import type { Call, Outcome } from "@usepico/ui-api";
+import type * as Schema from "effect/Schema";
+import type { Call, Modifiers, Outcome } from "@usepico/ui-api";
 import type { ClientStore } from "./client-store.ts";
 import type { Modules } from "./modules.ts";
 import type { SvgProps } from "./svg.tsx";
@@ -45,6 +46,11 @@ export const useRenderer = (): Renderer => {
 };
 
 // How a node inside a Device's tree sends an event back to that Device's instance.
-export type Dispatch = (event: string, value?: string | boolean) => void;
+export type Dispatch = (event: string, value?: Schema.Json) => void;
 
 export const DispatchContext = createContext<Dispatch | undefined>(undefined);
+
+// How a daemon tree's open reaches the nearest Device above it that handles opens.
+export type OpenTo = (call: Call, modifiers: Modifiers) => void;
+
+export const OpenContext = createContext<OpenTo | undefined>(undefined);

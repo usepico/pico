@@ -220,7 +220,7 @@ const repoAt = (root: string, base: string, head: string): Repo => {
 };
 
 if (import.meta.main) {
-  const [base = "origin/main", head = "HEAD"] = process.argv.slice(2);
+  const [base = "HEAD^", head = "HEAD"] = process.argv.slice(2);
   const problems = checkAbsence(repoAt(process.cwd(), base, head));
   for (const problem of problems) console.error(problem);
   if (problems.length > 0) process.exit(1);

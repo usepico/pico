@@ -201,3 +201,24 @@ file = 'scripts/line-caps.ts'
 find = "into the package's test/ helpers."
 replace = "into the package's test/ helpers or a shared testing entry."
 catcher = { test = 'scripts/line-caps.test.ts', title = 'fails a test file over 600 code lines with the steps to shrink it' }
+
+[[mutant]]
+id = 'never fields: a field typed never passes'
+file = 'scripts/check-layout.ts'
+find = '      ...neverFieldProblems(path, text, ast),'
+replace = ''
+catcher = { test = 'scripts/check-layout.test.ts', title = 'fails a field typed never in source code' }
+
+[[mutant]]
+id = 'never fields: one side of an exclusive union fails'
+file = 'scripts/check-layout.ts'
+find = '.filter((field) => isNever(field) && !typed.has(fieldKey(field.key)))'
+replace = '.filter(isNever)'
+catcher = { test = 'scripts/check-layout.test.ts', title = 'passes never fields in test code, a field typed never and otherwise in one file' }
+
+[[mutant]]
+id = 'never fields: a quoted field name is not read'
+file = 'scripts/check-layout.ts'
+find = 'key.type === "StringLiteral" ? key.value : undefined'
+replace = 'undefined'
+catcher = { test = 'scripts/check-layout.test.ts', title = 'passes never fields in test code, a field typed never and otherwise in one file' }

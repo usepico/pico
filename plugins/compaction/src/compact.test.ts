@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import { type ActionFailed, Actions } from "@usepico/kernel-api";
@@ -275,6 +276,43 @@ describe("archiving or deleting a session", () => {
           yield* settle;
           expect(compactions(yield* readAll())).toEqual([]);
         }),
+      ),
+  );
+});
+
+describe("deleting a session", () => {
+  const deleting = Deferred.makeUnsafe<void>();
+  const deleted = Deferred.makeUnsafe<void>();
+  it.effect(
+    "while a compact that started during the delete runs, keeps its summary out of the session created again with the same id, and the compact answers Dropped Deleted",
+    () =>
+      withKernel(
+        (kit) =>
+          Effect.gen(function* () {
+            yield* twoRuns(kit);
+            yield* Actions.call(LoopApi.actions.archive, { session: S1, archived: true });
+            const deletion = yield* Effect.forkChild(
+              Actions.call(LoopApi.actions.delete, { session: S1 }),
+            );
+            yield* Deferred.await(deleting);
+            const compacting = yield* Effect.forkChild(compact());
+            const summary = yield* requestOf(kit, compacting);
+            yield* Deferred.succeed(deleted, undefined);
+            expect(yield* Fiber.join(deletion)).toStrictEqual({ _tag: "Deleted" });
+            expect(yield* create()).toStrictEqual({ _tag: "Created" });
+            yield* kit.reply(summary, text("SUMMARY-1"));
+            expect(yield* Fiber.join(compacting)).toStrictEqual({
+              _tag: "Dropped",
+              reason: "Deleted",
+            });
+            expect(compactions(yield* readAll())).toEqual([]);
+          }),
+        {
+          whileDeleting: Effect.andThen(
+            Deferred.succeed(deleting, undefined),
+            Deferred.await(deleted),
+          ),
+        },
       ),
   );
 });

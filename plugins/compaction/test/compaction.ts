@@ -186,6 +186,9 @@ export interface Options {
   // Runs in a filter handler of pico/loop's request hook, so before every final handler, with the
   // number of requests rendered so far, from 1.
   readonly beforeRequest?: (nth: number) => Effect.Effect<void>;
+  // Runs in a final handler of pico/loop's deleted hook, so after pico/compaction's handler and
+  // before the session's entries are deleted.
+  readonly whileDeleting?: Effect.Effect<void>;
 }
 
 // Starts a kernel in a temp directory, runs script as test/ui once every plugin is up, and stops
@@ -270,6 +273,11 @@ export const withKernel = <A>(script: (kit: Kit) => Script<A>, options: Options 
                 request,
               ),
             { stage: "filter" },
+          );
+          yield* Hooks.on(
+            LoopApi.hooks.deleted,
+            (value) => Effect.as(options.whileDeleting ?? Effect.void, value),
+            { stage: "final" },
           );
           yield* Hooks.on(
             LoopApi.hooks["tool-call"],

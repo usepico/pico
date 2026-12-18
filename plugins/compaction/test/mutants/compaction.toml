@@ -62,8 +62,8 @@ catcher = { test = 'plugins/compaction/src/auto.test.ts', title = "starts a summ
 [[mutant]]
 id = "compaction: the compaction entry's upTo is not the render's through"
 file = 'plugins/compaction/src/compact.ts'
-find = 'return yield* write(session, started, { upTo: rendered.through, summary, usage });'
-replace = 'return yield* write(session, started, { upTo: Seq.make(rendered.through - 1), summary, usage });'
+find = '      { upTo: rendered.through, summary, usage },'
+replace = '      { upTo: Seq.make(rendered.through - 1), summary, usage },'
 catcher = { test = 'plugins/compaction/src/auto.test.ts', title = "starts a summary beside the run: the run's next request goes out unchanged" }
 
 [[mutant]]
@@ -360,7 +360,7 @@ catcher = { test = 'plugins/compaction/src/compact.test.ts', title = "made while
 [[mutant]]
 id = 'compaction: the write is dropped for a compaction written before the compact started'
 file = 'plugins/compaction/src/compact.ts'
-find = '      const { marks, last } = yield* marksIn(session, started);'
+find = '      const { marks, last } = yield* marksIn(session, start.last);'
 replace = '      const { marks, last } = yield* marksIn(session, compaction.upTo);'
 catcher = { test = 'plugins/compaction/src/compact.test.ts', title = "made while a reply to a request rendered after the compaction's render runs its tool call" }
 
@@ -412,3 +412,10 @@ file = 'plugins/compaction/src/index.ts'
 find = '          if (!dueForSummary(used, contextWindow, failedAt.get(session))) return false;'
 replace = '          if (!dueForSummary(used, contextWindow, failedAt.get(session))) return yield* Effect.never;'
 catcher = { test = 'plugins/compaction/src/auto.test.ts', title = 'when the summary call fails, writes no compaction entry' }
+
+[[mutant]]
+id = 'compaction: a summary of a deleted session lands in the session created again with its id'
+file = 'plugins/compaction/src/compact.ts'
+find = '      if ((yield* originOf(session)) !== start.origin) return dropped("Deleted");'
+replace = ''
+catcher = { test = 'plugins/compaction/src/compact.test.ts', title = 'while a compact that started during the delete runs, keeps its summary out of the session created again with the same id, and the compact answers Dropped Deleted' }

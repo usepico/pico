@@ -70,14 +70,25 @@ const dropReason = (marks: ReadonlyArray<Entry>, through: Seq): DropReason | und
 
 const dropped = (reason: DropReason) => ({ _tag: "Dropped", reason }) as const;
 
-// Writes compaction unless a rewind or compaction entry came after started, the session's last
-// seq before the render.
-const write = (session: SessionId, started: Seq | null, compaction: Compaction) =>
+// A session created again after a delete keeps its id; seqs are global, so its first seq differs.
+const originOf = (session: SessionId) =>
+  Effect.map(read({ session, limit: 1 }), ({ entries }) => entries[0]?.seq);
+
+interface Start {
+  readonly origin: Seq | undefined;
+  // The session's last seq before the render.
+  readonly last: Seq | null;
+}
+
+// Writes compaction unless the session was deleted, or a rewind or compaction entry came after the
+// start.
+const write = (session: SessionId, start: Start, compaction: Compaction) =>
   Effect.gen(function* () {
     while (true) {
-      const { marks, last } = yield* marksIn(session, started);
+      const { marks, last } = yield* marksIn(session, start.last);
       const reason = dropReason(marks, compaction.upTo);
       if (reason !== undefined) return dropped(reason);
+      if ((yield* originOf(session)) !== start.origin) return dropped("Deleted");
       const written = yield* Actions.call(TranscriptApi.actions.write, {
         session,
         entries: [{ kind: compactionKind, data: compaction }],
@@ -114,6 +125,7 @@ const covered = (session: SessionId, through: Seq) =>
 
 export const compactSession = (session: SessionId) =>
   Effect.gen(function* () {
+    const origin = yield* originOf(session);
     const { last: started } = yield* read({ session, order: "desc", limit: 1 });
     const rendered = yield* Actions.call(LoopApi.actions.render, { session });
     if ("_tag" in rendered) return rendered;
@@ -123,5 +135,9 @@ export const compactSession = (session: SessionId) =>
     if (early !== undefined) return dropped(early);
     if (yield* covered(session, rendered.through)) return { _tag: "Empty" } as const;
     const { summary, usage } = yield* summarize(rendered);
-    return yield* write(session, started, { upTo: rendered.through, summary, usage });
+    return yield* write(
+      session,
+      { origin, last: started },
+      { upTo: rendered.through, summary, usage },
+    );
   });

@@ -127,7 +127,7 @@ describe("read", () => {
           "model-result",
           "run-end",
         ];
-        const inputs = Array.from({ length: 60 }, (_, n) => ({
+        const inputs = Array.from({ length: 200 }, (_, n) => ({
           session: n % 5 === 1 ? S2 : S1,
           kind: n === 20 || n === 46 ? "rewind" : (cycle[n % cycle.length] ?? "input"),
           key: n % 4 === 0 ? `key-${n}` : null,
@@ -167,6 +167,7 @@ describe("read", () => {
                 limit: 7,
               },
               { session: S1, where: kinds("model-result"), order: "desc", limit: 5 },
+              { session: S1, where: kinds("model-result"), order: "desc", limit: 50 },
               { session: S1, where: kinds("run-start", "run-end"), after: at(24) },
               { session: S1, where: kinds("input", "rewind"), order: "desc", before: at(33) },
               {
@@ -192,6 +193,17 @@ describe("read", () => {
                 order: "desc",
                 limit: 4,
               },
+              {
+                session: S1,
+                where: kinds(
+                  "model-result",
+                  "run-end",
+                  ...Array.from({ length: 15 }, (_, i) => `absent-${i}`),
+                ),
+                order: "desc",
+                before: at(150),
+                limit: 30,
+              },
               { session: S2, where: kinds("run-start", "rewind", "input") },
             ];
             const answers = yield* Effect.forEach(ranges, (range) => Actions.call(read, range));
@@ -214,7 +226,7 @@ describe("read", () => {
         });
         expect(answers).toStrictEqual(expected);
         expect(expected.map(({ entries }) => entries.length)).toStrictEqual([
-          1, 0, 2, 7, 5, 10, 6, 4, 3, 4, 5,
+          1, 0, 2, 7, 5, 50, 47, 6, 4, 3, 4, 30, 15,
         ]);
       }).pipe(Effect.scoped),
   );

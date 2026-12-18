@@ -25,7 +25,7 @@ const encodeRows = Schema.encodeEffect(
   ),
 );
 const encodeValues = Schema.encodeEffect(Schema.fromJsonString(Schema.Array(Schema.String)));
-// SQLite walks entries_session_seq for `kind IN (...)`; one UNION ALL arm per kind lets it merge kind-index scans in seq order instead. Past 16 arms the merge costs more than the walk.
+// SQLite walks entries_session_seq for `kind IN (...)`; one UNION ALL arm per kind lets it merge kind-index scans in seq order instead. The arms' cost grows per kind and passed one sort of the covering index's seqs between 32 and 48 kinds on a 5607-entry session.
 const maxArms = 16;
 const columns = "seq, session_id AS session, created_at AS at, kind, key, data";
 const column = { kind: "kind" } as const satisfies Record<Field, string>;
@@ -89,10 +89,14 @@ export const entries = (sql: SqlClient.SqlClient, wakeUps: WakeUps) => {
               ? byKind(where.field, kinds, { session, after, before, direction, limit })
               : sql`
                   ${select}
-                  WHERE session_id = ${session}
-                  ${bounds}
-                  AND ${sql(where.field)} IN (SELECT value FROM json_each(${yield* Effect.orDie(encodeValues(where.values))}))
-                  ${page}
+                  WHERE seq IN (
+                    SELECT seq FROM entries INDEXED BY entries_session_kind_seq
+                    WHERE session_id = ${session}
+                    ${bounds}
+                    AND ${sql(where.field)} IN (SELECT value FROM json_each(${yield* Effect.orDie(encodeValues(where.values))}))
+                    ${page}
+                  )
+                  ORDER BY seq ${sql.literal(direction)}
                 `;
         return yield* sql.withTransaction(
           Effect.all({

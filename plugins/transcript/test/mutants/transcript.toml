@@ -261,7 +261,49 @@ id = 'transcript: read with where walks the session in seq order'
 file = 'plugins/transcript/src/entries.ts'
 find = 'const maxArms = 16;'
 replace = 'const maxArms = 0;'
-catcher = { test = 'plugins/transcript/src/read-plan.test.ts', title = 'reads each kind from the session-kind-seq index in seq order with no sort, for one kind or several, either order, with or without bounds' }
+catcher = { test = 'plugins/transcript/src/read-plan.test.ts', title = 'reads each kind from the session-kind-seq index in seq order with no sort, for one kind or up to 16, either order, with or without bounds' }
+
+[[mutant]]
+id = 'transcript: read with a long where walks the session in seq order'
+file = 'plugins/transcript/src/entries.ts'
+find = 'SELECT seq FROM entries INDEXED BY entries_session_kind_seq'
+replace = 'SELECT seq FROM entries'
+catcher = { test = 'plugins/transcript/src/read-plan.test.ts', title = 'past 16 kinds finds the seqs in the session-kind-seq index alone, sorts only those, and reads the rows they name' }
+
+[[mutant]]
+id = 'transcript: read with a long where reads every row of its kinds before the limit'
+file = 'plugins/transcript/src/entries.ts'
+find = """
+                  ${select}
+                  WHERE seq IN (
+                    SELECT seq FROM entries INDEXED BY entries_session_kind_seq
+                    WHERE session_id = ${session}
+                    ${bounds}
+                    AND ${sql(where.field)} IN (SELECT value FROM json_each(${yield* Effect.orDie(encodeValues(where.values))}))
+                    ${page}
+                  )
+                  ORDER BY seq ${sql.literal(direction)}
+"""
+replace = """
+                  ${select} INDEXED BY entries_session_kind_seq
+                  WHERE session_id = ${session}
+                  ${bounds}
+                  AND ${sql(where.field)} IN (SELECT value FROM json_each(${yield* Effect.orDie(encodeValues(where.values))}))
+                  ${page}
+"""
+catcher = { test = 'plugins/transcript/src/read-plan.test.ts', title = 'past 16 kinds finds the seqs in the session-kind-seq index alone, sorts only those, and reads the rows they name' }
+
+[[mutant]]
+id = 'transcript: read with a long where answers oldest first whatever the order'
+file = 'plugins/transcript/src/entries.ts'
+find = """
+                  )
+                  ORDER BY seq ${sql.literal(direction)}
+"""
+replace = """
+                  )
+"""
+catcher = { test = 'plugins/transcript/src/read.test.ts', title = "with where In answers, for each order, limit and bound, the entries a filter of the session's entries by kind would, while another session's entries interleave" }
 
 [[mutant]]
 id = 'transcript: read with where puts every listed kind in its own UNION ALL arm'

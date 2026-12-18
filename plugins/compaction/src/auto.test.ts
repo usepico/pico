@@ -181,6 +181,29 @@ describe("a reply that filled more than 75% of the model's context window", () =
   );
 });
 
+describe("a full reply that ended a run", () => {
+  it.effect(
+    "starts a summary at the next render of the session, such as an aside's, and the summary outlives that render",
+    () =>
+      withKernel((kit) =>
+        Effect.gen(function* () {
+          yield* create();
+          yield* kit.send(1, "print the report");
+          yield* kit.answer(text("printed", filled(0.8)));
+          yield* untilRunEnds(1);
+          yield* settle;
+          expect(kit.seen).toHaveLength(1);
+          const rendered = yield* render();
+          const summary = yield* kit.next;
+          expect(summary.input.messages.slice(0, -1)).toStrictEqual(rendered.messages);
+          yield* kit.reply(summary, text("SUMMARY-1"));
+          const [marker] = compactions(yield* untilCompactions(1));
+          expect(marker?.data).toMatchObject({ upTo: rendered.through, summary: "SUMMARY-1" });
+        }),
+      ),
+  );
+});
+
 describe("a run interrupted after a compaction made during it", () => {
   it.effect(
     "has the next request answer the call the run left without a result, as it would without the compaction",

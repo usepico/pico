@@ -10,8 +10,6 @@ const backOffStep = 0.1;
 export const sentTokens = ({ input, cacheRead, cacheWrite }: Usage) =>
   input + cacheRead + cacheWrite;
 
-// The newest reply counts only when its request held the newest compaction: a reply to a request
-// sent before it measures the history the compaction replaced.
 export const usedTokens = (entries: ReadonlyArray<LoopEntry>): number | undefined => {
   const marker = newestMarker(entries);
   for (let at = entries.length - 1; at >= 0; at--) {
@@ -25,7 +23,6 @@ export const usedTokens = (entries: ReadonlyArray<LoopEntry>): number | undefine
   return undefined;
 };
 
-// failedAt is the count that started the newest failed summary of the session, if one failed.
 export const dueForSummary = (
   used: number,
   contextWindow: number | null,

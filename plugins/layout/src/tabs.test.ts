@@ -25,6 +25,10 @@ import {
   plain,
   mount,
   fresh,
+  pane,
+  savedTree,
+  splitOf,
+  two,
 } from "../test/tabs.ts";
 
 describe("Tabs", () => {
@@ -451,39 +455,13 @@ describe("Tabs", () => {
   });
 
   it("starts fresh from a saved split tree that is not two or more Panes, each its own", () => {
-    const pane = (id: string, tab: string) => ({
-      type: "tabs",
-      id,
-      tabs: [tab],
-      activeTabIndex: 0,
-    });
-    const saved = (root: Schema.Json, tabs: ReadonlyArray<string>) => ({
-      version: 1,
-      spaces: [
-        {
-          id: "s1",
-          root,
-          tabs: Object.fromEntries(tabs.map((tab) => [tab, { _tag: "Launcher" }])),
-          recent: tabs,
-        },
-      ],
-      current: "s1",
-      titles: {},
-    });
-    const split = (children: ReadonlyArray<Schema.Json>, more: object = {}) => ({
-      type: "split",
-      direction: "row",
-      children,
-      ...more,
-    });
-    const two = [pane("p1", "t1"), pane("p2", "t2")];
-    expect(panes(mount({ saved: saved(split(two), ["t1", "t2"]) }).tree())).toHaveLength(2);
+    expect(panes(mount({ saved: savedTree(splitOf(two), ["t1", "t2"]) }).tree())).toHaveLength(2);
     const junk = [
-      saved(split([]), []),
-      saved(split([pane("p1", "t1")]), ["t1"]),
-      saved(split(two, { splitPercentages: [100] }), ["t1", "t2"]),
-      saved(split(two, { splitPercentages: [100, 0] }), ["t1", "t2"]),
-      saved(split([pane("p1", "t1"), pane("p1", "t2")]), ["t1", "t2"]),
+      savedTree(splitOf([]), []),
+      savedTree(splitOf([pane("p1", "t1")]), ["t1"]),
+      savedTree(splitOf(two, { splitPercentages: [100] }), ["t1", "t2"]),
+      savedTree(splitOf(two, { splitPercentages: [100, 0] }), ["t1", "t2"]),
+      savedTree(splitOf([pane("p1", "t1"), pane("p1", "t2")]), ["t1", "t2"]),
     ];
     for (const each of junk) expect(panes(mount({ saved: each }).tree())).toStrictEqual(fresh);
   });

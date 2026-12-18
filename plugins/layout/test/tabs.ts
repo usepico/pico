@@ -172,3 +172,31 @@ export const mount = (
 };
 
 export const fresh = [{ tabs: ["New tab"], active: ["New tab"], focused: true, shows: "launcher" }];
+
+export const pane = (id: string, tab: string) => ({
+  type: "tabs",
+  id,
+  tabs: [tab],
+  activeTabIndex: 0,
+});
+// A saved layout of one Space whose root is the given tree, each tab a launcher tab.
+export const savedTree = (root: Schema.Json, tabs: ReadonlyArray<string>) => ({
+  version: 1,
+  spaces: [
+    {
+      id: "s1",
+      root,
+      tabs: Object.fromEntries(tabs.map((tab) => [tab, { _tag: "Launcher" }])),
+      recent: tabs,
+    },
+  ],
+  current: "s1",
+  titles: {},
+});
+export const splitOf = (children: ReadonlyArray<Schema.Json>, more: object = {}) => ({
+  type: "split",
+  direction: "row",
+  children,
+  ...more,
+});
+export const two = [pane("p1", "t1"), pane("p2", "t2")];

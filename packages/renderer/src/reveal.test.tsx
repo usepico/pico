@@ -507,6 +507,33 @@ it("keeps a keyed node inside the content in view when siblings around it change
   screen.unmount();
 });
 
+it("keeps a keyed row of a view inside the content in view when the rows reorder", async () => {
+  const strip = { action: "acme/fix/chips", input: {} };
+  const { daemon, screen } = await recording({
+    t: "View",
+    c: [
+      {
+        t: "ScrollView",
+        p: { horizontal: true, reveal: "c12" },
+        c: [nest(0, [{ t: "Subscribe", p: strip }])],
+      },
+    ],
+  });
+  await vi.waitFor(() => expect(daemon.open(strip.action)).toHaveLength(1));
+  const rowOf = (k: string, order: string) => ({ key: k, order, node: chip(k) });
+  daemon.send(strip.action, {
+    _tag: "Snapshot",
+    rows: chips.map((k, at) => rowOf(k, String(at).padStart(2, "0"))),
+  });
+  const scroller = await scrollerOf(screen.container, 1);
+  const row = arrangeDeep(scroller, true, (element) => (element === scroller ? 300 : undefined));
+  await vi.waitFor(() => expect(scroller.scrollLeft).toBe(740));
+  daemon.send(strip.action, { _tag: "Put", row: rowOf("c12", "-1") });
+  await vi.waitFor(() => expect(scroller.scrollLeft).toBe(0));
+  row.stop();
+  screen.unmount();
+});
+
 it("forgets a keyed node inside the content once it unmounts, and reveals nothing for a key no node has", async () => {
   const { screen, redraw } = await recording(nested("c12", { depth: 1 }));
   const scroller = await scrollerOf(screen.container, 2);
@@ -517,14 +544,29 @@ it("forgets a keyed node inside the content once it unmounts, and reveals nothin
   await vi.waitFor(() => expect(scroller.scrollLeft).toBe(740));
   scroller.scrollLeft = 0;
   scroller.dispatchEvent(new Event("scroll"));
+  const c12 = (await textOf(screen.container, "c12")).parentElement;
+  if (c12 == null) throw new Error("no c12");
+  // Holds c12's next measurement until after it unmounts, as react-native-web's timer could.
+  const pending: Array<() => void> = [];
+  Reflect.set(c12, "measureLayout", (_: unknown, measured: (...box: number[]) => void) => {
+    pending.push(() => measured(960, 0, 80, 20));
+  });
+  handlerOf(c12)?.({
+    nativeEvent: { layout: { x: 960, y: 0, width: 80, height: 20 }, target: c12 },
+  });
+  expect(pending).toHaveLength(1);
+  timed();
   const gone = chips.filter((k) => k !== "c12");
   redraw(nested("c12", { depth: 1, ks: gone }));
   await vi.waitFor(() => expect(screen.text()).toContain(`reveal c12 ${gone.join(" ")}`));
+  pending.splice(0).forEach((measured) => measured());
   viewport = 250;
   row.lay();
+  vi.runOnlyPendingTimers();
   expect(scroller.scrollLeft).toBe(0);
   redraw(nested("nowhere", { depth: 1, ks: gone }));
   await vi.waitFor(() => expect(screen.text()).toContain("reveal nowhere"));
+  vi.runOnlyPendingTimers();
   expect(scroller.scrollLeft).toBe(0);
   row.stop();
   screen.unmount();

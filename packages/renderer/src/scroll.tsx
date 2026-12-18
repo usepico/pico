@@ -30,7 +30,7 @@ export type TreeProps = { readonly tree: AnyTree; readonly onLayout?: Measured |
 
 type Report = (k: string | undefined) => Measured;
 
-const Reporting = createContext<Report | undefined>(undefined);
+const Reporting = createContext<Revealer | undefined>(undefined);
 
 // A node inside a ScrollView reports each layout to the nearest one; a node with a key also hands
 // over the host that measures it, until it unmounts.
@@ -38,9 +38,9 @@ export const useReported = (
   k: string | undefined,
   onLayout: Measured | undefined,
 ): Measured | undefined => {
-  const report = useContext(Reporting);
+  const reveals = useContext(Reporting);
   const inText = useContext(InText);
-  const own = useMemo(() => (inText ? undefined : report?.(k)), [report, inText, k]);
+  const own = useMemo(() => (inText ? undefined : reveals?.report(k)), [reveals, inText, k]);
   useLayoutEffect(
     () => (k === undefined || own === undefined ? undefined : () => own(undefined)),
     [k, own],
@@ -50,6 +50,14 @@ export const useReported = (
     own(event);
     onLayout(event);
   };
+};
+
+// Keyed nodes that only change places draw no new layout, so the nearest ScrollView measures again
+// whenever the keys in the trees a node draws change order.
+export const useKeyOrder = (trees: ReadonlyArray<AnyTree>) => {
+  const reveals = useContext(Reporting);
+  const order = JSON.stringify(keysIn(trees));
+  useLayoutEffect(() => reveals?.measure(), [reveals, order]);
 };
 
 const nearest = (offset: number, length: number, start: number, size: number) =>
@@ -84,6 +92,8 @@ interface Shown {
   readonly horizontal: boolean;
   readonly reveal: string | undefined;
 }
+
+type Revealer = ReturnType<typeof revealer>;
 
 const revealer = (view: RefObject<ScrollViewInstance | null>, shown: RefObject<Shown>) => {
   const children = new Map<string, Child>();
@@ -171,7 +181,7 @@ export const Scroll = ({
       }}
       onContentSizeChange={reveals.measure}
     >
-      <Reporting.Provider value={reveals.report}>
+      <Reporting.Provider value={reveals}>
         {trees.map((tree, index) => (
           <Tree key={reactKey(tree, index)} tree={tree} />
         ))}

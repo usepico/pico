@@ -45,12 +45,14 @@ const box = (label: string, style: Record<string, Schema.Json>): DeviceTree => (
   c: [label],
 });
 
-// t4 and t6 carry no k, and "shift" moves t5 without changing the strip's width.
+// t4 and t6 carry no k, and "shift" moves t5 without changing the strip's width or height.
 const shiftedWidths: Readonly<Record<string, number>> = { t4: 110, t6: 10 };
 const tab = (k: string, shifted: boolean): DeviceTree => ({
   t: "View",
   ...(k in shiftedWidths ? {} : { k }),
-  p: { style: { width: (shifted ? shiftedWidths[k] : undefined) ?? 60, padding: 4 } },
+  p: {
+    style: { width: (shifted ? shiftedWidths[k] : undefined) ?? 60, height: 28, padding: 4 },
+  },
   c: [k],
 });
 

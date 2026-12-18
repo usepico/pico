@@ -40,6 +40,7 @@ const fakeElectron = (switches: Readonly<Record<string, string>> = {}, userHome 
     navigation?: (event: { preventDefault(): void }) => void;
     opener?: () => { readonly action: "deny" };
   }> = [];
+  const menus: Array<ReadonlyArray<Electron.MenuItemConstructorOptions>> = [];
   let quit = false;
   // What the app was told, in order, with "ready" where whenReady resolved.
   const events: Array<string> = [];
@@ -83,6 +84,7 @@ const fakeElectron = (switches: Readonly<Record<string, string>> = {}, userHome 
         },
       };
     },
+    setApplicationMenu: (template) => void menus.push(template),
   };
   const ask = (channel: string, ...args: ReadonlyArray<unknown>) => {
     const handler = handlers.get(channel);
@@ -100,7 +102,7 @@ const fakeElectron = (switches: Readonly<Record<string, string>> = {}, userHome 
     handler(event);
     return event.returnValue;
   };
-  return { parts, paths, windows, ask, send, listeners, events, quitted: () => quit };
+  return { parts, paths, windows, menus, ask, send, listeners, events, quitted: () => quit };
 };
 
 const empty = async () => {
@@ -149,6 +151,55 @@ it("with --background, opens its window hidden and, on macOS, becomes an accesso
   await start(foreground.parts, { argv: [], env: { PICO_HOME }, dir: "/app", platform: "darwin" });
   expect(foreground.events).toStrictEqual(["ready"]);
   expect(foreground.windows.map((window) => window.options.show)).toStrictEqual([true]);
+});
+
+// The accelerator Electron 45 gives each role that names none, as its default macOS menu shows.
+const roleKeys: Readonly<Record<string, string>> = {
+  hide: "Command+H",
+  hideOthers: "Command+Alt+H",
+  quit: "CommandOrControl+Q",
+  close: "CommandOrControl+W",
+  undo: "CommandOrControl+Z",
+  redo: "Shift+CommandOrControl+Z",
+  cut: "CommandOrControl+X",
+  copy: "CommandOrControl+C",
+  paste: "CommandOrControl+V",
+  selectAll: "CommandOrControl+A",
+  reload: "CmdOrCtrl+R",
+  toggleDevTools: "Alt+Command+I",
+  minimize: "CommandOrControl+M",
+};
+
+// An accelerator as the set of keys it holds on macOS, where CommandOrControl is Command.
+const chord = (accelerator: string) =>
+  accelerator
+    .split("+")
+    .map((key) =>
+      ["CommandOrControl", "CmdOrCtrl", "Command", "Cmd"].includes(key) ? "Command" : key,
+    )
+    .toSorted()
+    .join("+");
+
+const shortcuts = (items: ReadonlyArray<Electron.MenuItemConstructorOptions>): Array<string> =>
+  items.flatMap((item) => {
+    const own = item.accelerator ?? (item.role === undefined ? undefined : roleKeys[item.role]);
+    const inner = Array.isArray(item.submenu) ? shortcuts(item.submenu) : [];
+    return own === undefined ? inner : [chord(String(own)), ...inner];
+  });
+
+it("sets a menu that leaves the page ⌘W, ⌘T, ⌘K, ⌃Tab, ⌃⇧Tab and ⌥1 to ⌥9, closes the window on ⇧⌘W, and keeps the edit keys", async () => {
+  const PICO_HOME = await empty();
+  for (const platform of ["darwin", "linux"] as const) {
+    const electron = fakeElectron();
+    await start(electron.parts, { argv: [], env: { PICO_HOME }, dir: "/app", platform });
+    expect(electron.menus).toHaveLength(1);
+    const keys = shortcuts(electron.menus[0] ?? []);
+    const page = ["Command+W", "Command+T", "Command+K", "Control+Tab", "Control+Shift+Tab"];
+    for (const digit of "123456789") page.push(`Alt+${digit}`);
+    for (const key of page) expect(keys, platform).not.toContain(chord(key));
+    for (const key of ["Shift+Command+W", "Command+C", "Command+V", "Command+X", "Command+A"])
+      expect(keys, platform).toContain(chord(key));
+  }
 });
 
 it("keeps its data in the directory --user-data-dir names, made absolute", async () => {

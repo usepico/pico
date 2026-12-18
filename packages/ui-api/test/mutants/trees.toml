@@ -55,12 +55,12 @@ file = 'packages/ui-api/src/nodes.ts'
 find = '''
   TextInputNode,
   SwitchNode,
-]);'''
+'''
 replace = '''
   TextInputNode,
   SwitchNode,
   Schema.Struct({ t: Schema.Literal("Device"), p: Schema.Unknown }),
-]);'''
+'''
 catcher = { test = 'packages/ui-api/src/nodes.test.ts', title = 'takes Device only in daemon trees' }
 
 [[mutant]]
@@ -68,7 +68,7 @@ id = 'ui-api: (trees) a daemon-tree press names an event'
 file = 'packages/ui-api/src/nodes.ts'
 find = '''
     Schema.suspend((): Schema.Codec<Node> => Node),
-    OnCall,'''
+    Schema.Union([OnCall, OnOpen]),'''
 replace = '''
     Schema.suspend((): Schema.Codec<Node> => Node),
     OnEvent,'''
@@ -98,12 +98,12 @@ file = 'packages/ui-api/src/nodes.ts'
 find = '''
   TextInputNode,
   SwitchNode,
-]);'''
+'''
 replace = '''
   TextInputNode,
   SwitchNode,
   Schema.Struct({ t: Schema.String }),
-]);'''
+'''
 catcher = { test = 'packages/ui-api/src/nodes.test.ts', title = 'fails a node type no tree kind has' }
 
 [[mutant]]
@@ -213,6 +213,132 @@ catcher = { test = 'packages/ui-api/src/view.test.ts', title = 'decodes a put' }
 [[mutant]]
 id = 'ui-api: (trees) Theme is missing'
 file = 'packages/ui-api/src/nodes.ts'
-find = '    Schema.Struct({ t: Schema.Literal("Theme"), p: ThemeLayer, c }),'
+find = '    Schema.Struct({ t: Schema.Literal("Theme"), k, p: ThemeLayer, c }),'
 replace = ''
 catcher = { test = 'packages/ui-api/src/nodes.test.ts', title = 'takes Theme in both tree kinds' }
+
+[[mutant]]
+id = 'ui-api: (input) a node drops its k'
+file = 'packages/ui-api/src/nodes.ts'
+find = '''
+      t: Schema.Literal("View"),
+      k,'''
+replace = '''
+      t: Schema.Literal("View"),'''
+catcher = { test = 'packages/ui-api/src/nodes.test.ts', title = "keeps a node's k in both tree kinds, on every node type" }
+
+[[mutant]]
+id = 'ui-api: (input) k may be any value'
+file = 'packages/ui-api/src/nodes.ts'
+find = 'const k = Schema.optionalKey(Schema.String);'
+replace = 'const k = Schema.optionalKey(Schema.Unknown);'
+catcher = { test = 'packages/ui-api/src/nodes.test.ts', title = "keeps a node's k in both tree kinds, on every node type" }
+
+[[mutant]]
+id = 'ui-api: (input) a daemon tree cannot open'
+file = 'packages/ui-api/src/nodes.ts'
+find = '    Schema.Union([OnCall, OnOpen]),'
+replace = '    OnCall,'
+catcher = { test = 'packages/ui-api/src/nodes.test.ts', title = 'presses open a call in daemon trees only, and fail an open that names no action' }
+
+[[mutant]]
+id = 'ui-api: (input) a device tree opens'
+file = 'packages/ui-api/src/nodes.ts'
+find = '''
+    Schema.suspend((): Schema.Codec<DeviceTree> => DeviceTree),
+    OnEvent,'''
+replace = '''
+    Schema.suspend((): Schema.Codec<DeviceTree> => DeviceTree),
+    Schema.Union([OnEvent, OnOpen]),'''
+catcher = { test = 'packages/ui-api/src/nodes.test.ts', title = 'presses open a call in daemon trees only, and fail an open that names no action' }
+
+[[mutant]]
+id = 'ui-api: (input) an open names anything'
+file = 'packages/ui-api/src/call.ts'
+find = 'export const OnOpen = Schema.Struct({ open: Call });'
+replace = 'export const OnOpen = Schema.Struct({ open: Schema.Unknown });'
+catcher = { test = 'packages/ui-api/src/nodes.test.ts', title = 'presses open a call in daemon trees only, and fail an open that names no action' }
+
+[[mutant]]
+id = 'ui-api: (input) a Device drops opens'
+file = 'packages/ui-api/src/nodes.ts'
+find = '      opens: Schema.optionalKey(Schema.Boolean),'
+replace = ''
+catcher = { test = 'packages/ui-api/src/nodes.test.ts', title = 'takes a Device that handles opens' }
+
+[[mutant]]
+id = 'ui-api: (input) a daemon tree takes Keys'
+file = 'packages/ui-api/src/nodes.ts'
+find = '''
+  SubscribeNode,
+  Schema.Struct({
+    t: Schema.Literal("Device"),'''
+replace = '''
+  SubscribeNode,
+  Schema.Struct({ t: Schema.Literal("Keys"), p: Schema.Unknown }),
+  Schema.Struct({
+    t: Schema.Literal("Device"),'''
+catcher = { test = 'packages/ui-api/src/nodes.test.ts', title = 'takes Keys only in device trees, with children of the device kind' }
+
+[[mutant]]
+id = "ui-api: (input) Keys' children are not checked"
+file = 'packages/ui-api/src/nodes.ts'
+find = '    c: Schema.optionalKey(Schema.Array(Schema.suspend((): Schema.Codec<DeviceTree> => DeviceTree))),'
+replace = '    c: Schema.optionalKey(Schema.Array(Schema.Unknown)),'
+catcher = { test = 'packages/ui-api/src/nodes.test.ts', title = 'takes Keys only in device trees, with children of the device kind' }
+
+[[mutant]]
+id = 'ui-api: (input) a binding takes a (regex) key'
+file = 'packages/ui-api/src/nodes.ts'
+find = '  Schema.isPattern(/^(?!.*(?:^|[ +])\([^ ]+\)(?: |$))/, {'
+replace = '  Schema.isPattern(/^/, {'
+catcher = { test = 'packages/ui-api/src/nodes.test.ts', title = 'fails a binding with a (regex) key or an event type other than keydown and keyup' }
+
+[[mutant]]
+id = 'ui-api: (input) a binding fires on any event type'
+file = 'packages/ui-api/src/nodes.ts'
+find = '  on: Schema.optionalKey(Schema.Literals(["keydown", "keyup"])),'
+replace = '  on: Schema.optionalKey(Schema.String),'
+catcher = { test = 'packages/ui-api/src/nodes.test.ts', title = 'fails a binding with a (regex) key or an event type other than keydown and keyup' }
+
+[[mutant]]
+id = 'ui-api: (input) a ScrollView drops reveal'
+file = 'packages/ui-api/src/nodes.ts'
+find = '          reveal: Schema.optionalKey(Schema.String),'
+replace = ''
+catcher = { test = 'packages/ui-api/src/nodes.test.ts', title = "takes a ScrollView's reveal and a TextInput's autoFocus" }
+
+[[mutant]]
+id = 'ui-api: (input) a TextInput drops autoFocus'
+file = 'packages/ui-api/src/nodes.ts'
+find = '    autoFocus: Schema.optionalKey(Schema.Boolean),'
+replace = ''
+catcher = { test = 'packages/ui-api/src/nodes.test.ts', title = "takes a ScrollView's reveal and a TextInput's autoFocus" }
+
+[[mutant]]
+id = 'ui-api: (input) zIndex takes fractions'
+file = 'packages/ui-api/src/style.ts'
+find = '  zIndex: Schema.optionalKey(Schema.Int),'
+replace = '  zIndex: Schema.optionalKey(Schema.Finite),'
+catcher = { test = 'packages/ui-api/src/style.test.ts', title = 'takes a whole-number zIndex' }
+
+[[mutant]]
+id = 'ui-api: (input) a ViewStyle drops zIndex'
+file = 'packages/ui-api/src/style.ts'
+find = '  zIndex: Schema.optionalKey(Schema.Int),'
+replace = ''
+catcher = { test = 'packages/renderer/src/input.test.tsx', title = "draws a View's zIndex" }
+
+[[mutant]]
+id = 'ui-api: (input) modifiers drop meta'
+file = 'packages/ui-api/src/input.ts'
+find = '  meta: Schema.Boolean,'
+replace = ''
+catcher = { test = 'packages/ui-api/src/nodes.test.ts', title = 'decodes an open and a key press as a renderer dispatches them' }
+
+[[mutant]]
+id = 'ui-api: (input) a key press needs no repeat'
+file = 'packages/ui-api/src/input.ts'
+find = 'export const KeyPress = Schema.Struct({ key: Schema.String, repeat: Schema.Boolean });'
+replace = 'export const KeyPress = Schema.Struct({ key: Schema.String, repeat: Schema.optionalKey(Schema.Boolean) });'
+catcher = { test = 'packages/ui-api/src/nodes.test.ts', title = 'decodes an open and a key press as a renderer dispatches them' }

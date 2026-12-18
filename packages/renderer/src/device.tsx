@@ -1,9 +1,10 @@
-import { type ComponentType, useEffect, useRef, useState } from "react";
+import { type ComponentType, useContext, useEffect, useRef, useState } from "react";
 import { type LayoutChangeEvent, View } from "react-native";
-import type { Host, Instance, Node } from "@usepico/ui-api";
+import type * as Schema from "effect/Schema";
+import type { Host, Instance, Node, Open } from "@usepico/ui-api";
 import type { DeviceKey } from "./client-store.ts";
 import { Contain, problemOf, renderFailed } from "./contain.tsx";
-import { DispatchContext, useRenderer } from "./context.ts";
+import { DispatchContext, OpenContext, type OpenTo, useRenderer } from "./context.ts";
 import { Placeholder } from "./text.tsx";
 import { type AnyTree, decodeDeviceTree, type DeviceTreeOf } from "./tree.ts";
 
@@ -46,9 +47,11 @@ export const mountKey = (node: DeviceNode) => {
 export const DeviceView = ({
   node,
   Tree,
+  onLayout: measured,
 }: {
   readonly node: DeviceNode;
   readonly Tree: ComponentType<{ readonly tree: AnyTree }>;
+  readonly onLayout?: ((event: LayoutChangeEvent) => void) | undefined;
 }) => {
   const { client, modules, store } = useRenderer();
   const [state, setState] = useState<State>(loading);
@@ -144,14 +147,24 @@ export const DeviceView = ({
     into(life, (running) => running.update(next));
   }, [propsKey]);
 
-  const onLayout = ({ nativeEvent }: LayoutChangeEvent) => {
-    const { width, height } = nativeEvent.layout;
+  const onLayout = (event: LayoutChangeEvent) => {
+    const { width, height } = event.nativeEvent.layout;
     size.current = { width, height };
     into(lifetime.current, (running) => running.resize({ width, height }));
+    measured?.(event);
   };
 
-  const dispatch = (event: string, value?: string | boolean) =>
+  const dispatch = (event: string, value?: Schema.Json) =>
     into(lifetime.current, (running) => running.dispatch(event, value));
+
+  const outer = useContext(OpenContext);
+  const open: OpenTo | undefined =
+    node.p.opens === true
+      ? (call, modifiers) => {
+          const opened: Open = { call, modifiers };
+          dispatch("open", opened);
+        }
+      : outer;
 
   return (
     // A running component fills the space its parent gives it, as pico/layout's Tabs expects; a
@@ -161,12 +174,14 @@ export const DeviceView = ({
         <Placeholder text={`Cannot show ${node.p.export}: ${state.problem}`} />
       ) : state._tag === "Running" && state.tree !== undefined ? (
         <DispatchContext.Provider value={dispatch}>
-          <Contain
-            what={node.p.export}
-            onError={(error) => fail(lifetime.current, renderFailed(problemOf(error)))}
-          >
-            <Tree tree={state.tree} />
-          </Contain>
+          <OpenContext.Provider value={open}>
+            <Contain
+              what={node.p.export}
+              onError={(error) => fail(lifetime.current, renderFailed(problemOf(error)))}
+            >
+              <Tree tree={state.tree} />
+            </Contain>
+          </OpenContext.Provider>
         </DispatchContext.Provider>
       ) : null}
     </View>

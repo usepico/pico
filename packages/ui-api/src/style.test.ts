@@ -96,6 +96,15 @@ describe("styles", () => {
     expect(view("$card")).toBe(false);
   });
 
+  it("takes a whole-number zIndex", () => {
+    const view = (zIndex: unknown) =>
+      Exit.isSuccess(Schema.decodeUnknownExit(Node)({ t: "View", p: { style: { zIndex } } }));
+    expect(view(10)).toBe(true);
+    expect(view(-1)).toBe(true);
+    expect(view(1.5)).toBe(false);
+    expect(view("10")).toBe(false);
+  });
+
   it("drops a style key it does not know", () => {
     expect(
       Schema.decodeUnknownSync(Node)({

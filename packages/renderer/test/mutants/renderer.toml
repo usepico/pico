@@ -232,7 +232,7 @@ find = """
         <Contain what={call.action} reset={view.rows}>
           <Bleed.Provider value={view.rows.size > 1 ? noBleed : bleed}>
             {ordered(view.rows).map((row) => (
-              <Tree key={row.key} tree={row.tree} />
+              <Tree key={row.key} tree={row.tree} onLayout={measured} />
             ))}
           </Bleed.Provider>
         </Contain>"""
@@ -271,8 +271,8 @@ catcher = { test = 'packages/renderer/src/device.test.tsx', title = "renders a p
 [[mutant]]
 id = "image: a fetched Image shows a placeholder"
 file = 'packages/renderer/src/nodes.tsx'
-find = 'return <FetchedImage key={src.sha256} src={src} alt={alt} style={sized} />;'
-replace = 'return <Placeholder text={gapText("an Image whose bytes a plugin sends")} />;'
+find = '<FetchedImage key={src.sha256} src={src} alt={alt} style={sized} onLayout={onLayout} />'
+replace = '<Placeholder text={gapText("an Image whose bytes a plugin sends")} />'
 catcher = { test = 'packages/renderer/src/image.test.tsx', title = "shows a fetched Image's data: URI once its SHA-256 matches, and fetches it once per SHA-256" }
 
 [[mutant]]
@@ -280,8 +280,10 @@ id = "image: a fetched Image shows without its alt"
 file = 'packages/renderer/src/nodes.tsx'
 find = '''
       aria-label={alt}
+      onLayout={onLayout}
       style={style}'''
 replace = '''
+      onLayout={onLayout}
       style={style}'''
 catcher = { test = 'packages/renderer/src/image.test.tsx', title = "shows a fetched Image's data: URI once its SHA-256 matches, and fetches it once per SHA-256" }
 
@@ -322,8 +324,8 @@ catcher = { test = 'packages/renderer/src/tree.test.tsx', title = "lays a Scroll
 
 [[mutant]]
 id = "scrollview: child layout is dropped"
-file = 'packages/renderer/src/nodes.tsx'
-find = 'contentContainerStyle={resolveStyle(theme, content)}'
+file = 'packages/renderer/src/scroll.tsx'
+find = 'contentContainerStyle={contentStyle}'
 replace = ''
 catcher = { test = 'packages/renderer/src/tree.test.tsx', title = "lays a ScrollView's children out through its content container, as React Native requires, and renders them" }
 
@@ -803,3 +805,409 @@ file = 'packages/renderer/src/connection.ts'
 find = 'return inFront.onChange(foreground.set);'
 replace = 'return inFront.onChange(() => queueMicrotask(() => foreground.set(inFront.active())));'
 catcher = { test = 'packages/mobile/src/reconnect.test.tsx', title = "gives up a hanging attempt and connects at once when it goes to the background and back before it renders" }
+
+[[mutant]]
+id = 'renderer: (press) a click carries no ⌘'
+file = 'packages/renderer/src/press.tsx'
+find = '  meta: event.metaKey,'
+replace = '  meta: false,'
+catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'dispatches a device press with the modifiers held: ⌘, ⇧ and ⌥ clicks, and a ⌃-click that macOS sends as a contextmenu' }
+
+[[mutant]]
+id = 'renderer: (press) a ⌃-click presses nothing'
+file = 'packages/renderer/src/press.tsx'
+find = '    element.addEventListener("contextmenu", contextMenu);'
+replace = ''
+catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'dispatches a device press with the modifiers held: ⌘, ⇧ and ⌥ clicks, and a ⌃-click that macOS sends as a contextmenu' }
+
+[[mutant]]
+id = 'renderer: (press) a right click with ⌃ held presses'
+file = 'packages/renderer/src/press.tsx'
+find = '!event.ctrlKey || event.button !== 0'
+replace = '!event.ctrlKey'
+catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'dispatches a device press with the modifiers held: ⌘, ⇧ and ⌥ clicks, and a ⌃-click that macOS sends as a contextmenu' }
+
+[[mutant]]
+id = 'renderer: (press) an ⌥-click presses nothing, as react-native-web does'
+file = 'packages/renderer/src/press.tsx'
+find = "      latest.current.onPress(modifiersOf(event));\n    };\n    const contextMenu"
+replace = "      if (!event.altKey) latest.current.onPress(modifiersOf(event));\n    };\n    const contextMenu"
+catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'dispatches a device press with the modifiers held: ⌘, ⇧ and ⌥ clicks, and a ⌃-click that macOS sends as a contextmenu' }
+
+[[mutant]]
+id = 'renderer: (press) a disabled Pressable presses on click'
+file = 'packages/renderer/src/press.tsx'
+find = '      if (!claim(event) || latest.current.disabled || inControl(event)) return;'
+replace = '      if (!claim(event) || inControl(event)) return;'
+catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'presses a disabled Pressable for no click' }
+
+[[mutant]]
+id = 'renderer: (press) a click presses the Pressables around it too'
+file = 'packages/renderer/src/press.tsx'
+find = '      if (!claim(event) || latest.current.disabled || inControl(event)) return;'
+replace = '      if (latest.current.disabled || inControl(event)) return;'
+catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'presses only the innermost of nested Pressables' }
+
+[[mutant]]
+id = 'renderer: (press) iOS taps carry the modifiers held'
+file = 'packages/renderer/src/press.tsx'
+find = '  Platform.OS === "web" ? <WebPress {...props} /> : <NativePress {...props} />;'
+replace = '  <WebPress {...props} />;'
+catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'on iOS, dispatches a press with no modifiers and binds no keys' }
+
+[[mutant]]
+id = 'renderer: (press) a device press dispatches no modifiers'
+file = 'packages/renderer/src/nodes.tsx'
+find = '        else if ("event" in onPress) send(onPress.event, modifiers);'
+replace = '        else if ("event" in onPress) send(onPress.event);'
+catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'dispatches a device press with the modifiers held: ⌘, ⇧ and ⌥ clicks, and a ⌃-click that macOS sends as a contextmenu' }
+
+[[mutant]]
+id = 'renderer: (open) a Device with opens hears no open'
+file = 'packages/renderer/src/device.tsx'
+find = '    node.p.opens === true'
+replace = '    node.p.opens === false'
+catcher = { test = 'packages/renderer/src/input.test.tsx', title = "hands a daemon tree's open to the Device above it that handles opens, with the modifiers held, without calling the daemon" }
+
+[[mutant]]
+id = 'renderer: (open) a Device without opens stops the opens below it'
+file = 'packages/renderer/src/device.tsx'
+find = '      : outer;'
+replace = '      : undefined;'
+catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'passes an open through a Device that does not handle opens to the one above it' }
+
+[[mutant]]
+id = 'renderer: (open) an open no Device handles logs nothing'
+file = 'packages/renderer/src/nodes.tsx'
+find = '        else if (open === undefined) Effect.runSync(Effect.logWarning(unopened(onPress.open)));'
+replace = '        else if (open === undefined) void unopened(onPress.open);'
+catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'logs one warning and calls nothing for an open no Device above handles' }
+
+[[mutant]]
+id = 'renderer: (open) an open no Device handles calls the daemon'
+file = 'packages/renderer/src/nodes.tsx'
+find = '        else if (open === undefined) Effect.runSync(Effect.logWarning(unopened(onPress.open)));'
+replace = '        else if (open === undefined) void client.call(onPress.open);'
+catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'logs one warning and calls nothing for an open no Device above handles' }
+
+[[mutant]]
+id = 'renderer: (keys) a match keeps its default'
+file = 'packages/renderer/src/keys.tsx'
+find = '          event.preventDefault();'
+replace = ''
+catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'dispatches a Keys binding that matches, prevents its default, and lets other keys through' }
+
+[[mutant]]
+id = 'renderer: (keys) keyup bindings fire on keydown'
+file = 'packages/renderer/src/keys.tsx'
+find = '        event: on,'
+replace = '        event: "keydown",'
+catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'dispatches a Keys binding that matches, prevents its default, and lets other keys through' }
+
+[[mutant]]
+id = 'renderer: (keys) a press reports no repeat'
+file = 'packages/renderer/src/keys.tsx'
+find = 'const press: KeyPress = { key: event.key, repeat: event.repeat };'
+replace = 'const press: KeyPress = { key: event.key, repeat: false };'
+catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'dispatches a Keys binding that matches, prevents its default, and lets other keys through' }
+
+[[mutant]]
+id = 'renderer: (keys) bindings fire inside text inputs'
+file = 'packages/renderer/src/keys.tsx'
+find = '(!inInputs && inInput(event))'
+replace = 'false'
+catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'leaves keys typed into a text input to the input unless the binding is inInputs, and binds nothing once Keys is gone' }
+
+[[mutant]]
+id = 'renderer: (keys) inInputs bindings never fire inside text inputs'
+file = 'packages/renderer/src/keys.tsx'
+find = '(!inInputs && inInput(event))'
+replace = 'inInput(event)'
+catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'leaves keys typed into a text input to the input unless the binding is inInputs, and binds nothing once Keys is gone' }
+
+[[mutant]]
+id = 'renderer: (keys) bindings outlive their Keys node'
+file = 'packages/renderer/src/keys.tsx'
+find = '      for (const stop of stops) stop();'
+replace = ''
+catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'leaves keys typed into a text input to the input unless the binding is inInputs, and binds nothing once Keys is gone' }
+
+[[mutant]]
+id = 'renderer: (keys) iOS binds keys'
+file = 'packages/renderer/src/keys.tsx'
+find = '    if (Platform.OS !== "web") return;'
+replace = ''
+catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'on iOS, dispatches a press with no modifiers and binds no keys' }
+
+[[mutant]]
+id = 'renderer: (k) children are keyed by place alone'
+file = 'packages/renderer/src/tree.ts'
+find = '  return k === undefined ? String(index) : `k${k}`;'
+replace = '  return String(index);'
+catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'keyed by k, keeps the subscriptions of the nodes beside a removed one' }
+
+[[mutant]]
+id = 'renderer: (reveal) reveal never scrolls'
+file = 'packages/renderer/src/scroll.tsx'
+find = '    view.current?.scrollTo(horizontal ? { x: to, animated: false } : { y: to, animated: false });'
+replace = ''
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'scrolls a ScrollView the least that shows the child its reveal names whole, whenever reveal or the layout changes' }
+
+[[mutant]]
+id = 'renderer: (reveal) a new reveal waits for a layout'
+file = 'packages/renderer/src/scroll.tsx'
+find = '  }, [reveal, order]);'
+replace = '  }, [order]);'
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'scrolls a ScrollView the least that shows the child its reveal names whole, whenever reveal or the layout changes' }
+
+[[mutant]]
+id = "renderer: (reveal) the revealed child's new layout scrolls nothing"
+file = 'packages/renderer/src/scroll.tsx'
+find = '''
+          if (k !== undefined && k === shown.current) show();
+          else measure();
+'''
+replace = '''
+          measure();
+'''
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'scrolls a ScrollView the least that shows the child its reveal names whole, whenever reveal or the layout changes' }
+
+[[mutant]]
+id = 'renderer: (reveal) a child longer than the viewport aligns its end'
+file = 'packages/renderer/src/scroll.tsx'
+find = '  start < offset || size > length'
+replace = '  start < offset'
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'scrolls a ScrollView the least that shows the child its reveal names whole, whenever reveal or the layout changes' }
+
+[[mutant]]
+id = 'renderer: (reveal) reveal always scrolls the child to the start'
+file = 'packages/renderer/src/scroll.tsx'
+find = '      ? start + size - length'
+replace = '      ? start'
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'scrolls a ScrollView the least that shows the child its reveal names whole, whenever reveal or the layout changes' }
+
+[[mutant]]
+id = 'renderer: (reveal) a Text child is never measured'
+file = 'packages/renderer/src/text.tsx'
+find = '''
+    <Text
+      onLayout={onLayout}'''
+replace = '''
+    <Text'''
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'scrolls a ScrollView the least that shows the child its reveal names whole, whenever reveal or the layout changes' }
+
+[[mutant]]
+id = 'renderer: (autoFocus) a TextInput never takes focus'
+file = 'packages/renderer/src/nodes.tsx'
+find = '          autoFocus={autoFocus ?? false}'
+replace = '          autoFocus={false}'
+catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'focuses a TextInput with autoFocus once it mounts' }
+
+[[mutant]]
+id = 'renderer: (reveal) a Theme child is never measured'
+file = 'packages/renderer/src/surface.tsx'
+find = '      onLayout={onLayout}'
+replace = ''
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'scrolls a ScrollView the least that shows the child its reveal names whole, whenever reveal or the layout changes' }
+
+[[mutant]]
+id = 'renderer: (open) outside any Device an open goes nowhere, silently'
+file = 'packages/renderer/src/context.ts'
+find = 'export const OpenContext = createContext<OpenTo | undefined>(undefined);'
+replace = 'export const OpenContext = createContext<OpenTo | undefined>(() => undefined);'
+catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'logs one warning and calls nothing for an open no Device above handles' }
+
+[[mutant]]
+id = 'renderer: (keys) releasing a bare modifier fires nothing while another is held'
+file = 'packages/renderer/src/keys.tsx'
+find = 'modifiers.find((each) => each === keys.trim())'
+replace = 'undefined'
+catcher = { test = 'packages/renderer/src/input.test.tsx', title = "fires a bare modifier's keyup binding when that key is released while other modifiers are still held" }
+
+[[mutant]]
+id = 'renderer: (reveal) reordered children are not measured again'
+file = 'packages/renderer/src/scroll.tsx'
+find = '  }, [reveal, order]);'
+replace = '  }, [reveal]);'
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'keeps the revealed child in view when siblings before it are inserted, grow or reorder, and forgets children that are gone' }
+
+[[mutant]]
+id = 'renderer: (reveal) a sibling that draws no box grows and moves no reveal'
+file = 'packages/renderer/src/scroll.tsx'
+find = '''
+      onContentSizeChange={measure}
+'''
+replace = ''
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'keeps the revealed child in view when a sibling before it that draws no box of its own grows' }
+
+[[mutant]]
+id = 'renderer: (reveal) a moved child keeps the box it had'
+file = 'packages/renderer/src/scroll.tsx'
+find = '"measureLayout" in target'
+replace = 'false'
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'keeps the revealed child in view when siblings before it are inserted, grow or reorder, and forgets children that are gone' }
+
+[[mutant]]
+id = 'renderer: (reveal) a removed child keeps its box'
+file = 'packages/renderer/src/scroll.tsx'
+find = '''
+    for (const k of children.current.keys()) if (!present.has(k)) children.current.delete(k);
+'''
+replace = ''
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'keeps the revealed child in view when siblings before it are inserted, grow or reorder, and forgets children that are gone' }
+
+[[mutant]]
+id = 'renderer: (reveal) an Image child is never measured'
+file = 'packages/renderer/src/nodes.tsx'
+find = '''
+      aria-label={alt}
+      onLayout={onLayout}'''
+replace = '      aria-label={alt}'
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'reveals an Image' }
+
+[[mutant]]
+id = 'renderer: (reveal) a Placeholder is never measured'
+file = 'packages/renderer/src/text.tsx'
+find = '''
+      role="alert"
+      onLayout={onLayout}'''
+replace = '      role="alert"'
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'reveals an Image that cannot load' }
+
+[[mutant]]
+id = 'renderer: (reveal) an Svg child is never measured'
+file = 'packages/renderer/src/svg.tsx'
+find = '''
+    onLayout={onLayout}
+'''
+replace = ''
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'reveals an Svg' }
+
+[[mutant]]
+id = 'renderer: (reveal) a Subscribe child is never measured'
+file = 'packages/renderer/src/subscription.tsx'
+find = '        view.rows.size === 1 || onLayout === undefined ? onLayout : () => onLayout(undefined);'
+replace = '        view.rows.size === 1 || onLayout === undefined ? undefined : () => onLayout(undefined);'
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'reveals a Subscribe of a view of one row' }
+
+[[mutant]]
+id = 'renderer: (reveal) a failed Subscribe child is never measured'
+file = 'packages/renderer/src/subscription.tsx'
+find = 'onLayout={onLayout} />'
+replace = '/>'
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'reveals a Subscribe whose view failed' }
+
+[[mutant]]
+id = "renderer: (reveal) a sibling's layout moves no reveal"
+file = 'packages/renderer/src/scroll.tsx'
+find = '''
+          else measure();
+'''
+replace = '''
+'''
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'keeps the revealed child in view when a sibling before it grows as much as one after it shrinks' }
+
+[[mutant]]
+id = 'renderer: (reveal) a child with no k reports no layout'
+file = 'packages/renderer/src/scroll.tsx'
+find = 'tree={tree} onLayout={measured} />'
+replace = 'tree={tree} onLayout={k === undefined ? undefined : measured} />'
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'keeps the revealed child in view when a sibling before it grows as much as one after it shrinks' }
+
+[[mutant]]
+id = 'renderer: (reveal) a child that stops drawing a box keeps the box it had'
+file = 'packages/renderer/src/scroll.tsx'
+find = '          if (k !== undefined && event === undefined) children.current.delete(k);'
+replace = ''
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'reveals nothing for a child that no longer draws one box: a Subscribe whose view grew a second row' }
+
+[[mutant]]
+id = 'renderer: (reveal) a Subscribe that grows a second row keeps the box of its first'
+file = 'packages/renderer/src/subscription.tsx'
+find = '  useBoxless(onLayout, view._tag === "Waiting" || (view._tag === "Shown" && view.rows.size !== 1));'
+replace = ''
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'reveals nothing for a child that no longer draws one box: a Subscribe whose view grew a second row' }
+
+[[mutant]]
+id = 'renderer: (reveal) a Keys child keeps the box of the node it replaced'
+file = 'packages/renderer/src/keys.tsx'
+find = '  useBoxless(onLayout, true);'
+replace = ''
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'reveals nothing for a child that no longer draws one box: a View that became Keys' }
+
+[[mutant]]
+id = 'renderer: (reveal) a row of text reports no layout'
+file = 'packages/renderer/src/nodes.tsx'
+find = '    return inText ? tree : <StyledText onLayout={onLayout}>{tree}</StyledText>;'
+replace = '    return inText ? tree : <StyledText>{tree}</StyledText>;'
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'reveals a Subscribe of one row of text' }
+
+[[mutant]]
+id = 'renderer: (reveal) a node the renderer cannot draw reports no layout'
+file = 'packages/renderer/src/nodes.tsx'
+find = '  if (tree._tag === "Gap") return <Placeholder text={gapText(tree.what)} onLayout={onLayout} />;'
+replace = '  if (tree._tag === "Gap") return <Placeholder text={gapText(tree.what)} />;'
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'reveals a Subscribe of one row it cannot draw' }
+
+[[mutant]]
+id = 'renderer: (reveal) a measurement that finishes late brings back a box that is gone'
+file = 'packages/renderer/src/scroll.tsx'
+find = '      if (children.current.get(k)?.host !== host) return;'
+replace = ''
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'drops a measurement that finishes after its child stopped drawing one box' }
+
+[[mutant]]
+id = 'renderer: (input) a ⌃-click on a disabled Pressable reaches the Pressable around it'
+file = 'packages/renderer/src/press.tsx'
+find = "      if (!event.ctrlKey || event.button !== 0 || !claim(event)) return;\n      if (latest.current.disabled || inControl(event)) return;"
+replace = "      if (!event.ctrlKey || event.button !== 0) return;\n      if (latest.current.disabled || inControl(event) || !claim(event)) return;"
+catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'presses neither a disabled Pressable nor the Pressable around it for a click or a ⌃-click on it' }
+
+[[mutant]]
+id = 'renderer: (input) Enter and Space draw no pressed Pressable'
+file = 'packages/renderer/src/press.tsx'
+find = '    element.addEventListener("keydown", keyDown);'
+replace = ''
+catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'draws a Pressable pressed while Enter or Space is held on it, until the key comes up or focus leaves' }
+
+[[mutant]]
+id = 'renderer: (input) any key draws a Pressable pressed'
+file = 'packages/renderer/src/press.tsx'
+find = '      if (event.key === "Enter" || event.key === " ") setPressed(!latest.current.disabled);'
+replace = '      setPressed(!latest.current.disabled);'
+catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'draws a Pressable pressed while Enter or Space is held on it, until the key comes up or focus leaves' }
+
+[[mutant]]
+id = 'renderer: (input) a key coming up leaves a Pressable pressed'
+file = 'packages/renderer/src/press.tsx'
+find = '    element.addEventListener("keyup", keyUp);'
+replace = ''
+catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'draws a Pressable pressed while Enter or Space is held on it, until the key comes up or focus leaves' }
+
+[[mutant]]
+id = 'renderer: (input) focus leaving leaves a Pressable pressed'
+file = 'packages/renderer/src/press.tsx'
+find = '    element.addEventListener("blur", keyUp);'
+replace = ''
+catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'draws a Pressable pressed while Enter or Space is held on it, until the key comes up or focus leaves' }
+
+[[mutant]]
+id = 'renderer: (press) a click on a control inside a Pressable presses it'
+file = 'packages/renderer/src/press.tsx'
+find = '      if (!claim(event) || latest.current.disabled || inControl(event)) return;'
+replace = '      if (!claim(event) || latest.current.disabled) return;'
+catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'lets a Switch inside a Pressable take its own click without pressing the Pressable' }
+
+[[mutant]]
+id = 'renderer: (press) a click stops at the Pressable, before React sees it'
+file = 'packages/renderer/src/press.tsx'
+find = "    const click = (event: MouseEvent) => {\n"
+replace = "    const click = (event: MouseEvent) => {\n      event.stopPropagation();\n"
+catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'lets a Switch inside a Pressable take its own click without pressing the Pressable' }
+
+[[mutant]]
+id = 'renderer: (reveal) a row of a view of many rows moves nothing after it'
+file = 'packages/renderer/src/subscription.tsx'
+find = '        view.rows.size === 1 || onLayout === undefined ? onLayout : () => onLayout(undefined);'
+replace = '        view.rows.size === 1 || onLayout === undefined ? onLayout : undefined;'
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'keeps the revealed child in view when a row of a view before it grows as much as a row of one after it shrinks' }

@@ -3,7 +3,7 @@ import * as Crypto from "expo-crypto";
 import * as Linking from "expo-linking";
 import * as SecureStore from "expo-secure-store";
 import * as SQLite from "expo-sqlite";
-import { AppState } from "react-native";
+import { AppState, View } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { parse, SvgXml } from "react-native-svg";
 import { App, type Platform } from "@usepico/mobile/app";
@@ -51,7 +51,12 @@ const platform: Platform = {
         return root;
       });
     },
-    Draw: ({ xml, width, height }) => <SvgXml xml={xml} width={width} height={height} />,
+    // SvgXml reports the layout of what it draws, not its own box.
+    Draw: ({ xml, width, height, onLayout }) => (
+      <View style={{ width, height }} onLayout={onLayout}>
+        <SvgXml xml={xml} width={width} height={height} />
+      </View>
+    ),
   },
 };
 

@@ -242,3 +242,24 @@ export const sha256 = async (text: string) =>
 replace = '''
 export const sha256 = async (text: string) => text;'''
 catcher = { test = 'packages/desktop/src/page/app.test.tsx', title = "keeps the tab it shows across a reconnect, subscribes to that tab's view again, and calls the server that came back" }
+
+[[mutant]]
+id = "desktop: Electron's default menu takes ⌘W from the page"
+file = 'packages/desktop/src/main.ts'
+find = '    setApplicationMenu(menuTemplate(platform));'
+replace = ''
+catcher = { test = 'packages/desktop/src/main.test.ts', title = 'sets a menu that leaves the page ⌘W, ⌘T, ⌘K, ⌃Tab, ⌃⇧Tab and ⌥1 to ⌥9, closes the window on ⇧⌘W, and keeps the edit keys' }
+
+[[mutant]]
+id = 'desktop: Close Window keeps its ⌘W'
+file = 'packages/desktop/src/menu.ts'
+find = '      { role: "close", accelerator: "Shift+CommandOrControl+W" },'
+replace = '      { role: "close" },'
+catcher = { test = 'packages/desktop/src/main.test.ts', title = 'sets a menu that leaves the page ⌘W, ⌘T, ⌘K, ⌃Tab, ⌃⇧Tab and ⌥1 to ⌥9, closes the window on ⇧⌘W, and keeps the edit keys' }
+
+[[mutant]]
+id = 'desktop: the menu has no copy and paste'
+file = 'packages/desktop/src/menu.ts'
+find = '      { role: "paste" },'
+replace = ''
+catcher = { test = 'packages/desktop/src/main.test.ts', title = 'sets a menu that leaves the page ⌘W, ⌘T, ⌘K, ⌃Tab, ⌃⇧Tab and ⌥1 to ⌥9, closes the window on ⇧⌘W, and keeps the edit keys' }

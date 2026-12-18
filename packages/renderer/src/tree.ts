@@ -40,3 +40,11 @@ export const decodeDeviceTree: (value: unknown) => DeviceTreeOf = decoder(Device
 
 export type AnyTree = Tree<Node | DeviceTree>;
 export type AnyNode = Exclude<Node | DeviceTree, string>;
+
+export const keyOf = (tree: AnyTree): string | undefined =>
+  typeof tree === "string" || tree._tag === "Gap" ? undefined : tree.node.k;
+
+export const reactKey = (tree: AnyTree, index: number): string => {
+  const k = keyOf(tree);
+  return k === undefined ? String(index) : `k${k}`;
+};

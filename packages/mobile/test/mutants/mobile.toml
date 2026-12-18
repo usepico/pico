@@ -346,3 +346,19 @@ file = 'packages/mobile/src/client.ts'
 find = 'error: { code: disconnected, message: error.message }'
 replace = 'error: { code: "lost", message: error.message }'
 catcher = { test = 'packages/mobile/src/connect.test.ts', title = "rendererClient > answers a call made after the server closed with the code on which the renderer fetches again over the next connection" }
+
+[[mutant]]
+id = "svg: the placeholder for an SVG that refers to another file reports no layout"
+file = 'packages/mobile/src/svg.tsx'
+find = '''so it was not drawn`}
+        onLayout={props.onLayout}'''
+replace = '''so it was not drawn`}'''
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "reveals the placeholder of an SVG that refers to another file in a ScrollView" }
+
+[[mutant]]
+id = "svg: the placeholder for an SVG that does not parse reports no layout"
+file = 'packages/mobile/src/svg.tsx'
+find = '''does not parse: ${checked.problem}`}
+        onLayout={props.onLayout}'''
+replace = '''does not parse: ${checked.problem}`}'''
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "reveals the placeholder of an SVG that does not parse in a ScrollView" }

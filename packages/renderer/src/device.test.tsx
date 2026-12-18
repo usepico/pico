@@ -161,7 +161,7 @@ const echo = `module.exports.Echo = function (props, host) {
   return {
     update: () => {},
     result: (id, outcome) => { seen.push(id + ":" + outcome._tag + ":" + outcome.output); draw(); },
-    dispatch: (event, value) => { globalThis.echoDispatched = true; seen.push(event + "=" + value); draw(); },
+    dispatch: (event, value) => { globalThis.echoDispatched = true; seen.push(event + "=" + (typeof value === "object" ? JSON.stringify(value) : value)); draw(); },
     resize: () => {},
     dispose: () => {},
   };
@@ -176,7 +176,9 @@ it("sends a press, a text change and a switch change to the instance as events, 
   expect(daemon.calls).toContainEqual({ action: "acme/app/answer", input: { n: 1 } });
   screen.buttons()[0]?.click();
   expect(Reflect.get(globalThis, "echoDispatched")).toBeUndefined();
-  await vi.waitFor(() => expect(screen.text()).toContain("press=undefined"));
+  await vi.waitFor(() =>
+    expect(screen.text()).toContain('press={"meta":false,"shift":false,"alt":false,"ctrl":false}'),
+  );
   const input =
     screen.container.querySelector("input:not([type])") ??
     screen.container.querySelector("input[type='text']");

@@ -1311,7 +1311,7 @@ catcher = { test = 'plugins/loop/src/render.test.ts', title = 'renders what the 
 [[mutant]]
 id = 'loop: render answers NoSession for every session'
 file = 'plugins/loop/src/index.ts'
-find = 'render: { run: ({ session }) => sessionRequest(session) },'
+find = 'render: { run: ({ session }) => renderSession(session) },'
 replace = 'render: { run: () => Effect.succeed({ _tag: "NoSession" } as const) },'
 catcher = { test = 'plugins/loop/src/render.test.ts', title = 'renders what the next run sends: its request has the same model, system, tools and cache key, and the rendered messages then the new input' }
 

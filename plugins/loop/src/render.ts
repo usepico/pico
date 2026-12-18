@@ -32,7 +32,7 @@ const throughOf = (run: OpenRun | undefined, last: Seq) =>
     ? run.result.seen
     : last;
 
-export const sessionRequest = (session: SessionId) =>
+export const renderSession = (session: SessionId) =>
   Effect.gen(function* () {
     const found = yield* Actions.call(TranscriptApi.actions.session, { session });
     if (found === null) return { _tag: "NoSession" } as const;

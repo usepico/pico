@@ -1034,6 +1034,15 @@ replace = '  useLayoutEffect(reveals.measure, [reveal]);'
 catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'keeps the revealed child in view when siblings before it are inserted, grow or reorder, and forgets children that are gone' }
 
 [[mutant]]
+id = "renderer: (reveal) a change in the content's size alone moves no reveal"
+file = 'packages/renderer/src/scroll.tsx'
+find = '''
+      onContentSizeChange={reveals.measure}
+'''
+replace = ''
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'keeps the revealed child in view when a sibling before it only gains a margin' }
+
+[[mutant]]
 id = 'renderer: (reveal) a react-native-web element is never measured'
 file = 'packages/renderer/src/scroll.tsx'
 find = '"measureLayout" in element'

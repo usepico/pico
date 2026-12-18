@@ -26,11 +26,15 @@ export const layOut = (element: Element, place: Place) => {
   handler({ nativeEvent: { layout: { ...place, y: 0, height: 20 }, target: element } });
 };
 
-// Lays a row out as a browser would, now and whenever its children change, and reports it as
-// react-native-web does: onLayout fires for an element that is new or changed size, never for one
-// that only moved.
+// Lays a row out as a browser would, now and whenever its children change, with a child's margin on
+// both its sides, and reports it as react-native-web does: onLayout fires for an element that is
+// new or changed size, never for one that only moved.
 const sizes = new WeakMap<Element, number>();
-export const arrange = (content: Element, width: (child: Element) => number = () => 100) => {
+export const arrange = (
+  content: Element,
+  width: (child: Element) => number = () => 100,
+  margin: (child: Element) => number = () => 0,
+) => {
   const report = (element: Element, place: Place) => {
     move(element, place);
     if (sizes.get(element) === place.width || handlerOf(element) === undefined) return;
@@ -40,8 +44,9 @@ export const arrange = (content: Element, width: (child: Element) => number = ()
   const lay = () => {
     let x = 0;
     for (const child of content.children) {
+      x += margin(child);
       report(child, { x, width: width(child) });
-      x += width(child);
+      x += width(child) + margin(child);
     }
     report(content, { x: 0, width: x });
   };

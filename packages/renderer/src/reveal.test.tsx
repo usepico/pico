@@ -226,6 +226,40 @@ it("keeps the revealed child in view when a view before it drops a row", async (
   screen.unmount();
 });
 
+it("keeps the revealed child in view when a sibling before it only gains a margin", async () => {
+  const strip = (margin: number) => ({
+    t: "View",
+    c: [
+      {
+        t: "ScrollView",
+        p: { horizontal: true, reveal: "t5" },
+        c: tabs.map((k) =>
+          k === "t4"
+            ? { t: "View", k, p: { style: { marginHorizontal: margin } }, c: [k] }
+            : { t: "View", k, c: [k] },
+        ),
+      },
+      `margin ${margin}`,
+    ],
+  });
+  const { screen, redraw } = await recording(strip(0));
+  const content = (await textOf(screen.container, "t0")).parentElement?.parentElement;
+  const scroller = content?.parentElement;
+  if (content == null || scroller == null) throw new Error("the row is not drawn");
+  let margin = 0;
+  const row = arrange(content, undefined, (child) => (child.textContent === "t4" ? margin : 0));
+  layOut(scroller, { x: 0, width: 400 });
+  await vi.waitFor(() => expect(scroller.scrollLeft).toBe(200));
+  redraw(strip(100));
+  await vi.waitFor(() => expect(screen.text()).toContain("margin 100"));
+  // No child changes size, so only the content's own layout tells that t5 now spans 700 to 800.
+  margin = 100;
+  row.lay();
+  await vi.waitFor(() => expect(scroller.scrollLeft).toBe(400));
+  row.stop();
+  screen.unmount();
+});
+
 it("keeps the revealed child in view when a sibling before it that draws no box of its own grows", async () => {
   const strip = (reveal: string) => ({
     t: "View",

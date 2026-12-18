@@ -340,18 +340,25 @@ const showInTurn = async (
   }
 };
 
+// What the kept rows store, in UTF-8 bytes: each row's call, key, order and node.
 const keptBytes = (db: Database) =>
-  db.query("SELECT SUM(length(CAST(node AS BLOB))) AS bytes FROM view_rows").get();
+  db
+    .query(
+      `SELECT SUM(length(CAST(call AS BLOB)) + length(CAST(key AS BLOB)) + length(CAST(ord AS BLOB))
+        + length(CAST(node AS BLOB))) AS bytes FROM view_rows`,
+    )
+    .get();
 
 const keptPages = (db: Database, pages: ReadonlyArray<number>) =>
   pages.filter((n) => keptRows(db, page(n)).length > 0);
 
 it("drops whole views, least recently shown first, until the rows it keeps take at most the cap, and keeps the views it shows", async () => {
   const db = database();
-  // The root's row takes 64 bytes and each page's 303, so the cap holds the root and three pages.
-  const { screen } = await shownInTurn(db, [1, 2, 3, 4, 5, 6, 7], { viewBytes: 1000 });
+  // The root's row stores 37 bytes of call, 4 of key, 1 of order and 64 of node; each page's row
+  // 42, 4, 1 and 303. So the cap holds the root and three pages.
+  const { screen } = await shownInTurn(db, [1, 2, 3, 4, 5, 6, 7], { viewBytes: 1200 });
   await vi.waitFor(() => expect(keptPages(db, [1, 2, 3, 4, 5, 6, 7])).toStrictEqual([5, 6, 7]));
-  expect(keptBytes(db)).toStrictEqual({ bytes: 64 + 3 * 303 });
+  expect(keptBytes(db)).toStrictEqual({ bytes: 106 + 3 * 350 });
   screen.unmount();
   const daemon = fakeDaemon();
   const again = launch(db, daemon.client);
@@ -362,7 +369,7 @@ it("drops whole views, least recently shown first, until the rows it keeps take 
 
 it("counts showing a view again, with no new rows, as its most recent show", async () => {
   const db = database();
-  const { screen } = await shownInTurn(db, [1, 2, 3, 1, 4], { viewBytes: 1000 });
+  const { screen } = await shownInTurn(db, [1, 2, 3, 1, 4], { viewBytes: 1200 });
   await vi.waitFor(() => expect(keptPages(db, [1, 2, 3, 4])).toStrictEqual([1, 3, 4]));
   screen.unmount();
 });
@@ -370,7 +377,7 @@ it("counts showing a view again, with no new rows, as its most recent show", asy
 it("counts the rows a view keeps as they stand after each write, not every row it ever kept", async () => {
   const db = database();
   const daemon = fakeDaemon();
-  const screen = launch(db, daemon.client, [root], sqliteDriver(db), { viewBytes: 1000 });
+  const screen = launch(db, daemon.client, [root], sqliteDriver(db), { viewBytes: 1200 });
   await vi.waitFor(() => expect(daemon.open(root.action)).toHaveLength(1));
   daemon.send(root.action, snapshot(subscribe("acme/app/page", { n: 1 })));
   await vi.waitFor(() => expect(daemon.open("acme/app/page")).toHaveLength(1));
@@ -381,10 +388,32 @@ it("counts the rows a view keeps as they stand after each write, not every row i
     );
   }
   screen.unmount();
-  const { screen: again } = await shownInTurn(db, [2, 3], { viewBytes: 1000 });
+  const { screen: again } = await shownInTurn(db, [2, 3], { viewBytes: 1200 });
   await vi.waitFor(() => expect(keptRows(db, page(3))).toHaveLength(1));
   expect(keptPages(db, [1, 2, 3])).toStrictEqual([1, 2, 3]);
   again.unmount();
+});
+
+it("counts the call, key and order each kept row stores toward the cap, not its node alone", async () => {
+  const db = database();
+  const daemon = fakeDaemon();
+  const screen = launch(db, daemon.client, [root], sqliteDriver(db), { viewBytes: 1000 });
+  await vi.waitFor(() => expect(daemon.open(root.action)).toHaveLength(1));
+  for (const n of [1, 2, 3]) {
+    daemon.send(root.action, snapshot(subscribe("acme/app/page", { n })));
+    await vi.waitFor(() =>
+      expect(daemon.open("acme/app/page").map((each) => each.call.input)).toStrictEqual([{ n }]),
+    );
+    daemon.send("acme/app/page", {
+      _tag: "Snapshot",
+      rows: [{ key: "k".repeat(2000), order: "o".repeat(2000), node: String(n) }],
+    });
+    await vi.waitFor(() => expect(screen.text()).toBe(String(n)));
+    await vi.waitFor(() =>
+      expect(keptRows(db, page(n))).toStrictEqual([JSON.stringify(String(n))]),
+    );
+  }
+  await vi.waitFor(() => expect(keptPages(db, [1, 2, 3])).toStrictEqual([3]));
 });
 
 it("keeps the rows of a view it shows that alone takes more than the cap", async () => {
@@ -442,8 +471,8 @@ it("drops the least recently shown views once the views that held the rows it ke
   expect(keptNamed(db, ["one", "two", "three"])).toStrictEqual(["one", "two", "three"]);
   screen.unmount();
   await vi.waitFor(() => expect(keptNamed(db, ["one", "two", "three"])).toStrictEqual(["three"]));
-  // The JSON string of three's row: two quotes around 300 bytes and "three".
-  expect(keptBytes(db)).toStrictEqual({ bytes: 2 + 300 + 5 });
+  // three's row: its call, 39 bytes, key row0, order 0, and two quotes around 300 bytes and "three".
+  expect(keptBytes(db)).toStrictEqual({ bytes: 39 + 4 + 1 + 2 + 300 + 5 });
 });
 
 it("counts a view as shown when it mounts, not when its first rows come", async () => {
@@ -482,7 +511,7 @@ it("keeps the rows of a view that mounts while an eviction drops it, and drops t
     },
     values: base.values,
   };
-  const { screen, daemon } = await shownInTurn(db, [1, 2, 3], { viewBytes: 1000 }, driver);
+  const { screen, daemon } = await shownInTurn(db, [1, 2, 3], { viewBytes: 1200 }, driver);
   armed = true;
   daemon.send(root.action, snapshot(subscribe("acme/app/page", { n: 4 })));
   await vi.waitFor(() =>

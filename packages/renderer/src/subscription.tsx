@@ -9,8 +9,7 @@ import { Placeholder } from "./text.tsx";
 import { type TreeProps, useBoxless } from "./scroll.tsx";
 
 // One subscription to a view, open while this element is mounted. Its parent keys it by the call,
-// so another call mounts a new subscription. Until the stream sends its first item, it shows the
-// rows this device kept from when it last showed the view, and it keeps each set of rows it shows.
+// so another call mounts a new subscription.
 export const Subscription = ({
   call,
   Tree,

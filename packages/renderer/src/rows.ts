@@ -15,7 +15,6 @@ const LooseOp = Schema.Union([
 ]);
 const decodeOp = Schema.decodeUnknownOption(LooseOp);
 
-// node is the row's node as the view sent it, which the client store keeps.
 export interface ShownRow {
   readonly key: string;
   readonly order: string;

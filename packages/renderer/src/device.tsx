@@ -63,7 +63,6 @@ export const DeviceView = ({
   props.current = node.p.props;
   const propsKey = JSON.stringify(node.p.props);
   const id = useMemo(() => deviceId(node), [node]);
-  // The SHA-256 of each text the Device's last render fetches, and what the store last kept.
   const fetched = useRef<ReadonlyArray<string> | undefined>(undefined);
   const kept = useRef<string | undefined>(undefined);
   const keep = useRef(() => {});

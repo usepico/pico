@@ -3,11 +3,6 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
-// The texts Device and Image nodes fetch, which this device keeps by their SHA-256 while a kept row
-// names them or names a Device whose last render fetched them.
-
-// What a tree needs from the texts this device keeps: the SHA-256 of each text its nodes fetch,
-// and the Devices whose renders fetch more.
 export interface Refs {
   readonly texts: Set<string>;
   readonly devices: Set<string>;
@@ -20,9 +15,8 @@ const Shas = Schema.Array(Schema.Struct({ sha256: Schema.String }));
 export const shasOf = (rows: unknown) =>
   Effect.map(Schema.decodeUnknownEffect(Shas)(rows), (all) => all.map((row) => row.sha256));
 
-// Drops what only the references a write removed kept: the renders of the Devices no kept row names
-// any more, and then the texts nothing names. A text nothing named before stays, as one fetched for
-// a row this window has yet to write does.
+// Only texts the write removed a reference to go, so a text fetched for a row this window has yet
+// to write stays.
 export const prune = (removed: Refs) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
@@ -40,7 +34,6 @@ export const prune = (removed: Refs) =>
         AND NOT EXISTS (SELECT 1 FROM rendered WHERE rendered.sha256 = texts.sha256)`;
   });
 
-// Drops what no kept row needs, before the window shows anything.
 export const collect = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   yield* sql.withTransaction(
@@ -56,8 +49,6 @@ export const collect = Effect.gen(function* () {
   );
 });
 
-// What a Device rendered last fetches: the texts it keeps from collection while a kept row names
-// the Device.
 export const writeRendered = (device: string, texts: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;

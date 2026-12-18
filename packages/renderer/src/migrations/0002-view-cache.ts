@@ -17,7 +17,10 @@ export default Effect.gen(function* () {
   call TEXT NOT NULL,
   key TEXT NOT NULL,
   ord TEXT NOT NULL,
-  bytes INTEGER NOT NULL GENERATED ALWAYS AS (length(CAST(node AS BLOB))) STORED,
+  bytes INTEGER NOT NULL GENERATED ALWAYS AS (
+    length(CAST(call AS BLOB)) + length(CAST(key AS BLOB)) + length(CAST(ord AS BLOB))
+      + length(CAST(node AS BLOB))
+  ) STORED,
   node TEXT NOT NULL,
   PRIMARY KEY (call, key)
 ) STRICT`;

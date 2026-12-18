@@ -128,7 +128,6 @@ export const makeForeground = (active: boolean) => {
 };
 export type Foreground = ReturnType<typeof makeForeground>;
 
-// keep hears the roots of each connection as it comes up.
 export const reconnect = <F>(
   attempt: Attempt<F>,
   relay: Relay,

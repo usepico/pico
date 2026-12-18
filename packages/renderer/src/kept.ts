@@ -9,9 +9,6 @@ import { chunk, prune, type Refs, shasOf } from "./kept-texts.ts";
 import { type ShownRow, shownRow } from "./rows.ts";
 import type { AnyTree } from "./tree.ts";
 
-// What this device keeps of what it showed, so it can show it again without the daemon: the roots
-// of the last Initialize, the last rows of each view, and the texts Device and Image nodes fetch.
-
 const canonical = (value: unknown): unknown =>
   Array.isArray(value)
     ? value.map(canonical)
@@ -23,13 +20,11 @@ const canonical = (value: unknown): unknown =>
         )
       : value;
 
-// A view's identity: the JSON of its call with every object's keys sorted, as pico/layout tells
-// its tabs apart.
+// pico/layout tells its tabs apart by the same JSON.
 export const viewKey = (call: Call): string => JSON.stringify(canonical(call));
 
 type DeviceNode = Extract<Node, { readonly t: "Device" }>;
 
-// A Device's identity across launches: its node's fields, as viewKey writes a call.
 export const deviceId = (node: DeviceNode): string => JSON.stringify(canonical(node.p));
 
 export const refsOf = (
@@ -47,7 +42,6 @@ export const refsOf = (
   return into;
 };
 
-// A row as the database keeps it, with what its nodes need from the kept texts.
 export interface RowToKeep {
   readonly key: string;
   readonly order: string;
@@ -111,7 +105,6 @@ const StoredRows = Schema.Array(
   }),
 );
 
-// Marks the view as shown last of all.
 export const markShown = (view: string) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
@@ -120,8 +113,7 @@ export const markShown = (view: string) =>
       ON CONFLICT (call) DO UPDATE SET shown = excluded.shown`;
   });
 
-// Marks the view as shown last of all, and reads the rows kept for it: undefined when none are, as
-// for a view that showed no rows, which shows the same.
+// A view that showed no rows reads as one never shown, which shows the same.
 export const showView = (view: string) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
@@ -143,7 +135,6 @@ export const showView = (view: string) =>
     );
   });
 
-// Deletes the view's rows with the keys, or all its rows, and answers their bytes and references.
 const dropRows = (view: string, keys?: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
@@ -219,8 +210,8 @@ export const writeView = (view: string, change: Change) =>
 const Views = Schema.Array(Schema.Struct({ call: Schema.String }));
 const Total = Schema.Array(Schema.Struct({ total: Schema.Int }));
 
-// A view can mount after the eviction chose to drop it and before it commits, since the view's read
-// of its kept rows waits for the eviction's transaction; the eviction then starts over.
+// A view can mount after the eviction chose to drop it and before its last check, since the view's
+// read of its kept rows waits for the eviction's transaction; the eviction then starts over.
 class Remounted extends Data.TaggedError("Remounted") {}
 
 const keptBytes = Effect.gen(function* () {
@@ -259,8 +250,6 @@ const evictOnce = (cap: number, inUse: (view: string) => boolean) =>
     );
   });
 
-// Drops whole views, the least recently shown first, until the rows of all views take at most cap
-// bytes. A view in use stays, including one that mounts while the eviction runs.
 export const evict = (
   cap: number,
   inUse: (view: string) => boolean,

@@ -34,11 +34,8 @@ export interface Saved {
 
 export type Rows = ReadonlyMap<string, ShownRow>;
 
-// A view while a Subscribe shows it. Until release, the store keeps its rows from eviction.
 export interface KeptView {
-  // The rows this device kept from when it last showed the view, or undefined when it kept none.
   readonly rows: Promise<Rows | undefined>;
-  // Keeps the rows the view shows now in place of those kept before.
   readonly keep: (rows: Rows) => void;
   readonly release: () => void;
 }
@@ -47,10 +44,7 @@ export interface ClientStore {
   readonly saved: (key: DeviceKey) => Promise<Saved>;
   readonly roots: () => Promise<ReadonlyArray<Call> | undefined>;
   readonly keepRoots: (roots: ReadonlyArray<Call>) => void;
-  // Shows the view: it counts as the most recently shown.
   readonly view: (call: Call) => KeptView;
-  // Keeps the texts a Device's last render fetches while a kept row names the Device, by the id
-  // deviceId gives its node.
   readonly rendered: (device: string, texts: ReadonlyArray<string>) => void;
   // The text kept by the SHA-256 its node names, as it was kept: the caller checks it.
   readonly text: (sha256: string) => Promise<string | undefined>;
@@ -59,21 +53,16 @@ export interface ClientStore {
 }
 
 export interface Limits {
-  // How many bytes the kept rows of all views may take.
   readonly viewBytes: number;
 }
 
 const defaultLimits: Limits = { viewBytes: 32 * 1024 * 1024 };
 
-// What a window knows of a view it shows, or still writes the rows of.
 interface Known {
   mounts: number;
-  // What the database held for the view when the window first showed it: its rows, undefined when
-  // it held none, or unknown when reading failed.
+  // "unknown" when reading the database failed.
   readonly read: Promise<Rows | undefined | "unknown">;
-  // The rows the database holds since this window last wrote them.
   written: Rows | undefined;
-  // The rows the view showed last.
   latest: Rows | undefined;
   writing: boolean;
 }
@@ -137,8 +126,8 @@ const upsert = (key: DeviceKey, text: string) =>
       ON CONFLICT (plugin, export) DO UPDATE SET value = excluded.value`;
   });
 
-// Opens the shell's database through its driver, and keeps there each value Device code saves and
-// what this device showed. A Device reads its value before it mounts; after that, the latest save for its key is in memory,
+// Opens the shell's database through its driver, and keeps each value Device code saves there.
+// A Device reads its value before it mounts; after that, the latest save for its key is in memory,
 // so a Device that mounts again reads it even before SQLite has it.
 export const clientStore = (driver: SqlDriver, limits: Limits = defaultLimits): ClientStore => {
   const runtime = ManagedRuntime.make(sqlClientLayer(driver));
@@ -165,8 +154,7 @@ export const clientStore = (driver: SqlDriver, limits: Limits = defaultLimits): 
     known.delete(id);
     evictNow().catch((error: unknown) => warn(`Cannot drop old views: ${problemOf(error)}`));
   };
-  // Writes the rows the view showed last, until the database holds them; a write that fails
-  // leaves the next keep to try again.
+  // A write that fails leaves the next keep to try again.
   const write = async (id: string, view: Known) => {
     if (view.writing) return;
     view.writing = true;

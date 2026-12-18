@@ -1367,9 +1367,17 @@ catcher = { test = 'packages/renderer/src/kept.test.tsx', title = 'shows the row
 [[mutant]]
 id = 'kept: rows count characters, not bytes'
 file = 'packages/renderer/src/migrations/0002-view-cache.ts'
-find = 'GENERATED ALWAYS AS (length(CAST(node AS BLOB))) STORED'
-replace = 'GENERATED ALWAYS AS (length(node)) STORED'
+find = 'length(CAST(node AS BLOB))'
+replace = 'length(node)'
 catcher = { test = 'packages/renderer/src/kept.test.tsx', title = 'drops whole views, least recently shown first, until the rows it keeps take at most the cap, and keeps the views it shows' }
+
+[[mutant]]
+id = 'kept: a row counts its node alone toward the cap'
+file = 'packages/renderer/src/migrations/0002-view-cache.ts'
+find = '''length(CAST(call AS BLOB)) + length(CAST(key AS BLOB)) + length(CAST(ord AS BLOB))
+      + length(CAST(node AS BLOB))'''
+replace = 'length(CAST(node AS BLOB))'
+catcher = { test = 'packages/renderer/src/kept.test.tsx', title = 'counts the call, key and order each kept row stores toward the cap, not its node alone' }
 
 [[mutant]]
 id = 'kept: a stream that ends first keeps the kept rows out'

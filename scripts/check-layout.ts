@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parse } from "@babel/parser";
+import { type File, type Node, type TSPropertySignature, traverseFast } from "@babel/types";
 import { codeLines, lineCapProblem, withoutComments } from "./line-caps.ts";
 import { reachesIn } from "./module-reaches.ts";
 import { decodeManifest, type ExportTarget, importResolver } from "./package-exports.ts";
@@ -68,6 +69,25 @@ const ownedImportProblems = ({ path, ast }: Parsed): ReadonlyArray<string> =>
     ];
   });
 
+const fieldKey = (key: Node): string | undefined =>
+  key.type === "Identifier" ? key.name : key.type === "StringLiteral" ? key.value : undefined;
+
+const neverFieldProblems = (path: string, text: string, ast: File): ReadonlyArray<string> => {
+  const fields: TSPropertySignature[] = [];
+  traverseFast(ast.program, (node) => {
+    if (node.type === "TSPropertySignature") fields.push(node);
+  });
+  const isNever = (field: TSPropertySignature): boolean =>
+    field.typeAnnotation?.typeAnnotation.type === "TSNeverKeyword";
+  const typed = new Set(fields.filter((field) => !isNever(field)).map(({ key }) => fieldKey(key)));
+  return fields
+    .filter((field) => isNever(field) && !typed.has(fieldKey(field.key)))
+    .map(
+      (field) =>
+        `${path}:${field.loc?.start.line ?? 1} has a field typed never (${text.slice(field.start ?? 0, field.end ?? 0)}); delete the field: a type does not need to reject a field no caller passes.`,
+    );
+};
+
 const patternsIn = (target: ExportTarget): ReadonlyArray<string> =>
   target === null
     ? []
@@ -118,7 +138,11 @@ export const checkLayout = (root: string, files: ReadonlyArray<string>): Readonl
       problems.push(
         `${path}: a file named ${basename(path)} collects unrelated definitions; move each definition to the file of the concept it describes.`,
       );
-    problems.push(...schemaSqlProblems(path, code), ...ownedImportProblems({ path, ast }));
+    problems.push(
+      ...schemaSqlProblems(path, code),
+      ...ownedImportProblems({ path, ast }),
+      ...neverFieldProblems(path, text, ast),
+    );
     parsed.push({ path, ast });
   }
   const packages = files.filter((path) => basename(path) === "package.json").map(dirname);

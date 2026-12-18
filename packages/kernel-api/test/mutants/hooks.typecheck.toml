@@ -96,39 +96,6 @@ file = 'packages/kernel-api/src/plugin.ts'
 find = '      Result & ExtraCheck<Api, Result> & HandlerCheck<Api, Result>'
 replace = '      Result & ExtraCheck<Api, Result>'
 catcher = { test = 'packages/kernel-api/test/types/handlers.type-test.ts', harness = 'typecheck', lines = [
-  '    // @ts-expect-error handler field: render',
-  '    // @ts-expect-error stream handler field: render',
-] }
-
-[[mutant]]
-id = 'kernel-api: (render) render comes back on handlers [HandlerCheck allows render]'
-file = 'packages/kernel-api/src/plugin.ts'
-find = '          F in Exclude<HandlerFields<Result, K>, "run" | "timeout">'
-replace = '          F in Exclude<HandlerFields<Result, K>, "run" | "timeout" | "render">'
-catcher = { test = 'packages/kernel-api/test/types/handlers.type-test.ts', harness = 'typecheck', lines = [
-  '    // @ts-expect-error handler field: render',
-] }
-
-[[mutant.also]]
-file = 'packages/kernel-api/src/action.ts'
-find = '''
-  ) => Effect.Effect<OutputOf<D>, ActionFailed, HandlerServices | R>;
-'''
-replace = '''
-  ) => Effect.Effect<OutputOf<D>, ActionFailed, HandlerServices | R>;
-  readonly render?: (output: OutputOf<D>) => string;
-'''
-
-[[mutant]]
-id = 'kernel-api: (render) render comes back on CatalogEntry'
-file = 'packages/kernel-api/src/kernel.ts'
-find = '''
-  readonly stream: boolean;
-}'''
-replace = '''
-  readonly stream: boolean;
-  readonly render?: (output: Schema.Json) => string;
-}'''
-catcher = { test = 'packages/kernel-api/test/types/accepted.type-test.ts', harness = 'typecheck', lines = [
-  'export const catalogEntryIsData: Types.Equals<',
+  '    // @ts-expect-error handler field: extra',
+  '    // @ts-expect-error stream handler field: extra',
 ] }

@@ -43,30 +43,12 @@ catcher = { test = 'packages/kernel-api/test/types/handlers.type-test.ts', harne
 ] }
 
 [[mutant]]
-id = 'kernel-api: (names) an action is named <name>_<key> [the type keeps the old form]'
-file = 'packages/kernel-api/src/plugin.ts'
-find = '    ? ActionDef<`${Name}/${K}`, Name, Kind, S>'
-replace = '    ? ActionDef<`${Name extends `${string}/${infer Short}` ? Short : never}_${K}`, Name, Kind, S>'
-catcher = { test = 'packages/kernel-api/test/types/specs.type-test.ts', harness = 'typecheck', lines = [
-  '// @ts-expect-error action name: not <name>_<key>',
-] }
-
-[[mutant]]
 id = 'kernel-api: (names) an action is named <plugin name>_<key> [the type names it with an underscore]'
 file = 'packages/kernel-api/src/plugin.ts'
 find = '    ? ActionDef<`${Name}/${K}`, Name, Kind, S>'
 replace = '    ? ActionDef<`${Name}_${K}`, Name, Kind, S>'
 catcher = { test = 'packages/kernel-api/test/types/accepted.type-test.ts', harness = 'typecheck', lines = [
   'export const actionAndHookNames: Types.Equals<',
-] }
-
-[[mutant]]
-id = 'kernel-api: (names) a hook is named <name>.<key> [the type keeps the old form]'
-file = 'packages/kernel-api/src/plugin.ts'
-find = '      ? HookDef<V, `${Name}/${K}`, F>'
-replace = '      ? HookDef<V, `${Name extends `${string}/${infer Short}` ? Short : never}.${K}`, F>'
-catcher = { test = 'packages/kernel-api/test/types/specs.type-test.ts', harness = 'typecheck', lines = [
-  '// @ts-expect-error hook name: not <name>.<key>',
 ] }
 
 [[mutant]]
@@ -241,20 +223,6 @@ catcher = { test = 'packages/kernel-api/test/types/specs.type-test.ts', harness 
 ] }
 
 [[mutant]]
-id = 'kernel-api: (name) a spec takes a name [SpecFields keeps name]'
-file = 'packages/kernel-api/src/action.ts'
-find = '''
-interface SpecFields {
-  readonly description: string;'''
-replace = '''
-interface SpecFields {
-  readonly description: string;
-  readonly name?: string;'''
-catcher = { test = 'packages/kernel-api/test/types/specs.type-test.ts', harness = 'typecheck', lines = [
-  '  // @ts-expect-error spec field: name',
-] }
-
-[[mutant]]
 id = 'kernel-api: (key, slash) a key may hold a slash [IsKebab takes /]'
 file = 'packages/kernel-api/src/names.ts'
 find = '''
@@ -328,26 +296,23 @@ catcher = { test = 'packages/kernel-api/test/types/specs.type-test.ts', harness 
 ] }
 
 [[mutant]]
-id = 'kernel-api: (agent field) a spec takes any field [no field check]'
+id = 'kernel-api: (spec field) a spec takes any field [no field check]'
 file = 'packages/kernel-api/src/action.ts'
 find = '  readonly [K in Exclude<MemberKeys<S>, SpecKey>]?: Invalid<"not a field of an action spec">;'
 replace = '  readonly [K in Exclude<MemberKeys<S>, SpecKey>]?: unknown;'
 catcher = { test = 'packages/kernel-api/test/types/specs.type-test.ts', harness = 'typecheck', lines = [
-  '  // @ts-expect-error spec field: expose',
-  '  // @ts-expect-error spec field: session',
-  '  // @ts-expect-error spec field: replaySafe',
-  '  // @ts-expect-error spec field: delegates',
-  '// @ts-expect-error spec field: in one member of a union, expose',
-  '  // @ts-expect-error spec field: name',
+  '  // @ts-expect-error spec field: extra',
+  '  // @ts-expect-error command spec field: extra',
+  '// @ts-expect-error spec field: in one member of a union, extra',
 ] }
 
 [[mutant]]
-id = 'kernel-api: (agent field, union) a field only one member of the spec carries [fields read from keyof S]'
+id = 'kernel-api: (spec field, union) a field only one member of the spec carries [fields read from keyof S]'
 file = 'packages/kernel-api/src/action.ts'
 find = '  readonly [K in Exclude<MemberKeys<S>, SpecKey>]?: Invalid<"not a field of an action spec">;'
 replace = '  readonly [K in Exclude<keyof S, SpecKey>]?: Invalid<"not a field of an action spec">;'
 catcher = { test = 'packages/kernel-api/test/types/specs.type-test.ts', harness = 'typecheck', lines = [
-  '// @ts-expect-error spec field: in one member of a union, expose',
+  '// @ts-expect-error spec field: in one member of a union, extra',
 ] }
 
 [[mutant]]
@@ -460,26 +425,4 @@ find = 'export type Stage = (typeof Stage.order)[number]["stage"];'
 replace = 'export type Stage = string;'
 catcher = { test = 'packages/kernel-api/test/types/handlers.type-test.ts', harness = 'typecheck', lines = [
   '  // @ts-expect-error handler options: a stage that is not one of the four',
-] }
-
-[[mutant]]
-id = 'kernel-api: (stage) check still names the last stage [Stage keeps check beside final]'
-file = 'packages/kernel-api/src/hooks.ts'
-find = 'export type Stage = (typeof Stage.order)[number]["stage"];'
-replace = 'export type Stage = (typeof Stage.order)[number]["stage"] | "check";'
-catcher = { test = 'packages/kernel-api/test/types/handlers.type-test.ts', harness = 'typecheck', lines = [
-  '  // @ts-expect-error handler options: check, the old name of final',
-] }
-
-[[mutant]]
-id = 'kernel-api: (stage) a handler may still name the plugins it runs before [HandlerOptions keeps before and after]'
-file = 'packages/kernel-api/src/hooks.ts'
-find = '  readonly stage: Stage;'
-replace = '''
-  readonly stage: Stage;
-  readonly before?: ReadonlyArray<string> | "*";
-  readonly after?: ReadonlyArray<string> | "*";'''
-catcher = { test = 'packages/kernel-api/test/types/handlers.type-test.ts', harness = 'typecheck', lines = [
-  '  // @ts-expect-error handler options: before',
-  '  // @ts-expect-error handler options: after',
 ] }

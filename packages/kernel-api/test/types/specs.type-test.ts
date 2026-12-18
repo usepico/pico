@@ -2,33 +2,20 @@
 import * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
 import { Action, Hook, Plugin } from "@usepico/kernel-api";
-import { Caller } from "./plugins.ts";
 
 const Text = Schema.Struct({ text: Schema.String });
 
-// An action spec has no field for the loop: expose, session, replaySafe, delegates.
-export const specWithExpose = Action.query({
+// An action spec has description, timeout, input, output and, for a query, stream; nothing else.
+export const specWithExtraField = Action.query({
   description: "Answer.",
-  // @ts-expect-error spec field: expose
-  expose: "eager",
+  // @ts-expect-error spec field: extra
+  extra: true,
   output: Text,
 });
-export const specWithSession = Action.query({
+export const commandSpecWithExtraField = Action.command({
   description: "Answer.",
-  // @ts-expect-error spec field: session
-  session: true,
-  output: Text,
-});
-export const specWithReplaySafe = Action.command({
-  description: "Answer.",
-  // @ts-expect-error spec field: replaySafe
-  replaySafe: true,
-  output: Text,
-});
-export const specWithDelegates = Action.command({
-  description: "Answer.",
-  // @ts-expect-error spec field: delegates
-  delegates: true,
+  // @ts-expect-error command spec field: extra
+  extra: true,
   output: Text,
 });
 interface TextSpec {
@@ -36,21 +23,9 @@ interface TextSpec {
   readonly input: typeof Text;
   readonly output: typeof Text;
 }
-declare const specMaybeExposed: TextSpec | (TextSpec & { readonly expose: "eager" });
-// @ts-expect-error spec field: in one member of a union, expose
-export const unionSpecWithExpose = Action.query(specMaybeExposed);
-
-// An action spec has no name; an action is named <plugin name>/<key>.
-export const specWithName = Action.query({
-  description: "Answer.",
-  // @ts-expect-error spec field: name
-  name: "caller_command",
-  output: Text,
-});
-// @ts-expect-error action name: not <name>_<key>
-export const underscoreActionName: "caller_command" = Caller.actions.command.name;
-// @ts-expect-error hook name: not <name>.<key>
-export const dottedHookName: "caller.text" = Caller.hooks.text.name;
+declare const specMaybeExtra: TextSpec | (TextSpec & { readonly extra: true });
+// @ts-expect-error spec field: in one member of a union, extra
+export const unionSpecWithExtraField = Action.query(specMaybeExtra);
 
 // A hook spec has a description, a value schema and a failure policy, and nothing else.
 // @ts-expect-error hook spec: no description

@@ -59,3 +59,16 @@ it("counts the children whose middle is after the point in a list drawn from its
     0, 1, 2, 3,
   ]);
 });
+
+it("never counts a child whose middle is exactly at the point, in either order", () => {
+  const reversedRow = [...row].reverse();
+  const reversedColumn = [...column].reverse();
+  expect([50, 150, 250].map((x) => indexAt(row, { x, y: 15 }, "x", false))).toEqual([0, 1, 2]);
+  expect([250, 150, 50].map((x) => indexAt(reversedRow, { x, y: 15 }, "x", true))).toEqual([
+    0, 1, 2,
+  ]);
+  expect([15, 45, 75].map((y) => indexAt(column, { x: 500, y }, "y", false))).toEqual([0, 1, 2]);
+  expect([75, 45, 15].map((y) => indexAt(reversedColumn, { x: 500, y }, "y", true))).toEqual([
+    0, 1, 2,
+  ]);
+});

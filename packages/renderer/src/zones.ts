@@ -26,7 +26,8 @@ export const indexAt = (
   axis: "x" | "y",
   reversed: boolean,
 ) =>
-  children.filter(
-    (rect) =>
-      (axis === "x" ? rect.left + rect.width / 2 < x : rect.top + rect.height / 2 < y) !== reversed,
-  ).length;
+  children.filter((rect) => {
+    const middle = axis === "x" ? rect.left + rect.width / 2 : rect.top + rect.height / 2;
+    const at = axis === "x" ? x : y;
+    return reversed ? middle > at : middle < at;
+  }).length;

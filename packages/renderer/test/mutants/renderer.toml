@@ -1506,15 +1506,19 @@ catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'tells the top
 [[mutant]]
 id = 'drag: a list counts the children that start before the pointer'
 file = 'packages/renderer/src/zones.ts'
-find = '(axis === "x" ? rect.left + rect.width / 2 < x : rect.top + rect.height / 2 < y) !== reversed,'
-replace = '(axis === "x" ? rect.left < x : rect.top + rect.height / 2 < y) !== reversed,'
+find = '    const middle = axis === "x" ? rect.left + rect.width / 2 : rect.top + rect.height / 2;'
+replace = '    const middle = axis === "x" ? rect.left : rect.top + rect.height / 2;'
 catcher = { test = 'packages/renderer/src/zones.test.ts', title = 'counts the children whose middle along the axis is before the point' }
 
 [[mutant]]
 id = 'drag: a list on y counts along x'
 file = 'packages/renderer/src/zones.ts'
-find = '(axis === "x" ? rect.left + rect.width / 2 < x : rect.top + rect.height / 2 < y) !== reversed,'
-replace = '(rect.left + rect.width / 2 < x) !== reversed,'
+find = """
+    const middle = axis === "x" ? rect.left + rect.width / 2 : rect.top + rect.height / 2;
+    const at = axis === "x" ? x : y;"""
+replace = """
+    const middle = rect.left + rect.width / 2;
+    const at = x;"""
 catcher = { test = 'packages/renderer/src/zones.test.ts', title = 'counts the children whose middle along the axis is before the point' }
 
 [[mutant]]
@@ -1807,6 +1811,13 @@ catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'tells the ind
 [[mutant]]
 id = 'drag: indexAt ignores a reversed list'
 file = 'packages/renderer/src/zones.ts'
-find = '      (axis === "x" ? rect.left + rect.width / 2 < x : rect.top + rect.height / 2 < y) !== reversed,'
-replace = '      axis === "x" ? rect.left + rect.width / 2 < x : rect.top + rect.height / 2 < y,'
+find = '    return reversed ? middle > at : middle < at;'
+replace = '    return middle < at;'
 catcher = { test = 'packages/renderer/src/zones.test.ts', title = 'counts the children whose middle is after the point in a list drawn from its end' }
+
+[[mutant]]
+id = 'drag: a reversed list counts a child whose middle is at the pointer'
+file = 'packages/renderer/src/zones.ts'
+find = '    return reversed ? middle > at : middle < at;'
+replace = '    return reversed ? middle >= at : middle < at;'
+catcher = { test = 'packages/renderer/src/zones.test.ts', title = 'never counts a child whose middle is exactly at the point, in either order' }

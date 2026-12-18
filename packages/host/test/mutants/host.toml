@@ -284,10 +284,3 @@ file = 'packages/host/src/home.ts'
 find = 'export const userDir = (home: string) => `${home}/user`;'
 replace = 'export const userDir = (home: string) => `${home}/data/user`;'
 catcher = { test = 'packages/host/src/boot.test.ts', title = 'hands each plugin its data dir, the user dir and the homedir it was given' }
-
-[[mutant]]
-id = "host: the BadConfig example for plugins names a plugin by its retired package name"
-file = 'packages/host/src/pico-toml.ts'
-find = 'such as [plugins."@usepico/models"]'
-replace = "such as [plugins.\"\u0040pico/plugin-models\"]"
-catcher = { test = 'packages/host/src/pico-toml.test.ts', title = 'fails with BadConfig on plugins that is not a table' }

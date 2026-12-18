@@ -86,7 +86,7 @@ export type Violation =
       readonly message: string;
     }
   | {
-      readonly kind: "noLayer" | "noPackage" | "exportedTestFile" | "packageName" | "oldScope";
+      readonly kind: "noLayer" | "noPackage" | "exportedTestFile" | "packageName";
       readonly file: string;
       readonly message: string;
     };

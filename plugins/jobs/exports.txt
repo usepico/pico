@@ -1,7 +1,0 @@
-# bun run exports writes this list of the names each package.json "exports" entry exports.
-. default value
-. jobs const
-./api EndState const+type
-./api Job const+type
-./api JobId const+type
-./api JobsApi const

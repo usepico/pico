@@ -10,8 +10,8 @@ catcher = { test = "packages/runtime/src/daemon.test.ts", title = "boots a home 
 [[mutant]]
 id = "layout: (root) the stream ends after its Snapshot"
 file = 'plugins/layout/src/index.ts'
-find = "                  opens.pipe("
-replace = "                  Stream.empty.pipe("
+find = "                  opens,\n                  (): ReadonlyArray<Open> => [],"
+replace = "                  Stream.empty,\n                  (): ReadonlyArray<Open> => [],"
 catcher = { test = "plugins/layout/src/root.test.ts", title = "sends one Snapshot, a Theme of the default theme around pico/layout's Tabs on no views that takes opens, and nothing after it" }
 
 [[mutant]]
@@ -108,37 +108,51 @@ catcher = { test = "plugins/layout/src/root.test.ts", title = "sends one Snapsho
 [[mutant]]
 id = "layout: (root) an agent open puts the root row without the open"
 file = 'plugins/layout/src/index.ts'
-find = "[{ _tag: \"Put\", row: rowOf(next) } satisfies ViewOp],"
-replace = "[{ _tag: \"Put\", row: rowOf([]) } satisfies ViewOp],"
-catcher = { test = "plugins/layout/src/root.test.ts", title = "puts the root row again for each open an agent asks for while it streams, with every open since the subscription began, oldest first, in the props, to every subscriber" }
+find = ": ({ _tag: \"Put\", row: rowOf(recent) } satisfies ViewOp),"
+replace = ": ({ _tag: \"Put\", row: rowOf([]) } satisfies ViewOp),"
+catcher = { test = "plugins/layout/src/root.test.ts", title = "sends the root row again after the opens an agent asks for, each time listing in the props every open since the subscription began, oldest first, to every subscriber" }
+
+[[mutant]]
+id = "layout: (root) every row is a Snapshot"
+file = 'plugins/layout/src/index.ts'
+find = "                        false,\n"
+replace = "                        true,\n"
+catcher = { test = "plugins/layout/src/root.test.ts", title = "sends the root row again after the opens an agent asks for, each time listing in the props every open since the subscription began, oldest first, to every subscriber" }
+
+[[mutant]]
+id = "layout: (root) a subscriber that reads slowly holds back pico/ui/opens"
+file = 'plugins/layout/src/index.ts'
+find = "Stream.buffer({ capacity: 1, strategy: \"sliding\" }),"
+replace = "Stream.buffer({ capacity: 1, strategy: \"suspend\" }),"
+catcher = { test = "plugins/layout/src/root.test.ts", title = "takes every open while its subscriber reads nothing, and lists the 64 most recent in the next row it reads" }
 
 [[mutant]]
 id = "layout: (root) the props list only the latest open"
 file = 'plugins/layout/src/index.ts'
-find = "const next = [...recent, open].slice(-kept);"
-replace = "const next = [open];"
-catcher = { test = "plugins/layout/src/root.test.ts", title = "puts the root row again for each open an agent asks for while it streams, with every open since the subscription began, oldest first, in the props, to every subscriber" }
+find = "(recent, open) => [...recent, open].slice(-kept),"
+replace = "(_recent, open) => [open],"
+catcher = { test = "plugins/layout/src/root.test.ts", title = "sends the root row again after the opens an agent asks for, each time listing in the props every open since the subscription began, oldest first, to every subscriber" }
 
 [[mutant]]
-id = "layout: (root) the props keep 17 opens"
+id = "layout: (root) the props keep 65 opens"
 file = 'plugins/layout/src/index.ts'
-find = "const kept = 16;"
-replace = "const kept = 17;"
-catcher = { test = "plugins/layout/src/root.test.ts", title = "keeps only the 16 most recent opens in the props" }
+find = "const kept = 64;"
+replace = "const kept = 65;"
+catcher = { test = "plugins/layout/src/root.test.ts", title = "takes every open while its subscriber reads nothing, and lists the 64 most recent in the next row it reads" }
 
 [[mutant]]
 id = "layout: (root) the root fails when pico/ui ends its opens"
 file = 'plugins/layout/src/index.ts'
 find = "  Stream.catch(first, () =>"
 replace = "  first ?? Stream.catch(first, () =>"
-catcher = { test = "plugins/layout/src/root.test.ts", title = "keeps streaming and subscribes to pico/ui/opens again a second after each time pico/ui ends it for falling behind, also when the next subscriptions are denied" }
+catcher = { test = "plugins/layout/src/root.test.ts", title = "keeps streaming while each subscription to pico/ui/opens is denied, asks again at most once a second, and shows the opens after one goes through" }
 
 [[mutant]]
 id = "layout: (root) pico/layout subscribes to pico/ui/opens again only once"
 file = 'plugins/layout/src/index.ts'
 find = "      Schedule.forever,"
 replace = "      Schedule.recurs(0),"
-catcher = { test = "plugins/layout/src/root.test.ts", title = "keeps streaming and subscribes to pico/ui/opens again a second after each time pico/ui ends it for falling behind, also when the next subscriptions are denied" }
+catcher = { test = "plugins/layout/src/root.test.ts", title = "keeps streaming while each subscription to pico/ui/opens is denied, asks again at most once a second, and shows the opens after one goes through" }
 
 [[mutant]]
 id = "layout: (root) pico/layout subscribes to pico/ui/opens again at once"

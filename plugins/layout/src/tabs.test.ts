@@ -605,10 +605,16 @@ describe("Tabs", () => {
     expect(panes(tree())).toHaveLength(1);
   });
 
-  it("shows an empty launcher and subscribes to no view when there are no views", () => {
+  it("shows one Space with one Pane whose launcher lists no view, and subscribes to the slots only, when there are no views", () => {
     const { tree } = mount({ props: { views: [] } });
+    expect(spaces(tree())).toStrictEqual(["[New Space]"]);
+    expect(panes(tree())).toStrictEqual(fresh);
+    expect(texts(tree())).toContain("Open a view");
     expect(launcherItems(tree())).toStrictEqual([]);
-    expect(views(tree())).toStrictEqual([]);
+    expect(subscribes(tree())).toStrictEqual([
+      slot("pico/layout/strip-end"),
+      slot("pico/layout/launcher"),
+    ]);
   });
 
   it("renders nothing more once it is disposed", () => {

@@ -121,7 +121,12 @@ describe("pico/layout/root", () => {
 type Opens = ReadonlyArray<{ readonly id: string; readonly call: unknown }>;
 
 const opensOf = (op: ViewOp | undefined): Opens => {
-  const props = op?._tag === "Put" ? propsOfRow(op.row.node) : undefined;
+  const props =
+    op?._tag === "Put"
+      ? propsOfRow(op.row.node)
+      : op?._tag === "Snapshot" && op.rows[0] !== undefined
+        ? propsOfRow(op.rows[0].node)
+        : undefined;
   return typeof props === "object" && props !== null && "opens" in props
     ? (props.opens as Opens)
     : [];
@@ -151,9 +156,15 @@ const aSecond = Effect.andThen(
 const openAfterASecond = (call: ReturnType<typeof page>) =>
   Effect.andThen(aSecond, Actions.call(UiApi.actions.open, { call }));
 
+const pages = (from: number, to: number) =>
+  Array.from({ length: to - from + 1 }, (_, at) => page(from + at));
+
+const openAll = (from: number, to: number) =>
+  Effect.forEach(pages(from, to), (call) => Actions.call(UiApi.actions.open, { call }));
+
 describe("pico/layout/root and pico/ui/open", () => {
   it.effect(
-    "puts the root row again for each open an agent asks for while it streams, with every open since the subscription began, oldest first, in the props, to every subscriber",
+    "sends the root row again after the opens an agent asks for, each time listing in the props every open since the subscription began, oldest first, to every subscriber",
     () =>
       withLayout(
         ["alpha"],
@@ -161,79 +172,42 @@ describe("pico/layout/root and pico/ui/open", () => {
           const first = yield* Actions.subscribe(LayoutApi.actions.root, {});
           const second = yield* Actions.subscribe(LayoutApi.actions.root, {});
           const views = [view("alpha", "Alpha")];
-          expect(yield* Actions.call(UiApi.actions.open, { call: page(1) })).toStrictEqual({
-            reached: 2,
-          });
-          yield* Actions.call(UiApi.actions.open, { call: page(2) });
-          const ops = yield* Stream.runCollect(Stream.take(first, 3));
-          const [, , two] = ops;
+          expect(yield* openAll(1, 2)).toStrictEqual([{ reached: 2 }, { reached: 2 }]);
+          const pull = yield* Stream.toPull(first);
+          const [head] = yield* pull;
+          expect(head?._tag).toBe("Snapshot");
+          const two = yield* pulling(pull)(endsWith(2));
           const [one, other] = opensOf(two);
-          expect(ops).toStrictEqual([
-            snapshot(defaults, views),
-            { _tag: "Put", row: rootRow(defaults, { views, opens: [one] }) },
-            { _tag: "Put", row: rootRow(defaults, { views, opens: [one, other] }) },
-          ]);
-          expect(opensOf(two).map((open) => open.call)).toStrictEqual([page(1), page(2)]);
+          expect(two).toStrictEqual({
+            _tag: "Put",
+            row: rootRow(defaults, { views, opens: [one, other] }),
+          });
+          expect(opensOf(two).map((open) => open.call)).toStrictEqual(pages(1, 2));
           expect(one?.id).not.toBe(other?.id);
-          const [, again] = yield* Stream.runCollect(Stream.take(second, 2));
-          expect(opensOf(again)).toStrictEqual([one]);
+          const again = yield* pulling(yield* Stream.toPull(second))(endsWith(2));
+          expect(opensOf(again)).toStrictEqual([one, other]);
         }),
       ),
   );
 
-  it.effect("keeps only the 16 most recent opens in the props", () =>
-    withLayout(
-      ["alpha"],
-      Effect.gen(function* () {
-        const ops = yield* Actions.subscribe(LayoutApi.actions.root, {});
-        const read = yield* Effect.forkChild(Stream.runCollect(Stream.take(ops, 21)));
-        for (let n = 1; n <= 20; n += 1) yield* Actions.call(UiApi.actions.open, { call: page(n) });
-        const last = (yield* Fiber.join(read)).at(-1);
-        expect(opensOf(last).map((open) => open.call)).toStrictEqual(
-          Array.from({ length: 16 }, (_, at) => page(at + 5)),
-        );
-      }),
-    ),
-  );
-
   it.effect(
-    "keeps streaming and subscribes to pico/ui/opens again a second after each time pico/ui ends it for falling behind, also when the next subscriptions are denied",
-    () => {
-      const gate: OpensGate = { shut: false, subscriptions: 0 };
-      return withLayout(
+    "takes every open while its subscriber reads nothing, and lists the 64 most recent in the next row it reads",
+    () =>
+      withLayout(
         ["alpha"],
         Effect.gen(function* () {
-          const ops = yield* Actions.subscribe(LayoutApi.actions.root, {});
-          const pullUntil = pulling(yield* Stream.toPull(ops));
-          // Each round sends opens while nothing reads the root, until pico/ui ends pico/layout's
-          // subscription to pico/ui/opens, then reads until the open of page n arrives. In the
-          // second round the subscriptions after that are denied for 3 seconds.
-          for (const [n, denied] of [
-            [99, false],
-            [98, true],
-          ] as const) {
-            for (let k = 1; k <= 40; k += 1)
-              yield* Actions.call(UiApi.actions.open, { call: page(1000 * n + k) });
-            const reader = yield* Effect.forkChild(pullUntil(endsWith(n)));
-            if (denied) {
-              gate.shut = true;
-              const before = gate.subscriptions;
-              for (let tick = 0; tick < 3; tick += 1) yield* aSecond;
-              expect(gate.subscriptions - before).toBeGreaterThan(1);
-              expect(reader.pollUnsafe()).toBeUndefined();
-              gate.shut = false;
-            }
-            const answer = yield* Effect.repeat(openAfterASecond(page(n)), {
-              until: ({ reached }) => reached > 0,
-              times: 10,
-            });
-            expect(answer).toStrictEqual({ reached: 1 });
-            expect(opensOf(yield* Fiber.join(reader)).at(-1)?.call).toStrictEqual(page(n));
-          }
+          const pull = yield* Stream.toPull(yield* Actions.subscribe(LayoutApi.actions.root, {}));
+          const [head] = yield* pull;
+          expect(opensOf(head)).toStrictEqual([]);
+          expect(yield* openAll(1, 40)).toStrictEqual(pages(1, 40).map(() => ({ reached: 1 })));
+          const forty = yield* pulling(pull)(endsWith(40));
+          expect(opensOf(forty).map((open) => open.call)).toStrictEqual(pages(1, 40));
+          expect(new Set(opensOf(forty).map((open) => open.id)).size).toBe(40);
+          expect(yield* openAll(41, 80)).toStrictEqual(pages(41, 80).map(() => ({ reached: 1 })));
+          const eighty = yield* pulling(pull)(endsWith(80));
+          expect(opensOf(eighty).map((open) => open.call)).toStrictEqual(pages(17, 80));
         }),
-        gate,
-      );
-    },
+      ),
   );
 
   it.effect(

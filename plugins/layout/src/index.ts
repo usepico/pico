@@ -11,7 +11,7 @@ import { LayoutApi } from "./api.ts";
 
 type Open = typeof UiApi.actions.opens.output.Type;
 
-const kept = 16;
+const kept = 64;
 
 const pause = "1 second";
 
@@ -83,19 +83,23 @@ export const layout = (deviceFile: URL) =>
                     ],
                   },
                 });
-                return Stream.concat(
-                  Stream.succeed<ViewOp>({ _tag: "Snapshot", rows: [rowOf([])] }),
-                  opens.pipe(
-                    Stream.mapAccum(
-                      (): ReadonlyArray<Open> => [],
-                      (recent, open) => {
-                        const next = [...recent, open].slice(-kept);
-                        return [
-                          next,
-                          [{ _tag: "Put", row: rowOf(next) } satisfies ViewOp],
-                        ] as const;
-                      },
-                    ),
+                return Stream.scan(
+                  opens,
+                  (): ReadonlyArray<Open> => [],
+                  (recent, open) => [...recent, open].slice(-kept),
+                ).pipe(
+                  Stream.buffer({ capacity: 1, strategy: "sliding" }),
+                  Stream.mapAccum(
+                    () => true,
+                    (first, recent) =>
+                      [
+                        false,
+                        [
+                          first
+                            ? ({ _tag: "Snapshot", rows: [rowOf(recent)] } satisfies ViewOp)
+                            : ({ _tag: "Put", row: rowOf(recent) } satisfies ViewOp),
+                        ],
+                      ] as const,
                   ),
                 );
               }),

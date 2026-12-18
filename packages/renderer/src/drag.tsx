@@ -5,7 +5,6 @@ import {
   DndContext,
   DragOverlay,
   PointerSensor,
-  useDndContext,
   useDndMonitor,
   useDraggable,
   useDroppable,
@@ -30,8 +29,6 @@ import type { Point } from "./zones.ts";
 import { TreeView } from "./nodes.tsx";
 import { decodeDeviceTree, type DeviceTreeOf } from "./tree.ts";
 
-// What a source carries for its Scope to read when its drag starts: an item for the innermost
-// onDrag around it, or a splitter.
 type Grip =
   | { readonly _tag: "Item"; readonly drag: Drag; readonly to: string }
   | { readonly _tag: "Resize"; readonly resize: Resize };
@@ -70,26 +67,24 @@ const resizeCursor = (axis: "x" | "y") => {
 };
 
 // Forces a splitter's cursor from the press dnd-kit takes, so the move that starts its drag and
-// every move off the thin splitter show it too.
-const ResizeCursor = () => {
-  const { draggableNodes } = useDndContext();
+// every move off the thin splitter show it too. dnd-kit reports no abort for a press whose
+// splitter has left the tree, so the splitter drops the cursor when it goes.
+const useResizeCursor = (id: string, resize: Resize | undefined) => {
   const restore = useRef<(() => void) | undefined>(undefined);
   const unforce = () => {
     restore.current?.();
     restore.current = undefined;
   };
   useDndMonitor({
-    onDragPending: ({ id }) => {
-      if (restore.current !== undefined) return;
-      const grip: Grip | undefined = draggableNodes.get(id)?.data.current?.["grip"];
-      if (grip?._tag === "Resize") restore.current = resizeCursor(grip.resize.axis);
+    onDragPending: ({ id: pressed }) => {
+      if (resize === undefined || pressed !== id || restore.current !== undefined) return;
+      restore.current = resizeCursor(resize.axis);
     },
     onDragAbort: unforce,
     onDragEnd: unforce,
     onDragCancel: unforce,
   });
   useEffect(() => unforce, []);
-  return null;
 };
 
 const Scope = ({
@@ -195,7 +190,6 @@ const Scope = ({
       onDragEnd={({ delta, collisions: found }) => end("drop", delta, hitIn(found))}
       onDragCancel={({ delta }) => end("cancel", delta, null)}
     >
-      <ResizeCursor />
       {children}
       {createPortal(
         <DragOverlay
@@ -225,8 +219,10 @@ const useGestures = ({ drag, drop, resize }: Gestures): Bound => {
       : drag !== undefined && to !== undefined
         ? { _tag: "Item", drag, to }
         : undefined;
+  const sourceId = grip?._tag === "Item" ? grip.drag.id : `${own} grip`;
+  useResizeCursor(sourceId, resize);
   const source = useDraggable({
-    id: grip?._tag === "Item" ? grip.drag.id : `${own} grip`,
+    id: sourceId,
     disabled: grip === undefined,
     data: { grip },
   });

@@ -35,7 +35,6 @@ const shows = (element: Element, at: Point) =>
   within(element.getBoundingClientRect(), at) &&
   getScrollableAncestors(element).every((around) => within(around.getBoundingClientRect(), at));
 
-// The innermost target that takes the kind: the smallest that shows at the point.
 export const targetAt = (candidates: ReadonlyArray<Candidate>, kind: string, at: Point) => {
   let found: { readonly candidate: Candidate; readonly area: number } | undefined;
   for (const candidate of candidates) {

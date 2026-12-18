@@ -25,22 +25,16 @@ export const gesturesOf = (props: {
     ? undefined
     : { drag: props.drag, drop: props.drop, resize: props.resize };
 
-// What the element of a node with gestures takes: its element, and the pointer down that may start
-// a drag.
 export interface Bound {
   readonly ref: (element: unknown) => void;
   readonly onPointerDown: ((event: PointerEvent) => void) | undefined;
 }
 
-// Drags as a shell's pointer draws them: Scope holds one Device's drags and useGestures binds a
-// node's element to them. A shell that gives none leaves drag, drop and resize inert.
 export interface DragKit {
   readonly Scope: ComponentType<{ readonly dispatch: Dispatch; readonly children: ReactNode }>;
   readonly useGestures: (gestures: Gestures) => Bound;
 }
 
-// The drag kit the shell gave Roots.
 export const Drags = createContext<DragKit | undefined>(undefined);
 
-// The event of the innermost View with onDrag around a node.
 export const DragTo = createContext<string | undefined>(undefined);

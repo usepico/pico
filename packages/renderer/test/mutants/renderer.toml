@@ -1604,7 +1604,7 @@ catcher = { test = 'packages/renderer/src/drag.test.tsx', title = "forces the ro
 [[mutant]]
 id = 'drag: a splitter forces no cursor'
 file = 'packages/renderer/src/drag.tsx'
-find = '      if (grip?._tag === "Resize") restore.current = resizeCursor(grip.resize.axis);'
+find = '      restore.current = resizeCursor(resize.axis);'
 replace = ''
 catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'tells a splitter how far it moved since the drag began, forces the resize cursor meanwhile, and ends it' }
 
@@ -1702,8 +1702,8 @@ catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'tells the onD
 [[mutant]]
 id = 'drag: a pressed splitter forces its cursor only once its drag starts'
 file = 'packages/renderer/src/drag.tsx'
-find = '    onDragPending: ({ id }) => {'
-replace = '    onDragStart: ({ active: { id } }) => {'
+find = '    onDragPending: ({ id: pressed }) => {'
+replace = '    onDragStart: ({ active: { id: pressed } }) => {'
 catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'forces the resize cursor from the press on a splitter, and drops it when the press ends or Escape cancels it without a drag' }
 
 [[mutant]]
@@ -1740,6 +1740,13 @@ file = 'packages/renderer/src/drag.tsx'
 find = '  useEffect(() => unforce, []);'
 replace = ''
 catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'drops the forced resize cursor when its Device goes away while the splitter is pressed' }
+
+[[mutant]]
+id = 'drag: a pressed splitter that leaves the tree keeps its forced cursor'
+file = 'packages/renderer/src/drag.tsx'
+find = '  useEffect(() => unforce, []);'
+replace = ''
+catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'drops the forced resize cursor when the pressed splitter leaves the tree before a drag starts' }
 
 [[mutant]]
 id = 'drag: a disabled Pressable drags'

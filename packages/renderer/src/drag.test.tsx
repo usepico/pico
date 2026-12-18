@@ -403,6 +403,20 @@ it("drops the forced resize cursor when its Device goes away while the splitter 
   pointer("pointerup", 603, 200);
 });
 
+it("drops the forced resize cursor when the pressed splitter leaves the tree before a drag starts", async () => {
+  const { screen, redraw } = await mounted();
+  await hold(splitter(screen.container, 600, 100));
+  expect(forcedCursor()).toContain("cursor: col-resize !important");
+  const whole = layout();
+  redraw({ ...whole, c: whole.c.filter((child) => child.k !== "splitter") });
+  await vi.waitFor(() => expect(() => splitter(screen.container, 600, 100)).toThrow());
+  await moves([650, 200]);
+  await release(650, 200);
+  expect(forcedCursor()).not.toContain("resize");
+  expect(heard()).toEqual([]);
+  screen.unmount();
+});
+
 it("neither forces a cursor nor drags for a pointer that is not the primary one", async () => {
   const { screen, a1 } = await mounted();
   const element = splitter(screen.container, 600, 100);

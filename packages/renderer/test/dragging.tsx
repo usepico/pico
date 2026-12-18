@@ -200,5 +200,7 @@ export const forcedCursor = () => document.head.textContent ?? "";
 export const mounted = async (tree: Schema.Json = layout()) => {
   const { screen, redraw } = await recording(tree, undefined, drag);
   const a1 = await button(screen.container, "tab:a1");
+  // dnd-kit's monitors subscribe in effects React may run after the tree first shows.
+  await drawn(() => undefined);
   return { screen, redraw, a1 };
 };

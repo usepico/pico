@@ -11,6 +11,7 @@ import {
   read,
   S1,
   S2,
+  S3,
   search,
   user,
   withHistory,
@@ -40,6 +41,36 @@ describe("pico/history forgets deleted sessions", () => {
           ]);
           expect(found.text.split("\n")[0]).toMatch(/^Matches 1-1 of 1, best first\./u);
           expect(yield* failureOf(read({ session: S1 }))).toBe(`no session has the id ${S1}`);
+        }),
+      ),
+  );
+
+  it.effect(
+    "forgets the messages of a deleted session whose id a new session took, in search and in read",
+    () =>
+      withHistory(
+        Effect.gen(function* () {
+          yield* create(S1);
+          const [old] = yield* write(S1, [user("the heron waits")]);
+          yield* indexed(S1, old);
+          yield* deleteSession(S1);
+          yield* create(S1);
+          yield* write(S1, [user("a new start")]);
+          yield* create(S3);
+          const [later] = yield* write(S3, [user("written after the new start")]);
+          yield* indexed(S3, later);
+          expect(yield* search({ query: "heron" })).toEqual({
+            hits: [],
+            more: false,
+            text: "No match.",
+          });
+          yield* create(S2);
+          const [other] = yield* write(S2, [user("the heron flies")]);
+          yield* indexed(S2, other);
+          yield* deleteSession(S2);
+          yield* create(S2);
+          const shown = yield* read({ session: S2 });
+          expect(shown.messages).toEqual([]);
         }),
       ),
   );

@@ -1,5 +1,6 @@
 // Runs pico/history on a real kernel with the plugins it needs, pico/transcript and pico/tools, and
-// pico/loop beside a pico/models double that answers every request with the text "ok". The script
+// pico/loop beside a pico/models double that answers with the text "ok" or the tool call a message
+// asks for. The script
 // runs as acme/notes, a test plugin that writes entries, sends inputs and calls pico/history.
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as DateTime from "effect/DateTime";
@@ -24,8 +25,14 @@ import {
 import { history } from "@usepico/history";
 import { HistoryApi } from "@usepico/history/api";
 import { loop } from "@usepico/loop";
-import { LoopApi } from "@usepico/loop/api";
-import { type ModelRef, ModelsApi, type ReplyPart } from "@usepico/models/api";
+import { InputId, LoopApi } from "@usepico/loop/api";
+import {
+  type ModelRef,
+  ModelsApi,
+  type ReplyPart,
+  ToolCallId,
+  ToolName,
+} from "@usepico/models/api";
 import { tools } from "@usepico/tools";
 import { ToolsApi } from "@usepico/tools/api";
 import { transcript } from "@usepico/transcript";
@@ -42,8 +49,12 @@ export const millis = (iso: string) => DateTime.toEpochMillis(DateTime.makeUnsaf
 
 type NewEntry = (typeof TranscriptApi.actions.write.input.Type)["entries"][number];
 
+let inputs = 0;
+
+// An input as pico/loop writes it, with a key of its own.
 export const user = (text: string, from = "pico/server", notice?: true): NewEntry => ({
   kind: "input",
+  key: `01KDVDNC${String((inputs += 1)).padStart(18, "0")}`,
   data: notice === undefined ? { from, text } : { from, text, notice },
 });
 
@@ -78,19 +89,41 @@ type Script<A, Name extends string> = Effect.Effect<
 // Uses of each name, as a plugin's handlers get them.
 type UsesEach<Name extends string> = Name extends unknown ? Uses<Name> : never;
 
+const replyWith = (content: ReadonlyArray<ReplyPart>) => ({
+  _tag: "Reply" as const,
+  model: fable,
+  content,
+  stop: "end" as const,
+  usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 },
+});
+
+// A user message "tool_run <name> <args as JSON>" gets a reply that calls that tool through
+// tool_run; every other request gets the text "ok".
+const toolRun = /^tool_run (\S+) (.*)$/su;
+
 const models = Plugin.define(ModelsApi, {
   setup: () =>
     Effect.succeed({
       check: { run: () => Effect.succeed({ contextWindow: null }) },
       reply: {
-        run: () =>
-          Effect.succeed({
-            _tag: "Reply" as const,
-            model: fable,
-            content: [{ type: "text" as const, text: "ok" }],
-            stop: "end" as const,
-            usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 },
-          }),
+        run: ({ messages }: typeof ModelsApi.actions.reply.input.Type) => {
+          const last = messages.at(-1);
+          const said =
+            last?.role === "user" ? last.parts.findLast((part) => part.type === "text") : undefined;
+          const asked = said?.type === "text" ? toolRun.exec(said.text) : null;
+          return Effect.succeed(
+            asked === null
+              ? replyWith([{ type: "text", text: "ok" }])
+              : replyWith([
+                  {
+                    type: "call",
+                    id: ToolCallId.make("call-1"),
+                    name: ToolName.make("tool_run"),
+                    input: { name: asked[1] ?? "", args: JSON.parse(asked[2] ?? "{}") },
+                  },
+                ]),
+          );
+        },
       },
     }),
 });
@@ -230,7 +263,7 @@ export const read = (input: typeof HistoryApi.actions.read.input.Type) =>
 // Waits until pico/history has indexed the message at seq, and so every entry before it.
 export const indexed = (session: SessionId, seq: Seq) =>
   Effect.gen(function* () {
-    for (let turn = 0; turn < 100_000; turn++) {
+    for (let turn = 0; turn < 20_000; turn++) {
       const { messages } = yield* read({ session, around: seq, window: 0 });
       if (messages.some((message) => message.seq === seq)) return;
       yield* Effect.yieldNow;
@@ -283,4 +316,18 @@ export const writeAt = <const E extends ReadonlyArray<readonly [string, NewEntry
       Effect.andThen(TestClock.setTime(millis(iso)), writeOne(session, entry)),
     ),
     (seqs) => seqs as unknown as Seqs<E>,
+  );
+
+const inputIds = ["01KDVDNAZ9GMVY4WD7SY5WWXHK", "01KDVDNAZFKHP1DQ6EJXHTHPZS"];
+
+// Sends session its nth input, from 1, with text, as acme/notes.
+export const send = (session: SessionId, nth: 1 | 2, text: string) =>
+  Effect.flatMap(
+    Actions.call(LoopApi.actions.send, {
+      session,
+      id: InputId.make(inputIds[nth - 1] ?? ""),
+      text,
+    }),
+    (sent) =>
+      sent._tag === "Sent" ? Effect.succeed(sent.seq) : Effect.die(`send answered ${sent._tag}`),
   );

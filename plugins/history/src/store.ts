@@ -120,15 +120,21 @@ const store = (sql: SqlClient.SqlClient) => {
         (rows) => rows.map(({ session }) => session),
       ),
     ),
-    drop: (session: SessionId) =>
-      Effect.orDie(
+    // Drops the session's messages, or only those before the seq given, and answers how many.
+    drop: (session: SessionId, before?: Seq) => {
+      const below = before === undefined ? sql.literal("") : sql`AND seq < ${before}`;
+      return Effect.orDie(
         sql.withTransaction(
           Effect.andThen(
-            sql`DELETE FROM words WHERE rowid IN (SELECT seq FROM messages WHERE session = ${session})`,
-            sql`DELETE FROM messages WHERE session = ${session}`,
+            sql`DELETE FROM words WHERE rowid IN (SELECT seq FROM messages WHERE session = ${session} ${below})`,
+            Effect.map(
+              sql`DELETE FROM messages WHERE session = ${session} ${below} RETURNING seq`,
+              (rows) => rows.length,
+            ),
           ),
         ),
-      ),
+      );
+    },
     search: (
       match: string,
       scope: Scope,

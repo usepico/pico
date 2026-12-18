@@ -4,7 +4,7 @@ import { ActionFailed, Actions } from "@usepico/kernel-api";
 import { TranscriptApi } from "@usepico/transcript/api";
 import { type HistoryApi, readLimit, window as windowSize } from "./api.ts";
 import { readText, type ReadShown } from "./model-text.ts";
-import { filterOf, shownMessage } from "./search.ts";
+import { filterOf, pruned, shownMessage } from "./search.ts";
 import type { Message, Store } from "./store.ts";
 
 type ReadInput = typeof HistoryApi.actions.read.input.Type;
@@ -57,6 +57,7 @@ export const read = (store: Store) => (input: ReadInput) =>
       yield* store.drop(input.session);
       return yield* ActionFailed.failed(`no session has the id ${input.session}`);
     }
+    yield* pruned(store, input.session);
     const zone = yield* Effect.sync(DateTime.zoneMakeLocal);
     const seq = input.around;
     const { messages, more, how } = yield* seq === undefined

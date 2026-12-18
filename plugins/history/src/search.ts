@@ -41,11 +41,12 @@ const hitOf = (message: Message, terms: ReadonlyArray<Term>, zone: DateTime.Time
   ...snippetOf(message.text, spansOf(message.text, terms)),
 });
 
-// Sessions pico/transcript no longer has; their messages leave the index.
-const gone = (store: Store, sessions: ReadonlyArray<SessionId>) =>
-  Effect.filter(new Set(sessions), (session) =>
-    Effect.map(Actions.call(TranscriptApi.actions.session, { session }), (found) => found === null),
-  ).pipe(Effect.tap((dropped) => Effect.forEach(dropped, store.drop)));
+// Messages from before a session's oldest entry belong to a session pico/transcript deleted,
+// which a new session may have taken the id of; they leave the index.
+export const pruned = (store: Store, session: SessionId) =>
+  Effect.flatMap(Actions.call(TranscriptApi.actions.read, { session, limit: 1 }), ({ entries }) =>
+    store.drop(session, entries[0]?.seq),
+  );
 
 export const search = (store: Store) => (input: typeof HistoryApi.actions.search.input.Type) =>
   Effect.gen(function* () {
@@ -61,13 +62,15 @@ export const search = (store: Store) => (input: typeof HistoryApi.actions.search
     };
     const find = store.search(matchQuery(terms), scope, { order, limit, offset });
     let found = terms.length === 0 ? { rows: [], total: 0 } : yield* find;
-    while (
-      (yield* gone(
-        store,
-        found.rows.map(({ session }) => session),
-      )).length > 0
-    )
-      found = yield* find;
+    const pruneHits = Effect.suspend(() =>
+      Effect.map(
+        Effect.forEach(new Set(found.rows.map(({ session }) => session)), (session) =>
+          pruned(store, session),
+        ),
+        (counts) => counts.some((count) => count > 0),
+      ),
+    );
+    while (yield* pruneHits) found = yield* find;
     const { rows, total } = found;
     const hits = rows.map((message) => hitOf(message, terms, zone));
     return {

@@ -2,6 +2,8 @@ import { describe, expect, it } from "@effect/vitest";
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import { Actions } from "@usepico/kernel-api";
+import { TranscriptApi } from "@usepico/transcript/api";
 import {
   create,
   indexed,
@@ -22,7 +24,7 @@ const kestrels = Effect.map(search({ query: "kestrel", order: "newest", limit: 5
 
 describe("pico/history catches up after a restart", () => {
   it.effect(
-    "finds the messages written while it was off, in a session it knew and in a new one, once each",
+    "finds the messages written while it was off, in a session it knew and after the first 250 entries of a new one, once each",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
@@ -42,6 +44,13 @@ describe("pico/history catches up after a restart", () => {
           Effect.gen(function* () {
             const [third] = yield* write(S1, [user("kestrel three")]);
             yield* create(S2);
+            yield* Actions.call(TranscriptApi.actions.write, {
+              session: S2,
+              entries: [
+                user("filler 0"),
+                ...Array.from({ length: 249 }, (_, i) => user(`filler ${i + 1}`)),
+              ],
+            });
             const [fourth] = yield* write(S2, [user("kestrel four")]);
             return { third: third, fourth: fourth };
           }),

@@ -1,19 +1,20 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import { ToolCallId, ToolName } from "@usepico/models/api";
 import {
   clockAt,
   create,
   failureOf,
   indexed,
   read,
+  reply,
   S1,
   S2,
   S3,
   said,
   search,
   seqsOf,
-  toolResult,
   user,
   withHistory,
   write,
@@ -97,11 +98,35 @@ describe("pico/history/search filters", () => {
   );
 });
 
+describe("pico/history defaults", () => {
+  it.effect("search answers 8 matches and read 20 messages unless limit says otherwise", () =>
+    withHistory(
+      Effect.gen(function* () {
+        yield* create(S1);
+        const seqs = yield* write(
+          S1,
+          Array.from({ length: 25 }, (_, i) => user(`wren ${i}`)),
+        );
+        const last = seqs.at(-1);
+        if (last === undefined) return yield* Effect.die("nothing was written");
+        yield* indexed(S1, last);
+        const found = yield* search({ query: "wren" });
+        expect({ hits: found.hits.length, more: found.more }).toEqual({ hits: 8, more: true });
+        const shown = yield* read({ session: S1 });
+        expect({ messages: shown.messages.length, more: shown.more }).toEqual({
+          messages: 20,
+          more: true,
+        });
+      }),
+    ),
+  );
+});
+
 describe("pico/history/read", () => {
   const conversation = [
     user("u1"),
     said("a1"),
-    toolResult("not a message"),
+    reply([{ type: "call", id: ToolCallId.make("c1"), name: ToolName.make("lpq"), input: {} }]),
     said("a2"),
     user("u2"),
     said("a3"),

@@ -46,6 +46,10 @@ describe("snippetOf", () => {
     ]);
   });
 
+  it("marks a word whatever its case and accents, as FTS5 matches it", () => {
+    expect(marked(snippet("A NAÏVE café", "naive Cafe"))).toEqual(["NAÏVE", "café"]);
+  });
+
   it("never splits a character outside the BMP at a cut end", () => {
     const text = `${"😀".repeat(100)} osprey ${"😀".repeat(100)}`;
     const found = snippet(text, "osprey");

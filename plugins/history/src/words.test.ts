@@ -62,7 +62,15 @@ describe("pico/history/search matches words", () => {
           const k = seqs[10];
           yield* indexed(S1, seqs[11]);
           const found = (query: string) => Effect.map(search({ query, limit: 50 }), seqsOf);
-          for (const query of ['"quoted"', "*star*", "-dash", "AND", "NEAR(the end)", "(and"])
+          for (const query of [
+            '"quoted"',
+            "*star*",
+            "-dash",
+            "AND",
+            "NEAR(the end)",
+            "(and",
+            "quoted *",
+          ])
             expect([query, yield* found(query)]).toEqual([query, [k]]);
           expect((yield* found('回退"')).toSorted((x, y) => x - y)).toEqual([
             seqs[0],

@@ -1859,9 +1859,19 @@ catcher = { test = 'packages/renderer/src/reveal-nested.test.tsx', title = 'scro
 [[mutant]]
 id = "renderer: (reveal) a reorder of a view's rows inside a ScrollView is not measured again"
 file = 'packages/renderer/src/subscription.tsx'
-find = '  useKeyOrder(rows.map((row) => row.tree));'
+find = '''  useKeyOrder(
+    rows.map((row) => row.tree),
+    rows.map((row) => row.key),
+  );'''
 replace = ''
 catcher = { test = 'packages/renderer/src/reveal-nested.test.tsx', title = 'keeps a keyed row of a view inside the content in view when the rows reorder' }
+
+[[mutant]]
+id = "renderer: (reveal) a swap of a view's rows that moves no node key inside a ScrollView is not measured again"
+file = 'packages/renderer/src/subscription.tsx'
+find = '''    rows.map((row) => row.key),'''
+replace = ''
+catcher = { test = 'packages/renderer/src/reveal-nested.test.tsx', title = 'keeps a keyed row of a view inside the content in view when rows without a node key swap around it' }
 
 [[mutant]]
 id = "renderer: (reveal) a reorder that the nearest ScrollView hears of measures nothing"

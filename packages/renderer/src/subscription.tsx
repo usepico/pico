@@ -49,7 +49,10 @@ export const Subscription = ({
   }, [state]);
   const view = showing(state);
   const rows = view._tag === "Shown" ? ordered(view.rows) : [];
-  useKeyOrder(rows.map((row) => row.tree));
+  useKeyOrder(
+    rows.map((row) => row.tree),
+    rows.map((row) => row.key),
+  );
   useBoxless(onLayout, view._tag === "Waiting" || (view._tag === "Shown" && view.rows.size !== 1));
   switch (view._tag) {
     case "Waiting":

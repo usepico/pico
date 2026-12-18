@@ -52,11 +52,14 @@ export const useReported = (
   };
 };
 
-// Keyed nodes that only change places draw no new layout, so the nearest ScrollView measures again
-// whenever the keys in the trees a node draws change order.
-export const useKeyOrder = (trees: ReadonlyArray<AnyTree>) => {
+// Nodes that only change places draw no new layout, so the nearest ScrollView measures again
+// whenever the React keys of the trees a node draws, or the node keys inside them, change order.
+export const useKeyOrder = (
+  trees: ReadonlyArray<AnyTree>,
+  reactKeys: ReadonlyArray<string> = [],
+) => {
   const reveals = useContext(Reporting);
-  const order = JSON.stringify(keysIn(trees));
+  const order = JSON.stringify([reactKeys, keysIn(trees)]);
   useLayoutEffect(() => reveals?.measure(), [reveals, order]);
 };
 

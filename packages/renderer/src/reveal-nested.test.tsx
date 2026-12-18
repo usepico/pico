@@ -110,6 +110,42 @@ it("keeps a keyed row of a view inside the content in view when the rows reorder
   screen.unmount();
 });
 
+it("keeps a keyed row of a view inside the content in view when rows without a node key swap around it", async () => {
+  const strip = { action: "acme/fix/chips", input: {} };
+  const { daemon, screen } = await recording({
+    t: "View",
+    c: [
+      {
+        t: "ScrollView",
+        p: { horizontal: true, reveal: "c12" },
+        c: [nest(0, [{ t: "Subscribe", p: strip }])],
+      },
+    ],
+  });
+  await vi.waitFor(() => expect(daemon.open(strip.action)).toHaveLength(1));
+  const rows = (wide: string, narrow: string) => ({
+    _tag: "Snapshot",
+    rows: [
+      ...chips.slice(0, 12).map((k, at) => ({ key: k, order: `${at + 10}`, node: chip(k) })),
+      { key: "c12", order: "31", node: chip("c12") },
+      { key: "wide", order: wide, node: { t: "View", c: ["wide"] } },
+      { key: "narrow", order: narrow, node: { t: "View", c: ["narrow"] } },
+    ],
+  });
+  daemon.send(strip.action, rows("30", "32"));
+  const scroller = await scrollerOf(screen.container, 1);
+  const row = arrangeDeep(scroller, true, (element) =>
+    element === scroller ? 300 : element.textContent === "wide" ? 400 : undefined,
+  );
+  // c12 spans 1360 to 1440 after c0 to c11 and the wide row.
+  await vi.waitFor(() => expect(scroller.scrollLeft).toBe(1140));
+  daemon.send(strip.action, rows("32", "30"));
+  // c12 spans 1040 to 1120 after c0 to c11 and the narrow row, and no element changed size.
+  await vi.waitFor(() => expect(scroller.scrollLeft).toBe(1040));
+  row.stop();
+  screen.unmount();
+});
+
 it("keeps a keyed node a Device draws inside the content in view when the Device's tree reorders", async () => {
   const { daemon, screen, device, root } = await recorders();
   const strip = (ks: ReadonlyArray<string>) => ({

@@ -9,6 +9,7 @@ interface State {
   readonly withB: boolean;
   readonly reveal: string;
   readonly inserted: number;
+  readonly shifted: boolean;
   readonly autoFocus: boolean;
   readonly text: string;
 }
@@ -44,12 +45,17 @@ const box = (label: string, style: Record<string, Schema.Json>): DeviceTree => (
   c: [label],
 });
 
-const tab = (k: string): DeviceTree => ({
+// t4 and t6 carry no k, and "shift" moves t5 without changing the strip's width.
+const shiftedWidths: Readonly<Record<string, number>> = { t4: 110, t6: 10 };
+const tab = (k: string, shifted: boolean): DeviceTree => ({
   t: "View",
-  k,
-  p: { style: { width: 60, padding: 4 } },
+  ...(k in shiftedWidths ? {} : { k }),
+  p: { style: { width: (shifted ? shiftedWidths[k] : undefined) ?? 60, padding: 4 } },
   c: [k],
 });
+
+const ring =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 24"><circle cx="30" cy="12" r="10" fill="#16a34a"/></svg>';
 
 const pixel =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGOwbvr2HwAFYgKzn+LXXwAAAABJRU5ErkJggg==";
@@ -96,8 +102,9 @@ const drive = (state: State): ReadonlyArray<DeviceTree> => [
       ),
       button("toggle-b", state.withB ? "remove b" : "add b"),
       button("toggle-keyed", state.keyed ? "parts by place" : "parts by k"),
-      ...["t0", "t5", "t29", "image"].map((k) => button(`reveal-${k}`, `reveal ${k}`)),
+      ...["t0", "t5", "t29", "image", "svg"].map((k) => button(`reveal-${k}`, `reveal ${k}`)),
       button("insert", "insert before"),
+      button("shift", "shift t5"),
       button("toggle-focus", state.autoFocus ? "hide autoFocus input" : "show autoFocus input"),
     ],
   },
@@ -143,13 +150,16 @@ const drive = (state: State): ReadonlyArray<DeviceTree> => [
         t: "ScrollView",
         p: { horizontal: true, reveal: state.reveal },
         c: [
-          ...Array.from({ length: state.inserted }, (_, at) => tab(`n${state.inserted - 1 - at}`)),
-          ...Array.from({ length: 30 }, (_, at) => tab(`t${at}`)),
+          ...Array.from({ length: state.inserted }, (_, at) =>
+            tab(`n${state.inserted - 1 - at}`, state.shifted),
+          ),
+          ...Array.from({ length: 30 }, (_, at) => tab(`t${at}`, state.shifted)),
           {
             t: "Image",
             k: "image",
             p: { src: { uri: pixel }, alt: "the image", width: 60, height: 24 },
           },
+          { t: "Svg", k: "svg", p: { xml: ring, width: 60, height: 24 } },
         ],
       },
     ],
@@ -178,7 +188,9 @@ const toggles: Readonly<Record<string, (state: State) => Partial<State>>> = {
   "reveal-t5": () => ({ reveal: "t5" }),
   "reveal-t29": () => ({ reveal: "t29" }),
   "reveal-image": () => ({ reveal: "image" }),
+  "reveal-svg": () => ({ reveal: "svg" }),
   insert: (state) => ({ inserted: state.inserted + 10 }),
+  shift: (state) => ({ shifted: !state.shifted }),
   "toggle-focus": (state) => ({ autoFocus: !state.autoFocus }),
 };
 
@@ -192,6 +204,7 @@ export const Inputs: Component = (_props, host) => {
     withB: true,
     reveal: "t29",
     inserted: 0,
+    shifted: false,
     autoFocus: false,
     text: "",
   };

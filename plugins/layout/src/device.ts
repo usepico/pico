@@ -1,110 +1,229 @@
 import * as Schema from "effect/Schema";
-import { Call, type Component, type DeviceTree } from "@usepico/ui-api";
+import { Call, type Component, Modifiers, Open } from "@usepico/ui-api";
+import {
+  closePane,
+  closeSpace,
+  closeTab,
+  currentOf,
+  encode,
+  focus,
+  focusedOf,
+  type How,
+  keyOf,
+  type Layout,
+  newSpace,
+  newTab,
+  open,
+  pruned,
+  restore,
+  setTitle,
+  SpaceId,
+  split,
+  switchTo,
+  TabId,
+} from "./state.ts";
+import { type Catalog, isDocument, type Overlay, render, switchable, type View } from "./view.ts";
 
-const View = Schema.Struct({ title: Schema.String, call: Call });
-type View = typeof View.Type;
-
-const decodeProps = Schema.decodeUnknownSync(Schema.Struct({ views: Schema.Array(View) }));
-
-const selectPrefix = "select:";
-
-const canonical = (value: Schema.Json): Schema.Json =>
-  Array.isArray(value)
-    ? value.map(canonical)
-    : typeof value === "object" && value !== null
-      ? Object.fromEntries(
-          Object.entries(value)
-            .sort(([a], [b]) => (a < b ? -1 : 1))
-            .map(([key, item]) => [key, canonical(item)]),
-        )
-      : value;
-
-const keyOf = (call: Call) => JSON.stringify([call.action, canonical(call.input)]);
-
-const empty: DeviceTree = {
-  t: "View",
-  p: { style: { flex: 1, alignItems: "center", justifyContent: "center" } },
-  c: [{ t: "Text", p: { style: { color: "$muted-foreground" } }, c: ["No views"] }],
-};
-
-const tab = (view: View, selected: boolean): DeviceTree => ({
-  t: "Pressable",
-  p: {
-    onPress: { event: `${selectPrefix}${keyOf(view.call)}` },
-    label: view.title,
-    style: {
-      paddingHorizontal: 8,
-      paddingVertical: 4,
-      borderRadius: "$radius",
-      backgroundColor: selected ? "$background" : "transparent",
-    },
-  },
-  c: [
-    {
-      t: "Text",
-      p: {
-        style: {
-          fontSize: 14,
-          fontWeight: "500",
-          color: selected ? "$foreground" : "$muted-foreground",
-        },
-      },
-      c: [view.title],
-    },
-  ],
+const ViewSchema = Schema.Struct({
+  title: Schema.String,
+  call: Call,
+  kind: Schema.optionalKey(Schema.Literals(["document", "tool"])),
+  label: Schema.optionalKey(Schema.String),
 });
 
-const viewOf = (views: ReadonlyArray<View>, key: Schema.Json | undefined) =>
-  views.find((view) => keyOf(view.call) === key);
+const decodeProps = Schema.decodeUnknownSync(
+  Schema.Struct({
+    views: Schema.Array(ViewSchema),
+    open: Schema.optionalKey(Schema.Struct({ id: Schema.String, call: Call })),
+  }),
+);
+const decodeModifiers = Schema.decodeUnknownOption(Modifiers);
+const decodeOpen = Schema.decodeUnknownOption(Open);
 
-const tabs = (views: ReadonlyArray<View>, shown: View | undefined): DeviceTree => {
-  if (shown === undefined) return empty;
-  return {
-    t: "View",
-    p: { style: { flex: 1, gap: 8 } },
-    c: [
-      {
-        t: "View",
-        p: {
-          style: {
-            flexDirection: "row",
-            alignSelf: "flex-start",
-            padding: 3,
-            borderRadius: "$radius",
-            backgroundColor: "$muted",
-          },
-        },
-        c: views.map((view) => tab(view, view === shown)),
-      },
-      { t: "View", p: { style: { flex: 1 } }, c: [{ t: "Subscribe", p: shown.call }] },
-    ],
-  };
+const phoneWidth = 600;
+const titlePrefix = "title:";
+
+const catalogOf = (views: ReadonlyArray<View>): Catalog => {
+  const byAction = new Map<string, View>();
+  for (const view of views)
+    if (!byAction.has(view.call.action)) byAction.set(view.call.action, view);
+  return { views, byAction };
 };
 
+const howOf = (value: unknown): How => {
+  const pressed = decodeModifiers(value);
+  if (pressed._tag === "None") return "tab";
+  const { meta, shift, alt } = pressed.value;
+  return meta ? "space" : shift ? "beside" : alt ? "replace" : "tab";
+};
+
+const none: Overlay = { _tag: "None" };
+
 export const Tabs: Component = (props, host) => {
-  let views = decodeProps(props).views;
-  let shown = viewOf(views, host.saved) ?? views[0];
+  const first = decodeProps(props);
+  let catalog = catalogOf(first.views);
+  let layout = restore(host.saved);
+  let overlay: Overlay = none;
+  let phone = false;
   let disposed = false;
-  const render = () => {
-    if (!disposed) host.render(tabs(views, shown));
+  let opened: string | undefined;
+  const asked = new Set<string>();
+
+  const draw = () => {
+    if (!disposed) host.render(render({ layout, catalog, phone, overlay }));
   };
-  render();
+
+  // Asks each open call's label query once while the call stays open, so a call that closes and
+  // opens again gets a fresh title.
+  const askTitles = () => {
+    const open = new Map<string, Call>();
+    for (const space of layout.spaces)
+      for (const tab of Object.values(space.tabs))
+        if (tab._tag === "View") open.set(keyOf(tab.call), tab.call);
+    for (const key of asked) if (!open.has(key)) asked.delete(key);
+    for (const [key, call] of open) {
+      const label = catalog.byAction.get(call.action)?.label;
+      if (label === undefined || asked.has(key)) continue;
+      asked.add(key);
+      host.call(`${titlePrefix}${key}`, { action: label, input: call.input });
+    }
+  };
+
+  const commit = (next: Layout) => {
+    const kept = pruned(next);
+    if (kept !== layout) {
+      layout = kept;
+      host.save(encode(layout));
+    }
+    if (overlay._tag === "Switcher") {
+      const space = currentOf(layout);
+      const order = overlay.order.filter((tab) => tab in space.tabs);
+      overlay =
+        order.length === 0
+          ? none
+          : { ...overlay, order, at: Math.min(overlay.at, order.length - 1) };
+    }
+    askTitles();
+  };
+
+  const openCall = (call: Call, how: How) =>
+    commit(open(layout, call, how, (each) => isDocument(catalog, each)));
+
+  const openRequested = (request: { readonly id: string; readonly call: Call } | undefined) => {
+    if (request === undefined || request.id === opened) return;
+    opened = request.id;
+    openCall(request.call, "tab");
+  };
+
+  const cycle = (step: 1 | -1) => {
+    if (overlay._tag === "Switcher") {
+      const size = overlay.order.length;
+      overlay = { ...overlay, at: (overlay.at + step + size) % size };
+      return;
+    }
+    const order = switchable({ layout, catalog });
+    if (order.length < 2) return;
+    overlay = { _tag: "Switcher", order, at: step === 1 ? 1 : order.length - 1 };
+  };
+
+  const handle = (event: string, value: Schema.Json | undefined) => {
+    const at = event.indexOf(":");
+    const verb = at < 0 ? event : event.slice(0, at);
+    const arg = at < 0 ? "" : event.slice(at + 1);
+    const tab = TabId.make(arg);
+    if (overlay._tag === "PhoneList" && ["focus", "space", "new-tab", "new-space"].includes(verb))
+      overlay = none;
+    switch (verb) {
+      case "open": {
+        const request = decodeOpen(value);
+        if (request._tag === "Some") openCall(request.value.call, howOf(request.value.modifiers));
+        return;
+      }
+      case "focus":
+        return commit(focus(layout, tab));
+      case "close":
+        return commit(closeTab(layout, tab));
+      case "split-right":
+        return commit(split(layout, tab, "row"));
+      case "split-down":
+        return commit(split(layout, tab, "column"));
+      case "close-pane":
+        return commit(closePane(layout, tab));
+      case "space":
+        return commit(switchTo(layout, SpaceId.make(arg)));
+      case "close-space":
+        return commit(closeSpace(layout, SpaceId.make(arg)));
+      case "new-space":
+        return commit(newSpace(layout));
+      case "space-at": {
+        const space = layout.spaces[Number(arg) - 1];
+        return space === undefined ? undefined : commit(switchTo(layout, space.id));
+      }
+      case "new-tab":
+        return commit(newTab(layout));
+      case "close-active": {
+        const focused = focusedOf(currentOf(layout));
+        return focused === undefined ? undefined : commit(closeTab(layout, focused));
+      }
+      case "launch": {
+        const colon = arg.indexOf(":");
+        const view = catalog.views[Number(arg.slice(0, colon))];
+        const from = arg.slice(colon + 1);
+        if (view === undefined) return;
+        const start = from === "" ? layout : focus(layout, TabId.make(from));
+        return commit(open(start, view.call, howOf(value), (each) => isDocument(catalog, each)));
+      }
+      case "cycle-next":
+        return cycle(1);
+      case "cycle-prev":
+        return cycle(-1);
+      case "cycle-commit": {
+        if (overlay._tag !== "Switcher") return;
+        const chosen = overlay.order[overlay.at];
+        overlay = none;
+        return chosen === undefined ? undefined : commit(focus(layout, chosen));
+      }
+      case "cycle-cancel":
+        overlay = none;
+        return;
+      case "phone-list":
+        overlay = { _tag: "PhoneList" };
+        return;
+      case "phone-list-close":
+        overlay = none;
+        return;
+    }
+  };
+
+  openRequested(first.open);
+  draw();
+  askTitles();
   return {
     update: (next) => {
-      views = decodeProps(next).views;
-      shown = (shown && viewOf(views, keyOf(shown.call))) ?? views[0];
-      render();
+      const decoded = decodeProps(next);
+      catalog = catalogOf(decoded.views);
+      openRequested(decoded.open);
+      askTitles();
+      draw();
     },
-    result: () => undefined,
-    dispatch: (event) => {
-      if (!event.startsWith(selectPrefix)) return;
-      const pressed = viewOf(views, event.slice(selectPrefix.length));
-      if (pressed === undefined) return;
-      shown = pressed;
-      host.save(keyOf(pressed.call));
-      render();
+    result: (id, outcome) => {
+      if (!id.startsWith(titlePrefix) || outcome._tag !== "Success") return;
+      if (typeof outcome.output !== "string") return;
+      const before = layout;
+      commit(setTitle(layout, id.slice(titlePrefix.length), outcome.output));
+      if (layout !== before) draw();
     },
-    resize: () => undefined,
+    dispatch: (event, value) => {
+      handle(event, value);
+      draw();
+    },
+    resize: ({ width }) => {
+      const next = width < phoneWidth;
+      if (next === phone) return;
+      phone = next;
+      overlay = none;
+      draw();
+    },
     dispose: () => {
       disposed = true;
     },

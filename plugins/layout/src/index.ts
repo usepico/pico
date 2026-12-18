@@ -5,8 +5,10 @@ import * as Stream from "effect/Stream";
 import { ActionFailed, Actions, Hooks, Plugin } from "@usepico/kernel-api";
 import { ServerApi } from "@usepico/server/api";
 import { UiApi } from "@usepico/ui/api";
-import type { Node } from "@usepico/ui-api";
+import type { Row, ViewOp } from "@usepico/ui-api";
 import { LayoutApi } from "./api.ts";
+
+type Open = typeof UiApi.actions.opens.output.Type;
 
 const readDevice = (file: URL) =>
   Effect.gen(function* () {
@@ -35,29 +37,35 @@ export const layout = (deviceFile: URL) =>
               Effect.gen(function* () {
                 const views = yield* Actions.call(UiApi.actions.list, {});
                 const theme = yield* Actions.call(UiApi.actions.theme, {});
-                const node: Node = {
-                  t: "Theme",
-                  p: theme,
-                  c: [
-                    {
-                      t: "Device",
-                      p: {
-                        module: {
-                          sha256: device.sha256,
-                          fetch: {
-                            action: LayoutApi.actions.device.name,
-                            input: { sha256: device.sha256 },
+                const opens = yield* Actions.subscribe(UiApi.actions.opens, {});
+                const rowOf = (open: Open | undefined): Row => ({
+                  key: "root",
+                  order: "0",
+                  node: {
+                    t: "Theme",
+                    p: theme,
+                    c: [
+                      {
+                        t: "Device",
+                        p: {
+                          module: {
+                            sha256: device.sha256,
+                            fetch: {
+                              action: LayoutApi.actions.device.name,
+                              input: { sha256: device.sha256 },
+                            },
                           },
+                          export: "Tabs",
+                          props: open === undefined ? { views } : { views, open },
+                          opens: true,
                         },
-                        export: "Tabs",
-                        props: { views },
                       },
-                    },
-                  ],
-                };
+                    ],
+                  },
+                });
                 return Stream.concat(
-                  Stream.succeed({ _tag: "Snapshot", rows: [{ key: "root", order: "0", node }] }),
-                  Stream.never,
+                  Stream.succeed<ViewOp>({ _tag: "Snapshot", rows: [rowOf(undefined)] }),
+                  Stream.map(opens, (open): ViewOp => ({ _tag: "Put", row: rowOf(open) })),
                 );
               }),
           },

@@ -7,7 +7,8 @@ import { UiApi } from "@usepico/ui/api";
 const BetaApi = Plugin.api("acme/beta", {
   actions: {
     view: Action.query({
-      description: "Streams the view Beta: one row with the text Beta.",
+      description:
+        "Streams the view Beta: one row with the text Beta. Logs when a subscription starts and ends.",
       stream: true,
       output: ViewOp,
     }),
@@ -30,7 +31,10 @@ export default Plugin.define(BetaApi, {
       return {
         view: {
           run: () =>
-            Effect.succeed(
+            Effect.as(
+              Effect.acquireRelease(Effect.logInfo("subscribed acme/beta/view"), () =>
+                Effect.logInfo("unsubscribed acme/beta/view"),
+              ),
               Stream.concat(
                 Stream.succeed({
                   _tag: "Snapshot",

@@ -5,6 +5,7 @@ import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { Actions } from "@usepico/kernel-api";
 import { LayoutApi } from "@usepico/layout/api";
+import { UiApi } from "@usepico/ui/api";
 import { defaults, merge, type Node, type ViewOp } from "@usepico/ui-api";
 import { deviceSha256, deviceSource, withLayout } from "../test/layout.ts";
 
@@ -26,6 +27,13 @@ const themeOf = (op: ViewOp | undefined): Extract<Node, { readonly t: "Theme" }>
   return node;
 };
 
+const propsOfRow = (node: Node) => {
+  const device = typeof node === "object" && node.t === "Theme" ? node.c?.[0] : undefined;
+  if (typeof device !== "object" || device.t !== "Device")
+    throw new Error("the root row holds no Device node in a Theme node");
+  return device.p.props;
+};
+
 const propsOf = (op: ViewOp | undefined) => {
   const device = themeOf(op).c?.[0];
   if (typeof device !== "object" || device.t !== "Device")
@@ -33,36 +41,37 @@ const propsOf = (op: ViewOp | undefined) => {
   return device.p.props;
 };
 
+const rootRow = (theme: unknown, props: unknown) => ({
+  key: "root",
+  order: expect.any(String),
+  node: {
+    t: "Theme",
+    p: theme,
+    c: [
+      {
+        t: "Device",
+        p: {
+          module: {
+            sha256: deviceSha256,
+            fetch: { action: "pico/layout/device", input: { sha256: deviceSha256 } },
+          },
+          export: "Tabs",
+          props,
+          opens: true,
+        },
+      },
+    ],
+  },
+});
+
 const snapshot = (theme: unknown, views: unknown) => ({
   _tag: "Snapshot",
-  rows: [
-    {
-      key: "root",
-      order: expect.any(String),
-      node: {
-        t: "Theme",
-        p: theme,
-        c: [
-          {
-            t: "Device",
-            p: {
-              module: {
-                sha256: deviceSha256,
-                fetch: { action: "pico/layout/device", input: { sha256: deviceSha256 } },
-              },
-              export: "Tabs",
-              props: { views },
-            },
-          },
-        ],
-      },
-    },
-  ],
+  rows: [rootRow(theme, { views })],
 });
 
 describe("pico/layout/root", () => {
   it.effect(
-    "sends one Snapshot, a Theme of the default theme around pico/layout's Tabs on no views, and nothing after it",
+    "sends one Snapshot, a Theme of the default theme around pico/layout's Tabs on no views that takes opens, and nothing after it",
     () =>
       withLayout(
         [],
@@ -106,6 +115,42 @@ describe("pico/layout/root", () => {
         expect(propsOf(second)).toStrictEqual({ views: [view("shifting", "View 2")] });
       }),
     ),
+  );
+});
+
+describe("pico/layout/root and pico/ui/open", () => {
+  it.effect(
+    "puts the root row again for each open an agent asks for while it streams, with the open's id and call in the props, to every subscriber",
+    () =>
+      withLayout(
+        ["alpha"],
+        Effect.gen(function* () {
+          const first = yield* Actions.subscribe(LayoutApi.actions.root, {});
+          const second = yield* Actions.subscribe(LayoutApi.actions.root, {});
+          const call = (page: number) => ({ action: "acme/alpha/view", input: { page } });
+          const views = [view("alpha", "Alpha")];
+          expect(yield* Actions.call(UiApi.actions.open, { call: call(1) })).toStrictEqual({
+            reached: 2,
+          });
+          yield* Actions.call(UiApi.actions.open, { call: call(2) });
+          const ops = yield* Stream.runCollect(Stream.take(first, 3));
+          const [, one, two] = ops;
+          const id = (op: ViewOp | undefined) => {
+            const props = op?._tag === "Put" ? propsOfRow(op.row.node) : undefined;
+            return typeof props === "object" && props !== null && "open" in props
+              ? (props.open as { readonly id: string }).id
+              : undefined;
+          };
+          expect(ops).toStrictEqual([
+            snapshot(defaults, views),
+            { _tag: "Put", row: rootRow(defaults, { views, open: { id: id(one), call: call(1) } }) },
+            { _tag: "Put", row: rootRow(defaults, { views, open: { id: id(two), call: call(2) } }) },
+          ]);
+          expect(id(one)).not.toBe(id(two));
+          const [, again] = yield* Stream.runCollect(Stream.take(second, 2));
+          expect(again).toStrictEqual(one);
+        }),
+      ),
   );
 });
 

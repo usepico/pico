@@ -287,7 +287,7 @@ describe("pico/aside/ask", () => {
   );
 
   it.effect(
-    "runs two asks on one thread one at a time, so the later one sees the earlier exchange, and asks on another thread beside them",
+    "runs asks on one thread one at a time, so each later one sees the earlier exchanges, and asks on another thread beside them",
     () =>
       withKernel((kit) =>
         Effect.gen(function* () {
@@ -308,15 +308,26 @@ describe("pico/aside/ask", () => {
           yield* kit.reply(elsewhereRequest, text("other"));
           yield* kit.reply(secondRequest, text("a2"));
           yield* Fiber.join(second);
-          const thirdRequest = yield* kit.answer(text("a3"));
+          const thirdRequest = yield* kit.next;
+          const fourth = yield* Effect.forkChild(ask("q4", thread));
+          yield* settle;
+          expect(kit.seen).toHaveLength(5);
+          yield* kit.reply(thirdRequest, text("a3"));
           yield* Fiber.join(third);
+          const fourthRequest = yield* kit.answer(text("a4"));
+          yield* Fiber.join(fourth);
           yield* Fiber.join(elsewhere);
-          expect(texts(thirdRequest.messages).slice(2)).toStrictEqual([
+          expect(texts(thirdRequest.input.messages).slice(2)).toStrictEqual([
             expect.stringContaining("q1"),
             "a1",
             expect.stringContaining("q2"),
             "a2",
             expect.stringContaining("q3"),
+          ]);
+          expect(texts(fourthRequest.messages).slice(-3)).toStrictEqual([
+            expect.stringContaining("q3"),
+            "a3",
+            expect.stringContaining("q4"),
           ]);
         }),
       ),

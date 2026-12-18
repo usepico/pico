@@ -117,7 +117,7 @@ catcher = { test = 'plugins/aside/src/ask.test.ts', title = "answers Answered wi
 id = 'aside: ask answers without the thread'
 file = 'plugins/aside/src/api.ts'
 find = 'const Answered = Schema.TaggedStruct("Answered", { thread: ThreadId, answer: Schema.String });'
-replace = 'const Answered = Schema.TaggedStruct("Answered", { thread: Schema.optionalKey(ThreadId), answer: Schema.String });'
+replace = 'const Answered = Schema.TaggedStruct("Answered", { answer: Schema.String });'
 catcher = { test = 'plugins/aside/src/ask.test.ts', title = "answers Answered with a new thread and the reply's text, and writes one aside entry with the question, the answer, render's through and the reply's usage" }
 
 [[mutant]]
@@ -194,28 +194,28 @@ id = 'aside: asks on one thread run at once'
 file = 'plugins/aside/src/index.ts'
 find = ') => alone(`${session}/${thread}`, effect);'
 replace = ') => effect;'
-catcher = { test = 'plugins/aside/src/ask.test.ts', title = 'runs two asks on one thread one at a time, so the later one sees the earlier exchange, and asks on another thread beside them' }
+catcher = { test = 'plugins/aside/src/ask.test.ts', title = 'runs asks on one thread one at a time, so each later one sees the earlier exchanges, and asks on another thread beside them' }
 
 [[mutant]]
 id = 'aside: asks on one session wait for each other across threads'
 file = 'plugins/aside/src/index.ts'
 find = ') => alone(`${session}/${thread}`, effect);'
 replace = ') => alone(`${session}`, effect);'
-catcher = { test = 'plugins/aside/src/ask.test.ts', title = 'runs two asks on one thread one at a time, so the later one sees the earlier exchange, and asks on another thread beside them' }
+catcher = { test = 'plugins/aside/src/ask.test.ts', title = 'runs asks on one thread one at a time, so each later one sees the earlier exchanges, and asks on another thread beside them' }
 
 [[mutant]]
 id = 'aside: a thread lock lets two in'
 file = 'plugins/aside/src/thread-lock.ts'
 find = 'Semaphore.makeUnsafe(1)'
 replace = 'Semaphore.makeUnsafe(2)'
-catcher = { test = 'plugins/aside/src/ask.test.ts', title = 'runs two asks on one thread one at a time, so the later one sees the earlier exchange, and asks on another thread beside them' }
+catcher = { test = 'plugins/aside/src/ask.test.ts', title = 'runs asks on one thread one at a time, so each later one sees the earlier exchanges, and asks on another thread beside them' }
 
 [[mutant]]
 id = 'aside: a thread lock is dropped while an ask still holds it'
 file = 'plugins/aside/src/thread-lock.ts'
 find = 'if (lock.users === 0) locks.delete(key);'
 replace = 'locks.delete(key);'
-catcher = { test = 'plugins/aside/src/ask.test.ts', title = 'runs two asks on one thread one at a time, so the later one sees the earlier exchange, and asks on another thread beside them' }
+catcher = { test = 'plugins/aside/src/ask.test.ts', title = 'runs asks on one thread one at a time, so each later one sees the earlier exchanges, and asks on another thread beside them' }
 
 [[mutant]]
 id = 'aside: ask starts a thread for an id it never answered'

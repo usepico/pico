@@ -29,8 +29,8 @@ export const TreeSchema: Schema.Codec<Tree, TreeOf<string, string>> = Schema.Uni
     type: Schema.Literal("tabs"),
     id: PaneId,
     tabs: Schema.mutable(Schema.NonEmptyArray(TabId)),
-    activeTabIndex: Schema.Int,
-  }),
+    activeTabIndex: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  }).check(Schema.makeFilter(({ tabs, activeTabIndex }) => activeTabIndex < tabs.length)),
   Schema.Struct({
     type: Schema.Literal("split"),
     direction: Schema.Literals(["row", "column"]),

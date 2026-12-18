@@ -123,6 +123,25 @@ describe("Tabs", () => {
     for (const each of junk) expect(panes(mount({ saved: each }).tree())).toStrictEqual(fresh);
   });
 
+  it("starts fresh from a saved Pane whose active tab index is not one of its tabs", () => {
+    const both = { ...pane("p1", "t1"), tabs: ["t1", "t2"] };
+    expect(
+      panes(mount({ saved: savedTree({ ...both, activeTabIndex: 1 }, ["t1", "t2"]) }).tree()),
+    ).toStrictEqual([
+      { tabs: ["New tab", "New tab"], active: ["New tab"], focused: true, shows: "launcher" },
+    ]);
+    const junk = [99, 2, -1].map((activeTabIndex) =>
+      savedTree({ ...both, activeTabIndex }, ["t1", "t2"]),
+    );
+    junk.push(
+      savedTree(splitOf([pane("p1", "t1"), { ...pane("p2", "t2"), activeTabIndex: 1 }]), [
+        "t1",
+        "t2",
+      ]),
+    );
+    for (const each of junk) expect(panes(mount({ saved: each }).tree())).toStrictEqual(fresh);
+  });
+
   it("closes and splits the Panes of a saved split with uneven percentages without throwing, and every Pane keeps a box inside the screen and clips what it draws to that box", () => {
     const { tree, instance } = mount({
       saved: savedTree(splitOf(three, { splitPercentages: [98, 1, 1] }), ["t1", "t2", "t3"]),

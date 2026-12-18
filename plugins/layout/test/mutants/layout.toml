@@ -631,6 +631,20 @@ replace = "true"
 catcher = { test = "plugins/layout/src/saved.test.ts", title = "starts fresh from a saved split tree that is not two or more Panes, each its own, whose percentages of at least 1 add up to 100" }
 
 [[mutant]]
+id = "layout: (saved) an active tab index past the last tab is restored"
+file = 'plugins/layout/src/tree.ts'
+find = ".check(Schema.makeFilter(({ tabs, activeTabIndex }) => activeTabIndex < tabs.length))"
+replace = ""
+catcher = { test = "plugins/layout/src/saved.test.ts", title = "starts fresh from a saved Pane whose active tab index is not one of its tabs" }
+
+[[mutant]]
+id = "layout: (saved) a negative active tab index is restored"
+file = 'plugins/layout/src/tree.ts'
+find = "activeTabIndex: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),"
+replace = "activeTabIndex: Schema.Int,"
+catcher = { test = "plugins/layout/src/saved.test.ts", title = "starts fresh from a saved Pane whose active tab index is not one of its tabs" }
+
+[[mutant]]
 id = "layout: (saved) two Panes with one id are restored"
 file = 'plugins/layout/src/layout.ts'
 find = "    new Set(paneIds).size === paneIds.length &&\n"

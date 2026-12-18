@@ -1,0 +1,10 @@
+# bun run exports writes this list of the names each package.json "exports" entry exports.
+. default value
+. history const
+./api HistoryApi const
+./api Hit const+type
+./api ReadMessage const+type
+./api readLimit const
+./api searchLimit const
+./api shownLength const
+./api window const

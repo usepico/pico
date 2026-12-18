@@ -1,0 +1,249 @@
+// Runs pico/history on a real kernel with the plugins it needs, pico/transcript and pico/tools, and
+// pico/loop beside a pico/models double that answers every request with the text "ok". The script
+// runs as acme/notes, a test plugin that writes entries, sends inputs and calls pico/history.
+import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
+import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import type * as Schema from "effect/Schema";
+import * as Scope from "effect/Scope";
+import * as Kernel from "@usepico/kernel";
+import {
+  type ActionFailed,
+  Actions,
+  type HandlerServices,
+  Hooks,
+  Kernel as KernelService,
+  KernelApi,
+  Plugin,
+  type Uses,
+} from "@usepico/kernel-api";
+import { history } from "@usepico/history";
+import { HistoryApi } from "@usepico/history/api";
+import { loop } from "@usepico/loop";
+import { LoopApi } from "@usepico/loop/api";
+import { type ModelRef, ModelsApi, type ReplyPart } from "@usepico/models/api";
+import { tools } from "@usepico/tools";
+import { ToolsApi } from "@usepico/tools/api";
+import { transcript } from "@usepico/transcript";
+import { type Seq, SessionId, TranscriptApi } from "@usepico/transcript/api";
+
+export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
+export const S2 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TS");
+export const S3 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TT");
+
+export const fable: ModelRef = { provider: "anthropic", model: "claude-fable-5" };
+
+// The epoch millis of an ISO 8601 date-time with an offset.
+export const millis = (iso: string) => DateTime.toEpochMillis(DateTime.makeUnsafe(iso));
+
+type NewEntry = (typeof TranscriptApi.actions.write.input.Type)["entries"][number];
+
+export const user = (text: string, from = "pico/server", notice?: true): NewEntry => ({
+  kind: "input",
+  data: notice === undefined ? { from, text } : { from, text, notice },
+});
+
+export const reply = (content: ReadonlyArray<ReplyPart>): NewEntry => ({
+  kind: "model-result",
+  data: {
+    _tag: "Reply",
+    model: fable,
+    content: content.map((part) => ({ ...part })),
+    stop: "end",
+    usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 },
+    seen: 0,
+  },
+});
+
+export const said = (text: string) => reply([{ type: "text", text }]);
+
+export const toolResult = (text: string): NewEntry => ({
+  kind: "tool-result",
+  data: { call: "c1", failed: false, text, output: { text } },
+});
+
+const NotesApi = Plugin.api("acme/notes", {});
+const WriterApi = Plugin.api("acme/writer", {});
+
+type Script<A, Name extends string> = Effect.Effect<
+  A,
+  ActionFailed,
+  HandlerServices | Uses<Name> | Scope.Scope | KernelService
+>;
+
+const models = Plugin.define(ModelsApi, {
+  setup: () =>
+    Effect.succeed({
+      check: { run: () => Effect.succeed({ contextWindow: null }) },
+      reply: {
+        run: () =>
+          Effect.succeed({
+            _tag: "Reply" as const,
+            model: fable,
+            content: [{ type: "text" as const, text: "ok" }],
+            stop: "end" as const,
+            usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 },
+          }),
+      },
+    }),
+});
+
+type Definition = Kernel.Enabled["definition"];
+
+const run = <A>(
+  dir: string | undefined,
+  definitions: ReadonlyArray<readonly [string, Definition]>,
+  runner: (done: Deferred.Deferred<A, ActionFailed>) => Definition,
+) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const root = dir ?? (yield* fs.makeTempDirectoryScoped());
+    const done = yield* Deferred.make<A, ActionFailed>();
+    const enabled = [...definitions, ["script", runner(done)] as const];
+    for (const [name] of enabled) yield* fs.makeDirectory(`${root}/${name}`, { recursive: true });
+    const plugins = enabled.map(([name, definition]) => ({
+      definition,
+      settings: {},
+      paths: { data: `${root}/${name}`, user: `${root}/user`, homedir: `${root}/home` },
+    }));
+    return yield* Effect.scoped(
+      Effect.andThen(Layer.build(Kernel.layer({ plugins })), Deferred.await(done)),
+    );
+  }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer));
+
+const started = <A, R>(
+  script: Effect.Effect<A, ActionFailed, R>,
+  done: Deferred.Deferred<A, ActionFailed>,
+) =>
+  Effect.gen(function* () {
+    const scope = yield* Scope.Scope;
+    yield* Hooks.on(
+      KernelApi.hooks.started,
+      () =>
+        Effect.asVoid(
+          Effect.forkIn(
+            Effect.flatMap(Effect.exit(Effect.scoped(script)), (exit) => Deferred.done(done, exit)),
+            scope,
+          ),
+        ),
+      { stage: "extend" },
+    );
+  });
+
+export interface Options {
+  // The directory that holds each plugin's data, kept across kernels; a temp directory otherwise.
+  readonly dir?: string;
+  // More plugins to run, each with the name of its data directory.
+  readonly extra?: ReadonlyArray<readonly [string, Definition]>;
+}
+
+type HistoryUses =
+  | "acme/notes"
+  | "pico/history"
+  | "pico/transcript"
+  | "pico/loop"
+  | "pico/tools"
+  | "pico/kernel";
+
+// Starts a kernel with pico/history and runs script as acme/notes once every plugin is up.
+export const withHistory = <A>(script: Script<A, HistoryUses>, options: Options = {}) =>
+  run<A>(
+    options.dir,
+    [
+      ["transcript", transcript],
+      ["models", models],
+      ["loop", loop],
+      ["tools", tools],
+      ["history", history],
+      ...(options.extra ?? []),
+    ],
+    (done) =>
+      Plugin.define(NotesApi, {
+        requires: [HistoryApi, TranscriptApi, LoopApi, ToolsApi, KernelApi],
+        setup: () => started(script, done),
+      }),
+  );
+
+// Starts a kernel with pico/transcript alone and runs script as acme/writer.
+export const withoutHistory = <A>(
+  script: Effect.Effect<
+    A,
+    ActionFailed,
+    HandlerServices | Uses<"acme/writer" | "pico/transcript"> | Scope.Scope
+  >,
+  dir: string,
+) =>
+  run<A>(dir, [["transcript", transcript]], (done) =>
+    Plugin.define(WriterApi, {
+      requires: [TranscriptApi],
+      setup: () => started(script, done),
+    }),
+  );
+
+export const create = (session: SessionId) =>
+  Actions.call(TranscriptApi.actions.create, { id: session, cwd: "/tmp/w" });
+
+// Writes entries to session one at a time, and returns their seqs.
+export const write = (session: SessionId, entries: ReadonlyArray<NewEntry>) =>
+  Effect.forEach(entries, (entry) =>
+    Effect.flatMap(
+      Actions.call(TranscriptApi.actions.write, { session, entries: [entry] }),
+      (written) =>
+        written._tag === "Written" && written.seqs[0] !== undefined
+          ? Effect.succeed(written.seqs[0])
+          : Effect.die(`the write answered ${written._tag}`),
+    ),
+  );
+
+export const search = (input: typeof HistoryApi.actions.search.input.Type) =>
+  Actions.call(HistoryApi.actions.search, input);
+
+export const read = (input: typeof HistoryApi.actions.read.input.Type) =>
+  Actions.call(HistoryApi.actions.read, input);
+
+// Waits until pico/history has indexed the message at seq, and so every entry before it.
+export const indexed = (session: SessionId, seq: Seq) =>
+  Effect.gen(function* () {
+    for (let turn = 0; turn < 100_000; turn++) {
+      const { messages } = yield* read({ session, around: seq, window: 0 });
+      if (messages.some((message) => message.seq === seq)) return;
+      yield* Effect.yieldNow;
+    }
+    return yield* Effect.die(`pico/history never indexed ${session} #${seq}`);
+  });
+
+export const seqsOf = (found: { readonly hits: ReadonlyArray<{ readonly seq: Seq }> }) =>
+  found.hits.map(({ seq }) => seq);
+
+// The failure message of a call that should fail.
+export const failureOf = <A, R>(effect: Effect.Effect<A, ActionFailed, R>) =>
+  Effect.flatMap(Effect.result(effect), (result) =>
+    result._tag === "Failure"
+      ? Effect.succeed(result.failure.message)
+      : Effect.die("the call succeeded"),
+  );
+
+// Calls an action of a plugin acme/notes does not require, and answers its output.
+export const callByName = (action: string, input: Schema.Json) =>
+  Effect.flatMap(KernelService.call(action, input), (outcome) =>
+    outcome._tag === "Success"
+      ? Effect.succeed(outcome.output)
+      : Effect.die(`${action} failed: ${outcome.message}`),
+  );
+
+// Waits until session has count run-end entries.
+export const runsEnded = (session: SessionId, count: number) =>
+  Effect.gen(function* () {
+    for (let turn = 0; turn < 100_000; turn++) {
+      const { entries } = yield* Actions.call(TranscriptApi.actions.read, {
+        session,
+        where: { _tag: "In", field: "kind", values: ["run-end"] },
+      });
+      if (entries.length >= count) return;
+      yield* Effect.yieldNow;
+    }
+    return yield* Effect.die(`${session} never ended ${count} runs`);
+  });

@@ -17,13 +17,12 @@ const pause = "1 second";
 
 const subscribeOpens = Actions.subscribe(UiApi.actions.opens, {});
 
-const resubscribed = <R>(first: Stream.Stream<Open, ActionFailed, R>) =>
-  Stream.catch(first, () =>
-    Stream.retry(
-      Stream.unwrap(Effect.andThen(Effect.sleep(pause), subscribeOpens)),
-      Schedule.forever,
-    ),
-  );
+// pico/ui ends a subscription that falls 16 opens behind, and an open sent before the next one
+// reaches no one, so an ended stream is taken again at once and only a refused subscription waits.
+const reopened = Stream.retry(
+  Stream.unwrap(Effect.retry(subscribeOpens, Schedule.spaced(pause))),
+  Schedule.forever,
+);
 
 const readDevice = (file: URL) =>
   Effect.gen(function* () {
@@ -52,12 +51,10 @@ export const layout = (deviceFile: URL) =>
               Effect.gen(function* () {
                 const views = yield* Actions.call(UiApi.actions.list, {});
                 const theme = yield* Actions.call(UiApi.actions.theme, {});
-                const opens = resubscribed(
-                  yield* Effect.match(subscribeOpens, {
-                    onFailure: (error) => Stream.fail(error),
-                    onSuccess: (stream) => stream,
-                  }),
-                );
+                const opens = yield* Effect.match(subscribeOpens, {
+                  onFailure: () => Stream.unwrap(Effect.as(Effect.sleep(pause), reopened)),
+                  onSuccess: (stream) => Stream.catch(stream, () => reopened),
+                });
                 const rowOf = (requests: ReadonlyArray<Open>): Row => ({
                   key: "root",
                   order: "0",

@@ -7,6 +7,8 @@ import {
   panes,
   spaces,
   boxes,
+  keyed,
+  styleOf,
   plain,
   mount,
   fresh,
@@ -116,7 +118,7 @@ describe("Tabs", () => {
     for (const each of junk) expect(panes(mount({ saved: each }).tree())).toStrictEqual(fresh);
   });
 
-  it("closes and splits the Panes of a saved split with uneven percentages without throwing, and every Pane keeps a box inside the screen", () => {
+  it("closes and splits the Panes of a saved split with uneven percentages without throwing, and every Pane keeps a box inside the screen and clips what it draws to that box", () => {
     const { tree, instance } = mount({
       saved: savedTree(splitOf(three, { splitPercentages: [98, 1, 1] }), ["t1", "t2", "t3"]),
     });
@@ -129,6 +131,11 @@ describe("Tabs", () => {
         }
     };
     expect(boxes(tree()).map((box) => box[2])).toStrictEqual(["98%", "1%", "1%"]);
+    expect(keyed(tree(), "pane:").map((pane) => styleOf(pane)?.overflow)).toStrictEqual([
+      "hidden",
+      "hidden",
+      "hidden",
+    ]);
     instance.dispatch("close-pane:t1", plain);
     expect(boxes(tree()).map((box) => box[2])).toStrictEqual(["50%", "50%"]);
     for (const event of ["split-down:t2", "split-right:t3", "close-pane:t2", "close-pane:t3"]) {

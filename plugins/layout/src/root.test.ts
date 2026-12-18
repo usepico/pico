@@ -211,6 +211,47 @@ describe("pico/layout/root and pico/ui/open", () => {
   );
 
   it.effect(
+    "takes pico/ui/opens again at once each time pico/ui ends it in a burst of concurrent opens, lists every open that reached it in order, and shows the next open without waiting a second",
+    () => {
+      const gate: OpensGate = { shut: false, subscriptions: 0 };
+      const burst = (from: number) =>
+        Effect.gen(function* () {
+          const answers = yield* Effect.forEach(
+            pages(from, from + 79),
+            (call) => Actions.call(UiApi.actions.open, { call }),
+            { concurrency: "unbounded" },
+          );
+          const reached = pages(from, from + 79).filter((_, at) => (answers[at]?.reached ?? 0) > 0);
+          expect(reached.length).toBeLessThan(80);
+          const next = yield* Effect.repeat(
+            Effect.andThen(
+              TestClock.withLive(Effect.sleep("20 millis")),
+              Actions.call(UiApi.actions.open, { call: page(from + 80) }),
+            ),
+            { until: ({ reached }) => reached > 0, times: 25 },
+          );
+          expect(next).toStrictEqual({ reached: 1 });
+          return [...reached, page(from + 80)];
+        });
+      return withLayout(
+        ["alpha"],
+        Effect.gen(function* () {
+          const pull = yield* Stream.toPull(yield* Actions.subscribe(LayoutApi.actions.root, {}));
+          yield* pull;
+          const first = yield* burst(1);
+          const second = yield* burst(101);
+          expect(gate.subscriptions).toBeGreaterThan(2);
+          const last = yield* pulling(pull)(endsWith(181));
+          expect(opensOf(last).map((open) => open.call)).toStrictEqual(
+            [...first, ...second].slice(-64),
+          );
+        }),
+        gate,
+      );
+    },
+  );
+
+  it.effect(
     "keeps streaming while each subscription to pico/ui/opens is denied, asks again at most once a second, and shows the opens after one goes through",
     () => {
       const gate: OpensGate = { shut: true, subscriptions: 0 };

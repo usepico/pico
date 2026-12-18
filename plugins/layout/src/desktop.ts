@@ -21,6 +21,7 @@ const paneView = (screen: Screen, space: Space, pane: Pane, box: Box): DeviceTre
         left: percent(box.left),
         width: percent(box.width),
         height: percent(box.height),
+        overflow: "hidden",
         backgroundColor: "$background",
         borderWidth: 1,
         borderColor: focused ? "$ring" : "$border",

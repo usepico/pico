@@ -143,29 +143,36 @@ catcher = { test = "plugins/layout/src/root.test.ts", title = "takes every open 
 [[mutant]]
 id = "layout: (root) the root fails when pico/ui ends its opens"
 file = 'plugins/layout/src/index.ts'
-find = "  Stream.catch(first, () =>"
-replace = "  first ?? Stream.catch(first, () =>"
-catcher = { test = "plugins/layout/src/root.test.ts", title = "keeps streaming while each subscription to pico/ui/opens is denied, asks again at most once a second, and shows the opens after one goes through" }
+find = "                  onSuccess: (stream) => Stream.catch(stream, () => reopened),"
+replace = "                  onSuccess: (stream) => stream,"
+catcher = { test = "plugins/layout/src/root.test.ts", title = "takes pico/ui/opens again at once each time pico/ui ends it in a burst of concurrent opens, lists every open that reached it in order, and shows the next open without waiting a second" }
 
 [[mutant]]
-id = "layout: (root) pico/layout subscribes to pico/ui/opens again only once"
+id = "layout: (root) pico/layout subscribes to pico/ui/opens again only once after pico/ui ends it"
 file = 'plugins/layout/src/index.ts'
-find = "      Schedule.forever,"
-replace = "      Schedule.recurs(0),"
-catcher = { test = "plugins/layout/src/root.test.ts", title = "keeps streaming while each subscription to pico/ui/opens is denied, asks again at most once a second, and shows the opens after one goes through" }
+find = "  Schedule.forever,\n);"
+replace = "  Schedule.recurs(0),\n);"
+catcher = { test = "plugins/layout/src/root.test.ts", title = "takes pico/ui/opens again at once each time pico/ui ends it in a burst of concurrent opens, lists every open that reached it in order, and shows the next open without waiting a second" }
 
 [[mutant]]
-id = "layout: (root) pico/layout subscribes to pico/ui/opens again at once"
+id = "layout: (root) pico/layout waits a second before it subscribes again after pico/ui ends its opens"
 file = 'plugins/layout/src/index.ts'
-find = "Effect.andThen(Effect.sleep(pause), subscribeOpens)"
-replace = "subscribeOpens"
+find = "                  onSuccess: (stream) => Stream.catch(stream, () => reopened),"
+replace = "                  onSuccess: (stream) => Stream.catch(stream, () => Stream.unwrap(Effect.as(Effect.sleep(pause), reopened))),"
+catcher = { test = "plugins/layout/src/root.test.ts", title = "takes pico/ui/opens again at once each time pico/ui ends it in a burst of concurrent opens, lists every open that reached it in order, and shows the next open without waiting a second" }
+
+[[mutant]]
+id = "layout: (root) pico/layout asks again at once after a denied subscription to pico/ui/opens"
+file = 'plugins/layout/src/index.ts'
+find = "Effect.retry(subscribeOpens, Schedule.spaced(pause))"
+replace = "Effect.retry(subscribeOpens, Schedule.forever)"
 catcher = { test = "plugins/layout/src/root.test.ts", title = "keeps streaming while each subscription to pico/ui/opens is denied, asks again at most once a second, and shows the opens after one goes through" }
 
 [[mutant]]
 id = "layout: (root) the root fails when its first subscription to pico/ui/opens is denied"
 file = 'plugins/layout/src/index.ts'
-find = "                    onFailure: (error) => Stream.fail(error),"
-replace = "                    onFailure: (error) => Stream.die(error),"
+find = "                  onFailure: () => Stream.unwrap(Effect.as(Effect.sleep(pause), reopened)),"
+replace = "                  onFailure: (error) => Stream.fail(error),"
 catcher = { test = "plugins/layout/src/root.test.ts", title = "keeps streaming while each subscription to pico/ui/opens is denied, asks again at most once a second, and shows the opens after one goes through" }
 
 [[mutant]]
@@ -622,6 +629,13 @@ file = 'plugins/layout/src/device.ts'
 find = "    if (overlay._tag === \"PhoneList\" && [\"focus\", \"space\", \"new-tab\", \"new-space\"].includes(verb))\n      overlay = none;"
 replace = ""
 catcher = { test = "plugins/layout/src/tabs.test.ts", title = "shows only the focused Pane of the current Space below 600 wide, and switches tabs and Spaces through its tab list" }
+
+[[mutant]]
+id = "layout: (panes) a Pane draws outside its box"
+file = 'plugins/layout/src/desktop.ts'
+find = "        overflow: \"hidden\",\n"
+replace = ""
+catcher = { test = "plugins/layout/src/saved.test.ts", title = "closes and splits the Panes of a saved split with uneven percentages without throwing, and every Pane keeps a box inside the screen and clips what it draws to that box" }
 
 [[mutant]]
 id = "layout: (tabs) it renders after dispose"

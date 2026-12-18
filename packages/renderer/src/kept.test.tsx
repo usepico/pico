@@ -49,7 +49,9 @@ it("shows the rows a view last showed on this device when it mounts with no conn
   const first = launch(db, daemon.client);
   await vi.waitFor(() => expect(daemon.open(root.action)).toHaveLength(1));
   daemon.send(root.action, snapshot("one", "two", "three"));
+  await vi.waitFor(() => expect(keptRows(db, root)).toStrictEqual(['"one"', '"two"', '"three"']));
   daemon.send(root.action, { _tag: "Put", row: { key: "row0", order: "5", node: "ONE" } });
+  await vi.waitFor(() => expect(keptRows(db, root)).toStrictEqual(['"two"', '"three"', '"ONE"']));
   daemon.send(root.action, { _tag: "Drop", key: "row1" });
   await vi.waitFor(() => expect(first.text()).toBe("threeONE"));
   await vi.waitFor(() => expect(keptRows(db, root)).toStrictEqual(['"three"', '"ONE"']));

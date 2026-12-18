@@ -294,14 +294,27 @@ it("shows what it showed on the last launch under a banner while pico/server is 
   first.quit();
   await daemon.stop();
   let running = false;
+  // The window reads the roots it kept only after its first attempt failed.
+  let attempts = 0;
+  let failed = () => {};
+  const firstFailed = new Promise<void>((resolve) => {
+    failed = resolve;
+  });
   const second = shown({
     ...bridge,
-    connection: () =>
-      Promise.resolve(
+    connection: () => {
+      attempts += 1;
+      if (attempts === 2) failed();
+      return Promise.resolve(
         running
           ? { _tag: "Endpoint", endpoint: daemon.server.endpoint }
           : { _tag: "Unreachable", problem: "pico/server is not running" },
-      ),
+      );
+    },
+    sql: async (sql, params, mode) => {
+      if (sql.startsWith("SELECT calls FROM roots")) await firstFailed;
+      return bridge.sql(sql, params, mode);
+    },
   });
   // Whether each text the window showed was a notice in place of the window.
   const notices: Array<boolean> = [];

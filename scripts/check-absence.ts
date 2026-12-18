@@ -219,11 +219,7 @@ const repoAt = (root: string, base: string, head: string): Repo => {
 };
 
 if (import.meta.main) {
-  const [base, head = "HEAD"] = process.argv.slice(2);
-  if (base === undefined) {
-    console.error("usage: bun run absence <base> [<head>]");
-    process.exit(2);
-  }
+  const [base = "origin/main", head = "HEAD"] = process.argv.slice(2);
   const problems = checkAbsence(repoAt(process.cwd(), base, head));
   for (const problem of problems) console.error(problem);
   if (problems.length > 0) process.exit(1);

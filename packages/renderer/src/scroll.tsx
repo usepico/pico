@@ -7,9 +7,7 @@ export type Measured = (event: LayoutChangeEvent) => void;
 
 export type TreeProps = { readonly tree: AnyTree; readonly onLayout?: Measured | undefined };
 
-// The offset nearest to offset at which a viewport of the given length shows [start, start + size)
-// whole, or its start when it is longer than the viewport.
-export const nearest = (offset: number, length: number, start: number, size: number) =>
+const nearest = (offset: number, length: number, start: number, size: number) =>
   start < offset || size > length
     ? start
     : start + size > offset + length
@@ -21,8 +19,6 @@ interface Box {
   readonly size: number;
 }
 
-// A ScrollView that keeps the child whose k is reveal in view: whenever reveal, that child's layout
-// or the ScrollView's own size changes, it scrolls the least that shows the child whole.
 export const Scroll = ({
   horizontal,
   reveal,

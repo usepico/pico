@@ -50,7 +50,6 @@ export type Dispatch = (event: string, value?: Schema.Json) => void;
 
 export const DispatchContext = createContext<Dispatch | undefined>(undefined);
 
-// How a daemon tree's open reaches the nearest Device above it that handles opens.
 export type OpenTo = (call: Call, modifiers: Modifiers) => void;
 
 export const OpenContext = createContext<OpenTo | undefined>(undefined);

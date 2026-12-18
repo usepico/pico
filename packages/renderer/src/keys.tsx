@@ -33,9 +33,6 @@ const groupsOf = (bindings: ReadonlyArray<Binding>): ReadonlyArray<Group> => {
   return [...groups.values()];
 };
 
-// Binds its bindings on the window while it is mounted, and draws its children. A match is
-// prevented at once and reaches the Device's instance as dispatch(event, KeyPress). iOS binds
-// nothing.
 export const Keys = ({
   bindings,
   children,

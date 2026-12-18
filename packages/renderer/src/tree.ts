@@ -44,7 +44,6 @@ export type AnyNode = Exclude<Node | DeviceTree, string>;
 export const keyOf = (tree: AnyTree): string | undefined =>
   typeof tree === "string" || tree._tag === "Gap" ? undefined : tree.node.k;
 
-// A node's k keys it among its siblings, else its place does; the two never collide.
 export const reactKey = (tree: AnyTree, index: number): string => {
   const k = keyOf(tree);
   return k === undefined ? String(index) : `k${k}`;

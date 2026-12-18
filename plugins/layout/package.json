@@ -13,7 +13,8 @@
     "@usepico/server": "workspace:*",
     "@usepico/ui": "workspace:*",
     "@usepico/ui-api": "workspace:*",
-    "effect": "catalog:"
+    "effect": "catalog:",
+    "react-mosaic-component": "7.3.0"
   },
   "devDependencies": {
     "@usepico/kernel": "workspace:*"

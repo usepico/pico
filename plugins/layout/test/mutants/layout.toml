@@ -1,366 +1,750 @@
 select = ['plugins/layout/**', '!plugins/layout/test/mutants/**']
 
 [[mutant]]
-id = 'layout: (root) pico/layout adds no root to pico/server'
+id = "layout: (root) pico/layout adds no root to pico/server"
 file = 'plugins/layout/src/index.ts'
-find = '(roots) => Effect.succeed([...roots, { action: LayoutApi.actions.root.name, input: {} }]),'
-replace = '(roots) => Effect.succeed(roots),'
-catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "boots a home with this checkout's plugins installed: a client's one root is pico/layout/root, whose Device node fetches pico/layout's device code by its sha256, which evaluates without require to a Tabs component that renders a device tree, and fetching another sha256 fails" }
+find = "(roots) => Effect.succeed([...roots, { action: LayoutApi.actions.root.name, input: {} }]),"
+replace = "(roots) => Effect.succeed(roots),"
+catcher = { test = "packages/runtime/src/daemon.test.ts", title = "boots a home with this checkout's plugins installed: a client's one root is pico/layout/root, whose Device node fetches pico/layout's device code by its sha256, which evaluates without require to a Tabs component that renders a device tree, and fetching another sha256 fails" }
 
 [[mutant]]
-id = 'layout: (root) the stream ends after its Snapshot'
+id = "layout: (root) the stream ends after its Snapshot"
 file = 'plugins/layout/src/index.ts'
-find = '''
-                  Stream.never,'''
-replace = '''
-                  Stream.empty,'''
-catcher = { test = 'plugins/layout/src/root.test.ts', title = "sends one Snapshot, a Theme of the default theme around pico/layout's Tabs on no views, and nothing after it" }
+find = "                  opens,\n                  (): ReadonlyArray<Open> => [],"
+replace = "                  Stream.empty,\n                  (): ReadonlyArray<Open> => [],"
+catcher = { test = "plugins/layout/src/root.test.ts", title = "sends one Snapshot, a Theme of the default theme around pico/layout's Tabs on no views that takes opens, and nothing after it" }
 
 [[mutant]]
-id = 'layout: (root) the stream sends a second op a second later'
+id = "layout: (root) the Device node names another export"
 file = 'plugins/layout/src/index.ts'
-find = '''
-                  Stream.never,'''
-replace = '''
-                  Stream.fromEffect(Effect.as(Effect.sleep("1 second"), { _tag: "Drop", key: "root" } as const)),'''
-catcher = { test = 'plugins/layout/src/root.test.ts', title = "sends one Snapshot, a Theme of the default theme around pico/layout's Tabs on no views, and nothing after it" }
+find = "export: \"Tabs\","
+replace = "export: \"Root\","
+catcher = { test = "plugins/layout/src/root.test.ts", title = "sends one Snapshot, a Theme of the default theme around pico/layout's Tabs on no views that takes opens, and nothing after it" }
 
 [[mutant]]
-id = 'layout: (root) the Device node names another export'
+id = "layout: (root) the module fetch leaves out the sha256"
 file = 'plugins/layout/src/index.ts'
-find = 'export: "Tabs",'
-replace = 'export: "Root",'
-catcher = { test = 'plugins/layout/src/root.test.ts', title = "sends one Snapshot, a Theme of the default theme around pico/layout's Tabs on no views, and nothing after it" }
+find = "input: { sha256: device.sha256 },"
+replace = "input: {},"
+catcher = { test = "plugins/layout/src/root.test.ts", title = "sends one Snapshot, a Theme of the default theme around pico/layout's Tabs on no views that takes opens, and nothing after it" }
 
 [[mutant]]
-id = 'layout: (root) the module fetch leaves out the sha256'
+id = "layout: (device) the sha256 is not lowercase hex"
 file = 'plugins/layout/src/index.ts'
-find = 'input: { sha256: device.sha256 },'
-replace = 'input: {},'
-catcher = { test = 'plugins/layout/src/root.test.ts', title = "sends one Snapshot, a Theme of the default theme around pico/layout's Tabs on no views, and nothing after it" }
+find = "sha256: new Bun.CryptoHasher(\"sha256\").update(bytes).digest(\"hex\"),"
+replace = "sha256: new Bun.CryptoHasher(\"sha256\").update(bytes).digest(\"hex\").toUpperCase(),"
+catcher = { test = "plugins/layout/src/root.test.ts", title = "sends one Snapshot, a Theme of the default theme around pico/layout's Tabs on no views that takes opens, and nothing after it" }
 
 [[mutant]]
-id = 'layout: (device) the sha256 is not lowercase hex'
+id = "layout: (device) pico/layout reads its daemon bundle for its device code"
 file = 'plugins/layout/src/index.ts'
-find = 'sha256: new Bun.CryptoHasher("sha256").update(bytes).digest("hex"),'
-replace = 'sha256: new Bun.CryptoHasher("sha256").update(bytes).digest("hex").toUpperCase(),'
-catcher = { test = 'plugins/layout/src/root.test.ts', title = "sends one Snapshot, a Theme of the default theme around pico/layout's Tabs on no views, and nothing after it" }
+find = "export default layout(new URL(\"./device.js\", import.meta.url));"
+replace = "export default layout(new URL(\"./index.js\", import.meta.url));"
+catcher = { test = "packages/runtime/src/daemon.test.ts", title = "boots a home with this checkout's plugins installed: a client's one root is pico/layout/root, whose Device node fetches pico/layout's device code by its sha256, which evaluates without require to a Tabs component that renders a device tree, and fetching another sha256 fails" }
 
 [[mutant]]
-id = 'layout: (device) pico/layout reads its daemon bundle for its device code'
+id = "layout: (device) pico/layout/device answers its code for any sha256"
 file = 'plugins/layout/src/index.ts'
-find = 'export default layout(new URL("./device.js", import.meta.url));'
-replace = 'export default layout(new URL("./index.js", import.meta.url));'
-catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "boots a home with this checkout's plugins installed: a client's one root is pico/layout/root, whose Device node fetches pico/layout's device code by its sha256, which evaluates without require to a Tabs component that renders a device tree, and fetching another sha256 fails" }
+find = "sha256 === device.sha256"
+replace = "sha256.length > 0"
+catcher = { test = "plugins/layout/src/root.test.ts", title = "answers pico/layout's device code for its sha256, and fails for another sha256" }
 
 [[mutant]]
-id = 'layout: (device) pico/layout/device answers its code for any sha256'
+id = "layout: (device) a sha256 that does not match is a defect"
 file = 'plugins/layout/src/index.ts'
-find = 'sha256 === device.sha256'
-replace = 'sha256.length > 0'
-catcher = { test = 'plugins/layout/src/root.test.ts', title = "answers pico/layout's device code for its sha256, and fails for another sha256" }
+find = "\n                : Effect.fail(\n                    ActionFailed.failed("
+replace = "\n                : Effect.die(\n                    ActionFailed.failed("
+catcher = { test = "plugins/layout/src/root.test.ts", title = "answers pico/layout's device code for its sha256, and fails for another sha256" }
 
 [[mutant]]
-id = 'layout: (device) a sha256 that does not match is a defect'
+id = "layout: (root) the Theme node sets no token, whatever pico/ui/theme answers"
 file = 'plugins/layout/src/index.ts'
-find = '''
-                : Effect.fail(
-                    ActionFailed.failed('''
-replace = '''
-                : Effect.die(
-                    ActionFailed.failed('''
-catcher = { test = 'plugins/layout/src/root.test.ts', title = "answers pico/layout's device code for its sha256, and fails for another sha256" }
+find = "                    p: theme,"
+replace = "                    p: {},"
+catcher = { test = "plugins/layout/src/root.test.ts", title = "wraps the views pico/ui/list answers, in their order, in a Theme of the table pico/ui/theme answers" }
 
 [[mutant]]
-id = 'layout: (tabs) no views render no text'
-file = 'plugins/layout/src/device.ts'
-find = '  c: [{ t: "Text", p: { style: { color: "$muted-foreground" } }, c: ["No views"] }],'
-replace = '  c: [],'
-catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'renders a text and subscribes to nothing when there are no views' }
-
-[[mutant]]
-id = 'layout: (tabs) a tab has no label'
-file = 'plugins/layout/src/device.ts'
-find = '    label: view.title,'
-replace = ''
-catcher = { test = 'plugins/layout/src/tabs.test.ts', title = "renders a tab labelled with each view's title, in order, and shows the first view with its tab selected" }
-
-[[mutant]]
-id = 'layout: (tabs) the first view is not the default'
-file = 'plugins/layout/src/device.ts'
-find = '  let shown = viewOf(views, host.saved) ?? views[0];'
-replace = '  let shown = viewOf(views, host.saved) ?? views.at(-1);'
-catcher = { test = 'plugins/layout/src/tabs.test.ts', title = "renders a tab labelled with each view's title, in order, and shows the first view with its tab selected" }
-
-[[mutant]]
-id = 'layout: (tabs) a pressed tab selects nothing'
-file = 'plugins/layout/src/device.ts'
-find = '      shown = pressed;'
-replace = ''
-catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'subscribes to the view whose tab is pressed, and calls no action' }
-
-[[mutant]]
-id = 'layout: (tabs) views are told apart by action alone'
-file = 'plugins/layout/src/device.ts'
-find = 'const keyOf = (call: Call) => JSON.stringify([call.action, canonical(call.input)]);'
-replace = 'const keyOf = (call: Call) => JSON.stringify([call.action]);'
-catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'tells views apart by their calls, not their titles' }
-
-[[mutant]]
-id = 'layout: (tabs) new props are ignored'
-file = 'plugins/layout/src/device.ts'
-find = '      views = decodeProps(next).views;'
-replace = '      decodeProps(next);'
-catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'keeps the pressed view when the views are reordered, and shows the first view once the pressed one is gone' }
-
-[[mutant]]
-id = 'layout: (tabs) it renders after dispose'
-file = 'plugins/layout/src/device.ts'
-find = '    if (!disposed) host.render(tabs(views, shown));'
-replace = '    host.render(tabs(views, shown));'
-catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'renders nothing more once it is disposed' }
-
-[[mutant]]
-id = 'layout: (tabs) any event selects a view'
-file = 'plugins/layout/src/device.ts'
-find = '      if (!event.startsWith(selectPrefix)) return;'
-replace = ''
-catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'ignores an event it did not name' }
-
-[[mutant]]
-id = 'layout: (tabs) props are not checked'
-file = 'plugins/layout/src/device.ts'
-find = 'const decodeProps = Schema.decodeUnknownSync(Schema.Struct({ views: Schema.Array(View) }));'
-replace = 'const decodeProps = (props: unknown) => props as { views: ReadonlyArray<View> };'
-catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'throws on props that hold no list of views, each a title and a call' }
-
-[[mutant]]
-id = 'layout: (tabs) a removed selection falls back to the last view'
-file = 'plugins/layout/src/device.ts'
-find = '      shown = (shown && viewOf(views, keyOf(shown.call))) ?? views[0];'
-replace = '      shown = (shown && viewOf(views, keyOf(shown.call))) ?? views.at(-1);'
-catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'keeps the pressed view when the views are reordered, and shows the first view once the pressed one is gone' }
-
-[[mutant]]
-id = 'layout: (tabs) a removed selection comes back when its view does'
-file = 'plugins/layout/src/device.ts'
-find = '''
-      shown = (shown && viewOf(views, keyOf(shown.call))) ?? views[0];
-      render();
-    },
-    result: () => undefined,
-    dispatch: (event) => {
-      if (!event.startsWith(selectPrefix)) return;
-      const pressed = viewOf(views, event.slice(selectPrefix.length));
-      if (pressed === undefined) return;
-      shown = pressed;'''
-replace = '''
-      const chosen = (host as unknown as { chosen?: string }).chosen;
-      shown = (chosen === undefined ? undefined : viewOf(views, chosen)) ?? views[0];
-      render();
-    },
-    result: () => undefined,
-    dispatch: (event) => {
-      if (!event.startsWith(selectPrefix)) return;
-      const pressed = viewOf(views, event.slice(selectPrefix.length));
-      if (pressed === undefined) return;
-      (host as unknown as { chosen?: string }).chosen = keyOf(pressed.call);
-      shown = pressed;'''
-catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'keeps the view it fell back to when views are added before it later' }
-
-[[mutant]]
-id = "layout: (tabs) a call's key depends on its input's key order"
-file = 'plugins/layout/src/device.ts'
-find = '''
-            .sort(([a], [b]) => (a < b ? -1 : 1))'''
-replace = ''
-catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'keeps the pressed view when its input comes back with the same content in another key order' }
-
-[[mutant]]
-id = 'layout: (tabs) a press on a tab whose view is gone shows no view'
-file = 'plugins/layout/src/device.ts'
-find = '''
-      if (pressed === undefined) return;'''
-replace = ''
-catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'ignores a press on a tab whose view is gone, and saves only the pressed tab that is listed' }
-
-[[mutant]]
-id = 'layout: (root) the Theme node sets no token, whatever pico/ui/theme answers'
+id = "layout: (root) the Tabs get no views"
 file = 'plugins/layout/src/index.ts'
-find = '                  p: theme,'
-replace = '                  p: {},'
-catcher = { test = 'plugins/layout/src/root.test.ts', title = "wraps the views pico/ui/list answers, in their order, in a Theme of the table pico/ui/theme answers" }
+find = "props: requests.length === 0 ? { views } : { views, opens: requests },"
+replace = "props: requests.length === 0 ? { views: [] } : { views: [], opens: requests },"
+catcher = { test = "plugins/layout/src/root.test.ts", title = "wraps the views pico/ui/list answers, in their order, in a Theme of the table pico/ui/theme answers" }
 
 [[mutant]]
-id = 'layout: (root) the Tabs get no views'
+id = "layout: (root) pico/ui/list is called only for the first subscriber"
 file = 'plugins/layout/src/index.ts'
-find = '                        props: { views },'
-replace = '                        props: { views: [] },'
-catcher = { test = 'plugins/layout/src/root.test.ts', title = "wraps the views pico/ui/list answers, in their order, in a Theme of the table pico/ui/theme answers" }
+find = "const views = yield* Actions.call(UiApi.actions.list, {});"
+replace = "const views = ((device as { views?: typeof UiApi.actions.list.output.Type }).views ??= yield* Actions.call(UiApi.actions.list, {}));"
+catcher = { test = "plugins/layout/src/root.test.ts", title = "asks pico/ui for the views and the theme again for each subscriber" }
 
 [[mutant]]
-id = 'layout: (root) pico/ui/list is called only for the first subscriber'
+id = "layout: (root) pico/ui/theme is called only for the first subscriber"
 file = 'plugins/layout/src/index.ts'
-find = 'const views = yield* Actions.call(UiApi.actions.list, {});'
-replace = 'const views = ((device as { views?: typeof UiApi.actions.list.output.Type }).views ??= yield* Actions.call(UiApi.actions.list, {}));'
-catcher = { test = 'plugins/layout/src/root.test.ts', title = 'asks pico/ui for the views and the theme again for each subscriber' }
+find = "const theme = yield* Actions.call(UiApi.actions.theme, {});"
+replace = "const theme = ((device as { theme?: typeof UiApi.actions.theme.output.Type }).theme ??= yield* Actions.call(UiApi.actions.theme, {}));"
+catcher = { test = "plugins/layout/src/root.test.ts", title = "asks pico/ui for the views and the theme again for each subscriber" }
 
 [[mutant]]
-id = 'layout: (root) pico/ui/theme is called only for the first subscriber'
-file = 'plugins/layout/src/index.ts'
-find = 'const theme = yield* Actions.call(UiApi.actions.theme, {});'
-replace = 'const theme = ((device as { theme?: typeof UiApi.actions.theme.output.Type }).theme ??= yield* Actions.call(UiApi.actions.theme, {}));'
-catcher = { test = 'plugins/layout/src/root.test.ts', title = 'asks pico/ui for the views and the theme again for each subscriber' }
-
-[[mutant]]
-id = 'layout: (tabs) a view takes any call'
-file = 'plugins/layout/src/device.ts'
-find = 'const View = Schema.Struct({ title: Schema.String, call: Call });'
-replace = 'const View = Schema.Struct({ title: Schema.String, call: Schema.Unknown });'
-catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'throws on props that hold no list of views, each a title and a call' }
-
-[[mutant]]
-id = 'layout: (root) the root answers once instead of streaming'
+id = "layout: (root) the root answers once instead of streaming"
 file = 'plugins/layout/src/api.ts'
-find = '''
-      stream: true,'''
-replace = ''
-catcher = { test = 'plugins/layout/src/root.test.ts', title = "sends one Snapshot, a Theme of the default theme around pico/layout's Tabs on no views, and nothing after it" }
+find = "\n      stream: true,"
+replace = ""
+catcher = { test = "plugins/layout/src/root.test.ts", title = "sends one Snapshot, a Theme of the default theme around pico/layout's Tabs on no views that takes opens, and nothing after it" }
 
 [[mutant]]
-id = 'layout: (setup) pico/layout does not require pico/ui'
+id = "layout: (setup) pico/layout does not require pico/ui"
 file = 'plugins/layout/src/index.ts'
-find = 'requires: [ServerApi, UiApi],'
-replace = 'requires: [ServerApi],'
-catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "runs with pico/ui disabled in pico.toml, reports pico/layout off because it requires pico/ui, and a client's Initialize answers no roots" }
+find = "requires: [ServerApi, UiApi],"
+replace = "requires: [ServerApi],"
+catcher = { test = "packages/runtime/src/daemon.test.ts", title = "runs with pico/ui disabled in pico.toml, reports pico/layout off because it requires pico/ui, and a client's Initialize answers no roots" }
 
 [[mutant]]
-id = 'layout: (tabs) the saved view is ignored at mount'
-file = 'plugins/layout/src/device.ts'
-find = '  let shown = viewOf(views, host.saved) ?? views[0];'
-replace = '  let shown = views[0];'
-catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'shows the saved view from its first render, wherever it is listed, with its tab selected, and never subscribes to the first view' }
+id = "layout: (root) the Device node takes no opens"
+file = 'plugins/layout/src/index.ts'
+find = "                          opens: true,\n"
+replace = ""
+catcher = { test = "plugins/layout/src/root.test.ts", title = "sends one Snapshot, a Theme of the default theme around pico/layout's Tabs on no views that takes opens, and nothing after it" }
 
 [[mutant]]
-id = 'layout: (tabs) the first view shows before the saved one'
-file = 'plugins/layout/src/device.ts'
-find = '''
-  let shown = viewOf(views, host.saved) ?? views[0];
-  let disposed = false;
-  const render = () => {
-    if (!disposed) host.render(tabs(views, shown));
-  };
-  render();'''
-replace = '''
-  let shown = views[0];
-  let disposed = false;
-  const render = () => {
-    if (!disposed) host.render(tabs(views, shown));
-  };
-  render();
-  shown = viewOf(views, host.saved) ?? views[0];
-  render();'''
-catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'shows the saved view from its first render, wherever it is listed, with its tab selected, and never subscribes to the first view' }
+id = "layout: (root) an agent open puts the root row without the open"
+file = 'plugins/layout/src/index.ts'
+find = ": ({ _tag: \"Put\", row: rowOf(recent) } satisfies ViewOp),"
+replace = ": ({ _tag: \"Put\", row: rowOf([]) } satisfies ViewOp),"
+catcher = { test = "plugins/layout/src/root.test.ts", title = "sends the root row again after the opens an agent asks for, each time listing in the props every open since the subscription began, oldest first, to every subscriber" }
 
 [[mutant]]
-id = 'layout: (tabs) a press saves nothing'
-file = 'plugins/layout/src/device.ts'
-find = '''
-      host.save(keyOf(pressed.call));'''
-replace = ''
-catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'saves the key of each pressed tab, even the shown one, and saves nothing at mount or when it falls back' }
+id = "layout: (root) every row is a Snapshot"
+file = 'plugins/layout/src/index.ts'
+find = "                        false,\n"
+replace = "                        true,\n"
+catcher = { test = "plugins/layout/src/root.test.ts", title = "sends the root row again after the opens an agent asks for, each time listing in the props every open since the subscription began, oldest first, to every subscriber" }
 
 [[mutant]]
-id = 'layout: (tabs) a press saves the title instead of the call'
-file = 'plugins/layout/src/device.ts'
-find = '      host.save(keyOf(pressed.call));'
-replace = '      host.save(pressed.title);'
-catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'saves the key of each pressed tab, even the shown one, and saves nothing at mount or when it falls back' }
+id = "layout: (root) a subscriber that reads slowly holds back pico/ui/opens"
+file = 'plugins/layout/src/index.ts'
+find = "Stream.buffer({ capacity: 1, strategy: \"sliding\" }),"
+replace = "Stream.buffer({ capacity: 1, strategy: \"suspend\" }),"
+catcher = { test = "plugins/layout/src/root.test.ts", title = "takes every open while its subscriber reads nothing, and lists the 64 most recent in the next row it reads" }
 
 [[mutant]]
-id = 'layout: (tabs) mount saves the view it shows'
-file = 'plugins/layout/src/device.ts'
-find = '''
-  render();
-  return {'''
-replace = '''
-  if (shown) host.save(keyOf(shown.call));
-  render();
-  return {'''
-catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'saves the key of each pressed tab, even the shown one, and saves nothing at mount or when it falls back' }
+id = "layout: (root) the props list only the latest open"
+file = 'plugins/layout/src/index.ts'
+find = "(recent, open) => [...recent, open].slice(-kept),"
+replace = "(_recent, open) => [open],"
+catcher = { test = "plugins/layout/src/root.test.ts", title = "sends the root row again after the opens an agent asks for, each time listing in the props every open since the subscription began, oldest first, to every subscriber" }
 
 [[mutant]]
-id = 'layout: (tabs) an update saves the view it shows'
-file = 'plugins/layout/src/device.ts'
-find = '      shown = (shown && viewOf(views, keyOf(shown.call))) ?? views[0];'
-replace = '''      shown = (shown && viewOf(views, keyOf(shown.call))) ?? views[0];
-      if (shown) host.save(keyOf(shown.call));'''
-catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'saves the key of each pressed tab, even the shown one, and saves nothing at mount or when it falls back' }
+id = "layout: (root) the props keep 65 opens"
+file = 'plugins/layout/src/index.ts'
+find = "const kept = 64;"
+replace = "const kept = 65;"
+catcher = { test = "plugins/layout/src/root.test.ts", title = "takes every open while its subscriber reads nothing, and lists the 64 most recent in the next row it reads" }
 
 [[mutant]]
-id = 'layout: (tabs) the saved value is taken to be a string'
-file = 'plugins/layout/src/device.ts'
-find = 'viewOf(views, host.saved)'
-replace = 'viewOf(views, (host.saved as string | undefined)?.trim())'
-catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'shows the first view and saves nothing when the saved value is not a string or names no view' }
+id = "layout: (root) the root fails when pico/ui ends its opens"
+file = 'plugins/layout/src/index.ts'
+find = "                  onSuccess: (stream) => Stream.catch(stream, () => reopened),"
+replace = "                  onSuccess: (stream) => stream,"
+catcher = { test = "plugins/layout/src/root.test.ts", title = "takes pico/ui/opens again at once each time pico/ui ends it in a burst of concurrent opens, lists every open that reached it in order, and shows the next open without waiting a second" }
 
 [[mutant]]
-id = 'layout: (tabs) an update falls back to the saved view'
-file = 'plugins/layout/src/device.ts'
-find = '      shown = (shown && viewOf(views, keyOf(shown.call))) ?? views[0];'
-replace = '      shown = (shown && viewOf(views, keyOf(shown.call))) ?? viewOf(views, host.saved) ?? views[0];'
-catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'uses the saved view at mount only: when the shown view goes, it shows the first view even if the saved one is listed' }
+id = "layout: (root) pico/layout subscribes to pico/ui/opens again only once after pico/ui ends it"
+file = 'plugins/layout/src/index.ts'
+find = "  Schedule.forever,\n);"
+replace = "  Schedule.recurs(0),\n);"
+catcher = { test = "plugins/layout/src/root.test.ts", title = "takes pico/ui/opens again at once each time pico/ui ends it in a burst of concurrent opens, lists every open that reached it in order, and shows the next open without waiting a second" }
 
 [[mutant]]
-id = 'layout: (tabs) the first tab is drawn selected whichever view is shown'
-file = 'plugins/layout/src/device.ts'
-find = '        c: views.map((view) => tab(view, view === shown)),'
-replace = '        c: views.map((view) => tab(view, view === views[0])),'
-catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'shows the saved view from its first render, wherever it is listed, with its tab selected, and never subscribes to the first view' }
+id = "layout: (root) pico/layout waits a second before it subscribes again after pico/ui ends its opens"
+file = 'plugins/layout/src/index.ts'
+find = "                  onSuccess: (stream) => Stream.catch(stream, () => reopened),"
+replace = "                  onSuccess: (stream) => Stream.catch(stream, () => Stream.unwrap(Effect.as(Effect.sleep(pause), reopened))),"
+catcher = { test = "plugins/layout/src/root.test.ts", title = "takes pico/ui/opens again at once each time pico/ui ends it in a burst of concurrent opens, lists every open that reached it in order, and shows the next open without waiting a second" }
 
 [[mutant]]
-id = 'layout: (tabs) a press saves nothing while the saved view is not listed'
-file = 'plugins/layout/src/device.ts'
-find = '      host.save(keyOf(pressed.call));'
-replace = '      if (host.saved === undefined || viewOf(views, host.saved) !== undefined) host.save(keyOf(pressed.call));'
-catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'saves the first view when its tab is pressed while the saved view is not listed' }
+id = "layout: (root) pico/layout asks again at once after a denied subscription to pico/ui/opens"
+file = 'plugins/layout/src/index.ts'
+find = "Effect.retry(subscribeOpens, Schedule.spaced(pause))"
+replace = "Effect.retry(subscribeOpens, Schedule.forever)"
+catcher = { test = "plugins/layout/src/root.test.ts", title = "keeps streaming while each subscription to pico/ui/opens is denied, asks again at most once a second, and shows the opens after one goes through" }
 
 [[mutant]]
-id = 'layout: (tabs) a press on a tab whose view is gone saves its key'
-file = 'plugins/layout/src/device.ts'
-find = '''
-      if (pressed === undefined) return;'''
-replace = '''
-      if (pressed === undefined) {
-        host.save(event.slice(selectPrefix.length));
-        return;
-      }'''
-catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'ignores a press on a tab whose view is gone, and saves only the pressed tab that is listed' }
+id = "layout: (root) the root fails when its first subscription to pico/ui/opens is denied"
+file = 'plugins/layout/src/index.ts'
+find = "                  onFailure: () => Stream.unwrap(Effect.as(Effect.sleep(pause), reopened)),"
+replace = "                  onFailure: (error) => Stream.fail(error),"
+catcher = { test = "plugins/layout/src/root.test.ts", title = "keeps streaming while each subscription to pico/ui/opens is denied, asks again at most once a second, and shows the opens after one goes through" }
 
 [[mutant]]
-id = 'layout: (tabs) every tab but the shown one is drawn selected'
-file = 'plugins/layout/src/device.ts'
-find = '        c: views.map((view) => tab(view, view === shown)),'
-replace = '        c: views.map((view) => tab(view, view !== shown)),'
-catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'shows the saved view from its first render, wherever it is listed, with its tab selected, and never subscribes to the first view' }
+id = "layout: (open) a call's key depends on its input's key order"
+file = 'plugins/layout/src/layout.ts'
+find = "\n            .sort(([a], [b]) => (a < b ? -1 : 1))"
+replace = ""
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "tells calls apart by their input, whatever the order of its keys" }
 
 [[mutant]]
-id = 'layout: (tabs) a press saves its call with the input keys in the order they came'
-file = 'plugins/layout/src/device.ts'
-find = '      host.save(keyOf(pressed.call));'
-replace = '      host.save(JSON.stringify([pressed.call.action, pressed.call.input]));'
-catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'saves a key that finds the pressed tab at the next mount when its input comes back with the same content in another key order' }
+id = "layout: (open) calls are told apart by action alone"
+file = 'plugins/layout/src/layout.ts'
+find = "export const keyOf = (call: Call) => JSON.stringify([call.action, canonical(call.input)]);"
+replace = "export const keyOf = (call: Call) => JSON.stringify([call.action]);"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "tells calls apart by their input, whatever the order of its keys" }
 
 [[mutant]]
-id = 'layout: (tabs) a saved view that is listed shows the last view'
-file = 'plugins/layout/src/device.ts'
-find = '  let shown = viewOf(views, host.saved) ?? views[0];'
-replace = '  let shown = (viewOf(views, host.saved) && views.at(-1)) ?? views[0];'
-catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'shows the saved view from its first render, wherever it is listed, with its tab selected, and never subscribes to the first view' }
+id = "layout: (open) an open of a call already open adds another tab"
+file = 'plugins/layout/src/edit.ts'
+find = "  if (same !== undefined) return focus(layout, same);\n"
+replace = ""
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "opens a plain open in place of the launcher tab, then as a new tab of that Pane, shows only the active tab's view, and focuses a tab that already shows the call" }
 
 [[mutant]]
-id = 'layout: (tabs) the first view shown at mount is drawn unselected'
+id = "layout: (open) ⌘ focuses a tab that shows the call instead of opening a new Space"
+file = 'plugins/layout/src/edit.ts'
+find = "  if (how === \"space\") return newSpace(layout, viewTab(call));\n"
+replace = ""
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "opens with ⇧ in a new Pane to the right, with ⌘ in a new Space even when the call is open, and with ⌥ in place of the focused Pane's active tab" }
+
+[[mutant]]
+id = "layout: (open) a plain open adds a tab beside the focused launcher tab"
+file = 'plugins/layout/src/edit.ts'
+find = "if (how === \"replace\" || (how === \"tab\" && focusedTab?._tag === \"Launcher\"))"
+replace = "if (how === \"replace\")"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "opens a plain open in place of the launcher tab, then as a new tab of that Pane, shows only the active tab's view, and focuses a tab that already shows the call" }
+
+[[mutant]]
+id = "layout: (open) any open from a launcher tab replaces it"
+file = 'plugins/layout/src/edit.ts'
+find = "if (how === \"replace\" || (how === \"tab\" && focusedTab?._tag === \"Launcher\"))"
+replace = "if (how === \"replace\" || focusedTab?._tag === \"Launcher\")"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "opens a launcher item in place of its launcher tab, and with ⇧ beside it" }
+
+[[mutant]]
+id = "layout: (open) ⇧ splits downward"
+file = 'plugins/layout/src/edit.ts'
+find = "if (how === \"beside\") return splitAt(layout, space, focused, \"row\", viewTab(call));"
+replace = "if (how === \"beside\") return splitAt(layout, space, focused, \"column\", viewTab(call));"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "opens with ⇧ in a new Pane to the right, with ⌘ in a new Space even when the call is open, and with ⌥ in place of the focused Pane's active tab" }
+
+[[mutant]]
+id = "layout: (open) a plain open lands in the focused Pane even when it shows a tool"
+file = 'plugins/layout/src/edit.ts'
+find = "return shown?._tag === \"View\" && isDocument(shown.call) ? found : undefined;"
+replace = "return shown?._tag === \"View\" ? found : undefined;"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "opens a plain open in the Pane that last showed a document when the focused Pane shows a tool view" }
+
+[[mutant]]
+id = "layout: (open) ⌥ opens a new tab"
 file = 'plugins/layout/src/device.ts'
-find = '  let shown = viewOf(views, host.saved) ?? views[0];'
-replace = '  let shown = viewOf(views, host.saved) ?? (views[0] && { ...views[0] });'
-catcher = { test = 'plugins/layout/src/tabs.test.ts', title = "renders a tab labelled with each view's title, in order, and shows the first view with its tab selected" }
+find = "return meta ? \"space\" : shift ? \"beside\" : alt ? \"replace\" : \"tab\";"
+replace = "return meta ? \"space\" : shift ? \"beside\" : \"tab\";"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "opens with ⇧ in a new Pane to the right, with ⌘ in a new Space even when the call is open, and with ⌥ in place of the focused Pane's active tab" }
+
+[[mutant]]
+id = "layout: (open) ⌘ splits instead of opening a new Space"
+file = 'plugins/layout/src/device.ts'
+find = "return meta ? \"space\" : shift ? \"beside\" : alt ? \"replace\" : \"tab\";"
+replace = "return meta || shift ? \"beside\" : alt ? \"replace\" : \"tab\";"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "opens with ⇧ in a new Pane to the right, with ⌘ in a new Space even when the call is open, and with ⌥ in place of the focused Pane's active tab" }
+
+[[mutant]]
+id = "layout: (open) an agent open is opened again on every update"
+file = 'plugins/layout/src/device.ts'
+find = "if (!handled.has(request.id)) openCall(request.call, \"tab\");"
+replace = "openCall(request.call, \"tab\");"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "opens each agent open in its props as a plain open, once per id" }
+
+[[mutant]]
+id = "layout: (open) only the last of several agent opens in one update is opened"
+file = 'plugins/layout/src/device.ts'
+find = "for (const request of requests) if"
+replace = "for (const request of requests.slice(-1)) if"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "opens every agent open its props list that it has not opened, in order, when several arrive in one update" }
+
+[[mutant]]
+id = "layout: (open) the opens the props hold at mount are ignored"
+file = 'plugins/layout/src/device.ts'
+find = "  openRequested(first.opens);\n"
+replace = ""
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "opens the opens its props hold when it mounts" }
+
+[[mutant]]
+id = "layout: (titles) a label query gets no input"
+file = 'plugins/layout/src/device.ts'
+find = "host.call(`${titlePrefix}${key}`, { action: label, input: call.input });"
+replace = "host.call(`${titlePrefix}${key}`, { action: label, input: {} });"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "titles a tab with its view's label query answered for the tab's input, asks once per call, and shows the catalog title until it answers" }
+
+[[mutant]]
+id = "layout: (titles) a label query is asked again on every change"
+file = 'plugins/layout/src/device.ts'
+find = "      if (label === undefined || (state !== undefined && !(again && state === \"failed\"))) continue;"
+replace = "      if (label === undefined) continue;"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "titles a tab with its view's label query answered for the tab's input, asks once per call, and shows the catalog title until it answers" }
+
+[[mutant]]
+id = "layout: (titles) a failed label query is asked again when another one answers"
+file = 'plugins/layout/src/device.ts'
+find = "    askTitles(false);\n  };"
+replace = "    askTitles(true);\n  };"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "asks each label query once while it waits and once more per press or props after it failed, however many other label queries answer" }
+
+[[mutant]]
+id = "layout: (titles) a press does not ask a failed label query again"
+file = 'plugins/layout/src/device.ts'
+find = "      handle(event, value);\n      askTitles(true);"
+replace = "      handle(event, value);\n      askTitles(false);"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "asks each label query once while it waits and once more per press or props after it failed, however many other label queries answer" }
+
+[[mutant]]
+id = "layout: (titles) new props do not ask a failed label query again"
+file = 'plugins/layout/src/device.ts'
+find = "      openRequested(decoded.opens);\n      askTitles(true);"
+replace = "      openRequested(decoded.opens);\n      askTitles(false);"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "asks each label query once while it waits and once more per press or props after it failed, however many other label queries answer" }
+
+[[mutant]]
+id = "layout: (titles) a call that closes and opens again is never asked again"
+file = 'plugins/layout/src/device.ts'
+find = "    for (const [key, state] of asked) if (!open.has(key) && state !== \"waiting\") asked.delete(key);\n"
+replace = ""
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "opens each agent open in its props as a plain open, once per id" }
+
+[[mutant]]
+id = "layout: (titles) a waiting label query is forgotten when its tab closes"
+file = 'plugins/layout/src/device.ts'
+find = "!open.has(key) && state !== \"waiting\""
+replace = "!open.has(key)"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "asks a label query once while it waits, even when its tab closes and opens again, and titles the tab with that answer" }
+
+[[mutant]]
+id = "layout: (titles) a tab takes the catalog entry of its action, not of its call"
+file = 'plugins/layout/src/screen.ts'
+find = "  catalog.byCall.get(keyOf(call)) ?? catalog.byAction.get(call.action);"
+replace = "  catalog.byAction.get(call.action);"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "titles a tab after the catalog entry of its own call, after its action's first entry when the catalog does not list the call, and after the entry's new title when it changes" }
+
+[[mutant]]
+id = "layout: (titles) catalog titles are not kept in the saved titles"
+file = 'plugins/layout/src/device.ts'
+find = "    const kept = pruned(withCatalog(next, catalog));"
+replace = "    const kept = pruned(next);"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "keeps a tab whose view no plugin offers under its last title, also after a relaunch, says it is not available, and shows the view again once it is offered" }
+
+[[mutant]]
+id = "layout: (titles) a catalog title replaces the label query's answer"
+file = 'plugins/layout/src/screen.ts'
+find = "      const title = view.label === undefined || before === undefined ? view.title : before.title;"
+replace = "      const title = view.title;"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "titles a tab with its view's label query answered for the tab's input, asks once per call, and shows the catalog title until it answers" }
+
+[[mutant]]
+id = "layout: (titles) a renamed catalog entry keeps its old title"
+file = 'plugins/layout/src/screen.ts'
+find = "      const title = view.label === undefined || before === undefined ? view.title : before.title;"
+replace = "      const title = before === undefined ? view.title : before.title;"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "titles a tab after the catalog entry of its own call, after its action's first entry when the catalog does not list the call, and after the entry's new title when it changes" }
+
+[[mutant]]
+id = "layout: (titles) new props do not take the catalog's titles"
+file = 'plugins/layout/src/device.ts'
+find = "      catalog = catalogOf(decoded.views);\n      commit(layout);\n"
+replace = "      catalog = catalogOf(decoded.views);\n"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "titles a tab after the catalog entry of its own call, after its action's first entry when the catalog does not list the call, and after the entry's new title when it changes" }
+
+[[mutant]]
+id = "layout: (switcher) the list does not scroll to its highlighted tab"
+file = 'plugins/layout/src/desktop.ts'
+find = "            p: { reveal: `recent:${order[at]}` },"
+replace = "            p: {},"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "scrolls the ⌃Tab list to its highlighted tab, in a list no taller than most of the window" }
+
+[[mutant]]
+id = "layout: (switcher) the list grows past the window"
+file = 'plugins/layout/src/desktop.ts'
+find = "            maxHeight: \"80%\",\n"
+replace = ""
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "scrolls the ⌃Tab list to its highlighted tab, in a list no taller than most of the window" }
+
+[[mutant]]
+id = "layout: (titles) a restored tab keeps a stale catalog title until a change"
+file = 'plugins/layout/src/device.ts'
+find = "  commit(layout);\n  openRequested(first.opens);"
+replace = "  askTitles(false);\n  openRequested(first.opens);"
+catcher = { test = "plugins/layout/src/saved.test.ts", title = "takes the catalog's current title for a restored tab whose view has no label query, and saves it, before it first draws" }
+
+[[mutant]]
+id = "layout: (kinds) a tool view no plugin offers counts as a document"
+file = 'plugins/layout/src/screen.ts'
+find = "    ? screen.layout.known[keyOf(call)]?.tool !== true"
+replace = "    ? true"
+catcher = { test = "plugins/layout/src/saved.test.ts", title = "keeps a tool view out of the Space name, the ⌃Tab list and the choice of Pane for a plain open once no plugin offers it, also after a relaunch" }
+
+[[mutant]]
+id = "layout: (kinds) the saved value forgets which views are tools"
+file = 'plugins/layout/src/screen.ts'
+find = "      known = { ...known, [key]: tool ? { title, tool } : { title } };"
+replace = "      known = { ...known, [key]: { title } };"
+catcher = { test = "plugins/layout/src/saved.test.ts", title = "keeps a tool view out of the Space name, the ⌃Tab list and the choice of Pane for a plain open once no plugin offers it, also after a relaunch" }
+
+[[mutant]]
+id = "layout: (phone) a Space in the tab list cannot be closed"
+file = 'plugins/layout/src/phone.ts'
+find = "        return row(`space:${each.id}`, name, each.id === space.id, {\n          event: `close-space:${each.id}`,\n          label: `Close Space ${name}`,\n        });"
+replace = "        return row(`space:${each.id}`, name, each.id === space.id);"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "closes a Space from the phone's tab list and keeps the list open" }
+
+[[mutant]]
+id = "layout: (titles) titles of closed calls stay in the saved value"
+file = 'plugins/layout/src/device.ts'
+find = "    const kept = pruned(withCatalog(next, catalog));"
+replace = "    const kept = withCatalog(next, catalog);"
+catcher = { test = "plugins/layout/src/saved.test.ts", title = "keeps in its saved value the titles of open calls only" }
+
+[[mutant]]
+id = "layout: (titles) a label query that failed is never asked again"
+file = 'plugins/layout/src/device.ts'
+find = "        asked.set(key, \"failed\");\n"
+replace = ""
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "asks a label query that failed again at the next change, and not before" }
+
+[[mutant]]
+id = "layout: (titles) an answer that changes nothing renders again"
+file = 'plugins/layout/src/device.ts'
+find = "      if (layout !== before) draw();"
+replace = "      draw();"
+catcher = { test = "plugins/layout/src/saved.test.ts", title = "saves each change, and a mount from the saved value shows the same Spaces, splits, tabs and titles, also when no title query answers" }
+
+[[mutant]]
+id = "layout: (switcher) tool views are listed"
+file = 'plugins/layout/src/screen.ts'
+find = "    return each !== undefined && (each._tag === \"Launcher\" || isDocument(screen, each.call));"
+replace = "    return each !== undefined;"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "lists the current Space's tabs but tool views on ⌃Tab, most recent first, moves on each Tab, switches on releasing ⌃, and stays on Escape" }
+
+[[mutant]]
+id = "layout: (switcher) the first ⌃Tab highlights the focused tab"
+file = 'plugins/layout/src/device.ts'
+find = "at: step === -1 ? order.length - 1 : fromFocused ? 1 : 0 };"
+replace = "at: step === -1 ? order.length - 1 : 0 };"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "lists the current Space's tabs but tool views on ⌃Tab, most recent first, moves on each Tab, switches on releasing ⌃, and stays on Escape" }
+
+[[mutant]]
+id = "layout: (switcher) the first ⌃Tab skips the most recent tab when a tool view has the focus"
+file = 'plugins/layout/src/device.ts'
+find = "at: step === -1 ? order.length - 1 : fromFocused ? 1 : 0 };"
+replace = "at: step === -1 ? order.length - 1 : 1 };"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "starts the ⌃Tab list on the most recent tab when the focused tab is a tool view it leaves out" }
+
+[[mutant]]
+id = "layout: (switcher) ⌃Tab lists nothing when a tool view has the focus and one tab is left"
+file = 'plugins/layout/src/device.ts'
+find = "if (order.length < (fromFocused ? 2 : 1)) return;"
+replace = "if (order.length < 2) return;"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "starts the ⌃Tab list on the most recent tab when the focused tab is a tool view it leaves out" }
+
+[[mutant]]
+id = "layout: (switcher) Escape keeps the list open"
+file = 'plugins/layout/src/device.ts'
+find = "      case \"cycle-cancel\":\n        overlay = none;"
+replace = "      case \"cycle-cancel\":"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "lists the current Space's tabs but tool views on ⌃Tab, most recent first, moves on each Tab, switches on releasing ⌃, and stays on Escape" }
+
+[[mutant]]
+id = "layout: (switcher) Escape is bound when no list shows"
+file = 'plugins/layout/src/keys.ts'
+find = "  ...(overlay._tag === \"Switcher\"\n    ? [{ keys: \"[Control]+[Shift]+Escape\", event: \"cycle-cancel\", inInputs: true }]\n    : []),"
+replace = "  { keys: \"[Control]+[Shift]+Escape\", event: \"cycle-cancel\", inInputs: true },"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "draws the ⌃Tab list above the Panes, and binds Escape, with ⌃ and ⇧ held or not, only while it shows" }
+
+[[mutant]]
+id = "layout: (switcher) Escape fires only with no modifier held"
+file = 'plugins/layout/src/keys.ts'
+find = "\"[Control]+[Shift]+Escape\""
+replace = "\"Escape\""
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "draws the ⌃Tab list above the Panes, and binds Escape, with ⌃ and ⇧ held or not, only while it shows" }
+
+[[mutant]]
+id = "layout: (switcher) the list is drawn below the Panes"
+file = 'plugins/layout/src/desktop.ts'
+find = "        zIndex: 10,\n"
+replace = ""
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "draws the ⌃Tab list above the Panes, and binds Escape, with ⌃ and ⇧ held or not, only while it shows" }
+
+[[mutant]]
+id = "layout: (panes) a closed tab stays in the focus order"
+file = 'plugins/layout/src/edit.ts'
+find = "  recent: space.recent.filter((tab) => !gone.includes(tab)),"
+replace = "  recent: space.recent,"
+catcher = { test = "plugins/layout/src/saved.test.ts", title = "restores what it saved after tabs and Panes close" }
+
+[[mutant]]
+id = "layout: (keys) ⌥n switches to Space n+1"
+file = 'plugins/layout/src/device.ts'
+find = "const space = layout.spaces[Number(arg) - 1];"
+replace = "const space = layout.spaces[Number(arg)];"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "switches Spaces with ⌥1…⌥9, closes the active tab with ⌘W, and opens a launcher tab with ⌘T" }
+
+[[mutant]]
+id = "layout: (keys) ⌘T opens nothing"
+file = 'plugins/layout/src/keys.ts'
+find = "  { keys: \"$mod+t\", event: \"new-tab\", inInputs: true },\n"
+replace = ""
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "draws the ⌃Tab list above the Panes, and binds Escape, with ⌃ and ⇧ held or not, only while it shows" }
+
+[[mutant]]
+id = "layout: (panes) closing the focused tab focuses the Pane neighbour mosaic picks"
+file = 'plugins/layout/src/edit.ts'
+find = "    focusedOf(space) === tab && next !== undefined\n      ? { ...left, recent: front(left.recent, next) }\n      : left,"
+replace = "    left,"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "keeps the focus in its Pane, on the tab the Pane showed before, when the focused tab closes" }
+
+[[mutant]]
+id = "layout: (panes) split down splits to the right"
+file = 'plugins/layout/src/device.ts'
+find = "return commit(split(layout, tab, \"column\"));"
+replace = "return commit(split(layout, tab, \"row\"));"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "adds a launcher Pane with split right and split down, removes a Pane with its last tab, lets the other Pane fill its space, and shows the launcher once no Pane is left" }
+
+[[mutant]]
+id = "layout: (panes) closing a Pane leaves its place in the tree"
+file = 'plugins/layout/src/edit.ts'
+find = "  path.length === 0 ? null : updated(root, [createRemoveUpdate(root, path)]);"
+replace = "  path.length === 0 ? null : root;"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "adds a launcher Pane with split right and split down, removes a Pane with its last tab, lets the other Pane fill its space, and shows the launcher once no Pane is left" }
+
+[[mutant]]
+id = "layout: (panes) a Pane shows its first tab whatever was focused in it"
+file = 'plugins/layout/src/layout.ts'
+find = "    const shown = space.recent.find((tab) => pane.tabs.includes(tab)) ?? activeOf(pane);"
+replace = "    const shown = pane.tabs[0];"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "opens a plain open in place of the launcher tab, then as a new tab of that Pane, shows only the active tab's view, and focuses a tab that already shows the call" }
+
+[[mutant]]
+id = "layout: (panes) every tab of a Pane subscribes"
+file = 'plugins/layout/src/desktop.ts'
+find = "c: [contentOf(screen, space, active)] },"
+replace = "c: pane.tabs.map((tab) => contentOf(screen, space, tab)) },"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "opens a plain open in place of the launcher tab, then as a new tab of that Pane, shows only the active tab's view, and focuses a tab that already shows the call" }
+
+[[mutant]]
+id = "layout: (spaces) closing the last Space leaves no Space to show"
+file = 'plugins/layout/src/edit.ts'
+find = "  if (neighbour === undefined) return fresh();"
+replace = "  if (neighbour === undefined) return layout;"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "names a Space after its most recently focused document tab, adds one with +, and keeps one new Space when the last one closes" }
+
+[[mutant]]
+id = "layout: (spaces) a Space is named after a tool view"
+file = 'plugins/layout/src/screen.ts'
+find = "    .find((tab) => tab?._tag === \"View\" && isDocument(screen, tab.call));"
+replace = "    .find((tab) => tab?._tag === \"View\");"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "names a Space after its most recently focused document tab, adds one with +, and keeps one new Space when the last one closes" }
+
+[[mutant]]
+id = "layout: (spaces) a new Space is not shown"
+file = 'plugins/layout/src/edit.ts'
+find = "    [...layout.spaces.slice(0, at), added, ...layout.spaces.slice(at)],\n    id,"
+replace = "    [...layout.spaces.slice(0, at), added, ...layout.spaces.slice(at)],\n    layout.current,"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "names a Space after its most recently focused document tab, adds one with +, and keeps one new Space when the last one closes" }
+
+[[mutant]]
+id = "layout: (launcher) tool views are listed"
+file = 'plugins/layout/src/content.ts'
+find = "          view.kind === \"tool\""
+replace = "          view.kind === \"never\""
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "starts with one Space holding one Pane whose launcher lists the document views, draws the strip-end slot after the Space strip, subscribes to no view, and saves nothing" }
+
+[[mutant]]
+id = "layout: (slots) the strip-end slot is not drawn"
+file = 'plugins/layout/src/desktop.ts'
+find = "      c: [slot(\"pico/layout/strip-end\")],"
+replace = "      c: [],"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "starts with one Space holding one Pane whose launcher lists the document views, draws the strip-end slot after the Space strip, subscribes to no view, and saves nothing" }
+
+[[mutant]]
+id = "layout: (slots) the launcher slot is not drawn"
+file = 'plugins/layout/src/content.ts'
+find = "        slot(\"pico/layout/launcher\"),\n"
+replace = ""
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "starts with one Space holding one Pane whose launcher lists the document views, draws the strip-end slot after the Space strip, subscribes to no view, and saves nothing" }
+
+[[mutant]]
+id = "layout: (views) a tab whose view is gone subscribes to it anyway"
+file = 'plugins/layout/src/content.ts'
+find = "  if (viewOf(screen.catalog, shown.call) === undefined) return notAvailable(shown.call);\n"
+replace = ""
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "keeps a tab whose view no plugin offers under its last title, also after a relaunch, says it is not available, and shows the view again once it is offered" }
+
+[[mutant]]
+id = "layout: (launcher) a press opens the first view"
+file = 'plugins/layout/src/device.ts'
+find = "const view = catalog.views.find((each) => keyOf(each.call) === arg.slice(colon + 1));"
+replace = "const view = catalog.views.find((each) => each.title !== arg);"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "opens the launcher item that was pressed when the views change before the press arrives" }
+
+[[mutant]]
+id = "layout: (tree) a Pane shows its first tab whatever its active index"
+file = 'plugins/layout/src/tree.ts'
+find = "export const activeOf = (pane: Pane): TabId => pane.tabs[pane.activeTabIndex] ?? pane.tabs[0];"
+replace = "export const activeOf = (pane: Pane): TabId => pane.tabs[0];"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "opens a plain open in place of the launcher tab, then as a new tab of that Pane, shows only the active tab's view, and focuses a tab that already shows the call" }
+
+[[mutant]]
+id = "layout: (tree) the Panes of a row split all start at its left edge"
+file = 'plugins/layout/src/tree.ts'
+find = "        ? { ...box, left: box.left + start * box.width, width: part * box.width }"
+replace = "        ? { ...box, width: part * box.width }"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "adds a launcher Pane with split right and split down, removes a Pane with its last tab, lets the other Pane fill its space, and shows the launcher once no Pane is left" }
+
+[[mutant]]
+id = "layout: (tree) split shares are taken as fractions"
+file = 'plugins/layout/src/tree.ts'
+find = "const part = (shares[at] ?? 0) / total;"
+replace = "const part = shares[at] ?? 0;"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "adds a launcher Pane with split right and split down, removes a Pane with its last tab, lets the other Pane fill its space, and shows the launcher once no Pane is left" }
+
+[[mutant]]
+id = "layout: (saved) a split of fewer than two Panes is restored"
+file = 'plugins/layout/src/tree.ts'
+find = ").check(Schema.isMinLength(2)),"
+replace = "),"
+catcher = { test = "plugins/layout/src/saved.test.ts", title = "starts fresh from a saved split tree that is not two or more Panes, each its own, whose percentages of at least 1 add up to 100" }
+
+[[mutant]]
+id = "layout: (saved) split shares of another count than the Panes are restored"
+file = 'plugins/layout/src/tree.ts'
+find = "(splitPercentages.length === children.length &&"
+replace = "(true &&"
+catcher = { test = "plugins/layout/src/saved.test.ts", title = "starts fresh from a saved split tree that is not two or more Panes, each its own, whose percentages of at least 1 add up to 100" }
+
+[[mutant]]
+id = "layout: (saved) a split share below 1 is restored"
+file = 'plugins/layout/src/tree.ts'
+find = "Schema.Finite.check(Schema.isGreaterThanOrEqualTo(1))"
+replace = "Schema.Finite.check(Schema.isGreaterThan(0))"
+catcher = { test = "plugins/layout/src/saved.test.ts", title = "starts fresh from a saved split tree that is not two or more Panes, each its own, whose percentages of at least 1 add up to 100" }
+
+[[mutant]]
+id = "layout: (saved) split shares that do not add up to 100 are restored"
+file = 'plugins/layout/src/tree.ts'
+find = "Math.abs(splitPercentages.reduce((sum, share) => sum + share, 0) - 100) < 0.001"
+replace = "true"
+catcher = { test = "plugins/layout/src/saved.test.ts", title = "starts fresh from a saved split tree that is not two or more Panes, each its own, whose percentages of at least 1 add up to 100" }
+
+[[mutant]]
+id = "layout: (saved) an active tab index past the last tab is restored"
+file = 'plugins/layout/src/tree.ts'
+find = ".check(Schema.makeFilter(({ tabs, activeTabIndex }) => activeTabIndex < tabs.length))"
+replace = ""
+catcher = { test = "plugins/layout/src/saved.test.ts", title = "starts fresh from a saved Pane whose active tab index is not one of its tabs" }
+
+[[mutant]]
+id = "layout: (saved) a negative active tab index is restored"
+file = 'plugins/layout/src/tree.ts'
+find = "activeTabIndex: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),"
+replace = "activeTabIndex: Schema.Int,"
+catcher = { test = "plugins/layout/src/saved.test.ts", title = "starts fresh from a saved Pane whose active tab index is not one of its tabs" }
+
+[[mutant]]
+id = "layout: (saved) two Panes with one id are restored"
+file = 'plugins/layout/src/layout.ts'
+find = "    new Set(paneIds).size === paneIds.length &&\n"
+replace = ""
+catcher = { test = "plugins/layout/src/saved.test.ts", title = "starts fresh from a saved split tree that is not two or more Panes, each its own, whose percentages of at least 1 add up to 100" }
+
+[[mutant]]
+id = "layout: (panes) a Pane is keyed by its first tab"
+file = 'plugins/layout/src/desktop.ts'
+find = "k: `pane:${pane.id}`,"
+replace = "k: `pane:${pane.tabs[0]}`,"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "keeps each Pane's key and parent when one of its tabs closes, when it splits, and when another Pane closes" }
+
+[[mutant]]
+id = "layout: (panes) a new Pane may take the id of a Pane that exists"
+file = 'plugins/layout/src/edit.ts'
+find = "    ...layout.spaces.flatMap(paneIdsOf),\n"
+replace = ""
+catcher = { test = "plugins/layout/src/saved.test.ts", title = "saves each change, and a mount from the saved value shows the same Spaces, splits, tabs and titles, also when no title query answers" }
+
+[[mutant]]
+id = "layout: (controls) the active tab is not highlighted"
+file = 'plugins/layout/src/controls.ts'
+find = "      backgroundColor: selected ? \"$background\" : \"transparent\","
+replace = "      backgroundColor: \"transparent\","
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "opens a plain open in place of the launcher tab, then as a new tab of that Pane, shows only the active tab's view, and focuses a tab that already shows the call" }
+
+[[mutant]]
+id = "layout: (controls) a button has no label"
+file = 'plugins/layout/src/controls.ts'
+find = "    onPress: { event },\n    label,\n"
+replace = "    onPress: { event },\n"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "adds a launcher Pane with split right and split down, removes a Pane with its last tab, lets the other Pane fill its space, and shows the launcher once no Pane is left" }
+
+[[mutant]]
+id = "layout: (phone) the tab list leaves out the Spaces"
+file = 'plugins/layout/src/phone.ts'
+find = "      ...screen.layout.spaces.map((each) => {\n        const name = spaceName(screen, each);"
+replace = "      ...screen.layout.spaces.slice(0, 0).map((each) => {\n        const name = spaceName(screen, each);"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "shows only the focused Pane of the current Space below 600 wide, and switches tabs and Spaces through its tab list" }
+
+[[mutant]]
+id = "layout: (phone) the count reads 1 tabs"
+file = 'plugins/layout/src/phone.ts'
+find = "`${space.recent.length} ${space.recent.length === 1 ? \"tab\" : \"tabs\"}`"
+replace = "`${space.recent.length} tabs`"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "shows only the focused Pane of the current Space below 600 wide, and switches tabs and Spaces through its tab list" }
+
+[[mutant]]
+id = "layout: (saved) a change is not saved"
+file = 'plugins/layout/src/device.ts'
+find = "      host.save(encode(layout));\n"
+replace = ""
+catcher = { test = "plugins/layout/src/saved.test.ts", title = "saves each change, and a mount from the saved value shows the same Spaces, splits, tabs and titles, also when no title query answers" }
+
+[[mutant]]
+id = "layout: (saved) a saved value is ignored at mount"
+file = 'plugins/layout/src/device.ts'
+find = "  let layout = restore(host.saved);"
+replace = "  let layout = restore(undefined);"
+catcher = { test = "plugins/layout/src/saved.test.ts", title = "saves each change, and a mount from the saved value shows the same Spaces, splits, tabs and titles, also when no title query answers" }
+
+[[mutant]]
+id = "layout: (saved) an inconsistent saved value is taken as it is"
+file = 'plugins/layout/src/layout.ts'
+find = "if (decoded._tag === \"None\" || !consistent(decoded.value)) return fresh();"
+replace = "if (decoded._tag === \"None\") return fresh();"
+catcher = { test = "plugins/layout/src/saved.test.ts", title = "starts fresh and saves nothing from a saved value it cannot read" }
+
+[[mutant]]
+id = "layout: (phone) the phone layout starts below 300 wide"
+file = 'plugins/layout/src/device.ts'
+find = "const phoneWidth = 600;"
+replace = "const phoneWidth = 300;"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "shows only the focused Pane of the current Space below 600 wide, and switches tabs and Spaces through its tab list" }
+
+[[mutant]]
+id = "layout: (phone) choosing a tab leaves the tab list open"
+file = 'plugins/layout/src/device.ts'
+find = "    if (overlay._tag === \"PhoneList\" && [\"focus\", \"space\", \"new-tab\", \"new-space\"].includes(verb))\n      overlay = none;"
+replace = ""
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "shows only the focused Pane of the current Space below 600 wide, and switches tabs and Spaces through its tab list" }
+
+[[mutant]]
+id = "layout: (panes) a Pane draws outside its box"
+file = 'plugins/layout/src/desktop.ts'
+find = "        overflow: \"hidden\",\n"
+replace = ""
+catcher = { test = "plugins/layout/src/saved.test.ts", title = "closes and splits the Panes of a saved split with uneven percentages without throwing, and every Pane keeps a box inside the screen and clips what it draws to that box" }
+
+[[mutant]]
+id = "layout: (tabs) it renders after dispose"
+file = 'plugins/layout/src/device.ts'
+find = "    if (!disposed) host.render(render({ layout, catalog, phone, overlay }));"
+replace = "    host.render(render({ layout, catalog, phone, overlay }));"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "renders nothing more once it is disposed" }
+
+[[mutant]]
+id = "layout: (tabs) props are not checked"
+file = 'plugins/layout/src/device.ts'
+find = "const decodeProps = Schema.decodeUnknownSync("
+replace = "const decodeProps = (props: unknown) => props as { views: ReadonlyArray<View>; opens?: ReadonlyArray<{ id: string; call: Call }> };\nconst unused = Schema.decodeUnknownSync("
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "throws on props that hold no list of views, each a title and a call" }

@@ -19,7 +19,7 @@ export const slot = (name: string): Call => ({ action: "pico/ui/slot", input: { 
 
 type Node = Exclude<DeviceTree, string>;
 
-const childrenOf = (tree: DeviceTree): ReadonlyArray<DeviceTree> =>
+export const childrenOf = (tree: DeviceTree): ReadonlyArray<DeviceTree> =>
   typeof tree !== "string" && "c" in tree ? (tree.c ?? []) : [];
 
 export const nodes = (tree: DeviceTree): ReadonlyArray<Node> =>
@@ -82,12 +82,21 @@ export const switcher = (tree: DeviceTree) => {
   });
 };
 
+// Each Pane's box as left, top, width and height, in percent of the area the Panes fill.
+export const boxes = (tree: DeviceTree) =>
+  keyed(tree, "pane:").map((pane) => {
+    const style = styleOf(pane);
+    return [style?.left, style?.top, style?.width, style?.height];
+  });
+
+export const paneKeys = (tree: DeviceTree) => keyed(tree, "pane:").map((pane) => pane.k);
+
 export const bindingsOf = (tree: DeviceTree) =>
   typeof tree === "object" && tree.t === "Keys" ? tree.p.bindings : [];
 
 export const plain: Modifiers = { meta: false, shift: false, alt: false, ctrl: false };
 
-// A Host that records what the component renders, saves and asks; until told to stop, it answers
+// A Host that records what the component renders, saves and asks; until told otherwise, it answers
 // each label query the way acme/notes/title does: Note and the id.
 export const mount = (
   options: {
@@ -99,22 +108,29 @@ export const mount = (
   const renders: Array<DeviceTree> = [];
   const saves: Array<Schema.Json> = [];
   const asked: Array<{ readonly id: string; readonly call: Call }> = [];
-  let answering = options.answering ?? true;
+  const titleCalls: Array<Call> = [];
+  let answering: "titles" | "failures" | "nothing" =
+    (options.answering ?? true) ? "titles" : "nothing";
   const host: Host = {
     render: (tree) => renders.push(Schema.decodeSync(DeviceTree)(tree)),
-    call: (id, call) => asked.push({ id, call }),
+    call: (id, call) => {
+      asked.push({ id, call });
+      titleCalls.push(call);
+    },
     saved: options.saved,
     save: (value) => saves.push(value),
   };
   const instance = Tabs(options.props ?? { views: catalog }, host);
   const answer = () => {
-    if (!answering) return;
+    if (answering === "nothing") return;
     for (const next of asked.splice(0)) {
       const id = next.call.input["id"];
-      instance.result(next.id, {
-        _tag: "Success",
-        output: `Note ${typeof id === "string" ? id : "?"}`,
-      });
+      instance.result(
+        next.id,
+        answering === "failures"
+          ? { _tag: "Failure", error: { code: "disconnected", message: "not connected" } }
+          : { _tag: "Success", output: `Note ${typeof id === "string" ? id : "?"}` },
+      );
     }
   };
   answer();
@@ -135,8 +151,9 @@ export const mount = (
     saves,
     asked,
     tree,
-    stopAnswering: () => {
-      answering = false;
+    titleCalls,
+    answerWith: (next: typeof answering) => {
+      answering = next;
     },
     open: (call: Call, modifiers: Partial<Modifiers> = {}) => {
       instance.dispatch("open", { call, modifiers: { ...plain, ...modifiers } });

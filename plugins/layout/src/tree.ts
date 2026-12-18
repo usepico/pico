@@ -1,33 +1,33 @@
 import * as Schema from "effect/Schema";
-import {
-  type MosaicNode,
-  type MosaicPath,
-  type MosaicUpdate,
-  updateTree,
-} from "react-mosaic-component";
+import { type MosaicPath, type MosaicUpdate, updateTree } from "react-mosaic-component";
 
 export const TabId = Schema.String.pipe(Schema.brand("TabId"));
 export type TabId = typeof TabId.Type;
 
-type PaneOf<Id> = {
+export const PaneId = Schema.String.pipe(Schema.brand("PaneId"));
+export type PaneId = typeof PaneId.Type;
+
+type PaneOf<Id, Pane> = {
   readonly type: "tabs";
+  readonly id: Pane;
   readonly tabs: [Id, ...Array<Id>];
   readonly activeTabIndex: number;
 };
-type TreeOf<Id> =
-  | PaneOf<Id>
+type TreeOf<Id, Pane> =
+  | PaneOf<Id, Pane>
   | {
       readonly type: "split";
       readonly direction: "row" | "column";
-      readonly children: Array<TreeOf<Id>>;
+      readonly children: Array<TreeOf<Id, Pane>>;
       readonly splitPercentages?: Array<number>;
     };
-export type Pane = PaneOf<TabId>;
-export type Tree = TreeOf<TabId>;
+export type Pane = PaneOf<TabId, PaneId>;
+export type Tree = TreeOf<TabId, PaneId>;
 
-export const TreeSchema: Schema.Codec<Tree, TreeOf<string>> = Schema.Union([
+export const TreeSchema: Schema.Codec<Tree, TreeOf<string, string>> = Schema.Union([
   Schema.Struct({
     type: Schema.Literal("tabs"),
+    id: PaneId,
     tabs: Schema.mutable(Schema.NonEmptyArray(TabId)),
     activeTabIndex: Schema.Int,
   }),
@@ -35,13 +35,28 @@ export const TreeSchema: Schema.Codec<Tree, TreeOf<string>> = Schema.Union([
     type: Schema.Literal("split"),
     direction: Schema.Literals(["row", "column"]),
     children: Schema.mutable(
-      Schema.Array(Schema.suspend((): Schema.Codec<Tree, TreeOf<string>> => TreeSchema)),
+      Schema.Array(
+        Schema.suspend((): Schema.Codec<Tree, TreeOf<string, string>> => TreeSchema),
+      ).check(Schema.isMinLength(2)),
     ),
-    splitPercentages: Schema.optionalKey(Schema.mutable(Schema.Array(Schema.Finite))),
-  }),
+    splitPercentages: Schema.optionalKey(
+      Schema.mutable(Schema.Array(Schema.Finite.check(Schema.isGreaterThan(0)))),
+    ),
+  }).check(
+    Schema.makeFilter(
+      (split) =>
+        split.splitPercentages === undefined ||
+        split.splitPercentages.length === split.children.length,
+    ),
+  ),
 ]);
 
-export const paneOf = (tab: TabId): Pane => ({ type: "tabs", tabs: [tab], activeTabIndex: 0 });
+export const paneOf = (id: PaneId, tab: TabId): Pane => ({
+  type: "tabs",
+  id,
+  tabs: [tab],
+  activeTabIndex: 0,
+});
 
 export const panesOf = (
   root: Tree | null,
@@ -53,19 +68,42 @@ export const panesOf = (
       ? [{ path, pane: root }]
       : root.children.flatMap((child, at) => panesOf(child, [...path, at]));
 
-// Mosaic types the tree it answers with bare tab ids as windows and with tab groups that may be
-// empty; pico/layout keeps every Pane a tabs node with at least one tab.
-const normalized = (node: MosaicNode<TabId>): Tree | null => {
-  if (typeof node !== "object") return paneOf(node);
-  if (node.type === "split")
-    return { ...node, children: node.children.flatMap((child) => normalized(child) ?? []) };
-  const [first, ...rest] = node.tabs;
-  return first === undefined
-    ? null
-    : { type: "tabs", tabs: [first, ...rest], activeTabIndex: node.activeTabIndex };
+export interface Box {
+  readonly top: number;
+  readonly left: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+const whole: Box = { top: 0, left: 0, width: 100, height: 100 };
+
+// Each Pane with the box it fills, in percent of the area the tree fills.
+export const boxesOf = (
+  tree: Tree,
+  box: Box = whole,
+): ReadonlyArray<{ readonly pane: Pane; readonly box: Box }> => {
+  if (tree.type === "tabs") return [{ pane: tree, box }];
+  const shares = tree.splitPercentages ?? tree.children.map(() => 1);
+  const total = shares.reduce((sum, share) => sum + share, 0);
+  let offset = 0;
+  return tree.children.flatMap((child, at) => {
+    const part = (shares[at] ?? 0) / total;
+    const start = offset;
+    offset += part;
+    return boxesOf(
+      child,
+      tree.direction === "row"
+        ? { ...box, left: box.left + start * box.width, width: part * box.width }
+        : { ...box, top: box.top + start * box.height, height: part * box.height },
+    );
+  });
 };
 
-export const updated = (root: Tree, updates: Array<MosaicUpdate<TabId>>) =>
-  normalized(updateTree<TabId>(root, updates));
+// Mosaic types what it answers as its own nodes, which have no Pane id; its updates keep the ids
+// and every update pico/layout makes leaves a tree TreeSchema accepts.
+const decodeTree = Schema.decodeUnknownSync(TreeSchema);
+
+export const updated = (root: Tree, updates: Array<MosaicUpdate<TabId>>): Tree =>
+  decodeTree(updateTree<TabId>(root, updates));
 
 export const activeOf = (pane: Pane): TabId => pane.tabs[pane.activeTabIndex] ?? pane.tabs[0];

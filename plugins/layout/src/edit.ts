@@ -8,12 +8,13 @@ import {
   keyOf,
   launcher,
   type Layout,
+  paneIdsOf,
   type Space,
   SpaceId,
   type Tab,
   withSpace,
 } from "./layout.ts";
-import { activeOf, paneOf, panesOf, TabId, type Tree, updated } from "./tree.ts";
+import { activeOf, PaneId, paneOf, panesOf, TabId, type Tree, updated } from "./tree.ts";
 
 export type How = "tab" | "beside" | "space" | "replace";
 
@@ -21,6 +22,7 @@ const idsOf = (layout: Layout) =>
   new Set<string>([
     ...layout.spaces.map((space) => space.id),
     ...layout.spaces.flatMap((space) => Object.keys(space.tabs)),
+    ...layout.spaces.flatMap(paneIdsOf),
   ]);
 
 const unused = (used: ReadonlySet<string>, prefix: string) => {
@@ -30,6 +32,7 @@ const unused = (used: ReadonlySet<string>, prefix: string) => {
 };
 
 const newTabId = (layout: Layout) => TabId.make(unused(idsOf(layout), "t"));
+const newPaneId = (layout: Layout) => PaneId.make(unused(idsOf(layout), "p"));
 
 const locate = (space: Space, tab: TabId) =>
   panesOf(space.root).find(({ pane }) => pane.tabs.includes(tab));
@@ -62,7 +65,7 @@ export const switchTo = (layout: Layout, space: SpaceId): Layout =>
 export const newSpace = (layout: Layout, tab: Tab = launcher): Layout => {
   const id = SpaceId.make(unused(idsOf(layout), "s"));
   const tabId = newTabId(layout);
-  const added: Space = { ...emptySpace(id, tabId), tabs: { [tabId]: tab } };
+  const added: Space = { ...emptySpace(id, newPaneId(layout), tabId), tabs: { [tabId]: tab } };
   const at = layout.spaces.findIndex((space) => space.id === layout.current) + 1;
   return replaceSpaces(
     layout,
@@ -84,7 +87,7 @@ const addTab = (layout: Layout, space: Space, path: MosaicPath | undefined, tab:
   const id = newTabId(layout);
   const root =
     space.root === null || path === undefined
-      ? (space.root ?? paneOf(id))
+      ? (space.root ?? paneOf(newPaneId(layout), id))
       : updated(space.root, [{ path, spec: { tabs: { $push: [id] } } }]);
   return withSpace(
     { ...layout, current: space.id },
@@ -119,7 +122,7 @@ const splitAt = (
         $set: {
           type: "split",
           direction,
-          children: [found.pane, paneOf(id)],
+          children: [found.pane, paneOf(newPaneId(layout), id)],
           splitPercentages: [50, 50],
         },
       },

@@ -46,7 +46,7 @@ const ViewSchema = Schema.Struct({
 const decodeProps = Schema.decodeUnknownSync(
   Schema.Struct({
     views: Schema.Array(ViewSchema),
-    open: Schema.optionalKey(Schema.Struct({ id: Schema.String, call: Call })),
+    opens: Schema.optionalKey(Schema.Array(Schema.Struct({ id: Schema.String, call: Call }))),
   }),
 );
 const decodeModifiers = Schema.decodeUnknownOption(Modifiers);
@@ -84,7 +84,7 @@ export const Tabs: Component = (props, host) => {
   let overlay: Overlay = none;
   let phone = false;
   let disposed = false;
-  let opened: string | undefined;
+  let handled = new Set<string>();
   const asked = new Set<string>();
 
   const draw = () => {
@@ -117,10 +117,11 @@ export const Tabs: Component = (props, host) => {
   const openCall = (call: Call, how: How, from: Layout = layout) =>
     commit(open(from, call, how, (each) => isDocument(catalog, each)));
 
-  const openRequested = (request: { readonly id: string; readonly call: Call } | undefined) => {
-    if (request === undefined || request.id === opened) return;
-    opened = request.id;
-    openCall(request.call, "tab");
+  const openRequested = (
+    requests: ReadonlyArray<{ readonly id: string; readonly call: Call }> = [],
+  ) => {
+    for (const request of requests) if (!handled.has(request.id)) openCall(request.call, "tab");
+    handled = new Set(requests.map((request) => request.id));
   };
 
   const cycle = (step: 1 | -1) => {
@@ -130,8 +131,9 @@ export const Tabs: Component = (props, host) => {
       return;
     }
     const order = switchable({ layout, catalog });
-    if (order.length < 2) return;
-    overlay = { _tag: "Switcher", order, at: step === 1 ? 1 : order.length - 1 };
+    const fromFocused = order[0] === focusedOf(currentOf(layout));
+    if (order.length < (fromFocused ? 2 : 1)) return;
+    overlay = { _tag: "Switcher", order, at: step === -1 ? order.length - 1 : fromFocused ? 1 : 0 };
   };
 
   const handle = (event: string, value: Schema.Json | undefined) => {
@@ -206,19 +208,23 @@ export const Tabs: Component = (props, host) => {
     }
   };
 
-  openRequested(first.open);
+  openRequested(first.opens);
   draw();
   askTitles();
   return {
     update: (next) => {
       const decoded = decodeProps(next);
       catalog = catalogOf(decoded.views);
-      openRequested(decoded.open);
+      openRequested(decoded.opens);
       askTitles();
       draw();
     },
     result: (id, outcome) => {
-      if (!id.startsWith(titlePrefix) || outcome._tag !== "Success") return;
+      if (!id.startsWith(titlePrefix)) return;
+      if (outcome._tag === "Failure") {
+        asked.delete(id.slice(titlePrefix.length));
+        return;
+      }
       if (typeof outcome.output !== "string") return;
       const before = layout;
       commit(setTitle(layout, id.slice(titlePrefix.length), outcome.output));

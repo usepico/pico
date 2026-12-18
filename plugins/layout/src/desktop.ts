@@ -3,21 +3,27 @@ import { contentOf, launcherOf } from "./content.ts";
 import { button, chip, slot, text } from "./controls.ts";
 import { currentOf, focusedOf, type Space } from "./layout.ts";
 import { type Screen, spaceName, titleOf } from "./screen.ts";
-import { activeOf, type Pane, type TabId, type Tree } from "./tree.ts";
+import { activeOf, type Box, boxesOf, type Pane, type TabId, type Tree } from "./tree.ts";
 
-const paneView = (screen: Screen, space: Space, pane: Pane, flex: number): DeviceTree => {
+const percent = (value: number) => `${Number(value.toFixed(4))}%` as const;
+
+const paneView = (screen: Screen, space: Space, pane: Pane, box: Box): DeviceTree => {
   const active = activeOf(pane);
   const focusedTab = focusedOf(space);
   const focused = focusedTab !== undefined && pane.tabs.includes(focusedTab);
   return {
     t: "View",
-    k: `pane:${pane.tabs[0]}`,
+    k: `pane:${pane.id}`,
     p: {
       style: {
-        flex,
+        position: "absolute",
+        top: percent(box.top),
+        left: percent(box.left),
+        width: percent(box.width),
+        height: percent(box.height),
         backgroundColor: "$background",
         borderWidth: 1,
-        borderColor: focused ? "$ring" : "transparent",
+        borderColor: focused ? "$ring" : "$border",
       },
     },
     c: [
@@ -58,22 +64,13 @@ const paneView = (screen: Screen, space: Space, pane: Pane, flex: number): Devic
   };
 };
 
-const treeView = (screen: Screen, space: Space, tree: Tree, flex: number): DeviceTree => {
-  if (tree.type === "tabs") return paneView(screen, space, tree, flex);
-  const shares = tree.splitPercentages ?? tree.children.map(() => 1);
-  return {
-    t: "View",
-    p: {
-      style: {
-        flex,
-        flexDirection: tree.direction,
-        gap: 1,
-        backgroundColor: "$border",
-      },
-    },
-    c: tree.children.map((child, at) => treeView(screen, space, child, shares[at] ?? 1)),
-  };
-};
+// Every Pane is a child of one View, placed by its box, so a split or a closed Pane moves the
+// others without remounting their views.
+const treeView = (screen: Screen, space: Space, tree: Tree): DeviceTree => ({
+  t: "View",
+  p: { style: { flex: 1 } },
+  c: boxesOf(tree).map(({ pane, box }) => paneView(screen, space, pane, box)),
+});
 
 const strip = (screen: Screen): DeviceTree => ({
   t: "View",
@@ -179,7 +176,7 @@ export const desktop = (screen: Screen): DeviceTree => {
       { t: "View", p: { style: { height: 1, backgroundColor: "$border" } } },
       space.root === null
         ? { t: "View", p: { style: { flex: 1 } }, c: [launcherOf(screen, undefined)] }
-        : treeView(screen, space, space.root, 1),
+        : treeView(screen, space, space.root),
       ...(screen.overlay._tag === "Switcher"
         ? [switcherView(screen, screen.overlay.order, screen.overlay.at)]
         : []),

@@ -2,13 +2,22 @@ import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Stream from "effect/Stream";
-import { ActionFailed, Actions, Hooks, Plugin } from "@usepico/kernel-api";
+import { ActionFailed, Actions, Hooks, Plugin, type Uses } from "@usepico/kernel-api";
 import { ServerApi } from "@usepico/server/api";
 import { UiApi } from "@usepico/ui/api";
 import type { Row, ViewOp } from "@usepico/ui-api";
 import { LayoutApi } from "./api.ts";
 
 type Open = typeof UiApi.actions.opens.output.Type;
+
+const kept = 16;
+
+const resubscribed = <R>(
+  opens: Stream.Stream<Open, ActionFailed, R>,
+): Stream.Stream<Open, ActionFailed, R | Actions | Uses<typeof UiApi.name>> =>
+  Stream.catch(opens, () =>
+    Stream.unwrap(Effect.map(Actions.subscribe(UiApi.actions.opens, {}), resubscribed)),
+  );
 
 const readDevice = (file: URL) =>
   Effect.gen(function* () {
@@ -37,8 +46,8 @@ export const layout = (deviceFile: URL) =>
               Effect.gen(function* () {
                 const views = yield* Actions.call(UiApi.actions.list, {});
                 const theme = yield* Actions.call(UiApi.actions.theme, {});
-                const opens = yield* Actions.subscribe(UiApi.actions.opens, {});
-                const rowOf = (open: Open | undefined): Row => ({
+                const opens = resubscribed(yield* Actions.subscribe(UiApi.actions.opens, {}));
+                const rowOf = (requests: ReadonlyArray<Open>): Row => ({
                   key: "root",
                   order: "0",
                   node: {
@@ -56,7 +65,7 @@ export const layout = (deviceFile: URL) =>
                             },
                           },
                           export: "Tabs",
-                          props: open === undefined ? { views } : { views, open },
+                          props: { views, opens: requests },
                           opens: true,
                         },
                       },
@@ -64,8 +73,19 @@ export const layout = (deviceFile: URL) =>
                   },
                 });
                 return Stream.concat(
-                  Stream.succeed<ViewOp>({ _tag: "Snapshot", rows: [rowOf(undefined)] }),
-                  Stream.map(opens, (open): ViewOp => ({ _tag: "Put", row: rowOf(open) })),
+                  Stream.succeed<ViewOp>({ _tag: "Snapshot", rows: [rowOf([])] }),
+                  opens.pipe(
+                    Stream.mapAccum(
+                      (): ReadonlyArray<Open> => [],
+                      (recent, open) => {
+                        const next = [...recent, open].slice(-kept);
+                        return [
+                          next,
+                          [{ _tag: "Put", row: rowOf(next) } satisfies ViewOp],
+                        ] as const;
+                      },
+                    ),
+                  ),
                 );
               }),
           },

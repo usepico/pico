@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema";
 import { getLeaves } from "react-mosaic-component";
 import { Call } from "@usepico/ui-api";
-import { activeOf, paneOf, panesOf, TabId, TreeSchema, updated } from "./tree.ts";
+import { activeOf, PaneId, paneOf, panesOf, TabId, TreeSchema, updated } from "./tree.ts";
 
 export const SpaceId = Schema.String.pipe(Schema.brand("SpaceId"));
 export type SpaceId = typeof SpaceId.Type;
@@ -69,29 +69,33 @@ export const withSpace = (layout: Layout, next: Space): Layout => ({
   spaces: mapSpaces(layout.spaces, (space) => (space.id === next.id ? settle(next) : space)),
 });
 
-export const emptySpace = (id: SpaceId, tab: TabId): Space => ({
+export const emptySpace = (id: SpaceId, pane: PaneId, tab: TabId): Space => ({
   id,
-  root: paneOf(tab),
+  root: paneOf(pane, tab),
   tabs: { [tab]: launcher },
   recent: [tab],
 });
 
 export const fresh = (): Layout => ({
   version: 1,
-  spaces: [emptySpace(SpaceId.make("s1"), TabId.make("t1"))],
+  spaces: [emptySpace(SpaceId.make("s1"), PaneId.make("p1"), TabId.make("t1"))],
   current: SpaceId.make("s1"),
   titles: {},
 });
 
+export const paneIdsOf = (space: Space) => panesOf(space.root).map(({ pane }) => pane.id);
+
 const consistent = (layout: Layout) => {
   const spaceIds = layout.spaces.map((space) => space.id);
   const tabIds = layout.spaces.flatMap((space) => getLeaves<TabId>(space.root));
+  const paneIds = layout.spaces.flatMap(paneIdsOf);
   const same = (a: ReadonlyArray<string>, b: ReadonlyArray<string>) =>
     a.length === b.length && [...a].sort().join("\n") === [...b].sort().join("\n");
   return (
     new Set(spaceIds).size === spaceIds.length &&
     spaceIds.includes(layout.current) &&
     new Set(tabIds).size === tabIds.length &&
+    new Set(paneIds).size === paneIds.length &&
     layout.spaces.every((space) => {
       const leaves = getLeaves<TabId>(space.root);
       return same(leaves, Object.keys(space.tabs)) && same(leaves, space.recent);

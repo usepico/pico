@@ -66,7 +66,7 @@ const rootRow = (theme: unknown, props: unknown) => ({
 
 const snapshot = (theme: unknown, views: unknown) => ({
   _tag: "Snapshot",
-  rows: [rootRow(theme, { views })],
+  rows: [rootRow(theme, { views, opens: [] })],
 });
 
 describe("pico/layout/root", () => {
@@ -110,51 +110,101 @@ describe("pico/layout/root", () => {
         const first = yield* root;
         const second = yield* root;
         expect(themeOf(first).p.dark?.colors?.card).toBe("#000001");
-        expect(propsOf(first)).toStrictEqual({ views: [view("shifting", "View 1")] });
+        expect(propsOf(first)).toStrictEqual({ views: [view("shifting", "View 1")], opens: [] });
         expect(themeOf(second).p.dark?.colors?.card).toBe("#000002");
-        expect(propsOf(second)).toStrictEqual({ views: [view("shifting", "View 2")] });
+        expect(propsOf(second)).toStrictEqual({ views: [view("shifting", "View 2")], opens: [] });
       }),
     ),
   );
 });
 
+type Opens = ReadonlyArray<{ readonly id: string; readonly call: unknown }>;
+
+const opensOf = (op: ViewOp | undefined): Opens => {
+  const props = op?._tag === "Put" ? propsOfRow(op.row.node) : undefined;
+  return typeof props === "object" && props !== null && "opens" in props
+    ? (props.opens as Opens)
+    : [];
+};
+
+const page = (n: number) => ({ action: "acme/alpha/view", input: { page: n } });
+
+const endsWith = (n: number) => (op: ViewOp) => {
+  const call = opensOf(op).at(-1)?.call;
+  return JSON.stringify(call) === JSON.stringify(page(n));
+};
+
 describe("pico/layout/root and pico/ui/open", () => {
   it.effect(
-    "puts the root row again for each open an agent asks for while it streams, with the open's id and call in the props, to every subscriber",
+    "puts the root row again for each open an agent asks for while it streams, with every open since the subscription began, oldest first, in the props, to every subscriber",
     () =>
       withLayout(
         ["alpha"],
         Effect.gen(function* () {
           const first = yield* Actions.subscribe(LayoutApi.actions.root, {});
           const second = yield* Actions.subscribe(LayoutApi.actions.root, {});
-          const call = (page: number) => ({ action: "acme/alpha/view", input: { page } });
           const views = [view("alpha", "Alpha")];
-          expect(yield* Actions.call(UiApi.actions.open, { call: call(1) })).toStrictEqual({
+          expect(yield* Actions.call(UiApi.actions.open, { call: page(1) })).toStrictEqual({
             reached: 2,
           });
-          yield* Actions.call(UiApi.actions.open, { call: call(2) });
+          yield* Actions.call(UiApi.actions.open, { call: page(2) });
           const ops = yield* Stream.runCollect(Stream.take(first, 3));
-          const [, one, two] = ops;
-          const id = (op: ViewOp | undefined) => {
-            const props = op?._tag === "Put" ? propsOfRow(op.row.node) : undefined;
-            return typeof props === "object" && props !== null && "open" in props
-              ? (props.open as { readonly id: string }).id
-              : undefined;
-          };
+          const [, , two] = ops;
+          const [one, other] = opensOf(two);
           expect(ops).toStrictEqual([
             snapshot(defaults, views),
-            {
-              _tag: "Put",
-              row: rootRow(defaults, { views, open: { id: id(one), call: call(1) } }),
-            },
-            {
-              _tag: "Put",
-              row: rootRow(defaults, { views, open: { id: id(two), call: call(2) } }),
-            },
+            { _tag: "Put", row: rootRow(defaults, { views, opens: [one] }) },
+            { _tag: "Put", row: rootRow(defaults, { views, opens: [one, other] }) },
           ]);
-          expect(id(one)).not.toBe(id(two));
+          expect(opensOf(two).map((open) => open.call)).toStrictEqual([page(1), page(2)]);
+          expect(one?.id).not.toBe(other?.id);
           const [, again] = yield* Stream.runCollect(Stream.take(second, 2));
-          expect(again).toStrictEqual(one);
+          expect(opensOf(again)).toStrictEqual([one]);
+        }),
+      ),
+  );
+
+  it.effect("keeps only the 16 most recent opens in the props", () =>
+    withLayout(
+      ["alpha"],
+      Effect.gen(function* () {
+        const ops = yield* Actions.subscribe(LayoutApi.actions.root, {});
+        const read = yield* Effect.forkChild(Stream.runCollect(Stream.take(ops, 21)));
+        for (let n = 1; n <= 20; n += 1) yield* Actions.call(UiApi.actions.open, { call: page(n) });
+        const last = (yield* Fiber.join(read)).at(-1);
+        expect(opensOf(last).map((open) => open.call)).toStrictEqual(
+          Array.from({ length: 16 }, (_, at) => page(at + 5)),
+        );
+      }),
+    ),
+  );
+
+  it.effect(
+    "keeps streaming and subscribes to pico/ui/opens again each time pico/ui ends it for falling behind",
+    () =>
+      withLayout(
+        ["alpha"],
+        Effect.gen(function* () {
+          const ops = yield* Actions.subscribe(LayoutApi.actions.root, {});
+          const pull = yield* Stream.toPull(ops);
+          const pullUntil = (done: (op: ViewOp) => boolean): Effect.Effect<ViewOp, unknown> =>
+            Effect.flatMap(pull, (chunk) => {
+              const found = chunk.find(done);
+              return found === undefined ? pullUntil(done) : Effect.succeed(found);
+            });
+          // Each round sends opens while nothing reads the root, until pico/ui ends pico/layout's
+          // subscription to pico/ui/opens, then reads until the open of page n arrives.
+          for (const n of [99, 98]) {
+            for (let k = 1; k <= 40; k += 1)
+              yield* Actions.call(UiApi.actions.open, { call: page(1000 * n + k) });
+            const reader = yield* Effect.forkChild(pullUntil(endsWith(n)));
+            const answer = yield* Effect.repeat(
+              Actions.call(UiApi.actions.open, { call: page(n) }),
+              { until: ({ reached }) => reached > 0, times: 100 },
+            );
+            expect(answer).toStrictEqual({ reached: 1 });
+            expect(opensOf(yield* Fiber.join(reader)).at(-1)?.call).toStrictEqual(page(n));
+          }
         }),
       ),
   );

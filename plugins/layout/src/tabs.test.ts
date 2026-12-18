@@ -7,6 +7,7 @@ import {
   inspect,
   catalog,
   slot,
+  childrenOf,
   nodes,
   texts,
   subscribes,
@@ -18,6 +19,8 @@ import {
   panes,
   spaces,
   switcher,
+  boxes,
+  paneKeys,
   bindingsOf,
   plain,
   mount,
@@ -74,10 +77,10 @@ describe("Tabs", () => {
       { tabs: ["Note 1", "Note 2"], active: ["Note 2"], focused: false, shows: note("2") },
       { tabs: ["Note 3"], active: ["Note 3"], focused: true, shows: note("3") },
     ]);
-    const rows = nodes(tree()).filter(
-      (node) => styleOf(node)?.flexDirection === "row" && keyed(node, "pane:").length === 2,
-    );
-    expect(rows.length).toBeGreaterThan(0);
+    expect(boxes(tree())).toStrictEqual([
+      ["0%", "0%", "50%", "100%"],
+      ["50%", "0%", "50%", "100%"],
+    ]);
     open(note("2"), { meta: true });
     expect(spaces(tree())).toStrictEqual(["Note 3", "[Note 2]"]);
     expect(panes(tree())).toStrictEqual([
@@ -102,21 +105,51 @@ describe("Tabs", () => {
     ]);
   });
 
-  it("opens an agent's open from the props as a plain open, once per id", () => {
+  it("opens each agent open in its props as a plain open, once per id", () => {
     const { tree, update, press } = mount();
-    update({ views: catalog, open: { id: "a", call: note("9") } });
+    const a = { id: "a", call: note("9") };
+    update({ views: catalog, opens: [a] });
     expect(panes(tree())[0]?.tabs).toStrictEqual(["Note 9"]);
     press("Close pane");
-    update({ views: catalog, open: { id: "a", call: note("9") } });
+    update({ views: catalog, opens: [a] });
     expect(panes(tree())).toStrictEqual([]);
-    update({ views: catalog, open: { id: "b", call: note("9") } });
+    update({ views: catalog, opens: [a, { id: "b", call: note("9") }] });
     expect(panes(tree())[0]?.tabs).toStrictEqual(["Note 9"]);
   });
 
-  it("opens the open its props hold when it mounts", () => {
-    const { tree } = mount({ props: { views: catalog, open: { id: "a", call: note("4") } } });
+  it("opens every agent open its props list that it has not opened, in order, when several arrive in one update", () => {
+    const { tree, update } = mount();
+    update({ views: catalog, opens: [{ id: "a", call: note("1") }] });
+    update({
+      views: catalog,
+      opens: [
+        { id: "a", call: note("1") },
+        { id: "b", call: note("2") },
+        { id: "c", call: note("3") },
+      ],
+    });
     expect(panes(tree())).toStrictEqual([
-      { tabs: ["Note 4"], active: ["Note 4"], focused: true, shows: note("4") },
+      {
+        tabs: ["Note 1", "Note 2", "Note 3"],
+        active: ["Note 3"],
+        focused: true,
+        shows: note("3"),
+      },
+    ]);
+  });
+
+  it("opens the opens its props hold when it mounts", () => {
+    const { tree } = mount({
+      props: {
+        views: catalog,
+        opens: [
+          { id: "a", call: note("4") },
+          { id: "b", call: note("5") },
+        ],
+      },
+    });
+    expect(panes(tree())).toStrictEqual([
+      { tabs: ["Note 4", "Note 5"], active: ["Note 5"], focused: true, shows: note("5") },
     ]);
   });
 
@@ -144,10 +177,10 @@ describe("Tabs", () => {
   });
 
   it("titles a tab with its view's label query answered for the tab's input, asks once per call, and shows the catalog title until it answers", () => {
-    const { tree, open, asked, stopAnswering } = mount();
+    const { tree, open, asked, answerWith } = mount();
     open(note("7"));
     expect(panes(tree())[0]?.tabs).toStrictEqual(["Note 7"]);
-    stopAnswering();
+    answerWith("nothing");
     open(note("8"));
     expect(asked).toStrictEqual([
       { id: expect.any(String), call: { action: "acme/notes/title", input: { id: "8" } } },
@@ -158,18 +191,35 @@ describe("Tabs", () => {
     expect(asked).toHaveLength(1);
   });
 
+  it("asks a label query that failed again at the next change, and not before", () => {
+    const { tree, open, press, titleCalls, answerWith } = mount({ answering: false });
+    answerWith("failures");
+    open(note("7"));
+    const title7 = { action: "acme/notes/title", input: { id: "7" } };
+    expect(titleCalls).toStrictEqual([title7]);
+    expect(panes(tree())[0]?.tabs).toStrictEqual(["Notes"]);
+    open(beta);
+    expect(titleCalls).toStrictEqual([title7, title7]);
+    answerWith("titles");
+    press("Notes");
+    expect(titleCalls).toStrictEqual([title7, title7, title7]);
+    expect(panes(tree())[0]?.tabs).toStrictEqual(["Note 7", "Beta"]);
+    press("Beta");
+    expect(titleCalls).toHaveLength(3);
+  });
+
   it("lists the current Space's tabs but tool views on ⌃Tab, most recent first, moves on each Tab, switches on releasing ⌃, and stays on Escape", () => {
     const { tree, open, key } = mount();
-    open(note("1"));
+    open(inspect);
+    open(note("1"), { shift: true });
     open(note("2"));
     open(note("3"));
-    open(inspect, { shift: true });
     key("cycle-next");
     key("cycle-next");
     expect(switcher(tree())).toStrictEqual(["Note 3", "Note 2", "[Note 1]"]);
     key("cycle-commit");
     expect(switcher(tree())).toBeUndefined();
-    expect(panes(tree())[0]).toStrictEqual({
+    expect(panes(tree())[1]).toStrictEqual({
       tabs: ["Note 1", "Note 2", "Note 3"],
       active: ["Note 1"],
       focused: true,
@@ -182,7 +232,27 @@ describe("Tabs", () => {
     key("cycle-cancel");
     expect(switcher(tree())).toBeUndefined();
     key("cycle-commit");
-    expect(panes(tree())[0]?.active).toStrictEqual(["Note 1"]);
+    expect(panes(tree())[1]?.active).toStrictEqual(["Note 1"]);
+  });
+
+  it("starts the ⌃Tab list on the most recent tab when the focused tab is a tool view it leaves out", () => {
+    const { tree, open, key } = mount();
+    open(note("1"));
+    open(note("2"));
+    open(inspect, { shift: true });
+    key("cycle-next");
+    expect(switcher(tree())).toStrictEqual(["[Note 2]", "Note 1"]);
+    key("cycle-commit");
+    expect(panes(tree()).map((pane) => pane.focused)).toStrictEqual([true, false]);
+    open(inspect);
+    const single = mount();
+    single.open(note("1"));
+    single.open(inspect, { shift: true });
+    single.key("cycle-next");
+    expect(switcher(single.tree())).toStrictEqual(["[Note 1]"]);
+    const alone = mount();
+    alone.key("cycle-next");
+    expect(switcher(alone.tree())).toBeUndefined();
   });
 
   it("draws the ⌃Tab list above the Panes, and binds Escape, with ⌃ and ⇧ held or not, only while it shows", () => {
@@ -205,7 +275,11 @@ describe("Tabs", () => {
     expect(cancels()).toStrictEqual([
       { keys: "[Control]+[Shift]+Escape", event: "cycle-cancel", inInputs: true },
     ]);
-    const overlay = nodes(tree()).find((node) => styleOf(node)?.position === "absolute");
+    const overlay = nodes(tree()).find(
+      (node) =>
+        styleOf(node)?.position === "absolute" &&
+        nodes(node).some((inner) => inner.k === "switcher"),
+    );
     expect(styleOf(overlay)?.zIndex).toBeGreaterThan(0);
   });
 
@@ -275,18 +349,18 @@ describe("Tabs", () => {
       ["New tab"],
       ["New tab"],
     ]);
-    const directions = nodes(tree()).flatMap((node) => {
-      const direction = styleOf(node)?.flexDirection;
-      return keyed(node, "pane:").length > 1 && direction !== undefined ? [direction] : [];
-    });
-    expect(directions).toStrictEqual(["row", "column"]);
+    expect(boxes(tree())).toStrictEqual([
+      ["0%", "0%", "50%", "50%"],
+      ["0%", "50%", "50%", "50%"],
+      ["50%", "0%", "50%", "100%"],
+    ]);
     press("Close New tab");
     expect(panes(tree()).map((pane) => pane.focused)).toStrictEqual([false, true]);
     key("close-active");
     expect(panes(tree())).toStrictEqual([
       { tabs: ["Note 1"], active: ["Note 1"], focused: true, shows: note("1") },
     ]);
-    expect(styleOf(keyed(tree(), "pane:")[0])?.flex).toBe(1);
+    expect(boxes(tree())).toStrictEqual([["0%", "0%", "100%", "100%"]]);
     press("Close pane");
     expect(panes(tree())).toStrictEqual([]);
     expect(launcherItems(tree())).toStrictEqual(["Notes", "Beta", "Opener"]);
@@ -374,6 +448,65 @@ describe("Tabs", () => {
       expect(panes(tree())).toStrictEqual(fresh);
       expect(saves).toStrictEqual([]);
     }
+  });
+
+  it("starts fresh from a saved split tree that is not two or more Panes, each its own", () => {
+    const pane = (id: string, tab: string) => ({
+      type: "tabs",
+      id,
+      tabs: [tab],
+      activeTabIndex: 0,
+    });
+    const saved = (root: Schema.Json, tabs: ReadonlyArray<string>) => ({
+      version: 1,
+      spaces: [
+        {
+          id: "s1",
+          root,
+          tabs: Object.fromEntries(tabs.map((tab) => [tab, { _tag: "Launcher" }])),
+          recent: tabs,
+        },
+      ],
+      current: "s1",
+      titles: {},
+    });
+    const split = (children: ReadonlyArray<Schema.Json>, more: object = {}) => ({
+      type: "split",
+      direction: "row",
+      children,
+      ...more,
+    });
+    const two = [pane("p1", "t1"), pane("p2", "t2")];
+    expect(panes(mount({ saved: saved(split(two), ["t1", "t2"]) }).tree())).toHaveLength(2);
+    const junk = [
+      saved(split([]), []),
+      saved(split([pane("p1", "t1")]), ["t1"]),
+      saved(split(two, { splitPercentages: [100] }), ["t1", "t2"]),
+      saved(split(two, { splitPercentages: [100, 0] }), ["t1", "t2"]),
+      saved(split([pane("p1", "t1"), pane("p1", "t2")]), ["t1", "t2"]),
+    ];
+    for (const each of junk) expect(panes(mount({ saved: each }).tree())).toStrictEqual(fresh);
+  });
+
+  it("keeps each Pane's key and parent when one of its tabs closes, when it splits, and when another Pane closes", () => {
+    const { tree, open, press, key } = mount();
+    const parents = () =>
+      nodes(tree()).filter((node) =>
+        childrenOf(node).some((child) => typeof child !== "string" && child.k?.startsWith("pane:")),
+      );
+    open(note("1"));
+    open(note("2"));
+    const [first] = paneKeys(tree());
+    press("Close Note 1");
+    expect(paneKeys(tree())).toStrictEqual([first]);
+    open(note("3"), { shift: true });
+    press("Split down");
+    expect(paneKeys(tree())).toHaveLength(3);
+    expect(paneKeys(tree())[0]).toBe(first);
+    expect(parents()).toHaveLength(1);
+    key("close-active");
+    key("close-active");
+    expect(paneKeys(tree())).toStrictEqual([first]);
   });
 
   it("keeps a tab whose view no plugin offers, says it is not available, and shows the view again once it is offered", () => {

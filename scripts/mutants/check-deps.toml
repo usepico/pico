@@ -119,8 +119,8 @@ catcher = { test = 'scripts/check-deps.test.ts', title = 'passes every import di
 [[mutant]]
 id = "layer table: a plugin's test code imports another plugin's main entry"
 file = 'scripts/check-deps.ts'
-find = 'testCode ? [`${target.name}/api`, target.name] : []'
-replace = 'testCode ? [`${target.name}/api`] : []'
+find = 'testCode ? [`${target.name}/api`, target.name, `${target.name}/testing`] : []'
+replace = 'testCode ? [`${target.name}/api`, `${target.name}/testing`] : []'
 catcher = { test = 'scripts/check-deps.test.ts', title = "passes a plugin's tests and test helpers importing another plugin's main entry, which the plugin's code may not" }
 
 [[mutant]]
@@ -479,10 +479,17 @@ replace = ''
 catcher = { test = 'scripts/check-deps-ui.test.ts', title = "the renderer and desktop layers > passes the desktop importing ui-api, the renderer and @usepico/server/protocol, and its fixture plugins importing kernel-api and /api entries, and fails desktop code importing any other plugin entry, another plugin's /protocol entry among them, or the kernel" }
 
 [[mutant]]
+id = "layer table: a plugin's test code imports another plugin's /testing entry"
+file = 'scripts/check-deps.ts'
+find = 'testCode ? [`${target.name}/api`, target.name, `${target.name}/testing`] : []'
+replace = 'testCode ? [`${target.name}/api`, target.name] : []'
+catcher = { test = 'scripts/check-deps.test.ts', title = "passes a plugin's tests and test helpers importing another plugin's /testing entry, which the plugin's code may not" }
+
+[[mutant]]
 id = "layer table: desktop test code imports no plugin's /api entry"
 file = 'scripts/check-deps.ts'
-find = 'testCode ? [`${target.name}/api`, target.name] : []'
-replace = 'testCode ? [target.name] : []'
+find = 'testCode ? [`${target.name}/api`, target.name, `${target.name}/testing`] : []'
+replace = 'testCode ? [target.name, `${target.name}/testing`] : []'
 catcher = { test = 'scripts/check-deps-ui.test.ts', title = "the renderer and desktop layers > passes the desktop importing ui-api, the renderer and @usepico/server/protocol, and its fixture plugins importing kernel-api and /api entries, and fails desktop code importing any other plugin entry, another plugin's /protocol entry among them, or the kernel" }
 
 [[mutant]]

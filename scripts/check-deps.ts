@@ -202,7 +202,7 @@ export const checkDeps = (givenRoot: string, files: ReadonlyArray<string>): Viol
     if (target.layer !== "plugin") return undefined;
     if (pluginEntries !== "exported") {
       const allowed = pluginEntries ?? [`${target.name}/api`];
-      const tests = testCode ? [`${target.name}/api`, target.name] : [];
+      const tests = testCode ? [`${target.name}/api`, target.name, `${target.name}/testing`] : [];
       if ([...allowed, ...tests].includes(specifier)) return undefined;
       return pluginEntries === undefined
         ? `a plugin reaches another plugin only through its /api entry, ${target.name}/api (${layerRule})`

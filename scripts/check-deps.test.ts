@@ -207,6 +207,24 @@ describe("layer table", () => {
     ).toEqual([layer("plugins/title/src/index.ts", 1, "@usepico/chat")]);
   });
 
+  it("passes a plugin's tests and test helpers importing another plugin's /testing entry, which the plugin's code may not", () => {
+    const specifier = "@usepico/models/testing";
+    expect(
+      check({
+        "plugins/models/package.json": {
+          name: "@usepico/models",
+          exports: { "./testing": "./src/testing/fake.ts" },
+        },
+        "plugins/title/src/index.ts": `import "${specifier}";\n`,
+        "plugins/title/src/title.test.ts": `import "${specifier}";\n`,
+        "plugins/title/test/boot.ts": `import "${specifier}";\n`,
+      }),
+    ).toEqual([
+      layer("plugins/title/src/index.ts", 1, specifier),
+      { ...layer("plugins/title/src/index.ts", 1, specifier), kind: "testImport" },
+    ]);
+  });
+
   it("passes host importing kernel and kernel-api and its tests importing plugins, and fails host code importing a plugin", () => {
     expect(
       check({

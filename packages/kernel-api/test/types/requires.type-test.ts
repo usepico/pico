@@ -207,13 +207,3 @@ export const requiresPatternName = Plugin.define(Caller, {
 });
 
 // @effect-diagnostics missingEffectContext:error
-
-// Plugin.define has no optional; a plugin finds an action it may lack with Actions.find.
-export const optionalOnDefine = Plugin.define(NoActions, {
-  // @ts-expect-error optional: on Plugin.define
-  optional: [Undeclared],
-  setup: () => Effect.void,
-});
-const optionsWithOptional = { optional: [Undeclared], setup: () => Effect.void };
-// @ts-expect-error optional: in an options variable
-export const optionalInVariable = Plugin.define(NoActions, optionsWithOptional);

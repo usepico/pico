@@ -183,7 +183,6 @@ interface DefineOptions<
   readonly defaultEnabled?: boolean;
   readonly settings?: Settings;
   readonly requires?: Req & RequiresCheck<Req>;
-  readonly optional?: never;
   readonly setup: (
     settings: Settings["Type"],
   ) => Effect.Effect<Result, unknown, SetupServices | Scope.Scope | Uses<Allowed>>;

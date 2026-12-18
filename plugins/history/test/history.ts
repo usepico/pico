@@ -9,6 +9,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import type * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
+import * as TestClock from "effect/testing/TestClock";
 import * as Kernel from "@usepico/kernel";
 import {
   type ActionFailed,
@@ -71,8 +72,11 @@ const WriterApi = Plugin.api("acme/writer", {});
 type Script<A, Name extends string> = Effect.Effect<
   A,
   ActionFailed,
-  HandlerServices | Uses<Name> | Scope.Scope | KernelService
+  HandlerServices | UsesEach<Name> | Scope.Scope | KernelService
 >;
+
+// Uses of each name, as a plugin's handlers get them.
+type UsesEach<Name extends string> = Name extends unknown ? Uses<Name> : never;
 
 const models = Plugin.define(ModelsApi, {
   setup: () =>
@@ -114,25 +118,6 @@ const run = <A>(
     );
   }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer));
 
-const started = <A, R>(
-  script: Effect.Effect<A, ActionFailed, R>,
-  done: Deferred.Deferred<A, ActionFailed>,
-) =>
-  Effect.gen(function* () {
-    const scope = yield* Scope.Scope;
-    yield* Hooks.on(
-      KernelApi.hooks.started,
-      () =>
-        Effect.asVoid(
-          Effect.forkIn(
-            Effect.flatMap(Effect.exit(Effect.scoped(script)), (exit) => Deferred.done(done, exit)),
-            scope,
-          ),
-        ),
-      { stage: "extend" },
-    );
-  });
-
 export interface Options {
   // The directory that holds each plugin's data, kept across kernels; a temp directory otherwise.
   readonly dir?: string;
@@ -141,12 +126,12 @@ export interface Options {
 }
 
 type HistoryUses =
-  | "acme/notes"
-  | "pico/history"
-  | "pico/transcript"
-  | "pico/loop"
-  | "pico/tools"
-  | "pico/kernel";
+  | typeof NotesApi.name
+  | typeof HistoryApi.name
+  | typeof TranscriptApi.name
+  | typeof LoopApi.name
+  | typeof ToolsApi.name
+  | typeof KernelApi.name;
 
 // Starts a kernel with pico/history and runs script as acme/notes once every plugin is up.
 export const withHistory = <A>(script: Script<A, HistoryUses>, options: Options = {}) =>
@@ -163,7 +148,23 @@ export const withHistory = <A>(script: Script<A, HistoryUses>, options: Options 
     (done) =>
       Plugin.define(NotesApi, {
         requires: [HistoryApi, TranscriptApi, LoopApi, ToolsApi, KernelApi],
-        setup: () => started(script, done),
+        setup: () =>
+          Effect.gen(function* () {
+            const scope = yield* Scope.Scope;
+            yield* Hooks.on(
+              KernelApi.hooks.started,
+              () =>
+                Effect.asVoid(
+                  Effect.forkIn(
+                    Effect.flatMap(Effect.exit(Effect.scoped(script)), (exit) =>
+                      Deferred.done(done, exit),
+                    ),
+                    scope,
+                  ),
+                ),
+              { stage: "extend" },
+            );
+          }),
       }),
   );
 
@@ -172,30 +173,52 @@ export const withoutHistory = <A>(
   script: Effect.Effect<
     A,
     ActionFailed,
-    HandlerServices | Uses<"acme/writer" | "pico/transcript"> | Scope.Scope
+    HandlerServices | UsesEach<typeof WriterApi.name | typeof TranscriptApi.name> | Scope.Scope
   >,
   dir: string,
 ) =>
   run<A>(dir, [["transcript", transcript]], (done) =>
     Plugin.define(WriterApi, {
       requires: [TranscriptApi],
-      setup: () => started(script, done),
+      setup: () =>
+        Effect.gen(function* () {
+          const scope = yield* Scope.Scope;
+          yield* Hooks.on(
+            KernelApi.hooks.started,
+            () =>
+              Effect.asVoid(
+                Effect.forkIn(
+                  Effect.flatMap(Effect.exit(Effect.scoped(script)), (exit) =>
+                    Deferred.done(done, exit),
+                  ),
+                  scope,
+                ),
+              ),
+            { stage: "extend" },
+          );
+        }),
     }),
   );
 
 export const create = (session: SessionId) =>
   Actions.call(TranscriptApi.actions.create, { id: session, cwd: "/tmp/w" });
 
-// Writes entries to session one at a time, and returns their seqs.
-export const write = (session: SessionId, entries: ReadonlyArray<NewEntry>) =>
-  Effect.forEach(entries, (entry) =>
-    Effect.flatMap(
-      Actions.call(TranscriptApi.actions.write, { session, entries: [entry] }),
-      (written) =>
-        written._tag === "Written" && written.seqs[0] !== undefined
-          ? Effect.succeed(written.seqs[0])
-          : Effect.die(`the write answered ${written._tag}`),
-    ),
+type Seqs<E extends ReadonlyArray<unknown>> = { readonly [K in keyof E]: Seq };
+
+const writeOne = (session: SessionId, entry: NewEntry) =>
+  Effect.flatMap(
+    Actions.call(TranscriptApi.actions.write, { session, entries: [entry] }),
+    (written) =>
+      written._tag === "Written" && written.seqs[0] !== undefined
+        ? Effect.succeed(written.seqs[0])
+        : Effect.die(`the write answered ${written._tag}`),
+  );
+
+// Writes entries to session one at a time, and returns their seqs in a tuple of the same length.
+export const write = <const E extends ReadonlyArray<NewEntry>>(session: SessionId, entries: E) =>
+  Effect.map(
+    Effect.forEach(entries, (entry) => writeOne(session, entry)),
+    (seqs) => seqs as unknown as Seqs<E>,
   );
 
 export const search = (input: typeof HistoryApi.actions.search.input.Type) =>
@@ -247,3 +270,17 @@ export const runsEnded = (session: SessionId, count: number) =>
     }
     return yield* Effect.die(`${session} never ended ${count} runs`);
   });
+
+export const clockAt = (iso: string) => TestClock.setTime(millis(iso));
+
+// Writes entries to session one at a time, each at the time given with it.
+export const writeAt = <const E extends ReadonlyArray<readonly [string, NewEntry]>>(
+  session: SessionId,
+  timed: E,
+) =>
+  Effect.map(
+    Effect.forEach(timed, ([iso, entry]) =>
+      Effect.andThen(TestClock.setTime(millis(iso)), writeOne(session, entry)),
+    ),
+    (seqs) => seqs as unknown as Seqs<E>,
+  );

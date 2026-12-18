@@ -26,7 +26,7 @@ const fixture = [
   said("压缩上下文的阈值是百分之七十五"),
   user('NEAR the end (and more) "quoted" *star* -dash AND'),
   user("Rewinding 回退 works"),
-];
+] as const;
 
 describe("pico/history/search matches words", () => {
   it.effect(
@@ -36,7 +36,7 @@ describe("pico/history/search matches words", () => {
         Effect.gen(function* () {
           yield* create(S1);
           const [a, b, , d, e, f, g, h, , j, , l] = yield* write(S1, fixture);
-          yield* indexed(S1, l ?? a!);
+          yield* indexed(S1, l ?? a);
           const found = (query: string) =>
             Effect.map(search({ query, limit: 50 }), (answer) =>
               seqsOf(answer).toSorted((x, y) => x - y),
@@ -59,8 +59,8 @@ describe("pico/history/search matches words", () => {
         Effect.gen(function* () {
           yield* create(S1);
           const seqs = yield* write(S1, fixture);
-          const k = seqs[10]!;
-          yield* indexed(S1, seqs.at(-1)!);
+          const k = seqs[10];
+          yield* indexed(S1, seqs[11]);
           const found = (query: string) => Effect.map(search({ query, limit: 50 }), seqsOf);
           for (const query of ['"quoted"', "*star*", "-dash", "AND", "NEAR(the end)", "(and"])
             expect([query, yield* found(query)]).toEqual([query, [k]]);
@@ -85,7 +85,7 @@ describe("pico/history/search matches words", () => {
         Effect.gen(function* () {
           yield* create(S1);
           const seqs = yield* write(S1, fixture);
-          yield* indexed(S1, seqs.at(-1)!);
+          yield* indexed(S1, seqs[11]);
           const { hits } = yield* search({ query: "rewind 回退", sessions: [S1], order: "newest" });
           expect(hits.map(({ snippet, matches }) => ({ snippet, matches }))).toEqual([
             {
@@ -103,7 +103,7 @@ describe("pico/history/search matches words", () => {
               ],
             },
           ]);
-          const { messages } = yield* read({ session: S1, around: seqs[1]!, window: 0 });
+          const { messages } = yield* read({ session: S1, around: seqs[1], window: 0 });
           expect(messages.map(({ text }) => text)).toEqual([
             "我们可以回退。Then rewind the session.",
           ]);

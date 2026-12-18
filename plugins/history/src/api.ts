@@ -23,7 +23,7 @@ const Filter = {
   from: Schema.optionalKey(
     Schema.NonEmptyArray(Schema.String).annotate({
       description:
-        "Only user messages sent by one of these, the sender each user message shows, such as pico/server; assistant messages have no sender and never match",
+        "Only user messages sent by one of these, as the sender each user message shows; assistant messages have no sender and never match",
     }),
   ),
   since: Schema.optionalKey(

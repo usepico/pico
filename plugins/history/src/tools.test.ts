@@ -1,0 +1,121 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import type * as Schema from "effect/Schema";
+import { Actions } from "@usepico/kernel-api";
+import { ToolsApi } from "@usepico/tools/api";
+import { create, indexed, S1, S2, said, user, withHistory, writeAt } from "../test/history.ts";
+
+beforeAll(() => {
+  vi.stubEnv("TZ", "Asia/Shanghai");
+});
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
+
+const at = "2026-12-18T09:14:00+08:00";
+
+const tool = (name: string, input: { readonly [key: string]: Schema.Json }) =>
+  Actions.call(ToolsApi.actions.run, { session: S1, cwd: "/tmp", name, input });
+
+describe("pico/history's tools", () => {
+  it.effect(
+    "history_search and history_read are deferred tools of the history group, and the model fills no session into history_search",
+    () =>
+      withHistory(
+        Effect.gen(function* () {
+          const found = yield* Actions.call(ToolsApi.actions.search, {
+            session: S1,
+            cwd: "/tmp",
+            query: "history",
+          });
+          const byName = new Map(found.map((each) => [each.name, each.input]));
+          expect([...byName.keys()].toSorted()).toEqual(["history_read", "history_search"]);
+          expect(Object.keys(byName.get("history_search")?.["properties"] ?? {})).not.toContain(
+            "session",
+          );
+          expect(Object.keys(byName.get("history_read")?.["properties"] ?? {})).toContain(
+            "session",
+          );
+        }),
+      ),
+  );
+
+  it.effect(
+    "history_search shows each match's session, seq, local time, role, sender and snippet, and marks the matches of the session that calls it",
+    () =>
+      withHistory(
+        Effect.gen(function* () {
+          yield* create(S1);
+          yield* create(S2);
+          const [mine] = yield* writeAt(S1, [[at, user("where does the osprey nest")]]);
+          const [other] = yield* writeAt(S2, [[at, said("The osprey nests on the old pier.")]]);
+          yield* indexed(S2, other);
+          const output = yield* tool("history_search", { query: "osprey", order: "newest" });
+          expect((output as { readonly text: string }).text).toBe(
+            [
+              "Matches 1-2 of 2, newest first. history_read {session, around: seq} shows a match in its conversation.",
+              "",
+              `${S2} #${other} 2026-12-18 09:14 assistant`,
+              "The osprey nests on the old pier.",
+              "",
+              `${S1} #${mine} 2026-12-18 09:14 user from pico/server (this session)`,
+              "where does the osprey nest",
+            ].join("\n"),
+          );
+          expect(output).toMatchObject({
+            hits: [
+              { session: S2, seq: other, at: "2026-12-18T09:14:00.000+08:00", role: "assistant" },
+              {
+                session: S1,
+                seq: mine,
+                at: "2026-12-18T09:14:00.000+08:00",
+                role: "user",
+                from: "pico/server",
+              },
+            ],
+            more: false,
+          });
+        }),
+      ),
+  );
+
+  it.effect(
+    "history_read shows the first 2000 characters of a message and says how many more there are, and its output keeps the whole text",
+    () =>
+      withHistory(
+        Effect.gen(function* () {
+          yield* create(S1);
+          const long = `${"a".repeat(1999)}😀${"b".repeat(500)}`;
+          const [question, answer] = yield* writeAt(S1, [
+            [at, user("show me the whole log")],
+            [at, said(long)],
+          ]);
+          yield* indexed(S1, answer);
+          const output = yield* tool("history_read", { session: S1, order: "asc" });
+          expect(output).toEqual({
+            messages: [
+              {
+                seq: question,
+                at: "2026-12-18T09:14:00.000+08:00",
+                role: "user",
+                from: "pico/server",
+                text: "show me the whole log",
+              },
+              { seq: answer, at: "2026-12-18T09:14:00.000+08:00", role: "assistant", text: long },
+            ],
+            more: false,
+            text: [
+              "2 messages, oldest first.",
+              "",
+              `#${question} 2026-12-18 09:14 user from pico/server`,
+              "show me the whole log",
+              "",
+              `#${answer} 2026-12-18 09:14 assistant`,
+              `${"a".repeat(1999)}`,
+              "[502 more characters not shown]",
+            ].join("\n"),
+          });
+        }),
+      ),
+  );
+});

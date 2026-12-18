@@ -175,8 +175,8 @@ export const Tabs: Component = (props, host) => {
       }
       case "launch": {
         const colon = arg.indexOf(":");
-        const view = catalog.views[Number(arg.slice(0, colon))];
-        const from = arg.slice(colon + 1);
+        const from = arg.slice(0, colon);
+        const view = catalog.views.find((each) => keyOf(each.call) === arg.slice(colon + 1));
         if (view === undefined) return;
         return openCall(
           view.call,

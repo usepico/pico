@@ -1,6 +1,6 @@
 import type { Call, DeviceTree } from "@usepico/ui-api";
 import { slot, text } from "./controls.ts";
-import type { Space } from "./layout.ts";
+import { keyOf, type Space } from "./layout.ts";
 import type { Screen } from "./screen.ts";
 import type { TabId } from "./tree.ts";
 
@@ -22,14 +22,14 @@ export const launcherOf = (screen: Screen, tab: TabId | undefined): DeviceTree =
       p: { style: { padding: 16, gap: 8 } },
       c: [
         text("Open a view", { style: { fontSize: 15, fontWeight: "600" } }),
-        ...screen.catalog.views.flatMap((view, at): ReadonlyArray<DeviceTree> =>
+        ...screen.catalog.views.flatMap((view): ReadonlyArray<DeviceTree> =>
           view.kind === "tool"
             ? []
             : [
                 {
                   t: "Pressable",
                   p: {
-                    onPress: { event: `launch:${at}:${tab ?? ""}` },
+                    onPress: { event: `launch:${tab ?? ""}:${keyOf(view.call)}` },
                     label: view.title,
                     style: {
                       paddingHorizontal: 10,

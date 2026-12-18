@@ -108,9 +108,8 @@ const mount = (
   };
   const instance = Tabs(options.props ?? { views: catalog }, host);
   const answer = () => {
-    while (answering) {
-      const next = asked.shift();
-      if (next === undefined) return;
+    if (!answering) return;
+    for (const next of asked.splice(0)) {
       const id = next.call.input["id"];
       instance.result(next.id, {
         _tag: "Success",
@@ -131,6 +130,7 @@ const mount = (
   };
   return {
     instance,
+    eventOf,
     renders,
     saves,
     asked,
@@ -267,6 +267,14 @@ describe("Tabs", () => {
     ]);
   });
 
+  it("opens the launcher item that was pressed when the views change before the press arrives", () => {
+    const { tree, instance, eventOf, update } = mount();
+    const pressed = eventOf("Beta");
+    update({ views: [...catalog].reverse() });
+    instance.dispatch(pressed, plain);
+    expect(panes(tree())[0]?.shows).toStrictEqual(beta);
+  });
+
   it("titles a tab with its view's label query answered for the tab's input, asks once per call, and shows the catalog title until it answers", () => {
     const { tree, open, asked, stopAnswering } = mount();
     open(note("7"));
@@ -363,14 +371,29 @@ describe("Tabs", () => {
     expect(launcherItems(tree())).toStrictEqual(["Notes", "Beta", "Opener"]);
   });
 
-  it("focuses the tab its Pane showed before when the focused tab closes", () => {
+  it("keeps the focus in its Pane, on the tab the Pane showed before, when the focused tab closes", () => {
     const { tree, open, press } = mount();
     open(note("1"));
     open(note("2"));
-    open(note("3"));
+    open(note("3"), { shift: true });
     press("Note 1");
     press("Close Note 1");
-    expect(panes(tree())[0]?.active).toStrictEqual(["Note 3"]);
+    expect(panes(tree())).toStrictEqual([
+      { tabs: ["Note 2"], active: ["Note 2"], focused: true, shows: note("2") },
+      { tabs: ["Note 3"], active: ["Note 3"], focused: false, shows: note("3") },
+    ]);
+  });
+
+  it("restores what it saved after tabs and Panes close", () => {
+    const first = mount();
+    first.open(note("1"));
+    first.open(note("2"));
+    first.open(note("3"), { shift: true });
+    first.press("Split down");
+    first.press("Close Note 1");
+    first.key("close-active");
+    const again = mount({ saved: first.saves.at(-1) });
+    expect(panes(again.tree())).toStrictEqual(panes(first.tree()));
   });
 
   it("adds a launcher Pane with split right and split down, removes a Pane with its last tab, lets the other Pane fill its space, and shows the launcher once no Pane is left", () => {

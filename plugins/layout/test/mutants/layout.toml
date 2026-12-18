@@ -274,11 +274,11 @@ replace = ""
 catcher = { test = "plugins/layout/src/tabs.test.ts", title = "draws the ⌃Tab list above the Panes, and binds Escape, with ⌃ and ⇧ held or not, only while it shows" }
 
 [[mutant]]
-id = "layout: (switcher) a closed tab stays in the list"
+id = "layout: (panes) a closed tab stays in the focus order"
 file = 'plugins/layout/src/edit.ts'
 find = "  recent: space.recent.filter((tab) => !gone.includes(tab)),"
 replace = "  recent: space.recent,"
-catcher = { test = "plugins/layout/src/tabs.test.ts", title = "drops a closed tab from the ⌃Tab list" }
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "restores what it saved after tabs and Panes close" }
 
 [[mutant]]
 id = "layout: (keys) ⌥n switches to Space n+1"
@@ -299,7 +299,7 @@ id = "layout: (panes) closing the focused tab focuses the Pane neighbour mosaic 
 file = 'plugins/layout/src/edit.ts'
 find = "    focusedOf(space) === tab && next !== undefined\n      ? { ...left, recent: front(left.recent, next) }\n      : left,"
 replace = "    left,"
-catcher = { test = "plugins/layout/src/tabs.test.ts", title = "focuses the tab its Pane showed before when the focused tab closes" }
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "keeps the focus in its Pane, on the tab the Pane showed before, when the focused tab closes" }
 
 [[mutant]]
 id = "layout: (panes) split down splits to the right"
@@ -377,6 +377,13 @@ file = 'plugins/layout/src/content.ts'
 find = "  if (!screen.catalog.byAction.has(shown.call.action)) return notAvailable(shown.call);\n"
 replace = ""
 catcher = { test = "plugins/layout/src/tabs.test.ts", title = "keeps a tab whose view no plugin offers, says it is not available, and shows the view again once it is offered" }
+
+[[mutant]]
+id = "layout: (launcher) a press opens the first view"
+file = 'plugins/layout/src/device.ts'
+find = "const view = catalog.views.find((each) => keyOf(each.call) === arg.slice(colon + 1));"
+replace = "const view = catalog.views.find((each) => each.title !== arg);"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "opens the launcher item that was pressed when the views change before the press arrives" }
 
 [[mutant]]
 id = "layout: (saved) a change is not saved"

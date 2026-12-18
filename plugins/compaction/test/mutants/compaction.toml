@@ -118,7 +118,7 @@ id = 'compaction: a reply that filled exactly 75% starts a summary'
 file = 'plugins/compaction/src/trigger.ts'
 find = 'used > threshold * contextWindow &&'
 replace = 'used >= threshold * contextWindow &&'
-catcher = { test = 'plugins/compaction/src/auto.test.ts', title = "a reply that filled 75% of the model's context window or less starts no summary" }
+catcher = { test = 'plugins/compaction/src/auto.test.ts', title = 'starts no summary and writes no compaction entry' }
 
 [[mutant]]
 id = 'compaction: the threshold is 80%'
@@ -152,7 +152,7 @@ replace = '''
 export const sentTokens = ({ input, output, cacheRead, cacheWrite }: Usage) =>
   input + output + cacheRead + cacheWrite;
 '''
-catcher = { test = 'plugins/compaction/src/auto.test.ts', title = "a reply that filled 75% of the model's context window or less starts no summary" }
+catcher = { test = 'plugins/compaction/src/auto.test.ts', title = 'starts no summary and writes no compaction entry' }
 
 [[mutant]]
 id = 'compaction: an unknown context window counts as full'
@@ -341,3 +341,10 @@ file = 'plugins/compaction/src/compact.ts'
 find = '    if ("_tag" in rendered) return rendered;'
 replace = '    if ("_tag" in rendered) return { _tag: "Empty" } as const;'
 catcher = { test = 'plugins/compaction/src/compact.test.ts', title = 'answers NoSession on a session that does not exist, calling no model' }
+
+[[mutant]]
+id = 'compaction: compact cannot answer that another compaction superseded it'
+file = 'plugins/compaction/src/api.ts'
+find = 'export const DropReason = Schema.Literals(["Rewound", "Superseded", "Archived", "Deleted"]);'
+replace = 'export const DropReason = Schema.Literals(["Rewound", "Archived", "Deleted", "Superseded "]);'
+catcher = { test = 'plugins/compaction/src/compact.test.ts', title = 'answers Dropped Superseded and writes nothing' }

@@ -555,3 +555,10 @@ file = 'plugins/models/src/pi-files.ts'
 find = 'relativeTo(expandTilde("~"), dir) || ".";'
 replace = 'relativeTo(expandTilde("~"), dir);'
 catcher = { test = 'plugins/models/src/own-process.test.ts', title = "sends the install id omp left in HOME itself when PI_CONFIG_DIR is / and HOME is the homedir, and writes none of its own" }
+
+[[mutant]]
+id = "models: check's answer has no room for an unknown context window"
+file = 'plugins/models/src/api.ts'
+find = 'contextWindow: Schema.NullOr(Schema.Finite).annotate({'
+replace = 'contextWindow: Schema.Finite.annotate({'
+catcher = { test = 'plugins/models/src/reply.test.ts', title = 'answers the context window pi-catalog lists for a catalog model pico/models supports, with or without an effort it lists, and null when the catalog lists none' }

@@ -36,5 +36,5 @@ export const sessionJobs = (scope: Scope.Scope) => {
       slot.stopped = reason;
       return slot.fiber === undefined ? Effect.void : Fiber.interrupt(slot.fiber);
     });
-  return { has: (session: SessionId) => running.has(session), start, stop };
+  return { start, stop };
 };

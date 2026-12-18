@@ -70,7 +70,7 @@ export const compaction = Plugin.define(CompactionApi, {
       const trigger = ({ session, model, entries }: Request) =>
         Effect.gen(function* () {
           const used = usedTokens(entries);
-          if (used === undefined || jobs.has(session)) return;
+          if (used === undefined) return;
           const { contextWindow } = yield* Actions.call(ModelsApi.actions.check, { model });
           if (dueForSummary(used, contextWindow, failedAt.get(session)))
             yield* jobs.start(session, inBackground(session, used));

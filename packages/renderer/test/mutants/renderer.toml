@@ -1824,46 +1824,46 @@ id = "renderer: (reveal) a reorder below the ScrollView's children is not measur
 file = 'packages/renderer/src/tree.ts'
 find = '    ...(typeof tree === "string" || tree._tag === "Gap" ? [] : keysIn(tree.children)),'
 replace = ''
-catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'keeps a keyed node inside the content in view when siblings around it change size or reorder' }
+catcher = { test = 'packages/renderer/src/reveal-nested.test.tsx', title = 'keeps a keyed node inside the content in view when siblings around it change size or reorder' }
 
 [[mutant]]
 id = 'renderer: (reveal) a key inside a nested ScrollView reveals the outer one'
 file = 'packages/renderer/src/scroll.tsx'
 find = '<Reporting.Provider value={reveals}>'
 replace = '<Reporting.Provider value={useContext(Reporting) ?? reveals}>'
-catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'leaves a key inside a nested ScrollView to that ScrollView' }
+catcher = { test = 'packages/renderer/src/reveal-nested.test.tsx', title = 'leaves a key inside a nested ScrollView to that ScrollView' }
 
 [[mutant]]
 id = 'renderer: (reveal) a key on Text inside Text is revealed'
 file = 'packages/renderer/src/scroll.tsx'
 find = '(inText ? undefined : reveals?.report(k))'
 replace = '(reveals?.report(k))'
-catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'reveals nothing for a key on Text inside Text, which draws no box of its own on the phone' }
+catcher = { test = 'packages/renderer/src/reveal-nested.test.tsx', title = 'reveals nothing for a key on Text inside Text, which draws no box of its own on the phone' }
 
 [[mutant]]
 id = 'renderer: (reveal) no node reports its layout to the ScrollView around it'
 file = 'packages/renderer/src/nodes.tsx'
 find = '  const onLayout = useReported(keyOf(tree), measured);'
 replace = '  const onLayout = measured;'
-catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'scrolls a ScrollView the least that shows a keyed node one View down whole' }
+catcher = { test = 'packages/renderer/src/reveal-nested.test.tsx', title = 'scrolls a ScrollView the least that shows a keyed node one View down whole' }
 
 [[mutant]]
 id = "renderer: (reveal) a reorder of a view's rows inside a ScrollView is not measured again"
 file = 'packages/renderer/src/subscription.tsx'
 find = '  useKeyOrder(rows.map((row) => row.tree));'
 replace = ''
-catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'keeps a keyed row of a view inside the content in view when the rows reorder' }
+catcher = { test = 'packages/renderer/src/reveal-nested.test.tsx', title = 'keeps a keyed row of a view inside the content in view when the rows reorder' }
 
 [[mutant]]
 id = "renderer: (reveal) a reorder that the nearest ScrollView hears of measures nothing"
 file = 'packages/renderer/src/scroll.tsx'
 find = '  useLayoutEffect(() => reveals?.measure(), [reveals, order]);'
 replace = '  useLayoutEffect(() => undefined, [reveals, order]);'
-catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'keeps a keyed row of a view inside the content in view when the rows reorder' }
+catcher = { test = 'packages/renderer/src/reveal-nested.test.tsx', title = 'keeps a keyed row of a view inside the content in view when the rows reorder' }
 
 [[mutant]]
 id = "renderer: (reveal) a reorder in a Device's tree inside a ScrollView is not measured again"
 file = 'packages/renderer/src/device.tsx'
 find = '  useKeyOrder(state._tag === "Running" && state.tree !== undefined ? [state.tree] : []);'
 replace = ''
-catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = "keeps a keyed node a Device draws inside the content in view when the Device's tree reorders" }
+catcher = { test = 'packages/renderer/src/reveal-nested.test.tsx', title = "keeps a keyed node a Device draws inside the content in view when the Device's tree reorders" }

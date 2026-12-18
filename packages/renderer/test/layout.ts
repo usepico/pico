@@ -102,3 +102,6 @@ export const arrangeDeep = (
   observer.observe(root, { childList: true, subtree: true });
   return { lay: all, stop: () => observer.disconnect() };
 };
+
+// react-native-web measures on a timer, which a test that checks nothing scrolled runs by hand.
+export const timed = () => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });

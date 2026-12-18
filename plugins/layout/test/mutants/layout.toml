@@ -748,3 +748,332 @@ file = 'plugins/layout/src/device.ts'
 find = "const decodeProps = Schema.decodeUnknownSync("
 replace = "const decodeProps = (props: unknown) => props as { views: ReadonlyArray<View>; opens?: ReadonlyArray<{ id: string; call: Call }> };\nconst unused = Schema.decodeUnknownSync("
 catcher = { test = "plugins/layout/src/tabs.test.ts", title = "throws on props that hold no list of views, each a title and a call" }
+
+[[mutant]]
+id = "layout: (tokens) pico/layout adds no tokens"
+file = 'plugins/layout/src/index.ts'
+find = "Effect.succeed([...tokens, ...ownTokens])"
+replace = "Effect.succeed(tokens)"
+catcher = { test = "plugins/layout/src/root.test.ts", title = "sends one Snapshot, a Theme of the default theme with pico/layout's own tokens around pico/layout's Tabs on no views that takes opens, and nothing after it" }
+
+[[mutant]]
+id = "layout: (tokens) the drop color defaults to ring"
+file = 'plugins/layout/src/index.ts'
+find = "{ name: \"pico/layout.drop\", light: \"$primary\", dark: \"$primary\" },"
+replace = "{ name: \"pico/layout.drop\", light: \"$ring\", dark: \"$primary\" },"
+catcher = { test = "plugins/layout/src/root.test.ts", title = "sends one Snapshot, a Theme of the default theme with pico/layout's own tokens around pico/layout's Tabs on no views that takes opens, and nothing after it" }
+
+[[mutant]]
+id = "layout: (panes) a focused Pane draws no focus border"
+file = 'plugins/layout/src/desktop.ts'
+find = "borderColor: focused ? \"$pico/layout.focus\" : \"$pico/layout.divider\","
+replace = "borderColor: \"$pico/layout.divider\","
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "opens a plain open in place of the launcher tab, then as a new tab of that Pane, shows only the active tab's view, and focuses a tab that already shows the call" }
+
+[[mutant]]
+id = "layout: (drag) the right zone's indicator covers the left half"
+file = 'plugins/layout/src/marks.ts'
+find = "right: fill({ left: \"50%\" }),"
+replace = "right: fill({ right: \"50%\" }),"
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "splits a Pane when a tab drops on its right edge: the indicator covers that half while it hovers, and the tab lands alone in the new right Pane" }
+
+[[mutant]]
+id = "layout: (drag) the indicator's fill is opaque"
+file = 'plugins/layout/src/marks.ts'
+find = "backgroundColor: drop, opacity: 0.22"
+replace = "backgroundColor: drop, opacity: 1"
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "splits a Pane when a tab drops on its right edge: the indicator covers that half while it hovers, and the tab lands alone in the new right Pane" }
+
+[[mutant]]
+id = "layout: (drag) the line at the end of a list is drawn before the last chip"
+file = 'plugins/layout/src/marks.ts'
+find = "[line(\"right\")]"
+replace = "[line(\"left\")]"
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "inserts a tab dropped on another Pane's tab bar at the gap it hovers, with a line in that gap and the bar tinted" }
+
+[[mutant]]
+id = "layout: (drag) a hovered tab bar is not tinted"
+file = 'plugins/layout/src/desktop.ts'
+find = "...(index === undefined ? [] : [tint]),"
+replace = ""
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "inserts a tab dropped on another Pane's tab bar at the gap it hovers, with a line in that gap and the bar tinted" }
+
+[[mutant]]
+id = "layout: (drag) a hovered Space chip is not outlined"
+file = 'plugins/layout/src/desktop.ts'
+find = "...(hovered ? [hot] : [])"
+replace = ""
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "moves a tab dropped on another Space's chip into that Space's focused Pane as its last, active tab, and makes that Space current; its own Space's chip shows nothing and takes nothing" }
+
+[[mutant]]
+id = "layout: (drag) a tab drags with no ghost"
+file = 'plugins/layout/src/desktop.ts'
+find = "ghost: ghost(title),"
+replace = ""
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "drags each tab and each Space chip with a ghost of its title, and hears drags on its root" }
+
+[[mutant]]
+id = "layout: (drag) a tab drags as a Space"
+file = 'plugins/layout/src/desktop.ts'
+find = "kind: kinds.tab,"
+replace = "kind: kinds.space,"
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "drags each tab and each Space chip with a ghost of its title, and hears drags on its root" }
+
+[[mutant]]
+id = "layout: (drag) a Pane takes drops without zones"
+file = 'plugins/layout/src/desktop.ts'
+find = "accepts: [kinds.tab], mode: \"zones\" },"
+replace = "accepts: [kinds.tab], mode: \"plain\" },"
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "splits a Pane when a tab drops on its right edge: the indicator covers that half while it hovers, and the tab lands alone in the new right Pane" }
+
+[[mutant]]
+id = "layout: (drag) a tab bar takes drops in zones"
+file = 'plugins/layout/src/desktop.ts'
+find = "accepts: [kinds.tab],\n                        mode: \"list\","
+replace = "accepts: [kinds.tab],\n                        mode: \"zones\","
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "inserts a tab dropped on another Pane's tab bar at the gap it hovers, with a line in that gap and the bar tinted" }
+
+[[mutant]]
+id = "layout: (drag) the Space strip takes tabs"
+file = 'plugins/layout/src/desktop.ts'
+find = "drop: { id: dropId.strip, accepts: [kinds.space],"
+replace = "drop: { id: dropId.strip, accepts: [kinds.tab],"
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "reorders Spaces by dragging a chip along the strip, with a line at the gap it hovers, and keeps the current Space" }
+
+[[mutant]]
+id = "layout: (drag) a Space chip takes no tabs"
+file = 'plugins/layout/src/desktop.ts'
+find = "drop: { id: dropId.chip(space.id), accepts: [kinds.tab], mode: \"plain\" },"
+replace = ""
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "moves a tab dropped on another Space's chip into that Space's focused Pane as its last, active tab, and makes that Space current; its own Space's chip shows nothing and takes nothing" }
+
+[[mutant]]
+id = "layout: (drag) the root hears no drags"
+file = 'plugins/layout/src/desktop.ts'
+find = "p: { onDrag: { event: \"drag\" }, style:"
+replace = "p: { style:"
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "declares drags, drops and splitters on the desktop only, none below 600 wide" }
+
+[[mutant]]
+id = "layout: (drag) a drop on a Space chip is not taken"
+file = 'plugins/layout/src/drag.ts'
+find = "case \"chip\":\n      return { _tag: \"Space\", space: SpaceId.make(rest) };"
+replace = "case \"chip\":\n      return undefined;"
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "moves a tab dropped on another Space's chip into that Space's focused Pane as its last, active tab, and makes that Space current; its own Space's chip shows nothing and takes nothing" }
+
+[[mutant]]
+id = "layout: (drag) a drop that changes nothing still shows its target"
+file = 'plugins/layout/src/gesture.ts'
+find = "target !== undefined && dropped(tabs.layout(), item, target) !== tabs.layout()"
+replace = "target !== undefined"
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "shows nothing and changes nothing for a drop on its own Pane's center, or on any edge of its own Pane when it is that Pane's only tab" }
+
+[[mutant]]
+id = "layout: (drag) a drop leaves its marks"
+file = 'plugins/layout/src/gesture.ts'
+find = "      case \"drop\": {\n        endGesture();\n"
+replace = "      case \"drop\": {\n"
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "splits a Pane when a tab drops on its right edge: the indicator covers that half while it hovers, and the tab lands alone in the new right Pane" }
+
+[[mutant]]
+id = "layout: (drag) a cancelled drag keeps its marks"
+file = 'plugins/layout/src/gesture.ts'
+find = "case \"cancel\":\n        return endGesture();"
+replace = "case \"cancel\":\n        return;"
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "forgets a drag that is cancelled or leaves every target: the marks go and nothing changes" }
+
+[[mutant]]
+id = "layout: (drag) holding a tab over a Space chip never switches"
+file = 'plugins/layout/src/gesture.ts'
+find = "tabs.commit(switchTo(tabs.layout(), space));"
+replace = ""
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "switches to the Space whose chip a dragged tab hovers for 600 ms, not when it leaves sooner, and drops the tab into a Pane there; the Space it left shows the launcher once empty" }
+
+[[mutant]]
+id = "layout: (drag) leaving a Space chip keeps its switch pending"
+file = 'plugins/layout/src/gesture.ts'
+find = "        else stopHover();\n"
+replace = ""
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "switches to the Space whose chip a dragged tab hovers for 600 ms, not when it leaves sooner, and drops the tab into a Pane there; the Space it left shows the launcher once empty" }
+
+[[mutant]]
+id = "layout: (drag) a Space chip switches after 300 ms"
+file = 'plugins/layout/src/gesture.ts'
+find = "const dwell = \"600 millis\";"
+replace = "const dwell = \"300 millis\";"
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "switches to the Space whose chip a dragged tab hovers for 600 ms, not when it leaves sooner, and drops the tab into a Pane there; the Space it left shows the launcher once empty" }
+
+[[mutant]]
+id = "layout: (move) a reorder in its own bar counts the gap after the tab left"
+file = 'plugins/layout/src/move.ts'
+find = "const insertIndex = drop.insertIndex > at ? drop.insertIndex - 1 : drop.insertIndex;"
+replace = "const insertIndex = drop.insertIndex;"
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "reorders a tab within its own tab bar, counting the gap before the tab leaves, and does nothing at the gaps either side of it" }
+
+[[mutant]]
+id = "layout: (move) a drop on its own Pane's center moves the tab to its end"
+file = 'plugins/layout/src/move.ts'
+find = "      return same\n        ? []\n        : createDragToUpdates("
+replace = "      return false\n        ? []\n        : createDragToUpdates("
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "shows nothing and changes nothing for a drop on its own Pane's center, or on any edge of its own Pane when it is that Pane's only tab" }
+
+[[mutant]]
+id = "layout: (move) a tab split off a fuller Pane stays in it too"
+file = 'plugins/layout/src/move.ts'
+find = "          createRemoveUpdate(root, tabPath),\n"
+replace = ""
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "splits a Pane when a tab drops on its right edge: the indicator covers that half while it hovers, and the tab lands alone in the new right Pane" }
+
+[[mutant]]
+id = "layout: (move) a Pane's only tab moves as a bare tab"
+file = 'plugins/layout/src/move.ts'
+find = "        : createDragToUpdates(root, alone ? source.path : tabPath, target.path, drop);"
+replace = "        : createDragToUpdates(root, tabPath, target.path, drop);"
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "moves a tab dropped on another Pane's center into it as its last, active tab, with the indicator over that whole Pane, and collapses the Pane it left empty" }
+
+[[mutant]]
+id = "layout: (move) a Pane's only tab splits off as a bare tab"
+file = 'plugins/layout/src/move.ts'
+find = "      return createDragToUpdates(root, source.path, target.path, drop);"
+replace = "      return createDragToUpdates(root, tabPath, target.path, drop);"
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "splits beside another Pane, and the dragged tab's own Pane collapses when the tab was its only one" }
+
+[[mutant]]
+id = "layout: (move) a tab moved to another Space keeps a second tab for one call"
+file = 'plugins/layout/src/move.ts'
+find = "  if (same !== undefined) return focus(left, same);\n"
+replace = ""
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "focuses the tab another Space already has for the dragged tab's call, and drops the dragged one" }
+
+[[mutant]]
+id = "layout: (move) a tab moved to another Space leaves the current Space as it was"
+file = 'plugins/layout/src/move.ts'
+find = "    { ...left, current: to.id },"
+replace = "    left,"
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "moves a tab dropped on another Space's chip into that Space's focused Pane as its last, active tab, and makes that Space current; its own Space's chip shows nothing and takes nothing" }
+
+[[mutant]]
+id = "layout: (move) a tab dropped on a Space chip lands in its first Pane"
+file = 'plugins/layout/src/move.ts'
+find = "moveAcross(layout, tab, to, focusedPath(to),"
+replace = "moveAcross(layout, tab, to, panesOf(to.root)[0]?.path,"
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "moves a tab dropped on another Space's chip into that Space's focused Pane, not its first" }
+
+[[mutant]]
+id = "layout: (move) a tab from another Space lands at the end of a tab bar"
+file = 'plugins/layout/src/move.ts'
+find = "spec: { tabs: { $splice: [[drop.insertIndex, 0, tab]] } }"
+replace = "spec: { tabs: { $push: [tab] } }"
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "inserts a tab from another Space at the gap of a tab bar there, once its chip switched to it" }
+
+[[mutant]]
+id = "layout: (move) a tab from another Space joins the Pane it splits"
+file = 'plugins/layout/src/move.ts'
+find = "      return besideUpdate(path, added, drop.position);"
+replace = "      return { path, spec: { tabs: { $push: [tab] } } };"
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "switches to the Space whose chip a dragged tab hovers for 600 ms, not when it leaves sooner, and drops the tab into a Pane there; the Space it left shows the launcher once empty" }
+
+[[mutant]]
+id = "layout: (move) a drop on a tab bar lands at its end"
+file = 'plugins/layout/src/move.ts'
+find = "? { type: \"tab-reorder\", insertIndex: place.index }"
+replace = "? { type: \"tab-container\" }"
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "inserts a tab dropped on another Pane's tab bar at the gap it hovers, with a line in that gap and the bar tinted" }
+
+[[mutant]]
+id = "layout: (move) every edge splits on the right"
+file = 'plugins/layout/src/move.ts'
+find = "{ type: \"split\", position: place.zone }"
+replace = "{ type: \"split\", position: \"right\" }"
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "splits a Pane on its left edge, in a row for left and a column for top and bottom, with the dropped tab on that side, which the indicator covers" }
+
+[[mutant]]
+id = "layout: (move) a new Pane always goes after its neighbour"
+file = 'plugins/layout/src/edit.ts'
+find = "children: side === \"left\" || side === \"top\" ? [added, node] : [node, added],"
+replace = "children: [node, added],"
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "splits a Pane on its left edge, in a row for left and a column for top and bottom, with the dropped tab on that side, which the indicator covers" }
+
+[[mutant]]
+id = "layout: (move) a Space reorder counts the gap after the Space left"
+file = 'plugins/layout/src/move.ts'
+find = "const to = index > at ? index - 1 : index;"
+replace = "const to = index;"
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "reorders Spaces by dragging a chip along the strip, with a line at the gap it hovers, and keeps the current Space" }
+
+[[mutant]]
+id = "layout: (resize) a side may shrink to 1%"
+file = 'plugins/layout/src/move.ts'
+find = "const least = Math.min(leastShare, pair / 2);"
+replace = "const least = 1;"
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "drags the splitter between two Panes by px of the Device, shows its line while it drags, saves on release only, and keeps each side at 20% or more" }
+
+[[mutant]]
+id = "layout: (resize) a column split is resized by width"
+file = 'plugins/layout/src/gesture.ts'
+find = "      edge.direction === \"row\"\n"
+replace = "      true\n"
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "drags the splitter of a column split by px of the Device's height below the Space strip" }
+
+[[mutant]]
+id = "layout: (resize) the Space strip counts as Pane area"
+file = 'plugins/layout/src/desktop.ts'
+find = "height: Math.max(0, size.height - stripHeight - 1),"
+replace = "height: size.height,"
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "drags the splitter of a column split by px of the Device's height below the Space strip" }
+
+[[mutant]]
+id = "layout: (resize) a splitter saves while it drags"
+file = 'plugins/layout/src/gesture.ts'
+find = "    if (decoded.value.end) {"
+replace = "    if (true) {"
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "drags the splitter between two Panes by px of the Device, shows its line while it drags, saves on release only, and keeps each side at 20% or more" }
+
+[[mutant]]
+id = "layout: (resize) a resize event takes the first splitter"
+file = 'plugins/layout/src/splitter.ts'
+find = "edgesOf(space.root).find((each) => edgeArg(space, each) === arg)"
+replace = "edgesOf(space.root).find(() => true)"
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "drags a nested splitter by px of its own split" }
+
+[[mutant]]
+id = "layout: (splitter) a dragging splitter hides its line"
+file = 'plugins/layout/src/splitter.ts'
+find = "opacity: dragging ? 0.6 : 0,"
+replace = "opacity: 0,"
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "drags the splitter between two Panes by px of the Device, shows its line while it drags, saves on release only, and keeps each side at 20% or more" }
+
+[[mutant]]
+id = "layout: (splitter) a hovered splitter hides its line"
+file = 'plugins/layout/src/splitter.ts'
+find = "      hoverStyle: { opacity: 0.6 },\n"
+replace = ""
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "drags the splitter between two Panes by px of the Device, shows its line while it drags, saves on release only, and keeps each side at 20% or more" }
+
+[[mutant]]
+id = "layout: (splitter) every splitter has the col-resize cursor"
+file = 'plugins/layout/src/splitter.ts'
+find = "cursor: row ? \"col-resize\" : \"row-resize\","
+replace = "cursor: \"col-resize\","
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "drags the splitter of a column split by px of the Device's height below the Space strip" }
+
+[[mutant]]
+id = "layout: (splitter) every splitter resizes along x"
+file = 'plugins/layout/src/splitter.ts'
+find = "axis: row ? \"x\" : \"y\" },"
+replace = "axis: \"x\" },"
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "drags the splitter of a column split by px of the Device's height below the Space strip" }
+
+[[mutant]]
+id = "layout: (splitter) a splitter sits at its split's left edge"
+file = 'plugins/layout/src/splitter.ts'
+find = "left: percent(edge.after.left),"
+replace = "left: percent(edge.split.left),"
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "drags the splitter between two Panes by px of the Device, shows its line while it drags, saves on release only, and keeps each side at 20% or more" }
+
+[[mutant]]
+id = "layout: (controls) a chip drags nothing"
+file = 'plugins/layout/src/controls.ts'
+find = "    ...gestures,\n"
+replace = ""
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "drags each tab and each Space chip with a ghost of its title, and hears drags on its root" }

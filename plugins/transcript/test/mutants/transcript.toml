@@ -257,7 +257,7 @@ replace = 'IN ${sql.in(where.values)}'
 catcher = { test = 'plugins/transcript/src/read.test.ts', title = 'with where In takes more kinds than SQLite binds parameters in one statement' }
 
 [[mutant]]
-id = 'transcript: read with where walks the session in seq order'
+id = 'transcript: read with a short where sorts the kind index seqs instead of merging one arm per kind'
 file = 'plugins/transcript/src/entries.ts'
 find = 'const maxArms = 16;'
 replace = 'const maxArms = 0;'

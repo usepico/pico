@@ -243,48 +243,52 @@ replace = '"ASC"'
 catcher = { test = 'plugins/transcript/src/read.test.ts', title = 'takes after and before as exclusive bounds, and with order desc and a limit answers the newest first' }
 
 [[mutant]]
-id = 'transcript: read ignores where'
+id = 'transcript: read with a long where keeps every kind'
 file = 'plugins/transcript/src/entries.ts'
-find = 'sql`AND ${sql(where.field)} IN (SELECT value FROM json_each(${values}))`'
-replace = 'sql.literal("")'
-catcher = { test = 'plugins/transcript/src/read.test.ts', title = "with where In keeps the entries whose kind is listed, together with after, before, order and limit, and last stays the session's newest seq" }
+find = 'AND ${sql(where.field)} IN (SELECT value FROM json_each(${yield* Effect.orDie(encodeValues(where.values))}))'
+replace = ''
+catcher = { test = 'plugins/transcript/src/read.test.ts', title = 'with where In takes more kinds than SQLite binds parameters in one statement' }
 
 [[mutant]]
 id = 'transcript: read binds a parameter per kind of where'
 file = 'plugins/transcript/src/entries.ts'
-find = 'IN (SELECT value FROM json_each(${values}))'
+find = 'IN (SELECT value FROM json_each(${yield* Effect.orDie(encodeValues(where.values))}))'
 replace = 'IN ${sql.in(where.values)}'
 catcher = { test = 'plugins/transcript/src/read.test.ts', title = 'with where In takes more kinds than SQLite binds parameters in one statement' }
 
 [[mutant]]
 id = 'transcript: read with where walks the session in seq order'
 file = 'plugins/transcript/src/entries.ts'
-find = 'INDEXED BY entries_session_kind_seq ${range}'
-replace = '${range}'
-catcher = { test = 'plugins/transcript/src/read-plan.test.ts', title = 'finds the seqs in the session-kind-seq index alone and reads only those rows, for one kind or several, either order, with or without bounds' }
+find = 'const maxArms = 16;'
+replace = 'const maxArms = 0;'
+catcher = { test = 'plugins/transcript/src/read-plan.test.ts', title = 'reads each kind from the session-kind-seq index in seq order with no sort, for one kind or several, either order, with or without bounds' }
 
 [[mutant]]
-id = 'transcript: read with where reads every row of its kinds before the limit'
+id = 'transcript: read with where puts every listed kind in its own UNION ALL arm'
 file = 'plugins/transcript/src/entries.ts'
-find = '''
-                WHERE seq IN (SELECT seq FROM entries INDEXED BY entries_session_kind_seq ${range})
-                ORDER BY seq ${direction}
-'''
-replace = '''
-                INDEXED BY entries_session_kind_seq ${range}
-'''
-catcher = { test = 'plugins/transcript/src/read-plan.test.ts', title = 'finds the seqs in the session-kind-seq index alone and reads only those rows, for one kind or several, either order, with or without bounds' }
+find = 'const maxArms = 16;'
+replace = 'const maxArms = Number.POSITIVE_INFINITY;'
+catcher = { test = 'plugins/transcript/src/read.test.ts', title = 'with where In takes more kinds than SQLite binds parameters in one statement' }
 
 [[mutant]]
-id = 'transcript: read with where answers oldest first whatever the order'
+id = 'transcript: read with a short where keeps every kind'
 file = 'plugins/transcript/src/entries.ts'
-find = '''
-                ORDER BY seq ${direction}
-              `;
-'''
-replace = '''
-              `;
-'''
+find = 'AND ${column[field]} = ?'
+replace = 'AND ? IS NOT NULL'
+catcher = { test = 'plugins/transcript/src/read.test.ts', title = "with where In answers, for each order, limit and bound, the entries a filter of the session's entries by kind would, while another session's entries interleave" }
+
+[[mutant]]
+id = 'transcript: read with a short where ignores after and before'
+file = 'plugins/transcript/src/entries.ts'
+find = '...bounds.map(([text]) => text),'
+replace = '...bounds.map(() => "AND ? IS NOT NULL"),'
+catcher = { test = 'plugins/transcript/src/read.test.ts', title = "with where In answers, for each order, limit and bound, the entries a filter of the session's entries by kind would, while another session's entries interleave" }
+
+[[mutant]]
+id = 'transcript: read with where answers a kind listed twice twice'
+file = 'plugins/transcript/src/entries.ts'
+find = 'Arr.dedupe(where.values)'
+replace = 'where.values'
 catcher = { test = 'plugins/transcript/src/read.test.ts', title = "with where In answers, for each order, limit and bound, the entries a filter of the session's entries by kind would, while another session's entries interleave" }
 
 [[mutant]]

@@ -3,6 +3,7 @@ import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Scheduler from "effect/Scheduler";
+import * as TestClock from "effect/testing/TestClock";
 import { Actions } from "@usepico/kernel-api";
 import { Seq, type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { asChat, dataDir, S1, S2, written } from "../test/chat.ts";
@@ -127,8 +128,11 @@ describe("read", () => {
           "run-end",
         ];
         const inputs = Array.from({ length: 60 }, (_, n) => ({
-          session: n % 3 === 1 ? S2 : S1,
-          kind: n === 20 || n === 47 ? "rewind" : (cycle[n % cycle.length] ?? "input"),
+          session: n % 5 === 1 ? S2 : S1,
+          kind: n === 20 || n === 46 ? "rewind" : (cycle[n % cycle.length] ?? "input"),
+          key: n % 4 === 0 ? `key-${n}` : null,
+          data: { n },
+          at: 1_000 + n,
         }));
         const kinds = (...values: [string, ...Array<string>]) =>
           ({ _tag: "In", field: "kind", values }) as const;
@@ -137,12 +141,14 @@ describe("read", () => {
           Effect.gen(function* () {
             yield* Actions.call(create, { id: S1, cwd: "/tmp/w" });
             yield* Actions.call(create, { id: S2, cwd: "/tmp/w" });
-            const stored = yield* Effect.forEach(inputs, ({ session, kind }) =>
-              Effect.map(written(session, [{ kind, data: {} }]), ([seq]) => ({
-                session,
-                kind,
-                seq: seq ?? Seq.make(0),
-              })),
+            const stored = yield* Effect.forEach(inputs, ({ session, kind, key, data, at }) =>
+              Effect.gen(function* () {
+                yield* TestClock.setTime(at);
+                const [seq] = yield* written(session, [
+                  key === null ? { kind, data } : { kind, key, data },
+                ]);
+                return { seq: seq ?? Seq.make(0), session, at, kind, key, data };
+              }),
             );
             const at = (n: number) => stored[n]?.seq ?? Seq.make(0);
             const ranges: ReadonlyArray<Range> = [
@@ -153,6 +159,12 @@ describe("read", () => {
                 where: kinds("run-start", "run-end", "model-result"),
                 order: "desc",
                 limit: 2,
+              },
+              {
+                session: S1,
+                where: kinds("run-start", "run-end", "model-result"),
+                after: at(30),
+                limit: 7,
               },
               { session: S1, where: kinds("model-result"), order: "desc", limit: 5 },
               { session: S1, where: kinds("run-start", "run-end"), after: at(24) },
@@ -170,6 +182,16 @@ describe("read", () => {
                 order: "desc",
                 limit: 3,
               },
+              {
+                session: S1,
+                where: kinds(
+                  "rewind",
+                  "input",
+                  ...Array.from({ length: 16 }, (_, i) => `absent-${i}`),
+                ),
+                order: "desc",
+                limit: 4,
+              },
               { session: S2, where: kinds("run-start", "rewind", "input") },
             ];
             const answers = yield* Effect.forEach(ranges, (range) => Actions.call(read, range));
@@ -186,18 +208,13 @@ describe("read", () => {
           );
           const ordered = order === "desc" ? kept.toReversed() : kept;
           return {
-            entries: ordered.slice(0, limit ?? 100).map(({ seq, kind }) => [seq, kind]),
+            entries: ordered.slice(0, limit ?? 100),
             last: stored.findLast((entry) => entry.session === session)?.seq,
           };
         });
-        expect(
-          answers.map(({ entries, last }) => ({
-            entries: entries.map(({ seq, kind }) => [seq, kind]),
-            last,
-          })),
-        ).toStrictEqual(expected);
+        expect(answers).toStrictEqual(expected);
         expect(expected.map(({ entries }) => entries.length)).toStrictEqual([
-          1, 0, 2, 5, 5, 7, 4, 3, 10,
+          1, 0, 2, 7, 5, 10, 6, 4, 3, 4, 5,
         ]);
       }).pipe(Effect.scoped),
   );

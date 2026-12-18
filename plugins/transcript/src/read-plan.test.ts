@@ -30,7 +30,7 @@ const sentBy = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 
 describe("read with where In", () => {
   it.effect(
-    "finds the seqs in the session-kind-seq index alone and reads only those rows, for one kind or several, either order, with or without bounds",
+    "reads each kind from the session-kind-seq index in seq order with no sort, for one kind or several, either order, with or without bounds",
     () =>
       Effect.gen(function* () {
         const dir = yield* dataDir;
@@ -58,23 +58,20 @@ describe("read with where In", () => {
         const sql = yield* Sqlite.open(`${dir}/transcript.db`, {});
         const accesses = yield* Effect.forEach(sent, (texts) =>
           Effect.forEach(
-            texts.filter((text) => text.includes("json_each")),
+            texts.filter((text) => text.includes("created_at AS at")),
             (text) =>
               Effect.map(
                 sql.unsafe<{ readonly detail: string }>(`EXPLAIN QUERY PLAN ${text}`),
                 (plan) =>
                   plan
                     .map(({ detail }) => detail.replace(/ \(.*\)$/, ""))
-                    .filter((access) => /^(?:SEARCH|SCAN) entries /.test(access)),
+                    .filter((access) => /^(?:SEARCH|SCAN) entries |TEMP B-TREE/.test(access)),
               ),
           ),
         );
         expect(accesses).toStrictEqual(
-          ranges.map(() => [
-            [
-              "SEARCH entries USING INTEGER PRIMARY KEY",
-              "SEARCH entries USING COVERING INDEX entries_session_kind_seq",
-            ],
+          ranges.map(({ where }) => [
+            where?.values.map(() => "SEARCH entries USING INDEX entries_session_kind_seq"),
           ]),
         );
       }).pipe(Effect.scoped),

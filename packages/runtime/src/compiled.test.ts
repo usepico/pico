@@ -345,6 +345,12 @@ describe("the compiled pico-runtime", () => {
                 ].join("\n"),
               },
               {
+                text: [
+                  "Deferred tools (tool_search finds, tool_run calls):",
+                  "- history (history_read, history_search): Search and read what users and the assistant wrote in every session.",
+                ].join("\n"),
+              },
+              {
                 text: expect.stringContaining(
                   `append to ${home}/data/@usepico/prune/${S1}/INDEX.md one line per finding`,
                 ),

@@ -521,3 +521,17 @@ file = 'plugins/history/src/index.ts'
 find = '{ tool: "history_read", action: HistoryApi.actions.read.name, mode: "deferred", text: "text" },'
 replace = '{ tool: "history_read", action: HistoryApi.actions.read.name, mode: "deferred" },'
 catcher = { test = 'plugins/history/src/tools.test.ts', title = "a model that calls history_search and history_read through pico/loop reads their text, and the transcript keeps their output without it" }
+
+[[mutant]]
+id = 'history: the index cannot delete a message'
+file = 'plugins/history/src/migrations/0001-index.ts'
+find = "fts5(text, content = '', contentless_delete = 1)"
+replace = "fts5(text, content = '')"
+catcher = { test = 'plugins/history/src/deleted.test.ts', title = "answers no message of a session deleted while it runs, counts without them, and fails to read it" }
+
+[[mutant]]
+id = 'history: the index splits text into trigrams'
+file = 'plugins/history/src/migrations/0001-index.ts'
+find = "fts5(text, content = '', contentless_delete = 1)"
+replace = "fts5(text, content = '', contentless_delete = 1, tokenize = 'trigram')"
+catcher = { test = 'plugins/history/src/words.test.ts', title = "answers for one-, two- and five-character Chinese and a mixed query exactly the messages a LIKE scan finds, Latin words as word prefixes" }

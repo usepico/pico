@@ -323,6 +323,13 @@ replace = '  zIndex: Schema.optionalKey(Schema.Finite),'
 catcher = { test = 'packages/ui-api/src/style.test.ts', title = 'takes a whole-number zIndex' }
 
 [[mutant]]
+id = 'ui-api: (input) a ViewStyle drops zIndex'
+file = 'packages/ui-api/src/style.ts'
+find = '  zIndex: Schema.optionalKey(Schema.Int),'
+replace = ''
+catcher = { test = 'packages/renderer/src/input.test.tsx', title = "draws a View's zIndex" }
+
+[[mutant]]
 id = 'ui-api: (input) modifiers drop meta'
 file = 'packages/ui-api/src/input.ts'
 find = '  meta: Schema.Boolean,'

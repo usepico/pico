@@ -161,6 +161,8 @@ export const withKernel = <A>(
     readonly held?: ReadonlyArray<string>;
     // Runs in pico/loop's deleted hook after pico/aside's handler.
     readonly onDeleted?: (kit: Kit) => Script<void>;
+    // Runs in the handler of each pico/models/reply call, before the request is seen.
+    readonly onReply?: Effect.Effect<void>;
   } = {},
 ) =>
   Effect.gen(function* () {
@@ -176,6 +178,7 @@ export const withKernel = <A>(
           reply: {
             run: (input: ReplyInput) =>
               Effect.gen(function* () {
+                if (options.onReply !== undefined) yield* options.onReply;
                 const answer = yield* Deferred.make<ReplyOutput, ActionFailed>();
                 seen.push(input);
                 yield* Queue.offer(requests, { input, answer });

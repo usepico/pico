@@ -344,3 +344,40 @@ replace = '''
                 return { _tag: "Shared", text, input } as const;
 '''
 catcher = { test = 'plugins/aside/src/delete.test.ts', title = 'answers NoSession when the session is gone by the time share writes' }
+
+[[mutant]]
+id = 'aside: a share does not wait for an ask on its thread'
+file = 'plugins/aside/src/index.ts'
+find = '''
+          run: ({ session, thread, note }) =>
+            onThread(
+              session,
+              thread,
+'''
+replace = '''
+          run: ({ session, thread, note }) =>
+            work.run(
+              session,
+'''
+catcher = { test = 'plugins/aside/src/share.test.ts', title = "waits for an ask on the same thread, so the share's request holds the exchange that ask adds" }
+
+[[mutant]]
+id = 'aside: a delete returns before the asks and shares it stopped end'
+file = 'plugins/aside/src/session-work.ts'
+find = 'yield* Fiber.interruptAll([...(running.get(session) ?? [])]);'
+replace = 'for (const fiber of running.get(session) ?? []) fiber.interruptUnsafe();'
+catcher = { test = 'plugins/aside/src/delete.test.ts', title = 'returns from the delete only after an ask it stops leaves a call that cannot be interrupted' }
+
+[[mutant]]
+id = 'aside: a stopped ask fails instead of answering NoSession'
+file = 'plugins/aside/src/session-work.ts'
+find = 'if (Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)) return noSession;'
+replace = ''
+catcher = { test = 'plugins/aside/src/delete.test.ts', title = 'stops an ask waiting on the model when the session is deleted, so a session created again with its id gets no aside' }
+
+[[mutant]]
+id = 'aside: an ask or share leaves the session work set when it starts'
+file = 'plugins/aside/src/session-work.ts'
+find = '      fibers.add(fiber);'
+replace = ''
+catcher = { test = 'plugins/aside/src/delete.test.ts', title = 'stops an ask waiting on the model when the session is deleted, so a session created again with its id gets no aside' }

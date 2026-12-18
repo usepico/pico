@@ -4,6 +4,7 @@ import * as Fiber from "effect/Fiber";
 import { ThreadId } from "@usepico/aside/api";
 import {
   afterA,
+  ask,
   asides,
   failureOf,
   call,
@@ -104,6 +105,33 @@ describe("pico/aside/share", () => {
             _tag: "Shared",
             usage: { input: 20, output: 10, cacheRead: 6, cacheWrite: 2 },
           });
+        }),
+      ),
+  );
+
+  it.effect(
+    "waits for an ask on the same thread, so the share's request holds the exchange that ask adds",
+    () =>
+      withKernel((kit) =>
+        Effect.gen(function* () {
+          const { thread } = yield* withExchange(kit);
+          const asking = yield* Effect.forkChild(ask("q2", thread));
+          const askRequest = yield* kit.next;
+          const sharing = yield* Effect.forkChild(share(thread));
+          yield* settle;
+          expect(kit.seen).toHaveLength(3);
+          yield* kit.reply(askRequest, text("a2"));
+          yield* Fiber.join(asking);
+          const request = yield* kit.answer(text(message));
+          expect(texts(request.messages).slice(2, -1)).toStrictEqual([
+            expect.stringContaining("q1"),
+            "a1",
+            expect.stringContaining("q2"),
+            "a2",
+          ]);
+          yield* kit.answer(text("ok"));
+          expect(yield* Fiber.join(sharing)).toMatchObject({ _tag: "Shared", text: message });
+          yield* untilRunEnds(S1, 2);
         }),
       ),
   );

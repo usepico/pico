@@ -13,6 +13,7 @@ import {
   type Kit,
   readAll,
   S1,
+  settle,
   share,
   text,
   texts,
@@ -112,6 +113,43 @@ describe("pico/aside and pico/loop/delete", () => {
               );
               yield* Deferred.succeed(output, first);
             }),
+        },
+      );
+    },
+  );
+
+  it.effect(
+    "returns from the delete only after an ask it stops leaves a call that cannot be interrupted",
+    () => {
+      let armed = false;
+      const entered = Deferred.makeUnsafe<void>();
+      const order: Array<string> = [];
+      return withKernel(
+        (kit) =>
+          Effect.gen(function* () {
+            yield* afterA(kit);
+            armed = true;
+            const asking = yield* Effect.forkChild(ask("which printer?"));
+            yield* Deferred.await(entered);
+            expect(yield* deleteS1).toStrictEqual({ _tag: "Deleted" });
+            expect(order).toStrictEqual(["the call ended", "a later deleted handler ran"]);
+            expect(yield* Fiber.join(asking)).toStrictEqual({ _tag: "NoSession" });
+            expect(kit.seen).toHaveLength(1);
+          }),
+        {
+          // Stands in for a transcript write or a notify under way when the delete comes: an
+          // action call that sees the interrupt and still takes many turns to end.
+          onReply: Effect.uninterruptibleMask((restore) =>
+            Effect.gen(function* () {
+              if (!armed) return;
+              armed = false;
+              yield* Deferred.succeed(entered, undefined);
+              yield* Effect.exit(restore(Effect.never));
+              yield* settle;
+              order.push("the call ended");
+            }),
+          ),
+          onDeleted: () => Effect.sync(() => void order.push("a later deleted handler ran")),
         },
       );
     },

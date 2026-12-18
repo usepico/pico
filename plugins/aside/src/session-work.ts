@@ -1,12 +1,9 @@
-import * as Deferred from "effect/Deferred";
+import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
-import { Actions } from "@usepico/kernel-api";
+import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
+import { type ActionFailed, Actions } from "@usepico/kernel-api";
 import { type Seq, type SessionId, TranscriptApi } from "@usepico/transcript/api";
-
-interface Work {
-  readonly stop: Deferred.Deferred<void>;
-  readonly done: Deferred.Deferred<void>;
-}
 
 const noSession = { _tag: "NoSession" } as const;
 
@@ -18,41 +15,35 @@ const originOf = (session: SessionId) =>
   );
 
 export const sessionWork = () => {
-  const running = new Map<SessionId, Set<Work>>();
+  const running = new Map<SessionId, Set<Fiber.Fiber<unknown, unknown>>>();
   const deleted = new Set<Seq>();
   const run = <A, E, R>(session: SessionId, effect: Effect.Effect<A, E, R>) =>
-    Effect.acquireUseRelease(
-      Effect.sync(() => {
-        const work = { stop: Deferred.makeUnsafe<void>(), done: Deferred.makeUnsafe<void>() };
-        const works = running.get(session) ?? new Set();
-        works.add(work);
-        running.set(session, works);
-        return work;
-      }),
-      (work) =>
-        Effect.raceFirst(
-          Effect.flatMap(originOf(session), (origin): Effect.Effect<A | typeof noSession, E, R> =>
-            origin !== undefined && deleted.has(origin) ? Effect.succeed(noSession) : effect,
+    Effect.gen(function* () {
+      const fibers = running.get(session) ?? new Set();
+      running.set(session, fibers);
+      const fiber: Fiber.Fiber<A | typeof noSession, E | ActionFailed> = yield* Effect.forkChild(
+        Effect.flatMap(originOf(session), (origin): Effect.Effect<A | typeof noSession, E, R> =>
+          origin !== undefined && deleted.has(origin) ? Effect.succeed(noSession) : effect,
+        ).pipe(
+          Effect.ensuring(
+            Effect.sync(() => {
+              fibers.delete(fiber);
+              if (fibers.size === 0 && running.get(session) === fibers) running.delete(session);
+            }),
           ),
-          Effect.as(Deferred.await(work.stop), noSession),
         ),
-      (work) =>
-        Effect.andThen(
-          Effect.sync(() => {
-            const works = running.get(session);
-            works?.delete(work);
-            if (works?.size === 0) running.delete(session);
-          }),
-          Deferred.succeed(work.done, undefined),
-        ),
-    );
+        { startImmediately: false },
+      );
+      fibers.add(fiber);
+      const exit = yield* Fiber.await(fiber);
+      if (Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)) return noSession;
+      return yield* exit;
+    });
   const stop = (session: SessionId) =>
     Effect.gen(function* () {
       const origin = yield* originOf(session);
       if (origin !== undefined) deleted.add(origin);
-      const works = [...(running.get(session) ?? [])];
-      for (const work of works) yield* Deferred.succeed(work.stop, undefined);
-      for (const work of works) yield* Deferred.await(work.done);
+      yield* Fiber.interruptAll([...(running.get(session) ?? [])]);
     });
   return { run, stop };
 };

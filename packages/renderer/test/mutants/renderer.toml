@@ -1034,15 +1034,6 @@ replace = '  useLayoutEffect(reveals.measure, [reveal]);'
 catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'keeps the revealed child in view when siblings before it are inserted, grow or reorder, and forgets children that are gone' }
 
 [[mutant]]
-id = "renderer: (reveal) a change in the content's size alone moves no reveal"
-file = 'packages/renderer/src/scroll.tsx'
-find = '''
-      onContentSizeChange={reveals.measure}
-'''
-replace = ''
-catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'keeps the revealed child in view when a view before it drops a row' }
-
-[[mutant]]
 id = 'renderer: (reveal) a react-native-web element is never measured'
 file = 'packages/renderer/src/scroll.tsx'
 find = '"measureLayout" in element'
@@ -1869,3 +1860,10 @@ file = 'packages/renderer/src/scroll.tsx'
 find = '  useLayoutEffect(() => reveals?.measure(), [reveals, order]);'
 replace = '  useLayoutEffect(() => undefined, [reveals, order]);'
 catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'keeps a keyed row of a view inside the content in view when the rows reorder' }
+
+[[mutant]]
+id = "renderer: (reveal) a reorder in a Device's tree inside a ScrollView is not measured again"
+file = 'packages/renderer/src/device.tsx'
+find = '  useKeyOrder(state._tag === "Running" && state.tree !== undefined ? [state.tree] : []);'
+replace = ''
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = "keeps a keyed node a Device draws inside the content in view when the Device's tree reorders" }

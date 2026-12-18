@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import type * as Schema from "effect/Schema";
 import { type fakeDaemon, snapshot } from "../test/daemon.tsx";
 import { arrange, arrangeDeep, handlerOf, layOut, move, textOf } from "../test/layout.ts";
-import { forgetHeard, recording } from "../test/recording.tsx";
+import { forgetHeard, recorders, recording } from "../test/recording.tsx";
 
 afterEach(() => {
   forgetHeard();
@@ -529,6 +529,24 @@ it("keeps a keyed row of a view inside the content in view when the rows reorder
   const row = arrangeDeep(scroller, true, (element) => (element === scroller ? 300 : undefined));
   await vi.waitFor(() => expect(scroller.scrollLeft).toBe(740));
   daemon.send(strip.action, { _tag: "Put", row: rowOf("c12", "-1") });
+  await vi.waitFor(() => expect(scroller.scrollLeft).toBe(0));
+  row.stop();
+  screen.unmount();
+});
+
+it("keeps a keyed node a Device draws inside the content in view when the Device's tree reorders", async () => {
+  const { daemon, screen, device, root } = await recorders();
+  const strip = (ks: ReadonlyArray<string>) => ({
+    t: "ScrollView",
+    p: { horizontal: true, reveal: "c12" },
+    c: [device("chips", nest(0, ks.map(chip)))],
+  });
+  daemon.send(root, snapshot(strip(chips)));
+  const scroller = await scrollerOf(screen.container, 2);
+  const row = arrangeDeep(scroller, true, (element) => (element === scroller ? 300 : undefined));
+  await vi.waitFor(() => expect(scroller.scrollLeft).toBe(740));
+  const reordered = ["c12", ...chips.filter((k) => k !== "c12")];
+  daemon.send(root, { _tag: "Put", row: { key: "row0", order: "0", node: strip(reordered) } });
   await vi.waitFor(() => expect(scroller.scrollLeft).toBe(0));
   row.stop();
   screen.unmount();

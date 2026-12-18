@@ -179,7 +179,6 @@ export const Scroll = ({
         onLayout?.(event);
         reveals.resized(horizontal ? width : height);
       }}
-      onContentSizeChange={reveals.measure}
     >
       <Reporting.Provider value={reveals}>
         {trees.map((tree, index) => (

@@ -53,7 +53,7 @@ export const UiApi = Plugin.api("pico/ui", {
     }),
     opens: Action.query({
       description:
-        "Streams each pico/ui/open request made while the subscription is open, once, as its id and the call of the view to show. Every subscription receives the same id for one request. The stream starts with no items and ends only when its client falls behind: once 16 requests wait unread, the stream fails, and pico/ui/open no longer counts it as reached.",
+        "Streams each pico/ui/open request made while the subscription is open, once, as its id and the call of the view to show. Every subscription receives the same id for one request. The stream starts with no items and ends only when its client falls behind: when a request comes while 16 earlier ones still wait unread, the stream fails, it never receives that request, and pico/ui/open does not count it as reached.",
       stream: true,
       output: Schema.Struct({ id: Schema.String, call: Call }),
     }),

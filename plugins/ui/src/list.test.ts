@@ -18,6 +18,12 @@ const inspector = {
   label: "acme/beta/title",
 };
 
+const notes = {
+  title: "Notes",
+  call: { action: "acme/beta/notes", input: {} },
+  kind: "document",
+};
+
 const views = Actions.call(UiApi.actions.list, {});
 
 describe("pico/ui/list", () => {
@@ -34,7 +40,12 @@ describe("pico/ui/list", () => {
       withUi(
         ["beta", "alpha"],
         Effect.map(views, (answered) =>
-          expect(answered).toStrictEqual([view("alpha", "Alpha"), view("beta", "Beta"), inspector]),
+          expect(answered).toStrictEqual([
+            view("alpha", "Alpha"),
+            view("beta", "Beta"),
+            inspector,
+            notes,
+          ]),
         ),
       ),
   );
@@ -48,6 +59,7 @@ describe("pico/ui/list", () => {
           Effect.flatMap(Kernel.subscribe(call.action, call.input), Stream.runHead),
         );
         expect(firsts.map(Option.getOrUndefined)).toMatchObject([
+          { _tag: "Snapshot" },
           { _tag: "Snapshot" },
           { _tag: "Snapshot" },
           { _tag: "Snapshot" },
@@ -67,7 +79,12 @@ describe("pico/ui/list", () => {
     () =>
       withWarnings(withUi(["alpha", "beta", "broken-views", "rejected-views"], views)).pipe(
         Effect.map(([answered, warnings]) => {
-          expect(answered).toStrictEqual([view("alpha", "Alpha"), view("beta", "Beta"), inspector]);
+          expect(answered).toStrictEqual([
+            view("alpha", "Alpha"),
+            view("beta", "Beta"),
+            inspector,
+            notes,
+          ]);
           expect(warnings).toStrictEqual([
             {
               message:

@@ -157,6 +157,13 @@ replace = 'label: Schema.optionalKey(Schema.String),'
 catcher = { test = 'plugins/ui/src/list.test.ts', title = "skips a views handler that fails or returns a value the schema rejects, and keeps the views the other plugins add" }
 
 [[mutant]]
+id = "ui: (hooks) a view's kind cannot be document"
+file = 'plugins/ui/src/api.ts'
+find = 'kind: Schema.optionalKey(Schema.Literals(["document", "tool"])),'
+replace = 'kind: Schema.optionalKey(Schema.Literals(["tool"])),'
+catcher = { test = 'plugins/ui/src/list.test.ts', title = "answers the views every plugin adds, in plugin-name order, with a view's kind and label only when its plugin gives them" }
+
+[[mutant]]
 id = "ui: (hooks) a view must have a kind"
 file = 'plugins/ui/src/api.ts'
 find = 'kind: Schema.optionalKey(Schema.Literals(["document", "tool"])),'

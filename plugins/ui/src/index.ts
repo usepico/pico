@@ -79,7 +79,7 @@ export const ui = Plugin.define(UiApi, {
                     : Queue.fail(
                         queue,
                         ActionFailed.failed(
-                          `pico/ui/opens fell ${backlog} opens behind, so pico/ui ended it; subscribe again`,
+                          `pico/ui/opens had ${backlog} opens waiting unread when another came, so pico/ui ended it; subscribe again`,
                         ),
                       ),
                 ),

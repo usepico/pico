@@ -11,6 +11,7 @@ const BetaApi = Plugin.api("acme/beta", {
   actions: {
     view: viewOf("Streams the view Beta: one row with the text Beta."),
     inspect: viewOf("Streams the view Inspector: one row with the text Inspector."),
+    notes: viewOf("Streams the view Notes: one row with the text Notes."),
     badge: viewOf("Streams Beta's badge: one row with the text B."),
     status: viewOf("Streams Beta's status: one row with the text Beta is up."),
     title: Action.query({
@@ -49,6 +50,11 @@ export default Plugin.define(BetaApi, {
               kind: "tool",
               label: BetaApi.actions.title.name,
             },
+            {
+              title: "Notes",
+              call: { action: BetaApi.actions.notes.name, input: {} },
+              kind: "document",
+            },
           ]),
         { stage: "extend" },
       );
@@ -73,6 +79,7 @@ export default Plugin.define(BetaApi, {
       return {
         view: text("Beta"),
         inspect: text("Inspector"),
+        notes: text("Notes"),
         badge: text("B"),
         status: text("Beta is up"),
         title: { run: () => Effect.succeed("Inspector") },

@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 import { type Call, Call as CallSchema, Fetch, OnCall, OnEvent, OnOpen } from "./call.ts";
 import { Color } from "./color.ts";
+import { type Drag, gestures, type ViewGestures } from "./drag.ts";
 import { TextStyle, ViewStyle } from "./style.ts";
 import { ThemeLayer } from "./theme.ts";
 
@@ -81,10 +82,15 @@ interface Trees {
 }
 type Kind = keyof Trees;
 
+type DeviceOnly<K extends Kind, Props> = K extends "device" ? Props : unknown;
+
 type ViewNode<K extends Kind> = {
   readonly t: "View";
   readonly k?: string;
-  readonly p?: { readonly style?: ViewStyle };
+  readonly p?: { readonly style?: ViewStyle; readonly hoverStyle?: ViewStyle } & DeviceOnly<
+    K,
+    ViewGestures
+  >;
   readonly c?: ReadonlyArray<Trees[K]>;
 };
 type ScrollViewNode<K extends Kind> = {
@@ -105,8 +111,9 @@ type PressableNode<K extends Kind, Press> = {
     readonly disabled?: boolean;
     readonly style?: ViewStyle;
     readonly pressedStyle?: ViewStyle;
+    readonly hoverStyle?: ViewStyle;
     readonly label?: string;
-  };
+  } & DeviceOnly<K, { readonly drag?: Drag }>;
   readonly c?: ReadonlyArray<Trees[K]>;
 };
 type ThemeNode<K extends Kind> = {
@@ -116,13 +123,25 @@ type ThemeNode<K extends Kind> = {
   readonly c?: ReadonlyArray<Trees[K]>;
 };
 
-const containers = <N, Press>(node: Schema.Codec<N>, onPress: Schema.Codec<Press>) => {
+const containers = <
+  N,
+  Press,
+  ViewFields extends Schema.Struct.Fields,
+  PressFields extends Schema.Struct.Fields,
+>(
+  node: Schema.Codec<N>,
+  onPress: Schema.Codec<Press>,
+  own: { readonly view: ViewFields; readonly pressable: PressFields },
+) => {
   const c = Schema.optionalKey(Schema.Array(node));
+  const hoverStyle = Schema.optionalKey(ViewStyle);
   return [
     Schema.Struct({
       t: Schema.Literal("View"),
       k,
-      p: Schema.optionalKey(Schema.Struct({ style: Schema.optionalKey(ViewStyle) })),
+      p: Schema.optionalKey(
+        Schema.Struct({ style: Schema.optionalKey(ViewStyle), hoverStyle, ...own.view }),
+      ),
       c,
     }),
     Schema.Struct({
@@ -145,7 +164,9 @@ const containers = <N, Press>(node: Schema.Codec<N>, onPress: Schema.Codec<Press
         disabled: Schema.optionalKey(Schema.Boolean),
         style: Schema.optionalKey(ViewStyle),
         pressedStyle: Schema.optionalKey(ViewStyle),
+        hoverStyle,
         label: Schema.optionalKey(Schema.String),
+        ...own.pressable,
       }),
       c,
     }),
@@ -184,6 +205,7 @@ export const Node: Schema.Codec<Node> = Schema.Union([
   ...containers(
     Schema.suspend((): Schema.Codec<Node> => Node),
     Schema.Union([OnCall, OnOpen]),
+    { view: {}, pressable: {} },
   ),
   SubscribeNode,
   Schema.Struct({
@@ -262,6 +284,7 @@ export const DeviceTree: Schema.Codec<DeviceTree> = Schema.Union([
   ...containers(
     Schema.suspend((): Schema.Codec<DeviceTree> => DeviceTree),
     OnEvent,
+    gestures(Schema.suspend((): Schema.Codec<DeviceTree> => DeviceTree)),
   ),
   SubscribeNode,
   TextInputNode,

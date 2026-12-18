@@ -1,7 +1,7 @@
 import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vitest";
-import { DeviceTree, KeyPress, Node, Open } from "@usepico/ui-api";
+import { DeviceTree, Dragged, KeyPress, Node, Open, Resized } from "@usepico/ui-api";
 
 const decodes = (schema: Schema.Codec<unknown>, value: unknown) =>
   Exit.isSuccess(Schema.decodeUnknownExit(schema)(value));
@@ -223,5 +223,104 @@ describe("what device code hears", () => {
     expect(decodes(Open, { call: opened.call, modifiers: { meta: true } })).toBe(false);
     expect(decoded(KeyPress, { key: "Tab", repeat: true })).toEqual({ key: "Tab", repeat: true });
     expect(decodes(KeyPress, { key: "Tab" })).toBe(false);
+  });
+});
+
+const tab = {
+  t: "Pressable",
+  p: {
+    onPress: { event: "focus:a1" },
+    drag: { id: "tab:a1", kind: "tab", ghost: { t: "Text", c: ["a1"] } },
+    hoverStyle: { backgroundColor: "$accent" },
+  },
+  c: ["a1"],
+};
+const pane = {
+  t: "View",
+  p: {
+    drop: { id: "pane:A", accepts: ["tab"], mode: "zones" },
+    onDrag: { event: "drag" },
+    hoverStyle: { backgroundColor: "$muted" },
+    style: { cursor: "grab" },
+  },
+};
+const bar = { t: "View", p: { drop: { id: "bar:A", accepts: ["tab"], mode: "list", axis: "x" } } };
+const splitter = {
+  t: "View",
+  p: { resize: { event: "split", axis: "y" }, drag: { id: "space:s1", kind: "space" } },
+};
+
+describe("drag", () => {
+  it("takes drag on Views and Pressables, and drop, resize and onDrag on Views, in device trees", () => {
+    for (const node of [tab, pane, bar, splitter]) expect(decoded(DeviceTree, node)).toEqual(node);
+  });
+
+  it("takes a ghost that is a device tree", () => {
+    const ghost = (tree: unknown) => ({
+      t: "View",
+      p: { drag: { id: "tab:a1", kind: "tab", ghost: tree } },
+    });
+    expect(decodes(DeviceTree, ghost({ t: "View", c: [textInput] }))).toBe(true);
+    expect(decodes(DeviceTree, ghost(device))).toBe(false);
+  });
+
+  it("fails a drop mode, drop axis or resize axis outside its set", () => {
+    const view = (p: object) => decodes(DeviceTree, { t: "View", p });
+    expect(view({ drop: { id: "g", accepts: ["tab"], mode: "grid" } })).toBe(false);
+    expect(view({ drop: { id: "g", accepts: ["tab"], mode: "list", axis: "z" } })).toBe(false);
+    expect(view({ drop: { id: "g", accepts: "tab", mode: "plain" } })).toBe(false);
+    expect(view({ resize: { event: "split", axis: "z" } })).toBe(false);
+    expect(view({ resize: { event: "split" } })).toBe(false);
+    expect(view({ drag: { id: "tab:a1" } })).toBe(false);
+  });
+
+  it("drops drag, drop, resize and onDrag from daemon trees, and keeps hoverStyle", () => {
+    const call = { call: { action: "acme/jobs/cancel", input: {} } };
+    expect(decoded(Node, { ...tab, p: { ...tab.p, onPress: call } })).toEqual({
+      t: "Pressable",
+      p: { onPress: call, hoverStyle: { backgroundColor: "$accent" } },
+      c: ["a1"],
+    });
+    expect(
+      decoded(Node, { ...pane, p: { ...pane.p, resize: splitter.p.resize, drag: tab.p.drag } }),
+    ).toEqual({
+      t: "View",
+      p: { hoverStyle: { backgroundColor: "$muted" }, style: { cursor: "grab" } },
+    });
+  });
+
+  it("checks a hoverStyle as a style", () => {
+    expect(decodes(Node, { t: "View", p: { hoverStyle: { cursor: "wait" } } })).toBe(false);
+    expect(decodes(DeviceTree, { t: "View", p: { hoverStyle: { borderRadius: "$card" } } })).toBe(
+      false,
+    );
+  });
+});
+
+describe("what device code hears of a drag", () => {
+  it("decodes each drag event a renderer dispatches", () => {
+    const events = [
+      { type: "start", drag: "tab:a1", kind: "tab" },
+      { type: "over", drag: "tab:a1", drop: "pane:B", zone: "left" },
+      { type: "over", drag: "tab:a1", drop: "bar:B", index: 2 },
+      { type: "over", drag: "tab:a1", drop: null },
+      { type: "drop", drag: "tab:a1", drop: "pane:B", zone: "center" },
+      { type: "drop", drag: "tab:a1", drop: "strip" },
+      { type: "cancel", drag: "tab:a1" },
+    ];
+    for (const event of events) expect(decoded(Dragged, event)).toEqual(event);
+    expect(decodes(Dragged, { type: "over", drag: "tab:a1", drop: "pane:B", zone: "middle" })).toBe(
+      false,
+    );
+    expect(decodes(Dragged, { type: "drop", drag: "tab:a1", drop: null })).toBe(false);
+    expect(decodes(Dragged, { type: "over", drag: "tab:a1", drop: "bar:B", index: 1.5 })).toBe(
+      false,
+    );
+    expect(decodes(Dragged, { type: "move", drag: "tab:a1" })).toBe(false);
+  });
+
+  it("decodes a splitter's delta", () => {
+    expect(decoded(Resized, { delta: -120, end: false })).toEqual({ delta: -120, end: false });
+    expect(decodes(Resized, { delta: 120 })).toBe(false);
   });
 });

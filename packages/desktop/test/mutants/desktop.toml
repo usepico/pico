@@ -279,3 +279,10 @@ file = 'packages/desktop/src/page/app.tsx'
 find = '(down.lost ? attemptingToReconnect : attemptingToConnect)'
 replace = 'attemptingToConnect'
 catcher = { test = 'packages/desktop/src/page/app.test.tsx', title = 'keeps what it showed under a banner while pico/server is gone, and shows the new stream in its place with no blank frame once pico/server is back on its port' }
+
+[[mutant]]
+id = 'desktop: the window draws no drags'
+file = 'packages/desktop/src/page/app.tsx'
+find = '<Roots roots={roots} client={client} store={store} drag={drag} />'
+replace = '<Roots roots={roots} client={client} store={store} />'
+catcher = { test = 'packages/desktop/src/page/app.test.tsx', title = 'lets Device code hear a drag in the window' }

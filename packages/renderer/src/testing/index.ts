@@ -6,3 +6,4 @@ export { TreeView } from "../nodes.tsx";
 export { Subscription } from "../subscription.tsx";
 export { SvgImage } from "../svg.tsx";
 export { type AnyTree, decodeDaemonTree } from "../tree.ts";
+export { type Box, indexAt, zoneAt } from "../zones.ts";

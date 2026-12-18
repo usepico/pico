@@ -3,8 +3,11 @@ import { Database } from "bun:sqlite";
 import { afterEach, expect, it, vi } from "vitest";
 import { type Call } from "@usepico/ui-api";
 import { type ClientStore, clientStore, type SqlDriver } from "@usepico/renderer";
+import { drag } from "@usepico/renderer/drag";
 import { makeRelay } from "@usepico/renderer/testing";
 import { fakeDaemon, sha256, shown, snapshot } from "../test/daemon.tsx";
+import { hold, release } from "../test/dragging.tsx";
+import { button } from "../test/recording.tsx";
 import { sqliteDriver } from "../test/sqlite.ts";
 
 const root = { action: "acme/app/root", input: {} };
@@ -22,8 +25,9 @@ const launch = (
   roots: ReadonlyArray<Call> = [root],
   driver: SqlDriver = sqliteDriver(db),
   limits?: Parameters<typeof clientStore>[1],
+  kit?: Parameters<typeof shown>[3],
 ) => {
-  const screen = shown(roots, client, clientStore(driver, limits));
+  const screen = shown(roots, client, clientStore(driver, limits), kit);
   screens.push(screen);
   return screen;
 };
@@ -590,4 +594,48 @@ it("keeps the rows of a view that mounts while an eviction drops it, and drops t
   release();
   await vi.waitFor(() => expect(screen.text()).toBe(pageText(1)));
   await vi.waitFor(() => expect(keptPages(db, [1, 2, 3, 4])).toStrictEqual([1, 3, 4]));
+});
+
+// Device code whose source drags a ghost that alone draws the Image it is given.
+const ghosting = `module.exports.Ghosting = function (props, host) {
+  const ghost = { t: "Image", p: { src: props.src, alt: "ghost", width: 1, height: 1 } };
+  host.render({
+    t: "View",
+    p: { onDrag: { event: "drag" } },
+    c: [{ t: "Pressable", p: { onPress: { event: "press" }, label: "source", drag: { id: "source", kind: "tab", ghost } }, c: ["source"] }],
+  });
+  return { update: () => {}, result: () => {}, dispatch: () => {}, resize: () => {}, dispose: () => {} };
+};`;
+
+it("shows the Image a Device's drag ghost drew, fetched before, with no connection on the next launch", async () => {
+  const db = database();
+  const device = {
+    t: "Device",
+    p: {
+      module: { sha256: await sha256(ghosting), fetch: { action: "acme/app/ghosting", input: {} } },
+      export: "Ghosting",
+      props: {
+        src: { sha256: await sha256(drawn), fetch: { action: "acme/app/drawn", input: {} } },
+      },
+    },
+  };
+  const daemon = fakeDaemon({
+    "acme/app/ghosting": () => ({ _tag: "Success", output: ghosting }),
+    "acme/app/drawn": () => ({ _tag: "Success", output: drawn }),
+  });
+  const ghostImage = () => document.querySelector("img[alt='ghost']")?.getAttribute("src");
+  const dragged = async (screen: { readonly container: HTMLElement }) => {
+    await hold(await button(screen.container, "source"), [20, 0]);
+    await vi.waitFor(() => expect(ghostImage()).toBe(drawn));
+    await release(20, 0);
+  };
+  const first = launch(db, daemon.client, [root], sqliteDriver(db), undefined, drag);
+  await vi.waitFor(() => expect(daemon.open(root.action)).toHaveLength(1));
+  daemon.send(root.action, snapshot(device));
+  await dragged(first);
+  await vi.waitFor(() =>
+    expect(db.query("SELECT COUNT(*) AS count FROM texts").get()).toStrictEqual({ count: 2 }),
+  );
+  first.unmount();
+  await dragged(launch(db, offline(), [root], sqliteDriver(db), undefined, drag));
 });

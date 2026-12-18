@@ -7,7 +7,7 @@ import type * as Statement from "effect/sql/Statement";
 import { Call, type Node } from "@usepico/ui-api";
 import { chunk, prune, type Refs, shasOf } from "./kept-texts.ts";
 import { type ShownRow, shownRow } from "./rows.ts";
-import type { AnyTree } from "./tree.ts";
+import { type AnyTree, decodeDeviceTree } from "./tree.ts";
 
 const canonical = (value: unknown): unknown =>
   Array.isArray(value)
@@ -38,6 +38,13 @@ export const refsOf = (
     into.devices.add(deviceId(node));
   }
   if (node.t === "Image" && "sha256" in node.p.src) into.texts.add(node.p.src.sha256);
+  if (
+    (node.t === "View" || node.t === "Pressable") &&
+    node.p !== undefined &&
+    "drag" in node.p &&
+    node.p.drag?.ghost
+  )
+    refsOf(decodeDeviceTree(node.p.drag.ghost), into);
   for (const child of tree.children) refsOf(child, into);
   return into;
 };

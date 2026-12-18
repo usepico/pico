@@ -1,11 +1,12 @@
-import { useContext, useEffect, useState } from "react";
-import { ActivityIndicator, Image, Switch, TextInput, View } from "react-native";
+import { type ReactNode, useContext, useState } from "react";
+import { ActivityIndicator, Platform, Switch, TextInput, View } from "react-native";
 import * as Effect from "effect/Effect";
 import type * as Schema from "effect/Schema";
-import type { Call, Fetch, Modifiers, ViewStyle } from "@usepico/ui-api";
-import { problemOf } from "./contain.tsx";
+import type { Call, Modifiers, ViewStyle } from "@usepico/ui-api";
 import { DispatchContext, OpenContext, useRenderer } from "./context.ts";
 import { DeviceView, mountKey } from "./device.tsx";
+import { type Bound, type DragKit, Drags, DragTo, type Gestures, gesturesOf } from "./gestures.ts";
+import { FetchedImage, LoadedImage } from "./image.tsx";
 import { Keys } from "./keys.tsx";
 import { Press } from "./press.tsx";
 import { type Measured, Scroll, type TreeProps } from "./scroll.tsx";
@@ -23,6 +24,21 @@ const Children = ({ trees }: { readonly trees: ReadonlyArray<AnyTree> }) => (
   </>
 );
 
+const Gestured = ({
+  kit,
+  gestures,
+  draw,
+}: {
+  readonly kit: DragKit;
+  readonly gestures: Gestures;
+  readonly draw: (bound: Bound) => ReactNode;
+}) => draw(kit.useGestures(gestures));
+
+const hovering = (hoverStyle: ViewStyle | undefined, setHovered: (hovered: boolean) => void) =>
+  Platform.OS === "web" && hoverStyle !== undefined
+    ? { onPointerEnter: () => setHovered(true), onPointerLeave: () => setHovered(false) }
+    : {};
+
 const unopened = (call: Call) =>
   `Cannot open ${call.action}: no Device above this Pressable handles opens`;
 
@@ -32,91 +48,6 @@ const inheriting = (xml: string, fill: string): string =>
   xml.replace(/<((?:[\w.-]+:)?svg)\b([^>]*)>/, (tag, name: string, attributes: string) =>
     /\scolor\s*=/.test(attributes) ? tag : `<${name} color="${fill}"${attributes}>`,
   );
-
-type Loaded = { readonly _tag: "Showing" } | { readonly _tag: "Failed" };
-
-// Its parent keys it by the URI, so another image starts afresh. It shows only data: URIs, so
-// nothing it shows leaves the machine.
-const LoadedImage = ({
-  uri,
-  alt,
-  style,
-  onLayout,
-}: {
-  readonly uri: string;
-  readonly alt: string;
-  readonly style: ReturnType<typeof resolveStyle>;
-  readonly onLayout: Measured | undefined;
-}) => {
-  const [state, setState] = useState<Loaded>({ _tag: "Showing" });
-  if (!uri.startsWith("data:"))
-    return (
-      <Placeholder
-        text={`Cannot show the image "${alt}": its URI is not a data: URI, so it was not loaded`}
-        onLayout={onLayout}
-      />
-    );
-  if (state._tag === "Failed")
-    return (
-      <Placeholder
-        text={`Cannot show the image "${alt}": its image data does not decode`}
-        onLayout={onLayout}
-      />
-    );
-  return (
-    <Image
-      source={{ uri }}
-      aria-label={alt}
-      onLayout={onLayout}
-      style={style}
-      onError={() => setState({ _tag: "Failed" })}
-    />
-  );
-};
-
-type Fetched =
-  | { readonly _tag: "Loading" }
-  | { readonly _tag: "Shown"; readonly uri: string }
-  | { readonly _tag: "Failed"; readonly problem: string };
-
-// Its parent keys it by the SHA-256, so another image mounts a new FetchedImage.
-const FetchedImage = ({
-  src,
-  alt,
-  style,
-  onLayout,
-}: {
-  readonly src: Fetch;
-  readonly alt: string;
-  readonly style: ReturnType<typeof resolveStyle>;
-  readonly onLayout: Measured | undefined;
-}) => {
-  const { modules } = useRenderer();
-  const [state, setState] = useState<Fetched>({ _tag: "Loading" });
-  useEffect(() => {
-    let live = true;
-    modules.image(src).then(
-      (uri) => live && setState({ _tag: "Shown", uri }),
-      (error: unknown) => live && setState({ _tag: "Failed", problem: problemOf(error) }),
-    );
-    return () => {
-      live = false;
-    };
-  }, [modules]);
-  switch (state._tag) {
-    case "Loading":
-      return <View style={style} onLayout={onLayout} />;
-    case "Shown":
-      return <LoadedImage uri={state.uri} alt={alt} style={style} onLayout={onLayout} />;
-    case "Failed":
-      return (
-        <Placeholder
-          text={`Cannot show the image "${alt}": ${state.problem}`}
-          onLayout={onLayout}
-        />
-      );
-  }
-};
 
 // React Native lays a ScrollView's children out through its content container, and rejects these
 // keys on the ScrollView's own style.
@@ -142,6 +73,8 @@ const NodeView = ({
 }) => {
   const theme = useTheme();
   const { client, Svg } = useRenderer();
+  const drag = useContext(Drags);
+  const [hovered, setHovered] = useState(false);
   const dispatch = useContext(DispatchContext);
   const open = useContext(OpenContext);
   const send = (event: string, value?: Schema.Json) => dispatch?.(event, value);
@@ -157,12 +90,35 @@ const NodeView = ({
           <Children trees={children} />
         </StyledText>
       );
-    case "View":
-      return (
-        <View onLayout={onLayout} style={resolveStyle(theme, node.p?.style)}>
-          <Children trees={children} />
+    case "View": {
+      const { style, hoverStyle } = node.p ?? {};
+      if (hovered && hoverStyle === undefined) setHovered(false);
+      const inner = <Children trees={children} />;
+      const draw = (bound: Bound | undefined) => (
+        <View
+          ref={bound?.ref}
+          onPointerDown={bound?.onPointerDown}
+          onLayout={onLayout}
+          style={resolveStyle(theme, hovered ? { ...style, ...hoverStyle } : style)}
+          {...hovering(hoverStyle, setHovered)}
+        >
+          {inner}
         </View>
       );
+      const gestures = node.p === undefined ? undefined : gesturesOf(node.p);
+      const drawn =
+        drag === undefined || gestures === undefined ? (
+          draw(undefined)
+        ) : (
+          <Gestured kit={drag} gestures={gestures} draw={draw} />
+        );
+      const onDrag = node.p !== undefined && "onDrag" in node.p ? node.p.onDrag : undefined;
+      return onDrag === undefined ? (
+        drawn
+      ) : (
+        <DragTo.Provider value={onDrag.event}>{drawn}</DragTo.Provider>
+      );
+    }
     case "ScrollView": {
       const { own, content } = contentLayout(node.p?.style);
       return (
@@ -178,24 +134,33 @@ const NodeView = ({
       );
     }
     case "Pressable": {
-      const { onPress, style, pressedStyle, label, disabled } = node.p;
+      const { onPress, style, pressedStyle, hoverStyle, label, disabled } = node.p;
       const pressed = (modifiers: Modifiers) => {
         if ("call" in onPress) void client.call(onPress.call);
         else if ("event" in onPress) send(onPress.event, modifiers);
         else if (open === undefined) Effect.runSync(Effect.logWarning(unopened(onPress.open)));
         else open(onPress.open, modifiers);
       };
-      return (
+      const inner = <Children trees={children} />;
+      const draw = (bound: Bound | undefined) => (
         <Press
           onPress={pressed}
           disabled={disabled ?? false}
           label={label}
           style={style}
           pressedStyle={pressedStyle}
+          hoverStyle={hoverStyle}
+          bound={bound}
           onLayout={onLayout}
         >
-          <Children trees={children} />
+          {inner}
         </Press>
+      );
+      const gestures = gesturesOf(node.p);
+      return drag === undefined || gestures === undefined ? (
+        draw(undefined)
+      ) : (
+        <Gestured kit={drag} gestures={gestures} draw={draw} />
       );
     }
     case "Theme":

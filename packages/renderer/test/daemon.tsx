@@ -7,6 +7,7 @@ import {
   type Client,
   type ClientStore,
   clientStore,
+  type DragKit,
   Roots,
   type Subscriber,
 } from "@usepico/renderer";
@@ -78,14 +79,16 @@ export const shown = (
   roots: ReadonlyArray<Call>,
   client: Client,
   store: ClientStore = freshStore(),
+  drag?: DragKit,
 ) => {
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
-  root.render(<Roots roots={roots} client={client} store={store} />);
+  root.render(<Roots roots={roots} client={client} store={store} drag={drag} />);
   return {
     container,
-    rerender: (next: Client) => root.render(<Roots roots={roots} client={next} store={store} />),
+    rerender: (next: Client) =>
+      root.render(<Roots roots={roots} client={next} store={store} drag={drag} />),
     text: () => container.textContent ?? "",
     buttons: () => [...container.querySelectorAll<HTMLElement>('[role="button"]')],
     unmount: () => {

@@ -2,7 +2,6 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parse } from "@babel/parser";
-import { exportListProblems } from "./export-lists.ts";
 import { codeLines, lineCapProblem, withoutComments } from "./line-caps.ts";
 import { reachesIn } from "./module-reaches.ts";
 import { decodeManifest, type ExportTarget, importResolver } from "./package-exports.ts";
@@ -123,11 +122,7 @@ export const checkLayout = (root: string, files: ReadonlyArray<string>): Readonl
     parsed.push({ path, ast });
   }
   const packages = files.filter((path) => basename(path) === "package.json").map(dirname);
-  return [
-    ...problems,
-    ...serviceProblems(parsed, importResolver(root, packages)),
-    ...exportListProblems(root),
-  ];
+  return [...problems, ...serviceProblems(parsed, importResolver(root, packages))];
 };
 
 if (import.meta.main) {

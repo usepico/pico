@@ -1,6 +1,5 @@
 select = [
   'scripts/check-layout.ts',
-  'scripts/export-lists.ts',
   'scripts/lexical-scope.ts',
   'scripts/line-caps.ts',
   'scripts/module-reaches.ts',

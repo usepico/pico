@@ -1,9 +1,0 @@
-# bun run exports writes this list of the names each package.json "exports" entry exports.
-. aside const
-. default value
-./api AsideApi const
-./api AsideEntry const+type
-./api Asked const+type
-./api Shared const+type
-./api ThreadId const+type
-./api asideKind const

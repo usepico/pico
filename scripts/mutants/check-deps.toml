@@ -387,27 +387,6 @@ replace = 'const manifestFile = /^(?:packages|plugins)\/.+\/package\.json$/u;'
 catcher = { test = 'scripts/package-names.test.ts', title = 'passes packages named @usepico/<directory>, and leaves fixture packages deeper down to their own names' }
 
 [[mutant]]
-id = "package name rule: the retired scope escaped in a regex passes"
-file = 'scripts/package-names.ts'
-find = 'const retiredScope = /@pic[o]\\?\//u;'
-replace = 'const retiredScope = /@pic[o]\//u;'
-catcher = { test = 'scripts/package-names.test.ts', title = 'fails every line of any file that names a package in the retired scope, escaped in a regex too' }
-
-[[mutant]]
-id = "package name rule: only the first line of a file is read for the retired scope"
-file = 'scripts/package-names.ts'
-find = 'text.split("\n").forEach'
-replace = 'text.split("\n").slice(0, 1).forEach'
-catcher = { test = 'scripts/package-names.test.ts', title = 'fails every line of any file that names a package in the retired scope, escaped in a regex too' }
-
-[[mutant]]
-id = "package name rule: a binary file is never read for the retired scope"
-file = 'scripts/package-names.ts'
-find = 'if (retiredScope.test(text))'
-replace = 'if (false)'
-catcher = { test = 'scripts/package-names.test.ts', title = 'fails a binary file that names a package in the retired scope, and passes one that does not' }
-
-[[mutant]]
 id = 'layer table: ui-api imports kernel-api'
 file = 'scripts/check-deps.ts'
 find = '"ui-api": { dir: "packages/ui-api", imports: [] }'

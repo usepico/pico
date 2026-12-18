@@ -13,6 +13,13 @@ type Open = typeof UiApi.actions.opens.output.Type;
 
 const kept = 64;
 
+const ownTokens = [
+  { name: "pico/layout.drop", light: "$primary", dark: "$primary" },
+  { name: "pico/layout.splitter", light: "$primary", dark: "$primary" },
+  { name: "pico/layout.divider", light: "$border", dark: "$border" },
+  { name: "pico/layout.focus", light: "$ring", dark: "$ring" },
+] as const;
+
 const pause = "1 second";
 
 const subscribeOpens = Actions.subscribe(UiApi.actions.opens, {});
@@ -40,6 +47,9 @@ export const layout = (deviceFile: URL) =>
     setup: () =>
       Effect.gen(function* () {
         const device = yield* readDevice(deviceFile);
+        yield* Hooks.on(UiApi.hooks.tokens, (tokens) => Effect.succeed([...tokens, ...ownTokens]), {
+          stage: "extend",
+        });
         yield* Hooks.on(
           ServerApi.hooks.roots,
           (roots) => Effect.succeed([...roots, { action: LayoutApi.actions.root.name, input: {} }]),

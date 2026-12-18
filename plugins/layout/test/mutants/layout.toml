@@ -12,28 +12,28 @@ id = "layout: (root) the stream ends after its Snapshot"
 file = 'plugins/layout/src/index.ts'
 find = "                  opens,\n                  (): ReadonlyArray<Open> => [],"
 replace = "                  Stream.empty,\n                  (): ReadonlyArray<Open> => [],"
-catcher = { test = "plugins/layout/src/root.test.ts", title = "sends one Snapshot, a Theme of the default theme around pico/layout's Tabs on no views that takes opens, and nothing after it" }
+catcher = { test = "plugins/layout/src/root.test.ts", title = "sends one Snapshot, a Theme of the default theme with pico/layout's own tokens around pico/layout's Tabs on no views that takes opens, and nothing after it" }
 
 [[mutant]]
 id = "layout: (root) the Device node names another export"
 file = 'plugins/layout/src/index.ts'
 find = "export: \"Tabs\","
 replace = "export: \"Root\","
-catcher = { test = "plugins/layout/src/root.test.ts", title = "sends one Snapshot, a Theme of the default theme around pico/layout's Tabs on no views that takes opens, and nothing after it" }
+catcher = { test = "plugins/layout/src/root.test.ts", title = "sends one Snapshot, a Theme of the default theme with pico/layout's own tokens around pico/layout's Tabs on no views that takes opens, and nothing after it" }
 
 [[mutant]]
 id = "layout: (root) the module fetch leaves out the sha256"
 file = 'plugins/layout/src/index.ts'
 find = "input: { sha256: device.sha256 },"
 replace = "input: {},"
-catcher = { test = "plugins/layout/src/root.test.ts", title = "sends one Snapshot, a Theme of the default theme around pico/layout's Tabs on no views that takes opens, and nothing after it" }
+catcher = { test = "plugins/layout/src/root.test.ts", title = "sends one Snapshot, a Theme of the default theme with pico/layout's own tokens around pico/layout's Tabs on no views that takes opens, and nothing after it" }
 
 [[mutant]]
 id = "layout: (device) the sha256 is not lowercase hex"
 file = 'plugins/layout/src/index.ts'
 find = "sha256: new Bun.CryptoHasher(\"sha256\").update(bytes).digest(\"hex\"),"
 replace = "sha256: new Bun.CryptoHasher(\"sha256\").update(bytes).digest(\"hex\").toUpperCase(),"
-catcher = { test = "plugins/layout/src/root.test.ts", title = "sends one Snapshot, a Theme of the default theme around pico/layout's Tabs on no views that takes opens, and nothing after it" }
+catcher = { test = "plugins/layout/src/root.test.ts", title = "sends one Snapshot, a Theme of the default theme with pico/layout's own tokens around pico/layout's Tabs on no views that takes opens, and nothing after it" }
 
 [[mutant]]
 id = "layout: (device) pico/layout reads its daemon bundle for its device code"
@@ -89,7 +89,7 @@ id = "layout: (root) the root answers once instead of streaming"
 file = 'plugins/layout/src/api.ts'
 find = "\n      stream: true,"
 replace = ""
-catcher = { test = "plugins/layout/src/root.test.ts", title = "sends one Snapshot, a Theme of the default theme around pico/layout's Tabs on no views that takes opens, and nothing after it" }
+catcher = { test = "plugins/layout/src/root.test.ts", title = "sends one Snapshot, a Theme of the default theme with pico/layout's own tokens around pico/layout's Tabs on no views that takes opens, and nothing after it" }
 
 [[mutant]]
 id = "layout: (setup) pico/layout does not require pico/ui"
@@ -103,7 +103,7 @@ id = "layout: (root) the Device node takes no opens"
 file = 'plugins/layout/src/index.ts'
 find = "                          opens: true,\n"
 replace = ""
-catcher = { test = "plugins/layout/src/root.test.ts", title = "sends one Snapshot, a Theme of the default theme around pico/layout's Tabs on no views that takes opens, and nothing after it" }
+catcher = { test = "plugins/layout/src/root.test.ts", title = "sends one Snapshot, a Theme of the default theme with pico/layout's own tokens around pico/layout's Tabs on no views that takes opens, and nothing after it" }
 
 [[mutant]]
 id = "layout: (root) an agent open puts the root row without the open"

@@ -40,13 +40,14 @@ export const TreeSchema: Schema.Codec<Tree, TreeOf<string, string>> = Schema.Uni
       ).check(Schema.isMinLength(2)),
     ),
     splitPercentages: Schema.optionalKey(
-      Schema.mutable(Schema.Array(Schema.Finite.check(Schema.isGreaterThan(0)))),
+      Schema.mutable(Schema.Array(Schema.Finite.check(Schema.isGreaterThanOrEqualTo(1)))),
     ),
   }).check(
     Schema.makeFilter(
-      (split) =>
-        split.splitPercentages === undefined ||
-        split.splitPercentages.length === split.children.length,
+      ({ splitPercentages, children }) =>
+        splitPercentages === undefined ||
+        (splitPercentages.length === children.length &&
+          Math.abs(splitPercentages.reduce((sum, share) => sum + share, 0) - 100) < 0.001),
     ),
   ),
 ]);

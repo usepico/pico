@@ -7,7 +7,7 @@ import { Actions } from "@usepico/kernel-api";
 import { LayoutApi } from "@usepico/layout/api";
 import { UiApi } from "@usepico/ui/api";
 import { defaults, merge, type Node, type ViewOp } from "@usepico/ui-api";
-import { deviceSha256, deviceSource, withLayout } from "../test/layout.ts";
+import { deviceSha256, deviceSource, type OpensGate, withLayout } from "../test/layout.ts";
 
 const view = (name: string, title: string) => ({
   title,
@@ -134,6 +134,23 @@ const endsWith = (n: number) => (op: ViewOp) => {
   return JSON.stringify(call) === JSON.stringify(page(n));
 };
 
+const pulling =
+  (pull: Effect.Effect<ReadonlyArray<ViewOp>, unknown>) =>
+  (done: (op: ViewOp) => boolean): Effect.Effect<ViewOp, unknown> =>
+    Effect.flatMap(pull, (chunk) => {
+      const found = chunk.find(done);
+      return found === undefined ? pulling(pull)(done) : Effect.succeed(found);
+    });
+
+// Lets the forked fibers run, then moves the test clock on a second.
+const aSecond = Effect.andThen(
+  TestClock.withLive(Effect.sleep("20 millis")),
+  TestClock.adjust("1 second"),
+);
+
+const openAfterASecond = (call: ReturnType<typeof page>) =>
+  Effect.andThen(aSecond, Actions.call(UiApi.actions.open, { call }));
+
 describe("pico/layout/root and pico/ui/open", () => {
   it.effect(
     "puts the root row again for each open an agent asks for while it streams, with every open since the subscription began, oldest first, in the props, to every subscriber",
@@ -180,33 +197,77 @@ describe("pico/layout/root and pico/ui/open", () => {
   );
 
   it.effect(
-    "keeps streaming and subscribes to pico/ui/opens again each time pico/ui ends it for falling behind",
-    () =>
-      withLayout(
+    "keeps streaming and subscribes to pico/ui/opens again a second after each time pico/ui ends it for falling behind, also when the next subscriptions are denied",
+    () => {
+      const gate: OpensGate = { shut: false, subscriptions: 0 };
+      return withLayout(
         ["alpha"],
         Effect.gen(function* () {
           const ops = yield* Actions.subscribe(LayoutApi.actions.root, {});
-          const pull = yield* Stream.toPull(ops);
-          const pullUntil = (done: (op: ViewOp) => boolean): Effect.Effect<ViewOp, unknown> =>
-            Effect.flatMap(pull, (chunk) => {
-              const found = chunk.find(done);
-              return found === undefined ? pullUntil(done) : Effect.succeed(found);
-            });
+          const pullUntil = pulling(yield* Stream.toPull(ops));
           // Each round sends opens while nothing reads the root, until pico/ui ends pico/layout's
-          // subscription to pico/ui/opens, then reads until the open of page n arrives.
-          for (const n of [99, 98]) {
+          // subscription to pico/ui/opens, then reads until the open of page n arrives. In the
+          // second round the subscriptions after that are denied for 3 seconds.
+          for (const [n, denied] of [
+            [99, false],
+            [98, true],
+          ] as const) {
             for (let k = 1; k <= 40; k += 1)
               yield* Actions.call(UiApi.actions.open, { call: page(1000 * n + k) });
             const reader = yield* Effect.forkChild(pullUntil(endsWith(n)));
-            const answer = yield* Effect.repeat(
-              Actions.call(UiApi.actions.open, { call: page(n) }),
-              { until: ({ reached }) => reached > 0, times: 100 },
-            );
+            if (denied) {
+              gate.shut = true;
+              const before = gate.subscriptions;
+              for (let tick = 0; tick < 3; tick += 1) yield* aSecond;
+              expect(gate.subscriptions - before).toBeGreaterThan(1);
+              expect(reader.pollUnsafe()).toBeUndefined();
+              gate.shut = false;
+            }
+            const answer = yield* Effect.repeat(openAfterASecond(page(n)), {
+              until: ({ reached }) => reached > 0,
+              times: 10,
+            });
             expect(answer).toStrictEqual({ reached: 1 });
             expect(opensOf(yield* Fiber.join(reader)).at(-1)?.call).toStrictEqual(page(n));
           }
         }),
-      ),
+        gate,
+      );
+    },
+  );
+
+  it.effect(
+    "keeps streaming while each subscription to pico/ui/opens is denied, asks again at most once a second, and shows the opens after one goes through",
+    () => {
+      const gate: OpensGate = { shut: true, subscriptions: 0 };
+      return withLayout(
+        ["alpha"],
+        Effect.gen(function* () {
+          const ops = yield* Actions.subscribe(LayoutApi.actions.root, {});
+          const pull = yield* Stream.toPull(ops);
+          const [first] = yield* pull;
+          expect(first?._tag).toBe("Snapshot");
+          const reader = yield* Effect.forkChild(pulling(pull)(endsWith(2)));
+          for (let tick = 0; tick < 5; tick += 1) yield* aSecond;
+          expect(gate.subscriptions).toBeGreaterThan(1);
+          expect(gate.subscriptions).toBeLessThanOrEqual(6);
+          expect(reader.pollUnsafe()).toBeUndefined();
+          expect(yield* Actions.call(UiApi.actions.open, { call: page(1) })).toStrictEqual({
+            reached: 0,
+          });
+          gate.shut = false;
+          const answer = yield* Effect.repeat(openAfterASecond(page(2)), {
+            until: ({ reached }) => reached > 0,
+            times: 10,
+          });
+          expect(answer).toStrictEqual({ reached: 1 });
+          expect(opensOf(yield* Fiber.join(reader)).map((open) => open.call)).toStrictEqual([
+            page(2),
+          ]);
+        }),
+        gate,
+      );
+    },
   );
 });
 

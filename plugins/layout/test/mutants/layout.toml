@@ -129,16 +129,30 @@ catcher = { test = "plugins/layout/src/root.test.ts", title = "keeps only the 16
 [[mutant]]
 id = "layout: (root) the root fails when pico/ui ends its opens"
 file = 'plugins/layout/src/index.ts'
-find = "const opens = resubscribed(yield* Actions.subscribe(UiApi.actions.opens, {}));"
-replace = "const opens = yield* Actions.subscribe(UiApi.actions.opens, {});"
-catcher = { test = "plugins/layout/src/root.test.ts", title = "keeps streaming and subscribes to pico/ui/opens again each time pico/ui ends it for falling behind" }
+find = "  Stream.catch(first, () =>"
+replace = "  first ?? Stream.catch(first, () =>"
+catcher = { test = "plugins/layout/src/root.test.ts", title = "keeps streaming and subscribes to pico/ui/opens again a second after each time pico/ui ends it for falling behind, also when the next subscriptions are denied" }
 
 [[mutant]]
 id = "layout: (root) pico/layout subscribes to pico/ui/opens again only once"
 file = 'plugins/layout/src/index.ts'
-find = "Actions.subscribe(UiApi.actions.opens, {}), resubscribed)"
-replace = "Actions.subscribe(UiApi.actions.opens, {}), (again) => again)"
-catcher = { test = "plugins/layout/src/root.test.ts", title = "keeps streaming and subscribes to pico/ui/opens again each time pico/ui ends it for falling behind" }
+find = "      Schedule.forever,"
+replace = "      Schedule.recurs(0),"
+catcher = { test = "plugins/layout/src/root.test.ts", title = "keeps streaming and subscribes to pico/ui/opens again a second after each time pico/ui ends it for falling behind, also when the next subscriptions are denied" }
+
+[[mutant]]
+id = "layout: (root) pico/layout subscribes to pico/ui/opens again at once"
+file = 'plugins/layout/src/index.ts'
+find = "Effect.andThen(Effect.sleep(pause), subscribeOpens)"
+replace = "subscribeOpens"
+catcher = { test = "plugins/layout/src/root.test.ts", title = "keeps streaming while each subscription to pico/ui/opens is denied, asks again at most once a second, and shows the opens after one goes through" }
+
+[[mutant]]
+id = "layout: (root) the root fails when its first subscription to pico/ui/opens is denied"
+file = 'plugins/layout/src/index.ts'
+find = "                    onFailure: (error) => Stream.fail(error),"
+replace = "                    onFailure: (error) => Stream.die(error),"
+catcher = { test = "plugins/layout/src/root.test.ts", title = "keeps streaming while each subscription to pico/ui/opens is denied, asks again at most once a second, and shows the opens after one goes through" }
 
 [[mutant]]
 id = "layout: (open) a call's key depends on its input's key order"
@@ -241,14 +255,35 @@ catcher = { test = "plugins/layout/src/tabs.test.ts", title = "titles a tab with
 [[mutant]]
 id = "layout: (titles) a label query is asked again on every change"
 file = 'plugins/layout/src/device.ts'
-find = "      if (label === undefined || asked.has(key)) continue;"
+find = "      if (label === undefined || (state !== undefined && !(again && state === \"failed\"))) continue;"
 replace = "      if (label === undefined) continue;"
 catcher = { test = "plugins/layout/src/tabs.test.ts", title = "titles a tab with its view's label query answered for the tab's input, asks once per call, and shows the catalog title until it answers" }
 
 [[mutant]]
+id = "layout: (titles) a failed label query is asked again when another one answers"
+file = 'plugins/layout/src/device.ts'
+find = "    askTitles(false);\n  };"
+replace = "    askTitles(true);\n  };"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "asks each label query once while it waits and once more per press or props after it failed, however many other label queries answer" }
+
+[[mutant]]
+id = "layout: (titles) a press does not ask a failed label query again"
+file = 'plugins/layout/src/device.ts'
+find = "      handle(event, value);\n      askTitles(true);"
+replace = "      handle(event, value);\n      askTitles(false);"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "asks each label query once while it waits and once more per press or props after it failed, however many other label queries answer" }
+
+[[mutant]]
+id = "layout: (titles) new props do not ask a failed label query again"
+file = 'plugins/layout/src/device.ts'
+find = "      openRequested(decoded.opens);\n      askTitles(true);"
+replace = "      openRequested(decoded.opens);\n      askTitles(false);"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "asks each label query once while it waits and once more per press or props after it failed, however many other label queries answer" }
+
+[[mutant]]
 id = "layout: (titles) a call that closes and opens again is never asked again"
 file = 'plugins/layout/src/device.ts'
-find = "    for (const key of asked) if (!open.has(key)) asked.delete(key);\n"
+find = "    for (const key of asked.keys()) if (!open.has(key)) asked.delete(key);\n"
 replace = ""
 catcher = { test = "plugins/layout/src/tabs.test.ts", title = "opens each agent open in its props as a plain open, once per id" }
 
@@ -262,7 +297,7 @@ catcher = { test = "plugins/layout/src/tabs.test.ts", title = "keeps in its save
 [[mutant]]
 id = "layout: (titles) a label query that failed is never asked again"
 file = 'plugins/layout/src/device.ts'
-find = "        asked.delete(id.slice(titlePrefix.length));\n"
+find = "        asked.set(key, \"failed\");\n"
 replace = ""
 catcher = { test = "plugins/layout/src/tabs.test.ts", title = "asks a label query that failed again at the next change, and not before" }
 
@@ -467,28 +502,35 @@ id = "layout: (saved) a split of fewer than two Panes is restored"
 file = 'plugins/layout/src/tree.ts'
 find = ").check(Schema.isMinLength(2)),"
 replace = "),"
-catcher = { test = "plugins/layout/src/tabs.test.ts", title = "starts fresh from a saved split tree that is not two or more Panes, each its own" }
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "starts fresh from a saved split tree that is not two or more Panes, each its own, whose percentages of at least 1 add up to 100" }
 
 [[mutant]]
 id = "layout: (saved) split shares of another count than the Panes are restored"
 file = 'plugins/layout/src/tree.ts'
-find = "split.splitPercentages.length === split.children.length,"
-replace = "true,"
-catcher = { test = "plugins/layout/src/tabs.test.ts", title = "starts fresh from a saved split tree that is not two or more Panes, each its own" }
+find = "(splitPercentages.length === children.length &&"
+replace = "(true &&"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "starts fresh from a saved split tree that is not two or more Panes, each its own, whose percentages of at least 1 add up to 100" }
 
 [[mutant]]
-id = "layout: (saved) a zero split share is restored"
+id = "layout: (saved) a split share below 1 is restored"
 file = 'plugins/layout/src/tree.ts'
-find = "Schema.Finite.check(Schema.isGreaterThan(0))"
-replace = "Schema.Finite"
-catcher = { test = "plugins/layout/src/tabs.test.ts", title = "starts fresh from a saved split tree that is not two or more Panes, each its own" }
+find = "Schema.Finite.check(Schema.isGreaterThanOrEqualTo(1))"
+replace = "Schema.Finite.check(Schema.isGreaterThan(0))"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "starts fresh from a saved split tree that is not two or more Panes, each its own, whose percentages of at least 1 add up to 100" }
+
+[[mutant]]
+id = "layout: (saved) split shares that do not add up to 100 are restored"
+file = 'plugins/layout/src/tree.ts'
+find = "Math.abs(splitPercentages.reduce((sum, share) => sum + share, 0) - 100) < 0.001"
+replace = "true"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "starts fresh from a saved split tree that is not two or more Panes, each its own, whose percentages of at least 1 add up to 100" }
 
 [[mutant]]
 id = "layout: (saved) two Panes with one id are restored"
 file = 'plugins/layout/src/layout.ts'
 find = "    new Set(paneIds).size === paneIds.length &&\n"
 replace = ""
-catcher = { test = "plugins/layout/src/tabs.test.ts", title = "starts fresh from a saved split tree that is not two or more Panes, each its own" }
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "starts fresh from a saved split tree that is not two or more Panes, each its own, whose percentages of at least 1 add up to 100" }
 
 [[mutant]]
 id = "layout: (panes) a Pane is keyed by its first tab"

@@ -1,8 +1,9 @@
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Schedule from "effect/Schedule";
 import * as Stream from "effect/Stream";
-import { ActionFailed, Actions, Hooks, Plugin, type Uses } from "@usepico/kernel-api";
+import { ActionFailed, Actions, Hooks, Plugin } from "@usepico/kernel-api";
 import { ServerApi } from "@usepico/server/api";
 import { UiApi } from "@usepico/ui/api";
 import type { Row, ViewOp } from "@usepico/ui-api";
@@ -12,11 +13,16 @@ type Open = typeof UiApi.actions.opens.output.Type;
 
 const kept = 16;
 
-const resubscribed = <R>(
-  opens: Stream.Stream<Open, ActionFailed, R>,
-): Stream.Stream<Open, ActionFailed, R | Actions | Uses<typeof UiApi.name>> =>
-  Stream.catch(opens, () =>
-    Stream.unwrap(Effect.map(Actions.subscribe(UiApi.actions.opens, {}), resubscribed)),
+const pause = "1 second";
+
+const subscribeOpens = Actions.subscribe(UiApi.actions.opens, {});
+
+const resubscribed = <R>(first: Stream.Stream<Open, ActionFailed, R>) =>
+  Stream.catch(first, () =>
+    Stream.retry(
+      Stream.unwrap(Effect.andThen(Effect.sleep(pause), subscribeOpens)),
+      Schedule.forever,
+    ),
   );
 
 const readDevice = (file: URL) =>
@@ -46,7 +52,12 @@ export const layout = (deviceFile: URL) =>
               Effect.gen(function* () {
                 const views = yield* Actions.call(UiApi.actions.list, {});
                 const theme = yield* Actions.call(UiApi.actions.theme, {});
-                const opens = resubscribed(yield* Actions.subscribe(UiApi.actions.opens, {}));
+                const opens = resubscribed(
+                  yield* Effect.match(subscribeOpens, {
+                    onFailure: (error) => Stream.fail(error),
+                    onSuccess: (stream) => stream,
+                  }),
+                );
                 const rowOf = (requests: ReadonlyArray<Open>): Row => ({
                   key: "root",
                   order: "0",

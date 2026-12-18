@@ -31,6 +31,8 @@ import {
   two,
 } from "../test/tabs.ts";
 
+const three = [...two, pane("p3", "t3")];
+
 describe("Tabs", () => {
   it("starts with one Space holding one Pane whose launcher lists the document views, draws the strip-end slot after the Space strip, subscribes to no view, and saves nothing", () => {
     const { tree, saves } = mount();
@@ -210,6 +212,39 @@ describe("Tabs", () => {
     expect(panes(tree())[0]?.tabs).toStrictEqual(["Note 7", "Beta"]);
     press("Beta");
     expect(titleCalls).toHaveLength(3);
+  });
+
+  it("asks each label query once while it waits and once more per press or props after it failed, however many other label queries answer", () => {
+    const { tree, open, press, asked, instance, titleCalls, update } = mount({ answering: false });
+    for (const id of ["1", "2", "3", "4"]) open(note(id));
+    expect(titleCalls.map((call) => call.input)).toStrictEqual([
+      { id: "1" },
+      { id: "2" },
+      { id: "3" },
+      { id: "4" },
+    ]);
+    const answerOddFailures = () => {
+      for (let round = 0; round < 10 && asked.length > 0; round += 1)
+        for (const { id, call } of asked.splice(0)) {
+          const n = Number(call.input["id"]);
+          instance.result(
+            id,
+            n % 2 === 1
+              ? { _tag: "Failure", error: { code: "disconnected", message: "not connected" } }
+              : { _tag: "Success", output: `Note ${n}` },
+          );
+        }
+    };
+    answerOddFailures();
+    expect(titleCalls).toHaveLength(4);
+    expect(panes(tree())[0]?.tabs).toStrictEqual(["Notes", "Note 2", "Notes", "Note 4"]);
+    press("Note 2");
+    expect(titleCalls.slice(4).map((call) => call.input)).toStrictEqual([{ id: "1" }, { id: "3" }]);
+    press("Note 4");
+    expect(titleCalls).toHaveLength(6);
+    answerOddFailures();
+    update({ views: catalog });
+    expect(titleCalls.slice(6).map((call) => call.input)).toStrictEqual([{ id: "1" }, { id: "3" }]);
   });
 
   it("lists the current Space's tabs but tool views on ⌃Tab, most recent first, moves on each Tab, switches on releasing ⌃, and stays on Escape", () => {
@@ -454,7 +489,7 @@ describe("Tabs", () => {
     }
   });
 
-  it("starts fresh from a saved split tree that is not two or more Panes, each its own", () => {
+  it("starts fresh from a saved split tree that is not two or more Panes, each its own, whose percentages of at least 1 add up to 100", () => {
     expect(panes(mount({ saved: savedTree(splitOf(two), ["t1", "t2"]) }).tree())).toHaveLength(2);
     const junk = [
       savedTree(splitOf([]), []),
@@ -462,8 +497,47 @@ describe("Tabs", () => {
       savedTree(splitOf(two, { splitPercentages: [100] }), ["t1", "t2"]),
       savedTree(splitOf(two, { splitPercentages: [100, 0] }), ["t1", "t2"]),
       savedTree(splitOf([pane("p1", "t1"), pane("p1", "t2")]), ["t1", "t2"]),
+      savedTree(splitOf(three, { splitPercentages: [1.5e308, 1.5e308, 1.5e308] }), [
+        "t1",
+        "t2",
+        "t3",
+      ]),
+      savedTree(splitOf(three, { splitPercentages: [5e307, 5e307, 5e307] }), ["t1", "t2", "t3"]),
+      savedTree(splitOf(two, { splitPercentages: [60, 60] }), ["t1", "t2"]),
+      savedTree(splitOf(two, { splitPercentages: [99.5, 0.5] }), ["t1", "t2"]),
     ];
     for (const each of junk) expect(panes(mount({ saved: each }).tree())).toStrictEqual(fresh);
+  });
+
+  it("closes and splits the Panes of a saved split with uneven percentages without throwing, and every Pane keeps a box inside the screen", () => {
+    const { tree, instance } = mount({
+      saved: savedTree(splitOf(three, { splitPercentages: [98, 1, 1] }), ["t1", "t2", "t3"]),
+    });
+    const inside = () => {
+      for (const box of boxes(tree()))
+        for (const value of box) {
+          const share = Number.parseFloat(String(value));
+          expect(share).toBeGreaterThanOrEqual(0);
+          expect(share).toBeLessThanOrEqual(100);
+        }
+    };
+    expect(boxes(tree()).map((box) => box[2])).toStrictEqual(["98%", "1%", "1%"]);
+    instance.dispatch("close-pane:t1", plain);
+    expect(boxes(tree()).map((box) => box[2])).toStrictEqual(["50%", "50%"]);
+    for (const event of ["split-down:t2", "split-right:t3", "close-pane:t2", "close-pane:t3"]) {
+      instance.dispatch(event, plain);
+      inside();
+    }
+    expect(panes(tree())).toHaveLength(2);
+    const huge = mount({
+      saved: savedTree(splitOf(three, { splitPercentages: [1.5e308, 1.5e308, 1.5e308] }), [
+        "t1",
+        "t2",
+        "t3",
+      ]),
+    });
+    for (const event of ["close-pane:t2", "split-down:t3", "close-pane:t1"])
+      expect(() => huge.instance.dispatch(event, plain)).not.toThrow();
   });
 
   it("keeps each Pane's key and parent when one of its tabs closes, when it splits, and when another Pane closes", () => {

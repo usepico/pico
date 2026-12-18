@@ -85,22 +85,23 @@ export const Tabs: Component = (props, host) => {
   let phone = false;
   let disposed = false;
   let handled = new Set<string>();
-  const asked = new Set<string>();
+  const asked = new Map<string, "waiting" | "answered" | "failed">();
 
   const draw = () => {
     if (!disposed) host.render(render({ layout, catalog, phone, overlay }));
   };
 
-  const askTitles = () => {
+  const askTitles = (again: boolean) => {
     const open = new Map<string, Call>();
     for (const space of layout.spaces)
       for (const tab of Object.values(space.tabs))
         if (tab._tag === "View") open.set(keyOf(tab.call), tab.call);
-    for (const key of asked) if (!open.has(key)) asked.delete(key);
+    for (const key of asked.keys()) if (!open.has(key)) asked.delete(key);
     for (const [key, call] of open) {
       const label = catalog.byAction.get(call.action)?.label;
-      if (label === undefined || asked.has(key)) continue;
-      asked.add(key);
+      const state = asked.get(key);
+      if (label === undefined || (state !== undefined && !(again && state === "failed"))) continue;
+      asked.set(key, "waiting");
       host.call(`${titlePrefix}${key}`, { action: label, input: call.input });
     }
   };
@@ -111,7 +112,7 @@ export const Tabs: Component = (props, host) => {
       layout = kept;
       host.save(encode(layout));
     }
-    askTitles();
+    askTitles(false);
   };
 
   const openCall = (call: Call, how: How, from: Layout = layout) =>
@@ -210,28 +211,31 @@ export const Tabs: Component = (props, host) => {
 
   openRequested(first.opens);
   draw();
-  askTitles();
+  askTitles(false);
   return {
     update: (next) => {
       const decoded = decodeProps(next);
       catalog = catalogOf(decoded.views);
       openRequested(decoded.opens);
-      askTitles();
+      askTitles(true);
       draw();
     },
     result: (id, outcome) => {
       if (!id.startsWith(titlePrefix)) return;
-      if (outcome._tag === "Failure") {
-        asked.delete(id.slice(titlePrefix.length));
+      const key = id.slice(titlePrefix.length);
+      if (asked.get(key) !== "waiting") return;
+      if (outcome._tag === "Failure" || typeof outcome.output !== "string") {
+        asked.set(key, "failed");
         return;
       }
-      if (typeof outcome.output !== "string") return;
+      asked.set(key, "answered");
       const before = layout;
-      commit(setTitle(layout, id.slice(titlePrefix.length), outcome.output));
+      commit(setTitle(layout, key, outcome.output));
       if (layout !== before) draw();
     },
     dispatch: (event, value) => {
       handle(event, value);
+      askTitles(true);
       draw();
     },
     resize: ({ width }) => {

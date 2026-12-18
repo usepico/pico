@@ -8,7 +8,13 @@ import {
 import type { Resolved } from "./theme.tsx";
 import { type AnyTree, keyOf, reactKey } from "./tree.ts";
 
-export type Measured = (event: LayoutChangeEvent) => void;
+export type Measured = (event: LayoutChangeEvent | undefined) => void;
+
+// Tells the ScrollView around a node that the node draws no box of its own while boxless holds.
+export const useBoxless = (onLayout: Measured | undefined, boxless: boolean) =>
+  useLayoutEffect(() => {
+    if (boxless) onLayout?.(undefined);
+  }, [onLayout, boxless]);
 
 export type TreeProps = { readonly tree: AnyTree; readonly onLayout?: Measured | undefined };
 
@@ -107,14 +113,15 @@ export const Scroll = ({
     >
       {trees.map((tree, index) => {
         const k = keyOf(tree);
-        const measured: Measured | undefined =
-          k === undefined
-            ? undefined
-            : (event) => {
-                const { x, y, width, height } = event.nativeEvent.layout;
-                children.current.set(k, { box: boxOf(x, y, width, height), host: hostOf(event) });
-                if (k === shown.current) show();
-              };
+        const measured: Measured = (event) => {
+          if (k !== undefined && event === undefined) children.current.delete(k);
+          if (k !== undefined && event !== undefined) {
+            const { x, y, width, height } = event.nativeEvent.layout;
+            children.current.set(k, { box: boxOf(x, y, width, height), host: hostOf(event) });
+          }
+          if (k !== undefined && k === shown.current) show();
+          else measure();
+        };
         return <Tree key={reactKey(tree, index)} tree={tree} onLayout={measured} />;
       })}
     </ScrollView>

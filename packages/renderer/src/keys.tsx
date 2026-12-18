@@ -3,6 +3,7 @@ import { Platform } from "react-native";
 import { tinykeys } from "tinykeys";
 import type { DeviceTree, KeyPress } from "@usepico/ui-api";
 import { DispatchContext } from "./context.ts";
+import { type Measured, useBoxless } from "./scroll.tsx";
 
 type Binding = Extract<DeviceTree, { readonly t: "Keys" }>["p"]["bindings"][number];
 
@@ -46,11 +47,14 @@ const groupsOf = (bindings: ReadonlyArray<Binding>): ReadonlyArray<Group> => {
 
 export const Keys = ({
   bindings,
+  onLayout,
   children,
 }: {
   readonly bindings: ReadonlyArray<Binding>;
+  readonly onLayout: Measured | undefined;
   readonly children: ReactNode;
 }) => {
+  useBoxless(onLayout, true);
   const dispatch = useContext(DispatchContext);
   const send = useRef(dispatch);
   send.current = dispatch;

@@ -954,35 +954,40 @@ id = 'renderer: (reveal) reveal never scrolls'
 file = 'packages/renderer/src/scroll.tsx'
 find = '    view.current?.scrollTo(horizontal ? { x: to, animated: false } : { y: to, animated: false });'
 replace = ''
-catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'scrolls a ScrollView the least that shows the child its reveal names whole, whenever reveal or the layout changes' }
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'scrolls a ScrollView the least that shows the child its reveal names whole, whenever reveal or the layout changes' }
 
 [[mutant]]
 id = 'renderer: (reveal) a new reveal waits for a layout'
 file = 'packages/renderer/src/scroll.tsx'
 find = '  }, [reveal, order]);'
 replace = '  }, [order]);'
-catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'scrolls a ScrollView the least that shows the child its reveal names whole, whenever reveal or the layout changes' }
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'scrolls a ScrollView the least that shows the child its reveal names whole, whenever reveal or the layout changes' }
 
 [[mutant]]
 id = "renderer: (reveal) the revealed child's new layout scrolls nothing"
 file = 'packages/renderer/src/scroll.tsx'
-find = '                if (k === shown.current) show();'
-replace = ''
-catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'scrolls a ScrollView the least that shows the child its reveal names whole, whenever reveal or the layout changes' }
+find = '''
+          if (k !== undefined && k === shown.current) show();
+          else measure();
+'''
+replace = '''
+          measure();
+'''
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'scrolls a ScrollView the least that shows the child its reveal names whole, whenever reveal or the layout changes' }
 
 [[mutant]]
 id = 'renderer: (reveal) a child longer than the viewport aligns its end'
 file = 'packages/renderer/src/scroll.tsx'
 find = '  start < offset || size > length'
 replace = '  start < offset'
-catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'scrolls a ScrollView the least that shows the child its reveal names whole, whenever reveal or the layout changes' }
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'scrolls a ScrollView the least that shows the child its reveal names whole, whenever reveal or the layout changes' }
 
 [[mutant]]
 id = 'renderer: (reveal) reveal always scrolls the child to the start'
 file = 'packages/renderer/src/scroll.tsx'
 find = '      ? start + size - length'
 replace = '      ? start'
-catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'scrolls a ScrollView the least that shows the child its reveal names whole, whenever reveal or the layout changes' }
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'scrolls a ScrollView the least that shows the child its reveal names whole, whenever reveal or the layout changes' }
 
 [[mutant]]
 id = 'renderer: (reveal) a Text child is never measured'
@@ -992,7 +997,7 @@ find = '''
       onLayout={onLayout}'''
 replace = '''
     <Text'''
-catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'scrolls a ScrollView the least that shows the child its reveal names whole, whenever reveal or the layout changes' }
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'scrolls a ScrollView the least that shows the child its reveal names whole, whenever reveal or the layout changes' }
 
 [[mutant]]
 id = 'renderer: (autoFocus) a TextInput never takes focus'
@@ -1006,7 +1011,7 @@ id = 'renderer: (reveal) a Theme child is never measured'
 file = 'packages/renderer/src/surface.tsx'
 find = '      onLayout={onLayout}'
 replace = ''
-catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'scrolls a ScrollView the least that shows the child its reveal names whole, whenever reveal or the layout changes' }
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'scrolls a ScrollView the least that shows the child its reveal names whole, whenever reveal or the layout changes' }
 
 [[mutant]]
 id = 'renderer: (open) outside any Device an open goes nowhere, silently'
@@ -1027,7 +1032,7 @@ id = 'renderer: (reveal) reordered children are not measured again'
 file = 'packages/renderer/src/scroll.tsx'
 find = '  }, [reveal, order]);'
 replace = '  }, [reveal]);'
-catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'keeps the revealed child in view when siblings before it are inserted, grow or reorder, and forgets children that are gone' }
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'keeps the revealed child in view when siblings before it are inserted, grow or reorder, and forgets children that are gone' }
 
 [[mutant]]
 id = 'renderer: (reveal) a sibling that grows moves no reveal'
@@ -1036,14 +1041,14 @@ find = '''
       onContentSizeChange={measure}
 '''
 replace = ''
-catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'keeps the revealed child in view when siblings before it are inserted, grow or reorder, and forgets children that are gone' }
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'keeps the revealed child in view when siblings before it are inserted, grow or reorder, and forgets children that are gone' }
 
 [[mutant]]
 id = 'renderer: (reveal) a moved child keeps the box it had'
 file = 'packages/renderer/src/scroll.tsx'
 find = '"measureLayout" in target'
 replace = 'false'
-catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'keeps the revealed child in view when siblings before it are inserted, grow or reorder, and forgets children that are gone' }
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'keeps the revealed child in view when siblings before it are inserted, grow or reorder, and forgets children that are gone' }
 
 [[mutant]]
 id = 'renderer: (reveal) a removed child keeps its box'
@@ -1052,7 +1057,7 @@ find = '''
     for (const k of children.current.keys()) if (!present.has(k)) children.current.delete(k);
 '''
 replace = ''
-catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'keeps the revealed child in view when siblings before it are inserted, grow or reorder, and forgets children that are gone' }
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'keeps the revealed child in view when siblings before it are inserted, grow or reorder, and forgets children that are gone' }
 
 [[mutant]]
 id = 'renderer: (reveal) an Image child is never measured'
@@ -1061,7 +1066,7 @@ find = '''
       aria-label={alt}
       onLayout={onLayout}'''
 replace = '      aria-label={alt}'
-catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'reveals an Image' }
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'reveals an Image' }
 
 [[mutant]]
 id = 'renderer: (reveal) a Placeholder is never measured'
@@ -1070,7 +1075,7 @@ find = '''
       role="alert"
       onLayout={onLayout}'''
 replace = '      role="alert"'
-catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'reveals an Image that cannot load' }
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'reveals an Image that cannot load' }
 
 [[mutant]]
 id = 'renderer: (reveal) an Svg child is never measured'
@@ -1079,18 +1084,56 @@ find = '''
     onLayout={onLayout}
 '''
 replace = ''
-catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'reveals an Svg' }
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'reveals an Svg' }
 
 [[mutant]]
 id = 'renderer: (reveal) a Subscribe child is never measured'
 file = 'packages/renderer/src/subscription.tsx'
 find = 'view.rows.size === 1 ? onLayout : undefined'
 replace = 'undefined'
-catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'reveals a Subscribe of a view of one row' }
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'reveals a Subscribe of a view of one row' }
 
 [[mutant]]
 id = 'renderer: (reveal) a failed Subscribe child is never measured'
 file = 'packages/renderer/src/subscription.tsx'
 find = 'onLayout={onLayout} />'
 replace = '/>'
-catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'reveals a Subscribe whose view failed' }
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'reveals a Subscribe whose view failed' }
+
+[[mutant]]
+id = "renderer: (reveal) a sibling's layout moves no reveal"
+file = 'packages/renderer/src/scroll.tsx'
+find = '''
+          else measure();
+'''
+replace = '''
+'''
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'keeps the revealed child in view when a sibling before it grows as much as one after it shrinks' }
+
+[[mutant]]
+id = 'renderer: (reveal) a child with no k reports no layout'
+file = 'packages/renderer/src/scroll.tsx'
+find = 'tree={tree} onLayout={measured} />'
+replace = 'tree={tree} onLayout={k === undefined ? undefined : measured} />'
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'keeps the revealed child in view when a sibling before it grows as much as one after it shrinks' }
+
+[[mutant]]
+id = 'renderer: (reveal) a child that stops drawing a box keeps the box it had'
+file = 'packages/renderer/src/scroll.tsx'
+find = '          if (k !== undefined && event === undefined) children.current.delete(k);'
+replace = ''
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'reveals nothing for a child that no longer draws one box: a Subscribe whose view grew a second row' }
+
+[[mutant]]
+id = 'renderer: (reveal) a Subscribe that grows a second row keeps the box of its first'
+file = 'packages/renderer/src/subscription.tsx'
+find = '  useBoxless(onLayout, view._tag === "Waiting" || (view._tag === "Shown" && view.rows.size !== 1));'
+replace = ''
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'reveals nothing for a child that no longer draws one box: a Subscribe whose view grew a second row' }
+
+[[mutant]]
+id = 'renderer: (reveal) a Keys child keeps the box of the node it replaced'
+file = 'packages/renderer/src/keys.tsx'
+find = '  useBoxless(onLayout, true);'
+replace = ''
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'reveals nothing for a child that no longer draws one box: a View that became Keys' }

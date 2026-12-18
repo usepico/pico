@@ -219,7 +219,7 @@ const NodeView = ({
       return <DeviceView key={mountKey(node)} node={node} Tree={TreeView} onLayout={onLayout} />;
     case "Keys":
       return (
-        <Keys bindings={node.p.bindings}>
+        <Keys bindings={node.p.bindings} onLayout={onLayout}>
           <Children trees={children} />
         </Keys>
       );

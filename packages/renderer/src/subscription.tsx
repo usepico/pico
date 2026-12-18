@@ -5,7 +5,7 @@ import { useRenderer } from "./context.ts";
 import { ordered, reduce, showing, waiting } from "./rows.ts";
 import { Bleed, noBleed } from "./surface.tsx";
 import { Placeholder } from "./text.tsx";
-import type { TreeProps } from "./scroll.tsx";
+import { type TreeProps, useBoxless } from "./scroll.tsx";
 
 // One subscription to a view, open while this element is mounted. Its parent keys it by the call,
 // so another call mounts a new subscription.
@@ -31,6 +31,7 @@ export const Subscription = ({
     });
   }, [client, key]);
   const view = showing(state);
+  useBoxless(onLayout, view._tag === "Waiting" || (view._tag === "Shown" && view.rows.size !== 1));
   switch (view._tag) {
     case "Waiting":
       return null;

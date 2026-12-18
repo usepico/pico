@@ -31,7 +31,7 @@ export const Roots = ({
   readonly Svg?: ComponentType<SvgProps>;
 }) => {
   const renderer = useMemo(
-    () => ({ client, modules: makeModules(client), store, Svg }),
+    () => ({ client, modules: makeModules(client, store), store, Svg }),
     [client, store, Svg],
   );
   const [root] = roots;

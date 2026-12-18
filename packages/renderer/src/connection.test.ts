@@ -44,7 +44,13 @@ const run = (attempt: Attempt<string>, active = true) =>
     const shown: Array<Shown<string>> = [];
     const foreground = makeForeground(active);
     const fiber = yield* Effect.forkChild(
-      reconnect(attempt, makeRelay(unused), foreground, (each) => shown.push(each)),
+      reconnect(
+        attempt,
+        makeRelay(unused),
+        foreground,
+        () => undefined,
+        (each) => shown.push(each),
+      ),
     );
     return { shown, foreground, fiber };
   });

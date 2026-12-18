@@ -1,5 +1,6 @@
-import { type ComponentType, useContext, useEffect, useReducer } from "react";
+import { type ComponentType, useContext, useEffect, useReducer, useRef } from "react";
 import type { Call } from "@usepico/ui-api";
+import type { KeptView } from "./client-store.ts";
 import { Contain } from "./contain.tsx";
 import { useRenderer } from "./context.ts";
 import { ordered, reduce, showing, waiting } from "./rows.ts";
@@ -18,18 +19,34 @@ export const Subscription = ({
   readonly Tree: ComponentType<TreeProps>;
   readonly onLayout?: TreeProps["onLayout"];
 }) => {
-  const { client } = useRenderer();
+  const { client, store } = useRenderer();
   const bleed = useContext(Bleed);
   const [state, send] = useReducer(reduce, waiting);
+  const kept = useRef<KeptView | undefined>(undefined);
   const key = JSON.stringify(call);
   useEffect(() => {
     send({ _tag: "Start" });
-    return client.subscribe(call, {
+    const view = store.view(call);
+    kept.current = view;
+    let live = true;
+    void view.rows.then((rows) => {
+      if (live && rows !== undefined) send({ _tag: "Kept", rows });
+    });
+    const stop = client.subscribe(call, {
       item: (value) => send({ _tag: "Item", value }),
       end: (problem) => send({ _tag: "End", problem }),
       restart: () => send({ _tag: "Restart" }),
     });
-  }, [client, key]);
+    return () => {
+      live = false;
+      stop();
+      view.release();
+    };
+  }, [client, store, key]);
+  // Rows from before this stream may be older than what another subscription to the view kept.
+  useEffect(() => {
+    if (state._tag === "Shown") kept.current?.keep(state.rows);
+  }, [state]);
   const view = showing(state);
   useBoxless(onLayout, view._tag === "Waiting" || (view._tag === "Shown" && view.rows.size !== 1));
   switch (view._tag) {

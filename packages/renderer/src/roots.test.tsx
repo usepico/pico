@@ -127,6 +127,24 @@ it("starts a view afresh when the client changes, so a view whose subscription e
   screen.unmount();
 });
 
+it("starts a view afresh when the client changes, so a Put from the new client shows without the old client's rows", async () => {
+  const first = fakeDaemon();
+  const root = call("acme/app/root");
+  const screen = shown([root], first.client);
+  await vi.waitFor(() => expect(first.open(root.action)).toHaveLength(1));
+  first.send(root.action, snapshot("from the first client"));
+  await vi.waitFor(() => expect(screen.text()).toBe("from the first client"));
+  const second = fakeDaemon();
+  screen.rerender(second.client);
+  await vi.waitFor(() => expect(second.open(root.action)).toHaveLength(1));
+  second.send(root.action, {
+    _tag: "Put",
+    row: { key: "new", order: "0", node: "from the second client" },
+  });
+  await vi.waitFor(() => expect(screen.text()).toBe("from the second client"));
+  screen.unmount();
+});
+
 it("keeps showing a restarted subscription's rows until its new stream sends, then shows only what the new stream sent", async () => {
   const daemon = fakeDaemon();
   const root = call("acme/app/root");

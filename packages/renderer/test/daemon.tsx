@@ -119,9 +119,10 @@ export const inRenderer = (client: Client, children: ReactNode) => {
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
+  const store = freshStore();
   root.render(
     <RendererContext.Provider
-      value={{ client, modules: makeModules(client), store: freshStore(), Svg: SvgImage }}
+      value={{ client, modules: makeModules(client, store), store, Svg: SvgImage }}
     >
       {children}
     </RendererContext.Provider>,

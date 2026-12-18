@@ -1,5 +1,6 @@
 import type * as Schema from "effect/Schema";
 import type { Call, Component, Fetch, Outcome } from "@usepico/ui-api";
+import type { ClientStore } from "./client-store.ts";
 import { type Client, disconnected } from "./context.ts";
 
 export class FetchProblem extends Error {}
@@ -53,26 +54,13 @@ const exported = (exports: unknown, name: string): Component => {
   return (props, host) => Reflect.apply(value, undefined, [props, host]);
 };
 
-// Fetched texts, checked against their SHA-256 and kept by it while the window lives.
+// Fetched texts, checked against their SHA-256 and kept by it: in memory while the window lives,
+// and in the client store, where they are checked again each time they are read.
 export interface Modules {
   readonly component: (module: Fetch, name: string) => Promise<Component>;
   // The data: URI a fetched Image shows.
   readonly image: (src: Fetch) => Promise<string>;
 }
-
-const byHash = <A>(load: (src: Fetch) => Promise<A>) => {
-  const loaded = new Map<string, Promise<A>>();
-  return (src: Fetch): Promise<A> => {
-    let value = loaded.get(src.sha256);
-    if (value === undefined) {
-      value = load(src);
-      loaded.set(src.sha256, value);
-      // A failed load is fetched again when a node with this hash mounts next.
-      value.catch(() => loaded.delete(src.sha256));
-    }
-    return value;
-  };
-};
 
 const lostConnection = (outcome: Outcome) =>
   outcome._tag === "Failure" &&
@@ -81,7 +69,7 @@ const lostConnection = (outcome: Outcome) =>
   "code" in outcome.error &&
   outcome.error.code === disconnected;
 
-export const makeModules = (client: Client): Modules => {
+export const makeModules = (client: Client, store: ClientStore): Modules => {
   const answered = async (call: Call): Promise<Outcome> => {
     const { connections } = client;
     if (connections === undefined) return client.call(call);
@@ -93,19 +81,45 @@ export const makeModules = (client: Client): Modules => {
     }
   };
   const checked = async (use: Use, src: Fetch): Promise<string> => {
+    const kept = await store.text(src.sha256);
+    if (kept !== undefined) {
+      const digest = await client.sha256(kept);
+      if (digest === src.sha256) return kept;
+      store.dropText(src.sha256);
+      throw new FetchProblem(
+        `${use.noun} as this device kept it has SHA-256 ${digest}, not the ${src.sha256} its node names, so it was not ${use.withheld}`,
+      );
+    }
     const text = textOf(use, await answered(src.fetch));
     const digest = await client.sha256(text);
     if (digest !== src.sha256)
       throw new FetchProblem(
         `${use.noun} has SHA-256 ${digest}, not the ${src.sha256} its node names, so it was not ${use.withheld}`,
       );
+    store.keepText(src.sha256, text);
     return text;
   };
-  const exports = byHash(async (module) => evaluate(await checked(code, module)));
+  // A text dropped from the store while this window holds it is kept again each time a node names it.
+  const byHash = <A>(use: Use, make: (text: string) => A) => {
+    const loaded = new Map<string, Promise<{ readonly text: string; readonly value: A }>>();
+    return async (src: Fetch): Promise<A> => {
+      const held = loaded.get(src.sha256);
+      if (held !== undefined) {
+        const { text, value } = await held;
+        store.keepText(src.sha256, text);
+        return value;
+      }
+      const load = checked(use, src).then((text) => ({ text, value: make(text) }));
+      loaded.set(src.sha256, load);
+      // A failed load is fetched again when a node with this hash mounts next.
+      load.catch(() => loaded.delete(src.sha256));
+      return (await load).value;
+    };
+  };
+  const exports = byHash(code, evaluate);
   return {
     component: async (module, name) => exported(await exports(module), name),
-    image: byHash(async (src) => {
-      const uri = await checked(image, src);
+    image: byHash(image, (uri) => {
       if (!uri.startsWith("data:"))
         throw new FetchProblem(`${image.noun} is not a data: URI, so it was not shown`);
       return uri;

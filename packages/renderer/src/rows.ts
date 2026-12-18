@@ -18,6 +18,7 @@ const decodeOp = Schema.decodeUnknownOption(LooseOp);
 export interface ShownRow {
   readonly key: string;
   readonly order: string;
+  readonly node: unknown;
   readonly tree: DaemonTree;
 }
 
@@ -26,45 +27,55 @@ type Settled =
   | { readonly _tag: "Shown"; readonly rows: ReadonlyMap<string, ShownRow> }
   | { readonly _tag: "Failed"; readonly problem: string };
 
-// A restarted subscription keeps showing what its last stream left until the new stream sends
-// its first item. A restarted stream that ends first keeps the rows it showed, like any stream.
-export type View = Settled | { readonly _tag: "Restarting"; readonly showing: Settled };
+// Until its stream sends the first item, a subscription shows rows from before that stream: those
+// its last stream left when it restarted, or those this device kept from when it last showed the
+// view. A stream that ends first leaves them shown, like any stream that ends; one that ends before
+// any rows show leaves its problem shown until the kept rows are read.
+export type View = Settled | { readonly _tag: "Stale"; readonly showing: Settled };
 
 export const waiting: Settled = { _tag: "Waiting" };
 
-const shown = (row: typeof LooseRow.Type): ShownRow => ({
+export const shownRow = (row: typeof LooseRow.Type): ShownRow => ({
   key: row.key,
   order: row.order,
+  node: row.node,
   tree: decodeDaemonTree(row.node),
 });
 
 export type Event =
   | { readonly _tag: "Start" }
   | { readonly _tag: "Restart" }
+  | { readonly _tag: "Kept"; readonly rows: ReadonlyMap<string, ShownRow> }
   | { readonly _tag: "Item"; readonly value: unknown }
   | { readonly _tag: "End"; readonly problem: string };
 
 const unreadableOp = "the view sent an update this app cannot read";
 
-export const showing = (view: View): Settled => (view._tag === "Restarting" ? view.showing : view);
+export const showing = (view: View): Settled => (view._tag === "Stale" ? view.showing : view);
 
 export const reduce = (current: View, event: Event): View => {
   if (event._tag === "Start") return waiting;
-  if (event._tag === "Restart") return { _tag: "Restarting", showing: showing(current) };
+  if (event._tag === "Restart") return { _tag: "Stale", showing: showing(current) };
+  if (event._tag === "Kept")
+    return current._tag === "Waiting" ||
+      (current._tag === "Stale" && current.showing._tag !== "Shown")
+      ? { _tag: "Stale", showing: { _tag: "Shown", rows: event.rows } }
+      : current;
   if (event._tag === "End") {
-    const settled = showing(current);
-    return settled._tag === "Shown" ? settled : { _tag: "Failed", problem: event.problem };
+    if (showing(current)._tag === "Shown") return current;
+    const failed: Settled = { _tag: "Failed", problem: event.problem };
+    return current._tag === "Failed" ? failed : { _tag: "Stale", showing: failed };
   }
-  const view = current._tag === "Restarting" ? waiting : current;
+  const view = current._tag === "Stale" ? waiting : current;
   if (view._tag === "Failed") return view;
   const op = decodeOp(event.value);
   if (op._tag === "None") return { _tag: "Failed", problem: unreadableOp };
   const rows = view._tag === "Shown" ? view.rows : new Map<string, ShownRow>();
   switch (op.value._tag) {
     case "Snapshot":
-      return { _tag: "Shown", rows: new Map(op.value.rows.map((row) => [row.key, shown(row)])) };
+      return { _tag: "Shown", rows: new Map(op.value.rows.map((row) => [row.key, shownRow(row)])) };
     case "Put":
-      return { _tag: "Shown", rows: new Map(rows).set(op.value.row.key, shown(op.value.row)) };
+      return { _tag: "Shown", rows: new Map(rows).set(op.value.row.key, shownRow(op.value.row)) };
     case "Drop": {
       const next = new Map(rows);
       next.delete(op.value.key);

@@ -17,6 +17,7 @@ import {
   tabs,
 } from "../test/app.tsx";
 import { answeringServer } from "../test/server.ts";
+import { memorySql } from "../test/sqlite.ts";
 
 // A process that took the port pico/server listened on, until the returned function frees it.
 const occupied = async (port: number, status: string) => {
@@ -168,4 +169,72 @@ it("says a new link may be needed once another process has held the stored port 
   expect(stored(store)).toStrictEqual(moved.endpoint);
   await moved.stop();
   await free();
+});
+
+it("shows what it showed on the last launch under a banner while the stored endpoint is out of reach, a view it showed before when its tab is pressed, and the live views once pico/server is back on its port", async () => {
+  const fetch = { action: "acme/app/device", input: {} };
+  const alpha = { action: "acme/alpha/view", input: {} };
+  const beta = { action: "acme/beta/view", input: {} };
+  const node = {
+    t: "Device",
+    p: {
+      module: { sha256: await sha256(tabs), fetch },
+      export: "Tabs",
+      props: {
+        views: [
+          { title: "Alpha", call: alpha },
+          { title: "Beta", call: beta },
+        ],
+      },
+    },
+  };
+  const answers = { [fetch.action]: tabs };
+  const first = await served(node, { answers });
+  const store = keychain();
+  const sql = memorySql();
+  const before = launched({ ...phone(store, first.link).platform, sql });
+  await first.shownIn(before, "AlphaBeta");
+  await first.sentUntil(before, alpha.action, snapshot("alpha's view"), "AlphaBetaalpha's view");
+  before.press("Beta");
+  await first.sentUntil(before, beta.action, snapshot("beta's view"), "AlphaBetabeta's view");
+  await vi.waitFor(async () =>
+    expect(await sql.rows("SELECT DISTINCT call FROM view_rows ORDER BY call", [])).toStrictEqual(
+      [alpha, root, beta].map((call) => ({ call: JSON.stringify(call) })),
+    ),
+  );
+  before.quit();
+  await first.stop();
+  const app = launched({ ...phone(store).platform, sql });
+  // Whether each text the app showed was a notice in place of the app.
+  const notices: Array<boolean> = [];
+  const observer = new MutationObserver(() =>
+    notices.push(app.text() !== "" && app.container.querySelector('[role="status"]') === null),
+  );
+  observer.observe(app.container, { childList: true, subtree: true, characterData: true });
+  await vi.waitFor(() =>
+    expect(app.text()).toMatch(/\. Attempting to connect\.\.\.AlphaBetaalpha's view$/u),
+  );
+  observer.disconnect();
+  expect(notices).not.toContain(true);
+  app.press("Beta");
+  await vi.waitFor(() =>
+    expect(app.text()).toMatch(/\. Attempting to connect\.\.\.AlphaBetabeta's view$/u),
+  );
+  const again = await served(node, { answers, port: first.endpoint.port });
+  await again.sentUntil(app, beta.action, snapshot("beta again"), "AlphaBetabeta again");
+  await again.stop();
+});
+
+it("shows what it showed under a banner when a new link names a pico/server that is out of reach, though it kept nothing before this launch", async () => {
+  const first = await served("hello");
+  const gone = await served("gone");
+  await gone.stop();
+  const { platform, open } = phone(keychain(), first.link);
+  const app = launched({ ...platform, sql: memorySql() });
+  await first.shownIn(app, "hello");
+  open(gone.link);
+  await vi.waitFor(() => expect(app.text()).toMatch(/\. Attempting to connect\.\.\.hello$/u), {
+    timeout: 3000,
+  });
+  await first.stop();
 });

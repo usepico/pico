@@ -1,5 +1,8 @@
 import type { DeviceTree } from "@usepico/ui-api";
 
+type ViewProps = NonNullable<Extract<DeviceTree, { readonly t: "View" }>["p"]>;
+export type Gestures = Pick<ViewProps, "drag" | "drop">;
+
 export const slot = (name: string): DeviceTree => ({
   t: "Subscribe",
   p: { action: "pico/ui/slot", input: { slot: name } },
@@ -27,10 +30,13 @@ export const chip = (
   selected: boolean,
   select: { readonly event: string; readonly label: string },
   close: { readonly event: string; readonly label: string },
+  gestures: Gestures = {},
+  marks: ReadonlyArray<DeviceTree> = [],
 ): DeviceTree => ({
   t: "View",
   k,
   p: {
+    ...gestures,
     style: {
       flexDirection: "row",
       alignItems: "center",
@@ -59,5 +65,6 @@ export const chip = (
       ],
     },
     button(close.event, close.label, "×"),
+    ...marks,
   ],
 });

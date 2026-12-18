@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 import { Call, type Component, type DeviceTree, Modifiers, Open } from "@usepico/ui-api";
-import { desktop } from "./desktop.ts";
+import { areaOf, desktop } from "./desktop.ts";
+import { type Gesture, gesturesOf } from "./gesture.ts";
 import {
   closePane,
   closeSpace,
@@ -76,10 +77,10 @@ const howOf = (value: unknown): How => {
 
 const none: Overlay = { _tag: "None" };
 
-const render = (screen: Screen): DeviceTree => ({
+const render = (screen: Screen, gesture: Gesture): DeviceTree => ({
   t: "Keys",
   p: { bindings: bindings(screen.overlay) },
-  c: [screen.phone ? phoneScreen(screen) : desktop(screen)],
+  c: [screen.phone ? phoneScreen(screen) : desktop(screen, gesture)],
 });
 
 export const Tabs: Component = (props, host) => {
@@ -87,13 +88,17 @@ export const Tabs: Component = (props, host) => {
   let catalog = catalogOf(first.views);
   let layout = restore(host.saved);
   let overlay: Overlay = none;
+  let size = { width: 0, height: 0 };
   let phone = false;
   let disposed = false;
   let handled = new Set<string>();
   const asked = new Map<string, "waiting" | "answered" | "failed">();
 
   const draw = () => {
-    if (!disposed) host.render(render({ layout, catalog, phone, overlay }));
+    if (!disposed)
+      host.render(
+        render({ layout: gestures.shown(layout), catalog, phone, overlay }, gestures.gesture()),
+      );
   };
 
   const askTitles = (again: boolean) => {
@@ -119,6 +124,13 @@ export const Tabs: Component = (props, host) => {
     }
     askTitles(false);
   };
+
+  const gestures = gesturesOf({
+    layout: () => layout,
+    commit,
+    draw: () => draw(),
+    area: () => areaOf(size),
+  });
 
   const openCall = (call: Call, how: How, from: Layout = layout) =>
     commit(open(from, call, how, (each) => isDocument({ layout: from, catalog }, each)));
@@ -211,6 +223,10 @@ export const Tabs: Component = (props, host) => {
       case "phone-list-close":
         overlay = none;
         return;
+      case "drag":
+        return gestures.dragged(value);
+      case "resize":
+        return gestures.resized(arg, value);
     }
   };
 
@@ -244,15 +260,18 @@ export const Tabs: Component = (props, host) => {
       askTitles(true);
       draw();
     },
-    resize: ({ width }) => {
-      const next = width < phoneWidth;
-      if (next === phone) return;
-      phone = next;
+    resize: (next) => {
+      size = next;
+      const narrow = next.width < phoneWidth;
+      if (narrow === phone) return;
+      phone = narrow;
       overlay = none;
+      gestures.end();
       draw();
     },
     dispose: () => {
       disposed = true;
+      gestures.end();
     },
   };
 };

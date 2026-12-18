@@ -6,8 +6,16 @@ import * as TestClock from "effect/testing/TestClock";
 import { Actions } from "@usepico/kernel-api";
 import { LayoutApi } from "@usepico/layout/api";
 import { UiApi } from "@usepico/ui/api";
-import { defaults, merge, type Node, type ViewOp } from "@usepico/ui-api";
+import { defaults, merge, type Node, resolveColor, type ViewOp } from "@usepico/ui-api";
 import { deviceSha256, deviceSource, type OpensGate, withLayout } from "../test/layout.ts";
+
+const tokens = {
+  "pico/layout.drop": "$info",
+  "pico/layout.splitter": "$info",
+  "pico/layout.divider": "$border",
+  "pico/layout.focus": "$ring",
+} as const;
+const theme = merge(defaults, { light: { colors: tokens }, dark: { colors: tokens } });
 
 const view = (name: string, title: string) => ({
   title,
@@ -71,14 +79,14 @@ const snapshot = (theme: unknown, views: unknown) => ({
 
 describe("pico/layout/root", () => {
   it.effect(
-    "sends one Snapshot, a Theme of the default theme around pico/layout's Tabs on no views that takes opens, and nothing after it",
+    "sends one Snapshot, a Theme of the default theme with pico/layout's own tokens around pico/layout's Tabs on no views that takes opens, and nothing after it",
     () =>
       withLayout(
         [],
         Effect.gen(function* () {
           const ops = yield* Actions.subscribe(LayoutApi.actions.root, {});
           const [first] = yield* Stream.runCollect(Stream.take(ops, 1));
-          expect(first).toStrictEqual(snapshot(defaults, []));
+          expect(first).toStrictEqual(snapshot(theme, []));
           const next = yield* Effect.forkChild(Stream.runHead(ops));
           yield* TestClock.adjust("2 seconds");
           expect(next.pollUnsafe()).toBeUndefined();
@@ -94,13 +102,31 @@ describe("pico/layout/root", () => {
         ["solar", "beta", "alpha"],
         Effect.map(root, (first) =>
           expect(first).toStrictEqual(
-            snapshot(merge(defaults, { dark: { colors: { card: "#073642" } } }), [
+            snapshot(merge(theme, { dark: { colors: { card: "#073642" } } }), [
               view("alpha", "Alpha"),
               view("beta", "Beta"),
             ]),
           ),
         ),
       ),
+  );
+
+  it.effect(
+    "draws drops in the color a theme sets for pico/layout.drop, or else in the theme's info",
+    () =>
+      Effect.gen(function* () {
+        const dropIn = (fixture: "red-drop" | "teal-info") =>
+          withLayout(
+            [fixture],
+            Effect.map(root, (first) =>
+              (["light", "dark"] as const).map((scheme) =>
+                resolveColor(merge(defaults, themeOf(first).p), scheme, "$pico/layout.drop"),
+              ),
+            ),
+          );
+        expect(yield* dropIn("red-drop")).toStrictEqual(["#ff0000", "#ff0000"]);
+        expect(yield* dropIn("teal-info")).toStrictEqual(["#008080", "#008080"]);
+      }),
   );
 
   it.effect("asks pico/ui for the views and the theme again for each subscriber", () =>
@@ -180,7 +206,7 @@ describe("pico/layout/root and pico/ui/open", () => {
           const [one, other] = opensOf(two);
           expect(two).toStrictEqual({
             _tag: "Put",
-            row: rootRow(defaults, { views, opens: [one, other] }),
+            row: rootRow(theme, { views, opens: [one, other] }),
           });
           expect(opensOf(two).map((open) => open.call)).toStrictEqual(pages(1, 2));
           expect(one?.id).not.toBe(other?.id);

@@ -1,4 +1,9 @@
-import { createRemoveUpdate, type MosaicPath } from "react-mosaic-component";
+import {
+  createRemoveUpdate,
+  type MosaicNode,
+  type MosaicPath,
+  type MosaicUpdate,
+} from "react-mosaic-component";
 import type { Call } from "@usepico/ui-api";
 import {
   currentOf,
@@ -14,7 +19,7 @@ import {
   type Tab,
   withSpace,
 } from "./layout.ts";
-import { activeOf, PaneId, paneOf, panesOf, TabId, type Tree, updated } from "./tree.ts";
+import { activeOf, type Pane, PaneId, paneOf, panesOf, TabId, type Tree, updated } from "./tree.ts";
 
 export type How = "tab" | "beside" | "space" | "replace";
 
@@ -32,12 +37,12 @@ const unused = (used: ReadonlySet<string>, prefix: string) => {
 };
 
 const newTabId = (layout: Layout) => TabId.make(unused(idsOf(layout), "t"));
-const newPaneId = (layout: Layout) => PaneId.make(unused(idsOf(layout), "p"));
+export const newPaneId = (layout: Layout) => PaneId.make(unused(idsOf(layout), "p"));
 
-const locate = (space: Space, tab: TabId) =>
+export const locate = (space: Space, tab: TabId) =>
   panesOf(space.root).find(({ pane }) => pane.tabs.includes(tab));
 
-const front = (recent: ReadonlyArray<TabId>, tab: TabId) => [
+export const front = (recent: ReadonlyArray<TabId>, tab: TabId) => [
   tab,
   ...recent.filter((each) => each !== tab),
 ];
@@ -54,7 +59,11 @@ export const focus = (layout: Layout, tab: TabId): Layout => {
   );
 };
 
-const replaceSpaces = (layout: Layout, spaces: ReadonlyArray<Space>, current: SpaceId): Layout => {
+export const replaceSpaces = (
+  layout: Layout,
+  spaces: ReadonlyArray<Space>,
+  current: SpaceId,
+): Layout => {
   const [first, ...rest] = spaces;
   return first === undefined ? layout : { ...layout, spaces: [first, ...rest], current };
 };
@@ -95,7 +104,7 @@ const addTab = (layout: Layout, space: Space, path: MosaicPath | undefined, tab:
   );
 };
 
-const focusedPath = (space: Space) => {
+export const focusedPath = (space: Space) => {
   const tab = focusedOf(space);
   return tab === undefined ? undefined : locate(space, tab)?.path;
 };
@@ -104,6 +113,20 @@ export const newTab = (layout: Layout): Layout => {
   const space = currentOf(layout);
   return addTab(layout, space, focusedPath(space), launcher);
 };
+
+export type Side = "left" | "right" | "top" | "bottom";
+
+export const besideUpdate = (path: MosaicPath, added: Pane, side: Side): MosaicUpdate<TabId> => ({
+  path,
+  spec: {
+    $apply: (node: MosaicNode<TabId>): MosaicNode<TabId> => ({
+      type: "split",
+      direction: side === "left" || side === "right" ? "row" : "column",
+      children: side === "left" || side === "top" ? [added, node] : [node, added],
+      splitPercentages: [50, 50],
+    }),
+  },
+});
 
 const splitAt = (
   layout: Layout,
@@ -116,17 +139,11 @@ const splitAt = (
   if (space.root === null || found === undefined) return layout;
   const id = newTabId(layout);
   const root = updated(space.root, [
-    {
-      path: found.path,
-      spec: {
-        $set: {
-          type: "split",
-          direction,
-          children: [found.pane, paneOf(newPaneId(layout), id)],
-          splitPercentages: [50, 50],
-        },
-      },
-    },
+    besideUpdate(
+      found.path,
+      paneOf(newPaneId(layout), id),
+      direction === "row" ? "right" : "bottom",
+    ),
   ]);
   return withSpace(
     { ...layout, current: space.id },

@@ -18,6 +18,7 @@ import {
   pane,
   savedTree,
   splitOf,
+  splitters,
   two,
 } from "../test/tabs.ts";
 
@@ -140,6 +141,24 @@ describe("Tabs", () => {
       ]),
     );
     for (const each of junk) expect(panes(mount({ saved: each }).tree())).toStrictEqual(fresh);
+  });
+
+  it("leaves a saved split with a side under 20% as it was when its splitter's drag is cancelled, and clamps it once the splitter moves", () => {
+    const { tree, instance, saves } = mount({
+      saved: savedTree(splitOf(three, { splitPercentages: [98, 1, 1] }), ["t1", "t2", "t3"]),
+    });
+    instance.resize({ width: 1000, height: 637 });
+    const event = splitters(tree())[0]?.resize?.event ?? "";
+    const widths = () => boxes(tree()).map((box) => box[2]);
+    const before = saves.length;
+    instance.dispatch(event, { delta: 0, end: false });
+    expect(widths()).toStrictEqual(["98%", "1%", "1%"]);
+    instance.dispatch(event, { delta: 0, end: true });
+    expect(widths()).toStrictEqual(["98%", "1%", "1%"]);
+    expect(saves).toHaveLength(before);
+    instance.dispatch(event, { delta: 1, end: true });
+    expect(widths()).toStrictEqual(["79%", "20%", "1%"]);
+    expect(saves).toHaveLength(before + 1);
   });
 
   it("closes and splits the Panes of a saved split with uneven percentages without throwing, and every Pane keeps a box inside the screen and clips what it draws to that box", () => {

@@ -119,8 +119,8 @@ catcher = { test = 'plugins/loop/src/send.test.ts', title = "an input sent durin
 
 [[mutant]]
 id = 'loop: the request carries no cache key'
-file = 'plugins/loop/src/run.ts'
-find = '          cacheKey: session,'
+file = 'plugins/loop/src/render.ts'
+find = '      cacheKey: session,'
 replace = ''
 catcher = { test = 'plugins/loop/src/send.test.ts', title = 'writes the input and a run-start, answers Sent before the model answers, and the run writes the reply and Done; a resend answers Duplicate and writes nothing' }
 
@@ -469,9 +469,9 @@ catcher = { test = 'plugins/loop/src/tool-calls.test.ts', title = 'answers a cal
 
 [[mutant]]
 id = "loop: the request leaves out the request hook's tools"
-file = 'plugins/loop/src/run.ts'
-find = '          tools: request.tools,'
-replace = '          tools: [],'
+file = 'plugins/loop/src/render.ts'
+find = '      tools: request.tools,'
+replace = '      tools: [],'
 catcher = { test = 'plugins/loop/src/tool-calls.test.ts', title = 'runs before each request and the request carries the model, system, tools and entries its last handler returns' }
 
 [[mutant]]
@@ -491,14 +491,8 @@ catcher = { test = 'plugins/loop/src/tool-calls.test.ts', title = 'answers each 
 [[mutant]]
 id = "loop: the request hook gets no cwd"
 file = 'plugins/loop/src/run.ts'
-find = '''
-        session,
-        cwd,
-        model: step.model,'''
-replace = '''
-        session,
-        cwd: "",
-        model: step.model,'''
+find = 'renderRequest(session, cwd, step.model, entries.slice())'
+replace = 'renderRequest(session, "", step.model, entries.slice())'
 catcher = { test = 'plugins/loop/src/tool-calls.test.ts', title = "carry the session's working directory as cwd on every request and call of a run, and of the run a restart resumes" }
 
 [[mutant]]
@@ -749,20 +743,20 @@ catcher = { test = 'plugins/loop/src/await-input.test.ts', title = 'answers Arri
 [[mutant]]
 id = 'loop: the request hook gets no entries'
 file = 'plugins/loop/src/run.ts'
-find = 'entries: entries.slice(),'
-replace = 'entries: [],'
+find = 'renderRequest(session, cwd, step.model, entries.slice())'
+replace = 'renderRequest(session, cwd, step.model, [])'
 catcher = { test = 'plugins/loop/src/request.test.ts', title = "are the session's loop entries in the transcript, in seq order, and the value has no messages" }
 
 [[mutant]]
 id = "loop: the request hook gets the run's own entries array, which grows after the request"
 file = 'plugins/loop/src/run.ts'
-find = 'entries: entries.slice(),'
-replace = 'entries,'
+find = 'renderRequest(session, cwd, step.model, entries.slice())'
+replace = 'renderRequest(session, cwd, step.model, entries)'
 catcher = { test = 'plugins/loop/src/request.test.ts', title = "are the session's loop entries in the transcript, in seq order, and the value has no messages" }
 
 [[mutant]]
 id = "loop: the model gets the session's entries instead of the request hook's"
-file = 'plugins/loop/src/run.ts'
+file = 'plugins/loop/src/render.ts'
 find = 'messages: messagesOf(request.entries),'
 replace = 'messages: messagesOf(entries),'
 catcher = { test = 'plugins/loop/src/request.test.ts', title = 'that a handler drops never reach the model' }
@@ -787,18 +781,6 @@ file = 'plugins/loop/src/run.ts'
 find = 'yield* write(() => [newEntry.modelResult({ ...answer.success, seen })]);'
 replace = 'yield* write(() => [newEntry.modelResult({ ...answer.success, seen: request.entries.at(-1)?.seq ?? seen })]);'
 catcher = { test = 'plugins/loop/src/request.test.ts', title = 'that a handler appends leave seen to the transcript, so an input that takes an appended seq gets its own request' }
-
-[[mutant]]
-id = 'loop: the run keeps the entries a request handler returns'
-file = 'plugins/loop/src/run.ts'
-find = '''
-      const answer = yield* Effect.result(
-'''
-replace = '''
-      entries.splice(0, entries.length, ...request.entries);
-      const answer = yield* Effect.result(
-'''
-catcher = { test = 'plugins/loop/src/request.test.ts', title = 'that a handler appends reach the model in that request only, and the loop never writes them' }
 
 [[mutant]]
 id = 'loop: a failed model call reaches the model as an empty reply'
@@ -851,27 +833,23 @@ catcher = { test = 'plugins/loop/src/conversation.test.ts', title = 'put an inpu
 
 [[mutant]]
 id = 'loop: system parts reach the model in handler order'
-file = 'plugins/loop/src/run.ts'
-find = '''
-          system: request.system
-            .toSorted((a, b) => a.priority - b.priority)
-            .map(({ text }) => text),'''
-replace = '''
-          system: request.system.map(({ text }) => text),'''
+file = 'plugins/loop/src/render.ts'
+find = '.toSorted((a, b) => a.priority - b.priority).map(({ text }) => text),'
+replace = '.map(({ text }) => text),'
 catcher = { test = 'plugins/loop/src/request.test.ts', title = 'reach the model as their texts, by ascending priority, and parts of equal priority in the order handlers appended them' }
 
 [[mutant]]
 id = 'loop: system parts reach the model highest priority first'
-file = 'plugins/loop/src/run.ts'
-find = '            .toSorted((a, b) => a.priority - b.priority)'
-replace = '            .toSorted((a, b) => b.priority - a.priority)'
+file = 'plugins/loop/src/render.ts'
+find = '.toSorted((a, b) => a.priority - b.priority)'
+replace = '.toSorted((a, b) => b.priority - a.priority)'
 catcher = { test = 'plugins/loop/src/request.test.ts', title = 'reach the model as their texts, by ascending priority, and parts of equal priority in the order handlers appended them' }
 
 [[mutant]]
 id = 'loop: system parts of equal priority reach the model against handler order'
-file = 'plugins/loop/src/run.ts'
-find = "          system: request.system\n"
-replace = "          system: request.system.toReversed()\n"
+file = 'plugins/loop/src/render.ts'
+find = "system: request.system.toSorted("
+replace = "system: request.system.toReversed().toSorted("
 catcher = { test = 'plugins/loop/src/request.test.ts', title = 'reach the model as their texts, by ascending priority, and parts of equal priority in the order handlers appended them' }
 
 [[mutant]]
@@ -1294,3 +1272,93 @@ replace = '''
       Effect.void,
 '''
 catcher = { test = 'plugins/loop/src/archived-hook.test.ts', title = 'keeps a send to the session waiting until the hook returns' }
+
+[[mutant]]
+id = 'loop: render keeps a reply whose tool call still runs'
+file = 'plugins/loop/src/render.ts'
+find = '    ? run.result.seen'
+replace = '    ? last'
+catcher = { test = 'plugins/loop/src/render.test.ts', title = 'while a tool call of the run executes, renders the messages of the request that led to it, with no call left without its result, and writes nothing' }
+
+[[mutant]]
+id = 'loop: render cuts just before the reply whose tool call still runs'
+file = 'plugins/loop/src/render.ts'
+find = '    ? run.result.seen'
+replace = '    ? ((last - 1) as Seq)'
+catcher = { test = 'plugins/loop/src/render.test.ts', title = 'while a tool call executes, leaves out an input that arrived during the model call that led to it, as that request did' }
+
+[[mutant]]
+id = 'loop: render reads entries past the cut'
+file = 'plugins/loop/src/render.ts'
+find = 'read.filter(({ seq }) => seq <= through),'
+replace = 'read,'
+catcher = { test = 'plugins/loop/src/render.test.ts', title = 'while a tool call of the run executes, renders the messages of the request that led to it, with no call left without its result, and writes nothing' }
+
+[[mutant]]
+id = "loop: render answers the session's newest seq as through"
+file = 'plugins/loop/src/render.ts'
+find = 'return { ...request, through };'
+replace = 'return { ...request, through: last };'
+catcher = { test = 'plugins/loop/src/render.test.ts', title = 'while a tool call of the run executes, renders the messages of the request that led to it, with no call left without its result, and writes nothing' }
+
+[[mutant]]
+id = 'loop: render runs no request hook'
+file = 'plugins/loop/src/render.ts'
+find = 'Hooks.run(LoopApi.hooks.request, { session, cwd, model, system: [], tools: [], entries }),'
+replace = 'Effect.succeed({ session, cwd, model, system: [], tools: [], entries }),'
+catcher = { test = 'plugins/loop/src/render.test.ts', title = 'renders what the next run sends: its request has the same model, system, tools and cache key, and the rendered messages then the new input' }
+
+[[mutant]]
+id = 'loop: render answers NoSession for every session'
+file = 'plugins/loop/src/index.ts'
+find = 'render: { run: ({ session }) => renderSession(session) },'
+replace = 'render: { run: () => Effect.succeed({ _tag: "NoSession" } as const) },'
+catcher = { test = 'plugins/loop/src/render.test.ts', title = 'renders what the next run sends: its request has the same model, system, tools and cache key, and the rendered messages then the new input' }
+
+[[mutant]]
+id = 'loop: render answers no rendered request'
+file = 'plugins/loop/src/api.ts'
+find = 'output: Schema.Union([Rendered, NoSession]),'
+replace = 'output: Schema.Union([NoSession]),'
+catcher = { test = 'plugins/loop/src/render.test.ts', title = 'renders what the next run sends: its request has the same model, system, tools and cache key, and the rendered messages then the new input' }
+
+[[mutant]]
+id = 'loop: render reads cwd from nowhere'
+file = 'plugins/loop/src/render.ts'
+find = '      found.cwd,'
+replace = '      "",'
+catcher = { test = 'plugins/loop/src/render.test.ts', title = 'renders what the next run sends: its request has the same model, system, tools and cache key, and the rendered messages then the new input' }
+
+[[mutant]]
+id = 'loop: render cuts at the newest reply when each of its calls has a result'
+file = 'plugins/loop/src/render.ts'
+find = 'run !== undefined && run.unanswered.length > 0 && run.result !== undefined'
+replace = 'run !== undefined && run.result !== undefined && run.result._tag === "Reply"'
+catcher = { test = 'plugins/loop/src/render.test.ts', title = 'while the run waits on its model after every call of the reply has its result, renders every entry, as that request read' }
+
+[[mutant]]
+id = 'loop: render cuts at an Error result the run waits to retry'
+file = 'plugins/loop/src/render.ts'
+find = 'run !== undefined && run.unanswered.length > 0 && run.result !== undefined'
+replace = 'run !== undefined && (run.unanswered.length > 0 || run.result?._tag === "Error") && run.result !== undefined'
+catcher = { test = 'plugins/loop/src/render.test.ts', title = 'while the run waits to retry after an Error result, renders every entry, as the retried request does' }
+
+[[mutant]]
+id = 'loop: render cuts a resumed run at its reply'
+file = 'plugins/loop/src/render.ts'
+find = 'run !== undefined && run.unanswered.length > 0 && run.result !== undefined'
+replace = 'run !== undefined && (run.unanswered.length > 0 || run.resumed) && run.result !== undefined'
+catcher = { test = 'plugins/loop/src/render.test.ts', title = "after a restart resumes a run whose tool call never got its result, renders every entry, the call included, as the resumed run's request does" }
+
+[[mutant]]
+id = 'loop: render looks the session up before it reads the entries'
+file = 'plugins/loop/src/render.ts'
+find = '''
+    const { folded, read } = yield* catchUp(session, nothingFolded);
+    const found = yield* Actions.call(TranscriptApi.actions.session, { session });
+'''
+replace = '''
+    const found = yield* Actions.call(TranscriptApi.actions.session, { session });
+    const { folded, read } = yield* catchUp(session, nothingFolded);
+'''
+catcher = { test = 'plugins/loop/src/render.test.ts', title = 'answers NoSession when the session is deleted between two pages of its entries' }

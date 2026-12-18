@@ -13,8 +13,8 @@ import {
   nothingFolded,
   type OpenRun,
 } from "./fold.ts";
-import { messagesOf } from "./messages.ts";
 import { nextStep } from "./next-step.ts";
+import { renderRequest } from "./render.ts";
 import { endOpenRun, hasWaitingInputAfter } from "./run-marks.ts";
 import type { Run } from "./run-fibers.ts";
 import { catchUp } from "./session-reader.ts";
@@ -115,25 +115,8 @@ export const driveRun = (run: Run, next: (run: Run) => Effect.Effect<void>) => {
       }
       const seen = folded.last;
       if (seen === null) return yield* new RunClosed();
-      const request = yield* Hooks.run(LoopApi.hooks.request, {
-        session,
-        cwd,
-        model: step.model,
-        system: [],
-        tools: [],
-        entries: entries.slice(),
-      });
-      const answer = yield* Effect.result(
-        Actions.call(ModelsApi.actions.reply, {
-          model: request.model,
-          system: request.system
-            .toSorted((a, b) => a.priority - b.priority)
-            .map(({ text }) => text),
-          tools: request.tools,
-          messages: messagesOf(request.entries),
-          cacheKey: session,
-        }),
-      );
+      const request = yield* renderRequest(session, cwd, step.model, entries.slice());
+      const answer = yield* Effect.result(Actions.call(ModelsApi.actions.reply, request));
       if (answer._tag === "Failure")
         return { _tag: "Failed", error: answer.failure.message } satisfies RunEnd;
       yield* write(() => [newEntry.modelResult({ ...answer.success, seen })]);

@@ -1,7 +1,7 @@
 import * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
 import { Action, Hook, Plugin } from "@usepico/kernel-api";
-import { ModelRef, Tool, ToolCallId, ToolName } from "@usepico/models/api";
+import { Message, ModelRef, Tool, ToolCallId, ToolName } from "@usepico/models/api";
 import { Seq, SessionId } from "@usepico/transcript/api";
 import { Answer, LoopEntry, SessionModel } from "./entry.ts";
 import { InputId } from "./input-id.ts";
@@ -36,6 +36,14 @@ const Held = Schema.TaggedStruct("Held", { seq: Seq });
 const Archived = Schema.TaggedStruct("Archived", { seq: Seq });
 const Unchanged = Schema.TaggedStruct("Unchanged", {});
 const NotArchived = Schema.TaggedStruct("NotArchived", {});
+const Rendered = Schema.Struct({
+  model: ModelRef,
+  system: Schema.Array(Schema.String),
+  tools: Schema.Array(Tool),
+  messages: Schema.Array(Message),
+  cacheKey: SessionId,
+  through: Seq,
+});
 
 export const LoopApi = Plugin.api("pico/loop", {
   actions: {
@@ -63,6 +71,12 @@ export const LoopApi = Plugin.api("pico/loop", {
         "Answer the model a session's runs call: the model pico/loop/create stored for the session, as provider, model and an optional effort. Answers NoSession when pico/loop/create made no session with this id.",
       input: Schema.Struct({ session: SessionId }),
       output: Schema.Union([SessionModel, NoSession]),
+    }),
+    render: Action.query({
+      description:
+        "Render the model request the session would send now, through the request hook as a run renders each of its requests, and answer it without sending it. Answers model, system as the texts of the system parts in priority order, tools, messages and cacheKey: the arguments a run passes to pico/models/reply. through is the seq of the newest session entry the render passed to the request hook. The render writes no entry to the session; the request hook's handlers do what they do for every request, such as reading files. While the open run's newest reply has a tool call without a result, as while a tool runs, the request hook gets only the entries that reply's request read. The messages then equal that request's messages, and so hold no call without its result, when the handlers do what they did for that request, such as reading the same files and dropping no result. To send a request that starts with the same prompt as this render, so a provider's prompt cache can reuse it, keep model, system, tools and cacheKey as answered and append messages after the answered ones. Answers NoSession when pico/loop/create made no session with this id.",
+      input: Schema.Struct({ session: SessionId }),
+      output: Schema.Union([Rendered, NoSession]),
     }),
     "await-input": Action.query({
       description:
@@ -101,7 +115,7 @@ export const LoopApi = Plugin.api("pico/loop", {
   hooks: {
     request: Hook.define({
       description:
-        "Runs before each model request of a run. The value is the session, the session's working directory as cwd, and the request: model, system parts, tools and entries. entries start as every entry of the session in seq order, including entries of kinds other plugins wrote, which the loop turns into no message. The loop reads cwd from pico/transcript once when the run starts and passes that value to every hook of the run. The loop starts the request with the session's model, no system parts, no tools and the session's entries. Init handlers decide which entries the request starts from, as pico/rewind does when it hides rewound entries. Extend handlers append system parts, tools and entries. Filter handlers may drop tools, and drop or change entries. An init or filter handler that picks entries by kind keeps the entries of kinds it does not know, which other handlers may read. A system part is a text with a priority: after the last handler the loop sorts the parts by priority, lowest first and parts of equal priority in the order handlers appended them, and sends their texts with model, tools and the messages made from entries to pico/models/reply. The entries a handler returns change only the messages of this request: the loop never writes them, and it decides the run's next step from the transcript alone.",
+        "Runs before each model request of a run, and each time pico/loop/render renders a session, with a run open or none; a handler must not assume a run is open. The value is the session, the session's working directory as cwd, and the request: model, system parts, tools and entries. entries start as every entry of the session in seq order, up to the newest the request reads, including entries of kinds other plugins wrote, which the loop turns into no message. The loop reads cwd from pico/transcript once when the run starts and passes that value to every hook of the run. The loop starts the request with the session's model, no system parts, no tools and the session's entries. Init handlers decide which entries the request starts from, as pico/rewind does when it hides rewound entries. Extend handlers append system parts, tools and entries. Filter handlers may drop tools, and drop or change entries. An init or filter handler that picks entries by kind keeps the entries of kinds it does not know, which other handlers may read. A system part is a text with a priority: after the last handler the loop sorts the parts by priority, lowest first and parts of equal priority in the order handlers appended them, and sends their texts with model, tools and the messages made from entries to pico/models/reply. The entries a handler returns change only the messages of this request: the loop never writes them, and it decides the run's next step from the transcript alone.",
       value: Schema.Struct({
         session: SessionId,
         cwd: Schema.String,

@@ -1,0 +1,5 @@
+# @usepico/loop
+
+Runs a session: sends its inputs and entries to the session's model, runs the tool calls of each reply, and writes each step to the transcript.
+
+Owns: the entry kinds `model`, `input`, `run-start`, `model-result`, `tool-result`, `resume`, `run-end` and `archive`, and the terms run, input, notice and archived.

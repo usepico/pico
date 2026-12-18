@@ -3,6 +3,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
+import * as Random from "effect/Random";
 import * as Deferred from "effect/Deferred";
 import * as FileSystem from "effect/FileSystem";
 import { Actions } from "@usepico/kernel-api";
@@ -479,8 +480,18 @@ describe("a daemon restart", () => {
   );
 });
 
-const P0 = "01KDVDNB0000000000000000P0";
-const P1 = "01KDVDNB0000000000000000P1";
+// pico/shell takes any process whose arguments hold a command's id as that command's wrapper, so
+// the ids change each run: a wrapper leaked by an earlier run that was killed carries its own.
+const thisRun = Effect.runSync(
+  Effect.gen(function* () {
+    let part = "";
+    for (let at = 0; at < 16; at++)
+      part += "0123456789ABCDEFGHJKMNPQRSTVWXYZ"[yield* Random.nextIntBetween(0, 31)];
+    return part;
+  }),
+);
+const P0 = `01KDVDNB${thisRun}P0`;
+const P1 = `01KDVDNB${thisRun}P1`;
 
 // Writes what pico/shell leaves on disk for a command of S1 in the foreground: its live marker and
 // meta.json, and, when given, the pid its wrapper records and its exit file.

@@ -45,7 +45,10 @@ export const modelsPlugin = (options: ModelsOptions = {}) =>
         // the plugin set up next. Started comes after every setup; a call made earlier starts it.
         yield* Hooks.on(KernelApi.hooks.started, () => Effect.asVoid(load), { stage: "extend" });
         return {
-          check: { run: ({ model }) => Effect.as(inCatalog(model), null) },
+          check: {
+            run: ({ model }) =>
+              Effect.map(inCatalog(model), ({ contextWindow }) => ({ contextWindow })),
+          },
           reply: {
             run: ({ model, system, tools, messages, cacheKey }) =>
               Effect.gen(function* () {

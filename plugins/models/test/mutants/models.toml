@@ -29,9 +29,14 @@ catcher = { test = 'plugins/models/src/reply.test.ts', title = 'refuses, naming 
 [[mutant]]
 id = 'models: check takes every model'
 file = 'plugins/models/src/index.ts'
-find = 'check: { run: ({ model }) => Effect.as(inCatalog(model), null) },'
-replace = 'check: { run: () => Effect.succeed(null) },'
-catcher = { test = 'plugins/models/src/reply.test.ts', title = 'answers null for a catalog model pico/models supports, with or without an effort it lists, and refuses, naming why and sending no request, a model the catalog lacks or pico/models does not support, or an effort the model does not list' }
+find = '''
+            run: ({ model }) =>
+              Effect.map(inCatalog(model), ({ contextWindow }) => ({ contextWindow })),
+'''
+replace = '''
+            run: () => Effect.succeed({ contextWindow: 200000 }),
+'''
+catcher = { test = 'plugins/models/src/reply.test.ts', title = 'answers the context window pi-catalog lists for a catalog model pico/models supports, with or without an effort it lists, and null when the catalog lists none, and refuses, naming why and sending no request, a model the catalog lacks or pico/models does not support, or an effort the model does not list' }
 
 [[mutant]]
 id = "models: a model's effort is not sent"
@@ -311,7 +316,7 @@ find = '''
 replace = '''
   if (Math.random() > 2)
 '''
-catcher = { test = 'plugins/models/src/reply.test.ts', title = 'answers null for a catalog model pico/models supports, with or without an effort it lists, and refuses, naming why and sending no request, a model the catalog lacks or pico/models does not support, or an effort the model does not list' }
+catcher = { test = 'plugins/models/src/reply.test.ts', title = 'answers the context window pi-catalog lists for a catalog model pico/models supports, with or without an effort it lists, and null when the catalog lists none, and refuses, naming why and sending no request, a model the catalog lacks or pico/models does not support, or an effort the model does not list' }
 
 [[mutant]]
 id = 'models: any effort passes'
@@ -325,7 +330,7 @@ id = 'models: an unsupported model reads as supported'
 file = 'plugins/models/src/catalog.ts'
 find = '  if (unsupported !== undefined) return'
 replace = '  if (Math.random() > 2) return'
-catcher = { test = 'plugins/models/src/reply.test.ts', title = 'answers null for a catalog model pico/models supports, with or without an effort it lists, and refuses, naming why and sending no request, a model the catalog lacks or pico/models does not support, or an effort the model does not list' }
+catcher = { test = 'plugins/models/src/reply.test.ts', title = 'answers the context window pi-catalog lists for a catalog model pico/models supports, with or without an effort it lists, and null when the catalog lists none, and refuses, naming why and sending no request, a model the catalog lacks or pico/models does not support, or an effort the model does not list' }
 
 [[mutant]]
 id = 'models: a Cursor model is supported'
@@ -493,20 +498,14 @@ id = 'models: the catalog takes a model it lacks'
 file = 'plugins/models/src/in-catalog.ts'
 find = 'return typeof found === "string"'
 replace = 'return typeof found === "string" && found === ""'
-catcher = { test = 'plugins/models/src/reply.test.ts', title = 'answers null for a catalog model pico/models supports, with or without an effort it lists, and refuses, naming why and sending no request, a model the catalog lacks or pico/models does not support, or an effort the model does not list' }
+catcher = { test = 'plugins/models/src/reply.test.ts', title = 'answers the context window pi-catalog lists for a catalog model pico/models supports, with or without an effort it lists, and null when the catalog lists none, and refuses, naming why and sending no request, a model the catalog lacks or pico/models does not support, or an effort the model does not list' }
 
 [[mutant]]
-id = 'models: check answers something other than null'
-file = 'plugins/models/src/api.ts'
-find = '''
-      input: Schema.Struct({ model: ModelRef }),
-      output: Schema.Null,
-'''
-replace = '''
-      input: Schema.Struct({ model: ModelRef }),
-      output: Schema.Literal(true),
-'''
-catcher = { test = 'plugins/models/src/reply.test.ts', title = 'answers null for a catalog model pico/models supports, with or without an effort it lists, and refuses, naming why and sending no request, a model the catalog lacks or pico/models does not support, or an effort the model does not list' }
+id = 'models: check answers no context window'
+file = 'plugins/models/src/index.ts'
+find = 'Effect.map(inCatalog(model), ({ contextWindow }) => ({ contextWindow })),'
+replace = 'Effect.as(inCatalog(model), { contextWindow: null }),'
+catcher = { test = 'plugins/models/src/reply.test.ts', title = 'answers the context window pi-catalog lists for a catalog model pico/models supports, with or without an effort it lists, and null when the catalog lists none, and refuses, naming why and sending no request, a model the catalog lacks or pico/models does not support, or an effort the model does not list' }
 
 [[mutant]]
 id = 'models: the api entry loads pi, so plugins that import it load pi-natives from their own bundles'

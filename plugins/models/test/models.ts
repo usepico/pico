@@ -54,7 +54,9 @@ export type ReplyInput = ReplyAction["input"]["Type"];
 export type ReplyOutput = ReplyAction["output"]["Type"];
 
 export interface Started {
-  readonly check: (model: ModelRef) => Effect.Effect<null, ActionFailed>;
+  readonly check: (
+    model: ModelRef,
+  ) => Effect.Effect<(typeof ModelsApi.actions.check.output)["Type"], ActionFailed>;
   readonly reply: (input: ReplyInput) => Effect.Effect<ReplyOutput, ActionFailed>;
 }
 

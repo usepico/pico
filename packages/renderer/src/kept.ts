@@ -4,7 +4,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { Call } from "@usepico/ui-api";
 import { type ShownRow, shownRow } from "./rows.ts";
-import type { DaemonTree } from "./tree.ts";
+import { collectTexts, textsOf } from "./kept-texts.ts";
 
 // What this device keeps of what it showed, so it can show it again without the daemon: the roots
 // of the last Initialize, the last rows of each view, and the texts Device and Image nodes fetch.
@@ -23,15 +23,6 @@ const canonical = (value: Schema.Json): Schema.Json =>
 // A view's identity: the JSON of its call with every object's keys sorted, as pico/layout tells
 // its tabs apart.
 export const viewKey = (call: Call): string => JSON.stringify(canonical(call));
-
-const textsOf = (tree: DaemonTree, into: Set<string>): Set<string> => {
-  if (typeof tree === "string" || tree._tag === "Gap") return into;
-  const { node } = tree;
-  if (node.t === "Device") into.add(node.p.module.sha256);
-  if (node.t === "Image" && "sha256" in node.p.src) into.add(node.p.src.sha256);
-  for (const child of tree.children) textsOf(child, into);
-  return into;
-};
 
 // A row as the database keeps it, with the SHA-256 of each text its nodes fetch.
 export interface RowToKeep {
@@ -183,11 +174,6 @@ const dropView = (view: string) =>
     yield* sql`DELETE FROM views WHERE call = ${view}`;
   });
 
-export const collectTexts = Effect.gen(function* () {
-  const sql = yield* SqlClient.SqlClient;
-  yield* sql`DELETE FROM texts WHERE sha256 NOT IN (SELECT sha256 FROM row_texts)`;
-});
-
 // Drops whole views, the least recently shown first, until the rows of all views take at most cap
 // bytes, and then the texts no row names any more. A view in use stays.
 export const evict = (cap: number, inUse: (view: string) => boolean) =>
@@ -212,28 +198,4 @@ export const evict = (cap: number, inUse: (view: string) => boolean) =>
         yield* collectTexts;
       }),
     );
-  });
-
-const Texts = Schema.Array(Schema.Struct({ text: Schema.String }));
-
-export const readText = (sha256: string) =>
-  Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    const [row] = yield* Schema.decodeUnknownEffect(Texts)(
-      yield* sql`SELECT text FROM texts WHERE sha256 = ${sha256}`,
-    );
-    return row?.text;
-  });
-
-export const writeText = (sha256: string, text: string) =>
-  Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    yield* sql`INSERT INTO texts (sha256, text) VALUES (${sha256}, ${text})
-      ON CONFLICT (sha256) DO UPDATE SET text = excluded.text`;
-  });
-
-export const dropText = (sha256: string) =>
-  Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    yield* sql`DELETE FROM texts WHERE sha256 = ${sha256}`;
   });

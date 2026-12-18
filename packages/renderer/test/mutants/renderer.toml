@@ -1329,7 +1329,7 @@ catcher = { test = 'packages/renderer/src/kept.test.tsx', title = 'drops the tex
 
 [[mutant]]
 id = 'kept: texts that kept rows name are dropped'
-file = 'packages/renderer/src/kept.ts'
+file = 'packages/renderer/src/kept-texts.ts'
 find = 'DELETE FROM texts WHERE sha256 NOT IN (SELECT sha256 FROM row_texts)'
 replace = 'DELETE FROM texts'
 catcher = { test = 'packages/renderer/src/kept.test.tsx', title = "runs a Device's code and shows an Image it fetched before, with no connection on the next launch" }

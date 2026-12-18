@@ -6,19 +6,16 @@ import type { Call } from "@usepico/ui-api";
 import { problemOf } from "./contain.tsx";
 import {
   type Change,
-  collectTexts,
-  dropText,
   evict,
   markShown,
   readRoots,
-  readText,
   rowToKeep,
   showView,
   viewKey,
   writeRoots,
-  writeText,
   writeView,
 } from "./kept.ts";
+import { collectTexts, dropText, readText, writeText } from "./kept-texts.ts";
 import { migrate } from "./migrate.ts";
 import type { ShownRow } from "./rows.ts";
 import { type SqlDriver, sqlClientLayer } from "./sql.ts";

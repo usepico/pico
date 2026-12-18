@@ -103,6 +103,7 @@ describe("pico-runtime daemon", () => {
           expect.stringMatching(/^@usepico\/compaction +pico\/compaction +on$/u),
           expect.stringMatching(/^@usepico\/daemon +pico\/daemon +on$/u),
           expect.stringMatching(/^@usepico\/files +pico\/files +on$/u),
+          expect.stringMatching(/^@usepico\/history +pico\/history +on$/u),
           expect.stringMatching(/^@usepico\/instructions +pico\/instructions +on$/u),
           expect.stringMatching(/^@usepico\/jobs +pico\/jobs +on$/u),
           expect.stringMatching(/^@usepico\/layout +pico\/layout +on$/u),
@@ -405,6 +406,7 @@ describe("pico-runtime daemon", () => {
           ),
           expect.stringMatching(/^@usepico\/daemon +pico\/daemon +on$/u),
           expect.stringMatching(/^@usepico\/files +pico\/files +on$/u),
+          expect.stringMatching(/^@usepico\/history +pico\/history +on$/u),
           expect.stringMatching(/^@usepico\/instructions +pico\/instructions +on$/u),
           expect.stringMatching(
             /^@usepico\/jobs +pico\/jobs +off +it requires pico\/loop, which is not on$/u,
@@ -462,6 +464,7 @@ describe("pico-runtime daemon", () => {
           expect.stringMatching(/^@usepico\/compaction +pico\/compaction +on$/u),
           expect.stringMatching(/^@usepico\/daemon +pico\/daemon +on$/u),
           expect.stringMatching(/^@usepico\/files +pico\/files +on$/u),
+          expect.stringMatching(/^@usepico\/history +pico\/history +on$/u),
           expect.stringMatching(/^@usepico\/instructions +pico\/instructions +on$/u),
           expect.stringMatching(/^@usepico\/jobs +pico\/jobs +on$/u),
           expect.stringMatching(

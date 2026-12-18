@@ -34,7 +34,7 @@ import {
   switchable,
   type View,
   viewOf,
-  withCatalogTitles,
+  withCatalog,
 } from "./screen.ts";
 import { TabId } from "./tree.ts";
 
@@ -112,7 +112,7 @@ export const Tabs: Component = (props, host) => {
   };
 
   const commit = (next: Layout) => {
-    const kept = pruned(withCatalogTitles(next, catalog));
+    const kept = pruned(withCatalog(next, catalog));
     if (kept !== layout) {
       layout = kept;
       host.save(encode(layout));
@@ -121,7 +121,7 @@ export const Tabs: Component = (props, host) => {
   };
 
   const openCall = (call: Call, how: How, from: Layout = layout) =>
-    commit(open(from, call, how, (each) => isDocument(catalog, each)));
+    commit(open(from, call, how, (each) => isDocument({ layout: from, catalog }, each)));
 
   const openRequested = (
     requests: ReadonlyArray<{ readonly id: string; readonly call: Call }> = [],
@@ -214,9 +214,9 @@ export const Tabs: Component = (props, host) => {
     }
   };
 
+  commit(layout);
   openRequested(first.opens);
   draw();
-  askTitles(false);
   return {
     update: (next) => {
       const decoded = decodeProps(next);

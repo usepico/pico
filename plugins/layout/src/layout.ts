@@ -24,7 +24,10 @@ const LayoutSchema = Schema.Struct({
   version: Schema.Literal(1),
   spaces: Schema.NonEmptyArray(Space),
   current: SpaceId,
-  titles: Schema.Record(Schema.String, Schema.String),
+  known: Schema.Record(
+    Schema.String,
+    Schema.Struct({ title: Schema.String, tool: Schema.optionalKey(Schema.Literal(true)) }),
+  ),
 });
 export type Layout = typeof LayoutSchema.Type;
 
@@ -80,7 +83,7 @@ export const fresh = (): Layout => ({
   version: 1,
   spaces: [emptySpace(SpaceId.make("s1"), PaneId.make("p1"), TabId.make("t1"))],
   current: SpaceId.make("s1"),
-  titles: {},
+  known: {},
 });
 
 export const paneIdsOf = (space: Space) => panesOf(space.root).map(({ pane }) => pane.id);
@@ -120,8 +123,8 @@ export const pruned = (layout: Layout): Layout => {
       Object.values(space.tabs).flatMap((tab) => (tab._tag === "View" ? [keyOf(tab.call)] : [])),
     ),
   );
-  const kept = Object.entries(layout.titles).filter(([key]) => open.has(key));
-  return kept.length === Object.keys(layout.titles).length
+  const kept = Object.entries(layout.known).filter(([key]) => open.has(key));
+  return kept.length === Object.keys(layout.known).length
     ? layout
-    : { ...layout, titles: Object.fromEntries(kept) };
+    : { ...layout, known: Object.fromEntries(kept) };
 };

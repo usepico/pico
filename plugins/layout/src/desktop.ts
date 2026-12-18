@@ -137,31 +137,38 @@ const switcherView = (screen: Screen, order: ReadonlyArray<TabId>, at: number): 
         p: {
           style: {
             minWidth: 280,
+            maxHeight: "80%",
             padding: 6,
-            gap: 2,
             borderRadius: "$radius",
             borderWidth: 1,
             borderColor: "$border",
             backgroundColor: "$popover",
           },
         },
-        c: order.map((tab, index) => ({
-          t: "View",
-          k: `recent:${tab}`,
-          p: {
-            style: {
-              paddingHorizontal: 10,
-              paddingVertical: 6,
-              borderRadius: "$radius",
-              backgroundColor: index === at ? "$accent" : "transparent",
-            },
+        c: [
+          {
+            t: "ScrollView",
+            p: { reveal: `recent:${order[at]}` },
+            c: order.map((tab, index) => ({
+              t: "View",
+              k: `recent:${tab}`,
+              p: {
+                style: {
+                  paddingHorizontal: 10,
+                  paddingVertical: 6,
+                  marginVertical: 1,
+                  borderRadius: "$radius",
+                  backgroundColor: index === at ? "$accent" : "transparent",
+                },
+              },
+              c: [
+                text(titleOf(screen, space.tabs[tab]), {
+                  style: { fontSize: 14, color: "$popover-foreground" },
+                }),
+              ],
+            })),
           },
-          c: [
-            text(titleOf(screen, space.tabs[tab]), {
-              style: { fontSize: 14, color: "$popover-foreground" },
-            }),
-          ],
-        })),
+        ],
       },
     ],
   };

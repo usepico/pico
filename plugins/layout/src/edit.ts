@@ -218,4 +218,6 @@ export const open = (
 };
 
 export const setTitle = (layout: Layout, key: string, title: string): Layout =>
-  layout.titles[key] === title ? layout : { ...layout, titles: { ...layout.titles, [key]: title } };
+  layout.known[key]?.title === title
+    ? layout
+    : { ...layout, known: { ...layout.known, [key]: { ...layout.known[key], title } } };

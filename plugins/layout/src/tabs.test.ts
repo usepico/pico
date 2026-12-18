@@ -295,6 +295,24 @@ describe("Tabs", () => {
     expect(panes(tree())[1]?.active).toStrictEqual(["Note 1"]);
   });
 
+  it("scrolls the ⌃Tab list to its highlighted tab, in a list no taller than most of the window", () => {
+    const { tree, open, key } = mount();
+    for (let id = 1; id <= 30; id += 1) open(note(String(id)));
+    const shown = () => {
+      const list = nodes(tree()).find((node) => node.k === "switcher");
+      const scroll =
+        list === undefined ? [] : nodes(list).filter((node) => node.t === "ScrollView");
+      const reveal = scroll[0]?.t === "ScrollView" ? scroll[0].p?.reveal : undefined;
+      const row = keyed(tree(), "recent:").find((each) => each.k === reveal);
+      return { height: styleOf(list)?.maxHeight, revealed: row && texts(row).join("") };
+    };
+    key("cycle-prev");
+    expect(switcher(tree())?.at(-1)).toStrictEqual("[Note 1]");
+    expect(shown()).toStrictEqual({ height: "80%", revealed: "Note 1" });
+    key("cycle-next");
+    expect(shown()).toStrictEqual({ height: "80%", revealed: "Note 30" });
+  });
+
   it("starts the ⌃Tab list on the most recent tab when the focused tab is a tool view it leaves out", () => {
     const { tree, open, key } = mount();
     open(note("1"));

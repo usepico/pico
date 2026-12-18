@@ -191,7 +191,7 @@ export const savedTree = (root: Schema.Json, tabs: ReadonlyArray<string>) => ({
     },
   ],
   current: "s1",
-  titles: {},
+  known: {},
 });
 export const splitOf = (children: ReadonlyArray<Schema.Json>, more: object = {}) => ({
   type: "split",

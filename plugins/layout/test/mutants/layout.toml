@@ -325,22 +325,22 @@ catcher = { test = "plugins/layout/src/tabs.test.ts", title = "titles a tab afte
 [[mutant]]
 id = "layout: (titles) catalog titles are not kept in the saved titles"
 file = 'plugins/layout/src/device.ts'
-find = "    const kept = pruned(withCatalogTitles(next, catalog));"
+find = "    const kept = pruned(withCatalog(next, catalog));"
 replace = "    const kept = pruned(next);"
 catcher = { test = "plugins/layout/src/tabs.test.ts", title = "keeps a tab whose view no plugin offers under its last title, also after a relaunch, says it is not available, and shows the view again once it is offered" }
 
 [[mutant]]
 id = "layout: (titles) a catalog title replaces the label query's answer"
 file = 'plugins/layout/src/screen.ts'
-find = "      if (view.label === undefined || titles[key] === undefined)"
-replace = "      if (view.label !== null)"
+find = "      const title = view.label === undefined || before === undefined ? view.title : before.title;"
+replace = "      const title = view.title;"
 catcher = { test = "plugins/layout/src/tabs.test.ts", title = "titles a tab with its view's label query answered for the tab's input, asks once per call, and shows the catalog title until it answers" }
 
 [[mutant]]
 id = "layout: (titles) a renamed catalog entry keeps its old title"
 file = 'plugins/layout/src/screen.ts'
-find = "      if (view.label === undefined || titles[key] === undefined)"
-replace = "      if (titles[key] === undefined)"
+find = "      const title = view.label === undefined || before === undefined ? view.title : before.title;"
+replace = "      const title = before === undefined ? view.title : before.title;"
 catcher = { test = "plugins/layout/src/tabs.test.ts", title = "titles a tab after the catalog entry of its own call, after its action's first entry when the catalog does not list the call, and after the entry's new title when it changes" }
 
 [[mutant]]
@@ -349,6 +349,41 @@ file = 'plugins/layout/src/device.ts'
 find = "      catalog = catalogOf(decoded.views);\n      commit(layout);\n"
 replace = "      catalog = catalogOf(decoded.views);\n"
 catcher = { test = "plugins/layout/src/tabs.test.ts", title = "titles a tab after the catalog entry of its own call, after its action's first entry when the catalog does not list the call, and after the entry's new title when it changes" }
+
+[[mutant]]
+id = "layout: (switcher) the list does not scroll to its highlighted tab"
+file = 'plugins/layout/src/desktop.ts'
+find = "            p: { reveal: `recent:${order[at]}` },"
+replace = "            p: {},"
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "scrolls the ⌃Tab list to its highlighted tab, in a list no taller than most of the window" }
+
+[[mutant]]
+id = "layout: (switcher) the list grows past the window"
+file = 'plugins/layout/src/desktop.ts'
+find = "            maxHeight: \"80%\",\n"
+replace = ""
+catcher = { test = "plugins/layout/src/tabs.test.ts", title = "scrolls the ⌃Tab list to its highlighted tab, in a list no taller than most of the window" }
+
+[[mutant]]
+id = "layout: (titles) a restored tab keeps a stale catalog title until a change"
+file = 'plugins/layout/src/device.ts'
+find = "  commit(layout);\n  openRequested(first.opens);"
+replace = "  askTitles(false);\n  openRequested(first.opens);"
+catcher = { test = "plugins/layout/src/saved.test.ts", title = "takes the catalog's current title for a restored tab whose view has no label query, and saves it, before it first draws" }
+
+[[mutant]]
+id = "layout: (kinds) a tool view no plugin offers counts as a document"
+file = 'plugins/layout/src/screen.ts'
+find = "    ? screen.layout.known[keyOf(call)]?.tool !== true"
+replace = "    ? true"
+catcher = { test = "plugins/layout/src/saved.test.ts", title = "keeps a tool view out of the Space name, the ⌃Tab list and the choice of Pane for a plain open once no plugin offers it, also after a relaunch" }
+
+[[mutant]]
+id = "layout: (kinds) the saved value forgets which views are tools"
+file = 'plugins/layout/src/screen.ts'
+find = "      known = { ...known, [key]: tool ? { title, tool } : { title } };"
+replace = "      known = { ...known, [key]: { title } };"
+catcher = { test = "plugins/layout/src/saved.test.ts", title = "keeps a tool view out of the Space name, the ⌃Tab list and the choice of Pane for a plain open once no plugin offers it, also after a relaunch" }
 
 [[mutant]]
 id = "layout: (phone) a Space in the tab list cannot be closed"
@@ -360,8 +395,8 @@ catcher = { test = "plugins/layout/src/tabs.test.ts", title = "closes a Space fr
 [[mutant]]
 id = "layout: (titles) titles of closed calls stay in the saved value"
 file = 'plugins/layout/src/device.ts'
-find = "    const kept = pruned(withCatalogTitles(next, catalog));"
-replace = "    const kept = withCatalogTitles(next, catalog);"
+find = "    const kept = pruned(withCatalog(next, catalog));"
+replace = "    const kept = withCatalog(next, catalog);"
 catcher = { test = "plugins/layout/src/saved.test.ts", title = "keeps in its saved value the titles of open calls only" }
 
 [[mutant]]
@@ -381,8 +416,8 @@ catcher = { test = "plugins/layout/src/saved.test.ts", title = "saves each chang
 [[mutant]]
 id = "layout: (switcher) tool views are listed"
 file = 'plugins/layout/src/screen.ts'
-find = "      each !== undefined && (each._tag === \"Launcher\" || isDocument(screen.catalog, each.call))"
-replace = "      each !== undefined"
+find = "    return each !== undefined && (each._tag === \"Launcher\" || isDocument(screen, each.call));"
+replace = "    return each !== undefined;"
 catcher = { test = "plugins/layout/src/tabs.test.ts", title = "lists the current Space's tabs but tool views on ⌃Tab, most recent first, moves on each Tab, switches on releasing ⌃, and stays on Escape" }
 
 [[mutant]]
@@ -500,7 +535,7 @@ catcher = { test = "plugins/layout/src/tabs.test.ts", title = "names a Space aft
 [[mutant]]
 id = "layout: (spaces) a Space is named after a tool view"
 file = 'plugins/layout/src/screen.ts'
-find = "    .find((tab) => tab?._tag === \"View\" && isDocument(screen.catalog, tab.call));"
+find = "    .find((tab) => tab?._tag === \"View\" && isDocument(screen, tab.call));"
 replace = "    .find((tab) => tab?._tag === \"View\");"
 catcher = { test = "plugins/layout/src/tabs.test.ts", title = "names a Space after its most recently focused document tab, adds one with +, and keeps one new Space when the last one closes" }
 

@@ -3,6 +3,9 @@ import * as Schema from "effect/Schema";
 import {
   note,
   beta,
+  inspect,
+  catalog,
+  switcher,
   views,
   panes,
   spaces,
@@ -62,10 +65,12 @@ describe("Tabs", () => {
     open(note("1"));
     open(note("2"));
     press("Close Note 1");
-    const titles = Schema.decodeUnknownSync(
-      Schema.Struct({ titles: Schema.Record(Schema.String, Schema.String) }),
-    )(saves.at(-1)).titles;
-    expect(Object.values(titles)).toStrictEqual(["Note 2"]);
+    const known = Schema.decodeUnknownSync(
+      Schema.Struct({
+        known: Schema.Record(Schema.String, Schema.Struct({ title: Schema.String })),
+      }),
+    )(saves.at(-1)).known;
+    expect(Object.values(known).map((each) => each.title)).toStrictEqual(["Note 2"]);
   });
 
   it("starts fresh and saves nothing from a saved value it cannot read", () => {
@@ -79,17 +84,17 @@ describe("Tabs", () => {
       null,
       '["acme/beta/view",{}]',
       { ...good, version: 2 },
-      { version: 1, spaces: good.spaces, current: "s9", titles: {} },
-      { version: 1, spaces: [], current: "s1", titles: {} },
+      { version: 1, spaces: good.spaces, current: "s9", known: {} },
+      { version: 1, spaces: [], current: "s1", known: {} },
       {
         version: 1,
         spaces: good.spaces.map((space) => ({ ...space, recent: [] })),
         current: "s1",
-        titles: {},
+        known: {},
       },
     ];
     expect(
-      mount({ saved: { version: 1, spaces: good.spaces, current: "s1", titles: {} } }).tree(),
+      mount({ saved: { version: 1, spaces: good.spaces, current: "s1", known: {} } }).tree(),
     ).not.toStrictEqual(mount().tree());
     for (const saved of junk) {
       const { tree, saves } = mount({ saved });
@@ -152,5 +157,36 @@ describe("Tabs", () => {
     });
     for (const event of ["close-pane:t2", "split-down:t3", "close-pane:t1"])
       expect(() => huge.instance.dispatch(event, plain)).not.toThrow();
+  });
+
+  it("takes the catalog's current title for a restored tab whose view has no label query, and saves it, before it first draws", () => {
+    const first = mount();
+    first.open(beta);
+    const renamed = catalog.map((view) =>
+      view.call.action === beta.action ? { ...view, title: "Beta Two" } : view,
+    );
+    const again = mount({ saved: first.saves.at(-1), props: { views: renamed } });
+    expect(again.renders).toHaveLength(1);
+    expect(panes(again.tree())[0]?.tabs).toStrictEqual(["Beta Two"]);
+    expect(again.saves).toHaveLength(1);
+  });
+
+  it("keeps a tool view out of the Space name, the ⌃Tab list and the choice of Pane for a plain open once no plugin offers it, also after a relaunch", () => {
+    const { tree, open, key, update, saves } = mount();
+    open(note("1"));
+    open(inspect, { shift: true });
+    const withoutTools = { views: catalog.filter((view) => view.call.action !== inspect.action) };
+    update(withoutTools);
+    expect(spaces(tree())).toStrictEqual(["[Note 1]"]);
+    key("cycle-next");
+    expect(switcher(tree())).toStrictEqual(["[Note 1]"]);
+    key("cycle-cancel");
+    const again = mount({ saved: saves.at(-1), props: withoutTools });
+    expect(spaces(again.tree())).toStrictEqual(["[Note 1]"]);
+    open(note("2"));
+    expect(panes(tree()).map((each) => each.tabs)).toStrictEqual([
+      ["Note 1", "Note 2"],
+      ["Inspector"],
+    ]);
   });
 });

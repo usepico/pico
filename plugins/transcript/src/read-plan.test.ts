@@ -1,14 +1,32 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Tracer from "effect/Tracer";
+import { Actions } from "@usepico/kernel-api";
 import { Sqlite } from "@usepico/sqlite";
-import { Seq, type TranscriptApi } from "@usepico/transcript/api";
+import { Seq, TranscriptApi } from "@usepico/transcript/api";
 import { asChat, dataDir, S1 } from "../test/chat.ts";
-import { readStatement } from "./entries.ts";
 
-type Range = typeof TranscriptApi.actions.read.input.Type;
+const { read } = TranscriptApi.actions;
 
 const kinds = (...values: [string, ...Array<string>]) =>
   ({ _tag: "In", field: "kind", values }) as const;
+
+const sentBy = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.gen(function* () {
+    const spans: Array<Tracer.NativeSpan> = [];
+    const tracer = Tracer.make({
+      span: (options) => {
+        const span = new Tracer.NativeSpan(options);
+        spans.push(span);
+        return span;
+      },
+    });
+    yield* Effect.withTracer(effect, tracer);
+    return spans.flatMap((span) => {
+      const text = span.attributes.get("db.query.text");
+      return typeof text === "string" ? [text] : [];
+    });
+  });
 
 describe("read with where In", () => {
   it.effect(
@@ -16,20 +34,7 @@ describe("read with where In", () => {
     () =>
       Effect.gen(function* () {
         const dir = yield* dataDir;
-        yield* asChat(dir, Effect.void);
-        const sql = yield* Sqlite.open(`${dir}/transcript.db`, {});
-        const accessesOf = (range: Range) =>
-          Effect.gen(function* () {
-            const [text, params] = (yield* readStatement(sql, range)).compile();
-            const plan = yield* sql.unsafe<{ readonly detail: string }>(
-              `EXPLAIN QUERY PLAN ${text}`,
-              params,
-            );
-            return plan
-              .map(({ detail }) => detail.replace(/ \(.*\)$/, ""))
-              .filter((access) => /^(?:SEARCH|SCAN) entries /.test(access));
-          });
-        const ranges: ReadonlyArray<Range> = [
+        const ranges: ReadonlyArray<typeof read.input.Type> = [
           { session: S1, where: kinds("rewind"), order: "desc", limit: 1 },
           {
             session: S1,
@@ -46,11 +51,30 @@ describe("read with where In", () => {
             limit: 50,
           },
         ];
-        const used = yield* Effect.forEach(ranges, accessesOf);
-        expect(used).toStrictEqual(
+        const sent = yield* asChat(
+          dir,
+          Effect.forEach(ranges, (range) => sentBy(Actions.call(read, range))),
+        );
+        const sql = yield* Sqlite.open(`${dir}/transcript.db`, {});
+        const accesses = yield* Effect.forEach(sent, (texts) =>
+          Effect.forEach(
+            texts.filter((text) => text.includes("json_each")),
+            (text) =>
+              Effect.map(
+                sql.unsafe<{ readonly detail: string }>(`EXPLAIN QUERY PLAN ${text}`),
+                (plan) =>
+                  plan
+                    .map(({ detail }) => detail.replace(/ \(.*\)$/, ""))
+                    .filter((access) => /^(?:SEARCH|SCAN) entries /.test(access)),
+              ),
+          ),
+        );
+        expect(accesses).toStrictEqual(
           ranges.map(() => [
-            "SEARCH entries USING INTEGER PRIMARY KEY",
-            "SEARCH entries USING COVERING INDEX entries_session_kind_seq",
+            [
+              "SEARCH entries USING INTEGER PRIMARY KEY",
+              "SEARCH entries USING COVERING INDEX entries_session_kind_seq",
+            ],
           ]),
         );
       }).pipe(Effect.scoped),

@@ -267,11 +267,11 @@ catcher = { test = 'plugins/transcript/src/read-plan.test.ts', title = 'finds th
 id = 'transcript: read with where reads every row of its kinds before the limit'
 file = 'plugins/transcript/src/entries.ts'
 find = '''
-        WHERE seq IN (SELECT seq FROM entries INDEXED BY entries_session_kind_seq ${range})
-        ORDER BY seq ${direction}
+                WHERE seq IN (SELECT seq FROM entries INDEXED BY entries_session_kind_seq ${range})
+                ORDER BY seq ${direction}
 '''
 replace = '''
-        INDEXED BY entries_session_kind_seq ${range}
+                INDEXED BY entries_session_kind_seq ${range}
 '''
 catcher = { test = 'plugins/transcript/src/read-plan.test.ts', title = 'finds the seqs in the session-kind-seq index alone and reads only those rows, for one kind or several, either order, with or without bounds' }
 
@@ -279,11 +279,11 @@ catcher = { test = 'plugins/transcript/src/read-plan.test.ts', title = 'finds th
 id = 'transcript: read with where answers oldest first whatever the order'
 file = 'plugins/transcript/src/entries.ts'
 find = '''
-        WHERE seq IN (SELECT seq FROM entries INDEXED BY entries_session_kind_seq ${range})
-        ORDER BY seq ${direction}
+                ORDER BY seq ${direction}
+              `;
 '''
 replace = '''
-        WHERE seq IN (SELECT seq FROM entries INDEXED BY entries_session_kind_seq ${range})
+              `;
 '''
 catcher = { test = 'plugins/transcript/src/read.test.ts', title = "with where In answers, for each order, limit and bound, the entries a filter of the session's entries by kind would, while another session's entries interleave" }
 
@@ -304,10 +304,10 @@ catcher = { test = 'plugins/transcript/src/read.test.ts', title = 'answers entri
 id = "transcript: read's last applies where"
 file = 'plugins/transcript/src/entries.ts'
 find = '''
-            last: lastOf(range.session),
+            last: lastOf(session),
 '''
 replace = '''
-            last: Effect.map(sql<{ readonly last: Seq | null }>`SELECT MAX(seq) AS last FROM entries WHERE session_id = ${range.session} ${range.where === undefined ? sql.literal("") : sql`AND kind IN ${sql.in(range.where.values)}`}`, ([row]) => row?.last ?? null),
+            last: Effect.map(sql<{ readonly last: Seq | null }>`SELECT MAX(seq) AS last FROM entries WHERE session_id = ${session} ${where === undefined ? sql.literal("") : sql`AND kind IN (SELECT value FROM json_each(${values}))`}`, ([row]) => row?.last ?? null),
 '''
 catcher = { test = 'plugins/transcript/src/read.test.ts', title = "with where In keeps the entries whose kind is listed, together with after, before, order and limit, and last stays the session's newest seq" }
 
@@ -315,7 +315,7 @@ catcher = { test = 'plugins/transcript/src/read.test.ts', title = "with where In
 id = 'transcript: read answers last null'
 file = 'plugins/transcript/src/entries.ts'
 find = '''
-            last: lastOf(range.session),
+            last: lastOf(session),
 '''
 replace = '''
             last: Effect.succeed(null),

@@ -47,7 +47,7 @@ export const UiApi = Plugin.api("pico/ui", {
     }),
     open: Action.command({
       description:
-        "Asks every client to show a view: pico/ui delivers the call, with a fresh id, to each subscription of pico/ui/opens open at that moment, and answers how many it reached. Each client decides what to do with it, such as open it in a new tab. The call's action must be the action of a view pico/ui/list answers at that moment; otherwise pico/ui/open fails and delivers nothing. pico/ui keeps no open, so a subscription that starts later never sees it.",
+        "Asks every client to show a view: pico/ui delivers the call, with a fresh id, to each subscription of pico/ui/opens open at that moment, and answers how many it reached. Each client decides what to do with it, such as open it in a new tab. The call's action must be the action of a view pico/ui/list answers at that moment; otherwise pico/ui/open fails and delivers nothing. pico/ui stores no request, so a subscription that starts later never receives it.",
       input: Schema.Struct({ call: Call }),
       output: Schema.Struct({ reached: Schema.Int }),
     }),

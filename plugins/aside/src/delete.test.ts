@@ -13,7 +13,6 @@ import {
   type Kit,
   readAll,
   S1,
-  settle,
   share,
   text,
   texts,
@@ -48,10 +47,9 @@ describe("pico/aside and pico/loop/delete", () => {
           const asking = yield* Effect.forkChild(ask("old private question"));
           const held = yield* kit.next;
           expect(yield* deleteS1).toStrictEqual({ _tag: "Deleted" });
-          expect(yield* Fiber.join(asking)).toStrictEqual({ _tag: "NoSession" });
           yield* create();
           yield* kit.reply(held, text("old private answer"));
-          yield* settle;
+          expect(yield* Fiber.join(asking)).toStrictEqual({ _tag: "NoSession" });
           yield* kit.send(2, "B");
           const run = yield* kit.answer(text("reply to B"));
           expect(run.messages).toStrictEqual([user("B")]);
@@ -70,10 +68,9 @@ describe("pico/aside and pico/loop/delete", () => {
           const sharing = yield* Effect.forkChild(share(thread));
           const held = yield* kit.next;
           expect(yield* deleteS1).toStrictEqual({ _tag: "Deleted" });
-          expect(yield* Fiber.join(sharing)).toStrictEqual({ _tag: "NoSession" });
           yield* create();
           yield* kit.reply(held, text("old private context"));
-          yield* settle;
+          expect(yield* Fiber.join(sharing)).toStrictEqual({ _tag: "NoSession" });
           yield* kit.send(2, "B");
           const run = yield* kit.answer(text("reply to B"));
           expect(texts(run.messages)).toStrictEqual(["B"]);

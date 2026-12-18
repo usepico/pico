@@ -1,6 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { Actions } from "@usepico/kernel-api";
+import * as Option from "effect/Option";
+import * as Stream from "effect/Stream";
+import { Actions, Kernel } from "@usepico/kernel-api";
 import { UiApi } from "@usepico/ui/api";
 import { withUi, withWarnings } from "../test/ui.ts";
 
@@ -35,6 +37,29 @@ describe("pico/ui/list", () => {
           expect(answered).toStrictEqual([view("alpha", "Alpha"), view("beta", "Beta"), inspector]),
         ),
       ),
+  );
+
+  it.effect("answers views whose calls subscribe, and whose label answers the view's title", () =>
+    withUi(
+      ["alpha", "beta"],
+      Effect.gen(function* () {
+        const answered = yield* views;
+        const firsts = yield* Effect.forEach(answered, ({ call }) =>
+          Effect.flatMap(Kernel.subscribe(call.action, call.input), Stream.runHead),
+        );
+        expect(firsts.map(Option.getOrUndefined)).toMatchObject([
+          { _tag: "Snapshot" },
+          { _tag: "Snapshot" },
+          { _tag: "Snapshot" },
+        ]);
+        const titles = yield* Effect.all(
+          answered.flatMap(({ label, call }) =>
+            label === undefined ? [] : [Kernel.call(label, call.input)],
+          ),
+        );
+        expect(titles).toStrictEqual([{ _tag: "Success", output: "Inspector" }]);
+      }),
+    ),
   );
 
   it.effect(

@@ -1,9 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
-import { Actions } from "@usepico/kernel-api";
+import { Actions, Kernel } from "@usepico/kernel-api";
 import { UiApi } from "@usepico/ui/api";
 import type { ViewOp } from "@usepico/ui-api";
 import { keys } from "../test/fixtures/plugin-many-fills/src/index.ts";
@@ -65,6 +66,29 @@ describe("pico/ui/slot", () => {
       ),
   );
 
+  it.effect("gives rows whose Subscribe nodes subscribe to each filler's own view", () =>
+    withUi(
+      ["alpha", "beta"],
+      Effect.gen(function* () {
+        const drawn = yield* Effect.forEach(
+          rowsOf(yield* first("pico/layout/strip-end")),
+          ({ node }) =>
+            Effect.gen(function* () {
+              if (typeof node === "string" || node.t !== "Subscribe")
+                throw new Error("pico/ui/slot sent a row of another node");
+              const ops = yield* Kernel.subscribe(node.p.action, node.p.input);
+              return yield* Stream.runHead(ops);
+            }),
+        );
+        const text = (words: string) => ({
+          _tag: "Snapshot",
+          rows: [{ key: "text", order: "0", node: { t: "Text", c: [words] } }],
+        });
+        expect(drawn.map(Option.getOrUndefined)).toStrictEqual([text("A"), text("B")]);
+      }),
+    ),
+  );
+
   it.effect(
     "skips a fills handler that fails or returns a value the schema rejects, and keeps the fills the other plugins add",
     () =>
@@ -121,6 +145,20 @@ describe("pico/ui/slot", () => {
         );
         expect(sorted.map((row) => row.key)).toStrictEqual(keys);
       }),
+    ),
+  );
+
+  it.effect("passes each fill's call to its row's Subscribe node unchanged, input included", () =>
+    withUi(
+      ["many-fills"],
+      Effect.map(first("acme/many-fills/list"), (answered) =>
+        expect(rowsOf(answered).map((row) => row.node)).toStrictEqual(
+          keys.map((key) => ({
+            t: "Subscribe",
+            p: { action: "acme/many-fills/item", input: { key } },
+          })),
+        ),
+      ),
     ),
   );
 

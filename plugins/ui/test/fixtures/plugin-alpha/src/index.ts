@@ -13,6 +13,11 @@ const AlphaApi = Plugin.api("acme/alpha", {
       stream: true,
       output: ViewOp,
     }),
+    badge: Action.query({
+      description: "Streams Alpha's badge: one row with the text A.",
+      stream: true,
+      output: ViewOp,
+    }),
     ping: Action.command({
       description: "Counts one ping and answers how many pings it has counted.",
       output: Schema.Int,
@@ -42,7 +47,7 @@ export default Plugin.define(AlphaApi, {
             {
               slot: "pico/layout/strip-end",
               key: "alpha",
-              call: { action: "acme/alpha/badge", input: {} },
+              call: { action: AlphaApi.actions.badge.name, input: {} },
             },
           ]),
         { stage: "extend" },
@@ -65,6 +70,18 @@ export default Plugin.define(AlphaApi, {
                       },
                     },
                   ],
+                }),
+                Stream.never,
+              ),
+            ),
+        },
+        badge: {
+          run: () =>
+            Effect.succeed(
+              Stream.concat(
+                Stream.succeed({
+                  _tag: "Snapshot",
+                  rows: [{ key: "text", order: "0", node: { t: "Text", c: ["A"] } }],
                 }),
                 Stream.never,
               ),

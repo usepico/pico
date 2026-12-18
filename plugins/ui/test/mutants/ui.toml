@@ -267,8 +267,8 @@ catcher = { test = 'plugins/ui/src/open.test.ts', title = "fails, naming the act
 [[mutant]]
 id = "ui: (open) each subscription gets its own id"
 file = 'plugins/ui/src/index.ts'
-find = 'Queue.offer(queue, open),'
-replace = 'Queue.offer(queue, { ...open, id: crypto.randomUUID() }),'
+find = 'Queue.offer(queue, open)'
+replace = 'Queue.offer(queue, { ...open, id: crypto.randomUUID() })'
 catcher = { test = 'plugins/ui/src/open.test.ts', title = "delivers an open once to every pico/ui/opens subscription, with one id, answers how many it reached, and never to a later subscription" }
 
 [[mutant]]
@@ -297,3 +297,45 @@ replace = '''
         (queue) =>
           Effect.as(Effect.void, queue) ?? Effect.andThen('''
 catcher = { test = 'plugins/ui/src/open.test.ts', title = "answers that it reached none when no subscription is open" }
+
+[[mutant]]
+id = "ui: (slot) a row draws the fill's action as text instead of subscribing to its call"
+file = 'plugins/ui/src/index.ts'
+find = 'node: { t: "Subscribe", p: fill.call },'
+replace = 'node: { t: "Text", c: [fill.call.action] },'
+catcher = { test = 'plugins/ui/src/slot.test.ts', title = "gives rows whose Subscribe nodes subscribe to each filler's own view" }
+
+[[mutant]]
+id = "ui: (slot) a row's Subscribe node drops the call's input"
+file = 'plugins/ui/src/index.ts'
+find = 'node: { t: "Subscribe", p: fill.call },'
+replace = 'node: { t: "Subscribe", p: { action: fill.call.action, input: {} } },'
+catcher = { test = 'plugins/ui/src/slot.test.ts', title = "passes each fill's call to its row's Subscribe node unchanged, input included" }
+
+[[mutant]]
+id = "ui: (open) reached counts every subscription, also one that fell behind"
+file = 'plugins/ui/src/index.ts'
+find = 'return { reached: offered.filter(Boolean).length };'
+replace = 'return { reached: offered.length };'
+catcher = { test = 'plugins/ui/src/open.test.ts', title = "ends a subscription that falls 16 opens behind with a failure, and counts only the subscriptions that received an open" }
+
+[[mutant]]
+id = "ui: (open) reached is always zero"
+file = 'plugins/ui/src/index.ts'
+find = 'return { reached: offered.filter(Boolean).length };'
+replace = 'return { reached: 0 };'
+catcher = { test = 'plugins/ui/src/open.test.ts', title = "delivers an open once to every pico/ui/opens subscription, with one id, answers how many it reached, and never to a later subscription" }
+
+[[mutant]]
+id = "ui: (opens) a subscription's backlog is unbounded"
+file = 'plugins/ui/src/index.ts'
+find = 'Queue.dropping<Open, ActionFailed>(backlog)'
+replace = 'Queue.unbounded<Open, ActionFailed>()'
+catcher = { test = 'plugins/ui/src/open.test.ts', title = "ends a subscription that falls 16 opens behind with a failure, and counts only the subscriptions that received an open" }
+
+[[mutant]]
+id = "ui: (opens) a subscription that falls behind misses opens without ending"
+file = 'plugins/ui/src/index.ts'
+find = ''': Queue.fail('''
+replace = ''': Effect.as(Effect.void, queue) ?? Queue.fail('''
+catcher = { test = 'plugins/ui/src/open.test.ts', title = "ends a subscription that falls 16 opens behind with a failure, and counts only the subscriptions that received an open" }

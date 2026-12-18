@@ -9,7 +9,14 @@ import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
 import * as Scope from "effect/Scope";
 import * as Kernel from "@usepico/kernel";
-import { type HandlerServices, Hooks, KernelApi, Plugin, type Uses } from "@usepico/kernel-api";
+import {
+  type HandlerServices,
+  Hooks,
+  type Kernel as KernelService,
+  KernelApi,
+  Plugin,
+  type Uses,
+} from "@usepico/kernel-api";
 import ui from "@usepico/ui";
 import { UiApi } from "@usepico/ui/api";
 import aaaTheme from "./fixtures/plugin-aaa-theme/src/index.ts";
@@ -53,7 +60,15 @@ const fixtures = {
 };
 type Fixture = keyof typeof fixtures;
 
-type Script<A> = Effect.Effect<A, unknown, HandlerServices | Scope.Scope | Uses<typeof UiApi.name>>;
+type Script<A> = Effect.Effect<
+  A,
+  unknown,
+  | HandlerServices
+  | KernelService
+  | Scope.Scope
+  | Uses<typeof KernelApi.name>
+  | Uses<typeof UiApi.name>
+>;
 
 const probe = <A>(script: Script<A>, done: Deferred.Deferred<A, unknown>) =>
   Plugin.define(Plugin.api("test/probe", {}), {

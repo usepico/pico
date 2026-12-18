@@ -1,6 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
+import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { Actions } from "@usepico/kernel-api";
@@ -77,6 +79,38 @@ describe("pico/ui/open", () => {
           const failed = yield* Effect.flip(open({ action: "acme/alpha/ping", input: {} }));
           expect(failed.message).toContain("acme/alpha/ping");
           yield* nothingWithin(items);
+        }),
+      ),
+  );
+  it.effect(
+    "ends a subscription that falls 16 opens behind with a failure, and counts only the subscriptions that received an open",
+    () =>
+      withUi(
+        ["alpha"],
+        Effect.gen(function* () {
+          const stalled = yield* opens;
+          const reading = yield* opens;
+          const read = yield* Effect.forkChild(Stream.runCollect(Stream.take(reading, 40)));
+          const reached = yield* Effect.forEach(Array.from({ length: 40 }), () =>
+            Effect.map(open(call), (answer) => answer.reached),
+          );
+          expect((yield* Fiber.join(read)).length).toBe(40);
+          const firstMissed = reached.indexOf(1);
+          expect(firstMissed).toBeGreaterThanOrEqual(16);
+          expect(reached.slice(0, firstMissed).every((count) => count === 2)).toBe(true);
+          expect(reached.slice(firstMissed).every((count) => count === 1)).toBe(true);
+          const delivered = yield* Ref.make(0);
+          const drained = yield* Effect.forkChild(
+            Effect.flip(
+              Stream.runForEach(stalled, () => Ref.update(delivered, (count) => count + 1)),
+            ),
+          );
+          yield* TestClock.adjust("2 seconds");
+          const ended = drained.pollUnsafe();
+          expect(ended && Exit.isSuccess(ended) ? ended.value.message : ended).toContain(
+            "pico/ui/opens",
+          );
+          expect(yield* Ref.get(delivered)).toBe(firstMissed);
         }),
       ),
   );

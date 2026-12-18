@@ -9,6 +9,8 @@ import { type Fill, UiApi } from "./api.ts";
 type TokenDefault = (typeof UiApi.hooks.tokens.value.Type)[number];
 type Open = typeof UiApi.actions.opens.output.Type;
 
+const backlog = 16;
+
 const withDefault = (table: ThemeTable, token: TokenDefault): ThemeTable => ({
   light: { ...table.light, colors: { [token.name]: token.light, ...table.light.colors } },
   dark: { ...table.dark, colors: { [token.name]: token.dark, ...table.dark.colors } },
@@ -28,9 +30,9 @@ const rowsOf = (slot: string, fills: ReadonlyArray<Fill>): ReadonlyArray<Row> =>
 export const ui = Plugin.define(UiApi, {
   setup: () =>
     Effect.gen(function* () {
-      const subscribers = yield* Ref.make<ReadonlySet<Queue.Queue<Open>>>(new Set());
+      const subscribers = yield* Ref.make<ReadonlySet<Queue.Queue<Open, ActionFailed>>>(new Set());
       const subscribed = Effect.acquireRelease(
-        Effect.tap(Queue.unbounded<Open>(), (queue) =>
+        Effect.tap(Queue.dropping<Open, ActionFailed>(backlog), (queue) =>
           Ref.update(subscribers, (queues) => new Set([...queues, queue])),
         ),
         (queue) =>
@@ -71,7 +73,16 @@ export const ui = Plugin.define(UiApi, {
                 );
               const open = { id: crypto.randomUUID(), call };
               const offered = yield* Effect.forEach(yield* Ref.get(subscribers), (queue) =>
-                Queue.offer(queue, open),
+                Effect.tap(Queue.offer(queue, open), (took) =>
+                  took
+                    ? Effect.void
+                    : Queue.fail(
+                        queue,
+                        ActionFailed.failed(
+                          `pico/ui/opens fell ${backlog} opens behind, so pico/ui ended it; subscribe again`,
+                        ),
+                      ),
+                ),
               );
               return { reached: offered.filter(Boolean).length };
             }),

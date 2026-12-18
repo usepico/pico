@@ -1,17 +1,36 @@
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { Action, Hooks, Plugin } from "@usepico/kernel-api";
 import { ViewOp } from "@usepico/ui-api";
 import { UiApi } from "../../../../src/api.ts";
 
+const viewOf = (description: string) => Action.query({ description, stream: true, output: ViewOp });
+
 const BetaApi = Plugin.api("acme/beta", {
   actions: {
-    view: Action.query({
-      description: "Streams the view Beta: one row with the text Beta.",
-      stream: true,
-      output: ViewOp,
+    view: viewOf("Streams the view Beta: one row with the text Beta."),
+    inspect: viewOf("Streams the view Inspector: one row with the text Inspector."),
+    badge: viewOf("Streams Beta's badge: one row with the text B."),
+    status: viewOf("Streams Beta's status: one row with the text Beta is up."),
+    title: Action.query({
+      description: "Answers the title of the view Inspector.",
+      output: Schema.String,
     }),
   },
+});
+
+const text = (words: string) => ({
+  run: () =>
+    Effect.succeed(
+      Stream.concat(
+        Stream.succeed({
+          _tag: "Snapshot" as const,
+          rows: [{ key: "text", order: "0", node: { t: "Text" as const, c: [words] } }],
+        }),
+        Stream.never,
+      ),
+    ),
 });
 
 export default Plugin.define(BetaApi, {
@@ -26,9 +45,9 @@ export default Plugin.define(BetaApi, {
             { title: "Beta", call: { action: BetaApi.actions.view.name, input: {} } },
             {
               title: "Inspector",
-              call: { action: "acme/beta/inspect", input: {} },
+              call: { action: BetaApi.actions.inspect.name, input: {} },
               kind: "tool",
-              label: "acme/beta/title",
+              label: BetaApi.actions.title.name,
             },
           ]),
         { stage: "extend" },
@@ -41,29 +60,22 @@ export default Plugin.define(BetaApi, {
             {
               slot: "pico/layout/strip-end",
               key: "beta",
-              call: { action: "acme/beta/badge", input: {} },
+              call: { action: BetaApi.actions.badge.name, input: {} },
             },
             {
               slot: "pico/layout/status",
               key: "beta",
-              call: { action: "acme/beta/status", input: {} },
+              call: { action: BetaApi.actions.status.name, input: {} },
             },
           ]),
         { stage: "extend" },
       );
       return {
-        view: {
-          run: () =>
-            Effect.succeed(
-              Stream.concat(
-                Stream.succeed({
-                  _tag: "Snapshot",
-                  rows: [{ key: "text", order: "0", node: { t: "Text", c: ["Beta"] } }],
-                }),
-                Stream.never,
-              ),
-            ),
-        },
+        view: text("Beta"),
+        inspect: text("Inspector"),
+        badge: text("B"),
+        status: text("Beta is up"),
+        title: { run: () => Effect.succeed("Inspector") },
       };
     }),
 });

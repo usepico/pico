@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from "vitest";
+import type * as Schema from "effect/Schema";
 import { drag } from "@usepico/renderer/drag";
 import {
   bar,
@@ -23,6 +24,7 @@ import {
   splitter,
   tab,
 } from "../test/dragging.tsx";
+import { rgba } from "../test/daemon.tsx";
 import { button, forgetHeard, heard, plain, recorders, recording } from "../test/recording.tsx";
 
 laidOut();
@@ -441,5 +443,32 @@ it("drags nothing from a disabled Pressable", async () => {
   await settled(1);
   expect(heard()).toEqual([["press:S1", plain]]);
   expect(ghost()).toBeUndefined();
+  screen.unmount();
+});
+
+it("draws the ghost in the Theme around its source, also once the source leaves the tree", async () => {
+  const red = { colors: { primary: "#ff0000" } };
+  const themed = (barA: ReadonlyArray<Schema.Json>) => {
+    const tree = layout({ barA });
+    return { ...tree, c: [{ t: "Theme", p: { light: red, dark: red }, c: tree.c }] };
+  };
+  const a1 = tab("tab:a1", 0);
+  const painted = {
+    ...a1,
+    p: {
+      ...a1.p,
+      drag: {
+        ...a1.p.drag,
+        ghost: { t: "Text", p: { style: { backgroundColor: "$primary" } }, c: ["ghost tab:a1"] },
+      },
+    },
+  };
+  const { screen, redraw, a1: source } = await mounted(themed([painted]));
+  await hold(source, [60, 75], [400, 200]);
+  redraw(themed([]));
+  await vi.waitFor(() => expect(screen.container.textContent).not.toContain("tab:a1"));
+  await moves([420, 230]);
+  expect(ghost()?.querySelector("div")?.style.backgroundColor).toBe(rgba("#ff0000"));
+  await release(420, 230);
   screen.unmount();
 });

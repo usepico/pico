@@ -1550,20 +1550,20 @@ id = 'drag: a splitter shows the ghost of the drag before it'
 file = 'packages/renderer/src/drag.tsx'
 find = '''
         setGhost(
-          tree === undefined
-            ? undefined
-            : { tree: decodeDeviceTree(tree), at: pointOf(activatorEvent) },
+          grip._tag === "Item" && tree !== undefined
+            ? { tree: decodeDeviceTree(tree), at: pointOf(activatorEvent), table: grip.table }
+            : undefined,
         );'''
 replace = '''
-        if (tree !== undefined)
-          setGhost({ tree: decodeDeviceTree(tree), at: pointOf(activatorEvent) });'''
+        if (grip._tag === "Item" && tree !== undefined)
+          setGhost({ tree: decodeDeviceTree(tree), at: pointOf(activatorEvent), table: grip.table });'''
 catcher = { test = 'packages/renderer/src/drag.test.tsx', title = "draws the source's ghost 12 px right of and 10 px below the pointer until the drop, and none for a splitter after it" }
 
 [[mutant]]
 id = 'drag: no ghost'
 file = 'packages/renderer/src/drag.tsx'
-find = '{ghost === undefined ? null : <TreeView tree={ghost.tree} />}'
-replace = '{null}'
+find = '              <TreeView tree={ghost.tree} />'
+replace = ''
 catcher = { test = 'packages/renderer/src/drag.test.tsx', title = "draws the source's ghost 12 px right of and 10 px below the pointer until the drop, and none for a splitter after it" }
 
 [[mutant]]
@@ -1775,3 +1775,17 @@ file = 'packages/renderer/src/zones.ts'
 find = '    ["bottom", (rect.bottom - y) / rect.height],'
 replace = '    ["bottom", (rect.bottom - y) / rect.width],'
 catcher = { test = 'packages/renderer/src/zones.test.ts', title = "puts a point within 28% of an edge in that edge's zone, and any other in the center" }
+
+[[mutant]]
+id = 'drag: a ghost keeps none of the images it draws'
+file = 'packages/renderer/src/kept.ts'
+find = '    refsOf(decodeDeviceTree(node.p.drag.ghost), into);'
+replace = '    into;'
+catcher = { test = 'packages/renderer/src/kept.test.tsx', title = "shows the Image a Device's drag ghost drew, fetched before, with no connection on the next launch" }
+
+[[mutant]]
+id = 'drag: a ghost draws in the Theme around its Device, not its source'
+file = 'packages/renderer/src/theme.tsx'
+find = 'export const ThemeTableProvider = Table.Provider;'
+replace = 'export const ThemeTableProvider = ({ children }: { readonly value: ThemeTable; readonly children: ReactNode }) => children;'
+catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'draws the ghost in the Theme around its source, also once the source leaves the tree' }

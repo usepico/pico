@@ -13,6 +13,8 @@ import { fontFamily } from "./fonts.ts";
 
 const Table = createContext<ThemeTable>(defaults);
 
+export const ThemeTableProvider = Table.Provider;
+
 export interface Theme {
   readonly table: ThemeTable;
   readonly scheme: Scheme;

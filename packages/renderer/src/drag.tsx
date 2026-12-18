@@ -13,7 +13,7 @@ import {
 } from "@dnd-kit/core";
 import { type ReactNode, useCallback, useContext, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { Dragged, Resized } from "@usepico/ui-api";
+import type { Dragged, Resized, ThemeTable } from "@usepico/ui-api";
 import type { Dispatch } from "./context.ts";
 import {
   type Bound,
@@ -27,10 +27,16 @@ import {
 import { type Candidate, type Hit, hitOf, targetAt } from "./hit.ts";
 import type { Point } from "./zones.ts";
 import { TreeView } from "./nodes.tsx";
+import { ThemeTableProvider, useTheme } from "./theme.tsx";
 import { decodeDeviceTree, type DeviceTreeOf } from "./tree.ts";
 
 type Grip =
-  | { readonly _tag: "Item"; readonly drag: Drag; readonly to: string }
+  | {
+      readonly _tag: "Item";
+      readonly drag: Drag;
+      readonly to: string;
+      readonly table: ThemeTable;
+    }
   | { readonly _tag: "Resize"; readonly resize: Resize };
 
 type Held =
@@ -40,6 +46,7 @@ type Held =
 interface Ghost {
   readonly tree: DeviceTreeOf;
   readonly at: Point;
+  readonly table: ThemeTable;
 }
 
 const ghostOffset: Point = { x: 12, y: 10 };
@@ -161,9 +168,9 @@ const Scope = ({
         if (grip === undefined) return;
         const tree = grip._tag === "Item" ? grip.drag.ghost : undefined;
         setGhost(
-          tree === undefined
-            ? undefined
-            : { tree: decodeDeviceTree(tree), at: pointOf(activatorEvent) },
+          grip._tag === "Item" && tree !== undefined
+            ? { tree: decodeDeviceTree(tree), at: pointOf(activatorEvent), table: grip.table }
+            : undefined,
         );
         if (grip._tag === "Resize") {
           held.current = { ...grip, last: 0 };
@@ -202,7 +209,11 @@ const Scope = ({
               : { left: ghost.at.x + ghostOffset.x, top: ghost.at.y + ghostOffset.y }),
           }}
         >
-          {ghost === undefined ? null : <TreeView tree={ghost.tree} />}
+          {ghost === undefined ? null : (
+            <ThemeTableProvider value={ghost.table}>
+              <TreeView tree={ghost.tree} />
+            </ThemeTableProvider>
+          )}
         </DragOverlay>,
         document.body,
       )}
@@ -213,11 +224,12 @@ const Scope = ({
 const useGestures = ({ drag, drop, resize }: Gestures): Bound => {
   const own = useId();
   const to = useContext(DragTo);
+  const theme = useTheme();
   const grip: Grip | undefined =
     resize !== undefined
       ? { _tag: "Resize", resize }
       : drag !== undefined && to !== undefined
-        ? { _tag: "Item", drag, to }
+        ? { _tag: "Item", drag, to, table: theme.table }
         : undefined;
   const sourceId = grip?._tag === "Item" ? grip.drag.id : `${own} grip`;
   useResizeCursor(sourceId, resize);

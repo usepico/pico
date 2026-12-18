@@ -345,3 +345,45 @@ it("shows what it showed on the last launch under a banner while pico/server is 
   await vi.waitFor(() => expect(daemon.server.calls).toStrictEqual([ping]));
   await daemon.stop();
 });
+
+// A tab that shows the last drag event its onDrag heard.
+const dragged = `module.exports.Drag = function (props, host) {
+  const draw = (heard) => host.render({ t: "View", p: { onDrag: { event: "drag" } }, c: [
+    { t: "Pressable", p: { onPress: { event: "press" }, label: "a1", drag: { id: "tab:a1", kind: "tab" } }, c: [heard] },
+  ] });
+  draw("none");
+  return {
+    update: () => {},
+    result: () => {},
+    dispatch: (event, value) => draw(event === "drag" ? value.type + " " + value.drag : event),
+    resize: () => {},
+    dispose: () => {},
+  };
+};`;
+
+it("lets Device code hear a drag in the window", async () => {
+  const sha = await sha256(dragged);
+  const node = {
+    t: "Device",
+    p: {
+      module: { sha256: sha, fetch: { action: "acme/drag/device", input: { sha256: sha } } },
+      export: "Drag",
+      props: {},
+    },
+  };
+  const daemon = await serving([root], { "acme/drag/device": dragged });
+  const window = shown(bridgeTo(daemon));
+  await sentUntil(daemon, window.text, "none", rowsOf(node));
+  const tab = window.container.querySelector<HTMLElement>('[aria-label="a1"]');
+  const pointer = (type: string, x: number, target: EventTarget) =>
+    target.dispatchEvent(
+      new PointerEvent(type, { bubbles: true, clientX: x, clientY: 5, isPrimary: true, button: 0 }),
+    );
+  if (tab === null) throw new Error("no tab");
+  pointer("pointerdown", 5, tab);
+  pointer("pointermove", 20, document);
+  await vi.waitFor(() => expect(window.text()).toBe("start tab:a1"));
+  pointer("pointerup", 20, document);
+  await vi.waitFor(() => expect(window.text()).toBe("cancel tab:a1"));
+  await daemon.stop();
+});

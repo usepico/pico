@@ -11,6 +11,7 @@ import {
   Surface,
   useConnection,
 } from "@usepico/renderer";
+import { drag } from "@usepico/renderer/drag";
 import type { Bridge } from "../bridge.ts";
 import { sha256 } from "./client.ts";
 import { attempt } from "./connect.ts";
@@ -37,7 +38,7 @@ export const App = ({ bridge }: { readonly bridge: Bridge }) => {
                 text={(down.lost ? attemptingToReconnect : attemptingToConnect)(down.failure)}
               />
             )}
-            <Roots roots={roots} client={client} store={store} />
+            <Roots roots={roots} client={client} store={store} drag={drag} />
           </>
         )}
       </Surface>

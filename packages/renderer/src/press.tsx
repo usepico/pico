@@ -1,6 +1,7 @@
 import { type ReactNode, useCallback, useRef, useState } from "react";
 import { type LayoutChangeEvent, Platform, Pressable, View } from "react-native";
 import type { Modifiers, ViewStyle } from "@usepico/ui-api";
+import type { Bound } from "./gestures.ts";
 import { resolveStyle, useTheme } from "./theme.tsx";
 
 interface Held {
@@ -36,6 +37,8 @@ interface Props {
   readonly label: string | undefined;
   readonly style: ViewStyle | undefined;
   readonly pressedStyle: ViewStyle | undefined;
+  readonly hoverStyle: ViewStyle | undefined;
+  readonly bound: Bound | undefined;
   readonly onLayout: ((event: LayoutChangeEvent) => void) | undefined;
   readonly children: ReactNode;
 }
@@ -43,9 +46,20 @@ interface Props {
 // react-native-web's Pressable never presses on an ⌥-click, and macOS sends a ⌃-click as a
 // contextmenu event with no click. react-native-web draws role="button" as a <button>, which the
 // browser clicks on Enter and Space.
-const WebPress = ({ onPress, disabled, label, style, pressedStyle, onLayout, children }: Props) => {
+const WebPress = ({
+  onPress,
+  disabled,
+  label,
+  style,
+  pressedStyle,
+  hoverStyle,
+  bound,
+  onLayout,
+  children,
+}: Props) => {
   const theme = useTheme();
   const [pressed, setPressed] = useState(false);
+  const [hovered, setHovered] = useState(false);
   const release = () => setPressed(false);
   const latest = useRef({ onPress, disabled });
   latest.current = { onPress, disabled };
@@ -80,18 +94,42 @@ const WebPress = ({ onPress, disabled, label, style, pressedStyle, onLayout, chi
       element.removeEventListener("blur", keyUp);
     };
   }, []);
+  const bind = bound?.ref;
+  const ref = useCallback(
+    (element: unknown) => {
+      const stop = listen(element);
+      bind?.(element);
+      return () => {
+        stop?.();
+        bind?.(null);
+      };
+    },
+    [bind],
+  );
+  const drawn = {
+    ...style,
+    ...(hovered ? hoverStyle : undefined),
+    ...(pressed ? pressedStyle : undefined),
+  };
   return (
     <View
-      ref={listen}
+      ref={ref}
       role="button"
       tabIndex={disabled ? -1 : 0}
       aria-disabled={disabled}
       {...(label === undefined ? {} : { "aria-label": label })}
       onLayout={onLayout}
-      style={resolveStyle(theme, pressed ? { ...style, ...pressedStyle } : style)}
-      onPointerDown={({ nativeEvent }) => setPressed(!disabled && nativeEvent.button === 0)}
+      style={resolveStyle(theme, drawn)}
+      onPointerDown={(event) => {
+        setPressed(!disabled && event.nativeEvent.button === 0);
+        bound?.onPointerDown?.(event);
+      }}
       onPointerUp={release}
-      onPointerLeave={release}
+      onPointerEnter={() => setHovered(true)}
+      onPointerLeave={() => {
+        release();
+        setHovered(false);
+      }}
       onPointerCancel={release}
     >
       {children}

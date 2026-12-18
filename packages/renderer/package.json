@@ -5,9 +5,11 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./drag": "./src/drag.tsx",
     "./testing": "./src/testing/index.ts"
   },
   "dependencies": {
+    "@dnd-kit/core": "catalog:",
     "@usepico/ui-api": "workspace:*",
     "effect": "catalog:",
     "tinykeys": "catalog:"

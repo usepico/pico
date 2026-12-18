@@ -1,5 +1,5 @@
 import { createContext, type ReactNode, useContext, useMemo } from "react";
-import { useColorScheme } from "react-native";
+import { Platform, useColorScheme } from "react-native";
 import {
   defaults,
   merge,
@@ -43,11 +43,13 @@ export type Resolved = Readonly<Record<string, string | number | undefined>>;
 export const color = ({ table, scheme }: Theme, value: string) =>
   resolveColor(table, scheme, value);
 
-// Turns $token colors, $radius and $font-* into the values the theme gives them in this scheme.
+// Turns $token colors, $radius and $font-* into the values the theme gives them in this scheme. A
+// phone has no pointer to draw a cursor for.
 export const resolveStyle = (theme: Theme, style: TextStyle | undefined): Resolved => {
   const resolved: Record<string, string | number | undefined> = {};
   const { radius, fonts } = theme.table[theme.scheme];
   for (const [key, value] of Object.entries(style ?? {})) {
+    if (key === "cursor" && Platform.OS !== "web") continue;
     if (typeof value === "string" && colorKeys.has(key)) resolved[key] = color(theme, value);
     else if (key === "borderRadius" && value === "$radius") resolved[key] = radius;
     else if (key === "fontFamily")

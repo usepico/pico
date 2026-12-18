@@ -1481,3 +1481,230 @@ find = """        AND NOT EXISTS (SELECT 1 FROM rendered WHERE rendered.sha256 =
 replace = """`;
     }),"""
 catcher = { test = 'packages/renderer/src/kept.test.tsx', title = "shows an Image that a Device's code drew, fetched before, with no connection on the next launch" }
+
+[[mutant]]
+id = 'drag: an edge zone reaches 5% in'
+file = 'packages/renderer/src/hit.ts'
+find = 'const edge = 0.28;'
+replace = 'const edge = 0.05;'
+catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'tells the onDrag above the source each zone of a pane it crosses once, and drops on the last' }
+
+[[mutant]]
+id = 'drag: the left and right zones swap'
+file = 'packages/renderer/src/hit.ts'
+find = '    ["left", (x - rect.left) / rect.width],'
+replace = '    ["right", (x - rect.left) / rect.width],'
+catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'tells the onDrag above the source each zone of a pane it crosses once, and drops on the last' }
+
+[[mutant]]
+id = 'drag: the top zone is the bottom'
+file = 'packages/renderer/src/hit.ts'
+find = '    ["top", (y - rect.top) / rect.height],'
+replace = '    ["bottom", (y - rect.top) / rect.height],'
+catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'tells the top and bottom zones of a pane' }
+
+[[mutant]]
+id = 'drag: a list counts the children that start before the pointer'
+file = 'packages/renderer/src/hit.ts'
+find = 'return axis === "x" ? rect.left + rect.width / 2 < x : rect.top + rect.height / 2 < y;'
+replace = 'return axis === "x" ? rect.left < x : rect.top + rect.height / 2 < y;'
+catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'tells the index in a list as the pointer passes the middle of each child, and drops there' }
+
+[[mutant]]
+id = 'drag: a list on y counts along x'
+file = 'packages/renderer/src/hit.ts'
+find = 'return axis === "x" ? rect.left + rect.width / 2 < x : rect.top + rect.height / 2 < y;'
+replace = 'return rect.left + rect.width / 2 < x;'
+catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'tells the innermost target that takes the kind, the index along y of a list on y, and nothing outside the scroll view around a target' }
+
+[[mutant]]
+id = 'drag: the outermost target wins'
+file = 'packages/renderer/src/hit.ts'
+find = '    if (found === undefined || width * height < found.area)'
+replace = '    if (found === undefined || width * height > found.area)'
+catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'tells the innermost target that takes the kind, the index along y of a list on y, and nothing outside the scroll view around a target' }
+
+[[mutant]]
+id = 'drag: a target takes any kind'
+file = 'packages/renderer/src/hit.ts'
+find = 'if (drop === undefined || element === null || !drop.accepts.includes(kind)) continue;'
+replace = 'if (drop === undefined || element === null) continue;'
+catcher = { test = 'packages/renderer/src/drag.test.tsx', title = "passes over a target that does not take the source's kind" }
+
+[[mutant]]
+id = 'drag: a target takes the pointer outside its scroll view'
+file = 'packages/renderer/src/hit.ts'
+find = '  getScrollableAncestors(element).every((around) => within(around.getBoundingClientRect(), at));'
+replace = '  true;'
+catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'tells the innermost target that takes the kind, the index along y of a list on y, and nothing outside the scroll view around a target' }
+
+[[mutant]]
+id = 'drag: the ghost sits on the pointer'
+file = 'packages/renderer/src/drag.tsx'
+find = 'const ghostOffset: Point = { x: 12, y: 10 };'
+replace = 'const ghostOffset: Point = { x: 0, y: 0 };'
+catcher = { test = 'packages/renderer/src/drag.test.tsx', title = "draws the source's ghost 12 px right of and 10 px below the pointer until the drop" }
+
+[[mutant]]
+id = 'drag: the ghost stays after the drop'
+file = 'packages/renderer/src/drag.tsx'
+find = '''
+      live.unforce();
+      setGhost(undefined);'''
+replace = '''
+      live.unforce();'''
+catcher = { test = 'packages/renderer/src/drag.test.tsx', title = "draws the source's ghost 12 px right of and 10 px below the pointer until the drop" }
+
+[[mutant]]
+id = 'drag: no ghost'
+file = 'packages/renderer/src/drag.tsx'
+find = '{ghost === undefined ? null : <TreeView tree={ghost} />}'
+replace = '{null}'
+catcher = { test = 'packages/renderer/src/drag.test.tsx', title = "draws the source's ghost 12 px right of and 10 px below the pointer until the drop" }
+
+[[mutant]]
+id = 'drag: a drag starts after 3 px'
+file = 'packages/renderer/src/drag.tsx'
+find = 'activationConstraint: { distance: 5 }'
+replace = 'activationConstraint: { distance: 3 }'
+catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'starts a drag once the pointer passes 5 px, and only once' }
+
+[[mutant]]
+id = 'drag: a drag starts on press'
+file = 'packages/renderer/src/drag.tsx'
+find = 'activationConstraint: { distance: 5 }'
+replace = 'activationConstraint: { distance: 0 }'
+catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'presses a source that moved 3 px, and starts no drag' }
+
+[[mutant]]
+id = 'drag: over repeats while nothing changes'
+file = 'packages/renderer/src/drag.tsx'
+find = '      if (key === item.last) return;'
+replace = ''
+catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'tells the onDrag above the source each zone of a pane it crosses once, and drops on the last' }
+
+[[mutant]]
+id = 'drag: a splitter repeats a delta'
+file = 'packages/renderer/src/drag.tsx'
+find = '      if (!end && delta === splitter.last) return;'
+replace = ''
+catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'tells a splitter how far it moved since the drag began, forces the resize cursor meanwhile, and ends it' }
+
+[[mutant]]
+id = 'drag: a splitter on y forces col-resize'
+file = 'packages/renderer/src/drag.tsx'
+find = '${axis === "x" ? "col-resize" : "row-resize"}'
+replace = 'col-resize'
+catcher = { test = 'packages/renderer/src/drag.test.tsx', title = "forces the row-resize cursor for a splitter on y, and ends a splitter's drag on Escape where it began" }
+
+[[mutant]]
+id = 'drag: a splitter forces no cursor'
+file = 'packages/renderer/src/drag.tsx'
+find = '      restoreCursor.current = resizeCursor(axis);'
+replace = ''
+catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'tells a splitter how far it moved since the drag began, forces the resize cursor meanwhile, and ends it' }
+
+[[mutant]]
+id = 'drag: a cancelled splitter ends where it was'
+file = 'packages/renderer/src/drag.tsx'
+find = 'how === "drop" ? { delta: gesture.last, end: true } : { delta: 0, end: true };'
+replace = '{ delta: gesture.last, end: true };'
+catcher = { test = 'packages/renderer/src/drag.test.tsx', title = "forces the row-resize cursor for a splitter on y, and ends a splitter's drag on Escape where it began" }
+
+[[mutant]]
+id = 'drag: a release drops nowhere'
+file = 'packages/renderer/src/drag.tsx'
+find = 'how === "drop" ? targetAt(targets, gesture.drag.kind, pointer.current) : undefined;'
+replace = 'undefined;'
+catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'tells the onDrag above the source each zone of a pane it crosses once, and drops on the last' }
+
+[[mutant]]
+id = 'drag: Escape drops'
+file = 'packages/renderer/src/drag.tsx'
+find = '        onDragCancel={() => live.finish("cancel")}'
+replace = '        onDragCancel={() => live.finish("drop")}'
+catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'cancels on Escape and removes the ghost, and a click after it presses' }
+
+[[mutant]]
+id = 'drag: a source drags with no onDrag above it'
+file = 'packages/renderer/src/drag.tsx'
+find = '      : drag !== undefined && to !== undefined'
+replace = '      : drag !== undefined'
+catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'drags nothing for a source with no onDrag above it, and presses it' }
+
+[[mutant]]
+id = 'drag: onDrag reaches no source'
+file = 'packages/renderer/src/nodes.tsx'
+find = '<DragTo.Provider value={onDrag.event}>{drawn}</DragTo.Provider>'
+replace = 'drawn'
+catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'tells the onDrag above the source each zone of a pane it crosses once, and drops on the last' }
+
+[[mutant]]
+id = 'drag: a View hovers on iOS'
+file = 'packages/renderer/src/nodes.tsx'
+find = '  Platform.OS === "web" && hoverStyle !== undefined'
+replace = '  hoverStyle !== undefined'
+catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'on iOS, draws no cursor and no hoverStyle' }
+
+[[mutant]]
+id = 'drag: a View draws no hoverStyle'
+file = 'packages/renderer/src/nodes.tsx'
+find = 'hovered ? { ...style, ...hoverStyle } : style'
+replace = 'style'
+catcher = { test = 'packages/renderer/src/drag.test.tsx', title = "draws a View's and a Pressable's hoverStyle while the pointer is over it, and the cursor its style names" }
+
+[[mutant]]
+id = 'drag: a Pressable draws no hoverStyle'
+file = 'packages/renderer/src/press.tsx'
+find = '    ...(hovered ? hoverStyle : undefined),'
+replace = ''
+catcher = { test = 'packages/renderer/src/drag.test.tsx', title = "draws a View's and a Pressable's hoverStyle while the pointer is over it, and the cursor its style names" }
+
+[[mutant]]
+id = 'drag: a Pressable never starts a drag'
+file = 'packages/renderer/src/press.tsx'
+find = '        bound?.onPointerDown?.(event);'
+replace = ''
+catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'starts a drag once the pointer passes 5 px, and only once' }
+
+[[mutant]]
+id = 'drag: an iOS style keeps its cursor'
+file = 'packages/renderer/src/theme.tsx'
+find = '    if (key === "cursor" && Platform.OS !== "web") continue;'
+replace = ''
+catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'on iOS, draws no cursor and no hoverStyle' }
+
+[[mutant]]
+id = 'drag: a Device holds no drags'
+file = 'packages/renderer/src/device.tsx'
+find = '              {drag === undefined ? ('
+replace = '              {true ? ('
+catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'tells the onDrag above the source each zone of a pane it crosses once, and drops on the last' }
+
+[[mutant]]
+id = "drag: Roots ignores the shell's drag"
+file = 'packages/renderer/src/roots.tsx'
+find = '<Drags.Provider value={drag}>'
+replace = '<Drags.Provider value={undefined}>'
+catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'tells the onDrag above the source each zone of a pane it crosses once, and drops on the last' }
+
+[[mutant]]
+id = 'drag: a node with only a drop has no gestures'
+file = 'packages/renderer/src/gestures.ts'
+find = '  props.drag === undefined && props.drop === undefined && props.resize === undefined'
+replace = '  props.drag === undefined && props.resize === undefined'
+catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'tells the onDrag above the source each zone of a pane it crosses once, and drops on the last' }
+
+[[mutant]]
+id = 'drag: a pressed splitter forces its cursor only once its drag starts'
+file = 'packages/renderer/src/drag.tsx'
+find = '            if (grip?._tag === "Resize" && event.nativeEvent.button === 0) press(grip.resize.axis);'
+replace = ''
+catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'forces the resize cursor from the press on a splitter, and drops it when the press ends without a drag' }
+
+[[mutant]]
+id = 'drag: a splitter pressed without a drag keeps forcing its cursor'
+file = 'packages/renderer/src/drag.tsx'
+find = '        onDragAbort={() => live.unforce()}'
+replace = ''
+catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'forces the resize cursor from the press on a splitter, and drops it when the press ends without a drag' }

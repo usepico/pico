@@ -6,6 +6,7 @@
 . Client interface
 . ClientStore interface
 . Down interface
+. DragKit interface
 . InFront interface
 . Insets interface
 . Notice const
@@ -22,6 +23,7 @@
 . clientStore const
 . disconnected const
 . useConnection const
+./drag drag const
 ./testing AnyTree type
 ./testing DeviceView const
 ./testing RendererContext const

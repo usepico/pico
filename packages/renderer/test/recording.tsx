@@ -1,7 +1,8 @@
 // Device code that records what it hears, mounted under a stand-in daemon.
 import { expect, vi } from "vitest";
 import type * as Schema from "effect/Schema";
-import { fakeDaemon, sha256, shown, snapshot } from "./daemon.tsx";
+import type { DragKit } from "@usepico/renderer";
+import { fakeDaemon, freshStore, sha256, shown, snapshot } from "./daemon.tsx";
 
 const root = { action: "acme/app/root", input: {} };
 export const fetchAction = "acme/app/device";
@@ -33,12 +34,12 @@ export const recorderModule = async () => ({
   fetch: { action: fetchAction, input: {} },
 });
 
-export const recording = async (tree: Schema.Json, opens?: boolean) => {
+export const recording = async (tree: Schema.Json, opens?: boolean, drag?: DragKit) => {
   const module = await recorderModule();
   const daemon = fakeDaemon({
     [fetchAction]: () => ({ _tag: "Success", output: recorder }),
   });
-  const screen = shown([root], daemon.client);
+  const screen = shown([root], daemon.client, freshStore(), drag);
   await vi.waitFor(() => expect(daemon.open(root.action)).toHaveLength(1));
   const device = (props: Schema.Json) => ({
     t: "Device",

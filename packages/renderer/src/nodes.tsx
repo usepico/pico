@@ -1,10 +1,11 @@
-import { useContext } from "react";
-import { ActivityIndicator, Switch, TextInput, View } from "react-native";
+import { type ReactNode, useContext, useState } from "react";
+import { ActivityIndicator, Platform, Switch, TextInput, View } from "react-native";
 import * as Effect from "effect/Effect";
 import type * as Schema from "effect/Schema";
 import type { Call, Modifiers, ViewStyle } from "@usepico/ui-api";
 import { DispatchContext, OpenContext, useRenderer } from "./context.ts";
 import { DeviceView, mountKey } from "./device.tsx";
+import { type Bound, type DragKit, Drags, DragTo, type Gestures, gesturesOf } from "./gestures.ts";
 import { FetchedImage, LoadedImage } from "./image.tsx";
 import { Keys } from "./keys.tsx";
 import { Press } from "./press.tsx";
@@ -22,6 +23,21 @@ const Children = ({ trees }: { readonly trees: ReadonlyArray<AnyTree> }) => (
     ))}
   </>
 );
+
+const Gestured = ({
+  kit,
+  gestures,
+  draw,
+}: {
+  readonly kit: DragKit;
+  readonly gestures: Gestures;
+  readonly draw: (bound: Bound) => ReactNode;
+}) => draw(kit.useGestures(gestures));
+
+const hovering = (hoverStyle: ViewStyle | undefined, setHovered: (hovered: boolean) => void) =>
+  Platform.OS === "web" && hoverStyle !== undefined
+    ? { onPointerEnter: () => setHovered(true), onPointerLeave: () => setHovered(false) }
+    : {};
 
 const unopened = (call: Call) =>
   `Cannot open ${call.action}: no Device above this Pressable handles opens`;
@@ -57,6 +73,8 @@ const NodeView = ({
 }) => {
   const theme = useTheme();
   const { client, Svg } = useRenderer();
+  const drag = useContext(Drags);
+  const [hovered, setHovered] = useState(false);
   const dispatch = useContext(DispatchContext);
   const open = useContext(OpenContext);
   const send = (event: string, value?: Schema.Json) => dispatch?.(event, value);
@@ -72,12 +90,34 @@ const NodeView = ({
           <Children trees={children} />
         </StyledText>
       );
-    case "View":
-      return (
-        <View onLayout={onLayout} style={resolveStyle(theme, node.p?.style)}>
-          <Children trees={children} />
+    case "View": {
+      const { style, hoverStyle } = node.p ?? {};
+      const inner = <Children trees={children} />;
+      const draw = (bound: Bound | undefined) => (
+        <View
+          ref={bound?.ref}
+          onPointerDown={bound?.onPointerDown}
+          onLayout={onLayout}
+          style={resolveStyle(theme, hovered ? { ...style, ...hoverStyle } : style)}
+          {...hovering(hoverStyle, setHovered)}
+        >
+          {inner}
         </View>
       );
+      const gestures = node.p === undefined ? undefined : gesturesOf(node.p);
+      const drawn =
+        drag === undefined || gestures === undefined ? (
+          draw(undefined)
+        ) : (
+          <Gestured kit={drag} gestures={gestures} draw={draw} />
+        );
+      const onDrag = node.p !== undefined && "onDrag" in node.p ? node.p.onDrag : undefined;
+      return onDrag === undefined ? (
+        drawn
+      ) : (
+        <DragTo.Provider value={onDrag.event}>{drawn}</DragTo.Provider>
+      );
+    }
     case "ScrollView": {
       const { own, content } = contentLayout(node.p?.style);
       return (
@@ -93,24 +133,33 @@ const NodeView = ({
       );
     }
     case "Pressable": {
-      const { onPress, style, pressedStyle, label, disabled } = node.p;
+      const { onPress, style, pressedStyle, hoverStyle, label, disabled } = node.p;
       const pressed = (modifiers: Modifiers) => {
         if ("call" in onPress) void client.call(onPress.call);
         else if ("event" in onPress) send(onPress.event, modifiers);
         else if (open === undefined) Effect.runSync(Effect.logWarning(unopened(onPress.open)));
         else open(onPress.open, modifiers);
       };
-      return (
+      const inner = <Children trees={children} />;
+      const draw = (bound: Bound | undefined) => (
         <Press
           onPress={pressed}
           disabled={disabled ?? false}
           label={label}
           style={style}
           pressedStyle={pressedStyle}
+          hoverStyle={hoverStyle}
+          bound={bound}
           onLayout={onLayout}
         >
-          <Children trees={children} />
+          {inner}
         </Press>
+      );
+      const gestures = gesturesOf(node.p);
+      return drag === undefined || gestures === undefined ? (
+        draw(undefined)
+      ) : (
+        <Gestured kit={drag} gestures={gestures} draw={draw} />
       );
     }
     case "Theme":

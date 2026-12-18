@@ -57,11 +57,15 @@ export const localSvg = (svg: PhoneSvg) => (props: SvgProps) => {
     return (
       <Placeholder
         text={`Cannot show an SVG: it refers to "${checked.reference}", which is not a data: URI or a #id in the SVG, so it was not drawn`}
+        onLayout={props.onLayout}
       />
     );
   if (checked._tag === "Unparsed")
     return (
-      <Placeholder text={`Cannot show an SVG: its markup does not parse: ${checked.problem}`} />
+      <Placeholder
+        text={`Cannot show an SVG: its markup does not parse: ${checked.problem}`}
+        onLayout={props.onLayout}
+      />
     );
   return <svg.Draw {...props} />;
 };

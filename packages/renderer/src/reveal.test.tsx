@@ -210,6 +210,49 @@ it("keeps the revealed child in view when a sibling before it grows as much as o
   screen.unmount();
 });
 
+it("keeps the revealed child in view when a row of a view before it grows as much as a row of one after it shrinks", async () => {
+  const before = { action: "acme/fix/before", input: {} };
+  const after = { action: "acme/fix/after", input: {} };
+  const strip = (reveal: string) => ({
+    t: "View",
+    c: [
+      {
+        t: "ScrollView",
+        p: { horizontal: true, reveal },
+        c: tabs.map((k) =>
+          k === "t4"
+            ? { t: "Subscribe", p: before }
+            : k === "t6"
+              ? { t: "Subscribe", p: after }
+              : { t: "View", k, c: [k] },
+        ),
+      },
+    ],
+  });
+  const { daemon, screen, redraw } = await recording(strip("t5"));
+  await vi.waitFor(() => expect(daemon.open(after.action)).toHaveLength(1));
+  daemon.send(before.action, snapshot("a0", "a1"));
+  daemon.send(after.action, snapshot("b0", "b1"));
+  const content = (await textOf(screen.container, "t0")).parentElement?.parentElement;
+  const scroller = content?.parentElement;
+  if (content == null || scroller == null) throw new Error("the row is not drawn");
+  await vi.waitFor(() => expect(content.children).toHaveLength(32));
+  const widths = new Map<string, number>();
+  const row = arrange(content, (child) => widths.get(child.textContent) ?? 100);
+  layOut(scroller, { x: 0, width: 400 });
+  expect(scroller.scrollLeft).toBe(300);
+  redraw(strip("t0"));
+  await vi.waitFor(() => expect(scroller.scrollLeft).toBe(0));
+  redraw(strip("t5"));
+  await vi.waitFor(() => expect(scroller.scrollLeft).toBe(300));
+  widths.set("a0", 200);
+  widths.set("b0", 0);
+  row.lay();
+  await vi.waitFor(() => expect(scroller.scrollLeft).toBe(400));
+  row.stop();
+  screen.unmount();
+});
+
 it("keeps the revealed child in view when a sibling before it that draws no box of its own grows", async () => {
   const strip = (reveal: string) => ({
     t: "View",

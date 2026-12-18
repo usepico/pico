@@ -59,6 +59,28 @@ it("presses only the innermost of nested Pressables", async () => {
   screen.unmount();
 });
 
+it("lets a Switch inside a Pressable take its own click without pressing the Pressable", async () => {
+  const { screen } = await recording({
+    t: "Pressable",
+    p: { onPress: { event: "row" }, label: "row" },
+    c: [{ t: "Switch", p: { value: false, onChange: { event: "flip" } } }],
+  });
+  const row = await button(screen.container, "row");
+  const toggle = await vi.waitFor(() => {
+    const found = screen.container.querySelector<HTMLInputElement>('input[type="checkbox"]');
+    if (found === null) throw new Error("no switch");
+    return found;
+  });
+  toggle.click();
+  row.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  await vi.waitFor(() => expect(heard()).toHaveLength(2));
+  expect(heard()).toEqual([
+    ["flip", true],
+    ["row", plain],
+  ]);
+  screen.unmount();
+});
+
 it("presses a disabled Pressable for no click", async () => {
   const { screen, redraw } = await recording({
     t: "Pressable",

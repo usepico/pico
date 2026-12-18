@@ -19,6 +19,17 @@ const modifiersOf = (event: Held): Modifiers => ({
 
 const noModifiers: Modifiers = { meta: false, shift: false, alt: false, ctrl: false };
 
+// The innermost Pressable claims a click, so the ones around it press nothing, and the click still
+// bubbles on to React's root listener, which a Switch or TextInput inside needs.
+const claimed = new WeakSet<Event>();
+const claim = (event: Event) => {
+  if (claimed.has(event)) return false;
+  claimed.add(event);
+  return true;
+};
+const inControl = ({ target }: Event) =>
+  target instanceof Element && target.closest("input, textarea, select") !== null;
+
 interface Props {
   readonly onPress: (modifiers: Modifiers) => void;
   readonly disabled: boolean;
@@ -43,13 +54,12 @@ const WebPress = ({ onPress, disabled, label, style, pressedStyle, onLayout, chi
   const listen = useCallback((element: unknown) => {
     if (!(element instanceof HTMLElement)) return;
     const click = (event: MouseEvent) => {
-      event.stopPropagation();
-      if (!latest.current.disabled) latest.current.onPress(modifiersOf(event));
+      if (!claim(event) || latest.current.disabled || inControl(event)) return;
+      latest.current.onPress(modifiersOf(event));
     };
     const contextMenu = (event: MouseEvent) => {
-      if (!event.ctrlKey || event.button !== 0) return;
-      event.stopPropagation();
-      if (latest.current.disabled) return;
+      if (!event.ctrlKey || event.button !== 0 || !claim(event)) return;
+      if (latest.current.disabled || inControl(event)) return;
       event.preventDefault();
       latest.current.onPress(modifiersOf(event));
     };

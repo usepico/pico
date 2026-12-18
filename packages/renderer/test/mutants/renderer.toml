@@ -830,25 +830,22 @@ catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'dispatches a
 [[mutant]]
 id = 'renderer: (press) an ⌥-click presses nothing, as react-native-web does'
 file = 'packages/renderer/src/press.tsx'
-find = '      if (!latest.current.disabled) latest.current.onPress(modifiersOf(event));'
-replace = '      if (!latest.current.disabled && !event.altKey) latest.current.onPress(modifiersOf(event));'
+find = "      latest.current.onPress(modifiersOf(event));\n    };\n    const contextMenu"
+replace = "      if (!event.altKey) latest.current.onPress(modifiersOf(event));\n    };\n    const contextMenu"
 catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'dispatches a device press with the modifiers held: ⌘, ⇧ and ⌥ clicks, and a ⌃-click that macOS sends as a contextmenu' }
 
 [[mutant]]
 id = 'renderer: (press) a disabled Pressable presses on click'
 file = 'packages/renderer/src/press.tsx'
-find = '      if (!latest.current.disabled) latest.current.onPress(modifiersOf(event));'
-replace = '      latest.current.onPress(modifiersOf(event));'
+find = '      if (!claim(event) || latest.current.disabled || inControl(event)) return;'
+replace = '      if (!claim(event) || inControl(event)) return;'
 catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'presses a disabled Pressable for no click' }
 
 [[mutant]]
 id = 'renderer: (press) a click presses the Pressables around it too'
 file = 'packages/renderer/src/press.tsx'
-find = '''
-    const click = (event: MouseEvent) => {
-      event.stopPropagation();'''
-replace = '''
-    const click = (event: MouseEvent) => {'''
+find = '      if (!claim(event) || latest.current.disabled || inControl(event)) return;'
+replace = '      if (latest.current.disabled || inControl(event)) return;'
 catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'presses only the innermost of nested Pressables' }
 
 [[mutant]]
@@ -1089,8 +1086,8 @@ catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'reveals an 
 [[mutant]]
 id = 'renderer: (reveal) a Subscribe child is never measured'
 file = 'packages/renderer/src/subscription.tsx'
-find = 'view.rows.size === 1 ? onLayout : undefined'
-replace = 'undefined'
+find = '        view.rows.size === 1 || onLayout === undefined ? onLayout : () => onLayout(undefined);'
+replace = '        view.rows.size === 1 || onLayout === undefined ? undefined : () => onLayout(undefined);'
 catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'reveals a Subscribe of a view of one row' }
 
 [[mutant]]
@@ -1162,14 +1159,8 @@ catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'drops a mea
 [[mutant]]
 id = 'renderer: (input) a ⌃-click on a disabled Pressable reaches the Pressable around it'
 file = 'packages/renderer/src/press.tsx'
-find = '''
-      event.stopPropagation();
-      if (latest.current.disabled) return;
-      event.preventDefault();'''
-replace = '''
-      if (latest.current.disabled) return;
-      event.stopPropagation();
-      event.preventDefault();'''
+find = "      if (!event.ctrlKey || event.button !== 0 || !claim(event)) return;\n      if (latest.current.disabled || inControl(event)) return;"
+replace = "      if (!event.ctrlKey || event.button !== 0) return;\n      if (latest.current.disabled || inControl(event) || !claim(event)) return;"
 catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'presses neither a disabled Pressable nor the Pressable around it for a click or a ⌃-click on it' }
 
 [[mutant]]
@@ -1199,3 +1190,24 @@ file = 'packages/renderer/src/press.tsx'
 find = '    element.addEventListener("blur", keyUp);'
 replace = ''
 catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'draws a Pressable pressed while Enter or Space is held on it, until the key comes up or focus leaves' }
+
+[[mutant]]
+id = 'renderer: (press) a click on a control inside a Pressable presses it'
+file = 'packages/renderer/src/press.tsx'
+find = '      if (!claim(event) || latest.current.disabled || inControl(event)) return;'
+replace = '      if (!claim(event) || latest.current.disabled) return;'
+catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'lets a Switch inside a Pressable take its own click without pressing the Pressable' }
+
+[[mutant]]
+id = 'renderer: (press) a click stops at the Pressable, before React sees it'
+file = 'packages/renderer/src/press.tsx'
+find = "    const click = (event: MouseEvent) => {\n"
+replace = "    const click = (event: MouseEvent) => {\n      event.stopPropagation();\n"
+catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'lets a Switch inside a Pressable take its own click without pressing the Pressable' }
+
+[[mutant]]
+id = 'renderer: (reveal) a row of a view of many rows moves nothing after it'
+file = 'packages/renderer/src/subscription.tsx'
+find = '        view.rows.size === 1 || onLayout === undefined ? onLayout : () => onLayout(undefined);'
+replace = '        view.rows.size === 1 || onLayout === undefined ? onLayout : undefined;'
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'keeps the revealed child in view when a row of a view before it grows as much as a row of one after it shrinks' }

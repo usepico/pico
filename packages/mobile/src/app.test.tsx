@@ -420,6 +420,57 @@ it("shows a placeholder for an SVG whose markup holds no element", async () => {
   await server.stop();
 });
 
+// react-native-web keeps the onLayout it fires on the element it draws; happy-dom lays nothing out,
+// so the test fires it as a browser would.
+const layOut = (element: Element, x: number, width: number) => {
+  const handler: unknown = Reflect.get(element, "__reactLayoutHandler");
+  if (typeof handler === "function")
+    handler({ nativeEvent: { layout: { x, y: 0, width, height: 20 }, target: element } });
+};
+
+it.each([
+  [
+    "refers to another file",
+    svg('<image href="http://127.0.0.1:9/pixel.png" width="1" height="1"/>'),
+    external("http://127.0.0.1:9/pixel.png"),
+  ],
+  [
+    "does not parse",
+    svg("<rect>"),
+    "Cannot show an SVG: its markup does not parse: Unexpected end of input",
+  ],
+])("reveals the placeholder of an SVG that %s in a ScrollView", async (_, rejected, shown) => {
+  const server = await served({
+    t: "ScrollView",
+    p: { horizontal: true, reveal: "svg" },
+    c: [
+      ...Array.from({ length: 10 }, (_, at) => ({ t: "View", k: `t${at}`, c: [`t${at}`] })),
+      { ...rejected, k: "svg" },
+    ],
+  });
+  const { platform } = phone(keychain(), server.link);
+  const app = launched({
+    ...platform,
+    svg: {
+      ...platform.svg,
+      parse: (xml, inspect) => {
+        if (xml.includes("<rect>")) throw new Error("Unexpected end of input");
+        platform.svg.parse(xml, inspect);
+      },
+    },
+  });
+  await server.shownIn(app, Array.from({ length: 10 }, (_, at) => `t${at}`).join("") + shown);
+  const content = [...app.container.querySelectorAll("*")].find(
+    (element) => element.children.length === 11,
+  );
+  const scroller = content?.parentElement;
+  if (content == null || scroller == null) throw new Error("the row is not drawn");
+  [...content.children].forEach((child, at) => layOut(child, at * 100, 100));
+  layOut(scroller, 0, 400);
+  expect(scroller.scrollLeft).toBe(700);
+  await server.stop();
+});
+
 it("names every root the server answers with when it answers with more than one", async () => {
   const scope = Scope.makeUnsafe();
   const roots = [

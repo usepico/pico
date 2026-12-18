@@ -306,7 +306,7 @@ id = "layout: (titles) titles of closed calls stay in the saved value"
 file = 'plugins/layout/src/device.ts'
 find = "    const kept = pruned(next);"
 replace = "    const kept = next;"
-catcher = { test = "plugins/layout/src/tabs.test.ts", title = "keeps in its saved value the titles of open calls only" }
+catcher = { test = "plugins/layout/src/saved.test.ts", title = "keeps in its saved value the titles of open calls only" }
 
 [[mutant]]
 id = "layout: (titles) a label query that failed is never asked again"
@@ -320,7 +320,7 @@ id = "layout: (titles) an answer that changes nothing renders again"
 file = 'plugins/layout/src/device.ts'
 find = "      if (layout !== before) draw();"
 replace = "      draw();"
-catcher = { test = "plugins/layout/src/tabs.test.ts", title = "saves each change, and a mount from the saved value shows the same Spaces, splits, tabs and titles, also when no title query answers" }
+catcher = { test = "plugins/layout/src/saved.test.ts", title = "saves each change, and a mount from the saved value shows the same Spaces, splits, tabs and titles, also when no title query answers" }
 
 [[mutant]]
 id = "layout: (switcher) tool views are listed"
@@ -383,7 +383,7 @@ id = "layout: (panes) a closed tab stays in the focus order"
 file = 'plugins/layout/src/edit.ts'
 find = "  recent: space.recent.filter((tab) => !gone.includes(tab)),"
 replace = "  recent: space.recent,"
-catcher = { test = "plugins/layout/src/tabs.test.ts", title = "restores what it saved after tabs and Panes close" }
+catcher = { test = "plugins/layout/src/saved.test.ts", title = "restores what it saved after tabs and Panes close" }
 
 [[mutant]]
 id = "layout: (keys) ⌥n switches to Space n+1"
@@ -516,35 +516,35 @@ id = "layout: (saved) a split of fewer than two Panes is restored"
 file = 'plugins/layout/src/tree.ts'
 find = ").check(Schema.isMinLength(2)),"
 replace = "),"
-catcher = { test = "plugins/layout/src/tabs.test.ts", title = "starts fresh from a saved split tree that is not two or more Panes, each its own, whose percentages of at least 1 add up to 100" }
+catcher = { test = "plugins/layout/src/saved.test.ts", title = "starts fresh from a saved split tree that is not two or more Panes, each its own, whose percentages of at least 1 add up to 100" }
 
 [[mutant]]
 id = "layout: (saved) split shares of another count than the Panes are restored"
 file = 'plugins/layout/src/tree.ts'
 find = "(splitPercentages.length === children.length &&"
 replace = "(true &&"
-catcher = { test = "plugins/layout/src/tabs.test.ts", title = "starts fresh from a saved split tree that is not two or more Panes, each its own, whose percentages of at least 1 add up to 100" }
+catcher = { test = "plugins/layout/src/saved.test.ts", title = "starts fresh from a saved split tree that is not two or more Panes, each its own, whose percentages of at least 1 add up to 100" }
 
 [[mutant]]
 id = "layout: (saved) a split share below 1 is restored"
 file = 'plugins/layout/src/tree.ts'
 find = "Schema.Finite.check(Schema.isGreaterThanOrEqualTo(1))"
 replace = "Schema.Finite.check(Schema.isGreaterThan(0))"
-catcher = { test = "plugins/layout/src/tabs.test.ts", title = "starts fresh from a saved split tree that is not two or more Panes, each its own, whose percentages of at least 1 add up to 100" }
+catcher = { test = "plugins/layout/src/saved.test.ts", title = "starts fresh from a saved split tree that is not two or more Panes, each its own, whose percentages of at least 1 add up to 100" }
 
 [[mutant]]
 id = "layout: (saved) split shares that do not add up to 100 are restored"
 file = 'plugins/layout/src/tree.ts'
 find = "Math.abs(splitPercentages.reduce((sum, share) => sum + share, 0) - 100) < 0.001"
 replace = "true"
-catcher = { test = "plugins/layout/src/tabs.test.ts", title = "starts fresh from a saved split tree that is not two or more Panes, each its own, whose percentages of at least 1 add up to 100" }
+catcher = { test = "plugins/layout/src/saved.test.ts", title = "starts fresh from a saved split tree that is not two or more Panes, each its own, whose percentages of at least 1 add up to 100" }
 
 [[mutant]]
 id = "layout: (saved) two Panes with one id are restored"
 file = 'plugins/layout/src/layout.ts'
 find = "    new Set(paneIds).size === paneIds.length &&\n"
 replace = ""
-catcher = { test = "plugins/layout/src/tabs.test.ts", title = "starts fresh from a saved split tree that is not two or more Panes, each its own, whose percentages of at least 1 add up to 100" }
+catcher = { test = "plugins/layout/src/saved.test.ts", title = "starts fresh from a saved split tree that is not two or more Panes, each its own, whose percentages of at least 1 add up to 100" }
 
 [[mutant]]
 id = "layout: (panes) a Pane is keyed by its first tab"
@@ -558,7 +558,7 @@ id = "layout: (panes) a new Pane may take the id of a Pane that exists"
 file = 'plugins/layout/src/edit.ts'
 find = "    ...layout.spaces.flatMap(paneIdsOf),\n"
 replace = ""
-catcher = { test = "plugins/layout/src/tabs.test.ts", title = "saves each change, and a mount from the saved value shows the same Spaces, splits, tabs and titles, also when no title query answers" }
+catcher = { test = "plugins/layout/src/saved.test.ts", title = "saves each change, and a mount from the saved value shows the same Spaces, splits, tabs and titles, also when no title query answers" }
 
 [[mutant]]
 id = "layout: (controls) the active tab is not highlighted"
@@ -593,21 +593,21 @@ id = "layout: (saved) a change is not saved"
 file = 'plugins/layout/src/device.ts'
 find = "      host.save(encode(layout));\n"
 replace = ""
-catcher = { test = "plugins/layout/src/tabs.test.ts", title = "saves each change, and a mount from the saved value shows the same Spaces, splits, tabs and titles, also when no title query answers" }
+catcher = { test = "plugins/layout/src/saved.test.ts", title = "saves each change, and a mount from the saved value shows the same Spaces, splits, tabs and titles, also when no title query answers" }
 
 [[mutant]]
 id = "layout: (saved) a saved value is ignored at mount"
 file = 'plugins/layout/src/device.ts'
 find = "  let layout = restore(host.saved);"
 replace = "  let layout = restore(undefined);"
-catcher = { test = "plugins/layout/src/tabs.test.ts", title = "saves each change, and a mount from the saved value shows the same Spaces, splits, tabs and titles, also when no title query answers" }
+catcher = { test = "plugins/layout/src/saved.test.ts", title = "saves each change, and a mount from the saved value shows the same Spaces, splits, tabs and titles, also when no title query answers" }
 
 [[mutant]]
 id = "layout: (saved) an inconsistent saved value is taken as it is"
 file = 'plugins/layout/src/layout.ts'
 find = "if (decoded._tag === \"None\" || !consistent(decoded.value)) return fresh();"
 replace = "if (decoded._tag === \"None\") return fresh();"
-catcher = { test = "plugins/layout/src/tabs.test.ts", title = "starts fresh and saves nothing from a saved value it cannot read" }
+catcher = { test = "plugins/layout/src/saved.test.ts", title = "starts fresh and saves nothing from a saved value it cannot read" }
 
 [[mutant]]
 id = "layout: (phone) the phone layout starts below 300 wide"

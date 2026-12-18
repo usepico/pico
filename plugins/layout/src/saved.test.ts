@@ -1,0 +1,149 @@
+import { describe, expect, it } from "vitest";
+import * as Schema from "effect/Schema";
+import {
+  note,
+  beta,
+  views,
+  panes,
+  spaces,
+  boxes,
+  plain,
+  mount,
+  fresh,
+  pane,
+  savedTree,
+  splitOf,
+  two,
+} from "../test/tabs.ts";
+
+const three = [...two, pane("p3", "t3")];
+
+describe("Tabs", () => {
+  it("restores what it saved after tabs and Panes close", () => {
+    const first = mount();
+    first.open(note("1"));
+    first.open(note("2"));
+    first.open(note("3"), { shift: true });
+    first.press("Split down");
+    first.press("Close Note 1");
+    first.key("close-active");
+    const again = mount({ saved: first.saves.at(-1) });
+    expect(panes(again.tree())).toStrictEqual(panes(first.tree()));
+  });
+
+  it("saves each change, and a mount from the saved value shows the same Spaces, splits, tabs and titles, also when no title query answers", () => {
+    const first = mount();
+    first.open(note("1"));
+    first.open(note("2"));
+    first.open(note("3"), { shift: true });
+    first.press("Split down");
+    first.open(beta, { meta: true });
+    first.instance.dispatch("space:s1");
+    const before = first.tree();
+    const again = mount({ saved: first.saves.at(-1) });
+    expect(again.renders).toHaveLength(1);
+    expect(spaces(again.tree())).toStrictEqual(spaces(before));
+    expect(panes(again.tree())).toStrictEqual(panes(before));
+    expect(views(again.tree())).toStrictEqual([note("2"), note("3")]);
+    const offline = mount({ saved: first.saves.at(-1), answering: false });
+    expect(offline.asked).toHaveLength(3);
+    expect(panes(offline.tree()).flatMap((pane) => pane.tabs)).toStrictEqual([
+      "Note 1",
+      "Note 2",
+      "New tab",
+      "Note 3",
+    ]);
+  });
+
+  it("keeps in its saved value the titles of open calls only", () => {
+    const { open, press, saves } = mount();
+    open(note("1"));
+    open(note("2"));
+    press("Close Note 1");
+    const titles = Schema.decodeUnknownSync(
+      Schema.Struct({ titles: Schema.Record(Schema.String, Schema.String) }),
+    )(saves.at(-1)).titles;
+    expect(Object.values(titles)).toStrictEqual(["Note 2"]);
+  });
+
+  it("starts fresh and saves nothing from a saved value it cannot read", () => {
+    const first = mount();
+    first.open(note("1"));
+    const good = Schema.decodeUnknownSync(
+      Schema.Struct({ spaces: Schema.Array(Schema.Record(Schema.String, Schema.Json)) }),
+    )(first.saves.at(-1));
+    const junk: ReadonlyArray<Schema.Json> = [
+      42,
+      null,
+      '["acme/beta/view",{}]',
+      { ...good, version: 2 },
+      { version: 1, spaces: good.spaces, current: "s9", titles: {} },
+      { version: 1, spaces: [], current: "s1", titles: {} },
+      {
+        version: 1,
+        spaces: good.spaces.map((space) => ({ ...space, recent: [] })),
+        current: "s1",
+        titles: {},
+      },
+    ];
+    expect(
+      mount({ saved: { version: 1, spaces: good.spaces, current: "s1", titles: {} } }).tree(),
+    ).not.toStrictEqual(mount().tree());
+    for (const saved of junk) {
+      const { tree, saves } = mount({ saved });
+      expect(panes(tree())).toStrictEqual(fresh);
+      expect(saves).toStrictEqual([]);
+    }
+  });
+
+  it("starts fresh from a saved split tree that is not two or more Panes, each its own, whose percentages of at least 1 add up to 100", () => {
+    expect(panes(mount({ saved: savedTree(splitOf(two), ["t1", "t2"]) }).tree())).toHaveLength(2);
+    const junk = [
+      savedTree(splitOf([]), []),
+      savedTree(splitOf([pane("p1", "t1")]), ["t1"]),
+      savedTree(splitOf(two, { splitPercentages: [100] }), ["t1", "t2"]),
+      savedTree(splitOf(two, { splitPercentages: [100, 0] }), ["t1", "t2"]),
+      savedTree(splitOf([pane("p1", "t1"), pane("p1", "t2")]), ["t1", "t2"]),
+      savedTree(splitOf(three, { splitPercentages: [1.5e308, 1.5e308, 1.5e308] }), [
+        "t1",
+        "t2",
+        "t3",
+      ]),
+      savedTree(splitOf(three, { splitPercentages: [5e307, 5e307, 5e307] }), ["t1", "t2", "t3"]),
+      savedTree(splitOf(two, { splitPercentages: [60, 60] }), ["t1", "t2"]),
+      savedTree(splitOf(two, { splitPercentages: [99.5, 0.5] }), ["t1", "t2"]),
+    ];
+    for (const each of junk) expect(panes(mount({ saved: each }).tree())).toStrictEqual(fresh);
+  });
+
+  it("closes and splits the Panes of a saved split with uneven percentages without throwing, and every Pane keeps a box inside the screen", () => {
+    const { tree, instance } = mount({
+      saved: savedTree(splitOf(three, { splitPercentages: [98, 1, 1] }), ["t1", "t2", "t3"]),
+    });
+    const inside = () => {
+      for (const box of boxes(tree()))
+        for (const value of box) {
+          const share = Number.parseFloat(String(value));
+          expect(share).toBeGreaterThanOrEqual(0);
+          expect(share).toBeLessThanOrEqual(100);
+        }
+    };
+    expect(boxes(tree()).map((box) => box[2])).toStrictEqual(["98%", "1%", "1%"]);
+    instance.dispatch("close-pane:t1", plain);
+    expect(boxes(tree()).map((box) => box[2])).toStrictEqual(["50%", "50%"]);
+    for (const event of ["split-down:t2", "split-right:t3", "close-pane:t2", "close-pane:t3"]) {
+      instance.dispatch(event, plain);
+      inside();
+    }
+    expect(panes(tree())).toHaveLength(2);
+    const huge = mount({
+      saved: savedTree(splitOf(three, { splitPercentages: [1.5e308, 1.5e308, 1.5e308] }), [
+        "t1",
+        "t2",
+        "t3",
+      ]),
+    });
+    for (const event of ["close-pane:t2", "split-down:t3", "close-pane:t1"])
+      expect(() => huge.instance.dispatch(event, plain)).not.toThrow();
+  });
+});

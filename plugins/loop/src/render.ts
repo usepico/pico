@@ -34,11 +34,12 @@ const throughOf = (run: OpenRun | undefined, last: Seq) =>
 
 export const renderSession = (session: SessionId) =>
   Effect.gen(function* () {
-    const found = yield* Actions.call(TranscriptApi.actions.session, { session });
-    if (found === null) return { _tag: "NoSession" } as const;
     const { folded, read } = yield* catchUp(session, nothingFolded);
+    const found = yield* Actions.call(TranscriptApi.actions.session, { session });
     const { model, last } = folded;
-    if (model === undefined || last === null) return { _tag: "NoSession" } as const;
+    if (found === null || model === undefined || last === null) {
+      return { _tag: "NoSession" } as const;
+    }
     const through = throughOf(folded.run, last);
     const request = yield* renderRequest(
       session,

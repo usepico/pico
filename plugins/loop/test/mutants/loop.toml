@@ -1328,3 +1328,37 @@ file = 'plugins/loop/src/render.ts'
 find = '      found.cwd,'
 replace = '      "",'
 catcher = { test = 'plugins/loop/src/render.test.ts', title = 'renders what the next run sends: its request has the same model, system, tools and cache key, and the rendered messages then the new input' }
+
+[[mutant]]
+id = 'loop: render cuts at the newest reply when each of its calls has a result'
+file = 'plugins/loop/src/render.ts'
+find = 'run !== undefined && run.unanswered.length > 0 && run.result !== undefined'
+replace = 'run !== undefined && run.result !== undefined && run.result._tag === "Reply"'
+catcher = { test = 'plugins/loop/src/render.test.ts', title = 'while the run waits on its model after every call of the reply has its result, renders every entry, as that request read' }
+
+[[mutant]]
+id = 'loop: render cuts at an Error result the run waits to retry'
+file = 'plugins/loop/src/render.ts'
+find = 'run !== undefined && run.unanswered.length > 0 && run.result !== undefined'
+replace = 'run !== undefined && (run.unanswered.length > 0 || run.result?._tag === "Error") && run.result !== undefined'
+catcher = { test = 'plugins/loop/src/render.test.ts', title = 'while the run waits to retry after an Error result, renders every entry, as the retried request does' }
+
+[[mutant]]
+id = 'loop: render cuts a resumed run at its reply'
+file = 'plugins/loop/src/render.ts'
+find = 'run !== undefined && run.unanswered.length > 0 && run.result !== undefined'
+replace = 'run !== undefined && (run.unanswered.length > 0 || run.resumed) && run.result !== undefined'
+catcher = { test = 'plugins/loop/src/render.test.ts', title = "after a restart resumes a run whose tool call never got its result, renders every entry, the call included, as the resumed run's request does" }
+
+[[mutant]]
+id = 'loop: render looks the session up before it reads the entries'
+file = 'plugins/loop/src/render.ts'
+find = '''
+    const { folded, read } = yield* catchUp(session, nothingFolded);
+    const found = yield* Actions.call(TranscriptApi.actions.session, { session });
+'''
+replace = '''
+    const found = yield* Actions.call(TranscriptApi.actions.session, { session });
+    const { folded, read } = yield* catchUp(session, nothingFolded);
+'''
+catcher = { test = 'plugins/loop/src/render.test.ts', title = 'answers NoSession when the session is deleted between two pages of its entries' }

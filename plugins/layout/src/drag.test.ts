@@ -8,6 +8,7 @@ import {
   dropBoxes,
   dragOf,
   gestureProps,
+  insertLines,
   mount,
   noMarks,
   note,
@@ -220,7 +221,7 @@ describe("Tabs dragging on the desktop", () => {
     ]);
   });
 
-  it("inserts a tab dropped on another Pane's tab bar at the gap it hovers, with a line in that gap and the bar tinted", () => {
+  it("inserts a tab dropped on another Pane's tab bar at the gap it hovers, with a 2 px line of pico/layout.drop in that gap and the bar tinted", () => {
     const { tree, drag } = threeNotes();
     const moving = drag(dragOf(tree(), "Note 3"));
     moving.over(barDrop(tree(), "Note 1"), { index: 1 });
@@ -229,6 +230,7 @@ describe("Tabs dragging on the desktop", () => {
       lines: ["before Note 2"],
       tinted: [["Note 1", "Note 2"]],
     });
+    expect(insertLines(tree())).toStrictEqual([{ width: 2, color: "$pico/layout.drop" }]);
     moving.over(barDrop(tree(), "Note 1"), { index: 2 });
     expect(dragMarks(tree()).lines).toStrictEqual(["after Note 2"]);
     moving.drop(barDrop(tree(), "Note 1"), { index: 1 });
@@ -331,9 +333,9 @@ describe("Tabs dragging on the desktop", () => {
     expect(panes(tree())).toStrictEqual([pane(["Note 1"], "Note 1", true)]);
   });
 
-  it("switches to the Space whose chip a dragged tab hovers for 600 ms, not when it leaves sooner, and drops the tab into a Pane there; the Space it left shows the launcher once empty", () => {
+  it("switches to the Space whose chip a dragged tab hovers for 600 ms, not when it leaves sooner, and drops the tab into a Pane there; the Space it left shows the launcher once empty, also once reloaded", () => {
     vi.useFakeTimers();
-    const { tree, drag, open, instance } = mount();
+    const { tree, drag, open, instance, saves } = mount();
     open(note("1"));
     open(note("3"), { meta: true });
     instance.dispatch("space:s1");
@@ -355,6 +357,13 @@ describe("Tabs dragging on the desktop", () => {
       pane(["Note 3"], "Note 3", false),
       pane(["Note 1"], "Note 1", true),
     ]);
+    const reloaded = mount({ saved: saves.at(-1) });
+    expect(panes(reloaded.tree())).toStrictEqual([
+      pane(["Note 3"], "Note 3", false),
+      pane(["Note 1"], "Note 1", true),
+    ]);
+    reloaded.instance.dispatch("space:s1");
+    expect(panes(reloaded.tree())).toStrictEqual([]);
     instance.dispatch("space:s1");
     expect(panes(tree())).toStrictEqual([]);
   });
@@ -386,18 +395,28 @@ describe("Tabs dragging on the desktop", () => {
     expect(panes(tree())).toStrictEqual([pane(["Note 3", "Note 2", "Note 4"], "Note 2", true)]);
   });
 
-  it("reorders Spaces by dragging a chip along the strip, with a line at the gap it hovers, its own included, and keeps the current Space", () => {
-    const { tree, drag, open, instance } = mount();
+  it("reorders Spaces by dragging a chip along the strip, with a 2 px line of pico/layout.drop at the gap it hovers, its own included, keeps the current Space, keeps the order once reloaded, and changes nothing when dropped at a gap either side of itself", () => {
+    const { tree, drag, open, instance, saves } = mount();
     open(note("1"));
     open(note("3"), { meta: true });
     instance.dispatch("space:s1");
+    const unmoved = saves.length;
+    for (const index of [1, 2]) {
+      const own = drag(dragOf(tree(), "Space Note 3"));
+      own.over(stripDrop(tree()), { index });
+      own.drop(stripDrop(tree()), { index });
+    }
+    expect(spaces(tree())).toStrictEqual(["[Note 1]", "Note 3"]);
+    expect(saves).toHaveLength(unmoved);
     const moving = drag(dragOf(tree(), "Space Note 3"));
     moving.over(stripDrop(tree()), { index: 2 });
     expect(dragMarks(tree())).toStrictEqual({ ...noMarks, lines: ["after Space Note 3"] });
+    expect(insertLines(tree())).toStrictEqual([{ width: 2, color: "$pico/layout.drop" }]);
     moving.over(stripDrop(tree()), { index: 0 });
     expect(dragMarks(tree())).toStrictEqual({ ...noMarks, lines: ["before Space Note 1"] });
     moving.drop(stripDrop(tree()), { index: 0 });
     expect(spaces(tree())).toStrictEqual(["Note 3", "[Note 1]"]);
+    expect(spaces(mount({ saved: saves.at(-1) }).tree())).toStrictEqual(["Note 3", "[Note 1]"]);
     drag(dragOf(tree(), "Space Note 3")).drop(stripDrop(tree()), { index: 2 });
     expect(spaces(tree())).toStrictEqual(["[Note 1]", "Note 3"]);
     open(note("4"), { meta: true });

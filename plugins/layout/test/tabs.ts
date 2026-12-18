@@ -328,6 +328,12 @@ export const dropBoxes = (tree: DeviceTree) =>
 
 export const noMarks = { zones: [], lines: [], tinted: [], outlined: [] };
 
+// Each insertion line's width and color.
+export const insertLines = (tree: DeviceTree) =>
+  viewsIn(tree)
+    .filter((node) => node.k === "insert")
+    .map((node) => ({ width: styleOf(node)?.width, color: styleOf(node)?.backgroundColor }));
+
 export const splitters = (tree: DeviceTree) =>
   keyed(tree, "edge:").map((edge) => {
     const node = edge.t === "View" ? edge : undefined;

@@ -73,7 +73,7 @@ const paneView = (screen: Desk, space: Space, pane: Pane, box: Box): DeviceTree 
                 flexDirection: "row",
                 alignItems: "center",
                 gap: 4,
-                paddingHorizontal: 4,
+                paddingHorizontal: 1,
                 paddingVertical: 3,
                 backgroundColor: "$muted",
               },
@@ -97,7 +97,12 @@ const paneView = (screen: Desk, space: Space, pane: Pane, box: Box): DeviceTree 
                         mode: "list",
                         axis: "x",
                       },
-                      style: { flexDirection: "row", alignItems: "center", gap: 4 },
+                      style: {
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 4,
+                        paddingHorizontal: 3,
+                      },
                     },
                     c: pane.tabs.map((tab, at) => {
                       const title = titleOf(screen, space.tabs[tab]);
@@ -157,7 +162,7 @@ const strip = (screen: Desk): DeviceTree => {
         flexDirection: "row",
         alignItems: "center",
         gap: 4,
-        paddingHorizontal: 6,
+        paddingHorizontal: 3,
         backgroundColor: "$muted",
       },
     },
@@ -174,7 +179,7 @@ const strip = (screen: Desk): DeviceTree => {
             t: "View",
             p: {
               drop: { id: dropId.strip, accepts: [kinds.space], mode: "list", axis: "x" },
-              style: { flexDirection: "row", alignItems: "center", gap: 4 },
+              style: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 3 },
             },
             c: screen.layout.spaces.map((space, at) => {
               const name = spaceName(screen, space);

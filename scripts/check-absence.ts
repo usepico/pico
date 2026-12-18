@@ -33,7 +33,8 @@ type Diff = {
 };
 
 const push = <V>(map: Map<string, V[]>, key: string, value: V): void => {
-  map.set(key, [...(map.get(key) ?? []), value]);
+  map.set(key, map.get(key) ?? []);
+  map.get(key)?.push(value);
 };
 
 const parseDiff = (text: string): Diff => {

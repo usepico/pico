@@ -278,7 +278,7 @@ catcher = { test = 'packages/renderer/src/image.test.tsx', title = "shows a fetc
 
 [[mutant]]
 id = "image: a fetched Image shows without its alt"
-file = 'packages/renderer/src/nodes.tsx'
+file = 'packages/renderer/src/image.tsx'
 find = '''
       aria-label={alt}
       onLayout={onLayout}
@@ -311,7 +311,7 @@ catcher = { test = 'packages/renderer/src/image.test.tsx', title = "renders a pl
 
 [[mutant]]
 id = "image: a fetched Image's problem takes down the window"
-file = 'packages/renderer/src/nodes.tsx'
+file = 'packages/renderer/src/image.tsx'
 find = '(error: unknown) => live && setState({ _tag: "Failed", problem: problemOf(error) }),'
 replace = '(error: unknown) => { throw error; },'
 catcher = { test = 'packages/renderer/src/image.test.tsx', title = "renders a placeholder, and no image, in place of a fetched Image whose SHA-256 differs, whose fetch answers no data: URI or no text, or whose fetch fails, and the nodes beside it" }
@@ -361,7 +361,7 @@ catcher = { test = 'packages/renderer/src/roots.test.tsx', title = "starts a vie
 
 [[mutant]]
 id = "image: a fetched Image whose data does not decode shows nothing"
-file = 'packages/renderer/src/nodes.tsx'
+file = 'packages/renderer/src/image.tsx'
 find = 'onError={() => setState({ _tag: "Failed" })}'
 replace = ''
 catcher = { test = 'packages/renderer/src/image.test.tsx', title = "renders a placeholder in place of a fetched Image whose data does not decode, and shows one that does" }
@@ -382,14 +382,14 @@ catcher = { test = 'packages/renderer/src/device.test.tsx', title = "submits the
 
 [[mutant]]
 id = "image: an Image whose data: URI does not decode shows nothing"
-file = 'packages/renderer/src/nodes.tsx'
+file = 'packages/renderer/src/image.tsx'
 find = 'onError={() => setState({ _tag: "Failed" })}'
 replace = 'onError={() => undefined}'
 catcher = { test = 'packages/renderer/src/image.test.tsx', title = "renders a placeholder in place of an Image whose URI is not a data: URI without loading it, and of one whose data does not decode, and shows one that does" }
 
 [[mutant]]
 id = "image: an Image loads a URI that is not a data: URI"
-file = 'packages/renderer/src/nodes.tsx'
+file = 'packages/renderer/src/image.tsx'
 find = 'if (!uri.startsWith("data:"))'
 replace = 'if (false)'
 catcher = { test = 'packages/renderer/src/image.test.tsx', title = "renders a placeholder in place of an Image whose URI is not a data: URI without loading it, and of one whose data does not decode, and shows one that does" }
@@ -1059,7 +1059,7 @@ catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'keeps the r
 
 [[mutant]]
 id = 'renderer: (reveal) an Image child is never measured'
-file = 'packages/renderer/src/nodes.tsx'
+file = 'packages/renderer/src/image.tsx'
 find = '''
       aria-label={alt}
       onLayout={onLayout}'''

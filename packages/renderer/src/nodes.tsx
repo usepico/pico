@@ -1,11 +1,11 @@
-import { useContext, useEffect, useState } from "react";
-import { ActivityIndicator, Image, Switch, TextInput, View } from "react-native";
+import { useContext } from "react";
+import { ActivityIndicator, Switch, TextInput, View } from "react-native";
 import * as Effect from "effect/Effect";
 import type * as Schema from "effect/Schema";
-import type { Call, Fetch, Modifiers, ViewStyle } from "@usepico/ui-api";
-import { problemOf } from "./contain.tsx";
+import type { Call, Modifiers, ViewStyle } from "@usepico/ui-api";
 import { DispatchContext, OpenContext, useRenderer } from "./context.ts";
 import { DeviceView, mountKey } from "./device.tsx";
+import { FetchedImage, LoadedImage } from "./image.tsx";
 import { Keys } from "./keys.tsx";
 import { Press } from "./press.tsx";
 import { type Measured, Scroll, type TreeProps } from "./scroll.tsx";
@@ -32,91 +32,6 @@ const inheriting = (xml: string, fill: string): string =>
   xml.replace(/<((?:[\w.-]+:)?svg)\b([^>]*)>/, (tag, name: string, attributes: string) =>
     /\scolor\s*=/.test(attributes) ? tag : `<${name} color="${fill}"${attributes}>`,
   );
-
-type Loaded = { readonly _tag: "Showing" } | { readonly _tag: "Failed" };
-
-// Its parent keys it by the URI, so another image starts afresh. It shows only data: URIs, so
-// nothing it shows leaves the machine.
-const LoadedImage = ({
-  uri,
-  alt,
-  style,
-  onLayout,
-}: {
-  readonly uri: string;
-  readonly alt: string;
-  readonly style: ReturnType<typeof resolveStyle>;
-  readonly onLayout: Measured | undefined;
-}) => {
-  const [state, setState] = useState<Loaded>({ _tag: "Showing" });
-  if (!uri.startsWith("data:"))
-    return (
-      <Placeholder
-        text={`Cannot show the image "${alt}": its URI is not a data: URI, so it was not loaded`}
-        onLayout={onLayout}
-      />
-    );
-  if (state._tag === "Failed")
-    return (
-      <Placeholder
-        text={`Cannot show the image "${alt}": its image data does not decode`}
-        onLayout={onLayout}
-      />
-    );
-  return (
-    <Image
-      source={{ uri }}
-      aria-label={alt}
-      onLayout={onLayout}
-      style={style}
-      onError={() => setState({ _tag: "Failed" })}
-    />
-  );
-};
-
-type Fetched =
-  | { readonly _tag: "Loading" }
-  | { readonly _tag: "Shown"; readonly uri: string }
-  | { readonly _tag: "Failed"; readonly problem: string };
-
-// Its parent keys it by the SHA-256, so another image mounts a new FetchedImage.
-const FetchedImage = ({
-  src,
-  alt,
-  style,
-  onLayout,
-}: {
-  readonly src: Fetch;
-  readonly alt: string;
-  readonly style: ReturnType<typeof resolveStyle>;
-  readonly onLayout: Measured | undefined;
-}) => {
-  const { modules } = useRenderer();
-  const [state, setState] = useState<Fetched>({ _tag: "Loading" });
-  useEffect(() => {
-    let live = true;
-    modules.image(src).then(
-      (uri) => live && setState({ _tag: "Shown", uri }),
-      (error: unknown) => live && setState({ _tag: "Failed", problem: problemOf(error) }),
-    );
-    return () => {
-      live = false;
-    };
-  }, [modules]);
-  switch (state._tag) {
-    case "Loading":
-      return <View style={style} onLayout={onLayout} />;
-    case "Shown":
-      return <LoadedImage uri={state.uri} alt={alt} style={style} onLayout={onLayout} />;
-    case "Failed":
-      return (
-        <Placeholder
-          text={`Cannot show the image "${alt}": ${state.problem}`}
-          onLayout={onLayout}
-        />
-      );
-  }
-};
 
 // React Native lays a ScrollView's children out through its content container, and rejects these
 // keys on the ScrollView's own style.

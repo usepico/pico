@@ -163,3 +163,26 @@ replace = 'interface DeviceNode {'
 catcher = { test = 'packages/ui-api/test/types/json.type-test.ts', harness = 'typecheck', lines = [
   'export const actionOutput: JsonCodec = ViewOp;',
 ] }
+
+[[mutant]]
+id = 'ui-api: (types) a daemon tree takes Keys'
+file = 'packages/ui-api/src/nodes.ts'
+find = '''
+  | SubscribeNode
+  | DeviceNode;'''
+replace = '''
+  | SubscribeNode
+  | DeviceNode
+  | KeysNode;'''
+catcher = { test = 'packages/ui-api/test/types/trees.type-test.ts', harness = 'typecheck', lines = [
+  '// @ts-expect-error tree kinds: Keys is device-only',
+] }
+
+[[mutant]]
+id = 'ui-api: (types) a device-tree press opens'
+file = 'packages/ui-api/src/nodes.ts'
+find = '  | PressableNode<"device", { readonly event: string }>'
+replace = '  | PressableNode<"device", { readonly event: string } | { readonly open: Call }>'
+catcher = { test = 'packages/ui-api/test/types/trees.type-test.ts', harness = 'typecheck', lines = [
+  '  // @ts-expect-error tree kinds: a device-tree press names an event, not an open',
+] }

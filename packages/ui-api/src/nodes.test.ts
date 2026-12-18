@@ -1,7 +1,7 @@
 import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vitest";
-import { DeviceTree, Node } from "@usepico/ui-api";
+import { DeviceTree, KeyPress, Node, Open } from "@usepico/ui-api";
 
 const decodes = (schema: Schema.Codec<unknown>, value: unknown) =>
   Exit.isSuccess(Schema.decodeUnknownExit(schema)(value));
@@ -210,5 +210,18 @@ describe("input", () => {
     expect(decoded(Node, scroll)).toEqual(scroll);
     expect(decoded(DeviceTree, focused)).toEqual(focused);
     expect(decodes(DeviceTree, { ...textInput, p: { ...textInput.p, autoFocus: 1 } })).toBe(false);
+  });
+});
+
+describe("what device code hears", () => {
+  it("decodes an open and a key press as a renderer dispatches them", () => {
+    const opened = {
+      call: { action: "acme/notes/view", input: { n: 1 } },
+      modifiers: { meta: true, shift: false, alt: false, ctrl: true },
+    };
+    expect(decoded(Open, opened)).toEqual(opened);
+    expect(decodes(Open, { call: opened.call, modifiers: { meta: true } })).toBe(false);
+    expect(decoded(KeyPress, { key: "Tab", repeat: true })).toEqual({ key: "Tab", repeat: true });
+    expect(decodes(KeyPress, { key: "Tab" })).toBe(false);
   });
 });

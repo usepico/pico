@@ -17,7 +17,7 @@ const modifiersOf = (event: Held): Modifiers => ({
   ctrl: event.ctrlKey,
 });
 
-export const noModifiers: Modifiers = { meta: false, shift: false, alt: false, ctrl: false };
+const noModifiers: Modifiers = { meta: false, shift: false, alt: false, ctrl: false };
 
 interface Props {
   readonly onPress: (modifiers: Modifiers) => void;

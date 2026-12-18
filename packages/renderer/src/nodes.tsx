@@ -23,7 +23,7 @@ const Children = ({ trees }: { readonly trees: ReadonlyArray<AnyTree> }) => (
   </>
 );
 
-export const unopened = (call: Call) =>
+const unopened = (call: Call) =>
   `Cannot open ${call.action}: no Device above this Pressable handles opens`;
 
 // An SVG drawn as an image or by react-native-svg inherits no CSS color, so its root element

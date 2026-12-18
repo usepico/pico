@@ -6,7 +6,6 @@ import { AuthStorage } from "@oh-my-pi/pi-ai/auth-storage";
 
 export type Block =
   | { readonly type: "text"; readonly text: string }
-  | { readonly type: "thinking"; readonly text: string }
   | { readonly type: "call"; readonly id: string; readonly name: string; readonly input: unknown };
 
 export const said = (text: string): Block => ({ type: "text", text });
@@ -18,44 +17,22 @@ export const called = (id: string, name: string, input: unknown): Block => ({
   input,
 });
 
-// An error status Anthropic answers instead of a reply, such as 529 when it is overloaded.
-export interface Refusal {
-  readonly status: number;
-}
+// The status Anthropic answers instead of a reply when it is overloaded.
+export const overloaded = { status: 529 } as const;
 
-export const overloaded: Refusal = { status: 529 };
-
-export type Reply = ReadonlyArray<Block> | Refusal;
+export type Reply = ReadonlyArray<Block> | typeof overloaded;
 
 // A list answers one request with each reply in turn, and a request past the last reply waits until
 // it is aborted; a function answers every request from its body and its index.
-export type Script = ReadonlyArray<Reply> | ((body: unknown, at: number) => Reply);
+type Script = ReadonlyArray<Reply> | ((body: unknown, at: number) => Reply);
 
-export interface Seen {
-  readonly url: string;
+interface Seen {
   readonly headers: Headers;
   readonly body: unknown;
 }
 
 const sse = (events: ReadonlyArray<readonly [string, unknown]>): string =>
   events.map(([event, data]) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`).join("");
-
-const start = (block: Block) =>
-  block.type === "text"
-    ? { type: "text", text: "" }
-    : block.type === "thinking"
-      ? { type: "thinking", thinking: "" }
-      : { type: "tool_use", id: block.id, name: block.name, input: {} };
-
-const deltas = (block: Block): ReadonlyArray<unknown> =>
-  block.type === "text"
-    ? [{ type: "text_delta", text: block.text }]
-    : block.type === "thinking"
-      ? [
-          { type: "thinking_delta", thinking: block.text },
-          { type: "signature_delta", signature: "c2lnbmVk" },
-        ]
-      : [{ type: "input_json_delta", partial_json: JSON.stringify(block.input) }];
 
 const events = (blocks: ReadonlyArray<Block>): string =>
   sse([
@@ -76,11 +53,28 @@ const events = (blocks: ReadonlyArray<Block>): string =>
       },
     ],
     ...blocks.flatMap((block, index): ReadonlyArray<readonly [string, unknown]> => [
-      ["content_block_start", { type: "content_block_start", index, content_block: start(block) }],
-      ...deltas(block).map((delta): readonly [string, unknown] => [
+      [
+        "content_block_start",
+        {
+          type: "content_block_start",
+          index,
+          content_block:
+            block.type === "text"
+              ? { type: "text", text: "" }
+              : { type: "tool_use", id: block.id, name: block.name, input: {} },
+        },
+      ],
+      [
         "content_block_delta",
-        { type: "content_block_delta", index, delta },
-      ]),
+        {
+          type: "content_block_delta",
+          index,
+          delta:
+            block.type === "text"
+              ? { type: "text_delta", text: block.text }
+              : { type: "input_json_delta", partial_json: JSON.stringify(block.input) },
+        },
+      ],
       ["content_block_stop", { type: "content_block_stop", index }],
     ]),
     [
@@ -99,14 +93,12 @@ const events = (blocks: ReadonlyArray<Block>): string =>
 
 export const fakeAnthropic = (script: Script) => {
   const requests: Array<Seen> = [];
-  const waiting: Array<() => void> = [];
   const fetch = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
     const request = input instanceof Request ? input : new Request(input.toString(), init);
     const raw = new Uint8Array(await request.arrayBuffer());
     const bytes = request.headers.get("content-encoding") === "gzip" ? Bun.gunzipSync(raw) : raw;
     const body: unknown = JSON.parse(new TextDecoder().decode(bytes));
-    const at = requests.push({ url: request.url, headers: request.headers, body }) - 1;
-    for (const wake of waiting.splice(0)) wake();
+    const at = requests.push({ headers: request.headers, body }) - 1;
     const reply = typeof script === "function" ? script(body, at) : script[at];
     if (reply !== undefined && "status" in reply)
       return Response.json(
@@ -119,17 +111,12 @@ export const fakeAnthropic = (script: Script) => {
       init?.signal?.addEventListener("abort", () => reject(init.signal?.reason)),
     );
   };
-  const requested = (count: number): Promise<void> =>
-    requests.length >= count
-      ? Promise.resolve()
-      : new Promise((resolve) => waiting.push(() => void requested(count).then(resolve)));
   return {
     fetch,
     requests,
     get bodies() {
       return requests.map(({ body }) => body);
     },
-    requested,
   };
 };
 

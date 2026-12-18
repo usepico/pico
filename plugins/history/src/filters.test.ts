@@ -57,6 +57,8 @@ describe("pico/history/search filters", () => {
           expect(yield* newest({ since: "2026-12-17", until: "2026-12-18" })).toEqual([m3, m2]);
           expect(yield* newest({ since: "2026-12-18T00:00" })).toEqual([m5, m4]);
           expect(yield* newest({ since: "2026-12-17T15:00:00Z" })).toEqual([m5, m4, m3]);
+          expect(yield* newest({ since: "2026-12-17T07:00:00-08:00" })).toEqual([m5, m4, m3]);
+          expect(yield* newest({ until: "2026-12-17T06:30:00.5+05:30" })).toEqual([m2, m1]);
           expect(yield* newest({ until: "2026-12-17T09:00:00.001+08:00" })).toEqual([m2, m1]);
           expect(yield* newest({ sessions: [S1, S2] })).toEqual([m4, m3, m2, m1]);
           expect(yield* newest({ exceptSessions: [S2] })).toEqual([m5, m2, m1]);

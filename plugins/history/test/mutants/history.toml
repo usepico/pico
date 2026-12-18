@@ -49,7 +49,7 @@ id = 'history: highlights match a Latin word only whole'
 file = 'plugins/history/src/words.ts'
 find = 'return prefix && i === folded.length - 1 ? token.startsWith(word) : token === word;'
 replace = 'return token === word;'
-catcher = { test = 'plugins/history/src/snippet.test.ts', title = "marks CJK words where they appear, and Latin words as whole tokens they start" }
+catcher = { test = 'plugins/history/src/snippet.test.ts', title = "marks CJK words where they appear, Latin words as the whole tokens they start, whatever their case and accents" }
 
 [[mutant]]
 id = 'history: highlights keep case'
@@ -58,21 +58,21 @@ find = '''
         .toLowerCase()
 '''
 replace = ''
-catcher = { test = 'plugins/history/src/snippet.test.ts', title = "marks a word whatever its case and accents, as FTS5 matches it" }
+catcher = { test = 'plugins/history/src/snippet.test.ts', title = "marks CJK words where they appear, Latin words as the whole tokens they start, whatever their case and accents" }
 
 [[mutant]]
 id = 'history: highlights keep accents'
 file = 'plugins/history/src/words.ts'
 find = '        .replace(/\p{Mn}/gu, "");'
 replace = '        .normalize("NFC");'
-catcher = { test = 'plugins/history/src/snippet.test.ts', title = "marks a word whatever its case and accents, as FTS5 matches it" }
+catcher = { test = 'plugins/history/src/snippet.test.ts', title = "marks CJK words where they appear, Latin words as the whole tokens they start, whatever their case and accents" }
 
 [[mutant]]
 id = 'history: the snippet window opens at the first match'
 file = 'plugins/history/src/snippet.ts'
 find = 'if (terms > best.terms) best = { start, terms };'
 replace = 'if (best.terms < 0) best = { start, terms };'
-catcher = { test = 'plugins/history/src/snippet.test.ts', title = "picks the window that holds the most different words of the query" }
+catcher = { test = 'plugins/history/src/snippet.test.ts', title = "is the window that holds the most different words of the query" }
 
 [[mutant]]
 id = 'history: the snippet drops the whitespace between words'
@@ -81,21 +81,21 @@ find = '''
     if (space) out += " ";
 '''
 replace = ''
-catcher = { test = 'plugins/history/src/snippet.test.ts', title = "answers a short text whole, with each run of whitespace as one space and the spans of the words found" }
+catcher = { test = 'plugins/history/src/snippet.test.ts', title = "is a short text whole, with each run of whitespace as one space, and spans that mark the words found" }
 
 [[mutant]]
 id = 'history: the snippet keeps every whitespace character'
 file = 'plugins/history/src/snippet.ts'
 find = '    if (/\s/u.test(char)) {'
 replace = '    if (/\s/u.test(char) && false) {'
-catcher = { test = 'plugins/history/src/snippet.test.ts', title = "answers a short text whole, with each run of whitespace as one space and the spans of the words found" }
+catcher = { test = 'plugins/history/src/snippet.test.ts', title = "is a short text whole, with each run of whitespace as one space, and spans that mark the words found" }
 
 [[mutant]]
 id = 'history: a snippet cut at its start has no ellipsis'
 file = 'plugins/history/src/snippet.ts'
 find = 'let out = from > 0 ? "…" : "";'
 replace = 'let out = "";'
-catcher = { test = 'plugins/history/src/snippet.test.ts', title = "cuts a long text to a window around the match, marks each cut end with …, and opens and closes on whole words" }
+catcher = { test = 'plugins/history/src/snippet.test.ts', title = "cuts a long text to 160 characters around the match, marks each cut end with …, and opens and closes on whole words" }
 
 [[mutant]]
 id = 'history: a snippet cut at its end has no ellipsis'
@@ -104,14 +104,14 @@ find = '''
   if (to < text.length) out += "…";
 '''
 replace = ''
-catcher = { test = 'plugins/history/src/snippet.test.ts', title = "cuts a long text to a window around the match, marks each cut end with …, and opens and closes on whole words" }
+catcher = { test = 'plugins/history/src/snippet.test.ts', title = "cuts a long text to 160 characters around the match, marks each cut end with …, and opens and closes on whole words" }
 
 [[mutant]]
 id = 'history: the snippet opens and closes mid-word'
 file = 'plugins/history/src/snippet.ts'
 find = '  const { from, to } = snapped(text, start, end, found.filter(inside(start, end)));'
 replace = '  const { from, to } = { from: start, to: end };'
-catcher = { test = 'plugins/history/src/snippet.test.ts', title = "cuts a long text to a window around the match, marks each cut end with …, and opens and closes on whole words" }
+catcher = { test = 'plugins/history/src/snippet.test.ts', title = "cuts a long text to 160 characters around the match, marks each cut end with …, and opens and closes on whole words" }
 
 [[mutant]]
 id = 'history: the snippet may open inside a surrogate pair'
@@ -136,28 +136,28 @@ id = 'history: a time without an offset is read as UTC'
 file = 'plugins/history/src/time.ts'
 find = 'const timeZone = parsed.offset === undefined ? zone : offsetOf(parsed.offset);'
 replace = 'const timeZone = parsed.offset === undefined ? utc : offsetOf(parsed.offset);'
-catcher = { test = 'plugins/history/src/time.test.ts', title = "reads a date or a date-time without an offset in the zone given, and one with an offset as written" }
+catcher = { test = 'plugins/history/src/filters.test.ts', title = "keeps the matches of a role, of senders, from since up to until in the daemon's time zone, in or out of sessions, and pages with limit and offset" }
 
 [[mutant]]
 id = 'history: a negative offset is read as positive'
 file = 'plugins/history/src/time.ts'
 find = 'const sign = offset.startsWith("-") ? -1 : 1;'
 replace = 'const sign = 1;'
-catcher = { test = 'plugins/history/src/time.test.ts', title = "reads a date or a date-time without an offset in the zone given, and one with an offset as written" }
+catcher = { test = 'plugins/history/src/filters.test.ts', title = "keeps the matches of a role, of senders, from since up to until in the daemon's time zone, in or out of sessions, and pages with limit and offset" }
 
 [[mutant]]
 id = 'history: a day the month lacks is accepted'
 file = 'plugins/history/src/time.ts'
 find = 'return same ? { parts, offset } : undefined;'
 replace = 'return { parts, offset };'
-catcher = { test = 'plugins/history/src/time.test.ts', title = "refuses a day the month lacks, an hour past 23, an offset without a time, and other formats" }
+catcher = { test = 'plugins/history/src/time.test.ts', title = "refuse a day the month lacks, an hour past 23, an offset without a time, and other formats" }
 
 [[mutant]]
 id = 'history: times are written in UTC'
 file = 'plugins/history/src/time.ts'
 find = 'DateTime.formatIsoOffset(DateTime.makeZonedUnsafe(at, { timeZone: zone }))'
 replace = 'DateTime.formatIso(DateTime.makeZonedUnsafe(at, { timeZone: zone }))'
-catcher = { test = 'plugins/history/src/time.test.ts', title = "writes a time as ISO 8601 with the zone's offset" }
+catcher = { test = 'plugins/history/src/tools.test.ts', title = "history_search shows each match's session, seq, local time, role, sender and snippet, and marks the matches of the session that calls it" }
 
 [[mutant]]
 id = 'history: notices are indexed'

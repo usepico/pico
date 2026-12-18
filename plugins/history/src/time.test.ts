@@ -1,25 +1,25 @@
-import * as DateTime from "effect/DateTime";
-import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vitest";
-import { isoAt, millisOf, Time } from "./time.ts";
+import * as Schema from "effect/Schema";
+import { HistoryApi } from "@usepico/history/api";
 
-const shanghai = DateTime.zoneMakeNamedUnsafe("Asia/Shanghai");
-const utc = (iso: string) => DateTime.toEpochMillis(DateTime.makeUnsafe(iso));
+const accepts = (since: string) =>
+  Schema.is(HistoryApi.actions.search.input)({ query: "wren", since });
 
 describe("since and until", () => {
-  it("reads a date or a date-time without an offset in the zone given, and one with an offset as written", () => {
-    expect(millisOf("2026-12-18", shanghai)).toBe(utc("2026-12-17T16:00:00Z"));
-    expect(millisOf("2026-12-18T09:30", shanghai)).toBe(utc("2026-12-18T01:30:00Z"));
-    expect(millisOf("2026-12-18T09:30:15.5", shanghai)).toBe(utc("2026-12-18T01:30:15.500Z"));
-    expect(millisOf("2026-12-18T09:30:00Z", shanghai)).toBe(utc("2026-12-18T09:30:00Z"));
-    expect(millisOf("2026-12-18T09:30-08:00", shanghai)).toBe(utc("2026-12-18T17:30:00Z"));
-    expect(millisOf("2026-12-18T09:30+05:30", shanghai)).toBe(utc("2026-12-18T04:00:00Z"));
+  it("take an ISO 8601 date, or a date-time with or without seconds, fraction and offset", () => {
+    for (const time of [
+      "2026-12-18",
+      "2026-12-18T09:30",
+      "2026-12-18T09:30:15.5",
+      "2026-12-18T09:30:00Z",
+      "2026-12-18T23:59:59.999+14:00",
+      "2026-12-18T09:30-08:00",
+    ])
+      expect([time, accepts(time)]).toEqual([time, true]);
   });
 
-  it("refuses a day the month lacks, an hour past 23, an offset without a time, and other formats", () => {
-    const valid = Schema.is(Time);
-    expect(valid("2026-12-18T23:59:59.999+14:00")).toBe(true);
-    for (const input of [
+  it("refuse a day the month lacks, an hour past 23, an offset without a time, and other formats", () => {
+    for (const time of [
       "2026-02-30",
       "2026-12-18T24:00",
       "2026-12-18Z",
@@ -27,10 +27,6 @@ describe("since and until", () => {
       "2026-12-18 09:30",
       "yesterday",
     ])
-      expect([input, valid(input)]).toEqual([input, false]);
-  });
-
-  it("writes a time as ISO 8601 with the zone's offset", () => {
-    expect(isoAt(utc("2026-12-18T01:30:00Z"), shanghai)).toBe("2026-12-18T09:30:00.000+08:00");
+      expect([time, accepts(time)]).toEqual([time, false]);
   });
 });

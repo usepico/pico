@@ -7,6 +7,7 @@ import { Contain, problemOf, renderFailed } from "./contain.tsx";
 import { DispatchContext, OpenContext, type OpenTo, useRenderer } from "./context.ts";
 import { Drags, DragTo } from "./gestures.ts";
 import { deviceId, refsOf } from "./kept.ts";
+import { useKeyOrder } from "./scroll.tsx";
 import { Placeholder } from "./text.tsx";
 import { type AnyTree, decodeDeviceTree, type DeviceTreeOf } from "./tree.ts";
 
@@ -58,6 +59,7 @@ export const DeviceView = ({
   const { client, modules, store } = useRenderer();
   const drag = useContext(Drags);
   const [state, setState] = useState<State>(loading);
+  useKeyOrder(state._tag === "Running" && state.tree !== undefined ? [state.tree] : []);
   const [attempt, setAttempt] = useState(0);
   const lifetime = useRef<Lifetime>(over);
   const size = useRef<{ readonly width: number; readonly height: number } | undefined>(undefined);

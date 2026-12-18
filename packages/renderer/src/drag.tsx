@@ -27,6 +27,7 @@ import {
 import { type Candidate, type Hit, hitOf, targetAt } from "./hit.ts";
 import type { Point } from "./zones.ts";
 import { TreeView } from "./nodes.tsx";
+import { Unreported } from "./scroll.tsx";
 import { ThemeTableProvider, useTheme } from "./theme.tsx";
 import { decodeDeviceTree, type DeviceTreeOf } from "./tree.ts";
 
@@ -211,7 +212,9 @@ const Scope = ({
         >
           {ghost === undefined ? null : (
             <ThemeTableProvider value={ghost.table}>
-              <TreeView tree={ghost.tree} />
+              <Unreported>
+                <TreeView tree={ghost.tree} />
+              </Unreported>
             </ThemeTableProvider>
           )}
         </DragOverlay>,

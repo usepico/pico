@@ -2,69 +2,10 @@
 import { afterEach, expect, it, vi } from "vitest";
 import type * as Schema from "effect/Schema";
 import { type fakeDaemon, snapshot } from "../test/daemon.tsx";
+import { arrange, handlerOf, layOut, move, textOf } from "../test/layout.ts";
 import { forgetHeard, recording } from "../test/recording.tsx";
 
 afterEach(forgetHeard);
-
-interface Place {
-  readonly x: number;
-  readonly width: number;
-}
-
-// happy-dom lays nothing out, so the tests place each element: they set the offsets
-// react-native-web measures an element by, and fire the onLayout react-native-web fires, which
-// carries the element as its target.
-const move = (element: Element, { x, width }: Place) => {
-  const offsets = { offsetLeft: x, offsetTop: 0, offsetWidth: width, offsetHeight: 20 };
-  for (const [name, value] of Object.entries(offsets))
-    Object.defineProperty(element, name, { value, configurable: true });
-};
-
-const handlerOf = (element: Element): ((event: unknown) => void) | undefined => {
-  const handler: unknown = Reflect.get(element, "__reactLayoutHandler");
-  return typeof handler === "function" ? (event) => handler(event) : undefined;
-};
-
-const layOut = (element: Element, place: Place) => {
-  move(element, place);
-  const handler = handlerOf(element);
-  if (handler === undefined) throw new Error("the element takes no layout");
-  handler({ nativeEvent: { layout: { ...place, y: 0, height: 20 }, target: element } });
-};
-
-// Lays a row out as a browser would, now and whenever its children change, and reports it as
-// react-native-web does: onLayout fires for an element that is new or changed size, never for one
-// that only moved.
-const sizes = new WeakMap<Element, number>();
-const arrange = (content: Element, width: (child: Element) => number = () => 100) => {
-  const report = (element: Element, place: Place) => {
-    move(element, place);
-    if (sizes.get(element) === place.width || handlerOf(element) === undefined) return;
-    sizes.set(element, place.width);
-    layOut(element, place);
-  };
-  const lay = () => {
-    let x = 0;
-    for (const child of content.children) {
-      report(child, { x, width: width(child) });
-      x += width(child);
-    }
-    report(content, { x: 0, width: x });
-  };
-  lay();
-  const observer = new MutationObserver(lay);
-  observer.observe(content, { childList: true });
-  return { lay, stop: () => observer.disconnect() };
-};
-
-const textOf = (container: HTMLElement, text: string) =>
-  vi.waitFor(() => {
-    const found = [...container.querySelectorAll("*")].find(
-      (element) => element.children.length === 0 && element.textContent === text,
-    );
-    if (found === undefined) throw new Error(`no ${text}`);
-    return found;
-  });
 
 it("scrolls a ScrollView the least that shows the child its reveal names whole, whenever reveal or the layout changes", async () => {
   // Any node that draws one element can be the child reveal names.
@@ -105,7 +46,7 @@ it("scrolls a ScrollView the least that shows the child its reveal names whole, 
   tabs.forEach((tab, at) => layOut(tab, { x: at * 100, width: 100 }));
   expect(scrolled()).toBe(0);
   layOut(scroller, { x: 0, width: 400 });
-  expect(scrolled()).toBe(200);
+  await vi.waitFor(() => expect(scrolled()).toBe(200));
   redraw(strip("t3"));
   await vi.waitFor(() => expect(screen.text()).toContain("reveal t3"));
   expect(scrolled()).toBe(200);
@@ -118,7 +59,7 @@ it("scrolls a ScrollView the least that shows the child its reveal names whole, 
   redraw(strip("t29"));
   await vi.waitFor(() => expect(scrolled()).toBe(2600));
   layOut(tabs[29] ?? scroller, { x: 2950, width: 100 });
-  expect(scrolled()).toBe(2650);
+  await vi.waitFor(() => expect(scrolled()).toBe(2650));
   layOut(scroller, { x: 0, width: 50 });
   expect(scrolled()).toBe(2950);
   screen.unmount();
@@ -147,7 +88,7 @@ it("keeps the revealed child in view when siblings before it are inserted, grow 
   const widths = new Map<string, number>();
   const row = arrange(content, (child) => widths.get(child.textContent) ?? 100);
   layOut(scroller, { x: 0, width: 400 });
-  expect(scroller.scrollLeft).toBe(200);
+  await vi.waitFor(() => expect(scroller.scrollLeft).toBe(200));
 
   const inserted = ["n0", "n1", "n2", ...tabs];
   redraw(tabStrip("t5", inserted));
@@ -163,13 +104,14 @@ it("keeps the revealed child in view when siblings before it are inserted, grow 
   await shows(reordered);
   await vi.waitFor(() => expect(scroller.scrollLeft).toBe(0));
 
-  // React Native reports a layout with no element to measure again.
-  const t20 = (await textOf(screen.container, "t20")).parentElement;
-  const handler = t20 == null ? undefined : handlerOf(t20);
-  handler?.({ nativeEvent: { layout: { x: 2700, y: 0, width: 100, height: 20 } } });
+  redraw(tabStrip("t20", reordered));
+  await vi.waitFor(() => expect(scroller.scrollLeft).toBe(2400));
+  scroller.scrollLeft = 0;
+  scroller.dispatchEvent(new Event("scroll"));
   const removed = reordered.filter((k) => k !== "t20");
   redraw(tabStrip("t20", removed));
   await shows(removed);
+  layOut(scroller, { x: 0, width: 300 });
   expect(scroller.scrollLeft).toBe(0);
   row.stop();
   screen.unmount();
@@ -196,7 +138,7 @@ it("keeps the revealed child in view when a sibling before it grows as much as o
   const widths = new Map<string, number>();
   const row = arrange(content, (child) => widths.get(child.textContent) ?? 100);
   layOut(scroller, { x: 0, width: 400 });
-  expect(scroller.scrollLeft).toBe(200);
+  await vi.waitFor(() => expect(scroller.scrollLeft).toBe(200));
   // react-native-web measures on a timer; each reveal waits out the measurements queued before it.
   redraw(strip("t0"));
   await vi.waitFor(() => expect(scroller.scrollLeft).toBe(0));
@@ -240,13 +182,78 @@ it("keeps the revealed child in view when a row of a view before it grows as muc
   const widths = new Map<string, number>();
   const row = arrange(content, (child) => widths.get(child.textContent) ?? 100);
   layOut(scroller, { x: 0, width: 400 });
-  expect(scroller.scrollLeft).toBe(300);
+  await vi.waitFor(() => expect(scroller.scrollLeft).toBe(300));
   redraw(strip("t0"));
   await vi.waitFor(() => expect(scroller.scrollLeft).toBe(0));
   redraw(strip("t5"));
   await vi.waitFor(() => expect(scroller.scrollLeft).toBe(300));
   widths.set("a0", 200);
   widths.set("b0", 0);
+  row.lay();
+  await vi.waitFor(() => expect(scroller.scrollLeft).toBe(400));
+  row.stop();
+  screen.unmount();
+});
+
+it("keeps the revealed child in view when a view before it drops a row", async () => {
+  const before = { action: "acme/fix/before", input: {} };
+  const { daemon, screen } = await recording({
+    t: "View",
+    c: [
+      {
+        t: "ScrollView",
+        p: { horizontal: true, reveal: "t5" },
+        c: tabs.map((k) => (k === "t4" ? { t: "Subscribe", p: before } : { t: "View", k, c: [k] })),
+      },
+    ],
+  });
+  await vi.waitFor(() => expect(daemon.open(before.action)).toHaveLength(1));
+  daemon.send(before.action, snapshot("a0", "a1"));
+  const content = (await textOf(screen.container, "t0")).parentElement?.parentElement;
+  const scroller = content?.parentElement;
+  if (content == null || scroller == null) throw new Error("the row is not drawn");
+  await vi.waitFor(() => expect(content.children).toHaveLength(31));
+  const row = arrange(content);
+  layOut(scroller, { x: 0, width: 400 });
+  // t5 spans 600 to 700.
+  await vi.waitFor(() => expect(scroller.scrollLeft).toBe(300));
+  scroller.scrollLeft = 600;
+  scroller.dispatchEvent(new Event("scroll"));
+  // Only the content changes size: every child left keeps its own.
+  daemon.send(before.action, { _tag: "Drop", key: "row1" });
+  await vi.waitFor(() => expect(scroller.scrollLeft).toBe(500));
+  row.stop();
+  screen.unmount();
+});
+
+it("keeps the revealed child in view when a sibling before it only gains a margin", async () => {
+  const strip = (margin: number) => ({
+    t: "View",
+    c: [
+      {
+        t: "ScrollView",
+        p: { horizontal: true, reveal: "t5" },
+        c: tabs.map((k) =>
+          k === "t4"
+            ? { t: "View", k, p: { style: { marginHorizontal: margin } }, c: [k] }
+            : { t: "View", k, c: [k] },
+        ),
+      },
+      `margin ${margin}`,
+    ],
+  });
+  const { screen, redraw } = await recording(strip(0));
+  const content = (await textOf(screen.container, "t0")).parentElement?.parentElement;
+  const scroller = content?.parentElement;
+  if (content == null || scroller == null) throw new Error("the row is not drawn");
+  let margin = 0;
+  const row = arrange(content, undefined, (child) => (child.textContent === "t4" ? margin : 0));
+  layOut(scroller, { x: 0, width: 400 });
+  await vi.waitFor(() => expect(scroller.scrollLeft).toBe(200));
+  redraw(strip(100));
+  await vi.waitFor(() => expect(screen.text()).toContain("margin 100"));
+  // No child changes size, so only the content's own layout tells that t5 now spans 700 to 800.
+  margin = 100;
   row.lay();
   await vi.waitFor(() => expect(scroller.scrollLeft).toBe(400));
   row.stop();
@@ -275,7 +282,7 @@ it("keeps the revealed child in view when a sibling before it that draws no box 
   const widths = new Map<string, number>();
   const row = arrange(content, (child) => widths.get(child.textContent) ?? 100);
   layOut(scroller, { x: 0, width: 400 });
-  expect(scroller.scrollLeft).toBe(200);
+  await vi.waitFor(() => expect(scroller.scrollLeft).toBe(200));
   redraw(strip("t0"));
   await vi.waitFor(() => expect(scroller.scrollLeft).toBe(0));
   redraw(strip("t5"));
@@ -346,7 +353,7 @@ it.each<Revealed>([
   await vi.waitFor(() => expect(content.children).toHaveLength(30));
   arrange(content).stop();
   layOut(scroller, { x: 0, width: 400 });
-  expect(scroller.scrollLeft).toBe(1700);
+  await vi.waitFor(() => expect(scroller.scrollLeft).toBe(1700));
   screen.unmount();
 });
 
@@ -400,12 +407,16 @@ it.each<Boxless>([
   const scroller = content?.parentElement;
   if (content == null || scroller == null) throw new Error("the row is not drawn");
   await textOf(screen.container, "first");
-  // React Native reports each layout with no element to measure again.
-  [...content.children].forEach((child, at) =>
-    handlerOf(child)?.({ nativeEvent: { layout: { x: at * 100, y: 0, width: 100, height: 20 } } }),
-  );
+  // React Native puts the element on the event's own target, not on nativeEvent.
+  [...content.children].forEach((child, at) => {
+    move(child, { x: at * 100, width: 100 });
+    handlerOf(child)?.({
+      nativeEvent: { layout: { x: at * 100, y: 0, width: 100, height: 20 } },
+      target: child,
+    });
+  });
   layOut(scroller, { x: 0, width: 400 });
-  expect(scroller.scrollLeft).toBe(1700);
+  await vi.waitFor(() => expect(scroller.scrollLeft).toBe(1700));
   redraw(boxless("t0", each.before));
   await vi.waitFor(() => expect(scroller.scrollLeft).toBe(0));
   each.lose(daemon);
@@ -413,6 +424,7 @@ it.each<Boxless>([
   await textOf(screen.container, "lost");
   redraw(boxless("t20", each.after));
   await vi.waitFor(() => expect(screen.text()).toContain("reveal t20"));
+  layOut(scroller, { x: 0, width: 300 });
   expect(scroller.scrollLeft).toBe(0);
   screen.unmount();
 });

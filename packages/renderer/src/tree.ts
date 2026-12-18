@@ -48,3 +48,9 @@ export const reactKey = (tree: AnyTree, index: number): string => {
   const k = keyOf(tree);
   return k === undefined ? String(index) : `k${k}`;
 };
+
+export const keysIn = (trees: ReadonlyArray<AnyTree>): ReadonlyArray<string | undefined> =>
+  trees.flatMap((tree) => [
+    keyOf(tree),
+    ...(typeof tree === "string" || tree._tag === "Gap" ? [] : keysIn(tree.children)),
+  ]);

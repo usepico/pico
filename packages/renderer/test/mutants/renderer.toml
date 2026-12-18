@@ -232,14 +232,14 @@ file = 'packages/renderer/src/subscription.tsx'
 find = """
         <Contain what={call.action} reset={view.rows}>
           <Bleed.Provider value={view.rows.size > 1 ? noBleed : bleed}>
-            {ordered(view.rows).map((row) => (
+            {rows.map((row) => (
               <Tree key={row.key} tree={row.tree} onLayout={measured} />
             ))}
           </Bleed.Provider>
         </Contain>"""
 replace = """
         <Bleed.Provider value={view.rows.size > 1 ? noBleed : bleed}>
-          {ordered(view.rows).map((row) => (
+          {rows.map((row) => (
             <Tree key={row.key} tree={row.tree} />
           ))}
         </Bleed.Provider>"""
@@ -957,19 +957,20 @@ catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'scrolls a S
 [[mutant]]
 id = 'renderer: (reveal) a new reveal waits for a layout'
 file = 'packages/renderer/src/scroll.tsx'
-find = '  }, [reveal, order]);'
-replace = '  }, [order]);'
+find = '  useLayoutEffect(reveals.measure, [reveal, order]);'
+replace = '  useLayoutEffect(reveals.measure, [order]);'
 catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'scrolls a ScrollView the least that shows the child its reveal names whole, whenever reveal or the layout changes' }
 
 [[mutant]]
 id = "renderer: (reveal) the revealed child's new layout scrolls nothing"
 file = 'packages/renderer/src/scroll.tsx'
 find = '''
-          if (k !== undefined && k === shown.current) show();
-          else measure();
+      children.set(k, { host, box: undefined });
+    measure();
 '''
 replace = '''
-          measure();
+      children.set(k, { host, box: undefined });
+    if (k !== shown.current.reveal) measure();
 '''
 catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'scrolls a ScrollView the least that shows the child its reveal names whole, whenever reveal or the layout changes' }
 
@@ -1028,33 +1029,31 @@ catcher = { test = 'packages/renderer/src/input.test.tsx', title = "fires a bare
 [[mutant]]
 id = 'renderer: (reveal) reordered children are not measured again'
 file = 'packages/renderer/src/scroll.tsx'
-find = '  }, [reveal, order]);'
-replace = '  }, [reveal]);'
+find = '  useLayoutEffect(reveals.measure, [reveal, order]);'
+replace = '  useLayoutEffect(reveals.measure, [reveal]);'
 catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'keeps the revealed child in view when siblings before it are inserted, grow or reorder, and forgets children that are gone' }
 
 [[mutant]]
-id = 'renderer: (reveal) a sibling that draws no box grows and moves no reveal'
+id = "renderer: (reveal) a change in the content's size alone moves no reveal"
 file = 'packages/renderer/src/scroll.tsx'
 find = '''
-      onContentSizeChange={measure}
+      onContentSizeChange={reveals.measure}
 '''
 replace = ''
-catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'keeps the revealed child in view when a sibling before it that draws no box of its own grows' }
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'keeps the revealed child in view when a sibling before it only gains a margin' }
 
 [[mutant]]
-id = 'renderer: (reveal) a moved child keeps the box it had'
+id = 'renderer: (reveal) a react-native-web element is never measured'
 file = 'packages/renderer/src/scroll.tsx'
-find = '"measureLayout" in target'
+find = '"measureLayout" in element'
 replace = 'false'
-catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'keeps the revealed child in view when siblings before it are inserted, grow or reorder, and forgets children that are gone' }
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'scrolls a ScrollView the least that shows the child its reveal names whole, whenever reveal or the layout changes' }
 
 [[mutant]]
 id = 'renderer: (reveal) a removed child keeps its box'
 file = 'packages/renderer/src/scroll.tsx'
-find = '''
-    for (const k of children.current.keys()) if (!present.has(k)) children.current.delete(k);
-'''
-replace = ''
+find = '    return () => reporting.report(k, undefined);'
+replace = '    return undefined;'
 catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'keeps the revealed child in view when siblings before it are inserted, grow or reorder, and forgets children that are gone' }
 
 [[mutant]]
@@ -1087,8 +1086,8 @@ catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'reveals an 
 [[mutant]]
 id = 'renderer: (reveal) a Subscribe child is never measured'
 file = 'packages/renderer/src/subscription.tsx'
-find = '        view.rows.size === 1 || onLayout === undefined ? onLayout : () => onLayout(undefined);'
-replace = '        view.rows.size === 1 || onLayout === undefined ? undefined : () => onLayout(undefined);'
+find = '      const measured = view.rows.size === 1 ? onLayout : undefined;'
+replace = '      const measured = undefined;'
 catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'reveals a Subscribe of a view of one row' }
 
 [[mutant]]
@@ -1102,23 +1101,28 @@ catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'reveals a S
 id = "renderer: (reveal) a sibling's layout moves no reveal"
 file = 'packages/renderer/src/scroll.tsx'
 find = '''
-          else measure();
+      children.set(k, { host, box: undefined });
+    measure();
 '''
 replace = '''
+      children.set(k, { host, box: undefined });
+    if (k !== undefined) measure();
 '''
 catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'keeps the revealed child in view when a sibling before it grows as much as one after it shrinks' }
 
 [[mutant]]
-id = 'renderer: (reveal) a child with no k reports no layout'
+id = 'renderer: (reveal) a node with no k reports no layout'
 file = 'packages/renderer/src/scroll.tsx'
-find = 'tree={tree} onLayout={measured} />'
-replace = 'tree={tree} onLayout={k === undefined ? undefined : measured} />'
+find = '      reporting?.report(k, host.current);'
+replace = '      if (k !== undefined) reporting?.report(k, host.current);'
 catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'keeps the revealed child in view when a sibling before it grows as much as one after it shrinks' }
 
 [[mutant]]
 id = 'renderer: (reveal) a child that stops drawing a box keeps the box it had'
 file = 'packages/renderer/src/scroll.tsx'
-find = '          if (k !== undefined && event === undefined) children.current.delete(k);'
+find = '''
+    if (k !== undefined && host === undefined) children.delete(k);
+'''
 replace = ''
 catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'reveals nothing for a child that no longer draws one box: a Subscribe whose view grew a second row' }
 
@@ -1153,7 +1157,7 @@ catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'reveals a S
 [[mutant]]
 id = 'renderer: (reveal) a measurement that finishes late brings back a box that is gone'
 file = 'packages/renderer/src/scroll.tsx'
-find = '      if (children.current.get(k)?.host !== host) return;'
+find = '      if (children.get(k)?.host !== host) return;'
 replace = ''
 catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'drops a measurement that finishes after its child stopped drawing one box' }
 
@@ -1205,13 +1209,6 @@ file = 'packages/renderer/src/press.tsx'
 find = "    const click = (event: MouseEvent) => {\n"
 replace = "    const click = (event: MouseEvent) => {\n      event.stopPropagation();\n"
 catcher = { test = 'packages/renderer/src/input.test.tsx', title = 'lets a Switch inside a Pressable take its own click without pressing the Pressable' }
-
-[[mutant]]
-id = 'renderer: (reveal) a row of a view of many rows moves nothing after it'
-file = 'packages/renderer/src/subscription.tsx'
-find = '        view.rows.size === 1 || onLayout === undefined ? onLayout : () => onLayout(undefined);'
-replace = '        view.rows.size === 1 || onLayout === undefined ? onLayout : undefined;'
-catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'keeps the revealed child in view when a row of a view before it grows as much as a row of one after it shrinks' }
 
 [[mutant]]
 id = 'kept: a view shows nothing it kept until its stream sends'
@@ -1821,3 +1818,93 @@ file = 'packages/renderer/src/zones.ts'
 find = '    return reversed ? middle > at : middle < at;'
 replace = '    return reversed ? middle >= at : middle < at;'
 catcher = { test = 'packages/renderer/src/zones.test.ts', title = 'never counts a child whose middle is exactly at the point, in either order' }
+
+[[mutant]]
+id = 'renderer: (reveal) a React Native element is never measured'
+file = 'packages/renderer/src/scroll.tsx'
+find = '''
+  if (typeof target === "object") return target;
+'''
+replace = ''
+catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'reveals nothing for a child that no longer draws one box: a Subscribe whose view grew a second row' }
+
+[[mutant]]
+id = "renderer: (reveal) a reorder below the ScrollView's children is not measured again"
+file = 'packages/renderer/src/tree.ts'
+find = '    ...(typeof tree === "string" || tree._tag === "Gap" ? [] : keysIn(tree.children)),'
+replace = ''
+catcher = { test = 'packages/renderer/src/reveal-nested.test.tsx', title = 'keeps a keyed node inside the content in view when siblings around it change size or reorder' }
+
+[[mutant]]
+id = 'renderer: (reveal) a key inside a nested ScrollView reveals the outer one'
+file = 'packages/renderer/src/scroll.tsx'
+find = '<Reporting.Provider value={reveals}>'
+replace = '<Reporting.Provider value={useContext(Reporting) ?? reveals}>'
+catcher = { test = 'packages/renderer/src/reveal-nested.test.tsx', title = 'leaves a key inside a nested ScrollView to that ScrollView' }
+
+[[mutant]]
+id = 'renderer: (reveal) a key on Text inside Text is revealed'
+file = 'packages/renderer/src/scroll.tsx'
+find = '  const reporting = inText ? undefined : reveals;'
+replace = '  const reporting = reveals;'
+catcher = { test = 'packages/renderer/src/reveal-nested.test.tsx', title = 'reveals nothing for a key on Text inside Text, which draws no box of its own on the phone' }
+
+[[mutant]]
+id = 'renderer: (reveal) no node reports its layout to the ScrollView around it'
+file = 'packages/renderer/src/nodes.tsx'
+find = '  const onLayout = useReported(keyOf(tree), measured);'
+replace = '  const onLayout = measured;'
+catcher = { test = 'packages/renderer/src/reveal-nested.test.tsx', title = 'scrolls a ScrollView the least that shows a keyed node one View down whole' }
+
+[[mutant]]
+id = "renderer: (reveal) a reorder of a view's rows inside a ScrollView is not measured again"
+file = 'packages/renderer/src/subscription.tsx'
+find = '''  useKeyOrder(
+    rows.map((row) => row.tree),
+    rows.map((row) => row.key),
+  );'''
+replace = ''
+catcher = { test = 'packages/renderer/src/reveal-nested.test.tsx', title = 'keeps a keyed row of a view inside the content in view when the rows reorder' }
+
+[[mutant]]
+id = "renderer: (reveal) a swap of a view's rows that moves no node key inside a ScrollView is not measured again"
+file = 'packages/renderer/src/subscription.tsx'
+find = '''    rows.map((row) => row.key),'''
+replace = ''
+catcher = { test = 'packages/renderer/src/reveal-nested.test.tsx', title = 'keeps a keyed row of a view inside the content in view when rows without a node key swap around it' }
+
+[[mutant]]
+id = "renderer: (reveal) a reorder that the nearest ScrollView hears of measures nothing"
+file = 'packages/renderer/src/scroll.tsx'
+find = '  useLayoutEffect(() => reveals?.measure(), [reveals, order]);'
+replace = '  useLayoutEffect(() => undefined, [reveals, order]);'
+catcher = { test = 'packages/renderer/src/reveal-nested.test.tsx', title = 'keeps a keyed row of a view inside the content in view when the rows reorder' }
+
+[[mutant]]
+id = "renderer: (reveal) a reorder in a Device's tree inside a ScrollView is not measured again"
+file = 'packages/renderer/src/device.tsx'
+find = '  useKeyOrder(state._tag === "Running" && state.tree !== undefined ? [state.tree] : []);'
+replace = ''
+catcher = { test = 'packages/renderer/src/reveal-nested.test.tsx', title = "keeps a keyed node a Device draws inside the content in view when the Device's tree reorders" }
+
+[[mutant]]
+id = 'renderer: (reveal) a node that takes another key leaves the ScrollView without its host'
+file = 'packages/renderer/src/scroll.tsx'
+find = '''
+    if (host.current !== undefined) reporting.report(k, host.current);
+'''
+replace = ''
+catcher = { test = 'packages/renderer/src/reveal-nested.test.tsx', title = 'reveals a row of a view inside the content that takes a new node key while its row stays' }
+
+[[mutant]]
+id = "renderer: (reveal) a drag ghost reports to the ScrollView around its Device"
+file = 'packages/renderer/src/drag.tsx'
+find = '''
+              <Unreported>
+                <TreeView tree={ghost.tree} />
+              </Unreported>
+'''
+replace = '''
+              <TreeView tree={ghost.tree} />
+'''
+catcher = { test = 'packages/renderer/src/reveal-nested.test.tsx', title = 'keeps revealing a keyed node a Device draws inside the content after a drag whose ghost has its key' }

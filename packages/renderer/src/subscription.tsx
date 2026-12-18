@@ -6,7 +6,7 @@ import { useRenderer } from "./context.ts";
 import { ordered, reduce, showing, waiting } from "./rows.ts";
 import { Bleed, noBleed } from "./surface.tsx";
 import { Placeholder } from "./text.tsx";
-import { type TreeProps, useBoxless } from "./scroll.tsx";
+import { type TreeProps, useBoxless, useKeyOrder } from "./scroll.tsx";
 
 // One subscription to a view, open while this element is mounted. Its parent keys it by the call,
 // so another call mounts a new subscription.
@@ -48,6 +48,11 @@ export const Subscription = ({
     if (state._tag === "Shown") kept.current?.keep(state.rows);
   }, [state]);
   const view = showing(state);
+  const rows = view._tag === "Shown" ? ordered(view.rows) : [];
+  useKeyOrder(
+    rows.map((row) => row.tree),
+    rows.map((row) => row.key),
+  );
   useBoxless(onLayout, view._tag === "Waiting" || (view._tag === "Shown" && view.rows.size !== 1));
   switch (view._tag) {
     case "Waiting":
@@ -57,13 +62,11 @@ export const Subscription = ({
         <Placeholder text={`Cannot show ${call.action}: ${view.problem}`} onLayout={onLayout} />
       );
     case "Shown": {
-      // A row of a view that draws no box still moves what comes after it.
-      const measured =
-        view.rows.size === 1 || onLayout === undefined ? onLayout : () => onLayout(undefined);
+      const measured = view.rows.size === 1 ? onLayout : undefined;
       return (
         <Contain what={call.action} reset={view.rows}>
           <Bleed.Provider value={view.rows.size > 1 ? noBleed : bleed}>
-            {ordered(view.rows).map((row) => (
+            {rows.map((row) => (
               <Tree key={row.key} tree={row.tree} onLayout={measured} />
             ))}
           </Bleed.Provider>

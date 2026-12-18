@@ -421,8 +421,12 @@ it("shows a placeholder for an SVG whose markup holds no element", async () => {
 });
 
 // react-native-web keeps the onLayout it fires on the element it draws; happy-dom lays nothing out,
-// so the test fires it as a browser would.
+// so the test places the element by the offsets react-native-web measures and fires it as a browser
+// would.
 const layOut = (element: Element, x: number, width: number) => {
+  const offsets = { offsetLeft: x, offsetTop: 0, offsetWidth: width, offsetHeight: 20 };
+  for (const [name, value] of Object.entries(offsets))
+    Object.defineProperty(element, name, { value, configurable: true });
   const handler: unknown = Reflect.get(element, "__reactLayoutHandler");
   if (typeof handler === "function")
     handler({ nativeEvent: { layout: { x, y: 0, width, height: 20 }, target: element } });
@@ -467,7 +471,7 @@ it.each([
   if (content == null || scroller == null) throw new Error("the row is not drawn");
   [...content.children].forEach((child, at) => layOut(child, at * 100, 100));
   layOut(scroller, 0, 400);
-  expect(scroller.scrollLeft).toBe(700);
+  await vi.waitFor(() => expect(scroller.scrollLeft).toBe(700));
   await server.stop();
 });
 

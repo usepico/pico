@@ -1025,8 +1025,8 @@ catcher = { test = "plugins/layout/src/drag.test.ts", title = "drags the splitte
 [[mutant]]
 id = "layout: (resize) a splitter saves while it drags"
 file = 'plugins/layout/src/gesture.ts'
-find = "    if (decoded.value.end) {"
-replace = "    if (true) {"
+find = "if (found === undefined || decoded.value.end) {"
+replace = "if (found === undefined || true) {"
 catcher = { test = "plugins/layout/src/drag.test.ts", title = "drags the splitter between two Panes by px of the Device, shows its line while it drags, saves on release only, and keeps each side at 20% or more" }
 
 [[mutant]]
@@ -1231,3 +1231,10 @@ file = 'plugins/layout/src/move.ts'
 find = "  if (delta === 0) return layout;\n"
 replace = ""
 catcher = { test = "plugins/layout/src/saved.test.ts", title = "leaves a saved split with a side under 20% as it was when its splitter's drag is cancelled, and clamps it once the splitter moves" }
+
+[[mutant]]
+id = "layout: (resize) a splitter's drag keeps its preview once its split is gone"
+file = 'plugins/layout/src/gesture.ts'
+find = "if (found === undefined || decoded.value.end) {"
+replace = "if (found === undefined) return;\n    if (decoded.value.end) {"
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "drops a splitter's drag once its split is gone, and shows the layout as it now is" }

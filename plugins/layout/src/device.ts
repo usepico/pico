@@ -97,10 +97,7 @@ export const Tabs: Component = (props, host) => {
   const draw = () => {
     if (!disposed)
       host.render(
-        render(
-          { layout: gestures.preview() ?? layout, catalog, phone, overlay },
-          gestures.gesture(),
-        ),
+        render({ layout: gestures.shown(layout), catalog, phone, overlay }, gestures.gesture()),
       );
   };
 

@@ -541,6 +541,19 @@ describe("Tabs dragging on the desktop", () => {
     expect(boxes(tree()).map((box) => box[2])).toStrictEqual(["80%", "20%"]);
   });
 
+  it("drops a splitter's drag once its split is gone, and shows the layout as it now is", () => {
+    const { tree, instance, press } = threeNotes();
+    instance.resize({ width: 1000, height: 637 });
+    const event = splitters(tree())[0]?.resize?.event ?? "";
+    instance.dispatch(event, { delta: 120, end: false });
+    press("Close Note 3");
+    expect(panes(tree()).map((each) => each.tabs)).toStrictEqual([["Note 1", "Note 2"]]);
+    instance.dispatch(event, { delta: 0, end: true });
+    expect(splitters(tree())).toStrictEqual([]);
+    press("Split right");
+    expect(boxes(tree()).map((box) => box[2])).toStrictEqual(["50%", "50%"]);
+  });
+
   it("drags the splitter of a column split by px of the Device's height below the Space strip", () => {
     const { tree, open, press, instance } = mount();
     instance.resize({ width: 1000, height: 637 });

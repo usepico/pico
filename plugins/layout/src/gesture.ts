@@ -32,7 +32,7 @@ export const gesturesOf = (tabs: {
   readonly area: () => { readonly width: number; readonly height: number };
 }) => {
   let gesture: Gesture = idle;
-  let preview: Layout | undefined;
+  let pulled: { readonly arg: string; readonly px: number } | undefined;
   let hovering: { readonly space: SpaceId; readonly fiber: Fiber.Fiber<void> } | undefined;
 
   const stopHover = () => {
@@ -61,7 +61,7 @@ export const gesturesOf = (tabs: {
   const endGesture = () => {
     stopHover();
     gesture = idle;
-    preview = undefined;
+    pulled = undefined;
   };
 
   const dragged = (value: Schema.Json | undefined) => {
@@ -101,29 +101,37 @@ export const gesturesOf = (tabs: {
     }
   };
 
-  const resized = (arg: string, value: Schema.Json | undefined) => {
-    const decoded = decodeResized(value);
-    const found = edgeOf(tabs.layout(), arg);
-    if (decoded._tag === "None" || found === undefined) return;
+  const pulledBy = (layout: Layout, arg: string, px: number) => {
+    const found = edgeOf(layout, arg);
+    if (found === undefined) return layout;
     const { space, edge } = found;
     const area = tabs.area();
     const span =
       edge.direction === "row"
         ? (edge.split.width / 100) * area.width
         : (edge.split.height / 100) * area.height;
-    const delta = span > 0 ? (decoded.value.delta / span) * 100 : 0;
-    const next = resize(tabs.layout(), space.id, edge.path, edge.index, delta);
-    if (decoded.value.end) {
+    const delta = span > 0 ? (px / span) * 100 : 0;
+    return resize(layout, space.id, edge.path, edge.index, delta);
+  };
+
+  const resized = (arg: string, value: Schema.Json | undefined) => {
+    const decoded = decodeResized(value);
+    if (decoded._tag === "None") return;
+    const found = edgeOf(tabs.layout(), arg);
+    if (found === undefined || decoded.value.end) {
       endGesture();
-      return tabs.commit(next);
+      return found === undefined
+        ? undefined
+        : tabs.commit(pulledBy(tabs.layout(), arg, decoded.value.delta));
     }
-    gesture = { _tag: "Resizing", edge };
-    preview = next;
+    gesture = { _tag: "Resizing", edge: found.edge };
+    pulled = { arg, px: decoded.value.delta };
   };
 
   return {
     gesture: () => gesture,
-    preview: () => preview,
+    shown: (layout: Layout) =>
+      pulled === undefined ? layout : pulledBy(layout, pulled.arg, pulled.px),
     dragged,
     resized,
     end: endGesture,

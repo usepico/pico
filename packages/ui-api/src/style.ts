@@ -54,6 +54,9 @@ export const ViewStyle = Schema.Struct({
   borderWidth: Schema.optionalKey(Schema.Finite),
   borderRadius: Schema.optionalKey(Schema.Union([Schema.Finite, Schema.Literal("$radius")])),
   opacity: Schema.optionalKey(Schema.Finite),
+  cursor: Schema.optionalKey(
+    Schema.Literals(["default", "pointer", "grab", "grabbing", "col-resize", "row-resize"]),
+  ),
 });
 export type ViewStyle = typeof ViewStyle.Type;
 

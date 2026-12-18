@@ -105,11 +105,19 @@ describe("styles", () => {
     expect(view("10")).toBe(false);
   });
 
+  it("takes a cursor from its closed set, and fails any other", () => {
+    const view = (cursor: unknown) =>
+      Exit.isSuccess(Schema.decodeUnknownExit(Node)({ t: "View", p: { style: { cursor } } }));
+    for (const cursor of ["default", "pointer", "grab", "grabbing", "col-resize", "row-resize"])
+      expect(view(cursor)).toBe(true);
+    for (const cursor of ["wait", "ew-resize", "Pointer", 1]) expect(view(cursor)).toBe(false);
+  });
+
   it("drops a style key it does not know", () => {
     expect(
       Schema.decodeUnknownSync(Node)({
         t: "View",
-        p: { style: { padding: 4, cursor: "pointer" } },
+        p: { style: { padding: 4, boxShadow: "0 1px 2px black" } },
       }),
     ).toEqual({ t: "View", p: { style: { padding: 4 } } });
   });

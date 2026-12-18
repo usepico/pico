@@ -146,3 +146,47 @@ export const revealed: DeviceTree = {
     { t: "TextInput", k: "t29", p: { value: "", onChangeText: { event: "q" }, autoFocus: true } },
   ],
 };
+
+export const dragInDeviceTree: DeviceTree = {
+  t: "View",
+  p: { onDrag: { event: "drag" }, drop: { id: "bar:a", accepts: ["tab"], mode: "list" } },
+  c: [
+    {
+      t: "Pressable",
+      p: {
+        onPress: { event: "focus" },
+        drag: { id: "tab:a1", kind: "tab", ghost: { t: "Text", c: ["a1"] } },
+        hoverStyle: { backgroundColor: "$accent", cursor: "pointer" },
+      },
+    },
+    { t: "View", p: { resize: { event: "split", axis: "x" }, style: { cursor: "col-resize" } } },
+  ],
+};
+
+// @ts-expect-error tree kinds: drag is device-only
+export const dragInNode: Node = { t: "View", p: { drag: { id: "tab:a1", kind: "tab" } } };
+
+export const pressDragInNode: Node = {
+  t: "Pressable",
+  // @ts-expect-error tree kinds: a daemon-tree Pressable takes no drag
+  p: { onPress: { call: opened }, drag: { id: "tab:a1", kind: "tab" } },
+};
+
+export const gridDrop: DeviceTree = {
+  t: "View",
+  // @ts-expect-error drag: a drop's mode is zones, list or plain
+  p: { drop: { id: "g", accepts: [], mode: "grid" } },
+};
+
+// @ts-expect-error drag: a splitter's axis is x or y
+export const zSplitter: DeviceTree = { t: "View", p: { resize: { event: "split", axis: "z" } } };
+
+// @ts-expect-error style: cursor is a closed set
+export const waitCursor: Node = { t: "View", p: { style: { cursor: "wait" } } };
+
+const daemonOnly = { t: "Device", p: { module, export: "X", props: {} } } as const;
+export const daemonGhost: DeviceTree = {
+  t: "View",
+  // @ts-expect-error drag: a ghost is a device tree
+  p: { drag: { id: "a", kind: "tab", ghost: daemonOnly } },
+};

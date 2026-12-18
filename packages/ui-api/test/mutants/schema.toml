@@ -141,3 +141,10 @@ file = 'packages/ui-api/src/style.ts'
 find = '  color: Schema.optionalKey(Color),'
 replace = '  color: Schema.optionalKey(Schema.String),'
 catcher = { test = 'packages/ui-api/src/style.test.ts', title = 'checks a Text color' }
+
+[[mutant]]
+id = 'ui-api: (style) cursor takes any string'
+file = 'packages/ui-api/src/style.ts'
+find = '    Schema.Literals(["default", "pointer", "grab", "grabbing", "col-resize", "row-resize"]),'
+replace = '    Schema.String,'
+catcher = { test = 'packages/ui-api/src/style.test.ts', title = 'takes a cursor from its closed set, and fails any other' }

@@ -4,6 +4,7 @@
 . Color const+type
 . Component type
 . DeviceTree const+type
+. Dragged const+type
 . Fetch const+type
 . Host interface
 . Instance interface
@@ -12,6 +13,7 @@
 . Node const+type
 . Open const+type
 . Outcome type
+. Resized const+type
 . Row const+type
 . Scheme const+type
 . TextStyle const+type

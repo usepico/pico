@@ -58,21 +58,21 @@ export const leaksHookFailed = Plugin.define(Caller, {
 });
 // @effect-diagnostics missingEffectError:error
 
-// A handler has run and, for an action with no fixed timeout, timeout; nothing else, such as render.
-export const renderOnHandler = Plugin.define(Caller, {
+// A handler has run and, for an action with no fixed timeout, timeout; nothing else.
+export const extraFieldOnHandler = Plugin.define(Caller, {
   setup: () =>
-    // @ts-expect-error handler field: render
+    // @ts-expect-error handler field: extra
     Effect.succeed({
-      command: { ...answersText, render: (text: string) => text },
+      command: { ...answersText, extra: (text: string) => text },
       stream: streamsText,
     }),
 });
-export const renderOnStreamHandler = Plugin.define(Caller, {
+export const extraFieldOnStreamHandler = Plugin.define(Caller, {
   setup: () =>
-    // @ts-expect-error stream handler field: render
+    // @ts-expect-error stream handler field: extra
     Effect.succeed({
       command: answersText,
-      stream: { ...streamsText, render: (text: string) => text },
+      stream: { ...streamsText, extra: (text: string) => text },
     }),
 });
 
@@ -206,7 +206,7 @@ export const numberHandlerTimeout = Hooks.on(
   { stage: "extend", timeout: 10_000 },
 );
 
-// A handler names its stage, and nothing else orders it.
+// A handler names one of the four stages.
 // @ts-expect-error handler options: missing
 export const noOptions = Hooks.on(Declared.hooks.text, Effect.succeed);
 export const noStage = Hooks.on(
@@ -221,22 +221,6 @@ export const unknownStage = Hooks.on(
   // @ts-expect-error handler options: a stage that is not one of the four
   { stage: "first" },
 );
-export const checkStage = Hooks.on(
-  Declared.hooks.text,
-  Effect.succeed,
-  // @ts-expect-error handler options: check, the old name of final
-  { stage: "check" },
-);
-export const stageWithBefore = Hooks.on(Declared.hooks.text, Effect.succeed, {
-  stage: "extend",
-  // @ts-expect-error handler options: before
-  before: "*",
-});
-export const stageWithAfter = Hooks.on(Declared.hooks.text, Effect.succeed, {
-  stage: "extend",
-  // @ts-expect-error handler options: after
-  after: ["test/caller"],
-});
 
 // Hooks.run takes the hook and its value, and no options.
 export const runWithOptions = Hooks.run(

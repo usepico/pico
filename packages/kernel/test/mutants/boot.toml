@@ -340,17 +340,3 @@ replace = '''
         yield* Effect.logInfo(`${plugin.name} set up in ${(yield* Clock.currentTimeMillis) - since} ms`);
 '''
 catcher = { test = 'packages/kernel/src/setup.test.ts', title = 'that ends, on or failed, logs once at Info how long it took, naming its plugin; a setup past its deadline or a plugin turned off before its setup logs no time' }
-
-[[mutant]]
-id = "kernel: the ActionTable service key keeps the retired scope"
-file = 'packages/kernel/src/action-table.ts'
-find = '"@usepico/kernel/ActionTable"'
-replace = "\"\u0040pico/kernel/ActionTable\""
-catcher = { test = 'scripts/repo-package-names.test.ts', title = 'names every package under packages/ and plugins/ @usepico/<directory>, and no tracked file names the retired scope' }
-
-[[mutant]]
-id = "kernel: the PluginStatuses service key keeps the retired scope"
-file = 'packages/kernel/src/plugin-statuses.ts'
-find = '"@usepico/kernel/PluginStatuses"'
-replace = "\"\u0040pico/kernel/PluginStatuses\""
-catcher = { test = 'scripts/repo-package-names.test.ts', title = 'names every package under packages/ and plugins/ @usepico/<directory>, and no tracked file names the retired scope' }

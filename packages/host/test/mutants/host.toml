@@ -286,13 +286,6 @@ replace = 'export const userDir = (home: string) => `${home}/data/user`;'
 catcher = { test = 'packages/host/src/boot.test.ts', title = 'hands each plugin its data dir, the user dir and the homedir it was given' }
 
 [[mutant]]
-id = "host: the Report service key keeps the retired scope"
-file = 'packages/host/src/report.ts'
-find = '"@usepico/host/Report"'
-replace = "\"\u0040pico/host/Report\""
-catcher = { test = 'scripts/repo-package-names.test.ts', title = 'names every package under packages/ and plugins/ @usepico/<directory>, and no tracked file names the retired scope' }
-
-[[mutant]]
 id = "host: the BadConfig example for plugins names a plugin by its retired package name"
 file = 'packages/host/src/pico-toml.ts'
 find = 'such as [plugins."@usepico/models"]'

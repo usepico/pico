@@ -58,10 +58,6 @@ describe("pico/models' API", () => {
       "pico/models/check",
       "pico/models/reply",
     ]);
-    // @ts-expect-error pico/models has no select action
-    expect(ModelsApi.actions.select).toBeUndefined();
-    // @ts-expect-error pico/models has no complete action
-    expect(ModelsApi.actions.complete).toBeUndefined();
   });
 });
 

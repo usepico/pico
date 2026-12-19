@@ -30,11 +30,11 @@ const toolNames = (body: unknown) =>
 
 // A wire tool's name, description, schema and strict flag, without the request options pi-ai adds
 // beside them.
-const wireTools = (body: unknown, schema: "input_schema" | "parameters") =>
+const wireTools = (body: unknown) =>
   (field(body, "tools") as ReadonlyArray<Record<string, unknown>>).map((tool) => ({
     name: tool["name"],
     description: tool["description"],
-    [schema]: tool[schema],
+    parameters: tool["parameters"],
     strict: tool["strict"],
   }));
 
@@ -232,7 +232,7 @@ describe("pico/models/reply", () => {
           },
         };
         yield* models.reply({ model: gpt5, tools: [addTodo, runTool], messages: [user("Hi.")] });
-        expect(wireTools(fake.seen[0]?.body, "parameters")).toEqual([
+        expect(wireTools(fake.seen[0]?.body)).toEqual([
           {
             name: "acme_todo_add",
             description: "Add a todo",

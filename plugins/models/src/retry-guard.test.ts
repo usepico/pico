@@ -146,7 +146,10 @@ describe("one provider call sends one model request", () => {
         expect(sent).toBe(1);
         expect(result).toMatchObject({ _tag: "Error", error: { _tag: "Transient" } });
         if (result._tag !== "Error") return;
-        expect(result.error.message.split(": ")[0]).toBe(`cannot reach ${host}`);
+        expect(
+          result.error.message.startsWith(`cannot reach ${host}: `),
+          result.error.message,
+        ).toBe(true);
       }).pipe(Effect.scoped),
   );
 

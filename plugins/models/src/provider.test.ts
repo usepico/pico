@@ -131,11 +131,11 @@ const resultNames = (messages: ReadonlyArray<Message>) =>
 
 describe("the pico/models provider", () => {
   it.effect.each([
-    ["anthropic-messages", opusRef, "/v1/messages", 3],
-    ["openai-responses", lunaRef, "/responses", 0],
+    ["anthropic-messages", opusRef, "/v1/messages", 3, "call_1"],
+    ["openai-responses", lunaRef, "/responses", 0, "call_1|fc_2"],
   ] as const)(
     "answers a %s reply with its parts, the 4 usage numbers and native, offering every tool given",
-    ([, ref, path, cacheWrite]) =>
+    ([, ref, path, cacheWrite, id]) =>
       Effect.gen(function* () {
         const { fake, models } = yield* started;
         fake.answer([reply(signedCall, { input: 12, output: 7, cacheRead: 100, cacheWrite: 3 })]);
@@ -144,7 +144,7 @@ describe("the pico/models provider", () => {
           content: [
             { type: "thinking", text: "plan" },
             { type: "text", text: "Echoing." },
-            { type: "call", name: "test_echo", input: { value: 1 } },
+            { type: "call", id, name: "test_echo", input: { value: 1 } },
           ],
           stop: "end",
           usage: { input: 12, output: 7, cacheRead: 100, cacheWrite },
@@ -234,16 +234,22 @@ describe("the pico/models provider", () => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect(
-    "sends a request again without the encrypted reasoning the provider refused to replay",
-    () =>
+  it.effect.each([
+    ["to replay", refusesEncryptedReasoning],
+    [
+      "with a 400",
+      status(
+        400,
+        {},
+        '{"error":{"code":"invalid_encrypted_content","message":"The encrypted content could not be verified."}}',
+      ),
+    ],
+  ] as const)(
+    "sends a request again without the encrypted reasoning the provider refused %s",
+    ([, refusal]) =>
       Effect.gen(function* () {
         const { fake, models } = yield* started;
-        fake.answer([
-          reply(signedCall),
-          refusesEncryptedReasoning,
-          reply([{ type: "text", text: "Done." }]),
-        ]);
+        fake.answer([reply(signedCall), refusal, reply([{ type: "text", text: "Done." }])]);
         const first = yield* models.reply(request(lunaRef, [user("Echo 1.")]));
         expect(yield* models.reply(request(lunaRef, afterCall(lunaRef, first)))).toMatchObject({
           _tag: "Reply",

@@ -19,7 +19,6 @@ const sessions = {
   fourth: "01KDVDNA006WS0A7AS7VS1T4T4",
 } as const;
 type Name = keyof typeof sessions;
-const names = ["first", "second", "third", "fourth"] as const;
 
 // Each command waits in the session's directory until the test creates its <name>.go there.
 const held = (name: Name) => `until [ -e ${name}.go ]; do sleep 0.1; done`;
@@ -131,15 +130,21 @@ describe("pico/shell on a compiled runtime under pico start, restart and stop", 
               const pgid = Number((yield* fs.readFileString(`${dir}/${id}/pid`)).trim());
               return { id, path: `${dir}/${id}`, pgid };
             }).pipe(Effect.provide(BunFileSystem.layer), Effect.orDie);
-          // The commands name no home, so leftRunning cannot find them; a failed test kills them here.
+          const cwd = `${root}/work`;
+          // The commands name no home, so leftRunning cannot find them. Once pico is stopped and can
+          // start no more of them, a failed test kills every process working under its root.
           yield* Effect.addFinalizer(() =>
-            Effect.forEach(names, (name) =>
-              Effect.map(commandDir(name), (dir) => {
-                if (dir !== undefined && groupAlive(dir.pgid)) process.kill(-dir.pgid, "SIGKILL");
+            Effect.andThen(
+              leftRunning(binaries, home),
+              Effect.sync(() => {
+                const cwds = Bun.spawnSync(["lsof", "-d", "cwd", "-Fpn"]).stdout.toString();
+                const pids = [...cwds.matchAll(/^p(\d+)\nfcwd\nn(.*)$/gmu)]
+                  .filter(([, , dir]) => dir === root || dir?.startsWith(`${root}/`))
+                  .map(([, pid]) => pid ?? "");
+                if (pids.length > 0) Bun.spawnSync(["kill", "-KILL", ...pids]);
               }),
             ),
           );
-          const cwd = `${root}/work`;
           yield* writeFile(`${cwd}/.keep`, "");
 
           yield* lifecycle("start");
@@ -195,6 +200,7 @@ describe("pico/shell on a compiled runtime under pico start, restart and stop", 
           };
           yield* lifecycle("start");
           yield* writeFile(`${cwd}/first.go`, "");
+          const names = ["first", "second", "third", "fourth"] as const;
           for (const name of names)
             yield* within(
               Effect.map(notices(name), (seen) => (seen.length > 0 ? true : undefined)),

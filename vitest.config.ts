@@ -8,8 +8,6 @@ for (const name of ["XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"]) delete
 
 export default defineConfig({
   plugins: [textImports],
-  // The shells import react-native; their tests render with react-native-web into a DOM.
-  resolve: { alias: [{ find: /^react-native$/u, replacement: "react-native-web" }] },
   test: {
     include: ["**/*.test.{ts,tsx}"],
     exclude: [...defaultExclude, "repos/**", "**/*.large.test.{ts,tsx}"],

@@ -125,14 +125,14 @@ describe("package.json", () => {
     expect(
       check({
         "plugins/daemon/package.json": `{ "name": "@usepico/daemon", "imports": { "#store": "./src/store.ts" } }`,
-        "plugins/desktop/package.json": `{ "name": "@usepico/desktop", "exports": { ".": "./src/main.ts", "./*": "./src/*.ts" } }`,
+        "plugins/notes/package.json": `{ "name": "@usepico/notes", "exports": { ".": "./src/main.ts", "./*": "./src/*.ts" } }`,
         "plugins/web/package.json": `{ "name": "@usepico/web", "exports": { "./internal": { "import": ["./src/*.ts"] } } }`,
         "plugins/cli/package.json": `{ "name": "@usepico/cli", "exports": { ".": { "import": "./src/main.ts" } } }`,
       }),
     ).toEqual([
       'plugins/daemon/package.json has an "imports" field, whose #names reach files around the package\'s exports; import each file by a relative path or through an exports entry.',
-      "plugins/desktop/package.json exports the pattern ./*, which publishes every file it matches, so a test can import what the package never meant to export; list each entry by name.",
-      "plugins/desktop/package.json exports the pattern ./src/*.ts, which publishes every file it matches, so a test can import what the package never meant to export; list each entry by name.",
+      "plugins/notes/package.json exports the pattern ./*, which publishes every file it matches, so a test can import what the package never meant to export; list each entry by name.",
+      "plugins/notes/package.json exports the pattern ./src/*.ts, which publishes every file it matches, so a test can import what the package never meant to export; list each entry by name.",
       "plugins/web/package.json exports the pattern ./src/*.ts, which publishes every file it matches, so a test can import what the package never meant to export; list each entry by name.",
     ]);
   });

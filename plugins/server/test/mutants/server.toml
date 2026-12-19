@@ -390,13 +390,6 @@ replace = '''
 catcher = { test = 'plugins/server/src/client.test.ts', title = 'fail with NotRunning, NothingListens, when nothing listens on the port in server.json' }
 
 [[mutant]]
-id = 'server: the NothingListens reason carries its port as text'
-file = 'plugins/server/src/not-running.ts'
-find = 'Schema.TaggedStruct("NothingListens", { port: Schema.Int }),'
-replace = 'Schema.TaggedStruct("NothingListens", { port: Schema.String }),'
-catcher = { test = 'packages/desktop/src/page/connect.test.ts', title = 'open > ask the main process why a websocket did not open, and say it' }
-
-[[mutant]]
 id = 'server: each start makes a new token'
 file = 'plugins/server/src/last-endpoint.ts'
 find = 'if (Option.isSome(last)) return { token: last.value.token, port: last.value.port };'

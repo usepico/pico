@@ -163,7 +163,7 @@ describe("layer table", () => {
     ).toEqual([layer("plugins/title/src/index.ts", 1, "@usepico/chat")]);
   });
 
-  it("passes a plugin's tests and test helpers importing another plugin's /testing entry, and fails the plugin's code and the desktop's and the mobile app's tests importing it", () => {
+  it("passes a plugin's tests and test helpers importing another plugin's /testing entry, and fails the plugin's code and the host's tests importing it", () => {
     const specifier = "@usepico/models/testing";
     expect(
       check({
@@ -174,12 +174,10 @@ describe("layer table", () => {
         "plugins/title/src/index.ts": `import "${specifier}";\n`,
         "plugins/title/src/title.test.ts": `import "${specifier}";\n`,
         "plugins/title/test/boot.ts": `import "${specifier}";\n`,
-        "packages/desktop/src/page/app.test.ts": `import "${specifier}";\n`,
-        "packages/mobile/src/app.test.ts": `import "${specifier}";\n`,
+        "packages/host/src/boot.test.ts": `import "${specifier}";\n`,
       }),
     ).toEqual([
-      layer("packages/desktop/src/page/app.test.ts", 1, specifier),
-      layer("packages/mobile/src/app.test.ts", 1, specifier),
+      layer("packages/host/src/boot.test.ts", 1, specifier),
       layer("plugins/title/src/index.ts", 1, specifier),
       { ...layer("plugins/title/src/index.ts", 1, specifier), kind: "testImport" },
     ]);

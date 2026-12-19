@@ -26,6 +26,7 @@ import {
   S9,
   scriptedModels,
   shown,
+  started,
   text,
   until,
   user,
@@ -37,7 +38,7 @@ const kinds = (entries: ReadonlyArray<{ readonly kind: string }>) =>
 
 describe("send", () => {
   it.effect(
-    "writes the input and a run-start, answers Sent before the model answers, and the run writes the reply and Done; a resend answers Duplicate and writes nothing",
+    "writes the input and a run-start, answers Sent before the model answers, and the run writes the reply and Done; a resend answers Duplicate, an input id that is not a ULID is refused, and both write nothing; a session that does not exist answers NoSession",
     () =>
       Effect.gen(function* () {
         const models = yield* scriptedModels;
@@ -53,7 +54,18 @@ describe("send", () => {
               id: I1,
               text: "打印机打印不了",
             });
-            return { sent, entries, again, after: yield* readAll(S1) };
+            const notUlid = yield* Effect.flip(
+              Effect.andThen(
+                Actions.call(send, {
+                  session: S1,
+                  id: "81KDVDNAZ9GMVY4WD7SY5WWXHK" as InputId,
+                  text: "Hi.",
+                }),
+                Effect.die("it answered"),
+              ),
+            );
+            const missing = yield* Actions.call(send, { session: S9, id: I1, text: "Hi." });
+            return { sent, entries, again, notUlid, missing, after: yield* readAll(S1) };
           }),
         );
         const [, input, runStart] = seen.entries;
@@ -79,39 +91,9 @@ describe("send", () => {
           },
         ]);
         expect(seen.again).toStrictEqual({ _tag: "Duplicate", seq: input?.seq });
+        expect(seen.notUlid.reason._tag).toBe("Invalid");
+        expect(seen.missing).toStrictEqual({ _tag: "NoSession" });
         expect(seen.after).toStrictEqual(seen.entries);
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "answers NoSession for a session that does not exist, and refuses an input id that is not a ULID",
-    () =>
-      Effect.gen(function* () {
-        const models = yield* scriptedModels;
-        const seen = yield* asUi(
-          models,
-          Effect.gen(function* () {
-            const missing = yield* Actions.call(send, { session: S9, id: I1, text: "Hi." });
-            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
-            const notUlid = yield* Effect.result(
-              Actions.call(send, {
-                session: S1,
-                id: "81KDVDNAZ9GMVY4WD7SY5WWXHK" as InputId,
-                text: "Hi.",
-              }),
-            );
-            return {
-              missing,
-              notUlid: notUlid._tag === "Failure" ? notUlid.failure.reason._tag : notUlid.success,
-              entries: (yield* readAll(S1)).length,
-            };
-          }),
-        );
-        expect(seen).toStrictEqual({
-          missing: { _tag: "NoSession" },
-          notUlid: "Invalid",
-          entries: 1,
-        });
       }).pipe(Effect.scoped),
   );
 
@@ -148,8 +130,7 @@ describe("send", () => {
         const seen = yield* asUi(
           models,
           Effect.gen(function* () {
-            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
-            yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
+            yield* started;
             const first = yield* nextRequest(models);
             const during = yield* Actions.call(send, {
               session: S1,
@@ -208,8 +189,7 @@ describe("send", () => {
       const seen = yield* asUi(
         models,
         Effect.gen(function* () {
-          yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
-          yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
+          yield* started;
           const first = yield* nextRequest(models);
           const late = yield* Effect.forkChild(
             Actions.call(send, { session: S1, id: I2, text: "算了，查下墨盒" }),
@@ -267,8 +247,7 @@ describe("send", () => {
         const seen = yield* asUi(
           models,
           Effect.gen(function* () {
-            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
-            yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
+            yield* started;
             const first = yield* nextRequest(models);
             yield* Actions.call(send, { session: S1, id: I2, text: "算了，查下墨盒" });
             yield* reply(first, text("先看一下电源"));

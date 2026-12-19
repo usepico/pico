@@ -23,6 +23,7 @@ import {
   scriptedModels,
   settle,
   shown,
+  started,
   tempDir,
   text,
   until,
@@ -56,18 +57,25 @@ const archivedCalls = (calls: Array<typeof LoopApi.hooks.archived.value.Type>) =
 
 describe("a notice after an interrupt", () => {
   it.effect(
-    "is written without a run-start and answers Held; the next send starts one run that reads the notice, then the message",
+    "is written without a run-start and answers Held, also after pico restarts; the next send starts one run that reads the notice, then the message",
     () =>
       Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const before = yield* scriptedModels;
+        yield* asUi(
+          before,
+          Effect.gen(function* () {
+            yield* started;
+            yield* nextRequest(before);
+            yield* Actions.call(interrupt, { session: S1 });
+          }),
+          { dir },
+        );
         const models = yield* scriptedModels;
         const acme = yield* acmeNotifier;
         const seen = yield* asUi(
           models,
           Effect.gen(function* () {
-            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
-            yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
-            yield* nextRequest(models);
-            yield* Actions.call(interrupt, { session: S1 });
             const held = yield* acme.as(
               Actions.call(notify, { session: S1, id: I2, text: "job j1 done" }),
             );
@@ -79,11 +87,11 @@ describe("a notice after an interrupt", () => {
             const entries = yield* until(S1, runEnds(2));
             return { held, heldEntries, requestsWhileHeld, sent, next: next.input, entries };
           }),
-          { acme: acme.plugin },
+          { dir, acme: acme.plugin },
         );
         expect(seen.held).toStrictEqual({ _tag: "Held", seq: seen.entries[4]?.seq });
         expect(seen.heldEntries).toStrictEqual(["model", "input", "run-start", "run-end", "input"]);
-        expect(seen.requestsWhileHeld).toBe(1);
+        expect(seen.requestsWhileHeld).toBe(0);
         expect(seen.sent).toStrictEqual({ _tag: "Sent", seq: seen.entries[5]?.seq });
         expect(kinds(seen.entries).slice(5)).toStrictEqual([
           "input",
@@ -98,41 +106,6 @@ describe("a notice after an interrupt", () => {
         ]);
       }).pipe(Effect.scoped),
   );
-
-  it.effect("answers Held after pico restarts, because the hold is read from the transcript", () =>
-    Effect.gen(function* () {
-      const dir = yield* tempDir;
-      const before = yield* scriptedModels;
-      yield* asUi(
-        before,
-        Effect.gen(function* () {
-          yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
-          yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
-          yield* nextRequest(before);
-          yield* Actions.call(interrupt, { session: S1 });
-        }),
-        { dir },
-      );
-      const after = yield* scriptedModels;
-      const acme = yield* acmeNotifier;
-      const seen = yield* asUi(
-        after,
-        Effect.gen(function* () {
-          const held = yield* acme.as(
-            Actions.call(notify, { session: S1, id: I2, text: "job j1 done" }),
-          );
-          yield* settle;
-          return { held: held._tag, entries: kinds(yield* readAll(S1)) };
-        }),
-        { dir, acme: acme.plugin },
-      );
-      expect(seen).toStrictEqual({
-        held: "Held",
-        entries: ["model", "input", "run-start", "run-end", "input"],
-      });
-      expect(after.seen).toHaveLength(0);
-    }).pipe(Effect.scoped),
-  );
 });
 
 describe("archive", () => {
@@ -146,8 +119,7 @@ describe("archive", () => {
         const seen = yield* asUi(
           models,
           Effect.gen(function* () {
-            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
-            yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
+            yield* started;
             const request = yield* nextRequest(models);
             const archived = yield* Actions.call(archive, { session: S1, archived: true });
             yield* Deferred.await(request.interrupted);
@@ -221,7 +193,7 @@ describe("archive", () => {
   );
 
   it.effect(
-    "archived false on an archived session writes archived false, runs the hook and starts no run; a notice then starts one",
+    "archived false on an archived session writes archived false, runs the hook and starts no run, and a notice then starts one; with nothing to change it answers Unchanged, and NoSession for a session that does not exist",
     () =>
       Effect.gen(function* () {
         const models = yield* scriptedModels;
@@ -231,6 +203,11 @@ describe("archive", () => {
           models,
           Effect.gen(function* () {
             yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+            const refused = [
+              yield* Actions.call(archive, { session: S1, archived: false }),
+              yield* Actions.call(archive, { session: S9, archived: true }),
+              yield* Actions.call(archive, { session: S9, archived: false }),
+            ];
             yield* Actions.call(archive, { session: S1, archived: true });
             const unarchived = yield* Actions.call(archive, { session: S1, archived: false });
             yield* settle;
@@ -241,6 +218,7 @@ describe("archive", () => {
             );
             yield* answer(models, text("好的"));
             return {
+              refused,
               unarchived,
               afterUnarchive,
               requests,
@@ -250,6 +228,11 @@ describe("archive", () => {
           }),
           { more: archivedCalls(calls), acme: acme.plugin },
         );
+        expect(seen.refused).toStrictEqual([
+          { _tag: "Unchanged" },
+          { _tag: "NoSession" },
+          { _tag: "NoSession" },
+        ]);
         expect(seen.unarchived).toStrictEqual({ _tag: "Archived", seq: seen.entries[2]?.seq });
         expect(seen.afterUnarchive).toStrictEqual(["model", "archive", "archive"]);
         expect(seen.requests).toBe(0);
@@ -266,35 +249,6 @@ describe("archive", () => {
         ]);
       }).pipe(Effect.scoped),
   );
-
-  it.effect(
-    "answers Unchanged for archived false on a session that is not archived, and NoSession for a session that does not exist",
-    () =>
-      Effect.gen(function* () {
-        const models = yield* scriptedModels;
-        const calls: Array<typeof LoopApi.hooks.archived.value.Type> = [];
-        const seen = yield* asUi(
-          models,
-          Effect.gen(function* () {
-            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
-            return {
-              unchanged: yield* Actions.call(archive, { session: S1, archived: false }),
-              missing: yield* Actions.call(archive, { session: S9, archived: true }),
-              missingFalse: yield* Actions.call(archive, { session: S9, archived: false }),
-              entries: kinds(yield* readAll(S1)),
-            };
-          }),
-          { more: archivedCalls(calls) },
-        );
-        expect(seen).toStrictEqual({
-          unchanged: { _tag: "Unchanged" },
-          missing: { _tag: "NoSession" },
-          missingFalse: { _tag: "NoSession" },
-          entries: ["model"],
-        });
-        expect(calls).toStrictEqual([]);
-      }).pipe(Effect.scoped),
-  );
 });
 
 describe("an archive entry written while a run waits on a tool call", () => {
@@ -304,8 +258,7 @@ describe("an archive entry written while a run waits on a tool call", () => {
       const seen = yield* asUi(
         models,
         Effect.gen(function* () {
-          yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
-          yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
+          yield* started;
           yield* answer(models, replyWith([lpstat]));
           const second = yield* answer(models, text("好了"));
           return { second: second.input.messages, entries: yield* until(S1, runEnds(1)) };

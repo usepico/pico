@@ -271,42 +271,7 @@ describe("the request hook's entries", () => {
 
 describe("the request hook's system parts", () => {
   it.effect(
-    "reach the model as their texts, by ascending priority, and parts of equal priority in the order handlers appended them",
-    () =>
-      Effect.gen(function* () {
-        const models = yield* scriptedModels;
-        yield* asUi(
-          models,
-          Effect.gen(function* () {
-            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
-            yield* Actions.call(send, { session: S1, id: I1, text: "hi" });
-            yield* answer(models, text("你好"));
-            yield* until(S1, runEnds(1));
-          }),
-          {
-            more: () =>
-              Hooks.on(
-                request,
-                (value) =>
-                  Effect.succeed({
-                    ...value,
-                    system: [
-                      ...value.system,
-                      { priority: 300, text: "x" },
-                      { priority: 100, text: "y" },
-                      { priority: 300, text: "z" },
-                    ],
-                  }),
-                { stage: "extend" },
-              ),
-          },
-        );
-        expect(models.seen.map(({ system }) => system)).toStrictEqual([["y", "x", "z"]]);
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "with a priority that is not a finite number skip the handler that returned them, while negative and fractional priorities sort like any other",
+    "reach the model as their texts, by ascending priority, negative and fractional ones included, and parts of equal priority in the order handlers appended them; a priority that is not a finite number skips the handler that returned it",
     () =>
       Effect.gen(function* () {
         const models = yield* scriptedModels;
@@ -328,7 +293,9 @@ describe("the request hook's system parts", () => {
                       ...value,
                       system: [
                         ...value.system,
+                        { priority: 300, text: "x" },
                         { priority: 0.5, text: "half" },
+                        { priority: 300, text: "z" },
                         { priority: -1, text: "negative" },
                       ],
                     }),
@@ -350,7 +317,9 @@ describe("the request hook's system parts", () => {
               ),
           },
         );
-        expect(models.seen.map(({ system }) => system)).toStrictEqual([["negative", "half"]]);
+        expect(models.seen.map(({ system }) => system)).toStrictEqual([
+          ["negative", "half", "x", "z"],
+        ]);
       }).pipe(Effect.scoped),
   );
 });

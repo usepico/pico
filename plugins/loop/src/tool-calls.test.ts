@@ -1,7 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
-import * as TestClock from "effect/testing/TestClock";
 import { ActionName, Actions, Hooks } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { type Reply, type Tool, ToolCallId, ToolName } from "@usepico/models/api";
@@ -20,22 +19,16 @@ import {
   S1,
   scriptedModels,
   shown,
+  started,
   tempDir,
   text,
-  transient,
   until,
-  untilSleeping,
   user,
 } from "../test/loop.ts";
 
 const { create, interrupt, send } = LoopApi.actions;
 const toolCall = LoopApi.hooks["tool-call"];
 type ToolCall = typeof toolCall.value.Type;
-
-const started = Effect.gen(function* () {
-  yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
-  yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
-});
 
 const callOf = (id: string, name: string, input: Record<string, string> = {}) =>
   ({
@@ -299,31 +292,6 @@ describe("a Reply with tool calls", () => {
         ]);
       }).pipe(Effect.scoped),
   );
-
-  it.effect("a Transient error after a tool-result waits 2 s, the first backoff", () =>
-    Effect.gen(function* () {
-      const models = yield* scriptedModels;
-      const seen = yield* asUi(
-        models,
-        Effect.gen(function* () {
-          yield* started;
-          yield* answer(models, transient(0));
-          yield* answer(models, transient(0));
-          yield* answer(models, replyWith([lpstat]));
-          yield* answer(models, transient());
-          yield* untilSleeping(2000);
-          yield* TestClock.adjust(1999);
-          const before = models.seen.length;
-          yield* TestClock.adjust(1);
-          yield* answer(models, text("好了"));
-          return { before, entries: yield* until(S1, runEnds(1)) };
-        }),
-        { more: answering([]) },
-      );
-      expect(seen.before).toBe(4);
-      expect(seen.entries.at(-1)?.data).toStrictEqual({ _tag: "Done" });
-    }).pipe(Effect.scoped),
-  );
 });
 
 describe("a tool call the run does not finish", () => {
@@ -370,21 +338,28 @@ describe("a tool call the run does not finish", () => {
   );
 
   it.effect(
-    "a restart writes resume, does not run the call again, and the request answers it as failed, pico restarted",
+    "a restart writes resume, does not run the call again, and the request answers it as failed, pico restarted, after the stored result of the call before it",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
         const models1 = yield* scriptedModels;
         const running = yield* Deferred.make<void>();
-        const stopped = yield* Deferred.make<void>();
+        const asked = replyWith([callOf("call_1", "lpstat"), callOf("call_2", "lpq")]);
         yield* asUi(
           models1,
           Effect.gen(function* () {
             yield* started;
-            yield* answer(models1, lpstat);
+            yield* answer(models1, asked);
             yield* Deferred.await(running);
           }),
-          { dir, more: blocking(running, stopped) },
+          {
+            dir,
+            more: onToolCall((value) =>
+              value.call.name === "lpstat"
+                ? Effect.succeed({ ...value, result: { failed: false, text: "hp idle" } })
+                : Effect.andThen(Deferred.succeed(running, undefined), Effect.never),
+            ),
+          },
         );
         const models = yield* scriptedModels;
         const calls: Array<ToolCall> = [];
@@ -399,14 +374,16 @@ describe("a tool call the run does not finish", () => {
         expect(calls).toStrictEqual([]);
         expect(kinds(seen.entries).slice(3)).toStrictEqual([
           "model-result",
+          "tool-result",
           "resume",
           "model-result",
           "run-end",
         ]);
         expect(seen.request.messages).toStrictEqual([
           user("打印机打印不了"),
-          assistant(lpstat.content),
-          result("call_1", true, "interrupted: pico restarted while this ran"),
+          assistant(asked.content),
+          result("call_1", false, "hp idle"),
+          result("call_2", true, "interrupted: pico restarted while this ran"),
         ]);
       }).pipe(Effect.scoped),
   );

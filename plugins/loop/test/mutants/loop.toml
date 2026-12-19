@@ -5,7 +5,7 @@ id = 'loop: send writes run-start before input'
 file = 'plugins/loop/src/delivery.ts'
 find = 'return [input, newEntry.runStart] as const;'
 replace = 'return [newEntry.runStart, input] as const;'
-catcher = { test = 'plugins/loop/src/send.test.ts', title = 'writes the input and a run-start, answers Sent before the model answers, and the run writes the reply and Done; a resend answers Duplicate and writes nothing' }
+catcher = { test = 'plugins/loop/src/send.test.ts', title = 'writes the input and a run-start, answers Sent before the model answers, and the run writes the reply and Done; a resend answers Duplicate, an input id that is not a ULID is refused, and both write nothing; a session that does not exist answers NoSession' }
 
 [[mutant]]
 id = 'loop: send writes without expect'
@@ -24,14 +24,14 @@ id = 'loop: send stamps the input as sent by the loop'
 file = 'plugins/loop/src/index.ts'
 find = 'deliver(session, id, { from: call.by, text }, "send")'
 replace = 'deliver(session, id, { from: LoopApi.name, text }, "send")'
-catcher = { test = 'plugins/loop/src/send.test.ts', title = 'writes the input and a run-start, answers Sent before the model answers, and the run writes the reply and Done; a resend answers Duplicate and writes nothing' }
+catcher = { test = 'plugins/loop/src/send.test.ts', title = 'writes the input and a run-start, answers Sent before the model answers, and the run writes the reply and Done; a resend answers Duplicate, an input id that is not a ULID is refused, and both write nothing; a session that does not exist answers NoSession' }
 
 [[mutant]]
 id = 'loop: run fiber forked from the send handler instead of started work'
 file = 'plugins/loop/src/index.ts'
 find = 'yield* fibers.offer({ session, start, resume: false });'
 replace = 'yield* fibers.start({ session, start, resume: false });'
-catcher = { test = 'plugins/loop/src/send.test.ts', title = 'writes the input and a run-start, answers Sent before the model answers, and the run writes the reply and Done; a resend answers Duplicate and writes nothing' }
+catcher = { test = 'plugins/loop/src/send.test.ts', title = 'writes the input and a run-start, answers Sent before the model answers, and the run writes the reply and Done; a resend answers Duplicate, an input id that is not a ULID is refused, and both write nothing; a session that does not exist answers NoSession' }
 
 [[mutant]]
 id = 'loop: interrupt starts the next run'
@@ -52,7 +52,7 @@ id = 'loop: create writes no model entry'
 file = 'plugins/loop/src/index.ts'
 find = 'entries: [newEntry.model(model)],'
 replace = 'entries: [newEntry.runStart],'
-catcher = { test = 'plugins/loop/src/create.test.ts', title = 'writes the model entry for a session that exists without one' }
+catcher = { test = 'plugins/loop/src/create.test.ts', title = "answers Created and writes the model entry, then Exists without changing the model, and writes the model entry for a session that exists without one; model answers each session's model, also once runs wrote entries" }
 
 [[mutant]]
 id = 'loop: a restart continues an open run without resume'
@@ -88,7 +88,7 @@ id = 'loop: an input id need not be a ULID'
 file = 'plugins/loop/src/input-id.ts'
 find = '/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/u'
 replace = '/^[0-9][0-9A-HJKMNP-TV-Z]{25}$/u'
-catcher = { test = 'plugins/loop/src/send.test.ts', title = 'answers NoSession for a session that does not exist, and refuses an input id that is not a ULID' }
+catcher = { test = 'plugins/loop/src/send.test.ts', title = 'writes the input and a run-start, answers Sent before the model answers, and the run writes the reply and Done; a resend answers Duplicate, an input id that is not a ULID is refused, and both write nothing; a session that does not exist answers NoSession' }
 
 [[mutant]]
 id = 'loop: a model-result keeps no seen'
@@ -122,7 +122,7 @@ id = 'loop: the request carries no cache key'
 file = 'plugins/loop/src/render.ts'
 find = '      cacheKey: session,'
 replace = ''
-catcher = { test = 'plugins/loop/src/send.test.ts', title = 'writes the input and a run-start, answers Sent before the model answers, and the run writes the reply and Done; a resend answers Duplicate and writes nothing' }
+catcher = { test = 'plugins/loop/src/send.test.ts', title = 'writes the input and a run-start, answers Sent before the model answers, and the run writes the reply and Done; a resend answers Duplicate, an input id that is not a ULID is refused, and both write nothing; a session that does not exist answers NoSession' }
 
 [[mutant]]
 id = "loop: a failed reply call ends the run with another message"
@@ -142,7 +142,7 @@ replace = '''
         stalls: 0,
         resumed: true,
 '''
-catcher = { test = 'plugins/loop/src/restart.test.ts', title = 'counts the resume as a stall, so four errors and a restart end the run Failed' }
+catcher = { test = 'plugins/loop/src/restart.test.ts', title = 'counts the resume as a stall and asks the model at once, without the wait the error before it named, so three errors, a restart and a fourth error end the run Failed' }
 
 [[mutant]]
 id = 'loop: an input that arrived during a request stays before its reply'
@@ -184,14 +184,14 @@ id = 'loop: a Transient error is retried at once'
 file = 'plugins/loop/src/retry.ts'
 find = ': Duration.millis(error.after);'
 replace = ': Duration.millis(0);'
-catcher = { test = 'plugins/loop/src/retry.test.ts', title = 'a Transient error waits its after before the next request, and a later Reply ends the run Done' }
+catcher = { test = 'plugins/loop/src/retry.test.ts', title = 'a Transient error waits its after before the next request, which leaves the failed ones out, and a later Reply ends the run Done' }
 
 [[mutant]]
 id = 'loop: the backoff does not double'
 file = 'plugins/loop/src/retry.ts'
 find = 'Duration.seconds(2 * 2 ** (stalls - 1))'
 replace = 'Duration.seconds(2)'
-catcher = { test = 'plugins/loop/src/retry.test.ts', title = 'a Transient error without after waits 2 s, then 4 s after the second one in a row' }
+catcher = { test = 'plugins/loop/src/retry.test.ts', title = 'a Transient error without after waits 2 s, then 4 s after the second one in a row, and 2 s again after a Reply' }
 
 [[mutant]]
 id = 'loop: an interrupted run counts as open'
@@ -315,7 +315,7 @@ id = "loop: an interrupt that finds no open run answers Idle while a closed run'
 file = 'plugins/loop/src/index.ts'
 find = 'yield* fibers.stop(session, ended.last ?? undefined);'
 replace = ''
-catcher = { test = 'plugins/loop/src/interrupt.test.ts', title = 'keeps a later interrupt from answering Idle until it ends' }
+catcher = { test = 'plugins/loop/src/interrupt.test.ts', title = 'keeps later interrupts from answering and a third run from calling the model until it ends, though the run between them was interrupted' }
 
 [[mutant]]
 id = "loop: find starts no fiber for a session's open run"
@@ -549,7 +549,7 @@ id = "loop: a tool-result written without an action no longer decodes"
 file = 'plugins/loop/src/entry.ts'
 find = 'action: Schema.optionalKey(ActionName),'
 replace = 'action: ActionName,'
-catcher = { test = 'plugins/loop/src/restart.test.ts', title = "resumes a run whose tool-results were written before they carried action and output, sends the model each result's text, and stores action and output for a call it answers after the restart" }
+catcher = { test = 'plugins/loop/src/tool-calls.test.ts', title = 'answers a call no handler answers as failed, no plugin ran the tool, and calls the model again' }
 
 [[mutant]]
 id = "loop: the request hook's value has no cwd"
@@ -599,7 +599,7 @@ id = 'loop: create takes the model as text'
 file = 'plugins/loop/src/api.ts'
 find = 'input: Schema.Struct({ id: SessionId, cwd: Schema.String, model: ModelRef }),'
 replace = 'input: Schema.Struct({ id: SessionId, cwd: Schema.String, model: Schema.String }),'
-catcher = { test = 'plugins/loop/src/create.test.ts', title = 'answers Created and writes the model entry, then Exists without changing the model' }
+catcher = { test = 'plugins/loop/src/create.test.ts', title = "answers Created and writes the model entry, then Exists without changing the model, and writes the model entry for a session that exists without one; model answers each session's model, also once runs wrote entries" }
 
 [[mutant]]
 id = 'loop: notify writes no notice mark'
@@ -627,7 +627,7 @@ id = "loop: the model reads a person's message with a sender line"
 file = 'plugins/loop/src/messages.ts'
 find = 'notice ? `[from ${from}]\n${text}` : text;'
 replace = '`[from ${from}]\n${text}`;'
-catcher = { test = 'plugins/loop/src/notify.test.ts', title = 'leaves a sent message unmarked and unprefixed beside a notice in the same request' }
+catcher = { test = 'plugins/loop/src/notify.test.ts', title = 'joins an open run beside a sent message, which stays unmarked and unprefixed; it shares input ids with send, and answers NoSession for a session that does not exist' }
 
 [[mutant]]
 id = 'loop: await-input runs under the kernel default timeout'
@@ -662,7 +662,7 @@ id = 'loop: await-input takes a timeout of 0 seconds'
 file = 'plugins/loop/src/api.ts'
 find = 'Schema.isBetween({ minimum: 1, maximum: 3600 })'
 replace = 'Schema.isBetween({ minimum: 0, maximum: 3600 })'
-catcher = { test = 'plugins/loop/src/await-input.test.ts', title = 'refuses a timeout that is not a whole number of seconds from 1 to 3600' }
+catcher = { test = 'plugins/loop/src/await-input.test.ts', title = "answers at once: NoSession for a session that does not exist, and Arrived for an input sent before the session's first model reply; refuses a timeout that is not a whole number of seconds from 1 to 3600" }
 
 [[mutant]]
 id = 'loop: a stored input loses its notice mark when the loop reads it'
@@ -711,7 +711,7 @@ find = '''
             return { _tag: "NoSession" } as const;
 '''
 replace = ''
-catcher = { test = 'plugins/loop/src/await-input.test.ts', title = "answers at once: NoSession for a session that does not exist, and Arrived for an input sent before the session's first model reply" }
+catcher = { test = 'plugins/loop/src/await-input.test.ts', title = "answers at once: NoSession for a session that does not exist, and Arrived for an input sent before the session's first model reply; refuses a timeout that is not a whole number of seconds from 1 to 3600" }
 
 [[mutant]]
 id = 'loop: a delete wakes no waiting await-input'
@@ -790,7 +790,7 @@ id = 'loop: a failed model call reaches the model as an empty reply'
 file = 'plugins/loop/src/messages.ts'
 find = 'if (result._tag === "Error") return;'
 replace = 'if (result._tag === "Error") return void body.push([{ role: "assistant", model: result.model, parts: [] }]);'
-catcher = { test = 'plugins/loop/src/conversation.test.ts', title = 'keep an input sent during a request after the reply and its results, drop a failed model call, and answer the calls a restart and an interrupt left open' }
+catcher = { test = 'plugins/loop/src/retry.test.ts', title = 'a Transient error waits its after before the next request, which leaves the failed ones out, and a later Reply ends the run Done' }
 
 [[mutant]]
 id = 'loop: a result whose call no reply made is dropped'
@@ -839,28 +839,28 @@ id = 'loop: system parts reach the model in handler order'
 file = 'plugins/loop/src/render.ts'
 find = '.toSorted((a, b) => a.priority - b.priority).map(({ text }) => text),'
 replace = '.map(({ text }) => text),'
-catcher = { test = 'plugins/loop/src/request.test.ts', title = 'reach the model as their texts, by ascending priority, and parts of equal priority in the order handlers appended them' }
+catcher = { test = 'plugins/loop/src/request.test.ts', title = 'reach the model as their texts, by ascending priority, negative and fractional ones included, and parts of equal priority in the order handlers appended them; a priority that is not a finite number skips the handler that returned it' }
 
 [[mutant]]
 id = 'loop: system parts reach the model highest priority first'
 file = 'plugins/loop/src/render.ts'
 find = '.toSorted((a, b) => a.priority - b.priority)'
 replace = '.toSorted((a, b) => b.priority - a.priority)'
-catcher = { test = 'plugins/loop/src/request.test.ts', title = 'reach the model as their texts, by ascending priority, and parts of equal priority in the order handlers appended them' }
+catcher = { test = 'plugins/loop/src/request.test.ts', title = 'reach the model as their texts, by ascending priority, negative and fractional ones included, and parts of equal priority in the order handlers appended them; a priority that is not a finite number skips the handler that returned it' }
 
 [[mutant]]
 id = 'loop: system parts of equal priority reach the model against handler order'
 file = 'plugins/loop/src/render.ts'
 find = "system: request.system.toSorted("
 replace = "system: request.system.toReversed().toSorted("
-catcher = { test = 'plugins/loop/src/request.test.ts', title = 'reach the model as their texts, by ascending priority, and parts of equal priority in the order handlers appended them' }
+catcher = { test = 'plugins/loop/src/request.test.ts', title = 'reach the model as their texts, by ascending priority, negative and fractional ones included, and parts of equal priority in the order handlers appended them; a priority that is not a finite number skips the handler that returned it' }
 
 [[mutant]]
 id = "loop: a system part's priority may be any number"
 file = 'plugins/loop/src/api.ts'
 find = 'system: Schema.Array(Schema.Struct({ priority: Schema.Finite, text: Schema.String })),'
 replace = 'system: Schema.Array(Schema.Struct({ priority: Schema.Number, text: Schema.String })),'
-catcher = { test = 'plugins/loop/src/request.test.ts', title = 'with a priority that is not a finite number skip the handler that returned them, while negative and fractional priorities sort like any other' }
+catcher = { test = 'plugins/loop/src/request.test.ts', title = 'reach the model as their texts, by ascending priority, negative and fractional ones included, and parts of equal priority in the order handlers appended them; a priority that is not a finite number skips the handler that returned it' }
 
 [[mutant]]
 id = "loop: an entry of another plugin's kind leaves last where the loop's last entry put it"
@@ -879,7 +879,7 @@ if (isForeign(entry)) {
       continue;
     }
 '''
-catcher = { test = 'plugins/loop/src/foreign-entries.test.ts', title = 'turns into no message, and the runs after it end Done without a warning or error logged' }
+catcher = { test = 'plugins/loop/src/foreign-entries.test.ts', title = 'turns into no message, and the runs after it end Done without a warning or error logged, while a filter handler of the request hook gets it in entries, with its seq, key and data' }
 
 [[mutant]]
 id = "loop: an entry of the loop's own kind may decode as another plugin's entry"
@@ -893,7 +893,7 @@ id = "loop: an entry of another plugin's kind kills the run that reads it"
 file = 'plugins/loop/src/session-reader.ts'
 find = 'isOwnKind(entry.kind) ? decodeOwn(entry) : decodeForeign(entry);'
 replace = 'decodeOwn(entry);'
-catcher = { test = 'plugins/loop/src/foreign-entries.test.ts', title = 'turns into no message, and the runs after it end Done without a warning or error logged' }
+catcher = { test = 'plugins/loop/src/foreign-entries.test.ts', title = 'turns into no message, and the runs after it end Done without a warning or error logged, while a filter handler of the request hook gets it in entries, with its seq, key and data' }
 
 [[mutant]]
 id = "loop: a broken own entry fails with every variant's complaint"
@@ -918,14 +918,14 @@ for (const entry of caught.read)
         if (["model", "input", "run-start", "model-result", "tool-result", "resume", "run-end"].includes(entry.kind))
           entries.push(entry);
 '''
-catcher = { test = 'plugins/loop/src/foreign-entries.test.ts', title = 'reaches a filter handler of the request hook in entries, with its seq, key and data' }
+catcher = { test = 'plugins/loop/src/foreign-entries.test.ts', title = 'turns into no message, and the runs after it end Done without a warning or error logged, while a filter handler of the request hook gets it in entries, with its seq, key and data' }
 
 [[mutant]]
 id = "loop: the request hook takes no entries of other plugins' kinds"
 file = 'plugins/loop/src/api.ts'
 find = 'entries: Schema.Array(LoopEntry),'
 replace = 'entries: Schema.Array(Schema.Union(LoopEntry.members.slice(0, 7))),'
-catcher = { test = 'plugins/loop/src/foreign-entries.test.ts', title = 'turns into no message, and the runs after it end Done without a warning or error logged' }
+catcher = { test = 'plugins/loop/src/foreign-entries.test.ts', title = 'turns into no message, and the runs after it end Done without a warning or error logged, while a filter handler of the request hook gets it in entries, with its seq, key and data' }
 
 [[mutant]]
 id = 'loop: model reads the newest entry of any kind'
@@ -937,35 +937,35 @@ find = '''
 replace = '''
                 order: "desc",
 '''
-catcher = { test = 'plugins/loop/src/model.test.ts', title = 'answers the model create stored for each session, also once runs wrote entries' }
+catcher = { test = 'plugins/loop/src/create.test.ts', title = "answers Created and writes the model entry, then Exists without changing the model, and writes the model entry for a session that exists without one; model answers each session's model, also once runs wrote entries" }
 
 [[mutant]]
 id = 'loop: model answers a session without a model entry with no answer'
 file = 'plugins/loop/src/index.ts'
 find = 'if (entry === undefined) return { _tag: "NoSession" } as const;'
 replace = 'if (entry === undefined) return yield* Effect.die("no model");'
-catcher = { test = 'plugins/loop/src/model.test.ts', title = 'answers NoSession for an unknown session and for one pico/loop did not create' }
+catcher = { test = 'plugins/loop/src/render.test.ts', title = 'answers NoSession, as model does, for an unknown session and for one pico/loop did not create, and runs no request handler' }
 
 [[mutant]]
 id = 'loop: model cannot answer NoSession'
 file = 'plugins/loop/src/api.ts'
 find = '      output: Schema.Union([SessionModel, NoSession]),'
 replace = '      output: SessionModel,'
-catcher = { test = 'plugins/loop/src/model.test.ts', title = 'answers NoSession for an unknown session and for one pico/loop did not create' }
+catcher = { test = 'plugins/loop/src/render.test.ts', title = 'answers NoSession, as model does, for an unknown session and for one pico/loop did not create, and runs no request handler' }
 
 [[mutant]]
 id = 'loop: a notice after an interrupt starts a run'
 file = 'plugins/loop/src/delivery.ts'
 find = 'return sender === "send" ? { _tag: "Start" } : { _tag: "Hold" };'
 replace = 'return { _tag: "Start" };'
-catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'is written without a run-start and answers Held; the next send starts one run that reads the notice, then the message' }
+catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'is written without a run-start and answers Held, also after pico restarts; the next send starts one run that reads the notice, then the message' }
 
 [[mutant]]
 id = 'loop: a send after an interrupt is held'
 file = 'plugins/loop/src/delivery.ts'
 find = 'return sender === "send" ? { _tag: "Start" } : { _tag: "Hold" };'
 replace = 'return { _tag: "Hold" };'
-catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'is written without a run-start and answers Held; the next send starts one run that reads the notice, then the message' }
+catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'is written without a run-start and answers Held, also after pico restarts; the next send starts one run that reads the notice, then the message' }
 
 [[mutant]]
 id = 'loop: a notice to an archived session unarchives it'
@@ -993,14 +993,14 @@ id = 'loop: a held notice answers Sent'
 file = 'plugins/loop/src/index.ts'
 find = 'return { _tag: "Held", seq } as const;'
 replace = 'return { _tag: "Sent", seq } as const;'
-catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'is written without a run-start and answers Held; the next send starts one run that reads the notice, then the message' }
+catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'is written without a run-start and answers Held, also after pico restarts; the next send starts one run that reads the notice, then the message' }
 
 [[mutant]]
 id = 'loop: the hold is kept in memory, so a restart forgets it'
 file = 'plugins/loop/src/run-marks.ts'
 find = 'return mark.data._tag === "Interrupted" ? { _tag: "Held" } : { _tag: "Idle" };'
 replace = 'return { _tag: "Idle" };'
-catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'answers Held after pico restarts, because the hold is read from the transcript' }
+catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'is written without a run-start and answers Held, also after pico restarts; the next send starts one run that reads the notice, then the message' }
 
 [[mutant]]
 id = 'loop: archive leaves the open run without a run-end'
@@ -1040,7 +1040,7 @@ id = 'loop: archived false leaves the session archived'
 file = 'plugins/loop/src/run-marks.ts'
 find = 'return mark.data.archived ? { _tag: "Archived" } : { _tag: "Idle" };'
 replace = 'return { _tag: "Archived" };'
-catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'archived false on an archived session writes archived false, runs the hook and starts no run; a notice then starts one' }
+catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'archived false on an archived session writes archived false, runs the hook and starts no run, and a notice then starts one; with nothing to change it answers Unchanged, and NoSession for a session that does not exist' }
 
 [[mutant]]
 id = 'loop: archive of a missing session answers Unchanged'
@@ -1053,7 +1053,7 @@ replace = '''
                     return last === null &&
                       (yield* Actions.call(TranscriptApi.actions.session, { session })) === undefined
 '''
-catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'answers Unchanged for archived false on a session that is not archived, and NoSession for a session that does not exist' }
+catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'archived false on an archived session writes archived false, runs the hook and starts no run, and a notice then starts one; with nothing to change it answers Unchanged, and NoSession for a session that does not exist' }
 
 [[mutant]]
 id = 'loop: delete deletes a session that is not archived'
@@ -1073,7 +1073,7 @@ find = '''
     );
 '''
 replace = ''
-catcher = { test = 'plugins/loop/src/delete.test.ts', title = "runs the deleted hook while the session's entries can still be read" }
+catcher = { test = 'plugins/loop/src/delete.test.ts', title = "fails the delete, which names the plugin and keeps the session taking no send or archive, also after a restart; the next delete runs the handlers again, which can still read the session's entries, and deletes it" }
 
 # archive: mutants of archiving and deleting sessions
 
@@ -1095,14 +1095,14 @@ id = "loop: archive is not a kind of the loop's own"
 file = 'plugins/loop/src/entry.ts'
 find = '  Schema.Struct({ seq: Seq, kind: Schema.Literal("archive"), data: Archive }),'
 replace = ''
-catcher = { test = 'plugins/loop/src/archive.test.ts', title = "archived false on an archived session writes archived false, runs the hook and starts no run; a notice then starts one" }
+catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'archived false on an archived session writes archived false, runs the hook and starts no run, and a notice then starts one; with nothing to change it answers Unchanged, and NoSession for a session that does not exist' }
 
 [[mutant]]
 id = "loop: notify never answers Held"
 file = 'plugins/loop/src/api.ts'
 find = 'output: Schema.Union([Sent, Held, Duplicate, NoSession]),'
 replace = 'output: Schema.Union([Sent, Duplicate, NoSession]),'
-catcher = { test = 'plugins/loop/src/archive.test.ts', title = "is written without a run-start and answers Held; the next send starts one run that reads the notice, then the message" }
+catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'is written without a run-start and answers Held, also after pico restarts; the next send starts one run that reads the notice, then the message' }
 
 [[mutant]]
 id = 'loop: sends and archives of a session do not wait for each other'
@@ -1149,7 +1149,7 @@ replace = '''
       value: Schema.Struct({ session: SessionId }),
       onFailure: "skip",
 '''
-catcher = { test = 'plugins/loop/src/delete.test.ts', title = 'fails the delete, which names the plugin and keeps the session; the next delete runs the handlers again and deletes it' }
+catcher = { test = 'plugins/loop/src/delete.test.ts', title = "fails the delete, which names the plugin and keeps the session taking no send or archive, also after a restart; the next delete runs the handlers again, which can still read the session's entries, and deletes it" }
 
 [[mutant]]
 id = 'loop: a second delete of a session runs its own deleted hook'
@@ -1184,7 +1184,7 @@ id = 'loop: a send to a session whose delete started unarchives it'
 file = 'plugins/loop/src/delivery.ts'
 find = 'return sender === "send" ? { _tag: "Refuse" } : { _tag: "Hold" };'
 replace = 'return sender === "send" ? { _tag: "Unarchive" } : { _tag: "Hold" };'
-catcher = { test = 'plugins/loop/src/delete.test.ts', title = 'leaves the session taking no send or archive, also after a restart, until a delete of it succeeds' }
+catcher = { test = 'plugins/loop/src/delete.test.ts', title = "fails the delete, which names the plugin and keeps the session taking no send or archive, also after a restart; the next delete runs the handlers again, which can still read the session's entries, and deletes it" }
 
 [[mutant]]
 id = 'loop: archive changes a session whose delete started'
@@ -1196,7 +1196,7 @@ find = '''
 replace = '''
                   const newer =
 '''
-catcher = { test = 'plugins/loop/src/delete.test.ts', title = 'leaves the session taking no send or archive, also after a restart, until a delete of it succeeds' }
+catcher = { test = 'plugins/loop/src/delete.test.ts', title = "fails the delete, which names the plugin and keeps the session taking no send or archive, also after a restart; the next delete runs the handlers again, which can still read the session's entries, and deletes it" }
 
 [[mutant]]
 id = 'loop: a deleting mark reads as archived'
@@ -1206,7 +1206,7 @@ find = '''
 '''
 replace = '''
 '''
-catcher = { test = 'plugins/loop/src/delete.test.ts', title = 'leaves the session taking no send or archive, also after a restart, until a delete of it succeeds' }
+catcher = { test = 'plugins/loop/src/delete.test.ts', title = "fails the delete, which names the plugin and keeps the session taking no send or archive, also after a restart; the next delete runs the handlers again, which can still read the session's entries, and deletes it" }
 
 [[mutant]]
 id = 'loop: start resumes open runs before the archived hooks run again'
@@ -1246,14 +1246,14 @@ id = 'loop: archive cannot answer NoSession'
 file = 'plugins/loop/src/api.ts'
 find = 'output: Schema.Union([Archived, Unchanged, NoSession]),'
 replace = 'output: Schema.Union([Archived, Unchanged]),'
-catcher = { test = 'plugins/loop/src/delete.test.ts', title = 'leaves the session taking no send or archive, also after a restart, until a delete of it succeeds' }
+catcher = { test = 'plugins/loop/src/delete.test.ts', title = "fails the delete, which names the plugin and keeps the session taking no send or archive, also after a restart; the next delete runs the handlers again, which can still read the session's entries, and deletes it" }
 
 [[mutant]]
 id = 'loop: the deleting mark is a plain archive entry'
 file = 'plugins/loop/src/entry.ts'
 find = 'deleting: { kind: "archive", data: { archived: true, deleting: true } },'
 replace = 'deleting: { kind: "archive", data: { archived: true } },'
-catcher = { test = 'plugins/loop/src/delete.test.ts', title = 'leaves the session taking no send or archive, also after a restart, until a delete of it succeeds' }
+catcher = { test = 'plugins/loop/src/delete.test.ts', title = "fails the delete, which names the plugin and keeps the session taking no send or archive, also after a restart; the next delete runs the handlers again, which can still read the session's entries, and deletes it" }
 
 [[mutant]]
 id = 'loop: a session alone with its sends and archives takes no turns'
@@ -1281,28 +1281,28 @@ id = 'loop: render keeps a reply whose tool call still runs'
 file = 'plugins/loop/src/render.ts'
 find = '    ? run.result.seen'
 replace = '    ? last'
-catcher = { test = 'plugins/loop/src/render.test.ts', title = 'while a tool call of the run executes, renders the messages of the request that led to it, with no call left without its result, and writes nothing' }
+catcher = { test = 'plugins/loop/src/render.test.ts', title = 'while a tool call of the run executes, renders the messages of the request that led to it, with no call left without its result and without an input that arrived during that request, and writes nothing' }
 
 [[mutant]]
 id = 'loop: render cuts just before the reply whose tool call still runs'
 file = 'plugins/loop/src/render.ts'
 find = '    ? run.result.seen'
 replace = '    ? ((last - 1) as Seq)'
-catcher = { test = 'plugins/loop/src/render.test.ts', title = 'while a tool call executes, leaves out an input that arrived during the model call that led to it, as that request did' }
+catcher = { test = 'plugins/loop/src/render.test.ts', title = 'while a tool call of the run executes, renders the messages of the request that led to it, with no call left without its result and without an input that arrived during that request, and writes nothing' }
 
 [[mutant]]
 id = 'loop: render reads entries past the cut'
 file = 'plugins/loop/src/render.ts'
 find = 'read.filter(({ seq }) => seq <= through),'
 replace = 'read,'
-catcher = { test = 'plugins/loop/src/render.test.ts', title = 'while a tool call of the run executes, renders the messages of the request that led to it, with no call left without its result, and writes nothing' }
+catcher = { test = 'plugins/loop/src/render.test.ts', title = 'while a tool call of the run executes, renders the messages of the request that led to it, with no call left without its result and without an input that arrived during that request, and writes nothing' }
 
 [[mutant]]
 id = "loop: render answers the session's newest seq as through"
 file = 'plugins/loop/src/render.ts'
 find = 'return { ...request, through };'
 replace = 'return { ...request, through: last };'
-catcher = { test = 'plugins/loop/src/render.test.ts', title = 'while a tool call of the run executes, renders the messages of the request that led to it, with no call left without its result, and writes nothing' }
+catcher = { test = 'plugins/loop/src/render.test.ts', title = 'while a tool call of the run executes, renders the messages of the request that led to it, with no call left without its result and without an input that arrived during that request, and writes nothing' }
 
 [[mutant]]
 id = 'loop: render runs no request hook'
@@ -1337,14 +1337,14 @@ id = 'loop: render cuts at the newest reply when each of its calls has a result'
 file = 'plugins/loop/src/render.ts'
 find = 'run !== undefined && run.unanswered.length > 0 && run.result !== undefined'
 replace = 'run !== undefined && run.result !== undefined && run.result._tag === "Reply"'
-catcher = { test = 'plugins/loop/src/render.test.ts', title = 'while the run waits on its model after every call of the reply has its result, renders every entry, as that request read' }
+catcher = { test = 'plugins/loop/src/render.test.ts', title = 'while the run waits on its model after every call of the reply has its result, and while it waits to retry after an Error result, renders every entry, as the request that follows reads' }
 
 [[mutant]]
 id = 'loop: render cuts at an Error result the run waits to retry'
 file = 'plugins/loop/src/render.ts'
 find = 'run !== undefined && run.unanswered.length > 0 && run.result !== undefined'
 replace = 'run !== undefined && (run.unanswered.length > 0 || run.result?._tag === "Error") && run.result !== undefined'
-catcher = { test = 'plugins/loop/src/render.test.ts', title = 'while the run waits to retry after an Error result, renders every entry, as the retried request does' }
+catcher = { test = 'plugins/loop/src/render.test.ts', title = 'while the run waits on its model after every call of the reply has its result, and while it waits to retry after an Error result, renders every entry, as the request that follows reads' }
 
 [[mutant]]
 id = 'loop: render cuts a resumed run at its reply'

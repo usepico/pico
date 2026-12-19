@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
 import { Actions, Hooks } from "@usepico/kernel-api";
-import { InputId, LoopApi, type LoopEntry } from "@usepico/loop/api";
+import { LoopApi } from "@usepico/loop/api";
 import { type Message, ToolCallId, ToolName } from "@usepico/models/api";
 import { transcript } from "@usepico/transcript";
 import { TranscriptApi } from "@usepico/transcript/api";
@@ -14,7 +14,6 @@ import {
   fable,
   I1,
   I2,
-  I3,
   nextRequest,
   readAll,
   reply,
@@ -32,10 +31,8 @@ import {
   user,
 } from "../test/loop.ts";
 
-const { archive, create, render, send } = LoopApi.actions;
+const { archive, create, model, render, send } = LoopApi.actions;
 const remove = LoopApi.actions.delete;
-const I4 = InputId.make("01KDVDNB2B3W6KX8M3RXZ0Q4QV");
-const I5 = InputId.make("01KDVDNB2B3W6KX8M3RXZ0Q4QW");
 
 const callOf = (id: string, name: string) =>
   ({ type: "call", id: ToolCallId.make(id), name: ToolName.make(name), input: {} }) as const;
@@ -87,7 +84,7 @@ const unansweredCalls = (messages: ReadonlyArray<Message>) => {
 
 describe("pico/loop/render", () => {
   it.effect(
-    "renders what the next run sends: its request has the same model, system, tools and cache key, and the rendered messages then the new input",
+    "renders what the next run sends: its request has the same model, system, tools and cache key, and the rendered messages then the new input, all as the request handlers leave them",
     () =>
       Effect.gen(function* () {
         const models = yield* scriptedModels;
@@ -107,16 +104,27 @@ describe("pico/loop/render", () => {
             yield* until(S1, runEnds(2));
             return { ended, before, after, rendered, sent: next.input };
           }),
-          { more: withPartAndTool },
+          {
+            more: () =>
+              Effect.andThen(
+                withPartAndTool(),
+                Hooks.on(
+                  LoopApi.hooks.request,
+                  (value) =>
+                    Effect.succeed({
+                      ...value,
+                      entries: value.entries.filter(({ kind }) => kind !== "model-result"),
+                    }),
+                  { stage: "init" },
+                ),
+              ),
+          },
         );
         expect(seen.rendered).toStrictEqual({
           model: fable,
           system: ["You fix printers in /tmp/w."],
           tools: [printers],
-          messages: [
-            user("A"),
-            { role: "assistant", model: fable, parts: [{ type: "text", text: "reply to A" }] },
-          ],
+          messages: [user("A")],
           cacheKey: S1,
           through: seen.ended.at(-1)?.seq,
         });
@@ -128,7 +136,7 @@ describe("pico/loop/render", () => {
   );
 
   it.effect(
-    "while a tool call of the run executes, renders the messages of the request that led to it, with no call left without its result, and writes nothing",
+    "while a tool call of the run executes, renders the messages of the request that led to it, with no call left without its result and without an input that arrived during that request, and writes nothing",
     () =>
       Effect.gen(function* () {
         const models = yield* scriptedModels;
@@ -146,7 +154,9 @@ describe("pico/loop/render", () => {
             yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
             yield* Actions.call(send, { session: S1, id: I1, text: "A" });
             yield* answer(models, replyWith([quick]));
-            const latest = yield* answer(models, second);
+            const latest = yield* nextRequest(models);
+            yield* Actions.call(send, { session: S1, id: I2, text: "B during the call" });
+            yield* reply(latest, second);
             yield* Deferred.await(started);
             const entries = yield* readAll(S1);
             const before = yield* newest(S1);
@@ -180,8 +190,9 @@ describe("pico/loop/render", () => {
           },
         );
         const executing = seen.entries.findLast(({ kind }) => kind === "model-result");
-        expect(seen.entries.map(({ kind }) => kind).slice(-3)).toStrictEqual([
+        expect(seen.entries.map(({ kind }) => kind).slice(-4)).toStrictEqual([
           "tool-result",
+          "input",
           "model-result",
           "tool-result",
         ]);
@@ -194,7 +205,7 @@ describe("pico/loop/render", () => {
           parts: [{ type: "text", text: "lpstat ran" }],
         });
         expect(unansweredCalls(seen.rendered.messages)).toStrictEqual([]);
-        expect(seen.rendered.through).toBe((executing?.seq ?? 0) - 1);
+        expect(executing?.data).toMatchObject({ seen: seen.rendered.through });
         const { through: _, ...sent } = seen.rendered;
         expect(sent).toStrictEqual(seen.latest);
         expect(seen.after).toBe(seen.before);
@@ -202,136 +213,14 @@ describe("pico/loop/render", () => {
   );
 
   it.effect(
-    "while a tool call executes, leaves out an input that arrived during the model call that led to it, as that request did",
+    "while the run waits on its model after every call of the reply has its result, and while it waits to retry after an Error result, renders every entry, as the request that follows reads",
     () =>
       Effect.gen(function* () {
         const models = yield* scriptedModels;
-        const started = yield* Deferred.make<void>();
-        const release = yield* Deferred.make<void>();
-        const seen = yield* asUi(
-          models,
-          Effect.gen(function* () {
-            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
-            yield* Actions.call(send, { session: S1, id: I1, text: "A" });
-            const first = yield* nextRequest(models);
-            yield* Actions.call(send, { session: S1, id: I2, text: "B during the call" });
-            yield* reply(first, replyWith([callOf("c1", "sleep")]));
-            yield* Deferred.await(started);
-            const entries = yield* readAll(S1);
-            const rendered = yield* Actions.call(render, { session: S1 });
-            yield* Deferred.succeed(release, undefined);
-            yield* answer(models, text("好了"));
-            yield* until(S1, runEnds(1));
-            return { entries, rendered, first: first.input };
-          }),
-          {
-            more: () =>
-              Hooks.on(
-                LoopApi.hooks["tool-call"],
-                (value) =>
-                  Effect.gen(function* () {
-                    yield* Deferred.succeed(started, undefined);
-                    yield* Deferred.await(release);
-                    return { ...value, result: { failed: false, text: "slept" } };
-                  }),
-                { stage: "extend" },
-              ),
-          },
-        );
-        const result = seen.entries.find(({ kind }) => kind === "model-result");
-        expect(seen.entries.map(({ kind }) => kind)).toStrictEqual([
-          "model",
-          "input",
-          "run-start",
-          "input",
-          "model-result",
-        ]);
-        if (!("messages" in seen.rendered)) return expect.fail("rendered NoSession");
-        expect(seen.rendered.messages).toStrictEqual([user("A")]);
-        expect(seen.rendered.messages).toStrictEqual(seen.first.messages);
-        expect(result?.data).toMatchObject({ seen: seen.rendered.through });
-        expect(seen.rendered.through).toBe(seen.entries[2]?.seq);
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "renders what an init handler that hides entries leaves, as the next run's request does: A and C-new after A, B, C-old and a rewind to B",
-    () =>
-      Effect.gen(function* () {
-        const models = yield* scriptedModels;
-        const seen = yield* asUi(
-          models,
-          Effect.gen(function* () {
-            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
-            yield* Actions.call(send, { session: S1, id: I1, text: "A" });
-            yield* answer(models, text("reply to A"));
-            yield* until(S1, runEnds(1));
-            const { seq: b } = yield* Effect.flatMap(
-              Actions.call(send, { session: S1, id: I2, text: "B" }),
-              (sent) => ("seq" in sent ? Effect.succeed(sent) : Effect.die("B not sent")),
-            );
-            yield* answer(models, text("reply to B"));
-            yield* until(S1, runEnds(2));
-            yield* Actions.call(send, { session: S1, id: I3, text: "C-old" });
-            yield* answer(models, text("reply to C-old"));
-            yield* until(S1, runEnds(3));
-            yield* Actions.call(TranscriptApi.actions.write, {
-              session: S1,
-              entries: [{ kind: "rewind", data: { input: b } }],
-            });
-            yield* Actions.call(send, { session: S1, id: I4, text: "C-new" });
-            yield* answer(models, text("reply to C-new"));
-            yield* until(S1, runEnds(4));
-            const rendered = yield* Actions.call(render, { session: S1 });
-            yield* Actions.call(send, { session: S1, id: I5, text: "go" });
-            const next = yield* nextRequest(models);
-            yield* reply(next, text("went"));
-            yield* until(S1, runEnds(5));
-            return { rendered, sent: next.input };
-          }),
-          {
-            more: () =>
-              Hooks.on(
-                LoopApi.hooks.request,
-                (value) => {
-                  const marker = value.entries.find(({ kind }) => kind === "rewind");
-                  const from = (marker?.data as { readonly input: number } | undefined)?.input;
-                  return Effect.succeed({
-                    ...value,
-                    entries: value.entries.filter(
-                      (entry: LoopEntry) =>
-                        marker === undefined ||
-                        from === undefined ||
-                        entry.seq < from ||
-                        entry.seq >= marker.seq,
-                    ),
-                  });
-                },
-                { stage: "init" },
-              ),
-          },
-        );
-        const assistant = (said: string) => ({
-          role: "assistant",
-          model: fable,
-          parts: [{ type: "text", text: said }],
+        const rendering = Effect.all({
+          entries: readAll(S1),
+          rendered: Actions.call(render, { session: S1 }),
         });
-        if (!("messages" in seen.rendered)) return expect.fail("rendered NoSession");
-        expect(seen.rendered.messages).toStrictEqual([
-          user("A"),
-          assistant("reply to A"),
-          user("C-new"),
-          assistant("reply to C-new"),
-        ]);
-        expect(seen.sent.messages).toStrictEqual([...seen.rendered.messages, user("go")]);
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "while the run waits on its model after every call of the reply has its result, renders every entry, as that request read",
-    () =>
-      Effect.gen(function* () {
-        const models = yield* scriptedModels;
         const seen = yield* asUi(
           models,
           Effect.gen(function* () {
@@ -339,54 +228,29 @@ describe("pico/loop/render", () => {
             yield* Actions.call(send, { session: S1, id: I1, text: "A" });
             yield* answer(models, replyWith([callOf("c1", "lpstat")]));
             const waiting = yield* nextRequest(models);
-            const entries = yield* readAll(S1);
-            const rendered = yield* Actions.call(render, { session: S1 });
-            yield* reply(waiting, text("好了"));
-            yield* until(S1, runEnds(1));
-            return { entries, rendered, waiting: waiting.input };
-          }),
-          { more: quickTools },
-        );
-        expect(seen.entries.map(({ kind }) => kind).slice(-2)).toStrictEqual([
-          "model-result",
-          "tool-result",
-        ]);
-        if (!("messages" in seen.rendered)) return expect.fail("rendered NoSession");
-        const { through, ...sent } = seen.rendered;
-        expect(sent).toStrictEqual(seen.waiting);
-        expect(sent.messages.at(-1)).toMatchObject({ role: "result", call: "c1" });
-        expect(through).toBe(seen.entries.at(-1)?.seq);
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "while the run waits to retry after an Error result, renders every entry, as the retried request does",
-    () =>
-      Effect.gen(function* () {
-        const models = yield* scriptedModels;
-        const seen = yield* asUi(
-          models,
-          Effect.gen(function* () {
-            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
-            yield* Actions.call(send, { session: S1, id: I1, text: "A" });
-            yield* answer(models, replyWith([callOf("c1", "lpstat")]));
-            yield* answer(models, transient(2000));
+            const atWait = yield* rendering;
+            yield* reply(waiting, transient(2000));
             yield* untilSleeping(2000);
-            const entries = yield* readAll(S1);
-            const rendered = yield* Actions.call(render, { session: S1 });
+            const atRetry = yield* rendering;
             yield* TestClock.adjust(2000);
             const retried = yield* nextRequest(models);
             yield* reply(retried, text("好了"));
             yield* until(S1, runEnds(1));
-            return { entries, rendered, retried: retried.input };
+            return { atWait, atRetry, requests: [waiting.input, retried.input] };
           }),
           { more: quickTools },
         );
-        expect(seen.entries.at(-1)?.data).toMatchObject({ _tag: "Error" });
-        if (!("messages" in seen.rendered)) return expect.fail("rendered NoSession");
-        const { through, ...sent } = seen.rendered;
-        expect(sent).toStrictEqual(seen.retried);
-        expect(through).toBe(seen.entries.at(-1)?.seq);
+        expect(seen.atWait.entries.map(({ kind }) => kind).slice(-2)).toStrictEqual([
+          "model-result",
+          "tool-result",
+        ]);
+        expect(seen.atRetry.entries.at(-1)?.data).toMatchObject({ _tag: "Error" });
+        expect([seen.atWait, seen.atRetry].map(({ rendered }) => rendered)).toStrictEqual(
+          [seen.atWait, seen.atRetry].map(({ entries }, at) => ({
+            ...seen.requests[at],
+            through: entries.at(-1)?.seq,
+          })),
+        );
       }).pipe(Effect.scoped),
   );
 
@@ -488,7 +352,7 @@ describe("pico/loop/render", () => {
   );
 
   it.effect(
-    "answers NoSession for an unknown session and for one pico/loop did not create, and runs no request handler",
+    "answers NoSession, as model does, for an unknown session and for one pico/loop did not create, and runs no request handler",
     () =>
       Effect.gen(function* () {
         const models = yield* scriptedModels;
@@ -503,10 +367,14 @@ describe("pico/loop/render", () => {
             });
             const unknown = yield* Actions.call(render, { session: S9 });
             const bare = yield* Actions.call(render, { session: S2 });
+            const asModel = [
+              yield* Actions.call(model, { session: S9 }),
+              yield* Actions.call(model, { session: S2 }),
+            ];
             const handledBefore = handled;
             yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
             yield* Actions.call(render, { session: S1 });
-            return { unknown, bare, handledBefore };
+            return { unknown, bare, asModel, handledBefore };
           }),
           {
             more: () =>
@@ -522,6 +390,7 @@ describe("pico/loop/render", () => {
         expect(seen).toStrictEqual({
           unknown: { _tag: "NoSession" },
           bare: { _tag: "NoSession" },
+          asModel: [{ _tag: "NoSession" }, { _tag: "NoSession" }],
           handledBefore: 0,
         });
         expect(handled).toBe(1);

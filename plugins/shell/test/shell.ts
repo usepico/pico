@@ -5,6 +5,7 @@ import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type * as Kernel from "@usepico/kernel";
 import { type Script, withKernel } from "@usepico/kernel/testing";
@@ -188,6 +189,14 @@ export const groupPids = (pgid: number) =>
 
 export const fileText = (path: string) =>
   Effect.flatMap(FileSystem.FileSystem, (fs) => fs.readFileString(path)).pipe(
+    Effect.provide(BunFileSystem.layer),
+    Effect.orDie,
+  );
+
+// When the file at path last changed, in milliseconds since the epoch.
+export const modified = (path: string) =>
+  Effect.flatMap(FileSystem.FileSystem, (fs) => fs.stat(path)).pipe(
+    Effect.map(({ mtime }) => Option.getOrThrow(mtime).getTime()),
     Effect.provide(BunFileSystem.layer),
     Effect.orDie,
   );

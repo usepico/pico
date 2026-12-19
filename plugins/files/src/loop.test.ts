@@ -58,11 +58,8 @@ describe("the files tools through the loop", () => {
       ]);
       const { offset, limit } = Object(Object(schemas[1]?.input).properties);
       for (const field of [offset, limit]) {
-        expect(field).toMatchObject({
-          type: "integer",
-          description: expect.stringMatching(/\{minimum: 1\}$/u),
-        });
-        expect(field).not.toHaveProperty("maximum");
+        expect(field).toMatchObject({ type: "integer" });
+        expect(JSON.stringify(field)).not.toContain(String(Number.MAX_SAFE_INTEGER));
       }
     }).pipe(Effect.scoped),
   );

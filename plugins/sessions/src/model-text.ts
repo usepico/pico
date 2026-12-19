@@ -29,7 +29,7 @@ export const sendText = {
     "Send prompt to a child session you started.",
     "A busy child reads it at its next model call; an idle child starts working on it.",
     "Its answer comes in its next report, so send what changes its work: a correction, a fact it is missing, or a new task, not a status question.",
-    "Answers NotYourChild for a session you did not start or that was deleted, and Deleted when the child is being deleted or was deleted while the message was on its way.",
+    "Answers NotYourChild for a session you did not start or that was deleted, and Deleted when a delete of the child has started, also one that failed, or it was deleted while the message was on its way.",
   ].join(" "),
   child: "The child session's id, as session_spawn answered it",
   session: "The session that sends: the child's parent",

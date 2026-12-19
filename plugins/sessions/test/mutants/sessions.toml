@@ -526,3 +526,14 @@ file = 'plugins/sessions/src/api.ts'
 find = 'child: Schema.String.annotate({ description: sendText.child }),'
 replace = 'child: SessionId.annotate({ description: sendText.child }),'
 catcher = { test = 'plugins/sessions/src/answers.test.ts', title = 'are CwdNotFound for a relative, missing or file cwd, ProfileNotFound with the known profiles, and NotYourChild for a session the caller did not start, and none starts a session or a job' }
+
+[[mutant]]
+id = 'sessions: NotYourChild names the sending session instead of the id it was given'
+file = 'plugins/sessions/src/index.ts'
+find = '''
+                  child: id,
+                  text: sendText.notYourChild(id),'''
+replace = '''
+                  child: session,
+                  text: sendText.notYourChild(id),'''
+catcher = { test = 'plugins/sessions/src/answers.test.ts', title = 'are CwdNotFound for a relative, missing or file cwd, ProfileNotFound with the known profiles, and NotYourChild for a session the caller did not start, and none starts a session or a job' }

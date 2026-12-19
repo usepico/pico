@@ -13,6 +13,11 @@ const texts = {
   tokens: "Compactions 压缩上下文 compaction",
   accents: "A NAÏVE café",
   emoji: `${"😀".repeat(100)} kestrels ${"😀".repeat(100)}`,
+  cyrillic: "и й",
+  decomposed: "jalapen\u0303os",
+  apart: `sanderling first. ${filler} turnstone next. ${filler} sanderling and turnstone together.`,
+  longWord: `zebra${"q".repeat(250)} and more`,
+  many: `${"plover ".repeat(3000)}a dunlin ${"plover ".repeat(20)}`,
 };
 
 // The snippet of the one match of query, and the words its spans mark.
@@ -80,9 +85,13 @@ describe("the snippet of a match", () => {
   it.effect("is the window that holds the most different words of the query", () =>
     withHistory(
       withTexts(
-        Effect.map(snippetFor("egret colony"), ({ marked }) =>
-          expect(marked).toEqual(["egret", "colony"]),
-        ),
+        Effect.gen(function* () {
+          expect((yield* snippetFor("egret colony")).marked).toEqual(["egret", "colony"]);
+          expect((yield* snippetFor("sanderling turnstone")).marked).toEqual([
+            "sanderling",
+            "turnstone",
+          ]);
+        }),
       ),
     ),
   );
@@ -99,9 +108,32 @@ describe("the snippet of a match", () => {
               "compaction",
             ]);
             expect((yield* snippetFor("naive Cafe")).marked).toEqual(["NAÏVE", "café"]);
+            expect((yield* snippetFor("й")).marked).toEqual(["й"]);
+            expect((yield* snippetFor("jalapenos")).marked).toEqual(["jalapen\u0303os"]);
           }),
         ),
       ),
+  );
+
+  it.effect("finds the window with the most different words among thousands of matches", () =>
+    withHistory(
+      withTexts(
+        Effect.map(snippetFor("plover dunlin"), ({ marked }) =>
+          expect(new Set(marked)).toEqual(new Set(["plover", "dunlin"])),
+        ),
+      ),
+    ),
+  );
+
+  it.effect("marks a word longer than the snippet as far as the snippet shows it", () =>
+    withHistory(
+      withTexts(
+        Effect.map(snippetFor("zebra"), ({ snippet, matches }) => {
+          expect(snippet).toBe(`zebra${"q".repeat(155)}…`);
+          expect(matches).toEqual([[0, 160]]);
+        }),
+      ),
+    ),
   );
 
   it.effect("never splits a character outside the BMP at a cut end", () =>

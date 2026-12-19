@@ -28,6 +28,8 @@ const fixture = [
   user("Rewinding 回退 works"),
   user("上下，文"),
   said("压缩 上下文"),
+  user("か\u3099く"),
+  user("かく"),
 ] as const;
 
 describe("pico/history/search matches words", () => {
@@ -37,8 +39,8 @@ describe("pico/history/search matches words", () => {
       withHistory(
         Effect.gen(function* () {
           yield* create(S1);
-          const [a, b, , d, e, f, g, h, , j, , l, m, n] = yield* write(S1, fixture);
-          yield* indexed(S1, n);
+          const [a, b, , d, e, f, g, h, , j, , l, m, n, o, p] = yield* write(S1, fixture);
+          yield* indexed(S1, p);
           const found = (query: string) =>
             Effect.map(search({ query, limit: 50 }), (answer) =>
               seqsOf(answer).toSorted((x, y) => x - y),
@@ -51,6 +53,9 @@ describe("pico/history/search matches words", () => {
           expect(yield* found("压缩 上下文")).toEqual([j, n]);
           expect(yield* found("Rewinding回退")).toEqual([]);
           expect(yield* found("回退")).toEqual([a, b, l]);
+          expect(yield* found("か")).toEqual([o, p]);
+          expect(yield* found("か\u3099")).toEqual([o]);
+          expect(yield* found("か\u3099く")).toEqual([o]);
           expect(yield* found("rewind 回退")).toEqual([b, l]);
           expect(yield* found("compaction")).toEqual([g]);
           expect(yield* found("repl")).toEqual([h]);

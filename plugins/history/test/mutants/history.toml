@@ -10,7 +10,7 @@ catcher = { test = 'plugins/history/src/words.test.ts', title = "answers for one
 [[mutant]]
 id = 'history: a Latin word matches only whole words'
 file = 'plugins/history/src/words.ts'
-find = 'prefix: !(tokens.at(-1)?.cjk ?? false),'
+find = 'prefix: !(tokens.at(-1)?.exact ?? true),'
 replace = 'prefix: false,'
 catcher = { test = 'plugins/history/src/words.test.ts', title = "answers for one-, two- and five-character Chinese and a mixed query exactly the messages a LIKE scan finds, Latin words as word prefixes" }
 
@@ -54,17 +54,19 @@ catcher = { test = 'plugins/history/src/snippet.test.ts', title = "marks CJK wor
 [[mutant]]
 id = 'history: highlights keep case'
 file = 'plugins/history/src/words.ts'
-find = '''
-        .toLowerCase()
-'''
-replace = ''
+find = '  const lower = char.toLowerCase();'
+replace = '  const lower = char;'
 catcher = { test = 'plugins/history/src/snippet.test.ts', title = "marks CJK words where they appear, Latin words as the whole tokens they start, whatever their case and accents" }
 
 [[mutant]]
 id = 'history: highlights keep accents'
 file = 'plugins/history/src/words.ts'
-find = '        .replace(/\p{Mn}/gu, "");'
-replace = '        .normalize("NFC");'
+find = '''
+    ? base
+'''
+replace = '''
+    ? lower
+'''
 catcher = { test = 'plugins/history/src/snippet.test.ts', title = "marks CJK words where they appear, Latin words as the whole tokens they start, whatever their case and accents" }
 
 [[mutant]]
@@ -148,8 +150,8 @@ catcher = { test = 'plugins/history/src/filters.test.ts', title = "keeps the mat
 [[mutant]]
 id = 'history: a day the month lacks is accepted'
 file = 'plugins/history/src/time.ts'
-find = 'return same ? { parts, offset } : undefined;'
-replace = 'return { parts, offset };'
+find = 'return same ? { parts, offset, finer } : undefined;'
+replace = 'return { parts, offset, finer };'
 catcher = { test = 'plugins/history/src/time.test.ts', title = "refuse a day the month lacks, an hour past 23, an offset without a time or past 23:59, and other formats" }
 
 [[mutant]]
@@ -549,15 +551,15 @@ catcher = { test = 'plugins/history/src/tools.test.ts', title = "history_search 
 [[mutant]]
 id = 'history: CJK characters parted by a space or a symbol match as neighbours'
 file = 'plugins/history/src/words.ts'
-find = 'if (previous !== undefined && previous.end < token.start && (previous.cjk || token.cjk))'
+find = 'if (previous !== undefined && previous.end < token.start && (previous.exact || token.exact))'
 replace = 'if (false)'
 catcher = { test = 'plugins/history/src/words.test.ts', title = "answers for one-, two- and five-character Chinese and a mixed query exactly the messages a LIKE scan finds, Latin words as word prefixes" }
 
 [[mutant]]
 id = 'history: a Latin word and a CJK character parted by a space match as neighbours'
 file = 'plugins/history/src/words.ts'
-find = '(previous.cjk || token.cjk)'
-replace = '(previous.cjk && token.cjk)'
+find = '(previous.exact || token.exact)'
+replace = '(previous.exact && token.exact)'
 catcher = { test = 'plugins/history/src/words.test.ts', title = "answers for one-, two- and five-character Chinese and a mixed query exactly the messages a LIKE scan finds, Latin words as word prefixes" }
 
 [[mutant]]
@@ -608,3 +610,64 @@ file = 'plugins/history/src/time.ts'
 find = '.slice(0, 3).padEnd(3, "0")'
 replace = '.padEnd(3, "0")'
 catcher = { test = 'plugins/history/src/time.test.ts', title = "take an ISO 8601 date, or a date-time with or without seconds, a fraction of any length and offset" }
+
+[[mutant]]
+id = 'history: a mark after a CJK character reaches the index as unicode61 drops it'
+file = 'plugins/history/src/words.ts'
+find = '''
+  if (match.groups?.["mark"] !== undefined)
+    return { start, end, text: markToken(text), exact: true };
+'''
+replace = ''
+catcher = { test = 'plugins/history/src/words.test.ts', title = "answers for one-, two- and five-character Chinese and a mixed query exactly the messages a LIKE scan finds, Latin words as word prefixes" }
+
+[[mutant]]
+id = 'history: highlights fold the diacritics of every script'
+file = 'plugins/history/src/words.ts'
+find = '''
+  if (!/\p{Script=Latin}/u.test(char)) return lower;
+'''
+replace = ''
+catcher = { test = 'plugins/history/src/snippet.test.ts', title = "marks CJK words where they appear, Latin words as the whole tokens they start, whatever their case and accents" }
+
+[[mutant]]
+id = 'history: highlights keep the combining diacritics unicode61 drops'
+file = 'plugins/history/src/words.ts'
+find = 'exact ? text : Array.from(text, foldChar).join("").replace(droppedMarks, "");'
+replace = 'exact ? text : Array.from(text, foldChar).join("");'
+catcher = { test = 'plugins/history/src/snippet.test.ts', title = "marks CJK words where they appear, Latin words as the whole tokens they start, whatever their case and accents" }
+
+[[mutant]]
+id = 'history: a match longer than the snippet is not marked'
+file = 'plugins/history/src/snippet.ts'
+find = '    if (e <= from || s >= to) return [];'
+replace = '    if (s < from || e > to) return [];'
+catcher = { test = 'plugins/history/src/snippet.test.ts', title = "marks a word longer than the snippet as far as the snippet shows it" }
+
+[[mutant]]
+id = 'history: a match the snippet window moved past still counts'
+file = 'plugins/history/src/snippet.ts'
+find = '      if (held.delete(match)) count(match.term, -1);'
+replace = '      held.delete(match);'
+catcher = { test = 'plugins/history/src/snippet.test.ts', title = "is the window that holds the most different words of the query" }
+
+[[mutant]]
+id = 'history: a time between two milliseconds is the earlier one'
+file = 'plugins/history/src/time.ts'
+find = '(time) => DateTime.toEpochMillis(time) + (parsed.finer ? 1 : 0),'
+replace = '(time) => DateTime.toEpochMillis(time),'
+catcher = { test = 'plugins/history/src/filters.test.ts', title = "keeps the matches of a role, of senders, from since up to until in the daemon's time zone, in or out of sessions, and pages with limit and offset" }
+
+[[mutant]]
+id = 'history: zeros past the milliseconds move a time to the next one'
+file = 'plugins/history/src/time.ts'
+find = 'const finer = /[1-9]/u.test('
+replace = 'const finer = /[0-9]/u.test('
+catcher = { test = 'plugins/history/src/filters.test.ts', title = "keeps the matches of a role, of senders, from since up to until in the daemon's time zone, in or out of sessions, and pages with limit and offset" }
+
+[[mutant]]
+id = 'history: start keeps the messages of sessions deleted while it was off'
+file = 'plugins/history/src/ingest.ts'
+find = '    const sessions = yield* forgetDeleted(store);'
+replace = '    const sessions = yield* Actions.call(TranscriptApi.actions.list, {});'
+catcher = { test = 'plugins/history/src/deleted.test.ts', title = "drops at start, before any search, the messages of a session deleted while it was off" }

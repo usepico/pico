@@ -6,6 +6,7 @@ import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Ref from "effect/Ref";
 import { Actions } from "@usepico/kernel-api";
+import { Sqlite } from "@usepico/sqlite";
 import { TranscriptApi } from "@usepico/transcript/api";
 import {
   create,
@@ -121,6 +122,40 @@ describe("pico/history forgets deleted sessions", () => {
         expect(found.text.split("\n")[0]).toBe(
           "Matches 1-1 of 1, newest first. history_read {session, around: seq} shows a match in its conversation.",
         );
+      }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
+  );
+
+  it.effect(
+    "drops at start, before any search, the messages of a session deleted while it was off",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* FileSystem.FileSystem.pipe(
+          Effect.flatMap((fs) => fs.makeTempDirectoryScoped()),
+        );
+        yield* withHistory(
+          Effect.gen(function* () {
+            yield* create(S1);
+            yield* create(S2);
+            yield* write(S1, [user("the heron waits")]);
+            const [newest] = yield* write(S2, [user("the heron flies")]);
+            yield* indexed(S2, newest);
+          }),
+          { dir },
+        );
+        yield* withoutHistory(Effect.asVoid(deleteSession(S1)), dir);
+        yield* withHistory(
+          Effect.gen(function* () {
+            const [later] = yield* write(S2, [user("a later word")]);
+            yield* indexed(S2, later);
+          }),
+          { dir },
+        );
+        const rows = yield* Effect.scoped(
+          Effect.flatMap(Sqlite.open(`${dir}/history/index-1.db`, {}), (sql) =>
+            Effect.orDie(sql<{ readonly session: string }>`SELECT DISTINCT session FROM messages`),
+          ),
+        );
+        expect(rows.map(({ session }) => session)).toEqual([S2]);
       }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
   );
 

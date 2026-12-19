@@ -18,14 +18,39 @@ const inside = (start: number, end: number) => (found: Found) =>
   found.span[0] >= start && found.span[1] <= end;
 
 // The window of snippetLength that starts lead characters before a match and holds the most
-// different terms; the earliest of equal windows wins.
+// different terms; the earliest of equal windows wins. found is in order of start, so the window
+// only moves right: a match leaves it once by its start and enters it once by its end.
 const windowStart = (length: number, found: ReadonlyArray<Found>) => {
-  const starts = found.length === 0 ? [0] : found.map(({ span }) => span[0] - lead);
+  const byEnd = found.toSorted((a, b) => a.span[1] - b.span[1]);
+  const held = new Set<Found>();
+  const left = new Set<Found>();
+  const counts = new Map<number, number>();
+  let terms = 0;
+  const count = (term: number, by: 1 | -1) => {
+    const now = (counts.get(term) ?? 0) + by;
+    counts.set(term, now);
+    if (now === (by === 1 ? 1 : 0)) terms += by;
+  };
+  let leaving = 0;
+  let entering = 0;
   let best = { start: 0, terms: -1 };
-  for (const wanted of starts) {
-    const start = Math.max(0, Math.min(wanted, length - snippetLength));
-    const terms = new Set(found.filter(inside(start, start + snippetLength)).map((f) => f.term))
-      .size;
+  for (const first of found) {
+    const start = Math.max(0, Math.min(first.span[0] - lead, length - snippetLength));
+    for (let match = found[leaving]; match !== undefined && match.span[0] < start;) {
+      left.add(match);
+      if (held.delete(match)) count(match.term, -1);
+      leaving += 1;
+      match = found[leaving];
+    }
+    for (let match = byEnd[entering]; match !== undefined;) {
+      if (match.span[1] > start + snippetLength) break;
+      if (!left.has(match)) {
+        held.add(match);
+        count(match.term, 1);
+      }
+      entering += 1;
+      match = byEnd[entering];
+    }
     if (terms > best.terms) best = { start, terms };
   }
   return best.start;
@@ -82,9 +107,11 @@ export const snippetOf = (text: string, spans: ReadonlyArray<ReadonlyArray<Span>
     at.set(i + 1, out.length);
   }
   if (to < text.length) out += "…";
-  const matches = found.filter(inside(from, to)).flatMap(({ span: [s, e] }) => {
-    const begin = at.get(s);
-    const finish = at.get(e);
+  // A match longer than the snippet is marked as far as the snippet shows it.
+  const matches = found.flatMap(({ span: [s, e] }) => {
+    if (e <= from || s >= to) return [];
+    const begin = at.get(Math.max(s, from));
+    const finish = at.get(Math.min(e, to));
     return begin === undefined || finish === undefined ? [] : [[begin, finish] as const];
   });
   return { snippet: out, matches };

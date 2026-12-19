@@ -33,10 +33,12 @@ const partsOf = (input: string) => {
   const same = (Object.keys(parts) as ReadonlyArray<keyof typeof parts>).every(
     (key) => back[key] === parts[key],
   );
-  return same ? { parts, offset } : undefined;
+  const finer = /[1-9]/u.test((fraction ?? "").slice(3));
+  return same ? { parts, offset, finer } : undefined;
 };
 
-// A date or date-time without an offset is wall-clock time in zone.
+// A date or date-time without an offset is wall-clock time in zone. Messages keep their time in
+// milliseconds, so a time between two milliseconds is the later one.
 export const millisOf = (input: string, zone: DateTime.TimeZone) => {
   const parsed = partsOf(input);
   if (parsed === undefined) return undefined;
@@ -44,7 +46,7 @@ export const millisOf = (input: string, zone: DateTime.TimeZone) => {
   return Option.getOrUndefined(
     Option.map(
       DateTime.makeZoned(parsed.parts, { timeZone, adjustForTimeZone: true }),
-      DateTime.toEpochMillis,
+      (time) => DateTime.toEpochMillis(time) + (parsed.finer ? 1 : 0),
     ),
   );
 };

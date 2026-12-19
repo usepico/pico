@@ -7,30 +7,42 @@ const cjkClass = String.raw`\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}
 const gap = "\uE000";
 const wordChar = String.raw`(?!\uE000)[\p{L}\p{N}\p{M}\p{Co}]`;
 const tokenPattern = new RegExp(
-  `(?=${wordChar})[${cjkClass}]|(?:(?![${cjkClass}])${wordChar})+`,
+  `(?<cjk>[${cjkClass}])|(?<mark>(?<=[${cjkClass}]\\p{M}*)\\p{M})|(?:(?![${cjkClass}])${wordChar})+`,
   "gu",
 );
-const isCjk = new RegExp(`^[${cjkClass}]$`, "u");
+
+// unicode61 takes the marks that follow CJK characters, such as kana voicing marks and variation
+// selectors, for separators, so each becomes a private-use character of its own.
+const markToken = (mark: string) => {
+  const code = mark.codePointAt(0) ?? 0;
+  return String.fromCodePoint((code < 0x10000 ? 0xf0000 : 0x100000) + (code & 0xffff));
+};
 
 interface Token {
   readonly start: number;
   readonly end: number;
   readonly text: string;
-  readonly cjk: boolean;
+  // A CJK character, a mark after one, or a gap: matched exactly, never as a prefix.
+  readonly exact: boolean;
 }
+
+const tokenOf = (match: RegExpExecArray): Token => {
+  const [text] = match;
+  const start = match.index;
+  const end = start + text.length;
+  if (match.groups?.["cjk"] !== undefined) return { start, end, text, exact: true };
+  if (match.groups?.["mark"] !== undefined)
+    return { start, end, text: markToken(text), exact: true };
+  return { start, end, text, exact: false };
+};
 
 const tokensOf = (text: string): ReadonlyArray<Token> => {
   const tokens: Array<Token> = [];
   for (const match of text.matchAll(tokenPattern)) {
-    const token = {
-      start: match.index,
-      end: match.index + match[0].length,
-      text: match[0],
-      cjk: isCjk.test(match[0]),
-    };
+    const token = tokenOf(match);
     const previous = tokens.at(-1);
-    if (previous !== undefined && previous.end < token.start && (previous.cjk || token.cjk))
-      tokens.push({ start: previous.end, end: token.start, text: gap, cjk: false });
+    if (previous !== undefined && previous.end < token.start && (previous.exact || token.exact))
+      tokens.push({ start: previous.end, end: token.start, text: gap, exact: true });
     tokens.push(token);
   }
   return tokens;
@@ -41,14 +53,22 @@ export const indexedText = (text: string) =>
     .map((token) => token.text)
     .join(" ");
 
-// unicode61 folds case, and removes diacritics from Latin letters but keeps kana voicing marks.
-const fold = ({ text, cjk: single }: Token) =>
-  single
-    ? text
-    : text
-        .toLowerCase()
-        .normalize("NFD")
-        .replace(/\p{Mn}/gu, "");
+// The combining diacritics unicode61 drops wherever they stand, measured with fts5vocab.
+const droppedMarks =
+  /[\u0300-\u0304\u0306-\u030C\u030F\u0311\u031B\u0323-\u0328\u032D\u032E\u0330\u0331]/gu;
+
+// unicode61 lowercases, and folds a Latin letter with one diacritic to its base letter.
+const foldChar = (char: string) => {
+  const lower = char.toLowerCase();
+  if (!/\p{Script=Latin}/u.test(char)) return lower;
+  const [base, mark, ...rest] = lower.normalize("NFD");
+  return base !== undefined && mark !== undefined && rest.length === 0 && /\p{M}/u.test(mark)
+    ? base
+    : lower;
+};
+
+const fold = ({ text, exact }: Token) =>
+  exact ? text : Array.from(text, foldChar).join("").replace(droppedMarks, "");
 
 export interface Term {
   readonly words: ReadonlyArray<string>;
@@ -65,7 +85,7 @@ export const termsOf = (query: string): ReadonlyArray<Term> =>
     .map((tokens) => ({
       words: tokens.map(({ text }) => text),
       folded: tokens.map(fold),
-      prefix: !(tokens.at(-1)?.cjk ?? false),
+      prefix: !(tokens.at(-1)?.exact ?? true),
     }));
 
 const quoted = (term: Term) => `"${term.words.join(" ")}"${term.prefix ? "*" : ""}`;

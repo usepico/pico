@@ -7,16 +7,16 @@ import type { Store } from "./store.ts";
 // written before the question, so the answer knows their session. A message indexed meanwhile may
 // belong to a session the answer missed, and stays.
 
-// Drops the messages of every session pico/transcript no longer lists.
+// Drops the messages of every session pico/transcript no longer lists, and answers the list.
 export const forgetDeleted = (store: Store) =>
   Effect.gen(function* () {
     const through = yield* store.newest();
-    if (through === undefined) return;
-    const live = new Set<string>(
-      (yield* Actions.call(TranscriptApi.actions.list, {})).map(({ id }) => id),
-    );
+    const sessions = yield* Actions.call(TranscriptApi.actions.list, {});
+    if (through === undefined) return sessions;
+    const live = new Set<string>(sessions.map(({ id }) => id));
     for (const session of yield* store.sessions)
       if (!live.has(session)) yield* store.drop(session, { through });
+    return sessions;
   });
 
 // Drops the session's messages from before its oldest entry, which belong to a session

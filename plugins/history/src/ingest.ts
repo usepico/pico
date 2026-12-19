@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import { Actions } from "@usepico/kernel-api";
 import { type Seq, type SessionId, TranscriptApi } from "@usepico/transcript/api";
-import { forgetReplaced } from "./forget.ts";
+import { forgetDeleted, forgetReplaced } from "./forget.ts";
 import { messageKinds, messagesOf } from "./messages.ts";
 import type { Store } from "./store.ts";
 
@@ -33,7 +33,7 @@ const catchUp = (store: Store, session: SessionId, from: Seq | undefined) =>
 const ingestOnce = (store: Store) =>
   Effect.gen(function* () {
     const tail = yield* Actions.subscribe(TranscriptApi.actions.tail, {});
-    const sessions = yield* Actions.call(TranscriptApi.actions.list, {});
+    const sessions = yield* forgetDeleted(store);
     const through = yield* store.through;
     for (const { id } of sessions) {
       yield* forgetReplaced(store, id);

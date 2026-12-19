@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { InputId } from "@usepico/loop/api";
+import { Actions, Hooks, Plugin } from "@usepico/kernel-api";
+import { InputId, LoopApi } from "@usepico/loop/api";
 import { transcript } from "@usepico/transcript";
 import { Seq, TranscriptApi } from "@usepico/transcript/api";
 import {
@@ -11,31 +12,25 @@ import {
   S1,
   S9,
   said,
-  text,
-  untilRunEnds,
   user,
   withSession,
 } from "../test/rewind.ts";
 
 describe("rewind/to", () => {
   it.effect(
-    "writes one rewind entry after the session's entries and answers Rewound with its seq; the next request leaves out the input and all that followed it",
+    "writes one rewind entry after the session's entries and answers Rewound with its seq; each later request leaves out every rewound input and all that followed it",
     () =>
       Effect.gen(function* () {
-        const { value, seen } = yield* withSession(({ answer, send }) =>
+        const { value, seen } = yield* withSession(({ turn }) =>
           Effect.gen(function* () {
             yield* create;
-            yield* send(1, "A");
-            yield* answer(text("a"));
-            yield* untilRunEnds(S1, 1);
-            const b = yield* send(2, "B");
-            yield* answer(text("b"));
-            const before = yield* untilRunEnds(S1, 2);
+            yield* turn(1, "A");
+            const b = yield* turn(2, "B");
+            const before = yield* readAll(S1);
             const rewound = yield* rewindTo(b);
             const after = yield* readAll(S1);
-            yield* send(3, "C");
-            yield* answer(text("c"));
-            yield* untilRunEnds(S1, 3);
+            yield* rewindTo(yield* turn(3, "C"));
+            yield* turn(4, "D");
             return { b, before, rewound, after };
           }),
         );
@@ -52,30 +47,30 @@ describe("rewind/to", () => {
             data: { input: value.b },
           },
         ]);
-        expect(messages(seen).at(-1)).toStrictEqual([user("A"), said("a"), user("C")]);
+        expect(messages(seen).slice(2)).toStrictEqual([
+          [user("A"), said("a"), user("C")],
+          [user("A"), said("a"), user("D")],
+        ]);
       }).pipe(Effect.scoped),
   );
 
   it.effect(
-    "answers Hidden for an input a rewind already left out, NotAnInput for a seq that holds another kind, and NoSession for a session that does not exist, and writes nothing",
+    "answers Hidden for an input a rewind left out, NotAnInput for a seq that holds no input, and NoSession for a session that does not exist, and writes nothing",
     () =>
       Effect.gen(function* () {
-        const { value } = yield* withSession(({ answer, send }) =>
+        const { value } = yield* withSession(({ turn }) =>
           Effect.gen(function* () {
             yield* create;
-            yield* send(1, "A");
-            yield* answer(text("a"));
-            yield* untilRunEnds(S1, 1);
-            const b = yield* send(2, "B");
-            yield* answer(text("b"));
-            yield* untilRunEnds(S1, 2);
+            yield* turn(1, "A");
+            const b = yield* turn(2, "B");
+            const c = yield* turn(3, "C");
             yield* rewindTo(b);
             const before = yield* readAll(S1);
             const runStart = before.find(({ kind }) => kind === "run-start");
             if (runStart === undefined) return yield* Effect.die("the session has no run-start");
             const answers = [
               yield* rewindTo(b),
-              yield* rewindTo(Seq.make(b + 1)),
+              yield* rewindTo(c),
               yield* rewindTo(runStart.seq),
               yield* rewindTo(Seq.make(999)),
               yield* rewindTo(Seq.make(0)),
@@ -85,55 +80,32 @@ describe("rewind/to", () => {
             return { answers, before, after: yield* readAll(S1) };
           }),
         );
-        expect(value.answers).toStrictEqual([
-          { _tag: "Hidden" },
-          { _tag: "NotAnInput" },
-          { _tag: "NotAnInput" },
-          { _tag: "NotAnInput" },
-          { _tag: "NotAnInput" },
-          { _tag: "NotAnInput" },
-          { _tag: "NoSession" },
+        expect(value.answers.map(({ _tag }) => _tag)).toStrictEqual([
+          "Hidden",
+          "Hidden",
+          "NotAnInput",
+          "NotAnInput",
+          "NotAnInput",
+          "NotAnInput",
+          "NoSession",
         ]);
         expect(value.after).toStrictEqual(value.before);
       }).pipe(Effect.scoped),
   );
 
-  it.effect("answers Hidden for an input after the rewound one, though it is an input", () =>
-    Effect.gen(function* () {
-      const { value } = yield* withSession(({ answer, send }) =>
-        Effect.gen(function* () {
-          yield* create;
-          const a = yield* send(1, "A");
-          yield* answer(text("a"));
-          yield* untilRunEnds(S1, 1);
-          const b = yield* send(2, "B");
-          yield* answer(text("b"));
-          yield* untilRunEnds(S1, 2);
-          return [yield* rewindTo(a), yield* rewindTo(b)];
-        }),
-      );
-      expect(value.map(({ _tag }) => _tag)).toStrictEqual(["Rewound", "Hidden"]);
-    }).pipe(Effect.scoped),
-  );
-
   it.effect("answers Busy and writes nothing while the session's run is open", () =>
     Effect.gen(function* () {
-      const { value } = yield* withSession(({ next, reply, send }) =>
+      const { value } = yield* withSession(({ next, send }) =>
         Effect.gen(function* () {
           yield* create;
           const a = yield* send(1, "A");
-          const pending = yield* next;
+          yield* next;
           const before = yield* readAll(S1);
-          const busy = yield* rewindTo(a);
-          const after = yield* readAll(S1);
-          yield* reply(pending, text("a"));
-          yield* untilRunEnds(S1, 1);
-          return { busy, before, after, idle: yield* rewindTo(a) };
+          return { busy: yield* rewindTo(a), before, after: yield* readAll(S1) };
         }),
       );
       expect(value.busy).toStrictEqual({ _tag: "Busy" });
       expect(value.after).toStrictEqual(value.before);
-      expect(value.idle._tag).toBe("Rewound");
     }).pipe(Effect.scoped),
   );
 
@@ -189,12 +161,10 @@ const racedBy = (entries: (typeof TranscriptApi.actions.write.input.Type)["entri
         })),
     };
     const { value } = yield* withSession(
-      ({ answer, send }) =>
+      ({ turn }) =>
         Effect.gen(function* () {
           yield* create;
-          const a = yield* send(1, "A");
-          yield* answer(text("a"));
-          yield* untilRunEnds(S1, 1);
+          const a = yield* turn(1, "A");
           race.armed = true;
           const answered = yield* rewindTo(a);
           if (race.armed) return yield* Effect.die("no read of run marks raced the rewind");
@@ -204,3 +174,62 @@ const racedBy = (entries: (typeof TranscriptApi.actions.write.input.Type)["entri
     );
     return value;
   });
+
+const note = (x: number) =>
+  Actions.call(TranscriptApi.actions.write, {
+    session: S1,
+    entries: [{ kind: "acme-note", data: { x } }],
+  });
+
+// A plugin whose name sorts before pico/rewind, which records the kinds of the entries of each
+// request at extend, the stage after the one pico/rewind's handler runs in.
+const spy = (seen: Array<ReadonlyArray<string>>) =>
+  Plugin.define(Plugin.api("acme/spy", {}), {
+    requires: [LoopApi],
+    setup: () =>
+      Hooks.on(
+        LoopApi.hooks.request,
+        (request) =>
+          Effect.sync(() => {
+            seen.push(request.entries.map(({ kind }) => kind));
+            return request;
+          }),
+        { stage: "extend" },
+      ),
+  });
+
+describe("the requests of a rewound session", () => {
+  it.effect(
+    "reach a request handler of a plugin whose name sorts before pico/rewind with no entry of the rewound range, whatever its kind",
+    () =>
+      Effect.gen(function* () {
+        const kinds: Array<ReadonlyArray<string>> = [];
+        yield* withSession(
+          ({ turn }) =>
+            Effect.gen(function* () {
+              yield* create;
+              yield* turn(1, "A");
+              const b = yield* turn(2, "B");
+              yield* note(1);
+              yield* rewindTo(b);
+              yield* note(2);
+              yield* turn(3, "C");
+            }),
+          { plugins: [["spy", spy(kinds)]] },
+        );
+        expect(kinds.at(-1)).toStrictEqual([...ended, "rewind", "acme-note", "input", "run-start"]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("offer the model no tool of pico/rewind", () =>
+    Effect.gen(function* () {
+      const { seen } = yield* withSession(({ turn }) =>
+        Effect.gen(function* () {
+          yield* create;
+          yield* turn(1, "A");
+        }),
+      );
+      expect(seen.map(({ tools }) => tools)).toStrictEqual([[]]);
+    }).pipe(Effect.scoped),
+  );
+});

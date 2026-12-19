@@ -8,6 +8,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Ref from "effect/Ref";
 import type * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as TestClock from "effect/testing/TestClock";
@@ -15,6 +16,7 @@ import * as Kernel from "@usepico/kernel";
 import {
   type ActionFailed,
   Actions,
+  type Call,
   type HandlerServices,
   Hooks,
   Kernel as KernelService,
@@ -156,6 +158,8 @@ export interface Options {
   readonly dir?: string;
   // More plugins to run, each with the name of its data directory.
   readonly extra?: ReadonlyArray<readonly [string, Definition]>;
+  // pico/transcript, when not the plugin itself.
+  readonly transcript?: Definition;
 }
 
 type HistoryUses =
@@ -171,7 +175,7 @@ export const withHistory = <A>(script: Script<A, HistoryUses>, options: Options 
   run<A>(
     options.dir,
     [
-      ["transcript", transcript],
+      ["transcript", options.transcript ?? transcript],
       ["models", models],
       ["loop", loop],
       ["tools", tools],
@@ -331,3 +335,48 @@ export const send = (session: SessionId, nth: 1 | 2, text: string) =>
     (sent) =>
       sent._tag === "Sent" ? Effect.succeed(sent.seq) : Effect.die(`send answered ${sent._tag}`),
   );
+
+type Held = "read" | "list";
+
+export interface Hold {
+  readonly armed: Ref.Ref<((action: Held, input: unknown) => boolean) | undefined>;
+  // Done when a held call has its answer and waits for release.
+  readonly entered: Deferred.Deferred<void>;
+  readonly release: Deferred.Deferred<void>;
+}
+
+export const makeHold = Effect.all({
+  armed: Ref.make<((action: Held, input: unknown) => boolean) | undefined>(undefined),
+  entered: Deferred.make<void>(),
+  release: Deferred.make<void>(),
+});
+
+// Holds the answer of the first call that the armed check picks until release, then disarms.
+const held = <A, E, R>(hold: Hold, action: Held, input: unknown, answer: Effect.Effect<A, E, R>) =>
+  Effect.gen(function* () {
+    const picks = yield* Ref.modify(hold.armed, (when) =>
+      when !== undefined && when(action, input) ? [true, undefined] : [false, when],
+    );
+    if (!picks) return yield* answer;
+    const answered = yield* answer;
+    yield* Deferred.succeed(hold.entered, undefined);
+    yield* Deferred.await(hold.release);
+    return answered;
+  });
+
+// pico/transcript, whose read and list answers the hold can keep back.
+export const heldTranscript = (hold: Hold) =>
+  Plugin.define(TranscriptApi, {
+    setup: (settings) =>
+      Effect.map(transcript.setup(settings), (handlers) => ({
+        ...handlers,
+        read: {
+          run: (range: typeof TranscriptApi.actions.read.input.Type, call: Call) =>
+            held(hold, "read", range, handlers.read.run(range, call)),
+        },
+        list: {
+          run: (input: typeof TranscriptApi.actions.list.input.Type, call: Call) =>
+            held(hold, "list", input, handlers.list.run(input, call)),
+        },
+      })),
+  });

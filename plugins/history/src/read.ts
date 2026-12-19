@@ -4,7 +4,8 @@ import { ActionFailed, Actions } from "@usepico/kernel-api";
 import { TranscriptApi } from "@usepico/transcript/api";
 import { type HistoryApi, readLimit, window as windowSize } from "./api.ts";
 import { readText, type ReadShown } from "./model-text.ts";
-import { filterOf, pruned, shownMessage } from "./search.ts";
+import { forgetReplaced } from "./forget.ts";
+import { filterOf, shownMessage } from "./search.ts";
 import type { Filter, Message, Store } from "./store.ts";
 
 type ReadInput = typeof HistoryApi.actions.read.input.Type;
@@ -55,12 +56,9 @@ const page = (store: Store, input: ReadInput, filter: Filter) =>
 
 export const read = (store: Store) => (input: ReadInput) =>
   Effect.gen(function* () {
+    yield* forgetReplaced(store, input.session);
     const found = yield* Actions.call(TranscriptApi.actions.session, { session: input.session });
-    if (found === null) {
-      yield* store.drop(input.session);
-      return yield* ActionFailed.failed(`no session has the id ${input.session}`);
-    }
-    yield* pruned(store, input.session);
+    if (found === null) return yield* ActionFailed.failed(`no session has the id ${input.session}`);
     const zone = yield* Effect.sync(DateTime.zoneMakeLocal);
     const filter = filterOf(input, zone);
     const seq = input.around;

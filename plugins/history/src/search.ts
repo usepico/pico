@@ -1,8 +1,7 @@
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import { Actions } from "@usepico/kernel-api";
-import { type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { type Hit, type HistoryApi, searchLimit } from "./api.ts";
+import { forgetDeleted, forgetReplaced } from "./forget.ts";
 import { searchText } from "./model-text.ts";
 import { snippetOf } from "./snippet.ts";
 import type { Filter, Message, Store } from "./store.ts";
@@ -41,13 +40,6 @@ const hitOf = (message: Message, terms: ReadonlyArray<Term>, zone: DateTime.Time
   ...snippetOf(message.text, spansOf(message.text, terms)),
 });
 
-// Messages from before a session's oldest entry belong to a session pico/transcript deleted,
-// which a new session may have taken the id of; they leave the index.
-export const pruned = (store: Store, session: SessionId) =>
-  Effect.flatMap(Actions.call(TranscriptApi.actions.read, { session, limit: 1 }), ({ entries }) =>
-    store.drop(session, entries[0]?.seq),
-  );
-
 export const search = (store: Store) => (input: typeof HistoryApi.actions.search.input.Type) =>
   Effect.gen(function* () {
     const zone = yield* Effect.sync(DateTime.zoneMakeLocal);
@@ -60,17 +52,18 @@ export const search = (store: Store) => (input: typeof HistoryApi.actions.search
       ...(input.sessions === undefined ? {} : { sessions: input.sessions }),
       ...(input.exceptSessions === undefined ? {} : { exceptSessions: input.exceptSessions }),
     };
+    if (terms.length > 0) yield* forgetDeleted(store);
     const find = store.search(matchQuery(terms), scope, { order, limit, offset });
     let found = terms.length === 0 ? { rows: [], total: 0 } : yield* find;
-    const pruneHits = Effect.suspend(() =>
+    const forgetHits = Effect.suspend(() =>
       Effect.map(
         Effect.forEach(new Set(found.rows.map(({ session }) => session)), (session) =>
-          pruned(store, session),
+          forgetReplaced(store, session),
         ),
-        (counts) => counts.some((count) => count > 0),
+        (forgot) => forgot.includes(true),
       ),
     );
-    while (yield* pruneHits) found = yield* find;
+    while (yield* forgetHits) found = yield* find;
     const { rows, total } = found;
     const hits = rows.map((message) => hitOf(message, terms, zone));
     return {

@@ -3,8 +3,8 @@ select = ['plugins/history/**', '!plugins/history/test/mutants/**']
 [[mutant]]
 id = 'history: CJK characters reach the index unspaced'
 file = 'plugins/history/src/words.ts'
-find = 'export const indexedText = (text: string) => text.replace(cjk, (char) => ` ${char} `);'
-replace = 'export const indexedText = (text: string) => text;'
+find = '    .join(" ");'
+replace = '    .join("");'
 catcher = { test = 'plugins/history/src/words.test.ts', title = "answers for one-, two- and five-character Chinese and a mixed query exactly the messages a LIKE scan finds, Latin words as word prefixes" }
 
 [[mutant]]
@@ -28,14 +28,14 @@ find = '''
     .filter((tokens) => tokens.length > 0)
 '''
 replace = ''
-catcher = { test = 'plugins/history/src/words.test.ts', title = "takes quotes, *, -, AND, NEAR and parentheses in a query as plain text, and answers no match for a query of symbols alone" }
+catcher = { test = 'plugins/history/src/words.test.ts', title = "answers a query with quotes, *, -, AND, NEAR and parentheses, none of them an operator, and answers no match for a query of symbols alone" }
 
 [[mutant]]
 id = 'history: the query reaches FTS5 unquoted'
 file = 'plugins/history/src/words.ts'
 find = 'const quoted = (term: Term) => `"${term.words.join(" ")}"${term.prefix ? "*" : ""}`;'
 replace = 'const quoted = (term: Term) => `${term.words.join(" ")}${term.prefix ? "*" : ""}`;'
-catcher = { test = 'plugins/history/src/words.test.ts', title = "takes quotes, *, -, AND, NEAR and parentheses in a query as plain text, and answers no match for a query of symbols alone" }
+catcher = { test = 'plugins/history/src/words.test.ts', title = "answers a query with quotes, *, -, AND, NEAR and parentheses, none of them an operator, and answers no match for a query of symbols alone" }
 
 [[mutant]]
 id = 'history: a span ends where the query word ends, not the token'
@@ -150,7 +150,7 @@ id = 'history: a day the month lacks is accepted'
 file = 'plugins/history/src/time.ts'
 find = 'return same ? { parts, offset } : undefined;'
 replace = 'return { parts, offset };'
-catcher = { test = 'plugins/history/src/time.test.ts', title = "refuse a day the month lacks, an hour past 23, an offset without a time, and other formats" }
+catcher = { test = 'plugins/history/src/time.test.ts', title = "refuse a day the month lacks, an hour past 23, an offset without a time or past 23:59, and other formats" }
 
 [[mutant]]
 id = 'history: times are written in UTC'
@@ -277,8 +277,8 @@ catcher = { test = 'plugins/history/src/filters.test.ts', title = "keeps the mat
 [[mutant]]
 id = 'history: a dropped session keeps its messages'
 file = 'plugins/history/src/store.ts'
-find = 'sql`DELETE FROM messages WHERE session = ${session} ${below} RETURNING seq`,'
-replace = 'sql`SELECT seq FROM messages WHERE session = ${session} ${below}`,'
+find = 'sql`DELETE FROM messages WHERE session = ${session} AND ${within} RETURNING seq`,'
+replace = 'sql`SELECT seq FROM messages WHERE session = ${session} AND ${within}`,'
 catcher = { test = 'plugins/history/src/deleted.test.ts', title = "forgets the messages of a deleted session whose id a new session took, in search and in read" }
 
 [[mutant]]
@@ -313,7 +313,7 @@ catcher = { test = 'plugins/history/src/restart.test.ts', title = "finds the mes
 id = 'history: catch-up reads nothing'
 file = 'plugins/history/src/ingest.ts'
 find = '''
-    for (const { id } of sessions) yield* catchUp(store, id, through);
+      yield* catchUp(store, id, through);
 '''
 replace = ''
 catcher = { test = 'plugins/history/src/restart.test.ts', title = "finds the messages written while it was off, in a session it knew and after the first 250 entries of a new one, once each" }
@@ -326,39 +326,42 @@ replace = 'return Effect.void;'
 catcher = { test = 'plugins/history/src/deleted.test.ts', title = "answers no message of a session deleted while it runs, counts without them, and fails to read it" }
 
 [[mutant]]
-id = 'history: start keeps the sessions deleted while it was off'
+id = 'history: start keeps the messages of a session replaced while it was off'
 file = 'plugins/history/src/ingest.ts'
-find = 'if (!live.has(session)) yield* store.drop(session);'
-replace = 'if (!live.has(session)) yield* Effect.void;'
-catcher = { test = 'plugins/history/src/deleted.test.ts', title = "drops at start a session deleted while it was off, so a page without its messages counts without them" }
+find = '''
+      yield* forgetReplaced(store, id);
+'''
+replace = ''
+catcher = { test = 'plugins/history/src/deleted.test.ts', title = "drops at start the messages of a session deleted while it was off whose id a new session took, so a page without them counts without them" }
 
 [[mutant]]
-id = 'history: search answers messages of deleted sessions'
+id = 'history: search counts the matches of deleted sessions'
 file = 'plugins/history/src/search.ts'
-find = 'store.drop(session, entries[0]?.seq),'
-replace = 'Effect.succeed(0),'
-catcher = { test = 'plugins/history/src/deleted.test.ts', title = "answers no message of a session deleted while it runs, counts without them, and fails to read it" }
+find = 'if (terms.length > 0) yield* forgetDeleted(store);'
+replace = ''
+catcher = { test = 'plugins/history/src/deleted.test.ts', title = "counts no match of a deleted session, also one past the page it answers" }
 
 [[mutant]]
 id = 'history: search answers messages of a deleted session whose id a new session took'
 file = 'plugins/history/src/search.ts'
-find = '(counts) => counts.some((count) => count > 0),'
+find = '(forgot) => forgot.includes(true),'
 replace = '() => false,'
 catcher = { test = 'plugins/history/src/deleted.test.ts', title = "forgets the messages of a deleted session whose id a new session took, in search and in read" }
 
 [[mutant]]
 id = 'history: read answers messages of a deleted session whose id a new session took'
 file = 'plugins/history/src/read.ts'
-find = '''    yield* pruned(store, input.session);
+find = '''
+    yield* forgetReplaced(store, input.session);
 '''
 replace = ''
 catcher = { test = 'plugins/history/src/deleted.test.ts', title = "forgets the messages of a deleted session whose id a new session took, in search and in read" }
 
 [[mutant]]
-id = 'history: pruning a live session drops all its messages'
+id = 'history: forgetting a replaced session drops the messages of the new one too'
 file = 'plugins/history/src/store.ts'
-find = 'const below = before === undefined ? sql.literal("") : sql`AND seq < ${before}`;'
-replace = 'const below = sql.literal("");'
+find = '"before" in range ? sql`seq < ${range.before}`'
+replace = '"before" in range ? sql`1 = 1`'
 catcher = { test = 'plugins/history/src/filters.test.ts', title = "keeps the matches of a role, of senders, from since up to until in the daemon's time zone, in or out of sessions, and pages with limit and offset" }
 
 [[mutant]]
@@ -399,8 +402,8 @@ catcher = { test = 'plugins/history/src/tools.test.ts', title = "history_read sh
 [[mutant]]
 id = 'history: read of a deleted session answers its index'
 file = 'plugins/history/src/read.ts'
-find = '    if (found === null) {'
-replace = '    if (found === undefined) {'
+find = '    if (found === null) return yield* ActionFailed.failed('
+replace = '    if (found === undefined) return yield* ActionFailed.failed('
 catcher = { test = 'plugins/history/src/deleted.test.ts', title = "answers no message of a session deleted while it runs, counts without them, and fails to read it" }
 
 [[mutant]]
@@ -542,3 +545,66 @@ file = 'plugins/history/src/time.ts'
 find = 'Schema.String.annotate({ description }).check('
 replace = 'Schema.String.check('
 catcher = { test = 'plugins/history/src/tools.test.ts', title = "history_search and history_read are deferred tools of the history group whose every input field has a description, and the model fills no session into history_search" }
+
+[[mutant]]
+id = 'history: CJK characters parted by a space or a symbol match as neighbours'
+file = 'plugins/history/src/words.ts'
+find = 'if (previous !== undefined && previous.end < token.start && (previous.cjk || token.cjk))'
+replace = 'if (false)'
+catcher = { test = 'plugins/history/src/words.test.ts', title = "answers for one-, two- and five-character Chinese and a mixed query exactly the messages a LIKE scan finds, Latin words as word prefixes" }
+
+[[mutant]]
+id = 'history: a Latin word and a CJK character parted by a space match as neighbours'
+file = 'plugins/history/src/words.ts'
+find = '(previous.cjk || token.cjk)'
+replace = '(previous.cjk && token.cjk)'
+catcher = { test = 'plugins/history/src/words.test.ts', title = "answers for one-, two- and five-character Chinese and a mixed query exactly the messages a LIKE scan finds, Latin words as word prefixes" }
+
+[[mutant]]
+id = 'history: a session emptied by deletion keeps its messages'
+file = 'plugins/history/src/forget.ts'
+find = 'first === undefined ? { through } : { before: first.seq },'
+replace = 'first === undefined ? { before: 0 } : { before: first.seq },'
+catcher = { test = 'plugins/history/src/deleted.test.ts', title = "forgets the messages of a deleted session whose id a new session took, in search and in read" }
+
+[[mutant]]
+id = 'history: forgetting deleted sessions drops messages indexed after it asked'
+file = 'plugins/history/src/forget.ts'
+find = 'const through = yield* store.newest();'
+replace = 'const through = 9e15;'
+catcher = { test = 'plugins/history/src/deleted.test.ts', title = "keeps the messages of a session indexed while it asks pico/transcript which sessions exist" }
+
+[[mutant]]
+id = 'history: forgetting a replaced session drops messages indexed after it asked'
+file = 'plugins/history/src/forget.ts'
+find = 'const through = yield* store.newest(session);'
+replace = 'const through = 9e15;'
+catcher = { test = 'plugins/history/src/deleted.test.ts', title = "keeps a message of a new session indexed while it asks pico/transcript about the deleted session that had its id" }
+
+[[mutant]]
+id = 'history: a drop up to a seq drops the whole session'
+file = 'plugins/history/src/store.ts'
+find = ': sql`seq <= ${range.through}`'
+replace = ': sql`1 = 1`'
+catcher = { test = 'plugins/history/src/deleted.test.ts', title = "keeps the messages of a session indexed while it asks pico/transcript which sessions exist" }
+
+[[mutant]]
+id = 'history: since refuses a fraction finer than milliseconds'
+file = 'plugins/history/src/time.ts'
+find = '(?:\.(\d+))?'
+replace = '(?:\.(\d{1,3}))?'
+catcher = { test = 'plugins/history/src/time.test.ts', title = "take an ISO 8601 date, or a date-time with or without seconds, a fraction of any length and offset" }
+
+[[mutant]]
+id = 'history: since takes an offset past 23:59'
+file = 'plugins/history/src/time.ts'
+find = '[+-](?:[01]\d|2[0-3]):[0-5]\d'
+replace = '[+-]\d{2}:\d{2}'
+catcher = { test = 'plugins/history/src/time.test.ts', title = "refuse a day the month lacks, an hour past 23, an offset without a time or past 23:59, and other formats" }
+
+[[mutant]]
+id = 'history: a fraction past milliseconds is read as milliseconds'
+file = 'plugins/history/src/time.ts'
+find = '.slice(0, 3).padEnd(3, "0")'
+replace = '.padEnd(3, "0")'
+catcher = { test = 'plugins/history/src/time.test.ts', title = "take an ISO 8601 date, or a date-time with or without seconds, a fraction of any length and offset" }

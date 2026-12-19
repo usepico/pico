@@ -119,15 +119,25 @@ const store = (sql: SqlClient.SqlClient) => {
         (rows) => rows.map(({ session }) => session),
       ),
     ),
-    // Drops the session's messages, or only those before the seq given, and answers how many.
-    drop: (session: SessionId, before?: Seq) => {
-      const below = before === undefined ? sql.literal("") : sql`AND seq < ${before}`;
+    newest: (session?: SessionId) =>
+      Effect.orDie(
+        Effect.map(
+          sql<{ readonly seq: Seq | null }>`
+            SELECT max(seq) AS seq FROM messages
+            ${session === undefined ? sql.literal("") : sql`WHERE session = ${session}`}
+          `,
+          ([row]) => row?.seq ?? undefined,
+        ),
+      ),
+    // Drops the session's messages before a seq or up to one, and answers how many.
+    drop: (session: SessionId, range: { readonly before: Seq } | { readonly through: Seq }) => {
+      const within = "before" in range ? sql`seq < ${range.before}` : sql`seq <= ${range.through}`;
       return Effect.orDie(
         sql.withTransaction(
           Effect.andThen(
-            sql`DELETE FROM words WHERE rowid IN (SELECT seq FROM messages WHERE session = ${session} ${below})`,
+            sql`DELETE FROM words WHERE rowid IN (SELECT seq FROM messages WHERE session = ${session} AND ${within})`,
             Effect.map(
-              sql`DELETE FROM messages WHERE session = ${session} ${below} RETURNING seq`,
+              sql`DELETE FROM messages WHERE session = ${session} AND ${within} RETURNING seq`,
               (rows) => rows.length,
             ),
           ),

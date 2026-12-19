@@ -1,18 +1,24 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
+import * as Ref from "effect/Ref";
 import { Actions } from "@usepico/kernel-api";
 import { TranscriptApi } from "@usepico/transcript/api";
 import {
   create,
   failureOf,
+  heldTranscript,
   indexed,
+  makeHold,
   read,
   S1,
   S2,
   S3,
   search,
+  seqsOf,
   user,
   withHistory,
   withoutHistory,
@@ -21,6 +27,16 @@ import {
 
 const deleteSession = (session: typeof S1) =>
   Actions.call(TranscriptApi.actions.delete, { session });
+
+// A read of the oldest entry of session, as pico/history asks whether a session was replaced.
+const oldestOf = (session: typeof S1) => (action: string, input: unknown) =>
+  action === "read" &&
+  typeof input === "object" &&
+  input !== null &&
+  "session" in input &&
+  input.session === session &&
+  "limit" in input &&
+  input.limit === 1;
 
 describe("pico/history forgets deleted sessions", () => {
   it.effect(
@@ -76,7 +92,7 @@ describe("pico/history forgets deleted sessions", () => {
   );
 
   it.effect(
-    "drops at start a session deleted while it was off, so a page without its messages counts without them",
+    "drops at start the messages of a session deleted while it was off whose id a new session took, so a page without them counts without them",
     () =>
       Effect.gen(function* () {
         const dir = yield* FileSystem.FileSystem.pipe(
@@ -92,7 +108,7 @@ describe("pico/history forgets deleted sessions", () => {
           }),
           { dir },
         );
-        yield* withoutHistory(Effect.asVoid(deleteSession(S1)), dir);
+        yield* withoutHistory(Effect.asVoid(Effect.andThen(deleteSession(S1), create(S1))), dir);
         const found = yield* withHistory(
           Effect.gen(function* () {
             const [later] = yield* write(S2, [user("a later word")]);
@@ -106,5 +122,79 @@ describe("pico/history forgets deleted sessions", () => {
           "Matches 1-1 of 1, newest first. history_read {session, around: seq} shows a match in its conversation.",
         );
       }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
+  );
+
+  it.effect("counts no match of a deleted session, also one past the page it answers", () =>
+    withHistory(
+      Effect.gen(function* () {
+        yield* create(S1);
+        yield* create(S2);
+        const [gone] = yield* write(S1, [user("the heron waits")]);
+        const [kept] = yield* write(S2, [user("the heron flies")]);
+        yield* indexed(S1, gone);
+        yield* indexed(S2, kept);
+        yield* deleteSession(S1);
+        const found = yield* search({ query: "heron", order: "newest", limit: 1 });
+        expect(seqsOf(found)).toEqual([kept]);
+        expect(found.more).toBe(false);
+        expect(found.text.split("\n")[0]).toBe(
+          "Matches 1-1 of 1, newest first. history_read {session, around: seq} shows a match in its conversation.",
+        );
+      }),
+    ),
+  );
+
+  it.effect(
+    "keeps a message of a new session indexed while it asks pico/transcript about the deleted session that had its id",
+    () =>
+      Effect.gen(function* () {
+        const hold = yield* makeHold;
+        const found = yield* withHistory(
+          Effect.gen(function* () {
+            yield* create(S1);
+            const [old] = yield* write(S1, [user("the heron waits")]);
+            yield* indexed(S1, old);
+            yield* deleteSession(S1);
+            yield* create(S1);
+            yield* Ref.set(hold.armed, oldestOf(S1));
+            const searching = yield* Effect.forkChild(search({ query: "heron" }));
+            yield* Deferred.await(hold.entered);
+            const [later] = yield* write(S1, [user("the heron returns")]);
+            yield* indexed(S1, later);
+            yield* Deferred.succeed(hold.release, undefined);
+            yield* Fiber.join(searching);
+            return { later, found: seqsOf(yield* search({ query: "heron" })) };
+          }),
+          { transcript: heldTranscript(hold) },
+        );
+        expect(found.found).toEqual([found.later]);
+      }),
+  );
+
+  it.effect(
+    "keeps the messages of a session indexed while it asks pico/transcript which sessions exist",
+    () =>
+      Effect.gen(function* () {
+        const hold = yield* makeHold;
+        const found = yield* withHistory(
+          Effect.gen(function* () {
+            yield* create(S1);
+            const [first] = yield* write(S1, [user("the heron waits")]);
+            yield* indexed(S1, first);
+            yield* Ref.set(hold.armed, (action) => action === "list");
+            const searching = yield* Effect.forkChild(search({ query: "heron" }));
+            yield* Deferred.await(hold.entered);
+            yield* create(S2);
+            const [second] = yield* write(S2, [user("the heron flies")]);
+            yield* indexed(S2, second);
+            yield* Deferred.succeed(hold.release, undefined);
+            yield* Fiber.join(searching);
+            const seqs = seqsOf(yield* search({ query: "heron" })).toSorted((a, b) => a - b);
+            return { seqs, expected: [first, second] };
+          }),
+          { transcript: heldTranscript(hold) },
+        );
+        expect(found.seqs).toEqual(found.expected);
+      }),
   );
 });

@@ -155,3 +155,40 @@ describe("file names", () => {
     ]);
   });
 });
+
+describe("never fields", () => {
+  it("fails a field typed never in source code, as c5ed598's Plugin.define options had", () => {
+    expect(
+      check({
+        "packages/kernel-api/src/plugin.ts": `export interface Options {
+  readonly setup: () => void;
+  readonly optional?: never;
+}
+export type Spec = { name: string; "legacy-name": never };
+`,
+      }),
+    ).toEqual([
+      "packages/kernel-api/src/plugin.ts:3 has a field typed never (readonly optional?: never;); delete the field: a type does not need to reject a field no caller passes.",
+      'packages/kernel-api/src/plugin.ts:5 has a field typed never ("legacy-name": never); delete the field: a type does not need to reject a field no caller passes.',
+    ]);
+  });
+
+  it("passes never fields in test code, a field typed never and otherwise in one file, and never in other positions", () => {
+    const field = "export interface Options { readonly optional?: never }\n";
+    expect(
+      check({
+        "packages/kernel-api/src/plugin.test.ts": field,
+        "packages/kernel-api/test/types/specs.type-test.ts": field,
+        "plugins/rewind/src/rewind.type-test.ts": field,
+        "packages/kernel-api/src/effects.ts": `export type Run = Effect<void, never>;
+export type Pick<K> = K extends string ? K : never;
+export interface Fails { readonly fail: () => never; readonly items: ReadonlyArray<never> }
+`,
+        "packages/kernel-api/src/action.ts": `interface CallSpec { readonly timeout?: Duration; readonly stream?: false }
+interface StreamSpec { readonly stream: true; readonly timeout?: never }
+interface CommandSpec { readonly "stream"?: never }
+`,
+      }),
+    ).toEqual([]);
+  });
+});

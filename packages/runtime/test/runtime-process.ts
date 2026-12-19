@@ -176,11 +176,7 @@ export const created = (home: string, id: string, cwd: string) =>
   ).pipe(Effect.scoped);
 
 export const notRunning = (home: string) =>
-  Effect.flip(
-    Effect.asVoid(Effect.flatMap(readEndpoint(serverDir(home)), connect)).pipe(
-      Effect.catchTag("ProtocolMismatch", Effect.die),
-    ),
-  );
+  Effect.flip(Effect.asVoid(Effect.flatMap(readEndpoint(serverDir(home)), connect)));
 
 export const fileText = (path: string) =>
   Effect.flatMap(FileSystem.FileSystem, (fs) => fs.readFileString(path)).pipe(

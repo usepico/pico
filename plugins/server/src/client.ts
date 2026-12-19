@@ -6,13 +6,11 @@ import { type Client, connectWith, type Transport } from "./connect.ts";
 import type { Endpoint } from "./endpoint.ts";
 import type { NotRunning } from "./not-running.ts";
 import { unopened } from "./probe.ts";
-import type { ProtocolMismatch } from "./protocol-mismatch.ts";
 
 export type { Client } from "./connect.ts";
 export { Disconnected } from "./disconnected.ts";
 export { NotRunning } from "./not-running.ts";
-export { protocolVersion, ServerRpcs } from "./protocol.ts";
-export { ProtocolMismatch } from "./protocol-mismatch.ts";
+export { ServerRpcs } from "./protocol.ts";
 export { type Endpoint, readEndpoint } from "./server-file.ts";
 
 // Bun's close() waits about 30 s for a frozen server's close frame and keeps the process alive.
@@ -31,6 +29,5 @@ const bun: Transport = {
   unopened,
 };
 
-export const connect = (
-  endpoint: Endpoint,
-): Effect.Effect<Client, NotRunning | ProtocolMismatch, Scope.Scope> => connectWith(bun, endpoint);
+export const connect = (endpoint: Endpoint): Effect.Effect<Client, NotRunning, Scope.Scope> =>
+  connectWith(bun, endpoint);

@@ -9,13 +9,13 @@ import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import { Kernel } from "@usepico/kernel-api";
-import { protocolVersion, ServerRpcs } from "./protocol.ts";
+import { ServerRpcs } from "./protocol.ts";
 import { readLastEndpoint, writeLastEndpoint } from "./last-endpoint.ts";
 import { removeServerFile, writeServerFile } from "./server-file.ts";
 import { tokenMatches } from "./token.ts";
 
 const handlers = ServerRpcs.toLayer({
-  Initialize: () => Effect.succeed({ protocolVersion }),
+  Initialize: () => Effect.void,
   Call: ({ action, input, timeout }) =>
     Kernel.call(action, input, timeout === undefined ? {} : { timeout }),
   Subscribe: ({ action, input }) =>

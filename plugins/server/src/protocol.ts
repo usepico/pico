@@ -4,12 +4,7 @@ import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 import { ActionFailed, Outcome } from "@usepico/kernel-api";
 
-export const protocolVersion = 3;
-
-const Initialize = Rpc.make("Initialize", {
-  payload: { protocolVersion: Schema.Int },
-  success: Schema.Struct({ protocolVersion: Schema.Int }),
-}).annotate(Rpc.ParseOptions, { onExcessProperty: "error" });
+const Initialize = Rpc.make("Initialize");
 
 const Millis = Schema.Int.check(Schema.isGreaterThan(0)).pipe(
   Schema.decodeTo(Schema.Duration, SchemaTransformation.durationFromMillis),

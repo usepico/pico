@@ -1,7 +1,7 @@
 # pico
 
-pico is an extensible agent harness that runs on your machine. Everything pico does is a plugin
-built on two primitives: actions and hooks.
+pico is an agent harness that runs on your machine. Everything it does is a plugin built on actions
+and hooks.
 
 ## Protected files
 
@@ -10,11 +10,9 @@ in your reply.
 
 ## Principles
 
-- **Plugin first.** Build a feature as a plugin on `@usepico/kernel-api`. It reaches other plugins
-  through their actions.
-- **Small kernel.** The kernel runs plugins, actions, the call chain, and hooks, and nothing
-  else. The loop and the transcript are plugins. Change the kernel only when no
-  action or hook can do the job, and ask the user first.
+- **Plugin first.** Build a feature as a plugin on `@usepico/kernel-api`.
+- **Small kernel.** The loop and the transcript are plugins. Change the kernel only when no action
+  or hook can do the job, and ask the user first.
 - **One owner.** Every table, entry kind, setting, and term belongs to one package. Others reach it
   through the owner's actions.
 - **Deletion test.** A layer stays only when deleting it would push complexity onto its callers.
@@ -32,47 +30,47 @@ shows the gap matters.
 
 Run `bun run vendor:effect` (idempotent), then read `repos/effect/LLMS.md` before writing Effect
 code. Treat `repos/` as read-only reference: never import from it or make the build depend on it.
-The vendored v4 source outranks Effect v3 documentation and model memory.
+The vendored v4 source outranks Effect v3 documentation and model memory; confirm area APIs such as
+`effect/sql` and `effect/reactivity` in it.
 
 ## Comments
 
-- Default to none. Names, types, and tests carry the meaning.
-- Before writing a comment, try to encode the fact instead: a type, an assertion, a test, or a lint
-  rule. If one of those can hold it, write no comment.
+- Default to none: names, types and tests carry the meaning, and a fact a type, assertion, test or
+  lint rule can hold goes there.
 - A comment survives only for a fact about something we cannot change, such as a third-party type
-  that lies or a runtime quirk. State it concretely in one line.
-- No doc comments on exports. Find callers with LSP references, not prose.
+  that lies or a runtime quirk, in one concrete line.
+- No doc comments on exports; find callers with LSP references.
 - Every `TODO` names the condition that makes it actionable.
 
 ## Messages
 
-Before writing a message a person or a model reads, such as an error, a status line, help text or a
-refusal, look up how established tools word the same situation, by running them or reading their
-source. Follow the convention most of them share, and cite the precedents in the PR body.
+Word a message a person or a model reads, such as an error, status line, help text or refusal, the
+way most established tools word the same situation; run them or read their source, and cite the
+precedents in the PR body.
 
-Model-facing text, such as action and field descriptions, prompts and failure messages, is written
-after reading the writing-for-agents skill. It spends words only on what the model must decide
-(when to call, what comes back, what fails) and leaves out what the schema says. Action
-descriptions address the model; notes for plugin developers go in the plugin README.
+Write model-facing text, such as action and field descriptions, prompts and failure messages, after
+reading the writing-for-agents skill. Spend words only on what the model must decide: when to call,
+what comes back, what fails. Leave out what the schema says. Action descriptions address the model;
+notes for plugin developers go in the plugin README.
 
 ## Plugin READMEs
 
-Each directory under `packages/` and `plugins/` has a `README.md` of at most 20 lines: a
-`# @usepico/<dir>` title, one sentence on what it does, `Owns:` its tables, entry kinds, settings and
-terms, and `Rules for other plugins:` when it has conventions types cannot enforce. It states only
-what code and types cannot, never action lists or signatures.
+Each directory under `packages/` and `plugins/` that holds a tracked file has a `README.md` of at
+most 20 lines: `# @usepico/<dir>`, one sentence on what it does, `Owns:` its tables, entry kinds,
+settings and terms, and `Rules for other plugins:` for conventions types cannot enforce. It states
+only what code and types cannot, never action lists or signatures.
 
 ## Terms
 
 Use these names in code, UI text, and PRs.
 
-- **Kernel**: runs plugins, actions, the call chain, and hooks. It knows no session, model, or
-  transcript.
+- **Kernel**: runs plugins, actions, the call chain, and hooks, and nothing else. It knows no
+  session, model, or transcript.
 - **Plugin**: a package that defines actions and hooks and handles other plugins' hooks.
 - **Action**: a named query, command, or stream a plugin defines. Plugins reach each other only
   through actions.
 - **Hook**: a value its plugin passes through the handlers other plugins register.
-- **Tool**: what a model sees and calls. A tool is not an action; a plugin maps one to the other.
+- **Tool**: what a model sees and calls; a plugin maps it to an action.
 - **Session**: one conversation in `pico/transcript`, with a cwd and no parent.
 - **Entry**: one row of a session: a global seq, a kind, an optional key, and data the transcript
   never reads.
@@ -141,8 +139,7 @@ docs, fixtures, and screenshots. Use invented names, paths, and messages; number
 
 ## Network
 
-pico stays on the machine unless the user opts in. It may reach the model provider the user
-configured, whatever the model's tools reach.
+pico reaches only the model provider the user configured and whatever the model's tools reach.
 Anything else that leaves the machine (telemetry, update checks, remote catalogs, default endpoints)
-is an opt-in setting that defaults to off. The PR that adds such a setting adds a test that shows
-nothing leaves the machine while the setting is off.
+is a setting that defaults to off, and the PR that adds it adds a test that nothing leaves the
+machine while it is off.

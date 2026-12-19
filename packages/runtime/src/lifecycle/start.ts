@@ -94,11 +94,7 @@ const waitReady = (
           : undefined;
       const status = yield* launcherStatus(target);
       if (status.launcher?.daemon?.ready === true) return status;
-      if (status.launcher?.stopping === true)
-        return yield* gaveUp(
-          ExitCode.failure,
-          `pico-launcher (pid ${status.launcher.pid}) is stopping, so its daemon will not be ready`,
-        );
+      // A stopping launcher may be one that has recorded its exit code and not yet exited.
       if (status.launcher !== null) waitedOn = status.launcher.pid;
       else {
         const { exited } = status;

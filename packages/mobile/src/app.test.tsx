@@ -42,6 +42,9 @@ it("connects to a second link's endpoint while it runs, and keeps the stored end
     ),
   );
   expect(stored(store)).toStrictEqual(two.endpoint);
+  open(one.link);
+  await one.connectedIn(app);
+  expect(stored(store)).toStrictEqual(one.endpoint);
   await one.stop();
   await two.stop();
 });

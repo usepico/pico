@@ -26,6 +26,7 @@ import {
   S9,
   scriptedModels,
   shown,
+  started,
   text,
   until,
   user,
@@ -148,8 +149,7 @@ describe("send", () => {
         const seen = yield* asUi(
           models,
           Effect.gen(function* () {
-            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
-            yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
+            yield* started;
             const first = yield* nextRequest(models);
             const during = yield* Actions.call(send, {
               session: S1,
@@ -208,8 +208,7 @@ describe("send", () => {
       const seen = yield* asUi(
         models,
         Effect.gen(function* () {
-          yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
-          yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
+          yield* started;
           const first = yield* nextRequest(models);
           const late = yield* Effect.forkChild(
             Actions.call(send, { session: S1, id: I2, text: "算了，查下墨盒" }),
@@ -267,8 +266,7 @@ describe("send", () => {
         const seen = yield* asUi(
           models,
           Effect.gen(function* () {
-            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
-            yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
+            yield* started;
             const first = yield* nextRequest(models);
             yield* Actions.call(send, { session: S1, id: I2, text: "算了，查下墨盒" });
             yield* reply(first, text("先看一下电源"));

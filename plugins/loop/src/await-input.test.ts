@@ -27,6 +27,7 @@ import {
   S9,
   scriptedModels,
   shown,
+  started,
   text,
   thenInputRead,
   until,
@@ -39,11 +40,6 @@ const { create, interrupt, notify, send } = LoopApi.actions;
 const awaitInput = LoopApi.actions["await-input"];
 type Awaited = typeof awaitInput.output.Type;
 const toolCall = LoopApi.hooks["tool-call"];
-
-const started = Effect.gen(function* () {
-  yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
-  yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
-});
 
 const waitCall = {
   type: "call",

@@ -20,6 +20,7 @@ import {
   S1,
   scriptedModels,
   shown,
+  started,
   text,
   transient,
   until,
@@ -28,10 +29,6 @@ import {
 } from "../test/loop.ts";
 
 const { create, interrupt, send } = LoopApi.actions;
-const started = Effect.gen(function* () {
-  yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
-  yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
-});
 const results = (entries: ReadonlyArray<{ readonly kind: string; readonly data: unknown }>) =>
   entries
     .filter(({ kind }) => kind === "model-result" || kind === "run-end")

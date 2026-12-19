@@ -9,7 +9,6 @@ import { TranscriptApi } from "@usepico/transcript/api";
 import {
   answer,
   asUi,
-  fable,
   I1,
   I2,
   I3,
@@ -21,12 +20,13 @@ import {
   scriptedModels,
   settle,
   shown,
+  started,
   text,
   until,
   user,
 } from "../test/loop.ts";
 
-const { archive, create, send, interrupt } = LoopApi.actions;
+const { archive, send, interrupt } = LoopApi.actions;
 const remove = LoopApi.actions.delete;
 const kinds = (entries: ReadonlyArray<{ readonly kind: string }>) =>
   entries.map(({ kind }) => kind);
@@ -40,8 +40,7 @@ describe("interrupt", () => {
         const seen = yield* asUi(
           models,
           Effect.gen(function* () {
-            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
-            yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
+            yield* started;
             const request = yield* nextRequest(models);
             const interrupted = yield* Actions.call(interrupt, { session: S1 });
             yield* Deferred.await(request.interrupted);
@@ -68,8 +67,7 @@ describe("interrupt", () => {
         const seen = yield* asUi(
           models,
           Effect.gen(function* () {
-            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
-            yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
+            yield* started;
             yield* nextRequest(models);
             yield* Actions.call(send, { session: S1, id: I2, text: "算了，查下墨盒" });
             yield* Actions.call(interrupt, { session: S1 });
@@ -104,8 +102,7 @@ describe("delete", () => {
         const seen = yield* asUi(
           models,
           Effect.gen(function* () {
-            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
-            yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
+            yield* started;
             const request = yield* nextRequest(models);
             const refused = yield* Actions.call(remove, { session: S1 });
             const kept = kinds(yield* readAll(S1));
@@ -178,8 +175,7 @@ describe("a session pico/transcript deletes before its run reads the session's c
       const seen = yield* asUi(
         models,
         Effect.gen(function* () {
-          yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
-          yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
+          yield* started;
           yield* Deferred.await(paused);
           const deleted = yield* Actions.call(TranscriptApi.actions.delete, { session: S1 });
           yield* Deferred.succeed(gate, undefined);
@@ -213,8 +209,7 @@ describe("a model request that holds on through an interrupt", () => {
   });
   const holdFirstRun = (models: Effect.Success<typeof held>) =>
     Effect.gen(function* () {
-      yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
-      yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
+      yield* started;
       const first = yield* nextRequest(models);
       const firstStop = yield* Effect.forkChild(Actions.call(interrupt, { session: S1 }));
       yield* until(S1, runEnds(1));

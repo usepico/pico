@@ -19,6 +19,7 @@ import {
   S1,
   scriptedModels,
   shown,
+  started,
   tempDir,
   text,
   until,
@@ -28,11 +29,6 @@ import {
 const { create, interrupt, send } = LoopApi.actions;
 const toolCall = LoopApi.hooks["tool-call"];
 type ToolCall = typeof toolCall.value.Type;
-
-const started = Effect.gen(function* () {
-  yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
-  yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
-});
 
 const callOf = (id: string, name: string, input: Record<string, string> = {}) =>
   ({

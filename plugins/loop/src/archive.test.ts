@@ -23,6 +23,7 @@ import {
   scriptedModels,
   settle,
   shown,
+  started,
   tempDir,
   text,
   until,
@@ -64,8 +65,7 @@ describe("a notice after an interrupt", () => {
         const seen = yield* asUi(
           models,
           Effect.gen(function* () {
-            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
-            yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
+            yield* started;
             yield* nextRequest(models);
             yield* Actions.call(interrupt, { session: S1 });
             const held = yield* acme.as(
@@ -106,8 +106,7 @@ describe("a notice after an interrupt", () => {
       yield* asUi(
         before,
         Effect.gen(function* () {
-          yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
-          yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
+          yield* started;
           yield* nextRequest(before);
           yield* Actions.call(interrupt, { session: S1 });
         }),
@@ -146,8 +145,7 @@ describe("archive", () => {
         const seen = yield* asUi(
           models,
           Effect.gen(function* () {
-            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
-            yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
+            yield* started;
             const request = yield* nextRequest(models);
             const archived = yield* Actions.call(archive, { session: S1, archived: true });
             yield* Deferred.await(request.interrupted);
@@ -304,8 +302,7 @@ describe("an archive entry written while a run waits on a tool call", () => {
       const seen = yield* asUi(
         models,
         Effect.gen(function* () {
-          yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
-          yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
+          yield* started;
           yield* answer(models, replyWith([lpstat]));
           const second = yield* answer(models, text("好了"));
           return { second: second.input.messages, entries: yield* until(S1, runEnds(1)) };

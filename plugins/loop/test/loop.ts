@@ -10,6 +10,7 @@ import type * as Kernel from "@usepico/kernel";
 import { type Script, withKernel } from "@usepico/kernel/testing";
 import {
   type ActionFailed,
+  Actions,
   type HandlerServices,
   Hooks,
   type Kernel as KernelService,
@@ -48,6 +49,12 @@ export const I2 = InputId.make("01KDVDNAZFKHP1DQ6EJXHTHPZS");
 export const I3 = InputId.make("01KDVDNB2B3W6KX8M3RXZ0Q4QT");
 
 export const gpt5: ModelRef = { provider: "openai", model: "gpt-5" };
+
+// Creates S1 and sends it I1, which starts a run.
+export const started = Effect.gen(function* () {
+  yield* Actions.call(LoopApi.actions.create, { id: S1, cwd: "/tmp/w", model: fable });
+  yield* Actions.call(LoopApi.actions.send, { session: S1, id: I1, text: "打印机打印不了" });
+});
 
 type Models = Pick<Kernel.Enabled, "definition" | "settings">;
 

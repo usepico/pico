@@ -25,6 +25,7 @@ import {
   scriptedModels,
   settle,
   shown,
+  started,
   tempDir,
   text,
   transient,
@@ -34,11 +35,6 @@ import {
 } from "../test/loop.ts";
 
 const { create, send } = LoopApi.actions;
-const started = Effect.gen(function* () {
-  yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
-  yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
-});
-
 describe("a restart on the same data dir", () => {
   it.effect("writes resume for a run left open and finishes it without any call", () =>
     Effect.gen(function* () {
@@ -234,8 +230,7 @@ describe("a restart on the same data dir", () => {
       yield* asUi(
         models1,
         Effect.gen(function* () {
-          yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
-          yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
+          yield* started;
           yield* nextRequest(models1);
         }),
         { dir },

@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema";
 import { Action, Plugin } from "@usepico/kernel-api";
 import { Seq, SessionId } from "@usepico/transcript/api";
-import { Time } from "./time.ts";
+import { time } from "./time.ts";
 
 export const searchLimit = { default: 8, max: 50 } as const;
 export const readLimit = { default: 20, max: 100 } as const;
@@ -27,16 +27,11 @@ const Filter = {
     }),
   ),
   since: Schema.optionalKey(
-    Time.annotate({
-      description:
-        "Only messages from this time on: an ISO 8601 date or date-time, in the daemon's local time zone unless it has an offset",
-    }),
+    time(
+      "Only messages from this time on: an ISO 8601 date or date-time, in the daemon's local time zone unless it has an offset",
+    ),
   ),
-  until: Schema.optionalKey(
-    Time.annotate({
-      description: "Only messages from before this time, written as since is",
-    }),
-  ),
+  until: Schema.optionalKey(time("Only messages from before this time, written as since is")),
 };
 
 const Shown = {

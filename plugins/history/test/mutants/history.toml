@@ -495,14 +495,14 @@ find = '''
       context: ["session"],
 '''
 replace = ''
-catcher = { test = 'plugins/history/src/tools.test.ts', title = "history_search and history_read are deferred tools of the history group, and the model fills no session into history_search" }
+catcher = { test = 'plugins/history/src/tools.test.ts', title = "history_search and history_read are deferred tools of the history group whose every input field has a description, and the model fills no session into history_search" }
 
 [[mutant]]
 id = 'history: history_read is eager'
 file = 'plugins/history/src/index.ts'
 find = '{ tool: "history_read", action: HistoryApi.actions.read.name, mode: "deferred", text: "text" },'
 replace = '{ tool: "history_read", action: HistoryApi.actions.read.name, mode: "eager", text: "text" },'
-catcher = { test = 'plugins/history/src/tools.test.ts', title = "history_search and history_read are deferred tools of the history group, and the model fills no session into history_search" }
+catcher = { test = 'plugins/history/src/tools.test.ts', title = "history_search and history_read are deferred tools of the history group whose every input field has a description, and the model fills no session into history_search" }
 
 [[mutant]]
 id = 'history: history_search is eager'
@@ -513,7 +513,7 @@ find = '''
 replace = '''
       mode: "eager",
       context: ["session"],'''
-catcher = { test = 'plugins/history/src/tools.test.ts', title = "history_search and history_read are deferred tools of the history group, and the model fills no session into history_search" }
+catcher = { test = 'plugins/history/src/tools.test.ts', title = "history_search and history_read are deferred tools of the history group whose every input field has a description, and the model fills no session into history_search" }
 
 [[mutant]]
 id = 'history: the model reads the tools output as JSON'
@@ -535,3 +535,10 @@ file = 'plugins/history/src/migrations/0001-index.ts'
 find = "fts5(text, content = '', contentless_delete = 1)"
 replace = "fts5(text, content = '', contentless_delete = 1, tokenize = 'trigram')"
 catcher = { test = 'plugins/history/src/words.test.ts', title = "answers for one-, two- and five-character Chinese and a mixed query exactly the messages a LIKE scan finds, Latin words as word prefixes" }
+
+[[mutant]]
+id = 'history: since and until lose their descriptions'
+file = 'plugins/history/src/time.ts'
+find = 'Schema.String.annotate({ description }).check('
+replace = 'Schema.String.check('
+catcher = { test = 'plugins/history/src/tools.test.ts', title = "history_search and history_read are deferred tools of the history group whose every input field has a description, and the model fills no session into history_search" }

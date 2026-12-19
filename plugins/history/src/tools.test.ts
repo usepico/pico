@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import type * as Schema from "effect/Schema";
+import * as Schema from "effect/Schema";
 import { Actions } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { ToolsApi } from "@usepico/tools/api";
@@ -28,12 +28,19 @@ afterAll(() => {
 
 const at = "2026-12-18T09:14:00+08:00";
 
+const Described = Schema.Struct({
+  properties: Schema.Record(
+    Schema.String,
+    Schema.Struct({ description: Schema.optionalKey(Schema.String) }),
+  ),
+});
+
 const tool = (name: string, input: { readonly [key: string]: Schema.Json }) =>
   Actions.call(ToolsApi.actions.run, { session: S1, cwd: "/tmp", name, input });
 
 describe("pico/history's tools", () => {
   it.effect(
-    "history_search and history_read are deferred tools of the history group, and the model fills no session into history_search",
+    "history_search and history_read are deferred tools of the history group whose every input field has a description, and the model fills no session into history_search",
     () =>
       withHistory(
         Effect.gen(function* () {
@@ -50,6 +57,13 @@ describe("pico/history's tools", () => {
           expect(Object.keys(byName.get("history_read")?.["properties"] ?? {})).toContain(
             "session",
           );
+          for (const each of found) {
+            const { properties } = yield* Effect.orDie(
+              Schema.decodeUnknownEffect(Described)(each.input),
+            );
+            for (const [field, { description }] of Object.entries(properties))
+              expect([each.name, field, typeof description]).toEqual([each.name, field, "string"]);
+          }
           yield* Actions.call(LoopApi.actions.create, { id: S1, cwd: "/tmp", model: fable });
           const rendered = yield* Actions.call(LoopApi.actions.render, { session: S1 });
           if ("_tag" in rendered) return yield* Effect.die("render answered NoSession");

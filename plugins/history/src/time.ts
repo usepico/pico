@@ -49,12 +49,14 @@ export const millisOf = (input: string, zone: DateTime.TimeZone) => {
   );
 };
 
-export const Time = Schema.String.check(
-  Schema.makeFilter((input: string) => partsOf(input) !== undefined, {
-    expected:
-      "an ISO 8601 date such as 2026-12-18, or a date-time such as 2026-12-18T09:30 or 2026-12-18T09:30:00-08:00",
-  }),
-);
+// The description goes on the string, as JSON Schema keeps no annotation of a check it cannot write.
+export const time = (description: string) =>
+  Schema.String.annotate({ description }).check(
+    Schema.makeFilter((input: string) => partsOf(input) !== undefined, {
+      expected:
+        "an ISO 8601 date such as 2026-12-18, or a date-time such as 2026-12-18T09:30 or 2026-12-18T09:30:00-08:00",
+    }),
+  );
 
 export const isoAt = (at: number, zone: DateTime.TimeZone) =>
   DateTime.formatIsoOffset(DateTime.makeZonedUnsafe(at, { timeZone: zone }));

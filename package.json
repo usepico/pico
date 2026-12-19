@@ -10,7 +10,6 @@
     ],
     "catalog": {
       "@effect/platform-bun": "4.2.0",
-      "@effect/platform-node": "4.2.0",
       "@effect/sql-sqlite-bun": "4.2.0",
       "@effect/tsgo": "0.74.4",
       "@effect/vitest": "4.2.0",

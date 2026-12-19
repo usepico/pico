@@ -294,7 +294,7 @@ lint-script = ["test:all scripts/lint-script.test.ts"]
 models-process = ["test:all plugins/models/src/own-process.test.ts"]
 files-process = ["test:all plugins/files/src/own-process.test.ts"]
 shell-process = [
-  "test:all plugins/shell/src/run.test.ts plugins/shell/src/loop.test.ts plugins/shell/src/cancel.test.ts plugins/shell/src/restart.test.ts plugins/shell/src/handoff.test.ts plugins/shell/src/wrapper.test.ts",
+  "test:all plugins/shell/src/run.test.ts plugins/shell/src/loop.test.ts plugins/shell/src/restart.test.ts plugins/shell/src/handoff.test.ts plugins/shell/src/wrapper.test.ts",
 ]
 repl-process = [
   "test:all plugins/repl/src/cells.test.ts plugins/repl/src/tools-in-cells.test.ts plugins/repl/src/lifecycle.test.ts",

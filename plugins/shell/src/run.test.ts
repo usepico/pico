@@ -5,50 +5,64 @@ import * as Fiber from "effect/Fiber";
 import { Actions, Kernel } from "@usepico/kernel-api";
 import { ShellApi } from "@usepico/shell/api";
 import {
+  answer,
   asUi,
-  bashCall,
+  calls,
   commandDirs,
-  create,
   fileExists,
   fileText,
   groupPids,
+  nextRequest,
+  reply,
+  runEnds,
   S1,
   scriptedModels,
+  started,
   tempDir,
+  text,
+  toolResults,
+  until,
 } from "../test/shell.ts";
 
 const run = ShellApi.actions.run;
 
 describe("a command that ends within 30 seconds", () => {
   it.live(
-    "echo hi answers Done with exit code 0 and the output in the model's text, and leaves out, exit and meta.json in its directory",
+    "a command answers Done with its exit code, and its stdout and stderr in the model's text, and leaves out, exit and meta.json in its directory",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
         const cwd = yield* tempDir;
         const models = yield* scriptedModels;
-        const { result } = yield* asUi(
+        const results = yield* asUi(
           dir,
           models,
-          Effect.andThen(create(S1, cwd), bashCall(models, S1, { command: "echo hi; pwd" })),
+          Effect.gen(function* () {
+            yield* started(cwd);
+            yield* answer(models, calls("bash", { command: "echo hi; pwd >&2; exit 3" }));
+            yield* reply(yield* nextRequest(models), text("ok"));
+            return toolResults(yield* until(S1, runEnds(1)));
+          }),
         );
         const [command] = yield* commandDirs(dir);
-        expect(result).toStrictEqual({
-          call: "call_1",
-          text: `hi\n${cwd}\n[exit code 0]`,
-          failed: false,
-          action: "pico/shell/run",
-          output: {
-            _tag: "Done",
-            exit: { _tag: "Exited", code: 0 },
-            output: `hi\n${cwd}\n`,
-            cut: false,
+        expect(results).toStrictEqual([
+          {
+            call: "call_1",
+            text: `hi\n${cwd}\n[exit code 3]`,
+            failed: false,
+            action: "pico/shell/run",
+            output: {
+              _tag: "Done",
+              exit: { _tag: "Exited", code: 3 },
+              output: `hi\n${cwd}\n`,
+              cut: false,
+            },
           },
-        });
+        ]);
         expect(command?.path).toMatch(new RegExp(`/shell/${S1}/[0-7][0-9A-HJKMNP-TV-Z]{25}$`, "u"));
         expect(yield* fileText(`${command?.path}/out`)).toBe(`hi\n${cwd}\n`);
-        expect(yield* fileText(`${command?.path}/exit`)).toBe("exited 0\n");
-        expect(command).toMatchObject({ command: "echo hi; pwd", pgid: command?.pid });
+        expect(yield* fileText(`${command?.path}/exit`)).toBe("exited 3\n");
+        expect(command?.command).toBe("echo hi; pwd >&2; exit 3");
         expect(yield* fileExists(`${dir}/shell/live/${command?.path.split("/").at(-1)}`)).toBe(
           false,
         );
@@ -83,33 +97,6 @@ describe("a command that ends within 30 seconds", () => {
         expect(seen.millis).toBeLessThan(1000);
         expect(yield* groupPids(command?.pgid ?? 0)).toStrictEqual([]);
       }).pipe(Effect.scoped),
-  );
-
-  it.live("a command's non-zero exit code shows in its output and in the model's text", () =>
-    Effect.gen(function* () {
-      const cwd = yield* tempDir;
-      const models = yield* scriptedModels;
-      const { result } = yield* asUi(
-        yield* tempDir,
-        models,
-        Effect.andThen(
-          create(S1, cwd),
-          bashCall(models, S1, { command: "echo no such file >&2; exit 3" }),
-        ),
-      );
-      expect(result).toStrictEqual({
-        call: "call_1",
-        text: "no such file\n[exit code 3]",
-        failed: false,
-        action: "pico/shell/run",
-        output: {
-          _tag: "Done",
-          exit: { _tag: "Exited", code: 3 },
-          output: "no such file\n",
-          cut: false,
-        },
-      });
-    }).pipe(Effect.scoped),
   );
 
   it.live(

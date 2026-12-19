@@ -19,6 +19,7 @@ import {
   lostStart,
   nextRequest,
   notices,
+  polled,
   reply,
   S1,
   scriptedModels,
@@ -27,15 +28,6 @@ import {
   text,
   until,
 } from "../test/shell.ts";
-
-const polled = <A, E, R>(check: Effect.Effect<A | undefined, E, R>) =>
-  Effect.gen(function* () {
-    for (;;) {
-      const value = yield* check;
-      if (value !== undefined) return value;
-      yield* Effect.sleep("20 millis");
-    }
-  });
 
 describe("moving a command to the background", () => {
   it.live(

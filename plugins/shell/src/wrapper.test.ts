@@ -39,41 +39,34 @@ describe("the wrapper", () => {
   );
 
   it.live(
-    "kills its command's process group at the timeout and records it, even when the wrapper alone was killed",
+    "kills its command's process group at the timeout and records it, even when the wrapper alone was killed or is suspended",
     () =>
       Effect.gen(function* () {
-        const dir = yield* tempDir;
-        Bun.spawn(unixLaunch(dir, 2, "sleep 100 & sleep 100"), {
-          detached: true,
-          stdio: ["ignore", "ignore", "ignore"],
-        });
-        while ((yield* groupOf(dir)).length < 4) yield* Effect.sleep("20 millis");
-        const pid = Number((yield* fileText(`${dir}/pid`)).trim());
-        process.kill(pid, "SIGKILL");
+        const started = yield* Effect.forEach(["SIGKILL", "SIGSTOP"] as const, (signal) =>
+          Effect.gen(function* () {
+            const dir = yield* tempDir;
+            Bun.spawn(unixLaunch(dir, 2, "sleep 100 & sleep 100"), {
+              detached: true,
+              stdio: ["ignore", "ignore", "ignore"],
+            });
+            while ((yield* groupOf(dir)).length < 4) yield* Effect.sleep("20 millis");
+            const pid = Number((yield* fileText(`${dir}/pid`)).trim());
+            process.kill(pid, signal);
+            return { dir, pid };
+          }),
+        );
         yield* Effect.sleep("8 seconds");
-        expect(yield* groupPids(pid)).toStrictEqual([]);
-        expect(yield* fileText(`${dir}/exit`)).toBe("timeout 2\n");
-      }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
-    15_000,
-  );
-
-  it.live(
-    "kills its command's process group at the timeout and records it, even when the wrapper is suspended",
-    () =>
-      Effect.gen(function* () {
-        const dir = yield* tempDir;
-        Bun.spawn(unixLaunch(dir, 2, "sleep 100 & sleep 100"), {
-          detached: true,
-          stdio: ["ignore", "ignore", "ignore"],
-        });
-        while ((yield* groupOf(dir)).length < 4) yield* Effect.sleep("20 millis");
-        const pid = Number((yield* fileText(`${dir}/pid`)).trim());
-        process.kill(pid, "SIGSTOP");
-        yield* Effect.sleep("8 seconds");
-        const left = yield* groupPids(pid);
-        if (left.length > 0) process.kill(-pid, "SIGKILL");
-        expect(left).toStrictEqual([]);
-        expect(yield* fileText(`${dir}/exit`)).toBe("timeout 2\n");
+        const seen = yield* Effect.forEach(started, ({ dir, pid }) =>
+          Effect.gen(function* () {
+            const left = yield* groupPids(pid);
+            if (left.length > 0) process.kill(-pid, "SIGKILL");
+            return { left, exit: yield* fileText(`${dir}/exit`) };
+          }),
+        );
+        expect(seen).toStrictEqual([
+          { left: [], exit: "timeout 2\n" },
+          { left: [], exit: "timeout 2\n" },
+        ]);
       }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
     15_000,
   );

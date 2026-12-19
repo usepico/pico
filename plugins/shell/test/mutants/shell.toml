@@ -26,7 +26,7 @@ id = 'shell: a cancelled job ends failed'
 file = 'plugins/shell/src/ending.ts'
 find = 'return ending.reason === cancelled ? "cancelled" : "failed";'
 replace = 'return "failed";'
-catcher = { test = 'plugins/shell/src/cancel.test.ts', title = "cancelling a command's job kills its process group" }
+catcher = { test = 'plugins/shell/src/handoff.test.ts', title = 'cancelling a job whose start was recorded but whose answer was lost' }
 
 [[mutant]]
 id = 'shell: a daemon shutdown kills the commands in the foreground'
@@ -71,7 +71,7 @@ id = 'shell: a settled command stays in live/'
 file = 'plugins/shell/src/commands.ts'
 find = 'fs.remove(`${root}/${liveDir}/${id}`, { force: true }),'
 replace = 'Effect.void,'
-catcher = { test = 'plugins/shell/src/run.test.ts', title = 'echo hi answers Done with exit code 0' }
+catcher = { test = 'plugins/shell/src/run.test.ts', title = 'a command answers Done with its exit code' }
 
 [[mutant]]
 id = 'shell: the start scan takes every running command for one that ended'
@@ -85,7 +85,7 @@ id = "shell: the model's text leaves out the exit code"
 file = 'plugins/shell/src/model-text.ts'
 find = 'return `[exit code ${ending.code}]`;'
 replace = 'return "[exited]";'
-catcher = { test = 'plugins/shell/src/run.test.ts', title = "a command's non-zero exit code shows in its output and in the model's text" }
+catcher = { test = 'plugins/shell/src/run.test.ts', title = 'a command answers Done with its exit code' }
 
 [[mutant]]
 id = 'shell: cut output does not name its file'
@@ -113,7 +113,7 @@ id = 'shell: command ids are not ULIDs'
 file = 'plugins/shell/src/ulid.ts'
 find = 'const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";'
 replace = 'const alphabet = "0123456789abcdefghjkmnpqrstvwxyz";'
-catcher = { test = 'plugins/shell/src/run.test.ts', title = 'echo hi answers Done with exit code 0' }
+catcher = { test = 'plugins/shell/src/run.test.ts', title = 'a command answers Done with its exit code' }
 
 [[mutant]]
 id = 'shell: Windows never picks pwsh'
@@ -145,14 +145,14 @@ find = '''
 replace = '''
     case "Lost":
       return "done";'''
-catcher = { test = 'plugins/shell/src/restart.test.ts', title = 'finishes as failed, once, the job of a command whose processes were killed while pico was stopped' }
+catcher = { test = 'plugins/shell/src/restart.test.ts', title = 'settles each command the last daemon left by what its directory shows' }
 
 [[mutant]]
 id = "shell: a job's finish that fails is not tried again until the next start"
 file = 'plugins/shell/src/keeper.ts'
 find = 'Effect.retry({ schedule: jobRetry }),'
 replace = 'Effect.retry({ times: 0 }),'
-catcher = { test = 'plugins/shell/src/restart.test.ts', title = "tries a job's finish again when pico/jobs fails it" }
+catcher = { test = 'plugins/shell/src/restart.test.ts', title = 'keeps a command in the foreground and one in the background running' }
 
 [[mutant]]
 id = 'shell: the job file is written before pico/jobs has the job'
@@ -202,7 +202,7 @@ id = 'shell: the start scan keeps the marker of a command that never started'
 file = 'plugins/shell/src/limits.ts'
 find = 'export const launchBound = Duration.seconds(10);'
 replace = 'export const launchBound = Duration.seconds(100);'
-catcher = { test = 'plugins/shell/src/restart.test.ts', title = 'settles, with no job, a command pico recorded 10 seconds ago or more whose wrapper never started' }
+catcher = { test = 'plugins/shell/src/restart.test.ts', title = 'settles each command the last daemon left by what its directory shows' }
 
 [[mutant]]
 id = 'shell: a missing cwd is valid input'
@@ -226,7 +226,7 @@ id = 'shell: any process with the pid counts as the wrapper'
 file = 'plugins/shell/src/platform.ts'
 find = 'return (await ps.exited) === 0 && args.includes(id);'
 replace = 'return (await ps.exited) === 0;'
-catcher = { test = 'plugins/shell/src/restart.test.ts', title = 'finishes as failed, once, the job of a command whose pid now names another process' }
+catcher = { test = 'plugins/shell/src/restart.test.ts', title = 'settles each command the last daemon left by what its directory shows' }
 
 [[mutant]]
 id = 'shell: the start scan settles a command whose wrapper has not written its pid yet'
@@ -249,14 +249,14 @@ id = 'shell: the start scan makes a job of a command its call interrupted'
 file = 'plugins/shell/src/keeper.ts'
 find = 'ending.reason === interrupted &&'
 replace = 'false &&'
-catcher = { test = 'plugins/shell/src/restart.test.ts', title = "settles, with no job and no report, a command its call's interrupt killed before pico stopped" }
+catcher = { test = 'plugins/shell/src/restart.test.ts', title = 'settles each command the last daemon left by what its directory shows' }
 
 [[mutant]]
 id = 'shell: a marker the scan cannot read stops the scan'
 file = 'plugins/shell/src/commands.ts'
 find = 'const text = yield* Effect.orElseSucceed(textOf(`${dir}/${name}`), () => undefined);'
 replace = 'const text = yield* textOf(`${dir}/${name}`);'
-catcher = { test = 'plugins/shell/src/restart.test.ts', title = 'adopts the other commands when the live marker of one cannot be read' }
+catcher = { test = 'plugins/shell/src/restart.test.ts', title = 'settles each command the last daemon left by what its directory shows' }
 
 [[mutant]]
 id = 'shell: a stop while the job starts leaves the command running'
@@ -284,7 +284,7 @@ id = 'shell: the Windows wrapper overwrites an exit file already there'
 file = 'plugins/shell/src/windows.ts'
 find = '[IO.File]::Move("$d\\exit.$PID.tmp", "$d\\exit")'
 replace = '[IO.File]::Move("$d\\exit.$PID.tmp", "$d\\exit", $true)'
-catcher = { test = 'plugins/shell/src/windows.test.ts', title = 'writes the exit file only when no exit file is there yet' }
+catcher = { test = 'plugins/shell/src/windows.test.ts', title = "records its pid first, and kills the command's process tree" }
 
 [[mutant]]
 id = 'shell: job calls stop being tried after the first 60 tries'
@@ -324,7 +324,7 @@ find = '''                entry === undefined ||
 replace = '''                entry === undefined ||
                 command === undefined
 '''
-catcher = { test = 'plugins/shell/src/cancel.test.ts', title = 'stop refuses a command that runs in the foreground, and leaves it running' }
+catcher = { test = 'plugins/shell/src/loop.test.ts', title = 'interrupting the run while a command runs in the foreground kills its process group within a second' }
 
 [[mutant]]
 id = 'shell: no tool reaches the model'

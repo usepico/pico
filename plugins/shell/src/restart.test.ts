@@ -25,6 +25,7 @@ import {
   I2,
   nextRequest,
   notices,
+  polled,
   reply,
   runEnds,
   S1,
@@ -36,15 +37,6 @@ import {
   text,
   until,
 } from "../test/shell.ts";
-
-const polled = <A, E, R>(check: Effect.Effect<A | undefined, E, R>) =>
-  Effect.gen(function* () {
-    for (;;) {
-      const value = yield* check;
-      if (value !== undefined) return value;
-      yield* Effect.sleep("20 millis");
-    }
-  });
 
 // Answers every model request with a short text, for the runs that notices start.
 const answering = (models: ScriptedModels) =>
@@ -85,7 +77,7 @@ const report = (id: string, state: string, command: string, body: string, path: 
 
 describe("a daemon restart", () => {
   it.live(
-    "keeps a command in the foreground and one in the background running, and each ends with one report after the next start",
+    "keeps a command in the foreground and one in the background running, and each ends with one report after the next start, also when pico/jobs fails a finish",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
@@ -109,7 +101,7 @@ describe("a daemon restart", () => {
         );
         const commands = yield* commandDirs(dir);
         const alive = yield* Effect.forEach(commands, ({ pgid }) => groupPids(pgid));
-        const texts = yield* second(dir, models, [S1, S2]);
+        const texts = yield* second(dir, models, [S1, S2], { jobs: failingFinish(1) });
         const [background, foreground] = [
           commands.find(({ command }) => command.startsWith("sleep 40")),
           commands.find(({ command }) => command.startsWith("sleep 6")),
@@ -137,88 +129,6 @@ describe("a daemon restart", () => {
         ]);
       }).pipe(Effect.scoped),
     90_000,
-  );
-
-  it.live(
-    "finishes as failed, once, the job of a command whose processes were killed while pico was stopped",
-    () =>
-      Effect.gen(function* () {
-        const dir = yield* tempDir;
-        const cwd = yield* tempDir;
-        const models = yield* scriptedModels;
-        yield* asUi(
-          dir,
-          models,
-          Effect.gen(function* () {
-            yield* started(cwd);
-            yield* answer(models, calls("bash", { command: "echo begun; sleep 100" }));
-            yield* polled(
-              Effect.flatMap(commandDirs(dir), (all) =>
-                all.length === 0
-                  ? Effect.succeed(undefined)
-                  : Effect.map(groupPids(all[0]?.pgid ?? 0), (pids) =>
-                      pids.length >= 3 ? true : undefined,
-                    ),
-              ),
-            );
-          }),
-        );
-        const [command] = yield* commandDirs(dir);
-        process.kill(-(command?.pgid ?? 0), "SIGKILL");
-        yield* polled(
-          Effect.map(groupPids(command?.pgid ?? 0), (pids) =>
-            pids.length === 0 ? true : undefined,
-          ),
-        );
-        const texts = yield* second(dir, models, [S1]);
-        expect(texts).toStrictEqual([
-          [
-            report(
-              command?.path.split("/").at(-1) ?? "",
-              "failed",
-              "echo begun; sleep 100",
-              "begun\n[ended without recording how: its processes were killed from outside]",
-              command?.path ?? "",
-            ),
-          ],
-        ]);
-      }).pipe(Effect.scoped),
-    30_000,
-  );
-
-  it.live(
-    "tries a job's finish again when pico/jobs fails it, and the report arrives once",
-    () =>
-      Effect.gen(function* () {
-        const dir = yield* tempDir;
-        const cwd = yield* tempDir;
-        const models = yield* scriptedModels;
-        yield* asUi(
-          dir,
-          models,
-          Effect.gen(function* () {
-            yield* started(cwd);
-            yield* answer(models, calls("bash", { command: "sleep 2; echo late" }));
-            yield* polled(
-              Effect.map(commandDirs(dir), (all) => (all.length === 1 ? true : undefined)),
-            );
-          }),
-        );
-        const [command] = yield* commandDirs(dir);
-        const texts = yield* second(dir, models, [S1], { jobs: failingFinish(1) });
-        expect(texts).toStrictEqual([
-          [
-            report(
-              command?.path.split("/").at(-1) ?? "",
-              "done",
-              "sleep 2; echo late",
-              "late\n[exit code 0]",
-              command?.path ?? "",
-            ),
-          ],
-        ]);
-      }).pipe(Effect.scoped),
-    30_000,
   );
 
   it.live(
@@ -259,51 +169,67 @@ describe("a daemon restart", () => {
   );
 
   it.live(
-    "settles, with no job, a command pico recorded 10 seconds ago or more whose wrapper never started",
+    "settles each command the last daemon left by what its directory shows, and skips one whose live marker cannot be read",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
         const cwd = yield* tempDir;
         const models = yield* scriptedModels;
-        yield* asUi(dir, models, create(S1, cwd));
-        const path = yield* planted(dir, cwd, "echo never", { startedAgo: 60_000 });
-        const listed = yield* asUi(
-          dir,
-          models,
-          Effect.andThen(
-            polled(
-              Effect.map(fileExists(`${dir}/shell/live/${P1}`), (there) =>
-                there ? undefined : true,
-              ),
-            ),
-            Actions.call(JobsApi.actions.list, { session: S1 }),
-          ),
-        );
-        expect(listed.jobs).toStrictEqual([]);
-        expect(yield* fileExists(`${path}/exit`)).toBe(false);
-      }).pipe(Effect.scoped),
-    30_000,
-  );
-
-  it.live(
-    "finishes as failed, once, the job of a command whose pid now names another process, and leaves that process alone",
-    () =>
-      Effect.gen(function* () {
-        const dir = yield* tempDir;
-        const cwd = yield* tempDir;
-        const models = yield* scriptedModels;
+        const fs = yield* FileSystem.FileSystem;
         yield* asUi(dir, models, create(S1, cwd));
         const other = Bun.spawn(["sleep", "60"], { stdio: ["ignore", "ignore", "ignore"] });
         yield* Effect.addFinalizer(() => Effect.sync(() => other.kill("SIGKILL")));
-        const path = yield* planted(dir, cwd, "sleep 60", { pid: other.pid });
-        const texts = yield* second(dir, models, [S1]);
-        expect(texts).toStrictEqual([
-          [
-            `job ${P1} failed: pico/shell "sleep 60"\n[ended without recording how: its processes were killed from outside]\n[output: ${path}/out]`,
-          ],
+        yield* planted(dir, cwd, "echo unreadable", { id: P(0), startedAgo: 60_000 });
+        yield* fs.chmod(`${dir}/shell/live/${P(0)}`, 0o000);
+        const [ended, killed, reused, interrupted, never] = yield* Effect.all([
+          planted(dir, cwd, "echo ended", { id: P(1), pid: 999_999, exit: "exited 0\n" }),
+          planted(dir, cwd, "echo killed", { id: P(2), pid: 999_999 }),
+          planted(dir, cwd, "echo reused", { id: P(3), pid: other.pid }),
+          planted(dir, cwd, "echo interrupted", {
+            id: P(4),
+            pid: 999_999,
+            exit: "killed interrupted\n",
+          }),
+          planted(dir, cwd, "echo never", { id: P(5), startedAgo: 60_000 }),
         ]);
-        expect(other.exitCode).toBe(null);
-      }).pipe(Effect.scoped),
+        const seen = yield* asUi(
+          dir,
+          models,
+          Effect.gen(function* () {
+            yield* answering(models);
+            yield* until(S1, (all) => notices(all).length >= 3);
+            yield* polled(
+              Effect.map(
+                Effect.forEach([1, 2, 3, 4, 5], (n) => fileExists(`${dir}/shell/live/${P(n)}`)),
+                (there) => (there.includes(true) ? undefined : true),
+              ),
+            );
+            yield* Effect.sleep("2 seconds");
+            return {
+              texts: yield* noticeTexts(S1),
+              listed: yield* Actions.call(JobsApi.actions.list, { session: S1 }),
+            };
+          }),
+        );
+        const lost = "[ended without recording how: its processes were killed from outside]";
+        expect(seen.texts.toSorted()).toStrictEqual([
+          report(P(1), "done", "echo ended", "[exit code 0]", ended),
+          report(P(2), "failed", "echo killed", lost, killed),
+          report(P(3), "failed", "echo reused", lost, reused),
+        ]);
+        expect(
+          seen.listed.jobs
+            .map(({ id, state }) => ({ id, state }))
+            .toSorted((a, b) => a.id.localeCompare(b.id)),
+        ).toStrictEqual([
+          { id: P(1), state: "done" },
+          { id: P(2), state: "failed" },
+          { id: P(3), state: "failed" },
+        ]);
+        expect(other.signalCode).toBe(null);
+        expect(yield* fileText(`${interrupted}/exit`)).toBe("killed interrupted\n");
+        expect(yield* fileExists(`${never}/exit`)).toBe(false);
+      }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
     30_000,
   );
 
@@ -408,7 +334,7 @@ describe("a daemon restart", () => {
           Effect.gen(function* () {
             yield* answering(models);
             yield* Effect.sleep("3 seconds");
-            const marker = yield* fileExists(`${dir}/shell/live/${P1}`);
+            const marker = yield* fileExists(`${dir}/shell/live/${P(1)}`);
             const listed = yield* Actions.call(JobsApi.actions.list, { session: S1 });
             process.kill(paused.pid, "SIGCONT");
             yield* noticeTexts(S1);
@@ -419,63 +345,9 @@ describe("a daemon restart", () => {
         expect(seen.marker).toBe(true);
         expect(seen.jobs).toStrictEqual([]);
         expect(seen.texts).toStrictEqual([
-          report(P1, "done", "echo late", "late\n[exit code 0]", path),
+          report(P(1), "done", "echo late", "late\n[exit code 0]", path),
         ]);
       }).pipe(Effect.scoped),
-    30_000,
-  );
-
-  it.live(
-    "settles, with no job and no report, a command its call's interrupt killed before pico stopped",
-    () =>
-      Effect.gen(function* () {
-        const dir = yield* tempDir;
-        const cwd = yield* tempDir;
-        const models = yield* scriptedModels;
-        yield* asUi(dir, models, create(S1, cwd));
-        const path = yield* planted(dir, cwd, "sleep 100", {
-          pid: 999_999,
-          exit: "killed interrupted\n",
-        });
-        const seen = yield* asUi(
-          dir,
-          models,
-          Effect.gen(function* () {
-            yield* answering(models);
-            yield* polled(
-              Effect.map(fileExists(`${dir}/shell/live/${P1}`), (there) =>
-                there ? undefined : true,
-              ),
-            );
-            yield* Effect.sleep("1 second");
-            return {
-              listed: yield* Actions.call(JobsApi.actions.list, { session: S1 }),
-              entries: yield* until(S1, () => true),
-            };
-          }),
-        );
-        expect(seen.listed.jobs).toStrictEqual([]);
-        expect(notices(seen.entries)).toStrictEqual([]);
-        expect(yield* fileText(`${path}/exit`)).toBe("killed interrupted\n");
-      }).pipe(Effect.scoped),
-    30_000,
-  );
-
-  it.live(
-    "adopts the other commands when the live marker of one cannot be read",
-    () =>
-      Effect.gen(function* () {
-        const dir = yield* tempDir;
-        const cwd = yield* tempDir;
-        const models = yield* scriptedModels;
-        yield* asUi(dir, models, create(S1, cwd));
-        const fs = yield* FileSystem.FileSystem;
-        yield* planted(dir, cwd, "echo unreadable", { id: P0, startedAgo: 60_000 });
-        yield* fs.chmod(`${dir}/shell/live/${P0}`, 0o000);
-        const path = yield* planted(dir, cwd, "echo ended", { pid: 999_999, exit: "exited 0\n" });
-        const texts = yield* second(dir, models, [S1]);
-        expect(texts).toStrictEqual([[report(P1, "done", "echo ended", "[exit code 0]", path)]]);
-      }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
     30_000,
   );
 });
@@ -490,8 +362,7 @@ const thisRun = Effect.runSync(
     return part;
   }),
 );
-const P0 = `01KDVDNB${thisRun}P0`;
-const P1 = `01KDVDNB${thisRun}P1`;
+const P = (n: number) => `01KDVDNB${thisRun}P${n}`;
 
 // Writes what pico/shell leaves on disk for a command of S1 in the foreground: its live marker and
 // meta.json, and, when given, the pid its wrapper records and its exit file.
@@ -508,7 +379,7 @@ const planted = (
 ) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-    const id = options.id ?? P1;
+    const id = options.id ?? P(1);
     const path = `${dir}/shell/${S1}/${id}`;
     yield* fs.makeDirectory(path, { recursive: true });
     yield* fs.makeDirectory(`${dir}/shell/live`, { recursive: true });

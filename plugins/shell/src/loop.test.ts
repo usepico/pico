@@ -1,9 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
-import { Actions } from "@usepico/kernel-api";
+import { Actions, Kernel } from "@usepico/kernel-api";
 import { JobsApi } from "@usepico/jobs/api";
 import { LoopApi } from "@usepico/loop/api";
+import { ShellApi } from "@usepico/shell/api";
 import {
   answer,
   asUi,
@@ -14,6 +15,7 @@ import {
   groupPids,
   nextRequest,
   notices,
+  polled,
   reply,
   runEnds,
   S1,
@@ -24,16 +26,6 @@ import {
   toolResults,
   until,
 } from "../test/shell.ts";
-
-// Polls every 20 ms until check answers a value other than undefined.
-const polled = <A>(check: Effect.Effect<A | undefined>) =>
-  Effect.gen(function* () {
-    for (;;) {
-      const value = yield* check;
-      if (value !== undefined) return value;
-      yield* Effect.sleep("20 millis");
-    }
-  });
 
 describe("the bash tool", () => {
   it.live(
@@ -103,7 +95,7 @@ describe("the bash tool", () => {
   );
 
   it.live(
-    "interrupting the run while a command runs in the foreground kills its process group within a second, and makes no job",
+    "interrupting the run while a command runs in the foreground kills its process group within a second, and makes no job; stop refuses the command before that, and leaves it running",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
@@ -116,9 +108,13 @@ describe("the bash tool", () => {
             yield* started(cwd);
             yield* answer(models, calls("bash", { command: "sleep 100 & sleep 100" }));
             const command = yield* polled(Effect.map(commandDirs(dir), (all) => all.at(0)));
-            const pids = yield* polled(
+            yield* polled(
               Effect.map(groupPids(command.pgid), (all) => (all.length >= 4 ? all : undefined)),
             );
+            const stop = yield* Kernel.call(ShellApi.actions.stop.name, {
+              job: command.path.split("/").at(-1) ?? "",
+            });
+            const pids = yield* groupPids(command.pgid);
             const from = yield* Clock.currentTimeMillis;
             yield* Actions.call(LoopApi.actions.interrupt, { session: S1 });
             yield* polled(
@@ -126,9 +122,10 @@ describe("the bash tool", () => {
             );
             const millis = (yield* Clock.currentTimeMillis) - from;
             const listed = yield* Actions.call(JobsApi.actions.list, { session: S1 });
-            return { command, pids, millis, jobs: listed.jobs };
+            return { command, stop, pids, millis, jobs: listed.jobs };
           }),
         );
+        expect(seen.stop).toMatchObject({ _tag: "Failure", code: "failed" });
         expect(seen.pids.length).toBeGreaterThanOrEqual(4);
         expect(seen.millis).toBeLessThan(1000);
         expect(seen.jobs).toStrictEqual([]);

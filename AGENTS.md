@@ -45,9 +45,9 @@ The vendored v4 source outranks Effect v3 documentation and model memory; confir
 
 ## Messages
 
-Word a message a person or a model reads, such as an error, status line, help text or refusal, the
-way most established tools word the same situation; run them or read their source, and cite the
-precedents in the PR body.
+Before writing a message a person or a model reads, such as an error, a status line, help text or a
+refusal, look up how established tools word the same situation, by running them or reading their
+source. Follow the convention most of them share, and cite the precedents in the PR body.
 
 ## Model-facing text
 
@@ -91,7 +91,7 @@ Use these names in code, UI text, and PRs.
 - **Action**: a named query, command, or stream a plugin defines. Plugins reach each other only
   through actions.
 - **Hook**: a value its plugin passes through the handlers other plugins register.
-- **Tool**: what a model sees and calls; a plugin maps it to an action.
+- **Tool**: what a model sees and calls. A tool is not an action; a plugin maps one to the other.
 - **Session**: one conversation in `pico/transcript`, with a cwd and no parent.
 - **Entry**: one row of a session: a global seq, a kind, an optional key, and data the transcript
   never reads.

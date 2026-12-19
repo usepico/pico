@@ -29,10 +29,8 @@ import loop from "@usepico/loop";
 import { modelsPlugin } from "@usepico/models";
 import { anthropicEvents, authFile, said } from "@usepico/models/testing";
 import server from "@usepico/server";
-import { ServerApi } from "@usepico/server/api";
 import { type Endpoint, ProtocolMismatch, readEndpoint, ServerRpcs } from "@usepico/server/client";
 import transcript from "@usepico/transcript";
-import type { Call } from "@usepico/ui-api";
 
 export const ProbeApi = Plugin.api("test/probe", {
   actions: {
@@ -113,43 +111,6 @@ export const probe = (state: ProbeState) =>
         };
       }),
   });
-
-type RootsHandler = (roots: ReadonlyArray<Call>) => Effect.Effect<ReadonlyArray<Call>, unknown>;
-
-const onRoots = (handler: RootsHandler) => () =>
-  Hooks.on(ServerApi.hooks.roots, handler, { stage: "extend" });
-
-const rootsPlugins = {
-  "acme/uiroot": (handler: RootsHandler) =>
-    Plugin.define(Plugin.api("acme/uiroot", {}), {
-      requires: [ServerApi],
-      setup: onRoots(handler),
-    }),
-  "acme/a": (handler: RootsHandler) =>
-    Plugin.define(Plugin.api("acme/a", {}), { requires: [ServerApi], setup: onRoots(handler) }),
-  "acme/b": (handler: RootsHandler) =>
-    Plugin.define(Plugin.api("acme/b", {}), { requires: [ServerApi], setup: onRoots(handler) }),
-  "acme/c": (handler: RootsHandler) =>
-    Plugin.define(Plugin.api("acme/c", {}), { requires: [ServerApi], setup: onRoots(handler) }),
-};
-
-const rootsPlugin = (name: keyof typeof rootsPlugins, handler: RootsHandler) => ({
-  definition: rootsPlugins[name](handler),
-  settings: {},
-  dir: name.replace("/", "-"),
-});
-
-export const appendsRoots = (name: keyof typeof rootsPlugins, calls: ReadonlyArray<unknown>) =>
-  rootsPlugin(name, (roots) =>
-    // The hook's schema is what rejects a call, so the test hands it values its type rules out.
-    Effect.succeed([...roots, ...(calls as ReadonlyArray<Call>)]),
-  );
-
-export const failsRoots = (name: keyof typeof rootsPlugins) =>
-  rootsPlugin(name, () => Effect.fail("the roots of this plugin are unavailable"));
-
-export const hangsRoots = (name: keyof typeof rootsPlugins, started: Deferred.Deferred<void>) =>
-  rootsPlugin(name, () => Effect.andThen(Deferred.succeed(started, undefined), Effect.never));
 
 export const tempDir = Effect.flatMap(FileSystem.FileSystem, (fs) =>
   fs.makeTempDirectoryScoped({ prefix: "pico-server-" }),

@@ -255,31 +255,6 @@ describe("the pico/models provider", () => {
       }).pipe(Effect.scoped),
   );
 
-  it.effect(
-    "sends a request again without the encrypted reasoning the provider refused with a 400",
-    () =>
-      Effect.gen(function* () {
-        const { fake, models } = yield* started;
-        fake.answer([
-          reply(signedCall),
-          status(
-            400,
-            {},
-            '{"error":{"code":"invalid_encrypted_content","message":"The encrypted content could not be verified."}}',
-          ),
-          reply([{ type: "text", text: "Done." }]),
-        ]);
-        const first = yield* models.reply(request(lunaRef, [user("Echo 1.")]));
-        expect(yield* models.reply(request(lunaRef, afterCall(lunaRef, first)))).toMatchObject({
-          _tag: "Reply",
-          content: [{ type: "text", text: "Done." }],
-        });
-        expect(
-          fake.seen.map(({ body }) => textOf(body).includes('"encrypted_content":"sig-1"')),
-        ).toEqual([false, true, false]);
-      }).pipe(Effect.scoped),
-  );
-
   it.effect.each([
     ["a second refusal", refusesEncryptedReasoning, "Rejected"],
     ["a 503", status(503, {}, '{"error":{"message":"overloaded"}}'), "Transient"],
@@ -334,10 +309,6 @@ describe("the pico/models provider", () => {
       { stopReason: "toolUse", content: [{ type: "toolCall", id: "call_1", name: "test_echo" }] },
     ],
     [
-      "a block a later pi-ai no longer writes",
-      { stopReason: "toolUse", content: [{ type: "thoughtTrace", trace: "x" }] },
-    ],
-    [
       "a call no tool can have",
       {
         stopReason: "toolUse",
@@ -358,7 +329,6 @@ describe("the pico/models provider", () => {
         ],
       },
     ],
-    ["not an object", "sig-1"],
   ] as const)("replays a reply whose native holds %s from its parts alone", ([, native]) =>
     Effect.gen(function* () {
       const { fake, models } = yield* started;

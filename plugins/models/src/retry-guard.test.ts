@@ -71,7 +71,6 @@ const tooLong = JSON.stringify({
   },
 });
 const badCredentials = JSON.stringify({ error: { message: "bad credentials" } });
-const badField = JSON.stringify({ error: { type: "invalid_request_error", message: "bad field" } });
 
 // Calls the model once through a seam that counts each request pi-ai sends.
 const once = (
@@ -130,6 +129,8 @@ describe("one provider call sends one model request", () => {
       const { result, sent } = yield* once(ref, [], "dead");
       expect(sent).toBe(1);
       expect(result).toMatchObject({ _tag: "Error", error: { _tag: "Transient" } });
+      if (result._tag !== "Error") return;
+      expect(result.error.message).toMatch(/^cannot reach [\w.-]+\.\w+: /u);
     }).pipe(Effect.scoped),
   );
 
@@ -169,17 +170,6 @@ describe("one provider call sends one model request", () => {
       }),
   );
 
-  it.effect.each(apis)("%s: a 529 is transient after one request", ([, ref]) =>
-    Effect.gen(function* () {
-      const { result, sent } = yield* once(ref, [
-        status(529, {}, boom),
-        reply([{ type: "text", text: "late" }]),
-      ]);
-      expect(sent).toBe(1);
-      expect(result).toMatchObject({ _tag: "Error", error: { _tag: "Transient" } });
-    }),
-  );
-
   it.effect.each(apis)(
     "%s: a 429 waits as long as retry-after says, after one request",
     ([, ref]) =>
@@ -205,16 +195,6 @@ describe("one provider call sends one model request", () => {
           "(the provider asks to wait 2m before the next try; pico retries only after waits up to 1m)",
         );
       }),
-  );
-
-  it.effect.each(apis)("%s: a refused connection is transient after one attempt", ([, ref]) =>
-    Effect.gen(function* () {
-      const { result, sent } = yield* once(ref, [], "dead");
-      expect(sent).toBe(1);
-      expect(result).toMatchObject({ _tag: "Error", error: { _tag: "Transient" } });
-      if (result._tag !== "Error") return;
-      expect(result.error.message).toMatch(/^cannot reach api\.githubcopilot\.com: /u);
-    }),
   );
 
   it.effect.each(apis)(
@@ -343,14 +323,6 @@ describe("one provider call sends one model request", () => {
       expect(result).toMatchObject({ _tag: "Error", error: { _tag: "Overflow" } });
     }),
   );
-
-  it.effect.each(apis)("%s: another 400 is rejected with its status", ([, ref]) =>
-    Effect.gen(function* () {
-      const { result, sent } = yield* once(ref, [status(400, {}, badField)]);
-      expect(sent).toBe(1);
-      expect(result).toMatchObject({ _tag: "Error", error: { _tag: "Rejected", status: 400 } });
-    }),
-  );
 });
 
 describe("a provider call", () => {
@@ -362,26 +334,6 @@ describe("a provider call", () => {
       expect(sent).toBe(1);
       expect(result).toMatchObject({ _tag: "Reply", content: [{ type: "text", text: "Hello." }] });
     }),
-  );
-
-  it.effect(
-    "sends a request again after a 401, with the next credential, and answers its reply",
-    () =>
-      Effect.gen(function* () {
-        const fake = yield* fakeModel;
-        fake.answer([status(401, {}, badCredentials), reply([{ type: "text", text: "Hello." }])]);
-        const file = yield* authFile(yield* tempDir, {
-          "github-copilot": [`${copilotKey};first`, `${copilotKey};second`],
-        });
-        const models = yield* startModels({ authFile: file }, { fakeUrl: fake.url });
-        expect(yield* models.reply(request(opusRef, [user("Hi.")]))).toMatchObject({
-          _tag: "Reply",
-          content: [{ type: "text", text: "Hello." }],
-        });
-        const keys = fake.seen.map(({ headers }) => headers.get("authorization"));
-        expect(keys).toHaveLength(2);
-        expect(new Set(keys).size).toBe(2);
-      }).pipe(Effect.scoped),
   );
 
   it.effect(

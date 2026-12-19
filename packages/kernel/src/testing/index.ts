@@ -18,9 +18,9 @@ import type { Definition } from "../plugin.ts";
 
 export type Mounted = readonly [name: string, definition: Definition, settings?: unknown];
 
-export type Script<A> = Effect.Effect<
+export type Script<A, E = ActionFailed> = Effect.Effect<
   A,
-  ActionFailed,
+  E,
   HandlerServices | Kernel | Uses<string> | Scope.Scope
 >;
 
@@ -48,14 +48,14 @@ const makeDirectories = (paths: ReadonlyArray<string>) =>
 // Boots plugins with their data under dir/<name>, and user and homedir under dir unless given, beside
 // test/ui, which requires every one of them and the kernel, registers handlers, and runs script once
 // the kernel has started.
-export const withKernel = <A>(
+export const withKernel = <A, E = ActionFailed>(
   plugins: ReadonlyArray<Mounted>,
-  script: Script<A>,
+  script: Script<A, E>,
   { dir, user, homedir, handlers = Effect.void }: KernelOptions = {},
-): Effect.Effect<A, ActionFailed, Scope.Scope> =>
+): Effect.Effect<A, E, Scope.Scope> =>
   Effect.gen(function* () {
     const root = dir ?? (yield* tempDir);
-    const done = yield* Deferred.make<A, ActionFailed>();
+    const done = yield* Deferred.make<A, E>();
     const ui: Definition = {
       ...Plugin.define(UiApi, {
         setup: () =>
@@ -80,7 +80,7 @@ export const withKernel = <A>(
       }),
       requires: [KernelApi, ...plugins.map(([, definition]) => definition.api)],
     };
-    const all: ReadonlyArray<Mounted> = [...plugins, ["ui", ui]];
+    const all: ReadonlyArray<Mounted> = [...plugins, ["test-ui", ui]];
     yield* makeDirectories(all.map(([name]) => `${root}/${name}`));
     return yield* Effect.scoped(
       Effect.andThen(

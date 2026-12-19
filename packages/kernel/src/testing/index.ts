@@ -26,6 +26,8 @@ export type Script<A> = Effect.Effect<
 
 export interface KernelOptions {
   readonly dir?: string;
+  readonly user?: string;
+  readonly homedir?: string;
   readonly handlers?: Effect.Effect<void, never, Hooks | Uses<string>>;
 }
 
@@ -43,12 +45,13 @@ const makeDirectories = (paths: ReadonlyArray<string>) =>
     }),
   ).pipe(Effect.provide(BunFileSystem.layer), Effect.orDie);
 
-// Boots plugins with their data under dir/<name> beside test/ui, which requires every one of them
-// and the kernel, registers handlers, and runs script once the kernel has started.
+// Boots plugins with their data under dir/<name>, and user and homedir under dir unless given, beside
+// test/ui, which requires every one of them and the kernel, registers handlers, and runs script once
+// the kernel has started.
 export const withKernel = <A>(
   plugins: ReadonlyArray<Mounted>,
   script: Script<A>,
-  { dir, handlers = Effect.void }: KernelOptions = {},
+  { dir, user, homedir, handlers = Effect.void }: KernelOptions = {},
 ): Effect.Effect<A, ActionFailed, Scope.Scope> =>
   Effect.gen(function* () {
     const root = dir ?? (yield* tempDir);
@@ -86,7 +89,11 @@ export const withKernel = <A>(
             plugins: all.map(([name, definition, settings = {}]) => ({
               definition,
               settings,
-              paths: { data: `${root}/${name}`, user: `${root}/user`, homedir: `${root}/home` },
+              paths: {
+                data: `${root}/${name}`,
+                user: user ?? `${root}/user`,
+                homedir: homedir ?? `${root}/home`,
+              },
             })),
           }),
         ),

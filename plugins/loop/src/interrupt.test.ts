@@ -3,6 +3,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Logger from "effect/Logger";
+import * as Queue from "effect/Queue";
 import { Actions, Hooks, KernelApi } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { TranscriptApi } from "@usepico/transcript/api";
@@ -24,6 +25,7 @@ import {
   text,
   until,
   user,
+  watchedModels,
 } from "../test/loop.ts";
 
 const { archive, send, interrupt } = LoopApi.actions;
@@ -36,14 +38,14 @@ describe("interrupt", () => {
     "ends the open run as Interrupted and ends its model request; no model-result follows, and a second interrupt answers Idle",
     () =>
       Effect.gen(function* () {
-        const models = yield* scriptedModels;
+        const models = yield* watchedModels;
         const seen = yield* asUi(
           models,
           Effect.gen(function* () {
             yield* started;
             const request = yield* nextRequest(models);
             const interrupted = yield* Actions.call(interrupt, { session: S1 });
-            yield* Deferred.await(request.interrupted);
+            yield* Queue.take(models.interrupted);
             yield* reply(request, text("先看一下电源"));
             const again = yield* Actions.call(interrupt, { session: S1 });
             return { interrupted, again, entries: yield* readAll(S1) };
@@ -98,16 +100,16 @@ describe("delete", () => {
     "answers NotArchived and deletes nothing for a session that is not archived; once archive ends the model request, deletes the session, then answers NotFound",
     () =>
       Effect.gen(function* () {
-        const models = yield* scriptedModels;
+        const models = yield* watchedModels;
         const seen = yield* asUi(
           models,
           Effect.gen(function* () {
             yield* started;
-            const request = yield* nextRequest(models);
+            yield* nextRequest(models);
             const refused = yield* Actions.call(remove, { session: S1 });
             const kept = kinds(yield* readAll(S1));
             yield* Actions.call(archive, { session: S1, archived: true });
-            yield* Deferred.await(request.interrupted);
+            yield* Queue.take(models.interrupted);
             const deleted = yield* Actions.call(remove, { session: S1 });
             return {
               refused,
@@ -203,7 +205,7 @@ describe("a session pico/transcript deletes before its run reads the session's c
 
 describe("a model request that holds on through an interrupt", () => {
   const held = Effect.gen(function* () {
-    const models = yield* scriptedModels;
+    const models = yield* watchedModels;
     models.stubborn.add(S1);
     return models;
   });

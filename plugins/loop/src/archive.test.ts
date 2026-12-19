@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Queue from "effect/Queue";
 import { Actions, Hooks } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { ToolCallId, ToolName } from "@usepico/models/api";
@@ -28,6 +29,7 @@ import {
   text,
   until,
   user,
+  watchedModels,
 } from "../test/loop.ts";
 
 const { archive, create, interrupt, notify, send } = LoopApi.actions;
@@ -113,16 +115,16 @@ describe("archive", () => {
     "ends the open run as Interrupted and writes archived true in one write, ends the model request, runs the archived hook, and answers Archived; again it answers Unchanged and writes nothing, and a notice is held",
     () =>
       Effect.gen(function* () {
-        const models = yield* scriptedModels;
+        const models = yield* watchedModels;
         const acme = yield* acmeNotifier;
         const calls: Array<typeof LoopApi.hooks.archived.value.Type> = [];
         const seen = yield* asUi(
           models,
           Effect.gen(function* () {
             yield* started;
-            const request = yield* nextRequest(models);
+            yield* nextRequest(models);
             const archived = yield* Actions.call(archive, { session: S1, archived: true });
-            yield* Deferred.await(request.interrupted);
+            yield* Queue.take(models.interrupted);
             const hookCalls = calls.length;
             const again = yield* Actions.call(archive, { session: S1, archived: true });
             const stopped = yield* Actions.call(interrupt, { session: S1 });

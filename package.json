@@ -9,7 +9,6 @@
       "plugins/*"
     ],
     "catalog": {
-      "@dnd-kit/core": "6.3.1",
       "@effect/platform-bun": "4.2.0",
       "@effect/platform-node": "4.2.0",
       "@effect/sql-sqlite-bun": "4.2.0",
@@ -29,7 +28,6 @@
       "react-dom": "19.3.1",
       "react-native": "0.88.1",
       "react-native-web": "0.22.0",
-      "tinykeys": "4.0.1",
       "typescript": "7.0.2",
       "vite": "8.4.1",
       "vitest": "5.1.2"
@@ -55,7 +53,7 @@
     "mobile": "bun packages/mobile/scripts/ios.ts",
     "mutate": "catchwire",
     "split-proof": "bun scripts/split-proof.ts",
-    "typecheck": "effect-tsgo tsc --noEmit -p tsconfig.json && effect-tsgo tsc --noEmit -p packages/renderer/tsconfig.json && effect-tsgo tsc --noEmit -p packages/desktop/tsconfig.json && effect-tsgo tsc --noEmit -p packages/mobile/tsconfig.json",
+    "typecheck": "effect-tsgo tsc --noEmit -p tsconfig.json && effect-tsgo tsc --noEmit -p packages/desktop/tsconfig.json && effect-tsgo tsc --noEmit -p packages/mobile/tsconfig.json",
     "test": "bun --bun run vitest run --changed origin/main --maxWorkers=2",
     "test:all": "bun --bun run vitest run",
     "test:rust": "cargo test --workspace --locked",

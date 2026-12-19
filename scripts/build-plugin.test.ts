@@ -60,7 +60,7 @@ describe("buildPlugin", () => {
     ["plugin-todo", "@acme/plugin-todo", "4.1.7"],
     ["plugin-audit", "@acme/plugin-audit", "4.2.0"],
   ])(
-    "bundles %s into <out>/<version>/ with the one effect copy its own directory resolves, also for kernel-api's imports of effect, and records the versions it bundled in package.json",
+    "bundles %s into <out>/<version>/ with the one effect copy its own directory resolves, also for kernel-api's imports of effect, beside a package.json naming its entry",
     async (fixture, name, effect) => {
       const dir = out();
       const built = await buildPlugin(join(fixtures, fixture), dir);
@@ -77,7 +77,7 @@ describe("buildPlugin", () => {
       expect(JSON.parse(readFileSync(join(built.dir, "package.json"), "utf8"))).toStrictEqual({
         name,
         type: "module",
-        pico: { entry: "dist/index.js", kernelApi: "0.1.0", effect },
+        pico: { entry: "dist/index.js" },
       });
       expect(effectCopies(readFileSync(join(built.dir, "dist", "index.js"), "utf8"))).toEqual([
         `effect@${effect}`,

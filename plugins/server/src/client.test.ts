@@ -10,11 +10,7 @@ import { silentDouble, tempDir, withProbe, writeFile } from "../test/server.ts";
 const token = "Ol9sdx3RmZ0bXAG9P8u2a1kZtUhq2c3Vl7bMYkC7f0w";
 
 const notRunning = (dataDir: string) =>
-  Effect.flip(
-    Effect.asVoid(Effect.flatMap(readEndpoint(dataDir), connect)).pipe(
-      Effect.catchTag("ProtocolMismatch", Effect.die),
-    ),
-  );
+  Effect.flip(Effect.asVoid(Effect.flatMap(readEndpoint(dataDir), connect)));
 
 const freePort = Effect.scoped(
   Effect.flatMap(BunHttpServer.make({ hostname: "127.0.0.1", port: 0 }), (server) =>

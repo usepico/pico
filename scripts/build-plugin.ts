@@ -21,25 +21,8 @@ import {
   unchangedSince,
 } from "./bundle-inputs.ts";
 
-const shared = ["@usepico/kernel-api", "effect"] as const;
-
-// The version of the copy of a package that an import from dir resolves to.
-const versionFrom = (name: string, dir: string): string => {
-  let at = dirname(Bun.resolveSync(name, dir));
-  while (
-    !existsSync(join(at, "package.json")) ||
-    manifest(join(at, "package.json")).name !== name
-  ) {
-    if (dirname(at) === at) throw new Error(`${name} resolves from ${dir} to no package.json`);
-    at = dirname(at);
-  }
-  const { version } = manifest(join(at, "package.json"));
-  if (typeof version !== "string") throw new Error(`${at}/package.json has no version`);
-  return version;
-};
-
 // Every import of effect or @usepico/kernel-api, including kernel-api's own imports of effect, resolves
-// from the plugin's directory, so the bundle holds one copy of each: the one package.json records.
+// from the plugin's directory, so the bundle holds one copy of each.
 const oneCopyFrom = (dir: string): Bun.BunPlugin => ({
   name: "one-copy-from-the-plugin",
   setup(build) {
@@ -113,8 +96,7 @@ const planOf = (dir: string) => {
         : undefined;
   if (typeof source.name !== "string") throw new Error(`${dir}/package.json has no name`);
   if (typeof main !== "string") throw new Error(`${dir}/package.json exports no "." entry`);
-  const [kernelApi, effect] = shared.map((name) => versionFrom(name, dir));
-  const pico = { entry, kernelApi, effect };
+  const pico = { entry };
   const pkg = `${JSON.stringify({ name: source.name, type: "module", pico }, null, 2)}\n`;
   return { main: join(dir, main), pkg, hook: source.pico };
 };

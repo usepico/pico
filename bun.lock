@@ -67,7 +67,6 @@
     },
     "packages/kernel-api": {
       "name": "@usepico/kernel-api",
-      "version": "0.1.0",
       "dependencies": {
         "effect": "catalog:",
       },

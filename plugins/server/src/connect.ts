@@ -17,8 +17,7 @@ import { Disconnected } from "./disconnected.ts";
 import { type Endpoint, socketUrl } from "./endpoint.ts";
 import { NotRunning, type NotRunningReason } from "./not-running.ts";
 import { answerWithin, noAnswer } from "./probe.ts";
-import { ProtocolMismatch } from "./protocol-mismatch.ts";
-import { protocolVersion, ServerRpcs } from "./protocol.ts";
+import { ServerRpcs } from "./protocol.ts";
 
 export interface Client {
   readonly call: (
@@ -102,7 +101,7 @@ const opened = (transport: Transport, endpoint: Endpoint) =>
       ),
     );
     const rpc = yield* Effect.provideContext(RpcClient.make(ServerRpcs), protocol);
-    const answer = yield* rpc.Initialize({ protocolVersion }).pipe(
+    yield* rpc.Initialize().pipe(
       Effect.catch((error) =>
         Effect.flatMap(Ref.get(pingTimedOut), (silent) =>
           unreachable(transport, endpoint, error, silent),
@@ -113,11 +112,6 @@ const opened = (transport: Transport, endpoint: Endpoint) =>
         orElse: () => Effect.fail(new NotRunning({ reason: noAnswer(endpoint) })),
       }),
     );
-    if (answer.protocolVersion !== protocolVersion)
-      return yield* new ProtocolMismatch({
-        server: answer.protocolVersion,
-        client: protocolVersion,
-      });
     const client: Client = {
       call: (action, input, { timeout } = {}) => {
         if (timeout === undefined)
@@ -162,5 +156,4 @@ const opened = (transport: Transport, endpoint: Endpoint) =>
 export const connectWith = (
   transport: Transport,
   endpoint: Endpoint,
-): Effect.Effect<Client, NotRunning | ProtocolMismatch, Scope.Scope> =>
-  inChildScope(opened(transport, endpoint));
+): Effect.Effect<Client, NotRunning, Scope.Scope> => inChildScope(opened(transport, endpoint));

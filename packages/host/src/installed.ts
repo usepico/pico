@@ -4,8 +4,6 @@ import type * as PlatformError from "effect/PlatformError";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as SchemaParser from "effect/SchemaParser";
-import { Built, incompatibility } from "./compat.ts";
-import { hostVersions } from "./host-versions.ts";
 import { messageOf } from "./issue-message.ts";
 import { parsedJson } from "./parsed-json.ts";
 
@@ -25,7 +23,7 @@ export const versionNameError = (name: string): string | undefined => {
 
 const Manifest = Schema.Struct({
   name: Schema.String,
-  pico: Schema.Struct({ entry: Schema.String, ...Built.fields }),
+  pico: Schema.Struct({ entry: Schema.String }),
 });
 
 const outside = (entry: string) =>
@@ -52,7 +50,5 @@ export const located = (home: string, pkg: string, version: string) =>
     if (name !== pkg) return yield* Effect.fail(`${file} names the package ${name}, not ${pkg}`);
     if (outside(pico.entry))
       return yield* Effect.fail(`${file}: pico.entry ${pico.entry} is outside ${dir}`);
-    const incompatible = incompatibility(pico, hostVersions);
-    if (incompatible !== undefined) return yield* Effect.fail(incompatible);
     return `${dir}/${pico.entry}`;
   });

@@ -164,11 +164,7 @@ describe("pico-runtime daemon", () => {
           _tag: "NoServerFile",
           file: serverFile(home),
         });
-        expect(
-          (yield* Effect.flip(
-            connect(endpoint).pipe(Effect.catchTag("ProtocolMismatch", Effect.die)),
-          )).reason,
-        ).toStrictEqual({
+        expect((yield* Effect.flip(connect(endpoint))).reason).toStrictEqual({
           _tag: "NothingListens",
           port: endpoint.port,
         });

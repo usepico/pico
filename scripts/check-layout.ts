@@ -102,9 +102,36 @@ const patternsIn = (target: ExportTarget): ReadonlyArray<string> =>
             ...patternsIn(value),
           ]);
 
+const noCompatibility = "pico keeps no compatibility before its first release";
+
+const migrationFile = /^(?<dir>(?:.*?\/)?migrations)\/(?<name>.+)$/u;
+
+const migrationProblems = (files: ReadonlyArray<string>): ReadonlyArray<string> =>
+  [
+    ...Map.groupBy(
+      files.toSorted().flatMap((path) => {
+        const { dir = "", name = "" } = migrationFile.exec(path)?.groups ?? {};
+        return dir === "" ? [] : [{ dir, name }];
+      }),
+      ({ dir }) => dir,
+    ),
+  ].flatMap(([dir, inside]) => {
+    const names = inside.map(({ name }) => name);
+    return names.length === 1 && /^0001-[\w-]+\.ts$/u.test(names[0] ?? "")
+      ? []
+      : [
+          `${dir} holds ${names.join(", ")}; a migrations/ directory holds exactly one file, 0001-<name>.ts. Edit 0001 in place: ${noCompatibility}.`,
+        ];
+  });
+
 const manifestProblems = (path: string, text: string): ReadonlyArray<string> => {
   const manifest = decodeManifest(text);
   return [
+    ...(manifest.version === undefined
+      ? []
+      : [
+          `${path} has a "version" field; delete it: ${noCompatibility}, so its packages carry no version.`,
+        ]),
     ...(manifest.imports === undefined
       ? []
       : [
@@ -138,7 +165,7 @@ const readmeProblems = (root: string, files: ReadonlyArray<string>): ReadonlyArr
 };
 
 export const checkLayout = (root: string, files: ReadonlyArray<string>): ReadonlyArray<string> => {
-  const problems: string[] = [...readmeProblems(root, files)];
+  const problems: string[] = [...readmeProblems(root, files), ...migrationProblems(files)];
   const parsed: Parsed[] = [];
   for (const path of files.toSorted()) {
     const text = readFileSync(join(root, path), "utf8");

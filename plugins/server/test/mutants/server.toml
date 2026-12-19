@@ -15,20 +15,6 @@ replace = 'fs.chmod(temp, 0o644)'
 catcher = { test = 'plugins/server/src/serve.test.ts', title = 'writes server.json with its port and a 43-character token for its owner only once every plugin is set up' }
 
 [[mutant]]
-id = 'server: Initialize answers another version'
-file = 'plugins/server/src/serve.ts'
-find = 'Initialize: () => Effect.succeed({ protocolVersion }),'
-replace = 'Initialize: () => Effect.succeed({ protocolVersion: protocolVersion + 1 }),'
-catcher = { test = 'plugins/server/src/protocol.test.ts', title = 'answers Initialize with protocol version 3 alone, to a client of that version and to one of another' }
-
-[[mutant]]
-id = 'server: the protocol stays at version 2'
-file = 'plugins/server/src/protocol.ts'
-find = 'export const protocolVersion = 3;'
-replace = 'export const protocolVersion = 2;'
-catcher = { test = 'plugins/server/src/protocol.test.ts', title = 'answers Initialize with protocol version 3 alone, to a client of that version and to one of another' }
-
-[[mutant]]
 id = 'server: the serving work ends once server.json is written'
 file = 'plugins/server/src/index.ts'
 find = '''
@@ -204,33 +190,6 @@ replace = '''
 });
 '''
 catcher = { test = 'plugins/server/src/protocol.test.ts', title = 'refuses a request whose payload has a key the protocol does not define' }
-
-[[mutant]]
-id = 'server: an Initialize accepts keys the protocol does not define'
-file = 'plugins/server/src/protocol.ts'
-find = '''
-  success: Schema.Struct({ protocolVersion: Schema.Int }),
-}).annotate(Rpc.ParseOptions, { onExcessProperty: "error" });
-'''
-replace = '''
-  success: Schema.Struct({ protocolVersion: Schema.Int }),
-});
-'''
-catcher = { test = 'plugins/server/src/protocol.test.ts', title = 'refuses a request whose payload has a key the protocol does not define' }
-
-[[mutant]]
-id = 'server: connect takes any protocol version'
-file = 'plugins/server/src/connect.ts'
-find = 'if (answer.protocolVersion !== protocolVersion)'
-replace = 'if (false)'
-catcher = { test = 'plugins/server/src/protocol.test.ts', title = 'fails connect with ProtocolMismatch naming both versions when the server speaks another' }
-
-[[mutant]]
-id = 'server: ProtocolMismatch names one version'
-file = 'plugins/server/src/protocol-mismatch.ts'
-find = ', and this client speaks version ${this.client}'
-replace = ''
-catcher = { test = 'plugins/server/src/protocol.test.ts', title = 'fails connect with ProtocolMismatch naming both versions when the server speaks another' }
 
 [[mutant]]
 id = 'server: a missing server.json is unreadable'

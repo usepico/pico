@@ -12,16 +12,11 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as PubSub from "effect/PubSub";
-import * as Rpc from "effect/rpc/Rpc";
-import * as RpcClient from "effect/rpc/RpcClient";
-import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as RpcSerialization from "effect/rpc/RpcSerialization";
 import * as RpcServer from "effect/rpc/RpcServer";
 import * as Queue from "effect/Queue";
-import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
-import * as Socket from "effect/socket/Socket";
 import * as Stream from "effect/Stream";
 import * as Kernel from "@usepico/kernel";
 import { Action, ActionFailed, Decision, Hooks, KernelApi, Plugin } from "@usepico/kernel-api";
@@ -29,7 +24,7 @@ import loop from "@usepico/loop";
 import { modelsPlugin } from "@usepico/models";
 import { anthropicEvents, authFile, said } from "@usepico/models/testing";
 import server from "@usepico/server";
-import { type Endpoint, ProtocolMismatch, readEndpoint, ServerRpcs } from "@usepico/server/client";
+import { type Endpoint, readEndpoint, ServerRpcs } from "@usepico/server/client";
 import transcript from "@usepico/transcript";
 
 export const ProbeApi = Plugin.api("test/probe", {
@@ -213,61 +208,6 @@ export const rawExits = (endpoint: Endpoint, requests: ReadonlyArray<Record<stri
       }
     };
     return Effect.sync(() => ws.terminate());
-  });
-
-// A server that speaks the protocol but answers Initialize with another version.
-export const versionDouble = (version: number) =>
-  Effect.gen(function* () {
-    const http = yield* BunHttpServer.make({ hostname: "127.0.0.1", port: 0 });
-    if (http.address._tag === "UnixPathAddress") return yield* Effect.die("not TCP");
-    const handlers = ServerRpcs.toLayer({
-      Initialize: () => Effect.succeed({ protocolVersion: version }),
-      Call: () => Effect.die("the double answers only Initialize"),
-      Subscribe: () => Stream.die("the double answers only Initialize"),
-    });
-    const served = yield* Layer.build(Layer.merge(handlers, RpcSerialization.layerNdjson));
-    yield* http.serve(
-      yield* Effect.provideContext(RpcServer.toHttpEffectWebsocket(ServerRpcs), served),
-    );
-    return { port: http.address.port, token: "a".repeat(43) };
-  });
-
-// Initialize as a client of protocol version 2 sends and decodes it: the answer is protocolVersion
-// and optional roots, and a key it does not define is a defect.
-class VersionTwoRpcs extends RpcGroup.make(
-  Rpc.make("Initialize", {
-    payload: { protocolVersion: Schema.Int },
-    success: Schema.Struct({
-      protocolVersion: Schema.Int,
-      roots: Schema.optionalKey(Schema.Array(Schema.Unknown)),
-    }),
-  }).annotate(Rpc.ParseOptions, { onExcessProperty: "error" }),
-) {}
-
-export const connectVersionTwo = (endpoint: Endpoint) =>
-  Effect.gen(function* () {
-    const url = `ws://127.0.0.1:${endpoint.port}/rpc?token=${endpoint.token}`;
-    const socket = Layer.effect(
-      Socket.Socket,
-      Socket.fromWebSocket(
-        Effect.acquireRelease(
-          Effect.sync(() => new WebSocket(url)),
-          (ws) => Effect.sync(() => ws.terminate()),
-        ),
-        { disableReconnects: true },
-      ),
-    );
-    const protocol = yield* Layer.build(
-      RpcClient.layerProtocolSocket({ retryPolicy: Schedule.recurs(0) }).pipe(
-        Layer.provide(socket),
-        Layer.provide(RpcSerialization.layerNdjson),
-      ),
-    );
-    const rpc = yield* Effect.provideContext(RpcClient.make(VersionTwoRpcs), protocol);
-    const answer = yield* rpc.Initialize({ protocolVersion: 2 });
-    if (answer.protocolVersion !== 2)
-      return yield* new ProtocolMismatch({ server: answer.protocolVersion, client: 2 });
-    return answer;
   });
 
 // Opens a websocket, sends each request as one frame, and answers once they are sent. Dropping it

@@ -265,3 +265,47 @@ file = 'scripts/check-layout.ts'
 find = '[^/]+(?=\/)/u'
 replace = '[^/]+/u'
 catcher = { test = 'scripts/check-layout.test.ts', title = 'passes a README.md of 20 lines, and files outside a directory under packages/ or plugins/' }
+
+[[mutant]]
+id = 'migrations: a migrations/ directory may hold a second migration'
+file = 'scripts/check-layout.ts'
+find = 'return names.length === 1 && '
+replace = 'return '
+catcher = { test = 'scripts/check-layout.test.ts', title = 'fails a migrations/ directory with a second migration, also in a subdirectory, and one whose migration is not 0001-<name>.ts' }
+
+[[mutant]]
+id = 'migrations: the one migration may have any number'
+file = 'scripts/check-layout.ts'
+find = '/^0001-[\w-]+\.ts$/u'
+replace = '/^\d{4}-[\w-]+\.ts$/u'
+catcher = { test = 'scripts/check-layout.test.ts', title = 'fails a migrations/ directory with a second migration, also in a subdirectory, and one whose migration is not 0001-<name>.ts' }
+
+[[mutant]]
+id = 'migrations: a file in a subdirectory of migrations/ escapes the count'
+file = 'scripts/check-layout.ts'
+find = '(?<name>.+)$/u'
+replace = '(?<name>[^/]+)$/u'
+catcher = { test = 'scripts/check-layout.test.ts', title = 'fails a migrations/ directory with a second migration, also in a subdirectory, and one whose migration is not 0001-<name>.ts' }
+
+[[mutant]]
+id = 'migrations: a migrations/ directory inside another one counts on its own'
+file = 'scripts/check-layout.ts'
+find = '(?:.*?\/)?migrations)'
+replace = '(?:.*\/)?migrations)'
+catcher = { test = 'scripts/check-layout.test.ts', title = 'fails a migrations/ directory with a second migration, also in a subdirectory, and one whose migration is not 0001-<name>.ts' }
+
+[[mutant]]
+id = 'package versions: a package.json may carry a version'
+file = 'scripts/check-layout.ts'
+find = 'manifest.version === undefined'
+replace = 'true'
+catcher = { test = 'scripts/check-layout.test.ts', title = 'fails a package.json with a version field' }
+
+[[mutant]]
+id = 'package versions: decoding a package.json drops its version field'
+file = 'scripts/package-exports.ts'
+find = '''
+  version: Schema.optional(Schema.Unknown),
+'''
+replace = ''
+catcher = { test = 'scripts/check-layout.test.ts', title = 'fails a package.json with a version field' }

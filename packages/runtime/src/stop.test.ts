@@ -12,7 +12,7 @@ import {
   tempDir,
   writeFile,
 } from "../test/runtime-process.ts";
-import { withFirstParty } from "../test/first-party.ts";
+import { installed } from "../test/disk-plugins.ts";
 
 const listed = { _tag: "Success", output: [] };
 const restarting = { _tag: "Success", output: { _tag: "Restarting" } };
@@ -46,7 +46,7 @@ describe("pico-runtime daemon stops", () => {
       Effect.gen(function* () {
         const root = yield* tempDir;
         const home = `${root}/home`;
-        yield* withFirstParty(home);
+        yield* installed(root, home, {});
         const daemon = yield* spawned({ args: ["--home", home, "daemon"], root });
         yield* daemon.ready;
         expect(yield* called(home, "pico/daemon/restart")).toStrictEqual(restarting);
@@ -63,7 +63,7 @@ describe("pico-runtime daemon stops", () => {
       Effect.gen(function* () {
         const root = yield* tempDir;
         const home = `${root}/home`;
-        yield* withFirstParty(home);
+        yield* installed(root, home, {});
         const daemon = yield* spawned({ args: ["--home", home, "daemon"], root });
         yield* daemon.ready;
         const clients = yield* Effect.all([clientOf(home), clientOf(home)], { concurrency: 2 });
@@ -97,7 +97,7 @@ describe("pico-runtime daemon stops", () => {
       Effect.gen(function* () {
         const root = yield* tempDir;
         const home = `${root}/home`;
-        yield* withFirstParty(home);
+        yield* installed(root, home, {});
         const daemon = yield* spawned({
           args: ["--home", home, "daemon"],
           root,
@@ -120,7 +120,7 @@ describe("pico-runtime daemon stops", () => {
       Effect.gen(function* () {
         const root = yield* tempDir;
         const home = `${root}/home`;
-        yield* withFirstParty(home);
+        yield* installed(root, home, {});
         const picoToml = `${home}/user/pico.toml`;
         yield* writeFile(`${home}/user/.keep`, "");
         Bun.spawnSync(["mkfifo", picoToml]);
@@ -148,7 +148,7 @@ describe("pico-runtime daemon stops", () => {
       Effect.gen(function* () {
         const root = yield* tempDir;
         const home = `${root}/home`;
-        yield* withFirstParty(home);
+        yield* installed(root, home, {});
         const launcher = Bun.spawn(["true"]);
         yield* Effect.promise(() => launcher.exited);
         const daemon = yield* spawned({
@@ -170,7 +170,7 @@ describe("pico-runtime daemon stops", () => {
       Effect.gen(function* () {
         const root = yield* tempDir;
         const home = `${root}/home`;
-        yield* withFirstParty(home);
+        yield* installed(root, home, {});
         // perl forks a child that exits at once, and never reaps it. It resets SIGCHLD first: a
         // runner that ignores SIGCHLD passes that on, and the kernel then reaps every child itself.
         const parent = yield* Effect.acquireRelease(
@@ -229,7 +229,7 @@ describe("pico-runtime daemon stops", () => {
         const daemons = yield* Effect.forEach(cases, ({ stdin, env }, index) =>
           Effect.gen(function* () {
             const home = `${root}/home-${index}`;
-            yield* withFirstParty(home);
+            yield* installed(root, home, {});
             const daemon = yield* spawned({ args: ["--home", home, "daemon"], root, stdin, env });
             yield* daemon.ready;
             return { home, daemon };

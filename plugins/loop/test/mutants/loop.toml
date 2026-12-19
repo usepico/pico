@@ -142,7 +142,7 @@ replace = '''
         stalls: 0,
         resumed: true,
 '''
-catcher = { test = 'plugins/loop/src/restart.test.ts', title = 'counts the resume as a stall, so four errors and a restart end the run Failed' }
+catcher = { test = 'plugins/loop/src/restart.test.ts', title = 'counts the resume as a stall and asks the model at once, without the wait the error before it named, so three errors, a restart and a fourth error end the run Failed' }
 
 [[mutant]]
 id = 'loop: an input that arrived during a request stays before its reply'
@@ -549,7 +549,7 @@ id = "loop: a tool-result written without an action no longer decodes"
 file = 'plugins/loop/src/entry.ts'
 find = 'action: Schema.optionalKey(ActionName),'
 replace = 'action: ActionName,'
-catcher = { test = 'plugins/loop/src/restart.test.ts', title = "resumes a run whose tool-results were written before they carried action and output, sends the model each result's text, and stores action and output for a call it answers after the restart" }
+catcher = { test = 'plugins/loop/src/tool-calls.test.ts', title = 'answers a call no handler answers as failed, no plugin ran the tool, and calls the model again' }
 
 [[mutant]]
 id = "loop: the request hook's value has no cwd"

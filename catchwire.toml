@@ -59,7 +59,7 @@ source = [
   "scripts/**/*.{ts,tsx}",
   "packages/*/src/**/*.rs",
 ]
-exclude = ["**/test/**"]
+exclude = ["**/test/**", "**/src/testing/**"]
 ignore = [
   '^\s*//',
   '^\s*/\*[\s\S]*?\*/',

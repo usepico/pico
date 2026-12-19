@@ -315,7 +315,7 @@ id = "loop: an interrupt that finds no open run answers Idle while a closed run'
 file = 'plugins/loop/src/index.ts'
 find = 'yield* fibers.stop(session, ended.last ?? undefined);'
 replace = ''
-catcher = { test = 'plugins/loop/src/interrupt.test.ts', title = 'keeps a later interrupt from answering Idle until it ends' }
+catcher = { test = 'plugins/loop/src/interrupt.test.ts', title = 'keeps later interrupts from answering and a third run from calling the model until it ends, though the run between them was interrupted' }
 
 [[mutant]]
 id = "loop: find starts no fiber for a session's open run"

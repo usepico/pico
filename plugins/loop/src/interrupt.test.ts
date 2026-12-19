@@ -218,12 +218,13 @@ describe("a model request that holds on through an interrupt", () => {
       const first = yield* nextRequest(models);
       const firstStop = yield* Effect.forkChild(Actions.call(interrupt, { session: S1 }));
       yield* until(S1, runEnds(1));
-      yield* Actions.call(send, { session: S1, id: I2, text: "算了，查下墨盒" });
       return { first, firstStop };
     });
+  const answered = (fibers: ReadonlyArray<Fiber.Fiber<unknown, unknown>>) =>
+    fibers.filter((fiber) => fiber.pollUnsafe() !== undefined).length;
 
   it.effect(
-    "keeps a third run from calling the model until it ends, though the run between them was interrupted",
+    "keeps later interrupts from answering and a third run from calling the model until it ends, though the run between them was interrupted",
     () =>
       Effect.gen(function* () {
         const models = yield* held;
@@ -231,26 +232,30 @@ describe("a model request that holds on through an interrupt", () => {
           models,
           Effect.gen(function* () {
             const { first, firstStop } = yield* holdFirstRun(models);
+            const idleStop = yield* Effect.forkChild(Actions.call(interrupt, { session: S1 }));
+            yield* settle;
+            yield* Actions.call(send, { session: S1, id: I2, text: "算了，查下墨盒" });
             const secondStop = yield* Effect.forkChild(Actions.call(interrupt, { session: S1 }));
             yield* until(S1, runEnds(2));
             yield* Actions.call(send, { session: S1, id: I3, text: "还是不行" });
             yield* settle;
-            const requestsWhileHeld = models.seen.length;
+            const stops = [firstStop, idleStop, secondStop];
+            const whileHeld = { requests: models.seen.length, answered: answered(stops) };
             yield* reply(first, text("too late"));
-            const stops = [yield* Fiber.join(firstStop), yield* Fiber.join(secondStop)];
+            const answers = yield* Fiber.joinAll(stops);
             const third = yield* nextRequest(models);
             yield* reply(third, text("先看一下电源"));
             return {
-              requestsWhileHeld,
-              stops: stops.map(({ _tag }) => _tag),
+              whileHeld,
+              answers: answers.map(({ _tag }) => _tag),
               messages: third.input.messages,
               entries: kinds(yield* until(S1, runEnds(3))),
             };
           }),
         );
         expect(seen).toStrictEqual({
-          requestsWhileHeld: 1,
-          stops: ["Interrupted", "Interrupted"],
+          whileHeld: { requests: 1, answered: 0 },
+          answers: ["Interrupted", "Idle", "Interrupted"],
           messages: [user("打印机打印不了"), user("算了，查下墨盒"), user("还是不行")],
           entries: [
             "model",
@@ -269,93 +274,43 @@ describe("a model request that holds on through an interrupt", () => {
       }).pipe(Effect.scoped),
   );
 
-  it.effect("keeps a later interrupt from answering Idle until it ends", () =>
-    Effect.gen(function* () {
-      const models = yield* held;
-      const seen = yield* asUi(
-        models,
-        Effect.gen(function* () {
-          yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
-          yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
-          const first = yield* nextRequest(models);
-          const firstStop = yield* Effect.forkChild(Actions.call(interrupt, { session: S1 }));
-          yield* until(S1, runEnds(1));
-          const secondStop = yield* Effect.forkChild(
-            Effect.map(Actions.call(interrupt, { session: S1 }), (stopped) => ({
-              stopped,
-              heldWhenAnswered: models.inFlight.includes(S1),
-            })),
-          );
-          yield* settle;
-          yield* reply(first, text("too late"));
-          yield* Fiber.join(firstStop);
-          return yield* Fiber.join(secondStop);
-        }),
-      );
-      expect(seen).toStrictEqual({ stopped: { _tag: "Idle" }, heldWhenAnswered: false });
-    }).pipe(Effect.scoped),
-  );
-
-  it.effect("keeps an interrupt during an archive from answering Idle until it ends", () =>
-    Effect.gen(function* () {
-      const models = yield* held;
-      const seen = yield* asUi(
-        models,
-        Effect.gen(function* () {
-          yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
-          yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
-          const first = yield* nextRequest(models);
-          const archiving = yield* Effect.forkChild(
-            Actions.call(archive, { session: S1, archived: true }),
-          );
-          yield* settle;
-          const stopping = yield* Effect.forkChild(
-            Effect.map(Actions.call(interrupt, { session: S1 }), (stopped) => ({
-              stopped,
-              heldWhenAnswered: models.inFlight.includes(S1),
-            })),
-          );
-          yield* settle;
-          yield* reply(first, text("too late"));
-          yield* Fiber.join(archiving);
-          return yield* Fiber.join(stopping);
-        }),
-      );
-      expect(seen).toStrictEqual({ stopped: { _tag: "Idle" }, heldWhenAnswered: false });
-    }).pipe(Effect.scoped),
-  );
-
-  it.effect("keeps archive from answering until it ends, though a later run waits behind it", () =>
-    Effect.gen(function* () {
-      const models = yield* held;
-      const seen = yield* asUi(
-        models,
-        Effect.gen(function* () {
-          const { first, firstStop } = yield* holdFirstRun(models);
-          const archiving = yield* Effect.forkChild(
-            Effect.map(Actions.call(archive, { session: S1, archived: true }), (archived) => ({
-              archived: archived._tag,
-              heldWhenAnswered: models.inFlight.includes(S1),
-            })),
-          );
-          yield* settle;
-          yield* reply(first, text("too late"));
-          yield* Fiber.join(firstStop);
-          return {
-            ...(yield* Fiber.join(archiving)),
-            deleted: yield* Actions.call(remove, { session: S1 }),
-            session: yield* Actions.call(TranscriptApi.actions.session, { session: S1 }),
-            requests: models.seen.length,
-          };
-        }),
-      );
-      expect(seen).toStrictEqual({
-        archived: "Archived",
-        heldWhenAnswered: false,
-        deleted: { _tag: "Deleted" },
-        session: null,
-        requests: 1,
-      });
-    }).pipe(Effect.scoped),
+  it.effect(
+    "keeps archive and an interrupt during it from answering until it ends, though a later run waits behind it",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* held;
+        const seen = yield* asUi(
+          models,
+          Effect.gen(function* () {
+            const { first, firstStop } = yield* holdFirstRun(models);
+            yield* Actions.call(send, { session: S1, id: I2, text: "算了，查下墨盒" });
+            const archiving = yield* Effect.forkChild(
+              Actions.call(archive, { session: S1, archived: true }),
+            );
+            yield* settle;
+            const stopping = yield* Effect.forkChild(Actions.call(interrupt, { session: S1 }));
+            yield* settle;
+            const whileHeld = answered([archiving, stopping]);
+            yield* reply(first, text("too late"));
+            yield* Fiber.join(firstStop);
+            return {
+              whileHeld,
+              archived: (yield* Fiber.join(archiving))._tag,
+              stopped: yield* Fiber.join(stopping),
+              deleted: yield* Actions.call(remove, { session: S1 }),
+              session: yield* Actions.call(TranscriptApi.actions.session, { session: S1 }),
+              requests: models.seen.length,
+            };
+          }),
+        );
+        expect(seen).toStrictEqual({
+          whileHeld: 0,
+          archived: "Archived",
+          stopped: { _tag: "Idle" },
+          deleted: { _tag: "Deleted" },
+          session: null,
+          requests: 1,
+        });
+      }).pipe(Effect.scoped),
   );
 });

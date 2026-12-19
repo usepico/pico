@@ -9,13 +9,12 @@ import { TranscriptApi } from "@usepico/transcript/api";
 import {
   answer,
   asUi,
-  dataDir,
   fable,
   I1,
   I2,
   nextRequest,
-  type ReplyOutput,
   reply,
+  type ReplyOutput,
   runEnds,
   S1,
   scriptedModels,
@@ -49,7 +48,6 @@ describe("a run's model errors", () => {
       Effect.gen(function* () {
         const models = yield* scriptedModels;
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* started;
@@ -82,7 +80,6 @@ describe("a run's model errors", () => {
       Effect.gen(function* () {
         const models = yield* scriptedModels;
         const counts = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* started;
@@ -108,7 +105,6 @@ describe("a run's model errors", () => {
     Effect.gen(function* () {
       const models = yield* scriptedModels;
       const entries = yield* asUi(
-        yield* dataDir,
         models,
         Effect.gen(function* () {
           yield* started;
@@ -131,7 +127,6 @@ describe("a run's model errors", () => {
     Effect.gen(function* () {
       const models = yield* scriptedModels;
       const entries = yield* asUi(
-        yield* dataDir,
         models,
         Effect.andThen(
           Effect.andThen(started, answer(models, rejected("bad request"))),
@@ -147,7 +142,6 @@ describe("a run's model errors", () => {
     Effect.gen(function* () {
       const models = yield* scriptedModels;
       const entries = yield* asUi(
-        yield* dataDir,
         models,
         Effect.gen(function* () {
           yield* Actions.call(TranscriptApi.actions.create, { id: S1, cwd: "/tmp/w" });
@@ -169,7 +163,6 @@ describe("a run's model errors", () => {
       const models = yield* scriptedModels;
       const failure = new ActionFailed({ reason: new Invalid({ message: "messages: bad part" }) });
       const entries = yield* asUi(
-        yield* dataDir,
         models,
         Effect.gen(function* () {
           yield* started;
@@ -195,7 +188,6 @@ describe("a run that cannot read its session", () => {
     Effect.gen(function* () {
       const models = yield* scriptedModels;
       const seen = yield* asUi(
-        yield* dataDir,
         models,
         Effect.gen(function* () {
           yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
@@ -269,7 +261,6 @@ describe("a run that breaks while an input waits", () => {
       const models = yield* scriptedModels;
       const { state, hook } = denyReads(1);
       const seen = yield* asUi(
-        yield* dataDir,
         models,
         Effect.gen(function* () {
           yield* breakWithWaitingInput(models, state);
@@ -277,7 +268,7 @@ describe("a run that breaks while an input waits", () => {
           yield* reply(next, text("墨盒还有一半"));
           return { messages: next.input.messages, entries: yield* until(S1, runEnds(2)) };
         }),
-        hook,
+        { more: hook },
       );
       expect(seen.messages).toStrictEqual([user("打印机打印不了"), user("算了，查下墨盒")]);
       expect(shown(seen.entries).map(({ kind }) => kind)).toStrictEqual([
@@ -303,13 +294,12 @@ describe("a run that breaks while an input waits", () => {
         const models = yield* scriptedModels;
         const { state, hook } = denyReads(Number.POSITIVE_INFINITY);
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             const entries = yield* breakWithWaitingInput(models, state);
             return { entries, interrupted: yield* Actions.call(interrupt, { session: S1 }) };
           }),
-          hook,
+          { more: hook },
         );
         expect(shown(seen.entries).map(({ kind }) => kind)).toStrictEqual([
           "model",

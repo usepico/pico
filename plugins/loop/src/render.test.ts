@@ -11,7 +11,6 @@ import { TranscriptApi } from "@usepico/transcript/api";
 import {
   answer,
   asUi,
-  dataDir,
   fable,
   I1,
   I2,
@@ -25,6 +24,7 @@ import {
   S2,
   S9,
   scriptedModels,
+  tempDir,
   text,
   transient,
   until,
@@ -92,7 +92,6 @@ describe("pico/loop/render", () => {
       Effect.gen(function* () {
         const models = yield* scriptedModels;
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
@@ -108,7 +107,7 @@ describe("pico/loop/render", () => {
             yield* until(S1, runEnds(2));
             return { ended, before, after, rendered, sent: next.input };
           }),
-          withPartAndTool,
+          { more: withPartAndTool },
         );
         expect(seen.rendered).toStrictEqual({
           model: fable,
@@ -142,7 +141,6 @@ describe("pico/loop/render", () => {
           callOf("c3", "sleep"),
         ]);
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
@@ -159,22 +157,27 @@ describe("pico/loop/render", () => {
             yield* until(S1, runEnds(1));
             return { entries, before, after, rendered, latest: latest.input };
           }),
-          () =>
-            Effect.andThen(
-              withPartAndTool(),
-              Hooks.on(
-                LoopApi.hooks["tool-call"],
-                (value) =>
-                  Effect.gen(function* () {
-                    if (value.call.name === "sleep") {
-                      yield* Deferred.succeed(started, undefined);
-                      yield* Deferred.await(release);
-                    }
-                    return { ...value, result: { failed: false, text: `${value.call.name} ran` } };
-                  }),
-                { stage: "extend" },
+          {
+            more: () =>
+              Effect.andThen(
+                withPartAndTool(),
+                Hooks.on(
+                  LoopApi.hooks["tool-call"],
+                  (value) =>
+                    Effect.gen(function* () {
+                      if (value.call.name === "sleep") {
+                        yield* Deferred.succeed(started, undefined);
+                        yield* Deferred.await(release);
+                      }
+                      return {
+                        ...value,
+                        result: { failed: false, text: `${value.call.name} ran` },
+                      };
+                    }),
+                  { stage: "extend" },
+                ),
               ),
-            ),
+          },
         );
         const executing = seen.entries.findLast(({ kind }) => kind === "model-result");
         expect(seen.entries.map(({ kind }) => kind).slice(-3)).toStrictEqual([
@@ -206,7 +209,6 @@ describe("pico/loop/render", () => {
         const started = yield* Deferred.make<void>();
         const release = yield* Deferred.make<void>();
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
@@ -222,17 +224,19 @@ describe("pico/loop/render", () => {
             yield* until(S1, runEnds(1));
             return { entries, rendered, first: first.input };
           }),
-          () =>
-            Hooks.on(
-              LoopApi.hooks["tool-call"],
-              (value) =>
-                Effect.gen(function* () {
-                  yield* Deferred.succeed(started, undefined);
-                  yield* Deferred.await(release);
-                  return { ...value, result: { failed: false, text: "slept" } };
-                }),
-              { stage: "extend" },
-            ),
+          {
+            more: () =>
+              Hooks.on(
+                LoopApi.hooks["tool-call"],
+                (value) =>
+                  Effect.gen(function* () {
+                    yield* Deferred.succeed(started, undefined);
+                    yield* Deferred.await(release);
+                    return { ...value, result: { failed: false, text: "slept" } };
+                  }),
+                { stage: "extend" },
+              ),
+          },
         );
         const result = seen.entries.find(({ kind }) => kind === "model-result");
         expect(seen.entries.map(({ kind }) => kind)).toStrictEqual([
@@ -256,7 +260,6 @@ describe("pico/loop/render", () => {
       Effect.gen(function* () {
         const models = yield* scriptedModels;
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
@@ -286,25 +289,27 @@ describe("pico/loop/render", () => {
             yield* until(S1, runEnds(5));
             return { rendered, sent: next.input };
           }),
-          () =>
-            Hooks.on(
-              LoopApi.hooks.request,
-              (value) => {
-                const marker = value.entries.find(({ kind }) => kind === "rewind");
-                const from = (marker?.data as { readonly input: number } | undefined)?.input;
-                return Effect.succeed({
-                  ...value,
-                  entries: value.entries.filter(
-                    (entry: LoopEntry) =>
-                      marker === undefined ||
-                      from === undefined ||
-                      entry.seq < from ||
-                      entry.seq >= marker.seq,
-                  ),
-                });
-              },
-              { stage: "init" },
-            ),
+          {
+            more: () =>
+              Hooks.on(
+                LoopApi.hooks.request,
+                (value) => {
+                  const marker = value.entries.find(({ kind }) => kind === "rewind");
+                  const from = (marker?.data as { readonly input: number } | undefined)?.input;
+                  return Effect.succeed({
+                    ...value,
+                    entries: value.entries.filter(
+                      (entry: LoopEntry) =>
+                        marker === undefined ||
+                        from === undefined ||
+                        entry.seq < from ||
+                        entry.seq >= marker.seq,
+                    ),
+                  });
+                },
+                { stage: "init" },
+              ),
+          },
         );
         const assistant = (said: string) => ({
           role: "assistant",
@@ -328,7 +333,6 @@ describe("pico/loop/render", () => {
       Effect.gen(function* () {
         const models = yield* scriptedModels;
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
@@ -341,7 +345,7 @@ describe("pico/loop/render", () => {
             yield* until(S1, runEnds(1));
             return { entries, rendered, waiting: waiting.input };
           }),
-          quickTools,
+          { more: quickTools },
         );
         expect(seen.entries.map(({ kind }) => kind).slice(-2)).toStrictEqual([
           "model-result",
@@ -361,7 +365,6 @@ describe("pico/loop/render", () => {
       Effect.gen(function* () {
         const models = yield* scriptedModels;
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
@@ -377,7 +380,7 @@ describe("pico/loop/render", () => {
             yield* until(S1, runEnds(1));
             return { entries, rendered, retried: retried.input };
           }),
-          quickTools,
+          { more: quickTools },
         );
         expect(seen.entries.at(-1)?.data).toMatchObject({ _tag: "Error" });
         if (!("messages" in seen.rendered)) return expect.fail("rendered NoSession");
@@ -391,11 +394,10 @@ describe("pico/loop/render", () => {
     "after a restart resumes a run whose tool call never got its result, renders every entry, the call included, as the resumed run's request does",
     () =>
       Effect.gen(function* () {
-        const dir = yield* dataDir;
+        const dir = yield* tempDir;
         const models1 = yield* scriptedModels;
         const started = yield* Deferred.make<void>();
         yield* asUi(
-          dir,
           models1,
           Effect.gen(function* () {
             yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
@@ -403,16 +405,18 @@ describe("pico/loop/render", () => {
             yield* answer(models1, replyWith([callOf("c1", "sleep")]));
             yield* Deferred.await(started);
           }),
-          () =>
-            Hooks.on(
-              LoopApi.hooks["tool-call"],
-              () => Effect.andThen(Deferred.succeed(started, undefined), Effect.never),
-              { stage: "extend" },
-            ),
+          {
+            dir,
+            more: () =>
+              Hooks.on(
+                LoopApi.hooks["tool-call"],
+                () => Effect.andThen(Deferred.succeed(started, undefined), Effect.never),
+                { stage: "extend" },
+              ),
+          },
         );
         const models = yield* scriptedModels;
         const seen = yield* asUi(
-          dir,
           models,
           Effect.gen(function* () {
             const resumed = yield* nextRequest(models);
@@ -422,6 +426,7 @@ describe("pico/loop/render", () => {
             yield* until(S1, runEnds(1));
             return { entries, rendered, resumed: resumed.input };
           }),
+          { dir },
         );
         expect(seen.entries.map(({ kind }) => kind).slice(-2)).toStrictEqual([
           "model-result",
@@ -461,7 +466,6 @@ describe("pico/loop/render", () => {
           })),
       };
       const seen = yield* asUi(
-        yield* dataDir,
         models,
         Effect.gen(function* () {
           yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
@@ -477,7 +481,6 @@ describe("pico/loop/render", () => {
           yield* Deferred.succeed(release, undefined);
           return { deleted, rendered: yield* Fiber.join(rendering) };
         }),
-        undefined,
         { transcript: pausing },
       );
       expect(seen).toStrictEqual({ deleted: { _tag: "Deleted" }, rendered: { _tag: "NoSession" } });
@@ -491,7 +494,6 @@ describe("pico/loop/render", () => {
         const models = yield* scriptedModels;
         let handled = 0;
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* Actions.call(TranscriptApi.actions.create, { id: S2, cwd: "/tmp/w" });
@@ -506,10 +508,16 @@ describe("pico/loop/render", () => {
             yield* Actions.call(render, { session: S1 });
             return { unknown, bare, handledBefore };
           }),
-          () =>
-            Hooks.on(LoopApi.hooks.request, (value) => Effect.sync(() => ((handled += 1), value)), {
-              stage: "extend",
-            }),
+          {
+            more: () =>
+              Hooks.on(
+                LoopApi.hooks.request,
+                (value) => Effect.sync(() => ((handled += 1), value)),
+                {
+                  stage: "extend",
+                },
+              ),
+          },
         );
         expect(seen).toStrictEqual({
           unknown: { _tag: "NoSession" },

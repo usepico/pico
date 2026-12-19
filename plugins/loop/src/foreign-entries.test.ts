@@ -7,7 +7,6 @@ import { type Entry, TranscriptApi } from "@usepico/transcript/api";
 import {
   answer,
   asUi,
-  dataDir,
   fable,
   I1,
   I2,
@@ -51,7 +50,6 @@ const afterWrite = (
     const errors: Array<unknown> = [];
     const passed: Array<ReadonlyArray<LoopEntry>> = [];
     const transcript = yield* asUi(
-      yield* dataDir,
       models,
       Effect.gen(function* () {
         yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
@@ -66,12 +64,14 @@ const afterWrite = (
         if (answered) yield* answer(models, text("third to you"));
         return yield* until(S1, runEnds(3));
       }),
-      () =>
-        Hooks.on(
-          LoopApi.hooks.request,
-          (value) => Effect.sync(() => (passed.push(value.entries), value)),
-          { stage: "filter" },
-        ),
+      {
+        more: () =>
+          Hooks.on(
+            LoopApi.hooks.request,
+            (value) => Effect.sync(() => (passed.push(value.entries), value)),
+            { stage: "filter" },
+          ),
+      },
     ).pipe(Effect.provide(problemsInto(errors)));
     return { models, errors, passed, transcript };
   });
@@ -130,7 +130,6 @@ describe("an entry of a kind pico/loop does not write", () => {
         const models = yield* scriptedModels;
         const errors: Array<unknown> = [];
         const transcript = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });

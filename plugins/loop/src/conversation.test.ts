@@ -8,18 +8,18 @@ import { Seq } from "@usepico/transcript/api";
 import {
   answer,
   asUi,
-  dataDir,
   fable,
   I1,
   I2,
   I3,
   nextRequest,
-  type ReplyInput,
   reply,
+  type ReplyInput,
   replyWith,
   runEnds,
   S1,
   scriptedModels,
+  tempDir,
   text,
   until,
   user,
@@ -55,7 +55,7 @@ describe("the messages of a session's request", () => {
     "keep an input sent during a request after the reply and its results, drop a failed model call, and answer the calls a restart and an interrupt left open",
     () =>
       Effect.gen(function* () {
-        const dir = yield* dataDir;
+        const dir = yield* tempDir;
         const answeringC1 = (running: Deferred.Deferred<void>) => () =>
           Hooks.on(
             LoopApi.hooks["tool-call"],
@@ -68,7 +68,6 @@ describe("the messages of a session's request", () => {
         const models1 = yield* scriptedModels;
         const running1 = yield* Deferred.make<void>();
         yield* asUi(
-          dir,
           models1,
           Effect.gen(function* () {
             yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
@@ -82,12 +81,11 @@ describe("the messages of a session's request", () => {
             yield* answer(models1, replyWith([call("c2")]));
             yield* Deferred.await(running1);
           }),
-          answeringC1(running1),
+          { dir, more: answeringC1(running1) },
         );
         const models2 = yield* scriptedModels;
         const running2 = yield* Deferred.make<void>();
         const last = yield* asUi(
-          dir,
           models2,
           Effect.gen(function* () {
             yield* answer(models2, replyWith([{ type: "text", text: "好了" }, call("c3")]));
@@ -98,7 +96,7 @@ describe("the messages of a session's request", () => {
             yield* until(S1, runEnds(3));
             return request.input;
           }),
-          answeringC1(running2),
+          { dir, more: answeringC1(running2) },
         );
         expect(last.messages).toStrictEqual([
           user("打印机打印不了"),
@@ -147,7 +145,6 @@ const messagesFor = (entries: ReadonlyArray<LoopEntry>) =>
   Effect.gen(function* () {
     const models = yield* scriptedModels;
     const request: ReplyInput = yield* asUi(
-      yield* dataDir,
       models,
       Effect.gen(function* () {
         yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
@@ -156,10 +153,12 @@ const messagesFor = (entries: ReadonlyArray<LoopEntry>) =>
         yield* until(S1, runEnds(1));
         return sent.input;
       }),
-      () =>
-        Hooks.on(LoopApi.hooks.request, (value) => Effect.succeed({ ...value, entries }), {
-          stage: "extend",
-        }),
+      {
+        more: () =>
+          Hooks.on(LoopApi.hooks.request, (value) => Effect.succeed({ ...value, entries }), {
+            stage: "extend",
+          }),
+      },
     );
     return request.messages;
   });

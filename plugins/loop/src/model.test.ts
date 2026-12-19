@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import { Actions } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { TranscriptApi } from "@usepico/transcript/api";
-import { asUi, dataDir, fable, gpt5, I1, S1, S2, S9, scriptedModels } from "../test/loop.ts";
+import { asUi, fable, gpt5, I1, S1, S2, S9, scriptedModels } from "../test/loop.ts";
 
 const { create, model } = LoopApi.actions;
 
@@ -12,7 +12,6 @@ describe("model", () => {
     Effect.gen(function* () {
       const models = yield* scriptedModels;
       const seen = yield* asUi(
-        yield* dataDir,
         models,
         Effect.gen(function* () {
           yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
@@ -33,7 +32,6 @@ describe("model", () => {
     Effect.gen(function* () {
       const models = yield* scriptedModels;
       const seen = yield* asUi(
-        yield* dataDir,
         models,
         Effect.gen(function* () {
           yield* Actions.call(TranscriptApi.actions.create, { id: S2, cwd: "/tmp/w" });

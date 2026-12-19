@@ -5,7 +5,6 @@ import { Actions } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import {
   asUi,
-  dataDir,
   fable,
   I1,
   I2,
@@ -28,7 +27,6 @@ describe("two sessions", () => {
     Effect.gen(function* () {
       const models = yield* scriptedModels;
       const seen = yield* asUi(
-        yield* dataDir,
         models,
         Effect.gen(function* () {
           for (const [id, input] of [
@@ -68,7 +66,6 @@ describe("two sessions", () => {
         const models = yield* scriptedModels;
         models.stubborn.add(S1);
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             for (const id of [S1, S2])

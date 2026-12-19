@@ -13,7 +13,6 @@ import {
   acmeNotifier,
   answer,
   asUi,
-  dataDir,
   fable,
   I1,
   I2,
@@ -105,7 +104,6 @@ describe("await-input", () => {
         const watched = yield* watchedTranscript();
         const waited = yield* Deferred.make<Waited>();
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* started;
@@ -121,8 +119,7 @@ describe("await-input", () => {
             yield* until(S1, runEnds(1));
             return { early, sent, got, next: next.input };
           }),
-          waiting(60, waited),
-          { acme: acme.plugin, transcript: watched.definition },
+          { more: waiting(60, waited), acme: acme.plugin, transcript: watched.definition },
         );
         expect(seen.early).toBe(false);
         expect(seen.sent._tag).toBe("Sent");
@@ -146,7 +143,6 @@ describe("await-input", () => {
         const models = yield* scriptedModels;
         const waited = yield* Deferred.make<Waited>();
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* started;
@@ -159,7 +155,7 @@ describe("await-input", () => {
             yield* until(S1, runEnds(1));
             return { sent, got, next: next.input };
           }),
-          waiting(60, waited),
+          { more: waiting(60, waited) },
         );
         expect(seen.got).toStrictEqual({
           answer: { _tag: "Arrived", seq: seen.sent._tag === "Sent" ? seen.sent.seq : -1 },
@@ -182,7 +178,6 @@ describe("await-input", () => {
         const models = yield* scriptedModels;
         const waited = yield* Deferred.make<Waited>();
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* started;
@@ -200,7 +195,7 @@ describe("await-input", () => {
             yield* until(S1, runEnds(1));
             return { at6, got };
           }),
-          waiting(8, waited),
+          { more: waiting(8, waited) },
         );
         expect(seen).toStrictEqual({
           at6: false,
@@ -216,7 +211,6 @@ describe("await-input", () => {
         const models = yield* scriptedModels;
         const ended = yield* Deferred.make<string>();
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* started;
@@ -228,21 +222,23 @@ describe("await-input", () => {
             const millis = (yield* Clock.currentTimeMillis) - from;
             return { interrupted: interrupted._tag, call, millis, entries: yield* readAll(S1) };
           }),
-          () =>
-            Hooks.on(
-              toolCall,
-              (value) =>
-                Actions.call(awaitInput, { session: value.session, timeout: 60 }).pipe(
-                  Effect.onExit((exit) =>
-                    Deferred.succeed(
-                      ended,
-                      exit._tag === "Success" ? exit.value._tag : "interrupted",
+          {
+            more: () =>
+              Hooks.on(
+                toolCall,
+                (value) =>
+                  Actions.call(awaitInput, { session: value.session, timeout: 60 }).pipe(
+                    Effect.onExit((exit) =>
+                      Deferred.succeed(
+                        ended,
+                        exit._tag === "Success" ? exit.value._tag : "interrupted",
+                      ),
                     ),
+                    Effect.as(value),
                   ),
-                  Effect.as(value),
-                ),
-              { stage: "extend", timeout: Duration.hours(1) },
-            ),
+                { stage: "extend", timeout: Duration.hours(1) },
+              ),
+          },
         );
         expect(seen.interrupted).toBe("Interrupted");
         expect(seen.call).toBe("interrupted");
@@ -261,7 +257,6 @@ describe("await-input", () => {
       Effect.gen(function* () {
         const models = yield* scriptedModels;
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             const from = yield* Clock.currentTimeMillis;
@@ -291,7 +286,6 @@ describe("await-input", () => {
         const models = yield* scriptedModels;
         const held = yield* watchedTranscript(I2);
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* started;
@@ -311,7 +305,6 @@ describe("await-input", () => {
             yield* until(S1, runEnds(2));
             return { written, got };
           }),
-          undefined,
           { transcript: held.definition },
         );
         expect(seen.got).toStrictEqual({
@@ -328,7 +321,6 @@ describe("await-input", () => {
         const models = yield* scriptedModels;
         const held = yield* watchedTranscript(I2);
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* started;
@@ -350,7 +342,6 @@ describe("await-input", () => {
             yield* until(S1, runEnds(2));
             return { older, newer, sent, got, next: next.input };
           }),
-          undefined,
           { transcript: held.definition },
         );
         expect(seen.sent).toStrictEqual({ _tag: "Sent", seq: seen.older });
@@ -368,7 +359,6 @@ describe("await-input", () => {
       const models = yield* scriptedModels;
       const watched = yield* watchedTranscript();
       const seen = yield* asUi(
-        yield* dataDir,
         models,
         Effect.gen(function* () {
           yield* started;
@@ -382,7 +372,6 @@ describe("await-input", () => {
           const deleted = yield* Actions.call(LoopApi.actions.delete, { session: S1 });
           return { deleted, got: yield* Fiber.join(waiter) };
         }),
-        undefined,
         { transcript: watched.definition },
       );
       expect(seen).toStrictEqual({
@@ -399,7 +388,6 @@ describe("await-input", () => {
         const models = yield* scriptedModels;
         const held = yield* watchedTranscript(I2);
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* started;
@@ -420,7 +408,6 @@ describe("await-input", () => {
             yield* Fiber.join(sending);
             return { written, read: third.input.messages.at(-1), got: yield* Fiber.join(waiter) };
           }),
-          undefined,
           { transcript: held.definition },
         );
         expect(seen).toStrictEqual({
@@ -454,7 +441,6 @@ describe("await-input", () => {
             })),
         };
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* started;
@@ -479,7 +465,6 @@ describe("await-input", () => {
             yield* TestClock.adjust(Duration.seconds(10));
             return yield* Fiber.join(waiter);
           }),
-          undefined,
           { transcript: slowed },
         );
         expect(seen).toStrictEqual({ answer: { _tag: "TimedOut" }, millis: 8000 });
@@ -520,7 +505,6 @@ describe("await-input", () => {
             })),
         };
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* started;
@@ -537,7 +521,6 @@ describe("await-input", () => {
             yield* Deferred.succeed(gate.release, undefined);
             return { sent, read: read.input.messages.at(-1), got: yield* Fiber.join(waiter) };
           }),
-          undefined,
           { transcript: gated },
         );
         expect(seen).toStrictEqual({
@@ -555,7 +538,6 @@ describe("await-input", () => {
     Effect.gen(function* () {
       const models = yield* scriptedModels;
       const seen = yield* asUi(
-        yield* dataDir,
         models,
         Effect.gen(function* () {
           yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });

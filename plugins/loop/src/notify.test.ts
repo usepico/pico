@@ -9,7 +9,6 @@ import {
   acmeNotifier,
   answer,
   asUi,
-  dataDir,
   fable,
   I1,
   I2,
@@ -23,6 +22,7 @@ import {
   S9,
   scriptedModels,
   shown,
+  tempDir,
   text,
   until,
   user,
@@ -55,7 +55,6 @@ describe("notify", () => {
         const models = yield* scriptedModels;
         const acme = yield* acmeNotifier;
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
@@ -65,7 +64,6 @@ describe("notify", () => {
             const request = yield* answer(models, text("好的"));
             return { sent, request: request.input, entries: yield* until(S1, runEnds(1)) };
           }),
-          undefined,
           { acme: acme.plugin },
         );
         const [, input, runStart] = seen.entries;
@@ -91,7 +89,6 @@ describe("notify", () => {
         const models = yield* scriptedModels;
         const acme = yield* acmeNotifier;
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
@@ -102,7 +99,6 @@ describe("notify", () => {
             const second = yield* answer(models, text("知道了"));
             return { second: second.input, entries: yield* until(S1, runEnds(2)) };
           }),
-          undefined,
           { acme: acme.plugin },
         );
         expect(shown(seen.entries).filter(({ kind }) => kind === "input")).toStrictEqual([
@@ -125,10 +121,9 @@ describe("notify", () => {
     "a restarted run folds an input stored without notice as the plain text and one with notice after its [from] line",
     () =>
       Effect.gen(function* () {
-        const dir = yield* dataDir;
+        const dir = yield* tempDir;
         const models1 = yield* scriptedModels;
         yield* asUi(
-          dir,
           models1,
           Effect.gen(function* () {
             yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
@@ -145,9 +140,10 @@ describe("notify", () => {
               ],
             });
           }),
+          { dir },
         );
         const models = yield* scriptedModels;
-        const request = yield* asUi(dir, models, answer(models, text("先看一下电源")));
+        const request = yield* asUi(models, answer(models, text("先看一下电源")), { dir });
         expect(request.input.messages).toStrictEqual([
           user("打印机打印不了"),
           user("[from acme/cups]\njob j1 done"),
@@ -162,7 +158,6 @@ describe("notify", () => {
         const models = yield* scriptedModels;
         const acme = yield* acmeNotifier;
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
@@ -182,7 +177,6 @@ describe("notify", () => {
             };
             return { noticed, sent, again, before, after: yield* readAll(S1) };
           }),
-          undefined,
           { acme: acme.plugin },
         );
         expect(seen.noticed._tag).toBe("Sent");
@@ -204,7 +198,6 @@ describe("notify", () => {
       const models = yield* scriptedModels;
       const acme = yield* acmeNotifier;
       const seen = yield* asUi(
-        yield* dataDir,
         models,
         Effect.gen(function* () {
           const missing = yield* acme.as(
@@ -216,7 +209,6 @@ describe("notify", () => {
             entries: yield* readAll(S9),
           };
         }),
-        undefined,
         { acme: acme.plugin },
       );
       expect(seen).toStrictEqual({ missing: { _tag: "NoSession" }, session: null, entries: [] });
@@ -233,7 +225,6 @@ describe("notify", () => {
         const release = yield* Deferred.make<void>();
         const ended = yield* Deferred.make<string>();
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
@@ -252,22 +243,24 @@ describe("notify", () => {
               entries: yield* until(S1, runEnds(1)),
             };
           }),
-          () =>
-            Hooks.on(
-              toolCall,
-              (value) =>
-                Effect.gen(function* () {
-                  yield* Deferred.succeed(calling, undefined);
-                  yield* Deferred.await(release);
-                  return { ...value, result: { failed: false, text: "hp: idle" } };
-                }).pipe(
-                  Effect.onExit((exit) =>
-                    Deferred.succeed(ended, exit._tag === "Success" ? "returned" : "interrupted"),
+          {
+            more: () =>
+              Hooks.on(
+                toolCall,
+                (value) =>
+                  Effect.gen(function* () {
+                    yield* Deferred.succeed(calling, undefined);
+                    yield* Deferred.await(release);
+                    return { ...value, result: { failed: false, text: "hp: idle" } };
+                  }).pipe(
+                    Effect.onExit((exit) =>
+                      Deferred.succeed(ended, exit._tag === "Success" ? "returned" : "interrupted"),
+                    ),
                   ),
-                ),
-              { stage: "extend" },
-            ),
-          { acme: acme.plugin },
+                { stage: "extend" },
+              ),
+            acme: acme.plugin,
+          },
         );
         expect(seen.noticed).toBe("Sent");
         expect(seen.ended).toBe("returned");

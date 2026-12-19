@@ -9,7 +9,6 @@ import {
   acmeNotifier,
   answer,
   asUi,
-  dataDir,
   fable,
   I1,
   I2,
@@ -24,6 +23,7 @@ import {
   scriptedModels,
   settle,
   shown,
+  tempDir,
   text,
   until,
   user,
@@ -62,7 +62,6 @@ describe("a notice after an interrupt", () => {
         const models = yield* scriptedModels;
         const acme = yield* acmeNotifier;
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
@@ -80,7 +79,6 @@ describe("a notice after an interrupt", () => {
             const entries = yield* until(S1, runEnds(2));
             return { held, heldEntries, requestsWhileHeld, sent, next: next.input, entries };
           }),
-          undefined,
           { acme: acme.plugin },
         );
         expect(seen.held).toStrictEqual({ _tag: "Held", seq: seen.entries[4]?.seq });
@@ -103,10 +101,9 @@ describe("a notice after an interrupt", () => {
 
   it.effect("answers Held after pico restarts, because the hold is read from the transcript", () =>
     Effect.gen(function* () {
-      const dir = yield* dataDir;
+      const dir = yield* tempDir;
       const before = yield* scriptedModels;
       yield* asUi(
-        dir,
         before,
         Effect.gen(function* () {
           yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
@@ -114,11 +111,11 @@ describe("a notice after an interrupt", () => {
           yield* nextRequest(before);
           yield* Actions.call(interrupt, { session: S1 });
         }),
+        { dir },
       );
       const after = yield* scriptedModels;
       const acme = yield* acmeNotifier;
       const seen = yield* asUi(
-        dir,
         after,
         Effect.gen(function* () {
           const held = yield* acme.as(
@@ -127,8 +124,7 @@ describe("a notice after an interrupt", () => {
           yield* settle;
           return { held: held._tag, entries: kinds(yield* readAll(S1)) };
         }),
-        undefined,
-        { acme: acme.plugin },
+        { dir, acme: acme.plugin },
       );
       expect(seen).toStrictEqual({
         held: "Held",
@@ -148,7 +144,6 @@ describe("archive", () => {
         const acme = yield* acmeNotifier;
         const calls: Array<typeof LoopApi.hooks.archived.value.Type> = [];
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
@@ -165,8 +160,7 @@ describe("archive", () => {
             yield* settle;
             return { archived, hookCalls, again, stopped, held, entries: yield* readAll(S1) };
           }),
-          archivedCalls(calls),
-          { acme: acme.plugin },
+          { more: archivedCalls(calls), acme: acme.plugin },
         );
         expect(shown(seen.entries).slice(3)).toStrictEqual([
           { kind: "run-end", key: null, data: { _tag: "Interrupted" } },
@@ -196,7 +190,6 @@ describe("archive", () => {
         const acme = yield* acmeNotifier;
         const calls: Array<typeof LoopApi.hooks.archived.value.Type> = [];
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
@@ -206,8 +199,7 @@ describe("archive", () => {
             const request = yield* answer(models, text("好的"));
             return { sent, request: request.input, entries: yield* until(S1, runEnds(1)) };
           }),
-          archivedCalls(calls),
-          { acme: acme.plugin },
+          { more: archivedCalls(calls), acme: acme.plugin },
         );
         const [unarchived, input, start] = seen.entries.slice(3);
         expect(shown([unarchived, input, start] as ReadonlyArray<Entry>)).toStrictEqual([
@@ -236,7 +228,6 @@ describe("archive", () => {
         const acme = yield* acmeNotifier;
         const calls: Array<typeof LoopApi.hooks.archived.value.Type> = [];
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
@@ -257,8 +248,7 @@ describe("archive", () => {
               entries: yield* until(S1, runEnds(1)),
             };
           }),
-          archivedCalls(calls),
-          { acme: acme.plugin },
+          { more: archivedCalls(calls), acme: acme.plugin },
         );
         expect(seen.unarchived).toStrictEqual({ _tag: "Archived", seq: seen.entries[2]?.seq });
         expect(seen.afterUnarchive).toStrictEqual(["model", "archive", "archive"]);
@@ -284,7 +274,6 @@ describe("archive", () => {
         const models = yield* scriptedModels;
         const calls: Array<typeof LoopApi.hooks.archived.value.Type> = [];
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
@@ -295,7 +284,7 @@ describe("archive", () => {
               entries: kinds(yield* readAll(S1)),
             };
           }),
-          archivedCalls(calls),
+          { more: archivedCalls(calls) },
         );
         expect(seen).toStrictEqual({
           unchanged: { _tag: "Unchanged" },
@@ -313,7 +302,6 @@ describe("an archive entry written while a run waits on a tool call", () => {
     Effect.gen(function* () {
       const models = yield* scriptedModels;
       const seen = yield* asUi(
-        yield* dataDir,
         models,
         Effect.gen(function* () {
           yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
@@ -322,19 +310,21 @@ describe("an archive entry written while a run waits on a tool call", () => {
           const second = yield* answer(models, text("好了"));
           return { second: second.input.messages, entries: yield* until(S1, runEnds(1)) };
         }),
-        () =>
-          Hooks.on(
-            LoopApi.hooks["tool-call"],
-            (value) =>
-              Effect.as(
-                Actions.call(TranscriptApi.actions.write, {
-                  session: value.session,
-                  entries: [{ kind: "archive", data: { archived: false } }],
-                }),
-                { ...value, result: { failed: false, text: "ok" } },
-              ),
-            { stage: "extend" },
-          ),
+        {
+          more: () =>
+            Hooks.on(
+              LoopApi.hooks["tool-call"],
+              (value) =>
+                Effect.as(
+                  Actions.call(TranscriptApi.actions.write, {
+                    session: value.session,
+                    entries: [{ kind: "archive", data: { archived: false } }],
+                  }),
+                  { ...value, result: { failed: false, text: "ok" } },
+                ),
+              { stage: "extend" },
+            ),
+        },
       );
       expect(kinds(seen.entries).slice(3)).toStrictEqual([
         "model-result",
@@ -356,7 +346,6 @@ describe("archive with unchangedSince", () => {
       Effect.gen(function* () {
         const models = yield* scriptedModels;
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
@@ -403,9 +392,8 @@ describe("the loop starting", () => {
     "runs the archived hook with archived true for each archived session, and for no other session",
     () =>
       Effect.gen(function* () {
-        const dir = yield* dataDir;
+        const dir = yield* tempDir;
         yield* asUi(
-          dir,
           yield* scriptedModels,
           Effect.gen(function* () {
             yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
@@ -418,20 +406,23 @@ describe("the loop starting", () => {
             yield* Actions.call(archive, { session: S2, archived: true });
             yield* Actions.call(archive, { session: S2, archived: false });
           }),
+          { dir },
         );
         const calls: Array<typeof LoopApi.hooks.archived.value.Type> = [];
         const ran = yield* Deferred.make<void>();
-        yield* asUi(dir, yield* scriptedModels, Effect.andThen(Deferred.await(ran), settle), () =>
-          Hooks.on(
-            LoopApi.hooks.archived,
-            (value) =>
-              Effect.sync(() => {
-                calls.push(value);
-                return value;
-              }).pipe(Effect.tap(Deferred.succeed(ran, undefined))),
-            { stage: "extend" },
-          ),
-        );
+        yield* asUi(yield* scriptedModels, Effect.andThen(Deferred.await(ran), settle), {
+          dir,
+          more: () =>
+            Hooks.on(
+              LoopApi.hooks.archived,
+              (value) =>
+                Effect.sync(() => {
+                  calls.push(value);
+                  return value;
+                }).pipe(Effect.tap(Deferred.succeed(ran, undefined))),
+              { stage: "extend" },
+            ),
+        });
         expect(calls).toStrictEqual([{ session: S1, archived: true }]);
       }).pipe(Effect.scoped),
   );
@@ -442,9 +433,8 @@ describe("a send to an archived session while pico starts", () => {
     "waits until the archived hook ran again for that session, while the hook still runs for an earlier archived session",
     () =>
       Effect.gen(function* () {
-        const dir = yield* dataDir;
+        const dir = yield* tempDir;
         yield* asUi(
-          dir,
           yield* scriptedModels,
           Effect.gen(function* () {
             yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
@@ -452,13 +442,13 @@ describe("a send to an archived session while pico starts", () => {
             yield* Actions.call(archive, { session: S1, archived: true });
             yield* Actions.call(archive, { session: S2, archived: true });
           }),
+          { dir },
         );
         const calls: Array<{ session: string; archived: boolean; entries: Array<string> }> = [];
         const paused = yield* Deferred.make<void>();
         const gate = yield* Deferred.make<void>();
         const models = yield* scriptedModels;
         const sent = yield* asUi(
-          dir,
           models,
           Effect.gen(function* () {
             yield* Deferred.await(paused);
@@ -467,23 +457,26 @@ describe("a send to an archived session while pico starts", () => {
             yield* nextRequest(models);
             return sent._tag;
           }),
-          () =>
-            Hooks.on(
-              LoopApi.hooks.archived,
-              (value) =>
-                Effect.gen(function* () {
-                  calls.push({
-                    ...value,
-                    entries: kinds(yield* Effect.orDie(readAll(value.session))),
-                  });
-                  if (value.session === S1) {
-                    yield* Deferred.succeed(paused, undefined);
-                    yield* Deferred.await(gate);
-                  }
-                  return value;
-                }),
-              { stage: "extend" },
-            ),
+          {
+            dir,
+            more: () =>
+              Hooks.on(
+                LoopApi.hooks.archived,
+                (value) =>
+                  Effect.gen(function* () {
+                    calls.push({
+                      ...value,
+                      entries: kinds(yield* Effect.orDie(readAll(value.session))),
+                    });
+                    if (value.session === S1) {
+                      yield* Deferred.succeed(paused, undefined);
+                      yield* Deferred.await(gate);
+                    }
+                    return value;
+                  }),
+                { stage: "extend" },
+              ),
+          },
         );
         expect(sent).toBe("Sent");
         expect(calls).toStrictEqual([

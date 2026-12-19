@@ -308,12 +308,13 @@ describe("pico update --checkout", () => {
         const pidFile = `${root}/silent.pid`;
         yield* willBuild(checkout, { silent: pidFile });
         const before = launcherStatus(binaries, home);
+        // The update ends well within a minute, or it waited for the build it should have killed.
         const silent = yield* finished({
           runtime: [binaries.pico],
           args: ["--home", home, "update", "--checkout", checkout],
           root,
           env: {},
-        });
+        }).pipe(Effect.timeout("60 seconds"));
         expect(silent.code).toBe(1);
         expect(silent.stderr).toMatch(
           new RegExp(

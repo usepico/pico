@@ -13,13 +13,13 @@ import {
   create,
   failure,
   filled,
+  type HeldRequest,
   isSummaryRequest,
   type Kit,
   readAll,
   render,
   replyWith,
   S1,
-  type Request,
   settle,
   shown,
   text,
@@ -49,7 +49,7 @@ const nextRunRequest = (kit: Kit) =>
 
 // Answers each summary request that comes first with SUMMARY-n, n counting the summary requests
 // so far, and returns the first run request.
-const untilRunRequest = (kit: Kit): Effect.Effect<Request> =>
+const untilRunRequest = (kit: Kit): Effect.Effect<HeldRequest> =>
   Effect.flatMap(kit.next, (request) =>
     isSummaryRequest(request.input)
       ? Effect.andThen(
@@ -77,7 +77,7 @@ const firstCheckHeld = () => {
   };
 };
 
-const lastText = (request: Request) =>
+const lastText = (request: HeldRequest) =>
   request.input.messages
     .at(-1)
     ?.parts.flatMap((part) => (part.type === "text" ? [part.text] : []))

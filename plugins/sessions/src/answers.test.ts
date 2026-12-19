@@ -44,6 +44,10 @@ describe("the answers of session_spawn and session_send the model can act on", (
               profile: yield* spawn({ cwd: dir, profile: "nope" }),
               notChild: (yield* callVia(models, R1, "session_send", { child: R2, prompt: "hi" }))
                 .result,
+              notUlid: (yield* callVia(models, R1, "session_send", {
+                child: "child-1",
+                prompt: "hi",
+              })).result,
               notParent: yield* Effect.gen(function* () {
                 const { child } = yield* spawnVia(models, R1, { prompt: "Say ok", cwd: dir });
                 if (child === undefined) return yield* Effect.die("no child");
@@ -72,6 +76,11 @@ describe("the answers of session_spawn and session_send the model can act on", (
           failed: false,
           text: `You cannot send to session ${R2}: you did not start it, or it was deleted. Send only to the sessions session_spawn started for you that were not deleted.`,
           output: { _tag: "NotYourChild", child: R2 },
+        });
+        expect(seen.notUlid).toMatchObject({
+          failed: false,
+          text: "You cannot send to session child-1: you did not start it, or it was deleted. Send only to the sessions session_spawn started for you that were not deleted.",
+          output: { _tag: "NotYourChild", child: "child-1" },
         });
         expect(seen.notParent).toMatchObject({ _tag: "NotYourChild" });
         expect(seen.sessions).toHaveLength(3);

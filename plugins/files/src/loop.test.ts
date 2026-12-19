@@ -42,7 +42,7 @@ describe("the files tools through the loop", () => {
       }).pipe(Effect.scoped),
   );
 
-  it.effect("shows the model read, edit and write without cwd or session in their inputs", () =>
+  it.effect("shows the model read, edit and write without cwd, session or a maximum line", () =>
     Effect.gen(function* () {
       const dir = yield* tempDir;
       const { bodies } = yield* withFiles(dir, askAndWait("hi", dir), [[said("好")]]);
@@ -56,6 +56,13 @@ describe("the files tools through the loop", () => {
         ["path"],
         ["path", "content"],
       ]);
+      const { offset, limit } = Object(Object(schemas[1]?.input).properties);
+      for (const field of [offset, limit]) {
+        expect(field).toMatchObject({ type: "integer" });
+        expect(Object.values(field).map(String)).not.toContainEqual(
+          expect.stringContaining(String(Number.MAX_SAFE_INTEGER)),
+        );
+      }
     }).pipe(Effect.scoped),
   );
 

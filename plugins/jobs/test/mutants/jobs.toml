@@ -285,3 +285,10 @@ file = 'plugins/jobs/src/limits.ts'
 find = 'export const archiveWait = Duration.minutes(2);'
 replace = 'export const archiveWait = Duration.millis(0);'
 catcher = { test = 'plugins/jobs/src/archive.test.ts', title = "cancels the session's running jobs through their owners and leaves other sessions' jobs and unarchiving alone" }
+
+[[mutant]]
+id = 'jobs: cancel refuses a job id that is not a ULID as invalid input'
+file = 'plugins/jobs/src/api.ts'
+find = "job: Schema.String.annotate({ description: \"The job's id, as jobs shows it\" }),"
+replace = "job: JobId.annotate({ description: \"The job's id, as jobs shows it\" }),"
+catcher = { test = 'plugins/jobs/src/cancel.test.ts', title = 'answers an id that is not a ULID as one no job of this session has' }

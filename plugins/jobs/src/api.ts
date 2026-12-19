@@ -29,19 +29,11 @@ const Finished = Schema.TaggedStruct("Finished", {});
 const AlreadyEnded = Schema.TaggedStruct("AlreadyEnded", { state: EndState });
 const NotOwner = Schema.TaggedStruct("NotOwner", { owner: PluginName });
 
-const ThisSession = (reads: string) =>
-  SessionId.annotate({ description: `The session whose jobs this call ${reads}` });
-
 export const JobsApi = Plugin.api("pico/jobs", {
   actions: {
     start: Action.command({
-      description: [
-        "Record a job: work your plugin runs in the background for a session, such as a long command.",
-        "id is a ULID you choose; starting an id that already exists records nothing and answers Duplicate with that job, so starting a job again after a restart is safe.",
-        "cancel names an action of your plugin that takes { job }, the job's id: pico/jobs calls it when the model cancels the job, and it stops the work and calls finish with cancelled.",
-        "Your plugin owns the job: only it can finish it, and the job stays running across a restart until it does.",
-        "Answers Started. Fails when cancel is not an action of your plugin.",
-      ].join(" "),
+      description:
+        "Record a job: work your plugin runs in the background for a session, such as a long command. id is a ULID you choose; starting an id again records nothing and answers Duplicate with that job, so starting it again after a restart is safe. cancel names the action pico/jobs calls to cancel the job. Fails when cancel is not an action of your plugin.",
       input: Schema.Struct({
         id: JobId,
         session: SessionId,
@@ -51,18 +43,14 @@ export const JobsApi = Plugin.api("pico/jobs", {
       output: Schema.Union([Started, Duplicate]),
     }),
     finish: Action.command({
-      description: [
-        "End a job your plugin started, with its state and a report for the model: what the work did, its result, and where its output is.",
-        "pico/jobs sends the report to the job's session with pico/loop/notify, with the job's id as the input id, so the model reads it as a notice once.",
-        "Answers Finished; AlreadyEnded with the state the job ended in, as when pico/jobs ended it as cancelled after its cancel action failed; and NotOwner with the owner when another plugin started the job.",
-        "Fails when no job has this id.",
-      ].join(" "),
+      description:
+        "End a job your plugin started, with its state and a report for the model: what the work did, its result, and where its output is. The model reads the report once, as a notice. Answers AlreadyEnded with the job's state when it already ended, as when pico/jobs cancelled it after its cancel action failed, and NotOwner when another plugin started it. Fails when no job has this id.",
       input: Schema.Struct({ id: JobId, state: EndState, report: Schema.String }),
       output: Schema.Union([Finished, AlreadyEnded, NotOwner]),
     }),
     list: Action.query({
-      description: `List this session's jobs: work that plugins run in the background, such as a long command. Shows every running job, then the ${endedShown} that ended last, each with its id, state, plugin, title and run time. A job's report arrives as a notice when it ends.`,
-      input: Schema.Struct({ session: ThisSession("lists") }),
+      description: `List this session's jobs: work that plugins run in the background, such as a long command. Shows every running job, then the ${endedShown} that ended last. A job's report arrives as a notice when it ends.`,
+      input: Schema.Struct({ session: SessionId }),
       output: Schema.Struct({
         jobs: Schema.Array(Job),
         older: Schema.Int,
@@ -79,10 +67,10 @@ export const JobsApi = Plugin.api("pico/jobs", {
       input: Schema.Struct({
         timeout: Schema.optionalKey(
           Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: maxWait })).annotate({
-            description: `Seconds to wait, from 1 to ${maxWait}; defaults to ${maxWait}`,
+            description: `Seconds to wait; defaults to ${maxWait}`,
           }),
         ),
-        session: ThisSession("waits on"),
+        session: SessionId,
       }),
       output: Schema.Struct({
         woke: Schema.Literals(["input", "timeout"]),
@@ -91,11 +79,11 @@ export const JobsApi = Plugin.api("pico/jobs", {
     }),
     cancel: Action.command({
       description:
-        "Cancel a running job of this session: pico/jobs asks the plugin that runs it to stop the work. The job's report arrives as a notice when it ends. Fails for a job that already ended.",
+        "Cancel a running job of this session. The job's report arrives as a notice when it ends. Fails for a job that already ended.",
       timeout: Duration.seconds(30),
       input: Schema.Struct({
-        job: JobId.annotate({ description: "The job's id, as jobs shows it" }),
-        session: ThisSession("cancels in"),
+        job: Schema.String.annotate({ description: "The job's id, as jobs shows it" }),
+        session: SessionId,
       }),
       output: Schema.Struct({ job: Job, text: Schema.String }),
     }),

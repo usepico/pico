@@ -1,5 +1,5 @@
 import type { Ending } from "./ending.ts";
-import { defaultTimeout, maxTimeout, shownLimit } from "./limits.ts";
+import { defaultTimeout, shownLimit } from "./limits.ts";
 import { shellName } from "./platform.ts";
 import type { Tail } from "./commands.ts";
 
@@ -11,9 +11,7 @@ export const runText = {
     "Processes the command leaves behind, such as ones started with `&`, are killed when it ends.",
     `The result shows the last ${shownLimit} characters of output; when there is more, it names the file that holds all of it.`,
   ].join(" "),
-  command: "The command to run",
-  timeout: `Seconds the command may run, also in the background, from 1 to ${maxTimeout}; defaults to ${defaultTimeout}. Then it is killed.`,
-  cwd: "The absolute path of the directory the command runs in",
+  timeout: `Seconds the command may run, also in the background, before it is killed; defaults to ${defaultTimeout}`,
   session:
     "The session whose job the command becomes when it runs past 30 seconds; without one, the call waits until the command ends",
 };

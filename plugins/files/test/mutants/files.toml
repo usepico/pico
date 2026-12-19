@@ -5,14 +5,14 @@ id = 'files: the expose handler adds no group'
 file = 'plugins/files/src/index.ts'
 find = 'Effect.succeed({ ...exposed, groups: [...exposed.groups, filesGroup] })'
 replace = 'Effect.succeed(exposed)'
-catcher = { test = 'plugins/files/src/loop.test.ts', title = 'shows the model read, edit and write without cwd or session in their inputs' }
+catcher = { test = 'plugins/files/src/loop.test.ts', title = 'shows the model read, edit and write without cwd, session or a maximum line' }
 
 [[mutant]]
 id = 'files: the model sees and gives cwd'
 file = 'plugins/files/src/index.ts'
 find = 'context: ["cwd", "session"],'
 replace = 'context: ["session"],'
-catcher = { test = 'plugins/files/src/loop.test.ts', title = 'shows the model read, edit and write without cwd or session in their inputs' }
+catcher = { test = 'plugins/files/src/loop.test.ts', title = 'shows the model read, edit and write without cwd, session or a maximum line' }
 
 [[mutant]]
 id = 'files: the stored output keeps the text'
@@ -262,8 +262,8 @@ catcher = { test = 'plugins/files/src/edit.test.ts', title = 'moves a file with 
 [[mutant]]
 id = 'files: read takes an offset of 0'
 file = 'plugins/files/src/api.ts'
-find = 'const PositiveInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1));'
-replace = 'const PositiveInt = Schema.Int;'
+find = '  Schema.isGreaterThanOrEqualTo(1),'
+replace = '  Schema.isGreaterThanOrEqualTo(0),'
 catcher = { test = 'plugins/files/src/read.test.ts', title = 'shows the lines from offset, at most limit of them, and how to go on' }
 
 [[mutant]]
@@ -621,4 +621,11 @@ id = 'files: the expose handler drops the session and cwd'
 file = 'plugins/files/src/index.ts'
 find = '(exposed) => Effect.succeed({ ...exposed, groups: [...exposed.groups, filesGroup] }),'
 replace = '(exposed) => Effect.succeed({ groups: [...exposed.groups, filesGroup] }),'
-catcher = { test = 'plugins/files/src/loop.test.ts', title = 'shows the model read, edit and write without cwd or session in their inputs' }
+catcher = { test = 'plugins/files/src/loop.test.ts', title = 'shows the model read, edit and write without cwd, session or a maximum line' }
+
+[[mutant]]
+id = "files: read's offset and limit show the model the safe-integer maximum"
+file = 'plugins/files/src/api.ts'
+find = 'Schema.isInt({ toJsonSchema: () => ({ type: "integer" }) }),'
+replace = 'Schema.isInt(),'
+catcher = { test = 'plugins/files/src/loop.test.ts', title = 'shows the model read, edit and write without cwd, session or a maximum line' }

@@ -119,6 +119,24 @@ describe("cancel", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect("answers an id that is not a ULID as one no job of this session has", () =>
+    Effect.gen(function* () {
+      const models = yield* scriptedModels;
+      const next = yield* asUi(
+        yield* dataDir,
+        models,
+        Effect.gen(function* () {
+          yield* started();
+          yield* answer(models, calls("cancel", { job: "job-7" }));
+          return (yield* nextRequest(models)).input.messages.at(-1);
+        }),
+      );
+      expect(next).toStrictEqual(
+        result("cancel (pico/jobs/cancel) failed: No job of this session has the id job-7.", true),
+      );
+    }).pipe(Effect.scoped),
+  );
+
   it.effect(
     "fails for a job of another session, an id no job has and a job that already ended, and calls no cancel action",
     () =>

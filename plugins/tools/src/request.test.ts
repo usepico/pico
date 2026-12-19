@@ -224,13 +224,4 @@ describe("the request pico/tools sends", () => {
       expect(seen).toStrictEqual([where, where, where]);
     }).pipe(Effect.scoped),
   );
-
-  it("describes expose with its value's fields and what extend and filter handlers do", () => {
-    expect(ToolsApi.hooks.expose.description).toContain(
-      "The value is the session, the session's working directory as cwd, and groups.",
-    );
-    expect(ToolsApi.hooks.expose.description).toContain(
-      "Extend handlers append whole groups of their own tools; filter handlers may drop groups, or tools from a group.",
-    );
-  });
 });

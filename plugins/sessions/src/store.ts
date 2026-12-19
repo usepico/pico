@@ -31,7 +31,7 @@ const store = (sql: SqlClient.SqlClient) => {
         sql<{ readonly child: SessionId }>`SELECT child FROM children WHERE parent = ${parent}`,
         (rows) => rows.map(({ child }) => child),
       ),
-    child: (child: SessionId) =>
+    child: (child: string) =>
       Effect.map(
         sql<Child>`SELECT child, parent, root, reported FROM children WHERE child = ${child}`,
         ([row]) => row,

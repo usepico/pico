@@ -36,13 +36,13 @@ export const ProfilesApi = Plugin.api("pico/profiles", {
   actions: {
     assign: Action.command({
       description:
-        "Assign a profile to a session: from then on its model sees only the tools the profile allows. Assigning again replaces the session's profile. Answers Assigned, or ProfileNotFound with known, the names of the profiles defined now, when no profile named profile is defined; the session then keeps the profile it had. The session need not exist yet.",
+        "Assign a profile to a session, replacing any it had: from then on its model sees only the tools the profile allows. The session need not exist yet. Answers ProfileNotFound with known, the names of the profiles defined now, when no profile has that name; the session keeps its profile.",
       input: Schema.Struct({ session: SessionId, profile: Schema.String }),
       output: Schema.Union([Assigned, ProfileNotFound]),
     }),
     of: Action.query({
       description:
-        "Answer the name of the profile assigned to the session, or null when it has none. The name is answered even when no profile of that name is defined now; such a session's model sees no tools.",
+        "Answer the name of the session's profile, or null when it has none. The name may be one no profile has now; that session's model sees no tools.",
       input: Schema.Struct({ session: SessionId }),
       output: Schema.NullOr(Schema.String),
     }),
@@ -50,7 +50,7 @@ export const ProfilesApi = Plugin.api("pico/profiles", {
   hooks: {
     define: Hook.define({
       description:
-        "Collects the profiles a session can be assigned with assign. The value is a list of profiles, each a name and optionally allow and deny, lists of patterns. A pattern is an action name, such as pico/files/read, or a plugin name and /*, such as pico/shell/*, which matches every action of that plugin. The model of a session with a profile sees, of the tools pico/tools exposes, only those whose action matches a pattern in allow, when allow is set, and none whose action matches a pattern in deny; allow = [] leaves no tools, and a profile with neither leaves every tool. Extend handlers append profiles of their own, each named after its plugin, such as acme/reviewer. pico/profiles itself appends the profiles pico.toml defines, whose names have no /. pico/profiles runs the hook each time it needs the profiles, so the profiles of a plugin that is off are not defined. Every profile whose name another profile also has is not defined, and pico/profiles logs a warning. When the hook does not finish within 3 seconds, no profile is defined. A session whose profile is not defined sees no tools, and its model is told so.",
+        "Runs each time pico/profiles needs the profiles, so a plugin that is off defines none. A session's model sees, of the tools pico/tools exposes, those whose action matches a pattern in allow, when allow is set, and none in deny. A pattern is an action name, such as pico/files/read, or a plugin name and /*, such as pico/shell/*, which matches every action of that plugin; allow = [] leaves no tools. Extend handlers append profiles named after their plugin, such as acme/reviewer; the profiles pico.toml defines have names without /. A name two profiles share defines neither. When the hook does not finish within 3 seconds, no profile is defined; a session whose profile is not defined sees no tools.",
       value: Schema.Array(Profile),
       onFailure: "skip",
     }),

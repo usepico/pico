@@ -16,19 +16,17 @@ const Sent = Schema.TaggedStruct("Shared", {
 const NoSession = Schema.TaggedStruct("NoSession", {});
 const NoThread = Schema.TaggedStruct("NoThread", {});
 
-const session = SessionId.annotate({ description: "The session's id" });
-
 export const AsideApi = Plugin.api("pico/aside", {
   actions: {
     ask: Action.command({
       description:
-        "Ask a side question about a session's conversation, in a thread beside it, without adding to the conversation the session's model reads. The session's model gets the request the session would send now, as pico/loop/render answers it, with the thread's newest 20 earlier exchanges and the question appended; model, system, tools and cacheKey stay as rendered, so a provider's prompt cache can reuse the session's prompt. No tool runs: when the reply calls tools, each call gets a failed result and the model is asked once more. The ask does not wait for the session's run, and the run does not wait for it. Asks and shares on one thread run one at a time, so each sees the exchanges before it. Writes one aside entry with the question and the answer to the session, which pico/loop turns into no message, and answers Answered with the thread and answer, the text of the model's last reply, which is empty when the model wrote no text. Answers NoThread, calling no model, when the session has no exchange in that thread. Answers NoSession, calling no model, when the session does not exist. pico/loop/delete stops each ask of the session that is running when the delete starts; that ask answers NoSession, and an entry it wrote is deleted with the session. Fails and writes nothing when the model call fails.",
+        "Ask the session's model a side question about the session's conversation, in a thread beside it; the conversation does not change. The model gets the request the session would send now, as pico/loop/render answers it, with the thread's newest 20 exchanges and the question appended, and its tool calls do not run. Neither the ask nor the session's run waits for the other; asks and shares on one thread run one at a time. Writes an aside entry and answers Answered with the thread and the text of the model's last reply, empty when it has none. Answers NoThread when the session has no exchange in that thread, and NoSession when the session does not exist or a delete of it starts during the ask. Fails, writing nothing, when the model call fails.",
       timeout: Duration.minutes(30),
       input: Schema.Struct({
-        session,
+        session: SessionId,
         thread: Schema.optionalKey(
           ThreadId.annotate({
-            description: "A thread ask answered earlier; leave it out to start a new thread",
+            description: "A thread an earlier ask answered; leave it out to start a new thread",
           }),
         ),
         question: Schema.String.annotate({ description: "The question, as the user wrote it" }),
@@ -37,11 +35,11 @@ export const AsideApi = Plugin.api("pico/aside", {
     }),
     share: Action.command({
       description:
-        "Send the session's model what an aside thread settled. The session's model gets the request ask would send, with an instruction in place of a question: write a message to the agent working in the session about what from the thread matters for its work, stressing note when given. Tool calls in its reply are refused as in ask. The text of the reply goes to the session with pico/loop/notify, without asking for confirmation, so the session's model reads it after a first line [from pico/aside]; an open run takes it without being interrupted, and an idle session starts a run, as notify says. Writes one aside entry with the text, notify's answer and the model's token usage, and answers Shared with text and input, notify's answer as given. Answers NoThread, calling no model, when the session has no exchange in that thread. Answers NoSession, calling no model, when the session does not exist. pico/loop/delete stops each share of the session that is running when the delete starts; that share answers NoSession and sends nothing more, and a notice it sent is deleted with the session. Fails and sends nothing when the model call fails or its reply holds no text.",
+        "Have the session's model write the session a message about what in an aside thread matters for its work, stressing note when given, and send it with pico/loop/notify without asking for confirmation. The model gets the request ask would send, and its tool calls do not run. Writes an aside entry and answers Shared with the text and notify's answer. Answers NoThread when the session has no exchange in that thread, and NoSession when the session does not exist or a delete of it starts during the share. Fails, sending nothing, when the model call fails or its reply has no text.",
       timeout: Duration.minutes(30),
       input: Schema.Struct({
-        session,
-        thread: ThreadId.annotate({ description: "The thread to share, as ask answered it" }),
+        session: SessionId,
+        thread: ThreadId.annotate({ description: "A thread ask answered" }),
         note: Schema.optionalKey(
           Schema.String.annotate({ description: "What the user wants the message to stress" }),
         ),

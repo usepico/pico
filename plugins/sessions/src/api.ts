@@ -17,7 +17,7 @@ const ProfileNotFound = Schema.TaggedStruct("ProfileNotFound", {
 });
 const Sent = Schema.TaggedStruct("Sent", { text: Schema.String });
 const NotYourChild = Schema.TaggedStruct("NotYourChild", {
-  child: SessionId,
+  child: Schema.String,
   text: Schema.String,
 });
 const Deleted = Schema.TaggedStruct("Deleted", { child: SessionId, text: Schema.String });
@@ -38,7 +38,7 @@ export const SessionsApi = Plugin.api("pico/sessions", {
       description: sendText.description,
       timeout: sendTimeout,
       input: Schema.Struct({
-        child: SessionId.annotate({ description: sendText.child }),
+        child: Schema.String.annotate({ description: sendText.child }),
         prompt: Schema.String,
         session: SessionId.annotate({ description: sendText.session }),
       }),

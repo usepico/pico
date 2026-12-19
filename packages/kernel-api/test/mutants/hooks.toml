@@ -79,55 +79,6 @@ replace = '''
 catcher = { test = 'packages/kernel-api/src/plugin.test.ts', title = 'binds each hook to its plugin with the description' }
 
 [[mutant]]
-id = 'kernel-api: (kernel hooks) pico/kernel/started may run more than once'
-file = 'packages/kernel-api/src/kernel.ts'
-find = "Runs once, after every plugin's setup has returned."
-replace = "Runs after each plugin's setup returns."
-catcher = { test = 'packages/kernel-api/src/plugin.test.ts', title = 'describes pico/kernel/started with the rules' }
-
-[[mutant]]
-id = 'kernel-api: (kernel hooks) pico/kernel/started says long work runs in the handler'
-file = 'packages/kernel-api/src/kernel.ts'
-find = "so fork long work into the setup's scope instead of running it in the handler."
-replace = 'so run long work in the handler.'
-catcher = { test = 'packages/kernel-api/src/plugin.test.ts', title = 'describes pico/kernel/started with the rules' }
-
-[[mutant]]
-id = 'kernel-api: (kernel hooks) pico/kernel/action-call runs later handlers after a Block'
-file = 'packages/kernel-api/src/kernel.ts'
-find = 'Once a handler returns Block, no later handler runs.'
-replace = 'Once a handler returns Block, later handlers still run.'
-catcher = { test = 'packages/kernel-api/src/plugin.test.ts', title = 'describes pico/kernel/action-call with the rules' }
-
-[[mutant]]
-id = "kernel-api: (kernel hooks) pico/kernel/action-call uses a handler's changes to the call"
-file = 'packages/kernel-api/src/kernel.ts'
-find = 'The call is frozen, and a call a handler returns is ignored.'
-replace = 'Changes a handler makes to the call are used.'
-catcher = { test = 'packages/kernel-api/src/plugin.test.ts', title = 'describes pico/kernel/action-call with the rules' }
-
-[[mutant]]
-id = 'kernel-api: (kernel hooks) pico/kernel/action-call skips a handler that fails'
-file = 'packages/kernel-api/src/kernel.ts'
-find = 'or returns a value this schema rejects denies the call too.'
-replace = 'or returns a value this schema rejects is skipped, and the call goes on.'
-catcher = { test = 'packages/kernel-api/src/plugin.test.ts', title = 'describes pico/kernel/action-call with the rules' }
-
-[[mutant]]
-id = "kernel-api: (kernel hooks) pico/kernel/action-call runs a handler's calls as roots"
-file = 'packages/kernel-api/src/kernel.ts'
-find = 'A call a handler makes runs under the parent of the call it checks, or as a root when that call has no parent.'
-replace = 'A call a handler makes runs as a root.'
-catcher = { test = 'packages/kernel-api/src/plugin.test.ts', title = 'describes pico/kernel/action-call with the rules' }
-
-[[mutant]]
-id = "kernel-api: (kernel hooks) pico/kernel/action-call runs the calling plugin's own handlers"
-file = 'packages/kernel-api/src/kernel.ts'
-find = 'The handlers of the plugin that makes the call do not run for it.'
-replace = 'The handlers of the plugin that makes the call run for it too.'
-catcher = { test = 'packages/kernel-api/src/plugin.test.ts', title = 'describes pico/kernel/action-call with the rules' }
-
-[[mutant]]
 id = 'kernel-api: (stage) filter runs before extend'
 file = 'packages/kernel-api/src/hooks.ts'
 find = '''

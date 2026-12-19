@@ -17,13 +17,13 @@ export const KernelApi = Plugin.api(kernelName, {
   hooks: {
     "action-call": Hook.define({
       description:
-        "Runs before each action call and subscription, before the kernel decodes its input. The value is the call and a decision, which starts as Continue with the call's input. A handler returns Continue, with the same or a changed input, or Block with a message, which denies the call with that message. Once a handler returns Block, no later handler runs. The call is frozen, and a call a handler returns is ignored. A handler that fails, writes to the call, runs past its timeout of 10 seconds unless it sets one, or returns a value this schema rejects denies the call too. The handlers of the plugin that makes the call do not run for it. A call a handler makes runs under the parent of the call it checks, or as a root when that call has no parent.",
+        "Runs before each action call and subscription, before the kernel decodes its input. The value is the call, which is frozen, and a decision that starts as Continue with the call's input. A handler returns Continue, with the same or a changed input, or Block with a message, which denies the call and runs no later handler. A handler that fails, writes to the call, runs past its timeout of 10 seconds unless it sets one, or returns a value this schema rejects denies the call too. The handlers of the plugin that makes the call do not run for it. A call a handler makes runs under the parent of the call it checks, or as a root when that call has none.",
       value: ActionCall,
       onFailure: "fail",
     }),
     started: Hook.define({
       description:
-        "Runs once, after every plugin's setup has returned. The value is nothing. A handler has the usual hook timeout of 10 seconds, so fork long work into the setup's scope instead of running it in the handler.",
+        "Runs once, after every plugin's setup has returned. A handler has the usual hook timeout of 10 seconds, so fork long work into the setup's scope.",
       value: Schema.Void,
       onFailure: "skip",
     }),

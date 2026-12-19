@@ -51,7 +51,7 @@ const store = (sql: SqlClient.SqlClient) => {
         ORDER BY rowid
       `),
     find,
-    patch: (id: WorkspaceId, change: Change) =>
+    patch: (id: string, change: Change) =>
       Effect.map(
         Effect.orDie(sql`
           UPDATE workspaces SET

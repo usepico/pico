@@ -5,7 +5,7 @@ id = 'loop: send writes run-start before input'
 file = 'plugins/loop/src/delivery.ts'
 find = 'return [input, newEntry.runStart] as const;'
 replace = 'return [newEntry.runStart, input] as const;'
-catcher = { test = 'plugins/loop/src/send.test.ts', title = 'writes the input and a run-start, answers Sent before the model answers, and the run writes the reply and Done; a resend answers Duplicate and writes nothing' }
+catcher = { test = 'plugins/loop/src/send.test.ts', title = 'writes the input and a run-start, answers Sent before the model answers, and the run writes the reply and Done; a resend answers Duplicate, an input id that is not a ULID is refused, and both write nothing; a session that does not exist answers NoSession' }
 
 [[mutant]]
 id = 'loop: send writes without expect'
@@ -24,14 +24,14 @@ id = 'loop: send stamps the input as sent by the loop'
 file = 'plugins/loop/src/index.ts'
 find = 'deliver(session, id, { from: call.by, text }, "send")'
 replace = 'deliver(session, id, { from: LoopApi.name, text }, "send")'
-catcher = { test = 'plugins/loop/src/send.test.ts', title = 'writes the input and a run-start, answers Sent before the model answers, and the run writes the reply and Done; a resend answers Duplicate and writes nothing' }
+catcher = { test = 'plugins/loop/src/send.test.ts', title = 'writes the input and a run-start, answers Sent before the model answers, and the run writes the reply and Done; a resend answers Duplicate, an input id that is not a ULID is refused, and both write nothing; a session that does not exist answers NoSession' }
 
 [[mutant]]
 id = 'loop: run fiber forked from the send handler instead of started work'
 file = 'plugins/loop/src/index.ts'
 find = 'yield* fibers.offer({ session, start, resume: false });'
 replace = 'yield* fibers.start({ session, start, resume: false });'
-catcher = { test = 'plugins/loop/src/send.test.ts', title = 'writes the input and a run-start, answers Sent before the model answers, and the run writes the reply and Done; a resend answers Duplicate and writes nothing' }
+catcher = { test = 'plugins/loop/src/send.test.ts', title = 'writes the input and a run-start, answers Sent before the model answers, and the run writes the reply and Done; a resend answers Duplicate, an input id that is not a ULID is refused, and both write nothing; a session that does not exist answers NoSession' }
 
 [[mutant]]
 id = 'loop: interrupt starts the next run'
@@ -88,7 +88,7 @@ id = 'loop: an input id need not be a ULID'
 file = 'plugins/loop/src/input-id.ts'
 find = '/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/u'
 replace = '/^[0-9][0-9A-HJKMNP-TV-Z]{25}$/u'
-catcher = { test = 'plugins/loop/src/send.test.ts', title = 'answers NoSession for a session that does not exist, and refuses an input id that is not a ULID' }
+catcher = { test = 'plugins/loop/src/send.test.ts', title = 'writes the input and a run-start, answers Sent before the model answers, and the run writes the reply and Done; a resend answers Duplicate, an input id that is not a ULID is refused, and both write nothing; a session that does not exist answers NoSession' }
 
 [[mutant]]
 id = 'loop: a model-result keeps no seen'
@@ -122,7 +122,7 @@ id = 'loop: the request carries no cache key'
 file = 'plugins/loop/src/render.ts'
 find = '      cacheKey: session,'
 replace = ''
-catcher = { test = 'plugins/loop/src/send.test.ts', title = 'writes the input and a run-start, answers Sent before the model answers, and the run writes the reply and Done; a resend answers Duplicate and writes nothing' }
+catcher = { test = 'plugins/loop/src/send.test.ts', title = 'writes the input and a run-start, answers Sent before the model answers, and the run writes the reply and Done; a resend answers Duplicate, an input id that is not a ULID is refused, and both write nothing; a session that does not exist answers NoSession' }
 
 [[mutant]]
 id = "loop: a failed reply call ends the run with another message"

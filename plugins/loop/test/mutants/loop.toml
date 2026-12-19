@@ -879,7 +879,7 @@ if (isForeign(entry)) {
       continue;
     }
 '''
-catcher = { test = 'plugins/loop/src/foreign-entries.test.ts', title = 'turns into no message, and the runs after it end Done without a warning or error logged' }
+catcher = { test = 'plugins/loop/src/foreign-entries.test.ts', title = 'turns into no message, and the runs after it end Done without a warning or error logged, while a filter handler of the request hook gets it in entries, with its seq, key and data' }
 
 [[mutant]]
 id = "loop: an entry of the loop's own kind may decode as another plugin's entry"
@@ -893,7 +893,7 @@ id = "loop: an entry of another plugin's kind kills the run that reads it"
 file = 'plugins/loop/src/session-reader.ts'
 find = 'isOwnKind(entry.kind) ? decodeOwn(entry) : decodeForeign(entry);'
 replace = 'decodeOwn(entry);'
-catcher = { test = 'plugins/loop/src/foreign-entries.test.ts', title = 'turns into no message, and the runs after it end Done without a warning or error logged' }
+catcher = { test = 'plugins/loop/src/foreign-entries.test.ts', title = 'turns into no message, and the runs after it end Done without a warning or error logged, while a filter handler of the request hook gets it in entries, with its seq, key and data' }
 
 [[mutant]]
 id = "loop: a broken own entry fails with every variant's complaint"
@@ -918,14 +918,14 @@ for (const entry of caught.read)
         if (["model", "input", "run-start", "model-result", "tool-result", "resume", "run-end"].includes(entry.kind))
           entries.push(entry);
 '''
-catcher = { test = 'plugins/loop/src/foreign-entries.test.ts', title = 'reaches a filter handler of the request hook in entries, with its seq, key and data' }
+catcher = { test = 'plugins/loop/src/foreign-entries.test.ts', title = 'turns into no message, and the runs after it end Done without a warning or error logged, while a filter handler of the request hook gets it in entries, with its seq, key and data' }
 
 [[mutant]]
 id = "loop: the request hook takes no entries of other plugins' kinds"
 file = 'plugins/loop/src/api.ts'
 find = 'entries: Schema.Array(LoopEntry),'
 replace = 'entries: Schema.Array(Schema.Union(LoopEntry.members.slice(0, 7))),'
-catcher = { test = 'plugins/loop/src/foreign-entries.test.ts', title = 'turns into no message, and the runs after it end Done without a warning or error logged' }
+catcher = { test = 'plugins/loop/src/foreign-entries.test.ts', title = 'turns into no message, and the runs after it end Done without a warning or error logged, while a filter handler of the request hook gets it in entries, with its seq, key and data' }
 
 [[mutant]]
 id = 'loop: model reads the newest entry of any kind'

@@ -78,11 +78,11 @@ const afterWrite = (
 
 describe("an entry of a kind pico/loop does not write", () => {
   it.effect(
-    "turns into no message, and the runs after it end Done without a warning or error logged",
+    "turns into no message, and the runs after it end Done without a warning or error logged, while a filter handler of the request hook gets it in entries, with its seq, key and data",
     () =>
       Effect.gen(function* () {
-        const { models, errors, transcript } = yield* afterWrite([
-          { kind: "acme-note", data: { x: 1 } },
+        const { models, errors, passed, transcript } = yield* afterWrite([
+          { kind: "acme-note", key: "n1", data: { x: 1 } },
         ]);
         expect(models.seen.map(({ messages }) => messages)).toStrictEqual([
           [user("hi")],
@@ -95,16 +95,6 @@ describe("an entry of a kind pico/loop does not write", () => {
           { _tag: "Done" },
         ]);
         expect(errors).toStrictEqual([]);
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "reaches a filter handler of the request hook in entries, with its seq, key and data",
-    () =>
-      Effect.gen(function* () {
-        const { passed, transcript } = yield* afterWrite([
-          { kind: "acme-note", key: "n1", data: { x: 1 } },
-        ]);
         const note = transcript.find(({ kind }) => kind === "acme-note");
         expect(note).toBeDefined();
         expect(passed[1]?.filter(({ kind }) => kind === "acme-note")).toStrictEqual([

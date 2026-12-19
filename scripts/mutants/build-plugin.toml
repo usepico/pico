@@ -10,14 +10,7 @@ id = "build-plugin: kernel-api's imports of effect resolve from kernel-api's own
 file = 'scripts/build-plugin.ts'
 find = '    plugins: [oneCopyFrom(dir), plugin],'
 replace = '    plugins: [plugin],'
-catcher = { test = 'scripts/build-plugin.test.ts', title = "bundles plugin-todo into <out>/<version>/ with the one effect copy its own directory resolves, also for kernel-api's imports of effect, and records the versions it bundled in package.json" }
-
-[[mutant]]
-id = 'build-plugin: package.json records each version under the other name'
-file = 'scripts/build-plugin.ts'
-find = 'const shared = ["@usepico/kernel-api", "effect"] as const;'
-replace = 'const shared = ["effect", "@usepico/kernel-api"] as const;'
-catcher = { test = 'scripts/build-plugin.test.ts', title = "bundles plugin-audit into <out>/<version>/ with the one effect copy its own directory resolves, also for kernel-api's imports of effect, and records the versions it bundled in package.json" }
+catcher = { test = 'scripts/build-plugin.test.ts', title = "bundles plugin-todo into <out>/<version>/ with the one effect copy its own directory resolves, also for kernel-api's imports of effect, beside a package.json naming its entry" }
 
 [[mutant]]
 id = 'build-plugin: each build gets a new version'
@@ -31,7 +24,7 @@ id = 'build-plugin: the bundle sits at the root of the version directory'
 file = 'scripts/build-plugin.ts'
 find = 'const entry = "dist/index.js";'
 replace = 'const entry = "index.js";'
-catcher = { test = 'scripts/build-plugin.test.ts', title = "bundles plugin-todo into <out>/<version>/ with the one effect copy its own directory resolves, also for kernel-api's imports of effect, and records the versions it bundled in package.json" }
+catcher = { test = 'scripts/build-plugin.test.ts', title = "bundles plugin-todo into <out>/<version>/ with the one effect copy its own directory resolves, also for kernel-api's imports of effect, beside a package.json naming its entry" }
 
 [[mutant]]
 id = "build-plugin: the version ignores the listed files' content"

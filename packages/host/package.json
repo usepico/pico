@@ -4,7 +4,6 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./compat": "./src/compat.ts",
     "./plugin-module": "./src/plugin-module.ts",
     "./plan": "./src/plan.ts"
   },

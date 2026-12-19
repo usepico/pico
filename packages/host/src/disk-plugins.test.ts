@@ -10,7 +10,7 @@ const builtin = counted().plugin;
 const off = (reason: string) => ({ _tag: "Off", reason }) as const;
 
 const plugin = (pkg: string, pico: Readonly<Record<string, unknown>> = {}, name = pkg) =>
-  `${JSON.stringify({ name, type: "module", pico: { entry: "index.js", kernelApi: "0.1.0", effect: "4.2.0", ...pico } })}\n`;
+  `${JSON.stringify({ name, type: "module", pico: { entry: "index.js", ...pico } })}\n`;
 
 // Each plugins.json entry with the package.json its version directory holds, if any, and the reason
 // the report gives for it. None of them gets as far as an import.
@@ -79,9 +79,8 @@ const entries: ReadonlyArray<{
   {
     key: "@acme/bad-pico",
     version: "v1",
-    manifest: plugin("@acme/bad-pico", { entry: 1, kernelApi: "one" }),
-    reason: (home) =>
-      `${home}/plugins/@acme/bad-pico/v1/package.json: pico.entry: Expected string; pico.kernelApi: Expected a version such as 1.2.3`,
+    manifest: plugin("@acme/bad-pico", { entry: 1 }),
+    reason: (home) => `${home}/plugins/@acme/bad-pico/v1/package.json: pico.entry: Expected string`,
   },
   {
     key: "@acme/renamed",
@@ -103,19 +102,6 @@ const entries: ReadonlyArray<{
     manifest: plugin("@acme/rooted", { entry: "/tmp/rooted.js" }),
     reason: (home) =>
       `${home}/plugins/@acme/rooted/v1/package.json: pico.entry /tmp/rooted.js is outside ${home}/plugins/@acme/rooted/v1`,
-  },
-  {
-    key: "@acme/newer-api",
-    version: "v1",
-    manifest: plugin("@acme/newer-api", { kernelApi: "1.0.0" }),
-    reason: () => "it requires @usepico/kernel-api ^1.0.0, but this pico has 0.1.0",
-  },
-  {
-    key: "@acme/next-effect",
-    version: "v1",
-    manifest: plugin("@acme/next-effect", { effect: "5.0.0" }),
-    reason: () =>
-      "it was built with effect 5.0.0, but this pico has effect 4.2.0; the major versions must match",
   },
   {
     key: "@acme/disabled",

@@ -84,17 +84,9 @@ export const everyCase = (root: string, home: string) =>
       (yield* fileText(impostor)).replaceAll('"pico/loop"', '"pico/daemon"'),
     );
     const boom = `${home}/plugins/@acme/plugin-boom/${versions["@acme/plugin-boom"]}`;
-    yield* copied(boom, `${home}/plugins/@acme/plugin-next-api/v1`, (text) =>
-      text.replace("plugin-boom", "plugin-next-api").replace('"0.1.0"', '"1.0.0"'),
-    );
-    yield* copied(boom, `${home}/plugins/@acme/plugin-next-effect/v1`, (text) =>
-      text.replace("plugin-boom", "plugin-next-effect").replace(/"4\.\d+\.\d+"/u, '"5.0.0"'),
-    );
     yield* copied(boom, `${home}/plugins/@acme/plugin-renamed/v1`, (text) => text);
     const all: Readonly<Record<string, string>> = {
       ...versions,
-      "@acme/plugin-next-api": "v1",
-      "@acme/plugin-next-effect": "v1",
       "@acme/plugin-renamed": "v1",
       "@acme/plugin-missing": "0123456789ab",
     };
@@ -129,16 +121,6 @@ export const everyCaseReport = (home: string) => [
     "@acme/plugin-missing",
     "-",
     `off  not installed: ${home}/plugins/@acme/plugin-missing/0123456789ab does not exist`,
-  ),
-  row(
-    "@acme/plugin-next-api",
-    "-",
-    "off  it requires @usepico/kernel-api ^1.0.0, but this pico has 0.1.0",
-  ),
-  row(
-    "@acme/plugin-next-effect",
-    "-",
-    "off  it was built with effect 5.0.0, but this pico has effect 4.2.0; the major versions must match",
   ),
   row(
     "@acme/plugin-not-plugin",

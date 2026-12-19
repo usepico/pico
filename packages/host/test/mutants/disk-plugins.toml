@@ -127,13 +127,6 @@ replace = "if (Result.isFailure(json)) return yield* Effect.fail(`${file}: pico:
 catcher = { test = "packages/host/src/disk-plugins.test.ts", title = "turns off each plugin plugins.json installs that the host cannot load, naming why, reads pico.toml's enabled before the disk, and boots the builtins" }
 
 [[mutant]]
-id = "host: pico.kernelApi may be any string"
-file = 'packages/host/src/compat.ts'
-find = "Schema.Struct({ kernelApi: Version,"
-replace = "Schema.Struct({ kernelApi: Schema.String,"
-catcher = { test = "packages/host/src/disk-plugins.test.ts", title = "turns off each plugin plugins.json installs that the host cannot load, naming why, reads pico.toml's enabled before the disk, and boots the builtins" }
-
-[[mutant]]
 id = "host: package.json may name another package"
 file = 'packages/host/src/installed.ts'
 find = "if (name !== pkg)"
@@ -153,55 +146,6 @@ file = 'packages/host/src/installed.ts'
 find = " || entry.startsWith(\"/\")"
 replace = ""
 catcher = { test = "packages/host/src/disk-plugins.test.ts", title = "turns off each plugin plugins.json installs that the host cannot load, naming why, reads pico.toml's enabled before the disk, and boots the builtins" }
-
-[[mutant]]
-id = "host: an incompatible build is imported"
-file = 'packages/host/src/installed.ts'
-find = "    if (incompatible !== undefined) return yield* Effect.fail(incompatible);\n"
-replace = ""
-catcher = { test = "packages/host/src/disk-plugins.test.ts", title = "turns off each plugin plugins.json installs that the host cannot load, naming why, reads pico.toml's enabled before the disk, and boots the builtins" }
-
-[[mutant]]
-id = "host: the host's kernel-api version is not its package's"
-file = 'packages/host/src/host-versions.ts'
-find = "kernelApi: kernelApiPackage.version"
-replace = "kernelApi: \"1.0.0\""
-catcher = { test = "packages/host/src/disk-plugins.test.ts", title = "turns off each plugin plugins.json installs that the host cannot load, naming why, reads pico.toml's enabled before the disk, and boots the builtins" }
-
-[[mutant]]
-id = "host: the host's effect version is not the effect it runs"
-file = 'packages/host/src/host-versions.ts'
-find = "effect: effectPackage.version"
-replace = "effect: \"5.0.0\""
-catcher = { test = "packages/host/src/disk-plugins.test.ts", title = "turns off each plugin plugins.json installs that the host cannot load, naming why, reads pico.toml's enabled before the disk, and boots the builtins" }
-
-[[mutant]]
-id = "host: any newer kernel-api satisfies a plugin"
-file = 'packages/host/src/compat.ts'
-find = "`^${built.kernelApi}`"
-replace = "`>=${built.kernelApi}`"
-catcher = { test = "packages/host/src/compat.test.ts", title = "a plugin built for @usepico/kernel-api 1.0.0 on a host with 2.0.0: compatible false" }
-
-[[mutant]]
-id = "host: a prerelease host kernel-api counts as its release"
-file = 'packages/host/src/compat.ts'
-find = "Bun.semver.satisfies(running.kernelApi,"
-replace = "Bun.semver.satisfies(running.kernelApi.split(\"-\")[0] ?? \"\","
-catcher = { test = "packages/host/src/compat.test.ts", title = "a plugin built for @usepico/kernel-api 0.1.0 on a host with 0.1.0-alpha: compatible false" }
-
-[[mutant]]
-id = "host: effect's major goes unchecked"
-file = 'packages/host/src/compat.ts'
-find = "if (major(built.effect) !== major(running.effect))"
-replace = "if (false)"
-catcher = { test = "packages/host/src/compat.test.ts", title = "a plugin built with effect 5.0.0 on a host with effect 4.2.0: compatible false" }
-
-[[mutant]]
-id = "host: effect must match to the minor"
-file = 'packages/host/src/compat.ts'
-find = 'const major = (version: string) => version.split(".", 1)[0];'
-replace = 'const major = (version: string) => version.split(".", 2).join(".");'
-catcher = { test = "packages/host/src/compat.test.ts", title = "a plugin built with effect 4.1.7 on a host with effect 4.2.0: compatible true" }
 
 [[mutant]]
 id = "host: an import that throws is reported without its error"
@@ -335,20 +279,6 @@ file = 'packages/host/src/plugin-module.ts'
 find = "    () => \"a value that cannot be printed\",\n"
 replace = "    (error) => {\n      throw error;\n    },\n"
 catcher = { test = "packages/host/src/plugin-module.test.ts", title = "turns off a plugin whose default export has an error whose message throws, naming why" }
-
-[[mutant]]
-id = "host: a version number may have leading zeros"
-file = 'packages/host/src/compat.ts'
-find = 'const numeric = "0|[1-9]\\d*";'
-replace = 'const numeric = "\\d+";'
-catcher = { test = "packages/host/src/compat.test.ts", title = "00.1.0 is a semver version: false" }
-
-[[mutant]]
-id = "host: a prerelease may be empty"
-file = 'packages/host/src/compat.ts'
-find = "(?:-${prerelease}(?:\\\\.${prerelease})*)?"
-replace = "(?:-[0-9A-Za-z.-]*)?"
-catcher = { test = "packages/host/src/compat.test.ts", title = "0.1.0- is a semver version: false" }
 
 [[mutant]]
 id = "host: a disk plugin's setup result reaches the kernel unchecked"

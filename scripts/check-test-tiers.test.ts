@@ -53,7 +53,7 @@ const medium = (
 });
 
 const unregistered = (test: string, what: string, reached?: string) =>
-  `${test} spawns a process (${what}): add it to a [tests] entry of the test:all command in .shipyard/tests.toml, under a component whose globs are the code it spawns. See AGENTS.md "Tests".${reached === undefined ? "" : ` If the test never runs that code, move the code it uses out of ${reached} into its own module that starts no process (one concept per file).`}`;
+  `${test} spawns a process (${what}): add it to a [tests] entry of the test:all command in .shipyard/tests.toml, under a component whose globs are the code it spawns.${reached === undefined ? "" : ` If the test never runs that code, move the code it uses out of ${reached} into its own module that starts no process (one concept per file).`}`;
 
 const unfollowed = (from: string, specifier: string, why: string) =>
   `${from} imports ${specifier}, which the tier check cannot follow to a file: ${why}. Fix the import, or the exports of the package it names.`;
@@ -122,7 +122,7 @@ it("follows a repo module's imports to the module that starts a process or a bro
       "imports node:child_process in packages/a/src/spawn.ts",
       "packages/a/src/spawn.ts",
     ),
-    `packages/a/src/page.test.ts starts a browser or Electron (imports playwright in packages/a/src/browser.ts): rename it to packages/a/src/page.large.test.ts, which only a large command in .shipyard/tests.toml runs. See AGENTS.md "Tests". If the test never runs that code, move the code it uses out of packages/a/src/browser.ts into its own module that starts no browser (one concept per file).`,
+    `packages/a/src/page.test.ts starts a browser or Electron (imports playwright in packages/a/src/browser.ts): rename it to packages/a/src/page.large.test.ts, which only a large command in .shipyard/tests.toml runs. If the test never runs that code, move the code it uses out of packages/a/src/browser.ts into its own module that starts no browser (one concept per file).`,
   ]);
 });
 

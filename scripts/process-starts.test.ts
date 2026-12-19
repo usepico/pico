@@ -41,7 +41,7 @@ const medium = (
 });
 
 const unregistered = (test: string, what: string) =>
-  `${test} spawns a process (${what}): add it to a [tests] entry of the test:all command in .shipyard/tests.toml, under a component whose globs are the code it spawns. See AGENTS.md "Tests".`;
+  `${test} spawns a process (${what}): add it to a [tests] entry of the test:all command in .shipyard/tests.toml, under a component whose globs are the code it spawns.`;
 
 const browserPlugin = {
   "plugins/browser/package.json": `{ "name": "@usepico/browser", "exports": { ".": "./src/index.ts", "./api": "./src/api.ts" } }\n`,
@@ -224,7 +224,7 @@ it.each([
       "scripts/cli.test.ts": text,
       "scripts/test/launch.ts": `export const launch = () => Bun.spawnSync(["/opt/app", "--remote-debugging-pipe"]);\n`,
     });
-    const problem = `scripts/cli.test.ts starts a browser or Electron (${what}): rename it to scripts/cli.large.test.ts, which only a large command in .shipyard/tests.toml runs. See AGENTS.md "Tests".`;
+    const problem = `scripts/cli.test.ts starts a browser or Electron (${what}): rename it to scripts/cli.large.test.ts, which only a large command in .shipyard/tests.toml runs.`;
     expect(check()).toEqual([problem]);
     expect(
       check(medium({ cli: { tests: ["scripts/cli.test.ts"], globs: ["scripts/cli.test.ts"] } })),

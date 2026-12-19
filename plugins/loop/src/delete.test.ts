@@ -23,37 +23,6 @@ const remove = LoopApi.actions.delete;
 const kinds = (entries: ReadonlyArray<{ readonly kind: string }>) =>
   entries.map(({ kind }) => kind);
 
-describe("delete of an archived session", () => {
-  it.effect("runs the deleted hook while the session's entries can still be read", () =>
-    Effect.gen(function* () {
-      const models = yield* scriptedModels;
-      const read: Array<ReadonlyArray<string>> = [];
-      const seen = yield* asUi(
-        models,
-        Effect.gen(function* () {
-          yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
-          yield* Actions.call(archive, { session: S1, archived: true });
-          return yield* Actions.call(remove, { session: S1 });
-        }),
-        {
-          more: () =>
-            Hooks.on(
-              LoopApi.hooks.deleted,
-              (value) =>
-                Effect.map(readAll(value.session), (entries) => {
-                  read.push(kinds(entries));
-                  return value;
-                }),
-              { stage: "extend" },
-            ),
-        },
-      );
-      expect(seen).toStrictEqual({ _tag: "Deleted" });
-      expect(read).toStrictEqual([["model", "archive", "archive"]]);
-    }).pipe(Effect.scoped),
-  );
-});
-
 describe("two deletes of one session", () => {
   it.effect(
     "share one run of the deleted hook: the second waits for the first and fails as it does, and a later delete deletes the session",
@@ -178,65 +147,18 @@ describe("two deletes of one session", () => {
 
 describe("a deleted handler that fails", () => {
   it.effect(
-    "fails the delete, which names the plugin and keeps the session; the next delete runs the handlers again and deletes it",
-    () =>
-      Effect.gen(function* () {
-        const models = yield* scriptedModels;
-        const runs = { count: 0 };
-        const seen = yield* asUi(
-          models,
-          Effect.gen(function* () {
-            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
-            yield* Actions.call(archive, { session: S1, archived: true });
-            const failed = yield* Effect.flip(
-              Effect.andThen(
-                Actions.call(remove, { session: S1 }),
-                Effect.die("the first delete answered"),
-              ),
-            );
-            const kept = kinds(yield* readAll(S1));
-            return {
-              failed: failed.reason.message,
-              kept,
-              again: yield* Actions.call(remove, { session: S1 }),
-              session: yield* Actions.call(TranscriptApi.actions.session, { session: S1 }),
-            };
-          }),
-          {
-            more: () =>
-              Hooks.on(
-                LoopApi.hooks.deleted,
-                (value) =>
-                  Effect.suspend(() => {
-                    runs.count += 1;
-                    return runs.count === 1 ? Effect.fail("disk full") : Effect.succeed(value);
-                  }),
-                { stage: "extend" },
-              ),
-          },
-        );
-        expect(seen).toStrictEqual({
-          failed: `pico/loop kept session ${S1}: the hook pico/loop/deleted failed, because the handler of test/ui failed; the details are in pico's log. Delete it again to retry, or turn test/ui off in pico.toml to delete the session without that plugin's cleanup.`,
-          kept: ["model", "archive", "archive"],
-          again: { _tag: "Deleted" },
-          session: null,
-        });
-        expect(runs.count).toBe(2);
-      }).pipe(Effect.scoped),
-  );
-  it.effect(
-    "leaves the session taking no send or archive, also after a restart, until a delete of it succeeds",
+    "fails the delete, which names the plugin and keeps the session taking no send or archive, also after a restart; the next delete runs the handlers again, which can still read the session's entries, and deletes it",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
-        const runs = { count: 0 };
+        const read: Array<ReadonlyArray<string>> = [];
         const failOnce = () =>
           Hooks.on(
             LoopApi.hooks.deleted,
             (value) =>
-              Effect.suspend(() => {
-                runs.count += 1;
-                return runs.count === 1 ? Effect.fail("disk full") : Effect.succeed(value);
+              Effect.flatMap(readAll(value.session), (entries) => {
+                read.push(kinds(entries));
+                return read.length === 1 ? Effect.fail("disk full") : Effect.succeed(value);
               }),
             { stage: "extend" },
           );
@@ -245,8 +167,11 @@ describe("a deleted handler that fails", () => {
           Effect.gen(function* () {
             yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
             yield* Actions.call(archive, { session: S1, archived: true });
-            yield* Effect.exit(Actions.call(remove, { session: S1 }));
+            const failed = yield* Effect.flip(
+              Effect.andThen(Actions.call(remove, { session: S1 }), Effect.die("it answered")),
+            );
             return {
+              failed: failed.reason.message,
               sent: yield* Actions.call(send, { session: S1, id: I1, text: "hi" }),
               unarchived: yield* Actions.call(archive, { session: S1, archived: false }),
             };
@@ -269,6 +194,7 @@ describe("a deleted handler that fails", () => {
           { dir, more: failOnce },
         );
         expect(before).toStrictEqual({
+          failed: `pico/loop kept session ${S1}: the hook pico/loop/deleted failed, because the handler of test/ui failed; the details are in pico's log. Delete it again to retry, or turn test/ui off in pico.toml to delete the session without that plugin's cleanup.`,
           sent: { _tag: "NoSession" },
           unarchived: { _tag: "NoSession" },
         });
@@ -278,6 +204,7 @@ describe("a deleted handler that fails", () => {
           deleted: { _tag: "Deleted" },
           session: null,
         });
+        expect(read).toStrictEqual([after.kept, after.kept]);
         expect(models.seen).toHaveLength(0);
       }).pipe(Effect.scoped),
   );

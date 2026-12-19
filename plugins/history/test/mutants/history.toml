@@ -1,0 +1,778 @@
+select = ['plugins/history/**', '!plugins/history/test/mutants/**']
+
+[[mutant]]
+id = 'history: CJK characters reach the index unspaced'
+file = 'plugins/history/src/words.ts'
+find = '    .join(" ");'
+replace = '    .join("");'
+catcher = { test = 'plugins/history/src/words.test.ts', title = "answers for one-, two- and five-character Chinese and a mixed query exactly the messages a LIKE scan finds, Latin words as word prefixes" }
+
+[[mutant]]
+id = 'history: a Latin word matches only whole words'
+file = 'plugins/history/src/words.ts'
+find = 'prefix: !(tokens.at(-1)?.exact ?? true),'
+replace = 'prefix: false,'
+catcher = { test = 'plugins/history/src/words.test.ts', title = "answers for one-, two- and five-character Chinese and a mixed query exactly the messages a LIKE scan finds, Latin words as word prefixes" }
+
+[[mutant]]
+id = 'history: a message matches when it holds any word'
+file = 'plugins/history/src/words.ts'
+find = 'terms.map(quoted).join(" AND ")'
+replace = 'terms.map(quoted).join(" OR ")'
+catcher = { test = 'plugins/history/src/words.test.ts', title = "answers for one-, two- and five-character Chinese and a mixed query exactly the messages a LIKE scan finds, Latin words as word prefixes" }
+
+[[mutant]]
+id = 'history: a term of symbols alone stays in the query'
+file = 'plugins/history/src/words.ts'
+find = '''
+    .filter((tokens) => tokens.length > 0)
+'''
+replace = ''
+catcher = { test = 'plugins/history/src/words.test.ts', title = "answers a query with quotes, *, -, AND, NEAR and parentheses, none of them an operator, and answers no match for a query of symbols alone" }
+
+[[mutant]]
+id = 'history: the query reaches FTS5 unquoted'
+file = 'plugins/history/src/words.ts'
+find = 'const quoted = (term: Term) => `"${term.words.join(" ")}"${term.prefix ? "*" : ""}`;'
+replace = 'const quoted = (term: Term) => `${term.words.join(" ")}${term.prefix ? "*" : ""}`;'
+catcher = { test = 'plugins/history/src/words.test.ts', title = "answers a query with quotes, *, -, AND, NEAR and parentheses, none of them an operator, and answers no match for a query of symbols alone" }
+
+[[mutant]]
+id = 'history: a span ends where the query word ends, not the token'
+file = 'plugins/history/src/words.ts'
+find = 'return first === undefined || last === undefined ? [] : [[first.start, last.end] as const];'
+replace = 'return first === undefined || last === undefined ? [] : [[first.start, first.start + term.folded.join(" ").length] as const];'
+catcher = { test = 'plugins/history/src/words.test.ts', title = "answers each hit's snippet with the spans of the words found in it, whole tokens for a word prefix" }
+
+[[mutant]]
+id = 'history: highlights match a Latin word only whole'
+file = 'plugins/history/src/words.ts'
+find = 'return prefix && i === folded.length - 1 ? token.startsWith(word) : token === word;'
+replace = 'return token === word;'
+catcher = { test = 'plugins/history/src/snippet.test.ts', title = "marks CJK words where they appear, Latin words as the whole tokens they start, whatever their case and accents" }
+
+[[mutant]]
+id = 'history: highlights keep case'
+file = 'plugins/history/src/words.ts'
+find = '  const lower = char.toLowerCase();'
+replace = '  const lower = char;'
+catcher = { test = 'plugins/history/src/snippet.test.ts', title = "marks CJK words where they appear, Latin words as the whole tokens they start, whatever their case and accents" }
+
+[[mutant]]
+id = 'history: highlights keep accents'
+file = 'plugins/history/src/words.ts'
+find = '''
+    ? base
+'''
+replace = '''
+    ? lower
+'''
+catcher = { test = 'plugins/history/src/snippet.test.ts', title = "marks CJK words where they appear, Latin words as the whole tokens they start, whatever their case and accents" }
+
+[[mutant]]
+id = 'history: the snippet window opens at the first match'
+file = 'plugins/history/src/snippet.ts'
+find = 'if (terms > best.terms) best = { start, terms };'
+replace = 'if (best.terms < 0) best = { start, terms };'
+catcher = { test = 'plugins/history/src/snippet.test.ts', title = "is the window that holds the most different words of the query" }
+
+[[mutant]]
+id = 'history: the snippet drops the whitespace between words'
+file = 'plugins/history/src/snippet.ts'
+find = '''
+    if (space) out += " ";
+'''
+replace = ''
+catcher = { test = 'plugins/history/src/snippet.test.ts', title = "is a short text whole, with each run of whitespace as one space, and spans that mark the words found" }
+
+[[mutant]]
+id = 'history: the snippet keeps every whitespace character'
+file = 'plugins/history/src/snippet.ts'
+find = '    if (/\s/u.test(char)) {'
+replace = '    if (/\s/u.test(char) && false) {'
+catcher = { test = 'plugins/history/src/snippet.test.ts', title = "is a short text whole, with each run of whitespace as one space, and spans that mark the words found" }
+
+[[mutant]]
+id = 'history: a snippet cut at its start has no ellipsis'
+file = 'plugins/history/src/snippet.ts'
+find = 'let out = from > 0 ? "…" : "";'
+replace = 'let out = "";'
+catcher = { test = 'plugins/history/src/snippet.test.ts', title = "cuts a long text to 160 characters around the match, marks each cut end with …, and opens and closes on whole words" }
+
+[[mutant]]
+id = 'history: a snippet cut at its end has no ellipsis'
+file = 'plugins/history/src/snippet.ts'
+find = '''
+  if (to < text.length) out += "…";
+'''
+replace = ''
+catcher = { test = 'plugins/history/src/snippet.test.ts', title = "cuts a long text to 160 characters around the match, marks each cut end with …, and opens and closes on whole words" }
+
+[[mutant]]
+id = 'history: the snippet opens and closes mid-word'
+file = 'plugins/history/src/snippet.ts'
+find = '  const { from, to } = snapped(text, start, end, found.filter(inside(start, end)));'
+replace = '  const { from, to } = { from: start, to: end };'
+catcher = { test = 'plugins/history/src/snippet.test.ts', title = "cuts a long text to 160 characters around the match, marks each cut end with …, and opens and closes on whole words" }
+
+[[mutant]]
+id = 'history: the snippet may open inside a surrogate pair'
+file = 'plugins/history/src/snippet.ts'
+find = '''
+  if (from > 0 && isLowSurrogate(text, from)) from += 1;
+'''
+replace = ''
+catcher = { test = 'plugins/history/src/snippet.test.ts', title = "never splits a character outside the BMP at a cut end" }
+
+[[mutant]]
+id = 'history: the snippet may close inside a surrogate pair'
+file = 'plugins/history/src/snippet.ts'
+find = '''
+  if (to < text.length && isLowSurrogate(text, to)) to -= 1;
+'''
+replace = ''
+catcher = { test = 'plugins/history/src/snippet.test.ts', title = "never splits a character outside the BMP at a cut end" }
+
+[[mutant]]
+id = 'history: a time without an offset is read as UTC'
+file = 'plugins/history/src/time.ts'
+find = 'const timeZone = parsed.offset === undefined ? zone : offsetOf(parsed.offset);'
+replace = 'const timeZone = parsed.offset === undefined ? utc : offsetOf(parsed.offset);'
+catcher = { test = 'plugins/history/src/filters.test.ts', title = "keeps the matches of a role, of senders, from since up to until in the daemon's time zone, in or out of sessions, and pages with limit and offset" }
+
+[[mutant]]
+id = 'history: a negative offset is read as positive'
+file = 'plugins/history/src/time.ts'
+find = 'const sign = offset.startsWith("-") ? -1 : 1;'
+replace = 'const sign = 1;'
+catcher = { test = 'plugins/history/src/filters.test.ts', title = "keeps the matches of a role, of senders, from since up to until in the daemon's time zone, in or out of sessions, and pages with limit and offset" }
+
+[[mutant]]
+id = 'history: a day the month lacks is accepted'
+file = 'plugins/history/src/time.ts'
+find = 'return same ? { parts, offset, finer } : undefined;'
+replace = 'return { parts, offset, finer };'
+catcher = { test = 'plugins/history/src/time.test.ts', title = "refuse a day the month lacks, an hour past 23, an offset without a time or past 23:59, and other formats" }
+
+[[mutant]]
+id = 'history: times are written in UTC'
+file = 'plugins/history/src/time.ts'
+find = 'DateTime.formatIsoOffset(DateTime.makeZonedUnsafe(at, { timeZone: zone }))'
+replace = 'DateTime.formatIso(DateTime.makeZonedUnsafe(at, { timeZone: zone }))'
+catcher = { test = 'plugins/history/src/tools.test.ts', title = "history_search shows each match's session, seq, local time, role, sender and snippet, and marks the matches of the session that calls it" }
+
+[[mutant]]
+id = 'history: notices are indexed'
+file = 'plugins/history/src/messages.ts'
+find = 'notice === true ? [] : message(entry, { role: "user", from, text }),'
+replace = 'message(entry, { role: "user", from, text }),'
+catcher = { test = 'plugins/history/src/kinds.test.ts', title = "finds a word in a user input, and not in a tool result, tool call arguments, thinking, a notice, an input it cannot read, a failed reply or an entry of another kind" }
+
+[[mutant]]
+id = 'history: thinking is indexed'
+file = 'plugins/history/src/messages.ts'
+find = '.flatMap((part) => (part.type === "text" ? [part.text] : []))'
+replace = '.flatMap((part) => (part.type !== "call" ? [part.text] : []))'
+catcher = { test = 'plugins/history/src/kinds.test.ts', title = "finds a word in a user input, and not in a tool result, tool call arguments, thinking, a notice, an input it cannot read, a failed reply or an entry of another kind" }
+
+[[mutant]]
+id = 'history: tool results are indexed'
+file = 'plugins/history/src/messages.ts'
+find = '''
+    return [];
+  });'''
+replace = '''
+    return entry.kind === "tool-result" ? message(entry, { role: "assistant", text: JSON.stringify(entry.data) }) : [];
+  });'''
+catcher = { test = 'plugins/history/src/kinds.test.ts', title = "finds a word in a user input, and not in a tool result, tool call arguments, thinking, a notice, an input it cannot read, a failed reply or an entry of another kind" }
+
+[[mutant]]
+id = 'history: a reply without text is a message'
+file = 'plugins/history/src/messages.ts'
+find = 'said.text === "" ? [] : [{ seq: entry.seq, session: entry.session, at: entry.at, ...said }];'
+replace = '[{ seq: entry.seq, session: entry.session, at: entry.at, ...said }];'
+catcher = { test = 'plugins/history/src/filters.test.ts', title = "reads the newest first by default, pages after and before a seq, and keeps a role and senders" }
+
+[[mutant]]
+id = 'history: user inputs are indexed as the assistant'
+file = 'plugins/history/src/messages.ts'
+find = 'message(entry, { role: "user", from, text })'
+replace = 'message(entry, { role: "assistant", from, text })'
+catcher = { test = 'plugins/history/src/filters.test.ts', title = "keeps the matches of a role, of senders, from since up to until in the daemon's time zone, in or out of sessions, and pages with limit and offset" }
+
+[[mutant]]
+id = 'history: the sender of an input is lost'
+file = 'plugins/history/src/messages.ts'
+find = 'message(entry, { role: "user", from, text })'
+replace = 'message(entry, { role: "user", text })'
+catcher = { test = 'plugins/history/src/independence.test.ts', title = "boots beside pico/loop with no other plugin, and finds an input acme/notes sent with its sender verbatim" }
+
+[[mutant]]
+id = 'history: search ignores role'
+file = 'plugins/history/src/store.ts'
+find = '''
+  ...(scope.role === undefined ? [] : [sql`messages.role = ${scope.role}`]),
+'''
+replace = ''
+catcher = { test = 'plugins/history/src/filters.test.ts', title = "keeps the matches of a role, of senders, from since up to until in the daemon's time zone, in or out of sessions, and pages with limit and offset" }
+
+[[mutant]]
+id = 'history: search ignores from'
+file = 'plugins/history/src/store.ts'
+find = '''
+  ...(scope.from === undefined ? [] : [sql.in("messages.sender", scope.from)]),
+'''
+replace = ''
+catcher = { test = 'plugins/history/src/filters.test.ts', title = "keeps the matches of a role, of senders, from since up to until in the daemon's time zone, in or out of sessions, and pages with limit and offset" }
+
+[[mutant]]
+id = 'history: since leaves out its own instant'
+file = 'plugins/history/src/store.ts'
+find = 'sql`messages.at >= ${scope.since}`'
+replace = 'sql`messages.at > ${scope.since}`'
+catcher = { test = 'plugins/history/src/filters.test.ts', title = "keeps the matches of a role, of senders, from since up to until in the daemon's time zone, in or out of sessions, and pages with limit and offset" }
+
+[[mutant]]
+id = 'history: until keeps its own instant'
+file = 'plugins/history/src/store.ts'
+find = 'sql`messages.at < ${scope.until}`'
+replace = 'sql`messages.at <= ${scope.until}`'
+catcher = { test = 'plugins/history/src/filters.test.ts', title = "keeps the matches of a role, of senders, from since up to until in the daemon's time zone, in or out of sessions, and pages with limit and offset" }
+
+[[mutant]]
+id = 'history: search ignores sessions'
+file = 'plugins/history/src/store.ts'
+find = '''
+  ...(scope.sessions === undefined ? [] : [sql.in("messages.session", scope.sessions)]),
+'''
+replace = ''
+catcher = { test = 'plugins/history/src/filters.test.ts', title = "keeps the matches of a role, of senders, from since up to until in the daemon's time zone, in or out of sessions, and pages with limit and offset" }
+
+[[mutant]]
+id = 'history: search ignores exceptSessions'
+file = 'plugins/history/src/store.ts'
+find = ': [sql`messages.session NOT IN ${sql.in(scope.exceptSessions)}`]),'
+replace = ': []),'
+catcher = { test = 'plugins/history/src/filters.test.ts', title = "keeps the matches of a role, of senders, from since up to until in the daemon's time zone, in or out of sessions, and pages with limit and offset" }
+
+[[mutant]]
+id = 'history: relevance orders by seq alone'
+file = 'plugins/history/src/store.ts'
+find = 'order === "relevance" ? "bm25(words), " : ""'
+replace = '""'
+catcher = { test = 'plugins/history/src/filters.test.ts', title = "puts the best match first by relevance, and the newest first with order newest" }
+
+[[mutant]]
+id = 'history: newest puts the oldest first'
+file = 'plugins/history/src/store.ts'
+find = 'ORDER BY ${sql.literal(order === "relevance" ? "bm25(words), " : "")}words.rowid DESC'
+replace = 'ORDER BY ${sql.literal(order === "relevance" ? "bm25(words), " : "")}words.rowid ASC'
+catcher = { test = 'plugins/history/src/filters.test.ts', title = "keeps the matches of a role, of senders, from since up to until in the daemon's time zone, in or out of sessions, and pages with limit and offset" }
+
+[[mutant]]
+id = 'history: search skips no matches for offset'
+file = 'plugins/history/src/store.ts'
+find = 'LIMIT ${limit} OFFSET ${offset}'
+replace = 'LIMIT ${limit}'
+catcher = { test = 'plugins/history/src/filters.test.ts', title = "keeps the matches of a role, of senders, from since up to until in the daemon's time zone, in or out of sessions, and pages with limit and offset" }
+
+[[mutant]]
+id = 'history: a dropped session keeps its messages'
+file = 'plugins/history/src/store.ts'
+find = 'sql`DELETE FROM messages WHERE session = ${session} AND ${within} RETURNING seq`,'
+replace = 'sql`SELECT seq FROM messages WHERE session = ${session} AND ${within}`,'
+catcher = { test = 'plugins/history/src/deleted.test.ts', title = "forgets the messages of a deleted session whose id a new session took, in search and in read" }
+
+[[mutant]]
+id = 'history: read pages in the opposite order'
+file = 'plugins/history/src/store.ts'
+find = 'ORDER BY messages.seq ${sql.literal(order === "asc" ? "ASC" : "DESC")}'
+replace = 'ORDER BY messages.seq ${sql.literal(order === "asc" ? "DESC" : "ASC")}'
+catcher = { test = 'plugins/history/src/filters.test.ts', title = "reads the newest first by default, pages after and before a seq, and keeps a role and senders" }
+
+[[mutant]]
+id = 'history: read ignores after'
+file = 'plugins/history/src/store.ts'
+find = '          ${after === undefined ? sql.literal("") : sql`AND messages.seq > ${after}`}'
+replace = '          ${sql.literal("")}'
+catcher = { test = 'plugins/history/src/filters.test.ts', title = "reads the newest first by default, pages after and before a seq, and keeps a role and senders" }
+
+[[mutant]]
+id = 'history: read ignores before'
+file = 'plugins/history/src/store.ts'
+find = '          ${before === undefined ? sql.literal("") : sql`AND messages.seq < ${before}`}'
+replace = '          ${sql.literal("")}'
+catcher = { test = 'plugins/history/src/filters.test.ts', title = "reads the newest first by default, pages after and before a seq, and keeps a role and senders" }
+
+[[mutant]]
+id = 'history: catch-up reads one page of a session'
+file = 'plugins/history/src/ingest.ts'
+find = 'if (entries.length < pageSize || last === undefined) return;'
+replace = 'return;'
+catcher = { test = 'plugins/history/src/restart.test.ts', title = "finds the messages written while it was off, in a session it knew and after the first 250 entries of a new one, once each" }
+
+[[mutant]]
+id = 'history: catch-up reads nothing'
+file = 'plugins/history/src/ingest.ts'
+find = '''
+      yield* catchUp(store, id, through);
+'''
+replace = ''
+catcher = { test = 'plugins/history/src/restart.test.ts', title = "finds the messages written while it was off, in a session it knew and after the first 250 entries of a new one, once each" }
+
+[[mutant]]
+id = 'history: the tail is not indexed'
+file = 'plugins/history/src/ingest.ts'
+find = 'return last === undefined ? Effect.void : store.tailed(last.seq, messagesOf(entries));'
+replace = 'return Effect.void;'
+catcher = { test = 'plugins/history/src/deleted.test.ts', title = "answers no message of a session deleted while it runs, counts without them, and fails to read it" }
+
+[[mutant]]
+id = 'history: start keeps the messages of a session replaced while it was off'
+file = 'plugins/history/src/ingest.ts'
+find = '''
+      yield* forgetReplaced(store, id);
+'''
+replace = ''
+catcher = { test = 'plugins/history/src/deleted.test.ts', title = "drops at start the messages of a session deleted while it was off whose id a new session took, so a page without them counts without them" }
+
+[[mutant]]
+id = 'history: search counts the matches of deleted sessions'
+file = 'plugins/history/src/search.ts'
+find = 'if (terms.length > 0) yield* forgetDeleted(store);'
+replace = ''
+catcher = { test = 'plugins/history/src/deleted.test.ts', title = "counts no match of a deleted session, also one past the page it answers" }
+
+[[mutant]]
+id = 'history: search answers messages of a deleted session whose id a new session took'
+file = 'plugins/history/src/search.ts'
+find = '(forgot) => forgot.includes(true),'
+replace = '() => false,'
+catcher = { test = 'plugins/history/src/deleted.test.ts', title = "forgets the messages of a deleted session whose id a new session took, in search and in read" }
+
+[[mutant]]
+id = 'history: read answers messages of a deleted session whose id a new session took'
+file = 'plugins/history/src/read.ts'
+find = '''
+      yield* forgetReplaced(store, session);
+'''
+replace = ''
+catcher = { test = 'plugins/history/src/deleted.test.ts', title = "forgets the messages of a deleted session whose id a new session took, in search and in read" }
+
+[[mutant]]
+id = 'history: forgetting a replaced session drops the messages of the new one too'
+file = 'plugins/history/src/store.ts'
+find = '"before" in range ? sql`seq < ${range.before}`'
+replace = '"before" in range ? sql`1 = 1`'
+catcher = { test = 'plugins/history/src/filters.test.ts', title = "keeps the matches of a role, of senders, from since up to until in the daemon's time zone, in or out of sessions, and pages with limit and offset" }
+
+[[mutant]]
+id = 'history: more is always false'
+file = 'plugins/history/src/search.ts'
+find = 'more: offset + hits.length < total,'
+replace = 'more: false,'
+catcher = { test = 'plugins/history/src/filters.test.ts', title = "keeps the matches of a role, of senders, from since up to until in the daemon's time zone, in or out of sessions, and pages with limit and offset" }
+
+[[mutant]]
+id = 'history: search answers 20 by default'
+file = 'plugins/history/src/api.ts'
+find = 'export const searchLimit = { default: 8, max: 50 } as const;'
+replace = 'export const searchLimit = { default: 20, max: 50 } as const;'
+catcher = { test = 'plugins/history/src/filters.test.ts', title = "search answers 8 matches and read 20 messages unless limit says otherwise" }
+
+[[mutant]]
+id = 'history: read answers 8 by default'
+file = 'plugins/history/src/api.ts'
+find = 'export const readLimit = { default: 20, max: 100 } as const;'
+replace = 'export const readLimit = { default: 8, max: 100 } as const;'
+catcher = { test = 'plugins/history/src/filters.test.ts', title = "search answers 8 matches and read 20 messages unless limit says otherwise" }
+
+[[mutant]]
+id = 'history: around reads one message on each side by default'
+file = 'plugins/history/src/api.ts'
+find = 'export const window = { default: 3, max: 20 } as const;'
+replace = 'export const window = { default: 1, max: 20 } as const;'
+catcher = { test = 'plugins/history/src/filters.test.ts', title = "reads window messages that pass the filters on each side of around, and the message at around whatever its role" }
+
+[[mutant]]
+id = 'history: read caps a message at 200 characters'
+file = 'plugins/history/src/api.ts'
+find = 'export const shownLength = 2000;'
+replace = 'export const shownLength = 200;'
+catcher = { test = 'plugins/history/src/tools.test.ts', title = "history_read shows the first 2000 characters of a message and says how many more there are, and its output keeps the whole text" }
+
+[[mutant]]
+id = 'history: read of a deleted session answers its index'
+file = 'plugins/history/src/read.ts'
+find = '    if (found === null) return yield* ActionFailed.failed('
+replace = '    if (found === undefined) return yield* ActionFailed.failed('
+catcher = { test = 'plugins/history/src/deleted.test.ts', title = "answers no message of a session deleted while it runs, counts without them, and fails to read it" }
+
+[[mutant]]
+id = 'history: around leaves out the message at its seq'
+file = 'plugins/history/src/read.ts'
+find = '''
+      ...(yield* store.at(input.session, seq)),
+'''
+replace = ''
+catcher = { test = 'plugins/history/src/filters.test.ts', title = "reads window messages that pass the filters on each side of around, and the message at around whatever its role" }
+
+[[mutant]]
+id = 'history: around with after reads around'
+file = 'plugins/history/src/read.ts'
+find = 'if (after !== undefined || before !== undefined || order !== undefined || limit !== undefined)'
+replace = 'if (before !== undefined || order !== undefined || limit !== undefined)'
+catcher = { test = 'plugins/history/src/filters.test.ts', title = "reads window messages that pass the filters on each side of around, and the message at around whatever its role" }
+
+[[mutant]]
+id = 'history: window without around is ignored'
+file = 'plugins/history/src/read.ts'
+find = '''
+    if (input.window !== undefined) return yield* ActionFailed.failed("window goes with around");
+'''
+replace = ''
+catcher = { test = 'plugins/history/src/filters.test.ts', title = "reads window messages that pass the filters on each side of around, and the message at around whatever its role" }
+
+[[mutant]]
+id = 'history: read with no position reads the oldest first'
+file = 'plugins/history/src/read.ts'
+find = 'input.order ?? (after === undefined && before === undefined ? "desc" : "asc")'
+replace = 'input.order ?? "asc"'
+catcher = { test = 'plugins/history/src/filters.test.ts', title = "reads the newest first by default, pages after and before a seq, and keeps a role and senders" }
+
+[[mutant]]
+id = 'history: around says nothing of more'
+file = 'plugins/history/src/read.ts'
+find = 'more: earlier.length > size || later.length > size'
+replace = 'more: false'
+catcher = { test = 'plugins/history/src/filters.test.ts', title = "reads window messages that pass the filters on each side of around, and the message at around whatever its role" }
+
+[[mutant]]
+id = 'history: read shows a whole long message'
+file = 'plugins/history/src/model-text.ts'
+find = '  if (text.length <= shownLength) return text;'
+replace = '  if (text.length >= 0) return text;'
+catcher = { test = 'plugins/history/src/tools.test.ts', title = "history_read shows the first 2000 characters of a message and says how many more there are, and its output keeps the whole text" }
+
+[[mutant]]
+id = 'history: read cuts inside a surrogate pair'
+file = 'plugins/history/src/model-text.ts'
+find = 'const cut = code >= 0xd800 && code <= 0xdbff ? shownLength - 1 : shownLength;'
+replace = 'const cut = shownLength;'
+catcher = { test = 'plugins/history/src/tools.test.ts', title = "history_read shows the first 2000 characters of a message and says how many more there are, and its output keeps the whole text" }
+
+[[mutant]]
+id = 'history: no match is marked as the caller session'
+file = 'plugins/history/src/model-text.ts'
+find = '${hit.session === own ? " (this session)" : ""}'
+replace = ''
+catcher = { test = 'plugins/history/src/tools.test.ts', title = "history_search shows each match's session, seq, local time, role, sender and snippet, and marks the matches of the session that calls it" }
+
+[[mutant]]
+id = 'history: search text leaves out the sender'
+file = 'plugins/history/src/model-text.ts'
+find = '''
+    ...(message.from === undefined ? [] : [`from ${message.from}`]),
+'''
+replace = ''
+catcher = { test = 'plugins/history/src/tools.test.ts', title = "history_search shows each match's session, seq, local time, role, sender and snippet, and marks the matches of the session that calls it" }
+
+[[mutant]]
+id = 'history: search text says nothing of the next page'
+file = 'plugins/history/src/model-text.ts'
+find = '''
+    ...(next < total ? [`offset: ${next} shows the next ones.`] : []),
+'''
+replace = ''
+catcher = { test = 'plugins/history/src/filters.test.ts', title = "keeps the matches of a role, of senders, from since up to until in the daemon's time zone, in or out of sessions, and pages with limit and offset" }
+
+[[mutant]]
+id = 'history: read text says nothing of earlier messages'
+file = 'plugins/history/src/model-text.ts'
+find = '...(more ? [`before: ${last.seq} with order: desc reads further back.`] : []),'
+replace = ''
+catcher = { test = 'plugins/history/src/filters.test.ts', title = "reads the newest first by default, pages after and before a seq, and keeps a role and senders" }
+
+[[mutant]]
+id = 'history: history_search gets no session'
+file = 'plugins/history/src/index.ts'
+find = '''
+      context: ["session"],
+'''
+replace = ''
+catcher = { test = 'plugins/history/src/tools.test.ts', title = "history_search and history_read are deferred tools of the history group that describe their defaults and filters, and the model fills no session into history_search" }
+
+[[mutant]]
+id = 'history: history_read is eager'
+file = 'plugins/history/src/index.ts'
+find = '{ tool: "history_read", action: HistoryApi.actions.read.name, mode: "deferred", text: "text" },'
+replace = '{ tool: "history_read", action: HistoryApi.actions.read.name, mode: "eager", text: "text" },'
+catcher = { test = 'plugins/history/src/tools.test.ts', title = "history_search and history_read are deferred tools of the history group that describe their defaults and filters, and the model fills no session into history_search" }
+
+[[mutant]]
+id = 'history: history_search is eager'
+file = 'plugins/history/src/index.ts'
+find = '''
+      mode: "deferred",
+      context: ["session"],'''
+replace = '''
+      mode: "eager",
+      context: ["session"],'''
+catcher = { test = 'plugins/history/src/tools.test.ts', title = "history_search and history_read are deferred tools of the history group that describe their defaults and filters, and the model fills no session into history_search" }
+
+[[mutant]]
+id = 'history: the model reads the tools output as JSON'
+file = 'plugins/history/src/index.ts'
+find = '{ tool: "history_read", action: HistoryApi.actions.read.name, mode: "deferred", text: "text" },'
+replace = '{ tool: "history_read", action: HistoryApi.actions.read.name, mode: "deferred" },'
+catcher = { test = 'plugins/history/src/tools.test.ts', title = "a model that calls history_search and history_read through pico/loop reads their text, and the transcript keeps their output without it" }
+
+[[mutant]]
+id = 'history: the index cannot delete a message'
+file = 'plugins/history/src/migrations/0001-index.ts'
+find = "fts5(text, content = '', contentless_delete = 1)"
+replace = "fts5(text, content = '')"
+catcher = { test = 'plugins/history/src/deleted.test.ts', title = "answers no message of a session deleted while it runs, counts without them, and fails to read it" }
+
+[[mutant]]
+id = 'history: the index splits text into trigrams'
+file = 'plugins/history/src/migrations/0001-index.ts'
+find = "fts5(text, content = '', contentless_delete = 1)"
+replace = "fts5(text, content = '', contentless_delete = 1, tokenize = 'trigram')"
+catcher = { test = 'plugins/history/src/words.test.ts', title = "answers for one-, two- and five-character Chinese and a mixed query exactly the messages a LIKE scan finds, Latin words as word prefixes" }
+
+[[mutant]]
+id = 'history: since and until lose their descriptions'
+file = 'plugins/history/src/time.ts'
+find = 'Schema.String.annotate({ description }).check('
+replace = 'Schema.String.check('
+catcher = { test = 'plugins/history/src/tools.test.ts', title = "history_search and history_read are deferred tools of the history group that describe their defaults and filters, and the model fills no session into history_search" }
+
+[[mutant]]
+id = 'history: CJK characters parted by a space or a symbol match as neighbours'
+file = 'plugins/history/src/words.ts'
+find = 'if (previous !== undefined && previous.end < token.start && (previous.exact || token.exact))'
+replace = 'if (false)'
+catcher = { test = 'plugins/history/src/words.test.ts', title = "answers for one-, two- and five-character Chinese and a mixed query exactly the messages a LIKE scan finds, Latin words as word prefixes" }
+
+[[mutant]]
+id = 'history: a Latin word and a CJK character parted by a space match as neighbours'
+file = 'plugins/history/src/words.ts'
+find = '(previous.exact || token.exact)'
+replace = '(previous.exact && token.exact)'
+catcher = { test = 'plugins/history/src/words.test.ts', title = "answers for one-, two- and five-character Chinese and a mixed query exactly the messages a LIKE scan finds, Latin words as word prefixes" }
+
+[[mutant]]
+id = 'history: a session emptied by deletion keeps its messages'
+file = 'plugins/history/src/forget.ts'
+find = 'range: first === undefined ? { through } : { before: first.seq } },'
+replace = 'range: first === undefined ? { before: 0 } : { before: first.seq } },'
+catcher = { test = 'plugins/history/src/deleted.test.ts', title = "forgets the messages of a deleted session whose id a new session took, in search and in read" }
+
+[[mutant]]
+id = 'history: forgetting deleted sessions drops messages indexed after it asked'
+file = 'plugins/history/src/forget.ts'
+find = 'const through = yield* store.newest();'
+replace = 'const through = 9e15;'
+catcher = { test = 'plugins/history/src/deleted.test.ts', title = "keeps the messages of a session indexed while it asks pico/transcript which sessions exist" }
+
+[[mutant]]
+id = 'history: forgetting a replaced session drops messages indexed after it asked'
+file = 'plugins/history/src/forget.ts'
+find = 'const through = yield* store.newest(session);'
+replace = 'const through = 9e15;'
+catcher = { test = 'plugins/history/src/deleted.test.ts', title = "keeps a message of a new session indexed while it asks pico/transcript about the deleted session that had its id" }
+
+[[mutant]]
+id = 'history: a drop up to a seq drops the whole session'
+file = 'plugins/history/src/store.ts'
+find = ': sql`seq <= ${range.through}`'
+replace = ': sql`1 = 1`'
+catcher = { test = 'plugins/history/src/deleted.test.ts', title = "keeps the messages of a session indexed while it asks pico/transcript which sessions exist" }
+
+[[mutant]]
+id = 'history: since refuses a fraction finer than milliseconds'
+file = 'plugins/history/src/time.ts'
+find = '(?:\.(\d+))?'
+replace = '(?:\.(\d{1,3}))?'
+catcher = { test = 'plugins/history/src/time.test.ts', title = "take an ISO 8601 date, or a date-time with or without seconds, a fraction of any length and offset" }
+
+[[mutant]]
+id = 'history: since takes an offset past 23:59'
+file = 'plugins/history/src/time.ts'
+find = '[+-](?:[01]\d|2[0-3]):[0-5]\d'
+replace = '[+-]\d{2}:\d{2}'
+catcher = { test = 'plugins/history/src/time.test.ts', title = "refuse a day the month lacks, an hour past 23, an offset without a time or past 23:59, and other formats" }
+
+[[mutant]]
+id = 'history: a fraction past milliseconds is read as milliseconds'
+file = 'plugins/history/src/time.ts'
+find = '.slice(0, 3).padEnd(3, "0")'
+replace = '.padEnd(3, "0")'
+catcher = { test = 'plugins/history/src/time.test.ts', title = "take an ISO 8601 date, or a date-time with or without seconds, a fraction of any length and offset" }
+
+[[mutant]]
+id = 'history: a mark after a CJK character reaches the index as unicode61 drops it'
+file = 'plugins/history/src/words.ts'
+find = '''
+  if (match.groups?.["mark"] !== undefined)
+    return { start, end, text: markToken(text), exact: true };
+'''
+replace = ''
+catcher = { test = 'plugins/history/src/words.test.ts', title = "answers for one-, two- and five-character Chinese and a mixed query exactly the messages a LIKE scan finds, Latin words as word prefixes" }
+
+[[mutant]]
+id = 'history: highlights fold the diacritics of every script'
+file = 'plugins/history/src/words.ts'
+find = '''
+  if (!/\p{Script=Latin}/u.test(char)) return lower;
+'''
+replace = ''
+catcher = { test = 'plugins/history/src/snippet.test.ts', title = "marks CJK words where they appear, Latin words as the whole tokens they start, whatever their case and accents" }
+
+[[mutant]]
+id = 'history: highlights keep the combining diacritics unicode61 drops'
+file = 'plugins/history/src/words.ts'
+find = 'exact ? text : Array.from(text, foldChar).join("").replace(droppedMarks, "");'
+replace = 'exact ? text : Array.from(text, foldChar).join("");'
+catcher = { test = 'plugins/history/src/snippet.test.ts', title = "marks CJK words where they appear, Latin words as the whole tokens they start, whatever their case and accents" }
+
+[[mutant]]
+id = 'history: a match longer than the snippet is not marked'
+file = 'plugins/history/src/snippet.ts'
+find = '    if (e <= from || s >= to) return [];'
+replace = '    if (s < from || e > to) return [];'
+catcher = { test = 'plugins/history/src/snippet.test.ts', title = "marks a word longer than the snippet as far as the snippet shows it" }
+
+[[mutant]]
+id = 'history: a match the snippet window moved past still counts'
+file = 'plugins/history/src/snippet.ts'
+find = '      if (held.delete(match)) count(match.term, -1);'
+replace = '      held.delete(match);'
+catcher = { test = 'plugins/history/src/snippet.test.ts', title = "is the window that holds the most different words of the query" }
+
+[[mutant]]
+id = 'history: a time between two milliseconds is the earlier one'
+file = 'plugins/history/src/time.ts'
+find = '(time) => DateTime.toEpochMillis(time) + (parsed.finer ? 1 : 0),'
+replace = '(time) => DateTime.toEpochMillis(time),'
+catcher = { test = 'plugins/history/src/filters.test.ts', title = "keeps the matches of a role, of senders, from since up to until in the daemon's time zone, in or out of sessions, and pages with limit and offset" }
+
+[[mutant]]
+id = 'history: zeros past the milliseconds move a time to the next one'
+file = 'plugins/history/src/time.ts'
+find = 'const finer = /[1-9]/u.test('
+replace = 'const finer = /[0-9]/u.test('
+catcher = { test = 'plugins/history/src/filters.test.ts', title = "keeps the matches of a role, of senders, from since up to until in the daemon's time zone, in or out of sessions, and pages with limit and offset" }
+
+[[mutant]]
+id = 'history: start keeps the messages of sessions deleted while it was off'
+file = 'plugins/history/src/ingest.ts'
+find = '    const sessions = yield* forgetDeleted(store);'
+replace = '    const sessions = yield* Actions.call(TranscriptApi.actions.list, {});'
+catcher = { test = 'plugins/history/src/deleted.test.ts', title = "drops at start, before any search, the messages of a session deleted while it was off" }
+
+[[mutant]]
+id = 'history: search says nothing of messages it has not indexed yet'
+file = 'plugins/history/src/search.ts'
+find = 'indexing: !(yield* Ref.get(caughtUp)),'
+replace = 'indexing: false,'
+catcher = { test = 'plugins/history/src/restart.test.ts', title = "says that matches and messages may be missing while it catches up, and stops once it has" }
+
+[[mutant]]
+id = 'history: read says nothing of messages it has not indexed yet'
+file = 'plugins/history/src/read.ts'
+find = 'const indexing = !(yield* Ref.get(caughtUp));'
+replace = 'const indexing = false;'
+catcher = { test = 'plugins/history/src/restart.test.ts', title = "says that matches and messages may be missing while it catches up, and stops once it has" }
+
+[[mutant]]
+id = 'history: search and read say messages may be missing after the catch-up'
+file = 'plugins/history/src/ingest.ts'
+find = '    yield* Ref.set(caughtUp, true);'
+replace = '    yield* Ref.set(caughtUp, false);'
+catcher = { test = 'plugins/history/src/restart.test.ts', title = "says that matches and messages may be missing while it catches up, and stops once it has" }
+
+[[mutant]]
+id = 'history: search says nothing of messages missed while indexing stopped'
+file = 'plugins/history/src/ingest.ts'
+find = '  }).pipe(Effect.ensuring(Ref.set(caughtUp, false)), Effect.scoped);'
+replace = '  }).pipe(Effect.scoped);'
+catcher = { test = 'plugins/history/src/restart.test.ts', title = "says that matches may be missing while it waits to index again after a failure, and stops once it has caught up" }
+
+[[mutant]]
+id = 'history: a dropped message stays in deleted pages'
+file = 'plugins/history/src/store.ts'
+find = 'sql.unsafe("PRAGMA secure_delete = ON")'
+replace = 'sql.unsafe("PRAGMA secure_delete = OFF")'
+catcher = { test = 'plugins/history/src/deleted.test.ts', title = "keeps a forgotten session's words in neither index-1.db nor its -wal once a search answers" }
+
+[[mutant]]
+id = 'history: a dropped message keeps its words in the FTS index'
+file = 'plugins/history/src/store.ts'
+find = "sql`INSERT INTO words(words) VALUES ('optimize')`,"
+replace = "sql`SELECT 1`,"
+catcher = { test = 'plugins/history/src/deleted.test.ts', title = "keeps a forgotten session's words in neither index-1.db nor its -wal once a search answers" }
+
+[[mutant]]
+id = 'history: a dropped message stays in the -wal'
+file = 'plugins/history/src/store.ts'
+find = 'dropped === 0 ? Effect.void : Effect.asVoid(sql`PRAGMA wal_checkpoint(TRUNCATE)`),'
+replace = 'dropped === 0 ? Effect.void : Effect.asVoid(sql`PRAGMA wal_checkpoint(PASSIVE)`),'
+catcher = { test = 'plugins/history/src/deleted.test.ts', title = "keeps a forgotten session's words in neither index-1.db nor its -wal once a search answers" }
+
+[[mutant]]
+id = 'history: a mark after a letter stays in its word'
+file = 'plugins/history/src/words.ts'
+find = '(?:${letter}(?:${letter}|[${droppedClass}])*)'
+replace = '(?:${letter}(?:${letter}|\\p{M})*)'
+catcher = { test = 'plugins/history/src/words.test.ts', title = "answers for one-, two- and five-character Chinese and a mixed query exactly the messages a LIKE scan finds, Latin words as word prefixes" }
+
+[[mutant]]
+id = 'history: a Hangul tone mark is a CJK character'
+file = 'plugins/history/src/words.ts'
+find = '(?<cjk>(?!\\p{M})[${cjkClass}])'
+replace = '(?<cjk>[${cjkClass}])'
+catcher = { test = 'plugins/history/src/words.test.ts', title = "answers for one-, two- and five-character Chinese and a mixed query exactly the messages a LIKE scan finds, Latin words as word prefixes" }
+
+[[mutant]]
+id = 'history: highlights keep a final sigma'
+file = 'plugins/history/src/words.ts'
+find = 'if (lower === "ς") return "σ";'
+replace = ''
+catcher = { test = 'plugins/history/src/snippet.test.ts', title = "marks words where unicode61 parts and folds them: inside a Devanagari word, and with a final sigma" }
+
+[[mutant]]
+id = 'history: start keeps the -wal a crash left'
+file = 'plugins/history/src/store.ts'
+find = 'Effect.andThen(sql.unsafe("PRAGMA secure_delete = ON"), sql`PRAGMA wal_checkpoint(TRUNCATE)`)'
+replace = 'sql.unsafe("PRAGMA secure_delete = ON")'
+catcher = { test = 'plugins/history/src/deleted.test.ts', title = "truncates at start the -wal that a crash left, which may hold dropped text" }
+
+[[mutant]]
+id = 'history: read refuses a session id that is not a ULID as invalid input'
+file = 'plugins/history/src/api.ts'
+find = '        session: Schema.String,'
+replace = '        session: SessionId,'
+catcher = { test = 'plugins/history/src/filters.test.ts', title = 'takes any string: a read of one that names no session fails as not found, and in sessions or exceptSessions it matches nothing and leaves nothing out' }
+
+[[mutant]]
+id = 'history: search refuses sessions that are not ULIDs as invalid input'
+file = 'plugins/history/src/api.ts'
+find = 'sessions: Schema.optionalKey(Schema.NonEmptyArray(Schema.String)),'
+replace = 'sessions: Schema.optionalKey(Schema.NonEmptyArray(SessionId)),'
+catcher = { test = 'plugins/history/src/filters.test.ts', title = 'takes any string: a read of one that names no session fails as not found, and in sessions or exceptSessions it matches nothing and leaves nothing out' }
+
+[[mutant]]
+id = 'history: search refuses exceptSessions that are not ULIDs as invalid input'
+file = 'plugins/history/src/api.ts'
+find = 'exceptSessions: Schema.optionalKey(Schema.Array(Schema.String)),'
+replace = 'exceptSessions: Schema.optionalKey(Schema.Array(SessionId)),'
+catcher = { test = 'plugins/history/src/filters.test.ts', title = 'takes any string: a read of one that names no session fails as not found, and in sessions or exceptSessions it matches nothing and leaves nothing out' }
+
+[[mutant]]
+id = 'history: read asks pico/transcript about an id that is not a session id'
+file = 'plugins/history/src/read.ts'
+find = 'if (!isSessionId(session))'
+replace = 'if (!isSessionId(session) && false)'
+catcher = { test = 'plugins/history/src/filters.test.ts', title = 'takes any string: a read of one that names no session fails as not found, and in sessions or exceptSessions it matches nothing and leaves nothing out' }

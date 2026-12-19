@@ -58,6 +58,7 @@ const report = [
   expect.stringMatching(/^@usepico\/compaction +pico\/compaction +on$/u),
   expect.stringMatching(/^@usepico\/daemon +pico\/daemon +on$/u),
   expect.stringMatching(/^@usepico\/files +pico\/files +on$/u),
+  expect.stringMatching(/^@usepico\/history +pico\/history +on$/u),
   expect.stringMatching(/^@usepico\/instructions +pico\/instructions +on$/u),
   expect.stringMatching(/^@usepico\/jobs +pico\/jobs +on$/u),
   expect.stringMatching(/^@usepico\/layout +pico\/layout +on$/u),
@@ -341,6 +342,12 @@ describe("the compiled pico-runtime", () => {
                 text: [
                   "Skills: when a task matches one below, read its SKILL.md first and follow it.",
                   `- greet: Greets the user. (${skill})`,
+                ].join("\n"),
+              },
+              {
+                text: [
+                  "Deferred tools (tool_search finds, tool_run calls):",
+                  "- history (history_read, history_search): Search and read what users and the assistant wrote in every session.",
                 ].join("\n"),
               },
               {

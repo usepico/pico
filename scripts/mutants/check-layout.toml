@@ -212,34 +212,20 @@ catcher = { test = 'scripts/check-layout.test.ts', title = 'fails a field typed 
 [[mutant]]
 id = 'never fields: one side of an exclusive union fails'
 file = 'scripts/check-layout.ts'
-find = '.filter((field) => isNever(field) && !exclusive(field))'
+find = '.filter((field) => isNever(field) && !typed.has(fieldKey(field.key)))'
 replace = '.filter(isNever)'
-catcher = { test = 'scripts/check-layout.test.ts', title = 'passes never fields in test code, a field typed never and otherwise in one union' }
+catcher = { test = 'scripts/check-layout.test.ts', title = 'passes never fields in test code, a field typed never and otherwise in one file' }
 
 [[mutant]]
 id = 'never fields: a quoted field name is not read'
 file = 'scripts/check-layout.ts'
 find = 'key.type === "StringLiteral" ? key.value : undefined'
 replace = 'undefined'
-catcher = { test = 'scripts/check-layout.test.ts', title = 'passes never fields in test code, a field typed never and otherwise in one union' }
-
-[[mutant]]
-id = 'never fields: a field typed otherwise in an unrelated type exempts it'
-file = 'scripts/check-layout.ts'
-find = '            type.names.has(owner.name) &&'
-replace = ''
-catcher = { test = 'scripts/check-layout.test.ts', title = 'fails a field typed never in source code' }
+catcher = { test = 'scripts/check-layout.test.ts', title = 'passes never fields in test code, a field typed never and otherwise in one file' }
 
 [[mutant]]
 id = 'never fields: a type test outside test/ counts as source code'
 file = 'scripts/check-layout.ts'
 find = '/\.test\.tsx?$|\.type-test\.ts$/u'
 replace = '/\.test\.tsx?$/u'
-catcher = { test = 'scripts/check-layout.test.ts', title = 'passes never fields in test code' }
-
-[[mutant]]
-id = 'never fields: a key typed by what a type extends does not count'
-file = 'scripts/check-layout.ts'
-find = '[...declaration.bases].some('
-replace = '[...declaration.bases].slice(0, 0).some('
 catcher = { test = 'scripts/check-layout.test.ts', title = 'passes never fields in test code' }

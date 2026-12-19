@@ -11,8 +11,7 @@ import { Action, Actions, Hooks, Plugin } from "@usepico/kernel-api";
 import { loop } from "@usepico/loop";
 import { InputId, LoopApi } from "@usepico/loop/api";
 import { readAll, runEnds, until } from "@usepico/loop/testing";
-import { modelsPlugin } from "@usepico/models";
-import { authFile, fable, fakeAnthropic, said } from "@usepico/models/testing";
+import { anthropicModels, fable, fakeAnthropic, said } from "@usepico/models/testing";
 import { skills } from "@usepico/skills";
 import { tools } from "@usepico/tools";
 import { ToolsApi } from "@usepico/tools/api";
@@ -118,14 +117,11 @@ export const withKernel = <A>(
 ) =>
   Effect.gen(function* () {
     const fake = fakeAnthropic(() => [said("好")]);
+    const models = yield* anthropicModels(fake, data);
     const result = yield* boot(
       [
         ["transcript", transcript],
-        [
-          "models",
-          modelsPlugin({ fetch: fake.fetch }),
-          { authFile: yield* authFile(`${data}/agent.db`, "sk-ant-test-0123456789") },
-        ],
+        ["models", models.definition, models.settings],
         ["loop", loop],
         ["tools", tools],
         ["skills", skills],

@@ -12,8 +12,7 @@ import { instructions } from "@usepico/instructions";
 import { loop } from "@usepico/loop";
 import { InputId, LoopApi } from "@usepico/loop/api";
 import { runEnds, until } from "@usepico/loop/testing";
-import { modelsPlugin } from "@usepico/models";
-import { authFile, fable, fakeAnthropic, type Reply } from "@usepico/models/testing";
+import { anthropicModels, fable, fakeAnthropic, type Reply } from "@usepico/models/testing";
 import { tools } from "@usepico/tools";
 import { ToolsApi } from "@usepico/tools/api";
 import { transcript } from "@usepico/transcript";
@@ -109,14 +108,11 @@ export const withInstructions = <A>(
 ) =>
   Effect.gen(function* () {
     const fake = fakeAnthropic(replies);
+    const models = yield* anthropicModels(fake, dir);
     const result = yield* withKernel(
       [
         ["transcript", transcript],
-        [
-          "models",
-          modelsPlugin({ fetch: fake.fetch }),
-          { authFile: yield* authFile(`${dir}/agent.db`, "sk-ant-test-0123456789") },
-        ],
+        ["models", models.definition, models.settings],
         ["loop", loop],
         ["tools", tools],
         ["files", files],

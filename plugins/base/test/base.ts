@@ -28,9 +28,8 @@ import {
 import { loop } from "@usepico/loop";
 import { InputId, LoopApi } from "@usepico/loop/api";
 import { runEnds, until } from "@usepico/loop/testing";
-import { modelsPlugin } from "@usepico/models";
 import {
-  authFile,
+  anthropicModels,
   fable,
   fakeAnthropic,
   type Reply,
@@ -219,10 +218,10 @@ export const requestsOf = <A>(
         }),
     });
     const { data, user, homedir } = paths;
-    const models = { authFile: yield* authFile(`${data}/agent.db`, "sk-ant-test-0123456789") };
+    const models = yield* anthropicModels(fake, data);
     const enabled = [
       { definition: transcript, name: "transcript", settings: {} },
-      { definition: modelsPlugin({ fetch: fake.fetch }), name: "models", settings: models },
+      { ...models, name: "models" },
       { definition: loop, name: "loop", settings: {} },
       { definition: tools, name: "tools", settings: {} },
       { definition: skills, name: "skills", settings: {} },

@@ -4,7 +4,7 @@ import { Actions } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { TranscriptApi } from "@usepico/transcript/api";
 import { modelsPlugin } from "@usepico/models";
-import { authFile, fakeAnthropic, said } from "@usepico/models/testing";
+import { anthropicModels, fakeAnthropic, said } from "@usepico/models/testing";
 import { asUi, fable, I1, runEnds, S1, S2, shown, tempDir, until } from "../test/loop.ts";
 
 describe("with the real pico/models", () => {
@@ -14,10 +14,7 @@ describe("with the real pico/models", () => {
       Effect.gen(function* () {
         const dir = yield* tempDir;
         const fake = fakeAnthropic([[said("先看一下电源")]]);
-        const models = {
-          definition: modelsPlugin({ fetch: fake.fetch }),
-          settings: { authFile: yield* authFile(`${dir}/agent.db`, "sk-ant-test-0123456789") },
-        };
+        const models = yield* anthropicModels(fake, dir);
         const entries = yield* asUi(
           models,
           Effect.gen(function* () {

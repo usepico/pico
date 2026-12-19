@@ -3,6 +3,7 @@
 // parsing code runs. Pass its fetch to modelsPlugin, or serve it for a daemon in another process.
 import * as Effect from "effect/Effect";
 import { AuthStorage } from "@oh-my-pi/pi-ai/auth-storage";
+import { modelsPlugin } from "../index.ts";
 
 export type Block =
   | { readonly type: "text"; readonly text: string }
@@ -215,3 +216,10 @@ export const authFile = (file: string, key: string) =>
     auth.close();
     return file;
   });
+
+// pico/models whose requests the fake answers, with an Anthropic API key in dir/agent.db.
+export const anthropicModels = (fake: ReturnType<typeof fakeAnthropic>, dir: string) =>
+  Effect.map(authFile(`${dir}/agent.db`, "sk-ant-test-0123456789"), (file) => ({
+    definition: modelsPlugin({ fetch: fake.fetch }),
+    settings: { authFile: file },
+  }));

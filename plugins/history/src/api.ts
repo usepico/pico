@@ -14,12 +14,7 @@ const between = (minimum: number, maximum: number) =>
   Schema.Int.check(Schema.isBetween({ minimum, maximum }));
 
 const Filter = {
-  role: Schema.optionalKey(
-    Role.annotate({
-      description:
-        "user for what users sent, assistant for what the assistant wrote; leave out for both",
-    }),
-  ),
+  role: Schema.optionalKey(Role),
   from: Schema.optionalKey(
     Schema.NonEmptyArray(Schema.String).annotate({
       description:
@@ -61,31 +56,17 @@ export const HistoryApi = Plugin.api("pico/history", {
         "Answers the best matches first, or the newest first with order newest, each with its session, seq, time, role, the sender of a user message, and a snippet around the words found. history_read shows a match's whole message and the messages around it.",
       ].join(" "),
       input: Schema.Struct({
-        query: Schema.String.annotate({
-          description: "Words to find, separated by spaces; a message must hold all of them",
-        }),
-        sessions: Schema.optionalKey(
-          Schema.NonEmptyArray(SessionId).annotate({ description: "Search only these sessions" }),
-        ),
-        exceptSessions: Schema.optionalKey(
-          Schema.Array(SessionId).annotate({ description: "Leave out these sessions" }),
-        ),
+        query: Schema.String,
+        sessions: Schema.optionalKey(Schema.NonEmptyArray(SessionId)),
+        exceptSessions: Schema.optionalKey(Schema.Array(SessionId)),
         ...Filter,
-        order: Schema.optionalKey(
-          Schema.Literals(["relevance", "newest"]).annotate({
-            description: "relevance, the default, puts the best matches first; newest the newest",
-          }),
-        ),
+        order: Schema.optionalKey(Schema.Literals(["relevance", "newest"])),
         limit: Schema.optionalKey(
           between(1, searchLimit.max).annotate({
-            description: `Matches to answer, from 1 to ${searchLimit.max}; defaults to ${searchLimit.default}`,
+            description: `Defaults to ${searchLimit.default}`,
           }),
         ),
-        offset: Schema.optionalKey(
-          between(0, Number.MAX_SAFE_INTEGER).annotate({
-            description: "Matches to skip, to see the ones after a first answer; defaults to 0",
-          }),
-        ),
+        offset: Schema.optionalKey(between(0, Number.MAX_SAFE_INTEGER)),
         session: Schema.optionalKey(
           SessionId.annotate({
             description: "The session that asks; its matches are marked (this session)",
@@ -102,27 +83,20 @@ export const HistoryApi = Plugin.api("pico/history", {
         `The text shows the first ${shownLength} characters of a message.`,
       ].join(" "),
       input: Schema.Struct({
-        session: SessionId.annotate({ description: "The session to read" }),
+        session: SessionId,
         ...Filter,
-        around: Schema.optionalKey(
-          Seq.annotate({ description: "The seq to read around, such as a match's" }),
-        ),
+        around: Schema.optionalKey(Seq),
         window: Schema.optionalKey(
           between(0, window.max).annotate({
-            description: `Messages to show on each side of around, counting only those that pass the filters, from 0 to ${window.max}; defaults to ${window.default}`,
+            description: `Counts only the messages that pass the filters; defaults to ${window.default}`,
           }),
         ),
-        after: Schema.optionalKey(Seq.annotate({ description: "Read messages after this seq" })),
-        before: Schema.optionalKey(Seq.annotate({ description: "Read messages before this seq" })),
-        order: Schema.optionalKey(
-          Schema.Literals(["asc", "desc"]).annotate({
-            description:
-              "asc reads oldest first, desc newest first; defaults to asc after or before a seq, and to desc otherwise",
-          }),
-        ),
+        after: Schema.optionalKey(Seq),
+        before: Schema.optionalKey(Seq),
+        order: Schema.optionalKey(Schema.Literals(["asc", "desc"])),
         limit: Schema.optionalKey(
           between(1, readLimit.max).annotate({
-            description: `Messages to answer, from 1 to ${readLimit.max}; defaults to ${readLimit.default}`,
+            description: `Defaults to ${readLimit.default}`,
           }),
         ),
       }),

@@ -40,7 +40,7 @@ const tool = (name: string, input: { readonly [key: string]: Schema.Json }) =>
 
 describe("pico/history's tools", () => {
   it.effect(
-    "history_search and history_read are deferred tools of the history group whose every input field has a description, and the model fills no session into history_search",
+    "history_search and history_read are deferred tools of the history group that describe their defaults and filters, and the model fills no session into history_search",
     () =>
       withHistory(
         Effect.gen(function* () {
@@ -57,13 +57,20 @@ describe("pico/history's tools", () => {
           expect(Object.keys(byName.get("history_read")?.["properties"] ?? {})).toContain(
             "session",
           );
+          const described = { from: "string", since: "string", until: "string", limit: "string" };
           for (const each of found) {
             const { properties } = yield* Effect.orDie(
               Schema.decodeUnknownEffect(Described)(each.input),
             );
-            for (const [field, { description }] of Object.entries(properties))
-              expect([each.name, field, typeof description]).toEqual([each.name, field, "string"]);
+            const kinds = Object.fromEntries(
+              Object.keys(described).map((field) => [field, typeof properties[field]?.description]),
+            );
+            expect([each.name, kinds]).toEqual([each.name, described]);
           }
+          const read = yield* Effect.orDie(
+            Schema.decodeUnknownEffect(Described)(byName.get("history_read")),
+          );
+          expect(typeof read.properties["window"]?.description).toBe("string");
           yield* Actions.call(LoopApi.actions.create, { id: S1, cwd: "/tmp", model: fable });
           const rendered = yield* Actions.call(LoopApi.actions.render, { session: S1 });
           if ("_tag" in rendered) return yield* Effect.die("render answered NoSession");

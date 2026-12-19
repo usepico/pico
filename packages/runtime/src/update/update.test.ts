@@ -308,15 +308,12 @@ describe("pico update --checkout", () => {
         const pidFile = `${root}/silent.pid`;
         yield* willBuild(checkout, { silent: pidFile });
         const before = launcherStatus(binaries, home);
-        const silent = yield* finished(
-          {
-            runtime: [binaries.pico],
-            args: ["--home", home, "update", "--checkout", checkout],
-            root,
-            env: {},
-          },
-          "60 seconds",
-        );
+        const silent = yield* finished({
+          runtime: [binaries.pico],
+          args: ["--home", home, "update", "--checkout", checkout],
+          root,
+          env: {},
+        });
         expect(silent.code).toBe(1);
         expect(silent.stderr).toMatch(
           new RegExp(

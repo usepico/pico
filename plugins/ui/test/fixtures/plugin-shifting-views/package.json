@@ -1,8 +1,0 @@
-{
-  "name": "@acme/plugin-shifting-views",
-  "private": true,
-  "type": "module",
-  "exports": {
-    ".": "./src/index.ts"
-  }
-}

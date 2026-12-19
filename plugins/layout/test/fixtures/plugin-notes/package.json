@@ -1,8 +1,0 @@
-{
-  "name": "@acme/plugin-notes",
-  "private": true,
-  "type": "module",
-  "exports": {
-    ".": "./src/index.ts"
-  }
-}

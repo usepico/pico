@@ -451,6 +451,38 @@ describe("pico/models' keys", () => {
     }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
   );
 
+  it.effect(
+    "let a call that waits on a 503 keep its failure while another call's login is refused",
+    () =>
+      Effect.gen(function* () {
+        const fake = yield* fakeModel;
+        const slow = held(
+          () => status(503, {}, badCredentials)(new Request("http://x")) as Response,
+        );
+        fake.answer([slow.answer, status(401, {}, badCredentials)]);
+        const file = yield* authFile(yield* tempDir, {
+          "github-copilot": {
+            type: "oauth",
+            access: "gho-1",
+            refresh: "gho-1",
+            expires: 4_102_444_800_000,
+          },
+        });
+        const models = yield* startModels({ authFile: file }, { fakeUrl: fake.url });
+        const call = () => models.reply(request(opusRef, [user("Hi.")]));
+        const waiting = yield* Effect.forkChild(call());
+        yield* Effect.promise(() => fake.received);
+        expect(yield* call()).toMatchObject({
+          error: {
+            _tag: "Rejected",
+            message: expect.stringContaining("has expired or was refused"),
+          },
+        });
+        slow.release();
+        expect(yield* Fiber.join(waiting)).toMatchObject({ error: { _tag: "Transient" } });
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("stay open for a call that started before omp's file changed", () =>
     Effect.gen(function* () {
       const fake = yield* fakeModel;

@@ -31,22 +31,36 @@ const apis = [
   ["openai-responses", lunaRef],
 ] as const;
 
-// One model of each api pico/models supports, from a provider that sends with an api key alone.
-const everyApi: ReadonlyArray<readonly [string, ModelRef]> = [
-  ["anthropic-messages", opusRef],
-  ["openai-responses", lunaRef],
-  ["openai-completions", { provider: "deepseek", model: "deepseek-v4-flash" }],
-  ["openai-codex-responses", { provider: "openai-codex", model: "gpt-5.6-luna" }],
-  ["azure-openai-responses", { provider: "azure", model: "codex-mini" }],
+// One model of each api pico/models supports, from a provider that sends with an api key alone,
+// and the host pi-ai sends it to.
+const everyApi: ReadonlyArray<readonly [string, ModelRef, string]> = [
+  ["anthropic-messages", opusRef, "api.githubcopilot.com"],
+  ["openai-responses", lunaRef, "api.githubcopilot.com"],
+  ["openai-completions", { provider: "deepseek", model: "deepseek-v4-flash" }, "api.deepseek.com"],
+  ["openai-codex-responses", { provider: "openai-codex", model: "gpt-5.6-luna" }, "chatgpt.com"],
+  [
+    "azure-openai-responses",
+    { provider: "azure", model: "codex-mini" },
+    "pico-test.openai.azure.com",
+  ],
   [
     "bedrock-converse-stream",
     { provider: "amazon-bedrock", model: "anthropic.claude-3-5-haiku-20241022-v1:0" },
+    "bedrock-runtime.us-east-1.amazonaws.com",
   ],
-  ["google-generative-ai", { provider: "google", model: "gemini-2.5-flash" }],
-  ["google-vertex", { provider: "google-vertex", model: "gemini-3-flash-preview" }],
-  ["ollama-chat", { provider: "ollama-cloud", model: "beam" }],
-  ["openrouter", { provider: "openrouter", model: "aion-labs/aion-2.0" }],
-  ["devin-agent", { provider: "devin", model: "swe-1-6" }],
+  [
+    "google-generative-ai",
+    { provider: "google", model: "gemini-2.5-flash" },
+    "generativelanguage.googleapis.com",
+  ],
+  [
+    "google-vertex",
+    { provider: "google-vertex", model: "gemini-3-flash-preview" },
+    "aiplatform.googleapis.com",
+  ],
+  ["ollama-chat", { provider: "ollama-cloud", model: "beam" }, "ollama.com"],
+  ["openrouter", { provider: "openrouter", model: "aion-labs/aion-2.0" }, "openrouter.ai"],
+  ["devin-agent", { provider: "devin", model: "swe-1-6" }, "server.codeium.com"],
 ];
 
 // pi-ai finds an Azure deployment only through the environment.
@@ -123,15 +137,17 @@ describe("one provider call sends one model request", () => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect.each(everyApi)("%s: a refused connection is transient after one attempt", ([, ref]) =>
-    Effect.gen(function* () {
-      yield* azureBase;
-      const { result, sent } = yield* once(ref, [], "dead");
-      expect(sent).toBe(1);
-      expect(result).toMatchObject({ _tag: "Error", error: { _tag: "Transient" } });
-      if (result._tag !== "Error") return;
-      expect(result.error.message).toMatch(/^cannot reach [\w.-]+\.\w+: /u);
-    }).pipe(Effect.scoped),
+  it.effect.each(everyApi)(
+    "%s: a refused connection is transient after one attempt",
+    ([, ref, host]) =>
+      Effect.gen(function* () {
+        yield* azureBase;
+        const { result, sent } = yield* once(ref, [], "dead");
+        expect(sent).toBe(1);
+        expect(result).toMatchObject({ _tag: "Error", error: { _tag: "Transient" } });
+        if (result._tag !== "Error") return;
+        expect(result.error.message.split(": ")[0]).toBe(`cannot reach ${host}`);
+      }).pipe(Effect.scoped),
   );
 
   it.effect(

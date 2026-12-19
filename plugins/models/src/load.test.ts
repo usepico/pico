@@ -159,6 +159,7 @@ describe("pico/models' pi-ai load", () => {
         ),
       );
       yield* settle;
+      expect(answers.pollUnsafe()).toBeUndefined();
       yield* Deferred.succeed(open, undefined);
       expect(yield* Fiber.join(answers)).toMatchObject([{ _tag: "Reply" }, { _tag: "Reply" }]);
       expect(runs).toBe(1);

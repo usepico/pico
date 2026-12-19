@@ -84,7 +84,7 @@ const unansweredCalls = (messages: ReadonlyArray<Message>) => {
 
 describe("pico/loop/render", () => {
   it.effect(
-    "renders what the next run sends: its request has the same model, system, tools and cache key, and the rendered messages then the new input",
+    "renders what the next run sends: its request has the same model, system, tools and cache key, and the rendered messages then the new input, all as the request handlers leave them",
     () =>
       Effect.gen(function* () {
         const models = yield* scriptedModels;
@@ -104,16 +104,27 @@ describe("pico/loop/render", () => {
             yield* until(S1, runEnds(2));
             return { ended, before, after, rendered, sent: next.input };
           }),
-          { more: withPartAndTool },
+          {
+            more: () =>
+              Effect.andThen(
+                withPartAndTool(),
+                Hooks.on(
+                  LoopApi.hooks.request,
+                  (value) =>
+                    Effect.succeed({
+                      ...value,
+                      entries: value.entries.filter(({ kind }) => kind !== "model-result"),
+                    }),
+                  { stage: "init" },
+                ),
+              ),
+          },
         );
         expect(seen.rendered).toStrictEqual({
           model: fable,
           system: ["You fix printers in /tmp/w."],
           tools: [printers],
-          messages: [
-            user("A"),
-            { role: "assistant", model: fable, parts: [{ type: "text", text: "reply to A" }] },
-          ],
+          messages: [user("A")],
           cacheKey: S1,
           through: seen.ended.at(-1)?.seq,
         });

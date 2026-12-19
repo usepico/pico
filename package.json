@@ -67,7 +67,7 @@
     "@effect/tsgo": "catalog:",
     "@effect/vitest": "catalog:",
     "@types/bun": "catalog:",
-    "@usepico/catchwire": "https://github.com/usepico/catchwire/releases/download/v0.1.4/usepico-catchwire-0.1.4.tgz",
+    "@usepico/catchwire": "https://github.com/usepico/catchwire/releases/download/v0.1.5/usepico-catchwire-0.1.5.tgz",
     "effect": "catalog:",
     "oxfmt": "0.81.0",
     "oxlint": "1.96.0",

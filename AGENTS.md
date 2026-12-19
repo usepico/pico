@@ -110,7 +110,6 @@ bun run install:home --home /tmp/pico-dev    # builds pico, pico-launcher and pi
 ```
 
 `update` names an uncommitted build by a hash of its changes, so each edit runs as its own version.
-A home installed before the first-party plugins moved out of pico-runtime needs `pico update --checkout` twice, or one `bun run install:home --home <home>` from the new checkout.
 
 ## Tests
 
@@ -123,8 +122,8 @@ or removed.
 
 A PR that adds or changes a behavior adds a mutant for it to its package's catalog
 (`test/mutants/*.toml`, `scripts/mutants/*.toml` for scripts), and the test that pins the behavior catches it. Shipyard runs
-`bun run mutate changed --direct <base>`, catchwire's `changed`: it fails when a source file's code changed
-and no added or changed mutant points at that file, and it runs every added or changed mutant. It
+`bun run mutate changed --direct <base>`, catchwire's `changed`: it fails when a source file ends with more code
+lines than at the merge base and no added or changed mutant points at that file, and it runs every added or changed mutant. It
 runs with `--direct`, so it also reruns the mutants whose files or catcher tests the PR touches, but
 not those only a `select` glob reaches; the nightly CI run runs every mutant and catches a change
 that weakens a mutant's catcher through another file.

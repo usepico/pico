@@ -52,17 +52,10 @@ export const builtInto = (targetDir: string) =>
 
 export const built = builtInto("lifecycle-test");
 
-// A source build named dev: the launcher runs it as a home's pico-runtime, as it would a compiled one.
-// A slow-boot daemon waits a second first, so a test can see it before it is ready. A never-ready
-// daemon reads its stdin until the launcher goes and never prints the ready line. A slow-stop
-// daemon creates <root>/stopping on SIGTERM and passes the signal on two seconds later.
-const daemons = (root: string) => ({
-  plain: "",
-  "slow-boot": 'for arg; do [ "$arg" = daemon ] && sleep 1; done\n',
-  "never-ready": 'for arg; do [ "$arg" = daemon ] && exec cat >/dev/null; done\n',
-  "slow-stop": `for arg; do
+// Passes a SIGTERM on to the daemon once wait returns, after it creates <root>/stopping.
+const stopAfter = (root: string, wait: string) => `for arg; do
   if [ "$arg" = daemon ]; then
-    trap 'touch "${root}/stopping"; sleep 2; kill -TERM $child' TERM
+    trap 'touch "${root}/stopping"; ${wait}; kill -TERM $child' TERM
     "${process.execPath}" "${main}" "$@" <&0 &
     child=$!
     wait $child
@@ -70,7 +63,18 @@ const daemons = (root: string) => ({
     exit $?
   fi
 done
-`,
+`;
+
+// A source build named dev: the launcher runs it as a home's pico-runtime, as it would a compiled one.
+// A held-boot daemon starts once <root>/boot exists, so a test can see it before it is ready. A
+// never-ready daemon reads its stdin until the launcher goes and never prints the ready line. A
+// slow-stop daemon stops two seconds after SIGTERM, and a held-stop one once <root>/stop exists.
+const daemons = (root: string) => ({
+  plain: "",
+  "held-boot": `for arg; do [ "$arg" = daemon ] && until [ -e "${root}/boot" ]; do sleep 0.02; done; done\n`,
+  "never-ready": 'for arg; do [ "$arg" = daemon ] && exec cat >/dev/null; done\n',
+  "slow-stop": stopAfter(root, "sleep 2"),
+  "held-stop": stopAfter(root, `until [ -e "${root}/stop" ]; do sleep 0.02; done`),
 });
 
 export const installed = (

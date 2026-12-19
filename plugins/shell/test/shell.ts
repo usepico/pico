@@ -18,7 +18,6 @@ import { shell } from "@usepico/shell";
 import { tools } from "@usepico/tools";
 import { transcript } from "@usepico/transcript";
 import { type Entry, SessionId } from "@usepico/transcript/api";
-import { reap } from "../src/platform.ts";
 
 export { tempDir } from "@usepico/kernel/testing";
 export { readAll, runEnds, toolResults, until } from "@usepico/loop/testing";
@@ -187,13 +186,31 @@ export const groupPids = (pgid: number) =>
       .map(([pid]) => pid);
   });
 
+// Waits until process group pgid is empty: a process ends some time after SIGKILL is sent.
+export const groupEnded = (pgid: number) =>
+  polled(Effect.map(groupPids(pgid), (pids) => (pids.length === 0 ? true : undefined)));
+
+// Kills process group pgid while a process in it has marker in its arguments, so a group id the
+// system has since given to another group is left alone.
+export const reaped = (pgid: number, marker: string) =>
+  Effect.promise(async () => {
+    const ps = Bun.spawn(["ps", "-A", "-ww", "-o", "pgid=,args="], {
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    const lines = (await new Response(ps.stdout).text()).split("\n");
+    await ps.exited;
+    if (lines.some((line) => line.trim().startsWith(`${pgid} `) && line.includes(marker)))
+      try {
+        process.kill(-pgid, "SIGKILL");
+      } catch {}
+  });
+
 export const fileText = (path: string) =>
   Effect.flatMap(FileSystem.FileSystem, (fs) => fs.readFileString(path)).pipe(
     Effect.provide(BunFileSystem.layer),
     Effect.orDie,
   );
 
-// When the file at path last changed, in milliseconds since the epoch.
 export const modified = (path: string) =>
   Effect.flatMap(FileSystem.FileSystem, (fs) => fs.stat(path)).pipe(
     Effect.map(({ mtime }) => Option.getOrThrow(mtime).getTime()),
@@ -223,7 +240,7 @@ export const killedAtEnd = (dir: string) =>
     Effect.flatMap(Effect.exit(commandDirs(dir)), (found) =>
       Effect.forEach(
         found._tag === "Success" ? found.value : [],
-        ({ path, pgid }) => reap(pgid, path.split("/").at(-1) ?? path),
+        ({ path, pgid }) => reaped(pgid, path.split("/").at(-1) ?? path),
         { discard: true },
       ),
     ),

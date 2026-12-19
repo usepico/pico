@@ -11,10 +11,10 @@ import {
   commandDirs,
   fileExists,
   fileText,
+  groupEnded,
   groupPids,
   killedAtEnd,
   nextRequest,
-  polled,
   reply,
   runEnds,
   S1,
@@ -99,9 +99,7 @@ describe("a command that ends within 30 seconds", () => {
           text: "started\n[exit code 0]",
         });
         expect(seen.millis).toBeLessThan(1000);
-        yield* polled(
-          Effect.map(groupPids(command?.pgid ?? 0), (all) => (all.length === 0 ? true : undefined)),
-        );
+        yield* groupEnded(command?.pgid ?? 0);
       }).pipe(Effect.scoped),
   );
 
@@ -158,9 +156,7 @@ describe("a command that ends within 30 seconds", () => {
       });
       expect(seen.millis).toBeGreaterThanOrEqual(2000);
       expect(seen.millis).toBeLessThan(4000);
-      yield* polled(
-        Effect.map(groupPids(command?.pgid ?? 0), (all) => (all.length === 0 ? true : undefined)),
-      );
+      yield* groupEnded(command?.pgid ?? 0);
       expect(yield* fileText(`${command?.path}/exit`)).toBe("timeout 2\n");
     }).pipe(Effect.scoped),
   );
@@ -186,9 +182,7 @@ describe("a command that ends within 30 seconds", () => {
             }
             process.kill(command.pid, "SIGKILL");
             const done = yield* Fiber.join(call);
-            yield* polled(
-              Effect.map(groupPids(command.pgid), (all) => (all.length === 0 ? true : undefined)),
-            );
+            yield* groupEnded(command.pgid);
             return { done };
           }),
         );

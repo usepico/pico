@@ -3,8 +3,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import { unixLaunch } from "@usepico/shell/unix";
-import { reap } from "./platform.ts";
-import { fileExists, fileText, groupPids, polled, tempDir } from "../test/shell.ts";
+import { fileExists, fileText, groupPids, polled, reaped, tempDir } from "../test/shell.ts";
 
 const groupOf = (dir: string) =>
   Effect.gen(function* () {
@@ -50,7 +49,7 @@ describe("the wrapper", () => {
               detached: true,
               stdio: ["ignore", "ignore", "ignore"],
             });
-            yield* Effect.addFinalizer(() => reap(pid, dir));
+            yield* Effect.addFinalizer(() => reaped(pid, dir));
             while ((yield* groupOf(dir)).length < 4) yield* Effect.sleep("20 millis");
             process.kill(pid, signal);
             return { dir, pid };

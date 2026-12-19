@@ -15,6 +15,7 @@ import {
   fileExists,
   fileText,
   gated,
+  groupEnded,
   groupPids,
   hangingStart,
   killedAtEnd,
@@ -102,9 +103,7 @@ describe("moving a command to the background", () => {
             const pids = yield* groupPids(command.pgid);
             const from = yield* Clock.currentTimeMillis;
             yield* Actions.call(LoopApi.actions.interrupt, { session: S1 });
-            yield* polled(
-              Effect.map(groupPids(command.pgid), (all) => (all.length === 0 ? true : undefined)),
-            );
+            yield* groupEnded(command.pgid);
             const millis = (yield* Clock.currentTimeMillis) - from;
             const job = command.path.split("/").at(-1) ?? "";
             yield* polled(
@@ -147,9 +146,7 @@ describe("moving a command to the background", () => {
             );
             yield* Actions.call(LoopApi.actions.interrupt, { session: S1 });
             const from = yield* Clock.currentTimeMillis;
-            yield* polled(
-              Effect.map(groupPids(command.pgid), (all) => (all.length === 0 ? true : undefined)),
-            );
+            yield* groupEnded(command.pgid);
             const millis = (yield* Clock.currentTimeMillis) - from;
             yield* Effect.forkScoped(
               Effect.forever(
@@ -210,9 +207,7 @@ describe("moving a command to the background", () => {
               ),
             );
             const cancel = yield* Actions.call(JobsApi.actions.cancel, { job, session: S1 });
-            yield* polled(
-              Effect.map(groupPids(command.pgid), (all) => (all.length === 0 ? true : undefined)),
-            );
+            yield* groupEnded(command.pgid);
             yield* until(S1, (all) => notices(all).length > 0);
             yield* Effect.sleep("2 seconds");
             return { command, job, cancel, entries: yield* until(S1, () => true) };

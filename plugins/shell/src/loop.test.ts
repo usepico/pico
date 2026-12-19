@@ -12,6 +12,7 @@ import {
   commandDirs,
   fileExists,
   fileText,
+  groupEnded,
   groupPids,
   killedAtEnd,
   modified,
@@ -122,9 +123,7 @@ describe("the bash tool", () => {
             const pids = yield* groupPids(command.pgid);
             const from = yield* Clock.currentTimeMillis;
             yield* Actions.call(LoopApi.actions.interrupt, { session: S1 });
-            yield* polled(
-              Effect.map(groupPids(command.pgid), (all) => (all.length === 0 ? true : undefined)),
-            );
+            yield* groupEnded(command.pgid);
             const millis = (yield* Clock.currentTimeMillis) - from;
             const listed = yield* Actions.call(JobsApi.actions.list, { session: S1 });
             return { command, stop, pids, millis, jobs: listed.jobs };

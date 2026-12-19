@@ -93,6 +93,7 @@ describe("a command that ends within 30 seconds", () => {
           _tag: "Done",
           exit: { _tag: "Exited", code: 0 },
           output: "started\n",
+          cut: false,
           text: "started\n[exit code 0]",
         });
         expect(seen.millis).toBeLessThan(1000);

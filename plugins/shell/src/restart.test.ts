@@ -192,6 +192,7 @@ describe("a daemon restart", () => {
           }),
           planted(dir, cwd, "echo never", { id: P(5), startedAgo: 60_000 }),
         ]);
+        yield* fs.writeFileString(`${killed}/out`, "begun\n");
         const seen = yield* asUi(
           dir,
           models,
@@ -214,7 +215,7 @@ describe("a daemon restart", () => {
         const lost = "[ended without recording how: its processes were killed from outside]";
         expect(seen.texts.toSorted()).toStrictEqual([
           report(P(1), "done", "echo ended", "[exit code 0]", ended),
-          report(P(2), "failed", "echo killed", lost, killed),
+          report(P(2), "failed", "echo killed", `begun\n${lost}`, killed),
           report(P(3), "failed", "echo reused", lost, reused),
         ]);
         expect(

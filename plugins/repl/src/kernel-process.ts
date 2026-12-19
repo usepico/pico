@@ -52,9 +52,9 @@ export const spawnKernel = (cwd: string) =>
     };
     const child = yield* Effect.try({
       try: () =>
-        Bun.spawn([process.execPath, main], {
+        Bun.spawn([process.execPath, main, String(process.pid)], {
           cwd,
-          env: { ...process.env, BUN_BE_BUN: "1", PICO_PID: String(process.pid) },
+          env: { ...process.env, BUN_BE_BUN: "1" },
           stdio: ["ignore", "pipe", "pipe"],
           // Its own process group, so that kill reaches the processes a cell starts.
           detached: true,

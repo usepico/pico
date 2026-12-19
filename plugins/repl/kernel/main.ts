@@ -16,12 +16,12 @@ interface Cell {
   readonly calls: Set<Promise<void>>;
 }
 
-// The plugin starts this file with BUN_BE_BUN=1 so that a compiled pico-runtime runs it as bun does,
-// and with PICO_PID because this process's parent pid turns into launchd's when pico exits, which can
-// happen before this line runs; a program a cell starts must inherit neither.
-const pico = Number(process.env["PICO_PID"]);
+// The plugin starts this file with BUN_BE_BUN=1 so that a compiled pico-runtime runs it as bun does;
+// a program a cell starts must not inherit it.
 delete process.env["BUN_BE_BUN"];
-delete process.env["PICO_PID"];
+// pico passes its pid because this process's parent pid turns into launchd's when pico exits, which
+// can happen before this process starts.
+const pico = Number(process.argv[2]);
 
 const send = (message: Record<string, unknown>) => {
   process.send?.(message);

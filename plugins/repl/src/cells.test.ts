@@ -331,31 +331,36 @@ undefined`,
           [],
           [probe.definition],
           Effect.gen(function* () {
+            const fs = yield* FileSystem.FileSystem;
             yield* cell(S1, dir, "1");
             const before = heap();
             yield* cell(
               S1,
               dir,
-              `const printed = Promise.withResolvers();
-let lines = 0;
+              `let printed = 0;
 const printing = setInterval(() => {
   console.log("x".repeat(1_000_000));
-  if (++lines === ${lines}) {
+  if (++printed === ${lines}) {
     clearInterval(printing);
-    printed.resolve();
+    void Bun.write("${dir}/printed", "");
   }
 }, 1);
 undefined`,
             );
+            while (!(yield* Effect.orDie(fs.exists(`${dir}/printed`))))
+              yield* Effect.sleep(Duration.millis(50));
             // The kernel's messages arrive in order, so the call reaches pico/repl after every line.
             const next = yield* Effect.forkChild(
-              cell(S1, dir, 'await printed.promise; await tools.call("probe_hold", {}); "next"'),
+              cell(S1, dir, 'await tools.call("probe_hold", {}); "next"'),
             );
             yield* Deferred.await(probe.holding);
             const grew = heap() - before;
             yield* Deferred.succeed(probe.released, undefined);
             return { grew, next: yield* Fiber.join(next) };
-          }).pipe(Effect.ensuring(Deferred.succeed(probe.released, undefined))),
+          }).pipe(
+            Effect.ensuring(Deferred.succeed(probe.released, undefined)),
+            Effect.provide(BunFileSystem.layer),
+          ),
         );
         expect(result.grew).toBeLessThan((lines * 1_000_000) / 2);
         const [cutLine = "", ...kept] = result.next.text.split("\n");

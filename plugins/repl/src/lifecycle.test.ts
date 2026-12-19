@@ -28,29 +28,65 @@ const pidOf = (text: string) => Number(text.split("\n").at(-2));
 
 const pidsOf = (text: string): ReadonlyArray<number> => JSON.parse(text.split("\n")[0] ?? "[]");
 
-// Stands in for pico: starts a kernel, gives it a cell, runs `then`, and exits.
-const picoExiting = (code: string, then: string) =>
-  `const kernel = Bun.spawn([process.execPath, ${JSON.stringify(kernelMain)}], {
-  env: { ...process.env, PICO_PID: String(process.pid) },
+// Stands in for pico: starts a kernel with `argv`, gives it a cell, runs `then`, and exits.
+const picoExiting = (dir: string, argv: string, code: string, then: string) =>
+  `const kernel = Bun.spawn(${argv}, {
   stdio: ["ignore", "ignore", "ignore"],
   detached: true,
   serialization: "json",
   ipc: () => undefined,
 });
+await Bun.write("${dir}/kernel", String(kernel.pid));
 kernel.send({ type: "cell", cell: 1, code: ${JSON.stringify(code)} });
 ${then}
 process.exit(0);`;
 
+const kernelArgv = `[process.execPath, ${JSON.stringify(kernelMain)}, String(process.pid)]`;
+
+// A shell that waits until pico has exited and then turns into the kernel, keeping its pid and IPC channel.
+const kernelArgvAfterPico = `["sh", "-c", 'while [ "$(ps -o ppid= -p $$ | tr -d " ")" = "$0" ]; do sleep 0.02; done; exec "$@"', String(process.pid), ...${kernelArgv}]`;
+
 const picoExitingWhileCellComputes = (dir: string) =>
   picoExiting(
+    dir,
+    kernelArgv,
     `const sleeper = Bun.spawn(["sleep", "30"]);
 await Bun.write("${dir}/pids", JSON.stringify([process.pid, sleeper.pid]));
 while (true) {}`,
     `while (!(await Bun.file("${dir}/pids").exists())) await Bun.sleep(20);`,
   );
 
-const picoExitingAtOnce = (dir: string) =>
-  picoExiting("while (true) {}", `await Bun.write("${dir}/kernel", String(kernel.pid));`);
+// The cell marks that it computes without yielding, so its kernel cannot see the IPC channel close.
+const picoExitingBeforeKernelStarts = (dir: string) =>
+  picoExiting(
+    dir,
+    kernelArgvAfterPico,
+    `Bun.spawnSync(["touch", "${dir}/computing"]);
+while (true) {}`,
+    "",
+  );
+
+// Starts a stand-in pico, and kills it and its kernel's process group when the test ends.
+const startPico = (dir: string, script: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    yield* Effect.orDie(fs.writeFileString(`${dir}/pico.ts`, script));
+    const pico = Bun.spawn([process.execPath, `${dir}/pico.ts`], { cwd: dir });
+    yield* Effect.addFinalizer(() =>
+      Effect.gen(function* () {
+        pico.kill("SIGKILL");
+        yield* Effect.promise(() => pico.exited);
+        const kernel = yield* Effect.option(fs.readFileString(`${dir}/kernel`));
+        if (kernel._tag === "None") return;
+        yield* Effect.sync(() => {
+          try {
+            process.kill(-Number(kernel.value), "SIGKILL");
+          } catch {}
+        });
+      }),
+    );
+    return pico;
+  });
 
 describe("a session's kernel", () => {
   it.live(
@@ -321,9 +357,8 @@ while (true) {}`;
       Effect.gen(function* () {
         const dir = yield* tempDir;
         const fs = yield* FileSystem.FileSystem;
-        const kernel = Bun.spawn([process.execPath, kernelMain], {
+        const kernel = Bun.spawn([process.execPath, kernelMain, String(process.pid)], {
           cwd: dir,
-          env: { ...process.env, PICO_PID: String(process.pid) },
           stdio: ["ignore", "ignore", "ignore"],
           detached: true,
           serialization: "json",
@@ -359,10 +394,7 @@ while (true) {}`;
       Effect.gen(function* () {
         const dir = yield* tempDir;
         const fs = yield* FileSystem.FileSystem;
-        yield* Effect.orDie(
-          fs.writeFileString(`${dir}/pico.ts`, picoExitingWhileCellComputes(dir)),
-        );
-        const pico = Bun.spawn([process.execPath, `${dir}/pico.ts`], { cwd: dir });
+        const pico = yield* startPico(dir, picoExitingWhileCellComputes(dir));
         yield* Effect.promise(() => pico.exited);
         const pids = pidsOf(yield* Effect.orDie(fs.readFileString(`${dir}/pids`)));
         const alive = yield* Effect.forEach(pids, runs);
@@ -377,18 +409,11 @@ while (true) {}`;
       Effect.gen(function* () {
         const dir = yield* tempDir;
         const fs = yield* FileSystem.FileSystem;
-        yield* Effect.orDie(fs.writeFileString(`${dir}/pico.ts`, picoExitingAtOnce(dir)));
-        const pico = Bun.spawn([process.execPath, `${dir}/pico.ts`], { cwd: dir });
-        yield* Effect.promise(() => pico.exited);
+        yield* startPico(dir, picoExitingBeforeKernelStarts(dir));
+        while (!(yield* Effect.orDie(fs.exists(`${dir}/computing`))))
+          yield* Effect.sleep(Duration.millis(20));
         const kernel = Number(yield* Effect.orDie(fs.readFileString(`${dir}/kernel`)));
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() => {
-            try {
-              process.kill(-kernel, "SIGKILL");
-            } catch {}
-          }),
-        );
-        // The kernel may still be starting, so a kernel that never dies fails on the test's timeout.
+        // A kernel that never dies fails on the test's timeout.
         while (yield* runs(kernel));
       }).pipe(Effect.provide(BunFileSystem.layer), Effect.scoped),
   );

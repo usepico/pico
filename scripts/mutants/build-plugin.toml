@@ -8,8 +8,8 @@ select = [
 [[mutant]]
 id = "build-plugin: kernel-api's imports of effect resolve from kernel-api's own directory"
 file = 'scripts/build-plugin.ts'
-find = 'format: "esm", plugins: [oneCopyFrom(dir)] });'
-replace = 'format: "esm" });'
+find = '    plugins: [oneCopyFrom(dir)],'
+replace = ''
 catcher = { test = 'scripts/build-plugin.test.ts', title = "bundles plugin-todo into <out>/<version>/ with the one effect copy its own directory resolves, also for kernel-api's imports of effect, and records the versions it bundled in package.json" }
 
 [[mutant]]
@@ -128,178 +128,22 @@ catcher = { test = 'scripts/build-plugin.test.ts', title = 'names the version by
 [[mutant]]
 id = 'build-plugin: a source edited while bun builds keeps the bundle of the old one'
 file = 'scripts/build-plugin.ts'
-find = '    if (unchangedSince(before, loaded, after))'
+find = '    if (unchangedSince(before, after))'
 replace = '    if (true)'
 catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds again when a source changes while it builds, so the bundle under a version is the one its sources give' }
-
-[[mutant]]
-id = "build-plugin: a plugin's device entry gets no bundle"
-file = 'scripts/build-plugin.ts'
-find = '      : [{ path: device, main: join(dir, deviceMain), bundle: deviceBundle }]),'
-replace = '      : []),'
-catcher = { test = 'scripts/device-bundle.test.ts', title = 'bundles the entry its package.json exports at ./device into dist/device.js, one CommonJS file with its own effect that runs where no require exists, and names it in pico.device' }
-
-[[mutant]]
-id = 'build-plugin: package.json does not name the device bundle'
-file = 'scripts/build-plugin.ts'
-find = '{ entry, device, kernelApi, effect }'
-replace = '{ entry, kernelApi, effect }'
-catcher = { test = 'scripts/device-bundle.test.ts', title = 'bundles the entry its package.json exports at ./device into dist/device.js, one CommonJS file with its own effect that runs where no require exists, and names it in pico.device' }
-
-[[mutant]]
-id = 'build-plugin: the device bundle is an ES module'
-file = 'scripts/build-plugin.ts'
-find = '    format: "cjs",'
-replace = '    format: "esm",'
-catcher = { test = 'scripts/device-bundle.test.ts', title = 'bundles the entry its package.json exports at ./device into dist/device.js, one CommonJS file with its own effect that runs where no require exists, and names it in pico.device' }
-
-[[mutant]]
-id = "build-plugin: the device bundle's effect copy resolves from each importer"
-file = 'scripts/build-plugin.ts'
-find = '    plugins: [noBuiltins, oneCopyFrom(dir)],'
-replace = '    plugins: [noBuiltins],'
-catcher = { test = 'scripts/device-bundle.test.ts', title = "bundles into the device code the one effect copy the plugin's directory resolves, also for @usepico/ui-api's imports of effect" }
-
-[[mutant]]
-id = 'build-plugin: device code may import Node and Bun builtins'
-file = 'scripts/build-plugin.ts'
-find = '    plugins: [noBuiltins, oneCopyFrom(dir)],'
-replace = '    plugins: [oneCopyFrom(dir)],'
-catcher = { test = 'scripts/device-bundle.test.ts', title = 'refuses a device entry whose graph imports node:fs, naming the plugin, the import and its importer, and writes nothing' }
-
-[[mutant]]
-id = "build-plugin: device code may import a module node:module's builtinModules lists, such as fs"
-file = 'scripts/build-plugin.ts'
-find = 'const builtin = new RegExp(`^(?:node:|bun:|(?:${builtinModules.join("|")})$)`, "u");'
-replace = 'const builtin = new RegExp(`^(?:node:|bun:)`, "u");'
-catcher = { test = 'scripts/device-bundle.test.ts', title = 'refuses a device entry whose graph imports fs, naming the plugin, the import and its importer, and writes nothing' }
-
-[[mutant]]
-id = 'build-plugin: device code may import a Node builtin by its node: name'
-file = 'scripts/build-plugin.ts'
-find = 'const builtin = new RegExp(`^(?:node:|'
-replace = 'const builtin = new RegExp(`^(?:'
-catcher = { test = 'scripts/device-bundle.test.ts', title = 'refuses a device entry whose graph imports node:fs, naming the plugin, the import and its importer, and writes nothing' }
-
-[[mutant]]
-id = 'build-plugin: a failed device bundle does not name the plugin'
-file = 'scripts/build-plugin.ts'
-find = '    if (!(error instanceof AggregateError)) throw error;'
-replace = '    throw error;'
-catcher = { test = 'scripts/device-bundle.test.ts', title = 'refuses a device entry whose graph imports node:fs, naming the plugin, the import and its importer, and writes nothing' }
-
-[[mutant]]
-id = 'build-plugin: a device bundle may call require'
-file = 'scripts/build-plugin.ts'
-find = '      node.callee.name === "require"'
-replace = '      node.callee.name === "no-such-loader"'
-catcher = { test = 'scripts/device-bundle.test.ts', title = 'refuses a device bundle that still calls require, as a dependency that requires a computed name leaves it, and writes nothing' }
-
-[[mutant]]
-id = 'build-plugin: a device export that is not a path is bundled'
-file = 'scripts/build-plugin.ts'
-find = '  if (deviceMain !== undefined && typeof deviceMain !== "string")'
-replace = '  if (false)'
-catcher = { test = 'scripts/device-bundle.test.ts', title = 'refuses a device export that is not a path' }
-
-[[mutant]]
-id = 'build-plugin: the device bundle is built for bun'
-file = 'scripts/build-plugin.ts'
-find = '    target: "browser",'
-replace = '    target: "bun",'
-catcher = { test = 'scripts/device-bundle.test.ts', title = 'bundles the entry its package.json exports at ./device into dist/device.js, one CommonJS file with its own effect that runs where no require exists, and names it in pico.device' }
-
-[[mutant]]
-id = 'build-plugin: device code may import a bun: module node:module does not list'
-file = 'scripts/build-plugin.ts'
-find = 'node:|bun:|'
-replace = 'node:|'
-catcher = { test = 'scripts/device-bundle.test.ts', title = 'refuses a device entry whose graph imports bun:no-such-module, naming the plugin, the import and its importer, and writes nothing' }
-
-[[mutant]]
-id = 'build-plugin: a device bundle may call import'
-file = 'scripts/build-plugin.ts'
-find = '    if (node.type === "ImportExpression") call = "import";'
-replace = '    if (node.type === "no-such-node") call = "import";'
-catcher = { test = 'scripts/device-bundle.test.ts', title = 'refuses a device bundle that still calls import, as an import of a computed name leaves it, and writes nothing' }
-
-[[mutant]]
-id = 'build-plugin: the version ignores files bun loads that the walk does not reach'
-file = 'scripts/build-plugin.ts'
-find = '      bundles.flatMap((built) => [...sourcesOf(built.main, dir), ...built.loaded.keys()]),'
-replace = '      bundles.flatMap((built) => [...sourcesOf(built.main, dir)]),'
-catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds a new version when a module the device entry imports through a browser export condition changes, also while it builds' }
 
 [[mutant]]
 id = 'build-plugin: a build that runs again keeps the entries package.json named before it changed'
 file = 'scripts/build-plugin.ts'
 find = '''
   for (let attempt = 1; attempt <= 3; attempt += 1) {
-    const { targets, pkg, hook } = planOf(dir);
+    const { main, pkg, hook } = planOf(dir);
 '''
 replace = '''
-  const { targets, pkg, hook } = planOf(dir);
+  const { main, pkg, hook } = planOf(dir);
   for (let attempt = 1; attempt <= 3; attempt += 1) {
 '''
-catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds again from the entries package.json names when package.json changes while it builds' }
-
-[[mutant]]
-id = 'build-plugin: the device bundle check finds require( and import( in the text'
-file = 'scripts/build-plugin.ts'
-find = '  const call = unrunnable(dir, new TextDecoder().decode(built.code));'
-replace = '  const call = /(?:require|import)(?=\()/u.exec(new TextDecoder().decode(built.code))?.[0];'
-catcher = { test = 'scripts/device-bundle.test.ts', title = 'bundles device code whose require( or import( text is a string, which calls no loader' }
-
-[[mutant]]
-id = 'build-plugin: the device bundle check counts a method named require as a call of require'
-file = 'scripts/build-plugin.ts'
-find = '''
-      node.callee.type === "Identifier" &&
-      node.callee.name === "require"
-'''
-replace = '''
-      (node.callee.type === "Identifier"
-        ? node.callee.name
-        : node.callee.type === "MemberExpression" && node.callee.property.type === "Identifier"
-          ? node.callee.property.name
-          : "") === "require"
-'''
-catcher = { test = 'scripts/device-bundle.test.ts', title = 'bundles device code whose require( or import( text is a method named import or require, which calls no loader' }
-
-[[mutant]]
-id = 'build-plugin: a device bundle may use import.meta'
-file = 'scripts/build-plugin.ts'
-find = '      sourceType: "script",'
-replace = '      sourceType: "module",'
-catcher = { test = 'scripts/device-bundle.test.ts', title = 'refuses a device bundle that uses import.meta, which a function body cannot parse, and writes nothing' }
-
-[[mutant]]
-id = "build-plugin: the version leaves out the device bundle's inputs"
-file = 'scripts/build-plugin.ts'
-find = '      bundles.flatMap((built) => [...sourcesOf(built.main, dir), ...built.loaded.keys()]),'
-replace = '      bundles.slice(0, 1).flatMap((built) => [...sourcesOf(built.main, dir), ...built.loaded.keys()]),'
-catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds a new version when only the device entry changes, and the version it built before when the change is undone' }
-
-[[mutant]]
-id = 'build-plugin: a file the previous build loaded that is gone fails the build'
-file = 'scripts/bundle-inputs.ts'
-find = '  existsSync(file) ? createHash("sha256").update(readFileSync(file)).digest("hex") : "gone";'
-replace = '  createHash("sha256").update(readFileSync(file)).digest("hex");'
-catcher = { test = 'scripts/build-plugin.test.ts', title = "builds the device entry's new import when files() of pico.files switches to it and deletes the old one" }
-
-[[mutant]]
-id = 'build-plugin: a file the build loaded is compared with what it held before the build began, though the walk does not reach it'
-file = 'scripts/bundle-inputs.ts'
-find = '(before.get(file) ?? loaded.get(file)) === content'
-replace = 'before.get(file) === content'
-catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds once when nothing changes while it builds, so the files() of pico.files runs once, for device code that imports a module only a browser export condition reaches' }
-
-[[mutant]]
-id = 'build-plugin: a build compares what it read after with all it read before, though it no longer imports some of it'
-file = 'scripts/bundle-inputs.ts'
-find = '  [...after].every(([file, content]) => (before.get(file) ?? loaded.get(file)) === content);'
-replace = '  before.size === after.size && [...after].every(([file, content]) => (before.get(file) ?? loaded.get(file)) === content);'
-catcher = { test = 'scripts/build-plugin.test.ts', title = "builds when the device entry's imports change in two builds and hold still in the third" }
+catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds again from the entry package.json names when package.json changes while it builds' }
 
 [[mutant]]
 id = "build-plugin: the version leaves out the plugin's package.json when no source sits under it"
@@ -311,15 +155,8 @@ replace = ''
 catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds again when package.json changes while it builds, though the directory of its entry is a link to outside the plugin' }
 
 [[mutant]]
-id = 'build-plugin: a package only browser resolution reaches has its package.json read only after the build, so each build runs twice'
-file = 'scripts/bundle-inputs.ts'
-find = '        for (const file of [path, ...packageOf(path), ...configsOf(path)]) {'
-replace = '        for (const file of [path]) {'
-catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds once when nothing changes while it builds, so the files() of pico.files runs once, for device code that imports a package only a module a browser export condition reaches imports' }
-
-[[mutant]]
 id = 'build-plugin: an entry that is a link names the module it links to, so switching it to another module the build reads keeps the version'
 file = 'scripts/bundle-inputs.ts'
-find = '  existsSync(dirname(file)) ? join(realpathSync(dirname(file)), basename(file)) : resolve(file);'
-replace = '  existsSync(file) ? realpathSync(file) : resolve(file);'
+find = 'const realOf = (file: string) => join(realpathSync(dirname(file)), basename(file));'
+replace = 'const realOf = (file: string) => realpathSync(file);'
 catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds a new version when the entry is a link that switches to another module the build already reads' }

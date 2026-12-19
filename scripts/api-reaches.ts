@@ -6,11 +6,11 @@ import { importTargets, publishedIn } from "./package-exports.ts";
 import { packageName } from "./package-names.ts";
 
 const apiRule =
-  "a plugin's /api entry reaches only effect, @usepico/kernel-api, @usepico/ui-api and other plugins' /api entries, so a plugin that imports it bundles no other package (the api rule in scripts/check-deps.ts)";
+  "a plugin's /api entry reaches only effect, @usepico/kernel-api and other plugins' /api entries, so a plugin that imports it bundles no other package (the api rule in scripts/check-deps.ts)";
 
 const moduleFile = /\.[cm]?[jt]sx?$/u;
 
-const sharedImport = /^(?:effect|@usepico\/kernel-api|@usepico\/ui-api)(?:\/|$)/u;
+const sharedImport = /^(?:effect|@usepico\/kernel-api)(?:\/|$)/u;
 
 // Another plugin's /api entry is checked as an entry of its own, so the walk stops there.
 export const apiReaches = (root: string, files: ReadonlyArray<string>): Violation[] => {

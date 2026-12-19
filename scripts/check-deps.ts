@@ -18,7 +18,6 @@ import {
 
 type LayerName =
   | "kernel-api"
-  | "ui-api"
   | "kernel"
   | "sqlite"
   | "plugin"
@@ -39,22 +38,20 @@ interface Layer {
 }
 
 // Electron's main process, its window and Hermes run neither Bun nor a kernel, so a shell imports
-// only pico/server's Bun-free wire protocol; its fixture plugins use /api entries.
+// only pico/server's Bun-free wire protocol.
 const shell = (dir: string): Layer => ({
   dir,
-  imports: ["ui-api", "renderer", "plugin"],
-  testImports: ["kernel-api"],
+  imports: ["renderer", "plugin"],
   pluginEntries: ["@usepico/server/protocol"],
 });
 
 const layers: Readonly<Record<LayerName, Layer>> = {
   "kernel-api": { dir: "packages/kernel-api", imports: [] },
-  "ui-api": { dir: "packages/ui-api", imports: [] },
   kernel: { dir: "packages/kernel", imports: ["kernel-api"] },
   sqlite: { dir: "packages/sqlite", imports: [] },
   plugin: {
     dir: "plugins/*",
-    imports: ["kernel-api", "ui-api", "sqlite", "plugin"],
+    imports: ["kernel-api", "sqlite", "plugin"],
     testImports: ["kernel"],
   },
   host: {
@@ -66,10 +63,10 @@ const layers: Readonly<Record<LayerName, Layer>> = {
   runtime: {
     dir: "packages/runtime",
     imports: ["daemon"],
-    testImports: ["host", "plugin", "ui-api"],
+    testImports: ["host", "plugin"],
     pluginEntries: "exported",
   },
-  renderer: { dir: "packages/renderer", imports: ["ui-api"] },
+  renderer: { dir: "packages/renderer", imports: [] },
   desktop: shell("packages/desktop"),
   mobile: shell("packages/mobile"),
 };

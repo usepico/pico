@@ -10,7 +10,6 @@ import {
   begin,
   calls,
   create,
-  dataDir,
   end,
   J1,
   J2,
@@ -36,7 +35,6 @@ describe("jobs", () => {
       Effect.gen(function* () {
         const models = yield* scriptedModels;
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* create(S2);
@@ -84,7 +82,6 @@ describe("jobs", () => {
         const id = (n: number) =>
           JobId.make(`01KDVDP00000000000000000${String(n).padStart(2, "0")}`);
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* create(S1);
@@ -117,7 +114,6 @@ describe("jobs", () => {
           JobId.make(`01KDVDP00000000000000000${String(n).padStart(2, "0")}`),
         );
         const lists = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* create(S1);

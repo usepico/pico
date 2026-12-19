@@ -1,37 +1,38 @@
 // Runs pico/jobs on a real kernel with the real pico/transcript, pico/loop and pico/tools, a
 // pico/models double whose requests the test answers, the acme/worker fixture that starts and
 // finishes jobs, and a test plugin that runs the test's script.
-import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
-import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import * as FileSystem from "effect/FileSystem";
-import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
-import * as Scope from "effect/Scope";
-import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
-import * as Kernel from "@usepico/kernel";
-import {
-  ActionFailed,
-  Actions,
-  type HandlerServices,
-  Hooks,
-  Kernel as KernelService,
-  KernelApi,
-  Plugin,
-  type Uses,
-} from "@usepico/kernel-api";
+import type * as Kernel from "@usepico/kernel";
+import { type Script, withKernel } from "@usepico/kernel/testing";
+import { ActionFailed, Actions, Kernel as KernelService } from "@usepico/kernel-api";
 import { jobs } from "@usepico/jobs";
-import { JobId, JobsApi } from "@usepico/jobs/api";
+import { JobId } from "@usepico/jobs/api";
 import { loop } from "@usepico/loop";
 import { InputId, LoopApi } from "@usepico/loop/api";
-import { type ModelRef, ModelsApi, type Reply, ToolCallId, ToolName } from "@usepico/models/api";
+import { type Reply, ToolCallId, ToolName } from "@usepico/models/api";
+import { fable, replyWith, type ScriptedModels, user } from "@usepico/models/testing";
 import { tools } from "@usepico/tools";
 import { transcript } from "@usepico/transcript";
-import { type Entry, SessionId, TranscriptApi } from "@usepico/transcript/api";
+import { type Entry, SessionId } from "@usepico/transcript/api";
 import worker, { WorkerApi } from "./fixtures/plugin-worker/src/index.ts";
+
+export { tempDir } from "@usepico/kernel/testing";
+export { readAll, runEnds, until } from "@usepico/loop/testing";
+export {
+  answer,
+  fable,
+  nextRequest,
+  reply,
+  replyWith,
+  scriptedModels,
+  type ScriptedModels,
+  text,
+  user,
+} from "@usepico/models/testing";
 
 export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 export const S2 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TS");
@@ -43,141 +44,37 @@ export const J2 = JobId.make("01KDVDP000000000000000000B");
 export const J3 = JobId.make("01KDVDP000000000000000000C");
 export const J4 = JobId.make("01KDVDP000000000000000000D");
 
-export const fable: ModelRef = { provider: "anthropic", model: "claude-fable-5" };
-
-const UiApi = Plugin.api("test/ui", {});
-
-type ReplyAction = typeof ModelsApi.actions.reply;
-type ReplyInput = ReplyAction["input"]["Type"];
-type ReplyOutput = ReplyAction["output"]["Type"];
-
-export interface Request {
-  readonly input: ReplyInput;
-  readonly answer: Deferred.Deferred<ReplyOutput, ActionFailed>;
-}
-
-// A pico/models double that takes every model: each request waits until the test answers it.
-export const scriptedModels = Effect.gen(function* () {
-  const requests = yield* Queue.unbounded<Request>();
-  const definition = Plugin.define(ModelsApi, {
-    setup: () =>
-      Effect.succeed({
-        check: { run: () => Effect.succeed({ contextWindow: null }) },
-        reply: {
-          run: (input: ReplyInput) =>
-            Effect.gen(function* () {
-              const answer = yield* Deferred.make<ReplyOutput, ActionFailed>();
-              yield* Queue.offer(requests, { input, answer });
-              return yield* Deferred.await(answer);
-            }),
-        },
-      }),
-  });
-  return { definition, requests };
-});
-
-export type ScriptedModels = Effect.Success<typeof scriptedModels>;
-
-export const replyWith = (content: Reply["content"]): ReplyOutput => ({
-  _tag: "Reply",
-  model: fable,
-  content,
-  stop: "end",
-  usage: { input: 10, output: 5, cacheRead: 0, cacheWrite: 0 },
-});
-
-export const text = (said: string) => replyWith([{ type: "text", text: said }]);
-
 export const calls = (name: string, input: Schema.Json, id = "call_1") =>
   replyWith([{ type: "call", id: ToolCallId.make(id), name: ToolName.make(name), input }]);
-
-export const nextRequest = (models: ScriptedModels) => Queue.take(models.requests);
-
-export const answer = (models: ScriptedModels, output: ReplyOutput) =>
-  Effect.tap(nextRequest(models), (request) => Deferred.succeed(request.answer, output));
-
-export const reply = (request: Request, output: ReplyOutput) =>
-  Deferred.succeed(request.answer, output);
 
 // Whether a model request is waiting that the test has not taken.
 export const requestWaiting = (models: ScriptedModels) =>
   Effect.map(Queue.size(models.requests), (size) => size > 0);
 
-export const dataDir = Effect.gen(function* () {
-  const fs = yield* FileSystem.FileSystem;
-  return yield* fs.makeTempDirectoryScoped();
-}).pipe(Effect.provide(BunFileSystem.layer));
-
-type Script<A> = Effect.Effect<
-  A,
-  ActionFailed,
-  | HandlerServices
-  | KernelService
-  | Uses<typeof KernelApi.name>
-  | Uses<typeof LoopApi.name>
-  | Uses<typeof TranscriptApi.name>
-  | Uses<typeof JobsApi.name>
-  | Scope.Scope
->;
-
 type Definition = Kernel.Enabled["definition"];
 
 export interface Options {
+  readonly dir?: string;
   readonly worker?: boolean;
   readonly loop?: Definition;
   readonly transcript?: Definition;
 }
 
-// Starts a kernel on dir, runs script as test/ui once every plugin is up, and stops the kernel
-// when the script ends. Each plugin keeps its data under dir, so a second call restarts on it.
-export const asUi = <A>(
-  dir: string,
-  models: ScriptedModels,
-  script: Script<A>,
-  options: Options = {},
-) =>
-  Effect.gen(function* () {
-    const done = yield* Deferred.make<A, ActionFailed>();
-    const ui = Plugin.define(UiApi, {
-      requires: [KernelApi, LoopApi, TranscriptApi, JobsApi],
-      setup: () =>
-        Effect.gen(function* () {
-          const scope = yield* Scope.Scope;
-          yield* Hooks.on(
-            KernelApi.hooks.started,
-            () =>
-              Effect.asVoid(
-                Effect.forkIn(
-                  Effect.flatMap(Effect.exit(Effect.scoped(script)), (exit) =>
-                    Deferred.done(done, exit),
-                  ),
-                  scope,
-                ),
-              ),
-            { stage: "extend" },
-          );
-        }),
-    });
-    const enabled: ReadonlyArray<readonly [string, Definition]> = [
+// Starts a kernel on dir, or a temp directory, runs script once every plugin is up, and stops the
+// kernel when the script ends. Each plugin keeps its data under dir, so a second call restarts on it.
+export const asUi = <A>(models: ScriptedModels, script: Script<A>, options: Options = {}) =>
+  withKernel(
+    [
       ["transcript", options.transcript ?? transcript],
       ["models", models.definition],
       ["loop", options.loop ?? loop],
       ["tools", tools],
       ["jobs", jobs],
       ...(options.worker === false ? [] : [["worker", worker] as const]),
-      ["ui", ui],
-    ];
-    const fs = yield* FileSystem.FileSystem;
-    for (const [name] of enabled) yield* fs.makeDirectory(`${dir}/${name}`, { recursive: true });
-    const plugins = enabled.map(([name, definition]) => ({
-      definition,
-      settings: {},
-      paths: { data: `${dir}/${name}`, user: `${dir}/user`, homedir: `${dir}/home` },
-    }));
-    return yield* Effect.scoped(
-      Effect.andThen(Layer.build(Kernel.layer({ plugins })), Deferred.await(done)),
-    );
-  }).pipe(Effect.provide(BunFileSystem.layer));
+    ],
+    script,
+    options.dir === undefined ? {} : { dir: options.dir },
+  );
 
 // pico/loop, except that notify fails for each input id in failing: before it writes the notice, as
 // when the daemon stops between a job's end and its notice; after it wrote it, as when the daemon
@@ -278,30 +175,6 @@ export const started = (session: SessionId = S1, said = "跑一下测试") =>
     Actions.call(LoopApi.actions.send, { session, id: I1, text: said }),
   );
 
-export const readAll = (session: SessionId) =>
-  Effect.map(
-    Actions.call(TranscriptApi.actions.read, { session, limit: 1000 }),
-    ({ entries }) => entries,
-  );
-
-// Waits, without polling, until the session's entries satisfy done.
-export const until = (session: SessionId, done: (entries: ReadonlyArray<Entry>) => boolean) =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      const committed = yield* Actions.subscribe(TranscriptApi.actions.tail, {});
-      if (done(yield* readAll(session))) return yield* readAll(session);
-      yield* Stream.runHead(
-        Stream.filterEffect(committed, (entry) =>
-          entry.session === session ? Effect.map(readAll(session), done) : Effect.succeed(false),
-        ),
-      );
-      return yield* readAll(session);
-    }),
-  );
-
-export const runEnds = (count: number) => (entries: ReadonlyArray<Entry>) =>
-  entries.filter(({ kind }) => kind === "run-end").length >= count;
-
 export const inputsKeyed = (key: string) => (entries: ReadonlyArray<Entry>) =>
   entries.filter((entry) => entry.kind === "input" && entry.key === key);
 
@@ -319,8 +192,6 @@ export const untilSleeping = (millis: number) =>
 
 // Lets every other fiber take many turns, for a check that something did not happen.
 export const settle = Effect.repeat(Effect.yieldNow, { times: 100 });
-
-export const user = (said: string) => ({ role: "user", parts: [{ type: "text", text: said }] });
 
 export const notice = (said: string) => user(`[from pico/jobs]\n${said}`);
 

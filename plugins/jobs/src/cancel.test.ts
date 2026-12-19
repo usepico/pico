@@ -10,7 +10,7 @@ import {
   begin,
   calls,
   create,
-  dataDir,
+  tempDir,
   end,
   I1,
   inputsKeyed,
@@ -45,7 +45,6 @@ describe("cancel", () => {
       Effect.gen(function* () {
         const models = yield* scriptedModels;
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* started();
@@ -69,7 +68,6 @@ describe("cancel", () => {
       Effect.gen(function* () {
         const models = yield* scriptedModels;
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* started();
@@ -95,14 +93,13 @@ describe("cancel", () => {
     () =>
       Effect.gen(function* () {
         const models = yield* scriptedModels;
-        const dir = yield* dataDir;
+        const dir = yield* tempDir;
         yield* asUi(
-          dir,
           models,
           Effect.andThen(create(S1), begin({ id: J1, session: S1, title: "bun test" })),
+          { dir },
         );
         const seen = yield* asUi(
-          dir,
           models,
           Effect.gen(function* () {
             yield* Actions.call(LoopApi.actions.send, { session: S1, id: I1, text: "停掉它" });
@@ -110,7 +107,7 @@ describe("cancel", () => {
             const next = yield* nextRequest(models);
             return next.input.messages.slice(-2);
           }),
-          { worker: false },
+          { dir, worker: false },
         );
         expect(seen).toStrictEqual([
           result(`Job ${J1} ended cancelled; its report follows this result.`),
@@ -123,7 +120,6 @@ describe("cancel", () => {
     Effect.gen(function* () {
       const models = yield* scriptedModels;
       const next = yield* asUi(
-        yield* dataDir,
         models,
         Effect.gen(function* () {
           yield* started();
@@ -143,7 +139,6 @@ describe("cancel", () => {
       Effect.gen(function* () {
         const models = yield* scriptedModels;
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* create(S1);

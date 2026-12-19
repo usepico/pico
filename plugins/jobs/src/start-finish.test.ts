@@ -9,7 +9,6 @@ import {
   asUi,
   begin,
   create,
-  dataDir,
   end,
   inputsKeyed,
   J1,
@@ -38,7 +37,6 @@ describe("start and finish", () => {
       Effect.gen(function* () {
         const models = yield* scriptedModels;
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* create(S1);
@@ -91,7 +89,6 @@ describe("start and finish", () => {
       Effect.gen(function* () {
         const models = yield* scriptedModels;
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* create(S1);
@@ -140,7 +137,6 @@ describe("start and finish", () => {
       Effect.gen(function* () {
         const models = yield* scriptedModels;
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* create(S1);

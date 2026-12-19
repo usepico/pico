@@ -11,7 +11,7 @@ import {
   asUi,
   begin,
   create,
-  dataDir,
+  tempDir,
   end,
   inputsKeyed,
   J1,
@@ -34,9 +34,8 @@ describe("delivery", () => {
     () =>
       Effect.gen(function* () {
         const models = yield* scriptedModels;
-        const dir = yield* dataDir;
+        const dir = yield* tempDir;
         const first = yield* asUi(
-          dir,
           models,
           Effect.gen(function* () {
             yield* create(S1);
@@ -45,11 +44,10 @@ describe("delivery", () => {
             const finished = yield* end({ id: J1, state: "done", report: "12 passed" });
             return { finished, notices: inputsKeyed(J1)(yield* readAll(S1)).length };
           }),
-          { loop: watchedLoop([J1]).definition },
+          { dir, loop: watchedLoop([J1]).definition },
         );
         const second = watchedLoop([J3]);
         const resent = yield* asUi(
-          dir,
           models,
           Effect.gen(function* () {
             const entries = yield* until(S1, (all) => inputsKeyed(J1)(all).length > 0);
@@ -59,11 +57,10 @@ describe("delivery", () => {
             yield* end({ id: J3, state: "failed", report: "exit 1" });
             return inputsKeyed(J1)(entries).map(({ data }) => data);
           }),
-          { loop: second.definition },
+          { dir, loop: second.definition },
         );
         const third = watchedLoop();
         const last = yield* asUi(
-          dir,
           models,
           Effect.gen(function* () {
             const entries = yield* until(S1, (all) => inputsKeyed(J3)(all).length > 0);
@@ -73,7 +70,7 @@ describe("delivery", () => {
               running: listed.jobs.filter(({ state }) => state === "running").map(({ id }) => id),
             };
           }),
-          { loop: third.definition },
+          { dir, loop: third.definition },
         );
         expect(first).toStrictEqual({ finished: { _tag: "Finished" }, notices: 0 });
         expect(resent).toStrictEqual([
@@ -96,7 +93,6 @@ describe("delivery", () => {
         const failing = [J1];
         const loop = watchedLoop(failing);
         const inputs = yield* asUi(
-          yield* dataDir,
           yield* scriptedModels,
           Effect.gen(function* () {
             yield* create(S1);
@@ -123,9 +119,8 @@ describe("delivery", () => {
     () =>
       Effect.gen(function* () {
         const models = yield* scriptedModels;
-        const dir = yield* dataDir;
+        const dir = yield* tempDir;
         yield* asUi(
-          dir,
           models,
           Effect.gen(function* () {
             yield* create(S1);
@@ -133,11 +128,10 @@ describe("delivery", () => {
             yield* end({ id: J1, state: "done", report: "12 passed" });
             yield* end({ id: J2, state: "done", report: "clean" });
           }),
-          { loop: watchedLoop([J1, J2]).definition },
+          { dir, loop: watchedLoop([J1, J2]).definition },
         );
         const slow = watchedLoop([J1, J2], "slow");
         const seen = yield* asUi(
-          dir,
           models,
           Effect.gen(function* () {
             yield* untilSleeping(3000);
@@ -164,7 +158,7 @@ describe("delivery", () => {
               notices: [J3, J4].map((id) => inputsKeyed(id)(entries).length),
             };
           }),
-          { loop: slow.definition },
+          { dir, loop: slow.definition },
         );
         expect(seen.finished).toStrictEqual(
           Exit.succeed({ answers: [{ _tag: "Finished" }, { _tag: "Finished" }], at: 0 }),
@@ -179,21 +173,19 @@ describe("delivery", () => {
     () =>
       Effect.gen(function* () {
         const models = yield* scriptedModels;
-        const dir = yield* dataDir;
+        const dir = yield* tempDir;
         const first = watchedLoop([J1], "after");
         yield* asUi(
-          dir,
           models,
           Effect.gen(function* () {
             yield* create(S1);
             yield* begin({ id: J1, session: S1, title: "bun test" });
             yield* end({ id: J1, state: "done", report: "12 passed" });
           }),
-          { loop: first.definition },
+          { dir, loop: first.definition },
         );
         const second = watchedLoop();
         const notices = yield* asUi(
-          dir,
           models,
           Effect.gen(function* () {
             yield* begin({ id: J2, session: S1, title: "bun lint" });
@@ -201,17 +193,16 @@ describe("delivery", () => {
             const entries = yield* readAll(S1);
             return [J1, J2].map((id) => inputsKeyed(id)(entries).length);
           }),
-          { loop: second.definition },
+          { dir, loop: second.definition },
         );
         const third = watchedLoop();
         yield* asUi(
-          dir,
           models,
           Effect.gen(function* () {
             yield* begin({ id: J3, session: S1, title: "bun build" });
             yield* end({ id: J3, state: "done", report: "built" });
           }),
-          { loop: third.definition },
+          { dir, loop: third.definition },
         );
         expect(first.answered).toStrictEqual([`${J1} Sent`]);
         expect(second.answered.toSorted()).toStrictEqual([`${J1} Duplicate`, `${J2} Sent`]);

@@ -13,7 +13,6 @@ import {
   begin,
   calls,
   create,
-  dataDir,
   end,
   I2,
   J1,
@@ -55,7 +54,6 @@ describe("wait", () => {
         const models = yield* scriptedModels;
         const watched = yield* watchedTranscript;
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* started();
@@ -90,7 +88,6 @@ describe("wait", () => {
       Effect.gen(function* () {
         const models = yield* scriptedModels;
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* started();
@@ -119,7 +116,6 @@ describe("wait", () => {
       const models = yield* scriptedModels;
       const watched = yield* watchedTranscript;
       const seen = yield* asUi(
-        yield* dataDir,
         models,
         Effect.gen(function* () {
           yield* started();
@@ -151,7 +147,6 @@ describe("wait", () => {
         const models = yield* scriptedModels;
         const watched = yield* watchedTranscript;
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* started();
@@ -184,7 +179,6 @@ describe("wait", () => {
         const models = yield* scriptedModels;
         const watched = yield* watchedTranscript;
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* started();
@@ -215,7 +209,6 @@ describe("wait", () => {
       const models = yield* scriptedModels;
       const watched = yield* watchedTranscript;
       const seen = yield* asUi(
-        yield* dataDir,
         models,
         Effect.gen(function* () {
           yield* started();
@@ -252,7 +245,6 @@ describe("wait", () => {
     Effect.gen(function* () {
       const models = yield* scriptedModels;
       const seen = yield* asUi(
-        yield* dataDir,
         models,
         Effect.gen(function* () {
           yield* create(S1);

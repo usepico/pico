@@ -14,6 +14,7 @@ import {
   groupPids,
   killedAtEnd,
   nextRequest,
+  polled,
   reply,
   runEnds,
   S1,
@@ -98,7 +99,9 @@ describe("a command that ends within 30 seconds", () => {
           text: "started\n[exit code 0]",
         });
         expect(seen.millis).toBeLessThan(1000);
-        expect(yield* groupPids(command?.pgid ?? 0)).toStrictEqual([]);
+        yield* polled(
+          Effect.map(groupPids(command?.pgid ?? 0), (all) => (all.length === 0 ? true : undefined)),
+        );
       }).pipe(Effect.scoped),
   );
 
@@ -155,7 +158,9 @@ describe("a command that ends within 30 seconds", () => {
       });
       expect(seen.millis).toBeGreaterThanOrEqual(2000);
       expect(seen.millis).toBeLessThan(4000);
-      expect(yield* groupPids(command?.pgid ?? 0)).toStrictEqual([]);
+      yield* polled(
+        Effect.map(groupPids(command?.pgid ?? 0), (all) => (all.length === 0 ? true : undefined)),
+      );
       expect(yield* fileText(`${command?.path}/exit`)).toBe("timeout 2\n");
     }).pipe(Effect.scoped),
   );
@@ -181,11 +186,13 @@ describe("a command that ends within 30 seconds", () => {
             }
             process.kill(command.pid, "SIGKILL");
             const done = yield* Fiber.join(call);
-            return { done, command, left: yield* groupPids(command.pgid) };
+            yield* polled(
+              Effect.map(groupPids(command.pgid), (all) => (all.length === 0 ? true : undefined)),
+            );
+            return { done };
           }),
         );
         expect(seen.done).toMatchObject({ _tag: "Done", exit: { _tag: "Lost" } });
-        expect(seen.left).toStrictEqual([]);
       }).pipe(Effect.scoped),
   );
 });

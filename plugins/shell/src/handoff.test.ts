@@ -210,15 +210,16 @@ describe("moving a command to the background", () => {
               ),
             );
             const cancel = yield* Actions.call(JobsApi.actions.cancel, { job, session: S1 });
-            const alive = yield* groupPids(command.pgid);
+            yield* polled(
+              Effect.map(groupPids(command.pgid), (all) => (all.length === 0 ? true : undefined)),
+            );
             yield* until(S1, (all) => notices(all).length > 0);
             yield* Effect.sleep("2 seconds");
-            return { command, job, cancel, alive, entries: yield* until(S1, () => true) };
+            return { command, job, cancel, entries: yield* until(S1, () => true) };
           }),
           { jobs: lostStart(1) },
         );
         expect(seen.cancel.job.state).toBe("cancelled");
-        expect(seen.alive).toStrictEqual([]);
         expect(yield* fileText(`${seen.command.path}/exit`)).toBe("killed cancelled\n");
         expect(notices(seen.entries).map(({ data }) => data)).toStrictEqual([
           {

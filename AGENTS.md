@@ -35,11 +35,12 @@ The vendored v4 source outranks Effect v3 documentation and model memory; confir
 
 ## Comments
 
-- Default to none: names, types and tests carry the meaning, and a fact a type, assertion, test or
-  lint rule can hold goes there.
+- Default to none. Names, types, and tests carry the meaning.
+- Before writing a comment, try to encode the fact instead: a type, an assertion, a test, or a lint
+  rule. If one of those can hold it, write no comment.
 - A comment survives only for a fact about something we cannot change, such as a third-party type
-  that lies or a runtime quirk, in one concrete line.
-- No doc comments on exports; find callers with LSP references.
+  that lies or a runtime quirk. State it concretely in one line.
+- No doc comments on exports. Find callers with LSP references, not prose.
 - Every `TODO` names the condition that makes it actionable.
 
 ## Messages
@@ -55,10 +56,10 @@ notes for plugin developers go in the plugin README.
 
 ## Plugin READMEs
 
-Each directory under `packages/` and `plugins/` that holds a tracked file has a `README.md` of at
-most 20 lines: `# @usepico/<dir>`, one sentence on what it does, `Owns:` its tables, entry kinds,
-settings and terms, and `Rules for other plugins:` for conventions types cannot enforce. It states
-only what code and types cannot, never action lists or signatures.
+Each `packages/*` and `plugins/*` directory has a `README.md` of at most 20 lines:
+`# @usepico/<dir>`, one sentence on what it does, `Owns:` its tables, entry kinds, settings and
+terms, and `Rules for other plugins:` for conventions types cannot enforce. It states only what code
+and types cannot, never action lists or signatures.
 
 ## Terms
 
@@ -139,7 +140,8 @@ docs, fixtures, and screenshots. Use invented names, paths, and messages; number
 
 ## Network
 
-pico reaches only the model provider the user configured and whatever the model's tools reach.
+Unless the user opts in, pico reaches only the model provider the user configured and whatever the
+model's tools reach.
 Anything else that leaves the machine (telemetry, update checks, remote catalogs, default endpoints)
 is a setting that defaults to off, and the PR that adds it adds a test that nothing leaves the
 machine while it is off.

@@ -113,14 +113,15 @@ describe("a daemon restart", () => {
           models,
           [S1, S2],
           { jobs: failingFinish(1) },
-          Effect.andThen(
-            polled(
+          Effect.gen(function* () {
+            yield* polled(
               Effect.map(Actions.call(JobsApi.actions.list, { session: S2 }), ({ jobs }) =>
                 jobs.length > 0 ? true : undefined,
               ),
-            ),
-            released(cwd),
-          ),
+            );
+            yield* Effect.sleep("2 seconds");
+            yield* released(cwd);
+          }),
         );
         const [background, foreground] = [
           commands.find(({ command }) => command === gated("bg")),

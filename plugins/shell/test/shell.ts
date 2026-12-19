@@ -12,14 +12,13 @@ import { ActionFailed, Actions } from "@usepico/kernel-api";
 import { jobs } from "@usepico/jobs";
 import { loop } from "@usepico/loop";
 import { InputId, LoopApi } from "@usepico/loop/api";
-import { runEnds, until } from "@usepico/loop/testing";
-import { ToolCallId, ToolName } from "@usepico/models/api";
+import { runEnds, toolResults, until } from "@usepico/loop/testing";
 import {
   answer,
+  calls,
   fable,
   nextRequest,
   reply,
-  replyWith,
   type ScriptedModels,
   text,
 } from "@usepico/models/testing";
@@ -29,9 +28,10 @@ import { transcript } from "@usepico/transcript";
 import { type Entry, SessionId } from "@usepico/transcript/api";
 
 export { tempDir } from "@usepico/kernel/testing";
-export { readAll, runEnds, until } from "@usepico/loop/testing";
+export { readAll, runEnds, toolResults, until } from "@usepico/loop/testing";
 export {
   answer,
+  calls,
   fable,
   nextRequest,
   reply,
@@ -44,9 +44,6 @@ export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 export const S2 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TS");
 export const I1 = InputId.make("01KDVDNAZ9GMVY4WD7SY5WWXHK");
 export const I2 = InputId.make("01KDVDNAZFKHP1DQ6EJXHTHPZS");
-
-export const calls = (name: string, input: Schema.Json, id = "call_1") =>
-  replyWith([{ type: "call", id: ToolCallId.make(id), name: ToolName.make(name), input }]);
 
 type Definition = Kernel.Enabled["definition"];
 
@@ -146,9 +143,6 @@ export const notices = (entries: ReadonlyArray<Entry>) =>
       typeof entry.data === "object" &&
       "notice" in entry.data,
   );
-
-export const toolResults = (entries: ReadonlyArray<Entry>) =>
-  entries.filter(({ kind }) => kind === "tool-result").map(({ data }) => data);
 
 // Runs one bash tool call with input through the model in a session already created, and returns
 // the tool-result entry's data and the text of the request that carried it.

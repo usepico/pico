@@ -21,10 +21,10 @@ import { shell } from "@usepico/shell";
 import { tools } from "@usepico/tools";
 import { ToolsApi } from "@usepico/tools/api";
 import { transcript } from "@usepico/transcript";
-import { type Entry, SessionId } from "@usepico/transcript/api";
+import { SessionId } from "@usepico/transcript/api";
 
 export { tempDir } from "@usepico/kernel/testing";
-export { readAll, runEnds, until } from "@usepico/loop/testing";
+export { readAll, runEnds, toolResults, until } from "@usepico/loop/testing";
 export { fable } from "@usepico/models/testing";
 
 export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
@@ -202,9 +202,6 @@ export const cell = (
     onFailure: ({ message }): Answer => ({ failed: true, text: message }),
     onSuccess: (text): Answer => ({ failed: false, text }),
   });
-
-export const toolResults = (entries: ReadonlyArray<Entry>) =>
-  entries.filter(({ kind }) => kind === "tool-result").map(({ data }) => data);
 
 // Creates session in cwd and sends it one input.
 export const ask = (session: SessionId, cwd: string, text: string) =>

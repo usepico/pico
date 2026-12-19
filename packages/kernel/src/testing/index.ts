@@ -3,7 +3,9 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Logger from "effect/Logger";
 import * as Scope from "effect/Scope";
+import * as TestClock from "effect/testing/TestClock";
 import {
   type ActionFailed,
   type HandlerServices,
@@ -101,3 +103,23 @@ export const withKernel = <A, E = ActionFailed>(
       ),
     );
   });
+
+// Waits until some fiber sleeps until `millis` from now on the TestClock, by yielding, not sleeping.
+export const untilSleeping = (millis: number) =>
+  TestClock.testClockWith((clock) => {
+    const deadline = clock.currentTimeMillisUnsafe() + millis;
+    const check: Effect.Effect<void> = Effect.suspend(() =>
+      clock.stateUnsafe().sleeps.some(([at]) => at === deadline)
+        ? Effect.void
+        : Effect.andThen(Effect.yieldNow, check),
+    );
+    return check;
+  });
+
+// Collects the message of each warning logged where this layer is provided.
+export const warningsInto = (lines: Array<string>) =>
+  Logger.layer([
+    Logger.make<unknown, void>(({ logLevel, message }) => {
+      if (logLevel === "Warn") lines.push(String(Array.isArray(message) ? message[0] : message));
+    }),
+  ]);

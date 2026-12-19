@@ -2,9 +2,7 @@
 // fetch double of Anthropic's endpoint answers, pico/loop and pico/tools, beside test plugins that
 // expose tools or define profiles, and a test plugin that calls the loop's and profiles' actions.
 import * as Effect from "effect/Effect";
-import * as Logger from "effect/Logger";
 import * as Schema from "effect/Schema";
-import * as TestClock from "effect/testing/TestClock";
 import type * as Kernel from "@usepico/kernel";
 import { type Mounted, type Script, withKernel as boot } from "@usepico/kernel/testing";
 import { Action, Actions, Hooks, Plugin } from "@usepico/kernel-api";
@@ -18,10 +16,10 @@ import { type Profile, ProfilesApi } from "@usepico/profiles/api";
 import { tools } from "@usepico/tools";
 import { type ToolGroup, ToolsApi } from "@usepico/tools/api";
 import { transcript } from "@usepico/transcript";
-import { type Entry, SessionId } from "@usepico/transcript/api";
+import { SessionId } from "@usepico/transcript/api";
 
-export { tempDir } from "@usepico/kernel/testing";
-export { readAll, runEnds, until } from "@usepico/loop/testing";
+export { tempDir, untilSleeping, warningsInto } from "@usepico/kernel/testing";
+export { readAll, runEnds, toolResults, until } from "@usepico/loop/testing";
 
 export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 export const S2 = SessionId.make("01KDVDNA00Y5ZJ9J6DJ1N2CK3M");
@@ -212,26 +210,3 @@ export const assign = (session: SessionId, profile: string) =>
   Actions.call(ProfilesApi.actions.assign, { session, profile });
 
 export const profileOf = (session: SessionId) => Actions.call(ProfilesApi.actions.of, { session });
-
-export const toolResults = (entries: ReadonlyArray<Entry>) =>
-  entries.filter(({ kind }) => kind === "tool-result").map(({ data }) => data);
-
-// Collects the message of each warning logged where this layer is provided.
-export const warningsInto = (lines: Array<string>) =>
-  Logger.layer([
-    Logger.make<unknown, void>(({ logLevel, message }) => {
-      if (logLevel === "Warn") lines.push(String(Array.isArray(message) ? message[0] : message));
-    }),
-  ]);
-
-// Waits until some fiber sleeps until `millis` from now on the TestClock, by yielding, not sleeping.
-export const untilSleeping = (millis: number) =>
-  TestClock.testClockWith((clock) => {
-    const deadline = clock.currentTimeMillisUnsafe() + millis;
-    const check: Effect.Effect<void> = Effect.suspend(() =>
-      clock.stateUnsafe().sleeps.some(([at]) => at === deadline)
-        ? Effect.void
-        : Effect.andThen(Effect.yieldNow, check),
-    );
-    return check;
-  });

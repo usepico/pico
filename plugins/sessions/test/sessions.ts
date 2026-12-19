@@ -15,9 +15,9 @@ import { type Script, withKernel } from "@usepico/kernel/testing";
 import { Action, ActionFailed, type AnyAction, Actions, Hooks, Plugin } from "@usepico/kernel-api";
 import { loop } from "@usepico/loop";
 import { InputId, LoopApi } from "@usepico/loop/api";
-import { readAll, until } from "@usepico/loop/testing";
-import { type ModelRef, ModelsApi, ToolCallId, ToolName } from "@usepico/models/api";
-import { fable, type ReplyInput, type ReplyOutput, replyWith } from "@usepico/models/testing";
+import { readAll, toolResults, until } from "@usepico/loop/testing";
+import { type ModelRef, ModelsApi } from "@usepico/models/api";
+import { calls, type ReplyInput, type ReplyOutput } from "@usepico/models/testing";
 import { profiles } from "@usepico/profiles";
 import { prune } from "@usepico/prune";
 import { sessions } from "@usepico/sessions";
@@ -28,8 +28,8 @@ import { type Entry, SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { workspaces } from "@usepico/workspaces";
 
 export { tempDir } from "@usepico/kernel/testing";
-export { readAll, runEnds, until } from "@usepico/loop/testing";
-export { fable, type ReplyInput, text } from "@usepico/models/testing";
+export { readAll, runEnds, toolResults, until } from "@usepico/loop/testing";
+export { calls, fable, type ReplyInput, text } from "@usepico/models/testing";
 
 export const R1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 export const R2 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TS");
@@ -76,9 +76,6 @@ export const scriptedModels = Effect.sync(() => {
 });
 
 export type ScriptedModels = Effect.Success<typeof scriptedModels>;
-
-export const calls = (name: string, input: Schema.Json, id = "call_1") =>
-  replyWith([{ type: "call", id: ToolCallId.make(id), name: ToolName.make(name), input }]);
 
 export const reply = (request: Request, output: ReplyOutput) =>
   Deferred.succeed(request.answer, output);
@@ -187,9 +184,6 @@ export const started = (session: SessionId, cwd: string, said = "开始") =>
     create(session, cwd),
     Actions.call(LoopApi.actions.send, { session, id: I1, text: said }),
   );
-
-export const toolResults = (entries: ReadonlyArray<Entry>) =>
-  entries.filter(({ kind }) => kind === "tool-result").map(({ data }) => data);
 
 const SpawnedOutput = Schema.Struct({ output: Schema.Struct({ session: SessionId }) });
 

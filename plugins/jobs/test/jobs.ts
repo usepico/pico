@@ -7,23 +7,23 @@ import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 import type * as Kernel from "@usepico/kernel";
-import { type Script, withKernel } from "@usepico/kernel/testing";
+import { type Script, untilSleeping, withKernel } from "@usepico/kernel/testing";
 import { ActionFailed, Actions, Kernel as KernelService } from "@usepico/kernel-api";
 import { jobs } from "@usepico/jobs";
 import { JobId } from "@usepico/jobs/api";
 import { loop } from "@usepico/loop";
 import { InputId, LoopApi } from "@usepico/loop/api";
-import { type Reply, ToolCallId, ToolName } from "@usepico/models/api";
-import { fable, replyWith, type ScriptedModels, user } from "@usepico/models/testing";
+import { fable, type ScriptedModels, user } from "@usepico/models/testing";
 import { tools } from "@usepico/tools";
 import { transcript } from "@usepico/transcript";
 import { type Entry, SessionId } from "@usepico/transcript/api";
 import worker, { WorkerApi } from "./fixtures/plugin-worker/src/index.ts";
 
-export { tempDir } from "@usepico/kernel/testing";
+export { tempDir, untilSleeping } from "@usepico/kernel/testing";
 export { readAll, runEnds, until } from "@usepico/loop/testing";
 export {
   answer,
+  calls,
   fable,
   nextRequest,
   reply,
@@ -43,9 +43,6 @@ export const J1 = JobId.make("01KDVDP000000000000000000A");
 export const J2 = JobId.make("01KDVDP000000000000000000B");
 export const J3 = JobId.make("01KDVDP000000000000000000C");
 export const J4 = JobId.make("01KDVDP000000000000000000D");
-
-export const calls = (name: string, input: Schema.Json, id = "call_1") =>
-  replyWith([{ type: "call", id: ToolCallId.make(id), name: ToolName.make(name), input }]);
 
 // Whether a model request is waiting that the test has not taken.
 export const requestWaiting = (models: ScriptedModels) =>
@@ -177,18 +174,6 @@ export const started = (session: SessionId = S1, said = "跑一下测试") =>
 
 export const inputsKeyed = (key: string) => (entries: ReadonlyArray<Entry>) =>
   entries.filter((entry) => entry.kind === "input" && entry.key === key);
-
-// Waits until some fiber sleeps until `millis` from now on the TestClock, by yielding, not sleeping.
-export const untilSleeping = (millis: number) =>
-  TestClock.testClockWith((clock) => {
-    const deadline = clock.currentTimeMillisUnsafe() + millis;
-    const check: Effect.Effect<void> = Effect.suspend(() =>
-      clock.stateUnsafe().sleeps.some(([at]) => at === deadline)
-        ? Effect.void
-        : Effect.andThen(Effect.yieldNow, check),
-    );
-    return check;
-  });
 
 // Lets every other fiber take many turns, for a check that something did not happen.
 export const settle = Effect.repeat(Effect.yieldNow, { times: 100 });

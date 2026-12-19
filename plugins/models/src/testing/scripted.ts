@@ -1,8 +1,16 @@
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
+import type * as Schema from "effect/Schema";
 import { type ActionFailed, Plugin } from "@usepico/kernel-api";
-import { type ModelRef, ModelsApi, type Reply, type ReplyPart } from "../api.ts";
+import {
+  type ModelRef,
+  ModelsApi,
+  type Reply,
+  type ReplyPart,
+  ToolCallId,
+  ToolName,
+} from "../api.ts";
 
 type ReplyAction = typeof ModelsApi.actions.reply;
 export type ReplyInput = ReplyAction["input"]["Type"];
@@ -74,5 +82,8 @@ export const replyWith = (content: ReadonlyArray<ReplyPart>, native?: Reply["nat
 });
 
 export const text = (said: string): Reply => replyWith([{ type: "text", text: said }]);
+
+export const calls = (name: string, input: Schema.Json, id = "call_1") =>
+  replyWith([{ type: "call", id: ToolCallId.make(id), name: ToolName.make(name), input }]);
 
 export const user = (said: string) => ({ role: "user", parts: [{ type: "text", text: said }] });

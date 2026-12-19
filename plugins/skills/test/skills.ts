@@ -4,7 +4,6 @@
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
-import * as Logger from "effect/Logger";
 import * as Schema from "effect/Schema";
 import type * as Kernel from "@usepico/kernel";
 import { type Script, withKernel as boot } from "@usepico/kernel/testing";
@@ -20,7 +19,7 @@ import { ToolsApi } from "@usepico/tools/api";
 import { transcript } from "@usepico/transcript";
 import { SessionId } from "@usepico/transcript/api";
 
-export { tempDir } from "@usepico/kernel/testing";
+export { tempDir, warningsInto } from "@usepico/kernel/testing";
 
 const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 const inputs = [
@@ -137,11 +136,3 @@ export const withKernel = <A>(
     );
     return { result, bodies: fake.bodies };
   });
-
-// Collects the message of each warning logged where this layer is provided.
-export const warningsInto = (lines: Array<string>) =>
-  Logger.layer([
-    Logger.make<unknown, void>(({ logLevel, message }) => {
-      if (logLevel === "Warn") lines.push(String(Array.isArray(message) ? message[0] : message));
-    }),
-  ]);

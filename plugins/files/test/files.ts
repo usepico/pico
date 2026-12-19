@@ -15,7 +15,9 @@ import { modelsPlugin } from "@usepico/models";
 import { authFile, fable, fakeAnthropic, type Reply } from "@usepico/models/testing";
 import { tools } from "@usepico/tools";
 import { transcript } from "@usepico/transcript";
-import { type Entry, SessionId } from "@usepico/transcript/api";
+import { SessionId } from "@usepico/transcript/api";
+
+export { toolResults } from "@usepico/loop/testing";
 
 export { tempDir } from "@usepico/kernel/testing";
 
@@ -105,9 +107,6 @@ export const askAndWait = (text: string, cwd: string) =>
     yield* Actions.call(LoopApi.actions.send, { session: S1, id: I1, text });
     return yield* until(S1, runEnds(1));
   });
-
-export const toolResults = (entries: ReadonlyArray<Entry>) =>
-  entries.filter(({ kind }) => kind === "tool-result").map(({ data }) => data);
 
 // The message an action call failed with; a call that succeeds fails the test.
 export const failureOf = <A, R>(effect: Effect.Effect<A, ActionFailed, R>) =>

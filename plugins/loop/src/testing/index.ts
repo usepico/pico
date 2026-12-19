@@ -26,3 +26,6 @@ export const until = (session: SessionId, done: (entries: ReadonlyArray<Entry>) 
 
 export const runEnds = (count: number) => (entries: ReadonlyArray<Entry>) =>
   entries.filter(({ kind }) => kind === "run-end").length >= count;
+
+export const toolResults = (entries: ReadonlyArray<Entry>) =>
+  entries.filter(({ kind }) => kind === "tool-result").map(({ data }) => data);

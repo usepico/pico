@@ -6,7 +6,6 @@ import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
-import * as TestClock from "effect/testing/TestClock";
 import type * as Kernel from "@usepico/kernel";
 import { type Script, withKernel } from "@usepico/kernel/testing";
 import {
@@ -25,7 +24,7 @@ import { fable, type ReplyOutput } from "@usepico/models/testing";
 import { transcript } from "@usepico/transcript";
 import { type Entry, type Seq, SessionId, type TranscriptApi } from "@usepico/transcript/api";
 
-export { tempDir } from "@usepico/kernel/testing";
+export { tempDir, untilSleeping } from "@usepico/kernel/testing";
 export { readAll, runEnds, until } from "@usepico/loop/testing";
 export {
   answer,
@@ -214,18 +213,6 @@ export const shown = (entries: ReadonlyArray<Entry>): ReadonlyArray<Shown> =>
 
 // Lets every other fiber take many turns, for a check that something did not happen.
 export const settle = Effect.repeat(Effect.yieldNow, { times: 100 });
-
-// Waits until some fiber sleeps until `millis` from now on the TestClock, by yielding, not sleeping.
-export const untilSleeping = (millis: number) =>
-  TestClock.testClockWith((clock) => {
-    const deadline = clock.currentTimeMillisUnsafe() + millis;
-    const check: Effect.Effect<void> = Effect.suspend(() =>
-      clock.stateUnsafe().sleeps.some(([at]) => at === deadline)
-        ? Effect.void
-        : Effect.andThen(Effect.yieldNow, check),
-    );
-    return check;
-  });
 
 export const transient = (after?: number): ReplyOutput => ({
   _tag: "Error",

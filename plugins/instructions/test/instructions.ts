@@ -4,7 +4,6 @@
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
-import * as Logger from "effect/Logger";
 import * as Schema from "effect/Schema";
 import { type Script, withKernel } from "@usepico/kernel/testing";
 import { Action, Actions, Hooks, Plugin } from "@usepico/kernel-api";
@@ -20,7 +19,7 @@ import { ToolsApi } from "@usepico/tools/api";
 import { transcript } from "@usepico/transcript";
 import { SessionId } from "@usepico/transcript/api";
 
-export { tempDir } from "@usepico/kernel/testing";
+export { tempDir, warningsInto } from "@usepico/kernel/testing";
 
 export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 export const I1 = InputId.make("01KDVDNAZ9GMVY4WD7SY5WWXHK");
@@ -139,11 +138,3 @@ export const create = (cwd: string) =>
 // Sends S1 an input and waits until its run, the `run`th, ends.
 export const sendAndWait = (id: InputId, text: string, run: number) =>
   Effect.andThen(Actions.call(LoopApi.actions.send, { session: S1, id, text }), untilRuns(run));
-
-// Collects the message of each warning logged where this layer is provided.
-export const warningsInto = (lines: Array<string>) =>
-  Logger.layer([
-    Logger.make<unknown, void>(({ logLevel, message }) => {
-      if (logLevel === "Warn") lines.push(String(Array.isArray(message) ? message[0] : message));
-    }),
-  ]);

@@ -4,10 +4,8 @@
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import * as Logger from "effect/Logger";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import * as TestClock from "effect/testing/TestClock";
 import type * as Kernel from "@usepico/kernel";
 import { type Script, tempDir, withKernel as boot } from "@usepico/kernel/testing";
 import {
@@ -27,8 +25,8 @@ import { type ToolGroup, ToolsApi } from "@usepico/tools/api";
 import { transcript } from "@usepico/transcript";
 import { type Entry, SessionId } from "@usepico/transcript/api";
 
-export { tempDir } from "@usepico/kernel/testing";
-export { readAll, runEnds, until } from "@usepico/loop/testing";
+export { tempDir, untilSleeping, warningsInto } from "@usepico/kernel/testing";
+export { readAll, runEnds, toolResults, until } from "@usepico/loop/testing";
 export { fable } from "@usepico/models/testing";
 
 export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
@@ -286,26 +284,3 @@ export const ask = (text: string, cwd = "/tmp/w") =>
   });
 
 export const kinds = (entries: ReadonlyArray<Entry>) => entries.map(({ kind }) => kind);
-
-export const toolResults = (entries: ReadonlyArray<Entry>) =>
-  entries.filter(({ kind }) => kind === "tool-result").map(({ data }) => data);
-
-// Waits until some fiber sleeps until `millis` from now on the TestClock, by yielding, not sleeping.
-export const untilSleeping = (millis: number) =>
-  TestClock.testClockWith((clock) => {
-    const deadline = clock.currentTimeMillisUnsafe() + millis;
-    const check: Effect.Effect<void> = Effect.suspend(() =>
-      clock.stateUnsafe().sleeps.some(([at]) => at === deadline)
-        ? Effect.void
-        : Effect.andThen(Effect.yieldNow, check),
-    );
-    return check;
-  });
-
-// Collects the message of each warning logged where this layer is provided.
-export const warningsInto = (lines: Array<string>) =>
-  Logger.layer([
-    Logger.make<unknown, void>(({ logLevel, message }) => {
-      if (logLevel === "Warn") lines.push(String(Array.isArray(message) ? message[0] : message));
-    }),
-  ]);

@@ -4,7 +4,6 @@ import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
-import * as Logger from "effect/Logger";
 import { type Script, tempDir, withKernel } from "@usepico/kernel/testing";
 import { Hooks } from "@usepico/kernel-api";
 import { loop } from "@usepico/loop";
@@ -26,7 +25,7 @@ import { prune } from "@usepico/prune";
 import { transcript } from "@usepico/transcript";
 import { SessionId } from "@usepico/transcript/api";
 
-export { tempDir } from "@usepico/kernel/testing";
+export { tempDir, warningsInto } from "@usepico/kernel/testing";
 export { readAll } from "@usepico/loop/testing";
 export { fable, type ReplyInput, replyWith, text, user } from "@usepico/models/testing";
 
@@ -72,14 +71,6 @@ export const result = (id: string, failed: boolean, words: string) => ({
 });
 
 export const untilRunEnds = (session: SessionId, count: number) => until(session, runEnds(count));
-
-// Collects the message of each warning logged where this layer is provided.
-export const warningsInto = (lines: Array<string>) =>
-  Logger.layer([
-    Logger.make<unknown, void>(({ logLevel, message }) => {
-      if (logLevel === "Warn") lines.push(String(Array.isArray(message) ? message[0] : message));
-    }),
-  ]);
 
 export const writeText = (path: string, content: string | Uint8Array) =>
   Effect.gen(function* () {

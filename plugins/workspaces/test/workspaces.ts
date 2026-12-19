@@ -7,13 +7,11 @@ import { Actions, Hooks, Kernel as KernelService } from "@usepico/kernel-api";
 import { loop } from "@usepico/loop";
 import { InputId, LoopApi } from "@usepico/loop/api";
 import { readAll, runEnds as ended, until } from "@usepico/loop/testing";
-import { ToolCallId, ToolName } from "@usepico/models/api";
 import {
   answer,
   fable,
   type ReplyInput,
   type ReplyOutput,
-  replyWith,
   scriptedModels,
 } from "@usepico/models/testing";
 import { tools } from "@usepico/tools";
@@ -23,15 +21,12 @@ import { workspaces } from "@usepico/workspaces";
 import { WorkspacesApi } from "@usepico/workspaces/api";
 
 export { tempDir } from "@usepico/kernel/testing";
-export { fable, type ReplyInput, text } from "@usepico/models/testing";
+export { calls, fable, type ReplyInput, text } from "@usepico/models/testing";
 
 export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 export const S2 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TS");
 export const I1 = InputId.make("01KDVDNAZ9GMVY4WD7SY5WWXHK");
 export const I2 = InputId.make("01KDVDNAZFKHP1DQ6EJXHTHPZS");
-
-export const calls = (name: string, input: Schema.Json) =>
-  replyWith([{ type: "call", id: ToolCallId.make("call_1"), name: ToolName.make(name), input }]);
 
 export const isDirectory = (path: string) =>
   Effect.gen(function* () {

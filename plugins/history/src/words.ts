@@ -1,16 +1,16 @@
 // FTS5's unicode61 tokenizer splits text into runs of letters, digits, marks and private-use
 // characters. CJK text has no spaces between words, so the index gets every CJK character as a
-// token of its own, and a query matches CJK text as a run of single characters.
+// token of its own, and a query matches CJK text as a run of single characters. Where spaces or
+// symbols part two tokens and one is CJK, a gap token stands between them, so a run of CJK
+// characters matches only where the text holds them side by side.
 const cjkClass = String.raw`\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}`;
-const wordClass = String.raw`\p{L}\p{N}\p{M}\p{Co}`;
-const cjk = new RegExp(`[${cjkClass}]`, "gu");
+const gap = "\uE000";
+const wordChar = String.raw`(?!\uE000)[\p{L}\p{N}\p{M}\p{Co}]`;
 const tokenPattern = new RegExp(
-  `(?=[${wordClass}])[${cjkClass}]|(?:(?![${cjkClass}])[${wordClass}])+`,
+  `(?=${wordChar})[${cjkClass}]|(?:(?![${cjkClass}])${wordChar})+`,
   "gu",
 );
 const isCjk = new RegExp(`^[${cjkClass}]$`, "u");
-
-export const indexedText = (text: string) => text.replace(cjk, (char) => ` ${char} `);
 
 interface Token {
   readonly start: number;
@@ -19,13 +19,27 @@ interface Token {
   readonly cjk: boolean;
 }
 
-const tokensOf = (text: string): ReadonlyArray<Token> =>
-  Array.from(text.matchAll(tokenPattern), (match) => ({
-    start: match.index,
-    end: match.index + match[0].length,
-    text: match[0],
-    cjk: isCjk.test(match[0]),
-  }));
+const tokensOf = (text: string): ReadonlyArray<Token> => {
+  const tokens: Array<Token> = [];
+  for (const match of text.matchAll(tokenPattern)) {
+    const token = {
+      start: match.index,
+      end: match.index + match[0].length,
+      text: match[0],
+      cjk: isCjk.test(match[0]),
+    };
+    const previous = tokens.at(-1);
+    if (previous !== undefined && previous.end < token.start && (previous.cjk || token.cjk))
+      tokens.push({ start: previous.end, end: token.start, text: gap, cjk: false });
+    tokens.push(token);
+  }
+  return tokens;
+};
+
+export const indexedText = (text: string) =>
+  tokensOf(text)
+    .map((token) => token.text)
+    .join(" ");
 
 // unicode61 folds case, and removes diacritics from Latin letters but keeps kana voicing marks.
 const fold = ({ text, cjk: single }: Token) =>

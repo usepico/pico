@@ -26,6 +26,8 @@ const fixture = [
   said("压缩上下文的阈值是百分之七十五"),
   user('NEAR the end (and more) "quoted" *star* -dash AND'),
   user("Rewinding 回退 works"),
+  user("上下，文"),
+  said("压缩 上下文"),
 ] as const;
 
 describe("pico/history/search matches words", () => {
@@ -35,8 +37,8 @@ describe("pico/history/search matches words", () => {
       withHistory(
         Effect.gen(function* () {
           yield* create(S1);
-          const [a, b, , d, e, f, g, h, , j, , l] = yield* write(S1, fixture);
-          yield* indexed(S1, l ?? a);
+          const [a, b, , d, e, f, g, h, , j, , l, m, n] = yield* write(S1, fixture);
+          yield* indexed(S1, n);
           const found = (query: string) =>
             Effect.map(search({ query, limit: 50 }), (answer) =>
               seqsOf(answer).toSorted((x, y) => x - y),
@@ -44,6 +46,10 @@ describe("pico/history/search matches words", () => {
           expect(yield* found("库")).toEqual([e, f]);
           expect(yield* found("索引")).toEqual([d, e]);
           expect(yield* found("压缩上下文")).toEqual([j]);
+          expect(yield* found("上下文")).toEqual([j, n]);
+          expect(yield* found("上下，文")).toEqual([m]);
+          expect(yield* found("压缩 上下文")).toEqual([j, n]);
+          expect(yield* found("Rewinding回退")).toEqual([]);
           expect(yield* found("回退")).toEqual([a, b, l]);
           expect(yield* found("rewind 回退")).toEqual([b, l]);
           expect(yield* found("compaction")).toEqual([g]);
@@ -53,14 +59,14 @@ describe("pico/history/search matches words", () => {
   );
 
   it.effect(
-    "takes quotes, *, -, AND, NEAR and parentheses in a query as plain text, and answers no match for a query of symbols alone",
+    "answers a query with quotes, *, -, AND, NEAR and parentheses, none of them an operator, and answers no match for a query of symbols alone",
     () =>
       withHistory(
         Effect.gen(function* () {
           yield* create(S1);
           const seqs = yield* write(S1, fixture);
           const k = seqs[10];
-          yield* indexed(S1, seqs[11]);
+          yield* indexed(S1, seqs[13]);
           const found = (query: string) => Effect.map(search({ query, limit: 50 }), seqsOf);
           for (const query of [
             '"quoted"',
@@ -93,7 +99,7 @@ describe("pico/history/search matches words", () => {
         Effect.gen(function* () {
           yield* create(S1);
           const seqs = yield* write(S1, fixture);
-          yield* indexed(S1, seqs[11]);
+          yield* indexed(S1, seqs[13]);
           const { hits } = yield* search({ query: "rewind 回退", sessions: [S1], order: "newest" });
           expect(hits.map(({ snippet, matches }) => ({ snippet, matches }))).toEqual([
             {

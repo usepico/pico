@@ -57,7 +57,7 @@ export const HistoryApi = Plugin.api("pico/history", {
     search: Action.query({
       description: [
         "Search what was said in every session: the messages users sent and the text the assistant wrote, without tool calls, tool results or thinking.",
-        "A message matches when it holds every word of query. A word also matches longer words it starts, so compaction finds compactions; Chinese, Japanese and Korean match exactly as written, from one character up. Quotes and other symbols in query are plain text.",
+        "A message matches when it holds every word of query. A word also matches longer words it starts, so compaction finds compactions; Chinese, Japanese and Korean match exactly as written, from one character up. Nothing in query is an operator: AND, OR and NEAR are words like any other, and symbols such as quotes, * and - are not searched for. Words that a symbol joins, as in tool-call, must stand next to each other in a message.",
         "Answers the best matches first, or the newest first with order newest, each with its session, seq, time, role, the sender of a user message, and a snippet around the words found. history_read shows a match's whole message and the messages around it.",
       ].join(" "),
       input: Schema.Struct({

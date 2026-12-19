@@ -13,6 +13,7 @@ import {
   fileExists,
   fileText,
   groupPids,
+  killedAtEnd,
   nextRequest,
   notices,
   polled,
@@ -34,6 +35,7 @@ describe("the bash tool", () => {
       Effect.gen(function* () {
         const dir = yield* tempDir;
         const cwd = yield* tempDir;
+        yield* killedAtEnd(dir);
         const models = yield* scriptedModels;
         const seen = yield* asUi(
           dir,
@@ -100,6 +102,7 @@ describe("the bash tool", () => {
       Effect.gen(function* () {
         const dir = yield* tempDir;
         const cwd = yield* tempDir;
+        yield* killedAtEnd(dir);
         const models = yield* scriptedModels;
         const seen = yield* asUi(
           dir,

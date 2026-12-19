@@ -14,12 +14,15 @@ import {
   create,
   fileExists,
   fileText,
+  gated,
   groupPids,
   hangingStart,
+  killedAtEnd,
   lostStart,
   nextRequest,
   notices,
   polled,
+  released,
   reply,
   S1,
   scriptedModels,
@@ -36,6 +39,7 @@ describe("moving a command to the background", () => {
       Effect.gen(function* () {
         const dir = yield* tempDir;
         const cwd = yield* tempDir;
+        yield* killedAtEnd(dir);
         const seen = yield* asUi(
           dir,
           yield* scriptedModels,
@@ -43,7 +47,7 @@ describe("moving a command to the background", () => {
             yield* create(S1, cwd);
             const from = yield* Clock.currentTimeMillis;
             const result = yield* Actions.call(ShellApi.actions.run, {
-              command: "sleep 40; echo late",
+              command: gated("late"),
               cwd,
               session: S1,
             });
@@ -51,6 +55,7 @@ describe("moving a command to the background", () => {
             const [command] = yield* commandDirs(dir);
             const alive = yield* groupPids(command?.pgid ?? 0);
             const listed = yield* Actions.call(JobsApi.actions.list, { session: S1 });
+            yield* released(cwd);
             yield* until(S1, (all) => notices(all).length > 0);
             yield* Effect.sleep("2 seconds");
             return { result, millis, alive, listed, entries: yield* until(S1, () => true) };
@@ -70,7 +75,7 @@ describe("moving a command to the background", () => {
           {
             from: "pico/jobs",
             notice: true,
-            text: `job ${job} done: pico/shell "sleep 40; echo late"\nlate\n[exit code 0]\n[output: ${command?.path}/out]`,
+            text: `job ${job} done: pico/shell "${gated("late")}"\nlate\n[exit code 0]\n[output: ${command?.path}/out]`,
           },
         ]);
       }).pipe(Effect.scoped),
@@ -83,6 +88,7 @@ describe("moving a command to the background", () => {
       Effect.gen(function* () {
         const dir = yield* tempDir;
         const cwd = yield* tempDir;
+        yield* killedAtEnd(dir);
         const models = yield* scriptedModels;
         const hanging = yield* hangingStart;
         const seen = yield* asUi(
@@ -125,6 +131,7 @@ describe("moving a command to the background", () => {
       Effect.gen(function* () {
         const dir = yield* tempDir;
         const cwd = yield* tempDir;
+        yield* killedAtEnd(dir);
         const models = yield* scriptedModels;
         const seen = yield* asUi(
           dir,
@@ -182,6 +189,7 @@ describe("moving a command to the background", () => {
       Effect.gen(function* () {
         const dir = yield* tempDir;
         const cwd = yield* tempDir;
+        yield* killedAtEnd(dir);
         const seen = yield* asUi(
           dir,
           yield* scriptedModels,

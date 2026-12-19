@@ -17,6 +17,7 @@ import { shell } from "@usepico/shell";
 import { tools } from "@usepico/tools";
 import { transcript } from "@usepico/transcript";
 import { type Entry, SessionId } from "@usepico/transcript/api";
+import { reap } from "../src/platform.ts";
 
 export { tempDir } from "@usepico/kernel/testing";
 export { readAll, runEnds, toolResults, until } from "@usepico/loop/testing";
@@ -195,4 +196,26 @@ export const fileExists = (path: string) =>
   Effect.flatMap(FileSystem.FileSystem, (fs) => fs.exists(path)).pipe(
     Effect.provide(BunFileSystem.layer),
     Effect.orDie,
+  );
+
+// A command that runs until released creates the file go in its cwd, then prints said.
+export const gated = (said: string) => `until [ -e go ]; do sleep 0.1; done; echo ${said}`;
+
+export const released = (cwd: string) =>
+  Effect.flatMap(FileSystem.FileSystem, (fs) => fs.writeFileString(`${cwd}/go`, "")).pipe(
+    Effect.provide(BunFileSystem.layer),
+    Effect.orDie,
+  );
+
+// When the test's scope closes, kills the process group of each command pico/shell started under
+// dir, so a test that fails leaves no command behind, also one it stopped with SIGSTOP.
+export const killedAtEnd = (dir: string) =>
+  Effect.addFinalizer(() =>
+    Effect.flatMap(Effect.exit(commandDirs(dir)), (found) =>
+      Effect.forEach(
+        found._tag === "Success" ? found.value : [],
+        ({ path, pgid }) => reap(pgid, path.split("/").at(-1) ?? path),
+        { discard: true },
+      ),
+    ),
   );

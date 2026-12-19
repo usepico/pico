@@ -12,6 +12,7 @@ import {
   fileExists,
   fileText,
   groupPids,
+  killedAtEnd,
   nextRequest,
   reply,
   runEnds,
@@ -131,6 +132,7 @@ describe("a command that ends within 30 seconds", () => {
     Effect.gen(function* () {
       const dir = yield* tempDir;
       const cwd = yield* tempDir;
+      yield* killedAtEnd(dir);
       const seen = yield* asUi(
         dir,
         yield* scriptedModels,
@@ -164,6 +166,7 @@ describe("a command that ends within 30 seconds", () => {
       Effect.gen(function* () {
         const dir = yield* tempDir;
         const cwd = yield* tempDir;
+        yield* killedAtEnd(dir);
         const seen = yield* asUi(
           dir,
           yield* scriptedModels,

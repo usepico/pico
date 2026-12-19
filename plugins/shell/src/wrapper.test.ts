@@ -3,7 +3,8 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import { unixLaunch } from "@usepico/shell/unix";
-import { fileExists, fileText, groupPids, tempDir } from "../test/shell.ts";
+import { reap } from "./platform.ts";
+import { fileExists, fileText, groupPids, polled, tempDir } from "../test/shell.ts";
 
 const groupOf = (dir: string) =>
   Effect.gen(function* () {
@@ -45,21 +46,22 @@ describe("the wrapper", () => {
         const started = yield* Effect.forEach(["SIGKILL", "SIGSTOP"] as const, (signal) =>
           Effect.gen(function* () {
             const dir = yield* tempDir;
-            Bun.spawn(unixLaunch(dir, 2, "sleep 100 & sleep 100"), {
+            const { pid } = Bun.spawn(unixLaunch(dir, 2, "sleep 100 & sleep 100"), {
               detached: true,
               stdio: ["ignore", "ignore", "ignore"],
             });
+            yield* Effect.addFinalizer(() => reap(pid, dir));
             while ((yield* groupOf(dir)).length < 4) yield* Effect.sleep("20 millis");
-            const pid = Number((yield* fileText(`${dir}/pid`)).trim());
             process.kill(pid, signal);
             return { dir, pid };
           }),
         );
-        yield* Effect.sleep("8 seconds");
-        const left = yield* Effect.forEach(started, ({ pid }) => groupPids(pid));
-        for (const [at, { pid }] of started.entries())
-          if (left[at]?.length) process.kill(-pid, "SIGKILL");
-        expect(left).toStrictEqual([[], []]);
+        yield* polled(
+          Effect.map(
+            Effect.forEach(started, ({ pid }) => groupPids(pid)),
+            (left) => (left.flat().length === 0 ? true : undefined),
+          ),
+        );
         expect(yield* Effect.forEach(started, ({ dir }) => fileText(`${dir}/exit`))).toStrictEqual([
           "timeout 2\n",
           "timeout 2\n",

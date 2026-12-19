@@ -20,7 +20,7 @@ export const Workspace = Schema.Struct({
 export type Workspace = typeof Workspace.Type;
 
 const Name = Schema.String.annotate({
-  description: "Spaces at either end are dropped",
+  description: "Spaces at either end are dropped, and the rest must not be empty",
 }).pipe(
   Schema.decodeTo(
     Schema.String.check(Schema.isNonEmpty({ expected: "a name that is not only spaces" })),
@@ -65,7 +65,8 @@ export const WorkspacesApi = Plugin.api("pico/workspaces", {
       input: Schema.Struct({
         archived: Schema.optionalKey(
           Schema.Boolean.annotate({
-            description: "true lists the archived workspaces instead of the others",
+            description:
+              "true lists the archived workspaces instead of the others; defaults to false",
           }),
         ),
       }),

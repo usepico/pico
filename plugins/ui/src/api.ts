@@ -7,8 +7,15 @@ const ActionName = Call.fields.action;
 export const View = Schema.Struct({
   title: Schema.String,
   call: Call,
-  kind: Schema.optionalKey(Schema.Literals(["document", "tool"])),
-  label: Schema.optionalKey(ActionName),
+  kind: Schema.optionalKey(
+    Schema.Literals(["document", "tool"]).annotate({ description: "Left out for a document" }),
+  ),
+  label: Schema.optionalKey(
+    ActionName.annotate({
+      description:
+        "A query that takes the view's input and answers its title, such as a session's name; pico/ui never calls it",
+    }),
+  ),
 });
 export type View = typeof View.Type;
 
@@ -59,14 +66,14 @@ export const UiApi = Plugin.api("pico/ui", {
     }),
     theme: Action.query({
       description:
-        "Answer pico's light and dark theme tables, each with every color token, the radius and the fonts: pico/ui's default tokens, then the tokens hook's defaults for names not in it yet, with the themes hook's layers merged over them in hook order, so a later layer's value wins.",
+        "Answer pico's light and dark theme tables: pico/ui's default tokens, then the tokens hook's defaults for names not in it yet, with the themes hook's layers merged over them in hook order, so a later layer's value wins.",
       output: Schema.Struct({ light: SchemeTable, dark: SchemeTable }),
     }),
   },
   hooks: {
     views: Hook.define({
       description:
-        "Runs on an empty list for each pico/ui/list call, to collect the views a client can open, in hook order. kind is document or tool; leave it out for a document. label names a query that takes the view's input and answers its title, such as a session's name; pico/ui passes it on and never calls it.",
+        "Runs on an empty list for each pico/ui/list call, to collect the views a client can open, in hook order.",
       value: Schema.Array(View),
       onFailure: "skip",
     }),

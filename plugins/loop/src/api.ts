@@ -55,7 +55,7 @@ export const LoopApi = Plugin.api("pico/loop", {
     }),
     send: Action.command({
       description:
-        "Send a session a message to act on; for information it only needs to know of, such as a job report, use notify. id is a ULID you choose: sending an id again writes nothing and answers Duplicate with the first input's seq. The input starts a run, or the open run reads it in its next model request, and unarchives an archived session. Answers Sent once the input is written, without waiting for the run.",
+        "Send a session a message to act on; for information it only needs to know of, such as a job report, use notify. id is a ULID you choose: sending an id again writes nothing and answers Duplicate with the first input's seq. The input starts a run, or the open run reads it in its next model request, or a new run starts for it when the open run ends first; it unarchives an archived session. Answers Sent once the input is written, without waiting for the run, and NoSession when the session does not exist or a delete of it has started, also one that failed.",
       timeout: Duration.minutes(2),
       input: Schema.Struct({ session: SessionId, id: InputId, text: Schema.String }),
       output: Schema.Union([Sent, Duplicate, NoSession]),
@@ -73,7 +73,7 @@ export const LoopApi = Plugin.api("pico/loop", {
     }),
     render: Action.query({
       description:
-        "Render the model request the session would send now, through the request hook, and answer it without sending it or writing an entry; the hook's handlers still do what they do for every request, such as reading files. through is the seq of the newest entry the render read. While a tool call of the open run has no result yet, the render reads only what that call's request read, so messages hold no call without its result. A request that keeps model, system, tools and cacheKey and appends to messages starts with the same prompt, so a provider's prompt cache can reuse it.",
+        "Render the model request the session would send now, through the request hook, and answer it without sending it or writing an entry; the hook's handlers still do what they do for every request, such as reading files. through is the seq of the newest entry the render read. While a tool call of the open run has no result yet, the render reads only what that call's request read, so messages hold no call without its result when the hook's handlers keep the results they kept for that request. A request that keeps model, system, tools and cacheKey and appends to messages starts with the same prompt, so a provider's prompt cache can reuse it.",
       input: Schema.Struct({ session: SessionId }),
       output: Schema.Union([Rendered, NoSession]),
     }),
@@ -94,7 +94,7 @@ export const LoopApi = Plugin.api("pico/loop", {
     }),
     archive: Action.command({
       description:
-        "Set whether a session is archived. Archiving ends the open run as Interrupted; unarchiving starts no run. A change writes an archive entry and runs the archived hook. With unchangedSince, archive writes nothing when the session has an archive entry with a higher seq, so a plugin acting on an older change does not undo a newer one. Answers Unchanged, writing nothing, when the session already is in that state or changed after unchangedSince.",
+        "Set whether a session is archived. Archiving ends the open run as Interrupted; unarchiving starts no run. A change writes an archive entry and runs the archived hook. With unchangedSince, archive writes nothing when the session has an archive entry with a higher seq, so a plugin acting on an older change does not undo a newer one. Answers Unchanged, writing nothing, when the session already is in that state or changed after unchangedSince, and NoSession when the session does not exist or a delete of it has started, also one that failed.",
       timeout: Duration.minutes(2),
       input: Schema.Struct({
         session: SessionId,
@@ -105,7 +105,7 @@ export const LoopApi = Plugin.api("pico/loop", {
     }),
     delete: Action.command({
       description:
-        "Delete an archived session with all its entries, after the deleted hook lets each plugin delete what it keeps for the session. From its start, send and archive answer NoSession for the session, also when the delete fails. The delete goes on when its caller stops waiting, and a second delete of the session waits for it and answers the same. When a plugin's cleanup fails, the call fails naming the plugin and keeps the session; delete again to retry every cleanup, or turn that plugin off to delete without it. Answers NotArchived, deleting nothing, when the session is not archived.",
+        "Delete an archived session with all its entries, after the deleted hook lets each plugin delete what it keeps for the session. The delete goes on when its caller stops waiting, and a second delete of the session waits for it and answers the same. When a plugin's cleanup fails, the call fails naming the plugin and keeps the session; delete again to retry every cleanup, or turn that plugin off to delete without it. Answers NotArchived, deleting nothing, when the session is not archived.",
       timeout: Duration.minutes(2),
       input: Schema.Struct({ session: SessionId }),
       output: Schema.Union([Deleted, NotArchived, NotFound]),

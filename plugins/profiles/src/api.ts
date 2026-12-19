@@ -50,7 +50,7 @@ export const ProfilesApi = Plugin.api("pico/profiles", {
   hooks: {
     define: Hook.define({
       description:
-        "Runs each time pico/profiles needs the profiles, so a plugin that is off defines none. A session's model sees, of the tools pico/tools exposes, those whose action matches a pattern in allow, when allow is set, and none in deny; allow = [] leaves no tools. Extend handlers append profiles named after their plugin, such as acme/reviewer; the profiles pico.toml defines have names without /. A name two profiles share defines neither. When the hook does not finish within 3 seconds, no profile is defined; a session whose profile is not defined sees no tools.",
+        "Runs each time pico/profiles needs the profiles, so a plugin that is off defines none. A session's model sees, of the tools pico/tools exposes, those whose action matches a pattern in allow, when allow is set, and none in deny. A pattern is an action name, such as pico/files/read, or a plugin name and /*, such as pico/shell/*, which matches every action of that plugin; allow = [] leaves no tools. Extend handlers append profiles named after their plugin, such as acme/reviewer; the profiles pico.toml defines have names without /. A name two profiles share defines neither. When the hook does not finish within 3 seconds, no profile is defined; a session whose profile is not defined sees no tools.",
       value: Schema.Array(Profile),
       onFailure: "skip",
     }),

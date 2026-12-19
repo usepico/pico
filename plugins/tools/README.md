@@ -7,4 +7,4 @@ Owns: the terms tool group, eager tool, deferred tool and context field, and the
 Rules for other plugins:
 
 - A tool's description and input schema are its action's, so an action a plugin exposes is described for the model that calls it.
-- An action exposed with context fields declares each one, `cwd` or `session`, as an optional input field of that name, so a caller that runs the action directly passes it or not.
+- An action exposed with context fields declares each one, `cwd` or `session`, as an input field of that name, which a caller that runs the action directly fills itself.

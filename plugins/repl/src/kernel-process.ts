@@ -54,7 +54,7 @@ export const spawnKernel = (cwd: string) =>
       try: () =>
         Bun.spawn([process.execPath, main], {
           cwd,
-          env: { ...process.env, BUN_BE_BUN: "1" },
+          env: { ...process.env, BUN_BE_BUN: "1", PICO_PID: String(process.pid) },
           stdio: ["ignore", "pipe", "pipe"],
           // Its own process group, so that kill reaches the processes a cell starts.
           detached: true,

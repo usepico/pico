@@ -63,7 +63,7 @@ find = '''
     after: Schema.optionalKey(Schema.Finite),
 '''
 replace = ''
-catcher = { test = 'plugins/models/src/reply.test.ts', title = "answers a provider's failure as an Error on the model, after one request: a 429 transient with its wait, a 400 rejected with its status, a prompt too long an overflow" }
+catcher = { test = 'plugins/models/src/retry-guard.test.ts', title = 'openai-responses: a 429 waits as long as retry-after says, after one request' }
 
 [[mutant]]
 id = 'models: a reply holds no thinking'

@@ -139,26 +139,6 @@ describe("pico/models' pi-ai load", () => {
       }).pipe(Effect.scoped),
   );
 
-  it.effect("holds a call made while it runs until it ends, then answers from it", () =>
-    Effect.gen(function* () {
-      const { loading, open, beforeLoad } = yield* gated;
-      const { fake, call } = yield* boot(beforeLoad, yield* Effect.scope);
-      yield* Deferred.await(loading);
-      fake.answer([reply([{ type: "text", text: "先看一下电源" }])]);
-      const answer = yield* Effect.forkChild(
-        call({ model: gpt5, messages: [user("打印机打印不了")] }),
-      );
-      yield* settle;
-      expect(answer.pollUnsafe()).toBeUndefined();
-      yield* Deferred.succeed(open, undefined);
-      expect(yield* Fiber.join(answer)).toMatchObject({
-        _tag: "Reply",
-        content: [{ type: "text", text: "先看一下电源" }],
-      });
-      expect(fake.seen).toHaveLength(1);
-    }).pipe(Effect.scoped),
-  );
-
   it.effect("runs once for the boot and every call made while it runs", () =>
     Effect.gen(function* () {
       const { loading, open, beforeLoad } = yield* gated;
@@ -179,6 +159,7 @@ describe("pico/models' pi-ai load", () => {
         ),
       );
       yield* settle;
+      expect(answers.pollUnsafe()).toBeUndefined();
       yield* Deferred.succeed(open, undefined);
       expect(yield* Fiber.join(answers)).toMatchObject([{ _tag: "Reply" }, { _tag: "Reply" }]);
       expect(runs).toBe(1);

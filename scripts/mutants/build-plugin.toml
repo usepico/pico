@@ -8,8 +8,8 @@ select = [
 [[mutant]]
 id = "build-plugin: kernel-api's imports of effect resolve from kernel-api's own directory"
 file = 'scripts/build-plugin.ts'
-find = '    plugins: [oneCopyFrom(dir)],'
-replace = ''
+find = '    plugins: [oneCopyFrom(dir), plugin],'
+replace = '    plugins: [plugin],'
 catcher = { test = 'scripts/build-plugin.test.ts', title = "bundles plugin-todo into <out>/<version>/ with the one effect copy its own directory resolves, also for kernel-api's imports of effect, and records the versions it bundled in package.json" }
 
 [[mutant]]
@@ -128,7 +128,7 @@ catcher = { test = 'scripts/build-plugin.test.ts', title = 'names the version by
 [[mutant]]
 id = 'build-plugin: a source edited while bun builds keeps the bundle of the old one'
 file = 'scripts/build-plugin.ts'
-find = '    if (unchangedSince(before, after))'
+find = '    if (unchangedSince(before, read, after))'
 replace = '    if (true)'
 catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds again when a source changes while it builds, so the bundle under a version is the one its sources give' }
 
@@ -160,3 +160,24 @@ file = 'scripts/bundle-inputs.ts'
 find = 'const realOf = (file: string) => join(realpathSync(dirname(file)), basename(file));'
 replace = 'const realOf = (file: string) => realpathSync(file);'
 catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds a new version when the entry is a link that switches to another module the build already reads' }
+
+[[mutant]]
+id = 'build-plugin: the version ignores files bun loads that the walk does not reach'
+file = 'scripts/build-plugin.ts'
+find = '    const after = snapshotOf([...sourcesOf(main, dir), ...loaded], dir);'
+replace = '    const after = snapshotOf(sourcesOf(main, dir), dir);'
+catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds a new version when a module the entry requires through a require export condition changes' }
+
+[[mutant]]
+id = 'build-plugin: a file the build loaded is compared with what it held before the build began, though the walk does not reach it'
+file = 'scripts/bundle-inputs.ts'
+find = '(before.get(file) ?? loaded.get(file)) === content'
+replace = 'before.get(file) === content'
+catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds a new version when a module the entry requires through a require export condition changes' }
+
+[[mutant]]
+id = 'build-plugin: a file the build loaded that is gone after it fails the build'
+file = 'scripts/bundle-inputs.ts'
+find = '  existsSync(file) ? createHash("sha256").update(readFileSync(file)).digest("hex") : "gone";'
+replace = '  createHash("sha256").update(readFileSync(file)).digest("hex");'
+catcher = { test = 'scripts/build-plugin.test.ts', title = "builds the entry's new import when files() of pico.files switches to it and deletes the old one" }

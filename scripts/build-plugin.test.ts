@@ -317,6 +317,24 @@ describe("buildPlugin", () => {
     expect(readFileSync(join(changed.dir, "dist", "index.js"), "utf8")).toContain('"two"');
   }, 60_000);
 
+  it("builds a new version when a module the entry requires through a require export condition changes", async () => {
+    const dir = out();
+    const pkg = plugin('const { text } = require("dep");\nexport default text;\n', {
+      "node_modules/dep/package.json": JSON.stringify({
+        name: "dep",
+        exports: { ".": { import: "./import.js", require: "./require.js" } },
+      }),
+      "node_modules/dep/import.js": 'export const text = "import";\n',
+      "node_modules/dep/require.js": 'exports.text = "one";\n',
+    });
+    const first = await buildPlugin(pkg, dir);
+    expect(readFileSync(join(first.dir, "dist", "index.js"), "utf8")).toContain('"one"');
+    writeFileSync(join(pkg, "node_modules", "dep", "require.js"), 'exports.text = "two";\n');
+    const changed = await buildPlugin(pkg, dir);
+    expect(changed.version).not.toBe(first.version);
+    expect(readFileSync(join(changed.dir, "dist", "index.js"), "utf8")).toContain('"two"');
+  }, 60_000);
+
   it("builds a new version when the tsconfig.json bun compiles the sources with changes, or a config it extends does", async () => {
     const dir = out();
     const pkg = tempPackage({

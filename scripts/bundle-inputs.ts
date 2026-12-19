@@ -116,14 +116,15 @@ const packageOf = (source: string): ReadonlyArray<string> => {
 
 // What each file the bundle is built from held when it was read, by its path with the links above it
 // resolved: the sources, the package.json files above them, the plugin's own package.json, which
-// names the entry, and the configs bun compiles them with.
+// names the entry, and the configs bun compiles them with. A file that is gone holds "gone".
 export type Snapshot = ReadonlyMap<string, string>;
 
 // A link keeps its own path, so an entry that is a link and switches to another module the build reads
 // still names a different input.
 const realOf = (file: string) => join(realpathSync(dirname(file)), basename(file));
 
-const contentOf = (file: string) => createHash("sha256").update(readFileSync(file)).digest("hex");
+const contentOf = (file: string) =>
+  existsSync(file) ? createHash("sha256").update(readFileSync(file)).digest("hex") : "gone";
 
 export const snapshotOf = (sources: ReadonlyArray<string>, dir: string): Snapshot => {
   const real = [...new Set(sources.map(realOf))];
@@ -136,9 +137,32 @@ export const snapshotOf = (sources: ReadonlyArray<string>, dir: string): Snapsho
   return new Map([...read].toSorted().map((file) => [file, contentOf(file)]));
 };
 
-// Each file the build read after it reads the same as it did before.
-export const unchangedSince = (before: Snapshot, after: Snapshot) =>
-  [...after].every(([file, content]) => before.get(file) === content);
+// The files bun loads include those a require() resolves through a require export condition, which
+// the walk, resolving each import as an import, does not reach. Each is read as bun loads it, with the
+// package.json and configs it brings, so a later read of them has something to compare with.
+export const loadRecorder = () => {
+  const loaded = new Set<string>();
+  const read = new Map<string, string>();
+  const plugin: Bun.BunPlugin = {
+    name: "record-loaded-files",
+    setup(builder) {
+      builder.onLoad({ filter: /.*/u }, ({ path }) => {
+        loaded.add(realOf(path));
+        for (const file of [path, ...packageOf(path), ...configsOf(path)]) {
+          const real = realOf(file);
+          if (!read.has(real)) read.set(real, contentOf(file));
+        }
+        return undefined;
+      });
+    },
+  };
+  return { plugin, loaded, read };
+};
+
+// A file the build read reads the same after it as it did before, or, if it was first read while bun
+// built, as it did when bun loaded it.
+export const unchangedSince = (before: Snapshot, loaded: Snapshot, after: Snapshot) =>
+  [...after].every(([file, content]) => (before.get(file) ?? loaded.get(file)) === content);
 
 export const digestOf = (snapshot: Snapshot, dir: string) => {
   const hash = createHash("sha256");

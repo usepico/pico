@@ -13,6 +13,7 @@ import { dirname, isAbsolute, join, normalize, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import {
   digestOf,
+  loadRecorder,
   manifest,
   sharedImport,
   snapshotOf,
@@ -87,16 +88,17 @@ const addedFiles = async (dir: string, pico: unknown): Promise<ReadonlyArray<Add
 };
 
 const bundled = async (main: string, dir: string) => {
+  const { plugin, loaded, read } = loadRecorder();
   const build = await Bun.build({
     entrypoints: [main],
     target: "bun",
     format: "esm",
-    plugins: [oneCopyFrom(dir)],
+    plugins: [oneCopyFrom(dir), plugin],
   });
   const [bundle, ...rest] = build.outputs;
   if (bundle === undefined || rest.length > 0)
     throw new Error(`bundling ${dir} made ${build.outputs.length} files, not one`);
-  return new Uint8Array(await bundle.arrayBuffer());
+  return { code: new Uint8Array(await bundle.arrayBuffer()), loaded, read };
 };
 
 // What package.json asks the build for: the entry to bundle and the package.json to write beside it.
@@ -123,10 +125,11 @@ const builtStable = async (dir: string) => {
   for (let attempt = 1; attempt <= 3; attempt += 1) {
     const { main, pkg, hook } = planOf(dir);
     const before = snapshotOf(sourcesOf(main, dir), dir);
-    const code = await bundled(main, dir);
+    const { code, loaded, read } = await bundled(main, dir);
     const added = await addedFiles(dir, hook);
-    const after = snapshotOf(sourcesOf(main, dir), dir);
-    if (unchangedSince(before, after)) return { pkg, code, added, inputs: digestOf(after, dir) };
+    const after = snapshotOf([...sourcesOf(main, dir), ...loaded], dir);
+    if (unchangedSince(before, read, after))
+      return { pkg, code, added, inputs: digestOf(after, dir) };
   }
   throw new Error(`${dir} changed each time it was built; build it again`);
 };

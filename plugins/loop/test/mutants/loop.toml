@@ -1281,28 +1281,28 @@ id = 'loop: render keeps a reply whose tool call still runs'
 file = 'plugins/loop/src/render.ts'
 find = '    ? run.result.seen'
 replace = '    ? last'
-catcher = { test = 'plugins/loop/src/render.test.ts', title = 'while a tool call of the run executes, renders the messages of the request that led to it, with no call left without its result, and writes nothing' }
+catcher = { test = 'plugins/loop/src/render.test.ts', title = 'while a tool call of the run executes, renders the messages of the request that led to it, with no call left without its result and without an input that arrived during that request, and writes nothing' }
 
 [[mutant]]
 id = 'loop: render cuts just before the reply whose tool call still runs'
 file = 'plugins/loop/src/render.ts'
 find = '    ? run.result.seen'
 replace = '    ? ((last - 1) as Seq)'
-catcher = { test = 'plugins/loop/src/render.test.ts', title = 'while a tool call executes, leaves out an input that arrived during the model call that led to it, as that request did' }
+catcher = { test = 'plugins/loop/src/render.test.ts', title = 'while a tool call of the run executes, renders the messages of the request that led to it, with no call left without its result and without an input that arrived during that request, and writes nothing' }
 
 [[mutant]]
 id = 'loop: render reads entries past the cut'
 file = 'plugins/loop/src/render.ts'
 find = 'read.filter(({ seq }) => seq <= through),'
 replace = 'read,'
-catcher = { test = 'plugins/loop/src/render.test.ts', title = 'while a tool call of the run executes, renders the messages of the request that led to it, with no call left without its result, and writes nothing' }
+catcher = { test = 'plugins/loop/src/render.test.ts', title = 'while a tool call of the run executes, renders the messages of the request that led to it, with no call left without its result and without an input that arrived during that request, and writes nothing' }
 
 [[mutant]]
 id = "loop: render answers the session's newest seq as through"
 file = 'plugins/loop/src/render.ts'
 find = 'return { ...request, through };'
 replace = 'return { ...request, through: last };'
-catcher = { test = 'plugins/loop/src/render.test.ts', title = 'while a tool call of the run executes, renders the messages of the request that led to it, with no call left without its result, and writes nothing' }
+catcher = { test = 'plugins/loop/src/render.test.ts', title = 'while a tool call of the run executes, renders the messages of the request that led to it, with no call left without its result and without an input that arrived during that request, and writes nothing' }
 
 [[mutant]]
 id = 'loop: render runs no request hook'

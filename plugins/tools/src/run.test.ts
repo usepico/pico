@@ -7,7 +7,6 @@ import { Actions, Decision, Hooks, KernelApi } from "@usepico/kernel-api";
 import { type ToolGroup, ToolsApi } from "@usepico/tools/api";
 import { SessionId } from "@usepico/transcript/api";
 import {
-  dataDir,
   EchoApi,
   echoPlugin,
   KitApi,
@@ -78,15 +77,14 @@ const failure = (name: string, input: Schema.Json, session = S1) =>
     onSuccess: (output) => `succeeded: ${JSON.stringify(output)}`,
   });
 
-const kernelWith = <A>(script: Parameters<typeof withKernel<A>>[3]) =>
+const kernelWith = <A>(script: Parameters<typeof withKernel<A>>[2]) =>
   Effect.gen(function* () {
     const echo = echoPlugin([echoGroup]);
     const { result } = yield* withKernel(
-      yield* dataDir,
       [],
       [echo.definition, mailPlugin(), todoPlugin().definition],
       script,
-      Effect.andThen(hideMailSendFromS1, blockArchive),
+      { more: Effect.andThen(hideMailSendFromS1, blockArchive) },
     );
     return { result, inputs: echo.inputs };
   });
@@ -156,7 +154,6 @@ describe("pico/tools/run", () => {
         },
       ]);
       const { result } = yield* withKernel(
-        yield* dataDir,
         [],
         [kit.definition],
         Effect.gen(function* () {

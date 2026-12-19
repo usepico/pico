@@ -1,45 +1,39 @@
 // Runs pico/tools on a real kernel with the real pico/transcript, pico/models, whose requests a
 // fetch double of Anthropic's endpoint answers, and pico/loop, beside test plugins whose actions
 // the tools run, and a test plugin that calls the loop's actions.
-import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import * as FileSystem from "effect/FileSystem";
-import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
 import * as Schema from "effect/Schema";
-import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
-import { AuthStorage } from "@oh-my-pi/pi-ai/auth-storage";
-import * as Kernel from "@usepico/kernel";
+import type * as Kernel from "@usepico/kernel";
+import { type Script, tempDir, withKernel as boot } from "@usepico/kernel/testing";
 import {
   ActionFailed,
   Action,
   Actions,
   type HandlerOptions,
-  type HandlerServices,
   Hooks,
-  KernelApi,
   Plugin,
-  type Uses,
 } from "@usepico/kernel-api";
 import { loop } from "@usepico/loop";
 import { InputId, LoopApi } from "@usepico/loop/api";
 import { modelsPlugin } from "@usepico/models";
-import type { ModelRef } from "@usepico/models/api";
+import { authFile, fable, fakeAnthropic, type Reply } from "@usepico/models/testing";
 import { tools } from "@usepico/tools";
 import { type ToolGroup, ToolsApi } from "@usepico/tools/api";
 import { transcript } from "@usepico/transcript";
-import { type Entry, SessionId, TranscriptApi } from "@usepico/transcript/api";
-import { fakeAnthropic, type Reply } from "@usepico/models/testing";
+import { type Entry, SessionId } from "@usepico/transcript/api";
+
+export { tempDir } from "@usepico/kernel/testing";
+export { readAll, runEnds, until } from "@usepico/loop/testing";
+export { fable } from "@usepico/models/testing";
 
 export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 export const I1 = InputId.make("01KDVDNAZ9GMVY4WD7SY5WWXHK");
 export const I2 = InputId.make("01KDVDNAZFKHP1DQ6EJXHTHPZS");
-
-export const fable: ModelRef = { provider: "anthropic", model: "claude-fable-5" };
 
 export const TodoApi = Plugin.api("acme/todo", {
   actions: {
@@ -248,124 +242,41 @@ export const echoPlugin = (groups: ReadonlyArray<ToolGroup>) => {
   return { definition, inputs };
 };
 
-export const UiApi = Plugin.api("test/ui", {});
-
-type Script<A> = Effect.Effect<
-  A,
-  ActionFailed,
-  | HandlerServices
-  | Uses<typeof LoopApi.name>
-  | Uses<typeof TranscriptApi.name>
-  | Uses<typeof ToolsApi.name>
-  | Scope.Scope
->;
-
 type Definition = Kernel.Enabled["definition"];
 
-export const dataDir = Effect.gen(function* () {
-  const fs = yield* FileSystem.FileSystem;
-  return yield* fs.makeTempDirectoryScoped();
-}).pipe(Effect.provide(BunFileSystem.layer));
+export interface Options {
+  readonly dir?: string;
+  readonly more?: Effect.Effect<void, never, Hooks>;
+}
 
-const makeDirectories = (paths: ReadonlyArray<string>) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    for (const path of paths) yield* fs.makeDirectory(path, { recursive: true });
-  }).pipe(Effect.provide(BunFileSystem.layer));
-
-// Writes an API key the way omp does, so pico/models reads it from its authFile.
-const authFile = (dir: string) =>
-  Effect.promise(async () => {
-    const file = `${dir}/agent.db`;
-    const auth = await AuthStorage.create(file, { copilotBillingProbe: false });
-    await auth.credentials.set("anthropic", { type: "api_key", key: "sk-ant-test-0123456789" });
-    auth.close();
-    return file;
-  });
-
-// Starts a kernel on dir with the model endpoint answering `replies`, runs script as test/ui
-// once every plugin is up, and stops the kernel when the script ends.
+// Starts a kernel on dir, or a temp directory, with the model endpoint answering `replies`, runs
+// script once every plugin is up, and stops the kernel when the script ends.
 export const withKernel = <A>(
-  dir: string,
   replies: ReadonlyArray<Reply>,
   plugins: ReadonlyArray<Definition>,
   script: Script<A>,
-  more: Effect.Effect<void, never, Hooks> = Effect.void,
+  { dir, more = Effect.void }: Options = {},
 ) =>
   Effect.gen(function* () {
     const fake = fakeAnthropic(replies);
-    const done = yield* Deferred.make<A, ActionFailed>();
-    const ui = Plugin.define(UiApi, {
-      requires: [LoopApi, TranscriptApi, ToolsApi],
-      setup: () =>
-        Effect.gen(function* () {
-          const scope = yield* Scope.Scope;
-          yield* more;
-          yield* Hooks.on(
-            KernelApi.hooks.started,
-            () =>
-              Effect.asVoid(
-                Effect.forkIn(
-                  Effect.flatMap(Effect.exit(Effect.scoped(script)), (exit) =>
-                    Deferred.done(done, exit),
-                  ),
-                  scope,
-                ),
-              ),
-            { stage: "extend" },
-          );
-        }),
-    });
-    const enabled = [
-      { definition: transcript, name: "transcript" },
-      { definition: modelsPlugin({ fetch: fake.fetch }), name: "models" },
-      { definition: loop, name: "loop" },
-      { definition: tools, name: "tools" },
-      ...plugins.map((definition, at) => ({ definition, name: `plugin-${at}` })),
-      { definition: ui, name: "ui" },
-    ];
-    const settings = { authFile: yield* authFile(dir) };
-    yield* makeDirectories(enabled.map(({ name }) => `${dir}/${name}`));
-    const result = yield* Effect.scoped(
-      Effect.andThen(
-        Layer.build(
-          Kernel.layer({
-            plugins: enabled.map(({ definition, name }) => ({
-              definition,
-              settings: name === "models" ? settings : {},
-              paths: { data: `${dir}/${name}`, user: `${dir}/user`, homedir: `${dir}/home` },
-            })),
-          }),
-        ),
-        Deferred.await(done),
-      ),
+    const root = dir ?? (yield* tempDir);
+    const result = yield* boot(
+      [
+        ["transcript", transcript],
+        [
+          "models",
+          modelsPlugin({ fetch: fake.fetch }),
+          { authFile: yield* authFile(`${root}/agent.db`, "sk-ant-test-0123456789") },
+        ],
+        ["loop", loop],
+        ["tools", tools],
+        ...plugins.map((definition, at) => [`plugin-${at}`, definition] as const),
+      ],
+      script,
+      { dir: root, handlers: more },
     );
     return { result, bodies: fake.bodies };
   });
-
-export const readAll = (session: SessionId) =>
-  Effect.map(
-    Actions.call(TranscriptApi.actions.read, { session, limit: 1000 }),
-    ({ entries }) => entries,
-  );
-
-// Waits, without polling, until the session's entries satisfy done.
-export const until = (session: SessionId, done: (entries: ReadonlyArray<Entry>) => boolean) =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      const committed = yield* Actions.subscribe(TranscriptApi.actions.tail, {});
-      if (done(yield* readAll(session))) return yield* readAll(session);
-      yield* Stream.runHead(
-        Stream.filterEffect(committed, (entry) =>
-          entry.session === session ? Effect.map(readAll(session), done) : Effect.succeed(false),
-        ),
-      );
-      return yield* readAll(session);
-    }),
-  );
-
-export const runEnds = (count: number) => (entries: ReadonlyArray<Entry>) =>
-  entries.filter(({ kind }) => kind === "run-end").length >= count;
 
 // Creates S1 in cwd and sends it one input.
 export const ask = (text: string, cwd = "/tmp/w") =>

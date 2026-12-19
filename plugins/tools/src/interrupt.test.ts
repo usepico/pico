@@ -6,7 +6,7 @@ import { LoopApi } from "@usepico/loop/api";
 import { called, resultsIn, said } from "@usepico/models/testing";
 import {
   ask,
-  dataDir,
+  tempDir,
   I2,
   KitApi,
   kinds,
@@ -31,7 +31,6 @@ describe("a tool call the run does not finish", () => {
       Effect.gen(function* () {
         const kit = yield* kitPlugin([hangGroup]);
         const { result, bodies } = yield* withKernel(
-          yield* dataDir,
           [[called("call_1", "kit_hang", {})], [said("刚才被打断了")]],
           [kit.definition],
           Effect.gen(function* () {
@@ -57,20 +56,20 @@ describe("a tool call the run does not finish", () => {
     "a restart during the tool's action writes resume, does not run the action again, and the request answers the call as failed, pico restarted",
     () =>
       Effect.gen(function* () {
-        const dir = yield* dataDir;
+        const dir = yield* tempDir;
         const first = yield* kitPlugin([hangGroup]);
         yield* withKernel(
-          dir,
           [[called("call_1", "kit_hang", {})]],
           [first.definition],
           Effect.andThen(ask("等一下"), Deferred.await(first.hanging)),
+          { dir },
         );
         const second = yield* kitPlugin([hangGroup]);
         const { result, bodies } = yield* withKernel(
-          dir,
           [[said("刚才重启了")]],
           [second.definition],
           until(S1, runEnds(1)),
+          { dir },
         );
         expect(second.hangs()).toBe(0);
         expect(kinds(result).slice(3)).toStrictEqual([

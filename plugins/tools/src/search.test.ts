@@ -3,7 +3,6 @@ import * as Effect from "effect/Effect";
 import { called, said } from "@usepico/models/testing";
 import {
   ask,
-  dataDir,
   KitApi,
   kitPlugin,
   mailPlugin,
@@ -31,7 +30,6 @@ const searched = (queries: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     const kit = yield* kitPlugin([kitGroup]);
     const { result } = yield* withKernel(
-      yield* dataDir,
       [queries.map((query, at) => called(`call_${at}`, "tool_search", { query })), [said("好")]],
       [todoPlugin().definition, mailPlugin(), kit.definition],
       Effect.andThen(ask("找工具"), until(S1, runEnds(1))),

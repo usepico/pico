@@ -16,8 +16,11 @@ in your reply.
 - **One owner.** Every table, entry kind, setting, and term belongs to one package. Others reach it
   through the owner's actions.
 - **Deletion test.** A layer stays only when deleting it would push complexity onto its callers.
-- **Clean break.** pico keeps no compatibility with its own past: one `0001` migration and no
-  legacy branches. A replacement migrates every caller and deletes the old path in the same PR.
+- **Clean break.** usepico has no users before its first release, so it keeps no compatibility with
+  its own past: no version numbers on protocols, files or packages, one `0001` migration per store
+  that changes in place, and no code or tests for older clients, homes or data. A replacement
+  migrates every caller and deletes the old path in the same PR. A home with old state is deleted
+  and installed again.
 - **Only what is needed.** Add a hook, option, or feature when a real plugin needs it.
 
 ## Direct design
@@ -142,7 +145,8 @@ Reviewers also check for:
 - README claims that are false;
 - branches, flags or cutoffs no caller reaches;
 - tests or mutants that only prove a deleted thing stays gone;
-- guards for features usepico never had, such as pico2's `optional?: never`;
+- guards for features usepico never had, such as pico2's `optional?: never`, and handling for older
+  usepico clients, homes or data;
 - additions the PR does not need.
 
 ## Pull requests

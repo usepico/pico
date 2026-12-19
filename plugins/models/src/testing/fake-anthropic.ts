@@ -4,8 +4,9 @@
 import * as Effect from "effect/Effect";
 import { AuthStorage } from "@oh-my-pi/pi-ai/auth-storage";
 
-type Block =
+export type Block =
   | { readonly type: "text"; readonly text: string }
+  | { readonly type: "thinking"; readonly text: string; readonly signature: string }
   | { readonly type: "call"; readonly id: string; readonly name: string; readonly input: unknown };
 
 export const said = (text: string): Block => ({ type: "text", text });
@@ -31,10 +32,19 @@ interface Seen {
   readonly body: unknown;
 }
 
-const sse = (events: ReadonlyArray<readonly [string, unknown]>): string =>
+export const sse = (events: ReadonlyArray<readonly [string, unknown]>): string =>
   events.map(([event, data]) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`).join("");
 
-const events = (blocks: ReadonlyArray<Block>): string =>
+export interface Usage {
+  readonly input: number;
+  readonly output: number;
+  readonly cacheRead: number;
+  readonly cacheWrite: number;
+}
+
+const usage0: Usage = { input: 10, output: 5, cacheRead: 0, cacheWrite: 0 };
+
+export const anthropicEvents = (blocks: ReadonlyArray<Block>, usage: Usage = usage0): string =>
   sse([
     [
       "message_start",
@@ -48,44 +58,49 @@ const events = (blocks: ReadonlyArray<Block>): string =>
           content: [],
           stop_reason: null,
           stop_sequence: null,
-          usage: { input_tokens: 10, output_tokens: 1 },
+          usage: {
+            input_tokens: usage.input,
+            output_tokens: 1,
+            cache_read_input_tokens: usage.cacheRead,
+            cache_creation_input_tokens: usage.cacheWrite,
+          },
         },
       },
     ],
-    ...blocks.flatMap((block, index): ReadonlyArray<readonly [string, unknown]> => [
-      [
-        "content_block_start",
-        {
-          type: "content_block_start",
-          index,
-          content_block:
-            block.type === "text"
-              ? { type: "text", text: "" }
-              : { type: "tool_use", id: block.id, name: block.name, input: {} },
-        },
-      ],
-      [
-        "content_block_delta",
-        {
-          type: "content_block_delta",
-          index,
-          delta:
-            block.type === "text"
-              ? { type: "text_delta", text: block.text }
-              : { type: "input_json_delta", partial_json: JSON.stringify(block.input) },
-        },
-      ],
-      ["content_block_stop", { type: "content_block_stop", index }],
-    ]),
+    ...blocks.flatMap((block, index): ReadonlyArray<readonly [string, unknown]> => {
+      const start =
+        block.type === "text"
+          ? { type: "text", text: "" }
+          : block.type === "thinking"
+            ? { type: "thinking", thinking: "", signature: "" }
+            : { type: "tool_use", id: block.id, name: block.name, input: {} };
+      const deltas =
+        block.type === "text"
+          ? [{ type: "text_delta", text: block.text }]
+          : block.type === "thinking"
+            ? [
+                { type: "thinking_delta", thinking: block.text },
+                { type: "signature_delta", signature: block.signature },
+              ]
+            : [{ type: "input_json_delta", partial_json: JSON.stringify(block.input) }];
+      return [
+        ["content_block_start", { type: "content_block_start", index, content_block: start }],
+        ...deltas.map(
+          (delta) =>
+            ["content_block_delta", { type: "content_block_delta", index, delta }] as const,
+        ),
+        ["content_block_stop", { type: "content_block_stop", index }],
+      ];
+    }),
     [
       "message_delta",
       {
         type: "message_delta",
         delta: {
-          stop_reason: blocks.some(({ type }) => type === "call") ? "tool_use" : "end_turn",
+          stop_reason: blocks.some((block) => block.type === "call") ? "tool_use" : "end_turn",
           stop_sequence: null,
         },
-        usage: { output_tokens: 5 },
+        usage: { output_tokens: usage.output },
       },
     ],
     ["message_stop", { type: "message_stop" }],
@@ -106,7 +121,9 @@ export const fakeAnthropic = (script: Script) => {
         { status: reply.status },
       );
     if (reply !== undefined)
-      return new Response(events(reply), { headers: { "content-type": "text/event-stream" } });
+      return new Response(anthropicEvents(reply), {
+        headers: { "content-type": "text/event-stream" },
+      });
     const { signal } = request;
     return new Promise((_, reject) => {
       signal.throwIfAborted();

@@ -138,6 +138,59 @@ describe("package.json", () => {
   });
 });
 
+describe("migrations", () => {
+  it("fails a migrations/ directory with a second migration, also in a subdirectory, and one whose migration is not 0001-<name>.ts", () => {
+    expect(
+      check({
+        "plugins/jobs/src/migrations/0001-jobs.ts": "export default [];\n",
+        "plugins/jobs/src/migrations/0002-x.ts": "export default [];\n",
+        "plugins/notes/src/migrations/0002-notes.ts": "export default [];\n",
+        "plugins/tasks/src/migrations/0001-tasks.ts": "export default [];\n",
+        "plugins/tasks/src/migrations/migrations/0001-inner.ts": "export default [];\n",
+        "plugins/todo/src/migrations/0001-todo.ts": "export default [];\n",
+        "plugins/todo/src/migrations/more/0002-x.ts": "export default [];\n",
+      }),
+    ).toEqual([
+      "plugins/jobs/src/migrations holds 0001-jobs.ts, 0002-x.ts; a migrations/ directory holds exactly one file, 0001-<name>.ts. Edit 0001 in place: pico keeps no compatibility before its first release.",
+      "plugins/notes/src/migrations holds 0002-notes.ts; a migrations/ directory holds exactly one file, 0001-<name>.ts. Edit 0001 in place: pico keeps no compatibility before its first release.",
+      "plugins/tasks/src/migrations holds 0001-tasks.ts, migrations/0001-inner.ts; a migrations/ directory holds exactly one file, 0001-<name>.ts. Edit 0001 in place: pico keeps no compatibility before its first release.",
+      "plugins/todo/src/migrations holds 0001-todo.ts, more/0002-x.ts; a migrations/ directory holds exactly one file, 0001-<name>.ts. Edit 0001 in place: pico keeps no compatibility before its first release.",
+    ]);
+  });
+
+  it("passes one 0001-<name>.ts in each migrations/ directory", () => {
+    expect(
+      check({
+        "plugins/jobs/src/migrations/0001-jobs.ts": "export default [];\n",
+        "plugins/notes/src/migrations/0001-notes.ts": "export default [];\n",
+      }),
+    ).toEqual([]);
+  });
+});
+
+describe("package versions", () => {
+  it("fails a package.json with a version field", () => {
+    expect(
+      check({
+        "plugins/jobs/package.json": `{ "name": "@usepico/jobs", "version": "0.1.0" }`,
+        "packages/kernel-api/package.json": `{ "name": "@usepico/kernel-api", "version": "0.1.0", "private": true }`,
+      }),
+    ).toEqual([
+      'packages/kernel-api/package.json has a "version" field; delete it: pico keeps no compatibility before its first release, so its packages carry no version.',
+      'plugins/jobs/package.json has a "version" field; delete it: pico keeps no compatibility before its first release, so its packages carry no version.',
+    ]);
+  });
+
+  it("passes a package.json without a version field", () => {
+    expect(
+      check({
+        "plugins/jobs/package.json": `{ "name": "@usepico/jobs", "private": true }`,
+        "packages/kernel-api/package.json": `{ "name": "@usepico/kernel-api", "dependencies": { "effect": "4.2.0" } }`,
+      }),
+    ).toEqual([]);
+  });
+});
+
 describe("file names", () => {
   it.each(["errors.ts", "utils.ts", "helpers.ts", "types.ts", "common.ts", "shared.ts", "misc.ts"])(
     "fails source code in a file named %s",

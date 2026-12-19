@@ -103,6 +103,31 @@ describe("pico/history/search filters", () => {
   );
 });
 
+describe("pico/history session ids", () => {
+  it.effect(
+    "takes any string: a read of one that names no session fails as not found, and in sessions or exceptSessions it matches nothing and leaves nothing out",
+    () =>
+      withHistory(
+        Effect.gen(function* () {
+          yield* create(S1);
+          const [m1] = yield* write(S1, [user("wren alpha")]);
+          yield* indexed(S1, m1);
+          expect(yield* failureOf(read({ session: "not-a-session" }))).toBe(
+            "no session has the id not-a-session",
+          );
+          const none = yield* search({ query: "wren", sessions: ["not-a-session"] });
+          expect({ hits: none.hits, more: none.more, text: none.text }).toEqual({
+            hits: [],
+            more: false,
+            text: "No match.",
+          });
+          expect(yield* newest({ sessions: ["not-a-session", S1] })).toEqual([m1]);
+          expect(yield* newest({ exceptSessions: ["not-a-session"] })).toEqual([m1]);
+        }),
+      ),
+  );
+});
+
 describe("pico/history defaults", () => {
   it.effect("search answers 8 matches and read 20 messages unless limit says otherwise", () =>
     withHistory(

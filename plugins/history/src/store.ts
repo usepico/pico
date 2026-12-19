@@ -24,8 +24,8 @@ export interface Filter {
 }
 
 export interface Scope extends Filter {
-  readonly sessions?: ReadonlyArray<SessionId>;
-  readonly exceptSessions?: ReadonlyArray<SessionId>;
+  readonly sessions?: ReadonlyArray<string>;
+  readonly exceptSessions?: ReadonlyArray<string>;
 }
 
 export interface Page {

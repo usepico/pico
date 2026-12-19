@@ -354,7 +354,7 @@ catcher = { test = 'plugins/history/src/deleted.test.ts', title = "forgets the m
 id = 'history: read answers messages of a deleted session whose id a new session took'
 file = 'plugins/history/src/read.ts'
 find = '''
-    yield* forgetReplaced(store, input.session);
+      yield* forgetReplaced(store, session);
 '''
 replace = ''
 catcher = { test = 'plugins/history/src/deleted.test.ts', title = "forgets the messages of a deleted session whose id a new session took, in search and in read" }
@@ -748,3 +748,31 @@ file = 'plugins/history/src/store.ts'
 find = 'Effect.andThen(sql.unsafe("PRAGMA secure_delete = ON"), sql`PRAGMA wal_checkpoint(TRUNCATE)`)'
 replace = 'sql.unsafe("PRAGMA secure_delete = ON")'
 catcher = { test = 'plugins/history/src/deleted.test.ts', title = "truncates at start the -wal that a crash left, which may hold dropped text" }
+
+[[mutant]]
+id = 'history: read refuses a session id that is not a ULID as invalid input'
+file = 'plugins/history/src/api.ts'
+find = '        session: Schema.String,'
+replace = '        session: SessionId,'
+catcher = { test = 'plugins/history/src/filters.test.ts', title = 'takes any string: a read of one that names no session fails as not found, and in sessions or exceptSessions it matches nothing and leaves nothing out' }
+
+[[mutant]]
+id = 'history: search refuses sessions that are not ULIDs as invalid input'
+file = 'plugins/history/src/api.ts'
+find = 'sessions: Schema.optionalKey(Schema.NonEmptyArray(Schema.String)),'
+replace = 'sessions: Schema.optionalKey(Schema.NonEmptyArray(SessionId)),'
+catcher = { test = 'plugins/history/src/filters.test.ts', title = 'takes any string: a read of one that names no session fails as not found, and in sessions or exceptSessions it matches nothing and leaves nothing out' }
+
+[[mutant]]
+id = 'history: search refuses exceptSessions that are not ULIDs as invalid input'
+file = 'plugins/history/src/api.ts'
+find = 'exceptSessions: Schema.optionalKey(Schema.Array(Schema.String)),'
+replace = 'exceptSessions: Schema.optionalKey(Schema.Array(SessionId)),'
+catcher = { test = 'plugins/history/src/filters.test.ts', title = 'takes any string: a read of one that names no session fails as not found, and in sessions or exceptSessions it matches nothing and leaves nothing out' }
+
+[[mutant]]
+id = 'history: read asks pico/transcript about an id that is not a session id'
+file = 'plugins/history/src/read.ts'
+find = 'if (!isSessionId(session))'
+replace = 'if (!isSessionId(session) && false)'
+catcher = { test = 'plugins/history/src/filters.test.ts', title = 'takes any string: a read of one that names no session fails as not found, and in sessions or exceptSessions it matches nothing and leaves nothing out' }

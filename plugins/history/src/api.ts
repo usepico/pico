@@ -57,8 +57,8 @@ export const HistoryApi = Plugin.api("pico/history", {
       ].join(" "),
       input: Schema.Struct({
         query: Schema.String,
-        sessions: Schema.optionalKey(Schema.NonEmptyArray(SessionId)),
-        exceptSessions: Schema.optionalKey(Schema.Array(SessionId)),
+        sessions: Schema.optionalKey(Schema.NonEmptyArray(Schema.String)),
+        exceptSessions: Schema.optionalKey(Schema.Array(Schema.String)),
         ...Filter,
         order: Schema.optionalKey(Schema.Literals(["relevance", "newest"])),
         limit: Schema.optionalKey(
@@ -83,7 +83,7 @@ export const HistoryApi = Plugin.api("pico/history", {
         `The text shows the first ${shownLength} characters of a message.`,
       ].join(" "),
       input: Schema.Struct({
-        session: SessionId,
+        session: Schema.String,
         ...Filter,
         around: Schema.optionalKey(Seq),
         window: Schema.optionalKey(

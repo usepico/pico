@@ -387,6 +387,15 @@ replace = '''
 catcher = { test = 'plugins/history/src/filters.test.ts', title = "answers how many messages match, the same number the text shows, on every page and past the last" }
 
 [[mutant]]
+id = 'history: search output leaves total out'
+file = 'plugins/history/src/api.ts'
+find = '''
+        total: between(0, Number.MAX_SAFE_INTEGER),
+'''
+replace = ''
+catcher = { test = 'plugins/history/src/filters.test.ts', title = "answers how many messages match, the same number the text shows, on every page and past the last" }
+
+[[mutant]]
 id = 'history: search answers 20 by default'
 file = 'plugins/history/src/api.ts'
 find = 'export const searchLimit = { default: 8, max: 50 } as const;'

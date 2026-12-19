@@ -143,21 +143,32 @@ describe("pico-runtime daemon with plugins installed on disk", () => {
       Effect.gen(function* () {
         const root = yield* tempDir;
         const home = `${root}/home`;
-        const versions = yield* installed(root, home, { "@acme/plugin-hang": "plugin-hang" });
+        const versions = yield* installed(root, home, {});
         const record = `${home}/state/plugins-loaded.json`;
+        const plugins = `${home}/state/plugins.json`;
+        const changed = jsonText(versions);
+        yield* writeFile(`${root}/changed.json`, changed);
+        // While the daemon loads it, this module notes whether the record exists and edits plugins.json.
+        const edit = `${home}/plugins/@acme/plugin-edit/v1`;
+        const server = `${home}/plugins/@usepico/server/${versions["@usepico/server"]}`;
+        yield* writeFile(
+          `${edit}/package.json`,
+          (yield* fileText(`${server}/package.json`)).replace(
+            "@usepico/server",
+            "@acme/plugin-edit",
+          ),
+        );
+        yield* writeFile(
+          `${edit}/dist/index.js`,
+          `import { copyFileSync, existsSync, writeFileSync } from "node:fs";
+writeFileSync("${root}/seen", String(existsSync("${record}")));
+copyFileSync("${root}/changed.json", "${plugins}");
+`,
+        );
+        yield* writeFile(plugins, jsonText({ ...versions, "@acme/plugin-edit": "v1" }));
         yield* writeFile(record, "{}\n");
-        const loading = yield* spawned({ args: ["--home", home, "daemon"], root });
-        const removed = Effect.gen(function* () {
-          while (yield* exists(record)) yield* Effect.sleep("20 millis");
-          return "removed while it loads";
-        });
-        expect(
-          yield* Effect.raceFirst(removed, Effect.as(loading.ready, "still there once ready")),
-        ).toBe("removed while it loads");
-        const { "@acme/plugin-hang": _hang, ...rest } = versions;
-        const changed = jsonText(rest);
-        yield* writeFile(`${home}/state/plugins.json`, changed);
-        yield* loading.ready;
+        const loading = yield* started(root, home);
+        expect(yield* fileText(`${root}/seen`)).toBe("false");
         expect(yield* exists(record)).toBe(false);
         yield* loading.signal("SIGTERM");
         expect(yield* loading.exited).toBe(0);

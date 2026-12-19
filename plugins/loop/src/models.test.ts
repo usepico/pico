@@ -4,7 +4,7 @@ import { Actions } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { TranscriptApi } from "@usepico/transcript/api";
 import { modelsPlugin } from "@usepico/models";
-import { fakeAnthropic } from "../test/fake-anthropic.ts";
+import { fakeAnthropic, said } from "@usepico/models/testing";
 import { asUi, authFile, dataDir, fable, I1, runEnds, S1, S2, shown, until } from "../test/loop.ts";
 
 describe("with the real pico/models", () => {
@@ -13,7 +13,7 @@ describe("with the real pico/models", () => {
     () =>
       Effect.gen(function* () {
         const dir = yield* dataDir;
-        const fake = fakeAnthropic(["先看一下电源"]);
+        const fake = fakeAnthropic([[said("先看一下电源")]]);
         const models = {
           definition: modelsPlugin({ fetch: fake.fetch }),
           settings: { authFile: yield* authFile(dir, "anthropic", "sk-ant-test-0123456789") },
@@ -46,11 +46,11 @@ describe("with the real pico/models", () => {
           stop: "end",
           seen: runStart?.seq,
         });
-        expect(fake.seen).toHaveLength(1);
-        expect(fake.seen[0]?.body).toMatchObject({
+        expect(fake.requests).toHaveLength(1);
+        expect(fake.requests[0]?.body).toMatchObject({
           messages: [{ role: "user", content: [{ type: "text", text: "打印机打印不了" }] }],
         });
-        expect(fake.seen[0]?.headers.get("x-claude-code-session-id")).toBe(S1);
+        expect(fake.requests[0]?.headers.get("x-claude-code-session-id")).toBe(S1);
       }).pipe(Effect.scoped),
   );
 

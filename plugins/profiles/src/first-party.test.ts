@@ -8,7 +8,7 @@ import { jobs } from "@usepico/jobs";
 import { Action, Hooks, Plugin } from "@usepico/kernel-api";
 import { shell } from "@usepico/shell";
 import { ToolsApi } from "@usepico/tools/api";
-import { called, said, systemIn, toolNamesIn } from "../test/fake-anthropic.ts";
+import { called, said, systemIn, toolNamesIn } from "@usepico/models/testing";
 import { assign, dataDir, S1, S2, S3, toolResults, turn, withKernel } from "../test/profiles.ts";
 
 const LaterApi = Plugin.api("acme/later", {

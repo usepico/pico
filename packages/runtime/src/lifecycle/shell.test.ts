@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 import * as Host from "@usepico/host";
-import { authFile, commandModel } from "../../test/fake-anthropic.ts";
+import { authFile, fakeAnthropic, runCommands, serve } from "@usepico/models/testing";
 import { withFirstParty } from "../../test/first-party.ts";
 import { builtInto, leftRunning, pico } from "../../test/lifecycle-process.ts";
 import { clientOf, created, finished, tempDir, writeFile } from "../../test/runtime-process.ts";
@@ -92,7 +92,7 @@ describe("pico/shell on a compiled runtime under pico start, restart and stop", 
             `${home}/user/pico.toml`,
             `[plugins."@usepico/models"]\nauthFile = "${auth}"\n`,
           );
-          const env = { ANTHROPIC_BASE_URL: yield* commandModel };
+          const env = { ANTHROPIC_BASE_URL: yield* serve(fakeAnthropic(runCommands)) };
           const lifecycle = (command: string) =>
             Effect.gen(function* () {
               const from = yield* Clock.currentTimeMillis;

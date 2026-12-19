@@ -3,7 +3,7 @@ import { hashlineFileHash } from "@oh-my-pi/pi-natives";
 import * as Effect from "effect/Effect";
 import { Actions } from "@usepico/kernel-api";
 import { FilesApi } from "@usepico/files/api";
-import { called, resultsIn, said } from "../test/fake-anthropic.ts";
+import { called, resultsIn, said } from "@usepico/models/testing";
 import {
   askAndWait,
   failureOf,

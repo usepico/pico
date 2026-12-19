@@ -4,7 +4,7 @@ import { Hooks, Plugin } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { type Tool, ToolName } from "@usepico/models/api";
 import { ToolsApi } from "@usepico/tools/api";
-import { called, said, systemIn, toolNamesIn } from "../test/fake-anthropic.ts";
+import { called, said, systemIn, toolNamesIn } from "@usepico/models/testing";
 import {
   ask,
   dataDir,

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { hashlineFileHash } from "@oh-my-pi/pi-natives";
 import * as Effect from "effect/Effect";
-import { called, resultsIn, said, toolSchemasIn } from "../test/fake-anthropic.ts";
+import { called, resultsIn, said, toolSchemasIn } from "@usepico/models/testing";
 import {
   askAndWait,
   exists,

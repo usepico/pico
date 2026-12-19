@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { files } from "@usepico/files";
 import { workspaces } from "@usepico/workspaces";
-import { said, systemIn, toolNamesIn } from "../test/fake-anthropic.ts";
+import { said, systemIn, toolNamesIn } from "@usepico/models/testing";
 import { assign, dataDir, S1, S2, turn, withKernel } from "../test/profiles.ts";
 
 const deferredWorkspaces = [

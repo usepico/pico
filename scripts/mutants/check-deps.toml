@@ -479,6 +479,20 @@ replace = ''
 catcher = { test = 'scripts/check-deps-ui.test.ts', title = "the renderer and desktop layers > passes the desktop importing ui-api, the renderer and @usepico/server/protocol, and its fixture plugins importing kernel-api and /api entries, and fails desktop code importing any other plugin entry, another plugin's /protocol entry among them, or the kernel" }
 
 [[mutant]]
+id = "layer table: a plugin's test code may not import another plugin's /testing entry"
+file = 'scripts/check-deps.ts'
+find = 'if (testCode && own.layer === "plugin" && specifier === `${target.name}/testing`)'
+replace = 'if (false)'
+catcher = { test = 'scripts/check-deps.test.ts', title = "passes a plugin's tests and test helpers importing another plugin's /testing entry, and fails the plugin's code and the desktop's and the mobile app's tests importing it" }
+
+[[mutant]]
+id = "layer table: every layer's test code imports a plugin's /testing entry"
+file = 'scripts/check-deps.ts'
+find = 'if (testCode && own.layer === "plugin" && specifier === `${target.name}/testing`)'
+replace = 'if (testCode && specifier === `${target.name}/testing`)'
+catcher = { test = 'scripts/check-deps.test.ts', title = "passes a plugin's tests and test helpers importing another plugin's /testing entry, and fails the plugin's code and the desktop's and the mobile app's tests importing it" }
+
+[[mutant]]
 id = "layer table: desktop test code imports no plugin's /api entry"
 file = 'scripts/check-deps.ts'
 find = 'testCode ? [`${target.name}/api`, target.name] : []'

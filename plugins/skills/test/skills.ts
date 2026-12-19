@@ -30,7 +30,7 @@ import { tools } from "@usepico/tools";
 import { ToolsApi } from "@usepico/tools/api";
 import { transcript } from "@usepico/transcript";
 import { type Entry, SessionId, TranscriptApi } from "@usepico/transcript/api";
-import { fakeAnthropic } from "./fake-anthropic.ts";
+import { fakeAnthropic, said } from "@usepico/models/testing";
 
 const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 const inputs = [
@@ -180,7 +180,7 @@ export const withKernel = <A>(
   script: Script<A>,
 ) =>
   Effect.gen(function* () {
-    const fake = fakeAnthropic();
+    const fake = fakeAnthropic(() => [said("好")]);
     const done = yield* Deferred.make<A, ActionFailed>();
     const ui = Plugin.define(UiApi, {
       requires: [LoopApi, TranscriptApi],

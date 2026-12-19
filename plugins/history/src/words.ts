@@ -1,18 +1,22 @@
-// FTS5's unicode61 tokenizer splits text into runs of letters, digits, marks and private-use
-// characters. CJK text has no spaces between words, so the index gets every CJK character as a
-// token of its own, and a query matches CJK text as a run of single characters. Where spaces or
-// symbols part two tokens and one is CJK, a gap token stands between them, so a run of CJK
-// characters matches only where the text holds them side by side.
+// FTS5's unicode61 tokenizer splits text into runs of letters, digits, private-use characters and
+// some combining marks; a table of its own takes the other marks, such as Devanagari vowel signs,
+// kana voicing marks and variation selectors, for separators. pico/history gives FTS5 text it has
+// split itself: every CJK character is a token of its own, so a query matches CJK text as a run of
+// single characters, and every mark but the diacritics unicode61 drops becomes a private-use
+// character of its own, so the index and the highlights part words at the same places. Where
+// spaces or symbols part two tokens and one is CJK or a mark, a gap token stands between them, so
+// such a run matches only where the text holds it side by side.
 const cjkClass = String.raw`\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}`;
+// The combining diacritics unicode61 drops wherever they stand, measured with fts5vocab.
+const droppedClass = String.raw`\u0300-\u0304\u0306-\u030C\u030F\u0311\u031B\u0323-\u0328\u032D\u032E\u0330\u0331`;
 const gap = "\uE000";
-const wordChar = String.raw`(?!\uE000)[\p{L}\p{N}\p{M}\p{Co}]`;
+const letter = String.raw`(?![${cjkClass}\uE000])[\p{L}\p{N}\p{Co}]`;
 const tokenPattern = new RegExp(
-  `(?<cjk>[${cjkClass}])|(?<mark>(?<=[${cjkClass}]\\p{M}*)\\p{M})|(?:(?![${cjkClass}])${wordChar})+`,
+  `(?<cjk>(?!\\p{M})[${cjkClass}])|(?:${letter}(?:${letter}|[${droppedClass}])*)|(?<mark>\\p{M})`,
   "gu",
 );
+const droppedMarks = new RegExp(`[${droppedClass}]`, "gu");
 
-// unicode61 takes the marks that follow CJK characters, such as kana voicing marks and variation
-// selectors, for separators, so each becomes a private-use character of its own.
 const markToken = (mark: string) => {
   const code = mark.codePointAt(0) ?? 0;
   return String.fromCodePoint((code < 0x10000 ? 0xf0000 : 0x100000) + (code & 0xffff));
@@ -22,7 +26,7 @@ interface Token {
   readonly start: number;
   readonly end: number;
   readonly text: string;
-  // A CJK character, a mark after one, or a gap: matched exactly, never as a prefix.
+  // A CJK character, a mark, or a gap: matched exactly, never as a prefix.
   readonly exact: boolean;
 }
 
@@ -53,13 +57,11 @@ export const indexedText = (text: string) =>
     .map((token) => token.text)
     .join(" ");
 
-// The combining diacritics unicode61 drops wherever they stand, measured with fts5vocab.
-const droppedMarks =
-  /[\u0300-\u0304\u0306-\u030C\u030F\u0311\u031B\u0323-\u0328\u032D\u032E\u0330\u0331]/gu;
-
-// unicode61 lowercases, and folds a Latin letter with one diacritic to its base letter.
+// unicode61 lowercases, folds a final sigma to σ, and folds a Latin letter with one diacritic to
+// its base letter.
 const foldChar = (char: string) => {
   const lower = char.toLowerCase();
+  if (lower === "ς") return "σ";
   if (!/\p{Script=Latin}/u.test(char)) return lower;
   const [base, mark, ...rest] = lower.normalize("NFD");
   return base !== undefined && mark !== undefined && rest.length === 0 && /\p{M}/u.test(mark)

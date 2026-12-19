@@ -14,8 +14,8 @@ export const forgetDeleted = (store: Store) =>
     const sessions = yield* Actions.call(TranscriptApi.actions.list, {});
     if (through === undefined) return sessions;
     const live = new Set<string>(sessions.map(({ id }) => id));
-    for (const session of yield* store.sessions)
-      if (!live.has(session)) yield* store.drop(session, { through });
+    const gone = (yield* store.sessions).filter((session) => !live.has(session));
+    yield* store.drop(gone.map((session) => ({ session, range: { through } })));
     return sessions;
   });
 
@@ -27,9 +27,8 @@ export const forgetReplaced = (store: Store, session: SessionId) =>
     if (through === undefined) return false;
     const { entries } = yield* Actions.call(TranscriptApi.actions.read, { session, limit: 1 });
     const first = entries[0];
-    const dropped = yield* store.drop(
-      session,
-      first === undefined ? { through } : { before: first.seq },
-    );
+    const dropped = yield* store.drop([
+      { session, range: first === undefined ? { through } : { before: first.seq } },
+    ]);
     return dropped > 0;
   });

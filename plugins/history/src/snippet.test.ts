@@ -17,6 +17,8 @@ const texts = {
   decomposed: "jalapen\u0303os",
   apart: `sanderling first. ${filler} turnstone next. ${filler} sanderling and turnstone together.`,
   longWord: `zebra${"q".repeat(250)} and more`,
+  devanagari: `${filler} किसान`,
+  greek: `${filler} ΚΌΣΜΟΣ`,
   many: `${"plover ".repeat(3000)}a dunlin ${"plover ".repeat(20)}`,
 };
 
@@ -110,6 +112,19 @@ describe("the snippet of a match", () => {
             expect((yield* snippetFor("naive Cafe")).marked).toEqual(["NAÏVE", "café"]);
             expect((yield* snippetFor("й")).marked).toEqual(["й"]);
             expect((yield* snippetFor("jalapenos")).marked).toEqual(["jalapen\u0303os"]);
+          }),
+        ),
+      ),
+  );
+
+  it.effect(
+    "marks words where unicode61 parts and folds them: inside a Devanagari word, and with a final sigma",
+    () =>
+      withHistory(
+        withTexts(
+          Effect.gen(function* () {
+            expect((yield* snippetFor("सान")).marked).toEqual(["सान"]);
+            expect((yield* snippetFor("κόσμος")).marked).toEqual(["ΚΌΣΜΟΣ"]);
           }),
         ),
       ),

@@ -129,21 +129,41 @@ const store = (sql: SqlClient.SqlClient) => {
           ([row]) => row?.seq ?? undefined,
         ),
       ),
-    // Drops the session's messages before a seq or up to one, and answers how many.
-    drop: (session: SessionId, range: { readonly before: Seq } | { readonly through: Seq }) => {
-      const within = "before" in range ? sql`seq < ${range.before}` : sql`seq <= ${range.through}`;
-      return Effect.orDie(
-        sql.withTransaction(
-          Effect.andThen(
-            sql`DELETE FROM words WHERE rowid IN (SELECT seq FROM messages WHERE session = ${session} AND ${within})`,
+    // Drops each session's messages before a seq or up to one, and answers how many. Rewriting the
+    // FTS index and truncating the -wal leave no dropped word on disk: a contentless delete only
+    // marks the row, and SQLite's own checkpoints keep old -wal frames.
+    drop: (
+      drops: ReadonlyArray<{
+        readonly session: SessionId;
+        readonly range: { readonly before: Seq } | { readonly through: Seq };
+      }>,
+    ) =>
+      Effect.orDie(
+        sql
+          .withTransaction(
             Effect.map(
-              sql`DELETE FROM messages WHERE session = ${session} AND ${within} RETURNING seq`,
-              (rows) => rows.length,
+              Effect.forEach(drops, ({ session, range }) => {
+                const within =
+                  "before" in range ? sql`seq < ${range.before}` : sql`seq <= ${range.through}`;
+                return Effect.andThen(
+                  sql`DELETE FROM words WHERE rowid IN (SELECT seq FROM messages WHERE session = ${session} AND ${within})`,
+                  sql`DELETE FROM messages WHERE session = ${session} AND ${within} RETURNING seq`,
+                );
+              }),
+              (deleted) => deleted.reduce((count, rows) => count + rows.length, 0),
+            ),
+          )
+          .pipe(
+            Effect.tap((dropped) =>
+              dropped === 0
+                ? Effect.void
+                : Effect.andThen(
+                    sql`INSERT INTO words(words) VALUES ('optimize')`,
+                    sql`PRAGMA wal_checkpoint(TRUNCATE)`,
+                  ),
             ),
           ),
-        ),
-      );
-    },
+      ),
     // words.rowid is the message's seq, and FTS5 reads matches in rowid order, so newest stops
     // after limit matches; bm25 scores every match. Without a filter, only words is counted.
     search: (
@@ -192,4 +212,9 @@ const store = (sql: SqlClient.SqlClient) => {
 export type Store = ReturnType<typeof store>;
 
 export const openStore = (dir: string) =>
-  Effect.map(Sqlite.open(`${dir}/index-1.db`, { "0001_index": indexTables }), store);
+  Effect.map(
+    Effect.tap(Sqlite.open(`${dir}/index-1.db`, { "0001_index": indexTables }), (sql) =>
+      sql.unsafe("PRAGMA secure_delete = ON"),
+    ),
+    store,
+  );

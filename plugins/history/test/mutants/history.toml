@@ -565,8 +565,8 @@ catcher = { test = 'plugins/history/src/words.test.ts', title = "answers for one
 [[mutant]]
 id = 'history: a session emptied by deletion keeps its messages'
 file = 'plugins/history/src/forget.ts'
-find = 'first === undefined ? { through } : { before: first.seq },'
-replace = 'first === undefined ? { before: 0 } : { before: first.seq },'
+find = 'range: first === undefined ? { through } : { before: first.seq } },'
+replace = 'range: first === undefined ? { before: 0 } : { before: first.seq } },'
 catcher = { test = 'plugins/history/src/deleted.test.ts', title = "forgets the messages of a deleted session whose id a new session took, in search and in read" }
 
 [[mutant]]
@@ -699,3 +699,45 @@ file = 'plugins/history/src/ingest.ts'
 find = '  }).pipe(Effect.ensuring(Ref.set(caughtUp, false)), Effect.scoped);'
 replace = '  }).pipe(Effect.scoped);'
 catcher = { test = 'plugins/history/src/restart.test.ts', title = "says that matches may be missing while it waits to index again after a failure, and stops once it has caught up" }
+
+[[mutant]]
+id = 'history: a dropped message stays in deleted pages'
+file = 'plugins/history/src/store.ts'
+find = 'sql.unsafe("PRAGMA secure_delete = ON")'
+replace = 'sql.unsafe("PRAGMA secure_delete = OFF")'
+catcher = { test = 'plugins/history/src/deleted.test.ts', title = "keeps a forgotten session's words in neither index-1.db nor its -wal once a search answers" }
+
+[[mutant]]
+id = 'history: a dropped message keeps its words in the FTS index'
+file = 'plugins/history/src/store.ts'
+find = "sql`INSERT INTO words(words) VALUES ('optimize')`,"
+replace = "sql`SELECT 1`,"
+catcher = { test = 'plugins/history/src/deleted.test.ts', title = "keeps a forgotten session's words in neither index-1.db nor its -wal once a search answers" }
+
+[[mutant]]
+id = 'history: a dropped message stays in the -wal'
+file = 'plugins/history/src/store.ts'
+find = 'sql`PRAGMA wal_checkpoint(TRUNCATE)`,'
+replace = 'sql`PRAGMA wal_checkpoint(PASSIVE)`,'
+catcher = { test = 'plugins/history/src/deleted.test.ts', title = "keeps a forgotten session's words in neither index-1.db nor its -wal once a search answers" }
+
+[[mutant]]
+id = 'history: a mark after a letter stays in its word'
+file = 'plugins/history/src/words.ts'
+find = '(?:${letter}(?:${letter}|[${droppedClass}])*)'
+replace = '(?:${letter}(?:${letter}|\\p{M})*)'
+catcher = { test = 'plugins/history/src/words.test.ts', title = "answers for one-, two- and five-character Chinese and a mixed query exactly the messages a LIKE scan finds, Latin words as word prefixes" }
+
+[[mutant]]
+id = 'history: a Hangul tone mark is a CJK character'
+file = 'plugins/history/src/words.ts'
+find = '(?<cjk>(?!\\p{M})[${cjkClass}])'
+replace = '(?<cjk>[${cjkClass}])'
+catcher = { test = 'plugins/history/src/words.test.ts', title = "answers for one-, two- and five-character Chinese and a mixed query exactly the messages a LIKE scan finds, Latin words as word prefixes" }
+
+[[mutant]]
+id = 'history: highlights keep a final sigma'
+file = 'plugins/history/src/words.ts'
+find = 'if (lower === "ς") return "σ";'
+replace = ''
+catcher = { test = 'plugins/history/src/snippet.test.ts', title = "marks words where unicode61 parts and folds them: inside a Devanagari word, and with a final sigma" }

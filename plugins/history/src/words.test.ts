@@ -30,6 +30,10 @@ const fixture = [
   said("压缩 上下文"),
   user("か\u3099く"),
   user("かく"),
+  user("किसान"),
+  user("काम"),
+  user("가\u302E나"),
+  user("가나"),
 ] as const;
 
 describe("pico/history/search matches words", () => {
@@ -39,8 +43,11 @@ describe("pico/history/search matches words", () => {
       withHistory(
         Effect.gen(function* () {
           yield* create(S1);
-          const [a, b, , d, e, f, g, h, , j, , l, m, n, o, p] = yield* write(S1, fixture);
-          yield* indexed(S1, p);
+          const [a, b, , d, e, f, g, h, , j, , l, m, n, o, p, q, r, t, u] = yield* write(
+            S1,
+            fixture,
+          );
+          yield* indexed(S1, u);
           const found = (query: string) =>
             Effect.map(search({ query, limit: 50 }), (answer) =>
               seqsOf(answer).toSorted((x, y) => x - y),
@@ -56,6 +63,12 @@ describe("pico/history/search matches words", () => {
           expect(yield* found("か")).toEqual([o, p]);
           expect(yield* found("か\u3099")).toEqual([o]);
           expect(yield* found("か\u3099く")).toEqual([o]);
+          expect(yield* found("क")).toEqual([q, r]);
+          expect(yield* found("कि")).toEqual([q]);
+          expect(yield* found("सान")).toEqual([q]);
+          expect(yield* found("का")).toEqual([r]);
+          expect(yield* found("가나")).toEqual([u]);
+          expect(yield* found("가\u302E나")).toEqual([t]);
           expect(yield* found("rewind 回退")).toEqual([b, l]);
           expect(yield* found("compaction")).toEqual([g]);
           expect(yield* found("repl")).toEqual([h]);

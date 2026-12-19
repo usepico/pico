@@ -159,6 +159,57 @@ describe("pico/history forgets deleted sessions", () => {
       }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
   );
 
+  it.effect(
+    "keeps a forgotten session's words in neither index-1.db nor its -wal once a search answers",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const dir = yield* fs.makeTempDirectoryScoped();
+        const secret = `QQ${crypto
+          .randomUUID()
+          .replaceAll(/[^a-f]/gu, "")
+          .toUpperCase()}SECRET`;
+        const files = [`${dir}/history/index-1.db`, `${dir}/history/index-1.db-wal`];
+        const holding = (word: string) =>
+          Effect.orDie(
+            Effect.forEach(files, (file) =>
+              Effect.map(fs.readFile(file), (bytes) =>
+                new TextDecoder().decode(bytes).includes(word),
+              ),
+            ),
+          );
+        const found = yield* withHistory(
+          Effect.gen(function* () {
+            yield* create(S1);
+            yield* create(S2);
+            for (let at = 0; at < 3; at += 1) {
+              const [kept] = yield* write(S2, [user(`the heron flies ${at}`)]);
+              yield* indexed(S2, kept);
+            }
+            const [gone] = yield* write(S1, [user(`the heron hides ${secret}`)]);
+            yield* indexed(S1, gone);
+            const before = {
+              text: (yield* holding(secret)).includes(true),
+              word: (yield* holding(secret.toLowerCase())).includes(true),
+            };
+            yield* deleteSession(S1);
+            yield* search({ query: "heron" });
+            return {
+              before,
+              text: yield* holding(secret),
+              word: yield* holding(secret.toLowerCase()),
+            };
+          }),
+          { dir },
+        );
+        expect(found).toStrictEqual({
+          before: { text: true, word: true },
+          text: [false, false],
+          word: [false, false],
+        });
+      }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
+  );
+
   it.effect("counts no match of a deleted session, also one past the page it answers", () =>
     withHistory(
       Effect.gen(function* () {

@@ -1,47 +1,34 @@
 import { useMemo } from "react";
-import { View } from "react-native";
+import { Text, View } from "react-native";
 import {
   alwaysInFront,
   attemptingToConnect,
   attemptingToReconnect,
-  Banner,
-  clientStore,
-  Notice,
-  Roots,
-  Surface,
+  connected,
+  type Shown,
   useConnection,
 } from "@usepico/renderer";
-import { drag } from "@usepico/renderer/drag";
 import type { Bridge } from "../bridge.ts";
-import { sha256 } from "./client.ts";
 import { attempt } from "./connect.ts";
-import { bridgeSql } from "./sql.ts";
 
-// The window: the UI root pico/server's Initialize names, or why there is none. While no connection
-// is up, what it last showed, in this launch or the last, stays in place under a banner.
+const said = (shown: Shown<string>) => {
+  switch (shown._tag) {
+    case "Starting":
+      return undefined;
+    case "Connected":
+      return connected;
+    case "Down":
+      return (shown.down.lost ? attemptingToReconnect : attemptingToConnect)(shown.down.failure);
+  }
+};
+
+// The window: whether it is connected to the pico/server of its home, or why not.
 export const App = ({ bridge }: { readonly bridge: Bridge }) => {
-  const store = useMemo(() => clientStore(bridgeSql(bridge.sql)), [bridge]);
   const connect = useMemo(() => attempt(bridge), [bridge]);
-  const { client, shown } = useConnection(connect, sha256, alwaysInFront, store);
-  const { roots, down } = shown;
+  const text = said(useConnection(connect, alwaysInFront));
   return (
-    <View style={{ flex: 1 }}>
-      <Surface>
-        {roots === undefined ? (
-          down === undefined ? null : (
-            <Notice text={attemptingToConnect(down.failure)} />
-          )
-        ) : (
-          <>
-            {down === undefined ? null : (
-              <Banner
-                text={(down.lost ? attemptingToReconnect : attemptingToConnect)(down.failure)}
-              />
-            )}
-            <Roots roots={roots} client={client} store={store} drag={drag} />
-          </>
-        )}
-      </Surface>
+    <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24 }}>
+      {text === undefined ? null : <Text style={{ textAlign: "center" }}>{text}</Text>}
     </View>
   );
 };

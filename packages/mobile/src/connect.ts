@@ -6,7 +6,6 @@ import * as Layer from "effect/Layer";
 import * as RpcClient from "effect/rpc/RpcClient";
 import * as Socket from "effect/socket/Socket";
 import {
-  type Client,
   connectWith,
   Disconnected,
   type Endpoint,
@@ -77,7 +76,7 @@ const problemOf = (error: { readonly message: string } | NotRunning): string => 
 };
 
 export type Opened =
-  | { readonly _tag: "Connected"; readonly client: Client }
+  | { readonly _tag: "Connected" }
   | { readonly _tag: "Unreachable"; readonly problem: string; readonly tokenRefused: boolean };
 
 // pico/server ends its streams and closes the websocket cleanly when it stops, so no call or
@@ -95,7 +94,7 @@ export const open = (endpoint: Endpoint, lost: (problem: string) => void, openSo
     };
     return yield* connectWith(transport(openSocket), endpoint).pipe(
       Effect.provideService(RpcClient.ConnectionHooks, hooks),
-      Effect.map((client): Opened => ({ _tag: "Connected", client })),
+      Effect.map((): Opened => ({ _tag: "Connected" })),
       Effect.catch((error) =>
         Effect.succeed<Opened>({
           _tag: "Unreachable",

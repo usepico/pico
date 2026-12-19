@@ -13,12 +13,6 @@ export type Connection = typeof Connection.Type;
 export interface Bridge {
   readonly connection: () => Promise<unknown>;
   readonly unopened: (endpoint: unknown) => Promise<unknown>;
-  // Runs one statement on the window's SQLite database, answering its rows as objects or arrays.
-  readonly sql: (
-    sql: string,
-    params: ReadonlyArray<unknown>,
-    mode: "rows" | "values",
-  ) => Promise<unknown>;
 }
 
 // Why a websocket did not open, as the main process answers it over IPC. IPC keeps no class

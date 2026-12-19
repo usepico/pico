@@ -1,5 +1,5 @@
 # @usepico/renderer
 
-Draws the views a client subscribes to as React Native components, and keeps the device state and a cache of views in the client's SQLite database.
+Connects a client shell to pico/server again each time its connection is lost, and words what the shell says about the connection.
 
-Owns: the client database's tables `device_state`, `roots`, `views`, `view_rows`, `row_texts`, `row_devices`, `rendered` and `texts`.
+Owns: the waits between a shell's connection attempts, and the texts a shell shows for the state of its connection.

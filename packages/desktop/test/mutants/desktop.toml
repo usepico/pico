@@ -46,7 +46,7 @@ id = 'desktop: the window reaches any host'
 file = 'packages/desktop/src/window.ts'
 find = '"connect-src ws://127.0.0.1:*",'
 replace = '"connect-src *",'
-catcher = { test = 'packages/desktop/src/main.test.ts', title = 'lets the window run its own scripts and device code, load nothing remote, and reach only websockets on this machine' }
+catcher = { test = 'packages/desktop/src/main.test.ts', title = 'lets the window run its own scripts, load nothing remote, and reach only websockets on this machine' }
 
 [[mutant]]
 id = 'desktop: the window navigates where a page sends it'
@@ -95,23 +95,7 @@ id = 'desktop: the window does not hear the socket close'
 file = 'packages/desktop/src/page/connect.ts'
 find = 'Effect.provideService(RpcClient.ConnectionHooks, hooks),'
 replace = ''
-catcher = { test = 'packages/desktop/src/page/connect.test.ts', title = 'open and rendererClient > connect to the endpoint the main process names, carry calls and subscriptions, and hear the server close' }
-
-[[mutant]]
-id = "desktop: a failed call reaches device code without its code"
-file = 'packages/desktop/src/page/client.ts'
-find = 'error: { code: outcome.code, message: outcome.message }'
-replace = 'error: outcome.message'
-catcher = { test = 'packages/desktop/src/page/connect.test.ts', title = 'open and rendererClient > connect to the endpoint the main process names, carry calls and subscriptions, and hear the server close' }
-
-[[mutant]]
-id = 'desktop: a lost connection shows no banner'
-file = 'packages/desktop/src/page/app.tsx'
-find = '''{down === undefined ? null : (
-              <Banner'''
-replace = '''{down === undefined || true ? null : (
-              <Banner'''
-catcher = { test = 'packages/desktop/src/page/app.test.tsx', title = 'keeps what it showed under a banner while pico/server is gone, and shows the new stream in its place with no blank frame once pico/server is back on its port' }
+catcher = { test = 'packages/desktop/src/page/connect.test.ts', title = 'open > connect to the endpoint the main process names, and hear the server close' }
 
 [[mutant]]
 id = 'desktop: --background still shows the window'
@@ -149,103 +133,6 @@ replace = 'Effect.flatMap(Schema.decodeUnknownEffect(Schema.toType(UnopenedReaso
 catcher = { test = 'packages/desktop/src/page/connect.test.ts', title = 'say a port took the connection but never answered, as that reason arrives over IPC' }
 
 [[mutant]]
-id = "client db: the window may attach another file"
-file = 'packages/desktop/src/client-db.ts'
-find = 'fileActions.has(action) ? constants.SQLITE_DENY : constants.SQLITE_OK'
-replace = 'constants.SQLITE_OK'
-catcher = { test = 'packages/desktop/src/main.test.ts', title = 'runs no statement that writes to another file' }
-
-[[mutant]]
-id = "client db: a reload keeps the last load's transaction open"
-file = 'packages/desktop/src/client-db.ts'
-find = '''
-    load: () => {
-      rollback();'''
-replace = '''
-    load: () => {'''
-catcher = { test = 'packages/desktop/src/main.test.ts', title = "rolls back what a load of the window left uncommitted when it loads again, and refuses that load's statements after" }
-
-[[mutant]]
-id = "client db: an earlier load of the window still runs statements"
-file = 'packages/desktop/src/client-db.ts'
-find = '      if (load !== current)'
-replace = '      if (false)'
-catcher = { test = 'packages/desktop/src/main.test.ts', title = "rolls back what a load of the window left uncommitted when it loads again, and refuses that load's statements after" }
-
-[[mutant]]
-id = "client db: a database that does not open fails without saying why"
-file = 'packages/desktop/src/client-db.ts'
-find = '      if (Result.isFailure(opened)) throw new Error(opened.failure);'
-replace = ''
-catcher = { test = 'packages/desktop/src/main.test.ts', title = 'opens its window when client.db cannot open, and fails each statement with why' }
-
-[[mutant]]
-id = "client db: client.db lives outside userData"
-file = 'packages/desktop/src/main.ts'
-find = '`${app.getPath("userData")}/client.db`'
-replace = '`${app.getPath("home")}/client.db`'
-catcher = { test = 'packages/desktop/src/main.test.ts', title = 'keeps what Device code saves in client.db under userData, where the next launch reads it' }
-
-[[mutant]]
-id = "client db: the window's statements go to another channel"
-file = 'packages/desktop/src/channels.ts'
-find = 'sql: "pico:sql",'
-replace = 'sql: "pico:unopened",'
-catcher = { test = 'packages/desktop/src/main.test.ts', title = 'keeps what Device code saves in client.db under userData, where the next launch reads it' }
-
-[[mutant]]
-id = "client db: the window reads rows as arrays"
-file = 'packages/desktop/src/page/sql.ts'
-find = 'await run(sql, params, "rows")'
-replace = 'await run(sql, params, "values")'
-catcher = { test = 'packages/desktop/src/page/app.test.tsx', title = 'keeps what a Device saves in the database the bridge reaches, where the next launch reads it' }
-
-[[mutant]]
-id = "client db: the window's Devices keep nothing in the bridge's database"
-file = 'packages/desktop/src/page/app.tsx'
-find = 'clientStore(bridgeSql(bridge.sql))'
-replace = 'clientStore(bridgeSql(async () => []))'
-catcher = { test = 'packages/desktop/src/page/app.test.tsx', title = 'keeps what a Device saves in the database the bridge reaches, where the next launch reads it' }
-
-[[mutant]]
-id = "client db: the bridge carries no statements"
-file = 'packages/desktop/src/bridge.ts'
-find = '''
-  readonly sql: (
-    sql: string,
-    params: ReadonlyArray<unknown>,
-    mode: "rows" | "values",
-  ) => Promise<unknown>;'''
-replace = ''
-catcher = { test = 'packages/desktop/src/page/app.test.tsx', harness = 'typecheck', lines = [
-  '    sql,',
-] }
-
-[[mutant]]
-id = 'desktop: the window says nothing while pico/server is out of reach before the first connection'
-file = 'packages/desktop/src/page/app.tsx'
-find = '<Notice text={attemptingToConnect(down.failure)} />'
-replace = '<Notice text="" />'
-catcher = { test = 'packages/desktop/src/page/app.test.tsx', title = 'says why the main process found nothing to connect to while it attempts again, and shows the root once pico/server starts' }
-
-[[mutant]]
-id = 'desktop: the window shows no roots after a reconnect'
-file = 'packages/desktop/src/page/connect.ts'
-find = 'roots: opened.client.roots,'
-replace = 'roots: [],'
-catcher = { test = 'packages/desktop/src/page/app.test.tsx', title = 'says why the main process found nothing to connect to while it attempts again, and shows the root once pico/server starts' }
-
-[[mutant]]
-id = 'desktop: Device code the window fetches is checked against no hash'
-file = 'packages/desktop/src/page/client.ts'
-find = '''
-export const sha256 = async (text: string) =>
-  hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));'''
-replace = '''
-export const sha256 = async (text: string) => text;'''
-catcher = { test = 'packages/desktop/src/page/app.test.tsx', title = "keeps the tab it shows across a reconnect, subscribes to that tab's view again, and calls the server that came back" }
-
-[[mutant]]
 id = "desktop: Electron's default menu takes ⌘W from the page"
 file = 'packages/desktop/src/main.ts'
 find = '    setApplicationMenu(menuTemplate(platform));'
@@ -267,22 +154,29 @@ replace = ''
 catcher = { test = 'packages/desktop/src/main.test.ts', title = 'sets a menu that leaves the page ⌘W, ⌘T, ⌘K, ⌃Tab, ⌃⇧Tab and ⌥1 to ⌥9, closes the window on ⇧⌘W, and keeps the edit keys' }
 
 [[mutant]]
-id = 'desktop: kept roots shown before any connection say attempting to reconnect'
+id = 'desktop: the window says nothing once it is connected'
 file = 'packages/desktop/src/page/app.tsx'
-find = '(down.lost ? attemptingToReconnect : attemptingToConnect)'
+find = '      return connected;'
+replace = '      return undefined;'
+catcher = { test = 'packages/desktop/src/page/app.test.tsx', title = 'says why the main process found nothing to connect to while it attempts again, and that it is connected once pico/server starts' }
+
+[[mutant]]
+id = 'desktop: the window says nothing while pico/server is out of reach'
+file = 'packages/desktop/src/page/app.tsx'
+find = '      return (shown.down.lost ? attemptingToReconnect : attemptingToConnect)(shown.down.failure);'
+replace = '      return undefined;'
+catcher = { test = 'packages/desktop/src/page/app.test.tsx', title = 'says why the main process found nothing to connect to while it attempts again, and that it is connected once pico/server starts' }
+
+[[mutant]]
+id = 'desktop: the window says attempting to reconnect before its first connection'
+file = 'packages/desktop/src/page/app.tsx'
+find = '(shown.down.lost ? attemptingToReconnect : attemptingToConnect)'
 replace = 'attemptingToReconnect'
-catcher = { test = 'packages/desktop/src/page/app.test.tsx', title = 'shows what it showed on the last launch under a banner while pico/server is not running, a view it showed before when its tab is pressed, and the live views once pico/server starts' }
+catcher = { test = 'packages/desktop/src/page/app.test.tsx', title = 'says why the main process found nothing to connect to while it attempts again, and that it is connected once pico/server starts' }
 
 [[mutant]]
 id = 'desktop: a lost connection says attempting to connect'
 file = 'packages/desktop/src/page/app.tsx'
-find = '(down.lost ? attemptingToReconnect : attemptingToConnect)'
+find = '(shown.down.lost ? attemptingToReconnect : attemptingToConnect)'
 replace = 'attemptingToConnect'
-catcher = { test = 'packages/desktop/src/page/app.test.tsx', title = 'keeps what it showed under a banner while pico/server is gone, and shows the new stream in its place with no blank frame once pico/server is back on its port' }
-
-[[mutant]]
-id = 'desktop: the window draws no drags'
-file = 'packages/desktop/src/page/app.tsx'
-find = '<Roots roots={roots} client={client} store={store} drag={drag} />'
-replace = '<Roots roots={roots} client={client} store={store} />'
-catcher = { test = 'packages/desktop/src/page/app.test.tsx', title = 'lets Device code hear a drag in the window' }
+catcher = { test = 'packages/desktop/src/page/app.test.tsx', title = 'says it lost the connection and attempts to reconnect while pico/server is gone, and that it is connected once pico/server is back on its port' }

@@ -1,11 +1,9 @@
 import * as NodePath from "@effect/platform-node/NodePath";
 import * as Effect from "effect/Effect";
 import * as Path from "effect/Path";
-import * as Schema from "effect/Schema";
 import type * as Electron from "electron";
 import type { Connection } from "./bridge.ts";
 import { channels } from "./channels.ts";
-import { openClientDb, SqlCall } from "./client-db.ts";
 import { connectionTo, explainUnopened } from "./connection.ts";
 import { homeFrom } from "./home.ts";
 import { menuTemplate } from "./menu.ts";
@@ -26,15 +24,10 @@ export interface ElectronParts {
     readonly getPath: (name: "home" | "userData") => string;
     readonly setPath: (name: "userData", path: string) => void;
     readonly whenReady: () => Promise<void>;
-    readonly on: {
-      (event: "window-all-closed", listener: () => void): void;
-      (event: "will-quit", listener: () => void): void;
-    };
+    readonly on: (event: "window-all-closed", listener: () => void) => void;
     readonly quit: () => void;
   };
-  readonly ipcMain: Pick<Electron.IpcMain, "handle"> & {
-    readonly on: (channel: string, listener: (event: { returnValue: unknown }) => void) => void;
-  };
+  readonly ipcMain: Pick<Electron.IpcMain, "handle">;
   readonly openWindow: (options: Electron.BrowserWindowConstructorOptions) => Window;
   readonly setApplicationMenu: (
     template: ReadonlyArray<Electron.MenuItemConstructorOptions>,
@@ -89,14 +82,6 @@ export const start = (
   app.on("window-all-closed", () => app.quit());
   return app.whenReady().then(() => {
     setApplicationMenu(menuTemplate(platform));
-    const db = openClientDb(`${app.getPath("userData")}/client.db`);
-    app.on("will-quit", () => db.close());
-    ipcMain.on(channels.load, (event) => {
-      event.returnValue = db.load();
-    });
-    ipcMain.handle(channels.sql, (_event, ...args: ReadonlyArray<unknown>) =>
-      db.run(Schema.decodeUnknownSync(SqlCall)(args)),
-    );
     const window = openWindow(windowOptions(`${dir}/preload.cjs`, { show: !background }));
     window.webContents.on("will-navigate", (event) => event.preventDefault());
     window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));

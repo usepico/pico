@@ -5,12 +5,8 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
-import type { Attempt, Attempted, Client, Shown } from "@usepico/renderer";
-import { makeForeground, makeRelay, reconnect } from "@usepico/renderer/testing";
-
-const unused = () => Promise.reject(new Error("unused"));
-
-const client: Client = { call: unused, subscribe: () => () => undefined, sha256: unused };
+import type { Attempt, Attempted, Shown } from "@usepico/renderer";
+import { makeForeground, reconnect } from "@usepico/renderer/testing";
 
 // An attempt that fails each time, or connects while up is set, keeping the time of each attempt.
 const daemon = () => {
@@ -21,7 +17,7 @@ const daemon = () => {
     times.push(yield* Clock.currentTimeMillis);
     const lost = yield* Deferred.make<string>();
     const attempted: Attempted<string> = up
-      ? { _tag: "Connected", roots: [], client, lost: Deferred.await(lost) }
+      ? { _tag: "Connected", lost: Deferred.await(lost) }
       : { _tag: "Unreachable", failure: "nothing listens" };
     lose = lost;
     return attempted;
@@ -44,13 +40,7 @@ const run = (attempt: Attempt<string>, active = true) =>
     const shown: Array<Shown<string>> = [];
     const foreground = makeForeground(active);
     const fiber = yield* Effect.forkChild(
-      reconnect(
-        attempt,
-        makeRelay(unused),
-        foreground,
-        () => undefined,
-        (each) => shown.push(each),
-      ),
+      reconnect(attempt, foreground, (each) => shown.push(each)),
     );
     return { shown, foreground, fiber };
   });
@@ -80,7 +70,7 @@ describe("reconnect", () => {
   );
 
   it.effect(
-    "shows the last roots while down, how long the daemon has been out of reach, and the last failure",
+    "shows that it connected, then how long the daemon has been out of reach, the last failure, and that a connection was lost",
     () =>
       Effect.gen(function* () {
         const pico = daemon();
@@ -90,16 +80,16 @@ describe("reconnect", () => {
         yield* pico.stop;
         yield* TestClock.adjust("1 second");
         expect(
-          shown.map(({ roots, down }) => ({
-            roots,
-            failure: down?.failure,
-            downFor: down === undefined ? undefined : Duration.toMillis(down.downFor),
-          })),
+          shown.map((each) =>
+            each._tag === "Down"
+              ? { ...each.down, downFor: Duration.toMillis(each.down.downFor) }
+              : each._tag,
+          ),
         ).toStrictEqual([
-          { roots: [], failure: undefined, downFor: undefined },
-          { roots: [], failure: "its websocket closed", downFor: 0 },
-          { roots: [], failure: "nothing listens", downFor: 250 },
-          { roots: [], failure: "nothing listens", downFor: 750 },
+          "Connected",
+          { failure: "its websocket closed", downFor: 0, lost: true },
+          { failure: "nothing listens", downFor: 250, lost: true },
+          { failure: "nothing listens", downFor: 750, lost: true },
         ]);
         yield* Fiber.interrupt(fiber);
       }),

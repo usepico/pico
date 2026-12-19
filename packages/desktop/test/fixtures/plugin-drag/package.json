@@ -1,9 +1,0 @@
-{
-  "name": "@acme/plugin-drag",
-  "private": true,
-  "type": "module",
-  "exports": {
-    ".": "./src/index.ts",
-    "./device": "./src/device.ts"
-  }
-}

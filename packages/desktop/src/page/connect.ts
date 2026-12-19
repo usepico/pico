@@ -6,10 +6,9 @@ import * as Layer from "effect/Layer";
 import * as RpcClient from "effect/rpc/RpcClient";
 import * as Schema from "effect/Schema";
 import * as Socket from "effect/socket/Socket";
-import { type Client, connectWith, Disconnected, type Transport } from "@usepico/server/protocol";
+import { connectWith, Disconnected, type Transport } from "@usepico/server/protocol";
 import type { Attempt, Attempted } from "@usepico/renderer";
 import { type Bridge, Connection, UnopenedReason } from "../bridge.ts";
-import { rendererClient } from "./client.ts";
 
 // The window opens pico/server's websocket itself. It cannot read why one did not open, so it asks
 // the main process, which can make a plain HTTP request to the port.
@@ -33,7 +32,7 @@ const transport = (bridge: Bridge): Transport => ({
 });
 
 export type Opened =
-  | { readonly _tag: "Connected"; readonly client: Client }
+  | { readonly _tag: "Connected" }
   | { readonly _tag: "Unreachable"; readonly problem: string };
 
 // pico/server ends its streams and closes the websocket cleanly when it stops, so no call or
@@ -56,7 +55,7 @@ export const open = (bridge: Bridge, lost: (problem: string) => void) =>
     };
     return yield* connectWith(transport(bridge), connection.endpoint).pipe(
       Effect.provideService(RpcClient.ConnectionHooks, hooks),
-      Effect.map((client): Opened => ({ _tag: "Connected", client })),
+      Effect.map((): Opened => ({ _tag: "Connected" })),
       Effect.catch((error) =>
         Effect.succeed<Opened>({ _tag: "Unreachable", problem: error.message }),
       ),
@@ -73,11 +72,6 @@ export const attempt = (bridge: Bridge): Attempt<string> =>
     const hear = (problem: string) => void Deferred.doneUnsafe(lost, Exit.succeed(problem));
     const opened = yield* open(bridge, hear);
     if (opened._tag === "Unreachable") return unreachable(opened.problem);
-    const attempted: Attempted<string> = {
-      _tag: "Connected",
-      roots: opened.client.roots,
-      client: rendererClient(opened.client, hear),
-      lost: Deferred.await(lost),
-    };
+    const attempted: Attempted<string> = { _tag: "Connected", lost: Deferred.await(lost) };
     return attempted;
   }).pipe(Effect.catchCause((cause) => Effect.succeed(unreachable(Cause.pretty(cause)))));

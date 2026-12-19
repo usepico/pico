@@ -68,21 +68,14 @@ id = "connect: a closed socket goes unheard"
 file = 'packages/mobile/src/connect.ts'
 find = 'if (opened) lost(new Disconnected({ detail: "its websocket closed" }).message);'
 replace = ''
-catcher = { test = 'packages/mobile/src/app.test.tsx', title = "keeps what it shows under a banner once the connection is lost, in the colors of the scheme the phone switches to" }
-
-[[mutant]]
-id = "client: a press reaches no action"
-file = 'packages/mobile/src/client.ts'
-find = 'client.call(call.action, call.input).pipe('
-replace = 'client.call("acme/app/other", call.input).pipe('
-catcher = { test = 'packages/mobile/src/app.test.tsx', title = "calls the action of a pressed Pressable on the server once, and shows what the server sends back" }
+catcher = { test = 'packages/mobile/src/connect.test.ts', title = 'open > connects, and hears the server close once the connection is up' }
 
 [[mutant]]
 id = "app: a link's endpoint is not stored"
 file = 'packages/mobile/src/app.tsx'
 find = 'const saved = storeEndpoint(platform.keychain, link.endpoint);'
 replace = 'const saved = Result.succeed(undefined);'
-catcher = { test = 'packages/mobile/src/app.test.tsx', title = "connects to the endpoint a link names, stores it, and connects to it again on the next launch without a link" }
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "connects to the endpoint a link names, says so, stores it, and connects to it again on the next launch without a link" }
 
 [[mutant]]
 id = "app: a refused link says nothing"
@@ -94,7 +87,7 @@ catcher = { test = 'packages/mobile/src/app.test.tsx', title = "says why a refus
 [[mutant]]
 id = "app: nothing stored shows a blank screen"
 file = 'packages/mobile/src/app.tsx'
-find = '<Notice text={notConnected} />'
+find = '<Lines texts={[notConnected]} />'
 replace = 'null'
 catcher = { test = 'packages/mobile/src/app.test.tsx', title = "says it is not connected and how to connect when it opens with no link and nothing stored" }
 
@@ -104,27 +97,6 @@ file = 'packages/mobile/src/app.tsx'
 find = 'const stop = platform.onUrl((url) => follow(url, true));'
 replace = 'const stop = platform.onUrl(() => undefined);'
 catcher = { test = 'packages/mobile/src/app.test.tsx', title = "connects to a second link's endpoint while it runs, and keeps the stored endpoint when a link is refused, saying why" }
-
-[[mutant]]
-id = "app: content runs into the phone's strips"
-file = 'packages/mobile/src/app.tsx'
-find = '            paddingTop: insets.top,'
-replace = '            paddingTop: 0,'
-catcher = { test = 'packages/mobile/src/app.test.tsx', title = "keeps what it shows out of the phone's strips, which the root's Theme paints, or the shell under a banner" }
-
-[[mutant]]
-id = "app: a banner sits under the root Theme's strip"
-file = 'packages/mobile/src/app.tsx'
-find = 'value={banner ? { ...insets, top: 0 } : insets}'
-replace = 'value={insets}'
-catcher = { test = 'packages/mobile/src/app.test.tsx', title = "keeps what it shows out of the phone's strips, which the root's Theme paints, or the shell under a banner" }
-
-[[mutant]]
-id = "app: Svg nodes skip the phone's own Svg"
-file = 'packages/mobile/src/app.tsx'
-find = ' Svg={Svg}'
-replace = ''
-catcher = { test = 'packages/mobile/src/app.test.tsx', title = "draws Svg nodes with the phone's own Svg" }
 
 [[mutant]]
 id = "stored: a keychain that fails breaks the launch"
@@ -190,93 +162,9 @@ replace = 'setNotes((shown) => [...shown, ...added]);'
 catcher = { test = 'packages/mobile/src/app.test.tsx', title = "connects to a second link's endpoint while it runs, and keeps the stored endpoint when a link is refused, saying why" }
 
 [[mutant]]
-id = "app: the phone draws SVGs that refer to anything"
-file = 'packages/mobile/src/app.tsx'
-find = 'const Svg = useMemo(() => localSvg(platform.svg), [platform.svg]);'
-replace = 'const Svg = platform.svg.Draw;'
-catcher = { test = 'packages/mobile/src/app.test.tsx', title = "shows a placeholder for an SVG that refers to anything else, and leaves it undrawn" }
-
-[[mutant]]
-id = "svg: only an href named href counts"
-file = 'packages/mobile/src/svg.tsx'
-find = 'if (/href/iu.test(name) && !local(value)) return String(value);'
-replace = 'if (name === "href" && !local(value)) return String(value);'
-catcher = { test = 'packages/mobile/src/app.test.tsx', title = "shows a placeholder for an SVG that refers to anything else, and leaves it undrawn" }
-
-[[mutant]]
-id = "svg: references inside an element go unread"
-file = 'packages/mobile/src/svg.tsx'
-find = 'const found = externalReference(child);'
-replace = 'const found = undefined;'
-catcher = { test = 'packages/mobile/src/app.test.tsx', title = "shows a placeholder for an SVG that refers to anything else, and leaves it undrawn" }
-
-[[mutant]]
-id = "svg: a same-document #id counts as external"
-file = 'packages/mobile/src/svg.tsx'
-find = '(value.startsWith("#") || value.startsWith("data:"))'
-replace = 'value.startsWith("data:")'
-catcher = { test = 'packages/mobile/src/app.test.tsx', title = "draws an SVG that refers only to its own elements and to data: URIs" }
-
-[[mutant]]
-id = "svg: a data: URI counts as external"
-file = 'packages/mobile/src/svg.tsx'
-find = '(value.startsWith("#") || value.startsWith("data:"))'
-replace = 'value.startsWith("#")'
-catcher = { test = 'packages/mobile/src/app.test.tsx', title = "draws an SVG that refers only to its own elements and to data: URIs" }
-
-[[mutant]]
-id = "svg: any value that contains # counts as local"
-file = 'packages/mobile/src/svg.tsx'
-find = 'value.startsWith("#") ||'
-replace = 'value.includes("#") ||'
-catcher = { test = 'packages/mobile/src/app.test.tsx', title = "shows a placeholder for an SVG that refers to anything else, and leaves it undrawn" }
-
-[[mutant]]
-id = "svg: markup that does not parse takes down its view"
-file = 'packages/mobile/src/svg.tsx'
-find = 'return { _tag: "Unparsed", problem: error instanceof Error ? error.message : String(error) };'
-replace = 'throw error;'
-catcher = { test = 'packages/mobile/src/app.test.tsx', title = "shows a placeholder for an SVG whose markup does not parse" }
-
-[[mutant]]
-id = "svg: markup with no element draws nothing"
-file = 'packages/mobile/src/svg.tsx'
-find = 'if (inspected === undefined) return { _tag: "Unparsed", problem: "it holds no element" };'
-replace = 'if (inspected === undefined) return { _tag: "Local" };'
-catcher = { test = 'packages/mobile/src/app.test.tsx', title = "shows a placeholder for an SVG whose markup holds no element" }
-
-[[mutant]]
-id = "app: one root of two shows"
-file = 'packages/mobile/src/app.tsx'
-find = 'roots: opened.client.roots,'
-replace = 'roots: opened.client.roots.slice(0, 1),'
-catcher = { test = 'packages/mobile/src/app.test.tsx', title = "names every root the server answers with when it answers with more than one" }
-
-[[mutant]]
-id = "client: a subscription also calls its action"
-file = 'packages/mobile/src/client.ts'
-find = 'Effect.flatMap(client.subscribe(call.action, call.input), (items) =>'
-replace = 'Effect.flatMap(Effect.andThen(client.call(call.action, call.input), client.subscribe(call.action, call.input)), (items) =>'
-catcher = { test = 'packages/mobile/src/app.test.tsx', title = "switches tabs that the server's device code draws without calling the server" }
-
-[[mutant]]
-id = "client: a subscription subscribes twice"
-file = 'packages/mobile/src/client.ts'
-find = 'Effect.flatMap(client.subscribe(call.action, call.input), (items) =>'
-replace = 'Effect.flatMap(Effect.andThen(client.subscribe(call.action, call.input), client.subscribe(call.action, call.input)), (items) =>'
-catcher = { test = 'packages/mobile/src/app.test.tsx', title = "switches tabs that the server's device code draws without calling the server" }
-
-[[mutant]]
-id = "client db: the phone's Devices keep nothing in its database"
-file = 'packages/mobile/src/app.tsx'
-find = 'clientStore(platform.sql)'
-replace = 'clientStore({ ...platform.sql, rows: async () => [] })'
-catcher = { test = 'packages/mobile/src/app.test.tsx', title = "keeps what a Device saves in the phone's database, where the next launch reads it" }
-
-[[mutant]]
 id = "app: a refused token waits as long as any outage before the app asks for a new link"
 file = 'packages/mobile/src/app.tsx'
-find = '(down.failure.tokenRefused || Duration.isGreaterThanOrEqualTo(down.downFor, staleAfter))'
+find = 'down.failure.tokenRefused || Duration.isGreaterThanOrEqualTo(down.downFor, staleAfter)'
 replace = 'Duration.isGreaterThanOrEqualTo(down.downFor, staleAfter)'
 catcher = { test = 'packages/mobile/src/stale.test.ts', title = "says a new link may be needed once the endpoint has been out of reach for 15 s, or at once when its port refused the token" }
 
@@ -297,16 +185,16 @@ catcher = { test = 'packages/mobile/src/stale.test.ts', title = "says a new link
 [[mutant]]
 id = "app: the app never says a new link may be needed"
 file = 'packages/mobile/src/app.tsx'
-find = '{stale ? <Banner text={newLinkMayBeNeeded} /> : null}'
-replace = '{null}'
+find = 'return needsNewLink(down) ? [attempting, newLinkMayBeNeeded] : [attempting];'
+replace = 'return [attempting];'
 catcher = { test = 'packages/mobile/src/reconnect.test.tsx', title = "says a new link may be needed at once when the process on the stored port refuses the token, keeps the stored endpoint, and connects to a new link" }
 
 [[mutant]]
-id = "app: a lost connection shows no banner"
+id = "app: a lost connection says nothing"
 file = 'packages/mobile/src/app.tsx'
-find = '{covered ? ('
-replace = '{false ? ('
-catcher = { test = 'packages/mobile/src/reconnect.test.tsx', title = "connects again to the stored endpoint without a new link once pico/server is back on its port, keeping what it showed until then" }
+find = 'return needsNewLink(down) ? [attempting, newLinkMayBeNeeded] : [attempting];'
+replace = 'return needsNewLink(down) ? [newLinkMayBeNeeded] : [];'
+catcher = { test = 'packages/mobile/src/reconnect.test.tsx', title = "says it lost the connection and attempts to reconnect, and connects again to the stored endpoint without a new link once pico/server is back on its port" }
 
 [[mutant]]
 id = "connect: a refused token looks like any other failure"
@@ -336,43 +224,27 @@ catcher = { test = 'packages/mobile/src/reconnect.test.tsx', title = "says a new
 [[mutant]]
 id = "app: a long outage on a port another process took never asks for a new link"
 file = 'packages/mobile/src/app.tsx'
-find = '(down.failure.tokenRefused || Duration.isGreaterThanOrEqualTo(down.downFor, staleAfter))'
+find = 'down.failure.tokenRefused || Duration.isGreaterThanOrEqualTo(down.downFor, staleAfter)'
 replace = 'down.failure.tokenRefused'
 catcher = { test = 'packages/mobile/src/reconnect.test.tsx', title = "says a new link may be needed once another process has held the stored port for 15 s while pico/server came back on another port, keeps the stored endpoint, and connects to a new link" }
-
-[[mutant]]
-id = "client: a call the closed connection failed carries a code the renderer does not fetch again on"
-file = 'packages/mobile/src/client.ts'
-find = 'error: { code: disconnected, message: error.message }'
-replace = 'error: { code: "lost", message: error.message }'
-catcher = { test = 'packages/mobile/src/connect.test.ts', title = "rendererClient > answers a call made after the server closed with the code on which the renderer fetches again over the next connection" }
-
-[[mutant]]
-id = "svg: the placeholder for an SVG that refers to another file reports no layout"
-file = 'packages/mobile/src/svg.tsx'
-find = '''so it was not drawn`}
-        onLayout={props.onLayout}'''
-replace = '''so it was not drawn`}'''
-catcher = { test = 'packages/mobile/src/app.test.tsx', title = "reveals the placeholder of an SVG that refers to another file in a ScrollView" }
-
-[[mutant]]
-id = "svg: the placeholder for an SVG that does not parse reports no layout"
-file = 'packages/mobile/src/svg.tsx'
-find = '''does not parse: ${checked.problem}`}
-        onLayout={props.onLayout}'''
-replace = '''does not parse: ${checked.problem}`}'''
-catcher = { test = 'packages/mobile/src/app.test.tsx', title = "reveals the placeholder of an SVG that does not parse in a ScrollView" }
-
-[[mutant]]
-id = 'app: kept roots shown before any connection say attempting to reconnect'
-file = 'packages/mobile/src/app.tsx'
-find = '(down.lost ? attemptingToReconnect : attemptingToConnect)'
-replace = 'attemptingToReconnect'
-catcher = { test = 'packages/mobile/src/reconnect.test.tsx', title = 'shows what it showed on the last launch under a banner while the stored endpoint is out of reach, a view it showed before when its tab is pressed, and the live views once pico/server is back on its port' }
 
 [[mutant]]
 id = 'app: a lost connection says attempting to connect'
 file = 'packages/mobile/src/app.tsx'
 find = '(down.lost ? attemptingToReconnect : attemptingToConnect)'
 replace = 'attemptingToConnect'
-catcher = { test = 'packages/mobile/src/reconnect.test.tsx', title = 'connects again to the stored endpoint without a new link once pico/server is back on its port, keeping what it showed until then' }
+catcher = { test = 'packages/mobile/src/reconnect.test.tsx', title = "says it lost the connection and attempts to reconnect, and connects again to the stored endpoint without a new link once pico/server is back on its port" }
+
+[[mutant]]
+id = 'app: a new link says attempting to reconnect'
+file = 'packages/mobile/src/app.tsx'
+find = '(down.lost ? attemptingToReconnect : attemptingToConnect)'
+replace = 'attemptingToReconnect'
+catcher = { test = 'packages/mobile/src/reconnect.test.tsx', title = 'says it attempts to connect, not to reconnect, when a new link names a pico/server that is out of reach' }
+
+[[mutant]]
+id = 'app: the app says nothing once it is connected'
+file = 'packages/mobile/src/app.tsx'
+find = '      return [connected];'
+replace = '      return [];'
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "connects to the endpoint a link names, says so, stores it, and connects to it again on the next launch without a link" }

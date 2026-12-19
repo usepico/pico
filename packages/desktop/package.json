@@ -11,7 +11,6 @@
     "@effect/platform-node": "catalog:",
     "@usepico/renderer": "workspace:*",
     "@usepico/server": "workspace:*",
-    "@usepico/ui-api": "workspace:*",
     "effect": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
@@ -21,8 +20,6 @@
     "@effect/platform-bun": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
-    "@usepico/kernel-api": "workspace:*",
-    "@usepico/ui": "workspace:*",
     "electron": "catalog:",
     "react-native": "catalog:"
   }

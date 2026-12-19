@@ -1,12 +1,10 @@
 import type * as Electron from "electron";
 
-// Device code loads with new Function, which needs 'unsafe-eval'; the window reaches nothing but
-// pico/server's websocket on this machine.
+// The window reaches nothing but pico/server's websocket on this machine.
 export const contentSecurityPolicy = [
   "default-src 'none'",
-  "script-src 'self' 'unsafe-eval'",
+  "script-src 'self'",
   "style-src 'unsafe-inline'",
-  "img-src data:",
   "connect-src ws://127.0.0.1:*",
 ].join("; ");
 

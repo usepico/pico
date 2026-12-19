@@ -5,26 +5,16 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./drag": "./src/drag.tsx",
     "./testing": "./src/testing/index.ts"
   },
   "dependencies": {
-    "@dnd-kit/core": "catalog:",
-    "@usepico/ui-api": "workspace:*",
-    "effect": "catalog:",
-    "tinykeys": "catalog:"
+    "effect": "catalog:"
   },
   "devDependencies": {
     "@types/react": "catalog:",
-    "@types/react-dom": "catalog:",
-    "happy-dom": "catalog:",
-    "react": "catalog:",
-    "react-dom": "catalog:",
-    "react-native": "catalog:",
-    "react-native-web": "catalog:"
+    "react": "catalog:"
   },
   "peerDependencies": {
-    "react": "catalog:",
-    "react-native": "*"
+    "react": "catalog:"
   }
 }

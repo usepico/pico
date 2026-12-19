@@ -1,5 +1,5 @@
-import { type ReactNode, useEffect, useMemo, useState } from "react";
-import { View } from "react-native";
+import { useEffect, useMemo, useState } from "react";
+import { Text, View } from "react-native";
 import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
@@ -11,36 +11,32 @@ import {
   type Attempted,
   attemptingToConnect,
   attemptingToReconnect,
-  Banner,
-  Bleed,
-  type ClientStore,
-  clientStore,
+  connected,
   type Down,
   type InFront,
-  type Insets,
-  Notice,
-  Roots,
-  type SqlDriver,
-  Surface,
+  type Shown,
   useConnection,
 } from "@usepico/renderer";
 import type { Endpoint } from "@usepico/server/protocol";
-import { rendererClient } from "./client.ts";
 import { open, type OpenSocket } from "./connect.ts";
 import { connectLink, readLink } from "./link.ts";
 import { type Keychain, storedEndpoint, storeEndpoint } from "./stored.ts";
-import { localSvg, type PhoneSvg } from "./svg.tsx";
 
 // What the app needs of the phone, so tests can stand in for it.
 export interface Platform {
   readonly keychain: Keychain;
   readonly initialUrl: () => Promise<string | null>;
   readonly onUrl: (hear: (url: string) => void) => () => void;
-  readonly sha256: (text: string) => Promise<string>;
   readonly openSocket: OpenSocket;
-  readonly sql: SqlDriver;
-  readonly svg: PhoneSvg;
   readonly foreground: InFront;
+}
+
+// The edges of the screen that the phone's own bars and notch cover.
+export interface Insets {
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly left: number;
 }
 
 const howToConnect = `open ${connectLink} with the port and token in data/@usepico/server/server.json under the home of a running pico`;
@@ -72,88 +68,59 @@ export interface Failure {
 
 // Whether the stored endpoint may be stale: a process on its port refused the token, or it has been
 // out of reach for longer than a restart on the same port takes.
-export const needsNewLink = (down: Down<Failure> | undefined) =>
-  down !== undefined &&
-  (down.failure.tokenRefused || Duration.isGreaterThanOrEqualTo(down.downFor, staleAfter));
+export const needsNewLink = (down: Down<Failure>) =>
+  down.failure.tokenRefused || Duration.isGreaterThanOrEqualTo(down.downFor, staleAfter);
 
 const unreachable = (problem: string, tokenRefused = false): Attempted<Failure> => ({
   _tag: "Unreachable",
   failure: { problem, tokenRefused },
 });
 
-const attemptOn = (
-  endpoint: Endpoint,
-  openSocket: OpenSocket,
-  sha256: Platform["sha256"],
-): Attempt<Failure> =>
+const attemptOn = (endpoint: Endpoint, openSocket: OpenSocket): Attempt<Failure> =>
   Effect.gen(function* () {
     const lost = yield* Deferred.make<Failure>();
     const hear = (problem: string) =>
       void Deferred.doneUnsafe(lost, Exit.succeed({ problem, tokenRefused: false }));
     const opened = yield* open(endpoint, hear, openSocket);
     if (opened._tag === "Unreachable") return unreachable(opened.problem, opened.tokenRefused);
-    const attempted: Attempted<Failure> = {
-      _tag: "Connected",
-      roots: opened.client.roots,
-      client: rendererClient(opened.client, hear, sha256),
-      lost: Deferred.await(lost),
-    };
+    const attempted: Attempted<Failure> = { _tag: "Connected", lost: Deferred.await(lost) };
     return attempted;
   }).pipe(Effect.catchCause((cause) => Effect.succeed(unreachable(Cause.pretty(cause)))));
 
-// What sits under the banners: under one, the top strip keeps the shell's background, which the
-// banner shares.
-const Below = ({
-  banner,
-  insets,
-  children,
-}: {
-  readonly banner: boolean;
-  readonly insets: Insets;
-  readonly children: ReactNode;
-}) => <Bleed.Provider value={banner ? { ...insets, top: 0 } : insets}>{children}</Bleed.Provider>;
+const said = (shown: Shown<Failure>): ReadonlyArray<string> => {
+  switch (shown._tag) {
+    case "Starting":
+      return [];
+    case "Connected":
+      return [connected];
+    case "Down": {
+      const { down } = shown;
+      const attempting = (down.lost ? attemptingToReconnect : attemptingToConnect)(
+        down.failure.problem,
+      );
+      return needsNewLink(down) ? [attempting, newLinkMayBeNeeded] : [attempting];
+    }
+  }
+};
 
-// The UI of the pico/server at one endpoint, connected again each time the connection is lost.
-// While no connection is up, what it last showed, in this launch or the last, stays under a banner.
+const Lines = ({ texts }: { readonly texts: ReadonlyArray<string> }) =>
+  texts.map((text) => (
+    <Text key={text} style={{ textAlign: "center", marginVertical: 6 }}>
+      {text}
+    </Text>
+  ));
+
+// Whether the pico/server at one endpoint is connected, connected again each time the connection
+// is lost, or why it is not.
 const Linked = ({
   endpoint,
   platform,
-  store,
-  insets,
-  noted,
 }: {
   readonly endpoint: Endpoint;
   readonly platform: Platform;
-  readonly store: ClientStore;
-  readonly insets: Insets;
-  readonly noted: boolean;
 }) => {
-  const Svg = useMemo(() => localSvg(platform.svg), [platform.svg]);
-  const attempt = useMemo(
-    () => attemptOn(endpoint, platform.openSocket, platform.sha256),
-    [endpoint, platform],
-  );
-  const { client, shown } = useConnection(attempt, platform.sha256, platform.foreground, store);
-  const { roots, down } = shown;
-  const stale = needsNewLink(down);
-  const covered = roots !== undefined && down !== undefined;
-  return (
-    <>
-      {covered ? (
-        <Banner
-          text={(down.lost ? attemptingToReconnect : attemptingToConnect)(down.failure.problem)}
-        />
-      ) : null}
-      {stale ? <Banner text={newLinkMayBeNeeded} /> : null}
-      <Below banner={noted || covered || stale} insets={insets}>
-        {roots !== undefined ? (
-          <Roots roots={roots} client={client} store={store} Svg={Svg} />
-        ) : down !== undefined ? (
-          <Notice text={attemptingToConnect(down.failure.problem)} />
-        ) : null}
-      </Below>
-    </>
-  );
+  const attempt = useMemo(() => attemptOn(endpoint, platform.openSocket), [endpoint, platform]);
+  return <Lines texts={said(useConnection(attempt, platform.foreground))} />;
 };
 
 type Target =
@@ -161,8 +128,8 @@ type Target =
   | { readonly _tag: "None" }
   | { readonly _tag: "Endpoint"; readonly endpoint: Endpoint };
 
-// The app: the UI root of the pico/server a link or the stored endpoint names, or why there is
-// none.
+// The app: whether it is connected to the pico/server a link or the stored endpoint names, or why
+// not.
 export const App = ({
   platform,
   insets,
@@ -174,7 +141,6 @@ export const App = ({
   const [target, setTarget] = useState<Target>({ _tag: "Starting" });
   // What went wrong with the links and the keychain, shown above the rest.
   const [notes, setNotes] = useState<ReadonlyArray<string>>([]);
-  const store = useMemo(() => clientStore(platform.sql), [platform.sql]);
 
   useEffect(() => {
     let live = true;
@@ -215,37 +181,24 @@ export const App = ({
     };
   }, [platform]);
 
-  const noted = notes.length > 0;
   return (
-    <View style={{ flex: 1 }}>
-      <Surface>
-        <View
-          style={{
-            flex: 1,
-            paddingTop: insets.top,
-            paddingRight: insets.right,
-            paddingBottom: insets.bottom,
-            paddingLeft: insets.left,
-          }}
-        >
-          {notes.map((note) => (
-            <Banner key={note} text={note} />
-          ))}
-          {target._tag === "Endpoint" ? (
-            <Linked
-              endpoint={target.endpoint}
-              platform={platform}
-              store={store}
-              insets={insets}
-              noted={noted}
-            />
-          ) : (
-            <Below banner={noted} insets={insets}>
-              {target._tag === "None" ? <Notice text={notConnected} /> : null}
-            </Below>
-          )}
-        </View>
-      </Surface>
+    <View
+      style={{
+        flex: 1,
+        alignItems: "center",
+        justifyContent: "center",
+        paddingTop: insets.top + 24,
+        paddingRight: insets.right + 24,
+        paddingBottom: insets.bottom + 24,
+        paddingLeft: insets.left + 24,
+      }}
+    >
+      <Lines texts={notes} />
+      {target._tag === "Endpoint" ? (
+        <Linked endpoint={target.endpoint} platform={platform} />
+      ) : target._tag === "None" ? (
+        <Lines texts={[notConnected]} />
+      ) : null}
     </View>
   );
 };

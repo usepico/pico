@@ -9,7 +9,7 @@ import { Action, Hooks, Plugin } from "@usepico/kernel-api";
 import { shell } from "@usepico/shell";
 import { ToolsApi } from "@usepico/tools/api";
 import { called, said, systemIn, toolNamesIn } from "@usepico/models/testing";
-import { assign, dataDir, S1, S2, S3, toolResults, turn, withKernel } from "../test/profiles.ts";
+import { assign, tempDir, S1, S2, S3, toolResults, turn, withKernel } from "../test/profiles.ts";
 
 const LaterApi = Plugin.api("acme/later", {
   actions: { list: Action.query({ description: "List what is left.", output: Schema.String }) },
@@ -60,7 +60,7 @@ describe("the first-party tools a session with a profile sees", () => {
     "leave out pico/shell's for a profile that denies it and keep pico/files' and pico/jobs', show a session with no profile every one, keep only the allowed pico/files tools, and answer a call to bash, by name or through tool_run, as failed without running it",
     () =>
       Effect.gen(function* () {
-        const dir = yield* dataDir;
+        const dir = yield* tempDir;
         const { result, bodies } = yield* withKernel(
           dir,
           [

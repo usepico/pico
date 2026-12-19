@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import { files } from "@usepico/files";
 import { workspaces } from "@usepico/workspaces";
 import { said, systemIn, toolNamesIn } from "@usepico/models/testing";
-import { assign, dataDir, S1, S2, turn, withKernel } from "../test/profiles.ts";
+import { assign, tempDir, S1, S2, turn, withKernel } from "../test/profiles.ts";
 
 const deferredWorkspaces = [
   "Deferred tools (tool_search finds, tool_run calls):",
@@ -16,7 +16,7 @@ describe("the pico/workspaces tools a session with a profile sees", () => {
     () =>
       Effect.gen(function* () {
         const { bodies } = yield* withKernel(
-          yield* dataDir,
+          yield* tempDir,
           [[said("好")], [said("好")]],
           { profiles: { solo: { deny: ["pico/workspaces/*"] } } },
           [files, { definition: workspaces, settings: { tools: true } }],

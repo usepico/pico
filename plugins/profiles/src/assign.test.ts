@@ -9,7 +9,7 @@ import { called, said, toolNamesIn } from "@usepico/models/testing";
 import {
   appending,
   assign,
-  dataDir,
+  tempDir,
   kitPlugin,
   notesPlugin,
   profileOf,
@@ -31,7 +31,7 @@ describe("assign and of", () => {
     () =>
       Effect.gen(function* () {
         const { result } = yield* withKernel(
-          yield* dataDir,
+          yield* tempDir,
           [],
           settings,
           [kitPlugin(appending({ name: "acme/ro", allow: [] }))],
@@ -63,7 +63,7 @@ describe("assign and of", () => {
     "a later assign replaces the session's profile, and the profile it answers and the tools it filters survive a restart",
     () =>
       Effect.gen(function* () {
-        const dir = yield* dataDir;
+        const dir = yield* tempDir;
         const first = yield* withKernel(
           dir,
           [],
@@ -121,7 +121,7 @@ describe("assign and of", () => {
         });
         const shell = shellPlugin();
         const { result } = yield* withKernel(
-          yield* dataDir,
+          yield* tempDir,
           [[called("call_1", "shell_run", {})], [said("好")]],
           { profiles: { open: {}, worker: { deny: ["acme/shell/*"] } } },
           [gate, notesPlugin, shell.definition],

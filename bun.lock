@@ -353,7 +353,6 @@
       },
       "devDependencies": {
         "@effect/platform-bun": "catalog:",
-        "@oh-my-pi/pi-ai": "catalog:",
         "@usepico/files": "workspace:*",
         "@usepico/jobs": "workspace:*",
         "@usepico/kernel": "workspace:*",

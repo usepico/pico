@@ -5,7 +5,7 @@ import { ToolsApi } from "@usepico/tools/api";
 import { called, resultsIn, said, systemIn, toolNamesIn } from "@usepico/models/testing";
 import {
   assign,
-  dataDir,
+  tempDir,
   notesPlugin,
   S1,
   S2,
@@ -47,7 +47,7 @@ describe("the tools the model of a session with a profile sees", () => {
     () =>
       Effect.gen(function* () {
         const { bodies } = yield* withKernel(
-          yield* dataDir,
+          yield* tempDir,
           [[said("好")], [said("好")]],
           { profiles: { worker: { deny: ["acme/shell/*"] } } },
           [notesPlugin, shellPlugin().definition],
@@ -69,7 +69,7 @@ describe("the tools the model of a session with a profile sees", () => {
     () =>
       Effect.gen(function* () {
         const { bodies } = yield* withKernel(
-          yield* dataDir,
+          yield* tempDir,
           [[said("好")], [said("好")]],
           {
             profiles: {
@@ -94,7 +94,7 @@ describe("the tools the model of a session with a profile sees", () => {
   it.effect("shows no tools with allow = [], and every tool with neither allow nor deny", () =>
     Effect.gen(function* () {
       const { bodies } = yield* withKernel(
-        yield* dataDir,
+        yield* tempDir,
         [[said("好")], [said("好")]],
         { profiles: { none: { allow: [] }, open: {} } },
         [notesPlugin, shellPlugin().definition],
@@ -116,7 +116,7 @@ describe("the tools the model of a session with a profile sees", () => {
       Effect.gen(function* () {
         const shell = shellPlugin();
         const { result: entries, bodies } = yield* withKernel(
-          yield* dataDir,
+          yield* tempDir,
           [
             [
               called("call_1", "shell_run", {}),
@@ -143,7 +143,7 @@ describe("the tools the model of a session with a profile sees", () => {
       Effect.gen(function* () {
         const shell = shellPlugin();
         const { bodies } = yield* withKernel(
-          yield* dataDir,
+          yield* tempDir,
           [[called("call_1", "shell_run", {})], [said("不行")], [said("好")]],
           { profiles: { worker: { deny: ["acme/shell/*"] } } },
           [faultPlugin, notesPlugin, shell.definition],
@@ -161,7 +161,7 @@ describe("the tools the model of a session with a profile sees", () => {
 
   it.effect("shows every tool to a session with a profile once pico/profiles is off", () =>
     Effect.gen(function* () {
-      const dir = yield* dataDir;
+      const dir = yield* tempDir;
       yield* withKernel(
         dir,
         [],

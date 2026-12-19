@@ -2,14 +2,14 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { Actions } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
-import { assign, dataDir, profileOf, S1, S2, withKernel } from "../test/profiles.ts";
+import { assign, tempDir, profileOf, S1, S2, withKernel } from "../test/profiles.ts";
 
 const settings = { profiles: { worker: { deny: ["acme/shell/*"] } } };
 
 describe("a deleted session", () => {
   it.effect("loses its profile across a restart, and other sessions keep theirs", () =>
     Effect.gen(function* () {
-      const dir = yield* dataDir;
+      const dir = yield* tempDir;
       const { result: deleted } = yield* withKernel(
         dir,
         [],

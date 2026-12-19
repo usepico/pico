@@ -1,7 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
-import * as TestClock from "effect/testing/TestClock";
 import { ActionName, Actions, Hooks } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { type Reply, type Tool, ToolCallId, ToolName } from "@usepico/models/api";
@@ -22,9 +21,7 @@ import {
   shown,
   tempDir,
   text,
-  transient,
   until,
-  untilSleeping,
   user,
 } from "../test/loop.ts";
 
@@ -298,31 +295,6 @@ describe("a Reply with tool calls", () => {
           user("还是先看打印机"),
         ]);
       }).pipe(Effect.scoped),
-  );
-
-  it.effect("a Transient error after a tool-result waits 2 s, the first backoff", () =>
-    Effect.gen(function* () {
-      const models = yield* scriptedModels;
-      const seen = yield* asUi(
-        models,
-        Effect.gen(function* () {
-          yield* started;
-          yield* answer(models, transient(0));
-          yield* answer(models, transient(0));
-          yield* answer(models, replyWith([lpstat]));
-          yield* answer(models, transient());
-          yield* untilSleeping(2000);
-          yield* TestClock.adjust(1999);
-          const before = models.seen.length;
-          yield* TestClock.adjust(1);
-          yield* answer(models, text("好了"));
-          return { before, entries: yield* until(S1, runEnds(1)) };
-        }),
-        { more: answering([]) },
-      );
-      expect(seen.before).toBe(4);
-      expect(seen.entries.at(-1)?.data).toStrictEqual({ _tag: "Done" });
-    }).pipe(Effect.scoped),
   );
 });
 

@@ -9,6 +9,7 @@ import { TranscriptApi } from "@usepico/transcript/api";
 import {
   answer,
   asUi,
+  calls,
   fable,
   I1,
   I2,
@@ -43,7 +44,7 @@ const rejected = (message: string): ReplyOutput => ({
 
 describe("a run's model errors", () => {
   it.effect(
-    "a Transient error waits its after before the next request, and a later Reply ends the run Done",
+    "a Transient error waits its after before the next request, which leaves the failed ones out, and a later Reply ends the run Done",
     () =>
       Effect.gen(function* () {
         const models = yield* scriptedModels;
@@ -70,12 +71,14 @@ describe("a run's model errors", () => {
           "Reply",
           "Done",
         ]);
-        expect(models.seen).toHaveLength(3);
+        expect(models.seen.map(({ messages }) => messages)).toStrictEqual(
+          Array.from({ length: 3 }, () => [user("打印机打印不了")]),
+        );
       }).pipe(Effect.scoped),
   );
 
   it.effect(
-    "a Transient error without after waits 2 s, then 4 s after the second one in a row",
+    "a Transient error without after waits 2 s, then 4 s after the second one in a row, and 2 s again after a Reply",
     () =>
       Effect.gen(function* () {
         const models = yield* scriptedModels;
@@ -84,20 +87,25 @@ describe("a run's model errors", () => {
           Effect.gen(function* () {
             yield* started;
             const counts: Array<number> = [];
-            for (const wait of [2000, 4000]) {
-              yield* answer(models, transient());
-              yield* untilSleeping(wait);
-              yield* TestClock.adjust(wait - 1);
-              counts.push(models.seen.length);
-              yield* TestClock.adjust(1);
-            }
+            const backoff = (wait: number) =>
+              Effect.gen(function* () {
+                yield* answer(models, transient());
+                yield* untilSleeping(wait);
+                yield* TestClock.adjust(wait - 1);
+                counts.push(models.seen.length);
+                yield* TestClock.adjust(1);
+              });
+            yield* backoff(2000);
+            yield* backoff(4000);
+            yield* answer(models, calls("lpstat", {}));
+            yield* backoff(2000);
             yield* answer(models, text("先看一下电源"));
             yield* until(S1, runEnds(1));
             return counts;
           }),
         );
-        expect(counts).toStrictEqual([1, 2]);
-        expect(models.seen).toHaveLength(3);
+        expect(counts).toStrictEqual([1, 2, 4]);
+        expect(models.seen).toHaveLength(5);
       }).pipe(Effect.scoped),
   );
 

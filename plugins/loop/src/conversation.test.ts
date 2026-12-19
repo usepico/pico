@@ -1,8 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
-import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import { Actions, Hooks, PluginName } from "@usepico/kernel-api";
-import { InputId, LoopApi, type LoopEntry } from "@usepico/loop/api";
+import { LoopApi, type LoopEntry } from "@usepico/loop/api";
 import { type Reply, ToolCallId, ToolName } from "@usepico/models/api";
 import { Seq } from "@usepico/transcript/api";
 import {
@@ -10,23 +9,17 @@ import {
   asUi,
   fable,
   I1,
-  I2,
-  I3,
-  nextRequest,
-  reply,
   type ReplyInput,
   replyWith,
   runEnds,
   S1,
   scriptedModels,
-  tempDir,
   text,
   until,
   user,
 } from "../test/loop.ts";
 
-const { create, interrupt, send } = LoopApi.actions;
-const I4 = InputId.make("01KDVDNB2B3W6KX8M3RXZ0Q4QV");
+const { create, send } = LoopApi.actions;
 
 const call = (id: string) =>
   ({ type: "call", id: ToolCallId.make(id), name: ToolName.make("lpstat"), input: {} }) as const;
@@ -42,76 +35,6 @@ const result = (id: string, failed: boolean, said: string) => ({
   call: id,
   failed,
   parts: [{ type: "text", text: said }],
-});
-
-const rejected = {
-  _tag: "Error",
-  model: fable,
-  error: { _tag: "Rejected", message: "bad request" },
-} as const;
-
-describe("the messages of a session's request", () => {
-  it.effect(
-    "keep an input sent during a request after the reply and its results, drop a failed model call, and answer the calls a restart and an interrupt left open",
-    () =>
-      Effect.gen(function* () {
-        const dir = yield* tempDir;
-        const answeringC1 = (running: Deferred.Deferred<void>) => () =>
-          Hooks.on(
-            LoopApi.hooks["tool-call"],
-            (value) =>
-              value.call.id === "c1"
-                ? Effect.succeed({ ...value, result: { failed: false, text: "hp idle" } })
-                : Effect.andThen(Deferred.succeed(running, undefined), Effect.never),
-            { stage: "extend" },
-          );
-        const models1 = yield* scriptedModels;
-        const running1 = yield* Deferred.make<void>();
-        yield* asUi(
-          models1,
-          Effect.gen(function* () {
-            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
-            yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
-            const first = yield* nextRequest(models1);
-            yield* Actions.call(send, { session: S1, id: I2, text: "是 HP 的" });
-            yield* reply(first, replyWith([{ type: "text", text: "看看" }, call("c1")]));
-            yield* answer(models1, rejected);
-            yield* until(S1, runEnds(1));
-            yield* Actions.call(send, { session: S1, id: I3, text: "再试试" });
-            yield* answer(models1, replyWith([call("c2")]));
-            yield* Deferred.await(running1);
-          }),
-          { dir, more: answeringC1(running1) },
-        );
-        const models2 = yield* scriptedModels;
-        const running2 = yield* Deferred.make<void>();
-        const last = yield* asUi(
-          models2,
-          Effect.gen(function* () {
-            yield* answer(models2, replyWith([{ type: "text", text: "好了" }, call("c3")]));
-            yield* Deferred.await(running2);
-            yield* Actions.call(interrupt, { session: S1 });
-            yield* Actions.call(send, { session: S1, id: I4, text: "怎么停了" });
-            const request = yield* answer(models2, text("刚才被打断了"));
-            yield* until(S1, runEnds(3));
-            return request.input;
-          }),
-          { dir, more: answeringC1(running2) },
-        );
-        expect(last.messages).toStrictEqual([
-          user("打印机打印不了"),
-          assistant([{ type: "text", text: "看看" }, call("c1")]),
-          result("c1", false, "hp idle"),
-          user("是 HP 的"),
-          user("再试试"),
-          assistant([call("c2")]),
-          result("c2", true, "interrupted: pico restarted while this ran"),
-          assistant([{ type: "text", text: "好了" }, call("c3")]),
-          result("c3", true, "interrupted: the run ended"),
-          user("怎么停了"),
-        ]);
-      }).pipe(Effect.scoped),
-  );
 });
 
 const ui = PluginName.make("test/ui");

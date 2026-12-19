@@ -184,14 +184,14 @@ id = 'loop: a Transient error is retried at once'
 file = 'plugins/loop/src/retry.ts'
 find = ': Duration.millis(error.after);'
 replace = ': Duration.millis(0);'
-catcher = { test = 'plugins/loop/src/retry.test.ts', title = 'a Transient error waits its after before the next request, and a later Reply ends the run Done' }
+catcher = { test = 'plugins/loop/src/retry.test.ts', title = 'a Transient error waits its after before the next request, which leaves the failed ones out, and a later Reply ends the run Done' }
 
 [[mutant]]
 id = 'loop: the backoff does not double'
 file = 'plugins/loop/src/retry.ts'
 find = 'Duration.seconds(2 * 2 ** (stalls - 1))'
 replace = 'Duration.seconds(2)'
-catcher = { test = 'plugins/loop/src/retry.test.ts', title = 'a Transient error without after waits 2 s, then 4 s after the second one in a row' }
+catcher = { test = 'plugins/loop/src/retry.test.ts', title = 'a Transient error without after waits 2 s, then 4 s after the second one in a row, and 2 s again after a Reply' }
 
 [[mutant]]
 id = 'loop: an interrupted run counts as open'
@@ -790,7 +790,7 @@ id = 'loop: a failed model call reaches the model as an empty reply'
 file = 'plugins/loop/src/messages.ts'
 find = 'if (result._tag === "Error") return;'
 replace = 'if (result._tag === "Error") return void body.push([{ role: "assistant", model: result.model, parts: [] }]);'
-catcher = { test = 'plugins/loop/src/conversation.test.ts', title = 'keep an input sent during a request after the reply and its results, drop a failed model call, and answer the calls a restart and an interrupt left open' }
+catcher = { test = 'plugins/loop/src/retry.test.ts', title = 'a Transient error waits its after before the next request, which leaves the failed ones out, and a later Reply ends the run Done' }
 
 [[mutant]]
 id = 'loop: a result whose call no reply made is dropped'

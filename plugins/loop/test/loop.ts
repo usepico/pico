@@ -28,6 +28,7 @@ export { tempDir, untilSleeping } from "@usepico/kernel/testing";
 export { readAll, runEnds, until } from "@usepico/loop/testing";
 export {
   answer,
+  calls,
   fable,
   nextRequest,
   type ReplyInput,

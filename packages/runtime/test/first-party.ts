@@ -1,7 +1,8 @@
 // Installs this checkout's plugins into a home the way `pico update` and install:home do, with
-// scripts/install-plugins.ts. A test file builds them once into a directory of its own, which each
-// home links to as its plugins/, and removes it when its tests end.
-import { afterAll } from "@effect/vitest";
+// scripts/install-plugins.ts. A test file builds them once, before its tests so that no test's own
+// timeout pays for the build, into a directory of its own, which each home links to as its plugins/,
+// and removes it when its tests end.
+import { afterAll, beforeAll } from "@effect/vitest";
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -35,7 +36,10 @@ const build = Effect.gen(function* () {
   return dir;
 }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer));
 
-export const firstPartyPlugins = Effect.promise(() => (shared ??= Effect.runPromise(build)));
+const firstPartyPlugins = Effect.promise(() => (shared ??= Effect.runPromise(build)));
+
+// The build keeps the 120 seconds that install-plugins had on its own before it moved here.
+beforeAll(() => Effect.runPromise(Effect.asVoid(firstPartyPlugins)), 120_000);
 
 // Points the home's plugins/ and state/plugins.json at this checkout's plugins.
 export const withFirstParty = (home: string) =>

@@ -627,7 +627,7 @@ id = "loop: the model reads a person's message with a sender line"
 file = 'plugins/loop/src/messages.ts'
 find = 'notice ? `[from ${from}]\n${text}` : text;'
 replace = '`[from ${from}]\n${text}`;'
-catcher = { test = 'plugins/loop/src/notify.test.ts', title = 'leaves a sent message unmarked and unprefixed beside a notice in the same request' }
+catcher = { test = 'plugins/loop/src/notify.test.ts', title = 'joins an open run beside a sent message, which stays unmarked and unprefixed; it shares input ids with send, and answers NoSession for a session that does not exist' }
 
 [[mutant]]
 id = 'loop: await-input runs under the kernel default timeout'

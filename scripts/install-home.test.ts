@@ -92,7 +92,9 @@ const isAlive = (pid: number) => {
   }
 };
 
+// git leaves the ignored node_modules of a deleted plugin behind, a directory with no package.json.
 const firstParty = readdirSync(join(repo, "plugins"))
+  .filter((dir) => existsSync(join(repo, "plugins", dir, "package.json")))
   .map(
     (dir): string =>
       JSON.parse(readFileSync(join(repo, "plugins", dir, "package.json"), "utf8")).name,

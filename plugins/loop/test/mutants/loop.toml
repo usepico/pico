@@ -958,14 +958,14 @@ id = 'loop: a notice after an interrupt starts a run'
 file = 'plugins/loop/src/delivery.ts'
 find = 'return sender === "send" ? { _tag: "Start" } : { _tag: "Hold" };'
 replace = 'return { _tag: "Start" };'
-catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'is written without a run-start and answers Held; the next send starts one run that reads the notice, then the message' }
+catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'is written without a run-start and answers Held, also after pico restarts; the next send starts one run that reads the notice, then the message' }
 
 [[mutant]]
 id = 'loop: a send after an interrupt is held'
 file = 'plugins/loop/src/delivery.ts'
 find = 'return sender === "send" ? { _tag: "Start" } : { _tag: "Hold" };'
 replace = 'return { _tag: "Hold" };'
-catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'is written without a run-start and answers Held; the next send starts one run that reads the notice, then the message' }
+catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'is written without a run-start and answers Held, also after pico restarts; the next send starts one run that reads the notice, then the message' }
 
 [[mutant]]
 id = 'loop: a notice to an archived session unarchives it'
@@ -993,14 +993,14 @@ id = 'loop: a held notice answers Sent'
 file = 'plugins/loop/src/index.ts'
 find = 'return { _tag: "Held", seq } as const;'
 replace = 'return { _tag: "Sent", seq } as const;'
-catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'is written without a run-start and answers Held; the next send starts one run that reads the notice, then the message' }
+catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'is written without a run-start and answers Held, also after pico restarts; the next send starts one run that reads the notice, then the message' }
 
 [[mutant]]
 id = 'loop: the hold is kept in memory, so a restart forgets it'
 file = 'plugins/loop/src/run-marks.ts'
 find = 'return mark.data._tag === "Interrupted" ? { _tag: "Held" } : { _tag: "Idle" };'
 replace = 'return { _tag: "Idle" };'
-catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'answers Held after pico restarts, because the hold is read from the transcript' }
+catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'is written without a run-start and answers Held, also after pico restarts; the next send starts one run that reads the notice, then the message' }
 
 [[mutant]]
 id = 'loop: archive leaves the open run without a run-end'
@@ -1102,7 +1102,7 @@ id = "loop: notify never answers Held"
 file = 'plugins/loop/src/api.ts'
 find = 'output: Schema.Union([Sent, Held, Duplicate, NoSession]),'
 replace = 'output: Schema.Union([Sent, Duplicate, NoSession]),'
-catcher = { test = 'plugins/loop/src/archive.test.ts', title = "is written without a run-start and answers Held; the next send starts one run that reads the notice, then the message" }
+catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'is written without a run-start and answers Held, also after pico restarts; the next send starts one run that reads the notice, then the message' }
 
 [[mutant]]
 id = 'loop: sends and archives of a session do not wait for each other'

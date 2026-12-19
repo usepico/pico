@@ -57,17 +57,25 @@ const archivedCalls = (calls: Array<typeof LoopApi.hooks.archived.value.Type>) =
 
 describe("a notice after an interrupt", () => {
   it.effect(
-    "is written without a run-start and answers Held; the next send starts one run that reads the notice, then the message",
+    "is written without a run-start and answers Held, also after pico restarts; the next send starts one run that reads the notice, then the message",
     () =>
       Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const before = yield* scriptedModels;
+        yield* asUi(
+          before,
+          Effect.gen(function* () {
+            yield* started;
+            yield* nextRequest(before);
+            yield* Actions.call(interrupt, { session: S1 });
+          }),
+          { dir },
+        );
         const models = yield* scriptedModels;
         const acme = yield* acmeNotifier;
         const seen = yield* asUi(
           models,
           Effect.gen(function* () {
-            yield* started;
-            yield* nextRequest(models);
-            yield* Actions.call(interrupt, { session: S1 });
             const held = yield* acme.as(
               Actions.call(notify, { session: S1, id: I2, text: "job j1 done" }),
             );
@@ -79,11 +87,11 @@ describe("a notice after an interrupt", () => {
             const entries = yield* until(S1, runEnds(2));
             return { held, heldEntries, requestsWhileHeld, sent, next: next.input, entries };
           }),
-          { acme: acme.plugin },
+          { dir, acme: acme.plugin },
         );
         expect(seen.held).toStrictEqual({ _tag: "Held", seq: seen.entries[4]?.seq });
         expect(seen.heldEntries).toStrictEqual(["model", "input", "run-start", "run-end", "input"]);
-        expect(seen.requestsWhileHeld).toBe(1);
+        expect(seen.requestsWhileHeld).toBe(0);
         expect(seen.sent).toStrictEqual({ _tag: "Sent", seq: seen.entries[5]?.seq });
         expect(kinds(seen.entries).slice(5)).toStrictEqual([
           "input",
@@ -97,40 +105,6 @@ describe("a notice after an interrupt", () => {
           user("接着查"),
         ]);
       }).pipe(Effect.scoped),
-  );
-
-  it.effect("answers Held after pico restarts, because the hold is read from the transcript", () =>
-    Effect.gen(function* () {
-      const dir = yield* tempDir;
-      const before = yield* scriptedModels;
-      yield* asUi(
-        before,
-        Effect.gen(function* () {
-          yield* started;
-          yield* nextRequest(before);
-          yield* Actions.call(interrupt, { session: S1 });
-        }),
-        { dir },
-      );
-      const after = yield* scriptedModels;
-      const acme = yield* acmeNotifier;
-      const seen = yield* asUi(
-        after,
-        Effect.gen(function* () {
-          const held = yield* acme.as(
-            Actions.call(notify, { session: S1, id: I2, text: "job j1 done" }),
-          );
-          yield* settle;
-          return { held: held._tag, entries: kinds(yield* readAll(S1)) };
-        }),
-        { dir, acme: acme.plugin },
-      );
-      expect(seen).toStrictEqual({
-        held: "Held",
-        entries: ["model", "input", "run-start", "run-end", "input"],
-      });
-      expect(after.seen).toHaveLength(0);
-    }).pipe(Effect.scoped),
   );
 });
 

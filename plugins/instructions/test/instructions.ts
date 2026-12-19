@@ -98,17 +98,18 @@ export interface Setup {
   readonly homedir?: string;
 }
 
-// Starts a kernel whose data is under dir, with the model endpoint answering `replies`, runs script
+// Starts a kernel whose data is under dir/data, with the model endpoint answering `replies`, runs script
 // once every plugin is up, and stops the kernel when the script ends.
 export const withInstructions = <A>(
   dir: string,
-  { instructions: on, ...paths }: Setup,
+  { instructions: on, user = `${dir}/user`, homedir = `${dir}/home` }: Setup,
   replies: ReadonlyArray<Reply>,
   script: Script<A>,
 ) =>
   Effect.gen(function* () {
     const fake = fakeAnthropic(replies);
-    const models = yield* anthropicModels(fake, dir);
+    const data = `${dir}/data`;
+    const models = yield* anthropicModels(fake, data);
     const result = yield* withKernel(
       [
         ["transcript", transcript],
@@ -120,7 +121,7 @@ export const withInstructions = <A>(
         ...(on === false ? [] : [["instructions", instructions] as const]),
       ],
       script,
-      { dir, ...paths },
+      { dir: data, user, homedir },
     );
     return { result, bodies: fake.bodies };
   });

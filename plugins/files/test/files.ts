@@ -75,13 +75,14 @@ export const listDir = (path: string) =>
     Effect.orDie,
   );
 
-// Starts a kernel whose data is under dir, with dir/home as the homedir, with the model endpoint
+// Starts a kernel whose data is under dir/data, with dir/home as the homedir, with the model endpoint
 // answering `replies`, runs script once every plugin is up, and stops the kernel when the script
 // ends.
 export const withFiles = <A>(dir: string, script: Script<A>, replies: ReadonlyArray<Reply> = []) =>
   Effect.gen(function* () {
     const fake = fakeAnthropic(replies);
-    const models = yield* anthropicModels(fake, dir);
+    const data = `${dir}/data`;
+    const models = yield* anthropicModels(fake, data);
     const result = yield* withKernel(
       [
         ["transcript", transcript],
@@ -91,7 +92,7 @@ export const withFiles = <A>(dir: string, script: Script<A>, replies: ReadonlyAr
         ["files", files],
       ],
       script,
-      { dir },
+      { dir: data, user: `${dir}/user`, homedir: `${dir}/home` },
     );
     return { result, bodies: fake.bodies };
   });

@@ -232,16 +232,19 @@ export const versionDouble = (version: number) =>
     return { port: http.address.port, token: "a".repeat(43) };
   });
 
-// Initialize as a client of protocol version 1 sends and decodes it: the answer is protocolVersion
-// alone, and a key it does not define is a defect.
-class VersionOneRpcs extends RpcGroup.make(
+// Initialize as a client of protocol version 2 sends and decodes it: the answer is protocolVersion
+// and optional roots, and a key it does not define is a defect.
+class VersionTwoRpcs extends RpcGroup.make(
   Rpc.make("Initialize", {
     payload: { protocolVersion: Schema.Int },
-    success: Schema.Struct({ protocolVersion: Schema.Int }),
+    success: Schema.Struct({
+      protocolVersion: Schema.Int,
+      roots: Schema.optionalKey(Schema.Array(Schema.Unknown)),
+    }),
   }).annotate(Rpc.ParseOptions, { onExcessProperty: "error" }),
 ) {}
 
-export const connectVersionOne = (endpoint: Endpoint) =>
+export const connectVersionTwo = (endpoint: Endpoint) =>
   Effect.gen(function* () {
     const url = `ws://127.0.0.1:${endpoint.port}/rpc?token=${endpoint.token}`;
     const socket = Layer.effect(
@@ -260,10 +263,10 @@ export const connectVersionOne = (endpoint: Endpoint) =>
         Layer.provide(RpcSerialization.layerNdjson),
       ),
     );
-    const rpc = yield* Effect.provideContext(RpcClient.make(VersionOneRpcs), protocol);
-    const answer = yield* rpc.Initialize({ protocolVersion: 1 });
-    if (answer.protocolVersion !== 1)
-      return yield* new ProtocolMismatch({ server: answer.protocolVersion, client: 1 });
+    const rpc = yield* Effect.provideContext(RpcClient.make(VersionTwoRpcs), protocol);
+    const answer = yield* rpc.Initialize({ protocolVersion: 2 });
+    if (answer.protocolVersion !== 2)
+      return yield* new ProtocolMismatch({ server: answer.protocolVersion, client: 2 });
     return answer;
   });
 

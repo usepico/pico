@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { connect, ProtocolMismatch } from "@usepico/server/client";
-import { booted, connectVersionOne, rawExits, versionDouble, withProbe } from "../test/server.ts";
+import { booted, connectVersionTwo, rawExits, versionDouble, withProbe } from "../test/server.ts";
 
 const request = (id: string, tag: string, payload: Record<string, unknown>) => ({
   _tag: "Request",
@@ -86,12 +86,12 @@ describe("pico/server protocol", () => {
       }).pipe(Effect.scoped),
   );
 
-  it.effect("fails a client of protocol version 1 with ProtocolMismatch naming both versions", () =>
+  it.effect("fails a client of protocol version 2 with ProtocolMismatch naming both versions", () =>
     Effect.gen(function* () {
       const { endpoint } = yield* booted();
-      const error = yield* Effect.flip(connectVersionOne(endpoint));
+      const error = yield* Effect.flip(connectVersionTwo(endpoint));
       expect(error).toBeInstanceOf(ProtocolMismatch);
-      expect(error).toMatchObject({ server: 3, client: 1 });
+      expect(error).toMatchObject({ server: 3, client: 2 });
     }).pipe(Effect.scoped),
   );
 });

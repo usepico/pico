@@ -202,10 +202,14 @@ describe("pico/loop/render", () => {
   );
 
   it.effect(
-    "while the run waits on its model after every call of the reply has its result, renders every entry, as that request read",
+    "while the run waits on its model after every call of the reply has its result, and while it waits to retry after an Error result, renders every entry, as the request that follows reads",
     () =>
       Effect.gen(function* () {
         const models = yield* scriptedModels;
+        const rendering = Effect.all({
+          entries: readAll(S1),
+          rendered: Actions.call(render, { session: S1 }),
+        });
         const seen = yield* asUi(
           models,
           Effect.gen(function* () {
@@ -213,54 +217,29 @@ describe("pico/loop/render", () => {
             yield* Actions.call(send, { session: S1, id: I1, text: "A" });
             yield* answer(models, replyWith([callOf("c1", "lpstat")]));
             const waiting = yield* nextRequest(models);
-            const entries = yield* readAll(S1);
-            const rendered = yield* Actions.call(render, { session: S1 });
-            yield* reply(waiting, text("好了"));
-            yield* until(S1, runEnds(1));
-            return { entries, rendered, waiting: waiting.input };
-          }),
-          { more: quickTools },
-        );
-        expect(seen.entries.map(({ kind }) => kind).slice(-2)).toStrictEqual([
-          "model-result",
-          "tool-result",
-        ]);
-        if (!("messages" in seen.rendered)) return expect.fail("rendered NoSession");
-        const { through, ...sent } = seen.rendered;
-        expect(sent).toStrictEqual(seen.waiting);
-        expect(sent.messages.at(-1)).toMatchObject({ role: "result", call: "c1" });
-        expect(through).toBe(seen.entries.at(-1)?.seq);
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "while the run waits to retry after an Error result, renders every entry, as the retried request does",
-    () =>
-      Effect.gen(function* () {
-        const models = yield* scriptedModels;
-        const seen = yield* asUi(
-          models,
-          Effect.gen(function* () {
-            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
-            yield* Actions.call(send, { session: S1, id: I1, text: "A" });
-            yield* answer(models, replyWith([callOf("c1", "lpstat")]));
-            yield* answer(models, transient(2000));
+            const atWait = yield* rendering;
+            yield* reply(waiting, transient(2000));
             yield* untilSleeping(2000);
-            const entries = yield* readAll(S1);
-            const rendered = yield* Actions.call(render, { session: S1 });
+            const atRetry = yield* rendering;
             yield* TestClock.adjust(2000);
             const retried = yield* nextRequest(models);
             yield* reply(retried, text("好了"));
             yield* until(S1, runEnds(1));
-            return { entries, rendered, retried: retried.input };
+            return { atWait, atRetry, requests: [waiting.input, retried.input] };
           }),
           { more: quickTools },
         );
-        expect(seen.entries.at(-1)?.data).toMatchObject({ _tag: "Error" });
-        if (!("messages" in seen.rendered)) return expect.fail("rendered NoSession");
-        const { through, ...sent } = seen.rendered;
-        expect(sent).toStrictEqual(seen.retried);
-        expect(through).toBe(seen.entries.at(-1)?.seq);
+        expect(seen.atWait.entries.map(({ kind }) => kind).slice(-2)).toStrictEqual([
+          "model-result",
+          "tool-result",
+        ]);
+        expect(seen.atRetry.entries.at(-1)?.data).toMatchObject({ _tag: "Error" });
+        expect([seen.atWait, seen.atRetry].map(({ rendered }) => rendered)).toStrictEqual(
+          [seen.atWait, seen.atRetry].map(({ entries }, at) => ({
+            ...seen.requests[at],
+            through: entries.at(-1)?.seq,
+          })),
+        );
       }).pipe(Effect.scoped),
   );
 

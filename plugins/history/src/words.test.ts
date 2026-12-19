@@ -104,6 +104,7 @@ describe("pico/history/search matches words", () => {
           expect(yield* search({ query: '" * ( )' })).toEqual({
             hits: [],
             more: false,
+            total: 0,
             text: "No match.",
           });
         }),

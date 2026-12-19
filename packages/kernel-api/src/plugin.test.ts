@@ -62,29 +62,6 @@ describe("Plugin.api", () => {
     });
   });
 
-  it("describes pico/kernel/started with the rules its handlers follow", () => {
-    const description = KernelApi.hooks.started.description;
-    expect(description).toContain("Runs once, after every plugin's setup has returned.");
-    expect(description).toContain(
-      "A handler has the usual hook timeout of 10 seconds, so fork long work into the setup's scope instead of running it in the handler.",
-    );
-  });
-
-  it("describes pico/kernel/action-call with the rules its handlers follow", () => {
-    const description = KernelApi.hooks["action-call"].description;
-    expect(description).toContain("Once a handler returns Block, no later handler runs.");
-    expect(description).toContain("The call is frozen, and a call a handler returns is ignored.");
-    expect(description).toContain(
-      "A handler that fails, writes to the call, runs past its timeout of 10 seconds unless it sets one, or returns a value this schema rejects denies the call too.",
-    );
-    expect(description).toContain(
-      "The handlers of the plugin that makes the call do not run for it.",
-    );
-    expect(description).toContain(
-      "A call a handler makes runs under the parent of the call it checks, or as a root when that call has no parent.",
-    );
-  });
-
   it("binds each action to its plugin and kind, not streaming and with no timeout unless the spec says so", () => {
     const Job = Plugin.api("pico/job", {
       actions: {

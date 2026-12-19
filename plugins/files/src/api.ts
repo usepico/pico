@@ -5,9 +5,7 @@ import { editGrammarText, editText } from "./edit-text.ts";
 import { outputLimit, readLimit } from "./limits.ts";
 
 const Where = {
-  cwd: Schema.optionalKey(
-    Schema.String.annotate({ description: "The directory a relative path starts at" }),
-  ),
+  cwd: Schema.optionalKey(Schema.String),
   session: Schema.optionalKey(
     Schema.String.annotate({
       description: "The session whose reads this call checks and records",
@@ -19,7 +17,11 @@ const FilePath = Schema.String.annotate({
   description: "Absolute, relative to the working directory, or starting with `~/`",
 });
 
-const PositiveInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1));
+// isInt's JSON Schema adds the safe-integer bounds, which pi-ai appends to what the model reads.
+const PositiveInt = Schema.Number.check(
+  Schema.isInt({ toJsonSchema: () => ({ type: "integer" }) }),
+  Schema.isGreaterThanOrEqualTo(1),
+);
 
 const timeout = Duration.minutes(1);
 
@@ -33,9 +35,7 @@ export const FilesApi = Plugin.api("pico/files", {
       timeout,
       input: Schema.Struct({
         path: FilePath,
-        offset: Schema.optionalKey(
-          PositiveInt.annotate({ description: "First line to show, from 1" }),
-        ),
+        offset: Schema.optionalKey(PositiveInt.annotate({ description: "First line to show" })),
         limit: Schema.optionalKey(PositiveInt.annotate({ description: "Number of lines to show" })),
         ...Where,
       }),

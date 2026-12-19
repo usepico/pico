@@ -12,15 +12,13 @@ export const ShellApi = Plugin.api("pico/shell", {
     run: Action.command({
       description: runText.description,
       input: Schema.Struct({
-        command: Schema.String.annotate({ description: runText.command }),
+        command: Schema.String,
         timeout: Schema.optionalKey(
           Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: maxTimeout })).annotate({
             description: runText.timeout,
           }),
         ),
-        cwd: Schema.String.check(
-          Schema.isPattern(absolutePath, { expected: "an absolute path" }),
-        ).annotate({ description: runText.cwd }),
+        cwd: Schema.String.check(Schema.isPattern(absolutePath, { expected: "an absolute path" })),
         session: Schema.optionalKey(SessionId.annotate({ description: runText.session })),
       }),
       output: Schema.Union([

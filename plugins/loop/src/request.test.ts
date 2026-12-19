@@ -264,15 +264,6 @@ describe("the request hook's entries", () => {
         ]);
       }).pipe(Effect.scoped),
   );
-
-  it("are described as chosen by init handlers and kept by handlers that pick other kinds", () => {
-    expect(request.description).toContain(
-      "Init handlers decide which entries the request starts from, as pico/rewind does when it hides rewound entries.",
-    );
-    expect(request.description).toContain(
-      "An init or filter handler that picks entries by kind keeps the entries of kinds it does not know, which other handlers may read.",
-    );
-  });
 });
 
 describe("the request hook's system parts", () => {

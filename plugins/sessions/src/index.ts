@@ -249,11 +249,16 @@ export const sessions = Plugin.define(SessionsApi, {
             }),
         },
         send: {
-          run: ({ child, prompt, session }) =>
+          run: ({ child: id, prompt, session }) =>
             Effect.gen(function* () {
-              const row = yield* rows.rowOf(child, gone);
+              const row = yield* rows.rowOf(id, gone);
               if (row?.parent !== session)
-                return { _tag: "NotYourChild", child, text: sendText.notYourChild(child) } as const;
+                return {
+                  _tag: "NotYourChild",
+                  child: id,
+                  text: sendText.notYourChild(id),
+                } as const;
+              const { child } = row;
               const sent = yield* locked(child)(
                 Effect.gen(function* () {
                   if (!(yield* reconcile(child))) return false;

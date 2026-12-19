@@ -132,8 +132,8 @@ catcher = { test = 'plugins/shell/src/windows.test.ts', title = 'takes the scrip
 [[mutant]]
 id = 'shell: a relative cwd is valid input'
 file = 'plugins/shell/src/api.ts'
-find = 'Schema.isPattern(absolutePath, { expected: "an absolute path" }),'
-replace = 'Schema.isPattern(/.*/u, { expected: "an absolute path" }),'
+find = 'Schema.isPattern(absolutePath, { expected: "an absolute path" })'
+replace = 'Schema.isPattern(/.*/u, { expected: "an absolute path" })'
 catcher = { test = 'plugins/shell/src/run.test.ts', title = 'a relative or missing cwd is invalid input naming cwd' }
 
 [[mutant]]
@@ -207,16 +207,8 @@ catcher = { test = 'plugins/shell/src/restart.test.ts', title = 'settles, with n
 [[mutant]]
 id = 'shell: a missing cwd is valid input'
 file = 'plugins/shell/src/api.ts'
-find = """
-        cwd: Schema.String.check(
-          Schema.isPattern(absolutePath, { expected: "an absolute path" }),
-        ).annotate({ description: runText.cwd }),"""
-replace = """
-        cwd: Schema.optionalKey(
-          Schema.String.check(
-            Schema.isPattern(absolutePath, { expected: "an absolute path" }),
-          ).annotate({ description: runText.cwd }),
-        ),"""
+find = 'cwd: Schema.String.check(Schema.isPattern(absolutePath, { expected: "an absolute path" })),'
+replace = 'cwd: Schema.optionalKey(Schema.String.check(Schema.isPattern(absolutePath, { expected: "an absolute path" }))),'
 catcher = { test = 'plugins/shell/src/run.test.ts', title = 'a relative or missing cwd is invalid input naming cwd' }
 
 [[mutant]]

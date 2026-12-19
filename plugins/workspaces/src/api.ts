@@ -20,8 +20,7 @@ export const Workspace = Schema.Struct({
 export type Workspace = typeof Workspace.Type;
 
 const Name = Schema.String.annotate({
-  description:
-    "The workspace's name, such as pico; spaces at either end are dropped, and the rest must not be empty",
+  description: "Spaces at either end are dropped",
 }).pipe(
   Schema.decodeTo(
     Schema.String.check(Schema.isNonEmpty({ expected: "a name that is not only spaces" })),
@@ -33,8 +32,7 @@ const Project = absoluteProject(process.platform);
 
 const Projects = Schema.Array(Project)
   .annotate({
-    description:
-      "The absolute paths of the project folders the workspace's sessions work on; a path given twice is kept once, where it first appears",
+    description: "A path given twice is kept once, where it first appears",
   })
   .pipe(
     Schema.decodeTo(
@@ -45,9 +43,6 @@ const Projects = Schema.Array(Project)
       }),
     ),
   );
-
-const Id = WorkspaceId.annotate({ description: "The workspace's id" });
-const Session = SessionId.annotate({ description: "The session's id" });
 
 const Patched = Schema.TaggedStruct("Patched", {});
 const Opened = Schema.TaggedStruct("Opened", { cwd: Schema.String });
@@ -61,17 +56,16 @@ export const WorkspacesApi = Plugin.api("pico/workspaces", {
   actions: {
     create: Action.command({
       description:
-        "Create a workspace: a name and the project folders its sessions work on. Answers the new workspace's id, a ULID. projects may be empty, and the folders need not exist yet.",
+        "Create a workspace: a name and the project folders its sessions work on, which need not exist yet.",
       input: Schema.Struct({ name: Name, projects: Projects }),
       output: Schema.Struct({ id: WorkspaceId }),
     }),
     list: Action.query({
-      description:
-        "List workspaces, oldest first, each with its id, name, projects and whether it is archived. Lists only the workspaces whose archived equals the archived you pass, which defaults to false: without archived, or with false, the workspaces that are not archived; with true, the archived ones.",
+      description: "List workspaces, oldest first.",
       input: Schema.Struct({
         archived: Schema.optionalKey(
           Schema.Boolean.annotate({
-            description: "true lists the archived workspaces instead; defaults to false",
+            description: "true lists the archived workspaces instead of the others",
           }),
         ),
       }),
@@ -79,29 +73,25 @@ export const WorkspacesApi = Plugin.api("pico/workspaces", {
     }),
     patch: Action.command({
       description:
-        "Change a workspace; a field you leave out stays as it is. projects is the whole new list and replaces the old one, so to add a folder, pass the current list with the folder added. archived: true archives the workspace and false unarchives it. An archived workspace is left out of list unless asked for and takes no new sessions; sessions already in it are unaffected. Answers Patched, or WorkspaceNotFound when no workspace has this id.",
+        "Change a workspace; a field you leave out stays as it is. projects replaces the whole list, so to add a folder, pass the current list with it added. An archived workspace takes no new sessions; sessions already in it are unaffected.",
       input: Schema.Struct({
-        id: Id,
+        id: Schema.String,
         name: Schema.optionalKey(Name),
         projects: Schema.optionalKey(Projects),
-        archived: Schema.optionalKey(
-          Schema.Boolean.annotate({
-            description: "true archives the workspace, false unarchives it",
-          }),
-        ),
+        archived: Schema.optionalKey(Schema.Boolean),
       }),
       output: Schema.Union([Patched, WorkspaceNotFound]),
     }),
     open: Action.command({
       description:
-        "Put a session in a workspace and answer Opened with the session's working directory, <pico/workspaces data dir>/<workspace id>/<session id>, which open creates. A session stays in the workspace it first opened in: opening it there again answers the same cwd, also after the workspace was archived. Answers WorkspaceNotFound when no workspace has this id; then SessionInOtherWorkspace, with that workspace's id, when the session is in another workspace; then WorkspaceArchived when the session is in no workspace yet and this one is archived.",
-      input: Schema.Struct({ workspace: Id, session: Session }),
+        "Put a session in a workspace and answer Opened with the session's working directory, which open creates. A session stays in the workspace it first opened in: opening it there again answers the same cwd, also after the workspace was archived. Answers SessionInOtherWorkspace, with that workspace's id, when the session is in another workspace, and WorkspaceArchived when the session is in no workspace yet and this one is archived.",
+      input: Schema.Struct({ workspace: WorkspaceId, session: SessionId }),
       output: Schema.Union([Opened, WorkspaceNotFound, WorkspaceArchived, SessionInOtherWorkspace]),
     }),
     of: Action.query({
       description:
         "The workspace a session opened in, with its id, name, projects and whether it is archived; null when the session opened in none.",
-      input: Schema.Struct({ session: Session }),
+      input: Schema.Struct({ session: SessionId }),
       output: Schema.NullOr(Workspace),
     }),
   },

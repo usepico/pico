@@ -13,7 +13,7 @@ export const DaemonApi = Plugin.api("pico/daemon", {
   actions: {
     restart: Action.command({
       description:
-        "Restart the pico daemon. Answers Restarting, then the daemon shuts down every plugin, which ends every open call and subscription and closes every client connection, and exits with code 3. pico-launcher then starts the home's current version again at once; a daemon that pico-launcher did not start stays stopped. The daemon restarts once however often this is called; a call made while it already shuts down may end interrupted or lose its connection instead of answering Restarting.",
+        "Restart the pico daemon: answer Restarting, then shut every plugin down, which ends every open call, subscription and client connection, and exit with code 3, so pico-launcher starts the home's current version again; a daemon pico-launcher did not start stays stopped. However often it is called, the daemon restarts once; a call made while it shuts down may end interrupted instead of answering.",
       output: Restarting,
     }),
   },

@@ -53,7 +53,7 @@ const store = (sql: SqlClient.SqlClient) => ({
       `,
       (rows) => rows.length > 0,
     ),
-  find: (id: JobId) =>
+  find: (id: string) =>
     Effect.map(sql<Job>`SELECT ${sql.literal(columns)} FROM jobs WHERE id = ${id}`, ([job]) => job),
   end: (
     id: JobId,

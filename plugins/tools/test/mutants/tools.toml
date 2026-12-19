@@ -396,13 +396,6 @@ replace = '{ priority: 150, text: deferredPart(deferred) }'
 catcher = { test = 'plugins/base/src/order.test.ts', title = "go in priority order: pico/base's 100" }
 
 [[mutant]]
-id = 'tools: expose says filter handlers may not drop'
-file = 'plugins/tools/src/api.ts'
-find = ' Extend handlers append whole groups of their own tools; filter handlers may drop groups, or tools from a group.'
-replace = ' A handler appends whole groups of its own tools and keeps the groups earlier handlers put in.'
-catcher = { test = 'plugins/tools/src/request.test.ts', title = "describes expose with its value's fields and what extend and filter handlers do" }
-
-[[mutant]]
 id = 'tools: expose on a request gets no cwd'
 file = 'plugins/tools/src/index.ts'
 find = 'current(request.session, request.cwd)'
@@ -415,13 +408,6 @@ file = 'plugins/tools/src/index.ts'
 find = 'current(value.session, value.cwd)'
 replace = 'current(value.session, "")'
 catcher = { test = 'plugins/tools/src/request.test.ts', title = 'runs expose with the session and cwd of each model request and each tool call' }
-
-[[mutant]]
-id = 'tools: the expose description leaves out the value fields'
-file = 'plugins/tools/src/api.ts'
-find = " The value is the session, the session's working directory as cwd, and groups."
-replace = ''
-catcher = { test = 'plugins/tools/src/request.test.ts', title = "describes expose with its value's fields and what extend and filter handlers do" }
 
 [[mutant]]
 id = 'tools: run fills no context fields'

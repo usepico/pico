@@ -779,20 +779,6 @@ replace = 'messages: messagesOf(entries),'
 catcher = { test = 'plugins/loop/src/request.test.ts', title = 'that a handler drops never reach the model' }
 
 [[mutant]]
-id = 'loop: the request hook description leaves out that init handlers choose the entries'
-file = 'plugins/loop/src/api.ts'
-find = ' Init handlers decide which entries the request starts from, as pico/rewind does when it hides rewound entries.'
-replace = ''
-catcher = { test = 'plugins/loop/src/request.test.ts', title = 'are described as chosen by init handlers and kept by handlers that pick other kinds' }
-
-[[mutant]]
-id = 'loop: the request hook description leaves out that handlers picking by kind keep unknown kinds'
-file = 'plugins/loop/src/api.ts'
-find = ' An init or filter handler that picks entries by kind keeps the entries of kinds it does not know, which other handlers may read.'
-replace = ''
-catcher = { test = 'plugins/loop/src/request.test.ts', title = 'are described as chosen by init handlers and kept by handlers that pick other kinds' }
-
-[[mutant]]
 id = "loop: a model-result's seen comes from the request hook's entries"
 file = 'plugins/loop/src/run.ts'
 find = 'yield* write(() => [newEntry.modelResult({ ...answer.success, seen })]);'

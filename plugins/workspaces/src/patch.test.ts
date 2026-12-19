@@ -107,7 +107,7 @@ describe("patch", () => {
   it.effect("answers WorkspaceNotFound for an id no workspace has, and changes nothing", () =>
     Effect.gen(function* () {
       const dir = yield* tempDir;
-      const { id, answer, listed } = yield* asUi(dir, () =>
+      const { id, answer, notUlid, listed } = yield* asUi(dir, () =>
         Effect.gen(function* () {
           const id = yield* create("demo", ["/a"]);
           const answer = yield* patch({
@@ -116,10 +116,12 @@ describe("patch", () => {
             projects: [],
             archived: true,
           });
-          return { id, answer, listed: yield* list() };
+          const notUlid = yield* patch({ id: "ws-1", name: "x" });
+          return { id, answer, notUlid, listed: yield* list() };
         }),
       );
       expect(answer).toStrictEqual({ _tag: "WorkspaceNotFound" });
+      expect(notUlid).toStrictEqual({ _tag: "WorkspaceNotFound" });
       expect(listed).toStrictEqual([{ id, name: "demo", projects: ["/a"], archived: false }]);
     }).pipe(Effect.scoped),
   );

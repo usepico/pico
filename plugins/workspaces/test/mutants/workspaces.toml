@@ -437,3 +437,16 @@ file = 'plugins/workspaces/src/store.ts'
 find = 'Effect.orDie(sql`DELETE FROM sessions WHERE session = ${session}`),'
 replace = 'Effect.orDie(sql`DELETE FROM sessions`),'
 catcher = { test = 'plugins/workspaces/src/deleted.test.ts', title = "leaves its workspace, so of answers null, and its cwd stays on disk; other sessions stay" }
+
+[[mutant]]
+id = 'workspaces: patch refuses an id that is not a ULID as invalid input'
+file = 'plugins/workspaces/src/api.ts'
+find = '''
+      input: Schema.Struct({
+        id: Schema.String,
+'''
+replace = '''
+      input: Schema.Struct({
+        id: WorkspaceId,
+'''
+catcher = { test = 'plugins/workspaces/src/patch.test.ts', title = 'answers WorkspaceNotFound for an id no workspace has' }

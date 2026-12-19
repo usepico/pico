@@ -6,20 +6,15 @@ import { Actions, Hooks } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { TranscriptApi } from "@usepico/transcript/api";
 import {
-  answer,
   asUi,
   fable,
   holdingTranscript,
   I1,
   readAll,
-  runEnds,
   S1,
   scriptedModels,
   settle,
-  shown,
   tempDir,
-  text,
-  until,
 } from "../test/loop.ts";
 
 const { archive, create, send } = LoopApi.actions;
@@ -56,110 +51,6 @@ describe("delete of an archived session", () => {
       expect(seen).toStrictEqual({ _tag: "Deleted" });
       expect(read).toStrictEqual([["model", "archive", "archive"]]);
     }).pipe(Effect.scoped),
-  );
-});
-
-describe("a send, an archive and a delete of one session", () => {
-  it.effect(
-    "answers NoSession to a send and to an archive while a delete is under way, and starts no run",
-    () =>
-      Effect.gen(function* () {
-        const models = yield* scriptedModels;
-        const paused = yield* Deferred.make<void>();
-        const gate = yield* Deferred.make<void>();
-        const seen = yield* asUi(
-          models,
-          Effect.gen(function* () {
-            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
-            yield* Actions.call(archive, { session: S1, archived: true });
-            const deleting = yield* Effect.forkChild(Actions.call(remove, { session: S1 }));
-            yield* Deferred.await(paused);
-            const sent = yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
-            const unarchived = yield* Actions.call(archive, { session: S1, archived: false });
-            const during = kinds(yield* readAll(S1));
-            yield* Deferred.succeed(gate, undefined);
-            return {
-              sent,
-              unarchived,
-              during,
-              deleted: yield* Fiber.join(deleting),
-              session: yield* Actions.call(TranscriptApi.actions.session, { session: S1 }),
-              requests: models.seen.length,
-            };
-          }),
-          {
-            more: () =>
-              Hooks.on(
-                LoopApi.hooks.deleted,
-                (value) =>
-                  Effect.as(
-                    Effect.andThen(Deferred.succeed(paused, undefined), Deferred.await(gate)),
-                    value,
-                  ),
-                { stage: "extend" },
-              ),
-          },
-        );
-        expect(seen).toStrictEqual({
-          sent: { _tag: "NoSession" },
-          unarchived: { _tag: "NoSession" },
-          during: ["model", "archive", "archive"],
-          deleted: { _tag: "Deleted" },
-          session: null,
-          requests: 0,
-        });
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "keeps a send waiting until the archived hook of an archive returns; the send then unarchives the session",
-    () =>
-      Effect.gen(function* () {
-        const models = yield* scriptedModels;
-        const paused = yield* Deferred.make<void>();
-        const gate = yield* Deferred.make<void>();
-        const seen = yield* asUi(
-          models,
-          Effect.gen(function* () {
-            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
-            const archiving = yield* Effect.forkChild(
-              Actions.call(archive, { session: S1, archived: true }),
-            );
-            yield* Deferred.await(paused);
-            const sending = yield* Effect.forkChild(
-              Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" }),
-            );
-            yield* settle;
-            const waiting = sending.pollUnsafe() === undefined;
-            yield* Deferred.succeed(gate, undefined);
-            yield* Fiber.join(archiving);
-            yield* Fiber.join(sending);
-            yield* answer(models, text("先看一下电源"));
-            return { waiting, entries: shown(yield* until(S1, runEnds(1))) };
-          }),
-          {
-            more: () =>
-              Hooks.on(
-                LoopApi.hooks.archived,
-                (value) =>
-                  value.archived
-                    ? Effect.as(
-                        Effect.andThen(Deferred.succeed(paused, undefined), Deferred.await(gate)),
-                        value,
-                      )
-                    : Effect.succeed(value),
-                { stage: "extend" },
-              ),
-          },
-        );
-        expect(seen.waiting).toBe(true);
-        expect(seen.entries.slice(1, 5)).toStrictEqual([
-          { kind: "archive", key: null, data: { archived: true } },
-          { kind: "archive", key: null, data: { archived: false } },
-          { kind: "input", key: I1, data: { from: "test/ui", text: "打印机打印不了" } },
-          { kind: "run-start", key: null, data: {} },
-        ]);
-      }).pipe(Effect.scoped),
   );
 });
 

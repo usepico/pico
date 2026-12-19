@@ -1,20 +1,18 @@
 # pico
 
-pico is an extensible agent harness that runs on your machine. Everything pico does is a plugin
-built on two primitives: actions and hooks.
+pico is an agent harness that runs on your machine. Everything it does is a plugin built on actions
+and hooks.
 
 ## Protected files
 
-Change `AGENTS.md` and `README.md` only when the user asks for that change.
-Otherwise, propose the wording in your reply.
+Change `AGENTS.md` and the root `README.md` only when the user asks; otherwise propose the wording
+in your reply.
 
 ## Principles
 
-- **Plugin first.** Build a feature as a plugin on `@usepico/kernel-api`. It reaches other plugins
-  through their actions.
-- **Small kernel.** The kernel runs plugins, actions, the call chain, and hooks, and nothing
-  else. The loop and the transcript are plugins. Change the kernel only when no
-  action or hook can do the job, and ask the user first.
+- **Plugin first.** Build a feature as a plugin on `@usepico/kernel-api`.
+- **Small kernel.** The loop and the transcript are plugins. Change the kernel only when no action
+  or hook can do the job, and ask the user first.
 - **One owner.** Every table, entry kind, setting, and term belongs to one package. Others reach it
   through the owner's actions.
 - **Deletion test.** A layer stays only when deleting it would push complexity onto its callers.
@@ -22,19 +20,18 @@ Otherwise, propose the wording in your reply.
   legacy branches. A replacement migrates every caller and deletes the old path in the same PR.
 - **Only what is needed.** Add a hook, option, or feature when a real plugin needs it.
 
+## Direct design
+
+Write one path for every case the callers have. Add a branch, flag or size cutoff only for a caller
+that reaches it. Of two paths doing one job, keep the simpler unless a measurement on real data
+shows the gap matters.
+
 ## Effect
 
 Run `bun run vendor:effect` (idempotent), then read `repos/effect/LLMS.md` before writing Effect
 code. Treat `repos/` as read-only reference: never import from it or make the build depend on it.
-The vendored v4 source outranks Effect v3 documentation and model memory. Import one namespace per
-module (`effect/Effect`, `effect/sql/SqlClient`). `bun run lint` rejects the `effect` barrel and area
-barrels such as `effect/sql`. Confirm area APIs such as `effect/sql` and `effect/reactivity` in the
-vendored source.
-
-`bun run typecheck` runs `effect-tsgo tsc`, the Effect-patched TypeScript 7 compiler. It fails on
-the Effect diagnostics set to `error` in `tsconfig.base.json`, among them `globalDate`,
-`globalConsole`, `globalTimers`, `globalFetch`, `nodeBuiltinImport` and `globalJsonInEffect`: use
-the Effect services and `Schema` instead. Only `scripts/**` may use Node built-ins and `console`.
+The vendored v4 source outranks Effect v3 documentation and model memory; confirm area APIs such as
+`effect/sql` and `effect/reactivity` in it.
 
 ## Comments
 
@@ -52,17 +49,44 @@ Before writing a message a person or a model reads, such as an error, a status l
 refusal, look up how established tools word the same situation, by running them or reading their
 source. Follow the convention most of them share, and cite the precedents in the PR body.
 
-Model-facing text, meaning action descriptions, schema field descriptions, prompts, instructions,
-and failure messages a model reads, is written after reading the writing-for-agents skill. The PR
-body quotes every such text in full under a "Model-facing text" heading, and the user reviews it
-before merge.
+## Model-facing text
+
+Read the writing-for-agents skill before writing an action, hook or field description, a prompt, or a
+failure message a model reads. Write a description for a model that has only the schema and the
+description, whether it calls the action as a tool or writes a plugin against it. Every sentence
+answers one of:
+
+- what the action does, and which sibling to use instead when the two are easy to confuse;
+- what the caller must do or may rely on, such as idempotency, side effects and what it waits for;
+- when each answer whose name does not explain itself comes back.
+
+A hook description says when the hook runs, what each stage may do to the value, and what a handler
+must guarantee. A field gets a description only when its name and type leave a choice open, such as
+a unit or who picks an id. Leave out what the schema shows, how the code works inside, and cases only
+the tests need.
+
+## Plugin READMEs
+
+A plugin's README is its gist for an agent deciding whether and how to use the plugin, read before
+`api.ts`. At most 20 lines:
+
+    # @usepico/<dir>
+    <one sentence: what it does>
+
+    Owns: <tables, entry kinds, settings and terms>.
+
+    Rules for other plugins:
+    - <a rule spanning several actions or hooks, or binding plugins that call none of them>
+
+A rule about one action or hook belongs in its description, never in both. No action lists,
+signatures, values or internals.
 
 ## Terms
 
 Use these names in code, UI text, and PRs.
 
-- **Kernel**: runs plugins, actions, the call chain, and hooks. It knows no session, model, or
-  transcript.
+- **Kernel**: runs plugins, actions, the call chain, and hooks, and nothing else. It knows no
+  session, model, or transcript.
 - **Plugin**: a package that defines actions and hooks and handles other plugins' hooks.
 - **Action**: a named query, command, or stream a plugin defines. Plugins reach each other only
   through actions.
@@ -90,11 +114,6 @@ A home installed before the first-party plugins moved out of pico-runtime needs 
 
 ## Tests
 
-A new test is small by default: it runs in the vitest process and starts no other process. A test
-that spawns a process is medium and needs a `[tests]` entry in `.shipyard/tests.toml` under a
-component whose globs are the code it spawns; a test that starts a browser or Electron is large and
-is named `*.large.test.ts`. `bun run lint` enforces both.
-
 Shipyard runs the tests declared in `.shipyard/tests.toml`. `shipyard_plan {checkout}` previews
 what the committed HEAD selects. `shipyard_test {repo: "pico-next", head}` tests a pushed head;
 `wait` on the job it returns.
@@ -116,6 +135,17 @@ and mutants that covered it, and adds no test or mutant that checks it stays gon
 `@ts-expect-error` for the old name or a mutant that brings it back. Tests and mutants of current
 behavior stay.
 
+## Review
+
+Reviewers also check for:
+
+- descriptions, prompts and READMEs that break the Model-facing text or Plugin READMEs rules;
+- README claims that are false;
+- branches, flags or cutoffs no caller reaches;
+- tests or mutants that only prove a deleted thing stays gone;
+- guards for features usepico never had, such as pico2's `optional?: never`;
+- additions the PR does not need.
+
 ## Pull requests
 
 - Use conventional commit titles in plain language: `fix(web): new chats no longer spike CPU`.
@@ -130,8 +160,8 @@ docs, fixtures, and screenshots. Use invented names, paths, and messages; number
 
 ## Network
 
-pico stays on the machine unless the user opts in. It may reach the model provider the user
-configured, whatever the model's tools reach.
+Unless the user opts in, pico reaches only the model provider the user configured and whatever the
+model's tools reach.
 Anything else that leaves the machine (telemetry, update checks, remote catalogs, default endpoints)
-is an opt-in setting that defaults to off. The PR that adds such a setting adds a test that shows
-nothing leaves the machine while the setting is off.
+is a setting that defaults to off, and the PR that adds it adds a test that nothing leaves the
+machine while it is off.

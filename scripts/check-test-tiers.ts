@@ -167,7 +167,7 @@ export const checkTestTiers = (
     if (browser !== undefined && !largeFile.test(test)) {
       const large = test.replace(/\.test\.(tsx?)$/u, ".large.test.$1");
       problems.push(
-        `${test} starts a browser or Electron (${describeSignal(test, browser)}): rename it to ${large}, which only a large command in ${declarationFile} runs. See AGENTS.md "Tests".${moveOut(own, browser, "browser")}`,
+        `${test} starts a browser or Electron (${describeSignal(test, browser)}): rename it to ${large}, which only a large command in ${declarationFile} runs.${moveOut(own, browser, "browser")}`,
       );
       continue;
     }
@@ -175,7 +175,7 @@ export const checkTestTiers = (
     const spawn = firstSignal(reached, spawnUse);
     if (spawn !== undefined && !medium.has(test)) {
       problems.push(
-        `${test} spawns a process (${describeSignal(test, spawn)}): add it to a [tests] entry of the ${suiteCommand} command in ${declarationFile}, under a component whose globs are the code it spawns. See AGENTS.md "Tests".${moveOut(own, spawn, "process")}`,
+        `${test} spawns a process (${describeSignal(test, spawn)}): add it to a [tests] entry of the ${suiteCommand} command in ${declarationFile}, under a component whose globs are the code it spawns.${moveOut(own, spawn, "process")}`,
       );
       continue;
     }

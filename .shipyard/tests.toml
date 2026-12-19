@@ -1,6 +1,6 @@
 # pico's tests, run by shipyard; the format is shipyard's docs/design.md, "Test declaration".
 # Each command runs the package.json script of the same name. scripts/check-test-tiers.ts (lint)
-# and scripts/test-tiers.test.ts check this file against AGENTS.md "Tests".
+# and scripts/test-tiers.test.ts check that each test file runs under the command its tier needs.
 version = 1
 
 [[setup]]

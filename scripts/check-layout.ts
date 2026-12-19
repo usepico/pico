@@ -117,8 +117,28 @@ const manifestProblems = (path: string, text: string): ReadonlyArray<string> => 
   ];
 };
 
+const readmeLines = 20;
+const readmeFormat = `"# @usepico/<dir>", one sentence on what it does, "Owns: ..." and, when it has any, "Rules for other plugins:" (AGENTS.md "Plugin READMEs")`;
+const packageDir = /^(?:packages|plugins)\/[^/]+(?=\/)/u;
+
+const readmeProblems = (root: string, files: ReadonlyArray<string>): ReadonlyArray<string> => {
+  const listed = new Set(files);
+  const dirs = new Set(files.flatMap((path) => path.match(packageDir) ?? []));
+  return [...dirs].toSorted().flatMap((dir) => {
+    const readme = `${dir}/README.md`;
+    if (!listed.has(readme))
+      return [
+        `${dir} has no README.md; write ${readme} in at most ${readmeLines} lines: ${readmeFormat}.`,
+      ];
+    const lines = readFileSync(join(root, readme), "utf8").replace(/\n$/u, "").split("\n").length;
+    return lines > readmeLines
+      ? [`${readme} has ${lines} lines; cut it to ${readmeLines}: ${readmeFormat}.`]
+      : [];
+  });
+};
+
 export const checkLayout = (root: string, files: ReadonlyArray<string>): ReadonlyArray<string> => {
-  const problems: string[] = [];
+  const problems: string[] = [...readmeProblems(root, files)];
   const parsed: Parsed[] = [];
   for (const path of files.toSorted()) {
     const text = readFileSync(join(root, path), "utf8");

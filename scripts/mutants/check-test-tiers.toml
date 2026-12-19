@@ -234,6 +234,20 @@ replace = '(one concept per file, AGENTS.md "Code layout").`'
 catcher = { test = 'scripts/check-test-tiers.test.ts', title = 'follows relative imports into helpers under a test/ dir and into repo modules' }
 
 [[mutant]]
+id = 'tier rules: the large message leaves out the name to rename to'
+file = 'scripts/check-test-tiers.ts'
+find = 'rename it to ${large}, which'
+replace = 'rename it, which'
+catcher = { test = 'scripts/check-test-tiers.test.ts', title = "follows a repo module's imports to the module that starts a process or a browser" }
+
+[[mutant]]
+id = 'tier rules: the medium message leaves out the component to declare under'
+file = 'scripts/check-test-tiers.ts'
+find = ', under a component whose globs are the code it spawns.'
+replace = '.'
+catcher = { test = 'scripts/check-test-tiers.test.ts', title = 'follows relative imports into helpers under a test/ dir and into repo modules' }
+
+[[mutant]]
 id = 'tier rules: the real-clock message cites a document'
 file = 'scripts/check-test-tiers.ts'
 find = 'from @effect/vitest.`'

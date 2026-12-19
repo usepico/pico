@@ -4,7 +4,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./api": "./src/api.ts"
+    "./api": "./src/api.ts",
+    "./testing": "./src/testing/index.ts"
   },
   "dependencies": {
     "@usepico/kernel-api": "workspace:*",
@@ -13,8 +14,6 @@
     "effect": "catalog:"
   },
   "devDependencies": {
-    "@effect/platform-bun": "catalog:",
-    "@oh-my-pi/pi-ai": "catalog:",
     "@usepico/kernel": "workspace:*"
   }
 }

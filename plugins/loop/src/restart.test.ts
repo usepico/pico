@@ -11,7 +11,6 @@ import { TranscriptApi } from "@usepico/transcript/api";
 import {
   answer,
   asUi,
-  dataDir,
   fable,
   I1,
   I2,
@@ -19,6 +18,7 @@ import {
   nextRequest,
   onActionCall,
   readAll,
+  type ReplyOutput,
   replyWith,
   runEnds,
   S1,
@@ -27,12 +27,12 @@ import {
   scriptedModels,
   settle,
   shown,
+  tempDir,
   text,
   transient,
   until,
   untilSleeping,
   user,
-  type ReplyOutput,
 } from "../test/loop.ts";
 
 const { create, send } = LoopApi.actions;
@@ -44,17 +44,17 @@ const started = Effect.gen(function* () {
 describe("a restart on the same data dir", () => {
   it.effect("writes resume for a run left open and finishes it without any call", () =>
     Effect.gen(function* () {
-      const dir = yield* dataDir;
+      const dir = yield* tempDir;
       const models1 = yield* scriptedModels;
-      yield* asUi(dir, models1, Effect.andThen(started, nextRequest(models1)));
+      yield* asUi(models1, Effect.andThen(started, nextRequest(models1)), { dir });
       const models = yield* scriptedModels;
       const seen = yield* asUi(
-        dir,
         models,
         Effect.gen(function* () {
           const request = yield* answer(models, text("先看一下电源"));
           return { request: request.input, entries: yield* until(S1, runEnds(1)) };
         }),
+        { dir },
       );
       expect(shown(seen.entries).slice(2)).toStrictEqual([
         { kind: "run-start", key: null, data: {} },
@@ -72,25 +72,25 @@ describe("a restart on the same data dir", () => {
 
   it.effect("counts the resume as a stall, so four errors and a restart end the run Failed", () =>
     Effect.gen(function* () {
-      const dir = yield* dataDir;
+      const dir = yield* tempDir;
       const models1 = yield* scriptedModels;
       yield* asUi(
-        dir,
         models1,
         Effect.gen(function* () {
           yield* started;
           for (const _ of [1, 2, 3, 4]) yield* answer(models1, transient(0));
           return yield* nextRequest(models1);
         }),
+        { dir },
       );
       const models = yield* scriptedModels;
       const ended = yield* asUi(
-        dir,
         models,
         Effect.raceFirst(
           Effect.map(until(S1, runEnds(1)), (entries) => shown(entries).slice(-2)),
           Effect.as(Queue.take(models.requests), "the model was called again"),
         ),
+        { dir },
       );
       expect(ended).toStrictEqual([
         { kind: "resume", key: null, data: {} },
@@ -107,14 +107,13 @@ describe("a restart on the same data dir", () => {
     "a Transient error retried across restarts ends the run Failed at the stall cap, one request per kernel",
     () =>
       Effect.gen(function* () {
-        const dir = yield* dataDir;
+        const dir = yield* tempDir;
         const kernels: Array<{ readonly requests: number; readonly outcome: string }> = [];
         while (kernels.length < 6 && kernels.at(-1)?.outcome !== "ended") {
           const models = yield* scriptedModels;
           const first = kernels.length === 0;
           kernels.push(
             yield* asUi(
-              dir,
               models,
               Effect.gen(function* () {
                 if (first) yield* started;
@@ -125,6 +124,7 @@ describe("a restart on the same data dir", () => {
                 );
                 return { requests: models.seen.length, outcome };
               }),
+              { dir },
             ),
           );
         }
@@ -134,7 +134,7 @@ describe("a restart on the same data dir", () => {
           { requests: 1, outcome: "ended" },
         ]);
         const models = yield* scriptedModels;
-        const entries = yield* asUi(dir, models, until(S1, runEnds(1)));
+        const entries = yield* asUi(models, until(S1, runEnds(1)), { dir });
         const error = transient(2000);
         expect(shown(entries).slice(3)).toStrictEqual([
           { kind: "model-result", key: null, data: { ...error, seen: entries[2]?.seq } },
@@ -154,10 +154,9 @@ describe("a restart on the same data dir", () => {
 
   it.effect("resumes every other session when one session's open run cannot be read", () =>
     Effect.gen(function* () {
-      const dir = yield* dataDir;
+      const dir = yield* tempDir;
       const models1 = yield* scriptedModels;
       yield* asUi(
-        dir,
         models1,
         Effect.gen(function* () {
           for (const [id, input] of [
@@ -170,6 +169,7 @@ describe("a restart on the same data dir", () => {
           yield* nextRequest(models1);
           yield* nextRequest(models1);
         }),
+        { dir },
       );
       const isS1 = Schema.is(Schema.Struct({ session: Schema.Literal(S1) }));
       const denyLoopReadingS1 = () =>
@@ -185,13 +185,12 @@ describe("a restart on the same data dir", () => {
         );
       const models = yield* scriptedModels;
       const seen = yield* asUi(
-        dir,
         models,
         Effect.gen(function* () {
           const request = yield* answer(models, text("S2 done"));
           return { request: request.input, entries: yield* until(S2, runEnds(1)) };
         }),
-        denyLoopReadingS1,
+        { dir, more: denyLoopReadingS1 },
       );
       expect(seen.request.cacheKey).toBe(S2);
       expect(shown(seen.entries).slice(3)).toStrictEqual([
@@ -208,10 +207,9 @@ describe("a restart on the same data dir", () => {
 
   it.effect("resumes only the sessions whose run is still open", () =>
     Effect.gen(function* () {
-      const dir = yield* dataDir;
+      const dir = yield* tempDir;
       const models1 = yield* scriptedModels;
       const s1AtStop = yield* asUi(
-        dir,
         models1,
         Effect.gen(function* () {
           yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
@@ -223,10 +221,10 @@ describe("a restart on the same data dir", () => {
           yield* nextRequest(models1);
           return yield* readAll(S1);
         }),
+        { dir },
       );
       const models = yield* scriptedModels;
       const seen = yield* asUi(
-        dir,
         models,
         Effect.gen(function* () {
           yield* Effect.forkChild(Effect.forever(answer(models, text("墨盒还有一半"))));
@@ -245,6 +243,7 @@ describe("a restart on the same data dir", () => {
             inFlight: [...models.inFlight],
           };
         }),
+        { dir },
       );
       expect(seen.sentAfterRecovery).toBe("NoSession");
       expect(seen.s1).toStrictEqual(s1AtStop);
@@ -276,16 +275,16 @@ describe("a restart on the same data dir", () => {
 
   it.effect("a send that fails picks up the session's open run that no fiber drives", () =>
     Effect.gen(function* () {
-      const dir = yield* dataDir;
+      const dir = yield* tempDir;
       const models1 = yield* scriptedModels;
       yield* asUi(
-        dir,
         models1,
         Effect.gen(function* () {
           yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
           yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
           yield* nextRequest(models1);
         }),
+        { dir },
       );
       let denied = 0;
       const isS1 = Schema.is(Schema.Struct({ session: Schema.Literal(S1) }));
@@ -306,7 +305,6 @@ describe("a restart on the same data dir", () => {
         );
       const models = yield* scriptedModels;
       const seen = yield* asUi(
-        dir,
         models,
         Effect.gen(function* () {
           yield* settle;
@@ -320,7 +318,7 @@ describe("a restart on the same data dir", () => {
             entries: yield* until(S1, runEnds(1)),
           };
         }),
-        denyLoopReadingS1Twice,
+        { dir, more: denyLoopReadingS1Twice },
       );
       expect(seen.sent).toBe("Failure");
       expect(seen.messages).toStrictEqual([user("打印机打印不了")]);
@@ -338,16 +336,16 @@ describe("a restart on the same data dir", () => {
     "keeps a send waiting until the loop has looked at every session for a run to resume",
     () =>
       Effect.gen(function* () {
-        const dir = yield* dataDir;
+        const dir = yield* tempDir;
         const models1 = yield* scriptedModels;
         yield* asUi(
-          dir,
           models1,
           Effect.gen(function* () {
             yield* started;
             yield* answer(models1, text("先看一下电源"));
             yield* until(S1, runEnds(1));
           }),
+          { dir },
         );
         const gate = yield* Deferred.make<void>();
         let held = false;
@@ -368,7 +366,6 @@ describe("a restart on the same data dir", () => {
           });
         const models = yield* scriptedModels;
         const seen = yield* asUi(
-          dir,
           models,
           Effect.gen(function* () {
             const sending = yield* Effect.forkChild(
@@ -386,7 +383,7 @@ describe("a restart on the same data dir", () => {
               entries: shown(yield* until(S1, runEnds(2))).slice(5),
             };
           }),
-          holdRecoveryRead,
+          { dir, more: holdRecoveryRead },
         );
         expect(seen).toStrictEqual({
           held: true,
@@ -410,7 +407,7 @@ describe("a restart on the same data dir", () => {
     "resumes a run whose tool-results were written before they carried action and output, sends the model each result's text, and stores action and output for a call it answers after the restart",
     () =>
       Effect.gen(function* () {
-        const dir = yield* dataDir;
+        const dir = yield* tempDir;
         const call = (id: string, name: string) =>
           ({
             type: "call",
@@ -421,7 +418,6 @@ describe("a restart on the same data dir", () => {
         const asked = replyWith([call("call_1", "lpstat"), call("call_2", "cancel")]);
         const models1 = yield* scriptedModels;
         yield* asUi(
-          dir,
           models1,
           Effect.gen(function* () {
             yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
@@ -443,6 +439,7 @@ describe("a restart on the same data dir", () => {
               ],
             });
           }),
+          { dir },
         );
         const answering = () =>
           Hooks.on(
@@ -461,7 +458,6 @@ describe("a restart on the same data dir", () => {
           );
         const models = yield* scriptedModels;
         const seen = yield* asUi(
-          dir,
           models,
           Effect.gen(function* () {
             const first = yield* answer(models, replyWith([call("call_3", "lpstat")]));
@@ -473,7 +469,7 @@ describe("a restart on the same data dir", () => {
               stored: shown(entries).filter(({ kind }) => kind === "tool-result"),
             };
           }),
-          answering,
+          { dir, more: answering },
         );
         const old = [
           user("打印机打印不了"),
@@ -547,10 +543,9 @@ describe("a restart on the same data dir", () => {
       );
     const leftAfter = (results: ReadonlyArray<ReplyOutput>) =>
       Effect.gen(function* () {
-        const dir = yield* dataDir;
+        const dir = yield* tempDir;
         const models1 = yield* scriptedModels;
         yield* asUi(
-          dir,
           models1,
           Effect.gen(function* () {
             yield* started;
@@ -561,16 +556,16 @@ describe("a restart on the same data dir", () => {
                 entries.filter(({ kind }) => kind === "model-result").length === results.length,
             );
           }),
-          holdRunEnd,
+          { dir, more: holdRunEnd },
         );
         const models = yield* scriptedModels;
         return yield* asUi(
-          dir,
           models,
           Effect.raceFirst(
             Effect.map(until(S1, runEnds(1)), (entries) => shown(entries).slice(-2)),
             Effect.as(Queue.take(models.requests), "the model was called again"),
           ),
+          { dir },
         );
       });
 

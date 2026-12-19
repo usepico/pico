@@ -2,7 +2,6 @@
 // show what each client request reached, and reaches it with the client library.
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as BunHttpServer from "@effect/platform-bun/BunHttpServer";
-import { AuthStorage } from "@oh-my-pi/pi-ai/auth-storage";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -28,6 +27,7 @@ import * as Kernel from "@usepico/kernel";
 import { Action, ActionFailed, Decision, Hooks, KernelApi, Plugin } from "@usepico/kernel-api";
 import loop from "@usepico/loop";
 import { modelsPlugin } from "@usepico/models";
+import { anthropicEvents, authFile, said } from "@usepico/models/testing";
 import server from "@usepico/server";
 import { ServerApi } from "@usepico/server/api";
 import { type Endpoint, ProtocolMismatch, readEndpoint, ServerRpcs } from "@usepico/server/client";
@@ -338,59 +338,24 @@ export const silentDouble = Effect.gen(function* () {
   return { port: http.address.port, token: "a".repeat(43) };
 });
 
-const sse = (events: ReadonlyArray<Record<string, unknown> & { readonly type: string }>) =>
-  events.map((data) => `event: ${data.type}\ndata: ${JSON.stringify(data)}\n\n`).join("");
-
-// What Anthropic's Messages endpoint streams for a reply of one text block.
-const anthropicReply = (text: string) =>
-  sse([
-    {
-      type: "message_start",
-      message: {
-        id: "msg_fake",
-        type: "message",
-        role: "assistant",
-        model: "fake",
-        content: [],
-        stop_reason: null,
-        stop_sequence: null,
-        usage: { input_tokens: 1, output_tokens: 1 },
-      },
-    },
-    { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
-    { type: "content_block_delta", index: 0, delta: { type: "text_delta", text } },
-    { type: "content_block_stop", index: 0 },
-    {
-      type: "message_delta",
-      delta: { stop_reason: "end_turn", stop_sequence: null },
-      usage: { output_tokens: 1 },
-    },
-    { type: "message_stop" },
-  ]);
-
 // The real pico/models plugin, whose requests to the model provider wait until the test opens the
 // gate and are then answered with one text reply.
 const gatedModels = (root: string) =>
   Effect.gen(function* () {
     const asked = Promise.withResolvers<void>();
     const gate = Promise.withResolvers<void>();
-    const authFile = `${root}/agent.db`;
-    yield* Effect.promise(async () => {
-      const auth = await AuthStorage.create(authFile, { copilotBillingProbe: false });
-      await auth.credentials.set("anthropic", { type: "api_key", key: "key-1" });
-      auth.close();
-    });
+    const file = yield* authFile(`${root}/agent.db`, "key-1");
     const definition = modelsPlugin({
       fetch: async () => {
         asked.resolve();
         await gate.promise;
-        return new Response(anthropicReply("done"), {
+        return new Response(anthropicEvents([said("done")]), {
           headers: { "content-type": "text/event-stream" },
         });
       },
     });
     return {
-      models: { definition, settings: { authFile }, dir: "models" },
+      models: { definition, settings: { authFile: file }, dir: "models" },
       asked: Effect.promise(() => asked.promise),
       open: Effect.sync(() => gate.resolve()),
     };

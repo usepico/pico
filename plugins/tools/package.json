@@ -15,8 +15,6 @@
     "effect": "catalog:"
   },
   "devDependencies": {
-    "@effect/platform-bun": "catalog:",
-    "@oh-my-pi/pi-ai": "catalog:",
     "@usepico/kernel": "workspace:*"
   }
 }

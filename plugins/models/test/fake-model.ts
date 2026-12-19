@@ -3,6 +3,7 @@
 import * as Effect from "effect/Effect";
 import { GetUserJwtResponseSchema } from "@oh-my-pi/pi-catalog/discovery/devin-proto";
 import { create, toBinary } from "@oh-my-pi/pi-catalog/discovery/protobuf";
+import { anthropicEvents, type Block, sse, type Usage } from "@usepico/models/testing";
 
 export interface Seen {
   readonly path: string;
@@ -14,87 +15,10 @@ export type Answer = (request: Request) => Response | Promise<Response>;
 
 const encoder = new TextEncoder();
 
-const sse = (events: ReadonlyArray<readonly [string, unknown]>): string =>
-  events.map(([event, data]) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`).join("");
+const usage0: Usage = { input: 10, output: 5, cacheRead: 0, cacheWrite: 0 };
 
 export const stream = (text: string): Response =>
   new Response(text, { headers: { "content-type": "text/event-stream" } });
-
-export type Block =
-  | { readonly type: "text"; readonly text: string }
-  | { readonly type: "thinking"; readonly text: string; readonly signature: string }
-  | { readonly type: "call"; readonly id: string; readonly name: string; readonly input: unknown };
-
-export interface Usage {
-  readonly input: number;
-  readonly output: number;
-  readonly cacheRead: number;
-  readonly cacheWrite: number;
-}
-
-const usage0: Usage = { input: 10, output: 5, cacheRead: 0, cacheWrite: 0 };
-
-export const anthropicEvents = (blocks: ReadonlyArray<Block>, usage: Usage = usage0): string =>
-  sse([
-    [
-      "message_start",
-      {
-        type: "message_start",
-        message: {
-          id: "msg_fake",
-          type: "message",
-          role: "assistant",
-          model: "fake",
-          content: [],
-          stop_reason: null,
-          stop_sequence: null,
-          usage: {
-            input_tokens: usage.input,
-            output_tokens: 1,
-            cache_read_input_tokens: usage.cacheRead,
-            cache_creation_input_tokens: usage.cacheWrite,
-          },
-        },
-      },
-    ],
-    ...blocks.flatMap((block, index): ReadonlyArray<readonly [string, unknown]> => {
-      const start =
-        block.type === "text"
-          ? { type: "text", text: "" }
-          : block.type === "thinking"
-            ? { type: "thinking", thinking: "", signature: "" }
-            : { type: "tool_use", id: block.id, name: block.name, input: {} };
-      const deltas =
-        block.type === "text"
-          ? [{ type: "text_delta", text: block.text }]
-          : block.type === "thinking"
-            ? [
-                { type: "thinking_delta", thinking: block.text },
-                { type: "signature_delta", signature: block.signature },
-              ]
-            : [{ type: "input_json_delta", partial_json: JSON.stringify(block.input) }];
-      return [
-        ["content_block_start", { type: "content_block_start", index, content_block: start }],
-        ...deltas.map(
-          (delta) =>
-            ["content_block_delta", { type: "content_block_delta", index, delta }] as const,
-        ),
-        ["content_block_stop", { type: "content_block_stop", index }],
-      ];
-    }),
-    [
-      "message_delta",
-      {
-        type: "message_delta",
-        delta: {
-          stop_reason: blocks.some((block) => block.type === "call") ? "tool_use" : "end_turn",
-          stop_sequence: null,
-        },
-        usage: { output_tokens: usage.output },
-      },
-    ],
-    ["message_stop", { type: "message_stop" }],
-  ]);
 
 export const openaiEvents = (blocks: ReadonlyArray<Block>, usage: Usage = usage0): string => {
   const items = blocks.map((block, index) =>

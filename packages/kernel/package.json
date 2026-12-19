@@ -3,13 +3,12 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./testing": "./src/testing/index.ts"
   },
   "dependencies": {
+    "@effect/platform-bun": "catalog:",
     "@usepico/kernel-api": "workspace:*",
     "effect": "catalog:"
-  },
-  "devDependencies": {
-    "@effect/platform-bun": "catalog:"
   }
 }

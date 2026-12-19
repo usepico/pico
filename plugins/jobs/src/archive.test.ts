@@ -8,7 +8,7 @@ import {
   asUi,
   begin,
   create,
-  dataDir,
+  tempDir,
   J1,
   J2,
   J3,
@@ -31,7 +31,6 @@ describe("archiving a session", () => {
       Effect.gen(function* () {
         const models = yield* scriptedModels;
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* create(S1);
@@ -67,9 +66,8 @@ describe("archiving a session", () => {
     "cancels the running jobs of a session whose archive entry pico wrote before it stopped, when pico next starts",
     () =>
       Effect.gen(function* () {
-        const dir = yield* dataDir;
+        const dir = yield* tempDir;
         yield* asUi(
-          dir,
           yield* scriptedModels,
           Effect.gen(function* () {
             yield* create(S1);
@@ -81,9 +79,9 @@ describe("archiving a session", () => {
               entries: [{ kind: "archive", data: { archived: true } }],
             });
           }),
+          { dir },
         );
         const seen = yield* asUi(
-          dir,
           yield* scriptedModels,
           Effect.gen(function* () {
             const stopped = yield* Effect.repeat(stops({}), { until: (all) => all.length > 0 });
@@ -94,6 +92,7 @@ describe("archiving a session", () => {
               s2: yield* states(S2),
             };
           }),
+          { dir },
         );
         expect(seen).toStrictEqual({
           stopped: [J1],

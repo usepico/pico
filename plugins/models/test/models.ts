@@ -9,6 +9,7 @@ import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import { AuthStorage, type OAuthCredential } from "@oh-my-pi/pi-ai/auth-storage";
 import * as Kernel from "@usepico/kernel";
+import { tempDir } from "@usepico/kernel/testing";
 import {
   type ActionFailed,
   Actions,
@@ -21,12 +22,9 @@ import { type ModelsOptions, modelsPlugin } from "@usepico/models";
 import { type Message, type ModelRef, ModelsApi, type Tool } from "@usepico/models/api";
 import { redirectTo } from "./fake-model.ts";
 
-export const copilotKey = "tid=fake;exp=9999999999;proxy-ep=proxy.individual.githubcopilot.com";
+export { tempDir } from "@usepico/kernel/testing";
 
-export const tempDir = Effect.gen(function* () {
-  const fs = yield* FileSystem.FileSystem;
-  return yield* fs.makeTempDirectoryScoped();
-}).pipe(Effect.provide(BunFileSystem.layer));
+export const copilotKey = "tid=fake;exp=9999999999;proxy-ep=proxy.individual.githubcopilot.com";
 
 // Writes credentials the way omp does, so a test can stand in for omp's agent.db.
 export const authFile = (

@@ -2,31 +2,24 @@
 // and pico/prune when asked, beside a pico/models double whose requests wait until the test
 // answers them, and a test plugin that adds a system part and a tool to each request, runs that
 // tool's calls, and runs the script.
-import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
-import * as FileSystem from "effect/FileSystem";
-import * as Layer from "effect/Layer";
-import * as Queue from "effect/Queue";
-import * as Scope from "effect/Scope";
-import * as Stream from "effect/Stream";
 import { compaction } from "@usepico/compaction";
 import { CompactionApi } from "@usepico/compaction/api";
-import * as Kernel from "@usepico/kernel";
+import { type Script, tempDir, withKernel as boot } from "@usepico/kernel/testing";
 import {
   type ActionFailed,
   Actions,
   type HandlerServices,
   Hooks,
   KernelApi,
-  Plugin,
   type Uses,
 } from "@usepico/kernel-api";
 import { loop } from "@usepico/loop";
 import { InputId, LoopApi } from "@usepico/loop/api";
+import { readAll as readSession, runEnds, until } from "@usepico/loop/testing";
 import {
   type Message,
-  type ModelRef,
   ModelsApi,
   type Reply,
   type ReplyPart,
@@ -34,16 +27,26 @@ import {
   ToolName,
   type Usage,
 } from "@usepico/models/api";
+import {
+  answer,
+  fable,
+  type HeldRequest,
+  nextRequest,
+  type ReplyInput,
+  type ReplyOutput,
+  reply,
+  scriptedModels,
+} from "@usepico/models/testing";
 import { prune } from "@usepico/prune";
 import { rewind } from "@usepico/rewind";
-import { RewindApi } from "@usepico/rewind/api";
 import { transcript } from "@usepico/transcript";
 import { type Entry, type Seq, SessionId, TranscriptApi } from "@usepico/transcript/api";
+
+export { fable, type HeldRequest, type ReplyInput } from "@usepico/models/testing";
 
 export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 export const S9 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4T9");
 
-export const fable: ModelRef = { provider: "anthropic", model: "claude-fable-5" };
 export const window = 200_000;
 
 export const system = "You help with printers.";
@@ -52,17 +55,6 @@ export const lpstat = {
   description: "Show the printer queue.",
   input: { type: "object", properties: {} },
 };
-
-const UiApi = Plugin.api("test/ui", {});
-
-type ReplyAction = typeof ModelsApi.actions.reply;
-export type ReplyInput = ReplyAction["input"]["Type"];
-type ReplyOutput = ReplyAction["output"]["Type"];
-
-export interface Request {
-  readonly input: ReplyInput;
-  readonly answer: Deferred.Deferred<ReplyOutput, ActionFailed>;
-}
 
 export const call = (id: string) =>
   ({ type: "call", id: ToolCallId.make(id), name: lpstat.name, input: {} }) as const;
@@ -100,60 +92,28 @@ export const user = (said: string): Message => ({
   parts: [{ type: "text", text: said }],
 });
 
-export const readAll = (session: SessionId = S1) =>
-  Effect.map(
-    Actions.call(TranscriptApi.actions.read, { session, limit: 1000 }),
-    ({ entries }) => entries,
-  );
+export const readAll = (session: SessionId = S1) => readSession(session);
 
 export const compactions = (entries: ReadonlyArray<Entry>) =>
   entries.filter(({ kind }) => kind === "compaction");
 
-const untilEntries = (session: SessionId, done: (entries: ReadonlyArray<Entry>) => boolean) =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      const committed = yield* Actions.subscribe(TranscriptApi.actions.tail, {});
-      if (done(yield* readAll(session))) return yield* readAll(session);
-      yield* Stream.runHead(
-        Stream.filterEffect(committed, (entry) =>
-          entry.session === session ? Effect.map(readAll(session), done) : Effect.succeed(false),
-        ),
-      );
-      return yield* readAll(session);
-    }),
-  );
-
 // Waits, without polling, until the session has count run-end entries.
 export const untilRunEnds = (count: number, session: SessionId = S1) =>
-  untilEntries(
-    session,
-    (entries) => entries.filter(({ kind }) => kind === "run-end").length >= count,
-  );
+  until(session, runEnds(count));
 
 // Waits, without polling, until the session has count compaction entries.
 export const untilCompactions = (count: number, session: SessionId = S1) =>
-  untilEntries(session, (entries) => compactions(entries).length >= count);
+  until(session, (entries) => compactions(entries).length >= count);
 
 // Lets every other fiber take many turns, for a check that something did not happen.
 export const settle = Effect.repeat(Effect.yieldNow, { times: 200 });
 
-type Script<A> = Effect.Effect<
-  A,
-  ActionFailed,
-  | HandlerServices
-  | Uses<typeof LoopApi.name>
-  | Uses<typeof TranscriptApi.name>
-  | Uses<typeof CompactionApi.name>
-  | Uses<typeof RewindApi.name>
-  | Scope.Scope
->;
-
 export interface Kit {
   // The next model request, left unanswered.
-  readonly next: Effect.Effect<Request>;
+  readonly next: Effect.Effect<HeldRequest>;
   // Answers the next model request with reply, and returns that request's input.
   readonly answer: (reply: ReplyOutput) => Effect.Effect<ReplyInput>;
-  readonly reply: (request: Request, reply: ReplyOutput) => Effect.Effect<void>;
+  readonly reply: (request: HeldRequest, reply: ReplyOutput) => Effect.Effect<void>;
   // Every model request so far, in the order they arrived.
   readonly seen: ReadonlyArray<ReplyInput>;
   // The id of each tool call the session's runs ran, in order.
@@ -191,43 +151,30 @@ export interface Options {
   readonly whileDeleting?: Effect.Effect<void>;
 }
 
-// Starts a kernel in a temp directory, runs script as test/ui once every plugin is up, and stops
-// the kernel when the script ends. Every tool call that is not held is answered "ok".
+// Starts a kernel in a temp directory, runs script once every plugin is up, and stops the kernel
+// when the script ends. Every tool call that is not held is answered "ok".
 export const withKernel = <A>(script: (kit: Kit) => Script<A>, options: Options = {}) =>
   Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const dir = yield* fs.makeTempDirectoryScoped();
-    const requests = yield* Queue.unbounded<Request>();
-    const seen: Array<ReplyInput> = [];
+    const dir = yield* tempDir;
+    const models = yield* scriptedModels;
     const ran: Array<string> = [];
     const holds = new Map(
       (options.held ?? []).map((id) => [id, Deferred.makeUnsafe<void>()] as const),
     );
     const contextWindow = options.contextWindow === undefined ? window : options.contextWindow;
-    const models = Plugin.define(ModelsApi, {
-      setup: () =>
-        Effect.succeed({
+    const windowed: typeof models.definition = {
+      ...models.definition,
+      setup: (settings) =>
+        Effect.map(models.definition.setup(settings), (handlers) => ({
+          ...handlers,
           check: { run: () => Effect.succeed({ contextWindow }) },
-          reply: {
-            run: (input: ReplyInput) =>
-              Effect.gen(function* () {
-                const answer = yield* Deferred.make<ReplyOutput, ActionFailed>();
-                seen.push(input);
-                yield* Queue.offer(requests, { input, answer });
-                return yield* Deferred.await(answer);
-              }),
-          },
-        }),
-    });
+        })),
+    };
     const kit: Kit = {
-      next: Queue.take(requests),
-      answer: (output) =>
-        Effect.map(
-          Effect.tap(Queue.take(requests), (request) => Deferred.succeed(request.answer, output)),
-          ({ input }) => input,
-        ),
-      reply: (request, output) => Effect.asVoid(Deferred.succeed(request.answer, output)),
-      seen,
+      next: nextRequest(models),
+      answer: (output) => Effect.map(answer(models, output), ({ input }) => input),
+      reply: (request, output) => Effect.asVoid(reply(request, output)),
+      seen: models.seen,
       ran,
       send: (nth, words) =>
         Effect.flatMap(
@@ -245,110 +192,84 @@ export const withKernel = <A>(script: (kit: Kit) => Script<A>, options: Options 
         return started === undefined ? Effect.die(`${id} is not held`) : Deferred.await(started);
       },
     };
-    const done = yield* Deferred.make<A, ActionFailed>();
-    const ui = Plugin.define(UiApi, {
-      requires: [LoopApi, TranscriptApi, CompactionApi, RewindApi],
-      setup: () =>
-        Effect.gen(function* () {
-          const scope = yield* Scope.Scope;
-          yield* Hooks.on(
-            LoopApi.hooks.request,
-            (request) =>
-              Effect.succeed({
-                ...request,
-                system: [...request.system, { priority: 100, text: system }],
-                tools: [...request.tools, lpstat],
-              }),
-            { stage: "extend" },
-          );
-          let rendered = 0;
-          yield* Hooks.on(
-            LoopApi.hooks.request,
-            (request) =>
-              Effect.as(
-                Effect.suspend(() => {
-                  rendered += 1;
-                  return options.beforeRequest?.(rendered) ?? Effect.void;
-                }),
-                request,
-              ),
-            { stage: "filter" },
-          );
-          yield* Hooks.on(
-            LoopApi.hooks.deleted,
-            (value) => Effect.as(options.whileDeleting ?? Effect.void, value),
-            { stage: "final" },
-          );
-          yield* Hooks.on(
-            LoopApi.hooks["tool-call"],
-            (value) =>
-              Effect.gen(function* () {
-                ran.push(value.call.id);
-                const started = holds.get(value.call.id);
-                if (started === undefined)
-                  return { ...value, result: { failed: false, text: "ok" } };
-                return yield* Effect.andThen(Deferred.succeed(started, undefined), Effect.never);
-              }),
-            { stage: "extend" },
-          );
-          let beforeWrite = options.beforeWrite;
-          yield* Hooks.on(
-            KernelApi.hooks["action-call"],
-            (value) =>
-              Effect.gen(function* () {
-                if (
-                  beforeWrite !== undefined &&
-                  value.call.by === CompactionApi.name &&
-                  value.call.action === TranscriptApi.actions.write.name
-                ) {
-                  const once = beforeWrite;
-                  beforeWrite = undefined;
-                  yield* Effect.scoped(once);
-                }
-                if (
-                  options.beforeCheck !== undefined &&
-                  value.call.by === CompactionApi.name &&
-                  value.call.action === ModelsApi.actions.check.name
-                )
-                  yield* options.beforeCheck;
-                return value;
-              }),
-            { stage: "extend" },
-          );
-          yield* Hooks.on(
-            KernelApi.hooks.started,
-            () =>
-              Effect.asVoid(
-                Effect.forkIn(
-                  Effect.flatMap(Effect.exit(Effect.scoped(script(kit))), (exit) =>
-                    Deferred.done(done, exit),
-                  ),
-                  scope,
-                ),
-              ),
-            { stage: "extend" },
-          );
-        }),
+    const handlers = Effect.gen(function* () {
+      yield* Hooks.on(
+        LoopApi.hooks.request,
+        (request) =>
+          Effect.succeed({
+            ...request,
+            system: [...request.system, { priority: 100, text: system }],
+            tools: [...request.tools, lpstat],
+          }),
+        { stage: "extend" },
+      );
+      let rendered = 0;
+      yield* Hooks.on(
+        LoopApi.hooks.request,
+        (request) =>
+          Effect.as(
+            Effect.suspend(() => {
+              rendered += 1;
+              return options.beforeRequest?.(rendered) ?? Effect.void;
+            }),
+            request,
+          ),
+        { stage: "filter" },
+      );
+      yield* Hooks.on(
+        LoopApi.hooks.deleted,
+        (value) => Effect.as(options.whileDeleting ?? Effect.void, value),
+        { stage: "final" },
+      );
+      yield* Hooks.on(
+        LoopApi.hooks["tool-call"],
+        (value) =>
+          Effect.gen(function* () {
+            ran.push(value.call.id);
+            const started = holds.get(value.call.id);
+            if (started === undefined) return { ...value, result: { failed: false, text: "ok" } };
+            return yield* Effect.andThen(Deferred.succeed(started, undefined), Effect.never);
+          }),
+        { stage: "extend" },
+      );
+      let beforeWrite = options.beforeWrite;
+      yield* Hooks.on(
+        KernelApi.hooks["action-call"],
+        (value) =>
+          Effect.gen(function* () {
+            if (
+              beforeWrite !== undefined &&
+              value.call.by === CompactionApi.name &&
+              value.call.action === TranscriptApi.actions.write.name
+            ) {
+              const once = beforeWrite;
+              beforeWrite = undefined;
+              yield* Effect.scoped(once);
+            }
+            if (
+              options.beforeCheck !== undefined &&
+              value.call.by === CompactionApi.name &&
+              value.call.action === ModelsApi.actions.check.name
+            )
+              yield* options.beforeCheck;
+            return value;
+          }),
+        { stage: "extend" },
+      );
     });
-    const enabled = [
-      ["transcript", transcript],
-      ["models", models],
-      ["loop", loop],
-      ["compaction", compaction],
-      ["rewind", rewind],
-      ...(options.prune === true ? [["prune", prune] as const] : []),
-      ["ui", ui],
-    ] as const;
-    for (const [name] of enabled) yield* fs.makeDirectory(`${dir}/${name}`);
-    const plugins = enabled.map(([name, definition]) => ({
-      definition,
-      settings: {},
-      paths: { data: `${dir}/${name}`, user: `${dir}/user`, homedir: `${dir}/home` },
-    }));
-    return yield* Effect.scoped(
-      Effect.andThen(Layer.build(Kernel.layer({ plugins })), Deferred.await(done)),
+    return yield* boot(
+      [
+        ["transcript", transcript],
+        ["models", windowed],
+        ["loop", loop],
+        ["compaction", compaction],
+        ["rewind", rewind],
+        ...(options.prune === true ? [["prune", prune] as const] : []),
+      ],
+      script(kit),
+      { dir, handlers },
     );
-  }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer));
+  });
 
 export const create = (session = S1) =>
   Actions.call(LoopApi.actions.create, { id: session, cwd: "/tmp/w", model: fable });

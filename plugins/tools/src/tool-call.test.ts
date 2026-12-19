@@ -15,7 +15,6 @@ import {
 } from "@usepico/models/testing";
 import {
   ask,
-  dataDir,
   KitApi,
   kitPlugin,
   kinds,
@@ -42,7 +41,6 @@ describe("a model call to a tool", () => {
       Effect.gen(function* () {
         const todo = todoPlugin();
         const { result: entries, bodies } = yield* withKernel(
-          yield* dataDir,
           [[called("call_1", "todo_add", { title: "买墨盒" })], [said("加好了")]],
           [todo.definition],
           Effect.andThen(ask("加个待办：买墨盒"), until(S1, runEnds(1))),
@@ -75,7 +73,6 @@ describe("a model call to a tool", () => {
     () =>
       Effect.gen(function* () {
         const { result: entries, bodies } = yield* withKernel(
-          yield* dataDir,
           [
             [called("call_1", "todo_add", { title: "买墨盒" }), called("call_2", "todo_list", {})],
             [said("加好了")],
@@ -108,7 +105,6 @@ describe("a model call to a tool", () => {
     () =>
       Effect.gen(function* () {
         const { result } = yield* withKernel(
-          yield* dataDir,
           [
             overloaded,
             overloaded,
@@ -151,7 +147,6 @@ describe("a model call to a tool", () => {
     () =>
       Effect.gen(function* () {
         const { result: entries } = yield* withKernel(
-          yield* dataDir,
           [
             [
               run("call_1", "todo_add", { title: "买墨盒" }),
@@ -203,7 +198,6 @@ describe("a model call to a tool", () => {
           },
         ]);
         const { result: entries } = yield* withKernel(
-          yield* dataDir,
           [
             [
               called("call_1", "todo_add", {}),
@@ -220,16 +214,18 @@ describe("a model call to a tool", () => {
             yield* TestClock.adjust(5000);
             return yield* until(S1, runEnds(1));
           }),
-          Hooks.on(
-            KernelApi.hooks["action-call"],
-            (value) =>
-              Effect.succeed(
-                value.call.action === TodoApi.actions.archive.name
-                  ? { call: value.call, decision: Decision.block("archiving is off") }
-                  : value,
-              ),
-            { stage: "extend" },
-          ),
+          {
+            more: Hooks.on(
+              KernelApi.hooks["action-call"],
+              (value) =>
+                Effect.succeed(
+                  value.call.action === TodoApi.actions.archive.name
+                    ? { call: value.call, decision: Decision.block("archiving is off") }
+                    : value,
+                ),
+              { stage: "extend" },
+            ),
+          },
         );
         const [invalid, timedOut, denied] = toolResults(entries);
         expect(invalid).toStrictEqual({
@@ -261,16 +257,17 @@ describe("the tool-call hook", () => {
     Effect.gen(function* () {
       const todo = todoPlugin();
       const { result: entries } = yield* withKernel(
-        yield* dataDir,
         [[called("call_1", "todo_add", { title: "买墨盒" })], [said("好")]],
         [todo.definition],
         Effect.andThen(ask("加个待办：买墨盒"), until(S1, runEnds(1))),
-        Hooks.on(
-          LoopApi.hooks["tool-call"],
-          (value) =>
-            Effect.succeed({ ...value, result: { failed: false, text: "test/ui ran it" } }),
-          { stage: "init" },
-        ),
+        {
+          more: Hooks.on(
+            LoopApi.hooks["tool-call"],
+            (value) =>
+              Effect.succeed({ ...value, result: { failed: false, text: "test/ui ran it" } }),
+            { stage: "init" },
+          ),
+        },
       );
       expect(todo.titles).toStrictEqual([]);
       expect(toolResults(entries)).toStrictEqual([
@@ -289,7 +286,6 @@ describe("the tool-call hook", () => {
         },
       ]);
       const { result: entries } = yield* withKernel(
-        yield* dataDir,
         [[called("call_1", "kit_slow", {})], [said("好")]],
         [kit.definition],
         Effect.gen(function* () {
@@ -323,7 +319,6 @@ describe("names that clash", () => {
           },
         ]);
         const { result: entries, bodies } = yield* withKernel(
-          yield* dataDir,
           [
             [
               called("call_1", "list", {}),
@@ -415,7 +410,6 @@ describe("names that clash", () => {
               todoFirst ? { stage: "init" } : { stage: "extend" },
             );
             const { bodies } = yield* withKernel(
-              yield* dataDir,
               [[said("好")]],
               [todo.definition, mailPlugin([mailInbox])],
               Effect.andThen(ask("看看收件箱"), until(S1, runEnds(1))),

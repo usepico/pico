@@ -10,8 +10,6 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
-import * as Stream from "effect/Stream";
-import { AuthStorage } from "@oh-my-pi/pi-ai/auth-storage";
 import { base } from "@usepico/base";
 import { files } from "@usepico/files";
 import { instructions } from "@usepico/instructions";
@@ -29,7 +27,16 @@ import {
 } from "@usepico/kernel-api";
 import { loop } from "@usepico/loop";
 import { InputId, LoopApi } from "@usepico/loop/api";
-import { modelsPlugin } from "@usepico/models";
+import { runEnds, until } from "@usepico/loop/testing";
+import {
+  anthropicModels,
+  fable,
+  fakeAnthropic,
+  type Reply,
+  said,
+  systemIn,
+  toolNamesIn,
+} from "@usepico/models/testing";
 import { profiles } from "@usepico/profiles";
 import { prune } from "@usepico/prune";
 import { rewind } from "@usepico/rewind";
@@ -42,7 +49,8 @@ import { transcript } from "@usepico/transcript";
 import { SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { workspaces } from "@usepico/workspaces";
 import { WorkspacesApi } from "@usepico/workspaces/api";
-import { fakeAnthropic, type Reply, said, systemIn, toolNamesIn } from "@usepico/models/testing";
+
+export { tempDir } from "@usepico/kernel/testing";
 
 export const notesPart = "Notes: the user keeps notes.";
 
@@ -117,12 +125,6 @@ type Script<A> = Effect.Effect<
   | Scope.Scope
 >;
 
-// A temp directory, removed when the test's scope closes.
-export const tempDir = Effect.gen(function* () {
-  const fs = yield* FileSystem.FileSystem;
-  return yield* fs.realPath(yield* fs.makeTempDirectoryScoped());
-}).pipe(Effect.provide(BunFileSystem.layer), Effect.orDie);
-
 export const writeText = (path: string, text: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -135,15 +137,6 @@ export const makeDir = (path: string) =>
     const fs = yield* FileSystem.FileSystem;
     yield* fs.makeDirectory(path, { recursive: true });
   }).pipe(Effect.provide(BunFileSystem.layer), Effect.orDie);
-
-const authFile = (dir: string) =>
-  Effect.promise(async () => {
-    const file = `${dir}/agent.db`;
-    const auth = await AuthStorage.create(file, { copilotBillingProbe: false });
-    await auth.credentials.set("anthropic", { type: "api_key", key: "sk-ant-test-0123456789" });
-    auth.close();
-    return file;
-  });
 
 export const firstSession = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 
@@ -158,42 +151,19 @@ const sessions = [
   },
 ];
 
-const hasEnded = (session: SessionId) =>
-  Effect.map(Actions.call(TranscriptApi.actions.read, { session, limit: 1000 }), ({ entries }) =>
-    entries.some(({ kind }) => kind === "run-end"),
-  );
-
-// Waits, without polling, until the session's first run ends.
-const untilEnded = (session: SessionId) =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      const committed = yield* Actions.subscribe(TranscriptApi.actions.tail, {});
-      if (yield* hasEnded(session)) return;
-      yield* Stream.runHead(
-        Stream.filterEffect(committed, (entry) =>
-          entry.session === session ? hasEnded(session) : Effect.succeed(false),
-        ),
-      );
-    }),
-  );
-
 // Creates one session in each cwd, one after the other, and waits until each one's first run ends.
 export const runIn = (...cwds: ReadonlyArray<string>) =>
   Effect.forEach(cwds, (cwd, at) =>
     Effect.gen(function* () {
       const ids = sessions[at];
       if (ids === undefined) return yield* Effect.die(`no session id for cwd ${at + 1}`);
-      yield* Actions.call(LoopApi.actions.create, {
-        id: ids.session,
-        cwd,
-        model: { provider: "anthropic", model: "claude-fable-5" },
-      });
+      yield* Actions.call(LoopApi.actions.create, { id: ids.session, cwd, model: fable });
       yield* Actions.call(LoopApi.actions.send, {
         session: ids.session,
         id: ids.input,
         text: "hi",
       });
-      yield* untilEnded(ids.session);
+      yield* until(ids.session, runEnds(1));
     }),
   );
 
@@ -248,10 +218,10 @@ export const requestsOf = <A>(
         }),
     });
     const { data, user, homedir } = paths;
-    const models = { authFile: yield* authFile(data) };
+    const models = yield* anthropicModels(fake, data);
     const enabled = [
       { definition: transcript, name: "transcript", settings: {} },
-      { definition: modelsPlugin({ fetch: fake.fetch }), name: "models", settings: models },
+      { ...models, name: "models" },
       { definition: loop, name: "loop", settings: {} },
       { definition: tools, name: "tools", settings: {} },
       { definition: skills, name: "skills", settings: {} },

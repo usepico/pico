@@ -83,11 +83,9 @@
     "packages/kernel": {
       "name": "@usepico/kernel",
       "dependencies": {
+        "@effect/platform-bun": "catalog:",
         "@usepico/kernel-api": "workspace:*",
         "effect": "catalog:",
-      },
-      "devDependencies": {
-        "@effect/platform-bun": "catalog:",
       },
     },
     "packages/kernel-api": {
@@ -188,7 +186,6 @@
         "effect": "catalog:",
       },
       "devDependencies": {
-        "@effect/platform-bun": "catalog:",
         "@usepico/kernel": "workspace:*",
       },
     },
@@ -201,7 +198,6 @@
       },
       "devDependencies": {
         "@effect/platform-bun": "catalog:",
-        "@oh-my-pi/pi-ai": "catalog:",
         "@usepico/files": "workspace:*",
         "@usepico/instructions": "workspace:*",
         "@usepico/jobs": "workspace:*",
@@ -245,7 +241,6 @@
         "effect": "catalog:",
       },
       "devDependencies": {
-        "@oh-my-pi/pi-ai": "catalog:",
         "@usepico/kernel": "workspace:*",
         "@usepico/loop": "workspace:*",
         "@usepico/models": "workspace:*",
@@ -280,7 +275,6 @@
         "effect": "catalog:",
       },
       "devDependencies": {
-        "@oh-my-pi/pi-ai": "catalog:",
         "@usepico/files": "workspace:*",
         "@usepico/kernel": "workspace:*",
         "@usepico/models": "workspace:*",
@@ -299,7 +293,6 @@
         "effect": "catalog:",
       },
       "devDependencies": {
-        "@effect/platform-bun": "catalog:",
         "@usepico/kernel": "workspace:*",
         "@usepico/models": "workspace:*",
       },
@@ -328,8 +321,6 @@
         "effect": "catalog:",
       },
       "devDependencies": {
-        "@effect/platform-bun": "catalog:",
-        "@oh-my-pi/pi-ai": "catalog:",
         "@usepico/kernel": "workspace:*",
       },
     },
@@ -359,7 +350,6 @@
       },
       "devDependencies": {
         "@effect/platform-bun": "catalog:",
-        "@oh-my-pi/pi-ai": "catalog:",
         "@usepico/files": "workspace:*",
         "@usepico/jobs": "workspace:*",
         "@usepico/kernel": "workspace:*",
@@ -394,7 +384,6 @@
       },
       "devDependencies": {
         "@effect/platform-bun": "catalog:",
-        "@oh-my-pi/pi-ai": "catalog:",
         "@usepico/jobs": "workspace:*",
         "@usepico/kernel": "workspace:*",
         "@usepico/models": "workspace:*",
@@ -411,7 +400,6 @@
         "effect": "catalog:",
       },
       "devDependencies": {
-        "@effect/platform-bun": "catalog:",
         "@usepico/kernel": "workspace:*",
         "@usepico/models": "workspace:*",
         "@usepico/tools": "workspace:*",
@@ -426,7 +414,6 @@
         "effect": "catalog:",
       },
       "devDependencies": {
-        "@oh-my-pi/pi-ai": "catalog:",
         "@usepico/kernel": "workspace:*",
         "@usepico/loop": "workspace:*",
         "@usepico/models": "workspace:*",
@@ -479,7 +466,6 @@
         "effect": "catalog:",
       },
       "devDependencies": {
-        "@oh-my-pi/pi-ai": "catalog:",
         "@usepico/kernel": "workspace:*",
         "@usepico/models": "workspace:*",
         "@usepico/tools": "workspace:*",
@@ -496,8 +482,6 @@
         "effect": "catalog:",
       },
       "devDependencies": {
-        "@effect/platform-bun": "catalog:",
-        "@oh-my-pi/pi-ai": "catalog:",
         "@usepico/kernel": "workspace:*",
       },
     },
@@ -521,7 +505,6 @@
         "effect": "catalog:",
       },
       "devDependencies": {
-        "@effect/platform-bun": "catalog:",
         "@usepico/kernel": "workspace:*",
       },
     },

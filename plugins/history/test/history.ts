@@ -29,13 +29,8 @@ import { history } from "@usepico/history";
 import { HistoryApi } from "@usepico/history/api";
 import { loop } from "@usepico/loop";
 import { InputId, LoopApi } from "@usepico/loop/api";
-import {
-  type ModelRef,
-  ModelsApi,
-  type ReplyPart,
-  ToolCallId,
-  ToolName,
-} from "@usepico/models/api";
+import { ModelsApi, type ReplyPart, ToolCallId, ToolName } from "@usepico/models/api";
+import { fable } from "@usepico/models/testing";
 import { tools } from "@usepico/tools";
 import { ToolsApi } from "@usepico/tools/api";
 import { transcript } from "@usepico/transcript";
@@ -44,8 +39,6 @@ import { type Seq, SessionId, TranscriptApi } from "@usepico/transcript/api";
 export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 export const S2 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TS");
 export const S3 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TT");
-
-export const fable: ModelRef = { provider: "anthropic", model: "claude-fable-5" };
 
 // The epoch millis of an ISO 8601 date-time with an offset.
 export const millis = (iso: string) => DateTime.toEpochMillis(DateTime.makeUnsafe(iso));

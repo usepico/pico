@@ -8,7 +8,7 @@ import { said, toolNamesIn } from "@usepico/models/testing";
 import {
   appending,
   assign,
-  dataDir,
+  tempDir,
   kitPlugin,
   notesPlugin,
   S1,
@@ -34,7 +34,7 @@ describe("the profiles plugins define", () => {
     "filters like a pico.toml profile while the plugin that appends it is on, and leaves the session no tools and a notice while it is off",
     () =>
       Effect.gen(function* () {
-        const dir = yield* dataDir;
+        const dir = yield* tempDir;
         const kit = kitPlugin(appending(readOnly));
         const on = yield* withKernel(
           dir,
@@ -57,7 +57,7 @@ describe("the profiles plugins define", () => {
     "defines no profile of a name two profiles share: assign answers ProfileNotFound, a session assigned it before sees no tools and a notice, and one warning names it",
     () =>
       Effect.gen(function* () {
-        const dir = yield* dataDir;
+        const dir = yield* tempDir;
         const settings = { profiles: { worker: { deny: ["acme/shell/*"] } } };
         yield* withKernel(dir, [], settings, [], assign(S1, "worker"));
         const warnings: Array<string> = [];
@@ -93,7 +93,7 @@ describe("the profiles plugins define", () => {
     "leaves a session with a profile no tools while a define handler runs longer than 3 seconds, and shows one without a profile every tool",
     () =>
       Effect.gen(function* () {
-        const dir = yield* dataDir;
+        const dir = yield* tempDir;
         const settings = { profiles: { worker: { deny: ["acme/shell/*"] } } };
         yield* withKernel(dir, [], settings, [], assign(S1, "worker"));
         const hanging = yield* Deferred.make<void>();
@@ -132,7 +132,7 @@ describe("the profiles plugins define", () => {
     "leaves a session whose profile a define handler appended no tools once that handler fails",
     () =>
       Effect.gen(function* () {
-        const dir = yield* dataDir;
+        const dir = yield* tempDir;
         yield* withKernel(dir, [], {}, [kitPlugin(appending(readOnly))], assign(S1, "acme/ro"));
         const failing = kitPlugin(() => Effect.die("the profiles file is gone"));
         const { bodies, requests } = yield* withKernel(
@@ -151,7 +151,7 @@ describe("the profiles plugins define", () => {
     "leaves a session with a profile no tools when logging that the profiles did not arrive fails",
     () =>
       Effect.gen(function* () {
-        const dir = yield* dataDir;
+        const dir = yield* tempDir;
         const settings = { profiles: { worker: { deny: ["acme/shell/*"] } } };
         yield* withKernel(dir, [], settings, [], assign(S1, "worker"));
         const hanging = yield* Deferred.make<void>();

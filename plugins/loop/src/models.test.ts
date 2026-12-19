@@ -4,22 +4,18 @@ import { Actions } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { TranscriptApi } from "@usepico/transcript/api";
 import { modelsPlugin } from "@usepico/models";
-import { fakeAnthropic, said } from "@usepico/models/testing";
-import { asUi, authFile, dataDir, fable, I1, runEnds, S1, S2, shown, until } from "../test/loop.ts";
+import { anthropicModels, fakeAnthropic, said } from "@usepico/models/testing";
+import { asUi, fable, I1, runEnds, S1, S2, shown, tempDir, until } from "../test/loop.ts";
 
 describe("with the real pico/models", () => {
   it.effect(
     "a send writes the reply the model endpoint answered, and the request carries the input and the session as its cache key",
     () =>
       Effect.gen(function* () {
-        const dir = yield* dataDir;
+        const dir = yield* tempDir;
         const fake = fakeAnthropic([[said("先看一下电源")]]);
-        const models = {
-          definition: modelsPlugin({ fetch: fake.fetch }),
-          settings: { authFile: yield* authFile(dir, "anthropic", "sk-ant-test-0123456789") },
-        };
+        const models = yield* anthropicModels(fake, dir);
         const entries = yield* asUi(
-          dir,
           models,
           Effect.gen(function* () {
             yield* Actions.call(LoopApi.actions.create, { id: S1, cwd: "/tmp/w", model: fable });
@@ -30,6 +26,7 @@ describe("with the real pico/models", () => {
             });
             return yield* until(S1, runEnds(1));
           }),
+          { dir },
         );
         const [, , runStart, result] = entries;
         expect(shown(entries)).toStrictEqual([
@@ -58,13 +55,12 @@ describe("with the real pico/models", () => {
     "create refuses, naming why and creating no session, a model pico/models/check refuses",
     () =>
       Effect.gen(function* () {
-        const dir = yield* dataDir;
+        const dir = yield* tempDir;
         const models = {
           definition: modelsPlugin({ fetch: fakeAnthropic([]).fetch }),
           settings: { authFile: `${dir}/missing/agent.db` },
         };
         const seen = yield* asUi(
-          dir,
           models,
           Effect.gen(function* () {
             const refused = yield* Effect.result(
@@ -79,6 +75,7 @@ describe("with the real pico/models", () => {
               session: yield* Actions.call(TranscriptApi.actions.session, { session: S2 }),
             };
           }),
+          { dir },
         );
         expect(seen).toStrictEqual({
           reason: expect.objectContaining({

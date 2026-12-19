@@ -3,11 +3,11 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Actions } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
+import { fable } from "@usepico/models/testing";
 import { ToolsApi } from "@usepico/tools/api";
 import { TranscriptApi } from "@usepico/transcript/api";
 import {
   create,
-  fable,
   indexed,
   runsEnded,
   S1,

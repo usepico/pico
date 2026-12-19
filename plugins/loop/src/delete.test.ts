@@ -8,7 +8,6 @@ import { TranscriptApi } from "@usepico/transcript/api";
 import {
   answer,
   asUi,
-  dataDir,
   fable,
   holdingTranscript,
   I1,
@@ -18,6 +17,7 @@ import {
   scriptedModels,
   settle,
   shown,
+  tempDir,
   text,
   until,
 } from "../test/loop.ts";
@@ -34,23 +34,24 @@ describe("delete of an archived session", () => {
       const models = yield* scriptedModels;
       const read: Array<ReadonlyArray<string>> = [];
       const seen = yield* asUi(
-        yield* dataDir,
         models,
         Effect.gen(function* () {
           yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
           yield* Actions.call(archive, { session: S1, archived: true });
           return yield* Actions.call(remove, { session: S1 });
         }),
-        () =>
-          Hooks.on(
-            LoopApi.hooks.deleted,
-            (value) =>
-              Effect.map(readAll(value.session), (entries) => {
-                read.push(kinds(entries));
-                return value;
-              }),
-            { stage: "extend" },
-          ),
+        {
+          more: () =>
+            Hooks.on(
+              LoopApi.hooks.deleted,
+              (value) =>
+                Effect.map(readAll(value.session), (entries) => {
+                  read.push(kinds(entries));
+                  return value;
+                }),
+              { stage: "extend" },
+            ),
+        },
       );
       expect(seen).toStrictEqual({ _tag: "Deleted" });
       expect(read).toStrictEqual([["model", "archive", "archive"]]);
@@ -67,7 +68,6 @@ describe("a send, an archive and a delete of one session", () => {
         const paused = yield* Deferred.make<void>();
         const gate = yield* Deferred.make<void>();
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
@@ -87,16 +87,18 @@ describe("a send, an archive and a delete of one session", () => {
               requests: models.seen.length,
             };
           }),
-          () =>
-            Hooks.on(
-              LoopApi.hooks.deleted,
-              (value) =>
-                Effect.as(
-                  Effect.andThen(Deferred.succeed(paused, undefined), Deferred.await(gate)),
-                  value,
-                ),
-              { stage: "extend" },
-            ),
+          {
+            more: () =>
+              Hooks.on(
+                LoopApi.hooks.deleted,
+                (value) =>
+                  Effect.as(
+                    Effect.andThen(Deferred.succeed(paused, undefined), Deferred.await(gate)),
+                    value,
+                  ),
+                { stage: "extend" },
+              ),
+          },
         );
         expect(seen).toStrictEqual({
           sent: { _tag: "NoSession" },
@@ -117,7 +119,6 @@ describe("a send, an archive and a delete of one session", () => {
         const paused = yield* Deferred.make<void>();
         const gate = yield* Deferred.make<void>();
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
@@ -136,18 +137,20 @@ describe("a send, an archive and a delete of one session", () => {
             yield* answer(models, text("先看一下电源"));
             return { waiting, entries: shown(yield* until(S1, runEnds(1))) };
           }),
-          () =>
-            Hooks.on(
-              LoopApi.hooks.archived,
-              (value) =>
-                value.archived
-                  ? Effect.as(
-                      Effect.andThen(Deferred.succeed(paused, undefined), Deferred.await(gate)),
-                      value,
-                    )
-                  : Effect.succeed(value),
-              { stage: "extend" },
-            ),
+          {
+            more: () =>
+              Hooks.on(
+                LoopApi.hooks.archived,
+                (value) =>
+                  value.archived
+                    ? Effect.as(
+                        Effect.andThen(Deferred.succeed(paused, undefined), Deferred.await(gate)),
+                        value,
+                      )
+                    : Effect.succeed(value),
+                { stage: "extend" },
+              ),
+          },
         );
         expect(seen.waiting).toBe(true);
         expect(seen.entries.slice(1, 5)).toStrictEqual([
@@ -170,7 +173,6 @@ describe("two deletes of one session", () => {
         const gate = yield* Deferred.make<void>();
         const runs = { count: 0 };
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
@@ -198,21 +200,23 @@ describe("two deletes of one session", () => {
               session: yield* Actions.call(TranscriptApi.actions.session, { session: S1 }),
             };
           }),
-          () =>
-            Hooks.on(
-              LoopApi.hooks.deleted,
-              (value) =>
-                Effect.suspend(() => {
-                  runs.count += 1;
-                  return runs.count === 1
-                    ? Effect.andThen(
-                        Effect.andThen(Deferred.succeed(paused, undefined), Deferred.await(gate)),
-                        Effect.fail("disk full"),
-                      )
-                    : Effect.succeed(value);
-                }),
-              { stage: "extend" },
-            ),
+          {
+            more: () =>
+              Hooks.on(
+                LoopApi.hooks.deleted,
+                (value) =>
+                  Effect.suspend(() => {
+                    runs.count += 1;
+                    return runs.count === 1
+                      ? Effect.andThen(
+                          Effect.andThen(Deferred.succeed(paused, undefined), Deferred.await(gate)),
+                          Effect.fail("disk full"),
+                        )
+                      : Effect.succeed(value);
+                  }),
+                { stage: "extend" },
+              ),
+          },
         );
         const message = `pico/loop kept session ${S1}: the hook pico/loop/deleted failed, because the handler of test/ui failed; the details are in pico's log. Delete it again to retry, or turn test/ui off in pico.toml to delete the session without that plugin's cleanup.`;
         expect(seen).toStrictEqual({
@@ -233,7 +237,6 @@ describe("two deletes of one session", () => {
         const gate = yield* Deferred.make<void>();
         const runs = { count: 0 };
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
@@ -253,21 +256,23 @@ describe("two deletes of one session", () => {
               requests: models.seen.length,
             };
           }),
-          () =>
-            Hooks.on(
-              LoopApi.hooks.deleted,
-              (value) =>
-                Effect.as(
-                  Effect.andThen(
-                    Effect.sync(() => {
-                      runs.count += 1;
-                    }),
-                    Effect.andThen(Deferred.succeed(paused, undefined), Deferred.await(gate)),
+          {
+            more: () =>
+              Hooks.on(
+                LoopApi.hooks.deleted,
+                (value) =>
+                  Effect.as(
+                    Effect.andThen(
+                      Effect.sync(() => {
+                        runs.count += 1;
+                      }),
+                      Effect.andThen(Deferred.succeed(paused, undefined), Deferred.await(gate)),
+                    ),
+                    value,
                   ),
-                  value,
-                ),
-              { stage: "extend" },
-            ),
+                { stage: "extend" },
+              ),
+          },
         );
         expect(seen).toStrictEqual({
           sent: { _tag: "NoSession" },
@@ -288,7 +293,6 @@ describe("a deleted handler that fails", () => {
         const models = yield* scriptedModels;
         const runs = { count: 0 };
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
@@ -307,16 +311,18 @@ describe("a deleted handler that fails", () => {
               session: yield* Actions.call(TranscriptApi.actions.session, { session: S1 }),
             };
           }),
-          () =>
-            Hooks.on(
-              LoopApi.hooks.deleted,
-              (value) =>
-                Effect.suspend(() => {
-                  runs.count += 1;
-                  return runs.count === 1 ? Effect.fail("disk full") : Effect.succeed(value);
-                }),
-              { stage: "extend" },
-            ),
+          {
+            more: () =>
+              Hooks.on(
+                LoopApi.hooks.deleted,
+                (value) =>
+                  Effect.suspend(() => {
+                    runs.count += 1;
+                    return runs.count === 1 ? Effect.fail("disk full") : Effect.succeed(value);
+                  }),
+                { stage: "extend" },
+              ),
+          },
         );
         expect(seen).toStrictEqual({
           failed: `pico/loop kept session ${S1}: the hook pico/loop/deleted failed, because the handler of test/ui failed; the details are in pico's log. Delete it again to retry, or turn test/ui off in pico.toml to delete the session without that plugin's cleanup.`,
@@ -331,7 +337,7 @@ describe("a deleted handler that fails", () => {
     "leaves the session taking no send or archive, also after a restart, until a delete of it succeeds",
     () =>
       Effect.gen(function* () {
-        const dir = yield* dataDir;
+        const dir = yield* tempDir;
         const runs = { count: 0 };
         const failOnce = () =>
           Hooks.on(
@@ -344,7 +350,6 @@ describe("a deleted handler that fails", () => {
             { stage: "extend" },
           );
         const before = yield* asUi(
-          dir,
           yield* scriptedModels,
           Effect.gen(function* () {
             yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
@@ -355,11 +360,10 @@ describe("a deleted handler that fails", () => {
               unarchived: yield* Actions.call(archive, { session: S1, archived: false }),
             };
           }),
-          failOnce,
+          { dir, more: failOnce },
         );
         const models = yield* scriptedModels;
         const after = yield* asUi(
-          dir,
           models,
           Effect.gen(function* () {
             const sent = yield* Actions.call(send, { session: S1, id: I1, text: "hi" });
@@ -371,7 +375,7 @@ describe("a deleted handler that fails", () => {
               session: yield* Actions.call(TranscriptApi.actions.session, { session: S1 }),
             };
           }),
-          failOnce,
+          { dir, more: failOnce },
         );
         expect(before).toStrictEqual({
           sent: { _tag: "NoSession" },
@@ -395,7 +399,6 @@ describe("a delete whose caller stops waiting just after the deleting mark is wr
       const release = yield* Deferred.make<void>();
       const ran = yield* Deferred.make<void>();
       const seen = yield* asUi(
-        yield* dataDir,
         yield* scriptedModels,
         Effect.gen(function* () {
           yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
@@ -410,13 +413,13 @@ describe("a delete whose caller stops waiting just after the deleting mark is wr
             Effect.as(Effect.repeat(settle, { times: 10 }), "never"),
           );
         }),
-        () =>
-          Hooks.on(
-            LoopApi.hooks.deleted,
-            (value) => Effect.as(Deferred.succeed(ran, undefined), value),
-            { stage: "extend" },
-          ),
         {
+          more: () =>
+            Hooks.on(
+              LoopApi.hooks.deleted,
+              (value) => Effect.as(Deferred.succeed(ran, undefined), value),
+              { stage: "extend" },
+            ),
           transcript: holdingTranscript((data) => data.deleting === true, reached, release),
         },
       );

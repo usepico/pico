@@ -3,10 +3,9 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
-import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
-import * as Kernel from "@usepico/kernel";
+import { withKernel } from "@usepico/kernel/testing";
 import { type ActionFailed, Actions, Hooks, KernelApi, Plugin } from "@usepico/kernel-api";
 import { loop } from "@usepico/loop";
 import { type InputId, LoopApi } from "@usepico/loop/api";
@@ -15,13 +14,11 @@ import { type Entry, TranscriptApi } from "@usepico/transcript/api";
 import {
   answer,
   asUi,
-  dataDir,
   fable,
   I1,
   I2,
   I3,
   nextRequest,
-  pathsIn,
   readAll,
   reply,
   runEnds,
@@ -45,7 +42,6 @@ describe("send", () => {
       Effect.gen(function* () {
         const models = yield* scriptedModels;
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
@@ -93,7 +89,6 @@ describe("send", () => {
       Effect.gen(function* () {
         const models = yield* scriptedModels;
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             const missing = yield* Actions.call(send, { session: S9, id: I1, text: "Hi." });
@@ -124,7 +119,6 @@ describe("send", () => {
     Effect.gen(function* () {
       const models = yield* scriptedModels;
       const request = yield* asUi(
-        yield* dataDir,
         models,
         Effect.gen(function* () {
           yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
@@ -152,7 +146,6 @@ describe("send", () => {
       Effect.gen(function* () {
         const models = yield* scriptedModels;
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
@@ -213,7 +206,6 @@ describe("send", () => {
           { stage: "extend" },
         );
       const seen = yield* asUi(
-        yield* dataDir,
         models,
         Effect.gen(function* () {
           yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
@@ -231,7 +223,7 @@ describe("send", () => {
           yield* answer(models, text("好的"));
           return { sent, afterSend, entries: yield* until(S1, runEnds(2)) };
         }),
-        holdSecondInput,
+        { more: holdSecondInput },
       );
       expect(seen.sent._tag).toBe("Sent");
       expect(seen.afterSend).toStrictEqual([
@@ -273,7 +265,6 @@ describe("send", () => {
             { stage: "extend" },
           );
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
@@ -287,7 +278,7 @@ describe("send", () => {
             yield* Deferred.succeed(gate, undefined);
             return { sent: sent._tag, entries };
           }),
-          holdLoneRunStart,
+          { more: holdLoneRunStart },
         );
         expect(seen).toStrictEqual({
           sent: "Sent",
@@ -310,7 +301,6 @@ describe("send", () => {
     () =>
       Effect.gen(function* () {
         const models = yield* scriptedModels;
-        const dir = yield* dataDir;
         const done = yield* Deferred.make<
           { readonly sent: string; readonly entries: ReadonlyArray<Entry> },
           ActionFailed
@@ -353,18 +343,14 @@ describe("send", () => {
               );
             }),
         });
-        const plugins = [
-          { definition: transcript, settings: {}, paths: pathsIn(dir, "transcript") },
-          {
-            definition: models.definition,
-            settings: models.settings,
-            paths: pathsIn(dir, "models"),
-          },
-          { definition: loop, settings: {}, paths: pathsIn(dir, "loop") },
-          { definition: early, settings: {}, paths: pathsIn(dir, "ui") },
-        ];
-        const seen = yield* Effect.scoped(
-          Effect.andThen(Layer.build(Kernel.layer({ plugins })), Deferred.await(done)),
+        const seen = yield* withKernel(
+          [
+            ["transcript", transcript],
+            ["models", models.definition],
+            ["loop", loop],
+            ["early", early],
+          ],
+          Deferred.await(done),
         );
         expect({ sent: seen.sent, entries: kinds(seen.entries) }).toStrictEqual({
           sent: "Sent",

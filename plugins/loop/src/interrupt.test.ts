@@ -9,7 +9,6 @@ import { TranscriptApi } from "@usepico/transcript/api";
 import {
   answer,
   asUi,
-  dataDir,
   fable,
   I1,
   I2,
@@ -39,7 +38,6 @@ describe("interrupt", () => {
       Effect.gen(function* () {
         const models = yield* scriptedModels;
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
@@ -68,7 +66,6 @@ describe("interrupt", () => {
       Effect.gen(function* () {
         const models = yield* scriptedModels;
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
@@ -105,7 +102,6 @@ describe("delete", () => {
       Effect.gen(function* () {
         const models = yield* scriptedModels;
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
@@ -180,7 +176,6 @@ describe("a session pico/transcript deletes before its run reads the session's c
           ),
         );
       const seen = yield* asUi(
-        yield* dataDir,
         models,
         Effect.gen(function* () {
           yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
@@ -191,7 +186,7 @@ describe("a session pico/transcript deletes before its run reads the session's c
           yield* settle;
           return { deleted, interrupted: yield* Actions.call(interrupt, { session: S1 }) };
         }),
-        holdSessionLookup,
+        { more: holdSessionLookup },
       ).pipe(
         Effect.provide(
           Logger.layer([
@@ -233,7 +228,6 @@ describe("a model request that holds on through an interrupt", () => {
       Effect.gen(function* () {
         const models = yield* held;
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             const { first, firstStop } = yield* holdFirstRun(models);
@@ -279,7 +273,6 @@ describe("a model request that holds on through an interrupt", () => {
     Effect.gen(function* () {
       const models = yield* held;
       const seen = yield* asUi(
-        yield* dataDir,
         models,
         Effect.gen(function* () {
           yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
@@ -307,7 +300,6 @@ describe("a model request that holds on through an interrupt", () => {
     Effect.gen(function* () {
       const models = yield* held;
       const seen = yield* asUi(
-        yield* dataDir,
         models,
         Effect.gen(function* () {
           yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
@@ -337,7 +329,6 @@ describe("a model request that holds on through an interrupt", () => {
     Effect.gen(function* () {
       const models = yield* held;
       const seen = yield* asUi(
-        yield* dataDir,
         models,
         Effect.gen(function* () {
           const { first, firstStop } = yield* holdFirstRun(models);

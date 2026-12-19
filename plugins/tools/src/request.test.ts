@@ -7,7 +7,6 @@ import { ToolsApi } from "@usepico/tools/api";
 import { called, said, systemIn, toolNamesIn } from "@usepico/models/testing";
 import {
   ask,
-  dataDir,
   KitApi,
   kitPlugin,
   mailPlugin,
@@ -71,11 +70,10 @@ describe("the request pico/tools sends", () => {
           },
         ]);
         const { bodies } = yield* withKernel(
-          yield* dataDir,
           [[said("好")]],
           [todoPlugin().definition, mailPlugin(), kit.definition],
           Effect.andThen(ask("有什么工具"), until(S1, runEnds(1))),
-          around(seen),
+          { more: around(seen) },
         );
         expect(seen.map(({ system }) => system)).toStrictEqual([
           [
@@ -147,7 +145,6 @@ describe("the request pico/tools sends", () => {
     Effect.gen(function* () {
       const seen: Array<Request> = [];
       yield* withKernel(
-        yield* dataDir,
         [[said("好")]],
         [
           todoPlugin([
@@ -159,7 +156,7 @@ describe("the request pico/tools sends", () => {
           ]).definition,
         ],
         Effect.andThen(ask("有什么工具"), until(S1, runEnds(1))),
-        around(seen),
+        { more: around(seen) },
       );
       expect(seen.map(({ system, tools }) => ({ system, tools }))).toStrictEqual([
         { system: [{ priority: 0, text: "Be brief." }], tools: [lpstat, todoAdd] },
@@ -184,7 +181,6 @@ describe("the request pico/tools sends", () => {
             ),
         });
         const { bodies } = yield* withKernel(
-          yield* dataDir,
           [[said("好")]],
           [block, todoPlugin().definition, mailPlugin()],
           Effect.andThen(ask("有什么工具"), until(S1, runEnds(1))),
@@ -215,7 +211,6 @@ describe("the request pico/tools sends", () => {
           ),
       });
       yield* withKernel(
-        yield* dataDir,
         [[called("call_1", "todo_add", { title: "买墨盒" })], [said("加好了")]],
         [watch, todoPlugin().definition],
         Effect.andThen(ask("加个待办：买墨盒", "/tmp/proj"), until(S1, runEnds(1))),

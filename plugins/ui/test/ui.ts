@@ -1,24 +1,10 @@
 // Boots pico/ui on a real kernel in a temporary dir, beside the fixture plugins a test names, and
-// runs the test's script as a probe plugin that requires pico/ui, once every plugin is up.
-import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
+// runs the test's script once every plugin is up.
 import * as Cause from "effect/Cause";
-import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
-import * as FileSystem from "effect/FileSystem";
-import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
-import * as Scope from "effect/Scope";
-import * as Kernel from "@usepico/kernel";
-import {
-  type HandlerServices,
-  Hooks,
-  type Kernel as KernelService,
-  KernelApi,
-  Plugin,
-  type Uses,
-} from "@usepico/kernel-api";
+import { type Script, withKernel } from "@usepico/kernel/testing";
 import ui from "@usepico/ui";
-import { UiApi } from "@usepico/ui/api";
 import aaaTheme from "./fixtures/plugin-aaa-theme/src/index.ts";
 import alpha from "./fixtures/plugin-alpha/src/index.ts";
 import beta from "./fixtures/plugin-beta/src/index.ts";
@@ -60,58 +46,8 @@ const fixtures = {
 };
 type Fixture = keyof typeof fixtures;
 
-type Script<A> = Effect.Effect<
-  A,
-  unknown,
-  | HandlerServices
-  | KernelService
-  | Scope.Scope
-  | Uses<typeof KernelApi.name>
-  | Uses<typeof UiApi.name>
->;
-
-const probe = <A>(script: Script<A>, done: Deferred.Deferred<A, unknown>) =>
-  Plugin.define(Plugin.api("test/probe", {}), {
-    requires: [KernelApi, UiApi],
-    setup: () =>
-      Effect.gen(function* () {
-        const scope = yield* Scope.Scope;
-        yield* Hooks.on(
-          KernelApi.hooks.started,
-          () =>
-            Effect.asVoid(
-              Effect.forkIn(
-                Effect.flatMap(Effect.exit(Effect.scoped(script)), (exit) =>
-                  Deferred.done(done, exit),
-                ),
-                scope,
-              ),
-            ),
-          { stage: "extend" },
-        );
-      }),
-  });
-
-export const withUi = <A>(named: ReadonlyArray<Fixture>, script: Script<A>) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const root = yield* fs.makeTempDirectoryScoped({ prefix: "pico-ui-" });
-    const done = yield* Deferred.make<A, unknown>();
-    const definitions: ReadonlyArray<readonly [string, Kernel.Enabled["definition"]]> = [
-      ["ui", ui],
-      ["probe", probe(script, done)],
-      ...named.map((name) => [name, fixtures[name]] as const),
-    ];
-    const plugins = definitions.map(([dir, definition]) => ({
-      definition,
-      settings: {},
-      paths: { data: `${root}/${dir}`, user: `${root}/user`, homedir: `${root}/home` },
-    }));
-    yield* Effect.forEach(plugins, ({ paths }) => fs.makeDirectory(paths.data), { discard: true });
-    return yield* Effect.scoped(
-      Effect.andThen(Layer.build(Kernel.layer({ plugins })), Deferred.await(done)),
-    );
-  }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer));
+export const withUi = <A, E>(named: ReadonlyArray<Fixture>, script: Script<A, E>) =>
+  withKernel([["ui", ui], ...named.map((name) => [name, fixtures[name]] as const)], script);
 
 export type Warning = { readonly message: string; readonly cause: string };
 

@@ -4,7 +4,6 @@ import type { ToolGroup } from "@usepico/tools/api";
 import { called, resultsIn, said, toolSchemasIn } from "@usepico/models/testing";
 import {
   ask,
-  dataDir,
   EchoApi,
   echoPlugin,
   runEnds,
@@ -45,7 +44,6 @@ describe("a tool with context and text", () => {
       Effect.gen(function* () {
         const echo = echoPlugin([echoGroup("eager")]);
         const { result: entries, bodies } = yield* withKernel(
-          yield* dataDir,
           [[called("call_1", "echo", { path: "a" })], [said("好")]],
           [echo.definition],
           Effect.andThen(ask("echo a", "/tmp/proj"), until(S1, runEnds(1))),
@@ -89,7 +87,6 @@ describe("a tool with context and text", () => {
           },
         ]);
         const { bodies } = yield* withKernel(
-          yield* dataDir,
           [
             [
               called("call_1", "echo", { path: "a" }),
@@ -131,7 +128,6 @@ describe("a tool with context and text", () => {
       Effect.gen(function* () {
         const echo = echoPlugin([echoGroup("deferred")]);
         const { result: entries } = yield* withKernel(
-          yield* dataDir,
           [
             [called("call_1", "tool_search", { query: "echo" })],
             [
@@ -197,7 +193,6 @@ describe("a tool with context and text", () => {
           },
         ]);
         const { result: entries } = yield* withKernel(
-          yield* dataDir,
           [
             [
               called("call_1", "bare_cwd", { path: "a" }),
@@ -257,7 +252,6 @@ describe("a tool with context and text", () => {
         },
       ]);
       const { result: entries } = yield* withKernel(
-        yield* dataDir,
         [[called("call_1", "echo_fail", {})], [said("好")]],
         [echo.definition],
         Effect.andThen(ask("fail"), until(S1, runEnds(1))),

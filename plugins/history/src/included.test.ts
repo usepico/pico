@@ -6,7 +6,8 @@ import { rewind } from "@usepico/rewind";
 import { sessions } from "@usepico/sessions";
 import { Actions } from "@usepico/kernel-api";
 import { SessionId } from "@usepico/transcript/api";
-import { callByName, fable, indexed, runsEnded, S1, search, withHistory } from "../test/history.ts";
+import { fable } from "@usepico/models/testing";
+import { callByName, indexed, runsEnded, S1, search, withHistory } from "../test/history.ts";
 
 const extra = [
   ["rewind", rewind],

@@ -7,7 +7,6 @@ import { LoopApi } from "@usepico/loop/api";
 import { SessionId, TranscriptApi } from "@usepico/transcript/api";
 import {
   asUi,
-  dataDir,
   fable,
   holdingTranscript,
   I1,
@@ -16,6 +15,7 @@ import {
   S2,
   scriptedModels,
   settle,
+  tempDir,
   until,
 } from "../test/loop.ts";
 
@@ -51,7 +51,6 @@ describe("archived handlers that archive another session", () => {
   it.effect("reach every session of a chain longer than the kernel's limit of nested calls", () =>
     Effect.gen(function* () {
       const seen = yield* asUi(
-        yield* dataDir,
         yield* scriptedModels,
         Effect.gen(function* () {
           yield* Effect.forEach(chain, (id) =>
@@ -62,7 +61,7 @@ describe("archived handlers that archive another session", () => {
             Effect.map(readAll(session), (entries) => entries.at(-1)?.kind),
           );
         }),
-        archivesNext(),
+        { more: archivesNext() },
       );
       expect(seen).toStrictEqual(chain.map(() => "archive"));
     }).pipe(Effect.scoped),
@@ -72,10 +71,9 @@ describe("archived handlers that archive another session", () => {
     "run again when pico starts before another session's open run resumes, so a run the hook archives does not ask its model again",
     () =>
       Effect.gen(function* () {
-        const dir = yield* dataDir;
+        const dir = yield* tempDir;
         const [first = S1, second = S2] = chain;
         yield* asUi(
-          dir,
           yield* scriptedModels,
           Effect.gen(function* () {
             yield* Actions.call(create, { id: first, cwd: "/tmp/w", model: fable });
@@ -86,17 +84,17 @@ describe("archived handlers that archive another session", () => {
               entries: [{ kind: "archive", data: { archived: true } }],
             });
           }),
+          { dir },
         );
         const models = yield* scriptedModels;
         const seen = yield* asUi(
-          dir,
           models,
           Effect.gen(function* () {
             const entries = yield* until(second, (all) => all.at(-1)?.kind === "archive");
             yield* settle;
             return entries.slice(-2).map(({ kind }) => kind);
           }),
-          archivesNext(true),
+          { dir, more: archivesNext(true) },
         );
         expect(seen).toStrictEqual(["run-end", "archive"]);
         expect(models.seen.filter(({ cacheKey }) => cacheKey === second)).toHaveLength(0);
@@ -110,7 +108,6 @@ describe("an archive whose caller stops waiting while the archived hook runs", (
       const reached = yield* Deferred.make<void>();
       const release = yield* Deferred.make<void>();
       const seen = yield* asUi(
-        yield* dataDir,
         yield* scriptedModels,
         Effect.gen(function* () {
           yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
@@ -128,18 +125,20 @@ describe("an archive whose caller stops waiting while the archived hook runs", (
           yield* Fiber.join(sending);
           return { during, after: (yield* readAll(S1)).map(({ kind }) => kind) };
         }),
-        () =>
-          Hooks.on(
-            LoopApi.hooks.archived,
-            (value) =>
-              value.archived
-                ? Effect.as(
-                    Effect.andThen(Deferred.succeed(reached, undefined), Deferred.await(release)),
-                    value,
-                  )
-                : Effect.succeed(value),
-            { stage: "extend" },
-          ),
+        {
+          more: () =>
+            Hooks.on(
+              LoopApi.hooks.archived,
+              (value) =>
+                value.archived
+                  ? Effect.as(
+                      Effect.andThen(Deferred.succeed(reached, undefined), Deferred.await(release)),
+                      value,
+                    )
+                  : Effect.succeed(value),
+              { stage: "extend" },
+            ),
+        },
       );
       expect(seen).toStrictEqual({
         during: ["model", "archive"],
@@ -158,7 +157,6 @@ describe("a send while an archive's entry is written", () => {
         const release = yield* Deferred.make<void>();
         const calls: Array<boolean> = [];
         yield* asUi(
-          yield* dataDir,
           yield* scriptedModels,
           Effect.gen(function* () {
             yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
@@ -174,17 +172,17 @@ describe("a send while an archive's entry is written", () => {
             yield* Fiber.join(archiving);
             yield* Fiber.join(sending);
           }),
-          () =>
-            Hooks.on(
-              LoopApi.hooks.archived,
-              (value) =>
-                Effect.sync(() => {
-                  calls.push(value.archived);
-                  return value;
-                }),
-              { stage: "extend" },
-            ),
           {
+            more: () =>
+              Hooks.on(
+                LoopApi.hooks.archived,
+                (value) =>
+                  Effect.sync(() => {
+                    calls.push(value.archived);
+                    return value;
+                  }),
+                { stage: "extend" },
+              ),
             transcript: holdingTranscript(
               (data) => data.archived && data.deleting !== true,
               reached,

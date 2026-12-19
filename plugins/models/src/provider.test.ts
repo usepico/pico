@@ -2,9 +2,8 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { type Message, type ModelRef, type Tool, ToolCallId, ToolName } from "@usepico/models/api";
+import { anthropicEvents, type Block } from "@usepico/models/testing";
 import {
-  anthropicEvents,
-  type Block,
   devin,
   fakeModel,
   refusesEncryptedReasoning,

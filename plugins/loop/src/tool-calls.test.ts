@@ -8,7 +8,6 @@ import { type Reply, type Tool, ToolCallId, ToolName } from "@usepico/models/api
 import {
   answer,
   asUi,
-  dataDir,
   fable,
   I1,
   I2,
@@ -21,6 +20,7 @@ import {
   S1,
   scriptedModels,
   shown,
+  tempDir,
   text,
   transient,
   until,
@@ -92,7 +92,6 @@ describe("a Reply with tool calls", () => {
         const models = yield* scriptedModels;
         const calls: Array<ToolCall> = [];
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* started;
@@ -100,7 +99,7 @@ describe("a Reply with tool calls", () => {
             const second = yield* answer(models, text("打印机好了"));
             return { second: second.input, entries: yield* until(S1, runEnds(1)) };
           }),
-          answering(calls),
+          { more: answering(calls) },
         );
         expect(calls).toStrictEqual([
           {
@@ -165,7 +164,6 @@ describe("a Reply with tool calls", () => {
         callOf("same", "lpstat", { printer: "canon" }),
       ]);
       const seen = yield* asUi(
-        yield* dataDir,
         models,
         Effect.gen(function* () {
           yield* started;
@@ -173,7 +171,7 @@ describe("a Reply with tool calls", () => {
           const second = yield* answer(models, text("两台都好了"));
           return { second: second.input, entries: yield* until(S1, runEnds(1)) };
         }),
-        answering(calls),
+        { more: answering(calls) },
       );
       expect(calls.map(({ call }) => call.input)).toStrictEqual([
         { printer: "hp" },
@@ -209,7 +207,6 @@ describe("a Reply with tool calls", () => {
           cachedAt: 1,
         };
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* started;
@@ -217,7 +214,7 @@ describe("a Reply with tool calls", () => {
             const second = yield* answer(models, text("打印机好了"));
             return { second: second.input, entries: yield* until(S1, runEnds(1)) };
           }),
-          onToolCall((value) => Effect.succeed({ ...value, result: cached })),
+          { more: onToolCall((value) => Effect.succeed({ ...value, result: cached })) },
         );
         expect(seen.entries[4]?.data).toStrictEqual({
           call: "call_1",
@@ -237,7 +234,6 @@ describe("a Reply with tool calls", () => {
         const models = yield* scriptedModels;
         const bash = replyWith([callOf("call_1", "bash", { command: "lpstat -p" })]);
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* started;
@@ -273,7 +269,6 @@ describe("a Reply with tool calls", () => {
         const running = yield* Deferred.make<void>();
         const lpstatOnly = replyWith([lpstat]);
         const second = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* started;
@@ -285,13 +280,15 @@ describe("a Reply with tool calls", () => {
             yield* Deferred.succeed(release, undefined);
             return (yield* answer(models, text("好的"))).input;
           }),
-          onToolCall((value) =>
-            Effect.gen(function* () {
-              yield* Deferred.succeed(running, undefined);
-              yield* Deferred.await(release);
-              return { ...value, result: { failed: false, text: "hp idle" } };
-            }),
-          ),
+          {
+            more: onToolCall((value) =>
+              Effect.gen(function* () {
+                yield* Deferred.succeed(running, undefined);
+                yield* Deferred.await(release);
+                return { ...value, result: { failed: false, text: "hp idle" } };
+              }),
+            ),
+          },
         );
         expect(second.messages).toStrictEqual([
           user("打印机打印不了"),
@@ -307,7 +304,6 @@ describe("a Reply with tool calls", () => {
     Effect.gen(function* () {
       const models = yield* scriptedModels;
       const seen = yield* asUi(
-        yield* dataDir,
         models,
         Effect.gen(function* () {
           yield* started;
@@ -322,7 +318,7 @@ describe("a Reply with tool calls", () => {
           yield* answer(models, text("好了"));
           return { before, entries: yield* until(S1, runEnds(1)) };
         }),
-        answering([]),
+        { more: answering([]) },
       );
       expect(seen.before).toBe(4);
       expect(seen.entries.at(-1)?.data).toStrictEqual({ _tag: "Done" });
@@ -348,7 +344,6 @@ describe("a tool call the run does not finish", () => {
         const running = yield* Deferred.make<void>();
         const stopped = yield* Deferred.make<void>();
         const seen = yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* started;
@@ -362,7 +357,7 @@ describe("a tool call the run does not finish", () => {
             yield* until(S1, runEnds(2));
             return { interrupted, next: next.input };
           }),
-          blocking(running, stopped),
+          { more: blocking(running, stopped) },
         );
         expect(seen.interrupted.slice(3)).toStrictEqual(["model-result", "run-end"]);
         expect(seen.next.messages).toStrictEqual([
@@ -378,30 +373,28 @@ describe("a tool call the run does not finish", () => {
     "a restart writes resume, does not run the call again, and the request answers it as failed, pico restarted",
     () =>
       Effect.gen(function* () {
-        const dir = yield* dataDir;
+        const dir = yield* tempDir;
         const models1 = yield* scriptedModels;
         const running = yield* Deferred.make<void>();
         const stopped = yield* Deferred.make<void>();
         yield* asUi(
-          dir,
           models1,
           Effect.gen(function* () {
             yield* started;
             yield* answer(models1, lpstat);
             yield* Deferred.await(running);
           }),
-          blocking(running, stopped),
+          { dir, more: blocking(running, stopped) },
         );
         const models = yield* scriptedModels;
         const calls: Array<ToolCall> = [];
         const seen = yield* asUi(
-          dir,
           models,
           Effect.gen(function* () {
             const request = yield* answer(models, text("刚才重启了"));
             return { request: request.input, entries: yield* until(S1, runEnds(1)) };
           }),
-          answering(calls),
+          { dir, more: answering(calls) },
         );
         expect(calls).toStrictEqual([]);
         expect(kinds(seen.entries).slice(3)).toStrictEqual([
@@ -432,7 +425,6 @@ describe("the request hook", () => {
           input: { type: "object" },
         };
         yield* asUi(
-          yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* started;
@@ -440,23 +432,25 @@ describe("the request hook", () => {
             yield* answer(models, text("好了"));
             yield* until(S1, runEnds(1));
           }),
-          () =>
-            Effect.andThen(
-              Hooks.on(
-                LoopApi.hooks.request,
-                (value) =>
-                  Effect.sync(() => {
-                    values.push(value);
-                    return {
-                      ...value,
-                      system: [...value.system, { priority: 0, text: "Be brief." }],
-                      tools: [...value.tools, lpstat],
-                    };
-                  }),
-                { stage: "extend" },
+          {
+            more: () =>
+              Effect.andThen(
+                Hooks.on(
+                  LoopApi.hooks.request,
+                  (value) =>
+                    Effect.sync(() => {
+                      values.push(value);
+                      return {
+                        ...value,
+                        system: [...value.system, { priority: 0, text: "Be brief." }],
+                        tools: [...value.tools, lpstat],
+                      };
+                    }),
+                  { stage: "extend" },
+                ),
+                answering([])(),
               ),
-              answering([])(),
-            ),
+          },
         );
         expect(values.map(({ entries }) => kinds(entries))).toStrictEqual([
           ["model", "input", "run-start"],
@@ -483,7 +477,7 @@ describe("the request and tool-call hooks", () => {
     "carry the session's working directory as cwd on every request and call of a run, and of the run a restart resumes",
     () =>
       Effect.gen(function* () {
-        const dir = yield* dataDir;
+        const dir = yield* tempDir;
         const seen: Array<readonly [hook: string, cwd: string]> = [];
         const recording = () =>
           Effect.andThen(
@@ -508,7 +502,6 @@ describe("the request and tool-call hooks", () => {
           );
         const models1 = yield* scriptedModels;
         yield* asUi(
-          dir,
           models1,
           Effect.gen(function* () {
             yield* Actions.call(create, { id: S1, cwd: "/tmp/proj", model: fable });
@@ -516,18 +509,17 @@ describe("the request and tool-call hooks", () => {
             yield* answer(models1, replyWith([callOf("call_1", "lpstat")]));
             yield* nextRequest(models1);
           }),
-          recording,
+          { dir, more: recording },
         );
         const models2 = yield* scriptedModels;
         yield* asUi(
-          dir,
           models2,
           Effect.gen(function* () {
             yield* answer(models2, replyWith([callOf("call_2", "lpstat")]));
             yield* answer(models2, text("打印机好了"));
             yield* until(S1, runEnds(1));
           }),
-          recording,
+          { dir, more: recording },
         );
         expect(seen).toStrictEqual([
           ["request", "/tmp/proj"],

@@ -76,6 +76,7 @@ describe("pico/history/search filters", () => {
           expect(past).toEqual({
             hits: [],
             more: false,
+            total: 5,
             text: "No match after the first 9; there are 5.",
           });
           const invalid = yield* Effect.exit(search({ query: "wren", since: "2026-02-30" }));
@@ -149,6 +150,45 @@ describe("pico/history defaults", () => {
         });
       }),
     ),
+  );
+});
+
+describe("pico/history/search total", () => {
+  it.effect(
+    "answers how many messages match, the same number the text shows, on every page and past the last",
+    () =>
+      withHistory(
+        Effect.gen(function* () {
+          yield* create(S1);
+          const seqs = yield* write(S1, [
+            ...Array.from({ length: 23 }, (_, i) => user(`wren ${i}`)),
+            user("finch 1"),
+            said("finch 2"),
+          ]);
+          const last = seqs.at(-1);
+          if (last === undefined) return yield* Effect.die("nothing was written");
+          yield* indexed(S1, last);
+          const first = yield* search({ query: "wren", limit: 8 });
+          expect({ hits: first.hits.length, more: first.more, total: first.total }).toEqual({
+            hits: 8,
+            more: true,
+            total: 23,
+          });
+          expect(/^Matches 1-8 of (\d+),/u.exec(first.text)?.[1]).toBe(String(first.total));
+          const past = yield* search({ query: "wren", offset: 30 });
+          expect({ hits: past.hits.length, more: past.more, total: past.total }).toEqual({
+            hits: 0,
+            more: false,
+            total: 23,
+          });
+          const none = yield* search({ query: "osprey" });
+          expect({ hits: none.hits.length, more: none.more, total: none.total }).toEqual({
+            hits: 0,
+            more: false,
+            total: 0,
+          });
+        }),
+      ),
   );
 });
 

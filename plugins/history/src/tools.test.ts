@@ -220,6 +220,7 @@ describe("pico/history's tools", () => {
                   },
                 ],
                 more: false,
+                total: 2,
               },
             },
             {

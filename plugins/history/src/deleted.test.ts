@@ -79,6 +79,7 @@ describe("pico/history forgets deleted sessions", () => {
           expect(yield* search({ query: "heron" })).toEqual({
             hits: [],
             more: false,
+            total: 0,
             text: "No match.",
           });
           yield* create(S2);

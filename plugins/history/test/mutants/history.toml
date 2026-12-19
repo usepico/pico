@@ -374,6 +374,19 @@ replace = 'more: false,'
 catcher = { test = 'plugins/history/src/filters.test.ts', title = "keeps the matches of a role, of senders, from since up to until in the daemon's time zone, in or out of sessions, and pages with limit and offset" }
 
 [[mutant]]
+id = 'history: total counts only the page search answers'
+file = 'plugins/history/src/search.ts'
+find = '''
+        total,
+        text: searchText({
+'''
+replace = '''
+        total: hits.length,
+        text: searchText({
+'''
+catcher = { test = 'plugins/history/src/filters.test.ts', title = "answers how many messages match, the same number the text shows, on every page and past the last" }
+
+[[mutant]]
 id = 'history: search answers 20 by default'
 file = 'plugins/history/src/api.ts'
 find = 'export const searchLimit = { default: 8, max: 50 } as const;'

@@ -72,6 +72,7 @@ export const search =
       return {
         hits,
         more: offset + hits.length < total,
+        total,
         text: searchText({
           hits,
           total,

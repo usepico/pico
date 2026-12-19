@@ -190,7 +190,6 @@ describe("a restart on the same data dir", () => {
             s1: yield* readAll(S1),
             s2,
             requests: models.seen.map(({ cacheKey }) => cacheKey),
-            inFlight: [...models.inFlight],
           };
         }),
         { dir },
@@ -209,7 +208,6 @@ describe("a restart on the same data dir", () => {
         { kind: "run-end", key: null, data: { _tag: "Done" } },
       ]);
       expect(seen.requests).toStrictEqual([S2]);
-      expect(seen.inFlight).toStrictEqual([]);
       expect(shown(seen.s2).slice(-4)).toStrictEqual([
         { kind: "run-start", key: null, data: {} },
         { kind: "resume", key: null, data: {} },

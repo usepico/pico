@@ -21,7 +21,7 @@ import {
 import { loop } from "@usepico/loop";
 import { Archive, InputId, LoopApi } from "@usepico/loop/api";
 import type { ModelRef } from "@usepico/models/api";
-import { fable, type ReplyOutput } from "@usepico/models/testing";
+import { fable, type ReplyOutput, scriptedModels } from "@usepico/models/testing";
 import { transcript } from "@usepico/transcript";
 import { type Entry, type Seq, SessionId, type TranscriptApi } from "@usepico/transcript/api";
 
@@ -54,6 +54,30 @@ export const gpt5: ModelRef = { provider: "openai", model: "gpt-5" };
 export const started = Effect.gen(function* () {
   yield* Actions.call(LoopApi.actions.create, { id: S1, cwd: "/tmp/w", model: fable });
   yield* Actions.call(LoopApi.actions.send, { session: S1, id: I1, text: "打印机打印不了" });
+});
+
+// scriptedModels, except that a request whose cacheKey is in stubborn keeps waiting through an
+// interrupt, and each other request an interrupt ends puts its cacheKey in interrupted.
+export const watchedModels = Effect.gen(function* () {
+  const models = yield* scriptedModels;
+  const stubborn = new Set<string>();
+  const interrupted = yield* Queue.unbounded<string | undefined>();
+  const definition: typeof models.definition = {
+    ...models.definition,
+    setup: (settings) =>
+      Effect.map(models.definition.setup(settings), (handlers) => ({
+        ...handlers,
+        reply: {
+          run: (input, call) =>
+            stubborn.has(input.cacheKey ?? "")
+              ? Effect.uninterruptible(handlers.reply.run(input, call))
+              : Effect.onInterrupt(handlers.reply.run(input, call), () =>
+                  Queue.offer(interrupted, input.cacheKey),
+                ),
+        },
+      })),
+  };
+  return { ...models, definition, stubborn, interrupted };
 });
 
 type Models = Pick<Kernel.Enabled, "definition" | "settings">;

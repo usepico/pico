@@ -18,6 +18,7 @@ import {
   scriptedModels,
   text,
   until,
+  watchedModels,
 } from "../test/loop.ts";
 
 const { create, interrupt, send } = LoopApi.actions;
@@ -63,7 +64,7 @@ describe("two sessions", () => {
     "a session whose interrupted request holds on does not hold up another session's run",
     () =>
       Effect.gen(function* () {
-        const models = yield* scriptedModels;
+        const models = yield* watchedModels;
         models.stubborn.add(S1);
         const seen = yield* asUi(
           models,

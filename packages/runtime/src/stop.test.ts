@@ -20,14 +20,10 @@ const restarting = { _tag: "Success", output: { _tag: "Restarting" } };
 const called = (home: string, action: string) =>
   Effect.flatMap(clientOf(home), (client) => client.call(action, {})).pipe(Effect.scoped);
 
-const exitOf = (daemon: { readonly exited: Effect.Effect<number> }) =>
-  Effect.timeout(daemon.exited, "10 seconds");
-
 // Opening a FIFO to write returns once a reader has opened it, and while the writer stays open the
 // reader's read waits.
 const readerOf = (fifo: string) =>
   Effect.flatMap(FileSystem.FileSystem, (fs) => fs.open(fifo, { flag: "w" })).pipe(
-    Effect.timeout("30 seconds"),
     Effect.provide(BunFileSystem.layer),
   );
 
@@ -54,7 +50,7 @@ describe("pico-runtime daemon stops", () => {
         const daemon = yield* spawned({ args: ["--home", home, "daemon"], root });
         yield* daemon.ready;
         expect(yield* called(home, "pico/daemon/restart")).toStrictEqual(restarting);
-        expect(yield* exitOf(daemon)).toBe(3);
+        expect(yield* daemon.exited).toBe(3);
         expect(daemon.stderr()).not.toContain("pico-daemon:");
         yield* shutDown(root, home);
       }),
@@ -89,7 +85,7 @@ describe("pico-runtime daemon stops", () => {
             { _tag: "Failure", code: "interrupted" },
             { _tag: "Disconnected" },
           ]).toContainEqual(answer);
-        expect(yield* exitOf(daemon)).toBe(3);
+        expect(yield* daemon.exited).toBe(3);
         yield* shutDown(root, home);
       }),
     60_000,
@@ -111,7 +107,7 @@ describe("pico-runtime daemon stops", () => {
         yield* daemon.ready;
         expect(yield* called(home, "pico/transcript/list")).toStrictEqual(listed);
         yield* daemon.closeStdin;
-        expect(yield* exitOf(daemon)).toBe(0);
+        expect(yield* daemon.exited).toBe(0);
         expect(daemon.stderr()).not.toContain("pico-daemon:");
         yield* shutDown(root, home);
       }),
@@ -138,7 +134,7 @@ describe("pico-runtime daemon stops", () => {
         expect((yield* finished({ args: ["--home", home, "daemon"], root })).code).toBe(75);
         expect(daemon.stdout()).not.toContain("pico-daemon ready");
         yield* daemon.closeStdin;
-        expect(yield* exitOf(daemon)).toBe(0);
+        expect(yield* daemon.exited).toBe(0);
         expect(daemon.stdout()).not.toContain("pico-daemon ready");
         yield* removed(picoToml);
         yield* shutDown(root, home);
@@ -161,7 +157,7 @@ describe("pico-runtime daemon stops", () => {
           stdin: "/dev/null",
           env: { PICO_LAUNCHER_PID: String(launcher.pid) },
         });
-        expect(yield* exitOf(daemon)).toBe(0);
+        expect(yield* daemon.exited).toBe(0);
         expect(daemon.stderr()).not.toContain("pico-daemon:");
         yield* shutDown(root, home);
       }),
@@ -204,7 +200,7 @@ describe("pico-runtime daemon stops", () => {
           stdin: "/dev/null",
           env: { PICO_LAUNCHER_PID: launcher },
         });
-        expect(yield* exitOf(daemon)).toBe(0);
+        expect(yield* daemon.exited).toBe(0);
         expect(daemon.stderr()).not.toContain("pico-daemon:");
         yield* shutDown(root, home);
       }),

@@ -20,21 +20,30 @@ const removeShared = (dir: string) =>
   );
 
 afterAll(async () => {
-  if (shared !== undefined) await removeShared(await shared);
+  const dir = await shared?.catch(() => undefined);
+  if (dir !== undefined) await removeShared(dir);
 });
 
 const build = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const dir = yield* fs.realPath(yield* fs.makeTempDirectory({ prefix: "pico-plugins-" }));
-  const run = yield* finished({
+  // install-plugins is killed and its dir removed 10 seconds before beforeAll gives up on the build.
+  yield* finished({
     runtime: [process.execPath, script],
     args: ["--home", dir],
     root: dir,
     env: { BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0" },
-  });
-  if (run.code !== 0) return yield* Effect.die(`install-plugins exited ${run.code}: ${run.stderr}`);
+  }).pipe(
+    Effect.timeout("110 seconds"),
+    Effect.scoped,
+    Effect.filterOrElse(
+      (run) => run.code === 0,
+      (run) => Effect.die(`install-plugins exited ${run.code}: ${run.stderr}`),
+    ),
+    Effect.onError(() => Effect.ignore(fs.remove(dir, { recursive: true }))),
+  );
   return dir;
-}).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer));
+}).pipe(Effect.provide(BunFileSystem.layer));
 
 const firstPartyPlugins = Effect.promise(() => (shared ??= Effect.runPromise(build)));
 

@@ -1,7 +1,5 @@
-import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import * as FileSystem from "effect/FileSystem";
 import {
   clientOf,
   finished,
@@ -21,11 +19,20 @@ const called = (home: string, action: string) =>
   Effect.flatMap(clientOf(home), (client) => client.call(action, {})).pipe(Effect.scoped);
 
 // Opening a FIFO to write returns once a reader has opened it, and while the writer stays open the
-// reader's read waits.
-const readerOf = (fifo: string) =>
-  Effect.flatMap(FileSystem.FileSystem, (fs) => fs.open(fifo, { flag: "w" })).pipe(
-    Effect.provide(BunFileSystem.layer),
-  );
+// reader's read waits. A writer process opens it, so the wait ends when the daemon exits first and
+// the test's scope can kill the writer.
+const readerOf = (root: string, fifo: string, daemon: { readonly exitCode: () => number | null }) =>
+  Effect.gen(function* () {
+    const writer = yield* spawned({
+      runtime: ["/bin/sh", "-c", 'exec 3>"$1"; echo open; exec cat', "sh"],
+      args: [fifo],
+      root,
+      stdin: "pipe",
+    });
+    while (writer.stdout() === "" && daemon.exitCode() === null) yield* Effect.sleep("20 millis");
+    if (writer.stdout() === "")
+      return yield* Effect.die(`the daemon exited ${daemon.exitCode()} before it read ${fifo}`);
+  });
 
 // Shut down as on SIGTERM: server.json gone, the home lock free for the next daemon.
 const shutDown = (root: string, home: string) =>
@@ -130,7 +137,7 @@ describe("pico-runtime daemon stops", () => {
           stdin: "pipe",
           env: { PICO_LAUNCHER_PID: String(process.pid) },
         });
-        yield* readerOf(picoToml);
+        yield* readerOf(root, picoToml, daemon);
         expect((yield* finished({ args: ["--home", home, "daemon"], root })).code).toBe(75);
         expect(daemon.stdout()).not.toContain("pico-daemon ready");
         yield* daemon.closeStdin;

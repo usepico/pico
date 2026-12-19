@@ -4,7 +4,8 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import { Actions } from "@usepico/kernel-api";
 import { InputId, LoopApi } from "@usepico/loop/api";
-import { fable, read, runsEnded, S1, search, withHistory } from "../test/history.ts";
+import { fable } from "@usepico/models/testing";
+import { read, runsEnded, S1, search, withHistory } from "../test/history.ts";
 
 const allowedNames = ["pico/history", "pico/transcript", "pico/tools"];
 const allowedPackages = [

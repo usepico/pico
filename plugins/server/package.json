@@ -15,7 +15,6 @@
     "effect": "catalog:"
   },
   "devDependencies": {
-    "@oh-my-pi/pi-ai": "catalog:",
     "@usepico/kernel": "workspace:*",
     "@usepico/loop": "workspace:*",
     "@usepico/models": "workspace:*",

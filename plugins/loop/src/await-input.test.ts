@@ -248,7 +248,7 @@ describe("await-input", () => {
   );
 
   it.effect(
-    "answers at once: NoSession for a session that does not exist, and Arrived for an input sent before the session's first model reply",
+    "answers at once: NoSession for a session that does not exist, and Arrived for an input sent before the session's first model reply; refuses a timeout that is not a whole number of seconds from 1 to 3600",
     () =>
       Effect.gen(function* () {
         const models = yield* scriptedModels;
@@ -262,7 +262,18 @@ describe("await-input", () => {
             yield* nextRequest(models);
             const unread = yield* Actions.call(awaitInput, { session: S1, timeout: 60 });
             const millis = (yield* Clock.currentTimeMillis) - from;
-            return { missing, sent, unread, millis };
+            const refused = yield* Effect.forEach([0, 3601, 1.5], (timeout) =>
+              Effect.map(
+                Effect.flip(
+                  Effect.andThen(
+                    Actions.call(awaitInput, { session: S1, timeout }),
+                    Effect.die("it answered"),
+                  ),
+                ),
+                (failed) => failed.reason._tag,
+              ),
+            );
+            return { missing, sent, unread, millis, refused };
           }),
         );
         expect(seen.sent._tag).toBe("Sent");
@@ -271,6 +282,7 @@ describe("await-input", () => {
           sent: seen.sent,
           unread: { _tag: "Arrived", seq: seen.sent._tag === "Sent" ? seen.sent.seq : -1 },
           millis: 0,
+          refused: ["Invalid", "Invalid", "Invalid"],
         });
       }).pipe(Effect.scoped),
   );
@@ -528,24 +540,5 @@ describe("await-input", () => {
           },
         });
       }).pipe(Effect.scoped),
-  );
-
-  it.effect("refuses a timeout that is not a whole number of seconds from 1 to 3600", () =>
-    Effect.gen(function* () {
-      const models = yield* scriptedModels;
-      const seen = yield* asUi(
-        models,
-        Effect.gen(function* () {
-          yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
-          const refused = (timeout: number) =>
-            Effect.map(
-              Effect.result(Actions.call(awaitInput, { session: S1, timeout })),
-              (outcome) => (outcome._tag === "Failure" ? outcome.failure.reason._tag : "answered"),
-            );
-          return [yield* refused(0), yield* refused(3601), yield* refused(1.5)];
-        }),
-      );
-      expect(seen).toStrictEqual(["Invalid", "Invalid", "Invalid"]);
-    }).pipe(Effect.scoped),
   );
 });

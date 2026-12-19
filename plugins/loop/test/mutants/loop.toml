@@ -662,7 +662,7 @@ id = 'loop: await-input takes a timeout of 0 seconds'
 file = 'plugins/loop/src/api.ts'
 find = 'Schema.isBetween({ minimum: 1, maximum: 3600 })'
 replace = 'Schema.isBetween({ minimum: 0, maximum: 3600 })'
-catcher = { test = 'plugins/loop/src/await-input.test.ts', title = 'refuses a timeout that is not a whole number of seconds from 1 to 3600' }
+catcher = { test = 'plugins/loop/src/await-input.test.ts', title = "answers at once: NoSession for a session that does not exist, and Arrived for an input sent before the session's first model reply; refuses a timeout that is not a whole number of seconds from 1 to 3600" }
 
 [[mutant]]
 id = 'loop: a stored input loses its notice mark when the loop reads it'
@@ -711,7 +711,7 @@ find = '''
             return { _tag: "NoSession" } as const;
 '''
 replace = ''
-catcher = { test = 'plugins/loop/src/await-input.test.ts', title = "answers at once: NoSession for a session that does not exist, and Arrived for an input sent before the session's first model reply" }
+catcher = { test = 'plugins/loop/src/await-input.test.ts', title = "answers at once: NoSession for a session that does not exist, and Arrived for an input sent before the session's first model reply; refuses a timeout that is not a whole number of seconds from 1 to 3600" }
 
 [[mutant]]
 id = 'loop: a delete wakes no waiting await-input'

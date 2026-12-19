@@ -3,7 +3,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 const pattern =
-  /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?(Z|[+-]\d{2}:\d{2})?)?$/u;
+  /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)?)?$/u;
 
 const utc = DateTime.zoneMakeOffset(0);
 
@@ -25,7 +25,7 @@ const partsOf = (input: string) => {
     hour: Number(hour ?? 0),
     minute: Number(minute ?? 0),
     second: Number(second ?? 0),
-    millisecond: Number((fraction ?? "").padEnd(3, "0")),
+    millisecond: Number((fraction ?? "").slice(0, 3).padEnd(3, "0")),
   };
   const asUtc = DateTime.makeZoned(parts, { timeZone: utc, adjustForTimeZone: true });
   if (Option.isNone(asUtc)) return undefined;

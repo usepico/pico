@@ -29,37 +29,27 @@ describe("the Windows shell", () => {
     expect(args.slice(0, 3)).toStrictEqual(["-NoProfile", "-NonInteractive", "-EncodedCommand"]);
     const wrapper = decoded(args[3] ?? "");
     expect(wrapper).toContain("$d = 'C:\\data\\it''s'");
-    expect(wrapper).toContain("$p.WaitForExit(5000)");
     const inner = commandScript("C:\\data\\it's\\out", 'echo "a b"');
     expect(wrapper).toContain(`'${encodedCommand(inner)}'`);
     expect(inner).toContain("[Console]::OutputEncoding = [Text.Encoding]::UTF8");
     expect(inner).toContain(`& { echo "a b"\n} *> 'C:\\data\\it''s\\out'`);
   });
 
-  it("records its pid first, and kills the command's process tree whether the command exits or times out, before it writes the exit file", () => {
+  it("records its pid first, and kills the command's process tree whether the command exits or times out, before it writes the exit file, only when no exit file is there yet, from a temporary file of its own", () => {
     const [, ...args] = windowsLaunch("pwsh", "C:\\data\\c1", 5, "notepad");
     const lines = decoded(args[3] ?? "").split("\n");
-    const at = (start: string) => lines.findIndex((line) => line.startsWith(start));
     expect(lines.slice(1, 3)).toStrictEqual([
       'Set-Content -LiteralPath "$d\\pid.tmp" -Value $PID -Encoding ascii',
       'Move-Item -LiteralPath "$d\\pid.tmp" -Destination "$d\\pid" -Force',
     ]);
-    expect(lines[at("if ($p.WaitForExit")]).toBe(
+    expect(lines.slice(-4)).toStrictEqual([
       "if ($p.WaitForExit(5000)) { $line = \"exited $($p.ExitCode)\" } else { $line = 'timeout 5' }",
-    );
-    expect(at("Stop-Tree $p.Id")).toBe(at("if ($p.WaitForExit") + 1);
-    expect(at('Set-Content -LiteralPath "$d\\exit.$PID.tmp"')).toBe(at("Stop-Tree $p.Id") + 1);
-    expect(lines[at("function Stop-Tree")]).toContain(
-      'Get-CimInstance Win32_Process -Filter "ParentProcessId=$id" | ForEach-Object { Stop-Tree $_.ProcessId }',
-    );
-  });
-
-  it("writes the exit file only when no exit file is there yet, from a temporary file of its own", () => {
-    const [, ...args] = windowsLaunch("pwsh", "C:\\data\\c1", 5, "notepad");
-    const lines = decoded(args[3] ?? "").split("\n");
-    expect(lines.slice(-2)).toStrictEqual([
+      "Stop-Tree $p.Id",
       'Set-Content -LiteralPath "$d\\exit.$PID.tmp" -Value $line -Encoding ascii',
       'try { [IO.File]::Move("$d\\exit.$PID.tmp", "$d\\exit") } catch { Remove-Item -LiteralPath "$d\\exit.$PID.tmp" -Force }',
     ]);
+    expect(lines.find((line) => line.startsWith("function Stop-Tree"))).toContain(
+      'Get-CimInstance Win32_Process -Filter "ParentProcessId=$id" | ForEach-Object { Stop-Tree $_.ProcessId }',
+    );
   });
 });

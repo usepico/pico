@@ -12,16 +12,7 @@ import { ActionFailed, Actions } from "@usepico/kernel-api";
 import { jobs } from "@usepico/jobs";
 import { loop } from "@usepico/loop";
 import { InputId, LoopApi } from "@usepico/loop/api";
-import { runEnds, toolResults, until } from "@usepico/loop/testing";
-import {
-  answer,
-  calls,
-  fable,
-  nextRequest,
-  reply,
-  type ScriptedModels,
-  text,
-} from "@usepico/models/testing";
+import { fable, type ScriptedModels } from "@usepico/models/testing";
 import { shell } from "@usepico/shell";
 import { tools } from "@usepico/tools";
 import { transcript } from "@usepico/transcript";
@@ -144,21 +135,14 @@ export const notices = (entries: ReadonlyArray<Entry>) =>
       "notice" in entry.data,
   );
 
-// Runs one bash tool call with input through the model in a session already created, and returns
-// the tool-result entry's data and the text of the request that carried it.
-export const bashCall = (
-  models: ScriptedModels,
-  session: SessionId,
-  input: Schema.Json,
-  id: InputId = I1,
-) =>
+// Polls every 20 ms until check answers a value other than undefined.
+export const polled = <A, E, R>(check: Effect.Effect<A | undefined, E, R>) =>
   Effect.gen(function* () {
-    yield* Actions.call(LoopApi.actions.send, { session, id, text: "run it" });
-    yield* answer(models, calls("bash", input));
-    const next = yield* nextRequest(models);
-    yield* reply(next, text("ok"));
-    const entries = yield* until(session, (all) => toolResults(all).length > 0 && runEnds(1)(all));
-    return { result: toolResults(entries).at(-1), request: next.input };
+    for (;;) {
+      const value = yield* check;
+      if (value !== undefined) return value;
+      yield* Effect.sleep("20 millis");
+    }
   });
 
 const Meta = Schema.fromJsonString(Schema.Struct({ command: Schema.String }));

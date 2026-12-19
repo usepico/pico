@@ -3,33 +3,21 @@
 // pico/base, pico/profiles, pico/workspaces and pico/prune, acme/work, which runs jobs for a session on request,
 // and a test plugin that runs the test's script. Each plugin keeps its data under dir, so a second
 // run on the same dir restarts on it.
-import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
-import * as FileSystem from "effect/FileSystem";
-import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
-import * as Scope from "effect/Scope";
-import * as Stream from "effect/Stream";
 import { base } from "@usepico/base";
 import { jobs } from "@usepico/jobs";
 import { JobId, JobsApi } from "@usepico/jobs/api";
-import * as Kernel from "@usepico/kernel";
-import {
-  Action,
-  ActionFailed,
-  type AnyAction,
-  Actions,
-  type HandlerServices,
-  Hooks,
-  KernelApi,
-  Plugin,
-  type Uses,
-} from "@usepico/kernel-api";
+import type * as Kernel from "@usepico/kernel";
+import { type Script, withKernel } from "@usepico/kernel/testing";
+import { Action, ActionFailed, type AnyAction, Actions, Hooks, Plugin } from "@usepico/kernel-api";
 import { loop } from "@usepico/loop";
 import { InputId, LoopApi } from "@usepico/loop/api";
-import { type ModelRef, ModelsApi, type Reply, ToolCallId, ToolName } from "@usepico/models/api";
+import { readAll, until } from "@usepico/loop/testing";
+import { type ModelRef, ModelsApi, ToolCallId, ToolName } from "@usepico/models/api";
+import { fable, type ReplyInput, type ReplyOutput, replyWith } from "@usepico/models/testing";
 import { profiles } from "@usepico/profiles";
 import { prune } from "@usepico/prune";
 import { sessions } from "@usepico/sessions";
@@ -39,17 +27,15 @@ import { transcript } from "@usepico/transcript";
 import { type Entry, SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { workspaces } from "@usepico/workspaces";
 
+export { tempDir } from "@usepico/kernel/testing";
+export { readAll, runEnds, until } from "@usepico/loop/testing";
+export { fable, type ReplyInput, text } from "@usepico/models/testing";
+
 export const R1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 export const R2 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TS");
 export const I1 = InputId.make("01KDVDNAZ9GMVY4WD7SY5WWXHK");
 export const I2 = InputId.make("01KDVDNAZFKHP1DQ6EJXHTHPZS");
 export const W1 = JobId.make("01KDVDP000000000000000000A");
-
-export const fable: ModelRef = { provider: "anthropic", model: "claude-fable-5" };
-
-type ReplyAction = typeof ModelsApi.actions.reply;
-export type ReplyInput = ReplyAction["input"]["Type"];
-type ReplyOutput = ReplyAction["output"]["Type"];
 
 export interface Request {
   readonly input: ReplyInput;
@@ -90,16 +76,6 @@ export const scriptedModels = Effect.sync(() => {
 });
 
 export type ScriptedModels = Effect.Success<typeof scriptedModels>;
-
-const replyWith = (content: Reply["content"]): ReplyOutput => ({
-  _tag: "Reply",
-  model: fable,
-  content,
-  stop: "end",
-  usage: { input: 10, output: 5, cacheRead: 0, cacheWrite: 0 },
-});
-
-export const text = (said: string) => replyWith([{ type: "text", text: said }]);
 
 export const calls = (name: string, input: Schema.Json, id = "call_1") =>
   replyWith([{ type: "call", id: ToolCallId.make(id), name: ToolName.make(name), input }]);
@@ -158,22 +134,6 @@ const work = Plugin.define(WorkApi, {
     }),
 });
 
-export const tempDir = Effect.gen(function* () {
-  const fs = yield* FileSystem.FileSystem;
-  return yield* fs.makeTempDirectoryScoped();
-}).pipe(Effect.provide(BunFileSystem.layer));
-
-type Script<A> = Effect.Effect<
-  A,
-  ActionFailed,
-  | HandlerServices
-  | Uses<typeof LoopApi.name>
-  | Uses<typeof TranscriptApi.name>
-  | Uses<typeof JobsApi.name>
-  | Uses<typeof WorkApi.name>
-  | Scope.Scope
->;
-
 type Definition = Kernel.Enabled["definition"];
 
 export interface Options {
@@ -187,90 +147,34 @@ export interface Options {
   readonly more?: ReadonlyArray<Definition>;
 }
 
-const UiApi = Plugin.api("test/ui", {});
-
-// Starts a kernel on dir, runs script as test/ui once every plugin is up, and stops the kernel
-// when the script ends.
+// Starts a kernel on dir, runs script once every plugin is up, and stops the kernel when the script
+// ends.
 export const asUi = <A>(
   dir: string,
   models: ScriptedModels,
   script: Script<A>,
   options: Options = {},
 ) =>
-  Effect.gen(function* () {
-    const done = yield* Deferred.make<A, ActionFailed>();
-    const ui = Plugin.define(UiApi, {
-      requires: [LoopApi, TranscriptApi, JobsApi, WorkApi],
-      setup: () =>
-        Effect.gen(function* () {
-          const scope = yield* Scope.Scope;
-          yield* Hooks.on(
-            KernelApi.hooks.started,
-            () =>
-              Effect.asVoid(
-                Effect.forkIn(
-                  Effect.flatMap(Effect.exit(Effect.scoped(script)), (exit) =>
-                    Deferred.done(done, exit),
-                  ),
-                  scope,
-                ),
-              ),
-            { stage: "extend" },
-          );
-        }),
-    });
-    const enabled: ReadonlyArray<readonly [string, Definition, unknown]> = [
-      ["transcript", transcript, {}],
-      ["models", models.definition, {}],
-      ["loop", options.loop ?? loop, {}],
-      ["tools", tools, {}],
-      ["jobs", options.jobs ?? jobs, {}],
-      ...(options.sessions === false ? [] : [["sessions", sessions, {}] as const]),
+  withKernel(
+    [
+      ["transcript", transcript],
+      ["models", models.definition],
+      ["loop", options.loop ?? loop],
+      ["tools", tools],
+      ["jobs", options.jobs ?? jobs],
+      ...(options.sessions === false ? [] : [["sessions", sessions] as const]),
       ...(options.base === true ? [["base", base, { os: false }] as const] : []),
       ...(options.profiles === undefined
         ? []
         : [["profiles", profiles, options.profiles] as const]),
-      ...(options.workspaces === true ? [["workspaces", workspaces, {}] as const] : []),
-      ...(options.prune === true ? [["prune", prune, {}] as const] : []),
-      ["work", work, {}],
-      ...(options.more ?? []).map((definition, at) => [`more-${at}`, definition, {}] as const),
-      ["ui", ui, {}],
-    ];
-    const fs = yield* FileSystem.FileSystem;
-    for (const [name] of enabled) yield* fs.makeDirectory(`${dir}/${name}`, { recursive: true });
-    const plugins = enabled.map(([name, definition, settings]) => ({
-      definition,
-      settings,
-      paths: { data: `${dir}/${name}`, user: `${dir}/user`, homedir: `${dir}/home` },
-    }));
-    return yield* Effect.scoped(
-      Effect.andThen(Layer.build(Kernel.layer({ plugins })), Deferred.await(done)),
-    );
-  }).pipe(Effect.provide(BunFileSystem.layer));
-
-export const readAll = (session: SessionId) =>
-  Effect.map(
-    Actions.call(TranscriptApi.actions.read, { session, limit: 1000 }),
-    ({ entries }) => entries,
+      ...(options.workspaces === true ? [["workspaces", workspaces] as const] : []),
+      ...(options.prune === true ? [["prune", prune] as const] : []),
+      ["work", work],
+      ...(options.more ?? []).map((definition, at) => [`more-${at}`, definition] as const),
+    ],
+    script,
+    { dir },
   );
-
-// Waits, without polling, until the session's entries satisfy done.
-export const until = (session: SessionId, done: (entries: ReadonlyArray<Entry>) => boolean) =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      const committed = yield* Actions.subscribe(TranscriptApi.actions.tail, {});
-      if (done(yield* readAll(session))) return yield* readAll(session);
-      yield* Stream.runHead(
-        Stream.filterEffect(committed, (entry) =>
-          entry.session === session ? Effect.map(readAll(session), done) : Effect.succeed(false),
-        ),
-      );
-      return yield* readAll(session);
-    }),
-  );
-
-export const runEnds = (count: number) => (entries: ReadonlyArray<Entry>) =>
-  entries.filter(({ kind }) => kind === "run-end").length >= count;
 
 export const opus: ModelRef = { provider: "anthropic", model: "claude-opus-9", effort: "high" };
 

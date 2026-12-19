@@ -193,7 +193,7 @@ describe("archive", () => {
   );
 
   it.effect(
-    "archived false on an archived session writes archived false, runs the hook and starts no run; a notice then starts one",
+    "archived false on an archived session writes archived false, runs the hook and starts no run, and a notice then starts one; with nothing to change it answers Unchanged, and NoSession for a session that does not exist",
     () =>
       Effect.gen(function* () {
         const models = yield* scriptedModels;
@@ -203,6 +203,11 @@ describe("archive", () => {
           models,
           Effect.gen(function* () {
             yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+            const refused = [
+              yield* Actions.call(archive, { session: S1, archived: false }),
+              yield* Actions.call(archive, { session: S9, archived: true }),
+              yield* Actions.call(archive, { session: S9, archived: false }),
+            ];
             yield* Actions.call(archive, { session: S1, archived: true });
             const unarchived = yield* Actions.call(archive, { session: S1, archived: false });
             yield* settle;
@@ -213,6 +218,7 @@ describe("archive", () => {
             );
             yield* answer(models, text("好的"));
             return {
+              refused,
               unarchived,
               afterUnarchive,
               requests,
@@ -222,6 +228,11 @@ describe("archive", () => {
           }),
           { more: archivedCalls(calls), acme: acme.plugin },
         );
+        expect(seen.refused).toStrictEqual([
+          { _tag: "Unchanged" },
+          { _tag: "NoSession" },
+          { _tag: "NoSession" },
+        ]);
         expect(seen.unarchived).toStrictEqual({ _tag: "Archived", seq: seen.entries[2]?.seq });
         expect(seen.afterUnarchive).toStrictEqual(["model", "archive", "archive"]);
         expect(seen.requests).toBe(0);
@@ -236,35 +247,6 @@ describe("archive", () => {
           { session: S1, archived: true },
           { session: S1, archived: false },
         ]);
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "answers Unchanged for archived false on a session that is not archived, and NoSession for a session that does not exist",
-    () =>
-      Effect.gen(function* () {
-        const models = yield* scriptedModels;
-        const calls: Array<typeof LoopApi.hooks.archived.value.Type> = [];
-        const seen = yield* asUi(
-          models,
-          Effect.gen(function* () {
-            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
-            return {
-              unchanged: yield* Actions.call(archive, { session: S1, archived: false }),
-              missing: yield* Actions.call(archive, { session: S9, archived: true }),
-              missingFalse: yield* Actions.call(archive, { session: S9, archived: false }),
-              entries: kinds(yield* readAll(S1)),
-            };
-          }),
-          { more: archivedCalls(calls) },
-        );
-        expect(seen).toStrictEqual({
-          unchanged: { _tag: "Unchanged" },
-          missing: { _tag: "NoSession" },
-          missingFalse: { _tag: "NoSession" },
-          entries: ["model"],
-        });
-        expect(calls).toStrictEqual([]);
       }).pipe(Effect.scoped),
   );
 });

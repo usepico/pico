@@ -1040,7 +1040,7 @@ id = 'loop: archived false leaves the session archived'
 file = 'plugins/loop/src/run-marks.ts'
 find = 'return mark.data.archived ? { _tag: "Archived" } : { _tag: "Idle" };'
 replace = 'return { _tag: "Archived" };'
-catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'archived false on an archived session writes archived false, runs the hook and starts no run; a notice then starts one' }
+catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'archived false on an archived session writes archived false, runs the hook and starts no run, and a notice then starts one; with nothing to change it answers Unchanged, and NoSession for a session that does not exist' }
 
 [[mutant]]
 id = 'loop: archive of a missing session answers Unchanged'
@@ -1053,7 +1053,7 @@ replace = '''
                     return last === null &&
                       (yield* Actions.call(TranscriptApi.actions.session, { session })) === undefined
 '''
-catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'answers Unchanged for archived false on a session that is not archived, and NoSession for a session that does not exist' }
+catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'archived false on an archived session writes archived false, runs the hook and starts no run, and a notice then starts one; with nothing to change it answers Unchanged, and NoSession for a session that does not exist' }
 
 [[mutant]]
 id = 'loop: delete deletes a session that is not archived'
@@ -1095,7 +1095,7 @@ id = "loop: archive is not a kind of the loop's own"
 file = 'plugins/loop/src/entry.ts'
 find = '  Schema.Struct({ seq: Seq, kind: Schema.Literal("archive"), data: Archive }),'
 replace = ''
-catcher = { test = 'plugins/loop/src/archive.test.ts', title = "archived false on an archived session writes archived false, runs the hook and starts no run; a notice then starts one" }
+catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'archived false on an archived session writes archived false, runs the hook and starts no run, and a notice then starts one; with nothing to change it answers Unchanged, and NoSession for a session that does not exist' }
 
 [[mutant]]
 id = "loop: notify never answers Held"

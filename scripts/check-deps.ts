@@ -16,45 +16,24 @@ import {
   testImportProblem,
 } from "./test-import-rules.ts";
 
-type LayerName =
-  | "kernel-api"
-  | "ui-api"
-  | "kernel"
-  | "sqlite"
-  | "plugin"
-  | "host"
-  | "daemon"
-  | "runtime"
-  | "renderer"
-  | "desktop"
-  | "mobile";
+type LayerName = "kernel-api" | "kernel" | "sqlite" | "plugin" | "host" | "daemon" | "runtime";
 
 interface Layer {
   readonly dir: string;
   readonly imports: ReadonlyArray<LayerName>;
   readonly testImports?: ReadonlyArray<LayerName>;
-  // The entries of plugins this layer's code imports: each plugin's /api entry when unset, any
-  // entry a plugin exports, or only the listed ones.
-  readonly pluginEntries?: "exported" | ReadonlyArray<string>;
+  // The entries of plugins this layer's code imports: each plugin's /api entry when unset, or any
+  // entry a plugin exports.
+  readonly pluginEntries?: "exported";
 }
-
-// Electron's main process, its window and Hermes run neither Bun nor a kernel, so a shell imports
-// only pico/server's Bun-free wire protocol; its fixture plugins use /api entries.
-const shell = (dir: string): Layer => ({
-  dir,
-  imports: ["ui-api", "renderer", "plugin"],
-  testImports: ["kernel-api"],
-  pluginEntries: ["@usepico/server/protocol"],
-});
 
 const layers: Readonly<Record<LayerName, Layer>> = {
   "kernel-api": { dir: "packages/kernel-api", imports: [] },
-  "ui-api": { dir: "packages/ui-api", imports: [] },
   kernel: { dir: "packages/kernel", imports: ["kernel-api"] },
   sqlite: { dir: "packages/sqlite", imports: [] },
   plugin: {
     dir: "plugins/*",
-    imports: ["kernel-api", "ui-api", "sqlite", "plugin"],
+    imports: ["kernel-api", "sqlite", "plugin"],
     testImports: ["kernel"],
   },
   host: {
@@ -66,12 +45,9 @@ const layers: Readonly<Record<LayerName, Layer>> = {
   runtime: {
     dir: "packages/runtime",
     imports: ["daemon"],
-    testImports: ["host", "plugin", "ui-api"],
+    testImports: ["host", "plugin"],
     pluginEntries: "exported",
   },
-  renderer: { dir: "packages/renderer", imports: ["ui-api"] },
-  desktop: shell("packages/desktop"),
-  mobile: shell("packages/mobile"),
 };
 
 const layerNames = Object.keys(layers) as ReadonlyArray<LayerName>;
@@ -127,9 +103,7 @@ const describeImports = (layer: LayerName): string => {
       ? each
       : pluginEntries === undefined
         ? "other plugins' /api entries"
-        : pluginEntries === "exported"
-          ? "plugins' exported entries"
-          : pluginEntries.join(", "),
+        : "plugins' exported entries",
   );
   return allowed.length === 0
     ? `layer ${layer} imports no other pico package`
@@ -201,14 +175,11 @@ export const checkDeps = (givenRoot: string, files: ReadonlyArray<string>): Viol
       return `it is layer ${target.layer}, and ${describeImports(own.layer)} (${layerRule})`;
     if (target.layer !== "plugin") return undefined;
     if (pluginEntries !== "exported") {
-      const allowed = pluginEntries ?? [`${target.name}/api`];
       const tests = testCode ? [`${target.name}/api`, target.name] : [];
       if (testCode && own.layer === "plugin" && specifier === `${target.name}/testing`)
         return undefined;
-      if ([...allowed, ...tests].includes(specifier)) return undefined;
-      return pluginEntries === undefined
-        ? `a plugin reaches another plugin only through its /api entry, ${target.name}/api (${layerRule})`
-        : `layer ${own.layer} imports only ${allowed.join(", ")} of the plugins (${layerRule})`;
+      if ([`${target.name}/api`, ...tests].includes(specifier)) return undefined;
+      return `a plugin reaches another plugin only through its /api entry, ${target.name}/api (${layerRule})`;
     }
     const subpath = name === undefined ? undefined : `.${specifier.slice(name.length)}`;
     if (subpath === undefined || !packages.publishedBy(target.root).subpaths.has(subpath))

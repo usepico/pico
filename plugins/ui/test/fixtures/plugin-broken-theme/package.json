@@ -1,8 +1,0 @@
-{
-  "name": "@acme/plugin-broken-theme",
-  "private": true,
-  "type": "module",
-  "exports": {
-    ".": "./src/index.ts"
-  }
-}

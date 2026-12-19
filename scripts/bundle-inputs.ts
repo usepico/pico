@@ -114,23 +114,33 @@ const packageOf = (source: string): ReadonlyArray<string> => {
   }
 };
 
-// What each file the bundles are built from held when it was read, by its path with the links above it resolved: the sources, the
-// package.json files above them, the plugin's own package.json, which names the entries, and the
-// configs bun compiles them with. A file that is gone holds "gone".
+// What each file the bundle is built from held when it was read, by its path with the links above it
+// resolved: the sources, the package.json files above them, the plugin's own package.json, which
+// names the entry, and the configs bun compiles them with. A file that is gone holds "gone".
 export type Snapshot = ReadonlyMap<string, string>;
 
 // A link keeps its own path, so an entry that is a link and switches to another module the build reads
 // still names a different input.
-export const realOf = (file: string) =>
+const realOf = (file: string) =>
   existsSync(dirname(file)) ? join(realpathSync(dirname(file)), basename(file)) : resolve(file);
 
-export const contentOf = (file: string) =>
+const contentOf = (file: string) =>
   existsSync(file) ? createHash("sha256").update(readFileSync(file)).digest("hex") : "gone";
 
-// The files bun loads include those a browser condition or field resolves an import to, which the walk,
-// resolving the way bun runs code, does not reach. Each is read as bun loads it, with the package.json
-// and configs a package the walk never reached brings, so a later read of them has something to compare
-// with.
+export const snapshotOf = (sources: ReadonlyArray<string>, dir: string): Snapshot => {
+  const real = [...new Set(sources.map(realOf))];
+  const read = new Set([
+    join(realpathSync(dir), "package.json"),
+    ...real,
+    ...real.flatMap(packageOf),
+    ...real.flatMap(configsOf),
+  ]);
+  return new Map([...read].toSorted().map((file) => [file, contentOf(file)]));
+};
+
+// The files bun loads include those a require() resolves through a require export condition, which
+// the walk, resolving each import as an import, does not reach. Each is read as bun loads it, with the
+// package.json and configs it brings, so a later read of them has something to compare with.
 export const loadRecorder = () => {
   const loaded = new Set<string>();
   const read = new Map<string, string>();
@@ -148,17 +158,6 @@ export const loadRecorder = () => {
     },
   };
   return { plugin, loaded, read };
-};
-
-export const snapshotOf = (sources: ReadonlyArray<string>, dir: string): Snapshot => {
-  const real = [...new Set(sources.map(realOf))];
-  const read = new Set([
-    join(realpathSync(dir), "package.json"),
-    ...real,
-    ...real.flatMap(packageOf),
-    ...real.flatMap(configsOf),
-  ]);
-  return new Map([...read].toSorted().map((file) => [file, contentOf(file)]));
 };
 
 // A file the build read reads the same after it as it did before, or, if it was first read while bun

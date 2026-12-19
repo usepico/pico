@@ -27,7 +27,6 @@
         "ignoreEffectWarningsInTscExitCode": false,
         "allowedUnstableApis": [
           "@effect/platform-bun",
-          "@effect/platform-node",
           "@effect/sql-sqlite-bun",
           "@effect/vitest",
           "effect/cli",

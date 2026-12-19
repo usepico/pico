@@ -102,50 +102,6 @@ describe("layer table", () => {
     expect(check({ [file]: `import "${specifier}";\n` })).toEqual([layer(file, 1, specifier)]);
   });
 
-  it("fails ui-api importing any other pico package", () => {
-    const file = "packages/ui-api/src/nodes.ts";
-    expect(
-      check({
-        [file]:
-          'import * as Schema from "effect/Schema";\nimport "./call.ts";\nimport "@usepico/kernel-api";\nimport "@usepico/sqlite";\nimport "../../kernel-api/src/names.ts";\n',
-      }),
-    ).toEqual([
-      layer(file, 3, "@usepico/kernel-api"),
-      layer(file, 4, "@usepico/sqlite"),
-      layer(file, 5, "../../kernel-api/src/names.ts"),
-    ]);
-  });
-
-  it.each([
-    ["kernel-api", "packages/kernel-api/src/index.ts"],
-    ["kernel", "packages/kernel/src/boot.ts"],
-    ["sqlite", "packages/sqlite/src/db.ts"],
-    ["host", "packages/host/src/layer.ts"],
-    ["daemon", "packages/daemon/src/builtins.ts"],
-    ["runtime", "packages/runtime/src/main.ts"],
-  ])("fails %s importing @usepico/ui-api", (name, file) => {
-    const files = { [file]: 'import "@usepico/ui-api";\n' };
-    expect(check(files)).toEqual([layer(file, 1, "@usepico/ui-api")]);
-    expect(violations("layer", files)).toEqual([
-      expect.stringContaining(`imports @usepico/ui-api: it is layer ui-api, and layer ${name} `),
-    ]);
-  });
-
-  it("passes a plugin's code and its /api entry importing @usepico/ui-api", () => {
-    expect(
-      check({
-        "plugins/notes/package.json": {
-          name: "@usepico/notes",
-          exports: { ".": "./src/index.ts", "./api": "./src/api.ts" },
-        },
-        "plugins/notes/src/api.ts":
-          'import * as Schema from "effect/Schema";\nimport { ViewOp } from "@usepico/ui-api";\n',
-        "plugins/notes/src/index.ts":
-          'import { Node } from "@usepico/ui-api";\nimport "./api.ts";\n',
-      }),
-    ).toEqual([]);
-  });
-
   it("fails sqlite importing any pico package, kernel and kernel-api among them", () => {
     const file = "packages/sqlite/src/database.ts";
     expect(check({ [file]: 'import "@usepico/kernel";\nimport "@usepico/kernel-api";\n' })).toEqual(
@@ -207,7 +163,7 @@ describe("layer table", () => {
     ).toEqual([layer("plugins/title/src/index.ts", 1, "@usepico/chat")]);
   });
 
-  it("passes a plugin's tests and test helpers importing another plugin's /testing entry, and fails the plugin's code and the desktop's and the mobile app's tests importing it", () => {
+  it("passes a plugin's tests and test helpers importing another plugin's /testing entry, and fails the plugin's code and the host's tests importing it", () => {
     const specifier = "@usepico/models/testing";
     expect(
       check({
@@ -218,12 +174,10 @@ describe("layer table", () => {
         "plugins/title/src/index.ts": `import "${specifier}";\n`,
         "plugins/title/src/title.test.ts": `import "${specifier}";\n`,
         "plugins/title/test/boot.ts": `import "${specifier}";\n`,
-        "packages/desktop/src/page/app.test.ts": `import "${specifier}";\n`,
-        "packages/mobile/src/app.test.ts": `import "${specifier}";\n`,
+        "packages/host/src/boot.test.ts": `import "${specifier}";\n`,
       }),
     ).toEqual([
-      layer("packages/desktop/src/page/app.test.ts", 1, specifier),
-      layer("packages/mobile/src/app.test.ts", 1, specifier),
+      layer("packages/host/src/boot.test.ts", 1, specifier),
       layer("plugins/title/src/index.ts", 1, specifier),
       { ...layer("plugins/title/src/index.ts", 1, specifier), kind: "testImport" },
     ]);
@@ -288,7 +242,7 @@ describe("layer table", () => {
     ]);
   });
 
-  it("passes the runtime importing the daemon and its tests importing host, ui-api and a plugin's exported entries, and fails runtime code importing host, kernel, ui-api or a plugin", () => {
+  it("passes the runtime importing the daemon and its tests importing host and a plugin's exported entries, and fails runtime code importing host, kernel or a plugin", () => {
     expect(
       check({
         "plugins/server/package.json": {
@@ -300,14 +254,10 @@ describe("layer table", () => {
           exports: { ".": "./src/index.ts" },
         },
         "packages/host/package.json": { name: "@usepico/host", exports: { ".": "./src/index.ts" } },
-        "packages/ui-api/package.json": {
-          name: "@usepico/ui-api",
-          exports: { ".": "./src/index.ts" },
-        },
         "packages/runtime/src/main.ts":
-          'import "@usepico/daemon";\nimport "@usepico/host";\nimport "@usepico/kernel";\nimport "@usepico/server/client";\nimport "@usepico/ui-api";\n',
+          'import "@usepico/daemon";\nimport "@usepico/host";\nimport "@usepico/kernel";\nimport "@usepico/server/client";\n',
         "packages/runtime/src/daemon.test.ts":
-          'import "@usepico/daemon";\nimport "../test/runtime-process.ts";\nimport "@usepico/ui-api";\n',
+          'import "@usepico/daemon";\nimport "../test/runtime-process.ts";\n',
         "packages/runtime/test/runtime-process.ts":
           'import "@usepico/host";\nimport "@usepico/server/client";\nimport "@usepico/server/api";\nimport "@usepico/server/src/server.ts";\n',
       }),
@@ -315,7 +265,6 @@ describe("layer table", () => {
       layer("packages/runtime/src/main.ts", 2, "@usepico/host"),
       layer("packages/runtime/src/main.ts", 3, "@usepico/kernel"),
       layer("packages/runtime/src/main.ts", 4, "@usepico/server/client"),
-      layer("packages/runtime/src/main.ts", 5, "@usepico/ui-api"),
       layer("packages/runtime/test/runtime-process.ts", 3, "@usepico/server/api"),
       {
         kind: "testImport",
@@ -551,7 +500,7 @@ describe("plugin-free rule", () => {
 describe("api rule", () => {
   const apiReaches = (files: Record<string, string | object>) => violations("apiReach", files);
   const rule =
-    "a plugin's /api entry reaches only effect, @usepico/kernel-api, @usepico/ui-api and other plugins' /api entries, so a plugin that imports it bundles no other package (the api rule in scripts/check-deps.ts)";
+    "a plugin's /api entry reaches only effect, @usepico/kernel-api and other plugins' /api entries, so a plugin that imports it bundles no other package (the api rule in scripts/check-deps.ts)";
   const models = {
     "plugins/models/package.json": {
       name: "@usepico/models",
@@ -604,7 +553,7 @@ describe("api rule", () => {
     ]);
   });
 
-  it("passes an /api entry that reaches only effect, @usepico/kernel-api, @usepico/ui-api, its own modules and other plugins' /api entries, and checks each of those entries as its own", () => {
+  it("passes an /api entry that reaches only effect, @usepico/kernel-api, its own modules and other plugins' /api entries, and checks each of those entries as its own", () => {
     const loop = {
       "plugins/loop/package.json": {
         name: "@usepico/loop",
@@ -613,8 +562,7 @@ describe("api rule", () => {
       "plugins/loop/src/index.ts": 'import "@oh-my-pi/pi-ai";\n',
       "plugins/loop/src/api.ts":
         'import * as Schema from "effect/Schema";\nimport { Plugin } from "@usepico/kernel-api/plugin";\nimport { ModelRef } from "@usepico/models/api";\nimport "./entry.ts";\n',
-      "plugins/loop/src/entry.ts":
-        'import * as Option from "effect/Option";\nimport { ViewOp } from "@usepico/ui-api";\n',
+      "plugins/loop/src/entry.ts": 'import * as Option from "effect/Option";\n',
     };
     expect(
       apiReaches({

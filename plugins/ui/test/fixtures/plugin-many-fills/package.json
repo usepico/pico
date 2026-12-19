@@ -1,8 +1,0 @@
-{
-  "name": "@acme/plugin-many-fills",
-  "private": true,
-  "type": "module",
-  "exports": {
-    ".": "./src/index.ts"
-  }
-}

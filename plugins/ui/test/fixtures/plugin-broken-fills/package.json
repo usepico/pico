@@ -1,8 +1,0 @@
-{
-  "name": "@acme/plugin-broken-fills",
-  "private": true,
-  "type": "module",
-  "exports": {
-    ".": "./src/index.ts"
-  }
-}

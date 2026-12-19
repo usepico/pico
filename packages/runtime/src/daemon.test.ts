@@ -1,9 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
-import * as Stream from "effect/Stream";
 import { connect, readEndpoint } from "@usepico/server/client";
-import { type Component, DeviceTree, type Host } from "@usepico/ui-api";
 import {
   clientOf,
   created,
@@ -36,35 +33,6 @@ const started = (root: string, home: string) =>
 const failed = (root: string, args: ReadonlyArray<string>) => finished({ args, root });
 
 const listed = { _tag: "Success", output: [] };
-
-const startedWithout = (disabled: string) =>
-  Effect.gen(function* () {
-    const root = yield* tempDir;
-    const home = `${root}/home`;
-    yield* writeFile(`${home}/user/pico.toml`, `[plugins."${disabled}"]\nenabled = false\n`);
-    const daemon = yield* started(root, home);
-    const client = yield* clientOf(home);
-    return { report: daemon.stdout(), roots: client.roots };
-  });
-
-// The first row of pico/layout/root's Snapshot, down to the props of the Device node in its Theme node.
-const rootRows = Schema.Struct({
-  rows: Schema.Tuple([
-    Schema.Struct({
-      node: Schema.Struct({
-        c: Schema.Tuple([
-          Schema.Struct({
-            p: Schema.Struct({
-              module: Schema.Struct({ sha256: Schema.String, fetch: Schema.Json }),
-              export: Schema.String,
-              props: Schema.Json,
-            }),
-          }),
-        ]),
-      }),
-    }),
-  ]),
-});
 
 describe("pico-runtime daemon", () => {
   it.live(
@@ -106,7 +74,6 @@ describe("pico-runtime daemon", () => {
           expect.stringMatching(/^@usepico\/history +pico\/history +on$/u),
           expect.stringMatching(/^@usepico\/instructions +pico\/instructions +on$/u),
           expect.stringMatching(/^@usepico\/jobs +pico\/jobs +on$/u),
-          expect.stringMatching(/^@usepico\/layout +pico\/layout +on$/u),
           expect.stringMatching(/^@usepico\/loop +pico\/loop +on$/u),
           expect.stringMatching(/^@usepico\/models +pico\/models +on$/u),
           expect.stringMatching(/^@usepico\/profiles +pico\/profiles +on$/u),
@@ -119,7 +86,6 @@ describe("pico-runtime daemon", () => {
           expect.stringMatching(/^@usepico\/skills +pico\/skills +on$/u),
           expect.stringMatching(/^@usepico\/tools +pico\/tools +on$/u),
           expect.stringMatching(/^@usepico\/transcript +pico\/transcript +on$/u),
-          expect.stringMatching(/^@usepico\/ui +pico\/ui +on$/u),
           expect.stringMatching(/^@usepico\/workspaces +pico\/workspaces +on$/u),
           "pico-daemon ready",
           "",
@@ -139,60 +105,6 @@ describe("pico-runtime daemon", () => {
           ),
         ).toEqual([]);
       }),
-    60_000,
-  );
-
-  it.live(
-    "boots a home with this checkout's plugins installed: a client's one root is pico/layout/root, whose Device node fetches pico/layout's device code by its sha256, which evaluates without require to a Tabs component that renders a device tree, and fetching another sha256 fails",
-    () =>
-      Effect.gen(function* () {
-        const root = yield* tempDir;
-        const home = `${root}/home`;
-        yield* started(root, home);
-        const client = yield* clientOf(home);
-        expect(client.roots).toStrictEqual([{ action: "pico/layout/root", input: {} }]);
-        const ops = yield* client.subscribe("pico/layout/root", {});
-        const [snapshot] = yield* Stream.runCollect(Stream.take(ops, 1));
-        const [{ node }] = (yield* Schema.decodeUnknownEffect(rootRows)(snapshot)).rows;
-        const [{ p }] = node.c;
-        const { sha256 } = p.module;
-        expect(snapshot).toMatchObject({
-          _tag: "Snapshot",
-          rows: [{ key: "root", node: { t: "Theme" } }],
-        });
-        expect(p).toStrictEqual({
-          module: { sha256, fetch: { action: "pico/layout/device", input: { sha256 } } },
-          export: "Tabs",
-          props: { views: [] },
-        });
-        const fetched = yield* client.call("pico/layout/device", { sha256 });
-        expect(fetched._tag).toBe("Success");
-        const source = yield* Schema.decodeUnknownEffect(Schema.String)(
-          fetched._tag === "Success" ? fetched.output : undefined,
-        );
-        expect(new Bun.CryptoHasher("sha256").update(source).digest("hex")).toBe(sha256);
-        const module = { exports: {} };
-        // oxlint-disable-next-line typescript/no-implied-eval -- a client shell evaluates device code this way
-        new Function("module", "exports", source)(module, module.exports);
-        expect(module.exports).toStrictEqual({ Tabs: expect.any(Function) });
-        const renders: Array<unknown> = [];
-        const host: Host = {
-          render: (tree) => renders.push(tree),
-          call: () => undefined,
-          saved: undefined,
-          save: () => undefined,
-        };
-        const { Tabs } = module.exports as { readonly Tabs: Component };
-        Tabs(p.props, host);
-        expect(renders).toHaveLength(1);
-        yield* Schema.decodeUnknownEffect(DeviceTree)(renders[0]);
-        expect(yield* client.call("pico/layout/device", { sha256: "0".repeat(64) })).toMatchObject({
-          _tag: "Failure",
-          code: "failed",
-          message: expect.stringContaining("0".repeat(64)),
-        });
-        expect(yield* client.call("pico/layout/device", { sha256 })).toStrictEqual(fetched);
-      }).pipe(Effect.scoped),
     60_000,
   );
 
@@ -411,7 +323,6 @@ describe("pico-runtime daemon", () => {
           expect.stringMatching(
             /^@usepico\/jobs +pico\/jobs +off +it requires pico\/loop, which is not on$/u,
           ),
-          expect.stringMatching(/^@usepico\/layout +pico\/layout +on$/u),
           expect.stringMatching(
             /^@usepico\/loop +pico\/loop +off +it requires pico\/models, which is not on$/u,
           ),
@@ -436,7 +347,6 @@ describe("pico-runtime daemon", () => {
           expect.stringMatching(/^@usepico\/skills +pico\/skills +on$/u),
           expect.stringMatching(/^@usepico\/tools +pico\/tools +on$/u),
           expect.stringMatching(/^@usepico\/transcript +pico\/transcript +on$/u),
-          expect.stringMatching(/^@usepico\/ui +pico\/ui +on$/u),
           expect.stringMatching(/^@usepico\/workspaces +pico\/workspaces +on$/u),
           "pico-daemon ready",
           "",
@@ -467,9 +377,6 @@ describe("pico-runtime daemon", () => {
           expect.stringMatching(/^@usepico\/history +pico\/history +on$/u),
           expect.stringMatching(/^@usepico\/instructions +pico\/instructions +on$/u),
           expect.stringMatching(/^@usepico\/jobs +pico\/jobs +on$/u),
-          expect.stringMatching(
-            /^@usepico\/layout +pico\/layout +off  it requires pico\/server, which is not on$/u,
-          ),
           expect.stringMatching(/^@usepico\/loop +pico\/loop +on$/u),
           expect.stringMatching(/^@usepico\/models +pico\/models +on$/u),
           expect.stringMatching(/^@usepico\/profiles +pico\/profiles +on$/u),
@@ -482,7 +389,6 @@ describe("pico-runtime daemon", () => {
           expect.stringMatching(/^@usepico\/skills +pico\/skills +on$/u),
           expect.stringMatching(/^@usepico\/tools +pico\/tools +on$/u),
           expect.stringMatching(/^@usepico\/transcript +pico\/transcript +on$/u),
-          expect.stringMatching(/^@usepico\/ui +pico\/ui +on$/u),
           expect.stringMatching(/^@usepico\/workspaces +pico\/workspaces +on$/u),
           "pico-daemon ready",
           "",
@@ -493,30 +399,6 @@ describe("pico-runtime daemon", () => {
           file: serverFile(home),
         });
       }),
-    60_000,
-  );
-
-  it.live(
-    "runs with pico/layout disabled in pico.toml, says so in the report, and a client's Initialize answers no roots",
-    () =>
-      Effect.gen(function* () {
-        const { report, roots } = yield* startedWithout("@usepico/layout");
-        expect(report).toMatch(/^@usepico\/layout +- +off +disabled in pico\.toml$/mu);
-        expect(roots).toStrictEqual([]);
-      }).pipe(Effect.scoped),
-    60_000,
-  );
-
-  it.live(
-    "runs with pico/ui disabled in pico.toml, reports pico/layout off because it requires pico/ui, and a client's Initialize answers no roots",
-    () =>
-      Effect.gen(function* () {
-        const { report, roots } = yield* startedWithout("@usepico/ui");
-        expect(report).toMatch(
-          /^@usepico\/layout +pico\/layout +off +it requires pico\/ui, which is not on$/mu,
-        );
-        expect(roots).toStrictEqual([]);
-      }).pipe(Effect.scoped),
     60_000,
   );
 

@@ -328,6 +328,13 @@ replace = 'if (false) {'
 catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "a start while pico stops waits for the stopping launcher to exit, then starts another and returns once its daemon is ready" }
 
 [[mutant]]
+id = "runtime: start gives up on a stopping launcher before it exits"
+file = 'packages/runtime/src/lifecycle/start.ts'
+find = 'if (status.launcher !== null) waitedOn = status.launcher.pid;'
+replace = 'if (status.launcher?.stopping === true) return yield* gaveUp(ExitCode.failure, "stopping"); if (status.launcher !== null) waitedOn = status.launcher.pid;'
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "start exits with the code of a launcher that has recorded its exit but still holds the home when start looks" }
+
+[[mutant]]
 id = "runtime: a stop waits for any launcher to leave the home"
 file = 'packages/runtime/src/lifecycle/stop.ts'
 find = 'while (status.launcher?.pid === pid) {'

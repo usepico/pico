@@ -189,7 +189,7 @@ export interface Fails { readonly fail: () => never; readonly items: ReadonlyArr
 `,
         "packages/kernel-api/src/action.ts": `interface SpecFields { readonly timeout?: Duration }
 interface CallSpec extends SpecFields { readonly stream?: false }
-interface StreamSpec extends Omit<SpecFields, "timeout"> { readonly stream: true; readonly timeout?: never }
+interface StreamSpec extends Omit<CallSpec, "stream" | "timeout"> { readonly stream: true; readonly timeout?: never }
 interface CommandSpec { readonly "stream"?: never }
 type AnySpec = CallSpec | StreamSpec | CommandSpec;
 `,

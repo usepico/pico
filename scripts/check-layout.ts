@@ -76,6 +76,7 @@ type Declaration = {
   readonly name: string;
   readonly fields: ReadonlyArray<TSPropertySignature>;
   readonly names: ReadonlySet<string>;
+  readonly bases: ReadonlySet<string>;
 };
 
 const isNever = (field: TSPropertySignature): boolean =>
@@ -94,13 +95,26 @@ const neverFieldProblems = (path: string, text: string, ast: File): ReadonlyArra
       if (inner.type === "TSTypeReference" && inner.typeName.type === "Identifier")
         names.add(inner.typeName.name);
     });
-    declarations.push({ name: node.id.name, fields: own, names });
+    const bases = new Set<string>();
+    for (const heritage of node.type === "TSInterfaceDeclaration" ? (node.extends ?? []) : [])
+      traverseFast(heritage, (inner) => {
+        if (inner.type === "Identifier") bases.add(inner.name);
+      });
+    declarations.push({ name: node.id.name, fields: own, names, bases });
   });
-  const typesOtherwise = (name: string, key: string | undefined): boolean =>
+  const typesOtherwise = (
+    name: string,
+    key: string | undefined,
+    seen: ReadonlySet<string> = new Set(),
+  ): boolean =>
+    !seen.has(name) &&
     declarations.some(
       (declaration) =>
         declaration.name === name &&
-        declaration.fields.some((field) => !isNever(field) && fieldKey(field.key) === key),
+        (declaration.fields.some((field) => !isNever(field) && fieldKey(field.key) === key) ||
+          [...declaration.bases].some((base) =>
+            typesOtherwise(base, key, new Set([...seen, name])),
+          )),
     );
   const exclusive = (field: TSPropertySignature): boolean =>
     declarations.some(

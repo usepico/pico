@@ -236,3 +236,10 @@ file = 'scripts/check-layout.ts'
 find = '/\.test\.tsx?$|\.type-test\.ts$/u'
 replace = '/\.test\.tsx?$/u'
 catcher = { test = 'scripts/check-layout.test.ts', title = 'passes never fields in test code' }
+
+[[mutant]]
+id = 'never fields: a key typed by what a type extends does not count'
+file = 'scripts/check-layout.ts'
+find = '[...declaration.bases].some('
+replace = '[...declaration.bases].slice(0, 0).some('
+catcher = { test = 'scripts/check-layout.test.ts', title = 'passes never fields in test code' }

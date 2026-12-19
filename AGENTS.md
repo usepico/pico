@@ -49,17 +49,37 @@ Word a message a person or a model reads, such as an error, status line, help te
 way most established tools word the same situation; run them or read their source, and cite the
 precedents in the PR body.
 
-Write model-facing text, such as action and field descriptions, prompts and failure messages, after
-reading the writing-for-agents skill. Spend words only on what the model must decide: when to call,
-what comes back, what fails. Leave out what the schema says. Action descriptions address the model;
-notes for plugin developers go in the plugin README.
+## Model-facing text
+
+Read the writing-for-agents skill before writing an action, hook or field description, a prompt, or a
+failure message a model reads. Write a description for a model that has only the schema and the
+description, whether it calls the action as a tool or writes a plugin against it. Every sentence
+answers one of:
+
+- what the action does, and which sibling to use instead when the two are easy to confuse;
+- what the caller must do or may rely on, such as idempotency, side effects and what it waits for;
+- when each answer whose name does not explain itself comes back.
+
+A hook description says when the hook runs, what each stage may do to the value, and what a handler
+must guarantee. A field gets a description only when its name and type leave a choice open, such as
+a unit or who picks an id. Leave out what the schema shows, how the code works inside, and cases only
+the tests need.
 
 ## Plugin READMEs
 
-Each `packages/*` and `plugins/*` directory has a `README.md` of at most 20 lines:
-`# @usepico/<dir>`, one sentence on what it does, `Owns:` its tables, entry kinds, settings and
-terms, and `Rules for other plugins:` for conventions types cannot enforce. It states only what code
-and types cannot, never action lists or signatures.
+A plugin's README is its gist for an agent deciding whether and how to use the plugin, read before
+`api.ts`. At most 20 lines:
+
+    # @usepico/<dir>
+    <one sentence: what it does>
+
+    Owns: <tables, entry kinds, settings and terms>.
+
+    Rules for other plugins:
+    - <a rule spanning several actions or hooks, or binding plugins that call none of them>
+
+A rule about one action or hook belongs in its description, never in both. No action lists,
+signatures, values or internals.
 
 ## Terms
 
@@ -119,8 +139,8 @@ behavior stay.
 
 Reviewers also check for:
 
-- model-facing text that breaks the writing-for-agents skill;
-- README claims that are false or translate the code;
+- descriptions, prompts and READMEs that break the Model-facing text or Plugin READMEs rules;
+- README claims that are false;
 - branches, flags or cutoffs no caller reaches;
 - tests or mutants that only prove a deleted thing stays gone;
 - guards for features usepico never had, such as pico2's `optional?: never`;

@@ -52,7 +52,7 @@ id = 'loop: create writes no model entry'
 file = 'plugins/loop/src/index.ts'
 find = 'entries: [newEntry.model(model)],'
 replace = 'entries: [newEntry.runStart],'
-catcher = { test = 'plugins/loop/src/create.test.ts', title = 'writes the model entry for a session that exists without one' }
+catcher = { test = 'plugins/loop/src/create.test.ts', title = "answers Created and writes the model entry, then Exists without changing the model, and writes the model entry for a session that exists without one; model answers each session's model, also once runs wrote entries" }
 
 [[mutant]]
 id = 'loop: a restart continues an open run without resume'
@@ -599,7 +599,7 @@ id = 'loop: create takes the model as text'
 file = 'plugins/loop/src/api.ts'
 find = 'input: Schema.Struct({ id: SessionId, cwd: Schema.String, model: ModelRef }),'
 replace = 'input: Schema.Struct({ id: SessionId, cwd: Schema.String, model: Schema.String }),'
-catcher = { test = 'plugins/loop/src/create.test.ts', title = 'answers Created and writes the model entry, then Exists without changing the model' }
+catcher = { test = 'plugins/loop/src/create.test.ts', title = "answers Created and writes the model entry, then Exists without changing the model, and writes the model entry for a session that exists without one; model answers each session's model, also once runs wrote entries" }
 
 [[mutant]]
 id = 'loop: notify writes no notice mark'
@@ -937,7 +937,7 @@ find = '''
 replace = '''
                 order: "desc",
 '''
-catcher = { test = 'plugins/loop/src/model.test.ts', title = 'answers the model create stored for each session, also once runs wrote entries' }
+catcher = { test = 'plugins/loop/src/create.test.ts', title = "answers Created and writes the model entry, then Exists without changing the model, and writes the model entry for a session that exists without one; model answers each session's model, also once runs wrote entries" }
 
 [[mutant]]
 id = 'loop: model answers a session without a model entry with no answer'

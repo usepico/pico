@@ -56,16 +56,13 @@ describe("the wrapper", () => {
           }),
         );
         yield* Effect.sleep("8 seconds");
-        const seen = yield* Effect.forEach(started, ({ dir, pid }) =>
-          Effect.gen(function* () {
-            const left = yield* groupPids(pid);
-            if (left.length > 0) process.kill(-pid, "SIGKILL");
-            return { left, exit: yield* fileText(`${dir}/exit`) };
-          }),
-        );
-        expect(seen).toStrictEqual([
-          { left: [], exit: "timeout 2\n" },
-          { left: [], exit: "timeout 2\n" },
+        const left = yield* Effect.forEach(started, ({ pid }) => groupPids(pid));
+        for (const [at, { pid }] of started.entries())
+          if (left[at]?.length) process.kill(-pid, "SIGKILL");
+        expect(left).toStrictEqual([[], []]);
+        expect(yield* Effect.forEach(started, ({ dir }) => fileText(`${dir}/exit`))).toStrictEqual([
+          "timeout 2\n",
+          "timeout 2\n",
         ]);
       }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
     15_000,

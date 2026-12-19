@@ -839,28 +839,28 @@ id = 'loop: system parts reach the model in handler order'
 file = 'plugins/loop/src/render.ts'
 find = '.toSorted((a, b) => a.priority - b.priority).map(({ text }) => text),'
 replace = '.map(({ text }) => text),'
-catcher = { test = 'plugins/loop/src/request.test.ts', title = 'reach the model as their texts, by ascending priority, and parts of equal priority in the order handlers appended them' }
+catcher = { test = 'plugins/loop/src/request.test.ts', title = 'reach the model as their texts, by ascending priority, negative and fractional ones included, and parts of equal priority in the order handlers appended them; a priority that is not a finite number skips the handler that returned it' }
 
 [[mutant]]
 id = 'loop: system parts reach the model highest priority first'
 file = 'plugins/loop/src/render.ts'
 find = '.toSorted((a, b) => a.priority - b.priority)'
 replace = '.toSorted((a, b) => b.priority - a.priority)'
-catcher = { test = 'plugins/loop/src/request.test.ts', title = 'reach the model as their texts, by ascending priority, and parts of equal priority in the order handlers appended them' }
+catcher = { test = 'plugins/loop/src/request.test.ts', title = 'reach the model as their texts, by ascending priority, negative and fractional ones included, and parts of equal priority in the order handlers appended them; a priority that is not a finite number skips the handler that returned it' }
 
 [[mutant]]
 id = 'loop: system parts of equal priority reach the model against handler order'
 file = 'plugins/loop/src/render.ts'
 find = "system: request.system.toSorted("
 replace = "system: request.system.toReversed().toSorted("
-catcher = { test = 'plugins/loop/src/request.test.ts', title = 'reach the model as their texts, by ascending priority, and parts of equal priority in the order handlers appended them' }
+catcher = { test = 'plugins/loop/src/request.test.ts', title = 'reach the model as their texts, by ascending priority, negative and fractional ones included, and parts of equal priority in the order handlers appended them; a priority that is not a finite number skips the handler that returned it' }
 
 [[mutant]]
 id = "loop: a system part's priority may be any number"
 file = 'plugins/loop/src/api.ts'
 find = 'system: Schema.Array(Schema.Struct({ priority: Schema.Finite, text: Schema.String })),'
 replace = 'system: Schema.Array(Schema.Struct({ priority: Schema.Number, text: Schema.String })),'
-catcher = { test = 'plugins/loop/src/request.test.ts', title = 'with a priority that is not a finite number skip the handler that returned them, while negative and fractional priorities sort like any other' }
+catcher = { test = 'plugins/loop/src/request.test.ts', title = 'reach the model as their texts, by ascending priority, negative and fractional ones included, and parts of equal priority in the order handlers appended them; a priority that is not a finite number skips the handler that returned it' }
 
 [[mutant]]
 id = "loop: an entry of another plugin's kind leaves last where the loop's last entry put it"

@@ -42,7 +42,8 @@ oxlint-rules = [".oxlintrc.json", "bun.lock"]
 oxfmt-rules = [".oxfmtrc.json", "bun.lock"]
 # runs effect-tsgo with tsconfig.base.json and tsconfig.json
 typecheck-rules = ["tsconfig.base.json", "tsconfig.json", "bun.lock"]
-# runs every catalog's mutants with the harnesses and copies catchwire.toml names
+# runs every catalog's mutants with the harnesses and copies catchwire.toml names, in four catchwire
+# shards because shipyard stops one run at 30 minutes
 mutants = ["catchwire.toml"]
 # runs the [copy] commands catchwire.toml names with sh and a stand-in for ovnfs
 catchwire-copy = ["catchwire.toml"]
@@ -288,7 +289,12 @@ test-tiers = ["test:all scripts/test-tiers.test.ts"]
 oxlint-rules = ["test:all scripts/oxlint-rules.test.ts"]
 oxfmt-rules = ["test:all scripts/oxfmt-rules.test.ts"]
 typecheck-rules = ["test:all scripts/typecheck-rules.test.ts"]
-mutants = ["mutate run"]
+mutants = [
+  "mutate run --shard 1/4",
+  "mutate run --shard 2/4",
+  "mutate run --shard 3/4",
+  "mutate run --shard 4/4",
+]
 catchwire-copy = ["test:all scripts/catchwire-copy.test.ts"]
 lint-script = ["test:all scripts/lint-script.test.ts"]
 models-process = ["test:all plugins/models/src/own-process.test.ts"]

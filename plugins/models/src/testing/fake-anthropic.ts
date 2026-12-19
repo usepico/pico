@@ -107,9 +107,11 @@ export const fakeAnthropic = (script: Script) => {
       );
     if (reply !== undefined)
       return new Response(events(reply), { headers: { "content-type": "text/event-stream" } });
-    return new Promise((_, reject) =>
-      init?.signal?.addEventListener("abort", () => reject(init.signal?.reason)),
-    );
+    const { signal } = request;
+    return new Promise((_, reject) => {
+      signal.throwIfAborted();
+      signal.addEventListener("abort", () => reject(signal.reason));
+    });
   };
   return {
     fetch,

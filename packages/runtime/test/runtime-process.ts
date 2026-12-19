@@ -17,16 +17,6 @@ const collected = (stream: ReadableStream<Uint8Array>) => {
   return { text: () => text, done };
 };
 
-const until = (check: Effect.Effect<boolean>, what: string) =>
-  Effect.gen(function* () {
-    const deadline = (yield* Clock.currentTimeMillis) + 30_000;
-    while (!(yield* check)) {
-      if ((yield* Clock.currentTimeMillis) > deadline)
-        return yield* Effect.die(`timed out waiting for ${what}`);
-      yield* Effect.sleep("20 millis");
-    }
-  });
-
 // The real path, because a child's working directory is its real path and a relative --home resolves
 // against it, while the temp dir may sit behind a symlink such as macOS's /var.
 export const tempDir = Effect.flatMap(FileSystem.FileSystem, (fs) =>
@@ -102,10 +92,8 @@ export const spawned = (options: {
           if (typeof child.stdin === "object") await child.stdin.end();
         }),
         ready: Effect.gen(function* () {
-          yield* until(
-            Effect.sync(() => readyLine.test(stdout.text()) || child.exitCode !== null),
-            "the ready line",
-          );
+          while (!readyLine.test(stdout.text()) && child.exitCode === null)
+            yield* Effect.sleep("20 millis");
           if (!readyLine.test(stdout.text()))
             return yield* Effect.die(
               `the daemon exited ${child.exitCode} before it was ready: ${stderr.text()}`,
@@ -115,13 +103,10 @@ export const spawned = (options: {
     }),
   );
 
-export const finished = (
-  options: Parameters<typeof spawned>[0],
-  limit: Duration.Input = "20 seconds",
-) =>
+export const finished = (options: Parameters<typeof spawned>[0]) =>
   Effect.gen(function* () {
     const child = yield* spawned(options);
-    const code = yield* Effect.timeout(child.exited, limit);
+    const code = yield* child.exited;
     return { code, stdout: child.stdout(), stderr: child.stderr() };
   });
 

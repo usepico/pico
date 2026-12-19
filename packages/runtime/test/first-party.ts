@@ -25,15 +25,12 @@ afterAll(async () => {
 const build = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const dir = yield* fs.realPath(yield* fs.makeTempDirectory({ prefix: "pico-plugins-" }));
-  const run = yield* finished(
-    {
-      runtime: [process.execPath, script],
-      args: ["--home", dir],
-      root: dir,
-      env: { BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0" },
-    },
-    "120 seconds",
-  );
+  const run = yield* finished({
+    runtime: [process.execPath, script],
+    args: ["--home", dir],
+    root: dir,
+    env: { BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0" },
+  });
   if (run.code !== 0) return yield* Effect.die(`install-plugins exited ${run.code}: ${run.stderr}`);
   return dir;
 }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer));

@@ -717,8 +717,8 @@ catcher = { test = 'plugins/history/src/deleted.test.ts', title = "keeps a forgo
 [[mutant]]
 id = 'history: a dropped message stays in the -wal'
 file = 'plugins/history/src/store.ts'
-find = 'sql`PRAGMA wal_checkpoint(TRUNCATE)`,'
-replace = 'sql`PRAGMA wal_checkpoint(PASSIVE)`,'
+find = 'dropped === 0 ? Effect.void : Effect.asVoid(sql`PRAGMA wal_checkpoint(TRUNCATE)`),'
+replace = 'dropped === 0 ? Effect.void : Effect.asVoid(sql`PRAGMA wal_checkpoint(PASSIVE)`),'
 catcher = { test = 'plugins/history/src/deleted.test.ts', title = "keeps a forgotten session's words in neither index-1.db nor its -wal once a search answers" }
 
 [[mutant]]
@@ -741,3 +741,10 @@ file = 'plugins/history/src/words.ts'
 find = 'if (lower === "ς") return "σ";'
 replace = ''
 catcher = { test = 'plugins/history/src/snippet.test.ts', title = "marks words where unicode61 parts and folds them: inside a Devanagari word, and with a final sigma" }
+
+[[mutant]]
+id = 'history: start keeps the -wal a crash left'
+file = 'plugins/history/src/store.ts'
+find = 'Effect.andThen(sql.unsafe("PRAGMA secure_delete = ON"), sql`PRAGMA wal_checkpoint(TRUNCATE)`)'
+replace = 'sql.unsafe("PRAGMA secure_delete = ON")'
+catcher = { test = 'plugins/history/src/deleted.test.ts', title = "truncates at start the -wal that a crash left, which may hold dropped text" }

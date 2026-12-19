@@ -210,6 +210,30 @@ describe("pico/history forgets deleted sessions", () => {
       }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
   );
 
+  it.effect("truncates at start the -wal that a crash left, which may hold dropped text", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const dir = yield* fs.makeTempDirectoryScoped();
+      const crashed = yield* fs.makeTempDirectoryScoped();
+      const wal = (root: string) =>
+        Effect.orDie(
+          Effect.map(fs.stat(`${root}/history/index-1.db-wal`), ({ size }) => Number(size)),
+        );
+      const left = yield* withHistory(
+        Effect.gen(function* () {
+          yield* create(S1);
+          const [said] = yield* write(S1, [user("the heron waits")]);
+          yield* indexed(S1, said);
+          yield* Effect.orDie(fs.copy(dir, crashed, { overwrite: true }));
+          return yield* wal(crashed);
+        }),
+        { dir },
+      );
+      const atStart = yield* withHistory(wal(crashed), { dir: crashed });
+      expect({ left: left > 0, atStart }).toEqual({ left: true, atStart: 0 });
+    }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
+  );
+
   it.effect("counts no match of a deleted session, also one past the page it answers", () =>
     withHistory(
       Effect.gen(function* () {

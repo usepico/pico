@@ -33,8 +33,8 @@ catcher = { test = 'scripts/line-caps.test.ts', title = 'fails a source file ove
 [[mutant]]
 id = 'line caps: a test/ helper gets the source cap'
 file = 'scripts/check-layout.ts'
-find = '/\.test\.tsx?$/u.test(path) || /(?:^|\/)test\//u.test(path);'
-replace = '/\.test\.tsx?$/u.test(path);'
+find = ' || /(?:^|\/)test\//u.test(path);'
+replace = ';'
 catcher = { test = 'scripts/line-caps.test.ts', title = 'counts a test/ helper as test code' }
 
 [[mutant]]
@@ -212,13 +212,27 @@ catcher = { test = 'scripts/check-layout.test.ts', title = 'fails a field typed 
 [[mutant]]
 id = 'never fields: one side of an exclusive union fails'
 file = 'scripts/check-layout.ts'
-find = '.filter((field) => isNever(field) && !typed.has(fieldKey(field.key)))'
+find = '.filter((field) => isNever(field) && !exclusive(field))'
 replace = '.filter(isNever)'
-catcher = { test = 'scripts/check-layout.test.ts', title = 'passes never fields in test code, a field typed never and otherwise in one file' }
+catcher = { test = 'scripts/check-layout.test.ts', title = 'passes never fields in test code, a field typed never and otherwise in one union' }
 
 [[mutant]]
 id = 'never fields: a quoted field name is not read'
 file = 'scripts/check-layout.ts'
 find = 'key.type === "StringLiteral" ? key.value : undefined'
 replace = 'undefined'
-catcher = { test = 'scripts/check-layout.test.ts', title = 'passes never fields in test code, a field typed never and otherwise in one file' }
+catcher = { test = 'scripts/check-layout.test.ts', title = 'passes never fields in test code, a field typed never and otherwise in one union' }
+
+[[mutant]]
+id = 'never fields: a field typed otherwise in an unrelated type exempts it'
+file = 'scripts/check-layout.ts'
+find = '            type.names.has(owner.name) &&'
+replace = ''
+catcher = { test = 'scripts/check-layout.test.ts', title = 'fails a field typed never in source code' }
+
+[[mutant]]
+id = 'never fields: a type test outside test/ counts as source code'
+file = 'scripts/check-layout.ts'
+find = '/\.test\.tsx?$|\.type-test\.ts$/u'
+replace = '/\.test\.tsx?$/u'
+catcher = { test = 'scripts/check-layout.test.ts', title = 'passes never fields in test code' }

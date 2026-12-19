@@ -1,15 +1,15 @@
 [[mutant]]
 id = 'absence: an added @ts-expect-error goes unread'
 file = 'scripts/check-absence.ts'
-find = '.filter((line) => lines[line - 1]?.includes("@ts-expect-error"))'
-replace = '.filter(() => false)'
+find = 'text.includes("@ts-expect-error") &&'
+replace = 'false &&'
 catcher = { test = 'scripts/check-absence.test.ts', title = 'fails a @ts-expect-error test or a mutant that names what the change removed' }
 
 [[mutant]]
 id = 'absence: the line after a @ts-expect-error goes unread'
 file = 'scripts/check-absence.ts'
-find = 'lines: lines.slice(line - 1, line + 1),'
-replace = 'lines: lines.slice(line - 1, line),'
+find = 'lines: lines.slice(index, index + 2)'
+replace = 'lines: lines.slice(index, index + 1)'
 catcher = { test = 'scripts/check-absence.test.ts', title = 'fails a @ts-expect-error test or a mutant that names what the change removed' }
 
 [[mutant]]
@@ -66,4 +66,32 @@ id = 'absence: lines removed from files that are not code count'
 file = 'scripts/check-absence.ts'
 find = '.flatMap(([path, lines]) => (isSource(path) ? lines.flatMap(tokens) : []))'
 replace = '.flatMap(([, lines]) => lines.flatMap(tokens))'
+catcher = { test = 'scripts/check-absence.test.ts', title = 'passes tests and mutants that name what still lives in the source code' }
+
+[[mutant]]
+id = 'absence: a changed line under a kept @ts-expect-error goes unread'
+file = 'scripts/check-absence.ts'
+find = ' || at.includes(index + 2)'
+replace = ''
+catcher = { test = 'scripts/check-absence.test.ts', title = 'fails a @ts-expect-error test or a mutant that names what the change removed' }
+
+[[mutant]]
+id = 'absence: a path with a space keeps the tab git ends it with'
+file = 'scripts/check-absence.ts'
+find = '.replace(/\t$/u, "")'
+replace = ''
+catcher = { test = 'scripts/check-absence.test.ts', title = 'fails a @ts-expect-error test or a mutant that names what the change removed' }
+
+[[mutant]]
+id = 'absence: words in comments count'
+file = 'scripts/check-absence.ts'
+find = '/\/\/.*|\/\*.*?(?:\*\/|$)|"'
+replace = '/"'
+catcher = { test = 'scripts/check-absence.test.ts', title = 'passes tests and mutants that name what still lives in the source code' }
+
+[[mutant]]
+id = 'absence: a moved catalog counts its mutants as added'
+file = 'scripts/check-absence.ts'
+find = '...files.base.filter((path) => path.endsWith(".toml")).map('
+replace = '...changed.map('
 catcher = { test = 'scripts/check-absence.test.ts', title = 'passes tests and mutants that name what still lives in the source code' }

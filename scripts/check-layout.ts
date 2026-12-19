@@ -36,7 +36,7 @@ const schemaSql = new RegExp(
 
 const sourceFile = /\.tsx?$/u;
 const isTestCode = (path: string): boolean =>
-  /\.test\.tsx?$/u.test(path) || /(?:^|\/)test\//u.test(path);
+  /\.test\.tsx?$|\.type-test\.ts$/u.test(path) || /(?:^|\/)test\//u.test(path);
 
 const segments = (path: string): ReadonlyArray<string> => path.split("/");
 const basename = (path: string): string => segments(path).at(-1) ?? path;
@@ -72,16 +72,48 @@ const ownedImportProblems = ({ path, ast }: Parsed): ReadonlyArray<string> =>
 const fieldKey = (key: Node): string | undefined =>
   key.type === "Identifier" ? key.name : key.type === "StringLiteral" ? key.value : undefined;
 
+type Declaration = {
+  readonly name: string;
+  readonly fields: ReadonlyArray<TSPropertySignature>;
+  readonly names: ReadonlySet<string>;
+};
+
+const isNever = (field: TSPropertySignature): boolean =>
+  field.typeAnnotation?.typeAnnotation.type === "TSNeverKeyword";
+
 const neverFieldProblems = (path: string, text: string, ast: File): ReadonlyArray<string> => {
   const fields: TSPropertySignature[] = [];
+  const declarations: Declaration[] = [];
   traverseFast(ast.program, (node) => {
     if (node.type === "TSPropertySignature") fields.push(node);
+    if (node.type !== "TSInterfaceDeclaration" && node.type !== "TSTypeAliasDeclaration") return;
+    const own: TSPropertySignature[] = [];
+    const names = new Set([node.id.name]);
+    traverseFast(node, (inner) => {
+      if (inner.type === "TSPropertySignature") own.push(inner);
+      if (inner.type === "TSTypeReference" && inner.typeName.type === "Identifier")
+        names.add(inner.typeName.name);
+    });
+    declarations.push({ name: node.id.name, fields: own, names });
   });
-  const isNever = (field: TSPropertySignature): boolean =>
-    field.typeAnnotation?.typeAnnotation.type === "TSNeverKeyword";
-  const typed = new Set(fields.filter((field) => !isNever(field)).map(({ key }) => fieldKey(key)));
+  const typesOtherwise = (name: string, key: string | undefined): boolean =>
+    declarations.some(
+      (declaration) =>
+        declaration.name === name &&
+        declaration.fields.some((field) => !isNever(field) && fieldKey(field.key) === key),
+    );
+  const exclusive = (field: TSPropertySignature): boolean =>
+    declarations.some(
+      (owner) =>
+        owner.fields.includes(field) &&
+        declarations.some(
+          (type) =>
+            type.names.has(owner.name) &&
+            [...type.names].some((name) => typesOtherwise(name, fieldKey(field.key))),
+        ),
+    );
   return fields
-    .filter((field) => isNever(field) && !typed.has(fieldKey(field.key)))
+    .filter((field) => isNever(field) && !exclusive(field))
     .map(
       (field) =>
         `${path}:${field.loc?.start.line ?? 1} has a field typed never (${text.slice(field.start ?? 0, field.end ?? 0)}); delete the field: a type does not need to reject a field no caller passes.`,

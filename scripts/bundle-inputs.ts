@@ -121,7 +121,8 @@ export type Snapshot = ReadonlyMap<string, string>;
 
 // A link keeps its own path, so an entry that is a link and switches to another module the build reads
 // still names a different input.
-const realOf = (file: string) => join(realpathSync(dirname(file)), basename(file));
+const realOf = (file: string) =>
+  existsSync(dirname(file)) ? join(realpathSync(dirname(file)), basename(file)) : resolve(file);
 
 const contentOf = (file: string) =>
   existsSync(file) ? createHash("sha256").update(readFileSync(file)).digest("hex") : "gone";

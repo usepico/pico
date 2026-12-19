@@ -136,10 +136,10 @@ describe("buildPlugin", () => {
     expect(readFileSync(join(built.dir, "dist", "index.js"), "utf8")).toContain('"new main"');
   }, 60_000);
 
-  it("builds the entry's new import when files() of pico.files switches to it and deletes the old one", async () => {
+  it("builds the entry's new import when files() of pico.files switches to it and deletes the old one with its directory", async () => {
     const pkg = withHook(
-      plugin('export { text as default } from "./a.ts";\n', {
-        "src/a.ts": 'export const text = "a";\n',
+      plugin('export { text as default } from "./old/a.ts";\n', {
+        "src/old/a.ts": 'export const text = "a";\n',
         "src/b.ts": 'export const text = "b";\n',
       }),
       [
@@ -149,7 +149,7 @@ describe("buildPlugin", () => {
         "  calls += 1;",
         "  if (calls === 1) {",
         '    writeFileSync(new URL("src/index.ts", import.meta.url), \'export { text as default } from "./b.ts";\\n\');',
-        '    rmSync(new URL("src/a.ts", import.meta.url));',
+        '    rmSync(new URL("src/old", import.meta.url), { recursive: true });',
         "  }",
         "  return {};",
         "};",

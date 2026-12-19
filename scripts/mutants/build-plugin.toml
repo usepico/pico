@@ -157,9 +157,16 @@ catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds again when pa
 [[mutant]]
 id = 'build-plugin: an entry that is a link names the module it links to, so switching it to another module the build reads keeps the version'
 file = 'scripts/bundle-inputs.ts'
-find = 'const realOf = (file: string) => join(realpathSync(dirname(file)), basename(file));'
-replace = 'const realOf = (file: string) => realpathSync(file);'
+find = '  existsSync(dirname(file)) ? join(realpathSync(dirname(file)), basename(file)) : resolve(file);'
+replace = '  existsSync(file) ? realpathSync(file) : resolve(file);'
 catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds a new version when the entry is a link that switches to another module the build already reads' }
+
+[[mutant]]
+id = "build-plugin: a file the build loaded whose directory is gone after it fails the build"
+file = 'scripts/bundle-inputs.ts'
+find = '  existsSync(dirname(file)) ? join(realpathSync(dirname(file)), basename(file)) : resolve(file);'
+replace = '  join(realpathSync(dirname(file)), basename(file));'
+catcher = { test = 'scripts/build-plugin.test.ts', title = "builds the entry's new import when files() of pico.files switches to it and deletes the old one with its directory" }
 
 [[mutant]]
 id = 'build-plugin: the version ignores files bun loads that the walk does not reach'
@@ -180,4 +187,4 @@ id = 'build-plugin: a file the build loaded that is gone after it fails the buil
 file = 'scripts/bundle-inputs.ts'
 find = '  existsSync(file) ? createHash("sha256").update(readFileSync(file)).digest("hex") : "gone";'
 replace = '  createHash("sha256").update(readFileSync(file)).digest("hex");'
-catcher = { test = 'scripts/build-plugin.test.ts', title = "builds the entry's new import when files() of pico.files switches to it and deletes the old one" }
+catcher = { test = 'scripts/build-plugin.test.ts', title = "builds the entry's new import when files() of pico.files switches to it and deletes the old one with its directory" }

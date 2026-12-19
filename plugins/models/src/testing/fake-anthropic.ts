@@ -4,7 +4,7 @@
 import * as Effect from "effect/Effect";
 import { AuthStorage } from "@oh-my-pi/pi-ai/auth-storage";
 
-export type Block =
+type Block =
   | { readonly type: "text"; readonly text: string }
   | { readonly type: "call"; readonly id: string; readonly name: string; readonly input: unknown };
 

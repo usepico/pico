@@ -489,7 +489,7 @@ catcher = { test = 'plugins/history/src/filters.test.ts', title = "keeps the mat
 [[mutant]]
 id = 'history: read text says nothing of earlier messages'
 file = 'plugins/history/src/model-text.ts'
-find = '${more ? ` before: ${last.seq} with order: desc reads further back.` : ""}'
+find = '...(more ? [`before: ${last.seq} with order: desc reads further back.`] : []),'
 replace = ''
 catcher = { test = 'plugins/history/src/filters.test.ts', title = "reads the newest first by default, pages after and before a seq, and keeps a role and senders" }
 
@@ -671,3 +671,31 @@ file = 'plugins/history/src/ingest.ts'
 find = '    const sessions = yield* forgetDeleted(store);'
 replace = '    const sessions = yield* Actions.call(TranscriptApi.actions.list, {});'
 catcher = { test = 'plugins/history/src/deleted.test.ts', title = "drops at start, before any search, the messages of a session deleted while it was off" }
+
+[[mutant]]
+id = 'history: search says nothing of messages it has not indexed yet'
+file = 'plugins/history/src/search.ts'
+find = 'indexing: !(yield* Ref.get(caughtUp)),'
+replace = 'indexing: false,'
+catcher = { test = 'plugins/history/src/restart.test.ts', title = "says that matches and messages may be missing while it catches up, and stops once it has" }
+
+[[mutant]]
+id = 'history: read says nothing of messages it has not indexed yet'
+file = 'plugins/history/src/read.ts'
+find = 'const indexing = !(yield* Ref.get(caughtUp));'
+replace = 'const indexing = false;'
+catcher = { test = 'plugins/history/src/restart.test.ts', title = "says that matches and messages may be missing while it catches up, and stops once it has" }
+
+[[mutant]]
+id = 'history: search and read say messages may be missing after the catch-up'
+file = 'plugins/history/src/ingest.ts'
+find = '    yield* Ref.set(caughtUp, true);'
+replace = '    yield* Ref.set(caughtUp, false);'
+catcher = { test = 'plugins/history/src/restart.test.ts', title = "says that matches and messages may be missing while it catches up, and stops once it has" }
+
+[[mutant]]
+id = 'history: search says nothing of messages missed while indexing stopped'
+file = 'plugins/history/src/ingest.ts'
+find = '  }).pipe(Effect.ensuring(Ref.set(caughtUp, false)), Effect.scoped);'
+replace = '  }).pipe(Effect.scoped);'
+catcher = { test = 'plugins/history/src/restart.test.ts', title = "says that matches may be missing while it waits to index again after a failure, and stops once it has caught up" }

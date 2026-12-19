@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import * as Ref from "effect/Ref";
 import * as Scope from "effect/Scope";
 import { Hooks, KernelApi, Paths, Plugin } from "@usepico/kernel-api";
 import { type ToolGroup, ToolsApi } from "@usepico/tools/api";
@@ -30,6 +31,7 @@ export const history = Plugin.define(HistoryApi, {
     Effect.gen(function* () {
       const scope = yield* Scope.Scope;
       const store = yield* openStore(yield* Paths.data);
+      const caughtUp = yield* Ref.make(false);
       yield* Hooks.on(
         ToolsApi.hooks.expose,
         (exposed) => Effect.succeed({ ...exposed, groups: [...exposed.groups, historyGroup] }),
@@ -37,12 +39,12 @@ export const history = Plugin.define(HistoryApi, {
       );
       yield* Hooks.on(
         KernelApi.hooks.started,
-        () => Effect.asVoid(Effect.forkIn(ingest(store), scope)),
+        () => Effect.asVoid(Effect.forkIn(ingest(store, caughtUp), scope)),
         { stage: "extend" },
       );
       return {
-        search: { run: search(store) },
-        read: { run: read(store) },
+        search: { run: search(store, caughtUp) },
+        read: { run: read(store, caughtUp) },
       };
     }),
 });

@@ -11,6 +11,7 @@ import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import type * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
+import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import * as Kernel from "@usepico/kernel";
 import {
@@ -264,12 +265,15 @@ export const search = (input: typeof HistoryApi.actions.search.input.Type) =>
 export const read = (input: typeof HistoryApi.actions.read.input.Type) =>
   Actions.call(HistoryApi.actions.read, input);
 
-// Waits until pico/history has indexed the message at seq, and so every entry before it.
+const stillIndexing = / still being indexed; /u;
+
+// Waits until pico/history has indexed the message at seq, and so every entry before it, and has
+// caught up with what was written while it was off.
 export const indexed = (session: SessionId, seq: Seq) =>
   Effect.gen(function* () {
     for (let turn = 0; turn < 20_000; turn++) {
-      const { messages } = yield* read({ session, around: seq, window: 0 });
-      if (messages.some((message) => message.seq === seq)) return;
+      const { messages, text } = yield* read({ session, around: seq, window: 0 });
+      if (messages.some((message) => message.seq === seq) && !stillIndexing.test(text)) return;
       yield* Effect.yieldNow;
     }
     return yield* Effect.die(`pico/history never indexed ${session} #${seq}`);
@@ -377,6 +381,28 @@ export const heldTranscript = (hold: Hold) =>
         list: {
           run: (input: typeof TranscriptApi.actions.list.input.Type, call: Call) =>
             held(hold, "list", input, handlers.list.run(input, call)),
+        },
+      })),
+  });
+
+// pico/transcript whose tail streams fail once fail is done; a stream subscribed after that runs on.
+export const breakingTranscript = (fail: Deferred.Deferred<void>) =>
+  Plugin.define(TranscriptApi, {
+    setup: (settings) =>
+      Effect.map(transcript.setup(settings), (handlers) => ({
+        ...handlers,
+        tail: {
+          run: (input: typeof TranscriptApi.actions.tail.input.Type, call: Call) =>
+            Effect.gen(function* () {
+              const stream = yield* handlers.tail.run(input, call);
+              if (yield* Deferred.isDone(fail)) return stream;
+              return Stream.merge(
+                stream,
+                Stream.fromEffectDrain(
+                  Effect.andThen(Deferred.await(fail), Effect.die("the tail broke")),
+                ),
+              );
+            }),
         },
       })),
   });

@@ -1,5 +1,6 @@
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Ref from "effect/Ref";
 import { ActionFailed, Actions } from "@usepico/kernel-api";
 import { TranscriptApi } from "@usepico/transcript/api";
 import { type HistoryApi, readLimit, window as windowSize } from "./api.ts";
@@ -54,7 +55,7 @@ const page = (store: Store, input: ReadInput, filter: Filter) =>
     return { messages: rows.slice(0, limit), more: rows.length > limit, order };
   });
 
-export const read = (store: Store) => (input: ReadInput) =>
+export const read = (store: Store, caughtUp: Ref.Ref<boolean>) => (input: ReadInput) =>
   Effect.gen(function* () {
     yield* forgetReplaced(store, input.session);
     const found = yield* Actions.call(TranscriptApi.actions.session, { session: input.session });
@@ -75,5 +76,6 @@ export const read = (store: Store) => (input: ReadInput) =>
       ...shownMessage(message, zone),
       text: message.text,
     }));
-    return { messages: shown, more, text: readText(shown, more, how) };
+    const indexing = !(yield* Ref.get(caughtUp));
+    return { messages: shown, more, text: readText(shown, more, how, indexing) };
   });

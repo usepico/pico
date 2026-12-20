@@ -104,3 +104,10 @@ file = 'plugins/ui/src/api.ts'
 find = '/^(?:\/|[A-Za-z]:[\\/]|[\\/]{2})/u'
 replace = '/(?:)/u'
 catcher = { test = 'plugins/ui/src/ui.test.ts', title = 'lists and serves the other bundles when a bundles handler fails or names a relative path, and warns only that the hook skipped those handlers' }
+
+[[mutant]]
+id = 'ui: source answers the first bundle whatever the sha256'
+file = 'plugins/ui/src/index.ts'
+find = 'read.find((bundle) => bundle.sha256 === sha256)'
+replace = 'read[0]'
+catcher = { test = 'plugins/ui/src/ui.test.ts', title = "lists each bundle the bundles hook names, in hook order, as its plugin and the sha256 of its file, and serves each file's exact text by that sha256" }

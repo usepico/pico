@@ -329,6 +329,7 @@ describe("the call chain", () => {
                   { text: "again" },
                   { id: CallId.make("kid") },
                 );
+                if (seen.place === "handler") yield* Deferred.await(seen.interrupted);
                 const lines = [...seen.lines];
                 yield* Deferred.succeed(seen.opened, undefined);
                 yield* Deferred.succeed(done, [spawned, child, again, lines]);
@@ -412,7 +413,9 @@ describe("shutdown", () => {
           expect(yield* outcomeOf(done)).toStrictEqual(
             interrupted("test/gate/take did not run, because pico is shutting down"),
           );
-          expect([...closed.lines, ...seen.lines]).toStrictEqual(["close test/chain", ...decoding]);
+          expect(closed.lines).toStrictEqual(["close test/chain"]);
+          if (seen.place === "handler") yield* Deferred.await(seen.interrupted);
+          expect(seen.lines).toStrictEqual(decoding);
           yield* Deferred.succeed(seen.opened, undefined);
           yield* Fiber.join(closing);
         }

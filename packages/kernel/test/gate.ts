@@ -20,6 +20,7 @@ export interface Gate {
   readonly lines: Lines;
   readonly entered: Deferred.Deferred<void>;
   readonly opened: Deferred.Deferred<void>;
+  readonly interrupted: Deferred.Deferred<void>;
   readonly child: Deferred.Deferred<Outcome>;
   readonly stubborn: boolean;
   readonly place: "decode" | "handler";
@@ -30,6 +31,7 @@ const gatedBy = (stubborn: boolean, place: Gate["place"] = "decode") =>
     lines: Effect.sync((): Lines => []),
     entered: Deferred.make<void>(),
     opened: Deferred.make<void>(),
+    interrupted: Deferred.make<void>(),
     child: Deferred.make<Outcome>(),
     stubborn: Effect.succeed(stubborn),
     place: Effect.succeed(place),
@@ -41,7 +43,7 @@ export const stubbornlyGated = gatedBy(true);
 
 export const gatedInHandler = gatedBy(false, "handler");
 
-const waitFor = ({ lines, entered, opened, stubborn, place }: Gate) => {
+const waitFor = ({ lines, entered, opened, interrupted, stubborn, place }: Gate) => {
   const wait = Effect.andThen(Deferred.succeed(entered, undefined), Deferred.await(opened));
   return stubborn
     ? Effect.uninterruptible(
@@ -50,7 +52,14 @@ const waitFor = ({ lines, entered, opened, stubborn, place }: Gate) => {
           Effect.sync(() => lines.push(`${place} ended`)),
         ),
       )
-    : wait.pipe(Effect.onInterrupt(() => Effect.sync(() => lines.push(`${place} interrupted`))));
+    : wait.pipe(
+        Effect.onInterrupt(() =>
+          Effect.andThen(
+            Effect.sync(() => lines.push(`${place} interrupted`)),
+            Deferred.succeed(interrupted, undefined),
+          ),
+        ),
+      );
 };
 
 const slow = (gate: Gate) =>

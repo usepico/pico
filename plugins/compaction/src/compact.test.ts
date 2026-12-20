@@ -291,6 +291,37 @@ const requestOf = <A extends { readonly _tag: string }, E>(kit: Kit, fiber: Fibe
 
 describe("a compact after a compaction", () => {
   it.effect(
+    "summarizes the first summary with a reply that landed after its upTo while it was made, and answers Compacted with the render's through",
+    () =>
+      withKernel((kit) =>
+        Effect.gen(function* () {
+          yield* create();
+          yield* kit.send(1, "print the report");
+          yield* kit.answer(calling("c1"));
+          const run = yield* kit.next;
+          const compacting = yield* Effect.forkChild(compact());
+          const summary = yield* kit.next;
+          yield* kit.reply(run, text("printed"));
+          yield* untilRunEnds(1);
+          yield* kit.reply(summary, text("SUMMARY-1"));
+          expect(yield* Fiber.join(compacting)).toMatchObject({ _tag: "Compacted" });
+          const rendered = yield* render();
+          const again = yield* Effect.forkChild(compact());
+          const second = yield* requestOf(kit, again);
+          yield* kit.reply(second, text("SUMMARY-2"));
+          const said = shown(second.input.messages).slice(0, -1);
+          expect(said).toHaveLength(2);
+          expect(said[0]).toContain("<summary>\nSUMMARY-1\n</summary>");
+          expect(said[1]).toBe("assistant: printed");
+          expect(yield* Fiber.join(again)).toStrictEqual({
+            _tag: "Compacted",
+            upTo: rendered.through,
+          });
+        }),
+      ),
+  );
+
+  it.effect(
     "answers Empty, calling no model, while a reply to the request the compaction summarized runs its tool call",
     () =>
       withKernel(

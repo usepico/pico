@@ -25,6 +25,11 @@ const entries: ReadonlyArray<{
     version: "v1",
     reason: () => '"../escaped" is not a valid npm package name',
   },
+  ...["..", "a/b/c", "", "Upper", "_private", ".hidden", "@scope/.x"].map((key) => ({
+    key,
+    version: "v1",
+    reason: () => `"${key}" is not a valid npm package name`,
+  })),
   { key: "@acme/empty", version: "", reason: () => '"" is not a version name: it is empty' },
   {
     key: "@acme/up",

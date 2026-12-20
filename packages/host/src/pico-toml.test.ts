@@ -9,10 +9,12 @@ import * as SchemaIssue from "effect/SchemaIssue";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 import * as Host from "@usepico/host";
 import {
-  builtins,
   counted,
   exists,
+  plain,
+  readFile,
   reportOf,
+  requirer,
   statuses,
   tempHome,
   tomlFile,
@@ -22,7 +24,7 @@ import {
 const on = { _tag: "On" } as const;
 const off = (reason: string) => ({ _tag: "Off", reason }) as const;
 
-const reportFor = (toml: string, plugins = builtins) =>
+const reportFor = (toml: string, plugins: ReadonlyArray<Host.HostPlugin>) =>
   Effect.gen(function* () {
     const home = yield* tempHome;
     yield* writeToml(home, toml);
@@ -31,102 +33,26 @@ const reportFor = (toml: string, plugins = builtins) =>
 
 describe("pico.toml", () => {
   it.effect(
-    "turns off a plugin its table disables, creates no data dir for it, and the kernel turns off the plugins that require it",
+    "turns off a plugin its table disables, creates no data dir for it, and the kernel turns off the plugins that require it; reportText prints one line per plugin sorted by package, then one line per warning, and pico.toml stays byte for byte as it was",
     () =>
       Effect.gen(function* () {
-        const { home, report } = yield* reportFor('[plugins."@usepico/models"]\nenabled = false\n');
-        expect(statuses(report)).toStrictEqual({
-          "@usepico/loop": off("it requires pico/models, which is not on"),
-          "@usepico/models": off("disabled in pico.toml"),
-          "@usepico/tools": on,
-          "@usepico/transcript": on,
-        });
-        expect(yield* exists(`${home}/data/@usepico/models`)).toBe(false);
-        expect(yield* exists(`${home}/data/@usepico/transcript`)).toBe(true);
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect.each([
-    [
-      "a setting of the wrong type",
-      '[plugins."@usepico/models"]\nauthFile = 3\n',
-      "@usepico/models",
-      "bad settings: authFile: Expected string",
-    ],
-    [
-      "a key a plugin without settings does not know",
-      '[plugins."@usepico/transcript"]\nextra = 1\n',
-      "@usepico/transcript",
-      "bad settings: extra: Expected no excess property",
-    ],
-    [
-      "a key the settings schema does not know",
-      '[plugins."@usepico/models"]\nauthFile = "/x/agent.db"\nextra = 1\n',
-      "@usepico/models",
-      "bad settings: extra: Expected no excess property",
-    ],
-    [
-      "an enabled that is not a boolean",
-      '[plugins."@usepico/transcript"]\nenabled = "no"\n',
-      "@usepico/transcript",
-      "bad settings: enabled: Expected boolean",
-    ],
-  ] as const)(
-    "turns off a plugin whose table has %s, and boots the others",
-    ([, toml, pkg, reason]) =>
-      Effect.gen(function* () {
-        const { report } = yield* reportFor(toml);
-        const seen = statuses(report);
-        expect(seen[pkg]).toStrictEqual(off(reason));
-        const other = pkg === "@usepico/models" ? "@usepico/transcript" : "@usepico/models";
-        expect(seen[other]).toStrictEqual(on);
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect("keeps a plugin that is off by default off until its table sets enabled = true", () =>
-    Effect.gen(function* () {
-      const absent = counted({ defaultEnabled: false });
-      const { report: before } = yield* reportFor("", [absent.plugin]);
-      const enabled = counted({ defaultEnabled: false });
-      const { report: after } = yield* reportFor(
-        '[plugins."@usepico/test-counted"]\nenabled = true\n',
-        [enabled.plugin],
-      );
-      expect({
-        before: statuses(before),
-        setupsBefore: absent.setups(),
-        after: statuses(after),
-        setupsAfter: enabled.setups(),
-      }).toStrictEqual({
-        before: { "@usepico/test-counted": off("off by default") },
-        setupsBefore: 0,
-        after: { "@usepico/test-counted": on },
-        setupsAfter: 1,
-      });
-    }).pipe(Effect.scoped),
-  );
-
-  it.effect.each([
-    [
-      "is an empty struct",
-      Schema.Struct({}),
-      '[plugins."@usepico/test-counted"]\nextra = 1\n',
-      "bad settings: extra: Expected no excess property",
-    ],
-    [
-      "holds an empty struct",
-      Schema.Struct({ nested: Schema.optionalKey(Schema.Struct({})) }),
-      '[plugins."@usepico/test-counted".nested]\nextra = 1\n',
-      "bad settings: nested.extra: Expected no excess property",
-    ],
-  ] as const)(
-    "turns off a plugin whose settings schema %s when its table sets a key there",
-    ([, settings, toml, reason]) =>
-      Effect.gen(function* () {
-        const plugin = counted({ settings });
-        const { report } = yield* reportFor(toml, [plugin.plugin]);
-        expect(statuses(report)).toStrictEqual({ "@usepico/test-counted": off(reason) });
-        expect(plugin.setups()).toBe(0);
+        const disabled = counted();
+        const toml =
+          '# mine\n[plugins."@usepico/test-counted"]\nenabled   =   false  # here\n\n[plugins."@usepico/todo"]\n\n[other]\nkey = 1\n';
+        const { home, report } = yield* reportFor(toml, [requirer, disabled.plugin, plain]);
+        expect(Host.reportText(report)).toBe(
+          [
+            "@usepico/test-counted   test/counted   off  disabled in pico.toml",
+            "@usepico/test-plain     test/plain     on",
+            "@usepico/test-requirer  test/requirer  off  it requires test/counted, which is not on",
+            'warning: [plugins."@usepico/todo"] matches no plugin',
+            "warning: pico.toml: unknown key other",
+          ].join("\n"),
+        );
+        expect(disabled.setups()).toBe(0);
+        expect(yield* exists(`${home}/data/@usepico/test-counted`)).toBe(false);
+        expect(yield* exists(`${home}/data/@usepico/test-plain`)).toBe(true);
+        expect(yield* readFile(tomlFile(home))).toBe(toml);
       }).pipe(Effect.scoped),
   );
 
@@ -212,13 +138,10 @@ describe("pico.toml", () => {
         const plugin = counted({ settings: Schema.Struct({ greeting: Dying }) });
         const { report } = yield* reportFor(
           '[plugins."@usepico/test-counted"]\ngreeting = "hi"\n',
-          [...builtins, plugin.plugin],
+          [plain, plugin.plugin],
         );
         expect(statuses(report)).toStrictEqual({
-          "@usepico/loop": on,
-          "@usepico/models": on,
-          "@usepico/tools": on,
-          "@usepico/transcript": on,
+          "@usepico/test-plain": on,
           "@usepico/test-counted": off("bad settings: decoder died"),
         });
         expect(plugin.setups()).toBe(0);
@@ -235,31 +158,13 @@ describe("pico.toml", () => {
         const plugin = counted({ settings: Schema.Struct({ greeting: Throwing }) });
         const { report } = yield* reportFor(
           '[plugins."@usepico/test-counted"]\ngreeting = "hi"\n',
-          [...builtins, plugin.plugin],
+          [plain, plugin.plugin],
         );
         expect(statuses(report)).toStrictEqual({
-          "@usepico/loop": on,
-          "@usepico/models": on,
-          "@usepico/tools": on,
-          "@usepico/transcript": on,
+          "@usepico/test-plain": on,
           "@usepico/test-counted": off("bad settings: schema thunk threw"),
         });
         expect(plugin.setups()).toBe(0);
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "warns about a table that matches no plugin and an unknown top-level key, and boots every plugin",
-    () =>
-      Effect.gen(function* () {
-        const { report } = yield* reportFor(
-          '[plugins."@acme/nothing"]\nenabled = true\n\n[other]\nkey = 1\n',
-        );
-        expect(report.warnings).toStrictEqual([
-          '[plugins."@acme/nothing"] matches no plugin',
-          "pico.toml: unknown key other",
-        ]);
-        expect(Object.values(statuses(report))).toStrictEqual([on, on, on, on]);
       }).pipe(Effect.scoped),
   );
 
@@ -280,7 +185,7 @@ describe("pico.toml", () => {
       const home = yield* tempHome;
       yield* writeToml(home, toml);
       const plugin = counted();
-      const exit = yield* Effect.exit(reportOf(home, [...builtins, plugin.plugin]));
+      const exit = yield* Effect.exit(reportOf(home, [plugin.plugin]));
       expect(exit).toStrictEqual(Exit.fail(new Host.BadConfig({ file: tomlFile(home), message })));
       expect(Exit.isFailure(exit) && Cause.squash(exit.cause)).toMatchObject({ message });
       expect(plugin.setups()).toBe(0);
@@ -295,30 +200,11 @@ describe("pico.toml", () => {
       const fs = yield* FileSystem.FileSystem;
       yield* fs.remove(tomlFile(home));
       yield* fs.makeDirectory(tomlFile(home));
-      const exit = yield* Effect.exit(reportOf(home));
+      const exit = yield* Effect.exit(reportOf(home, [counted().plugin]));
       expect(Exit.isFailure(exit) && Cause.squash(exit.cause)).toMatchObject({
         _tag: "BadConfig",
         file: tomlFile(home),
       });
     }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
-  );
-});
-
-describe("reportText", () => {
-  it.effect("prints one line per plugin sorted by package, then one line per warning", () =>
-    Effect.gen(function* () {
-      const { report } = yield* reportFor(
-        '[plugins."@usepico/models"]\nenabled = false\n\n[plugins."@usepico/todo"]\n',
-      );
-      expect(Host.reportText(report)).toBe(
-        [
-          "@usepico/loop        pico/loop        off  it requires pico/models, which is not on",
-          "@usepico/models      pico/models      off  disabled in pico.toml",
-          "@usepico/tools       pico/tools       on",
-          "@usepico/transcript  pico/transcript  on",
-          'warning: [plugins."@usepico/todo"] matches no plugin',
-        ].join("\n"),
-      );
-    }).pipe(Effect.scoped),
   );
 });

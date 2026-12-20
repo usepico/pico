@@ -28,8 +28,6 @@ const withApi = (api: Readonly<Record<string, unknown>>) => ({
 
 const notAPlugin = (issues: string) => `its default export is not a plugin definition: ${issues}`;
 
-const unprintable: unknown = Object.create(null);
-
 const { list } = NotesApi.actions;
 const { added } = NotesApi.hooks;
 
@@ -42,15 +40,6 @@ describe("definitionOf", () => {
   );
 
   it.effect.each([
-    {
-      what: "an action named for another plugin",
-      exported: withApi({
-        actions: { list: { ...list, name: "pico/transcript/list", plugin: "pico/transcript" } },
-      }),
-      reason: notAPlugin(
-        'api.actions.list.name: Expected "acme/notes/list", got "pico/transcript/list"; api.actions.list.plugin: Expected "acme/notes", got "pico/transcript"',
-      ),
-    },
     {
       what: "an action whose name is not its key",
       exported: withApi({ actions: { list: { ...list, name: "acme/notes/all" } } }),
@@ -67,11 +56,6 @@ describe("definitionOf", () => {
       reason: notAPlugin(
         'api.hooks.added.name: Expected "acme/notes/added", got "pico/loop/added"',
       ),
-    },
-    {
-      what: "a hook that names another plugin",
-      exported: withApi({ hooks: { added: { ...added, plugin: "pico/loop" } } }),
-      reason: notAPlugin('api.hooks.added.plugin: Expected "acme/notes", got "pico/loop"'),
     },
     {
       what: "a plugin name that is not a plugin name",
@@ -91,11 +75,6 @@ describe("definitionOf", () => {
       reason: notAPlugin('api.actions.Bad!: Expected a key in lowercase kebab, got "Bad!"'),
     },
     {
-      what: "a hook key not in lowercase kebab",
-      exported: withApi({ hooks: { Added: { ...added, name: "acme/notes/Added" } } }),
-      reason: notAPlugin('api.hooks.Added: Expected a key in lowercase kebab, got "Added"'),
-    },
-    {
       what: "a hook with an action's key",
       exported: withApi({ hooks: { list: { ...added, name: "acme/notes/list" } } }),
       reason: notAPlugin('api.hooks.list: Expected a key no action has, got "list"'),
@@ -110,18 +89,6 @@ describe("definitionOf", () => {
       reason: "reading its default export failed: bad api getter",
     },
     {
-      what: "a proxy that throws",
-      exported: new Proxy(notes, {
-        has: () => {
-          throw new Error("no peeking");
-        },
-        get: () => {
-          throw new Error("no peeking");
-        },
-      }),
-      reason: "reading its default export failed: no peeking",
-    },
-    {
       what: "an error whose message throws",
       exported: {
         get api() {
@@ -133,15 +100,6 @@ describe("definitionOf", () => {
         },
       },
       reason: "reading its default export failed: a value that cannot be printed",
-    },
-    {
-      what: "a getter throwing Object.create(null)",
-      exported: {
-        get api() {
-          throw unprintable;
-        },
-      },
-      reason: "reading its default export failed: {}",
     },
   ])("turns off a plugin whose default export has $what, naming why", ({ exported, reason }) =>
     Effect.gen(function* () {

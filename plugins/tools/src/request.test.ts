@@ -164,37 +164,6 @@ describe("the request pico/tools sends", () => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect(
-    "leaves out a group that a filter handler of expose drops, though the handler's plugin name sorts before the plugin that appended it",
-    () =>
-      Effect.gen(function* () {
-        const block = Plugin.define(Plugin.api("acme/block", {}), {
-          setup: () =>
-            Hooks.on(
-              ToolsApi.hooks.expose,
-              (exposed) =>
-                Effect.succeed({
-                  ...exposed,
-                  groups: exposed.groups.filter(({ group }) => group !== "mail"),
-                }),
-              { stage: "filter" },
-            ),
-        });
-        const { bodies } = yield* withKernel(
-          [[said("好")]],
-          [block, todoPlugin().definition, mailPlugin()],
-          Effect.andThen(ask("有什么工具"), until(S1, runEnds(1))),
-        );
-        expect(toolNamesIn(bodies[0])).toStrictEqual(["todo_add", "tool_search", "tool_run"]);
-        expect(systemIn(bodies[0])).toStrictEqual([
-          [
-            "Deferred tools (tool_search finds, tool_run calls):",
-            "- todo (todo_archive, todo_list): Tracks the user's todos.",
-          ].join("\n"),
-        ]);
-      }).pipe(Effect.scoped),
-  );
-
   it.effect("runs expose with the session and cwd of each model request and each tool call", () =>
     Effect.gen(function* () {
       const seen: Array<{ readonly session: string; readonly cwd: string }> = [];

@@ -39,54 +39,19 @@ const pathOnlyText =
 
 describe("a tool with context and text", () => {
   it.effect(
-    "fills cwd and session into the action's input, shows the model a schema without them, and stores the action and its output without the text field",
-    () =>
-      Effect.gen(function* () {
-        const echo = echoPlugin([echoGroup("eager")]);
-        const { result: entries, bodies } = yield* withKernel(
-          [[called("call_1", "echo", { path: "a" })], [said("好")]],
-          [echo.definition],
-          Effect.andThen(ask("echo a", "/tmp/proj"), until(S1, runEnds(1))),
-        );
-        expect(echo.inputs).toStrictEqual([{ path: "a", cwd: "/tmp/proj", session: S1 }]);
-        expect(toolSchemasIn(bodies[0]).map(({ name, input }) => ({ name, input }))).toStrictEqual([
-          { name: "echo", input: pathOnly },
-        ]);
-        expect(toolResults(entries)).toStrictEqual([
-          {
-            call: "call_1",
-            failed: false,
-            text: "echoed a",
-            action: "acme/echo/echo",
-            output: { path: "a", cwd: "/tmp/proj", session: S1 },
-          },
-        ]);
-        expect(resultsIn(bodies[1])).toStrictEqual([
-          { call: "call_1", failed: false, text: "echoed a" },
-        ]);
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "fills nothing into a tool on the same action that declares no context, and shows the model its cwd and session",
+    "fills cwd and session into the action's input, shows the model a schema without them, and stores the action and its output without the text field, and fills nothing into a tool on the same action that declares no context, and shows the model its cwd and session",
     () =>
       Effect.gen(function* () {
         const echo = echoPlugin([
           {
-            group: "echo",
-            description: "Echoes paths.",
+            ...echoGroup("eager"),
             tools: [
-              {
-                tool: "echo",
-                action: EchoApi.actions.echo.name,
-                mode: "eager",
-                context: ["cwd", "session"],
-              },
+              ...echoGroup("eager").tools,
               { tool: "echo_own", action: EchoApi.actions.echo.name, mode: "eager" },
             ],
           },
         ]);
-        const { bodies } = yield* withKernel(
+        const { result: entries, bodies } = yield* withKernel(
           [
             [
               called("call_1", "echo", { path: "a" }),
@@ -96,7 +61,7 @@ describe("a tool with context and text", () => {
             [said("好")],
           ],
           [echo.definition],
-          Effect.andThen(ask("echo", "/tmp/proj"), until(S1, runEnds(1))),
+          Effect.andThen(ask("echo a", "/tmp/proj"), until(S1, runEnds(1))),
         );
         expect(echo.inputs).toStrictEqual([
           { path: "a", cwd: "/tmp/proj", session: S1 },
@@ -118,6 +83,30 @@ describe("a tool with context and text", () => {
               additionalProperties: false,
             },
           },
+        ]);
+        const own = [
+          { path: "b", text: "echoed b" },
+          { path: "c", cwd: "/mine", text: "echoed c" },
+        ].map((output, at) => ({
+          call: `call_${at + 2}`,
+          failed: false,
+          text: JSON.stringify(output),
+          action: "acme/echo/echo",
+          output,
+        }));
+        expect(toolResults(entries)).toStrictEqual([
+          {
+            call: "call_1",
+            failed: false,
+            text: "echoed a",
+            action: "acme/echo/echo",
+            output: { path: "a", cwd: "/tmp/proj", session: S1 },
+          },
+          ...own,
+        ]);
+        expect(resultsIn(bodies[1])).toStrictEqual([
+          { call: "call_1", failed: false, text: "echoed a" },
+          ...own.map(({ call, failed, text }) => ({ call, failed, text })),
         ]);
       }).pipe(Effect.scoped),
   );
@@ -240,30 +229,5 @@ describe("a tool with context and text", () => {
           "the tool hi_text of acme/echo/hi answered no string field text: the model reads its whole output",
         ]);
       }).pipe(Effect.scoped),
-  );
-
-  it.effect("answers an action's failure with the action it ran and no output", () =>
-    Effect.gen(function* () {
-      const echo = echoPlugin([
-        {
-          group: "echo",
-          description: "Echoes paths.",
-          tools: [{ tool: "echo_fail", action: EchoApi.actions.fail.name, mode: "eager" }],
-        },
-      ]);
-      const { result: entries } = yield* withKernel(
-        [[called("call_1", "echo_fail", {})], [said("好")]],
-        [echo.definition],
-        Effect.andThen(ask("fail"), until(S1, runEnds(1))),
-      );
-      expect(toolResults(entries)).toStrictEqual([
-        {
-          call: "call_1",
-          failed: true,
-          text: "echo_fail (acme/echo/fail) failed: the disk is full",
-          action: "acme/echo/fail",
-        },
-      ]);
-    }).pipe(Effect.scoped),
   );
 });

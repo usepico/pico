@@ -19,7 +19,7 @@ id = 'tools: renamed tools are numbered in the order the groups come in'
 file = 'plugins/tools/src/registry.ts'
 find = 'for (const each of tools.filter((one) => !keeps(one)).toSorted(byAction)) {'
 replace = 'for (const each of tools.filter((one) => !keeps(one))) {'
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups and their tools come in' }
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context and text' }
 
 [[mutant]]
 id = 'tools: a number makes a cut name longer than 64 characters'
@@ -37,7 +37,7 @@ find = '''
   );'''
 replace = '''
   const ordered = [...shown];'''
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = "numbers groups that share a name, in the order of each one's smallest action name, with a warning each" }
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = "numbers groups that share a name, in the order of each one's smallest action name, counting a tool that is left out, skipping a number another group's name has, and each time the same group comes in, with a warning each" }
 
 [[mutant]]
 id = 'tools: a stream action becomes a tool'
@@ -166,21 +166,21 @@ find = '''
   byText(groupKey(a.group), groupKey(b.group));'''
 replace = '''
   byText(settings(a), settings(b));'''
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry whatever order same-name groups come in when they share their smallest action' }
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context and text' }
 
 [[mutant]]
 id = 'tools: same-name groups that tie on their smallest action are numbered in the order they come in'
 file = 'plugins/tools/src/registry.ts'
 find = '([, a], [, b]) => byText(a.action, b.action) || byText(groupKey(a.group), groupKey(b.group)),'
 replace = '([, a], [, b]) => byText(a.action, b.action),'
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry whatever order same-name groups come in when they share their smallest action' }
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context and text' }
 
 [[mutant]]
 id = 'tools: a group that comes in twice is one group'
 file = 'plugins/tools/src/registry.ts'
 find = '          at,'
 replace = '          at: groups.indexOf(group),'
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'numbers a group each time it comes in, even when the same group comes in twice' }
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = "numbers groups that share a name, in the order of each one's smallest action name, counting a tool that is left out, skipping a number another group's name has, and each time the same group comes in, with a warning each" }
 
 [[mutant]]
 id = 'tools: the tie key of a group joins its parts with newlines'
@@ -205,14 +205,14 @@ replace = '''
       )
       .toSorted(byText),
   ].join("\n");'''
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry whatever order same-name groups come in when a description holds what reads like a tool' }
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context and text' }
 
 [[mutant]]
 id = 'tools: same-name groups are numbered by the smallest action of their tools that stay'
 file = 'plugins/tools/src/registry.ts'
 find = '(smallest, each) => (each.action < smallest ? each.action : smallest),'
 replace = '(smallest) => smallest,'
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'numbers same-name groups by the smallest action each one exposes, counting a tool that is left out' }
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = "numbers groups that share a name, in the order of each one's smallest action name, counting a tool that is left out, skipping a number another group's name has, and each time the same group comes in, with a warning each" }
 
 [[mutant]]
 id = 'tools: a warning two groups share is logged twice'
@@ -223,14 +223,14 @@ replace = '''
         const fresh = warnings.filter((each) => !warned.has(each));
         for (const each of fresh) warned.add(each);
         yield* Effect.forEach(fresh, (each) => Effect.logWarning(each), { discard: true });'''
-catcher = { test = 'plugins/tools/src/tool-call.test.ts', title = 'names tools and groups and logs warnings the same whichever plugin exposes its groups first, and logs a warning two groups share once' }
+catcher = { test = 'plugins/tools/src/tool-call.test.ts', title = 'renames clashing tools and groups after their actions, leaves out a tool with no action or a stream action, logs each warning once, and answers a call to an old name with the new names' }
 
 [[mutant]]
 id = 'tools: a same-name group takes a number another group already has as its name'
 file = 'plugins/tools/src/registry.ts'
 find = '    while (taken.has(`${group.group}_${n}`)) n++;'
 replace = ''
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = "skips a number another group's name already has when it numbers same-name groups" }
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = "numbers groups that share a name, in the order of each one's smallest action name, counting a tool that is left out, skipping a number another group's name has, and each time the same group comes in, with a warning each" }
 
 [[mutant]]
 id = "tools: context fields are not filled into the action's input"
@@ -334,7 +334,7 @@ find = '''
             action: tool.action,'''
 replace = '''
             ...failed(failedText(tool, outcome.code, outcome.message)),'''
-catcher = { test = 'plugins/tools/src/context.test.ts', title = "answers an action's failure with the action it ran and no output" }
+catcher = { test = 'plugins/tools/src/tool-call.test.ts', title = "answers an action's failure as failed with the tool, the action, the code and the kernel's message: invalid input, a timeout, and a call the action-call hook blocks" }
 
 [[mutant]]
 id = "tools: an output of null counts as an object"
@@ -365,14 +365,14 @@ file = 'plugins/tools/src/registry.ts'
 find = '''
   byText(settings(a), settings(b)) ||'''
 replace = ''
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry whatever order tools that differ only in context and text come in' }
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context and text' }
 
 [[mutant]]
 id = 'tools: same-name groups that differ only in their tools context or text are numbered in the order they come in'
 file = 'plugins/tools/src/registry.ts'
 find = 'JSON.stringify([action, tool, mode, context, text]),'
 replace = 'JSON.stringify([action, tool, mode]),'
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry whatever order tools that differ only in context and text come in' }
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context and text' }
 
 [[mutant]]
 id = 'tools: a declared text field that holds a non-string is the text the model reads'
@@ -386,7 +386,7 @@ id = "tools: a tool that declares no context gets the context fields its action'
 file = 'plugins/tools/src/registry.ts'
 find = 'const filled = context.filter((field) => Object.hasOwn(fields, field));'
 replace = 'const filled = (["cwd", "session"] as const).filter((field) => Object.hasOwn(fields, field));'
-catcher = { test = 'plugins/tools/src/context.test.ts', title = "fills nothing into a tool on the same action that declares no context, and shows the model its cwd and session" }
+catcher = { test = 'plugins/tools/src/context.test.ts', title = "fills cwd and session into the action's input, shows the model a schema without them, and stores the action and its output without the text field" }
 
 [[mutant]]
 id = 'tools: the deferred tools list goes before the skills list'
@@ -421,21 +421,21 @@ id = 'tools: run answers a renamed tool as unknown'
 file = 'plugins/tools/src/run.ts'
 find = 'now === undefined ? unknownText(name, closest(known, name)) : renamedToolText(name, now),'
 replace = 'unknownText(name, closest(known, name)),'
-catcher = { test = 'plugins/tools/src/run.test.ts', title = 'fails on a name no tool has with the closest names, on a tool the expose hook hides from the session as on such a name, and on a renamed tool with its new names, naming no action' }
+catcher = { test = 'plugins/tools/src/run.test.ts', title = "answers the output of an eager or a deferred tool's action as it is, text field included, with the tool's context fields filled from session and cwd" }
 
 [[mutant]]
 id = 'tools: run names the new tools of a renamed one with their actions'
 file = 'plugins/tools/src/model-text.ts'
 find = '`${name} was renamed: ${tools.map(({ tool }) => tool).join(", ")}`;'
 replace = '`${name} was renamed: ${tools.map(({ tool, action }) => `${tool} (${action})`).join(", ")}`;'
-catcher = { test = 'plugins/tools/src/run.test.ts', title = 'fails on a name no tool has with the closest names, on a tool the expose hook hides from the session as on such a name, and on a renamed tool with its new names, naming no action' }
+catcher = { test = 'plugins/tools/src/run.test.ts', title = "answers the output of an eager or a deferred tool's action as it is, text field included, with the tool's context fields filled from session and cwd" }
 
 [[mutant]]
 id = "tools: run's failure names the action"
 file = 'plugins/tools/src/model-text.ts'
 find = '`${tool} ${code}: ${message.replaceAll(action, tool)}`;'
 replace = '`${tool} ${code}: ${message}`;'
-catcher = { test = 'plugins/tools/src/run.test.ts', title = 'fails when the action fails, with the tool, the code and the message, the action named as the tool: invalid input, a failure of the action, and a call the action-call hook blocks' }
+catcher = { test = 'plugins/tools/src/run.test.ts', title = "answers the output of an eager or a deferred tool's action as it is, text field included, with the tool's context fields filled from session and cwd" }
 
 [[mutant]]
 id = "tools: search answers only tool_search's first 5"

@@ -24,13 +24,11 @@ import { type ToolGroup, ToolsApi } from "@usepico/tools/api";
 import { transcript } from "@usepico/transcript";
 import { type Entry, SessionId } from "@usepico/transcript/api";
 
-export { tempDir, untilSleeping, warningsInto } from "@usepico/kernel/testing";
-export { readAll, runEnds, toolResults, until } from "@usepico/loop/testing";
-export { fable } from "@usepico/models/testing";
+export { untilSleeping, warningsInto } from "@usepico/kernel/testing";
+export { runEnds, toolResults, until } from "@usepico/loop/testing";
 
 export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 export const I1 = InputId.make("01KDVDNAZ9GMVY4WD7SY5WWXHK");
-export const I2 = InputId.make("01KDVDNAZFKHP1DQ6EJXHTHPZS");
 
 export const TodoApi = Plugin.api("acme/todo", {
   actions: {
@@ -146,12 +144,10 @@ export const KitApi = Plugin.api("acme/kit", {
   },
 });
 
-// acme/kit exposes the groups it is given; hang signals when it starts and when it is stopped.
+// acme/kit exposes the groups it is given; hang signals when it starts.
 export const kitPlugin = (groups: ReadonlyArray<ToolGroup>) =>
   Effect.gen(function* () {
     const hanging = yield* Deferred.make<void>();
-    const stopped = yield* Deferred.make<void>();
-    let hangs = 0;
     const definition = Plugin.define(KitApi, {
       setup: () =>
         Effect.gen(function* () {
@@ -161,20 +157,14 @@ export const kitPlugin = (groups: ReadonlyArray<ToolGroup>) =>
             { stage: "extend" },
           );
           return {
-            hang: {
-              run: () =>
-                Effect.andThen(
-                  Effect.sync(() => hangs++),
-                  Effect.andThen(Deferred.succeed(hanging, undefined), Effect.never),
-                ).pipe(Effect.onInterrupt(() => Deferred.succeed(stopped, undefined))),
-            },
+            hang: { run: () => Effect.andThen(Deferred.succeed(hanging, undefined), Effect.never) },
             slow: { run: () => Effect.as(Effect.sleep(Duration.seconds(20)), "done") },
             count: { run: ({ text }) => Effect.succeed(text.split(" ").length) },
             watch: { run: () => Effect.succeed(Stream.empty) },
           };
         }),
     });
-    return { definition, hanging, stopped, hangs: () => hangs };
+    return { definition, hanging };
   });
 
 const Where = {
@@ -242,21 +232,20 @@ export const echoPlugin = (groups: ReadonlyArray<ToolGroup>) => {
 type Definition = Kernel.Enabled["definition"];
 
 export interface Options {
-  readonly dir?: string;
   readonly more?: Effect.Effect<void, never, Hooks>;
 }
 
-// Starts a kernel on dir, or a temp directory, with the model endpoint answering `replies`, runs
-// script once every plugin is up, and stops the kernel when the script ends.
+// Starts a kernel on a temp directory with the model endpoint answering `replies`, runs script
+// once every plugin is up, and stops the kernel when the script ends.
 export const withKernel = <A>(
   replies: ReadonlyArray<Reply>,
   plugins: ReadonlyArray<Definition>,
   script: Script<A>,
-  { dir, more = Effect.void }: Options = {},
+  { more = Effect.void }: Options = {},
 ) =>
   Effect.gen(function* () {
     const fake = fakeAnthropic(replies);
-    const root = dir ?? (yield* tempDir);
+    const root = yield* tempDir;
     const models = yield* anthropicModels(fake, root);
     const result = yield* boot(
       [

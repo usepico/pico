@@ -91,56 +91,34 @@ const kernelWith = <A>(script: Parameters<typeof withKernel<A>>[2]) =>
 
 describe("pico/tools/run", () => {
   it.effect(
-    "answers the output of an eager or a deferred tool's action as it is, text field included, with the tool's context fields filled from session and cwd",
+    "answers the output of an eager or a deferred tool's action as it is, text field included, with the tool's context fields filled from session and cwd; fails on a name no tool has with the closest names, on a tool the expose hook hides from the session as on such a name, and on a renamed tool with its new names, naming no action; and fails when the action fails, with the tool, the code and the message, the action named as the tool: invalid input, a failure of the action, and a call the action-call hook blocks",
     () =>
       Effect.gen(function* () {
         const { result, inputs } = yield* kernelWith(
           Effect.all([
             run("echo", { path: "a.txt", cwd: "/elsewhere" }),
             run("mail_archive", { before: "2026-01-01" }),
+            failure("mail_lst", {}),
+            failure("mail_send", { to: "a@example.com", text: "hi" }),
+            run("mail_send", { to: "a@example.com", text: "hi" }, S2),
+            failure("say", {}),
+            failure("todo_add", {}),
+            failure("fail", {}),
+            failure("todo_archive", {}),
           ]),
         );
         expect(result).toStrictEqual([
           { path: "a.txt", cwd, session: S1, text: "echoed a.txt" },
           "archived before 2026-01-01",
-        ]);
-        expect(inputs).toStrictEqual([{ path: "a.txt", cwd, session: S1 }]);
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "fails on a name no tool has with the closest names, on a tool the expose hook hides from the session as on such a name, and on a renamed tool with its new names, naming no action",
-    () =>
-      Effect.gen(function* () {
-        const { result } = yield* kernelWith(
-          Effect.all([
-            failure("mail_lst", {}),
-            failure("mail_send", { to: "a@example.com", text: "hi" }),
-            run("mail_send", { to: "a@example.com", text: "hi" }, S2),
-            failure("say", {}),
-          ]),
-        );
-        expect(result).toStrictEqual([
           "No tool mail_lst. Closest: mail_list, fail, todo_list",
           "No tool mail_send. Closest: mail_list, fail, mail_archive",
           "sent to a@example.com",
           "say was renamed: acme_echo_count, acme_echo_hi",
-        ]);
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "fails when the action fails, with the tool, the code and the message, the action named as the tool: invalid input, a failure of the action, and a call the action-call hook blocks",
-    () =>
-      Effect.gen(function* () {
-        const { result } = yield* kernelWith(
-          Effect.all([failure("todo_add", {}), failure("fail", {}), failure("todo_archive", {})]),
-        );
-        expect(result).toStrictEqual([
           'todo_add invalid: invalid input for todo_add: Missing key at ["title"]',
           "fail failed: the disk is full",
           "todo_archive denied: archiving is off",
         ]);
+        expect(inputs).toStrictEqual([{ path: "a.txt", cwd, session: S1 }]);
       }).pipe(Effect.scoped),
   );
 

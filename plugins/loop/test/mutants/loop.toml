@@ -1394,30 +1394,44 @@ catcher = { test = 'plugins/loop/src/request.test.ts', title = "are the session'
 [[mutant]]
 id = 'loop: an entry a request handler adds at or below last reaches the model'
 file = 'plugins/loop/src/render.ts'
-find = 'const added = addedBelow(entries, request.entries, last);'
-replace = 'const added = addedBelow(entries, [], last);'
+find = 'const added = addedBelow(passed, request.entries, last);'
+replace = 'const added = addedBelow(passed, [], last);'
 catcher = { test = 'plugins/loop/src/request.test.ts', title = 'at the seq of a session entry of another kind fails the request: the run ends Failed and render fails, both naming the seq and the newest seq; above last it reaches the model' }
 
 [[mutant]]
 id = 'loop: an entry a request handler adds above last fails the request'
 file = 'plugins/loop/src/render.ts'
-find = '    if (entry.seq > last) return false;'
-replace = '    if (entry.seq > last + 1) return false;'
+find = 'entry.seq <= last && passed'
+replace = 'entry.seq <= last + 1 && passed'
 catcher = { test = 'plugins/loop/src/request.test.ts', title = 'at the seq of a session entry of another kind fails the request: the run ends Failed and render fails, both naming the seq and the newest seq; above last it reaches the model' }
 
 [[mutant]]
 id = "loop: an entry a request handler adds at a session input's seq with another key reaches the model"
 file = 'plugins/loop/src/render.ts'
-find = ' && keyOf(a) === keyOf(b);'
-replace = ';'
+find = 'JSON.stringify([entry.kind, keyOf(entry)])'
+replace = 'JSON.stringify([entry.kind])'
 catcher = { test = 'plugins/loop/src/request.test.ts', title = 'at the seq of a session input with another key fails the request, while a filter handler that changes the data of an entry in place reaches the model' }
 
 [[mutant]]
 id = 'loop: a request handler that changes the data of an entry fails the request'
 file = 'plugins/loop/src/render.ts'
-find = ' && keyOf(a) === keyOf(b);'
-replace = ' && keyOf(a) === keyOf(b) && a.data === b.data;'
+find = 'JSON.stringify([entry.kind, keyOf(entry)])'
+replace = 'JSON.stringify([entry.kind, keyOf(entry), entry.data])'
 catcher = { test = 'plugins/loop/src/request.test.ts', title = 'at the seq of a session input with another key fails the request, while a filter handler that changes the data of an entry in place reaches the model' }
+
+[[mutant]]
+id = "loop: an entry a request handler adds at the seq of an entry of another kind with the same key reaches the model"
+file = 'plugins/loop/src/render.ts'
+find = 'JSON.stringify([entry.kind, keyOf(entry)])'
+replace = 'JSON.stringify([keyOf(entry)])'
+catcher = { test = 'plugins/loop/src/request.test.ts', title = 'at the seq of an entry of another kind with the same key fails the request' }
+
+[[mutant]]
+id = 'loop: the request check reads the entries the hook started with after handlers changed them in place'
+file = 'plugins/loop/src/render.ts'
+find = 'const added = addedBelow(passed, request.entries, last);'
+replace = 'const added = addedBelow(identities(entries), request.entries, last);'
+catcher = { test = 'plugins/loop/src/request.test.ts', title = 'pushed into the entries the hook started with, at the seq of an entry it then drops from them in place, fails the request' }
 
 [[mutant]]
 id = "loop: render checks added entries against through, not the session's newest seq"

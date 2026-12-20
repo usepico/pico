@@ -400,6 +400,62 @@ describe("an entry a request handler adds", () => {
         expect(changed.seen.map(({ messages }) => messages)).toStrictEqual([[user("hello")]]);
       }).pipe(Effect.scoped),
   );
+
+  it.effect("at the seq of an entry of another kind with the same key fails the request", () =>
+    Effect.gen(function* () {
+      const models = yield* scriptedModels;
+      const seen = yield* asUi(
+        models,
+        Effect.gen(function* () {
+          yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+          yield* Actions.call(TranscriptApi.actions.write, {
+            session: S1,
+            entries: [{ kind: "acme/note", key: I1, data: {} }],
+          });
+          const note = seqOf(yield* readAll(S1), "acme/note");
+          return { note, rendered: yield* renderFailure };
+        }),
+        { more: () => appendingAt((value) => seqOf(value.entries, "acme/note"), I1) },
+      );
+      expect(seen.rendered).toBe(refused("input", seen.note, seen.note));
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "pushed into the entries the hook started with, at the seq of an entry it then drops from them in place, fails the request",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        const seen = yield* asUi(
+          models,
+          Effect.gen(function* () {
+            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+            const model = seqOf(yield* readAll(S1), "model");
+            return { model, rendered: yield* renderFailure };
+          }),
+          {
+            more: () =>
+              Hooks.on(
+                request,
+                (value) => {
+                  const entries = value.entries as Array<LoopEntry>;
+                  const at = entries.findIndex((entry) => entry.kind === "model");
+                  const [dropped] = entries.splice(at, 1);
+                  entries.push({
+                    seq: dropped?.seq ?? Seq.make(-1),
+                    kind: "input",
+                    key: notice,
+                    data: { from: PluginName.make("test/x"), notice: true, text: "INDEX" },
+                  });
+                  return Effect.succeed(value);
+                },
+                { stage: "extend" },
+              ),
+          },
+        );
+        expect(seen.rendered).toBe(refused("input", seen.model, seen.model));
+      }).pipe(Effect.scoped),
+  );
 });
 
 describe("the request hook's system parts", () => {

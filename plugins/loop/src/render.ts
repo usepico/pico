@@ -10,21 +10,16 @@ import { catchUp } from "./session-reader.ts";
 
 const keyOf = (entry: LoopEntry) => ("key" in entry ? entry.key : undefined);
 
-const sameEntry = (a: LoopEntry, b: LoopEntry) =>
-  a.seq === b.seq && a.kind === b.kind && keyOf(a) === keyOf(b);
+const identityOf = (entry: LoopEntry) => JSON.stringify([entry.kind, keyOf(entry)]);
+
+const identities = (entries: ReadonlyArray<LoopEntry>) =>
+  new Map(entries.map((entry) => [entry.seq, identityOf(entry)]));
 
 const addedBelow = (
-  passed: ReadonlyArray<LoopEntry>,
+  passed: ReadonlyMap<Seq, string>,
   returned: ReadonlyArray<LoopEntry>,
   last: Seq,
-) => {
-  const bySeq = new Map(passed.map((entry) => [entry.seq, entry]));
-  return returned.find((entry) => {
-    if (entry.seq > last) return false;
-    const passedIn = bySeq.get(entry.seq);
-    return passedIn === undefined || !sameEntry(passedIn, entry);
-  });
-};
+) => returned.find((entry) => entry.seq <= last && passed.get(entry.seq) !== identityOf(entry));
 
 export const renderRequest = (
   session: SessionId,
@@ -34,6 +29,7 @@ export const renderRequest = (
   last: Seq,
 ) =>
   Effect.gen(function* () {
+    const passed = identities(entries);
     const request = yield* Hooks.run(LoopApi.hooks.request, {
       session,
       cwd,
@@ -43,7 +39,7 @@ export const renderRequest = (
       tools: [],
       entries,
     });
-    const added = addedBelow(entries, request.entries, last);
+    const added = addedBelow(passed, request.entries, last);
     if (added !== undefined)
       return yield* ActionFailed.failed(
         `the request hook added an entry of kind ${added.kind} at seq ${added.seq}, at or below the session's newest seq ${last}; an added entry needs a seq above ${last}`,

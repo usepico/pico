@@ -1,23 +1,19 @@
 // Runs pico/repl on a real kernel with the real pico/transcript, pico/models, whose requests a fetch
-// double of Anthropic's endpoint answers, pico/loop, pico/tools, pico/jobs, pico/shell and
-// pico/profiles, beside acme/probe, whose tools the cells call, and test/ui, which runs the test's
-// script. Each cell runs in a real Bun process.
+// double of Anthropic's endpoint answers, pico/loop and pico/tools, beside acme/probe, whose tools
+// the cells call, and test/ui, which runs the test's script. Each cell runs in a real Bun process.
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
-import { jobs } from "@usepico/jobs";
 import type * as Kernel from "@usepico/kernel";
 import { type Script, withKernel as boot } from "@usepico/kernel/testing";
 import { Action, Actions, Hooks, Plugin } from "@usepico/kernel-api";
 import { loop } from "@usepico/loop";
 import { InputId, LoopApi } from "@usepico/loop/api";
 import { anthropicModels, fable, fakeAnthropic, type Reply } from "@usepico/models/testing";
-import { profiles } from "@usepico/profiles";
 import { repl } from "@usepico/repl";
 import { ReplApi } from "@usepico/repl/api";
-import { shell } from "@usepico/shell";
 import { tools } from "@usepico/tools";
 import { ToolsApi } from "@usepico/tools/api";
 import { transcript } from "@usepico/transcript";
@@ -31,9 +27,6 @@ export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 export const S2 = SessionId.make("01KDVDNA00Y5ZJ9J6DJ1N2CK3M");
 export const I1 = InputId.make("01KDVDNAZ9GMVY4WD7SY5WWXHK");
 
-// A profile that hides acme/probe's note tool.
-export const profileSettings = { profiles: { "no-notes": { deny: ["acme/probe/note"] } } };
-
 export const ProbeApi = Plugin.api("acme/probe", {
   actions: {
     wait: Action.command({
@@ -41,6 +34,11 @@ export const ProbeApi = Plugin.api("acme/probe", {
       timeout: Duration.minutes(1),
       input: Schema.Struct({ ms: Schema.Int }),
       output: Schema.Struct({ waited: Schema.Int }),
+    }),
+    where: Action.command({
+      description: "Tell where it was called from.",
+      input: Schema.Struct({ cwd: Schema.String, session: Schema.String }),
+      output: Schema.Struct({ cwd: Schema.String, session: Schema.String }),
     }),
     note: Action.command({
       description: "Keep a note about the printer.",
@@ -60,9 +58,14 @@ export const ProbeApi = Plugin.api("acme/probe", {
   },
 });
 
-// acme/probe exposes wait, hang and hold as eager tools and note as a deferred one. It counts the
-// waits that run at once, and signals when hang and hold start.
+// acme/probe exposes wait, where, hang and hold as eager tools and note as a deferred one, which S2
+// does not get. It counts the waits that run at once, and signals when hang and hold start.
 export const probePlugin = Effect.gen(function* () {
+  const note = {
+    tool: "probe_note",
+    action: ProbeApi.actions.note.name,
+    mode: "deferred",
+  } as const;
   const hanging = yield* Deferred.make<void>();
   const holding = yield* Deferred.make<void>();
   const released = yield* Deferred.make<void>();
@@ -83,9 +86,15 @@ export const probePlugin = Effect.gen(function* () {
                   description: "Checks how cells call tools.",
                   tools: [
                     { tool: "probe_wait", action: ProbeApi.actions.wait.name, mode: "eager" },
+                    {
+                      tool: "probe_where",
+                      action: ProbeApi.actions.where.name,
+                      mode: "eager",
+                      context: ["cwd", "session"],
+                    },
                     { tool: "probe_hang", action: ProbeApi.actions.hang.name, mode: "eager" },
                     { tool: "probe_hold", action: ProbeApi.actions.hold.name, mode: "eager" },
-                    { tool: "probe_note", action: ProbeApi.actions.note.name, mode: "deferred" },
+                    ...(exposed.session === S2 ? [] : [note]),
                   ],
                 } as const,
               ],
@@ -103,6 +112,7 @@ export const probePlugin = Effect.gen(function* () {
                 return { waited: ms };
               }),
           },
+          where: { run: (where) => Effect.succeed(where) },
           note: { run: ({ text }) => Effect.succeed({ kept: text }) },
           hang: { run: () => Effect.andThen(Deferred.succeed(hanging, undefined), Effect.never) },
           hold: {
@@ -171,9 +181,6 @@ export const withKernel = <A>(
         ["models", models.definition, models.settings],
         ["loop", loop],
         ["tools", tools],
-        ["jobs", jobs],
-        ["shell", shell],
-        ["profiles", profiles, profileSettings],
         ["repl", repl],
         ...plugins.map((definition, at) => [`plugin-${at}`, definition] as const),
       ],

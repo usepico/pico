@@ -20,12 +20,15 @@ import {
   failingFinish,
   fileExists,
   fileText,
+  gated,
   hangingStart,
   groupPids,
   I2,
+  killedAtEnd,
   nextRequest,
   notices,
   polled,
+  released,
   reply,
   runEnds,
   S1,
@@ -82,18 +85,19 @@ describe("a daemon restart", () => {
       Effect.gen(function* () {
         const dir = yield* tempDir;
         const cwd = yield* tempDir;
+        yield* killedAtEnd(dir);
         const models = yield* scriptedModels;
         yield* asUi(
           dir,
           models,
           Effect.gen(function* () {
             yield* started(cwd);
-            yield* answer(models, calls("bash", { command: "sleep 40; echo bg" }));
+            yield* answer(models, calls("bash", { command: gated("bg") }));
             yield* reply(yield* nextRequest(models), text("ok"));
             yield* until(S1, runEnds(1));
             yield* create(S2, cwd);
             yield* Actions.call(LoopApi.actions.send, { session: S2, id: I2, text: "run it" });
-            yield* answer(models, calls("bash", { command: "sleep 6; echo fg" }));
+            yield* answer(models, calls("bash", { command: gated("fg") }));
             yield* polled(
               Effect.map(commandDirs(dir), (all) => (all.length === 2 ? all : undefined)),
             );
@@ -101,18 +105,25 @@ describe("a daemon restart", () => {
         );
         const commands = yield* commandDirs(dir);
         const alive = yield* Effect.forEach(commands, ({ pgid }) => groupPids(pgid));
-        const texts = yield* second(dir, models, [S1, S2], { jobs: failingFinish(1) });
         const [background, foreground] = [
-          commands.find(({ command }) => command.startsWith("sleep 40")),
-          commands.find(({ command }) => command.startsWith("sleep 6")),
+          commands.find(({ command }) => command === gated("bg")),
+          commands.find(({ command }) => command === gated("fg")),
         ];
+        // The next start leaves no trace of finding a command still running, so the commands keep
+        // running for 2 s after it writes the foreground one's job file, right before that check.
+        yield* Effect.forkScoped(
+          polled(
+            fileExists(`${foreground?.path}/job`).pipe(Effect.map((is) => is || undefined)),
+          ).pipe(Effect.andThen(Effect.sleep("2 seconds")), Effect.andThen(released(cwd))),
+        );
+        const texts = yield* second(dir, models, [S1, S2], { jobs: failingFinish(1) });
         expect(alive.map((pids) => pids.length > 0)).toStrictEqual([true, true]);
         expect(texts).toStrictEqual([
           [
             report(
               background?.path.split("/").at(-1) ?? "",
               "done",
-              "sleep 40; echo bg",
+              gated("bg"),
               "bg\n[exit code 0]",
               background?.path ?? "",
             ),
@@ -121,7 +132,7 @@ describe("a daemon restart", () => {
             report(
               foreground?.path.split("/").at(-1) ?? "",
               "done",
-              "sleep 6; echo fg",
+              gated("fg"),
               "fg\n[exit code 0]",
               foreground?.path ?? "",
             ),
@@ -137,13 +148,14 @@ describe("a daemon restart", () => {
       Effect.gen(function* () {
         const dir = yield* tempDir;
         const cwd = yield* tempDir;
+        yield* killedAtEnd(dir);
         const models = yield* scriptedModels;
         yield* asUi(
           dir,
           models,
           Effect.gen(function* () {
             yield* started(cwd);
-            yield* answer(models, calls("bash", { command: "sleep 3; echo adopted" }));
+            yield* answer(models, calls("bash", { command: gated("adopted") }));
             yield* polled(
               Effect.map(commandDirs(dir), (all) => (all.length === 1 ? true : undefined)),
             );
@@ -152,13 +164,14 @@ describe("a daemon restart", () => {
         const hanging = yield* hangingStart;
         yield* asUi(dir, models, Deferred.await(hanging.called), { jobs: hanging.definition });
         const [command] = yield* commandDirs(dir);
+        yield* released(cwd);
         const texts = yield* second(dir, models, [S1]);
         expect(texts).toStrictEqual([
           [
             report(
               command?.path.split("/").at(-1) ?? "",
               "done",
-              "sleep 3; echo adopted",
+              gated("adopted"),
               "adopted\n[exit code 0]",
               command?.path ?? "",
             ),
@@ -240,6 +253,7 @@ describe("a daemon restart", () => {
       Effect.gen(function* () {
         const dir = yield* tempDir;
         const cwd = yield* tempDir;
+        yield* killedAtEnd(dir);
         const models = yield* scriptedModels;
         yield* asUi(
           dir,

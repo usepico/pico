@@ -11,7 +11,9 @@ import {
   commandDirs,
   fileExists,
   fileText,
+  groupEnded,
   groupPids,
+  killedAtEnd,
   nextRequest,
   reply,
   runEnds,
@@ -97,7 +99,7 @@ describe("a command that ends within 30 seconds", () => {
           text: "started\n[exit code 0]",
         });
         expect(seen.millis).toBeLessThan(1000);
-        expect(yield* groupPids(command?.pgid ?? 0)).toStrictEqual([]);
+        yield* groupEnded(command?.pgid ?? 0);
       }).pipe(Effect.scoped),
   );
 
@@ -131,6 +133,7 @@ describe("a command that ends within 30 seconds", () => {
     Effect.gen(function* () {
       const dir = yield* tempDir;
       const cwd = yield* tempDir;
+      yield* killedAtEnd(dir);
       const seen = yield* asUi(
         dir,
         yield* scriptedModels,
@@ -153,7 +156,7 @@ describe("a command that ends within 30 seconds", () => {
       });
       expect(seen.millis).toBeGreaterThanOrEqual(2000);
       expect(seen.millis).toBeLessThan(4000);
-      expect(yield* groupPids(command?.pgid ?? 0)).toStrictEqual([]);
+      yield* groupEnded(command?.pgid ?? 0);
       expect(yield* fileText(`${command?.path}/exit`)).toBe("timeout 2\n");
     }).pipe(Effect.scoped),
   );
@@ -164,6 +167,7 @@ describe("a command that ends within 30 seconds", () => {
       Effect.gen(function* () {
         const dir = yield* tempDir;
         const cwd = yield* tempDir;
+        yield* killedAtEnd(dir);
         const seen = yield* asUi(
           dir,
           yield* scriptedModels,
@@ -178,11 +182,11 @@ describe("a command that ends within 30 seconds", () => {
             }
             process.kill(command.pid, "SIGKILL");
             const done = yield* Fiber.join(call);
-            return { done, command, left: yield* groupPids(command.pgid) };
+            yield* groupEnded(command.pgid);
+            return { done };
           }),
         );
         expect(seen.done).toMatchObject({ _tag: "Done", exit: { _tag: "Lost" } });
-        expect(seen.left).toStrictEqual([]);
       }).pipe(Effect.scoped),
   );
 });

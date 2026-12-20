@@ -14,12 +14,16 @@ import {
   create,
   fileExists,
   fileText,
+  gated,
+  groupEnded,
   groupPids,
   hangingStart,
+  killedAtEnd,
   lostStart,
   nextRequest,
   notices,
   polled,
+  released,
   reply,
   S1,
   scriptedModels,
@@ -36,6 +40,7 @@ describe("moving a command to the background", () => {
       Effect.gen(function* () {
         const dir = yield* tempDir;
         const cwd = yield* tempDir;
+        yield* killedAtEnd(dir);
         const seen = yield* asUi(
           dir,
           yield* scriptedModels,
@@ -43,7 +48,7 @@ describe("moving a command to the background", () => {
             yield* create(S1, cwd);
             const from = yield* Clock.currentTimeMillis;
             const result = yield* Actions.call(ShellApi.actions.run, {
-              command: "sleep 40; echo late",
+              command: gated("late"),
               cwd,
               session: S1,
             });
@@ -51,6 +56,7 @@ describe("moving a command to the background", () => {
             const [command] = yield* commandDirs(dir);
             const alive = yield* groupPids(command?.pgid ?? 0);
             const listed = yield* Actions.call(JobsApi.actions.list, { session: S1 });
+            yield* released(cwd);
             yield* until(S1, (all) => notices(all).length > 0);
             yield* Effect.sleep("2 seconds");
             return { result, millis, alive, listed, entries: yield* until(S1, () => true) };
@@ -70,7 +76,7 @@ describe("moving a command to the background", () => {
           {
             from: "pico/jobs",
             notice: true,
-            text: `job ${job} done: pico/shell "sleep 40; echo late"\nlate\n[exit code 0]\n[output: ${command?.path}/out]`,
+            text: `job ${job} done: pico/shell "${gated("late")}"\nlate\n[exit code 0]\n[output: ${command?.path}/out]`,
           },
         ]);
       }).pipe(Effect.scoped),
@@ -83,6 +89,7 @@ describe("moving a command to the background", () => {
       Effect.gen(function* () {
         const dir = yield* tempDir;
         const cwd = yield* tempDir;
+        yield* killedAtEnd(dir);
         const models = yield* scriptedModels;
         const hanging = yield* hangingStart;
         const seen = yield* asUi(
@@ -96,9 +103,7 @@ describe("moving a command to the background", () => {
             const pids = yield* groupPids(command.pgid);
             const from = yield* Clock.currentTimeMillis;
             yield* Actions.call(LoopApi.actions.interrupt, { session: S1 });
-            yield* polled(
-              Effect.map(groupPids(command.pgid), (all) => (all.length === 0 ? true : undefined)),
-            );
+            yield* groupEnded(command.pgid);
             const millis = (yield* Clock.currentTimeMillis) - from;
             const job = command.path.split("/").at(-1) ?? "";
             yield* polled(
@@ -125,6 +130,7 @@ describe("moving a command to the background", () => {
       Effect.gen(function* () {
         const dir = yield* tempDir;
         const cwd = yield* tempDir;
+        yield* killedAtEnd(dir);
         const models = yield* scriptedModels;
         const seen = yield* asUi(
           dir,
@@ -140,9 +146,7 @@ describe("moving a command to the background", () => {
             );
             yield* Actions.call(LoopApi.actions.interrupt, { session: S1 });
             const from = yield* Clock.currentTimeMillis;
-            yield* polled(
-              Effect.map(groupPids(command.pgid), (all) => (all.length === 0 ? true : undefined)),
-            );
+            yield* groupEnded(command.pgid);
             const millis = (yield* Clock.currentTimeMillis) - from;
             yield* Effect.forkScoped(
               Effect.forever(
@@ -182,6 +186,7 @@ describe("moving a command to the background", () => {
       Effect.gen(function* () {
         const dir = yield* tempDir;
         const cwd = yield* tempDir;
+        yield* killedAtEnd(dir);
         const seen = yield* asUi(
           dir,
           yield* scriptedModels,
@@ -202,15 +207,14 @@ describe("moving a command to the background", () => {
               ),
             );
             const cancel = yield* Actions.call(JobsApi.actions.cancel, { job, session: S1 });
-            const alive = yield* groupPids(command.pgid);
+            yield* groupEnded(command.pgid);
             yield* until(S1, (all) => notices(all).length > 0);
             yield* Effect.sleep("2 seconds");
-            return { command, job, cancel, alive, entries: yield* until(S1, () => true) };
+            return { command, job, cancel, entries: yield* until(S1, () => true) };
           }),
           { jobs: lostStart(1) },
         );
         expect(seen.cancel.job.state).toBe("cancelled");
-        expect(seen.alive).toStrictEqual([]);
         expect(yield* fileText(`${seen.command.path}/exit`)).toBe("killed cancelled\n");
         expect(notices(seen.entries).map(({ data }) => data)).toStrictEqual([
           {

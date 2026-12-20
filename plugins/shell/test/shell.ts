@@ -5,6 +5,7 @@ import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type * as Kernel from "@usepico/kernel";
 import { type Script, withKernel } from "@usepico/kernel/testing";
@@ -185,8 +186,19 @@ export const groupPids = (pgid: number) =>
       .map(([pid]) => pid);
   });
 
+// Waits until process group pgid is empty: a process ends some time after SIGKILL is sent.
+export const groupEnded = (pgid: number) =>
+  polled(Effect.map(groupPids(pgid), (pids) => (pids.length === 0 ? true : undefined)));
+
 export const fileText = (path: string) =>
   Effect.flatMap(FileSystem.FileSystem, (fs) => fs.readFileString(path)).pipe(
+    Effect.provide(BunFileSystem.layer),
+    Effect.orDie,
+  );
+
+export const modified = (path: string) =>
+  Effect.flatMap(FileSystem.FileSystem, (fs) => fs.stat(path)).pipe(
+    Effect.map(({ mtime }) => Option.getOrThrow(mtime).getTime()),
     Effect.provide(BunFileSystem.layer),
     Effect.orDie,
   );
@@ -195,4 +207,34 @@ export const fileExists = (path: string) =>
   Effect.flatMap(FileSystem.FileSystem, (fs) => fs.exists(path)).pipe(
     Effect.provide(BunFileSystem.layer),
     Effect.orDie,
+  );
+
+// A command that runs until released creates the file go in its cwd, then prints said.
+export const gated = (said: string) => `until [ -e go ]; do sleep 0.1; done; echo ${said}`;
+
+export const released = (cwd: string) =>
+  Effect.flatMap(FileSystem.FileSystem, (fs) => fs.writeFileString(`${cwd}/go`, "")).pipe(
+    Effect.provide(BunFileSystem.layer),
+    Effect.orDie,
+  );
+
+// When the test's scope closes, kills every process group whose leader has marker, such as the
+// test's temp dir, in its arguments. A wrapper leads its group and has its command's dir in its
+// arguments from its start, so this also kills one stopped with SIGSTOP before it wrote its pid.
+export const killedAtEnd = (marker: string) =>
+  Effect.addFinalizer(() =>
+    Effect.promise(async () => {
+      const ps = Bun.spawn(["ps", "-A", "-ww", "-o", "pid=,pgid=,args="], {
+        stdio: ["ignore", "pipe", "ignore"],
+      });
+      const lines = (await new Response(ps.stdout).text()).split("\n");
+      await ps.exited;
+      for (const line of lines) {
+        const [pid, pgid = 0] = line.trim().split(/\s+/u, 2).map(Number);
+        if (pid === pgid && pgid > 0 && line.includes(marker))
+          try {
+            process.kill(-pgid, "SIGKILL");
+          } catch {}
+      }
+    }),
   );

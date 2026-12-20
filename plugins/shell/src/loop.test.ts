@@ -12,7 +12,10 @@ import {
   commandDirs,
   fileExists,
   fileText,
+  groupEnded,
   groupPids,
+  killedAtEnd,
+  modified,
   nextRequest,
   notices,
   polled,
@@ -34,6 +37,7 @@ describe("the bash tool", () => {
       Effect.gen(function* () {
         const dir = yield* tempDir;
         const cwd = yield* tempDir;
+        yield* killedAtEnd(dir);
         const models = yield* scriptedModels;
         const seen = yield* asUi(
           dir,
@@ -47,7 +51,7 @@ describe("the bash tool", () => {
             const listed = yield* Actions.call(JobsApi.actions.list, { session: S1 });
             yield* reply(second, calls("wait", {}, "call_2"));
             const third = yield* nextRequest(models);
-            const woke = (yield* Clock.currentTimeMillis) - from;
+            const woke = yield* Clock.currentTimeMillis;
             yield* reply(third, text("好"));
             yield* until(S1, runEnds(1));
             yield* Effect.sleep("2 seconds");
@@ -57,13 +61,14 @@ describe("the bash tool", () => {
         const [command] = yield* commandDirs(dir);
         const job = command?.path.split("/").at(-1) ?? "";
         const log = `${command?.path}/out`;
+        const ended = yield* modified(`${command?.path}/exit`);
         const bash = seen.first.input.tools?.find(({ name }) => name === "bash");
         expect(Object.keys(bash?.input.properties ?? {})).toStrictEqual(["command", "timeout"]);
         expect(bash?.input.required).toStrictEqual(["command"]);
         expect(seen.millis).toBeGreaterThanOrEqual(29_000);
         expect(seen.millis).toBeLessThan(32_000);
-        expect(seen.woke).toBeGreaterThanOrEqual(35_000);
-        expect(seen.woke).toBeLessThan(38_000);
+        expect(seen.woke - ended).toBeGreaterThanOrEqual(0);
+        expect(seen.woke - ended).toBeLessThan(3_000);
         expect(
           seen.listed.jobs.map(({ id, state, title }) => ({ id, state, title })),
         ).toStrictEqual([{ id: job, state: "running", title: "sleep 35; echo done" }]);
@@ -100,6 +105,7 @@ describe("the bash tool", () => {
       Effect.gen(function* () {
         const dir = yield* tempDir;
         const cwd = yield* tempDir;
+        yield* killedAtEnd(dir);
         const models = yield* scriptedModels;
         const seen = yield* asUi(
           dir,
@@ -117,9 +123,7 @@ describe("the bash tool", () => {
             const pids = yield* groupPids(command.pgid);
             const from = yield* Clock.currentTimeMillis;
             yield* Actions.call(LoopApi.actions.interrupt, { session: S1 });
-            yield* polled(
-              Effect.map(groupPids(command.pgid), (all) => (all.length === 0 ? true : undefined)),
-            );
+            yield* groupEnded(command.pgid);
             const millis = (yield* Clock.currentTimeMillis) - from;
             const listed = yield* Actions.call(JobsApi.actions.list, { session: S1 });
             return { command, stop, pids, millis, jobs: listed.jobs };

@@ -210,8 +210,8 @@ describe("pico-runtime daemon", () => {
             const run = yield* finished(
               runtime === undefined ? { args, root } : { args, root, runtime },
             );
-            const server = exists(serverFile(at(name))).pipe(Effect.orElseSucceed(() => false));
-            return { ...run, server: yield* server };
+            const server = name === "file" ? false : yield* exists(serverFile(at(name)));
+            return { ...run, server };
           }),
         );
         expect(runs).toEqual(

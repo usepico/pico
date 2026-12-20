@@ -95,7 +95,7 @@ const runtimePackageJson = JSON.stringify({
   module: "index.js",
 });
 
-export const fakeCheckout = (root: string) =>
+const fakeCheckout = (root: string) =>
   Effect.gen(function* () {
     const checkout = `${root}/checkout`;
     yield* writeFile(`${checkout}/package.json`, packageJson);

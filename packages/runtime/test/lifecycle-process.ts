@@ -79,7 +79,7 @@ const daemons = (root: string) => ({
 
 type Daemon = keyof ReturnType<typeof daemons>;
 
-export const installed = (root: string, binaries: Built, daemon: Daemon = "plain") =>
+const installed = (root: string, binaries: Built, daemon: Daemon = "plain") =>
   Effect.gen(function* () {
     const home = `${root}/home`;
     const runtime = `${root}/build/pico-runtime`;
@@ -112,7 +112,7 @@ export const pico = (
   env: Readonly<Record<string, string>> = {},
 ) => finished({ runtime: [binaries.pico], args, root, env });
 
-export const launcherStatus = (binaries: Built, home: string) => {
+const launcherStatus = (binaries: Built, home: string) => {
   const run = Bun.spawnSync([binaries.launcher, "status", "--home", home]);
   return JSON.parse(run.stdout.toString()) as {
     readonly current: string | null;

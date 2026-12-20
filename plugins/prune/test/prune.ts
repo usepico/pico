@@ -1,10 +1,8 @@
 // Runs pico/prune on a real kernel with the real pico/transcript and pico/loop, beside a pico/models
 // double whose requests wait until the test answers them, and a test plugin that answers tool calls.
-import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Effect from "effect/Effect";
-import * as FileSystem from "effect/FileSystem";
 import * as Queue from "effect/Queue";
-import { type Script, tempDir, withKernel } from "@usepico/kernel/testing";
+import { type Mounted, type Script, withKernel } from "@usepico/kernel/testing";
 import { Hooks } from "@usepico/kernel-api";
 import { loop } from "@usepico/loop";
 import { InputId, LoopApi } from "@usepico/loop/api";
@@ -24,7 +22,6 @@ import { prune } from "@usepico/prune";
 import { transcript } from "@usepico/transcript";
 import { SessionId } from "@usepico/transcript/api";
 
-export { tempDir, warningsInto } from "@usepico/kernel/testing";
 export { readAll } from "@usepico/loop/testing";
 export { fable, replyWith, text, user } from "@usepico/models/testing";
 
@@ -71,34 +68,7 @@ export const result = (id: string, failed: boolean, words: string) => ({
 
 export const untilRunEnds = (session: SessionId, count: number) => until(session, runEnds(count));
 
-export const writeText = (path: string, content: string | Uint8Array) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    yield* fs.makeDirectory(path.slice(0, path.lastIndexOf("/")), { recursive: true });
-    yield* typeof content === "string"
-      ? fs.writeFileString(path, content)
-      : fs.writeFile(path, content);
-  }).pipe(Effect.provide(BunFileSystem.layer), Effect.orDie);
-
-export const readBytes = (path: string) =>
-  Effect.flatMap(FileSystem.FileSystem, (fs) => fs.readFile(path)).pipe(
-    Effect.map((bytes) => new Uint8Array(bytes)),
-    Effect.provide(BunFileSystem.layer),
-    Effect.orDie,
-  );
-
-export const isDirectory = (path: string) =>
-  Effect.flatMap(FileSystem.FileSystem, (fs) => fs.stat(path)).pipe(
-    Effect.map(({ type }) => type === "Directory"),
-    Effect.orElseSucceed(() => false),
-    Effect.provide(BunFileSystem.layer),
-  );
-
 export interface Session {
-  // pico/prune's data directory.
-  readonly data: string;
-  // The session's INDEX.md, which pico/prune reads.
-  readonly index: string;
   // Answers the next request with reply, and returns that request's input.
   readonly answer: (reply: ReplyOutput) => Effect.Effect<ReplyInput>;
   // The next request, left unanswered.
@@ -111,22 +81,16 @@ export interface Session {
 export interface Options {
   // More handlers test/ui registers, which sorts after pico/prune.
   readonly more?: () => Effect.Effect<void, never, Hooks>;
+  // More plugins in the kernel, each under its own data directory name.
+  readonly plugins?: ReadonlyArray<Mounted>;
 }
 
-// Runs script on a kernel in root, or a temp directory, once every plugin is up.
-export const withSession = <A>(
-  script: (session: Session) => Script<A>,
-  options: Options = {},
-  root?: string,
-) =>
+// Runs script on a kernel in a temp directory once every plugin is up.
+export const withSession = <A>(script: (session: Session) => Script<A>, options: Options = {}) =>
   Effect.gen(function* () {
-    const dir = root ?? (yield* tempDir);
     const models = yield* scriptedModels;
     const started = yield* Queue.unbounded<void>();
-    const data = `${dir}/prune`;
     const session: Session = {
-      data,
-      index: `${data}/${S1}/INDEX.md`,
       answer: (output) => Effect.map(answer(models, output), ({ input }) => input),
       next: nextRequest(models),
       reply: (request, output) => Effect.asVoid(reply(request, output)),
@@ -149,9 +113,10 @@ export const withSession = <A>(
         ["models", models.definition],
         ["loop", loop],
         ["prune", prune],
+        ...(options.plugins ?? []),
       ],
       script(session),
-      { dir, handlers },
+      { handlers },
     );
     const seen: ReadonlyArray<ReplyInput> = models.seen;
     return { value, seen };
@@ -159,9 +124,8 @@ export const withSession = <A>(
 
 export const { create, send, notify, interrupt } = LoopApi.actions;
 
-export const rule = (path: string) =>
-  [
-    "# Ended runs",
-    "A run starts at a user message and ends at your last reply to it. When a run completes, later requests keep only the user messages and the last reply of that run and every run before it. Write each last reply so the next run can rely on it alone.",
-    `Before that reply, append to ${path} one line per finding the reply leaves out: \`- <paths> — <question>? <answer>\`. Each request carries this file's newest lines.`,
-  ].join("\n");
+// The system part pico/prune adds to every request.
+export const rule = [
+  "# Ended runs",
+  "A run starts at a user message and ends at your last reply to it. When a run completes, later requests keep only the user messages and the last reply of that run and every run before it; its tool calls and their results are gone. Write each last reply so the next run can rely on it, or keep what that run needs somewhere that lasts.",
+].join("\n");

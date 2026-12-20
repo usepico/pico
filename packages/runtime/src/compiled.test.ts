@@ -322,11 +322,8 @@ describe("the compiled pico-runtime", () => {
                   "- history (history_read, history_search): Search and read what users and the assistant wrote in every session.",
                 ].join("\n"),
               },
-              {
-                text: expect.stringContaining(
-                  `append to ${home}/data/@usepico/prune/${S1}/INDEX.md one line per finding`,
-                ),
-              },
+              { text: expect.stringMatching(/^# Ended runs\n/u) },
+              { text: expect.stringMatching(/^# Memory\n/u) },
             ],
           },
         ]);

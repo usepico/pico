@@ -9,6 +9,7 @@ import {
   deferredPart,
   environment,
   instructionsPart,
+  memoryRule,
   places,
   platform,
   pruneRule,
@@ -23,6 +24,7 @@ const firstParty = [
   "pico/instructions",
   "pico/jobs",
   "pico/loop",
+  "pico/memory",
   "pico/models",
   "pico/profiles",
   "pico/prune",
@@ -46,7 +48,7 @@ const inWorkspace = Effect.gen(function* () {
 
 describe("the system parts of a request with every first-party plugin on", () => {
   it.effect(
-    "go in priority order: pico/base's 100, a test plugin's 150, then pico/workspaces' 150, pico/skills' 200, pico/tools' 300 with the deferred tool of that test plugin, as no first-party tool is deferred, pico/instructions' 400 and pico/prune's 500",
+    "go in priority order: pico/base's 100, a test plugin's 150, then pico/workspaces' 150, pico/skills' 200, pico/tools' 300 with the deferred tool of that test plugin, as no first-party tool is deferred, pico/instructions' 400, pico/prune's 500 and pico/memory's 600",
     () =>
       Effect.gen(function* () {
         const { P, paths } = yield* places;
@@ -67,6 +69,7 @@ describe("the system parts of a request with every first-party plugin on", () =>
           deferredPart,
           instructionsPart,
           pruneRule,
+          memoryRule,
         ]);
       }).pipe(Effect.scoped),
   );

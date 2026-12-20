@@ -17,6 +17,7 @@
     "@usepico/instructions": "workspace:*",
     "@usepico/jobs": "workspace:*",
     "@usepico/kernel": "workspace:*",
+    "@usepico/memory": "workspace:*",
     "@usepico/models": "workspace:*",
     "@usepico/profiles": "workspace:*",
     "@usepico/prune": "workspace:*",

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { Actions, Hooks } from "@usepico/kernel-api";
+import { Actions, Hooks, Plugin } from "@usepico/kernel-api";
 import { LoopApi, type LoopEntry } from "@usepico/loop/api";
 import { TranscriptApi } from "@usepico/transcript/api";
 import {
@@ -22,7 +22,6 @@ import {
   untilRunEnds,
   user,
   withSession,
-  writeText,
 } from "../test/prune.ts";
 
 const start = Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
@@ -50,9 +49,8 @@ describe("pico/prune", () => {
         const extended: Array<ReadonlyArray<LoopEntry>> = [];
         const passed: Array<ReadonlyArray<LoopEntry>> = [];
         const { value, seen } = yield* withSession(
-          ({ answer, held, next, index }) =>
+          ({ answer, held, next }) =>
             Effect.gen(function* () {
-              yield* writeText(index, "- a.ts — where? here\n");
               yield* start;
               yield* sendText(1, "U1");
               yield* answer(replyWith([call("c0")]));
@@ -81,11 +79,10 @@ describe("pico/prune", () => {
               yield* untilRunEnds(S1, 4);
               yield* sendText(5, "U5");
               yield* next;
-              return { index, entries: yield* readAll(S1) };
+              return yield* readAll(S1);
             }),
           { more: () => Effect.andThen(spy("extend", extended), spy("final", passed)) },
         );
-        const notice = user(`[from pico/prune]\n${value.index}\n- a.ts — where? here`);
         const r1 = [
           user("U1"),
           assistant([call("c0")]),
@@ -105,20 +102,18 @@ describe("pico/prune", () => {
           result("c2", true, "interrupted: the run ended"),
         ];
         const folded = [user("U1"), user("U2"), said("c1"), user("U3")];
-        expect(seen.map(({ messages }) => messages)).toStrictEqual(
-          [
-            [user("U1")],
-            [...r1, user("U2")],
-            [...r1, ...r2],
-            folded,
-            [...folded, ...r3.slice(0, 2)],
-            [...folded, ...r3.slice(0, 4)],
-            [...folded, ...r3, user("U4")],
-            [...folded, said("b"), user("U4"), said("c3"), user("U5")],
-          ].map((messages) => [...messages, notice]),
-        );
-        expect(seen.map(({ system }) => system)).toStrictEqual(seen.map(() => [rule(value.index)]));
-        expect(rows(value.entries)).toStrictEqual([
+        expect(seen.map(({ messages }) => messages)).toStrictEqual([
+          [user("U1")],
+          [...r1, user("U2")],
+          [...r1, ...r2],
+          folded,
+          [...folded, ...r3.slice(0, 2)],
+          [...folded, ...r3.slice(0, 4)],
+          [...folded, ...r3, user("U4")],
+          [...folded, said("b"), user("U4"), said("c3"), user("U5")],
+        ]);
+        expect(seen.map(({ system }) => system)).toStrictEqual(seen.map(() => [rule]));
+        expect(rows(value)).toStrictEqual([
           "1 model",
           "2 input",
           "3 run-start",
@@ -146,12 +141,10 @@ describe("pico/prune", () => {
           "25 input",
           "26 run-start",
         ]);
-        expect(
-          value.entries.filter(({ kind }) => kind === "input").map(({ data }) => data),
-        ).toStrictEqual(
+        expect(value.filter(({ kind }) => kind === "input").map(({ data }) => data)).toStrictEqual(
           ["U1", "U2", "U3", "U4", "U5"].map((words) => ({ from: "test/ui", text: words })),
         );
-        expect(rows(extended.at(-1))).toStrictEqual([...rows(value.entries), "27 input"]);
+        expect(rows(extended.at(-1))).toStrictEqual(rows(value));
         expect(rows(passed.at(-1))).toStrictEqual([
           "2 input",
           "6 input",
@@ -163,7 +156,6 @@ describe("pico/prune", () => {
           "23 model-result",
           "25 input",
           "26 run-start",
-          "27 input",
         ]);
         expect(passed.at(-1)?.[3]).toStrictEqual({
           seq: 12,
@@ -202,6 +194,47 @@ describe("pico/prune", () => {
           user("[from test/ui]\njob 8 finished"),
           said("c2"),
           user("U4"),
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "drops no entry of a request whose system parts lack its rule, so the model gets the whole history",
+    () =>
+      Effect.gen(function* () {
+        // acme/drop sorts before pico/prune, so its filter handler runs first.
+        const dropping = Plugin.define(Plugin.api("acme/drop", {}), {
+          setup: () =>
+            Hooks.on(
+              LoopApi.hooks.request,
+              (request) =>
+                Effect.succeed({
+                  ...request,
+                  system: request.system.filter(({ text }) => text !== rule),
+                }),
+              { stage: "filter" },
+            ),
+        });
+        const { seen } = yield* withSession(
+          ({ answer, next }) =>
+            Effect.gen(function* () {
+              yield* start;
+              yield* sendText(1, "U1");
+              yield* answer(replyWith([call("c1")]));
+              yield* answer(text("R1"));
+              yield* untilRunEnds(S1, 1);
+              yield* sendText(2, "U2");
+              yield* next;
+            }),
+          { plugins: [["drop", dropping]] },
+        );
+        expect(seen.at(-1)?.system).toStrictEqual([]);
+        expect(seen.at(-1)?.messages).toStrictEqual([
+          user("U1"),
+          assistant([call("c1")]),
+          result("c1", false, "ok"),
+          said("R1"),
+          user("U2"),
         ]);
       }).pipe(Effect.scoped),
   );

@@ -290,7 +290,11 @@ describe("pico/aside/ask", () => {
             "a2",
             expect.stringContaining("q3"),
           ]);
-          expect(texts(shareRequest.messages).slice(-3, -1)).toStrictEqual([
+          expect(texts(shareRequest.messages).slice(2, -1)).toStrictEqual([
+            expect.stringContaining("q1"),
+            "a1",
+            expect.stringContaining("q2"),
+            "a2",
             expect.stringContaining("q3"),
             "a3",
           ]);

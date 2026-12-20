@@ -3,9 +3,11 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import {
   asides,
+  call,
   failureOf,
   readAll,
   render,
+  replyWith,
   share,
   S1,
   said,
@@ -63,6 +65,27 @@ describe("pico/aside/share", () => {
             text: message,
             input: output._tag === "Shared" ? output.input : undefined,
             usage: { input: 10, output: 5, cacheRead: 3, cacheWrite: 1 },
+          });
+        }),
+      ),
+  );
+
+  it.effect(
+    "refuses the tool calls of the share's reply, sends the text of the next, and records the usage of both calls",
+    () =>
+      withKernel((kit) =>
+        Effect.gen(function* () {
+          const { thread } = yield* withExchange(kit);
+          const sharing = yield* Effect.forkChild(share(thread));
+          yield* kit.answer(replyWith([call("toolu_share")]));
+          const second = yield* kit.answer(text(message));
+          expect(second.messages.at(-1)).toMatchObject({ role: "result", failed: true });
+          yield* kit.answer(text("ok"));
+          expect(yield* Fiber.join(sharing)).toMatchObject({ _tag: "Shared", text: message });
+          expect(kit.ran).toStrictEqual([]);
+          expect(asides(yield* readAll(S1)).at(-1)).toMatchObject({
+            _tag: "Shared",
+            usage: { input: 20, output: 10, cacheRead: 6, cacheWrite: 2 },
           });
         }),
       ),

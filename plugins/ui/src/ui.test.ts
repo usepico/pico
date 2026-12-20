@@ -48,7 +48,7 @@ describe("pico/ui", () => {
       yield* writeText(`${dir}/todo.js`, todoText);
       const zeros = "0".repeat(64);
       const failed = yield* withUi([naming("todo", [`${dir}/todo.js`])], sourceFailure(zeros));
-      expect(failed).toBe(`no bundle has the sha256 ${zeros}`);
+      expect(failed).toBe(`no such bundle: ${zeros}`);
     }),
   );
 
@@ -76,7 +76,7 @@ describe("pico/ui", () => {
         expect(before).toStrictEqual([{ plugin: "acme/todo", sha256: sha256Of(todoText) }]);
         expect(after).toStrictEqual([{ plugin: "acme/todo", sha256: sha256Of(changed) }]);
         expect(text).toBe(changed);
-        expect(old).toBe(`no bundle has the sha256 ${sha256Of(todoText)}`);
+        expect(old).toBe(`no such bundle: ${sha256Of(todoText)}`);
       }),
   );
 

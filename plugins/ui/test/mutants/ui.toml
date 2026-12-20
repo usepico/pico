@@ -24,7 +24,7 @@ catcher = { test = 'plugins/ui/src/ui.test.ts', title = "lists each bundle the b
 [[mutant]]
 id = 'ui: source answers an empty text for an unknown sha256'
 file = 'plugins/ui/src/index.ts'
-find = 'Effect.fail(ActionFailed.failed(`no bundle has the sha256 ${sha256}`))'
+find = 'Effect.fail(ActionFailed.failed(`no such bundle: ${sha256}`))'
 replace = 'Effect.succeed("")'
 catcher = { test = 'plugins/ui/src/ui.test.ts', title = 'fails pico/ui/source with a message naming a sha256 that no bundle has' }
 

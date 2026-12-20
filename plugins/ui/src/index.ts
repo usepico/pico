@@ -51,7 +51,7 @@ export const ui = Plugin.define(UiApi, {
             Effect.flatMap(bundles, (read) => {
               const found = read.find((bundle) => bundle.sha256 === sha256);
               return found === undefined
-                ? Effect.fail(ActionFailed.failed(`no bundle has the sha256 ${sha256}`))
+                ? Effect.fail(ActionFailed.failed(`no such bundle: ${sha256}`))
                 : Effect.succeed(new TextDecoder().decode(found.bytes));
             }),
         },

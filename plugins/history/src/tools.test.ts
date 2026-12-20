@@ -35,9 +35,6 @@ const Described = Schema.Struct({
   ),
 });
 
-const tool = (name: string, input: { readonly [key: string]: Schema.Json }) =>
-  Actions.call(ToolsApi.actions.run, { session: S1, cwd: "/tmp", name, input });
-
 describe("pico/history's tools", () => {
   it.effect(
     "history_search and history_read are deferred tools of the history group that describe their defaults and filters, and the model fills no session into history_search",
@@ -83,102 +80,23 @@ describe("pico/history's tools", () => {
   );
 
   it.effect(
-    "history_search shows each match's session, seq, local time, role, sender and snippet, and marks the matches of the session that calls it",
-    () =>
-      withHistory(
-        Effect.gen(function* () {
-          yield* create(S1);
-          yield* create(S2);
-          const [mine] = yield* writeAt(S1, [[at, user("where does the osprey nest")]]);
-          const [other] = yield* writeAt(S2, [[at, said("The osprey nests on the old pier.")]]);
-          yield* indexed(S2, other);
-          const output = yield* tool("history_search", { query: "osprey", order: "newest" });
-          expect((output as { readonly text: string }).text).toBe(
-            [
-              "Matches 1-2 of 2, newest first. history_read {session, around: seq} shows a match in its conversation.",
-              "",
-              `${S2} #${other} 2026-12-18 09:14 assistant`,
-              "The osprey nests on the old pier.",
-              "",
-              `${S1} #${mine} 2026-12-18 09:14 user from pico/server (this session)`,
-              "where does the osprey nest",
-            ].join("\n"),
-          );
-          expect(output).toMatchObject({
-            hits: [
-              { session: S2, seq: other, at: "2026-12-18T09:14:00.000+08:00", role: "assistant" },
-              {
-                session: S1,
-                seq: mine,
-                at: "2026-12-18T09:14:00.000+08:00",
-                role: "user",
-                from: "pico/server",
-              },
-            ],
-            more: false,
-          });
-        }),
-      ),
-  );
-
-  it.effect(
-    "history_read shows the first 2000 characters of a message and says how many more there are, and its output keeps the whole text",
-    () =>
-      withHistory(
-        Effect.gen(function* () {
-          yield* create(S1);
-          const long = `${"a".repeat(1999)}😀${"b".repeat(500)}`;
-          const [question, answer] = yield* writeAt(S1, [
-            [at, user("show me the whole log")],
-            [at, said(long)],
-          ]);
-          yield* indexed(S1, answer);
-          const output = yield* tool("history_read", { session: S1, order: "asc" });
-          expect(output).toEqual({
-            messages: [
-              {
-                seq: question,
-                at: "2026-12-18T09:14:00.000+08:00",
-                role: "user",
-                from: "pico/server",
-                text: "show me the whole log",
-              },
-              { seq: answer, at: "2026-12-18T09:14:00.000+08:00", role: "assistant", text: long },
-            ],
-            more: false,
-            text: [
-              "2 messages, oldest first.",
-              "",
-              `#${question} 2026-12-18 09:14 user from pico/server`,
-              "show me the whole log",
-              "",
-              `#${answer} 2026-12-18 09:14 assistant`,
-              `${"a".repeat(1999)}`,
-              "[502 more characters not shown]",
-            ].join("\n"),
-          });
-        }),
-      ),
-  );
-
-  it.effect(
-    "a model that calls history_search and history_read through pico/loop reads their text, and the transcript keeps their output without it",
+    "a model that calls history_search and history_read through pico/loop reads each match's session, seq, local time, role and sender with its own marked, and messages cut at 2000 characters, and the transcript keeps their output whole",
     () =>
       withHistory(
         Effect.gen(function* () {
           yield* Actions.call(LoopApi.actions.create, { id: S1, cwd: "/tmp", model: fable });
           yield* create(S2);
+          const long = `${"a".repeat(1999)}😀${"b".repeat(500)}`;
           const [mine] = yield* writeAt(S1, [[at, user("where does the osprey nest")]]);
-          const [other] = yield* writeAt(S2, [[at, said("The osprey nests on the old pier.")]]);
-          yield* indexed(S2, other);
+          const [other, cut] = yield* writeAt(S2, [
+            [at, said("The osprey nests on the old pier.")],
+            [at, said(long)],
+          ]);
+          yield* indexed(S2, cut);
           // \u0072 is r: the message that asks for the call must not hold the word it searches.
           yield* send(S1, 1, 'tool_run history_search {"query":"osp\\u0072ey","order":"newest"}');
           yield* runsEnded(S1, 1);
-          yield* send(
-            S1,
-            2,
-            `tool_run history_read {"session":"${S2}","around":${other},"window":0}`,
-          );
+          yield* send(S1, 2, `tool_run history_read {"session":"${S2}","order":"asc"}`);
           yield* runsEnded(S1, 2);
           const { entries } = yield* Actions.call(TranscriptApi.actions.read, {
             session: S1,
@@ -228,10 +146,14 @@ describe("pico/history's tools", () => {
               failed: false,
               action: "pico/history/read",
               text: [
-                `1 message around #${other}.`,
+                "2 messages, oldest first.",
                 "",
                 `#${other} 2026-12-18 09:14 assistant`,
                 "The osprey nests on the old pier.",
+                "",
+                `#${cut} 2026-12-18 09:14 assistant`,
+                "a".repeat(1999),
+                "[502 more characters not shown]",
               ].join("\n"),
               output: {
                 messages: [
@@ -241,6 +163,7 @@ describe("pico/history's tools", () => {
                     role: "assistant",
                     text: "The osprey nests on the old pier.",
                   },
+                  { seq: cut, at: shownAt, role: "assistant", text: long },
                 ],
                 more: false,
               },

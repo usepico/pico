@@ -38,12 +38,12 @@ const fixture = [
 
 describe("pico/history/search matches words", () => {
   it.effect(
-    "answers for one-, two- and five-character Chinese and a mixed query exactly the messages a LIKE scan finds, Latin words as word prefixes",
+    "answers for one-, two- and five-character Chinese and a mixed query exactly the messages a LIKE scan finds, Latin words as word prefixes, takes quotes, *, -, AND, NEAR and parentheses as no operator, and answers each hit's snippet with the spans of the words found in it",
     () =>
       withHistory(
         Effect.gen(function* () {
           yield* create(S1);
-          const [a, b, , d, e, f, g, h, , j, , l, m, n, o, p, q, r, t, u] = yield* write(
+          const [a, b, , d, e, f, g, h, , j, k, l, m, n, o, p, q, r, t, u] = yield* write(
             S1,
             fixture,
           );
@@ -72,20 +72,6 @@ describe("pico/history/search matches words", () => {
           expect(yield* found("rewind 回退")).toEqual([b, l]);
           expect(yield* found("compaction")).toEqual([g]);
           expect(yield* found("repl")).toEqual([h]);
-        }),
-      ),
-  );
-
-  it.effect(
-    "answers a query with quotes, *, -, AND, NEAR and parentheses, none of them an operator, and answers no match for a query of symbols alone",
-    () =>
-      withHistory(
-        Effect.gen(function* () {
-          yield* create(S1);
-          const seqs = yield* write(S1, fixture);
-          const k = seqs[10];
-          yield* indexed(S1, seqs[13]);
-          const found = (query: string) => Effect.map(search({ query, limit: 50 }), seqsOf);
           for (const query of [
             '"quoted"',
             "*star*",
@@ -96,29 +82,13 @@ describe("pico/history/search matches words", () => {
             "quoted *",
           ])
             expect([query, yield* found(query)]).toEqual([query, [k]]);
-          expect((yield* found('回退"')).toSorted((x, y) => x - y)).toEqual([
-            seqs[0],
-            seqs[1],
-            seqs[11],
-          ]);
+          expect(yield* found('回退"')).toEqual([a, b, l]);
           expect(yield* search({ query: '" * ( )' })).toEqual({
             hits: [],
             more: false,
             total: 0,
             text: "No match.",
           });
-        }),
-      ),
-  );
-
-  it.effect(
-    "answers each hit's snippet with the spans of the words found in it, whole tokens for a word prefix",
-    () =>
-      withHistory(
-        Effect.gen(function* () {
-          yield* create(S1);
-          const seqs = yield* write(S1, fixture);
-          yield* indexed(S1, seqs[13]);
           const { hits } = yield* search({ query: "rewind 回退", sessions: [S1], order: "newest" });
           expect(hits.map(({ snippet, matches }) => ({ snippet, matches }))).toEqual([
             {
@@ -136,7 +106,7 @@ describe("pico/history/search matches words", () => {
               ],
             },
           ]);
-          const { messages } = yield* read({ session: S1, around: seqs[1], window: 0 });
+          const { messages } = yield* read({ session: S1, around: b, window: 0 });
           expect(messages.map(({ text }) => text)).toEqual([
             "我们可以回退。Then rewind the session.",
           ]);

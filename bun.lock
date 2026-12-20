@@ -175,11 +175,8 @@
       },
       "devDependencies": {
         "@effect/platform-bun": "catalog:",
-        "@usepico/jobs": "workspace:*",
         "@usepico/kernel": "workspace:*",
         "@usepico/models": "workspace:*",
-        "@usepico/rewind": "workspace:*",
-        "@usepico/sessions": "workspace:*",
       },
     },
     "plugins/instructions": {

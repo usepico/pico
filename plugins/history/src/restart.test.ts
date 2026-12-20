@@ -33,7 +33,7 @@ const kestrels = Effect.map(search({ query: "kestrel", order: "newest", limit: 5
 
 describe("pico/history catches up after a restart", () => {
   it.effect(
-    "finds the messages written while it was off, in a session it knew and after the first 250 entries of a new one, once each",
+    "finds the messages written while it was off, in a session it knew and after the first 250 entries of a new one, once each, also when it reads them again",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
@@ -65,40 +65,24 @@ describe("pico/history catches up after a restart", () => {
           }),
           dir,
         );
-        const found = yield* withHistory(
-          Effect.gen(function* () {
-            yield* indexed(S1, third);
-            yield* indexed(S2, fourth);
-            return yield* kestrels;
-          }),
-          { dir },
+        const found = yield* Effect.forEach([1, 2], () =>
+          withHistory(
+            Effect.gen(function* () {
+              yield* indexed(S1, third);
+              yield* indexed(S2, fourth);
+              return yield* kestrels;
+            }),
+            { dir },
+          ),
         );
-        expect(found).toEqual([
+        const once = [
           { session: S2, seq: fourth },
           { session: S1, seq: third },
           { session: S1, seq: second },
           { session: S1, seq: first },
-        ]);
+        ];
+        expect(found).toEqual([once, once]);
       }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
-  );
-
-  it.effect("indexes each message once when it reads the whole transcript again", () =>
-    Effect.gen(function* () {
-      const dir = yield* tempDir;
-      const seqs = yield* withoutHistory(
-        Effect.andThen(create(S1), write(S1, [user("kestrel one"), user("kestrel two")])),
-        dir,
-      );
-      const twice = yield* Effect.forEach([1, 2], () =>
-        withHistory(Effect.andThen(indexed(S1, seqs[1]), search({ query: "kestrel" })), {
-          dir,
-        }),
-      );
-      for (const found of twice) {
-        expect(found.hits.map(({ seq }) => seq).toSorted((x, y) => x - y)).toEqual(seqs);
-        expect(found.text.split("\n")[0]).toMatch(/^Matches 1-2 of 2,/u);
-      }
-    }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
   );
 
   it.effect(

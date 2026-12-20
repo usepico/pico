@@ -162,7 +162,6 @@ export const leftRunning = (binaries: Built, home: string) =>
 export const withoutPids = (text: string, home: string) =>
   text.replaceAll(home, "<home>").replaceAll(/pid \d+/gu, "pid <pid>");
 
-// A home installed in a temporary root, whose launcher and daemon the scope kills if they are left running.
 export const homeWith = (build: Effect.Effect<Built>, daemon: Daemon = "plain") =>
   Effect.gen(function* () {
     const root = yield* tempDir;

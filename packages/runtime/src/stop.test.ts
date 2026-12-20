@@ -179,6 +179,7 @@ describe("pico-runtime daemon stops", () => {
       }),
     60_000,
   );
+
   it.live(
     "never on the end of its stdin when no launcher started it: with stdin from /dev/null, with stdin closed, with a PICO_LAUNCHER_PID it may not signal, or with one it inherited from a live process other than its parent, even after that process dies",
     () =>

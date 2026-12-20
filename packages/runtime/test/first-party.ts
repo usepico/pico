@@ -85,8 +85,6 @@ const plugins = [
   "workspaces",
 ];
 
-// The lines the daemon prints on a home withFirstParty set up, each plugin on unless `changed` gives
-// its name column and status.
 export const report = (
   changed: Readonly<Record<string, readonly [name: string, status: string]>> = {},
 ) => [

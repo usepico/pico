@@ -225,6 +225,7 @@ describe("pico-runtime daemon", () => {
       }),
     60_000,
   );
+
   it.live(
     "runs with a plugin its settings turn off, and the report says why",
     () =>
@@ -301,6 +302,7 @@ describe("pico-runtime daemon", () => {
       }),
     60_000,
   );
+
   it.live(
     "keeps server.json and daemon.lock its owner's to read and write under a umask that strips the owner's bits, so the next daemon takes the home",
     () =>

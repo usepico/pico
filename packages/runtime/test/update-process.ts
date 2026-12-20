@@ -120,7 +120,6 @@ export const withoutDependencies = (checkout: string) =>
 export const willBuild = (checkout: string, build: FakeBuild) =>
   writeFile(`${checkout}/build.json`, JSON.stringify(build));
 
-// A home beside a fake checkout, and the update of the home from that checkout.
 export const updating = (build: Parameters<typeof homeWith>[0]) =>
   Effect.gen(function* () {
     const home = yield* homeWith(build);

@@ -94,6 +94,7 @@ describe("pico-runtime daemon with plugins installed on disk", () => {
       }).pipe(Effect.scoped),
     120_000,
   );
+
   it.live(
     "goes on without the disk plugins whose modules never finish loading, waiting one import timeout for all of them",
     () =>

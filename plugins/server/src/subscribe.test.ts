@@ -34,7 +34,7 @@ describe("pico/server Subscribe", () => {
   );
 
   it.effect(
-    "ends the server's side of a subscription that is interrupted before Ready, while the caller's scope stays open",
+    "ends the server's side of a subscription that is interrupted before Ready, while the caller's scope stays open, and fails a denied or invalid subscription with the kernel's reason and no stream",
     () =>
       Effect.gen(function* () {
         const { endpoint, state } = yield* withProbe;
@@ -45,20 +45,13 @@ describe("pico/server Subscribe", () => {
         expect(yield* Queue.take(state.feedStarted)).toBe("abandoned");
         yield* Fiber.interrupt(subscribing);
         expect(yield* Queue.take(state.feedClosed)).toBe("abandoned");
+        const denied = yield* Effect.flip(client.subscribe("test/probe/secret", {}));
+        expect(denied._tag === "ActionFailed" && denied.reason).toMatchObject({
+          _tag: "Denied",
+          message: "the probe keeps its secret",
+        });
+        const invalid = yield* Effect.flip(client.subscribe("test/probe/feed", { name: 3 }));
+        expect(invalid._tag === "ActionFailed" && invalid.reason._tag).toBe("Invalid");
       }).pipe(Effect.scoped),
-  );
-
-  it.effect("fails a denied or invalid subscription with the kernel's reason and no stream", () =>
-    Effect.gen(function* () {
-      const { endpoint } = yield* withProbe;
-      const client = yield* connect(endpoint);
-      const denied = yield* Effect.flip(client.subscribe("test/probe/secret", {}));
-      expect(denied._tag === "ActionFailed" && denied.reason).toMatchObject({
-        _tag: "Denied",
-        message: "the probe keeps its secret",
-      });
-      const invalid = yield* Effect.flip(client.subscribe("test/probe/feed", { name: 3 }));
-      expect(invalid._tag === "ActionFailed" && invalid.reason._tag).toBe("Invalid");
-    }).pipe(Effect.scoped),
   );
 });

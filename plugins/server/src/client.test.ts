@@ -4,13 +4,11 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
+import { tempDir } from "@usepico/kernel/testing";
 import { connect, NotRunning, readEndpoint } from "@usepico/server/client";
-import { silentDouble, tempDir, withProbe, writeFile } from "../test/server.ts";
+import { silentDouble, withProbe, writeFile } from "../test/server.ts";
 
 const token = "Ol9sdx3RmZ0bXAG9P8u2a1kZtUhq2c3Vl7bMYkC7f0w";
-
-const notRunning = (dataDir: string) =>
-  Effect.flip(Effect.asVoid(Effect.flatMap(readEndpoint(dataDir), connect)));
 
 const freePort = Effect.scoped(
   Effect.flatMap(BunHttpServer.make({ hostname: "127.0.0.1", port: 0 }), (server) =>
@@ -21,56 +19,50 @@ const freePort = Effect.scoped(
 );
 
 describe("readEndpoint and connect", () => {
-  it.effect("fail with NotRunning when the data dir holds no server.json", () =>
-    Effect.gen(function* () {
-      const dir = yield* tempDir;
-      const error = yield* notRunning(dir);
-      expect(error).toBeInstanceOf(NotRunning);
-      expect(error.reason).toStrictEqual({ _tag: "NoServerFile", file: `${dir}/server.json` });
-      expect(error.message).toBe(`pico/server is not running: ${dir}/server.json does not exist`);
-    }).pipe(Effect.scoped),
-  );
-
-  it.effect("fail with NotRunning naming the problem when server.json is damaged", () =>
-    Effect.gen(function* () {
-      const dir = yield* tempDir;
-      yield* writeFile(`${dir}/server.json`, `{"port":0,"token":"${token}"}`);
-      const error = yield* notRunning(dir);
-      expect(error.reason).toStrictEqual({
-        _tag: "DamagedServerFile",
-        file: `${dir}/server.json`,
-        problem: "port: expected a value between 1 and 65535",
-      });
-    }).pipe(Effect.scoped),
-  );
-
   it.effect(
-    "fail with NotRunning, NothingListens, when nothing listens on the port in server.json",
-    () =>
-      Effect.gen(function* () {
-        const dir = yield* tempDir;
-        const port = yield* freePort;
-        yield* writeFile(`${dir}/server.json`, `{"port":${port},"token":"${token}"}`);
-        const error = yield* notRunning(dir);
-        expect(error.reason).toStrictEqual({ _tag: "NothingListens", port });
-        expect(error.message).toBe(
-          `pico/server is not running: nothing listens on port ${port} (its server.json is left from a pico that died)`,
-        );
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "fail with NotRunning, TokenRefused, when the process on the port answers 401 to the token in server.json",
+    "fail with NotRunning when the data dir holds no server.json, when server.json is damaged, when nothing listens on its port, and when the process there answers 401 to its token",
     () =>
       Effect.gen(function* () {
         const { endpoint } = yield* withProbe;
+        const port = yield* freePort;
         const dir = yield* tempDir;
-        yield* writeFile(`${dir}/server.json`, `{"port":${endpoint.port},"token":"${token}"}`);
-        const error = yield* notRunning(dir);
-        expect(error.reason).toStrictEqual({ _tag: "TokenRefused", port: endpoint.port });
-        expect(error.message).toBe(
-          `pico/server is not running: the process on port ${endpoint.port} refused the token in server.json (another process now holds the port)`,
+        const file = `${dir}/server.json`;
+        const contents = [
+          undefined,
+          `{"port":0,"token":"${token}"}`,
+          `{"port":${port},"token":"${token}"}`,
+          `{"port":${endpoint.port},"token":"${token}"}`,
+        ];
+        const errors = yield* Effect.forEach(contents, (text) =>
+          Effect.gen(function* () {
+            if (text !== undefined) yield* writeFile(file, text);
+            const error = yield* Effect.flip(Effect.flatMap(readEndpoint(dir), connect));
+            expect(error).toBeInstanceOf(NotRunning);
+            return { reason: error.reason, message: error.message };
+          }),
         );
+        expect(errors).toStrictEqual([
+          {
+            reason: { _tag: "NoServerFile", file },
+            message: `pico/server is not running: ${file} does not exist`,
+          },
+          {
+            reason: {
+              _tag: "DamagedServerFile",
+              file,
+              problem: "port: expected a value between 1 and 65535",
+            },
+            message: expect.any(String),
+          },
+          {
+            reason: { _tag: "NothingListens", port },
+            message: `pico/server is not running: nothing listens on port ${port} (its server.json is left from a pico that died)`,
+          },
+          {
+            reason: { _tag: "TokenRefused", port: endpoint.port },
+            message: `pico/server is not running: the process on port ${endpoint.port} refused the token in server.json (another process now holds the port)`,
+          },
+        ]);
       }).pipe(Effect.scoped),
   );
 
@@ -85,7 +77,6 @@ describe("readEndpoint and connect", () => {
         for (let elapsed = 0; elapsed < 10_000; elapsed += 10) yield* TestClock.adjust("10 millis");
         const error = yield* Fiber.join(connecting);
         expect(error).toBeInstanceOf(NotRunning);
-        if (!(error instanceof NotRunning)) return;
         expect(error.reason).toStrictEqual({
           _tag: "NoAnswer",
           port: endpoint.port,

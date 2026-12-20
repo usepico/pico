@@ -298,9 +298,6 @@
       },
       "devDependencies": {
         "@usepico/kernel": "workspace:*",
-        "@usepico/loop": "workspace:*",
-        "@usepico/models": "workspace:*",
-        "@usepico/transcript": "workspace:*",
       },
     },
     "plugins/sessions": {

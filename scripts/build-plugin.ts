@@ -5,11 +5,13 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   renameSync,
   statSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, isAbsolute, join, normalize, resolve } from "node:path";
+import { builtinModules } from "node:module";
+import { dirname, isAbsolute, join, normalize, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import {
   digestOf,
@@ -30,7 +32,26 @@ const oneCopyFrom = (dir: string): Bun.BunPlugin => ({
   },
 });
 
+// Bun's browser build would replace a module built into Bun or Node with an empty object or a
+// polyfill, and the bundle would fail only when it runs.
+const builtin = new RegExp(
+  `^(?:(?:node|bun):.*|${builtinModules.map((name) => RegExp.escape(name)).join("|")})$`,
+  "u",
+);
+
+const noBuiltins = (dir: string): Bun.BunPlugin => ({
+  name: "no-builtins-in-the-browser",
+  setup(build) {
+    build.onResolve({ filter: builtin }, ({ path, importer }) => {
+      throw new Error(
+        `${relative(realpathSync(dir), realpathSync(importer))} imports ${path}, which is built into Bun and Node; a browser has no such module`,
+      );
+    });
+  },
+});
+
 const entry = "dist/index.js";
+const uiEntry = "dist/ui.js";
 
 interface Added {
   readonly path: string;
@@ -70,21 +91,32 @@ const addedFiles = async (dir: string, pico: unknown): Promise<ReadonlyArray<Add
     .toSorted((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 };
 
-const bundled = async (main: string, dir: string) => {
-  const { plugin, loaded, read } = loadRecorder();
+const bundled = async (
+  { name, dir }: { readonly name: string; readonly dir: string },
+  main: string,
+  target: "bun" | "browser",
+  plugins: ReadonlyArray<Bun.BunPlugin>,
+) => {
   const build = await Bun.build({
     entrypoints: [main],
-    target: "bun",
+    target,
     format: "esm",
-    plugins: [oneCopyFrom(dir), plugin],
+    plugins: [oneCopyFrom(dir), ...plugins],
+  }).catch((error: unknown) => {
+    throw error instanceof AggregateError
+      ? new Error(
+          `bundling ${relative(dir, main)} of ${name} failed:\n${error.errors.map((message) => `  ${message instanceof Error ? message.message : String(message)}`).join("\n")}`,
+        )
+      : error;
   });
   const [bundle, ...rest] = build.outputs;
   if (bundle === undefined || rest.length > 0)
     throw new Error(`bundling ${dir} made ${build.outputs.length} files, not one`);
-  return { code: new Uint8Array(await bundle.arrayBuffer()), loaded, read };
+  return new Uint8Array(await bundle.arrayBuffer());
 };
 
-// What package.json asks the build for: the entry to bundle and the package.json to write beside it.
+// What package.json asks the build for: the entry to bundle, the front-end entry its ./ui export
+// names if it has one, and the package.json to write beside them.
 const planOf = (dir: string) => {
   const source = manifest(join(dir, "package.json"));
   const exported = source.exports;
@@ -94,24 +126,43 @@ const planOf = (dir: string) => {
       : typeof exported === "object" && exported !== null && "." in exported
         ? exported["."]
         : undefined;
+  const ui =
+    typeof exported === "object" && exported !== null && "./ui" in exported
+      ? exported["./ui"]
+      : undefined;
   if (typeof source.name !== "string") throw new Error(`${dir}/package.json has no name`);
   if (typeof main !== "string") throw new Error(`${dir}/package.json exports no "." entry`);
+  if (ui !== undefined && typeof ui !== "string")
+    throw new Error(`${dir}/package.json exports a "./ui" entry that is not a path`);
   const pico = { entry };
   const pkg = `${JSON.stringify({ name: source.name, type: "module", pico }, null, 2)}\n`;
-  return { main: join(dir, main), pkg, hook: source.pico };
+  return {
+    name: source.name,
+    main: join(dir, main),
+    ui: ui === undefined ? undefined : join(dir, ui),
+    pkg,
+    hook: source.pico,
+  };
 };
 
 // A source that changes while bun builds would leave the bundle of the old one under the new one's
 // version, so the build runs again until the sources read the same before and after it.
 const builtStable = async (dir: string) => {
   for (let attempt = 1; attempt <= 3; attempt += 1) {
-    const { main, pkg, hook } = planOf(dir);
-    const before = snapshotOf(sourcesOf(main, dir), dir);
-    const { code, loaded, read } = await bundled(main, dir);
+    const { name, main, ui, pkg, hook } = planOf(dir);
+    const sources = () =>
+      [main, ...(ui === undefined ? [] : [ui])].flatMap((file) => sourcesOf(file, dir));
+    const before = snapshotOf(sources(), dir);
+    const { plugin, loaded, read } = loadRecorder();
+    const code = await bundled({ name, dir }, main, "bun", [plugin]);
+    const uiCode =
+      ui === undefined
+        ? undefined
+        : await bundled({ name, dir }, ui, "browser", [noBuiltins(dir), plugin]);
     const added = await addedFiles(dir, hook);
-    const after = snapshotOf([...sourcesOf(main, dir), ...loaded], dir);
+    const after = snapshotOf([...sources(), ...loaded], dir);
     if (unchangedSince(before, read, after))
-      return { pkg, code, added, inputs: digestOf(after, dir) };
+      return { pkg, code, uiCode, added, inputs: digestOf(after, dir) };
   }
   throw new Error(`${dir} changed each time it was built; build it again`);
 };
@@ -121,7 +172,7 @@ export const buildPlugin = async (
   out: string,
 ): Promise<{ readonly version: string; readonly dir: string }> => {
   const dir = resolve(packageDir);
-  const { pkg, code, added, inputs } = await builtStable(dir);
+  const { pkg, code, uiCode, added, inputs } = await builtStable(dir);
   // The version names what the bundle is built from: bun, this script, the sources, the package.json
   // files and configs bun compiles them with, and the files beside it with their modes.
   const hash = createHash("sha256")
@@ -139,6 +190,7 @@ export const buildPlugin = async (
     const temp = mkdtempSync(join(resolve(out), ".build-"));
     mkdirSync(join(temp, dirname(entry)));
     writeFileSync(join(temp, entry), code);
+    if (uiCode !== undefined) writeFileSync(join(temp, uiEntry), uiCode);
     writeFileSync(join(temp, "package.json"), pkg);
     for (const { path, from } of added) {
       mkdirSync(dirname(join(temp, path)), { recursive: true });

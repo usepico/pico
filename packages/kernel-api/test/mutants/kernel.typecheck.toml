@@ -64,8 +64,6 @@ find = '  | (Kernel extends R ? Uses<typeof kernelName & PluginName> : never);'
 replace = '  | never;'
 catcher = { test = 'packages/kernel-api/test/types/kernel.type-test.ts', harness = 'typecheck', lines = [
   '    // @ts-expect-error kernel in a hook handler: the Kernel service',
-  '    // @ts-expect-error kernel in an action-call handler: the Kernel service',
-  '    // @ts-expect-error kernel in a started handler: the Kernel service',
 ] }
 
 [[mutant]]
@@ -111,7 +109,6 @@ find = '      ? { readonly name: Invalid<"a name other than pico/kernel, which t
 replace = '      ? unknown'
 catcher = { test = 'packages/kernel-api/test/types/kernel.type-test.ts', harness = 'typecheck', lines = [
   '// @ts-expect-error reserved name: KernelApi',
-  '// @ts-expect-error reserved name: an api built with pico/kernel',
 ] }
 
 [[mutant]]

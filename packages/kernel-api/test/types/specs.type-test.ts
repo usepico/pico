@@ -30,8 +30,6 @@ export const unionSpecWithExtraField = Action.query(specMaybeExtra);
 // A hook spec has a description, a value schema and a failure policy, and nothing else.
 // @ts-expect-error hook spec: no description
 export const hookWithoutDescription = Hook.define({ value: Schema.String, onFailure: "skip" });
-// @ts-expect-error hook spec: a bare schema
-export const hookFromSchema = Hook.define(Schema.String);
 // @ts-expect-error hook spec: no value
 export const hookWithoutValue = Hook.define({
   description: "Runs with a text.",

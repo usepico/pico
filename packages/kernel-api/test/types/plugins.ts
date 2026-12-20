@@ -75,12 +75,6 @@ export const failOnFailure = (name: string) => (outcome: Outcome) =>
     ? Effect.fail(ActionFailed.failed(`${name} ended ${outcome.code}: ${outcome.message}`))
     : Effect.void;
 
-export const recordOrFail = (entry: Schema.Json) =>
-  Effect.flatMap(
-    Kernel.call("test/declared/record", { entry }),
-    failOnFailure("test/declared/record"),
-  );
-
 export const recordByName = (entry: Schema.Json) =>
   Effect.flatMap(
     Kernel.call("test/declared/record", { entry }),

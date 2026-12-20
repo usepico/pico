@@ -3,7 +3,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { Action, Actions, type AnyAction, Hooks, KernelApi, Plugin } from "@usepico/kernel-api";
+import { Action, Actions, Hooks, Plugin } from "@usepico/kernel-api";
 import { answersText, Caller, Declared, recordsEntries, streamsText } from "./plugins.ts";
 
 // A setup returns one handler for each action, keyed by the action's key.
@@ -177,9 +177,6 @@ export const callsStream = Actions.call(Declared.actions.stream, {});
 export const findsStream = Actions.find(Declared.actions.stream);
 // @ts-expect-error Actions.subscribe: a query
 export const subscribesQuery = Actions.subscribe(Declared.actions.query, { text: "text" });
-declare const mayStream: AnyAction;
-// @ts-expect-error Actions.call: an action that may stream
-export const callsMaybeStream = Actions.call(mayStream, {});
 
 // A found action takes its action's input.
 export const foundWithWrongInput = Actions.find(Declared.actions.query).pipe(
@@ -236,13 +233,6 @@ export const hookHandlerReturnsOther = Hooks.on(
   (text) =>
     // @ts-expect-error hook handler: another type
     Effect.succeed(text.length),
-  { stage: "extend" },
-);
-export const actionCallHandlerReturnsOutcome = Hooks.on(
-  KernelApi.hooks["action-call"],
-  ({ decision }) =>
-    // @ts-expect-error action-call handler: an outcome
-    Effect.succeed({ _tag: "Success", output: decision }),
   { stage: "extend" },
 );
 

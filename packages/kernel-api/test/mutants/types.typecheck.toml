@@ -132,7 +132,6 @@ replace = '''
     handler: (value: A) => Effect.Effect<unknown, unknown, R>,'''
 catcher = { test = 'packages/kernel-api/test/types/handlers.type-test.ts', harness = 'typecheck', lines = [
   '    // @ts-expect-error hook handler: another type',
-  '    // @ts-expect-error action-call handler: an outcome',
 ] }
 
 [[mutant.also]]

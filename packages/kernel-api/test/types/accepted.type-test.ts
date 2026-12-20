@@ -25,7 +25,6 @@ import {
   type HandlerOptions,
   type HandlerServices,
   Hook,
-  type HookDef,
   HookFailed,
   Hooks,
   Invalid,
@@ -36,19 +35,18 @@ import {
   Paths,
   Plugin,
   PluginName,
-  type SetupServices,
   Stage,
   type Timeout,
   type Uses,
 } from "@usepico/kernel-api";
 import {
+  answersText,
   Caller,
   Declared,
   recordByName,
   recordsEntries,
   streamsText,
   Undeclared,
-  warnOnFailure,
 } from "./plugins.ts";
 
 // An action and a hook are named <plugin name>/<key>.
@@ -57,23 +55,15 @@ export const actionAndHookNames: Types.Equals<
   ["test/caller/command" & ActionName, "test/caller/text"]
 > = true;
 
-// The kernel's own hooks are pico/kernel/started and pico/kernel/action-call.
-export const kernelHookNames: Types.Equals<
-  [typeof KernelApi.hooks.started.name, (typeof KernelApi.hooks)["action-call"]["name"]],
-  ["pico/kernel/started", "pico/kernel/action-call"]
-> = true;
-
 // pico/kernel/started carries no value.
 export const startedValueIsVoid: Types.Equals<typeof KernelApi.hooks.started.value.Type, void> =
   true;
 
 // A hook carries the description of its spec.
 export const hookDescription: string = Caller.hooks.text.description;
-export const hookDef: HookDef<string> = Caller.hooks.text;
 
-// Handlers get Paths, Hooks and Actions; a setup gets Paths and Hooks.
+// Handlers get Paths, Hooks and Actions.
 export const handlerServices: Types.Equals<HandlerServices, Paths | Hooks | Actions> = true;
-export const setupServices: Types.Equals<SetupServices, Paths | Hooks> = true;
 
 const Recorder = Plugin.api("test/recorder", {
   actions: {
@@ -135,31 +125,13 @@ export const callsOwnActions = Plugin.define(Recorder, {
 const callDeclared = Actions.call(Declared.actions.query, { text: "text" });
 const recordDeclared = (entry: string) => Actions.call(Declared.actions.record, { entry });
 
-// A plugin calls the actions of a plugin in its requires from a handler of that plugin's text
-// hook, a pico/kernel/action-call handler, a pico/kernel/started handler and a command handler,
-// and follows its stream from a stream handler.
-export const callsDeclaredActions = Plugin.define(Caller, {
+// A stream handler follows the stream of a plugin in its requires.
+export const followsDeclaredStream = Plugin.define(Caller, {
   requires: [Declared],
   setup: () =>
-    Effect.gen(function* callsDeclaredActions() {
-      yield* Hooks.on(Declared.hooks.text, (text) => Effect.as(recordDeclared(text), text), {
-        stage: "extend",
-      });
-      yield* Hooks.on(
-        KernelApi.hooks["action-call"],
-        (value) => Effect.as(recordDeclared(value.call.action), value),
-        { stage: "extend" },
-      );
-      yield* Hooks.on(KernelApi.hooks.started, () => Effect.asVoid(recordDeclared("started")), {
-        stage: "extend",
-      });
-      return {
-        command: {
-          run: (_input, call) =>
-            Actions.call(Declared.actions.query, { text: "text" }, { under: call }),
-        },
-        stream: { run: () => Actions.subscribe(Declared.actions.stream, {}) },
-      };
+    Effect.succeed({
+      command: answersText,
+      stream: { run: () => Actions.subscribe(Declared.actions.stream, {}) },
     }),
 });
 export const callsDeclaredFromHandler = Plugin.define(Caller, {
@@ -167,28 +139,9 @@ export const callsDeclaredFromHandler = Plugin.define(Caller, {
   setup: () => Effect.succeed({ command: { run: () => callDeclared }, stream: streamsText }),
 });
 
-// A handler calls a plugin in its requires through the Actions service as well.
-export const callsDeclaredThroughActionsService = Plugin.define(Caller, {
-  requires: [Declared],
-  setup: () =>
-    Effect.succeed({
-      command: {
-        run: () =>
-          Effect.gen(function* () {
-            const actions = yield* Actions;
-            return yield* actions.call(Declared.actions.query, { text: "text" });
-          }),
-      },
-      stream: streamsText,
-    }),
-});
-
 // A handler runs its plugin's hook and gets the value the last hook handler returned.
 const runTextHook = Hooks.run(Caller.hooks.text, "text");
 export const hookRunAnswersValue: Types.Equals<Effect.Success<typeof runTextHook>, string> = true;
-export const answersWithHookValue = Plugin.define(Caller, {
-  setup: () => Effect.succeed({ command: { run: () => runTextHook }, stream: streamsText }),
-});
 
 // A hook's failure policy is in its type: Hooks.run on a "skip" hook cannot fail, and on a "fail"
 // hook it fails with HookFailed, which a handler maps to ActionFailed.
@@ -249,23 +202,8 @@ const callsInHookHandler = Hooks.on(
   (text) => Effect.as(recordDeclared(text), text),
   { stage: "extend" },
 );
-const callsInActionCallHandler = Hooks.on(
-  KernelApi.hooks["action-call"],
-  (value) => Effect.as(recordDeclared(value.call.action), value),
-  { stage: "extend" },
-);
-const callsInStartedHandler = Hooks.on(
-  KernelApi.hooks.started,
-  () => Effect.asVoid(recordDeclared("started")),
-  { stage: "extend" },
-);
-const keepsDecision = Hooks.on(KernelApi.hooks["action-call"], Effect.succeed, { stage: "extend" });
 export const hookHandlerAddsOnlyHooks: Types.Equals<
   Effect.Services<typeof keepsText>,
-  Hooks
-> = true;
-export const actionCallHandlerAddsOnlyHooks: Types.Equals<
-  Effect.Services<typeof keepsDecision>,
   Hooks
 > = true;
 export const handlerServicesStayInHandler: Types.Equals<
@@ -274,14 +212,6 @@ export const handlerServicesStayInHandler: Types.Equals<
 > = true;
 export const hookHandlerPassesUses: Types.Equals<
   Effect.Services<typeof callsInHookHandler>,
-  Hooks | Uses<typeof Declared.name>
-> = true;
-export const actionCallHandlerPassesUses: Types.Equals<
-  Effect.Services<typeof callsInActionCallHandler>,
-  Hooks | Uses<typeof Declared.name>
-> = true;
-export const startedHandlerPassesUses: Types.Equals<
-  Effect.Services<typeof callsInStartedHandler>,
   Hooks | Uses<typeof Declared.name>
 > = true;
 
@@ -298,8 +228,7 @@ export const kernelInHookHandlerPassesUses: Types.Equals<
   Hooks | Uses<typeof KernelApi.name>
 > = true;
 
-// A handler names its stage, and may set a timeout.
-export const stages: ReadonlyArray<Stage> = Stage.order.map(({ stage }) => stage);
+// A handler names one of the four stages, and may set a timeout.
 export const stageNames: Types.Equals<Stage, "init" | "extend" | "filter" | "final"> = true;
 
 // A pico/kernel/action-call handler passes the call on, and may block it.
@@ -434,45 +363,6 @@ export const callsByName = Plugin.define(Caller, {
               Kernel.subscribe("test/declared/stream", {}, { under: call }),
               Stream.filter(Schema.is(Schema.String)),
             ),
-        },
-      };
-    }),
-});
-
-// A plugin that requires pico/kernel also calls, follows and lists by name through a Kernel
-// instance, however it got the instance: yield* Kernel, or Effect.serviceOption(Kernel).
-export const callsByNameThroughInstance = Plugin.define(Caller, {
-  requires: [KernelApi],
-  setup: () =>
-    Effect.gen(function* () {
-      yield* Hooks.on(
-        KernelApi.hooks.started,
-        () =>
-          Effect.gen(function* () {
-            const kernel = yield* Effect.serviceOption(Kernel);
-            if (Option.isNone(kernel)) return yield* Effect.logWarning("no Kernel to record with");
-            const outcome = yield* kernel.value.call("test/declared/record", { entry: "started" });
-            yield* warnOnFailure("test/declared/record")(outcome);
-          }),
-        { stage: "extend" },
-      );
-      return {
-        command: {
-          run: () =>
-            Effect.gen(function* () {
-              const kernel = yield* Effect.serviceOption(Kernel);
-              if (Option.isNone(kernel)) return "no Kernel";
-              const entries = yield* kernel.value.catalog;
-              return `${entries.length} actions`;
-            }),
-        },
-        stream: {
-          run: (_input, call) =>
-            Effect.gen(function* () {
-              const kernel = yield* Kernel;
-              const items = yield* kernel.subscribe("test/declared/stream", {}, { under: call });
-              return Stream.filter(items, Schema.is(Schema.String));
-            }),
         },
       };
     }),

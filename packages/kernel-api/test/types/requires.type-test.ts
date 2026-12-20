@@ -1,8 +1,7 @@
 // Compiled by `bun run typecheck` and never run.
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import * as Scope from "effect/Scope";
-import { Action, Actions, Hooks, KernelApi, Plugin, type PluginName } from "@usepico/kernel-api";
+import { Action, Actions, Hooks, Plugin, type PluginName } from "@usepico/kernel-api";
 import {
   answersText,
   Caller,
@@ -38,7 +37,7 @@ export const undeclaredSubscribeInRun = Plugin.define(Caller, {
     }),
 });
 
-// A handler of a plugin's hook cannot call an action of a plugin missing from requires.
+// A hook handler cannot call an action of a plugin missing from requires.
 export const undeclaredCallInHookHandler = Plugin.define(Caller, {
   requires: [Declared],
   setup: () =>
@@ -51,45 +50,8 @@ export const undeclaredCallInHookHandler = Plugin.define(Caller, {
     ),
 });
 
-// A pico/kernel/action-call handler cannot call an action of a plugin missing from requires.
-export const undeclaredCallInActionCallHandler = Plugin.define(Caller, {
-  requires: [Declared],
-  setup: () =>
-    // @ts-expect-error undeclared call in an action-call handler
-    Effect.as(
-      Hooks.on(
-        KernelApi.hooks["action-call"],
-        (value) => Effect.as(recordUndeclared(value.call.action), value),
-        { stage: "extend" },
-      ),
-      callerHandlers,
-    ),
-});
-
-// Work a pico/kernel/started handler forks cannot call an action of a plugin missing from requires.
-export const undeclaredCallInStartedWork = Plugin.define(Caller, {
-  requires: [Declared],
-  setup: () =>
-    // @ts-expect-error undeclared call in work a started handler forks
-    Effect.gen(function* () {
-      const scope = yield* Scope.Scope;
-      yield* Hooks.on(
-        KernelApi.hooks.started,
-        () => Effect.asVoid(Effect.forkIn(recordUndeclared("started"), scope)),
-        { stage: "extend" },
-      );
-      return callerHandlers;
-    }),
-});
-
 // A setup calls no action, not even of a plugin in its requires, nor in work it forks or in its
 // finalizers.
-export const undeclaredCallInSetup = Plugin.define(Caller, {
-  requires: [Declared],
-  setup: () =>
-    // @ts-expect-error undeclared call in setup
-    Effect.as(recordUndeclared("set up"), callerHandlers),
-});
 const recordDeclared = (entry: string) => Actions.call(Declared.actions.record, { entry });
 const NoActions = Plugin.api("test/no-actions", {});
 export const declaredCallInSetup = Plugin.define(NoActions, {

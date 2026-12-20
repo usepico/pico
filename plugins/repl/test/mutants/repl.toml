@@ -5,7 +5,7 @@ id = 'repl: an interrupted cell leaves its kernel running'
 file = 'plugins/repl/src/cell.ts'
 find = 'ended?._tag === "Ok" || ended?._tag === "Threw" ? Effect.void : stop,'
 replace = 'ended === undefined || ended._tag === "Ok" || ended._tag === "Threw" ? Effect.void : stop,'
-catcher = { test = 'plugins/repl/src/lifecycle.test.ts', title = 'is killed when the run whose cell awaits a tool call is interrupted, and the next cell lists the names it had' }
+catcher = { test = 'plugins/repl/src/lifecycle.test.ts', title = 'is killed when the run whose cell awaits a tool call that ignores the interruption is interrupted, and the next cell lists the names it had' }
 
 [[mutant]]
 id = 'repl: archiving a session leaves its kernel running'
@@ -139,7 +139,7 @@ id = "repl: a cell that spins beside a call it never awaits never times out"
 file = 'plugins/repl/src/cell.ts'
 find = 'const waiting = inFlight() > 0 && from - beat < beatGap;'
 replace = 'const waiting = inFlight() > 0;'
-catcher = { test = 'plugins/repl/src/tools-in-cells.test.ts', title = 'count the time a cell computes beside a call it never awaits toward its timeout' }
+catcher = { test = 'plugins/repl/src/lifecycle.test.ts', title = 'is killed when its cell times out after about that many seconds of compute beside a tool call it never awaits and that ignores the interruption, and the next cell lists the names it had' }
 
 [[mutant]]
 id = "repl: the kernel does not tell the plugin it waits on a tool call"
@@ -251,7 +251,7 @@ replace = '''      yield* Effect.addFinalizer(() =>
         ended?._tag === "Ok" || ended?._tag === "Threw" ? Effect.void : stop,
       );
       const served = yield* FiberSet.make<void, never>();'''
-catcher = { test = 'plugins/repl/src/lifecycle.test.ts', title = 'is killed when its cell times out while a tool call the cell started ignores the interruption' }
+catcher = { test = 'plugins/repl/src/lifecycle.test.ts', title = 'is killed when its cell times out after about that many seconds of compute beside a tool call it never awaits and that ignores the interruption, and the next cell lists the names it had' }
 
 [[mutant]]
 id = 'repl: a kernel left behind by pico leaves the processes its cells started running'

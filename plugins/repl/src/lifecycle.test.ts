@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -88,13 +89,13 @@ const startPico = (dir: string, script: string) =>
 
 describe("a session's kernel", () => {
   it.live(
-    "is killed when the run whose cell awaits a tool call is interrupted, and the next cell lists the names it had",
+    "is killed when the run whose cell awaits a tool call that ignores the interruption is interrupted, and the next cell lists the names it had",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
         const probe = yield* probePlugin;
         const code = `await Bun.write("${dir}/pid", String(process.pid));
-await tools.call("probe_hang", {})`;
+await tools.call("probe_hold", {})`;
         const { result } = yield* withKernel(
           dir,
           [[called("call_1", "repl", { code })]],
@@ -102,14 +103,21 @@ await tools.call("probe_hang", {})`;
           Effect.gen(function* () {
             yield* cell(S1, dir, "const before = 1");
             yield* ask(S1, dir, "等着");
-            yield* Deferred.await(probe.hanging);
+            yield* Deferred.await(probe.holding);
             const pid = yield* readPid(`${dir}/pid`);
-            const stopped = yield* Actions.call(LoopApi.actions.interrupt, { session: S1 });
-            const entries = yield* until(S1, runEnds(1));
+            const stopping = yield* Effect.forkChild(
+              Actions.call(LoopApi.actions.interrupt, { session: S1 }),
+            );
             yield* exits(pid);
+            yield* Deferred.succeed(probe.released, undefined);
+            const stopped = yield* Fiber.join(stopping);
+            const entries = yield* until(S1, runEnds(1));
             const next = yield* cell(S1, dir, "typeof before");
             return { stopped: stopped._tag, end: entries.at(-1)?.data, next };
-          }).pipe(Effect.provide(BunFileSystem.layer)),
+          }).pipe(
+            Effect.ensuring(Deferred.succeed(probe.released, undefined)),
+            Effect.provide(BunFileSystem.layer),
+          ),
         );
         expect(result.stopped).toBe("Interrupted");
         expect(result.end).toMatchObject({ _tag: "Interrupted" });
@@ -282,12 +290,8 @@ await tools.call("probe_hold", {})`,
       }).pipe(Effect.scoped),
   );
 
-  const spinsBesideHold = (dir: string) => `await Bun.write("${dir}/pid", String(process.pid));
-tools.call("probe_hold", {});
-while (true) {}`;
-
   it.live(
-    "is killed when its cell times out while a tool call the cell started ignores the interruption",
+    "is killed when its cell times out after about that many seconds of compute beside a tool call it never awaits and that ignores the interruption, and the next cell lists the names it had",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
@@ -297,42 +301,39 @@ while (true) {}`;
           [],
           [probe.definition],
           Effect.gen(function* () {
+            yield* cell(S1, dir, "const kept = 1");
+            const from = yield* Clock.currentTimeMillis;
             const timing = yield* Effect.forkChild(
-              cell(S1, dir, spinsBesideHold(dir), { timeout: 1 }),
+              cell(
+                S1,
+                dir,
+                `await Bun.write("${dir}/pid", String(process.pid));
+tools.call("probe_hold", {});
+while (true) {}`,
+                { timeout: 1 },
+              ),
             );
             yield* Deferred.await(probe.holding);
             yield* exits(yield* readPid(`${dir}/pid`));
+            const took = (yield* Clock.currentTimeMillis) - from;
             yield* Deferred.succeed(probe.released, undefined);
-            return yield* Fiber.join(timing);
-          }).pipe(Effect.provide(BunFileSystem.layer)),
+            const spun = yield* Fiber.join(timing);
+            return { spun, took, next: yield* cell(S1, dir, "typeof kept") };
+          }).pipe(
+            Effect.ensuring(Deferred.succeed(probe.released, undefined)),
+            Effect.provide(BunFileSystem.layer),
+          ),
         );
-        expect(result).toStrictEqual({
+        expect(result.spun).toStrictEqual({
           failed: true,
           text: "[timed out after 1s of kernel compute; the kernel was killed and the next cell starts a new one]",
         });
-      }).pipe(Effect.scoped),
-  );
-
-  it.live(
-    "is killed when its cell is interrupted while a tool call the cell started ignores the interruption",
-    () =>
-      Effect.gen(function* () {
-        const dir = yield* tempDir;
-        const probe = yield* probePlugin;
-        yield* withKernel(
-          dir,
-          [],
-          [probe.definition],
-          Effect.gen(function* () {
-            const spinning = yield* Effect.forkChild(cell(S1, dir, spinsBesideHold(dir)));
-            yield* Deferred.await(probe.holding);
-            const pid = yield* readPid(`${dir}/pid`);
-            const stopping = yield* Effect.forkChild(Fiber.interrupt(spinning));
-            yield* exits(pid);
-            yield* Deferred.succeed(probe.released, undefined);
-            yield* Fiber.join(stopping);
-          }).pipe(Effect.provide(BunFileSystem.layer)),
-        );
+        expect(result.took).toBeGreaterThanOrEqual(1000);
+        expect(result.took).toBeLessThan(2500);
+        expect(result.next).toStrictEqual({
+          failed: false,
+          text: '[kernel restarted; these names from the previous kernel are gone: kept]\n"undefined"\n[ok]',
+        });
       }).pipe(Effect.scoped),
   );
 

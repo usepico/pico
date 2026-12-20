@@ -1,11 +1,12 @@
 import { readFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
 import type { Violation } from "./check-deps.ts";
 import { decodeManifest } from "./package-exports.ts";
 
 export const scope = "@usepico/";
 
-export const packageName = (dir: string): string => `${scope}${basename(dir)}`;
+// plugins/ui/desktop is @usepico/ui-desktop: the directories below packages/ or plugins/, joined.
+export const packageName = (dir: string): string => `${scope}${dir.split("/").slice(1).join("-")}`;
 
 const nameRule = `a package directly under packages/ or plugins/ is named ${scope}<its directory> (the package name rule in scripts/check-deps.ts)`;
 

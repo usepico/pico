@@ -58,6 +58,42 @@
       }
     },
     {
+      "files": ["plugins/ui/desktop/scripts/**", "plugins/ui/desktop/src/main/**"],
+      "rules": {
+        "import/no-nodejs-modules": "off"
+      }
+    },
+    {
+      "files": ["plugins/ui/desktop/src/page/view/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "effect",
+                "message": "Import one namespace per module (effect/Effect, effect/Schema, ...), not the effect barrel."
+              }
+            ],
+            "patterns": [
+              {
+                "regex": "^effect/[a-z][a-z-]*$",
+                "message": "Import one namespace per module (effect/sql/SqlClient), not an area barrel such as effect/sql."
+              },
+              {
+                "regex": "(^|/)(service|main)/",
+                "message": "A view reaches pico/server and the device database only through the queries and commands in page/api.ts; the front-end service under page/service/ is the only code that talks to them."
+              },
+              {
+                "regex": "^(@usepico/|@effect/|electron$|effect/(http|persistence|rpc|socket|sql)/)",
+                "message": "A view reaches pico/server and the device database only through the queries and commands in page/api.ts; the front-end service under page/service/ is the only code that talks to them."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": ["**/*.test.ts", "**/*.test.tsx", "**/test/**"],
       "rules": {
         "import/no-nodejs-modules": "off",

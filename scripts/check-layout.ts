@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parse } from "@babel/parser";
 import { type File, type Node, type TSPropertySignature, traverseFast } from "@babel/types";
+import { packageOfPath } from "./check-deps.ts";
 import { codeLines, lineCapProblem, withoutComments } from "./line-caps.ts";
 import { reachesIn } from "./module-reaches.ts";
 import { decodeManifest, type ExportTarget, importResolver } from "./package-exports.ts";
@@ -146,11 +147,16 @@ const manifestProblems = (path: string, text: string): ReadonlyArray<string> => 
 
 const readmeLines = 20;
 const readmeFormat = `"# @usepico/<dir>", one sentence on what it does, "Owns: ..." and, when it has any, "Rules for other plugins:" (AGENTS.md "Plugin READMEs")`;
-const packageDir = /^(?:packages|plugins)\/[^/]+(?=\/)/u;
+const packageDir = /^packages\/[^/]+(?=\/)/u;
+
+const packageDirOf = (path: string): ReadonlyArray<string> => {
+  const own = packageOfPath(path)?.root;
+  return own !== undefined ? [own] : (path.match(packageDir) ?? []);
+};
 
 const readmeProblems = (root: string, files: ReadonlyArray<string>): ReadonlyArray<string> => {
   const listed = new Set(files);
-  const dirs = new Set(files.flatMap((path) => path.match(packageDir) ?? []));
+  const dirs = new Set(files.flatMap(packageDirOf));
   return [...dirs].toSorted().flatMap((dir) => {
     const readme = `${dir}/README.md`;
     if (!listed.has(readme))

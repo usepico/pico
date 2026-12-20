@@ -1,6 +1,8 @@
 select = [
   'scripts/check-deps.test.ts',
   'scripts/check-deps.ts',
+  'scripts/desktop-deps.test.ts',
+  'scripts/desktop-only.ts',
   'scripts/plugin-reaches.ts',
   'scripts/api-reaches.ts',
   'scripts/module-reaches.ts',
@@ -97,8 +99,14 @@ catcher = { test = 'scripts/check-deps.test.ts', title = "passes a plugin's test
 [[mutant]]
 id = 'layer table: plugin tests may not import kernel'
 file = 'scripts/check-deps.ts'
-find = 'testImports: ["kernel"]'
-replace = 'testImports: []'
+find = '''
+    imports: ["kernel-api", "sqlite", "plugin"],
+    testImports: ["kernel"],
+'''
+replace = '''
+    imports: ["kernel-api", "sqlite", "plugin"],
+    testImports: [],
+'''
 catcher = { test = 'scripts/check-deps.test.ts', title = "passes a plugin's tests and test helpers importing @usepico/kernel, which the plugin's code may not" }
 
 [[mutant]]
@@ -391,3 +399,62 @@ file = 'scripts/check-deps.ts'
 find = 'if (testCode && own.layer === "plugin" && specifier === `${target.name}/testing`)'
 replace = 'if (testCode && specifier === `${target.name}/testing`)'
 catcher = { test = 'scripts/check-deps.test.ts', title = "passes a plugin's tests and test helpers importing another plugin's /testing entry, and fails the plugin's code and the host's tests importing it" }
+
+[[mutant]]
+id = 'layer table: plugins/ui/desktop reads as the plugin plugins/ui'
+file = 'scripts/check-deps.ts'
+find = '''
+  desktop: {
+    dir: "plugins/ui/desktop",
+    imports: ["plugin"],
+    testImports: ["kernel"],
+    pluginEntries: "exported",
+  },
+'''
+replace = ''
+catcher = { test = 'scripts/desktop-deps.test.ts', title = 'fails desktop code importing the kernel, and reads plugins/ui/desktop as its own package, not as the plugin plugins/ui' }
+
+[[mutant]]
+id = 'layer table: the desktop app reaches pico/server only through /api'
+file = 'scripts/check-deps.ts'
+find = '''
+    testImports: ["kernel"],
+    pluginEntries: "exported",
+  },
+  plugin: {'''
+replace = '''
+    testImports: ["kernel"],
+  },
+  plugin: {'''
+catcher = { test = 'scripts/desktop-deps.test.ts', title = "passes the desktop app importing any entry pico/server exports, and its tests importing the kernel, its own exports and pico/server" }
+
+[[mutant]]
+id = 'package name: a nested package is named for its last directory'
+file = 'scripts/package-names.ts'
+find = '${dir.split("/").slice(1).join("-")}'
+replace = '${dir.split("/").at(-1)}'
+catcher = { test = 'scripts/desktop-deps.test.ts', title = "passes the desktop app importing any entry pico/server exports, and its tests importing the kernel, its own exports and pico/server" }
+
+[[mutant]]
+id = 'desktop-only: wa-sqlite is allowed anywhere'
+file = 'scripts/desktop-only.ts'
+find = '|@effect\/wa-sqlite'
+replace = ''
+catcher = { test = 'scripts/desktop-deps.test.ts', title = 'fails a plugin, a package or a script that imports electron or the browser database, or depends on them' }
+
+[[mutant]]
+id = 'desktop-only: dependencies in package.json are not checked'
+file = 'scripts/desktop-only.ts'
+find = '''
+          .filter((name) => desktopOnly.test(name))'''
+replace = '''
+          .filter(() => false)'''
+catcher = { test = 'scripts/desktop-deps.test.ts', title = 'fails a plugin, a package or a script that imports electron or the browser database, or depends on them' }
+
+[[mutant]]
+id = 'desktop-only: the desktop app is not exempt'
+file = 'scripts/desktop-only.ts'
+find = '''
+    .filter((file) => !file.startsWith(desktopDir))'''
+replace = ''
+catcher = { test = 'scripts/desktop-deps.test.ts', title = 'passes the desktop app depending on and importing them' }

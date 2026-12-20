@@ -34,8 +34,12 @@ catcher = { test = 'scripts/oxlint-rules.test.ts', title = 'bans module mocks, s
 [[mutant]]
 id = 'barrel ban'
 file = '.oxlintrc.json'
-find = '"regex": "^effect/[a-z][a-z-]*$"'
-replace = '"regex": "^effect/removed$"'
+find = '''
+          {
+            "regex": "^effect/[a-z][a-z-]*$",'''
+replace = '''
+          {
+            "regex": "^effect/removed$",'''
 catcher = { test = 'scripts/oxlint-rules.test.ts', title = 'bans the effect barrel and area barrels, imported or required, and passes one namespace per module' }
 
 [[mutant]]
@@ -210,3 +214,24 @@ replace = '''
         "eslint/no-restricted-properties": [
 '''
 catcher = { test = 'scripts/oxlint-rules.test.ts', title = 'bans Node built-in modules outside scripts/ and tests' }
+
+[[mutant]]
+id = 'desktop view: imports the front-end service'
+file = '.oxlintrc.json'
+find = '"regex": "(^|/)(service|main)/"'
+replace = '"regex": "^removed$"'
+catcher = { test = 'scripts/oxlint-rules.test.ts', title = 'bans a desktop view from importing the front-end service, the main process, pico/server, the device database and their effect modules, and passes the queries and commands in page/api.ts' }
+
+[[mutant]]
+id = 'desktop view: imports pico/server and the device database'
+file = '.oxlintrc.json'
+find = '"regex": "^(@usepico/|@effect/|electron$|effect/(http|persistence|rpc|socket|sql)/)"'
+replace = '"regex": "^removed$"'
+catcher = { test = 'scripts/oxlint-rules.test.ts', title = 'bans a desktop view from importing the front-end service, the main process, pico/server, the device database and their effect modules, and passes the queries and commands in page/api.ts' }
+
+[[mutant]]
+id = 'desktop main: Node built-ins are banned'
+file = '.oxlintrc.json'
+find = '"files": ["plugins/ui/desktop/scripts/**", "plugins/ui/desktop/src/main/**"]'
+replace = '"files": ["plugins/ui/desktop/scripts/**"]'
+catcher = { test = 'scripts/oxlint-rules.test.ts', title = "lets the desktop app's Electron main process and build scripts use Node built-ins, and not its window" }

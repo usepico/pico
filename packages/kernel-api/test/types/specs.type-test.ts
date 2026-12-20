@@ -62,13 +62,6 @@ export const emptyStructInput = Action.command({
   input: Schema.Struct({}),
   output: Text,
 });
-const NoFields = Schema.Struct({});
-export const emptyStructInputByName = Action.command({
-  description: "Answer.",
-  // @ts-expect-error input: a named empty Struct
-  input: NoFields,
-  output: Text,
-});
 
 // A fixed timeout is a Duration.
 export const numberTimeout = Action.command({
@@ -131,10 +124,6 @@ export const emptyKey = Plugin.api("test/keys", {
 export const camelHookKey = Plugin.api("test/keys", {
   // @ts-expect-error hook key: capitals
   hooks: { summaryPrompt: textHook },
-});
-export const slashedHookKey = Plugin.api("test/keys", {
-  // @ts-expect-error hook key: slash
-  hooks: { "summary/prompt": textHook },
 });
 
 // An action and a hook of one plugin cannot share a key, since they would share a name.

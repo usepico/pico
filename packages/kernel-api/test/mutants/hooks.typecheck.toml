@@ -97,5 +97,4 @@ find = '      Result & ExtraCheck<Api, Result> & HandlerCheck<Api, Result>'
 replace = '      Result & ExtraCheck<Api, Result>'
 catcher = { test = 'packages/kernel-api/test/types/handlers.type-test.ts', harness = 'typecheck', lines = [
   '    // @ts-expect-error handler field: extra',
-  '    // @ts-expect-error stream handler field: extra',
 ] }

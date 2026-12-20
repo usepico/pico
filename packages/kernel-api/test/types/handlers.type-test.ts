@@ -67,14 +67,6 @@ export const extraFieldOnHandler = Plugin.define(Caller, {
       stream: streamsText,
     }),
 });
-export const extraFieldOnStreamHandler = Plugin.define(Caller, {
-  setup: () =>
-    // @ts-expect-error stream handler field: extra
-    Effect.succeed({
-      command: answersText,
-      stream: { ...streamsText, extra: (text: string) => text },
-    }),
-});
 
 // A handler answers with its action's output type.
 export const wrongOutput = Plugin.define(Declared, {

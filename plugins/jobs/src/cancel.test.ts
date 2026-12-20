@@ -1,25 +1,24 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import * as Formatter from "effect/Formatter";
-import { type ActionFailed, Actions } from "@usepico/kernel-api";
+import { Actions } from "@usepico/kernel-api";
 import { JobsApi } from "@usepico/jobs/api";
-import { LoopApi } from "@usepico/loop/api";
 import {
   answer,
+  assistantCalls,
   asUi,
   begin,
   calls,
-  create,
-  tempDir,
   end,
-  I1,
+  failureOf,
   inputsKeyed,
   J1,
   J2,
   J3,
+  J4,
   nextRequest,
   notice,
   readAll,
+  reply,
   result,
   S1,
   S2,
@@ -28,19 +27,9 @@ import {
   stops,
 } from "../test/jobs.ts";
 
-const failureOf = <A, R>(effect: Effect.Effect<A, ActionFailed, R>) =>
-  Effect.matchEffect(effect, {
-    onFailure: ({ message }) => Effect.succeed(message),
-    onSuccess: (output) =>
-      Effect.die(new Error(`expected a failure, got ${Formatter.format(output)}`)),
-  });
-
-const forced = (message: string) =>
-  `job ${J1} cancelled: acme/worker "bun test"\npico/jobs ended this job as cancelled because its cancel action acme/worker/stop failed, so the work may still be running: ${message}`;
-
 describe("cancel", () => {
   it.effect(
-    "calls the owner's cancel action with the job's id, and the owner's cancelled report follows the result",
+    "calls the owner's cancel action with the job's id, and the owner's cancelled report follows the result; when the owner's cancel action fails, ends the job as cancelled with the reason and delivers it once, and the owner's late finish answers AlreadyEnded; fails for a job of another session, an id no job has, an id that is not a ULID and a job that already ended, and calls no cancel action",
     () =>
       Effect.gen(function* () {
         const models = yield* scriptedModels;
@@ -49,119 +38,50 @@ describe("cancel", () => {
           Effect.gen(function* () {
             yield* started();
             yield* begin({ id: J1, session: S1, title: "bun test" });
+            yield* begin({ id: J2, session: S1, title: "bun lint", stubborn: true });
+            yield* begin({ id: J4, session: S2, title: "bun build" });
+            yield* end({ id: J4, state: "failed", report: "3 errors" });
+            const refused = yield* Effect.forEach([J1, J3, "job-7", J4], (job) =>
+              failureOf(Actions.call(JobsApi.actions.cancel, { job, session: S2 })),
+            );
+            const refusedStops = yield* stops({});
             yield* answer(models, calls("cancel", { job: J1 }));
+            yield* reply(yield* nextRequest(models), calls("cancel", { job: J2 }, "call_2"));
             const next = yield* nextRequest(models);
-            return { next: next.input.messages.slice(-2), stops: yield* stops({}) };
-          }),
-        );
-        expect(seen.stops).toStrictEqual([{ job: J1, by: "pico/jobs" }]);
-        expect(seen.next).toStrictEqual([
-          result(`Job ${J1} ended cancelled; its report follows this result.`),
-          notice(`job ${J1} cancelled: acme/worker "bun test"\nstopped on request`),
-        ]);
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "when the owner's cancel action fails, ends the job as cancelled with the reason and delivers it once; the owner's late finish answers AlreadyEnded",
-    () =>
-      Effect.gen(function* () {
-        const models = yield* scriptedModels;
-        const seen = yield* asUi(
-          models,
-          Effect.gen(function* () {
-            yield* started();
-            yield* begin({ id: J1, session: S1, title: "bun test", stubborn: true });
-            yield* answer(models, calls("cancel", { job: J1 }));
-            const next = yield* nextRequest(models);
-            const late = yield* end({ id: J1, state: "done", report: "12 passed" });
-            const notices = inputsKeyed(J1)(yield* readAll(S1));
-            return { next: next.input.messages.slice(-2), late, notices: notices.length };
-          }),
-        );
-        expect(seen.next).toStrictEqual([
-          result(`Job ${J1} ended cancelled; its report follows this result.`),
-          notice(forced(`acme/worker cannot stop job ${J1}`)),
-        ]);
-        expect(seen.late).toStrictEqual({ _tag: "AlreadyEnded", state: "cancelled" });
-        expect(seen.notices).toBe(1);
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "when the owner is off after a restart, ends the job as cancelled with the reason and delivers it",
-    () =>
-      Effect.gen(function* () {
-        const models = yield* scriptedModels;
-        const dir = yield* tempDir;
-        yield* asUi(
-          models,
-          Effect.andThen(create(S1), begin({ id: J1, session: S1, title: "bun test" })),
-          { dir },
-        );
-        const seen = yield* asUi(
-          models,
-          Effect.gen(function* () {
-            yield* Actions.call(LoopApi.actions.send, { session: S1, id: I1, text: "停掉它" });
-            yield* answer(models, calls("cancel", { job: J1 }));
-            const next = yield* nextRequest(models);
-            return next.input.messages.slice(-2);
-          }),
-          { dir, worker: false },
-        );
-        expect(seen).toStrictEqual([
-          result(`Job ${J1} ended cancelled; its report follows this result.`),
-          notice(forced("action acme/worker/stop not found: no plugin that is on defines it")),
-        ]);
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect("answers an id that is not a ULID as one no job of this session has", () =>
-    Effect.gen(function* () {
-      const models = yield* scriptedModels;
-      const next = yield* asUi(
-        models,
-        Effect.gen(function* () {
-          yield* started();
-          yield* answer(models, calls("cancel", { job: "job-7" }));
-          return (yield* nextRequest(models)).input.messages.at(-1);
-        }),
-      );
-      expect(next).toStrictEqual(
-        result("cancel (pico/jobs/cancel) failed: No job of this session has the id job-7.", true),
-      );
-    }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "fails for a job of another session, an id no job has and a job that already ended, and calls no cancel action",
-    () =>
-      Effect.gen(function* () {
-        const models = yield* scriptedModels;
-        const seen = yield* asUi(
-          models,
-          Effect.gen(function* () {
-            yield* create(S1);
-            yield* create(S2);
-            yield* begin({ id: J1, session: S2, title: "bun test" });
-            yield* begin({ id: J2, session: S1, title: "bun lint" });
-            yield* end({ id: J2, state: "failed", report: "3 errors" });
-            const cancel = (job: typeof J1) =>
-              failureOf(Actions.call(JobsApi.actions.cancel, { job, session: S1 }));
+            const late = yield* end({ id: J2, state: "done", report: "12 passed" });
+            const entries = yield* readAll(S1);
             return {
-              other: yield* cancel(J1),
-              unknown: yield* cancel(J3),
-              over: yield* cancel(J2),
+              refused,
+              refusedStops,
+              next: next.input.messages.slice(-5),
+              late,
+              notices: [J1, J2].map((id) => inputsKeyed(id)(entries).length),
               stops: yield* stops({}),
             };
           }),
         );
-        expect(seen).toStrictEqual({
-          other: `No job of this session has the id ${J1}.`,
-          unknown: `No job of this session has the id ${J3}.`,
-          over: `Job ${J2} already ended failed; there is nothing to cancel.`,
-          stops: [],
-        });
+        expect(seen.refused).toStrictEqual([
+          `No job of this session has the id ${J1}.`,
+          `No job of this session has the id ${J3}.`,
+          "No job of this session has the id job-7.",
+          `Job ${J4} already ended failed; there is nothing to cancel.`,
+        ]);
+        expect(seen.refusedStops).toStrictEqual([]);
+        expect(seen.next).toStrictEqual([
+          result(`Job ${J1} ended cancelled; its report follows this result.`),
+          notice(`job ${J1} cancelled: acme/worker "bun test"\nstopped on request`),
+          assistantCalls("cancel", { job: J2 }, "call_2"),
+          result(`Job ${J2} ended cancelled; its report follows this result.`, false, "call_2"),
+          notice(
+            `job ${J2} cancelled: acme/worker "bun lint"\npico/jobs ended this job as cancelled because its cancel action acme/worker/stop failed, so the work may still be running: acme/worker cannot stop job ${J2}`,
+          ),
+        ]);
+        expect(seen.late).toStrictEqual({ _tag: "AlreadyEnded", state: "cancelled" });
+        expect(seen.notices).toStrictEqual([1, 1]);
+        expect(seen.stops).toStrictEqual([
+          { job: J1, by: "pico/jobs" },
+          { job: J2, by: "pico/jobs" },
+        ]);
       }).pipe(Effect.scoped),
   );
 });

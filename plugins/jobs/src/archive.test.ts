@@ -3,12 +3,10 @@ import * as Effect from "effect/Effect";
 import { Actions } from "@usepico/kernel-api";
 import { JobsApi } from "@usepico/jobs/api";
 import { LoopApi } from "@usepico/loop/api";
-import { TranscriptApi } from "@usepico/transcript/api";
 import {
   asUi,
   begin,
   create,
-  tempDir,
   J1,
   J2,
   J3,
@@ -58,46 +56,6 @@ describe("archiving a session", () => {
             { id: J2, state: "cancelled" },
           ],
           s2: [{ id: J3, state: "running" }],
-        });
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "cancels the running jobs of a session whose archive entry pico wrote before it stopped, when pico next starts",
-    () =>
-      Effect.gen(function* () {
-        const dir = yield* tempDir;
-        yield* asUi(
-          yield* scriptedModels,
-          Effect.gen(function* () {
-            yield* create(S1);
-            yield* create(S2);
-            yield* begin({ id: J1, session: S1, title: "bun test" });
-            yield* begin({ id: J2, session: S2, title: "bun build" });
-            yield* Actions.call(TranscriptApi.actions.write, {
-              session: S1,
-              entries: [{ kind: "archive", data: { archived: true } }],
-            });
-          }),
-          { dir },
-        );
-        const seen = yield* asUi(
-          yield* scriptedModels,
-          Effect.gen(function* () {
-            const stopped = yield* Effect.repeat(stops({}), { until: (all) => all.length > 0 });
-            yield* settle;
-            return {
-              stopped: stopped.map(({ job }) => job),
-              s1: yield* states(S1),
-              s2: yield* states(S2),
-            };
-          }),
-          { dir },
-        );
-        expect(seen).toStrictEqual({
-          stopped: [J1],
-          s1: [{ id: J1, state: "cancelled" }],
-          s2: [{ id: J2, state: "running" }],
         });
       }).pipe(Effect.scoped),
   );

@@ -12,14 +12,14 @@ id = 'jobs: start takes a cancel action of another plugin'
 file = 'plugins/jobs/src/index.ts'
 find = 'name === cancel && plugin === call.by'
 replace = 'name === cancel'
-catcher = { test = 'plugins/jobs/src/start-finish.test.ts', title = 'start fails when cancel names an action of another plugin, and records no job' }
+catcher = { test = 'plugins/jobs/src/start-finish.test.ts', title = "start answers Started, then Duplicate with the job for the same id; a finish by another plugin answers NotOwner, the owner's answers Finished and its second AlreadyEnded; the session gets the report as one notice from pico/jobs; start fails when cancel names no action of the plugin that starts the job, and records no job, but answers Duplicate for an id that exists" }
 
 [[mutant]]
 id = 'jobs: start takes a cancel action that does not exist'
 file = 'plugins/jobs/src/index.ts'
 find = '!catalog.some(({ name, plugin }) => name === cancel && plugin === call.by)'
 replace = '!cancel.startsWith(`${call.by}/`)'
-catcher = { test = 'plugins/jobs/src/start-finish.test.ts', title = 'start fails when cancel names no action of the plugin that starts the job, and records no job' }
+catcher = { test = 'plugins/jobs/src/start-finish.test.ts', title = "start answers Started, then Duplicate with the job for the same id; a finish by another plugin answers NotOwner, the owner's answers Finished and its second AlreadyEnded; the session gets the report as one notice from pico/jobs; start fails when cancel names no action of the plugin that starts the job, and records no job, but answers Duplicate for an id that exists" }
 
 [[mutant]]
 id = 'jobs: start replaces a job with the same id'
@@ -87,14 +87,14 @@ id = 'jobs: wait with a running job waits one second'
 file = 'plugins/jobs/src/index.ts'
 find = 'timeout: running ? timeout : idleWait,'
 replace = 'timeout: idleWait,'
-catcher = { test = 'plugins/jobs/src/wait.test.ts', title = "called while a job runs, returns once the job's report comes in two seconds later, carries no report, and the next request holds its result and then the notice" }
+catcher = { test = 'plugins/jobs/src/wait.test.ts', title = "returns once input comes in: a job's report two seconds into the wait, a user message, or a report that came in before the call; with no job running and no input waiting, fails after one second saying there is nothing to wait for; with a timeout of 8 seconds, still waits after the kernel's default of 5 seconds and says it timed out after 8; ends at once when the run is interrupted; refuses a timeout past 3500 seconds, which would outlast the tool call's hour" }
 
 [[mutant]]
 id = 'jobs: wait with nothing to wait for times out quietly'
 file = 'plugins/jobs/src/index.ts'
 find = ': yield* ActionFailed.failed(waitText.nothing);'
 replace = ': ({ woke: "timeout", text: waitText.timedOut(timeout) } as const);'
-catcher = { test = 'plugins/jobs/src/wait.test.ts', title = 'with no job running and no input waiting, fails after one second saying there is nothing to wait for' }
+catcher = { test = 'plugins/jobs/src/wait.test.ts', title = "returns once input comes in: a job's report two seconds into the wait, a user message, or a report that came in before the call; with no job running and no input waiting, fails after one second saying there is nothing to wait for; with a timeout of 8 seconds, still waits after the kernel's default of 5 seconds and says it timed out after 8; ends at once when the run is interrupted; refuses a timeout past 3500 seconds, which would outlast the tool call's hour" }
 
 [[mutant]]
 id = "jobs: wait keeps the kernel's default timeout"
@@ -103,7 +103,7 @@ find = '''
           timeout: ({ timeout = maxWait }) => Duration.seconds(timeout + 10),
 '''
 replace = ''
-catcher = { test = 'plugins/jobs/src/wait.test.ts', title = "with a timeout of 8 seconds, still waits after the kernel's default of 5 seconds and says it timed out after 8" }
+catcher = { test = 'plugins/jobs/src/wait.test.ts', title = "returns once input comes in: a job's report two seconds into the wait, a user message, or a report that came in before the call; with no job running and no input waiting, fails after one second saying there is nothing to wait for; with a timeout of 8 seconds, still waits after the kernel's default of 5 seconds and says it timed out after 8; ends at once when the run is interrupted; refuses a timeout past 3500 seconds, which would outlast the tool call's hour" }
 
 [[mutant]]
 id = 'jobs: cancel passes the job under another name'
@@ -117,21 +117,21 @@ id = 'jobs: a failed cancel action leaves the job running'
 file = 'plugins/jobs/src/index.ts'
 find = 'if (outcome._tag === "Failure") yield* forceCancel(job, outcome.message);'
 replace = ''
-catcher = { test = 'plugins/jobs/src/cancel.test.ts', title = "when the owner's cancel action fails, ends the job as cancelled with the reason and delivers it once; the owner's late finish answers AlreadyEnded" }
+catcher = { test = 'plugins/jobs/src/cancel.test.ts', title = "calls the owner's cancel action with the job's id, and the owner's cancelled report follows the result; when the owner's cancel action fails, ends the job as cancelled with the reason and delivers it once, and the owner's late finish answers AlreadyEnded; fails for a job of another session, an id no job has, an id that is not a ULID and a job that already ended, and calls no cancel action" }
 
 [[mutant]]
 id = 'jobs: cancel takes a job of another session'
 file = 'plugins/jobs/src/index.ts'
 find = 'if (job === undefined || job.session !== session)'
 replace = 'if (job === undefined)'
-catcher = { test = 'plugins/jobs/src/cancel.test.ts', title = 'fails for a job of another session, an id no job has and a job that already ended, and calls no cancel action' }
+catcher = { test = 'plugins/jobs/src/cancel.test.ts', title = "calls the owner's cancel action with the job's id, and the owner's cancelled report follows the result; when the owner's cancel action fails, ends the job as cancelled with the reason and delivers it once, and the owner's late finish answers AlreadyEnded; fails for a job of another session, an id no job has, an id that is not a ULID and a job that already ended, and calls no cancel action" }
 
 [[mutant]]
 id = 'jobs: cancel calls the cancel action of an ended job'
 file = 'plugins/jobs/src/index.ts'
 find = 'if (job.state !== "running") return yield* ActionFailed.failed(cancelText.over(job));'
 replace = ''
-catcher = { test = 'plugins/jobs/src/cancel.test.ts', title = 'fails for a job of another session, an id no job has and a job that already ended, and calls no cancel action' }
+catcher = { test = 'plugins/jobs/src/cancel.test.ts', title = "calls the owner's cancel action with the job's id, and the owner's cancelled report follows the result; when the owner's cancel action fails, ends the job as cancelled with the reason and delivers it once, and the owner's late finish answers AlreadyEnded; fails for a job of another session, an id no job has, an id that is not a ULID and a job that already ended, and calls no cancel action" }
 
 [[mutant]]
 id = "jobs: the list shows other sessions' running jobs"
@@ -161,14 +161,14 @@ id = 'jobs: the list shows more ended jobs'
 file = 'plugins/jobs/src/limits.ts'
 find = 'export const endedShown = 20;'
 replace = 'export const endedShown = 25;'
-catcher = { test = 'plugins/jobs/src/list.test.ts', title = 'lists every running job and the 20 jobs that ended last, newest first, and says how many older ones it leaves out' }
+catcher = { test = 'plugins/jobs/src/list.test.ts', title = "the model sees jobs, wait and cancel with no session field, and jobs lists this session's jobs only, running first; lists every running job and the 20 jobs that ended last, newest first, and says how many older ones it leaves out" }
 
 [[mutant]]
 id = 'jobs: the list shows the oldest ended jobs'
 file = 'plugins/jobs/src/store.ts'
 find = 'ORDER BY ended DESC, id DESC'
 replace = 'ORDER BY ended, id'
-catcher = { test = 'plugins/jobs/src/list.test.ts', title = 'lists every running job and the 20 jobs that ended last, newest first, and says how many older ones it leaves out' }
+catcher = { test = 'plugins/jobs/src/list.test.ts', title = "the model sees jobs, wait and cancel with no session field, and jobs lists this session's jobs only, running first; lists every running job and the 20 jobs that ended last, newest first, and says how many older ones it leaves out" }
 
 [[mutant]]
 id = 'jobs: the list hides how many it leaves out'
@@ -179,14 +179,14 @@ find = '''
 replace = '''
         ...(older >= 0
 '''
-catcher = { test = 'plugins/jobs/src/list.test.ts', title = 'lists every running job and the 20 jobs that ended last, newest first, and says how many older ones it leaves out' }
+catcher = { test = 'plugins/jobs/src/list.test.ts', title = "the model sees jobs, wait and cancel with no session field, and jobs lists this session's jobs only, running first; lists every running job and the 20 jobs that ended last, newest first, and says how many older ones it leaves out" }
 
 [[mutant]]
 id = 'jobs: wait takes a timeout past the tool call hour'
 file = 'plugins/jobs/src/api.ts'
 find = 'Schema.isBetween({ minimum: 1, maximum: maxWait })'
 replace = 'Schema.isBetween({ minimum: 1, maximum: 3600 })'
-catcher = { test = 'plugins/jobs/src/wait.test.ts', title = "refuses a timeout past 3500 seconds, which would outlast the tool call's hour" }
+catcher = { test = 'plugins/jobs/src/wait.test.ts', title = "returns once input comes in: a job's report two seconds into the wait, a user message, or a report that came in before the call; with no job running and no input waiting, fails after one second saying there is nothing to wait for; with a timeout of 8 seconds, still waits after the kernel's default of 5 seconds and says it timed out after 8; ends at once when the run is interrupted; refuses a timeout past 3500 seconds, which would outlast the tool call's hour" }
 
 [[mutant]]
 id = 'jobs: two jobs share an id'
@@ -202,7 +202,7 @@ find = """
                   (yield* duplicate) ??
 """
 replace = ''
-catcher = { test = 'plugins/jobs/src/start-finish.test.ts', title = 'start fails when cancel names an action of another plugin, and records no job, but answers Duplicate for an id that exists' }
+catcher = { test = 'plugins/jobs/src/start-finish.test.ts', title = "start answers Started, then Duplicate with the job for the same id; a finish by another plugin answers NotOwner, the owner's answers Finished and its second AlreadyEnded; the session gets the report as one notice from pico/jobs; start fails when cancel names no action of the plugin that starts the job, and records no job, but answers Duplicate for an id that exists" }
 
 [[mutant]]
 id = 'jobs: a report that goes out sends no older one'
@@ -241,7 +241,7 @@ find = """
 replace = """
           Effect.tap((sent) => (sent._tag === "Duplicate" ? Effect.void : store.delivered(job.id))),
 """
-catcher = { test = 'plugins/jobs/src/restart.test.ts', title = 'a report whose notice was written before the daemon stopped is not written again on the next start' }
+catcher = { test = 'plugins/jobs/src/restart.test.ts', title = 'a report pico/loop did not take is delivered once on the next start and never again, a report for a session that no longer exists is not sent again, and a running job stays running; a report whose notice was written before the daemon stopped is not written again on the next start' }
 
 [[mutant]]
 id = 'jobs: the list reads its running jobs, ended jobs and count apart'
@@ -291,4 +291,4 @@ id = 'jobs: cancel refuses a job id that is not a ULID as invalid input'
 file = 'plugins/jobs/src/api.ts'
 find = "job: Schema.String.annotate({ description: \"The job's id, as jobs shows it\" }),"
 replace = "job: JobId.annotate({ description: \"The job's id, as jobs shows it\" }),"
-catcher = { test = 'plugins/jobs/src/cancel.test.ts', title = 'answers an id that is not a ULID as one no job of this session has' }
+catcher = { test = 'plugins/jobs/src/cancel.test.ts', title = "calls the owner's cancel action with the job's id, and the owner's cancelled report follows the result; when the owner's cancel action fails, ends the job as cancelled with the reason and delivers it once, and the owner's late finish answers AlreadyEnded; fails for a job of another session, an id no job has, an id that is not a ULID and a job that already ended, and calls no cancel action" }

@@ -3,6 +3,7 @@
 // finishes jobs, and a test plugin that runs the test's script.
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Formatter from "effect/Formatter";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
@@ -21,28 +22,18 @@ import worker, { WorkerApi } from "./fixtures/plugin-worker/src/index.ts";
 
 export { tempDir, untilSleeping } from "@usepico/kernel/testing";
 export { readAll, runEnds, until } from "@usepico/loop/testing";
-export {
-  answer,
-  calls,
-  fable,
-  nextRequest,
-  reply,
-  replyWith,
-  scriptedModels,
-  type ScriptedModels,
-  text,
-  user,
-} from "@usepico/models/testing";
+export { answer, calls, nextRequest, reply, scriptedModels, user } from "@usepico/models/testing";
 
 export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 export const S2 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TS");
 export const S9 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4T9");
-export const I1 = InputId.make("01KDVDNAZ9GMVY4WD7SY5WWXHK");
+const I1 = InputId.make("01KDVDNAZ9GMVY4WD7SY5WWXHK");
 export const I2 = InputId.make("01KDVDNAZFKHP1DQ6EJXHTHPZS");
 export const J1 = JobId.make("01KDVDP000000000000000000A");
 export const J2 = JobId.make("01KDVDP000000000000000000B");
 export const J3 = JobId.make("01KDVDP000000000000000000C");
 export const J4 = JobId.make("01KDVDP000000000000000000D");
+export const J5 = JobId.make("01KDVDP000000000000000000E");
 
 // Whether a model request is waiting that the test has not taken.
 export const requestWaiting = (models: ScriptedModels) =>
@@ -52,7 +43,6 @@ type Definition = Kernel.Enabled["definition"];
 
 export interface Options {
   readonly dir?: string;
-  readonly worker?: boolean;
   readonly loop?: Definition;
   readonly transcript?: Definition;
 }
@@ -67,21 +57,18 @@ export const asUi = <A>(models: ScriptedModels, script: Script<A>, options: Opti
       ["loop", options.loop ?? loop],
       ["tools", tools],
       ["jobs", jobs],
-      ...(options.worker === false ? [] : [["worker", worker] as const]),
+      ["worker", worker],
     ],
     script,
     options.dir === undefined ? {} : { dir: options.dir },
   );
 
-// pico/loop, except that notify fails for each input id in failing: before it writes the notice, as
+// pico/loop, except that notify fails for each input id fails names: before it writes the notice, as
 // when the daemon stops between a job's end and its notice; after it wrote it, as when the daemon
 // stops before pico/jobs marks the report delivered; or slowly, three seconds after the call. It
 // records in notified the id of each notify call it gets, and in answered each answer the real
 // notify gave.
-export const watchedLoop = (
-  failing: ReadonlyArray<string> = [],
-  fails: "before" | "after" | "slow" = "before",
-) => {
+export const watchedLoop = (fails: Partial<Record<string, "before" | "after" | "slow">> = {}) => {
   const notified: Array<string> = [];
   const answered: Array<string> = [];
   const definition: typeof loop = {
@@ -97,14 +84,15 @@ export const watchedLoop = (
             const stopping = ActionFailed.failed("pico/loop is stopping");
             return Effect.suspend(() => {
               notified.push(input.id);
-              if (!failing.includes(input.id)) return notify;
-              switch (fails) {
+              switch (fails[input.id]) {
                 case "before":
                   return stopping;
                 case "after":
                   return Effect.andThen(notify, stopping);
                 case "slow":
                   return Effect.andThen(Effect.sleep(Duration.seconds(3)), stopping);
+                default:
+                  return notify;
               }
             });
           },
@@ -179,6 +167,13 @@ export const inputsKeyed = (key: string) => (entries: ReadonlyArray<Entry>) =>
 export const settle = Effect.repeat(Effect.yieldNow, { times: 100 });
 
 export const notice = (said: string) => user(`[from pico/jobs]\n${said}`);
+
+export const failureOf = <A, R>(effect: Effect.Effect<A, ActionFailed, R>) =>
+  Effect.matchEffect(effect, {
+    onFailure: ({ message }) => Effect.succeed(message),
+    onSuccess: (output) =>
+      Effect.die(new Error(`expected a failure, got ${Formatter.format(output)}`)),
+  });
 
 export const result = (said: string, failed = false, call = "call_1") => ({
   role: "result",

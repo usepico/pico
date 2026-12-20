@@ -23,6 +23,8 @@ import {
   started,
 } from "../test/jobs.ts";
 
+const id = (n: number) => JobId.make(`01KDVDP00000000000000000${String(n).padStart(2, "0")}`);
+
 const fieldsOf = (input: Readonly<Record<string, unknown>>) => ({
   properties: Object.keys(Object(input["properties"])),
   required: input["required"] ?? [],
@@ -30,14 +32,19 @@ const fieldsOf = (input: Readonly<Record<string, unknown>>) => ({
 
 describe("jobs", () => {
   it.effect(
-    "the model sees jobs, wait and cancel with no session field, and jobs lists this session's jobs only, running first",
+    "the model sees jobs, wait and cancel with no session field, and jobs lists this session's jobs only, running first; lists every running job and the 20 jobs that ended last, newest first, and says how many older ones it leaves out",
     () =>
       Effect.gen(function* () {
         const models = yield* scriptedModels;
         const seen = yield* asUi(
           models,
           Effect.gen(function* () {
-            yield* create(S2);
+            const empty = yield* Actions.call(JobsApi.actions.list, { session: S2 });
+            for (let n = 1; n <= 22; n++) {
+              yield* begin({ id: id(n), session: S2, title: `job ${n}` });
+              yield* TestClock.adjust(Duration.seconds(1));
+              yield* end({ id: id(n), state: "done", report: "ok" });
+            }
             yield* begin({ id: J3, session: S2, title: "other session" });
             yield* started();
             const first = yield* nextRequest(models);
@@ -48,7 +55,13 @@ describe("jobs", () => {
             yield* end({ id: J2, state: "done", report: "clean" });
             yield* TestClock.adjust(Duration.seconds(65));
             yield* reply(first, calls("jobs", {}));
-            return { first, next: yield* nextRequest(models) };
+            const next = yield* nextRequest(models);
+            return {
+              first,
+              next,
+              empty,
+              full: yield* Actions.call(JobsApi.actions.list, { session: S2 }),
+            };
           }),
         );
         const tools = (seen.first.input.tools ?? []).filter(({ name }) =>
@@ -71,33 +84,9 @@ describe("jobs", () => {
             "call_1",
           ),
         );
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "lists every running job and the 20 jobs that ended last, newest first, and says how many older ones it leaves out",
-    () =>
-      Effect.gen(function* () {
-        const models = yield* scriptedModels;
-        const id = (n: number) =>
-          JobId.make(`01KDVDP00000000000000000${String(n).padStart(2, "0")}`);
-        const seen = yield* asUi(
-          models,
-          Effect.gen(function* () {
-            yield* create(S1);
-            const empty = yield* Actions.call(JobsApi.actions.list, { session: S1 });
-            for (let n = 1; n <= 22; n++) {
-              yield* begin({ id: id(n), session: S1, title: `job ${n}` });
-              yield* TestClock.adjust(Duration.seconds(1));
-              yield* end({ id: id(n), state: "done", report: "ok" });
-            }
-            yield* begin({ id: id(23), session: S1, title: "job 23" });
-            return { empty, full: yield* Actions.call(JobsApi.actions.list, { session: S1 }) };
-          }),
-        );
         expect(seen.empty).toStrictEqual({ jobs: [], older: 0, text: "This session has no jobs." });
         expect(seen.full.jobs.map(({ title }) => title)).toStrictEqual([
-          "job 23",
+          "other session",
           ...Array.from({ length: 20 }, (_, at) => `job ${22 - at}`),
         ]);
         expect(seen.full.older).toBe(2);
@@ -110,19 +99,17 @@ describe("jobs", () => {
     () =>
       Effect.gen(function* () {
         const models = yield* scriptedModels;
-        const ids = Array.from({ length: 10 }, (_, n) =>
-          JobId.make(`01KDVDP00000000000000000${String(n).padStart(2, "0")}`),
-        );
+        const ids = Array.from({ length: 10 }, (_, n) => id(n));
         const lists = yield* asUi(
           models,
           Effect.gen(function* () {
             yield* create(S1);
-            for (const id of ids) yield* begin({ id, session: S1, title: "bun test" });
-            return yield* Effect.forEach(ids, (id, n) =>
+            for (const job of ids) yield* begin({ id: job, session: S1, title: "bun test" });
+            return yield* Effect.forEach(ids, (job, n) =>
               Effect.map(
                 Effect.all(
                   [
-                    end({ id, state: "done", report: "ok" }),
+                    end({ id: job, state: "done", report: "ok" }),
                     Effect.andThen(
                       Effect.repeat(Effect.yieldNow, { times: n }),
                       Actions.call(JobsApi.actions.list, { session: S1 }),

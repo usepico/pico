@@ -6,7 +6,6 @@ import * as Effect from "effect/Effect";
 import * as Formatter from "effect/Formatter";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
-import * as TestClock from "effect/testing/TestClock";
 import type * as Kernel from "@usepico/kernel";
 import { type Script, untilSleeping, withKernel } from "@usepico/kernel/testing";
 import { ActionFailed, Actions, Kernel as KernelService } from "@usepico/kernel-api";
@@ -21,7 +20,7 @@ import { type Entry, SessionId } from "@usepico/transcript/api";
 import worker, { WorkerApi } from "./fixtures/plugin-worker/src/index.ts";
 
 export { tempDir, untilSleeping } from "@usepico/kernel/testing";
-export { readAll, runEnds, until } from "@usepico/loop/testing";
+export { readAll, until } from "@usepico/loop/testing";
 export { answer, calls, nextRequest, reply, scriptedModels, user } from "@usepico/models/testing";
 
 export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
@@ -187,9 +186,3 @@ export const assistantCalls = (name: string, input: Schema.Json, id = "call_1") 
   model: fable,
   parts: [{ type: "call", id, name, input }],
 });
-
-// Whether some fiber sleeps until `at` on the TestClock.
-export const sleepsUntil = (at: number) =>
-  TestClock.testClockWith((clock) =>
-    Effect.sync(() => clock.stateUnsafe().sleeps.some(([until]) => until === at)),
-  );

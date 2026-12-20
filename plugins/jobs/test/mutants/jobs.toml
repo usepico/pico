@@ -87,14 +87,14 @@ id = 'jobs: wait with a running job waits one second'
 file = 'plugins/jobs/src/index.ts'
 find = 'timeout: running ? timeout : idleWait,'
 replace = 'timeout: idleWait,'
-catcher = { test = 'plugins/jobs/src/wait.test.ts', title = "returns once input comes in: a job's report two seconds into the wait, a user message, or a report that came in before the call; with no job running and no input waiting, fails after one second saying there is nothing to wait for; with a timeout of 8 seconds, still waits after the kernel's default of 5 seconds and says it timed out after 8; ends at once when the run is interrupted; refuses a timeout past 3500 seconds, which would outlast the tool call's hour" }
+catcher = { test = 'plugins/jobs/src/wait.test.ts', title = "returns once input comes in: a job's report two seconds into the wait, a user message, or a report that came in before the call; with no job running and no input waiting, fails after one second saying there is nothing to wait for; with a timeout of 8 seconds, still waits after the kernel's default of 5 seconds and says it timed out after 8; refuses a timeout past 3500 seconds, which would outlast the tool call's hour" }
 
 [[mutant]]
 id = 'jobs: wait with nothing to wait for times out quietly'
 file = 'plugins/jobs/src/index.ts'
 find = ': yield* ActionFailed.failed(waitText.nothing);'
 replace = ': ({ woke: "timeout", text: waitText.timedOut(timeout) } as const);'
-catcher = { test = 'plugins/jobs/src/wait.test.ts', title = "returns once input comes in: a job's report two seconds into the wait, a user message, or a report that came in before the call; with no job running and no input waiting, fails after one second saying there is nothing to wait for; with a timeout of 8 seconds, still waits after the kernel's default of 5 seconds and says it timed out after 8; ends at once when the run is interrupted; refuses a timeout past 3500 seconds, which would outlast the tool call's hour" }
+catcher = { test = 'plugins/jobs/src/wait.test.ts', title = "returns once input comes in: a job's report two seconds into the wait, a user message, or a report that came in before the call; with no job running and no input waiting, fails after one second saying there is nothing to wait for; with a timeout of 8 seconds, still waits after the kernel's default of 5 seconds and says it timed out after 8; refuses a timeout past 3500 seconds, which would outlast the tool call's hour" }
 
 [[mutant]]
 id = "jobs: wait keeps the kernel's default timeout"
@@ -103,7 +103,7 @@ find = '''
           timeout: ({ timeout = maxWait }) => Duration.seconds(timeout + 10),
 '''
 replace = ''
-catcher = { test = 'plugins/jobs/src/wait.test.ts', title = "returns once input comes in: a job's report two seconds into the wait, a user message, or a report that came in before the call; with no job running and no input waiting, fails after one second saying there is nothing to wait for; with a timeout of 8 seconds, still waits after the kernel's default of 5 seconds and says it timed out after 8; ends at once when the run is interrupted; refuses a timeout past 3500 seconds, which would outlast the tool call's hour" }
+catcher = { test = 'plugins/jobs/src/wait.test.ts', title = "returns once input comes in: a job's report two seconds into the wait, a user message, or a report that came in before the call; with no job running and no input waiting, fails after one second saying there is nothing to wait for; with a timeout of 8 seconds, still waits after the kernel's default of 5 seconds and says it timed out after 8; refuses a timeout past 3500 seconds, which would outlast the tool call's hour" }
 
 [[mutant]]
 id = 'jobs: cancel passes the job under another name'
@@ -186,7 +186,7 @@ id = 'jobs: wait takes a timeout past the tool call hour'
 file = 'plugins/jobs/src/api.ts'
 find = 'Schema.isBetween({ minimum: 1, maximum: maxWait })'
 replace = 'Schema.isBetween({ minimum: 1, maximum: 3600 })'
-catcher = { test = 'plugins/jobs/src/wait.test.ts', title = "returns once input comes in: a job's report two seconds into the wait, a user message, or a report that came in before the call; with no job running and no input waiting, fails after one second saying there is nothing to wait for; with a timeout of 8 seconds, still waits after the kernel's default of 5 seconds and says it timed out after 8; ends at once when the run is interrupted; refuses a timeout past 3500 seconds, which would outlast the tool call's hour" }
+catcher = { test = 'plugins/jobs/src/wait.test.ts', title = "returns once input comes in: a job's report two seconds into the wait, a user message, or a report that came in before the call; with no job running and no input waiting, fails after one second saying there is nothing to wait for; with a timeout of 8 seconds, still waits after the kernel's default of 5 seconds and says it timed out after 8; refuses a timeout past 3500 seconds, which would outlast the tool call's hour" }
 
 [[mutant]]
 id = 'jobs: two jobs share an id'

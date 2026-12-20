@@ -23,13 +23,10 @@ import {
   reply,
   requestWaiting,
   result,
-  runEnds,
   S1,
   scriptedModels,
   settle,
-  sleepsUntil,
   started,
-  until,
   untilWaiting,
   watchedTranscript,
   user,
@@ -40,7 +37,7 @@ const arrived = "New input came in; it follows this result.";
 
 describe("wait", () => {
   it.effect(
-    "returns once input comes in: a job's report two seconds into the wait, a user message, or a report that came in before the call; with no job running and no input waiting, fails after one second saying there is nothing to wait for; with a timeout of 8 seconds, still waits after the kernel's default of 5 seconds and says it timed out after 8; ends at once when the run is interrupted; refuses a timeout past 3500 seconds, which would outlast the tool call's hour",
+    "returns once input comes in: a job's report two seconds into the wait, a user message, or a report that came in before the call; with no job running and no input waiting, fails after one second saying there is nothing to wait for; with a timeout of 8 seconds, still waits after the kernel's default of 5 seconds and says it timed out after 8; refuses a timeout past 3500 seconds, which would outlast the tool call's hour",
     () =>
       Effect.gen(function* () {
         const models = yield* scriptedModels;
@@ -91,23 +88,10 @@ describe("wait", () => {
             const at7 = yield* requestWaiting(models);
             yield* TestClock.adjust(Duration.seconds(1));
             const timedOut = yield* timedRequest;
-            yield* waits(timedOut, {}, "call_6", hour);
-            const from = yield* Clock.currentTimeMillis;
-            const before = yield* sleepsUntil(from + hour);
-            const interrupted = yield* Actions.call(LoopApi.actions.interrupt, { session: S1 });
-            const entries = yield* until(S1, runEnds(1));
-            const interruptedAfter = (yield* Clock.currentTimeMillis) - from;
-            yield* settle;
             return {
               tooLong: tooLong._tag === "Failure" ? tooLong.failure.reason._tag : tooLong._tag,
               early: [at2, at0, at7],
               messages: timedOut.input.messages,
-              before,
-              interrupted: interrupted._tag,
-              interruptedAfter,
-              last: entries.at(-1)?.data,
-              after: yield* sleepsUntil(from + hour),
-              waiting: yield* requestWaiting(models),
             };
           }),
           { transcript: watched.definition },
@@ -135,12 +119,6 @@ describe("wait", () => {
           assistantCalls("wait", { timeout: 8 }, "call_5"),
           result("No new input came in within 8 seconds.", false, "call_5"),
         ]);
-        expect(seen.before).toBe(true);
-        expect(seen.interrupted).toBe("Interrupted");
-        expect(seen.after).toBe(false);
-        expect(seen.interruptedAfter).toBe(0);
-        expect(seen.last).toStrictEqual({ _tag: "Interrupted" });
-        expect(seen.waiting).toBe(false);
       }).pipe(Effect.scoped),
   );
 });

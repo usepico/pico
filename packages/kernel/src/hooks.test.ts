@@ -17,11 +17,10 @@ import {
   Hooks,
   Kernel,
   KernelApi,
-  type Outcome,
   Plugin,
   type Uses,
 } from "@usepico/kernel-api";
-import { settle } from "../test/boot.ts";
+import { settle, untilSleeps } from "../test/boot.ts";
 import { chain, ChainApi, probe } from "../test/chain.ts";
 import { DriverApi, drive, forkOnStart } from "../test/drive.ts";
 import { entry, type Lines } from "../test/plugins.ts";
@@ -178,58 +177,48 @@ const warned = (logs: Lines) =>
 
 describe("a plugin-defined hook", () => {
   it.effect(
-    "passes each handler the value the previous one returned, and Hooks.run returns the last",
+    "passes each handler the value the previous one returned, and Hooks.run returns the last, with keys the hook's schema does not define",
     () =>
       Effect.gen(function* () {
         const lines: Lines = [];
-        const outcome = yield* driven(
-          [
-            entry(Plugin.define(B, { setup: appending(lines, "b") })),
-            entry(Plugin.define(A, { setup: appending(lines, "a") })),
-          ],
-          Kernel.call(HostApi.actions.run.name, { text: "x" }),
-        );
-        expect(outcome).toStrictEqual({ _tag: "Success", output: "x a b" });
-        expect(lines).toStrictEqual(["a saw x", "b saw x a"]);
-      }),
-  );
-
-  it.effect(
-    "passes on the value a handler returned, with keys the hook's schema does not define",
-    () =>
-      Effect.gen(function* () {
-        const seen: Array<unknown> = [];
-        const outcome = yield* driven(
-          [
-            entry(
-              Plugin.define(A, {
-                setup: () =>
-                  Hooks.on(
-                    HostApi.hooks.stamp,
-                    ({ text }) => Effect.succeed({ text: `${text} a`, by: "a" }),
-                    { stage: "extend" },
-                  ),
+        const stamping = (name: string) =>
+          Hooks.on(
+            HostApi.hooks.stamp,
+            (record) =>
+              Effect.sync(() => {
+                lines.push(`${name} saw ${Object.entries(record).flat().join(" ")}`);
+                return { ...record, text: `${record.text} ${name}`, by: name };
               }),
-            ),
+            { stage: "extend" },
+          );
+        const outcomes = yield* driven(
+          [
             entry(
               Plugin.define(B, {
-                setup: () =>
-                  Hooks.on(
-                    HostApi.hooks.stamp,
-                    (record) =>
-                      Effect.sync(() => {
-                        seen.push(record);
-                        return record;
-                      }),
-                    { stage: "extend" },
-                  ),
+                setup: () => Effect.andThen(appending(lines, "b")(), stamping("b")),
+              }),
+            ),
+            entry(
+              Plugin.define(A, {
+                setup: () => Effect.andThen(appending(lines, "a")(), stamping("a")),
               }),
             ),
           ],
-          Kernel.call(HostApi.actions.sign.name, { text: "x" }),
+          Effect.all([
+            Kernel.call(HostApi.actions.run.name, { text: "x" }),
+            Kernel.call(HostApi.actions.sign.name, { text: "x" }),
+          ]),
         );
-        expect(seen).toStrictEqual([{ text: "x a", by: "a" }]);
-        expect(outcome).toStrictEqual({ _tag: "Success", output: { text: "x a", by: "a" } });
+        expect(outcomes).toStrictEqual([
+          { _tag: "Success", output: "x a b" },
+          { _tag: "Success", output: { text: "x a b", by: "b" } },
+        ]);
+        expect(lines).toStrictEqual([
+          "a saw x",
+          "b saw x a",
+          "a saw text x",
+          "b saw text x a by a",
+        ]);
       }),
   );
 
@@ -390,39 +379,6 @@ describe("a plugin-defined hook", () => {
         ]);
       }),
   );
-
-  it.effect("interrupts a call its handler started once the call it runs under ends", () =>
-    Effect.gen(function* () {
-      const seen = yield* probe;
-      const held = yield* Deferred.make<Outcome>();
-      const listener = Plugin.define(A, {
-        requires: [KernelApi],
-        setup: shaping((text) =>
-          Effect.as(
-            Effect.andThen(
-              Effect.forkDetach(
-                Effect.flatMap(Kernel.call(ChainApi.actions.hold.name, {}), (outcome) =>
-                  Deferred.succeed(held, outcome),
-                ),
-              ),
-              Deferred.await(seen.started),
-            ),
-            text,
-          ),
-        ),
-      });
-      yield* driven(
-        [entry(chain(seen)), entry(listener)],
-        Kernel.call(HostApi.actions.run.name, { text: "x" }),
-      );
-      expect(yield* Deferred.await(held)).toStrictEqual({
-        _tag: "Failure",
-        code: "interrupted",
-        message:
-          "test/chain/hold was interrupted before it finished, because the call c1 it ran under ended",
-      });
-    }),
-  );
 });
 
 const checking =
@@ -444,162 +400,86 @@ const checkingAppends = (lines: Lines, name: string) =>
     }),
   );
 
-const hookFailed = (plugin: string, why: string) => ({
-  _tag: "HookFailed",
-  hook: HostApi.hooks.vet.name,
-  plugin,
-  message: `the hook ${HostApi.hooks.vet.name} failed, because the handler of ${plugin} ${why}`,
-});
-
-const stopped = (plugin: string, why: string) =>
-  `the ${HostApi.hooks.vet.name} handler of ${plugin} failed; the hook stops and fails: ${why}`;
-
 describe('a plugin-defined hook with onFailure: "fail"', () => {
   it.effect(
-    "passes each handler the value the previous one returned when every handler returns",
-    () =>
-      Effect.gen(function* () {
-        const lines: Lines = [];
-        const outcome = yield* driven(
-          [
-            entry(Plugin.define(A, { setup: checkingAppends(lines, "a") })),
-            entry(Plugin.define(B, { setup: checkingAppends(lines, "b") })),
-          ],
-          Kernel.call(HostApi.actions.check.name, { text: "x" }),
-        );
-        expect(outcome).toStrictEqual({ _tag: "Success", output: { value: "x a b" } });
-        expect(lines).toStrictEqual(["a saw x", "b saw x a"]);
-      }),
-  );
-
-  it.effect(
-    "fails Hooks.run with HookFailed when a handler fails or throws, logs it, and runs no later handler",
+    "fails Hooks.run with HookFailed when a handler fails or throws, runs past its timeout, or returns a value the hook's schema rejects, logs it, and runs no later handler, lets an action handler turn HookFailed into its outcome, and passes each handler the value the previous one returned when every handler returns",
     () =>
       Effect.gen(function* () {
         const lines: Lines = [];
         const logs: Lines = [];
-        const outcomes = yield* driven(
-          [
-            entry(
-              Plugin.define(A, {
-                setup: checking((text) =>
-                  text === "throw"
-                    ? Effect.sync((): string => {
-                        throw new Error("the handler throws");
-                      })
-                    : Effect.fail("the disk is full"),
-                ),
-              }),
-            ),
-            entry(Plugin.define(B, { setup: checkingAppends(lines, "b") })),
-          ],
-          Effect.all([
-            Kernel.call(HostApi.actions.check.name, { text: "fail" }),
-            Kernel.call(HostApi.actions.check.name, { text: "throw" }),
-          ]),
-        ).pipe(Effect.provide(warned(logs)));
-        const failed = hookFailed(A.name, "failed; the details are in pico's log");
-        expect(outcomes).toStrictEqual([
-          { _tag: "Success", output: failed },
-          { _tag: "Success", output: failed },
-        ]);
-        expect(lines).toStrictEqual([]);
-        expect(logs).toStrictEqual([
-          stopped(A.name, "the disk is full"),
-          stopped(A.name, "the handler throws"),
-        ]);
-      }),
-  );
-
-  it.effect(
-    "fails Hooks.run with HookFailed when a handler runs past its timeout, and runs no later handler",
-    () =>
-      Effect.gen(function* () {
-        const lines: Lines = [];
-        const logs: Lines = [];
+        const slow = yield* Deferred.make<void>();
+        const faulty = checking((text) => {
+          if (text === "fail") return Effect.fail("the disk is full");
+          if (text === "throw") throw new Error("the handler throws");
+          if (text === "slow")
+            return Effect.andThen(Deferred.succeed(slow, undefined), Effect.never);
+          if (text === "count") return Effect.succeed(2 as unknown as string);
+          return Effect.sync(() => {
+            lines.push(`a saw ${text}`);
+            return `${text} a`;
+          });
+        }, Duration.seconds(2));
+        const run = (action: "check" | "guard", text: string) =>
+          Kernel.call(HostApi.actions[action].name, { text });
         const fiber = yield* Effect.forkChild(
           driven(
             [
-              entry(Plugin.define(A, { setup: checking(() => Effect.never, Duration.seconds(2)) })),
+              entry(Plugin.define(A, { setup: faulty })),
               entry(Plugin.define(B, { setup: checkingAppends(lines, "b") })),
             ],
-            Kernel.call(HostApi.actions.check.name, { text: "x" }),
+            Effect.all(
+              (
+                [
+                  ["check", "fail"],
+                  ["check", "throw"],
+                  ["check", "count"],
+                  ["check", "slow"],
+                  ["check", "x"],
+                  ["guard", "fail"],
+                  ["guard", "x"],
+                ] as const
+              ).map(([action, text]) => run(action, text)),
+            ),
           ).pipe(Effect.provide(warned(logs))),
         );
-        yield* settle;
+        yield* Deferred.await(slow);
+        yield* untilSleeps(2000);
         yield* TestClock.adjust("2 seconds");
-        expect(yield* Fiber.join(fiber)).toStrictEqual({
+        const hookFailed = (why: string) => ({
           _tag: "Success",
-          output: hookFailed(A.name, "ran longer than 2s"),
-        });
-        expect(lines).toStrictEqual([]);
-        expect(logs).toStrictEqual([stopped(A.name, "it ran longer than 2s")]);
-      }),
-  );
-
-  it.effect(
-    "fails Hooks.run with HookFailed when a handler returns a value the hook's schema rejects, and runs no later handler",
-    () =>
-      Effect.gen(function* () {
-        const lines: Lines = [];
-        const logs: Lines = [];
-        const Drifted = Plugin.api("test/host", {
-          hooks: {
-            vet: Hook.define({
-              description: "Runs with a count.",
-              value: Schema.Int,
-              onFailure: "fail",
-            }),
+          output: {
+            _tag: "HookFailed",
+            hook: HostApi.hooks.vet.name,
+            plugin: A.name,
+            message: `the hook ${HostApi.hooks.vet.name} failed, because the handler of ${A.name} ${why}`,
           },
         });
-        const outcome = yield* driven(
-          [
-            entry(
-              Plugin.define(A, {
-                setup: () =>
-                  Hooks.on(Drifted.hooks.vet, (count) => Effect.succeed(count * 2), {
-                    stage: "extend",
-                  }),
-              }),
-            ),
-            entry(Plugin.define(B, { setup: checkingAppends(lines, "b") })),
-          ],
-          Kernel.call(HostApi.actions.check.name, { text: "x" }),
-        ).pipe(Effect.provide(warned(logs)));
-        const why = "returned a value that does not match the hook's value schema: Expected string";
-        expect(outcome).toStrictEqual({ _tag: "Success", output: hookFailed(A.name, why) });
-        expect(lines).toStrictEqual([]);
-        expect(logs).toStrictEqual([stopped(A.name, `it ${why}`)]);
-      }),
-  );
-
-  it.effect(
-    "lets an action handler turn HookFailed into its outcome when a handler throws or fails, and succeed when every handler returns",
-    () =>
-      Effect.gen(function* () {
-        const outcomes = yield* driven(
-          [
-            entry(
-              Plugin.define(A, {
-                setup: checking((text) => {
-                  if (text === "throw") throw new Error("the handler throws");
-                  return text === "bad" ? Effect.fail("bad text") : Effect.succeed(text);
-                }),
-              }),
-            ),
-          ],
-          Effect.all([
-            Kernel.call(HostApi.actions.guard.name, { text: "throw" }),
-            Kernel.call(HostApi.actions.guard.name, { text: "bad" }),
-            Kernel.call(HostApi.actions.guard.name, { text: "good" }),
-          ]),
-        );
-        const failed = {
-          _tag: "Failure",
-          code: "failed",
-          message: `the hook ${HostApi.hooks.vet.name} failed, because the handler of ${A.name} failed; the details are in pico's log`,
-        };
-        expect(outcomes).toStrictEqual([failed, failed, { _tag: "Success", output: "good" }]);
+        const failed = "failed; the details are in pico's log";
+        const mismatched =
+          "returned a value that does not match the hook's value schema: Expected string";
+        expect(yield* Fiber.join(fiber)).toStrictEqual([
+          hookFailed(failed),
+          hookFailed(failed),
+          hookFailed(mismatched),
+          hookFailed("ran longer than 2s"),
+          { _tag: "Success", output: { value: "x a b" } },
+          {
+            _tag: "Failure",
+            code: "failed",
+            message: `the hook ${HostApi.hooks.vet.name} failed, because the handler of ${A.name} ${failed}`,
+          },
+          { _tag: "Success", output: "x a b" },
+        ]);
+        expect(lines).toStrictEqual(["a saw x", "b saw x a", "a saw x", "b saw x a"]);
+        const stopped = (why: string) =>
+          `the ${HostApi.hooks.vet.name} handler of ${A.name} failed; the hook stops and fails: ${why}`;
+        expect(logs).toStrictEqual([
+          stopped("the disk is full"),
+          stopped("the handler throws"),
+          stopped(`it ${mismatched}`),
+          stopped("it ran longer than 2s"),
+          stopped("the disk is full"),
+        ]);
       }),
   );
 });

@@ -138,7 +138,7 @@ const interruptedWhile = (step: "encode" | "decode") =>
 
 describe("Actions.call", () => {
   it.effect(
-    "lets an interruption that comes while it encodes the input take effect only once the input is encoded, even when the encoding opens an interruptible region",
+    "lets an interruption that comes while it encodes the input or decodes the handler's output take effect only once the input is encoded or the output decoded, even when the encoding or the decoding opens an interruptible region",
     () =>
       Effect.gen(function* () {
         expect(yield* interruptedWhile("encode")).toStrictEqual([
@@ -147,13 +147,6 @@ describe("Actions.call", () => {
           "encode done",
           "the caller ended interrupted",
         ]);
-      }),
-  );
-
-  it.effect(
-    "lets an interruption that comes while it decodes the handler's output take effect only once the output is decoded, even when the decoding opens an interruptible region",
-    () =>
-      Effect.gen(function* () {
         expect(yield* interruptedWhile("decode")).toStrictEqual([
           "encode started",
           "encode done",

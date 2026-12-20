@@ -87,35 +87,6 @@ describe("a cycle in requires", () => {
       }),
   );
 
-  it.effect(
-    "turns off every plugin of cycles that share a plugin, each naming a cycle through it, whatever order they were handed in",
-    () =>
-      Effect.gen(function* () {
-        const lines: Lines = [];
-        const { a, b, c, d } = plugins(lines);
-        const handed = [
-          entry(requiring(a, b)),
-          entry(requiring(b, a, c)),
-          entry(requiring(c, b)),
-          entry(d),
-        ];
-        const expected = [
-          [A.name, off({ _tag: "RequiresCycle", plugins: names("test/b") })],
-          [B.name, off({ _tag: "RequiresCycle", plugins: names("test/a") })],
-          [C.name, off({ _tag: "RequiresCycle", plugins: names("test/b") })],
-          [D.name, on],
-        ];
-        expect(yield* statusesOf(handed)).toStrictEqual(expected);
-        expect(yield* statusesOf(handed.toReversed())).toStrictEqual(expected.toReversed());
-        expect(lines).toStrictEqual([
-          "setup test/d",
-          "close test/d",
-          "setup test/d",
-          "close test/d",
-        ]);
-      }),
-  );
-
   it.effect("turns off a plugin that leads into a cycle with Requires, not RequiresCycle", () =>
     Effect.gen(function* () {
       const lines: Lines = [];

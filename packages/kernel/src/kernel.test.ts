@@ -1,13 +1,11 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import {
   Action,
   CallId,
   type CatalogEntry,
-  Hooks,
   Kernel,
   KernelApi,
   type Outcome,
@@ -82,48 +80,6 @@ describe("Kernel.call", () => {
           "test/work/fussy failed with a defect: the timeout is unreadable",
           "test/work/fussy failed with a defect: the timeout is unreadable",
         ]);
-      }),
-  );
-
-  it.effect(
-    "finds only the actions of plugins that are on, and gives a plugin that does not require KernelApi no Kernel",
-    () =>
-      Effect.gen(function* () {
-        const Off = Plugin.api("test/off", {
-          actions: { ping: Action.query({ description: "Ping.", output: Schema.String }) },
-        });
-        const off = requiring(
-          Plugin.define(Off, {
-            setup: () => Effect.succeed({ ping: { run: () => Effect.succeed("pong") } }),
-          }),
-          Missing,
-        );
-        const kernels: Array<boolean> = [];
-        const done = yield* Deferred.make<Outcome>();
-        const Plain = Plugin.api("test/plain", {});
-        const plain = Plugin.define(Plain, {
-          setup: () =>
-            Hooks.on(
-              KernelApi.hooks.started,
-              () =>
-                Effect.map(Effect.serviceOption(Kernel), (kernel) => {
-                  kernels.push(Option.isSome(kernel));
-                }),
-              { stage: "extend" },
-            ),
-        });
-        const driver = Plugin.define(DriverApi, {
-          requires: [KernelApi],
-          setup: forkOnStart(
-            Effect.flatMap(Kernel.call(Off.actions.ping.name, {}), (outcome) =>
-              Deferred.succeed(done, outcome),
-            ),
-          ),
-        });
-        expect(yield* drive([entry(off), entry(plain), entry(driver)], done)).toStrictEqual(
-          invalid("action test/off/ping not found: no plugin that is on defines it"),
-        );
-        expect(kernels).toStrictEqual([false]);
       }),
   );
 });

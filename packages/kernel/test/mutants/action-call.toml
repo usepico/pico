@@ -84,7 +84,7 @@ find = '''
       if (!Number.isFinite(visited)) return Result.fail(unrepresentable);
 '''
 replace = ''
-catcher = { test = 'packages/kernel/src/action-call.test.ts', title = 'concludes invalid, before any handler runs, a call whose input JSON cannot represent' }
+catcher = { test = 'packages/kernel/src/action-call.test.ts', title = 'drops the keys whose value is undefined from the input' }
 
 [[mutant]]
 id = 'kernel: a denied subscription fails with Invalid'
@@ -128,7 +128,7 @@ id = "kernel: a Block's message is not the outcome's"
 file = 'packages/kernel/src/action-call.ts'
 find = '        ? Effect.fail(failure("denied", decision.message))'
 replace = '        ? Effect.fail(failure("denied", "blocked"))'
-catcher = { test = 'packages/kernel/src/action-call.test.ts', title = 'makes Actions.call fail with the reason Denied' }
+catcher = { test = 'packages/kernel/src/action-call.test.ts', title = 'denies the call with the message of a Block' }
 
 [[mutant]]
 id = "kernel: an action-call handler's changes to the call reach the next handler"
@@ -155,7 +155,7 @@ id = "kernel: a hook handler's value loses the keys the hook's schema does not d
 file = 'packages/kernel/src/hooks.ts'
 find = '      ? Effect.succeed(value)'
 replace = '      ? Effect.succeed(Result.getOrThrow(decoded(value)))'
-catcher = { test = 'packages/kernel/src/hooks.test.ts', title = "passes on the value a handler returned, with keys the hook's schema does not define" }
+catcher = { test = 'packages/kernel/src/hooks.test.ts', title = 'passes each handler the value the previous one returned, and Hooks.run returns the last' }
 
 [[mutant]]
 id = 'kernel: a plugin may run its hook before every plugin was set up'
@@ -199,21 +199,21 @@ id = 'kernel: an input key whose value is undefined is dropped only at the top'
 file = 'packages/kernel/src/json-form.ts'
 find = '      : Object.entries(visited).filter(([, item]) => item !== undefined);'
 replace = '      : Object.entries(visited).filter(([, item]) => item !== undefined || path.size > 1);'
-catcher = { test = 'packages/kernel/src/action-call.test.ts', title = 'drops the keys whose value is undefined at every depth' }
+catcher = { test = 'packages/kernel/src/action-call.test.ts', title = 'drops the keys whose value is undefined from the input' }
 
 [[mutant]]
 id = 'kernel: an input may hold an object that is not a plain object'
 file = 'packages/kernel/src/json-form.ts'
 find = '    if (!Array.isArray(visited) && !isRecord(visited)) return Result.fail(unrepresentable);'
 replace = '    if (!Array.isArray(visited) && typeof visited !== "object") return Result.fail(unrepresentable);'
-catcher = { test = 'packages/kernel/src/action-call.test.ts', title = 'drops the keys whose value is undefined at every depth' }
+catcher = { test = 'packages/kernel/src/action-call.test.ts', title = 'drops the keys whose value is undefined from the input' }
 
 [[mutant]]
 id = 'kernel: an input with a circular reference reads as a value JSON cannot represent'
 file = 'packages/kernel/src/json-form.ts'
 find = '    if (path.has(visited)) return Result.fail(circular);'
 replace = '    if (path.has(visited)) return Result.fail(unrepresentable);'
-catcher = { test = 'packages/kernel/src/action-call.test.ts', title = 'concludes invalid a call or a subscription whose input holds a circular reference' }
+catcher = { test = 'packages/kernel/src/action-call.test.ts', title = 'drops the keys whose value is undefined from the input' }
 
 [[mutant]]
 id = 'kernel: an input value two branches share reads as a circular reference'
@@ -222,14 +222,14 @@ find = '''
       path.delete(step.value);
 '''
 replace = ''
-catcher = { test = 'packages/kernel/src/action-call.test.ts', title = 'concludes invalid a call or a subscription whose input holds a circular reference' }
+catcher = { test = 'packages/kernel/src/action-call.test.ts', title = 'drops the keys whose value is undefined from the input' }
 
 [[mutant]]
 id = 'kernel: an input nested past 10,000 levels reads as a circular reference'
 file = 'packages/kernel/src/json-form.ts'
 find = '    if (path.has(visited)) return Result.fail(circular);'
 replace = '    if (path.has(visited) || path.size >= 10_000) return Result.fail(circular);'
-catcher = { test = 'packages/kernel/src/action-call.test.ts', title = 'takes an input 50,000 levels deep' }
+catcher = { test = 'packages/kernel/src/action-call.test.ts', title = 'drops the keys whose value is undefined from the input' }
 
 [[mutant]]
 id = 'kernel: shutdown does not wait for an action-call handler that ignores its interruption'
@@ -241,7 +241,7 @@ find = '''
 replace = '''
       const fiber = yield* Effect.forkDetach(
         Effect.suspend('''
-catcher = { test = 'packages/kernel/src/before-handler.test.ts', title = 'and ends the shutdown only once it ends' }
+catcher = { test = 'packages/kernel/src/started.test.ts', title = 'goes on past a handler that ignores interruption once its timeout ends' }
 
 [[mutant]]
 id = "kernel: a caller's interruption waits for the action-call hook"
@@ -311,7 +311,7 @@ id = "kernel: HookFailed's message does not say why the handler broke"
 file = 'packages/kernel/src/hooks.ts'
 find = 'failed, because the handler of ${registration.owner} ${why(ran)}`,'
 replace = 'failed, because the handler of ${registration.owner} failed`,'
-catcher = { test = 'packages/kernel/src/hooks.test.ts', title = 'fails Hooks.run with HookFailed when a handler runs past its timeout' }
+catcher = { test = 'packages/kernel/src/hooks.test.ts', title = 'fails Hooks.run with HookFailed when a handler fails or throws' }
 
 [[mutant]]
 id = 'kernel: a fail hook logs no line for the handler that stopped it'
@@ -325,7 +325,7 @@ id = "kernel: a fail hook's failure does not reach the action's outcome"
 file = 'packages/kernel/src/hooks.ts'
 find = '          ).pipe(Effect.catch((broken) => Effect.flip(failedBy(own, broken))));'
 replace = '          ).pipe(Effect.catch(() => Effect.succeed(value)));'
-catcher = { test = 'packages/kernel/src/hooks.test.ts', title = 'lets an action handler turn HookFailed into its outcome' }
+catcher = { test = 'packages/kernel/src/hooks.test.ts', title = 'fails Hooks.run with HookFailed when a handler fails or throws' }
 
 [[mutant]]
 id = 'kernel: a fail hook runs the handlers after the one that failed'

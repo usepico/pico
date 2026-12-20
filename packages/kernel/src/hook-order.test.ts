@@ -65,51 +65,22 @@ const lettersOf = (plugins: ReadonlyArray<Definition>) =>
 
 describe("the order of a hook's handlers", () => {
   it.effect(
-    "is init, extend, filter, final, and by plugin name inside a stage, whatever order the plugins boot in",
+    "is init, extend, filter, final, and by plugin name inside a stage, whatever order the plugins boot in, and keeps the order one plugin registered its handlers in, inside a stage, but not across stages",
     () =>
       Effect.gen(function* () {
         // acme/b requires acme/d, so acme/d sets up and registers its handler first.
         const plugins = [
           Plugin.define(D, { setup: () => appending("extend", "d") }),
-          Plugin.define(A, { setup: () => appending("filter", "a") }),
+          Plugin.define(A, {
+            setup: () => Effect.andThen(appending("final", "z"), appending("filter", "a")),
+          }),
           Plugin.define(C, { setup: () => appending("init", "c") }),
-          Plugin.define(B, { requires: [D], setup: () => appending("extend", "b") }),
+          Plugin.define(B, { requires: [D], setup: () => appending("extend", "b2", "b1") }),
           Plugin.define(E, { setup: () => appending("final", "e") }),
         ];
-        const expected = { _tag: "Success", output: ["c", "b", "d", "a", "e"] };
+        const expected = { _tag: "Success", output: ["c", "b2", "b1", "d", "a", "z", "e"] };
         expect(yield* lettersOf(plugins)).toStrictEqual(expected);
         expect(yield* lettersOf(plugins.toReversed())).toStrictEqual(expected);
       }),
-  );
-
-  it.effect("keeps the order one plugin registered its handlers in, inside a stage", () =>
-    Effect.gen(function* () {
-      expect(
-        yield* lettersOf([Plugin.define(A, { setup: () => appending("extend", "1", "2") })]),
-      ).toStrictEqual({
-        _tag: "Success",
-        output: ["1", "2"],
-      });
-      expect(
-        yield* lettersOf([Plugin.define(A, { setup: () => appending("extend", "2", "1") })]),
-      ).toStrictEqual({
-        _tag: "Success",
-        output: ["2", "1"],
-      });
-    }),
-  );
-
-  it.effect("runs one plugin's handlers by stage, whatever order it registered them in", () =>
-    Effect.gen(function* () {
-      const reversed = Effect.forEach(
-        ["final", "filter", "extend", "init"] as const,
-        (stage) => appending(stage, stage),
-        { discard: true },
-      );
-      expect(yield* lettersOf([Plugin.define(A, { setup: () => reversed })])).toStrictEqual({
-        _tag: "Success",
-        output: ["init", "extend", "filter", "final"],
-      });
-    }),
   );
 });

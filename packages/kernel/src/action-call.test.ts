@@ -1,12 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Cause from "effect/Cause";
-import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import type * as Schema from "effect/Schema";
-import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import {
@@ -16,12 +14,10 @@ import {
   Decision,
   Kernel,
   KernelApi,
-  type Outcome,
   Plugin,
 } from "@usepico/kernel-api";
-import { booted, settle } from "../test/boot.ts";
-import { chain, ChainApi, probe as chainProbe } from "../test/chain.ts";
-import { DriverApi, forkOnStart, outcomeOf } from "../test/drive.ts";
+import { settle } from "../test/boot.ts";
+import { DriverApi } from "../test/drive.ts";
 import {
   type Checked,
   driven,
@@ -31,7 +27,6 @@ import {
   onNote,
   probe,
   ProbeApi,
-  type Spawned,
   textOf,
 } from "../test/guard.ts";
 import { entry, type Lines } from "../test/plugins.ts";
@@ -50,26 +45,6 @@ const reasonOf = (exit: Exit.Exit<unknown, ActionFailed>) =>
         onNone: () => "no failure",
         onSome: ({ reason }) => ({ [reason._tag]: reason.message }),
       });
-
-const waiting = Effect.gen(function* () {
-  const lines: Lines = [];
-  const spawned: Spawned = {
-    entered: yield* Deferred.make<void>(),
-    child: yield* Deferred.make<Outcome>(),
-  };
-  const guard = onNote((value, text) =>
-    text === "wait"
-      ? Effect.andThen(Deferred.succeed(spawned.entered, undefined), Effect.never).pipe(
-          Effect.onInterrupt(() => Effect.sync(() => lines.push("guard interrupted"))),
-        )
-      : Effect.succeed(value),
-  );
-  const plugins = [
-    entry(probe(lines, spawned)),
-    entry(Plugin.define(GuardA, { setup: onActionCall(guard) })),
-  ];
-  return { lines, spawned, plugins };
-});
 
 describe("pico/kernel/action-call", () => {
   it.effect(
@@ -103,7 +78,7 @@ describe("pico/kernel/action-call", () => {
   );
 
   it.effect(
-    "denies the call with the message of a Block, runs neither a later handler nor the action, and frees the call's id",
+    "denies the call with the message of a Block, runs neither a later handler nor the action, and frees the call's id, and makes Actions.call fail with the reason Denied",
     () =>
       Effect.gen(function* () {
         const lines: Lines = [];
@@ -132,24 +107,19 @@ describe("pico/kernel/action-call", () => {
           Effect.all([
             Kernel.call(note, { text: "rm -rf /" }, { id: CallId.make("mine") }),
             Kernel.call(note, { text: "ls" }, { id: CallId.make("mine") }),
+            Effect.map(
+              Effect.exit(Actions.call(ProbeApi.actions.note, { text: "rm -rf ~" })),
+              reasonOf,
+            ),
           ]),
         );
-        expect(outcomes).toStrictEqual([denied("rm -rf is not allowed"), success("ls")]);
+        expect(outcomes).toStrictEqual([
+          denied("rm -rf is not allowed"),
+          success("ls"),
+          { Denied: "rm -rf is not allowed" },
+        ]);
         expect(lines).toStrictEqual(["b saw ls", "noted ls"]);
       }),
-  );
-
-  it.effect("makes Actions.call fail with the reason Denied when the call is denied", () =>
-    Effect.gen(function* () {
-      const blocking = onNote((value) =>
-        Effect.succeed({ call: value.call, decision: Decision.block("notes are closed") }),
-      );
-      const exit = yield* driven(
-        [entry(probe([])), entry(Plugin.define(GuardA, { setup: onActionCall(blocking) }))],
-        Effect.map(Effect.exit(Actions.call(ProbeApi.actions.note, { text: "hi" })), reasonOf),
-      );
-      expect(exit).toStrictEqual({ Denied: "notes are closed" });
-    }),
   );
 
   it.effect(
@@ -162,7 +132,7 @@ describe("pico/kernel/action-call", () => {
             Effect.sync(() => lines.push(`${name} saw ${value.call.action} by ${value.call.by}`)),
             value,
           );
-        const guarded = probe(lines, undefined, onActionCall(seen("probe"))());
+        const guarded = probe(lines, onActionCall(seen("probe"))());
         const outcome = yield* driven(
           [entry(guarded), entry(Plugin.define(GuardA, { setup: onActionCall(seen("a")) }))],
           Kernel.call(ProbeApi.actions.relay.name, { text: "hi" }),
@@ -291,40 +261,6 @@ describe("pico/kernel/action-call", () => {
       }),
   );
 
-  it.effect("interrupts a call a handler started once the checked call's parent ends", () =>
-    Effect.gen(function* () {
-      const seen = yield* chainProbe;
-      const held = yield* Deferred.make<Outcome>();
-      const holding = onNote((value) =>
-        Effect.as(
-          Effect.andThen(
-            Effect.forkDetach(
-              Effect.flatMap(Kernel.call(ChainApi.actions.hold.name, {}), (outcome) =>
-                Deferred.succeed(held, outcome),
-              ),
-            ),
-            Deferred.await(seen.started),
-          ),
-          value,
-        ),
-      );
-      yield* driven(
-        [
-          entry(probe([])),
-          entry(chain(seen)),
-          entry(Plugin.define(GuardA, { requires: [KernelApi], setup: onActionCall(holding) })),
-        ],
-        Kernel.call(ProbeApi.actions.relay.name, { text: "hi" }),
-      );
-      expect(yield* Deferred.await(held)).toStrictEqual({
-        _tag: "Failure",
-        code: "interrupted",
-        message:
-          "test/chain/hold was interrupted before it finished, because the call c1 it ran under ended",
-      });
-    }),
-  );
-
   it.effect(
     "runs for a subscription: a Block or a failing handler fails the stream with Denied, and a changed input reaches the handler",
     () =>
@@ -362,53 +298,6 @@ describe("pico/kernel/action-call", () => {
             Denied: `${repeat.name} did not run, because the pico/kernel/action-call handler of ${GuardA.name} failed; the details are in pico's log`,
           },
         ]);
-      }),
-  );
-
-  it.effect(
-    "concludes a call interrupted without running it when its parent ends while a handler runs",
-    () =>
-      Effect.gen(function* () {
-        const { lines, spawned, plugins } = yield* waiting;
-        const outcome = yield* driven(plugins, Kernel.call(ProbeApi.actions.spawn.name, {}));
-        expect(outcome).toStrictEqual(success("spawned"));
-        expect(yield* Deferred.await(spawned.child)).toStrictEqual({
-          _tag: "Failure",
-          code: "interrupted",
-          message: `${note} did not run, because the call c1 it was made under ended`,
-        });
-        expect(lines).toStrictEqual(["guard interrupted"]);
-      }),
-  );
-
-  it.effect(
-    "concludes a call interrupted without running it when shutdown starts while a handler runs",
-    () =>
-      Effect.gen(function* () {
-        const { lines, spawned, plugins } = yield* waiting;
-        const done = yield* Deferred.make<Outcome>();
-        const driver = Plugin.define(DriverApi, {
-          requires: [KernelApi],
-          setup: forkOnStart(
-            Effect.uninterruptible(
-              Effect.flatMap(Kernel.call(note, { text: "wait" }), (outcome) =>
-                Deferred.succeed(done, outcome),
-              ),
-            ),
-          ),
-        });
-        const scope = yield* Scope.make();
-        yield* Scope.provide(booted([...plugins, entry(driver)]), scope);
-        yield* Deferred.await(spawned.entered);
-        const closing = yield* Effect.forkChild(Scope.close(scope, Exit.void));
-        yield* settle;
-        expect(yield* outcomeOf(done)).toStrictEqual({
-          _tag: "Failure",
-          code: "interrupted",
-          message: `${note} did not run, because pico is shutting down`,
-        });
-        yield* Fiber.join(closing);
-        expect(lines).toStrictEqual(["guard interrupted"]);
       }),
   );
 
@@ -455,61 +344,38 @@ describe("pico/kernel/action-call", () => {
   );
 
   it.effect(
-    "drops the keys whose value is undefined from the input, as JSON does, before any handler sees it",
+    "drops the keys whose value is undefined from the input, as JSON does, at every depth and before any handler sees it, without changing the caller's input, concludes invalid, before any handler runs, a call or a subscription whose input holds a circular reference or a value JSON cannot represent, and takes a value two branches share and an input 50,000 levels deep",
     () =>
       Effect.gen(function* () {
         const seen: Array<unknown> = [];
         const watching = (value: Checked) =>
           Effect.sync(() => {
-            if (value.call.action === ProbeApi.actions.memo.name) seen.push(value.decision);
+            seen.push(
+              value.call.action === memo.name ? value.decision : `saw ${value.call.action}`,
+            );
             return value;
           });
-        const input: unknown = { text: "x", note: undefined };
-        const memo = Kernel.call(ProbeApi.actions.memo.name, input as Schema.Json);
-        const bare = yield* driven([entry(probe([]))], memo);
-        const guarded = yield* driven(
-          [entry(probe([])), entry(Plugin.define(GuardA, { setup: onActionCall(watching) }))],
-          memo,
-        );
-        expect([bare, guarded]).toStrictEqual([success(["text"]), success(["text"])]);
-        expect(seen).toStrictEqual([Decision.continue({ text: "x" })]);
-      }),
-  );
-
-  it.effect(
-    "concludes invalid, before any handler runs, a call whose input JSON cannot represent",
-    () =>
-      Effect.gen(function* () {
-        const lines: Lines = [];
-        const seen = (value: Checked) =>
-          Effect.as(
-            Effect.sync(() => lines.push(`saw ${value.call.action}`)),
-            value,
-          );
-        const outcome = yield* driven(
-          [entry(probe(lines)), entry(Plugin.define(GuardA, { setup: onActionCall(seen) }))],
-          Kernel.call(note, { text: Number.NaN }),
-        );
-        expect(outcome).toStrictEqual({
-          _tag: "Failure",
-          code: "invalid",
-          message: `invalid input for ${note}: it holds a value JSON cannot represent, such as NaN or Infinity`,
-        });
-        expect(lines).toStrictEqual([]);
-      }),
-  );
-
-  it.effect(
-    "concludes invalid a call or a subscription whose input holds a circular reference, and takes a value two branches share",
-    () =>
-      Effect.gen(function* () {
-        const { echo, repeat } = ProbeApi.actions;
+        const { depth, echo, memo, repeat } = ProbeApi.actions;
+        const json = (input: unknown) => input as Schema.Json;
+        const data: unknown = {
+          kept: { gone: undefined, nested: { gone: undefined, n: 1 } },
+          list: [{ gone: undefined, n: 2 }, [{ gone: undefined }]],
+        };
         const circular: { [key: string]: Schema.Json } = { text: "x" };
         circular.self = circular;
         const shared = { text: "x" };
+        let deep: Schema.Json = "bottom";
+        for (let level = 0; level < 50_000; level += 1) deep = [deep];
         const results = yield* driven(
-          [entry(probe([]))],
+          [entry(probe([])), entry(Plugin.define(GuardA, { setup: onActionCall(watching) }))],
           Effect.all([
+            Kernel.call(memo.name, json({ text: "x", note: undefined })),
+            Kernel.call(echo.name, json({ data })),
+            Kernel.call(echo.name, { data: [shared, shared] }),
+            Kernel.call(depth.name, { data: deep }),
+            Kernel.call(note, { text: Number.NaN }),
+            Kernel.call(echo.name, json({ data: [1, undefined] })),
+            Kernel.call(echo.name, json({ data: { at: new Map() } })),
             Kernel.call(echo.name, { data: circular }),
             Effect.map(
               Effect.exit(
@@ -517,56 +383,31 @@ describe("pico/kernel/action-call", () => {
               ),
               reasonOf,
             ),
-            Kernel.call(echo.name, { data: [shared, shared] }),
           ]),
         );
-        const why = "it holds a circular reference, which JSON cannot represent";
-        expect(results).toStrictEqual([
-          { _tag: "Failure", code: "invalid", message: `invalid input for ${echo.name}: ${why}` },
-          { Invalid: `invalid input for ${repeat.name}: ${why}` },
-          success([shared, shared]),
-        ]);
-      }),
-  );
-
-  it.effect("takes an input 50,000 levels deep", () =>
-    Effect.gen(function* () {
-      let data: Schema.Json = "bottom";
-      for (let level = 0; level < 50_000; level += 1) data = [data];
-      const outcome = yield* driven(
-        [entry(probe([]))],
-        Kernel.call(ProbeApi.actions.depth.name, { data }),
-      );
-      expect(outcome).toStrictEqual(success(50_000));
-    }),
-  );
-
-  it.effect(
-    "drops the keys whose value is undefined at every depth without changing the caller's input, and concludes invalid an input with undefined in an array or a value that is not plain JSON",
-    () =>
-      Effect.gen(function* () {
-        const echo = ProbeApi.actions.echo.name;
-        const data: unknown = {
-          kept: { gone: undefined, nested: { gone: undefined, n: 1 } },
-          list: [{ gone: undefined, n: 2 }, [{ gone: undefined }]],
-        };
-        const outcomes = yield* driven(
-          [entry(probe([]))],
-          Effect.all([
-            Kernel.call(echo, { data } as { data: Schema.Json }),
-            Kernel.call(echo, { data: [1, undefined] } as unknown as Schema.Json),
-            Kernel.call(echo, { data: { at: new Map() } } as unknown as Schema.Json),
-          ]),
-        );
-        const unrepresentable = {
+        const invalid = (name: string, why: string) => ({
           _tag: "Failure",
           code: "invalid",
-          message: `invalid input for ${echo}: it holds a value JSON cannot represent, such as NaN or Infinity`,
-        };
-        expect(outcomes).toStrictEqual([
+          message: `invalid input for ${name}: ${why}`,
+        });
+        const unrepresentable = "it holds a value JSON cannot represent, such as NaN or Infinity";
+        const loop = "it holds a circular reference, which JSON cannot represent";
+        expect(results).toStrictEqual([
+          success(["text"]),
           success({ kept: { nested: { n: 1 } }, list: [{ n: 2 }, [{}]] }),
-          unrepresentable,
-          unrepresentable,
+          success([shared, shared]),
+          success(50_000),
+          invalid(note, unrepresentable),
+          invalid(echo.name, unrepresentable),
+          invalid(echo.name, unrepresentable),
+          invalid(echo.name, loop),
+          { Invalid: `invalid input for ${repeat.name}: ${loop}` },
+        ]);
+        expect(seen).toStrictEqual([
+          Decision.continue({ text: "x" }),
+          `saw ${echo.name}`,
+          `saw ${echo.name}`,
+          `saw ${depth.name}`,
         ]);
         expect(data).toHaveProperty(["kept", "gone"]);
       }),

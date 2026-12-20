@@ -102,16 +102,16 @@ if (import.meta.main) {
   const root = process.cwd();
   const dir = relative(root, resolve(args[0] ?? ""));
   if (!existsSync(join(dir, "src"))) fail(`${dir}/src does not exist`, 2);
+  if (existsSync(strykerTemp))
+    fail(
+      `${strykerTemp} exists: another sweep is running, or one was killed. Once none runs, restore the swept package with git checkout -- <package dir> and delete ${strykerTemp}.`,
+      1,
+    );
   const status = spawnSync("git", ["status", "--porcelain", "--", dir], { encoding: "utf8" });
   if (status.status !== 0) fail(`git status failed: ${status.stderr.trim()}`, 1);
   if (status.stdout !== "")
     fail(
       `${dir} has uncommitted changes, and the sweep restores it from git when it ends; commit or stash them first:\n${status.stdout}`,
-      1,
-    );
-  if (existsSync(strykerTemp))
-    fail(
-      `${strykerTemp} exists: another sweep is running, or one was killed. Once none runs, restore the swept package with git checkout and delete ${strykerTemp}.`,
       1,
     );
 

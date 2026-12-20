@@ -21,16 +21,19 @@ interface Common {
   readonly anchor: Seq;
 }
 
+type Listed =
+  | (Common & { readonly forgot: 0; readonly summary: string; readonly has_body: 0 | 1 })
+  | (Common & { readonly forgot: 1; readonly summary: null; readonly has_body: 0 });
+
+const versionOf = (row: Listed): Version => {
+  const { id, key, anchor } = row;
+  if (row.forgot === 1) return { _tag: "Forgot", id, key, anchor };
+  return { _tag: "Written", id, key, anchor, summary: row.summary, body: row.has_body === 1 };
+};
+
 type Row =
   | (Common & { readonly forgot: 0; readonly summary: string; readonly body: string | null })
   | (Common & { readonly forgot: 1; readonly summary: null; readonly body: null });
-
-const versionOf = (row: Row): Version => {
-  const { id, key, anchor } = row;
-  if (row.forgot === 1) return { _tag: "Forgot", id, key, anchor };
-  const { summary, body } = row;
-  return { _tag: "Written", id, key, anchor, summary, ...(body === null ? {} : { body }) };
-};
 
 const store = (sql: SqlClient.SqlClient) => ({
   add: (session: SessionId, anchor: Seq, version: NewVersion) =>
@@ -55,8 +58,8 @@ const store = (sql: SqlClient.SqlClient) => ({
   of: (session: SessionId) =>
     Effect.orDie(
       Effect.map(
-        sql<Row>`
-          SELECT id, key, anchor, summary, body, forgot FROM memory_versions
+        sql<Listed>`
+          SELECT id, key, anchor, summary, body IS NOT NULL AS has_body, forgot FROM memory_versions
           WHERE session = ${session} ORDER BY id
         `,
         (rows) => rows.map(versionOf),
@@ -69,7 +72,7 @@ const store = (sql: SqlClient.SqlClient) => ({
           SELECT id, key, anchor, summary, body, forgot FROM memory_versions
           WHERE session = ${session} AND id = ${id}
         `,
-        ([row]) => (row === undefined ? undefined : versionOf(row)),
+        ([row]) => row,
       ),
     ),
   drop: (session: SessionId) =>

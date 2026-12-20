@@ -10,14 +10,14 @@ const written = (
   key: string,
   anchor: number,
   summary: string,
-  body?: string,
+  body = false,
 ): Version => ({
   _tag: "Written",
   id: VersionId.make(id),
   key,
   anchor: Seq.make(anchor),
   summary,
-  ...(body === undefined ? {} : { body }),
+  body,
 });
 
 const forgot = (id: number, key: string, anchor: number): Version => ({
@@ -48,7 +48,7 @@ describe("noticeText", () => {
   it("shows, of the versions anchored at a seq the request holds, each key's highest version unless it is a forget, newest first, each labeled with the run-starts after its anchor and marked when it has a body", () => {
     const versions = [
       written(1, "a", 3, "a one"),
-      written(2, "b", 3, "b one", "detail"),
+      written(2, "b", 3, "b one", true),
       written(3, "a", 3, "a two"),
       written(4, "c", 5, "c one"),
       forgot(5, "c", 7),

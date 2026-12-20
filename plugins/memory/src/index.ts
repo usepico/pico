@@ -90,12 +90,12 @@ export const memory = Plugin.define(MemoryApi, {
               } = yield* Actions.call(TranscriptApi.actions.read, { session, limit: 1 });
               if (found === undefined || found.anchor < (first?.seq ?? Number.POSITIVE_INFINITY))
                 return yield* ActionFailed.failed(`this session has no memory version ${version}`);
-              if (found._tag === "Forgot")
+              if (found.forgot === 1)
                 return yield* ActionFailed.failed(
                   `memory version ${version} forgot ${found.key} and holds no text`,
                 );
               const { key, summary, body } = found;
-              return { key, summary, ...(body === undefined ? {} : { body }) };
+              return { key, summary, ...(body === null ? {} : { body }) };
             }),
         },
       };

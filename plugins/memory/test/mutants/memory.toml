@@ -54,6 +54,13 @@ replace = ''
 catcher = { test = 'plugins/memory/src/memory.test.ts', title = 'ends every request after a write with each key' }
 
 [[mutant]]
+id = 'memory: the notice sees no version as having a body'
+file = 'plugins/memory/src/store.ts'
+find = 'body IS NOT NULL AS has_body'
+replace = '0 AS has_body'
+catcher = { test = 'plugins/memory/src/read.test.ts', title = 'refuse as invalid a body over 8192 bytes in UTF-8' }
+
+[[mutant]]
 id = 'memory: an entry with a body is not marked'
 file = 'plugins/memory/src/notice.ts'
 find = '" [body]"'
@@ -170,10 +177,10 @@ catcher = { test = 'plugins/memory/src/read.test.ts', title = 'read a version wi
 id = 'memory: a forget reads as an empty entry'
 file = 'plugins/memory/src/index.ts'
 find = '''
-              if (found._tag === "Forgot")
+              if (found.forgot === 1)
 '''
 replace = '''
-              if (found._tag === "Forgot" && found.key === "")
+              if (found.forgot === 1 && found.key === "")
 '''
 catcher = { test = 'plugins/memory/src/read.test.ts', title = 'read a version without a body as its key and summary' }
 

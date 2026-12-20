@@ -12,7 +12,7 @@ export type Version =
       readonly key: string;
       readonly anchor: Seq;
       readonly summary: string;
-      readonly body?: string;
+      readonly body: boolean;
     }
   | { readonly _tag: "Forgot"; readonly id: VersionId; readonly key: string; readonly anchor: Seq };
 
@@ -37,7 +37,7 @@ const runLabel = (runs: number) =>
   runs === 0 ? "this run" : runs === 1 ? "1 run ago" : `${runs} runs ago`;
 
 const lineOf = (version: Written, runs: number) =>
-  `${version.key} #${version.id} (${runLabel(runs)}): ${version.summary}${version.body === undefined ? "" : " [body]"}`;
+  `${version.key} #${version.id} (${runLabel(runs)}): ${version.summary}${version.body ? " [body]" : ""}`;
 
 const open = "<memory>";
 const close = "</memory>";

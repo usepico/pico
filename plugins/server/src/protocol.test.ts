@@ -1,14 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { rawExits, withProbe } from "../test/server.ts";
-
-const request = (id: string, tag: string, payload: Record<string, unknown>) => ({
-  _tag: "Request",
-  id,
-  tag,
-  payload,
-  headers: [],
-});
+import { rawExits, request, withProbe } from "../test/server.ts";
 
 const excess = (id: string, key: string) => ({
   _tag: "Exit",

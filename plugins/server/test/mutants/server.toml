@@ -210,28 +210,28 @@ id = 'server: a server.json with port 0 is read'
 file = 'plugins/server/src/endpoint.ts'
 find = 'Schema.isBetween({ minimum: 1, maximum: 65_535 })'
 replace = 'Schema.isBetween({ minimum: 0, maximum: 65_535 })'
-catcher = { test = 'plugins/server/src/client.test.ts', title = 'fail with NotRunning naming the problem when server.json is damaged' }
+catcher = { test = 'plugins/server/src/client.test.ts', title = 'fail with NotRunning when the data dir holds no server.json, when server.json is damaged, when nothing listens on its port, and when the process there answers 401 to its token' }
 
 [[mutant]]
 id = 'server: a refused connection is not told apart'
 file = 'plugins/server/src/probe.ts'
 find = 'isRefused(error.reason.cause)'
 replace = 'false'
-catcher = { test = 'plugins/server/src/client.test.ts', title = 'fail with NotRunning, NothingListens, when nothing listens on the port in server.json' }
+catcher = { test = 'plugins/server/src/client.test.ts', title = 'fail with NotRunning when the data dir holds no server.json, when server.json is damaged, when nothing listens on its port, and when the process there answers 401 to its token' }
 
 [[mutant]]
 id = 'server: a 401 is not told apart'
 file = 'plugins/server/src/probe.ts'
 find = 'status === 401'
 replace = 'false'
-catcher = { test = 'plugins/server/src/client.test.ts', title = 'fail with NotRunning, TokenRefused, when the process on the port answers 401 to the token in server.json' }
+catcher = { test = 'plugins/server/src/client.test.ts', title = 'fail with NotRunning when the data dir holds no server.json, when server.json is damaged, when nothing listens on its port, and when the process there answers 401 to its token' }
 
 [[mutant]]
 id = 'server: TokenRefused does not say another process holds the port'
 file = 'plugins/server/src/not-running.ts'
 find = ' (another process now holds the port)'
 replace = ''
-catcher = { test = 'plugins/server/src/client.test.ts', title = 'fail with NotRunning, TokenRefused, when the process on the port answers 401 to the token in server.json' }
+catcher = { test = 'plugins/server/src/client.test.ts', title = 'fail with NotRunning when the data dir holds no server.json, when server.json is damaged, when nothing listens on its port, and when the process there answers 401 to its token' }
 
 [[mutant]]
 id = 'server: Disconnected does not say what it lost'
@@ -264,14 +264,14 @@ id = 'server: the client sends a zero or infinite timeout'
 file = 'plugins/server/src/connect.ts'
 find = 'if (!Number.isFinite(millis) || millis <= 0)'
 replace = 'if (false)'
-catcher = { test = 'plugins/server/src/serve.test.ts', title = 'answers a Call whose timeout is zero or infinite with Failure invalid, and sends a fraction of a millisecond as a whole one' }
+catcher = { test = 'plugins/server/src/serve.test.ts', title = "answers a Call with the kernel's outcome: the output, invalid input, an unknown action, and a timeout, which the client sends in whole milliseconds and answers with Failure invalid when it is zero or infinite" }
 
 [[mutant]]
 id = 'server: the client sends a fraction of a millisecond as is'
 file = 'plugins/server/src/connect.ts'
 find = 'Math.ceil(Duration.toMillis(timeout))'
 replace = 'Duration.toMillis(timeout)'
-catcher = { test = 'plugins/server/src/serve.test.ts', title = 'answers a Call whose timeout is zero or infinite with Failure invalid, and sends a fraction of a millisecond as a whole one' }
+catcher = { test = 'plugins/server/src/serve.test.ts', title = "answers a Call with the kernel's outcome: the output, invalid input, an unknown action, and a timeout, which the client sends in whole milliseconds and answers with Failure invalid when it is zero or infinite" }
 
 [[mutant]]
 id = "server: a subscribe interrupted before Ready leaves its subscription in the caller's scope"
@@ -291,7 +291,7 @@ id = 'server: the boot returns before server.json is written'
 file = 'plugins/server/src/index.ts'
 find = 'Effect.andThen(Effect.forkIn(serving, scope), Deferred.await(listening))'
 replace = 'Effect.forkIn(serving, scope)'
-catcher = { test = 'plugins/server/src/serve.test.ts', title = "has written server.json and listens by the time the kernel's boot returns, so a client connects at once" }
+catcher = { test = 'plugins/server/src/serve.test.ts', title = "writes server.json with its port and a 43-character token for its owner only once every plugin is set up, and listens by the time the kernel's boot returns" }
 
 [[mutant]]
 id = 'server: a server.json it cannot write holds the boot'
@@ -300,14 +300,14 @@ find = '''
         Effect.onExit((exit) => Deferred.done(listening, exit)),
 '''
 replace = ''
-catcher = { test = 'plugins/server/src/serve.test.ts', title = "fails its started handler when it cannot write server.json, so the kernel logs the failure for pico/server and its boot goes on" }
+catcher = { test = 'plugins/server/src/restart.test.ts', title = 'fails its started handler and listens nowhere when last-endpoint.json cannot be read, leaving it in place, or when it cannot write its endpoint files' }
 
 [[mutant]]
 id = 'server: a failure to serve passes for success'
 file = 'plugins/server/src/index.ts'
 find = 'Deferred.done(listening, exit)'
 replace = 'Deferred.succeed(listening, undefined)'
-catcher = { test = 'plugins/server/src/serve.test.ts', title = "fails its started handler when it cannot write server.json, so the kernel logs the failure for pico/server and its boot goes on" }
+catcher = { test = 'plugins/server/src/restart.test.ts', title = 'fails its started handler and listens nowhere when last-endpoint.json cannot be read, leaving it in place, or when it cannot write its endpoint files' }
 
 [[mutant]]
 id = 'server: server.json goes in the user dir'
@@ -321,7 +321,7 @@ id = 'server: the started handler never starts the server'
 file = 'plugins/server/src/index.ts'
 find = '        () => Effect.andThen(Effect.forkIn(serving, scope), Deferred.await(listening)),'
 replace = '        () => Effect.void,'
-catcher = { test = 'plugins/server/src/serve.test.ts', title = "has written server.json and listens by the time the kernel's boot returns, so a client connects at once" }
+catcher = { test = 'plugins/server/src/serve.test.ts', title = "writes server.json with its port and a 43-character token for its owner only once every plugin is set up, and listens by the time the kernel's boot returns" }
 
 [[mutant]]
 id = "server: a connection Node's fetch refuses is not told apart"
@@ -346,7 +346,7 @@ find = '''
 replace = '''
   unopened: (endpoint) => Effect.succeed({ _tag: "Other", port: endpoint.port, detail: "unknown" }),
 };'''
-catcher = { test = 'plugins/server/src/client.test.ts', title = 'fail with NotRunning, NothingListens, when nothing listens on the port in server.json' }
+catcher = { test = 'plugins/server/src/client.test.ts', title = 'fail with NotRunning when the data dir holds no server.json, when server.json is damaged, when nothing listens on its port, and when the process there answers 401 to its token' }
 
 [[mutant]]
 id = 'server: each start makes a new token'
@@ -381,7 +381,7 @@ id = 'server: last-endpoint.json that holds no endpoint stops the start'
 file = 'plugins/server/src/last-endpoint.ts'
 find = 'Option.flatMap(text, Schema.decodeUnknownOption(endpointJson))'
 replace = 'Option.map(text, Schema.decodeUnknownSync(endpointJson))'
-catcher = { test = 'plugins/server/src/restart.test.ts', title = 'makes a new token when last-endpoint.json does not hold an endpoint' }
+catcher = { test = 'plugins/server/src/restart.test.ts', title = 'listens on the port and token it used last time, which it keeps in last-endpoint.json for its owner only, and makes a new token when last-endpoint.json does not hold an endpoint' }
 
 [[mutant]]
 id = 'server: an unreadable last-endpoint.json is replaced with a new token'
@@ -395,7 +395,7 @@ id = 'server: shutdown removes a server.json with its token but another port'
 file = 'plugins/server/src/server-file.ts'
 find = 'if (written.token !== endpoint.token || written.port !== endpoint.port) return;'
 replace = 'if (written.token !== endpoint.token) return;'
-catcher = { test = 'plugins/server/src/serve.test.ts', title = 'leaves a server.json that holds its token with another port in place when its scope closes' }
+catcher = { test = 'plugins/server/src/serve.test.ts', title = 'leaves a server.json that holds another token in place when its scope closes, and one that holds its token with another port' }
 
 [[mutant]]
 id = 'server: pico/server keeps its endpoint files outside its data dir'

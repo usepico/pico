@@ -2,7 +2,6 @@
 // show what each client request reached, and reaches it with the client library.
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as BunHttpServer from "@effect/platform-bun/BunHttpServer";
-import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -16,16 +15,13 @@ import * as RpcSerialization from "effect/rpc/RpcSerialization";
 import * as RpcServer from "effect/rpc/RpcServer";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
-import * as Scope from "effect/Scope";
+import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as Kernel from "@usepico/kernel";
+import { tempDir } from "@usepico/kernel/testing";
 import { Action, ActionFailed, Decision, Hooks, KernelApi, Plugin } from "@usepico/kernel-api";
-import loop from "@usepico/loop";
-import { modelsPlugin } from "@usepico/models";
-import { anthropicEvents, authFile, said } from "@usepico/models/testing";
 import server from "@usepico/server";
 import { type Endpoint, readEndpoint, ServerRpcs } from "@usepico/server/client";
-import transcript from "@usepico/transcript";
 
 export const ProbeApi = Plugin.api("test/probe", {
   actions: {
@@ -107,10 +103,6 @@ export const probe = (state: ProbeState) =>
       }),
   });
 
-export const tempDir = Effect.flatMap(FileSystem.FileSystem, (fs) =>
-  fs.makeTempDirectoryScoped({ prefix: "pico-server-" }),
-).pipe(Effect.provide(BunFileSystem.layer));
-
 type Others = ReadonlyArray<
   Pick<Kernel.Enabled, "definition" | "settings"> & { readonly dir: string }
 >;
@@ -130,20 +122,15 @@ export const bootIn = (scope: Scope.Scope, root: string, others: Others = []) =>
       (plugin) => fs.makeDirectory(plugin.paths.data, { recursive: true }),
       { discard: true },
     );
-    const context = yield* Layer.buildWithScope(Kernel.layer({ plugins }), scope);
-    const endpoint = yield* readEndpoint(dataDir);
-    return { dataDir, endpoint, statuses: Context.get(context, Kernel.PluginStatuses) };
+    yield* Layer.buildWithScope(Kernel.layer({ plugins }), scope);
+    return { dataDir, endpoint: yield* readEndpoint(dataDir) };
   }).pipe(Effect.provide(BunFileSystem.layer));
-
-export const booted = (others: Others = []) =>
-  Effect.gen(function* () {
-    const root = yield* tempDir;
-    return yield* bootIn(yield* Effect.scope, root, others);
-  });
 
 export const withProbe = Effect.gen(function* () {
   const state = yield* probeState;
-  const boot = yield* booted([{ definition: probe(state), settings: {}, dir: "probe" }]);
+  const boot = yield* bootIn(yield* Effect.scope, yield* tempDir, [
+    { definition: probe(state), settings: {}, dir: "probe" },
+  ]);
   return { ...boot, state };
 });
 
@@ -186,6 +173,14 @@ export const fileText = (path: string) =>
   Effect.flatMap(FileSystem.FileSystem, (fs) => fs.readFileString(path)).pipe(
     Effect.provide(BunFileSystem.layer),
   );
+
+export const request = (id: string, tag: string, payload: Record<string, unknown>) => ({
+  _tag: "Request",
+  id,
+  tag,
+  payload,
+  headers: [],
+});
 
 // Sends each line as one websocket frame and collects the server's NDJSON answers until the
 // answer to every request id has arrived, so a test can send what the client library never would.
@@ -240,40 +235,6 @@ export const silentDouble = Effect.gen(function* () {
     yield* Effect.provideContext(RpcServer.toHttpEffectWebsocket(ServerRpcs), served),
   );
   return { port: http.address.port, token: "a".repeat(43) };
-});
-
-// The real pico/models plugin, whose requests to the model provider wait until the test opens the
-// gate and are then answered with one text reply.
-const gatedModels = (root: string) =>
-  Effect.gen(function* () {
-    const asked = Promise.withResolvers<void>();
-    const gate = Promise.withResolvers<void>();
-    const file = yield* authFile(`${root}/agent.db`, "key-1");
-    const definition = modelsPlugin({
-      fetch: async () => {
-        asked.resolve();
-        await gate.promise;
-        return new Response(anthropicEvents([said("done")]), {
-          headers: { "content-type": "text/event-stream" },
-        });
-      },
-    });
-    return {
-      models: { definition, settings: { authFile: file }, dir: "models" },
-      asked: Effect.promise(() => asked.promise),
-      open: Effect.sync(() => gate.resolve()),
-    };
-  });
-
-export const withLoop = Effect.gen(function* () {
-  const root = yield* tempDir;
-  const { models, asked, open } = yield* gatedModels(root);
-  const boot = yield* bootIn(yield* Effect.scope, root, [
-    { definition: transcript, settings: {}, dir: "transcript" },
-    models,
-    { definition: loop, settings: {}, dir: "loop" },
-  ]);
-  return { ...boot, asked, open };
 });
 
 // Another listener on the given port of 127.0.0.1, open while the scope is.

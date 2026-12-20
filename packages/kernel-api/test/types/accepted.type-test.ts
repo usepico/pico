@@ -35,6 +35,7 @@ import {
   Paths,
   Plugin,
   PluginName,
+  type SetupServices,
   Stage,
   type Timeout,
   type Uses,
@@ -62,8 +63,9 @@ export const startedValueIsVoid: Types.Equals<typeof KernelApi.hooks.started.val
 // A hook carries the description of its spec.
 export const hookDescription: string = Caller.hooks.text.description;
 
-// Handlers get Paths, Hooks and Actions.
+// Handlers get Paths, Hooks and Actions; a setup gets Paths and Hooks.
 export const handlerServices: Types.Equals<HandlerServices, Paths | Hooks | Actions> = true;
+export const setupServices: Types.Equals<SetupServices, Paths | Hooks> = true;
 
 const Recorder = Plugin.api("test/recorder", {
   actions: {

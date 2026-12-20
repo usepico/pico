@@ -39,7 +39,7 @@ id = 'kernel-api: (HookFailed) its hook is any string'
 file = 'packages/kernel-api/src/hooks.ts'
 find = '  { hook: HookName, plugin: PluginName, message: Schema.String },'
 replace = '  { hook: Schema.String, plugin: PluginName, message: Schema.String },'
-catcher = { test = 'packages/kernel-api/src/hooks.test.ts', title = 'rejects a hook name that is not' }
+catcher = { test = 'packages/kernel-api/src/hooks.test.ts', title = 'carries the hook, the plugin whose handler broke' }
 
 [[mutant]]
 id = 'kernel-api: (HookFailed) a hook name may have two segments'
@@ -50,7 +50,7 @@ export const HookName = Schema.String.check(
 replace = '''
 export const HookName = Schema.String.check(
   Schema.isPattern(new RegExp(`^${kebab}/${kebab}(?:/${kebab})?$`), {'''
-catcher = { test = 'packages/kernel-api/src/hooks.test.ts', title = 'rejects a hook name that is not' }
+catcher = { test = 'packages/kernel-api/src/hooks.test.ts', title = 'carries the hook, the plugin whose handler broke' }
 
 [[mutant]]
 id = "kernel-api: (hook def) Plugin.api drops a hook's description"

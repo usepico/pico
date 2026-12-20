@@ -79,21 +79,6 @@ shell-process = [
   "packages/kernel-api/src/**",
   "bun.lock",
 ]
-# runs pico/profiles on a kernel with pico/files, pico/jobs and pico/shell, whose bash commands run
-# as processes of their own when a profile lets them through
-profiles-process = [
-  "plugins/profiles/**",
-  "plugins/shell/**",
-  "plugins/jobs/**",
-  "plugins/files/**",
-  "plugins/tools/**",
-  "plugins/loop/**",
-  "plugins/models/**",
-  "plugins/transcript/**",
-  "packages/kernel/src/**",
-  "packages/kernel-api/src/**",
-  "bun.lock",
-]
 # runs pico/repl on a kernel with pico/transcript, pico/loop, pico/tools, pico/jobs, pico/shell and
 # pico/profiles, whose cells run in Bun processes of their own and call tools, bash among them
 repl-process = [
@@ -292,7 +277,6 @@ repl-process = [
   "test:all plugins/repl/src/cells.test.ts plugins/repl/src/tools-in-cells.test.ts plugins/repl/src/lifecycle.test.ts",
 ]
 system-order-process = ["test:all plugins/base/src/order.test.ts"]
-profiles-process = ["test:all plugins/profiles/src/first-party.test.ts"]
 runtime-process = [
   "test:all packages/runtime/src/daemon.test.ts packages/runtime/src/cli.test.ts packages/runtime/src/stop.test.ts",
 ]

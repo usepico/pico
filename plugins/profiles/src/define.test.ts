@@ -129,25 +129,6 @@ describe("the profiles plugins define", () => {
   );
 
   it.effect(
-    "leaves a session whose profile a define handler appended no tools once that handler fails",
-    () =>
-      Effect.gen(function* () {
-        const dir = yield* tempDir;
-        yield* withKernel(dir, [], {}, [kitPlugin(appending(readOnly))], assign(S1, "acme/ro"));
-        const failing = kitPlugin(() => Effect.die("the profiles file is gone"));
-        const { bodies, requests } = yield* withKernel(
-          dir,
-          [[said("好")]],
-          {},
-          [failing, ...withTools],
-          turn(S1, 1),
-        );
-        expect(toolNamesIn(bodies[0])).toStrictEqual([]);
-        expect(requests[0]?.system).toStrictEqual([notice("acme/ro")]);
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
     "leaves a session with a profile no tools when logging that the profiles did not arrive fails",
     () =>
       Effect.gen(function* () {

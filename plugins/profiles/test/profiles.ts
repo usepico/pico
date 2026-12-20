@@ -4,7 +4,7 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as Kernel from "@usepico/kernel";
-import { type Mounted, type Script, withKernel as boot } from "@usepico/kernel/testing";
+import { type Script, withKernel as boot } from "@usepico/kernel/testing";
 import { Action, Actions, Hooks, Plugin } from "@usepico/kernel-api";
 import { loop } from "@usepico/loop";
 import { InputId, LoopApi } from "@usepico/loop/api";
@@ -18,7 +18,7 @@ import { transcript } from "@usepico/transcript";
 import { SessionId } from "@usepico/transcript/api";
 
 export { tempDir, untilSleeping, warningsInto } from "@usepico/kernel/testing";
-export { readAll, runEnds, toolResults, until } from "@usepico/loop/testing";
+export { toolResults } from "@usepico/loop/testing";
 
 export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 export const S2 = SessionId.make("01KDVDNA00Y5ZJ9J6DJ1N2CK3M");
@@ -122,18 +122,15 @@ const keeping = (requests: Array<Request>) =>
     },
   );
 
-export interface Configured {
-  readonly definition: Definition;
-  readonly settings: unknown;
-}
-
-// Starts a kernel on dir with pico/transcript, pico/models, pico/loop, pico/tools and `more`, the
-// model endpoint answering `replies`, runs script once every plugin is up, and stops the kernel when
-// the script ends. Each request is kept as the last handler of the request hook sees it.
-const booted = <A>(
+// Starts a kernel on dir with pico/transcript, pico/models, pico/loop, pico/tools, pico/profiles set up
+// with `settings`, and `plugins`, the model endpoint answering `replies`, runs script once every
+// plugin is up, and stops the kernel when the script ends. Each request is kept as the last handler
+// of the request hook sees it.
+export const withKernel = <A>(
   dir: string,
   replies: ReadonlyArray<Reply>,
-  more: ReadonlyArray<Mounted>,
+  settings: Settings,
+  plugins: ReadonlyArray<Definition>,
   script: Script<A>,
 ) =>
   Effect.gen(function* () {
@@ -146,7 +143,8 @@ const booted = <A>(
         ["models", models.definition, models.settings],
         ["loop", loop],
         ["tools", tools],
-        ...more,
+        ["profiles", profiles, settings],
+        ...plugins.map((plugin, at) => [`plugin-${at}`, plugin] as const),
       ],
       script,
       { dir, handlers: keeping(requests) },
@@ -154,51 +152,11 @@ const booted = <A>(
     return { result, bodies: fake.bodies, requests };
   });
 
-// Starts a kernel as booted does with pico/profiles set up with `settings` and `plugins`.
-export const withKernel = <A>(
-  dir: string,
-  replies: ReadonlyArray<Reply>,
-  settings: Settings,
-  plugins: ReadonlyArray<Definition | Configured>,
-  script: Script<A>,
-) =>
-  booted(
-    dir,
-    replies,
-    [
-      ["profiles", profiles, settings],
-      ...plugins.map((plugin, at) =>
-        "api" in plugin
-          ? ([`plugin-${at}`, plugin] as const)
-          : ([`plugin-${at}`, plugin.definition, plugin.settings] as const),
-      ),
-    ],
-    script,
-  );
-
-// Starts a kernel as booted does but without pico/profiles, and sends session its nth input.
-export const withoutProfiles = (
-  dir: string,
-  replies: ReadonlyArray<Reply>,
-  plugins: ReadonlyArray<Definition>,
-  session: SessionId,
-  n: Turn,
-) =>
-  Effect.map(
-    booted(
-      dir,
-      replies,
-      plugins.map((definition, at) => [`plugin-${at}`, definition] as const),
-      turn(session, n),
-    ),
-    ({ bodies, requests }) => ({ bodies, requests }),
-  );
-
-// Creates the session in cwd, unless it exists, sends it its nth input and waits for the run it starts to end.
-export const turn = (session: SessionId, n: Turn, text = "有什么工具", cwd = "/tmp/w") =>
+// Creates the session, unless it exists, sends it its nth input and waits for the run it starts to end.
+export const turn = (session: SessionId, n: Turn) =>
   Effect.gen(function* () {
-    yield* Actions.call(LoopApi.actions.create, { id: session, cwd, model: fable });
-    yield* Actions.call(LoopApi.actions.send, { session, id: inputs[n], text });
+    yield* Actions.call(LoopApi.actions.create, { id: session, cwd: "/tmp/w", model: fable });
+    yield* Actions.call(LoopApi.actions.send, { session, id: inputs[n], text: "有什么工具" });
     return yield* until(session, runEnds(n));
   });
 

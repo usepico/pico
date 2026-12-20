@@ -2,89 +2,43 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { Actions } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
-import { WorkspacesApi } from "@usepico/workspaces/api";
-import { asUi, create, I2, runEnds, S1, S2, started, tempDir, text } from "../test/workspaces.ts";
+import type { SessionId } from "@usepico/transcript/api";
+import { type WorkspaceId, WorkspacesApi } from "@usepico/workspaces/api";
+import { asUi, create, fable, S1, S2, S3, tempDir } from "../test/workspaces.ts";
+
+const open = (workspace: WorkspaceId, session: SessionId) =>
+  Actions.call(WorkspacesApi.actions.open, { workspace, session });
+
+const render = (session: SessionId) => Actions.call(LoopApi.actions.render, { session });
 
 describe("the system part pico/workspaces adds to a request", () => {
   it.effect(
-    "names the session's workspace with its id and projects at priority 150, and the next request after a patch shows the new projects",
+    "names the session's workspace with its id and projects at priority 150, or none, also once it is archived, is left out for a session in no workspace, and shows a patch in the next request",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
-        const { w, systems, seen } = yield* asUi(dir, ({ answer, seen }) =>
+        const { w1, w2, systems } = yield* asUi(dir, ({ systems }) =>
           Effect.gen(function* () {
-            const w = yield* create("pico", ["/x", "/y"]);
-            const opened = yield* Actions.call(WorkspacesApi.actions.open, {
-              workspace: w,
-              session: S1,
-            });
-            if (opened._tag !== "Opened") return yield* Effect.die(opened._tag);
-            yield* started(S1, opened.cwd);
-            const first = yield* answer(text("好"));
-            yield* runEnds(S1, 1);
-            yield* Actions.call(WorkspacesApi.actions.patch, { id: w, projects: ["/z"] });
-            yield* Actions.call(LoopApi.actions.send, { session: S1, id: I2, text: "again" });
-            const second = yield* answer(text("好"));
-            return { w, systems: [first.system, second.system], seen };
+            const w1 = yield* create("pico", ["/x", "/y"]);
+            const w2 = yield* create("empty", []);
+            yield* open(w1, S1);
+            yield* open(w2, S2);
+            yield* Actions.call(WorkspacesApi.actions.patch, { id: w2, archived: true });
+            for (const id of [S1, S2, S3]) {
+              yield* Actions.call(LoopApi.actions.create, { id, cwd: "/w", model: fable });
+              yield* render(id);
+            }
+            yield* Actions.call(WorkspacesApi.actions.patch, { id: w1, projects: ["/z"] });
+            yield* render(S1);
+            return { w1, w2, systems };
           }),
         );
         expect(systems).toStrictEqual([
-          [`Workspace: pico (${w})\nProjects: /x, /y`],
-          [`Workspace: pico (${w})\nProjects: /z`],
-        ]);
-        expect(seen[0]).toStrictEqual([
-          { priority: 150, text: `Workspace: pico (${w})\nProjects: /x, /y` },
+          [{ priority: 150, text: `Workspace: pico (${w1})\nProjects: /x, /y` }],
+          [{ priority: 150, text: `Workspace: empty (${w2})\nProjects: none` }],
+          [],
+          [{ priority: 150, text: `Workspace: pico (${w1})\nProjects: /z` }],
         ]);
       }).pipe(Effect.scoped),
-  );
-
-  it.effect("says none for a workspace with no projects", () =>
-    Effect.gen(function* () {
-      const dir = yield* tempDir;
-      const { w, system } = yield* asUi(dir, ({ answer }) =>
-        Effect.gen(function* () {
-          const w = yield* create("empty", []);
-          yield* Actions.call(WorkspacesApi.actions.open, { workspace: w, session: S1 });
-          yield* started(S1, "/tmp/w");
-          return { w, system: (yield* answer(text("好"))).system };
-        }),
-      );
-      expect(system).toStrictEqual([`Workspace: empty (${w})\nProjects: none`]);
-    }).pipe(Effect.scoped),
-  );
-
-  it.effect("stays after the workspace is archived", () =>
-    Effect.gen(function* () {
-      const dir = yield* tempDir;
-      const { w, system } = yield* asUi(dir, ({ answer }) =>
-        Effect.gen(function* () {
-          const w = yield* create("old", ["/x"]);
-          yield* Actions.call(WorkspacesApi.actions.open, { workspace: w, session: S1 });
-          yield* Actions.call(WorkspacesApi.actions.patch, { id: w, archived: true });
-          yield* started(S1, "/tmp/w");
-          return { w, system: (yield* answer(text("好"))).system };
-        }),
-      );
-      expect(system).toStrictEqual([`Workspace: old (${w})\nProjects: /x`]);
-    }).pipe(Effect.scoped),
-  );
-
-  it.effect("is left out for a session that opened in no workspace, beside one that did", () =>
-    Effect.gen(function* () {
-      const dir = yield* tempDir;
-      const systems = yield* asUi(dir, ({ answer }) =>
-        Effect.gen(function* () {
-          const w = yield* create("pico", ["/x"]);
-          yield* Actions.call(WorkspacesApi.actions.open, { workspace: w, session: S1 });
-          yield* started(S2, "/tmp/w");
-          const none = (yield* answer(text("好"))).system;
-          yield* started(S1, "/tmp/w");
-          const some = (yield* answer(text("好"))).system;
-          return { none, some };
-        }),
-      );
-      expect(systems.none ?? []).toStrictEqual([]);
-      expect(systems.some).toHaveLength(1);
-    }).pipe(Effect.scoped),
   );
 });

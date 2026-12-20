@@ -4,7 +4,17 @@ import * as Exit from "effect/Exit";
 import { Actions } from "@usepico/kernel-api";
 import type { SessionId } from "@usepico/transcript/api";
 import { WorkspaceId, WorkspacesApi } from "@usepico/workspaces/api";
-import { asUi, create, isDirectory, list, S1, S2, tempDir, writeFile } from "../test/workspaces.ts";
+import {
+  asUi,
+  create,
+  isDirectory,
+  list,
+  S1,
+  S2,
+  S3,
+  tempDir,
+  writeFile,
+} from "../test/workspaces.ts";
 
 const open = (workspace: WorkspaceId, session: SessionId) =>
   Actions.call(WorkspacesApi.actions.open, { workspace, session });
@@ -18,87 +28,49 @@ const unknown = WorkspaceId.make("01KDVDP000000000000000000Z");
 
 describe("open", () => {
   it.effect(
-    "answers the cwd <data dir>/<workspace>/<session> and makes it, the same cwd again on a second call, and of answers the workspace",
+    "answers Opened with the cwd <data dir>/<workspace>/<session>, which it makes, and keeps a session in the workspace it first opened in: SessionInOtherWorkspace elsewhere, WorkspaceArchived for a new session, and WorkspaceNotFound first",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
-        const { w, answers, mine, none } = yield* asUi(dir, () =>
+        const { w1, w2, first, answers, ofs, unarchived } = yield* asUi(dir, () =>
           Effect.gen(function* () {
-            const w = yield* create("demo", ["/x"]);
-            const answers = [yield* open(w, S1), yield* open(w, S1)];
-            return { w, answers, mine: yield* of(S1), none: yield* of(S2) };
+            const w1 = yield* create("one", ["/x"]);
+            const w2 = yield* create("two", []);
+            const first = [yield* open(w1, S1), yield* open(w2, S2), yield* open(w1, S1)];
+            yield* archive(w1);
+            const answers = [
+              yield* open(w1, S1),
+              yield* open(w1, S3),
+              yield* open(w1, S2),
+              yield* open(w2, S1),
+              yield* open(unknown, S1),
+              yield* open(unknown, S3),
+            ];
+            const ofs = [yield* of(S1), yield* of(S2), yield* of(S3)];
+            yield* archive(w1, false);
+            return { w1, w2, first, answers, ofs, unarchived: yield* open(w1, S3) };
           }),
         );
-        const cwd = `${dir}/workspaces/${w}/${S1}`;
+        const opened = (w: WorkspaceId, session: SessionId) => ({
+          _tag: "Opened",
+          cwd: `${dir}/workspaces/${w}/${session}`,
+        });
+        expect(first).toStrictEqual([opened(w1, S1), opened(w2, S2), opened(w1, S1)]);
+        expect(yield* isDirectory(opened(w1, S1).cwd)).toBe(true);
         expect(answers).toStrictEqual([
-          { _tag: "Opened", cwd },
-          { _tag: "Opened", cwd },
+          opened(w1, S1),
+          { _tag: "WorkspaceArchived" },
+          { _tag: "SessionInOtherWorkspace", workspace: w2 },
+          { _tag: "SessionInOtherWorkspace", workspace: w1 },
+          { _tag: "WorkspaceNotFound" },
+          { _tag: "WorkspaceNotFound" },
         ]);
-        expect(yield* isDirectory(cwd)).toBe(true);
-        expect(mine).toStrictEqual({ id: w, name: "demo", projects: ["/x"], archived: false });
-        expect(none).toBeNull();
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "answers SessionInOtherWorkspace with the session's workspace, and the session stays there",
-    () =>
-      Effect.gen(function* () {
-        const dir = yield* tempDir;
-        const { w1, answer, mine } = yield* asUi(dir, () =>
-          Effect.gen(function* () {
-            const w1 = yield* create("one", []);
-            const w2 = yield* create("two", []);
-            yield* open(w1, S1);
-            return { w1, answer: yield* open(w2, S1), mine: yield* of(S1) };
-          }),
-        );
-        expect(answer).toStrictEqual({ _tag: "SessionInOtherWorkspace", workspace: w1 });
-        expect(mine?.id).toBe(w1);
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "answers WorkspaceArchived for a new session in an archived workspace and records nothing, but the same cwd for a session already in it",
-    () =>
-      Effect.gen(function* () {
-        const dir = yield* tempDir;
-        const { w, before, refused, again, after, unarchived } = yield* asUi(dir, () =>
-          Effect.gen(function* () {
-            const w = yield* create("demo", []);
-            const before = yield* open(w, S1);
-            yield* archive(w);
-            const refused = yield* open(w, S2);
-            const again = yield* open(w, S1);
-            const after = yield* of(S2);
-            yield* archive(w, false);
-            return { w, before, refused, again, after, unarchived: yield* open(w, S2) };
-          }),
-        );
-        expect(before).toStrictEqual({ _tag: "Opened", cwd: `${dir}/workspaces/${w}/${S1}` });
-        expect(refused).toStrictEqual({ _tag: "WorkspaceArchived" });
-        expect(again).toStrictEqual(before);
-        expect(after).toBeNull();
-        expect(yield* isDirectory(`${dir}/workspaces/${w}/${S2}`)).toBe(true);
-        expect(unarchived).toStrictEqual({ _tag: "Opened", cwd: `${dir}/workspaces/${w}/${S2}` });
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "answers SessionInOtherWorkspace, not WorkspaceArchived, for a session in another workspace when this one is archived",
-    () =>
-      Effect.gen(function* () {
-        const dir = yield* tempDir;
-        const { w1, answer } = yield* asUi(dir, () =>
-          Effect.gen(function* () {
-            const w1 = yield* create("one", []);
-            const w2 = yield* create("two", []);
-            yield* open(w1, S1);
-            yield* archive(w2);
-            return { w1, answer: yield* open(w2, S1) };
-          }),
-        );
-        expect(answer).toStrictEqual({ _tag: "SessionInOtherWorkspace", workspace: w1 });
+        expect(ofs).toStrictEqual([
+          { id: w1, name: "one", projects: ["/x"], archived: true },
+          { id: w2, name: "two", projects: [], archived: false },
+          null,
+        ]);
+        expect(unarchived).toStrictEqual(opened(w1, S3));
       }).pipe(Effect.scoped),
   );
 
@@ -119,23 +91,6 @@ describe("open", () => {
         expect(Exit.isFailure(failed)).toBe(true);
         expect(after).toBeNull();
         expect(elsewhere).toStrictEqual({ _tag: "Opened", cwd: `${dir}/workspaces/${w2}/${S1}` });
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "answers WorkspaceNotFound for an unknown workspace before it looks at the session's own",
-    () =>
-      Effect.gen(function* () {
-        const dir = yield* tempDir;
-        const { fresh, known } = yield* asUi(dir, () =>
-          Effect.gen(function* () {
-            const w = yield* create("demo", []);
-            yield* open(w, S1);
-            return { fresh: yield* open(unknown, S2), known: yield* open(unknown, S1) };
-          }),
-        );
-        expect(fresh).toStrictEqual({ _tag: "WorkspaceNotFound" });
-        expect(known).toStrictEqual({ _tag: "WorkspaceNotFound" });
       }).pipe(Effect.scoped),
   );
 

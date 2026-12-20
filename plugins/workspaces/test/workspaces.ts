@@ -1,32 +1,25 @@
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
-import * as Schema from "effect/Schema";
+import type * as Schema from "effect/Schema";
 import { type Script, withKernel } from "@usepico/kernel/testing";
 import { Actions, Hooks, Kernel as KernelService } from "@usepico/kernel-api";
 import { loop } from "@usepico/loop";
-import { InputId, LoopApi } from "@usepico/loop/api";
-import { readAll, runEnds as ended, until } from "@usepico/loop/testing";
-import {
-  answer,
-  fable,
-  type ReplyInput,
-  type ReplyOutput,
-  scriptedModels,
-} from "@usepico/models/testing";
+import { LoopApi } from "@usepico/loop/api";
+import { scriptedModels } from "@usepico/models/testing";
 import { tools } from "@usepico/tools";
+import { ToolsApi } from "@usepico/tools/api";
 import { transcript } from "@usepico/transcript";
 import { SessionId } from "@usepico/transcript/api";
 import { workspaces } from "@usepico/workspaces";
 import { WorkspacesApi } from "@usepico/workspaces/api";
 
 export { tempDir } from "@usepico/kernel/testing";
-export { calls, fable, type ReplyInput, text } from "@usepico/models/testing";
+export { fable } from "@usepico/models/testing";
 
 export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 export const S2 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TS");
-export const I1 = InputId.make("01KDVDNAZ9GMVY4WD7SY5WWXHK");
-export const I2 = InputId.make("01KDVDNAZFKHP1DQ6EJXHTHPZS");
+export const S3 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TT");
 
 export const isDirectory = (path: string) =>
   Effect.gen(function* () {
@@ -43,29 +36,21 @@ export const writeFile = (path: string) =>
     Effect.orDie,
   );
 
-export type SystemPart = (typeof LoopApi.hooks.request.value.Type)["system"][number];
+type SystemPart = (typeof LoopApi.hooks.request.value.Type)["system"][number];
 
-export interface Session {
-  readonly answer: (output: ReplyOutput) => Effect.Effect<ReplyInput>;
-  readonly seen: ReadonlyArray<ReadonlyArray<SystemPart>>;
+export interface Seen {
+  readonly systems: Array<ReadonlyArray<SystemPart>>;
+  readonly exposed: Array<typeof ToolsApi.hooks.expose.value.Type>;
 }
 
 export interface Settings {
   readonly tools?: boolean;
 }
 
-export const asUi = <A>(
-  dir: string,
-  script: (session: Session) => Script<A>,
-  settings: Settings = {},
-) =>
+export const asUi = <A>(dir: string, script: (seen: Seen) => Script<A>, settings: Settings = {}) =>
   Effect.gen(function* () {
     const models = yield* scriptedModels;
-    const seen: Array<ReadonlyArray<SystemPart>> = [];
-    const session: Session = {
-      seen,
-      answer: (output) => Effect.map(answer(models, output), ({ input }) => input),
-    };
+    const seen: Seen = { systems: [], exposed: [] };
     return yield* withKernel(
       [
         ["transcript", transcript],
@@ -74,17 +59,28 @@ export const asUi = <A>(
         ["tools", tools],
         ["workspaces", workspaces, settings],
       ],
-      script(session),
+      script(seen),
       {
         dir,
-        handlers: Hooks.on(
-          LoopApi.hooks.request,
-          (request) =>
-            Effect.sync(() => {
-              seen.push(request.system);
-              return request;
-            }),
-          { stage: "filter" },
+        handlers: Effect.andThen(
+          Hooks.on(
+            LoopApi.hooks.request,
+            (request) =>
+              Effect.sync(() => {
+                seen.systems.push(request.system);
+                return request;
+              }),
+            { stage: "filter" },
+          ),
+          Hooks.on(
+            ToolsApi.hooks.expose,
+            (exposed) =>
+              Effect.sync(() => {
+                seen.exposed.push(exposed);
+                return exposed;
+              }),
+            { stage: "filter" },
+          ),
         ),
       },
     );
@@ -98,19 +94,3 @@ export const list = (archived?: boolean) =>
 
 // Calls an action by name with raw JSON, as a client does, so the action's input decoder sees it.
 export const called = (name: string, input: Schema.Json) => KernelService.call(name, input);
-
-export const started = (session: SessionId, cwd: string, input = I1) =>
-  Effect.andThen(
-    Actions.call(LoopApi.actions.create, { id: session, cwd, model: fable }),
-    Actions.call(LoopApi.actions.send, { session, id: input, text: "hi" }),
-  );
-
-export const runEnds = (session: SessionId, count: number) =>
-  Effect.asVoid(until(session, ended(count)));
-
-const resultOf = Schema.decodeUnknownSync(Schema.Struct({ text: Schema.String }));
-
-export const results = (session: SessionId) =>
-  Effect.map(readAll(session), (entries) =>
-    entries.flatMap(({ kind, data }) => (kind === "tool-result" ? [resultOf(data).text] : [])),
-  );

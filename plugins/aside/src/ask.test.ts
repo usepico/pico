@@ -19,6 +19,7 @@ import {
   S1,
   said,
   settle,
+  share,
   system,
   text,
   texts,
@@ -34,7 +35,7 @@ const answered = <A extends { readonly _tag: string }>(output: A) =>
 
 describe("pico/aside/ask", () => {
   it.effect(
-    "sends the request pico/loop/render answers with one user message holding the question appended, and model, system, tools and cacheKey as rendered",
+    "sends the request pico/loop/render answers with one user message holding the question appended, and model, system, tools and cacheKey as rendered, then answers Answered with a new thread and the reply's text, and writes one aside entry with the question, the answer, render's through and the reply's usage",
     () =>
       withKernel((kit) =>
         Effect.gen(function* () {
@@ -42,7 +43,7 @@ describe("pico/aside/ask", () => {
           const rendered = yield* render();
           const asking = yield* Effect.forkChild(ask("which printer is it?"));
           const request = yield* kit.answer(text("the one in room 4"));
-          yield* Fiber.join(asking);
+          const output = yield* Fiber.join(asking);
           expect(request.model).toStrictEqual(rendered.model);
           expect(request.system).toStrictEqual(rendered.system);
           expect(request.system).toStrictEqual([system]);
@@ -57,20 +58,6 @@ describe("pico/aside/ask", () => {
           expect(instruction).toContain("which printer is it?");
           expect(instruction).toContain("aside");
           expect(instruction).toContain("Tools are not available");
-        }),
-      ),
-  );
-
-  it.effect(
-    "answers Answered with a new thread and the reply's text, and writes one aside entry with the question, the answer, render's through and the reply's usage",
-    () =>
-      withKernel((kit) =>
-        Effect.gen(function* () {
-          yield* afterA(kit);
-          const { through } = yield* render();
-          const asking = yield* Effect.forkChild(ask("which printer is it?"));
-          yield* kit.answer(text("the one in room 4"));
-          const output = yield* Fiber.join(asking);
           const { thread } = yield* answered(output);
           expect(output).toStrictEqual({
             _tag: "Answered",
@@ -84,7 +71,7 @@ describe("pico/aside/ask", () => {
               thread,
               question: "which printer is it?",
               answer: "the one in room 4",
-              through,
+              through: rendered.through,
               usage: { input: 10, output: 5, cacheRead: 3, cacheWrite: 1 },
             },
           ]);
@@ -93,46 +80,7 @@ describe("pico/aside/ask", () => {
   );
 
   it.effect(
-    "starts a new thread without reading the session's earlier asides, and reads them for a follow-up",
-    () =>
-      withKernel((kit) =>
-        Effect.gen(function* () {
-          yield* afterA(kit);
-          const first = yield* Effect.forkChild(ask("q1"));
-          yield* kit.answer(text("a1"));
-          const { thread } = yield* answered(yield* Fiber.join(first));
-          const before = kit.asideReads();
-          const fresh = yield* Effect.forkChild(ask("q2"));
-          yield* kit.answer(text("a2"));
-          yield* answered(yield* Fiber.join(fresh));
-          expect(kit.asideReads()).toBe(before);
-          const followUp = yield* Effect.forkChild(ask("q3", thread));
-          yield* kit.answer(text("a3"));
-          yield* answered(yield* Fiber.join(followUp));
-          expect(kit.asideReads()).toBeGreaterThan(before);
-        }),
-      ),
-  );
-
-  it.effect("leaves the session's next run request as it would be without the aside", () =>
-    withKernel((kit) =>
-      Effect.gen(function* () {
-        yield* afterA(kit);
-        const asking = yield* Effect.forkChild(ask("which printer is it?"));
-        yield* kit.answer(text("the one in room 4"));
-        yield* Fiber.join(asking);
-        const rendered = yield* render();
-        expect(rendered.messages).toStrictEqual([user("A"), said("reply to A")]);
-        yield* kit.send(2, "B");
-        const request = yield* kit.answer(text("reply to B"));
-        expect(request.messages).toStrictEqual([user("A"), said("reply to A"), user("B")]);
-        yield* untilRunEnds(S1, 2);
-      }),
-    ),
-  );
-
-  it.effect(
-    "sends a follow-up with the current render, the thread's earlier exchanges in order, then the question, and leaves out other threads",
+    "sends a follow-up with the current render, the thread's earlier exchanges in order, then the question, and leaves out other threads, and starts a new thread without reading the session's earlier asides",
     () =>
       withKernel((kit) =>
         Effect.gen(function* () {
@@ -140,9 +88,11 @@ describe("pico/aside/ask", () => {
           const first = yield* Effect.forkChild(ask("q1"));
           const firstRequest = yield* kit.answer(text("a1"));
           const { thread } = yield* answered(yield* Fiber.join(first));
+          const before = kit.asideReads();
           const other = yield* Effect.forkChild(ask("other question"));
           yield* kit.answer(text("other answer"));
           yield* Fiber.join(other);
+          expect(kit.asideReads()).toBe(before);
           yield* kit.send(2, "B");
           yield* kit.answer(text("reply to B"));
           yield* untilRunEnds(S1, 2);
@@ -154,6 +104,7 @@ describe("pico/aside/ask", () => {
             thread,
             answer: "a2",
           });
+          expect(kit.asideReads()).toBeGreaterThan(before);
           expect(rendered.messages).toStrictEqual([
             user("A"),
             said("reply to A"),
@@ -239,7 +190,7 @@ describe("pico/aside/ask", () => {
   );
 
   it.effect(
-    "runs no tool the aside's reply calls: it answers each call with a failed result, asks once more, and stores only the question and the final answer",
+    "runs no tool the aside's reply calls: it answers each call with a failed result, asks once more, and stores only the question and the final answer, which is empty when that reply calls tools too",
     () =>
       withKernel((kit) =>
         Effect.gen(function* () {
@@ -250,8 +201,6 @@ describe("pico/aside/ask", () => {
           );
           const second = yield* kit.answer(text("fine"));
           const { thread } = yield* answered(yield* Fiber.join(asking));
-          yield* settle;
-          expect(kit.ran).toStrictEqual([]);
           expect(second.messages.slice(0, first.messages.length)).toStrictEqual(first.messages);
           expect(second.messages.slice(first.messages.length)).toStrictEqual([
             {
@@ -274,46 +223,36 @@ describe("pico/aside/ask", () => {
             usage: { input: 20, output: 10, cacheRead: 6, cacheWrite: 2 },
           });
           const followUp = yield* Effect.forkChild(ask("and now?", thread));
-          const request = yield* kit.answer(text("still fine"));
-          yield* Fiber.join(followUp);
+          const request = yield* kit.answer(replyWith([call("toolu_one")]));
+          yield* kit.answer(replyWith([call("toolu_two")]));
+          expect(yield* Fiber.join(followUp)).toStrictEqual({
+            _tag: "Answered",
+            thread,
+            answer: "",
+          });
           expect(
             request.messages.flatMap(
               (message): ReadonlyArray<{ readonly type: string }> => message.parts,
             ),
           ).not.toContainEqual(expect.objectContaining({ type: "call" }));
           expect(request.messages.at(-2)).toStrictEqual(said("fine"));
-        }),
-      ),
-  );
-
-  it.effect(
-    "asks only once more, answers empty when that reply calls tools too, and takes a follow-up on that thread",
-    () =>
-      withKernel((kit) =>
-        Effect.gen(function* () {
-          yield* afterA(kit);
-          const asking = yield* Effect.forkChild(ask("how many jobs wait?"));
-          yield* kit.answer(replyWith([call("toolu_one")]));
-          yield* kit.answer(replyWith([call("toolu_two")]));
-          const { thread } = yield* answered(yield* Fiber.join(asking));
-          expect(asides(yield* readAll(S1))).toMatchObject([{ answer: "" }]);
-          yield* settle;
-          expect(kit.seen).toHaveLength(3);
-          expect(kit.ran).toStrictEqual([]);
-          const followUp = yield* Effect.forkChild(ask("and now?", thread));
-          const request = yield* kit.answer(text("two"));
-          expect(yield* Fiber.join(followUp)).toStrictEqual({
+          const last = yield* Effect.forkChild(ask("and then?", thread));
+          const lastRequest = yield* kit.answer(text("two"));
+          expect(yield* Fiber.join(last)).toStrictEqual({
             _tag: "Answered",
             thread,
             answer: "two",
           });
-          expect(request.messages.at(-2)).toStrictEqual(said(""));
+          expect(lastRequest.messages.at(-2)).toStrictEqual(said(""));
+          yield* settle;
+          expect(kit.seen).toHaveLength(6);
+          expect(kit.ran).toStrictEqual([]);
         }),
       ),
   );
 
   it.effect(
-    "runs asks on one thread one at a time, so each later one sees the earlier exchanges, and asks on another thread beside them",
+    "runs asks and shares on one thread one at a time, so each later one sees the earlier exchanges, and asks on another thread beside them",
     () =>
       withKernel((kit) =>
         Effect.gen(function* () {
@@ -335,13 +274,14 @@ describe("pico/aside/ask", () => {
           yield* kit.reply(secondRequest, text("a2"));
           yield* Fiber.join(second);
           const thirdRequest = yield* kit.next;
-          const fourth = yield* Effect.forkChild(ask("q4", thread));
+          const sharing = yield* Effect.forkChild(share(thread));
           yield* settle;
           expect(kit.seen).toHaveLength(5);
           yield* kit.reply(thirdRequest, text("a3"));
           yield* Fiber.join(third);
-          const fourthRequest = yield* kit.answer(text("a4"));
-          yield* Fiber.join(fourth);
+          const shareRequest = yield* kit.answer(text("use room 4"));
+          yield* kit.answer(text("ok"));
+          const shared = yield* Fiber.join(sharing);
           yield* Fiber.join(elsewhere);
           expect(texts(thirdRequest.input.messages).slice(2)).toStrictEqual([
             expect.stringContaining("q1"),
@@ -350,49 +290,56 @@ describe("pico/aside/ask", () => {
             "a2",
             expect.stringContaining("q3"),
           ]);
-          expect(texts(fourthRequest.messages).slice(-3)).toStrictEqual([
+          expect(texts(shareRequest.messages).slice(2, -1)).toStrictEqual([
+            expect.stringContaining("q1"),
+            "a1",
+            expect.stringContaining("q2"),
+            "a2",
             expect.stringContaining("q3"),
             "a3",
-            expect.stringContaining("q4"),
           ]);
+          expect(texts(shareRequest.messages).at(-1)).not.toContain("stressed");
+          yield* untilRunEnds(S1, 2);
+          expect(asides(yield* readAll(S1)).at(-1)).toStrictEqual({
+            _tag: "Shared",
+            thread,
+            text: "use room 4",
+            input: shared._tag === "Shared" ? shared.input : undefined,
+            usage: { input: 10, output: 5, cacheRead: 3, cacheWrite: 1 },
+          });
         }),
       ),
   );
 
   it.effect(
-    "answers NoSession for a session pico/loop never made and NoThread for a thread the session has no exchange in, and calls no model",
+    "answers ask and share NoSession for a session pico/loop never made and NoThread for a thread the session has no exchange in, refuses a thread that is not a ULID, and calls no model",
     () =>
       withKernel((kit) =>
         Effect.gen(function* () {
           const thread = ThreadId.make("01KDVDNB2B3W6KX8M3RXZ0Q4QA");
-          expect(yield* ask("anyone?")).toStrictEqual({ _tag: "NoSession" });
-          expect(yield* ask("anyone?", thread)).toStrictEqual({ _tag: "NoSession" });
+          const noSession = { _tag: "NoSession" };
+          expect(
+            yield* Effect.all([ask("anyone?"), ask("anyone?", thread), share(thread)]),
+          ).toStrictEqual([noSession, noSession, noSession]);
           yield* afterA(kit);
           const before = kit.seen.length;
-          expect(yield* ask("anyone?", thread)).toStrictEqual({ _tag: "NoThread" });
+          expect(yield* Effect.all([ask("anyone?", thread), share(thread)])).toStrictEqual([
+            { _tag: "NoThread" },
+            { _tag: "NoThread" },
+          ]);
+          const failure = yield* failureOf(
+            Actions.call(AsideApi.actions.ask, {
+              session: S1,
+              thread: "room-4" as ThreadId,
+              question: "which printer?",
+            }),
+          );
+          expect(failure.message).toContain("ULID");
           yield* settle;
           expect(kit.seen).toHaveLength(before);
           expect(asides(yield* readAll(S1))).toStrictEqual([]);
         }),
       ),
-  );
-
-  it.effect("refuses a thread that is not a ULID before it reads or calls anything", () =>
-    withKernel((kit) =>
-      Effect.gen(function* () {
-        yield* afterA(kit);
-        const before = kit.seen.length;
-        const failure = yield* failureOf(
-          Actions.call(AsideApi.actions.ask, {
-            session: S1,
-            thread: "room-4" as ThreadId,
-            question: "which printer?",
-          }),
-        );
-        expect(failure.message).toContain("ULID");
-        expect(kit.seen).toHaveLength(before);
-      }),
-    ),
   );
 
   it.effect("fails and writes nothing when the model call fails", () =>

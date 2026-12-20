@@ -1,17 +1,14 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
-import { ThreadId } from "@usepico/aside/api";
 import {
-  afterA,
-  ask,
   asides,
-  failureOf,
   call,
+  failureOf,
   readAll,
   render,
-  share,
   replyWith,
+  share,
   S1,
   said,
   settle,
@@ -73,21 +70,6 @@ describe("pico/aside/share", () => {
       ),
   );
 
-  it.effect("asks without the stressed line when no note is given", () =>
-    withKernel((kit) =>
-      Effect.gen(function* () {
-        const { thread } = yield* withExchange(kit);
-        const sharing = yield* Effect.forkChild(share(thread));
-        const request = yield* kit.answer(text(message));
-        yield* kit.answer(text("ok"));
-        yield* Fiber.join(sharing);
-        expect(texts(request.messages).at(-1)).not.toContain("stressed");
-        const [, shared] = asides(yield* readAll(S1));
-        expect(shared).not.toHaveProperty("note");
-      }),
-    ),
-  );
-
   it.effect(
     "refuses the tool calls of the share's reply, sends the text of the next, and records the usage of both calls",
     () =>
@@ -109,33 +91,6 @@ describe("pico/aside/share", () => {
       ),
   );
 
-  it.effect(
-    "waits for an ask on the same thread, so the share's request holds the exchange that ask adds",
-    () =>
-      withKernel((kit) =>
-        Effect.gen(function* () {
-          const { thread } = yield* withExchange(kit);
-          const asking = yield* Effect.forkChild(ask("q2", thread));
-          const askRequest = yield* kit.next;
-          const sharing = yield* Effect.forkChild(share(thread));
-          yield* settle;
-          expect(kit.seen).toHaveLength(3);
-          yield* kit.reply(askRequest, text("a2"));
-          yield* Fiber.join(asking);
-          const request = yield* kit.answer(text(message));
-          expect(texts(request.messages).slice(2, -1)).toStrictEqual([
-            expect.stringContaining("q1"),
-            "a1",
-            expect.stringContaining("q2"),
-            "a2",
-          ]);
-          yield* kit.answer(text("ok"));
-          expect(yield* Fiber.join(sharing)).toMatchObject({ _tag: "Shared", text: message });
-          yield* untilRunEnds(S1, 2);
-        }),
-      ),
-  );
-
   it.effect("fails and sends nothing when the model writes no text", () =>
     withKernel((kit) =>
       Effect.gen(function* () {
@@ -149,21 +104,5 @@ describe("pico/aside/share", () => {
         expect(asides(entries)).toHaveLength(1);
       }),
     ),
-  );
-
-  it.effect(
-    "answers NoSession for a session pico/loop never made and NoThread for a thread with no exchange, and calls no model",
-    () =>
-      withKernel((kit) =>
-        Effect.gen(function* () {
-          const thread = ThreadId.make("01KDVDNB2B3W6KX8M3RXZ0Q4QA");
-          expect(yield* share(thread)).toStrictEqual({ _tag: "NoSession" });
-          yield* afterA(kit);
-          const before = kit.seen.length;
-          expect(yield* share(thread)).toStrictEqual({ _tag: "NoThread" });
-          yield* settle;
-          expect(kit.seen).toHaveLength(before);
-        }),
-      ),
   );
 });

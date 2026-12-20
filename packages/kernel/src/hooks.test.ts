@@ -20,7 +20,7 @@ import {
   Plugin,
   type Uses,
 } from "@usepico/kernel-api";
-import { settle } from "../test/boot.ts";
+import { settle, untilSleeps } from "../test/boot.ts";
 import { chain, ChainApi, probe } from "../test/chain.ts";
 import { DriverApi, drive, forkOnStart } from "../test/drive.ts";
 import { entry, type Lines } from "../test/plugins.ts";
@@ -407,10 +407,12 @@ describe('a plugin-defined hook with onFailure: "fail"', () => {
       Effect.gen(function* () {
         const lines: Lines = [];
         const logs: Lines = [];
+        const slow = yield* Deferred.make<void>();
         const faulty = checking((text) => {
           if (text === "fail") return Effect.fail("the disk is full");
           if (text === "throw") throw new Error("the handler throws");
-          if (text === "slow") return Effect.never;
+          if (text === "slow")
+            return Effect.andThen(Deferred.succeed(slow, undefined), Effect.never);
           if (text === "count") return Effect.succeed(2 as unknown as string);
           return Effect.sync(() => {
             lines.push(`a saw ${text}`);
@@ -440,7 +442,8 @@ describe('a plugin-defined hook with onFailure: "fail"', () => {
             ),
           ).pipe(Effect.provide(warned(logs))),
         );
-        yield* settle;
+        yield* Deferred.await(slow);
+        yield* untilSleeps(2000);
         yield* TestClock.adjust("2 seconds");
         const hookFailed = (why: string) => ({
           _tag: "Success",

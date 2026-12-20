@@ -4,7 +4,16 @@ import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
-import { Action, CallId, Kernel, KernelApi, type Outcome, Plugin } from "@usepico/kernel-api";
+import {
+  Action,
+  CallId,
+  Hooks,
+  Kernel,
+  KernelApi,
+  type Outcome,
+  Plugin,
+} from "@usepico/kernel-api";
+import { textOf } from "./guard.ts";
 import type { Lines } from "./plugins.ts";
 
 export interface Gate {
@@ -13,31 +22,35 @@ export interface Gate {
   readonly opened: Deferred.Deferred<void>;
   readonly child: Deferred.Deferred<Outcome>;
   readonly stubborn: boolean;
+  readonly place: "decode" | "handler";
 }
 
-const gatedBy = (stubborn: boolean) =>
+const gatedBy = (stubborn: boolean, place: Gate["place"] = "decode") =>
   Effect.all({
     lines: Effect.sync((): Lines => []),
     entered: Deferred.make<void>(),
     opened: Deferred.make<void>(),
     child: Deferred.make<Outcome>(),
     stubborn: Effect.succeed(stubborn),
+    place: Effect.succeed(place),
   });
 
 export const gated = gatedBy(false);
 
 export const stubbornlyGated = gatedBy(true);
 
-const waitFor = ({ lines, entered, opened, stubborn }: Gate) => {
+export const gatedInHandler = gatedBy(false, "handler");
+
+const waitFor = ({ lines, entered, opened, stubborn, place }: Gate) => {
   const wait = Effect.andThen(Deferred.succeed(entered, undefined), Deferred.await(opened));
   return stubborn
     ? Effect.uninterruptible(
         Effect.andThen(
           wait,
-          Effect.sync(() => lines.push("decode ended")),
+          Effect.sync(() => lines.push(`${place} ended`)),
         ),
       )
-    : wait.pipe(Effect.onInterrupt(() => Effect.sync(() => lines.push("decode interrupted"))));
+    : wait.pipe(Effect.onInterrupt(() => Effect.sync(() => lines.push(`${place} interrupted`))));
 };
 
 const slow = (gate: Gate) =>
@@ -45,7 +58,10 @@ const slow = (gate: Gate) =>
     Schema.decodeTo(
       Schema.String,
       SchemaTransformation.transformEffect({
-        decode: (text) => (text === "wait" ? Effect.as(waitFor(gate), text) : Effect.succeed(text)),
+        decode: (text) =>
+          text === "wait" && gate.place === "decode"
+            ? Effect.as(waitFor(gate), text)
+            : Effect.succeed(text),
         encode: (text) => Effect.succeed(text),
       }),
     ),
@@ -56,7 +72,7 @@ const gateApi = (gate: Gate) =>
     actions: {
       take: Action.command({
         description:
-          "Return the text; decoding the text wait waits until the gate opens, without interruption when the gate is stubborn.",
+          "Return the text; the text wait waits until the gate opens, in its decoding or, for a gate in a handler, in the action-call handler of test/gate-guard, without interruption when the gate is stubborn.",
         input: Schema.Struct({ text: slow(gate) }),
         output: Schema.String,
       }),
@@ -68,11 +84,13 @@ const gateApi = (gate: Gate) =>
       }),
       spawn: Action.command({
         description:
-          "Start take with the text wait and the id kid from a fiber in the plugin's scope, and return once its input decodes.",
+          "Start take with the text wait and the id kid from a fiber in the plugin's scope, and return once it waits at the gate.",
         output: Schema.String,
       }),
     },
   });
+
+const GateGuardApi = Plugin.api("test/gate-guard", {});
 
 export const gate = (seen: Gate) => {
   const GateApi = gateApi(seen);
@@ -102,5 +120,18 @@ export const gate = (seen: Gate) => {
         };
       }),
   });
-  return { GateApi, definition };
+  const guard = Plugin.define(GateGuardApi, {
+    setup: () =>
+      seen.place === "handler"
+        ? Hooks.on(
+            KernelApi.hooks["action-call"],
+            (value) =>
+              value.call.action === take && textOf(value) === "wait"
+                ? Effect.as(waitFor(seen), value)
+                : Effect.succeed(value),
+            { stage: "extend" },
+          )
+        : Effect.void,
+  });
+  return { GateApi, definition, guard };
 };

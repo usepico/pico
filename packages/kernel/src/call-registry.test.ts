@@ -11,7 +11,7 @@ import { Action, CallId, Kernel, KernelApi, type Outcome, Plugin } from "@usepic
 import { booted, settle } from "../test/boot.ts";
 import { chain, ChainApi, probe } from "../test/chain.ts";
 import { DriverApi, drive, forkOnStart, outcomeOf } from "../test/drive.ts";
-import { gate, gated, stubbornlyGated } from "../test/gate.ts";
+import { gate, gated, gatedInHandler, stubbornlyGated } from "../test/gate.ts";
 import { entry, type Lines } from "../test/plugins.ts";
 import { work, WorkApi } from "../test/work.ts";
 
@@ -306,15 +306,16 @@ describe("the call chain", () => {
   );
 
   it.effect(
-    "ends as interrupted a child whose input still decodes when its parent ends, frees its id at once, and stops the decoding, without waiting for a decoding that ignores the interruption",
+    "ends as interrupted a child whose input still decodes when its parent ends, frees its id at once, and stops the decoding, without waiting for a decoding that ignores the interruption, and stops an action-call handler that still runs",
     () =>
       Effect.gen(function* () {
         for (const [gating, decoding] of [
           [gated, ["decode interrupted"]],
           [stubbornlyGated, []],
+          [gatedInHandler, ["handler interrupted"]],
         ] as const) {
           const seen = yield* gating;
-          const { GateApi, definition } = gate(seen);
+          const { GateApi, definition, guard } = gate(seen);
           const done = yield* Deferred.make<ReadonlyArray<unknown>>();
           const driver = Plugin.define(DriverApi, {
             requires: [KernelApi],
@@ -334,7 +335,9 @@ describe("the call chain", () => {
               }),
             ),
           });
-          expect(yield* drive([entry(definition), entry(driver)], done)).toStrictEqual([
+          expect(
+            yield* drive([entry(definition), entry(guard), entry(driver)], done),
+          ).toStrictEqual([
             success("spawned"),
             interrupted("test/gate/take did not run, because the call c1 it was made under ended"),
             success("again"),
@@ -375,15 +378,16 @@ describe("shutdown", () => {
   );
 
   it.effect(
-    "ends as interrupted a call whose input still decodes, without waiting for the decoding, which it stops, and closes plugin scopes without waiting for a decoding that ignores the interruption",
+    "ends as interrupted a call whose input still decodes, without waiting for the decoding, which it stops, and closes plugin scopes without waiting for a decoding that ignores the interruption, and stops an action-call handler that still runs",
     () =>
       Effect.gen(function* () {
         for (const [gating, decoding] of [
           [gated, ["decode interrupted"]],
           [stubbornlyGated, []],
+          [gatedInHandler, ["handler interrupted"]],
         ] as const) {
           const seen = yield* gating;
-          const { GateApi, definition } = gate(seen);
+          const { GateApi, definition, guard } = gate(seen);
           const closed = yield* probe;
           const done = yield* Deferred.make<Outcome>();
           const driver = Plugin.define(DriverApi, {
@@ -399,7 +403,7 @@ describe("shutdown", () => {
           });
           const scope = yield* Scope.make();
           yield* Scope.provide(
-            booted([entry(definition), entry(chain(closed)), entry(driver)]),
+            booted([entry(definition), entry(guard), entry(chain(closed)), entry(driver)]),
             scope,
           );
           yield* Deferred.await(seen.entered);

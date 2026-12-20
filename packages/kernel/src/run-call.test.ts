@@ -16,7 +16,7 @@ import {
   Outcome,
   Plugin,
 } from "@usepico/kernel-api";
-import { settle } from "../test/boot.ts";
+import { settle, untilSleeps } from "../test/boot.ts";
 import { chain, ChainApi, probe } from "../test/chain.ts";
 import { DriverApi, drive, forkOnStart, outcomeOf } from "../test/drive.ts";
 import { gate, gated } from "../test/gate.ts";
@@ -73,6 +73,7 @@ describe("a call's timeout", () => {
           ),
         });
         const fiber = yield* Effect.forkChild(drive([entry(work([])), entry(driver)], done));
+        yield* untilSleeps(...rows.map(([, after]) => after));
         let now = 0;
         for (const at of [0, 999, 1000, 1999, 2000, 2999, 3000, 4999, 5000]) {
           yield* TestClock.adjust(at - now);

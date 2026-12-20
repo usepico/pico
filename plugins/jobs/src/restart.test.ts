@@ -18,6 +18,8 @@ import {
   J2,
   J3,
   J4,
+  J5,
+  J6,
   readAll,
   S1,
   S9,
@@ -25,36 +27,48 @@ import {
   settle,
   until,
   untilSleeping,
+  untilTrue,
   watchedLoop,
 } from "../test/jobs.ts";
 
 describe("delivery", () => {
   it.effect(
-    "a report pico/loop did not take is delivered once on the next start and never again, a report for a session that no longer exists is not sent again, and a running job stays running",
+    "a report pico/loop did not take is delivered once on the next start and never again, a report for a session that no longer exists is not sent again, and a running job stays running; a report whose notice was written before the daemon stopped is not written again on the next start, and a job that ends after a restart is sent",
     () =>
       Effect.gen(function* () {
         const models = yield* scriptedModels;
         const dir = yield* tempDir;
-        const first = yield* asUi(
+        const first = watchedLoop({ [J1]: "before", [J5]: "after" });
+        const firstSeen = yield* asUi(
           models,
           Effect.gen(function* () {
             yield* create(S1);
             yield* begin({ id: J1, session: S1, title: "bun test" });
             yield* begin({ id: J2, session: S1, title: "bun lint" });
+            yield* begin({ id: J5, session: S1, title: "bun fmt" });
+            yield* end({ id: J5, state: "done", report: "formatted" });
+            yield* TestClock.adjust(Duration.seconds(1));
             const finished = yield* end({ id: J1, state: "done", report: "12 passed" });
-            return { finished, notices: inputsKeyed(J1)(yield* readAll(S1)).length };
+            const entries = yield* readAll(S1);
+            return { finished, notices: [J1, J5].map((id) => inputsKeyed(id)(entries).length) };
           }),
-          { dir, loop: watchedLoop([J1]).definition },
+          { dir, loop: first.definition },
         );
-        const second = watchedLoop([J3]);
+        const second = watchedLoop({ [J3]: "before" });
+        const tries = (id: string) => second.notified.filter((notified) => notified === id).length;
         const resent = yield* asUi(
           models,
           Effect.gen(function* () {
             const entries = yield* until(S1, (all) => inputsKeyed(J1)(all).length > 0);
-            yield* begin({ id: J4, session: S9, title: "gone" });
-            yield* end({ id: J4, state: "done", report: "nobody reads this" });
+            yield* untilTrue(() => second.answered.length === 2);
             yield* begin({ id: J3, session: S1, title: "bun build" });
             yield* end({ id: J3, state: "failed", report: "exit 1" });
+            yield* begin({ id: J4, session: S9, title: "gone" });
+            yield* end({ id: J4, state: "done", report: "nobody reads this" });
+            yield* untilTrue(() => tries(J3) === 2);
+            yield* begin({ id: J6, session: S1, title: "bun check" });
+            yield* end({ id: J6, state: "done", report: "ok" });
+            yield* untilTrue(() => tries(J3) === 3);
             return inputsKeyed(J1)(entries).map(({ data }) => data);
           }),
           { dir, loop: second.definition },
@@ -64,15 +78,18 @@ describe("delivery", () => {
           models,
           Effect.gen(function* () {
             const entries = yield* until(S1, (all) => inputsKeyed(J3)(all).length > 0);
+            yield* untilTrue(() => third.answered.length === 1);
             const listed = yield* Actions.call(JobsApi.actions.list, { session: S1 });
+            yield* end({ id: J2, state: "done", report: "clean" });
             return {
-              notices: [J1, J3].map((id) => inputsKeyed(id)(entries).length),
+              notices: [J1, J3, J5, J6].map((id) => inputsKeyed(id)(entries).length),
               running: listed.jobs.filter(({ state }) => state === "running").map(({ id }) => id),
             };
           }),
           { dir, loop: third.definition },
         );
-        expect(first).toStrictEqual({ finished: { _tag: "Finished" }, notices: 0 });
+        expect(firstSeen).toStrictEqual({ finished: { _tag: "Finished" }, notices: [0, 1] });
+        expect(first.answered).toStrictEqual([`${J5} Sent`]);
         expect(resent).toStrictEqual([
           {
             from: "pico/jobs",
@@ -80,9 +97,16 @@ describe("delivery", () => {
             notice: true,
           },
         ]);
-        expect(second.notified).toStrictEqual([J1, J4, J3]);
-        expect(third.notified).toStrictEqual([J3]);
-        expect(last).toStrictEqual({ notices: [1, 1], running: [J2] });
+        expect(second.notified).toStrictEqual([J5, J1, J3, J4, J3, J6, J3]);
+        expect(second.answered.toSorted()).toStrictEqual([
+          `${J1} Sent`,
+          `${J4} NoSession`,
+          `${J5} Duplicate`,
+          `${J6} Sent`,
+        ]);
+        expect(third.notified).toStrictEqual([J3, J2]);
+        expect(third.answered.toSorted()).toStrictEqual([`${J2} Sent`, `${J3} Sent`]);
+        expect(last).toStrictEqual({ notices: [1, 1, 1, 1], running: [J2] });
       }).pipe(Effect.scoped),
   );
 
@@ -90,8 +114,8 @@ describe("delivery", () => {
     "a report pico/loop did not take goes out once when another job's report goes out, after that report",
     () =>
       Effect.gen(function* () {
-        const failing = [J1];
-        const loop = watchedLoop(failing);
+        const fails: Record<string, "before"> = { [J1]: "before" };
+        const loop = watchedLoop(fails);
         const inputs = yield* asUi(
           yield* scriptedModels,
           Effect.gen(function* () {
@@ -99,7 +123,7 @@ describe("delivery", () => {
             yield* begin({ id: J1, session: S1, title: "bun test" });
             yield* begin({ id: J2, session: S1, title: "bun lint" });
             yield* end({ id: J1, state: "done", report: "12 passed" });
-            failing.length = 0;
+            delete fails[J1];
             yield* end({ id: J2, state: "done", report: "clean" });
             yield* until(S1, (all) => inputsKeyed(J1)(all).length > 0);
             yield* begin({ id: J3, session: S1, title: "bun build" });
@@ -128,9 +152,9 @@ describe("delivery", () => {
             yield* end({ id: J1, state: "done", report: "12 passed" });
             yield* end({ id: J2, state: "done", report: "clean" });
           }),
-          { dir, loop: watchedLoop([J1, J2]).definition },
+          { dir, loop: watchedLoop({ [J1]: "before", [J2]: "before" }).definition },
         );
-        const slow = watchedLoop([J1, J2], "slow");
+        const slow = watchedLoop({ [J1]: "slow", [J2]: "slow" });
         const seen = yield* asUi(
           models,
           Effect.gen(function* () {
@@ -165,49 +189,6 @@ describe("delivery", () => {
         );
         expect(seen.notices).toStrictEqual([1, 1]);
         expect(slow.notified).toStrictEqual([J1, J3, J4, J2, J1, J2]);
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "a report whose notice was written before the daemon stopped is not written again on the next start",
-    () =>
-      Effect.gen(function* () {
-        const models = yield* scriptedModels;
-        const dir = yield* tempDir;
-        const first = watchedLoop([J1], "after");
-        yield* asUi(
-          models,
-          Effect.gen(function* () {
-            yield* create(S1);
-            yield* begin({ id: J1, session: S1, title: "bun test" });
-            yield* end({ id: J1, state: "done", report: "12 passed" });
-          }),
-          { dir, loop: first.definition },
-        );
-        const second = watchedLoop();
-        const notices = yield* asUi(
-          models,
-          Effect.gen(function* () {
-            yield* begin({ id: J2, session: S1, title: "bun lint" });
-            yield* end({ id: J2, state: "done", report: "clean" });
-            const entries = yield* readAll(S1);
-            return [J1, J2].map((id) => inputsKeyed(id)(entries).length);
-          }),
-          { dir, loop: second.definition },
-        );
-        const third = watchedLoop();
-        yield* asUi(
-          models,
-          Effect.gen(function* () {
-            yield* begin({ id: J3, session: S1, title: "bun build" });
-            yield* end({ id: J3, state: "done", report: "built" });
-          }),
-          { dir, loop: third.definition },
-        );
-        expect(first.answered).toStrictEqual([`${J1} Sent`]);
-        expect(second.answered.toSorted()).toStrictEqual([`${J1} Duplicate`, `${J2} Sent`]);
-        expect(notices).toStrictEqual([1, 1]);
-        expect(third.answered).toStrictEqual([`${J3} Sent`]);
       }).pipe(Effect.scoped),
   );
 });

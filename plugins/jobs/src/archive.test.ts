@@ -5,18 +5,24 @@ import { JobsApi } from "@usepico/jobs/api";
 import { LoopApi } from "@usepico/loop/api";
 import { TranscriptApi } from "@usepico/transcript/api";
 import {
+  answer,
   asUi,
   begin,
+  calls,
   create,
-  tempDir,
+  I2,
   J1,
   J2,
   J3,
+  nextRequest,
+  notice,
+  result,
   S1,
   S2,
   scriptedModels,
   settle,
   stops,
+  tempDir,
 } from "../test/jobs.ts";
 
 const states = (session: typeof S1) =>
@@ -63,7 +69,7 @@ describe("archiving a session", () => {
   );
 
   it.effect(
-    "cancels the running jobs of a session whose archive entry pico wrote before it stopped, when pico next starts",
+    "after a restart, cancels the running jobs of a session whose archive entry pico wrote before it stopped, and cancel ends a job begun before the restart whose owner is off as cancelled with the reason and delivers it",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
@@ -81,7 +87,7 @@ describe("archiving a session", () => {
           }),
           { dir },
         );
-        const seen = yield* asUi(
+        const archived = yield* asUi(
           yield* scriptedModels,
           Effect.gen(function* () {
             const stopped = yield* Effect.repeat(stops({}), { until: (all) => all.length > 0 });
@@ -94,11 +100,27 @@ describe("archiving a session", () => {
           }),
           { dir },
         );
-        expect(seen).toStrictEqual({
+        const models = yield* scriptedModels;
+        const cancelled = yield* asUi(
+          models,
+          Effect.gen(function* () {
+            yield* Actions.call(LoopApi.actions.send, { session: S2, id: I2, text: "停掉它" });
+            yield* answer(models, calls("cancel", { job: J2 }));
+            return (yield* nextRequest(models)).input.messages.slice(-2);
+          }),
+          { dir, worker: false },
+        );
+        expect(archived).toStrictEqual({
           stopped: [J1],
           s1: [{ id: J1, state: "cancelled" }],
           s2: [{ id: J2, state: "running" }],
         });
+        expect(cancelled).toStrictEqual([
+          result(`Job ${J2} ended cancelled; its report follows this result.`),
+          notice(
+            `job ${J2} cancelled: acme/worker "bun build"\npico/jobs ended this job as cancelled because its cancel action acme/worker/stop failed, so the work may still be running: action acme/worker/stop not found: no plugin that is on defines it`,
+          ),
+        ]);
       }).pipe(Effect.scoped),
   );
 });

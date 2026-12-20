@@ -62,14 +62,18 @@ describe("pico/compaction/compact", () => {
       ),
   );
 
-  it.effect("answers NoSession on a session that does not exist, calling no model", () =>
-    withKernel((kit) =>
-      Effect.gen(function* () {
-        expect(yield* compact(S9)).toStrictEqual({ _tag: "NoSession" });
-        yield* settle;
-        expect(kit.seen).toEqual([]);
-      }),
-    ),
+  it.effect(
+    "answers NoSession on a session that does not exist and Empty on one with no reply from its model, calling no model for either",
+    () =>
+      withKernel((kit) =>
+        Effect.gen(function* () {
+          expect(yield* compact(S9)).toStrictEqual({ _tag: "NoSession" });
+          yield* create();
+          expect(yield* compact()).toStrictEqual({ _tag: "Empty" });
+          yield* settle;
+          expect(kit.seen).toEqual([]);
+        }),
+      ),
   );
 
   it.effect(
@@ -88,10 +92,13 @@ describe("pico/compaction/compact", () => {
             upTo: rendered.through,
           });
           yield* kit.send(3, "third");
-          const [carrier, ...rest] = shown((yield* kit.answer(text("three"))).messages);
+          const next = shown((yield* kit.answer(text("three"))).messages);
+          const [carrier, ...rest] = next;
           expect(carrier).toMatch(/^user: The conversation before this point is summarized below/u);
           expect(carrier).toContain("<summary>\nSUMMARY-1\n</summary>");
           expect(rest).toEqual(["user: third"]);
+          for (const gone of ["first", "one", "second", "two"])
+            expect(next.filter((said) => said.endsWith(`: ${gone}`))).toEqual([]);
           yield* untilRunEnds(3);
           const again = yield* Effect.forkChild(compact());
           const second = shown((yield* kit.answer(text("SUMMARY-2"))).messages);

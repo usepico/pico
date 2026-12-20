@@ -334,7 +334,7 @@ id = 'compaction: compact on a session that does not exist answers Empty'
 file = 'plugins/compaction/src/compact.ts'
 find = '    if ("_tag" in rendered) return rendered;'
 replace = '    if ("_tag" in rendered) return { _tag: "Empty" } as const;'
-catcher = { test = 'plugins/compaction/src/compact.test.ts', title = 'answers NoSession on a session that does not exist, calling no model' }
+catcher = { test = 'plugins/compaction/src/compact.test.ts', title = 'answers NoSession on a session that does not exist and Empty on one with no reply from its model' }
 
 [[mutant]]
 id = 'compaction: compact cannot answer that another compaction superseded it'

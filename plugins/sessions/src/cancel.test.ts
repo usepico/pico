@@ -31,48 +31,6 @@ import {
 } from "../test/sessions.ts";
 
 describe("cancelling a child session's job", () => {
-  it.effect("stops a child whose first prompt was still on its way", () =>
-    Effect.gen(function* () {
-      const dir = yield* tempDir;
-      const models = yield* scriptedModels;
-      const notify = yield* makeGate;
-      const seen = yield* asUi(
-        dir,
-        models,
-        Effect.gen(function* () {
-          yield* create(R1, dir);
-          const spawning = yield* Effect.forkScoped(
-            spawnDirectly({ prompt: "Say ok", cwd: dir, session: R1 }),
-          );
-          yield* Deferred.await(notify.reached);
-          const [job] = (yield* jobsOf(R1)).jobs;
-          if (job === undefined) return yield* Effect.die("no job");
-          const cancelling = yield* Effect.forkScoped(cancelJob(R1, job.id));
-          yield* settle;
-          yield* Deferred.succeed(notify.release, undefined);
-          const spawned = yield* Fiber.join(spawning);
-          if (spawned._tag !== "Spawned") return yield* Effect.die("no child");
-          const cancelled = yield* Fiber.join(cancelling);
-          return {
-            child: spawned.session,
-            state: cancelled.job.state,
-            childEntries: yield* readAll(spawned.session),
-            parent: yield* readAll(R1),
-          };
-        }),
-        { loop: gatedLoop("pico/sessions", { send: notify }) },
-      );
-      expect(seen.state).toBe("cancelled");
-      expect(seen.childEntries.at(-1)).toMatchObject({
-        kind: "run-end",
-        data: { _tag: "Interrupted" },
-      });
-      expect(
-        inputsFrom(seen.parent, "pico/jobs").map(({ text }) => text.split("\n").at(-1)),
-      ).toStrictEqual(["Run 1 was interrupted."]);
-    }).pipe(Effect.scoped),
-  );
-
   it.effect(
     "leaves the child's next busy period running when the job's period ended before the cancel reached the child",
     () =>

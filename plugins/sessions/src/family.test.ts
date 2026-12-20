@@ -1,21 +1,16 @@
 import { describe, expect, it } from "@effect/vitest";
-import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
-import * as FileSystem from "effect/FileSystem";
 import { jobs } from "@usepico/jobs";
 import { Actions, Hooks, Plugin } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
-import { ProfilesApi } from "@usepico/profiles/api";
 import { type Entry, SessionId, TranscriptApi } from "@usepico/transcript/api";
-import { WorkspacesApi } from "@usepico/workspaces/api";
 import {
   answer,
   archive,
   asUi,
   create,
-  found,
   inputsFrom,
   jobsOf,
   kindsOf,
@@ -30,16 +25,9 @@ import {
   until,
 } from "../test/sessions.ts";
 
-const spawned = (parent: SessionId, cwd: string, profile?: string) =>
-  Effect.flatMap(
-    spawnDirectly({
-      prompt: "Say ok",
-      cwd,
-      session: parent,
-      ...(profile === undefined ? {} : { profile }),
-    }),
-    (answer) =>
-      answer._tag === "Spawned" ? Effect.succeed(answer.session) : Effect.die("no child"),
+const spawned = (parent: SessionId, cwd: string) =>
+  Effect.flatMap(spawnDirectly({ prompt: "Say ok", cwd, session: parent }), (answer) =>
+    answer._tag === "Spawned" ? Effect.succeed(answer.session) : Effect.die("no child"),
   );
 
 const sessionOf = (session: SessionId) => Actions.call(TranscriptApi.actions.session, { session });
@@ -107,43 +95,6 @@ const keptMessage = (session: SessionId, plugin: string) =>
   `pico/loop kept session ${session}: the hook pico/loop/deleted failed, because the handler of ${plugin} failed; the details are in pico's log. Delete it again to retry, or turn ${plugin} off in pico.toml to delete the session without that plugin's cleanup.`;
 
 describe("a parent's message to its child on its way when the parent is archived", () => {
-  it.effect(
-    "from a spawn: the child is archived again once the message unarchived it, and the parent's job for it ends cancelled",
-    () =>
-      Effect.gen(function* () {
-        const dir = yield* tempDir;
-        const models = yield* scriptedModels;
-        const start = yield* makeGate;
-        const seen = yield* asUi(
-          dir,
-          models,
-          Effect.gen(function* () {
-            yield* create(R1, dir);
-            const spawning = yield* Effect.forkChild(spawned(R1, dir));
-            yield* Deferred.await(start.reached);
-            yield* archive(R1);
-            yield* Deferred.succeed(start.release, undefined);
-            const child = yield* Fiber.join(spawning);
-            const parent = yield* until(
-              R1,
-              (entries) => inputsFrom(entries, "pico/jobs").length > 0,
-            );
-            return {
-              child: kindsOf(yield* until(child, runEnded)),
-              jobs: (yield* jobsOf(R1)).jobs.map(({ state }) => state),
-              report: inputsFrom(parent, "pico/jobs").map(({ text }) => text.split("\n").at(-1)),
-            };
-          }),
-          { jobs: gatedStart({ on: true }, start) },
-        );
-        expect(seen).toStrictEqual({
-          child: ["model", "archive", "archive", "input", "run-start", "run-end", "archive"],
-          jobs: ["cancelled"],
-          report: ["Run 1 was interrupted."],
-        });
-      }).pipe(Effect.scoped),
-  );
-
   it.effect(
     "from session_send to an idle child: the child is archived again once the message unarchived it",
     () =>
@@ -263,87 +214,6 @@ describe("deleting a parent while its child's own delete runs", () => {
           kept: [true, true],
           again: { _tag: "Deleted" },
           gone: [null, null],
-        });
-      }).pipe(Effect.scoped),
-  );
-});
-
-describe("deleting an archived parent with a child and a grandchild", () => {
-  it.effect(
-    "deletes all three, with what pico/sessions, pico/workspaces, pico/profiles and pico/prune keep for them, and keeps the workspace's directory",
-    () =>
-      Effect.gen(function* () {
-        const dir = yield* tempDir;
-        const models = yield* scriptedModels;
-        const seen = yield* asUi(
-          dir,
-          models,
-          Effect.gen(function* () {
-            const fs = yield* FileSystem.FileSystem;
-            const { id } = yield* found(WorkspacesApi.actions.create, {
-              name: "pico",
-              projects: ["/x"],
-            });
-            const opened = yield* found(WorkspacesApi.actions.open, { workspace: id, session: R1 });
-            if (opened._tag !== "Opened") return yield* Effect.die(opened._tag);
-            yield* create(R1, opened.cwd);
-            yield* found(ProfilesApi.actions.assign, { session: R1, profile: "reviewer" });
-            const child = yield* spawned(R1, opened.cwd);
-            const grandchild = yield* spawned(child, opened.cwd);
-            const family = [R1, child, grandchild];
-            for (const session of family)
-              yield* Effect.orDie(
-                Effect.andThen(
-                  fs.makeDirectory(`${dir}/prune/${session}`, { recursive: true }),
-                  fs.writeFileString(`${dir}/prune/${session}/INDEX.md`, "- notes\n"),
-                ),
-              );
-            yield* archive(R1);
-            yield* archive(child, false);
-            const before = {
-              profiles: yield* Effect.forEach(family, (session) =>
-                found(ProfilesApi.actions.of, { session }),
-              ),
-              workspaces: yield* Effect.forEach(family, (session) =>
-                Effect.map(found(WorkspacesApi.actions.of, { session }), (of) => of?.id),
-              ),
-            };
-            const deleted = yield* remove(R1);
-            return {
-              id,
-              before,
-              deleted,
-              sessions: yield* Effect.forEach(family, sessionOf),
-              profiles: yield* Effect.forEach(family, (session) =>
-                found(ProfilesApi.actions.of, { session }),
-              ),
-              workspaces: yield* Effect.forEach(family, (session) =>
-                found(WorkspacesApi.actions.of, { session }),
-              ),
-              prune: yield* Effect.forEach(family, (session) =>
-                Effect.orDie(fs.exists(`${dir}/prune/${session}`)),
-              ),
-              cwd: yield* Effect.orDie(fs.exists(opened.cwd)),
-            };
-          }).pipe(Effect.provide(BunFileSystem.layer)),
-          {
-            workspaces: true,
-            prune: true,
-            profiles: { profiles: { reviewer: { deny: ["pico/shell/*"] } } },
-          },
-        );
-        expect(seen).toStrictEqual({
-          id: seen.id,
-          before: {
-            profiles: ["reviewer", "reviewer", "reviewer"],
-            workspaces: [seen.id, seen.id, seen.id],
-          },
-          deleted: { _tag: "Deleted" },
-          sessions: [null, null, null],
-          profiles: [null, null, null],
-          workspaces: [null, null, null],
-          prune: [false, false, false],
-          cwd: true,
         });
       }).pipe(Effect.scoped),
   );

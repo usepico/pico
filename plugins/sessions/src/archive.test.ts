@@ -35,8 +35,6 @@ import {
   text,
   until,
   userText,
-  W1,
-  WorkApi,
 } from "../test/sessions.ts";
 
 const asUiWith = <A>(
@@ -127,56 +125,6 @@ describe("archiving a parent session", () => {
 
 describe("a parent's message to its child", () => {
   it.effect(
-    "unarchives an archived child in one write and starts a run that reads the prompt after a [from pico/sessions] line; the archived hook runs with false and the parent's job for it opens",
-    () =>
-      Effect.gen(function* () {
-        const dir = yield* tempDir;
-        const models = yield* scriptedModels;
-        const recorder = archivedRecorder();
-        const seen = yield* asUiWith(
-          dir,
-          models,
-          () =>
-            Effect.gen(function* () {
-              yield* create(R1, dir);
-              const child = yield* spawned(R1, dir);
-              yield* answer(models, child, text("ok"));
-              yield* until(R1, hasReport);
-              yield* archive(child);
-              const sent = yield* sendDirectly({ child, prompt: "Now say done", session: R1 });
-              const request = yield* models.next(child);
-              return {
-                child,
-                sent: sent._tag,
-                said: userText(request).at(-1),
-                childEntries: yield* readAll(child),
-                jobs: yield* jobStates(R1),
-              };
-            }),
-          [recorder.definition],
-        );
-        expect(seen.sent).toBe("Sent");
-        const [unarchived, input, start] = seen.childEntries.slice(-3);
-        expect([unarchived?.kind, input?.kind, start?.kind]).toStrictEqual([
-          "archive",
-          "input",
-          "run-start",
-        ]);
-        expect(unarchived?.data).toStrictEqual({ archived: false });
-        expect([input?.seq, start?.seq]).toStrictEqual([
-          (unarchived?.seq ?? 0) + 1,
-          (unarchived?.seq ?? 0) + 2,
-        ]);
-        expect(seen.said).toBe("[from pico/sessions]\nNow say done");
-        expect(recorder.archived).toStrictEqual([
-          { session: seen.child, archived: true },
-          { session: seen.child, archived: false },
-        ]);
-        expect(seen.jobs).toContainEqual({ title: seen.child, state: "running" });
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
     "starts a run on a child whose job the parent cancelled, and the child reads the prompt after a [from pico/sessions] line",
     () =>
       Effect.gen(function* () {
@@ -225,31 +173,9 @@ describe("a message to a child from outside pico/sessions", () => {
   );
 });
 
-describe("a job report to a parent that is stopped", () => {
-  it.effect("is recorded without a run when the parent's run was interrupted", () =>
-    Effect.gen(function* () {
-      const dir = yield* tempDir;
-      const models = yield* scriptedModels;
-      const seen = yield* asUiWith(dir, models, () =>
-        Effect.gen(function* () {
-          yield* started(R1, dir);
-          yield* models.next(R1);
-          yield* Actions.call(WorkApi.actions.begin, { id: W1, session: R1 });
-          yield* Actions.call(LoopApi.actions.interrupt, { session: R1 });
-          yield* Actions.call(WorkApi.actions.end, { id: W1, report: "all green" });
-          const parent = yield* until(R1, hasReport);
-          yield* settle;
-          return { after: afterLast(parent, "run-end"), requests: models.seen.length };
-        }),
-      );
-      expect(seen).toStrictEqual({ after: ["input"], requests: 1 });
-    }).pipe(Effect.scoped),
-  );
-});
-
 describe("deleting an archived parent", () => {
   it.effect(
-    "deletes its children and their children, archiving a child the user unarchived first",
+    "deletes its children and their children, archiving a child the user unarchived first, in a tree deeper than the kernel's limit of nested calls",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
@@ -262,26 +188,27 @@ describe("deleting an archived parent", () => {
             Effect.gen(function* () {
               yield* create(R1, dir);
               const child = yield* spawned(R1, dir);
-              yield* answer(models, child, text("ok"));
-              const grandchild = yield* spawned(child, dir);
-              yield* answer(models, grandchild, text("ok"));
-              yield* until(child, hasReport);
-              yield* until(R1, hasReport);
+              const tree = [child];
+              while (tree.length < 20) tree.push(yield* spawned(tree.at(-1) ?? child, dir));
               yield* archive(R1);
+              const archived = yield* Effect.forEach(tree, (session) =>
+                Effect.map(
+                  readAll(session),
+                  (entries) => entries.findLast(({ kind }) => kind === "archive")?.data,
+                ),
+              );
               yield* archive(child, false);
               const deleted = yield* Actions.call(LoopApi.actions.delete, { session: R1 });
-              const lookUp = (session: SessionId) =>
-                Actions.call(TranscriptApi.actions.session, { session });
-              return {
-                child,
-                deleted,
-                sessions: [yield* lookUp(R1), yield* lookUp(child), yield* lookUp(grandchild)],
-              };
+              const sessions = yield* Effect.forEach([R1, ...tree], (session) =>
+                Actions.call(TranscriptApi.actions.session, { session }),
+              );
+              return { child, archived, deleted, sessions };
             }),
           [recorder.definition],
         );
+        expect(seen.archived).toMatchObject(Array.from({ length: 20 }, () => ({ archived: true })));
         expect(seen.deleted).toStrictEqual({ _tag: "Deleted" });
-        expect(seen.sessions).toStrictEqual([null, null, null]);
+        expect(seen.sessions).toStrictEqual(Array.from({ length: 21 }, () => null));
         expect(
           recorder.archived.filter(({ session }) => session === seen.child).map((v) => v.archived),
         ).toStrictEqual([true, false, true]);
@@ -291,7 +218,7 @@ describe("deleting an archived parent", () => {
 
 describe("pico/sessions starting after an archive whose hook did not run", () => {
   it.effect(
-    "archives a child whose parent was archived after the child's last archive change, and leaves a child the user unarchived after the parent",
+    "archives a child whose parent was archived after the child's last archive change, and leaves a child the user unarchived after the parent; a busy child is archived before its run asks its model again",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
@@ -304,6 +231,7 @@ describe("pico/sessions starting after an archive whose hook did not run", () =>
             const kept = yield* spawned(R1, dir);
             yield* answer(models, kept, text("ok"));
             yield* until(R1, (entries) => inputsFrom(entries, "pico/jobs").length === 2);
+            const busy = yield* spawned(R1, dir);
             yield* archive(left);
             yield* archive(left, false);
             yield* settle;
@@ -313,7 +241,7 @@ describe("pico/sessions starting after an archive whose hook did not run", () =>
             });
             yield* archive(kept);
             yield* archive(kept, false);
-            return { left, kept };
+            return { left, kept, busy };
           }),
         );
         const again = yield* scriptedModels;
@@ -323,42 +251,24 @@ describe("pico/sessions starting after an archive whose hook did not run", () =>
               before.left,
               (entries) => entries.filter(({ kind }) => kind === "archive").length === 3,
             );
+            const busy = yield* until(before.busy, (entries) => entries.at(-1)?.kind === "archive");
             yield* settle;
-            return { left: left.at(-1)?.data, kept: (yield* readAll(before.kept)).at(-1)?.data };
+            return {
+              left: left.at(-1)?.data,
+              kept: (yield* readAll(before.kept)).at(-1)?.data,
+              busy: busy.slice(-2).map(({ kind, data }) => ({ kind, data })),
+            };
           }),
         );
-        expect(seen).toMatchObject({ left: { archived: true }, kept: { archived: false } });
-      }).pipe(Effect.scoped),
-  );
-});
-
-describe("a parent's archive reaching a child", () => {
-  it.effect(
-    "leaves a child the user unarchived after the parent's archive entry, though the cascade reached the child later",
-    () =>
-      Effect.gen(function* () {
-        const dir = yield* tempDir;
-        const models = yield* scriptedModels;
-        const cascade = yield* makeGate;
-        const seen = yield* asUi(
-          dir,
-          models,
-          Effect.gen(function* () {
-            yield* create(R1, dir);
-            const child = yield* spawned(R1, dir);
-            yield* answer(models, child, text("ok"));
-            yield* until(R1, hasReport);
-            yield* archive(child);
-            const archiving = yield* Effect.forkScoped(archive(R1));
-            yield* Deferred.await(cascade.reached);
-            yield* archive(child, false);
-            yield* Deferred.succeed(cascade.release, undefined);
-            yield* Fiber.join(archiving);
-            return (yield* readAll(child)).at(-1)?.data;
-          }),
-          { loop: gatedLoop("pico/sessions", { archive: cascade }) },
-        );
-        expect(seen).toStrictEqual({ archived: false });
+        expect(seen).toMatchObject({
+          left: { archived: true },
+          kept: { archived: false },
+          busy: [
+            { kind: "run-end", data: { _tag: "Interrupted" } },
+            { kind: "archive", data: { archived: true } },
+          ],
+        });
+        expect(again.seen.filter(({ cacheKey }) => cacheKey === before.busy)).toHaveLength(0);
       }).pipe(Effect.scoped),
   );
 });

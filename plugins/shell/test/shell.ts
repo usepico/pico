@@ -218,20 +218,23 @@ export const released = (cwd: string) =>
     Effect.orDie,
   );
 
-// When the test's scope closes, kills every process group in which a process has marker, such as
-// the test's temp dir, in its arguments. A wrapper has its command's dir in its arguments from its
-// start, so this also kills one stopped with SIGSTOP before it wrote its pid.
+// When the test's scope closes, kills every process group whose leader has marker, such as the
+// test's temp dir, in its arguments. A wrapper leads its group and has its command's dir in its
+// arguments from its start, so this also kills one stopped with SIGSTOP before it wrote its pid.
 export const killedAtEnd = (marker: string) =>
   Effect.addFinalizer(() =>
     Effect.promise(async () => {
-      const ps = Bun.spawn(["ps", "-A", "-ww", "-o", "pgid=,args="], {
+      const ps = Bun.spawn(["ps", "-A", "-ww", "-o", "pid=,pgid=,args="], {
         stdio: ["ignore", "pipe", "ignore"],
       });
       const lines = (await new Response(ps.stdout).text()).split("\n");
       await ps.exited;
-      for (const line of lines.filter((line) => line.includes(marker)))
-        try {
-          process.kill(-Number(/^\s*(\d+)\s/u.exec(line)?.[1]), "SIGKILL");
-        } catch {}
+      for (const line of lines) {
+        const [pid, pgid = 0] = line.trim().split(/\s+/u, 2).map(Number);
+        if (pid === pgid && pgid > 0 && line.includes(marker))
+          try {
+            process.kill(-pgid, "SIGKILL");
+          } catch {}
+      }
     }),
   );

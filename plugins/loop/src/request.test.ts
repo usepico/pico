@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import { Actions, Hooks, PluginName } from "@usepico/kernel-api";
 import { InputId, isForeign, LoopApi, type LoopEntry } from "@usepico/loop/api";
 import { ToolCallId, ToolName } from "@usepico/models/api";
-import { Seq } from "@usepico/transcript/api";
+import { Seq, TranscriptApi } from "@usepico/transcript/api";
 import {
   answer,
   asUi,
@@ -314,16 +314,17 @@ describe("an entry a request handler adds", () => {
         const seen = yield* asUi(
           models,
           Effect.gen(function* () {
-            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+            const created = yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+            const rendered = yield* renderFailure;
+            const model = seqOf(yield* readAll(S1), "model");
             yield* Actions.call(send, { session: S1, id: I1, text: "hi" });
             const failedRun = yield* until(S1, runEnds(1));
-            const rendered = yield* renderFailure;
             above = true;
             const renderedAbove = yield* Actions.call(render, { session: S1 });
             yield* Actions.call(send, { session: S1, id: I2, text: "again" });
             const next = yield* answer(models, text("你好"));
             yield* until(S1, runEnds(2));
-            return { failedRun, rendered, renderedAbove, next };
+            return { created, model, failedRun, rendered, renderedAbove, next };
           }),
           {
             more: () =>
@@ -332,14 +333,13 @@ describe("an entry a request handler adds", () => {
               ),
           },
         );
-        const model = seqOf(seen.failedRun, "model");
-        const runStart = seqOf(seen.failedRun, "run-start");
-        const runEnd = seqOf(seen.failedRun, "run-end");
+        const { model } = seen;
+        expect(seen.created).toStrictEqual({ _tag: "Created" });
+        expect(seen.rendered).toBe(refused("input", model, model));
         expect(seen.failedRun.at(-1)?.data).toStrictEqual({
           _tag: "Failed",
-          error: refused("input", model, runStart),
+          error: refused("input", model, seqOf(seen.failedRun, "run-start")),
         });
-        expect(seen.rendered).toBe(refused("input", model, runEnd));
         expect(
           "messages" in seen.renderedAbove && seen.renderedAbove.messages.at(-1),
         ).toStrictEqual(user("[from test/x]\nINDEX"));
@@ -357,24 +357,27 @@ describe("an entry a request handler adds", () => {
           models,
           Effect.gen(function* () {
             yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
-            yield* Actions.call(send, { session: S1, id: I1, text: "hi" });
-            const entries = yield* until(S1, runEnds(1));
-            return { entries, rendered: yield* renderFailure };
+            yield* Actions.call(TranscriptApi.actions.write, {
+              session: S1,
+              entries: [{ kind: "input", key: I1, data: { from: "test/ui", text: "hi" } }],
+            });
+            const input = seqOf(yield* readAll(S1), "input");
+            return { input, rendered: yield* renderFailure };
           }),
           { more: () => appendingAt((value) => seqOf(value.entries, "input")) },
         );
-        expect(seen.rendered).toBe(
-          refused("input", seqOf(seen.entries, "input"), seqOf(seen.entries, "run-end")),
-        );
+        expect(seen.rendered).toBe(refused("input", seen.input, seen.input));
 
         const changed = yield* scriptedModels;
-        yield* asUi(
+        const rendered = yield* asUi(
           changed,
           Effect.gen(function* () {
             yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
             yield* Actions.call(send, { session: S1, id: I1, text: "hi" });
+            const rendered = yield* Actions.call(render, { session: S1 });
             yield* answer(changed, text("你好"));
             yield* until(S1, runEnds(1));
+            return rendered;
           }),
           {
             more: () =>
@@ -393,6 +396,7 @@ describe("an entry a request handler adds", () => {
               ),
           },
         );
+        expect("messages" in rendered && rendered.messages).toStrictEqual([user("hello")]);
         expect(changed.seen.map(({ messages }) => messages)).toStrictEqual([[user("hello")]]);
       }).pipe(Effect.scoped),
   );

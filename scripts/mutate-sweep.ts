@@ -11,7 +11,8 @@ export const help = `usage: bun run mutate:sweep <package dir>
 
 Mutate each non-test file under <package dir>/src with Stryker, in place, run the
 package's tests against each mutant, restore the files from git, and print each
-mutant no test caught:
+mutant no test caught, then the count of mutants by status and the path of
+Stryker's JSON report:
 
   file:line  mutator  original -> replacement
 
@@ -21,14 +22,14 @@ It takes minutes; do not edit the package while it runs.
 A survivor is a real gap when a plausible single-point bug in src/ produces it
 and a user of the package could observe it. Close each gap with one test change
 and a catchwire mutant whose catcher is that test. These are not gaps:
-  - description or prompt text
-  - values the type checker rejects
+  - the wording of a description, prompt or error message
+  - values the type checker rejects: apply the rewrite and run bun run typecheck
   - rewrites that behave the same
   - a fault keyed to a test's own input, such as a condition on a value only
     that test passes, when other inputs take the same branch
 `;
 
-const Position = Schema.Struct({ line: Schema.Number, column: Schema.Number });
+const Position = Schema.Struct({ line: Schema.Int, column: Schema.Int });
 const Report = Schema.Struct({
   files: Schema.Record(
     Schema.String,
@@ -67,7 +68,7 @@ export const survivorLines = (report: Report): ReadonlyArray<string> =>
               (lines[end.line - 1] ?? "").slice(0, end.column - 1),
             ].join("\n");
       return mutants
-        .filter((mutant) => mutant.status === "Survived" || mutant.status === "NoCoverage")
+        .filter((mutant) => mutant.status === "Survived")
         .toSorted((a, b) => a.location.start.line - b.location.start.line)
         .map(
           (mutant) =>
@@ -143,17 +144,15 @@ if (import.meta.main) {
     stdio: "inherit",
     detached: true,
   });
-  const killRun = () => {
-    try {
-      process.kill(-(run.pid ?? 0), "SIGKILL");
-    } catch {}
-  };
   const exitCodes = { SIGINT: 130, SIGTERM: 143 } as const;
   let signalled: keyof typeof exitCodes | undefined;
   for (const signal of ["SIGINT", "SIGTERM"] as const)
     process.on(signal, () => {
       signalled = signal;
-      killRun();
+      // Throws when Stryker's process group has already exited.
+      try {
+        if (run.pid !== undefined) process.kill(-run.pid, "SIGKILL");
+      } catch {}
     });
   run.on("exit", (code) => {
     spawnSync("git", ["checkout", "--", dir], { stdio: "inherit" });

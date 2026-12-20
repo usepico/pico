@@ -1,0 +1,13 @@
+[[mutant]]
+id = 'mutate-sweep: a timed-out mutant prints as a survivor'
+file = 'scripts/mutate-sweep.ts'
+find = '.filter((mutant) => mutant.status === "Survived")'
+replace = '.filter((mutant) => mutant.status !== "Killed")'
+catcher = { test = 'scripts/mutate-sweep.test.ts', title = 'prints each survived mutant on one line as file:line, mutator, and original -> replacement, in line order' }
+
+[[mutant]]
+id = 'mutate-sweep: a package with uncommitted changes is swept'
+file = 'scripts/mutate-sweep.ts'
+find = 'if (status.stdout !== "")'
+replace = 'if (false)'
+catcher = { test = 'scripts/mutate-sweep.test.ts', title = 'refuses a package with uncommitted changes and leaves them in place' }

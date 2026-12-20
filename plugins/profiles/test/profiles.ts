@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as Kernel from "@usepico/kernel";
 import { type Script, withKernel as boot } from "@usepico/kernel/testing";
-import { Action, Actions, Hooks, Plugin } from "@usepico/kernel-api";
+import { Action, Actions, Hooks, Plugin, type Stage } from "@usepico/kernel-api";
 import { loop } from "@usepico/loop";
 import { InputId, LoopApi } from "@usepico/loop/api";
 import { runEnds, until } from "@usepico/loop/testing";
@@ -93,13 +93,14 @@ export const shellPlugin = () => {
   return { definition, ran: () => ran };
 };
 
-// acme/kit handles define with `define`, in extend.
+// acme/kit handles define with `define`, in `stage`.
 export const kitPlugin = (
   define: (all: ReadonlyArray<Profile>) => Effect.Effect<ReadonlyArray<Profile>>,
+  stage: Stage = "extend",
 ) =>
   Plugin.define(Plugin.api("acme/kit", {}), {
     requires: [ProfilesApi],
-    setup: () => Hooks.on(ProfilesApi.hooks.define, define, { stage: "extend" }),
+    setup: () => Hooks.on(ProfilesApi.hooks.define, define, { stage }),
   });
 
 export const appending =

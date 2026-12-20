@@ -242,3 +242,17 @@ file = 'plugins/profiles/src/index.ts'
 find = 'requires: [LoopApi, ToolsApi],'
 replace = 'requires: [LoopApi],'
 catcher = { test = 'plugins/profiles/src/settings.test.ts', title = 'is off while pico/loop and pico/tools are off' }
+
+[[mutant]]
+id = "profiles: final handlers of expose see the tools a profile leaves out"
+file = 'plugins/profiles/src/index.ts'
+find = '{ stage: "filter", timeout: filterTimeout },'
+replace = '{ stage: "final", timeout: filterTimeout },'
+catcher = { test = 'plugins/profiles/src/filter.test.ts', title = 'hands the final handlers of expose only the tools the profile keeps' }
+
+[[mutant]]
+id = "profiles: pico.toml profiles arrive after the filter handlers of define"
+file = 'plugins/profiles/src/index.ts'
+find = 'stage: "extend",'
+replace = 'stage: "filter",'
+catcher = { test = 'plugins/profiles/src/define.test.ts', title = 'lets a filter handler remove a pico.toml profile' }

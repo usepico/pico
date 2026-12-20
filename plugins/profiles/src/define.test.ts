@@ -177,4 +177,21 @@ describe("the profiles plugins define", () => {
         ]);
       }).pipe(Effect.scoped),
   );
+
+  it.effect("lets a filter handler remove a pico.toml profile", () =>
+    Effect.gen(function* () {
+      const remover = kitPlugin(
+        (all) => Effect.succeed(all.filter(({ name }) => name !== "worker")),
+        "filter",
+      );
+      const { result } = yield* withKernel(
+        yield* tempDir,
+        [],
+        { profiles: { worker: {} } },
+        [remover],
+        assign(S1, "worker"),
+      );
+      expect(result).toStrictEqual({ _tag: "ProfileNotFound", profile: "worker", known: [] });
+    }).pipe(Effect.scoped),
+  );
 });

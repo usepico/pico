@@ -14,10 +14,10 @@ import {
   readAll,
   replyWith,
   result,
+  rule,
   S1,
   said,
   send,
-  type Session,
   text,
   untilRunEnds,
   user,
@@ -32,129 +32,150 @@ const sendText = (nth: number, words: string) =>
 
 const thinking = { type: "thinking", text: "先查打印队列" } as const;
 
-// R1 ends Done after a call and its result; its last reply has thinking and a native. R2 is
-// interrupted while its call c2 runs. R3 starts with U3, and its first request is returned.
-const threeRuns = ({ answer, held }: Session) =>
-  Effect.gen(function* () {
-    yield* start;
-    yield* sendText(1, "U1");
-    yield* answer(replyWith([thinking, call("c1")]));
-    yield* answer(replyWith([thinking, { type: "text", text: "c1" }], { signed: "R1" }));
-    yield* untilRunEnds(S1, 1);
-    yield* sendText(2, "U2");
-    yield* answer(replyWith([call("c2")]));
-    yield* held("c2");
-    yield* Actions.call(interrupt, { session: S1 });
-    yield* untilRunEnds(S1, 2);
-    yield* sendText(3, "U3");
-  });
+const spy = (stage: "extend" | "final", into: Array<ReadonlyArray<LoopEntry>>) =>
+  Hooks.on(
+    LoopApi.hooks.request,
+    (request) => Effect.sync(() => (into.push(request.entries), request)),
+    { stage },
+  );
 
-const messages = (seen: ReadonlyArray<{ readonly messages: unknown }>) =>
-  seen.map(({ messages }) => messages);
+const rows = (entries: ReadonlyArray<{ readonly seq: number; readonly kind: string }> = []) =>
+  entries.map(({ seq, kind }) => `${seq} ${kind}`);
 
-describe("the entries pico/prune keeps up to the last run that ended Done", () => {
+describe("pico/prune", () => {
   it.effect(
-    "are the inputs and the last text reply of each run, as text alone with no native; the interrupted run after it reaches the model whole",
+    "keeps the inputs, foreign entries and last text reply of each run up to the last that ended Done, at their seqs, and every entry after it, so a run of calls alone leaves its input and a run before any Done stays whole with its calls and native data; drops entries in filter and writes none",
     () =>
       Effect.gen(function* () {
-        const { seen } = yield* withSession((session) =>
-          Effect.gen(function* () {
-            yield* threeRuns(session);
-            yield* session.next;
-          }),
+        const extended: Array<ReadonlyArray<LoopEntry>> = [];
+        const passed: Array<ReadonlyArray<LoopEntry>> = [];
+        const { value, seen } = yield* withSession(
+          ({ answer, held, next, index }) =>
+            Effect.gen(function* () {
+              yield* writeText(index, "- a.ts — where? here\n");
+              yield* start;
+              yield* sendText(1, "U1");
+              yield* answer(replyWith([call("c0")]));
+              yield* held;
+              yield* Actions.call(interrupt, { session: S1 });
+              yield* untilRunEnds(S1, 1);
+              yield* sendText(2, "U2");
+              yield* answer(
+                replyWith([thinking, { type: "text", text: "x" }, call("c1")], { signed: "R0" }),
+              );
+              yield* answer(replyWith([thinking, { type: "text", text: "c1" }], { signed: "R1" }));
+              yield* untilRunEnds(S1, 2);
+              yield* Actions.call(TranscriptApi.actions.write, {
+                session: S1,
+                entries: [{ kind: "acme-note", data: { x: 1 } }],
+              });
+              yield* sendText(3, "U3");
+              yield* answer(replyWith([{ type: "text", text: "a" }, call("c4")], { signed: "R2" }));
+              yield* answer(replyWith([{ type: "text", text: "b" }, call("c5")]));
+              yield* answer(replyWith([call("c2")]));
+              yield* held;
+              yield* Actions.call(interrupt, { session: S1 });
+              yield* untilRunEnds(S1, 3);
+              yield* sendText(4, "U4");
+              yield* answer(text("c3"));
+              yield* untilRunEnds(S1, 4);
+              yield* sendText(5, "U5");
+              yield* next;
+              return { index, entries: yield* readAll(S1) };
+            }),
+          { more: () => Effect.andThen(spy("extend", extended), spy("final", passed)) },
         );
-        expect(messages(seen).at(-1)).toStrictEqual([
+        const notice = user(`[from pico/prune]\n${value.index}\n- a.ts — where? here`);
+        const r1 = [
           user("U1"),
-          said("c1"),
+          assistant([call("c0")]),
+          result("c0", true, "interrupted: the run ended"),
+        ];
+        const r2 = [
           user("U2"),
+          assistant([thinking, { type: "text", text: "x" }, call("c1")], { signed: "R0" }),
+          result("c1", false, "ok"),
+        ];
+        const r3 = [
+          assistant([{ type: "text", text: "a" }, call("c4")], { signed: "R2" }),
+          result("c4", false, "ok"),
+          assistant([{ type: "text", text: "b" }, call("c5")]),
+          result("c5", false, "ok"),
           assistant([call("c2")]),
           result("c2", true, "interrupted: the run ended"),
-          user("U3"),
-        ]);
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "fold an interrupted run once a later run ends Done, so a reply with calls alone leaves no message",
-    () =>
-      Effect.gen(function* () {
-        const { seen } = yield* withSession((session) =>
-          Effect.gen(function* () {
-            yield* threeRuns(session);
-            yield* session.answer(text("c3"));
-            yield* untilRunEnds(S1, 3);
-            yield* sendText(4, "U4");
-            yield* session.next;
-          }),
+        ];
+        const folded = [user("U1"), user("U2"), said("c1"), user("U3")];
+        expect(seen.map(({ messages }) => messages)).toStrictEqual(
+          [
+            [user("U1")],
+            [...r1, user("U2")],
+            [...r1, ...r2],
+            folded,
+            [...folded, ...r3.slice(0, 2)],
+            [...folded, ...r3.slice(0, 4)],
+            [...folded, ...r3, user("U4")],
+            [...folded, said("b"), user("U4"), said("c3"), user("U5")],
+          ].map((messages) => [...messages, notice]),
         );
-        expect(messages(seen).at(-1)).toStrictEqual([
-          user("U1"),
-          said("c1"),
-          user("U2"),
-          user("U3"),
-          said("c3"),
-          user("U4"),
+        expect(seen.map(({ system }) => system)).toStrictEqual(seen.map(() => [rule(value.index)]));
+        expect(rows(value.entries)).toStrictEqual([
+          "1 model",
+          "2 input",
+          "3 run-start",
+          "4 model-result",
+          "5 run-end",
+          "6 input",
+          "7 run-start",
+          "8 model-result",
+          "9 tool-result",
+          "10 model-result",
+          "11 run-end",
+          "12 acme-note",
+          "13 input",
+          "14 run-start",
+          "15 model-result",
+          "16 tool-result",
+          "17 model-result",
+          "18 tool-result",
+          "19 model-result",
+          "20 run-end",
+          "21 input",
+          "22 run-start",
+          "23 model-result",
+          "24 run-end",
+          "25 input",
+          "26 run-start",
         ]);
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "keep of each run the last reply that has text, though a later reply of the run has calls alone",
-    () =>
-      Effect.gen(function* () {
-        const { seen } = yield* withSession(({ answer, held, next }) =>
-          Effect.gen(function* () {
-            yield* start;
-            yield* sendText(1, "U1");
-            yield* answer(replyWith([{ type: "text", text: "a" }, call("c1")]));
-            yield* answer(replyWith([{ type: "text", text: "b" }, call("c4")]));
-            yield* answer(replyWith([call("c3")]));
-            yield* held("c3");
-            yield* Actions.call(interrupt, { session: S1 });
-            yield* untilRunEnds(S1, 1);
-            yield* sendText(2, "U2");
-            yield* answer(text("done"));
-            yield* untilRunEnds(S1, 2);
-            yield* sendText(3, "U3");
-            yield* next;
-          }),
+        expect(
+          value.entries.filter(({ kind }) => kind === "input").map(({ data }) => data),
+        ).toStrictEqual(
+          ["U1", "U2", "U3", "U4", "U5"].map((words) => ({ from: "test/ui", text: words })),
         );
-        expect(messages(seen).at(-1)).toStrictEqual([
-          user("U1"),
-          said("b"),
-          user("U2"),
-          said("done"),
-          user("U3"),
+        expect(rows(extended.at(-1))).toStrictEqual([...rows(value.entries), "27 input"]);
+        expect(rows(passed.at(-1))).toStrictEqual([
+          "2 input",
+          "6 input",
+          "10 model-result",
+          "12 acme-note",
+          "13 input",
+          "17 model-result",
+          "21 input",
+          "23 model-result",
+          "25 input",
+          "26 run-start",
+          "27 input",
         ]);
+        expect(passed.at(-1)?.[3]).toStrictEqual({
+          seq: 12,
+          kind: "acme-note",
+          key: null,
+          data: { x: 1 },
+        });
       }).pipe(Effect.scoped),
   );
 
-  it.effect("keep a notice that came in during a folded run as a message at its place", () =>
-    Effect.gen(function* () {
-      const { seen } = yield* withSession(({ answer, next, reply }) =>
-        Effect.gen(function* () {
-          yield* start;
-          yield* sendText(1, "U1");
-          const first = yield* next;
-          yield* Actions.call(notify, { session: S1, id: input(2), text: "job 7 finished" });
-          yield* reply(first, replyWith([call("c1")]));
-          yield* answer(text("c1"));
-          yield* untilRunEnds(S1, 1);
-          yield* sendText(3, "U3");
-          yield* next;
-        }),
-      );
-      expect(messages(seen).at(-1)).toStrictEqual([
-        user("U1"),
-        user("[from test/ui]\njob 7 finished"),
-        said("c1"),
-        user("U3"),
-      ]);
-    }).pipe(Effect.scoped),
-  );
-
   it.effect(
-    "keep a notice that came in while the run's last reply was written after that reply",
+    "keeps a notice at its place: before the last reply of a folded run it came in during, and after a last reply written while it came in",
     () =>
       Effect.gen(function* () {
         const { seen } = yield* withSession(({ answer, next, reply }) =>
@@ -163,209 +184,25 @@ describe("the entries pico/prune keeps up to the last run that ended Done", () =
             yield* sendText(1, "U1");
             const first = yield* next;
             yield* Actions.call(notify, { session: S1, id: input(2), text: "job 7 finished" });
-            yield* reply(first, text("c1"));
+            yield* reply(first, replyWith([call("c1")]));
+            const second = yield* next;
+            yield* Actions.call(notify, { session: S1, id: input(3), text: "job 8 finished" });
+            yield* reply(second, text("c1"));
             yield* untilRunEnds(S1, 1);
             yield* answer(text("c2"));
             yield* untilRunEnds(S1, 2);
-            yield* sendText(3, "U3");
+            yield* sendText(4, "U4");
             yield* next;
           }),
         );
-        expect(messages(seen).at(-1)).toStrictEqual([
+        expect(seen.at(-1)?.messages).toStrictEqual([
           user("U1"),
-          said("c1"),
           user("[from test/ui]\njob 7 finished"),
+          said("c1"),
+          user("[from test/ui]\njob 8 finished"),
           said("c2"),
-          user("U3"),
+          user("U4"),
         ]);
       }).pipe(Effect.scoped),
-  );
-});
-
-describe("the request pico/prune passes on", () => {
-  it.effect(
-    "holds each kept entry, the rewritten reply included, at its seq in the transcript",
-    () =>
-      Effect.gen(function* () {
-        const passed: Array<ReadonlyArray<LoopEntry>> = [];
-        const { value } = yield* withSession(
-          (session) =>
-            Effect.gen(function* () {
-              yield* threeRuns(session);
-              yield* session.next;
-              return yield* readAll(S1);
-            }),
-          {
-            more: () =>
-              Hooks.on(
-                LoopApi.hooks.request,
-                (request) =>
-                  Effect.sync(() => {
-                    passed.push(request.entries);
-                    return request;
-                  }),
-                { stage: "final" },
-              ),
-          },
-        );
-        const cut = value.findIndex(({ kind }) => kind === "run-end");
-        const u1 = value.find(({ kind }) => kind === "input");
-        const c1 = value.slice(0, cut).findLast(({ kind }) => kind === "model-result");
-        expect(passed.at(-1)?.map(({ seq, kind }) => ({ seq, kind }))).toStrictEqual(
-          [u1, c1, ...value.slice(cut + 1)].map((entry) => ({
-            seq: entry?.seq,
-            kind: entry?.kind,
-          })),
-        );
-        expect(passed.at(-1)?.[1]?.data).toMatchObject({ content: [{ type: "text", text: "c1" }] });
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect("keeps an entry of a kind pico/loop does not write, at its seq and with its data", () =>
-    Effect.gen(function* () {
-      const passed: Array<ReadonlyArray<LoopEntry>> = [];
-      const { value } = yield* withSession(
-        ({ answer, next }) =>
-          Effect.gen(function* () {
-            yield* start;
-            yield* sendText(1, "U1");
-            yield* answer(text("c1"));
-            yield* untilRunEnds(S1, 1);
-            yield* Actions.call(TranscriptApi.actions.write, {
-              session: S1,
-              entries: [{ kind: "acme-note", data: { x: 1 } }],
-            });
-            yield* sendText(2, "U2");
-            yield* answer(text("c2"));
-            yield* untilRunEnds(S1, 2);
-            yield* sendText(3, "U3");
-            yield* next;
-            return yield* readAll(S1);
-          }),
-        {
-          more: () =>
-            Hooks.on(
-              LoopApi.hooks.request,
-              (request) => Effect.sync(() => (passed.push(request.entries), request)),
-              { stage: "final" },
-            ),
-        },
-      );
-      const note = value.find(({ kind }) => kind === "acme-note");
-      expect(passed.at(-1)?.map(({ kind }) => kind)).toStrictEqual([
-        "input",
-        "model-result",
-        "acme-note",
-        "input",
-        "model-result",
-        "input",
-        "run-start",
-      ]);
-      expect(passed.at(-1)?.[2]).toStrictEqual({
-        seq: note?.seq,
-        kind: "acme-note",
-        key: null,
-        data: { x: 1 },
-      });
-    }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "drops entries in filter, so an extend handler of a plugin whose name sorts after pico/prune sees every entry of the transcript",
-    () =>
-      Effect.gen(function* () {
-        const extended: Array<ReadonlyArray<LoopEntry>> = [];
-        const { value } = yield* withSession(
-          (session) =>
-            Effect.gen(function* () {
-              yield* threeRuns(session);
-              yield* session.next;
-              return yield* readAll(S1);
-            }),
-          {
-            more: () =>
-              Hooks.on(
-                LoopApi.hooks.request,
-                (request) =>
-                  Effect.sync(() => {
-                    extended.push(request.entries);
-                    return request;
-                  }),
-                { stage: "extend" },
-              ),
-          },
-        );
-        expect(extended.at(-1)?.map(({ seq, kind }) => ({ seq, kind }))).toStrictEqual(
-          value.map(({ seq, kind }) => ({ seq, kind })),
-        );
-      }).pipe(Effect.scoped),
-  );
-});
-
-describe("a session with no run that ended Done", () => {
-  it.effect("sends the model the messages it sends without pico/prune", () =>
-    Effect.gen(function* () {
-      const script = ({ answer, held, next }: Session) =>
-        Effect.gen(function* () {
-          yield* start;
-          yield* sendText(1, "U1");
-          yield* answer(replyWith([thinking, call("c1")]));
-          yield* answer(replyWith([{ type: "text", text: "a" }, call("c2")], { signed: "R1" }));
-          yield* held("c2");
-          yield* Actions.call(interrupt, { session: S1 });
-          yield* untilRunEnds(S1, 1);
-          yield* sendText(2, "U2");
-          yield* next;
-        });
-      const pruned = yield* withSession(script);
-      const plain = yield* withSession(script, { withoutPrune: true });
-      expect(messages(pruned.seen)).toStrictEqual(messages(plain.seen));
-      expect(messages(plain.seen).at(-1)).toHaveLength(6);
-    }).pipe(Effect.scoped),
-  );
-});
-
-describe("pico/prune and the transcript", () => {
-  it.effect("writes no entry to the transcript, though the model reads its INDEX notice", () =>
-    Effect.gen(function* () {
-      const { value, seen } = yield* withSession(({ answer, index }) =>
-        Effect.gen(function* () {
-          yield* writeText(index, "- src/a.ts — where? a finding\n");
-          yield* start;
-          yield* sendText(1, "U1");
-          yield* answer(replyWith([call("c1")]));
-          yield* answer(text("c1"));
-          yield* untilRunEnds(S1, 1);
-          yield* sendText(2, "U2");
-          yield* answer(text("c2"));
-          return { index, entries: yield* untilRunEnds(S1, 2) };
-        }),
-      );
-      expect(value.entries.map(({ kind }) => kind)).toStrictEqual([
-        "model",
-        "input",
-        "run-start",
-        "model-result",
-        "tool-result",
-        "model-result",
-        "run-end",
-        "input",
-        "run-start",
-        "model-result",
-        "run-end",
-      ]);
-      expect(
-        value.entries.filter(({ kind }) => kind === "input").map(({ data }) => data),
-      ).toStrictEqual([
-        { from: "test/ui", text: "U1" },
-        { from: "test/ui", text: "U2" },
-      ]);
-      expect(messages(seen).at(-1)).toStrictEqual([
-        user("U1"),
-        said("c1"),
-        user("U2"),
-        user(`[from pico/prune]\n${value.index}\n- src/a.ts — where? a finding`),
-      ]);
-    }).pipe(Effect.scoped),
   );
 });

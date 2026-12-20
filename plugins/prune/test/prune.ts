@@ -1,9 +1,9 @@
 // Runs pico/prune on a real kernel with the real pico/transcript and pico/loop, beside a pico/models
 // double whose requests wait until the test answers them, and a test plugin that answers tool calls.
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
-import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Queue from "effect/Queue";
 import { type Script, tempDir, withKernel } from "@usepico/kernel/testing";
 import { Hooks } from "@usepico/kernel-api";
 import { loop } from "@usepico/loop";
@@ -18,7 +18,6 @@ import {
   type ReplyInput,
   type ReplyOutput,
   reply,
-  type ScriptedModels,
   scriptedModels,
 } from "@usepico/models/testing";
 import { prune } from "@usepico/prune";
@@ -27,7 +26,7 @@ import { SessionId } from "@usepico/transcript/api";
 
 export { tempDir, warningsInto } from "@usepico/kernel/testing";
 export { readAll } from "@usepico/loop/testing";
-export { fable, type ReplyInput, replyWith, text, user } from "@usepico/models/testing";
+export { fable, replyWith, text, user } from "@usepico/models/testing";
 
 export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 
@@ -37,7 +36,6 @@ const ids = [
   "01KDVDNB2B3W6KX8M3RXZ0Q4QT",
   "01KDVDNB2B3W6KX8M3RXZ0Q4QV",
   "01KDVDNB2B3W6KX8M3RXZ0Q4QW",
-  "01KDVDNB2B3W6KX8M3RXZ0Q4QX",
 ].map((id) => InputId.make(id));
 
 // The id of the session's nth input, from 1.
@@ -55,10 +53,11 @@ export const call = (id: string) =>
     input: {},
   }) as const;
 
-export const assistant = (parts: ReadonlyArray<ReplyPart>) => ({
+export const assistant = (parts: ReadonlyArray<ReplyPart>, native?: unknown) => ({
   role: "assistant",
   model: fable,
   parts,
+  ...(native === undefined ? {} : { native }),
 });
 
 export const said = (words: string) => assistant([{ type: "text", text: words }]);
@@ -96,7 +95,6 @@ export const isDirectory = (path: string) =>
   );
 
 export interface Session {
-  readonly models: ScriptedModels;
   // pico/prune's data directory.
   readonly data: string;
   // The session's INDEX.md, which pico/prune reads.
@@ -106,20 +104,14 @@ export interface Session {
   // The next request, left unanswered.
   readonly next: Effect.Effect<HeldRequest>;
   readonly reply: (request: HeldRequest, reply: ReplyOutput) => Effect.Effect<void>;
-  // Waits until the tool call with this id runs; it runs until the run is interrupted.
-  readonly held: (id: string) => Effect.Effect<void>;
+  // Waits until the next tool call c0 or c2 runs; each runs until its run is interrupted.
+  readonly held: Effect.Effect<void>;
 }
 
 export interface Options {
-  // Leaves pico/prune out of the kernel.
-  readonly withoutPrune?: boolean;
   // More handlers test/ui registers, which sorts after pico/prune.
   readonly more?: () => Effect.Effect<void, never, Hooks>;
 }
-
-// The calls the tool-call handler of test/ui holds until the run is interrupted; it answers every
-// other call with "ok".
-const heldCalls = ["c2", "c3"];
 
 // Runs script on a kernel in root, or a temp directory, once every plugin is up.
 export const withSession = <A>(
@@ -130,30 +122,23 @@ export const withSession = <A>(
   Effect.gen(function* () {
     const dir = root ?? (yield* tempDir);
     const models = yield* scriptedModels;
-    const started = new Map<string, Deferred.Deferred<void>>();
-    for (const id of heldCalls) started.set(id, Deferred.makeUnsafe<void>());
+    const started = yield* Queue.unbounded<void>();
     const data = `${dir}/prune`;
     const session: Session = {
-      models,
       data,
       index: `${data}/${S1}/INDEX.md`,
       answer: (output) => Effect.map(answer(models, output), ({ input }) => input),
       next: nextRequest(models),
       reply: (request, output) => Effect.asVoid(reply(request, output)),
-      held: (id) => {
-        const deferred = started.get(id);
-        return deferred === undefined ? Effect.die(`${id} is not held`) : Deferred.await(deferred);
-      },
+      held: Queue.take(started),
     };
     const handlers = Effect.andThen(
       Hooks.on(
         LoopApi.hooks["tool-call"],
-        (value) => {
-          const hold = started.get(value.call.id);
-          return hold === undefined
-            ? Effect.succeed({ ...value, result: { failed: false, text: "ok" } })
-            : Effect.andThen(Deferred.succeed(hold, undefined), Effect.never);
-        },
+        (value) =>
+          value.call.id === "c0" || value.call.id === "c2"
+            ? Effect.andThen(Queue.offer(started, undefined), Effect.never)
+            : Effect.succeed({ ...value, result: { failed: false, text: "ok" } }),
         { stage: "extend" },
       ),
       options.more?.() ?? Effect.void,
@@ -163,7 +148,7 @@ export const withSession = <A>(
         ["transcript", transcript],
         ["models", models.definition],
         ["loop", loop],
-        ...(options.withoutPrune === true ? [] : [["prune", prune] as const]),
+        ["prune", prune],
       ],
       script(session),
       { dir, handlers },
@@ -173,3 +158,10 @@ export const withSession = <A>(
   });
 
 export const { create, send, notify, interrupt } = LoopApi.actions;
+
+export const rule = (path: string) =>
+  [
+    "# Ended runs",
+    "A run starts at a user message and ends at your last reply to it. When a run completes, later requests keep only the user messages and the last reply of that run and every run before it. Write each last reply so the next run can rely on it alone.",
+    `Before that reply, append to ${path} one line per finding the reply leaves out: \`- <paths> — <question>? <answer>\`. Each request carries this file's newest lines.`,
+  ].join("\n");

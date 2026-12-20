@@ -167,6 +167,10 @@ export const inputsKeyed = (key: string) => (entries: ReadonlyArray<Entry>) =>
 // Lets every other fiber take many turns, for a check that something did not happen.
 export const settle = Effect.repeat(Effect.yieldNow, { times: 100 });
 
+// Yields to other fibers until holds() is true, for what a fiber the test does not join records.
+export const untilTrue = (holds: () => boolean): Effect.Effect<void> =>
+  Effect.suspend(() => (holds() ? Effect.void : Effect.andThen(Effect.yieldNow, untilTrue(holds))));
+
 export const notice = (said: string) => user(`[from pico/jobs]\n${said}`);
 
 export const failureOf = <A, R>(effect: Effect.Effect<A, ActionFailed, R>) =>

@@ -27,6 +27,7 @@ import {
   settle,
   until,
   untilSleeping,
+  untilTrue,
   watchedLoop,
 } from "../test/jobs.ts";
 
@@ -54,17 +55,20 @@ describe("delivery", () => {
           { dir, loop: first.definition },
         );
         const second = watchedLoop({ [J3]: "before" });
+        const tries = (id: string) => second.notified.filter((notified) => notified === id).length;
         const resent = yield* asUi(
           models,
           Effect.gen(function* () {
             const entries = yield* until(S1, (all) => inputsKeyed(J1)(all).length > 0);
-            yield* begin({ id: J4, session: S9, title: "gone" });
-            yield* end({ id: J4, state: "done", report: "nobody reads this" });
-            yield* begin({ id: J6, session: S1, title: "bun check" });
-            yield* end({ id: J6, state: "done", report: "ok" });
-            yield* settle;
+            yield* untilTrue(() => second.answered.length === 2);
             yield* begin({ id: J3, session: S1, title: "bun build" });
             yield* end({ id: J3, state: "failed", report: "exit 1" });
+            yield* begin({ id: J4, session: S9, title: "gone" });
+            yield* end({ id: J4, state: "done", report: "nobody reads this" });
+            yield* untilTrue(() => tries(J3) === 2);
+            yield* begin({ id: J6, session: S1, title: "bun check" });
+            yield* end({ id: J6, state: "done", report: "ok" });
+            yield* untilTrue(() => tries(J3) === 3);
             return inputsKeyed(J1)(entries).map(({ data }) => data);
           }),
           { dir, loop: second.definition },
@@ -74,6 +78,7 @@ describe("delivery", () => {
           models,
           Effect.gen(function* () {
             const entries = yield* until(S1, (all) => inputsKeyed(J3)(all).length > 0);
+            yield* untilTrue(() => third.answered.length === 1);
             const listed = yield* Actions.call(JobsApi.actions.list, { session: S1 });
             yield* end({ id: J2, state: "done", report: "clean" });
             return {
@@ -92,15 +97,15 @@ describe("delivery", () => {
             notice: true,
           },
         ]);
-        expect(second.notified).toStrictEqual([J5, J1, J4, J6, J3]);
-        expect(second.answered).toStrictEqual([
-          `${J5} Duplicate`,
+        expect(second.notified).toStrictEqual([J5, J1, J3, J4, J3, J6, J3]);
+        expect(second.answered.toSorted()).toStrictEqual([
           `${J1} Sent`,
           `${J4} NoSession`,
+          `${J5} Duplicate`,
           `${J6} Sent`,
         ]);
         expect(third.notified).toStrictEqual([J3, J2]);
-        expect(third.answered).toStrictEqual([`${J3} Sent`, `${J2} Sent`]);
+        expect(third.answered.toSorted()).toStrictEqual([`${J2} Sent`, `${J3} Sent`]);
         expect(last).toStrictEqual({ notices: [1, 1, 1, 1], running: [J2] });
       }).pipe(Effect.scoped),
   );

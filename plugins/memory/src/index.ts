@@ -51,7 +51,7 @@ export const memory = Plugin.define(MemoryApi, {
                 ? []
                 : [
                     {
-                      seq: Seq.make((request.entries.at(-1)?.seq ?? -1) + 1),
+                      seq: Seq.make(request.last + 1),
                       kind: "input",
                       key: InputId.make(yield* newUlid),
                       data: { from: MemoryApi.name, notice: true, text },

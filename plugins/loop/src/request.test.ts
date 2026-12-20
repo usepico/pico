@@ -1,9 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { Actions, Hooks, PluginName } from "@usepico/kernel-api";
-import { InputId, LoopApi, type LoopEntry } from "@usepico/loop/api";
+import { InputId, isForeign, LoopApi, type LoopEntry } from "@usepico/loop/api";
 import { ToolCallId, ToolName } from "@usepico/models/api";
-import { Seq } from "@usepico/transcript/api";
+import { Seq, TranscriptApi } from "@usepico/transcript/api";
 import {
   answer,
   asUi,
@@ -22,7 +22,7 @@ import {
   user,
 } from "../test/loop.ts";
 
-const { create, send } = LoopApi.actions;
+const { create, render, send } = LoopApi.actions;
 const request = LoopApi.hooks.request;
 type Request = typeof request.value.Type;
 
@@ -37,7 +37,7 @@ const appendingNotice = () =>
         entries: [
           ...value.entries,
           {
-            seq: Seq.make((value.entries.at(-1)?.seq ?? -1) + 1),
+            seq: Seq.make(value.last + 1),
             kind: "input",
             key: notice,
             data: { from: PluginName.make("test/x"), notice: true, text: "INDEX" },
@@ -62,7 +62,7 @@ const assistant = (said: string) => ({
 
 describe("the request hook's entries", () => {
   it.effect(
-    "are the session's loop entries in the transcript, in seq order, and the value has no messages",
+    "are the session's loop entries in the transcript, in seq order, last is the newest one's seq, and the value has no messages",
     () =>
       Effect.gen(function* () {
         const models = yield* scriptedModels;
@@ -89,6 +89,7 @@ describe("the request hook's entries", () => {
         expect(Object.keys(values[0] ?? {}).toSorted()).toStrictEqual([
           "cwd",
           "entries",
+          "last",
           "model",
           "session",
           "system",
@@ -97,6 +98,7 @@ describe("the request hook's entries", () => {
         expect(values[0]?.entries.map(({ seq, kind }) => ({ seq, kind }))).toStrictEqual(
           transcriptAtRequest.map(({ seq, kind }) => ({ seq, kind })),
         );
+        expect(values[0]?.last).toBe(transcriptAtRequest.at(-1)?.seq);
         expect(transcriptAtRequest.map(({ kind }) => kind)).toStrictEqual([
           "model",
           "input",
@@ -250,7 +252,7 @@ describe("the request hook's entries", () => {
                       entries: [
                         ...value.entries,
                         {
-                          seq: Seq.make((value.entries.at(-1)?.seq ?? -1) + 1),
+                          seq: Seq.make(value.last + 1),
                           kind: "input",
                           key: InputId.make("not-a-ulid", { disableChecks: true }),
                           data: { from: PluginName.make("test/y"), notice: true, text: "BAD" },
@@ -265,6 +267,193 @@ describe("the request hook's entries", () => {
         expect(models.seen.map(({ messages }) => messages)).toStrictEqual([
           [user("hi"), user("[from test/x]\nINDEX")],
         ]);
+      }).pipe(Effect.scoped),
+  );
+});
+
+// Appends an input from test/x at the seq at picks, with key.
+const appendingAt = (at: (value: Request) => Seq, key: InputId = notice) =>
+  Hooks.on(
+    request,
+    (value) =>
+      Effect.succeed({
+        ...value,
+        entries: [
+          ...value.entries,
+          {
+            seq: at(value),
+            kind: "input",
+            key,
+            data: { from: PluginName.make("test/x"), notice: true, text: "INDEX" },
+          } satisfies LoopEntry,
+        ],
+      }),
+    { stage: "extend" },
+  );
+
+const seqOf = (
+  entries: ReadonlyArray<{ readonly seq: Seq; readonly kind: string }>,
+  kind: string,
+) => entries.find((entry) => entry.kind === kind)?.seq ?? Seq.make(-1);
+
+const renderFailure = Effect.map(
+  Effect.flip(Effect.andThen(Actions.call(render, { session: S1 }), Effect.die("it rendered"))),
+  ({ reason }) => reason.message,
+);
+
+const refused = (kind: string, at: number, last: number) =>
+  `the request hook added an entry of kind ${kind} at seq ${at}, at or below the session's newest seq ${last}; an added entry needs a seq above ${last}`;
+
+describe("an entry a request handler adds", () => {
+  it.effect(
+    "at the seq of a session entry of another kind fails the request: the run ends Failed and render fails, both naming the seq and the newest seq; above last it reaches the model",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        let above = false;
+        const seen = yield* asUi(
+          models,
+          Effect.gen(function* () {
+            const created = yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+            const rendered = yield* renderFailure;
+            const model = seqOf(yield* readAll(S1), "model");
+            yield* Actions.call(send, { session: S1, id: I1, text: "hi" });
+            const failedRun = yield* until(S1, runEnds(1));
+            above = true;
+            const renderedAbove = yield* Actions.call(render, { session: S1 });
+            yield* Actions.call(send, { session: S1, id: I2, text: "again" });
+            const next = yield* answer(models, text("你好"));
+            yield* until(S1, runEnds(2));
+            return { created, model, failedRun, rendered, renderedAbove, next };
+          }),
+          {
+            more: () =>
+              appendingAt((value) =>
+                above ? Seq.make(value.last + 1) : seqOf(value.entries, "model"),
+              ),
+          },
+        );
+        const { model } = seen;
+        expect(seen.created).toStrictEqual({ _tag: "Created" });
+        expect(seen.rendered).toBe(refused("input", model, model));
+        expect(seen.failedRun.at(-1)?.data).toStrictEqual({
+          _tag: "Failed",
+          error: refused("input", model, seqOf(seen.failedRun, "run-start")),
+        });
+        expect(
+          "messages" in seen.renderedAbove && seen.renderedAbove.messages.at(-1),
+        ).toStrictEqual(user("[from test/x]\nINDEX"));
+        expect(models.seen).toHaveLength(1);
+        expect(seen.next.input.messages.at(-1)).toStrictEqual(user("[from test/x]\nINDEX"));
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "at the seq of a session input with another key fails the request, while a filter handler that changes the data of an entry in place reaches the model",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        const seen = yield* asUi(
+          models,
+          Effect.gen(function* () {
+            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+            yield* Actions.call(TranscriptApi.actions.write, {
+              session: S1,
+              entries: [{ kind: "input", key: I1, data: { from: "test/ui", text: "hi" } }],
+            });
+            const input = seqOf(yield* readAll(S1), "input");
+            return { input, rendered: yield* renderFailure };
+          }),
+          { more: () => appendingAt((value) => seqOf(value.entries, "input")) },
+        );
+        expect(seen.rendered).toBe(refused("input", seen.input, seen.input));
+
+        const changed = yield* scriptedModels;
+        const rendered = yield* asUi(
+          changed,
+          Effect.gen(function* () {
+            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+            yield* Actions.call(send, { session: S1, id: I1, text: "hi" });
+            const rendered = yield* Actions.call(render, { session: S1 });
+            yield* answer(changed, text("你好"));
+            yield* until(S1, runEnds(1));
+            return rendered;
+          }),
+          {
+            more: () =>
+              Hooks.on(
+                request,
+                (value) =>
+                  Effect.succeed({
+                    ...value,
+                    entries: value.entries.map((entry) =>
+                      !isForeign(entry) && entry.kind === "input" && entry.key === I1
+                        ? { ...entry, data: { from: PluginName.make("test/ui"), text: "hello" } }
+                        : entry,
+                    ),
+                  }),
+                { stage: "filter" },
+              ),
+          },
+        );
+        expect("messages" in rendered && rendered.messages).toStrictEqual([user("hello")]);
+        expect(changed.seen.map(({ messages }) => messages)).toStrictEqual([[user("hello")]]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("at the seq of an entry of another kind with the same key fails the request", () =>
+    Effect.gen(function* () {
+      const models = yield* scriptedModels;
+      const seen = yield* asUi(
+        models,
+        Effect.gen(function* () {
+          yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+          yield* Actions.call(TranscriptApi.actions.write, {
+            session: S1,
+            entries: [{ kind: "acme/note", key: I1, data: {} }],
+          });
+          const note = seqOf(yield* readAll(S1), "acme/note");
+          return { note, rendered: yield* renderFailure };
+        }),
+        { more: () => appendingAt((value) => seqOf(value.entries, "acme/note"), I1) },
+      );
+      expect(seen.rendered).toBe(refused("input", seen.note, seen.note));
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "pushed into the entries the hook started with, at the seq of an entry it then drops from them in place, fails the request",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        const seen = yield* asUi(
+          models,
+          Effect.gen(function* () {
+            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+            const model = seqOf(yield* readAll(S1), "model");
+            return { model, rendered: yield* renderFailure };
+          }),
+          {
+            more: () =>
+              Hooks.on(
+                request,
+                (value) => {
+                  const entries = value.entries as Array<LoopEntry>;
+                  const at = entries.findIndex((entry) => entry.kind === "model");
+                  const [dropped] = entries.splice(at, 1);
+                  entries.push({
+                    seq: dropped?.seq ?? Seq.make(-1),
+                    kind: "input",
+                    key: notice,
+                    data: { from: PluginName.make("test/x"), notice: true, text: "INDEX" },
+                  });
+                  return Effect.succeed(value);
+                },
+                { stage: "extend" },
+              ),
+          },
+        );
+        expect(seen.rendered).toBe(refused("input", seen.model, seen.model));
       }).pipe(Effect.scoped),
   );
 });

@@ -115,7 +115,7 @@ export const driveRun = (run: Run, next: (run: Run) => Effect.Effect<void>) => {
       }
       const seen = folded.last;
       if (seen === null) return yield* new RunClosed();
-      const request = yield* renderRequest(session, cwd, step.model, entries.slice());
+      const request = yield* renderRequest(session, cwd, step.model, entries.slice(), seen);
       const answer = yield* Effect.result(Actions.call(ModelsApi.actions.reply, request));
       if (answer._tag === "Failure")
         return { _tag: "Failed", error: answer.failure.message } satisfies RunEnd;

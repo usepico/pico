@@ -302,22 +302,24 @@ await tools.call("probe_hold", {})`,
           [probe.definition],
           Effect.gen(function* () {
             yield* cell(S1, dir, "const kept = 1");
-            const from = yield* Clock.currentTimeMillis;
             const timing = yield* Effect.forkChild(
-              cell(
-                S1,
-                dir,
-                `await Bun.write("${dir}/pid", String(process.pid));
+              Effect.gen(function* () {
+                const from = yield* Clock.currentTimeMillis;
+                const spun = yield* cell(
+                  S1,
+                  dir,
+                  `await Bun.write("${dir}/pid", String(process.pid));
 tools.call("probe_hold", {});
 while (true) {}`,
-                { timeout: 1 },
-              ),
+                  { timeout: 2 },
+                );
+                return { spun, took: (yield* Clock.currentTimeMillis) - from };
+              }),
             );
             yield* Deferred.await(probe.holding);
             yield* exits(yield* readPid(`${dir}/pid`));
             yield* Deferred.succeed(probe.released, undefined);
-            const spun = yield* Fiber.join(timing);
-            const took = (yield* Clock.currentTimeMillis) - from;
+            const { spun, took } = yield* Fiber.join(timing);
             return { spun, took, next: yield* cell(S1, dir, "typeof kept") };
           }).pipe(
             Effect.ensuring(Deferred.succeed(probe.released, undefined)),
@@ -326,10 +328,10 @@ while (true) {}`,
         );
         expect(result.spun).toStrictEqual({
           failed: true,
-          text: "[timed out after 1s of kernel compute; the kernel was killed and the next cell starts a new one]",
+          text: "[timed out after 2s of kernel compute; the kernel was killed and the next cell starts a new one]",
         });
-        expect(result.took).toBeGreaterThanOrEqual(1000);
-        expect(result.took).toBeLessThan(2500);
+        expect(result.took).toBeGreaterThanOrEqual(2000);
+        expect(result.took).toBeLessThan(4000);
         expect(result.next).toStrictEqual({
           failed: false,
           text: '[kernel restarted; these names from the previous kernel are gone: kept]\n"undefined"\n[ok]',

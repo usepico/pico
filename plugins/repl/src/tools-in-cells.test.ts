@@ -39,7 +39,7 @@ describe("tools in a cell", () => {
         const probe = yield* probePlugin;
         const seen: Array<unknown> = [];
         const code = `${why}
-console.log(JSON.stringify([await tools.call("probe_where", {}), await why("probe_note", { text: "x" })]))`;
+console.log(JSON.stringify([await tools.call("probe_where", {}), await tools.call("probe_note", { text: "hello world" }), await why("probe_wait", { ms: 1 })]))`;
         const { result, bodies } = yield* withKernel(
           dir,
           [[called("call_1", "repl", { code })], [said("好")]],
@@ -54,8 +54,8 @@ console.log(JSON.stringify([await tools.call("probe_where", {}), await why("prob
                   by: value.call.by,
                   chain: value.call.chain.map(({ action, by }) => ({ action, by })),
                 });
-                return value.call.action === ProbeApi.actions.note.name
-                  ? { call: value.call, decision: Decision.block("no notes in a cell") }
+                return value.call.action === ProbeApi.actions.wait.name
+                  ? { call: value.call, decision: Decision.block("no waits in a cell") }
                   : value;
               }),
             { stage: "extend" },
@@ -80,7 +80,8 @@ console.log(JSON.stringify([await tools.call("probe_where", {}), await why("prob
         expect(answer).toMatchObject({ failed: false, action: "pico/repl/run" });
         expect(printed(String(Object(answer).text))).toStrictEqual([
           { cwd: dir, session: S1 },
-          "probe_note denied: no notes in a cell",
+          { kept: "hello world" },
+          "probe_wait denied: no waits in a cell",
         ]);
         const chain = [
           { action: "pico/repl/run", by: "pico/tools" },
@@ -89,12 +90,13 @@ console.log(JSON.stringify([await tools.call("probe_where", {}), await why("prob
         expect(seen).toStrictEqual([
           { by: "pico/tools", chain },
           { by: "pico/tools", chain },
+          { by: "pico/tools", chain },
         ]);
       }).pipe(Effect.scoped),
   );
 
   it.live(
-    "tools.search answers the matching tools of the cell's session, deferred ones included, as name, description and input schema, without repl",
+    "tools.search answers the matching tools of the cell's session, deferred ones included, as name, description and input schema, without repl, and tools.call runs as the cell's session",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
@@ -113,6 +115,7 @@ console.log(JSON.stringify([await tools.call("probe_where", {}), await why("prob
             cell(S1, dir, 'console.log(JSON.stringify(await tools.search("printer note")))'),
             finds(S1, "cell kernel", "repl"),
             finds(S2, "printer note", "probe_note"),
+            cell(S2, dir, 'console.log(JSON.stringify(await tools.call("probe_where", {})))'),
           ]),
         );
         const [note, ...rest] = result;
@@ -129,6 +132,7 @@ console.log(JSON.stringify([await tools.call("probe_where", {}), await why("prob
         expect(rest).toStrictEqual([
           { failed: false, text: "false\n[ok]" },
           { failed: false, text: "false\n[ok]" },
+          { failed: false, text: `${JSON.stringify({ cwd: dir, session: S2 })}\n[ok]` },
         ]);
       }).pipe(Effect.scoped),
   );
@@ -199,11 +203,14 @@ console.log(JSON.stringify([
           cell(
             S1,
             dir,
-            'const waits = await Promise.all([1, 2, 3, 4, 5].map(() => tools.call("probe_wait", { ms: 700 }))); waits.length',
+            'console.log(JSON.stringify(await Promise.all([1, 2, 3, 4, 5].map(() => tools.call("probe_wait", { ms: 700 })))))',
             { timeout: 1 },
           ),
         );
-        expect(result).toStrictEqual({ failed: false, text: "5\n[ok]" });
+        expect(result).toStrictEqual({
+          failed: false,
+          text: `${JSON.stringify(Array(5).fill({ waited: 700 }))}\n[ok]`,
+        });
         expect(probe.counts.most).toBe(4);
       }).pipe(Effect.scoped),
   );

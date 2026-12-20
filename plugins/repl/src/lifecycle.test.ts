@@ -315,9 +315,9 @@ while (true) {}`,
             );
             yield* Deferred.await(probe.holding);
             yield* exits(yield* readPid(`${dir}/pid`));
-            const took = (yield* Clock.currentTimeMillis) - from;
             yield* Deferred.succeed(probe.released, undefined);
             const spun = yield* Fiber.join(timing);
+            const took = (yield* Clock.currentTimeMillis) - from;
             return { spun, took, next: yield* cell(S1, dir, "typeof kept") };
           }).pipe(
             Effect.ensuring(Deferred.succeed(probe.released, undefined)),

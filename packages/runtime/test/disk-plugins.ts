@@ -12,15 +12,12 @@ const buildPlugin = `${import.meta.dirname}/../../../scripts/build-plugin.ts`;
 
 const builtInto = (root: string, out: string, fixture: string) =>
   Effect.flatMap(
-    finished(
-      {
-        runtime: [process.execPath, buildPlugin],
-        args: [fixture.startsWith("/") ? fixture : `${fixtures}/${fixture}`, "--out", out],
-        root,
-        env: { BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0" },
-      },
-      "120 seconds",
-    ),
+    finished({
+      runtime: [process.execPath, buildPlugin],
+      args: [fixture.startsWith("/") ? fixture : `${fixtures}/${fixture}`, "--out", out],
+      root,
+      env: { BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0" },
+    }),
     (build) =>
       build.code === 0
         ? Effect.succeed(build.stdout.trim())

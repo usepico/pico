@@ -20,11 +20,13 @@ const sessions = {
 } as const;
 type Name = keyof typeof sessions;
 
+// Each command waits in the session's directory until the test creates its <name>.go there.
+const held = (name: Name) => `until [ -e ${name}.go ]; do sleep 0.1; done`;
 const commands: Readonly<Record<Name, string>> = {
-  first: "sleep 50; echo first",
-  second: "sleep 15; echo second",
-  third: "sleep 45; echo third",
-  fourth: "echo fourth; sleep 100",
+  first: `${held("first")}; echo first`,
+  second: `${held("second")}; echo second`,
+  third: `${held("third")}; echo third`,
+  fourth: `echo fourth; ${held("fourth")}`,
 };
 
 const Entries = Schema.Struct({
@@ -35,14 +37,11 @@ const Entries = Schema.Struct({
 const Tagged = Schema.Struct({ output: Schema.Struct({ _tag: Schema.String }) });
 const Notice = Schema.Struct({ notice: Schema.Literal(true), text: Schema.String });
 
-const within = <A, E>(what: string, seconds: number, check: Effect.Effect<A | undefined, E>) =>
+const within = <A, E>(check: Effect.Effect<A | undefined, E>) =>
   Effect.gen(function* () {
-    const deadline = (yield* Clock.currentTimeMillis) + seconds * 1000;
     for (;;) {
       const value = yield* check;
       if (value !== undefined) return value;
-      if ((yield* Clock.currentTimeMillis) > deadline)
-        return yield* Effect.die(`timed out after ${seconds}s waiting for ${what}`);
       yield* Effect.sleep("200 millis");
     }
   });
@@ -132,6 +131,20 @@ describe("pico/shell on a compiled runtime under pico start, restart and stop", 
               return { id, path: `${dir}/${id}`, pgid };
             }).pipe(Effect.provide(BunFileSystem.layer), Effect.orDie);
           const cwd = `${root}/work`;
+          // The commands name no home, so leftRunning cannot find them. Once pico is stopped and can
+          // start no more of them, a failed test kills every process working under its root.
+          yield* Effect.addFinalizer(() =>
+            Effect.andThen(
+              leftRunning(binaries, home),
+              Effect.sync(() => {
+                const cwds = Bun.spawnSync(["lsof", "-d", "cwd", "-Fpn"]).stdout.toString();
+                const pids = [...cwds.matchAll(/^p(\d+)\nfcwd\nn(.*)$/gmu)]
+                  .filter(([, , dir]) => dir === root || dir?.startsWith(`${root}/`))
+                  .map(([, pid]) => pid ?? "");
+                if (pids.length > 0) Bun.spawnSync(["kill", "-KILL", ...pids]);
+              }),
+            ),
+          );
           yield* writeFile(`${cwd}/.keep`, "");
 
           yield* lifecycle("start");
@@ -148,8 +161,6 @@ describe("pico/shell on a compiled runtime under pico start, restart and stop", 
           yield* send("third", "01KDVDNAZ9GMVY4WD7SY5WWXH3");
           const running = yield* Effect.forEach(["first", "third"] as const, (name) =>
             within(
-              `${name}'s Running result`,
-              45,
               Effect.map(entries(name), (all) => {
                 const result = all.find(({ kind }) => kind === "tool-result");
                 return result === undefined
@@ -161,10 +172,10 @@ describe("pico/shell on a compiled runtime under pico start, restart and stop", 
           yield* send("second", "01KDVDNAZ9GMVY4WD7SY5WWXH2");
           yield* send("fourth", "01KDVDNAZ9GMVY4WD7SY5WWXH4");
           const dirs = {
-            first: yield* within("first's dir", 5, commandDir("first")),
-            second: yield* within("second's dir", 10, commandDir("second")),
-            third: yield* within("third's dir", 5, commandDir("third")),
-            fourth: yield* within("fourth's dir", 10, commandDir("fourth")),
+            first: yield* within(commandDir("first")),
+            second: yield* within(commandDir("second")),
+            third: yield* within(commandDir("third")),
+            fourth: yield* within(commandDir("fourth")),
           };
           const all = Object.values(dirs);
 
@@ -175,24 +186,23 @@ describe("pico/shell on a compiled runtime under pico start, restart and stop", 
           process.kill(-dirs.fourth.pgid, "SIGKILL");
           const exitWhileStopped = (name: Name) =>
             within(
-              `${name}'s exit while pico is stopped`,
-              30,
               Effect.flatMap(FileSystem.FileSystem, (fs) =>
                 Effect.flatMap(fs.exists(`${dirs[name].path}/exit`), (there) =>
                   there ? fs.readFileString(`${dirs[name].path}/exit`) : Effect.succeed(undefined),
                 ),
               ).pipe(Effect.provide(BunFileSystem.layer), Effect.orDie),
             );
+          yield* writeFile(`${cwd}/second.go`, "");
+          yield* writeFile(`${cwd}/third.go`, "");
           const exits = {
             second: yield* exitWhileStopped("second"),
             third: yield* exitWhileStopped("third"),
           };
           yield* lifecycle("start");
+          yield* writeFile(`${cwd}/first.go`, "");
           const names = ["first", "second", "third", "fourth"] as const;
           for (const name of names)
             yield* within(
-              `${name}'s report`,
-              60,
               Effect.map(notices(name), (seen) => (seen.length > 0 ? true : undefined)),
             );
           yield* Effect.sleep("3 seconds");

@@ -1,7 +1,8 @@
 // Installs this checkout's plugins into a home the way `pico update` and install:home do, with
-// scripts/install-plugins.ts. A test file builds them once into a directory of its own, which each
-// home links to as its plugins/, and removes it when its tests end.
-import { afterAll } from "@effect/vitest";
+// scripts/install-plugins.ts. A test file builds them once, before its tests so that no test's own
+// timeout pays for the build, into a directory of its own, which each home links to as its plugins/,
+// and removes it when its tests end.
+import { afterAll, beforeAll } from "@effect/vitest";
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -19,26 +20,35 @@ const removeShared = (dir: string) =>
   );
 
 afterAll(async () => {
-  if (shared !== undefined) await removeShared(await shared);
+  const dir = await shared?.catch(() => undefined);
+  if (dir !== undefined) await removeShared(dir);
 });
 
 const build = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const dir = yield* fs.realPath(yield* fs.makeTempDirectory({ prefix: "pico-plugins-" }));
-  const run = yield* finished(
-    {
-      runtime: [process.execPath, script],
-      args: ["--home", dir],
-      root: dir,
-      env: { BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0" },
-    },
-    "120 seconds",
+  // install-plugins is killed and its dir removed 10 seconds before beforeAll gives up on the build.
+  yield* finished({
+    runtime: [process.execPath, script],
+    args: ["--home", dir],
+    root: dir,
+    env: { BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0" },
+  }).pipe(
+    Effect.timeout("110 seconds"),
+    Effect.scoped,
+    Effect.filterOrElse(
+      (run) => run.code === 0,
+      (run) => Effect.die(`install-plugins exited ${run.code}: ${run.stderr}`),
+    ),
+    Effect.onError(() => Effect.ignore(fs.remove(dir, { recursive: true }))),
   );
-  if (run.code !== 0) return yield* Effect.die(`install-plugins exited ${run.code}: ${run.stderr}`);
   return dir;
-}).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer));
+}).pipe(Effect.provide(BunFileSystem.layer));
 
-export const firstPartyPlugins = Effect.promise(() => (shared ??= Effect.runPromise(build)));
+const firstPartyPlugins = Effect.promise(() => (shared ??= Effect.runPromise(build)));
+
+// The build keeps the 120 seconds that install-plugins had on its own before it moved here.
+beforeAll(() => Effect.runPromise(Effect.asVoid(firstPartyPlugins)), 120_000);
 
 // Points the home's plugins/ and state/plugins.json at this checkout's plugins.
 export const withFirstParty = (home: string) =>

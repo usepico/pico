@@ -1,7 +1,5 @@
-import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import * as FileSystem from "effect/FileSystem";
 import {
   clientOf,
   finished,
@@ -12,7 +10,7 @@ import {
   tempDir,
   writeFile,
 } from "../test/runtime-process.ts";
-import { withFirstParty } from "../test/first-party.ts";
+import { installed } from "../test/disk-plugins.ts";
 
 const listed = { _tag: "Success", output: [] };
 const restarting = { _tag: "Success", output: { _tag: "Restarting" } };
@@ -20,16 +18,21 @@ const restarting = { _tag: "Success", output: { _tag: "Restarting" } };
 const called = (home: string, action: string) =>
   Effect.flatMap(clientOf(home), (client) => client.call(action, {})).pipe(Effect.scoped);
 
-const exitOf = (daemon: { readonly exited: Effect.Effect<number> }) =>
-  Effect.timeout(daemon.exited, "10 seconds");
-
 // Opening a FIFO to write returns once a reader has opened it, and while the writer stays open the
-// reader's read waits.
-const readerOf = (fifo: string) =>
-  Effect.flatMap(FileSystem.FileSystem, (fs) => fs.open(fifo, { flag: "w" })).pipe(
-    Effect.timeout("30 seconds"),
-    Effect.provide(BunFileSystem.layer),
-  );
+// reader's read waits. A writer process opens it, so the wait ends when the daemon exits first and
+// the test's scope can kill the writer.
+const readerOf = (root: string, fifo: string, daemon: { readonly exitCode: () => number | null }) =>
+  Effect.gen(function* () {
+    const writer = yield* spawned({
+      runtime: ["/bin/sh", "-c", 'exec 3>"$1"; echo open; exec cat', "sh"],
+      args: [fifo],
+      root,
+      stdin: "pipe",
+    });
+    while (writer.stdout() === "" && daemon.exitCode() === null) yield* Effect.sleep("20 millis");
+    if (writer.stdout() === "")
+      return yield* Effect.die(`the daemon exited ${daemon.exitCode()} before it read ${fifo}`);
+  });
 
 // Shut down as on SIGTERM: server.json gone, the home lock free for the next daemon.
 const shutDown = (root: string, home: string) =>
@@ -50,11 +53,11 @@ describe("pico-runtime daemon stops", () => {
       Effect.gen(function* () {
         const root = yield* tempDir;
         const home = `${root}/home`;
-        yield* withFirstParty(home);
+        yield* installed(root, home, {});
         const daemon = yield* spawned({ args: ["--home", home, "daemon"], root });
         yield* daemon.ready;
         expect(yield* called(home, "pico/daemon/restart")).toStrictEqual(restarting);
-        expect(yield* exitOf(daemon)).toBe(3);
+        expect(yield* daemon.exited).toBe(3);
         expect(daemon.stderr()).not.toContain("pico-daemon:");
         yield* shutDown(root, home);
       }),
@@ -67,7 +70,7 @@ describe("pico-runtime daemon stops", () => {
       Effect.gen(function* () {
         const root = yield* tempDir;
         const home = `${root}/home`;
-        yield* withFirstParty(home);
+        yield* installed(root, home, {});
         const daemon = yield* spawned({ args: ["--home", home, "daemon"], root });
         yield* daemon.ready;
         const clients = yield* Effect.all([clientOf(home), clientOf(home)], { concurrency: 2 });
@@ -89,7 +92,7 @@ describe("pico-runtime daemon stops", () => {
             { _tag: "Failure", code: "interrupted" },
             { _tag: "Disconnected" },
           ]).toContainEqual(answer);
-        expect(yield* exitOf(daemon)).toBe(3);
+        expect(yield* daemon.exited).toBe(3);
         yield* shutDown(root, home);
       }),
     60_000,
@@ -101,7 +104,7 @@ describe("pico-runtime daemon stops", () => {
       Effect.gen(function* () {
         const root = yield* tempDir;
         const home = `${root}/home`;
-        yield* withFirstParty(home);
+        yield* installed(root, home, {});
         const daemon = yield* spawned({
           args: ["--home", home, "daemon"],
           root,
@@ -111,7 +114,7 @@ describe("pico-runtime daemon stops", () => {
         yield* daemon.ready;
         expect(yield* called(home, "pico/transcript/list")).toStrictEqual(listed);
         yield* daemon.closeStdin;
-        expect(yield* exitOf(daemon)).toBe(0);
+        expect(yield* daemon.exited).toBe(0);
         expect(daemon.stderr()).not.toContain("pico-daemon:");
         yield* shutDown(root, home);
       }),
@@ -124,7 +127,7 @@ describe("pico-runtime daemon stops", () => {
       Effect.gen(function* () {
         const root = yield* tempDir;
         const home = `${root}/home`;
-        yield* withFirstParty(home);
+        yield* installed(root, home, {});
         const picoToml = `${home}/user/pico.toml`;
         yield* writeFile(`${home}/user/.keep`, "");
         Bun.spawnSync(["mkfifo", picoToml]);
@@ -134,11 +137,11 @@ describe("pico-runtime daemon stops", () => {
           stdin: "pipe",
           env: { PICO_LAUNCHER_PID: String(process.pid) },
         });
-        yield* readerOf(picoToml);
+        yield* readerOf(root, picoToml, daemon);
         expect((yield* finished({ args: ["--home", home, "daemon"], root })).code).toBe(75);
         expect(daemon.stdout()).not.toContain("pico-daemon ready");
         yield* daemon.closeStdin;
-        expect(yield* exitOf(daemon)).toBe(0);
+        expect(yield* daemon.exited).toBe(0);
         expect(daemon.stdout()).not.toContain("pico-daemon ready");
         yield* removed(picoToml);
         yield* shutDown(root, home);
@@ -152,7 +155,7 @@ describe("pico-runtime daemon stops", () => {
       Effect.gen(function* () {
         const root = yield* tempDir;
         const home = `${root}/home`;
-        yield* withFirstParty(home);
+        yield* installed(root, home, {});
         const launcher = Bun.spawn(["true"]);
         yield* Effect.promise(() => launcher.exited);
         const daemon = yield* spawned({
@@ -161,7 +164,7 @@ describe("pico-runtime daemon stops", () => {
           stdin: "/dev/null",
           env: { PICO_LAUNCHER_PID: String(launcher.pid) },
         });
-        expect(yield* exitOf(daemon)).toBe(0);
+        expect(yield* daemon.exited).toBe(0);
         expect(daemon.stderr()).not.toContain("pico-daemon:");
         yield* shutDown(root, home);
       }),
@@ -174,7 +177,7 @@ describe("pico-runtime daemon stops", () => {
       Effect.gen(function* () {
         const root = yield* tempDir;
         const home = `${root}/home`;
-        yield* withFirstParty(home);
+        yield* installed(root, home, {});
         // perl forks a child that exits at once, and never reaps it. It resets SIGCHLD first: a
         // runner that ignores SIGCHLD passes that on, and the kernel then reaps every child itself.
         const parent = yield* Effect.acquireRelease(
@@ -204,7 +207,7 @@ describe("pico-runtime daemon stops", () => {
           stdin: "/dev/null",
           env: { PICO_LAUNCHER_PID: launcher },
         });
-        expect(yield* exitOf(daemon)).toBe(0);
+        expect(yield* daemon.exited).toBe(0);
         expect(daemon.stderr()).not.toContain("pico-daemon:");
         yield* shutDown(root, home);
       }),
@@ -233,7 +236,7 @@ describe("pico-runtime daemon stops", () => {
         const daemons = yield* Effect.forEach(cases, ({ stdin, env }, index) =>
           Effect.gen(function* () {
             const home = `${root}/home-${index}`;
-            yield* withFirstParty(home);
+            yield* installed(root, home, {});
             const daemon = yield* spawned({ args: ["--home", home, "daemon"], root, stdin, env });
             yield* daemon.ready;
             return { home, daemon };

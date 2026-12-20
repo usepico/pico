@@ -255,7 +255,7 @@ describe("pico start, stop, restart and status", () => {
       Effect.gen(function* () {
         const root = yield* tempDir;
         const binaries = yield* built;
-        const home = yield* installed(root, binaries, "slow-stop");
+        const home = yield* installed(root, binaries, "held-stop");
         yield* Effect.addFinalizer(() => leftRunning(binaries, home));
         expect((yield* pico(binaries, root, ["--home", home, "start"])).code).toBe(0);
         const old = launcherStatus(binaries, home).launcher;
@@ -271,11 +271,17 @@ describe("pico start, stop, restart and status", () => {
           stderr: "",
         });
 
-        const started = yield* pico(binaries, root, ["--home", home, "start"]);
+        const starting = yield* spawned({
+          runtime: [binaries.pico],
+          args: ["--home", home, "start"],
+          root,
+        });
+        while (!starting.stdout().includes(" to stop\n")) yield* Effect.sleep("20 millis");
+        yield* writeFile(`${root}/stop`, "");
+        expect(yield* starting.exited).toBe(0);
         expect(yield* stopping.exited).toBe(0);
         const now = launcherStatus(binaries, home).launcher;
-        expect(started).toEqual({
-          code: 0,
+        expect({ stdout: starting.stdout(), stderr: starting.stderr() }).toEqual({
           stdout: `waiting for pico-launcher (pid ${old?.pid}) to stop\nstarting pico for ${home}\nwaiting for the daemon to be ready\npico is running: launcher pid ${now?.pid}, daemon pid ${now?.daemon?.pid}, version dev\n`,
           stderr: "",
         });
@@ -375,7 +381,7 @@ printf '{"current":"dev","previous":null,"staged":null,"running":"dev","launcher
       Effect.gen(function* () {
         const root = yield* tempDir;
         const binaries = yield* built;
-        const home = yield* installed(root, binaries, "slow-boot");
+        const home = yield* installed(root, binaries, "held-boot");
         yield* Effect.addFinalizer(() => leftRunning(binaries, home));
         yield* writeFile(`${home}/user/pico.toml`, "[plugins\n");
         const launcher = Bun.spawn([binaries.launcher, "--home", home], {
@@ -391,12 +397,18 @@ printf '{"current":"dev","previous":null,"staged":null,"running":"dev","launcher
         const booting = yield* pico(binaries, root, ["--home", home, "status"]);
         expect(booting.code).toBe(0);
         expect(booting.stdout).toContain(`daemon: pid ${status.launcher.daemon.pid}, starting\n`);
-        const started = yield* pico(binaries, root, ["--home", home, "start"]);
-        expect(started.code).toBe(78);
-        expect(started.stdout).toBe(
+        const started = yield* spawned({
+          runtime: [binaries.pico],
+          args: ["--home", home, "start"],
+          root,
+        });
+        while (!started.stdout().includes("ready\n")) yield* Effect.sleep("20 millis");
+        yield* writeFile(`${root}/boot`, "");
+        expect(yield* started.exited).toBe(78);
+        expect(started.stdout()).toBe(
           `pico is already running for ${home} (launcher pid ${launcher.pid})\nwaiting for the daemon to be ready\nstopped waiting\n`,
         );
-        expect(started.stderr).toMatch(
+        expect(started.stderr()).toMatch(
           /^pico: could not start the daemon: pico-launcher exited with code 78\n/u,
         );
         expect(yield* Effect.promise(() => launcher.exited)).toBe(78);
@@ -437,6 +449,42 @@ printf '{"current":"dev","previous":null,"staged":null,"running":"dev","launcher
             `^pico: pico-launcher \\(pid ${launcher.pid}\\) is gone and recorded no exit code\\n`,
             "u",
           ),
+        );
+      }).pipe(Effect.scoped),
+    60_000,
+  );
+
+  it.live(
+    "start exits with the code of a launcher that has recorded its exit but still holds the home when start looks",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const home = `${root}/home`;
+        // pico-launcher status reports a launcher that has written its exit record and not yet released
+        // its lock as stopping. This one shows none, then such a launcher, then its exit with code 78.
+        const launcher = `${root}/pico-launcher`;
+        const state = `"current":"dev","previous":null,"staged":null,"running":null`;
+        yield* writeFile(
+          launcher,
+          `#!/bin/sh
+[ "$1" = status ] || exit 78
+echo >> "${root}/looks"
+case $(wc -l < "${root}/looks") in
+  *1) echo '{${state},"launcher":null,"exited":null}' ;;
+  *2) echo '{${state},"launcher":{"pid":7,"daemon":null,"stopping":true},"exited":null}' ;;
+  *) echo '{${state},"launcher":null,"exited":{"pid":7,"code":78}}' ;;
+esac
+`,
+        );
+        Bun.spawnSync(["chmod", "+x", launcher]);
+        const started = yield* finished({
+          args: ["--home", home, "start"],
+          root,
+          env: { PICO_LAUNCHER: launcher },
+        });
+        expect(started.code).toBe(78);
+        expect(started.stderr).toMatch(
+          /^pico: could not start the daemon: pico-launcher exited with code 78\n/u,
         );
       }).pipe(Effect.scoped),
     60_000,

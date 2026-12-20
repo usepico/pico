@@ -28,7 +28,7 @@ id = 'desktop home: on Windows the user home directory is HOME'
 file = 'plugins/ui/desktop/src/main/home.ts'
 find = 'platform === "win32" ? "USERPROFILE" : "HOME"'
 replace = '"HOME"'
-catcher = { test = 'plugins/ui/desktop/src/main/home.test.ts', title = "takes the home from --home <dir> or --home=<dir>, then PICO_HOME, then then .pico-next in the user's home directory, USERPROFILE on Windows, and resolves a relative one" }
+catcher = { test = 'plugins/ui/desktop/src/main/home.test.ts', title = "takes the home from --home <dir> or --home=<dir>, then PICO_HOME, then .pico-next in the user's home directory, USERPROFILE on Windows, and resolves a relative one" }
 
 [[mutant]]
 id = "desktop home: server.json is looked for outside pico/server's data directory"

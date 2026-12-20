@@ -148,6 +148,7 @@ if (import.meta.main) {
       ],
       coverageAnalysis: "off",
       concurrency: 4,
+      timeoutMS: 30_000,
       reporters: ["json", "progress"],
       jsonReporter: { fileName: reportFile },
       inPlace: true,

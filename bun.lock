@@ -37,9 +37,6 @@
       },
       "devDependencies": {
         "@effect/platform-bun": "catalog:",
-        "@usepico/loop": "workspace:*",
-        "@usepico/models": "workspace:*",
-        "@usepico/tools": "workspace:*",
         "@usepico/transcript": "workspace:*",
       },
     },

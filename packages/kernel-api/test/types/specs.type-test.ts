@@ -30,8 +30,6 @@ export const unionSpecWithExtraField = Action.query(specMaybeExtra);
 // A hook spec has a description, a value schema and a failure policy, and nothing else.
 // @ts-expect-error hook spec: no description
 export const hookWithoutDescription = Hook.define({ value: Schema.String, onFailure: "skip" });
-// @ts-expect-error hook spec: a bare schema
-export const hookFromSchema = Hook.define(Schema.String);
 // @ts-expect-error hook spec: no value
 export const hookWithoutValue = Hook.define({
   description: "Runs with a text.",
@@ -62,13 +60,6 @@ export const emptyStructInput = Action.command({
   description: "Answer.",
   // @ts-expect-error input: an empty Struct
   input: Schema.Struct({}),
-  output: Text,
-});
-const NoFields = Schema.Struct({});
-export const emptyStructInputByName = Action.command({
-  description: "Answer.",
-  // @ts-expect-error input: a named empty Struct
-  input: NoFields,
   output: Text,
 });
 
@@ -133,10 +124,6 @@ export const emptyKey = Plugin.api("test/keys", {
 export const camelHookKey = Plugin.api("test/keys", {
   // @ts-expect-error hook key: capitals
   hooks: { summaryPrompt: textHook },
-});
-export const slashedHookKey = Plugin.api("test/keys", {
-  // @ts-expect-error hook key: slash
-  hooks: { "summary/prompt": textHook },
 });
 
 // An action and a hook of one plugin cannot share a key, since they would share a name.

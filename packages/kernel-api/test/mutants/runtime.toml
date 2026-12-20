@@ -36,7 +36,7 @@ replace = '''
             plugin: kernelName,
             description,
 '''
-catcher = { test = 'packages/kernel-api/src/plugin.test.ts', title = 'names each action and each hook' }
+catcher = { test = 'packages/kernel-api/src/plugin.test.ts', title = 'binds each hook to its plugin with the description' }
 
 [[mutant]]
 id = 'kernel-api: action keys are not checked'
@@ -215,7 +215,7 @@ id = 'kernel-api: Decision.block continues'
 file = 'packages/kernel-api/src/action-call.ts'
 find = '  block: (message: string): Decision => ({ _tag: "Block", message }),'
 replace = '  block: (message: string): Decision => ({ _tag: "Continue", input: message }),'
-catcher = { test = 'packages/kernel-api/src/action-call.test.ts', title = "blocks with the handler's message" }
+catcher = { test = 'packages/kernel-api/src/action-call.test.ts', title = 'continues with the input' }
 
 [[mutant]]
 id = 'kernel-api: ActionFailed.failed gives the Invalid reason'

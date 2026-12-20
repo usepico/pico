@@ -30,12 +30,9 @@ describe("HookFailed", () => {
       "the hook acme/transcript/before-record failed, because the handler of acme/redact ran longer than 10s",
   };
 
-  it("carries the hook, the plugin whose handler broke, and a message", () => {
+  it("carries the hook, the plugin whose handler broke, and a message, and rejects a hook name that is not <scope>/<name>/<key> in lowercase kebab", () => {
     const { _tag, hook, plugin, message } = decode(failed);
     expect({ _tag, hook, plugin, message }).toEqual(failed);
-  });
-
-  it("rejects a hook name that is not <scope>/<name>/<key> in lowercase kebab", () => {
     for (const hook of ["before-record", "acme/transcript", "acme/transcript.before-record"])
       expect(() => decode({ ...failed, hook })).toThrow(
         /a hook name, <scope>\/<name>\/<key> in lowercase kebab/,

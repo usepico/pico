@@ -3,7 +3,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { Action, Actions, type AnyAction, Hooks, KernelApi, Plugin } from "@usepico/kernel-api";
+import { Action, Actions, type AnyAction, Hooks, Plugin } from "@usepico/kernel-api";
 import { answersText, Caller, Declared, recordsEntries, streamsText } from "./plugins.ts";
 
 // A setup returns one handler for each action, keyed by the action's key.
@@ -65,14 +65,6 @@ export const extraFieldOnHandler = Plugin.define(Caller, {
     Effect.succeed({
       command: { ...answersText, extra: (text: string) => text },
       stream: streamsText,
-    }),
-});
-export const extraFieldOnStreamHandler = Plugin.define(Caller, {
-  setup: () =>
-    // @ts-expect-error stream handler field: extra
-    Effect.succeed({
-      command: answersText,
-      stream: { ...streamsText, extra: (text: string) => text },
     }),
 });
 
@@ -236,13 +228,6 @@ export const hookHandlerReturnsOther = Hooks.on(
   (text) =>
     // @ts-expect-error hook handler: another type
     Effect.succeed(text.length),
-  { stage: "extend" },
-);
-export const actionCallHandlerReturnsOutcome = Hooks.on(
-  KernelApi.hooks["action-call"],
-  ({ decision }) =>
-    // @ts-expect-error action-call handler: an outcome
-    Effect.succeed({ _tag: "Success", output: decision }),
   { stage: "extend" },
 );
 

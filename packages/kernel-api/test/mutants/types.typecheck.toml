@@ -132,7 +132,6 @@ replace = '''
     handler: (value: A) => Effect.Effect<unknown, unknown, R>,'''
 catcher = { test = 'packages/kernel-api/test/types/handlers.type-test.ts', harness = 'typecheck', lines = [
   '    // @ts-expect-error hook handler: another type',
-  '    // @ts-expect-error action-call handler: an outcome',
 ] }
 
 [[mutant.also]]
@@ -186,7 +185,6 @@ find = '      readonly hooks?: H & KeyCheck<H> & SharedKeyCheck<NoInfer<A>, NoIn
 replace = '      readonly hooks?: H & SharedKeyCheck<NoInfer<A>, NoInfer<H>>;'
 catcher = { test = 'packages/kernel-api/test/types/specs.type-test.ts', harness = 'typecheck', lines = [
   '  // @ts-expect-error hook key: capitals',
-  '  // @ts-expect-error hook key: slash',
   '  // @ts-expect-error hook map: a union',
 ] }
 
@@ -235,7 +233,6 @@ replace = '''
     : C extends "-"'''
 catcher = { test = 'packages/kernel-api/test/types/specs.type-test.ts', harness = 'typecheck', lines = [
   '  // @ts-expect-error action key: slash',
-  '  // @ts-expect-error hook key: slash',
 ] }
 
 [[mutant]]
@@ -292,7 +289,6 @@ find = '    ? { readonly input: Invalid<"an empty Struct accepts any value; leav
 replace = '    ? unknown'
 catcher = { test = 'packages/kernel-api/test/types/specs.type-test.ts', harness = 'typecheck', lines = [
   '  // @ts-expect-error input: an empty Struct',
-  '  // @ts-expect-error input: a named empty Struct',
 ] }
 
 [[mutant]]

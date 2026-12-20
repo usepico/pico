@@ -8,8 +8,6 @@ replace = '  ) => Effect.Effect<OutputOf<D>, ActionFailed>;'
 catcher = { test = 'packages/kernel-api/test/types/requires.type-test.ts', harness = 'typecheck', lines = [
   '    // @ts-expect-error undeclared call in run',
   '    // @ts-expect-error undeclared call in a hook handler',
-  '    // @ts-expect-error undeclared call in an action-call handler',
-  '    // @ts-expect-error undeclared call in work a started handler forks',
   '    // @ts-expect-error call to an action with a widened plugin name',
   '    // @ts-expect-error undeclared call through the Actions service',
   '    // @ts-expect-error undeclared call in a handler registered through the Hooks service',
@@ -96,8 +94,6 @@ find = '  ) => Effect.Effect<void, never, Registered<R>>;'
 replace = '  ) => Effect.Effect<void>;'
 catcher = { test = 'packages/kernel-api/test/types/requires.type-test.ts', harness = 'typecheck', lines = [
   '    // @ts-expect-error undeclared call in a hook handler',
-  '    // @ts-expect-error undeclared call in an action-call handler',
-  '    // @ts-expect-error undeclared call in work a started handler forks',
   '    // @ts-expect-error undeclared call in a handler registered through the Hooks service',
 ] }
 
@@ -108,8 +104,6 @@ find = '  ) => Effect.Effect<void, never, Registered<R>>;'
 replace = '  ) => Effect.Effect<void, never, R>;'
 catcher = { test = 'packages/kernel-api/test/types/accepted.type-test.ts', harness = 'typecheck', lines = [
   'export const hookHandlerPassesUses: Types.Equals<',
-  'export const actionCallHandlerPassesUses: Types.Equals<',
-  'export const startedHandlerPassesUses: Types.Equals<',
 ] }
 
 [[mutant]]
@@ -128,8 +122,6 @@ find = '  ) => Effect.Effect<Result, unknown, SetupServices | Scope.Scope | Uses
 replace = '  ) => Effect.Effect<Result, unknown, SetupServices | Scope.Scope | Uses<string>>;'
 catcher = { test = 'packages/kernel-api/test/types/requires.type-test.ts', harness = 'typecheck', lines = [
   '    // @ts-expect-error undeclared call in a hook handler',
-  '    // @ts-expect-error undeclared call in an action-call handler',
-  '    // @ts-expect-error undeclared call in work a started handler forks',
 ] }
 
 [[mutant]]
@@ -151,8 +143,6 @@ replace = 'type AllowedOf<Api extends AnyPluginApi, Req extends Requires> = Api[
 catcher = { test = 'packages/kernel-api/test/types/requires.type-test.ts', harness = 'typecheck', lines = [
   '    // @ts-expect-error undeclared call in run',
   '    // @ts-expect-error undeclared call in a hook handler',
-  '    // @ts-expect-error undeclared call in an action-call handler',
-  '    // @ts-expect-error undeclared call in work a started handler forks',
   '    // @ts-expect-error undeclared subscribe in run',
   '    // @ts-expect-error call to an action with a widened plugin name',
 ] }

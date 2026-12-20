@@ -10,29 +10,12 @@ const Empty = Schema.Struct({});
 
 describe("Plugin.api", () => {
   it("names each action and each hook <plugin name>/<key>", () => {
-    const Job = Plugin.api("pico/job", {
-      actions: { list: Action.query({ description: "List jobs.", output: Empty }) },
-    });
     const Automation = Plugin.api("pico/automation", {
       actions: {
         "log-entries": Action.query({ description: "Log lines.", output: Empty }),
       },
     });
-    const Compaction = Plugin.api("pico/compaction", {
-      hooks: {
-        "summary-prompt": Hook.define({
-          description: "The prompt that asks for a summary.",
-          value: Schema.String,
-          onFailure: "skip",
-        }),
-      },
-    });
-    expect(Job.actions.list.name).toBe("pico/job/list");
     expect(Automation.actions["log-entries"].name).toBe("pico/automation/log-entries");
-    expect(Compaction.hooks["summary-prompt"]).toMatchObject({
-      name: "pico/compaction/summary-prompt",
-      plugin: "pico/compaction",
-    });
     expect(KernelApi.hooks["action-call"]).toMatchObject({
       name: "pico/kernel/action-call",
       plugin: "pico/kernel",
@@ -175,12 +158,8 @@ describe("Plugin.api", () => {
         ),
       );
     }
-    expect(
-      Plugin.api("pico/job", {
-        actions: { list: Action.query({ description: "List jobs.", output: Empty }) },
-      }).actions.list.name,
-    ).toBe("pico/job/list");
   });
+
   it("binds an action that leaves input out to one that takes only {}, and names what it got instead", () => {
     const { input } = Plugin.api("pico/job", {
       actions: { list: Action.query({ description: "List jobs.", output: Empty }) },

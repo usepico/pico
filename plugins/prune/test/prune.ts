@@ -2,7 +2,7 @@
 // double whose requests wait until the test answers them, and a test plugin that answers tool calls.
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
-import { type Script, withKernel } from "@usepico/kernel/testing";
+import { type Mounted, type Script, withKernel } from "@usepico/kernel/testing";
 import { Hooks } from "@usepico/kernel-api";
 import { loop } from "@usepico/loop";
 import { InputId, LoopApi } from "@usepico/loop/api";
@@ -81,6 +81,8 @@ export interface Session {
 export interface Options {
   // More handlers test/ui registers, which sorts after pico/prune.
   readonly more?: () => Effect.Effect<void, never, Hooks>;
+  // More plugins in the kernel, each under its own data directory name.
+  readonly plugins?: ReadonlyArray<Mounted>;
 }
 
 // Runs script on a kernel in a temp directory once every plugin is up.
@@ -111,6 +113,7 @@ export const withSession = <A>(script: (session: Session) => Script<A>, options:
         ["models", models.definition],
         ["loop", loop],
         ["prune", prune],
+        ...(options.plugins ?? []),
       ],
       script(session),
       { handlers },

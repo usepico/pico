@@ -21,7 +21,6 @@ interface Common {
   readonly anchor: Seq;
 }
 
-// The table's CHECK constraints keep a forget's summary and body null, and a write's summary set.
 type Row =
   | (Common & { readonly forgot: 0; readonly summary: string; readonly body: string | null })
   | (Common & { readonly forgot: 1; readonly summary: null; readonly body: null });
@@ -75,7 +74,21 @@ const store = (sql: SqlClient.SqlClient) => ({
     ),
   drop: (session: SessionId) =>
     Effect.orDie(Effect.asVoid(sql`DELETE FROM memory_versions WHERE session = ${session}`)),
+  newest: Effect.orDie(
+    Effect.map(
+      sql<{ readonly id: VersionId | null }>`SELECT max(id) AS id FROM memory_versions`,
+      ([row]) => row?.id ?? undefined,
+    ),
+  ),
+  dropOthers: (live: ReadonlyArray<SessionId>, through: VersionId) =>
+    Effect.orDie(
+      Effect.asVoid(
+        sql`DELETE FROM memory_versions WHERE id <= ${through} AND session NOT IN ${sql.in(live)}`,
+      ),
+    ),
 });
+
+export type Store = ReturnType<typeof store>;
 
 export const openStore = (dir: string) =>
   Effect.map(Sqlite.open(`${dir}/memory.db`, { "0001_versions": versions }), store);

@@ -1,9 +1,10 @@
 import * as Effect from "effect/Effect";
-import { ActionFailed, Actions, Hooks, Paths, Plugin } from "@usepico/kernel-api";
+import { ActionFailed, Actions, Hooks, KernelApi, Paths, Plugin } from "@usepico/kernel-api";
 import { InputId, LoopApi, type LoopEntry } from "@usepico/loop/api";
 import { type ToolGroup, ToolsApi } from "@usepico/tools/api";
 import { Seq, type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { MemoryApi } from "./api.ts";
+import { forgetDeleted } from "./forget.ts";
 import { noticeText } from "./notice.ts";
 import { rule } from "./rule.ts";
 import { type NewVersion, openStore } from "./store.ts";
@@ -28,6 +29,7 @@ export const memory = Plugin.define(MemoryApi, {
   setup: () =>
     Effect.gen(function* () {
       const store = yield* openStore(yield* Paths.data);
+      yield* Hooks.on(KernelApi.hooks.started, () => forgetDeleted(store), { stage: "extend" });
       const add = (session: SessionId, version: NewVersion) =>
         Effect.gen(function* () {
           const { last } = yield* Actions.call(TranscriptApi.actions.read, { session, limit: 1 });

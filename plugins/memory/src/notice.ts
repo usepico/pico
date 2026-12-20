@@ -5,7 +5,6 @@ import { utf8Length } from "./utf8.ts";
 
 const noticeCap = 8192;
 
-// One version of a memory entry: a written entry, or the forget of its key.
 export type Version =
   | {
       readonly _tag: "Written";
@@ -19,8 +18,6 @@ export type Version =
 
 type Written = Extract<Version, { readonly _tag: "Written" }>;
 
-// Of the versions whose anchor is among seqs, the newest of each key, unless it is a forget; newest
-// first.
 const visible = (
   versions: ReadonlyArray<Version>,
   seqs: ReadonlySet<number>,
@@ -45,8 +42,6 @@ const lineOf = (version: Written, runs: number) =>
 const open = "<memory>";
 const close = "</memory>";
 
-// The memory notice for a request with these entries: a line per visible entry, newest first, as
-// many as fit in noticeCap bytes; undefined when none does.
 export const noticeText = (
   versions: ReadonlyArray<Version>,
   entries: ReadonlyArray<LoopEntry>,

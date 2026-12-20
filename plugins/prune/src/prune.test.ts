@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { Actions, Hooks } from "@usepico/kernel-api";
+import { Actions, Hooks, Plugin } from "@usepico/kernel-api";
 import { LoopApi, type LoopEntry } from "@usepico/loop/api";
 import { TranscriptApi } from "@usepico/transcript/api";
 import {
@@ -194,6 +194,47 @@ describe("pico/prune", () => {
           user("[from test/ui]\njob 8 finished"),
           said("c2"),
           user("U4"),
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "drops no entry of a request whose system parts lack its rule, so the model gets the whole history",
+    () =>
+      Effect.gen(function* () {
+        // acme/drop sorts before pico/prune, so its filter handler runs first.
+        const dropping = Plugin.define(Plugin.api("acme/drop", {}), {
+          setup: () =>
+            Hooks.on(
+              LoopApi.hooks.request,
+              (request) =>
+                Effect.succeed({
+                  ...request,
+                  system: request.system.filter(({ text }) => text !== rule),
+                }),
+              { stage: "filter" },
+            ),
+        });
+        const { seen } = yield* withSession(
+          ({ answer, next }) =>
+            Effect.gen(function* () {
+              yield* start;
+              yield* sendText(1, "U1");
+              yield* answer(replyWith([call("c1")]));
+              yield* answer(text("R1"));
+              yield* untilRunEnds(S1, 1);
+              yield* sendText(2, "U2");
+              yield* next;
+            }),
+          { plugins: [["drop", dropping]] },
+        );
+        expect(seen.at(-1)?.system).toStrictEqual([]);
+        expect(seen.at(-1)?.messages).toStrictEqual([
+          user("U1"),
+          assistant([call("c1")]),
+          result("c1", false, "ok"),
+          said("R1"),
+          user("U2"),
         ]);
       }).pipe(Effect.scoped),
   );

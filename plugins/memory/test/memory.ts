@@ -35,13 +35,15 @@ export interface Session {
 export interface Options extends Pick<KernelOptions, "dir" | "handlers"> {
   // More plugins in the kernel, each under its own data directory name.
   readonly plugins?: ReadonlyArray<Mounted>;
+  // false runs the kernel without pico/memory.
+  readonly memory?: boolean;
 }
 
 // Runs script on a kernel in a temp directory, or dir, once every plugin is up, with the handlers
 // that handlers registers as test/ui.
 export const withMemory = <A>(
   script: (session: Session) => Script<A>,
-  { plugins = [], ...options }: Options = {},
+  { plugins = [], memory: on = true, ...options }: Options = {},
 ) =>
   Effect.gen(function* () {
     const models = yield* scriptedModels;
@@ -51,7 +53,7 @@ export const withMemory = <A>(
         ["models", models.definition],
         ["loop", loop],
         ["tools", tools],
-        ["memory", memory],
+        ...(on ? [["memory", memory] as const] : []),
         ...plugins,
       ],
       script({ answer: (output) => Effect.map(answer(models, output), ({ input }) => input) }),

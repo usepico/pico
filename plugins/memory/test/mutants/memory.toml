@@ -89,17 +89,17 @@ replace = 'let size = 0;'
 catcher = { test = 'plugins/memory/src/notice.test.ts', title = 'keeps the most recently written entries that fit in 8192 bytes' }
 
 [[mutant]]
-id = 'memory: a body over 8192 bytes of UTF-8 in 8192 characters is kept'
+id = 'memory: the input caps count characters, not UTF-8 bytes'
 file = 'plugins/memory/src/api.ts'
-find = 'utf8Length(body) <= bodyCap'
-replace = 'body.length <= bodyCap'
+find = 'utf8Length(text) <= cap'
+replace = 'text.length <= cap'
 catcher = { test = 'plugins/memory/src/read.test.ts', title = 'refuse as invalid a body over 8192 bytes in UTF-8' }
 
 [[mutant]]
-id = 'memory: a body of exactly 8192 bytes is refused'
+id = 'memory: an input of exactly its cap is refused'
 file = 'plugins/memory/src/api.ts'
-find = 'utf8Length(body) <= bodyCap'
-replace = 'utf8Length(body) < bodyCap'
+find = 'utf8Length(text) <= cap'
+replace = 'utf8Length(text) < cap'
 catcher = { test = 'plugins/memory/src/read.test.ts', title = 'refuse as invalid a body over 8192 bytes in UTF-8' }
 
 [[mutant]]
@@ -211,3 +211,52 @@ file = 'plugins/memory/src/utf8.ts'
 find = 'encoder.encode(text).length'
 replace = 'text.length'
 catcher = { test = 'plugins/memory/src/read.test.ts', title = 'refuse as invalid a body over 8192 bytes in UTF-8' }
+
+[[mutant]]
+id = 'memory: a key of 257 bytes passes'
+file = 'plugins/memory/src/api.ts'
+find = 'const keyCap = 256;'
+replace = 'const keyCap = 257;'
+catcher = { test = 'plugins/memory/src/read.test.ts', title = 'refuse as invalid a body over 8192 bytes in UTF-8' }
+
+[[mutant]]
+id = 'memory: a key of 256 bytes is refused'
+file = 'plugins/memory/src/api.ts'
+find = 'const keyCap = 256;'
+replace = 'const keyCap = 255;'
+catcher = { test = 'plugins/memory/src/read.test.ts', title = 'show an older entry in the notice beside a newer one at the largest key, summary and body' }
+
+[[mutant]]
+id = 'memory: a summary of 1025 bytes passes'
+file = 'plugins/memory/src/api.ts'
+find = 'const summaryCap = 1024;'
+replace = 'const summaryCap = 1025;'
+catcher = { test = 'plugins/memory/src/read.test.ts', title = 'refuse as invalid a body over 8192 bytes in UTF-8' }
+
+[[mutant]]
+id = 'memory: a summary of 1024 bytes is refused'
+file = 'plugins/memory/src/api.ts'
+find = 'const summaryCap = 1024;'
+replace = 'const summaryCap = 1023;'
+catcher = { test = 'plugins/memory/src/read.test.ts', title = 'show an older entry in the notice beside a newer one at the largest key, summary and body' }
+
+[[mutant]]
+id = 'memory: a start keeps the versions of sessions deleted while pico/memory was off'
+file = 'plugins/memory/src/index.ts'
+find = 'yield* Hooks.on(KernelApi.hooks.started, () => forgetDeleted(store), { stage: "extend" });'
+replace = 'yield* Effect.void;'
+catcher = { test = 'plugins/memory/src/deleted.test.ts', title = 'deleted while pico/memory was off has its memory versions removed when pico/memory starts again' }
+
+[[mutant]]
+id = "memory: a start drops every session's versions"
+file = 'plugins/memory/src/forget.ts'
+find = 'sessions.map(({ id }) => id)'
+replace = '[]'
+catcher = { test = 'plugins/memory/src/deleted.test.ts', title = 'deleted while pico/memory was off has its memory versions removed when pico/memory starts again' }
+
+[[mutant]]
+id = "memory: the notice takes the last entry's seq"
+file = 'plugins/memory/src/index.ts'
+find = 'seq: Seq.make((request.entries.at(-1)?.seq ?? -1) + 1),'
+replace = 'seq: Seq.make(request.entries.at(-1)?.seq ?? 0),'
+catcher = { test = 'plugins/memory/src/memory.test.ts', title = 'numbers the notice one past the last entry' }

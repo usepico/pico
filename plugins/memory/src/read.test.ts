@@ -27,10 +27,16 @@ const failureOf = <A, R>(call: Effect.Effect<A, ActionFailed, R>) =>
 const over = "索".repeat(2731);
 // 8192 bytes in UTF-8.
 const atCap = `${"索".repeat(2730)}xx`;
+// 256 bytes in UTF-8, and one more.
+const longestKey = `k/${"索".repeat(84)}xx`;
+const longKey = `${longestKey}x`;
+// 1024 bytes in UTF-8, and one more.
+const longestSummary = `${"索".repeat(341)}x`;
+const longSummary = `${longestSummary}x`;
 
 describe("memory_write, memory_forget and memory_read", () => {
   it.effect(
-    "refuse as invalid a body over 8192 bytes in UTF-8, and a key or summary that is empty or holds a line break, writing no version; keep a body of 8192 bytes, which memory_read shows and the notice marks",
+    "refuse as invalid a body over 8192 bytes in UTF-8, a key over 256, a summary over 1024, and a key or summary that is empty or holds a line break, writing no version; keep a body of 8192 bytes, which memory_read shows and the notice marks",
     () =>
       Effect.gen(function* () {
         const value = yield* withMemory(() =>
@@ -51,6 +57,8 @@ describe("memory_write, memory_forget and memory_read", () => {
               yield* at({ key: "finding\nlru" }),
               yield* at({ summary: "" }),
               yield* at({ summary: "the cap\r" }),
+              yield* at({ key: longKey }),
+              yield* at({ summary: longSummary }),
             ].map(({ reason }) => reason);
             const none = yield* failureOf(
               Actions.call(read, { session: S1, version: Version.make(1) }),
@@ -71,7 +79,7 @@ describe("memory_write, memory_forget and memory_read", () => {
           }),
         );
         expect(value).toStrictEqual({
-          refused: ["Invalid", "Invalid", "Invalid", "Invalid", "Invalid"],
+          refused: ["Invalid", "Invalid", "Invalid", "Invalid", "Invalid", "Invalid", "Invalid"],
           none: { reason: "Failed", message: "this session has no memory version 1" },
           version: 1,
           read: {
@@ -118,6 +126,36 @@ describe("memory_write, memory_forget and memory_read", () => {
             message: "memory version 2 forgot status/daemon and holds no text",
           },
         });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "show an older entry in the notice beside a newer one at the largest key, summary and body",
+    () =>
+      Effect.gen(function* () {
+        const value = yield* withMemory(() =>
+          Effect.gen(function* () {
+            yield* create();
+            yield* Actions.call(write, {
+              session: S1,
+              key: "status/daemon",
+              summary: "daemon on abc",
+            });
+            yield* Actions.call(write, {
+              session: S1,
+              key: longestKey,
+              summary: longestSummary,
+              body: atCap,
+            });
+            return noticeIn((yield* render()).messages);
+          }),
+        );
+        expect(value).toBe(
+          notice(
+            `${longestKey} #2 (this run): ${longestSummary} [body]`,
+            "status/daemon #1 (this run): daemon on abc",
+          ),
+        );
       }).pipe(Effect.scoped),
   );
 });

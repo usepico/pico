@@ -20,7 +20,12 @@ export const prune = Plugin.define(PruneApi, {
       );
       yield* Hooks.on(
         LoopApi.hooks.request,
-        (request) => Effect.succeed({ ...request, entries: pruned(request.entries) }),
+        (request) =>
+          Effect.succeed(
+            request.system.some(({ text }) => text === rule)
+              ? { ...request, entries: pruned(request.entries) }
+              : request,
+          ),
         { stage: "filter" },
       );
     }),

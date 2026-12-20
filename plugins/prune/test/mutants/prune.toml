@@ -96,11 +96,13 @@ catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'keeps the inputs,
 id = 'prune: entries are dropped in extend'
 file = 'plugins/prune/src/index.ts'
 find = '''
-        (request) => Effect.succeed({ ...request, entries: pruned(request.entries) }),
+              : request,
+          ),
         { stage: "filter" },
 '''
 replace = '''
-        (request) => Effect.succeed({ ...request, entries: pruned(request.entries) }),
+              : request,
+          ),
         { stage: "extend" },
 '''
 catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'keeps the inputs, foreign entries and last text reply of each run up to the last that ended Done, at their seqs, and every entry after it' }
@@ -146,4 +148,18 @@ id = 'prune: the rule leaves out that tool calls are gone'
 file = 'plugins/prune/src/rule.ts'
 find = '; its tool calls and their results are gone.'
 replace = '.'
+catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'keeps the inputs, foreign entries and last text reply of each run up to the last that ended Done, at their seqs, and every entry after it' }
+
+[[mutant]]
+id = 'prune: a request without its rule is pruned'
+file = 'plugins/prune/src/index.ts'
+find = 'request.system.some(({ text }) => text === rule)'
+replace = 'true'
+catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'drops no entry of a request whose system parts lack its rule' }
+
+[[mutant]]
+id = 'prune: a request with its rule is not pruned'
+file = 'plugins/prune/src/index.ts'
+find = 'request.system.some(({ text }) => text === rule)'
+replace = 'false'
 catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'keeps the inputs, foreign entries and last text reply of each run up to the last that ended Done, at their seqs, and every entry after it' }

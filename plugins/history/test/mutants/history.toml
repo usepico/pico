@@ -903,3 +903,10 @@ file = 'plugins/history/src/ingest.ts'
 find = '    const through = yield* store.through;'
 replace = '    const through = undefined;'
 catcher = { test = 'plugins/history/src/restart.test.ts', title = "finds the messages written while it was off, in a session it knew and after the first 250 entries of a new one, once each, also when it reads them again" }
+
+[[mutant]]
+id = 'history: an entry of another kind is read as a reply'
+file = 'plugins/history/src/messages.ts'
+find = '    if (entry.kind === "model-result")'
+replace = '    if (entry.kind !== "input")'
+catcher = { test = 'plugins/history/src/kinds.test.ts', title = "finds a word in a user input, and not in a tool result, tool call arguments, thinking, a notice, an input it cannot read, a failed reply or an entry of another kind" }

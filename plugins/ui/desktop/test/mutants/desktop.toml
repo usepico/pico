@@ -257,3 +257,10 @@ replace = '''
           ).pipe(Effect.raceFirst(Deferred.await(failed)));
           return client;'''
 catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = 'says the device database could not open, rather than staying blank, when another window of the app holds it' }
+
+[[mutant]]
+id = 'desktop worker: the failure message has no room for its reason'
+file = 'plugins/ui/desktop/src/page/service/worker-failed.ts'
+find = 'Schema.Tuple([Schema.Literal("failed"), Schema.String])'
+replace = 'Schema.Tuple([Schema.Literal("failed"), Schema.Number])'
+catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = 'says the device database could not open, rather than staying blank, when another window of the app holds it' }

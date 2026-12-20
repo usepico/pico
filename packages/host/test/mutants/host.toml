@@ -29,7 +29,7 @@ replace = '''
   const { enabled: _enabled, ...rest } = table;
   const valid = SchemaParser.decodeUnknownResult(definition.settings ?? NoSettings, strict)(rest);
   if (switched !== undefined && Result.isSuccess(valid)) return Effect.succeed(off(switched));'''
-catcher = { test = 'packages/host/src/plan.test.ts', title = 'does not decode the settings of a plugin its table disables' }
+catcher = { test = 'packages/host/src/plan.test.ts', title = 'lets enabled = true start a plugin that is off by default, and enabled = false stop one that is on' }
 
 [[mutant]]
 id = 'host: a setting the schema does not know is dropped'
@@ -50,14 +50,14 @@ id = 'host: a plugin without settings accepts any key'
 file = 'packages/host/src/plan.ts'
 find = 'return Object.keys(input).map((key) => [...path, key].join("."));'
 replace = 'return [];'
-catcher = { test = 'packages/host/src/plan.test.ts', title = 'turns off a plugin without settings whose table sets any key besides enabled' }
+catcher = { test = 'packages/host/src/plan.test.ts', title = 'turns off a plugin whose table fails its settings schema, naming every bad key' }
 
 [[mutant]]
 id = 'host: an empty struct inside the settings accepts any key'
 file = 'packages/host/src/plan.ts'
 find = '? keysOfEmptyStructs(type, input[name], [...path, name])'
 replace = '? []'
-catcher = { test = 'packages/host/src/pico-toml.test.ts', title = 'turns off a plugin whose settings schema holds an empty struct when its table sets a key there' }
+catcher = { test = 'packages/host/src/plan.test.ts', title = 'turns off a plugin whose table fails its settings schema, naming every bad key' }
 
 [[mutant]]
 id = 'host: settings decode synchronously'
@@ -71,14 +71,14 @@ id = 'host: enabled reaches the settings schema'
 file = 'packages/host/src/plan.ts'
 find = 'return settingsOf(definition.settings ?? NoSettings, settings).pipe('
 replace = 'return settingsOf(definition.settings ?? NoSettings, table).pipe('
-catcher = { test = 'packages/host/src/plan.test.ts', title = 'starts a plugin with the settings its table holds besides enabled' }
+catcher = { test = 'packages/host/src/plan.test.ts', title = 'lets enabled = true start a plugin that is off by default, and enabled = false stop one that is on' }
 
 [[mutant]]
 id = 'host: enabled may be any value'
 file = 'packages/host/src/plan.ts'
 find = 'Schema.Struct({ enabled: Schema.optionalKey(Schema.Boolean) })'
 replace = 'Schema.Struct({ enabled: Schema.optionalKey(Schema.Unknown) })'
-catcher = { test = 'packages/host/src/plan.test.ts', title = 'turns off a plugin whose enabled is not a boolean' }
+catcher = { test = 'packages/host/src/plan.test.ts', title = 'turns off a plugin whose table fails its settings schema, naming every bad key' }
 
 [[mutant]]
 id = 'host: no warning for a table that matches no plugin'

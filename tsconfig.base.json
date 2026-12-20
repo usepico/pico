@@ -28,6 +28,7 @@
         "allowedUnstableApis": [
           "@effect/platform-bun",
           "@effect/sql-sqlite-bun",
+          "@effect/sql-sqlite-wasm",
           "@effect/vitest",
           "effect/cli",
           "effect/crypto",
@@ -36,13 +37,16 @@
           "effect/http",
           "effect/net",
           "effect/Path",
+          "effect/persistence/KeyValueStore",
           "effect/persistence/UserDirectories",
           "effect/PlatformError",
           "effect/process",
+          "effect/reactivity",
           "effect/rpc",
           "effect/socket",
           "effect/sql",
-          "effect/Stdio"
+          "effect/Stdio",
+          "effect/ui"
         ],
         "diagnosticSeverity": {
           "preferNamespaceImport": "error",
@@ -60,7 +64,11 @@
         },
         "overrides": [
           {
-            "include": ["scripts/**/*.ts"],
+            "include": [
+              "scripts/**/*.ts",
+              "plugins/ui/desktop/scripts/**/*.ts",
+              "plugins/ui/desktop/src/main/**/*.ts"
+            ],
             "options": {
               "diagnosticSeverity": {
                 "nodeBuiltinImport": "off",

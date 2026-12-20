@@ -1,0 +1,157 @@
+select = ['plugins/ui/desktop/**', '!plugins/ui/desktop/test/mutants/**']
+
+[[mutant]]
+id = 'desktop home: PICO_HOME is ignored'
+file = 'plugins/ui/desktop/src/main/home.ts'
+find = 'const set = env["PICO_HOME"];'
+replace = 'const set = env["PICO_HOME_UNSET"];'
+catcher = { test = 'plugins/ui/desktop/src/main/home.test.ts', title = 'takes the home from --home <dir> or --home=<dir> before PICO_HOME, and resolves a relative one' }
+
+[[mutant]]
+id = 'desktop home: --home may be given twice'
+file = 'plugins/ui/desktop/src/main/home.ts'
+find = '''
+    if (found !== undefined)
+      return { _tag: "Invalid", problem: "option '--home' cannot be given twice" };'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/main/home.test.ts', title = 'names the problem, as the pico launcher does, when no home is given or --home is malformed' }
+
+[[mutant]]
+id = "desktop home: server.json is looked for outside pico/server's data directory"
+file = 'plugins/ui/desktop/src/main/home.ts'
+find = '/data/@usepico/server`'
+replace = '/data/server`'
+catcher = { test = 'plugins/ui/desktop/src/main/home.test.ts', title = 'takes the home from --home <dir> or --home=<dir> before PICO_HOME, and resolves a relative one' }
+
+[[mutant]]
+id = 'desktop routes: wasm is served without its type'
+file = 'plugins/ui/desktop/src/main/routes.ts'
+find = 'type: "application/wasm"'
+replace = 'type: "application/octet-stream"'
+catcher = { test = 'plugins/ui/desktop/src/main/routes.test.ts', title = "serves the window's files with the type each needs, and nothing else from the page directory" }
+
+[[mutant]]
+id = 'desktop routes: any file in the page directory is served'
+file = 'plugins/ui/desktop/src/main/routes.ts'
+find = 'const page = pageFiles[pathname];'
+replace = 'const page = pageFiles[pathname] ?? { file: pathname, type: "text/plain" };'
+catcher = { test = 'plugins/ui/desktop/src/main/routes.test.ts', title = "serves the window's files with the type each needs, and nothing else from the page directory" }
+
+[[mutant]]
+id = 'desktop routes: a missing server.json is an error'
+file = 'plugins/ui/desktop/src/main/routes.ts'
+find = 'return code === "ENOENT"'
+replace = 'return code === "ENOENT_NEVER"'
+catcher = { test = 'plugins/ui/desktop/src/main/routes.test.ts', title = 'serves server.json as it is on disk at each request: its bytes, 404 while it does not exist or no home is known, and 500 with the error code when it cannot be read' }
+
+[[mutant]]
+id = 'desktop main: the page scheme cannot fetch'
+file = 'plugins/ui/desktop/src/main/main.ts'
+find = 'supportFetchAPI: true'
+replace = 'supportFetchAPI: false'
+catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = 'shows Connected within 5 s, Disconnected within 5 s of pico/server stopping, and Connected again by itself when it comes back' }
+
+[[mutant]]
+id = 'desktop launch: the page is not told where pico/server is'
+file = 'plugins/ui/desktop/src/launch.ts'
+find = '`${scheme}://pico/index.html?${launchParam}='
+replace = '`${scheme}://pico/index.html?unused='
+catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = 'opens with no home given and says why it cannot connect' }
+
+[[mutant]]
+id = 'desktop page: the service reads server.json from another origin'
+file = 'plugins/ui/desktop/src/page/page.ts'
+find = 'origin: location.origin,'
+replace = 'origin: "app://elsewhere",'
+catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = 'shows Connected within 5 s, Disconnected within 5 s of pico/server stopping, and Connected again by itself when it comes back' }
+
+[[mutant]]
+id = 'desktop device db: the store lives in memory'
+file = 'plugins/ui/desktop/src/page/service/device-db.ts'
+find = 'KeyValueStore.layerSql().pipe('
+replace = 'KeyValueStore.layerMemory.pipe('
+catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = 'keeps a probe written to the device database across a quit and a relaunch' }
+
+[[mutant]]
+id = 'desktop worker: each launch opens a new database'
+file = 'plugins/ui/desktop/src/page/worker.ts'
+find = 'dbName: "device.db"'
+replace = 'dbName: `device-${crypto.randomUUID()}.db`'
+catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = 'keeps a probe written to the device database across a quit and a relaunch' }
+
+[[mutant]]
+id = 'desktop daemon: no attempt after the first'
+file = 'plugins/ui/desktop/src/page/service/daemon.ts'
+find = '''
+          Effect.forever,'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/service/daemon.test.ts', title = 'connects to the port in server.json, sees pico/server stop, and connects again by itself one second after it comes back' }
+
+[[mutant]]
+id = 'desktop daemon: tries again after two seconds'
+file = 'plugins/ui/desktop/src/page/service/daemon.ts'
+find = 'const retryAfter = Duration.seconds(1);'
+replace = 'const retryAfter = Duration.seconds(2);'
+catcher = { test = 'plugins/ui/desktop/src/page/service/daemon.test.ts', title = 'connects to the port in server.json, sees pico/server stop, and connects again by itself one second after it comes back' }
+
+[[mutant]]
+id = 'desktop daemon: a missing home is not explained'
+file = 'plugins/ui/desktop/src/page/service/daemon.ts'
+find = 'yield* disconnected(launch.problem);'
+replace = 'yield* disconnected("");'
+catcher = { test = 'plugins/ui/desktop/src/page/service/daemon.test.ts', title = 'shows why it cannot tell where pico/server is, and never tries' }
+
+[[mutant]]
+id = 'desktop transport: a closed socket goes unnoticed'
+file = 'plugins/ui/desktop/src/page/service/transport.ts'
+find = 'socket.addEventListener("close", (event) =>'
+replace = 'socket.addEventListener("close-never", (event: CloseEvent) =>'
+catcher = { test = 'plugins/ui/desktop/src/page/service/daemon.test.ts', title = 'connects to the port in server.json, sees pico/server stop, and connects again by itself one second after it comes back' }
+
+[[mutant]]
+id = 'desktop transport: an unopened socket is blamed on a dead pico'
+file = 'plugins/ui/desktop/src/page/service/transport.ts'
+find = '''
+    Effect.succeed({
+      _tag: "Other",
+      port: endpoint.port,
+      detail: "the websocket did not open",
+    }),'''
+replace = '''
+    Effect.succeed({ _tag: "NothingListens", port: endpoint.port }),'''
+catcher = { test = 'plugins/ui/desktop/src/page/service/daemon.test.ts', title = 'explains each server.json it cannot use: missing, damaged, unreadable, or naming a port where no websocket opens' }
+
+[[mutant]]
+id = 'desktop server file: an unreadable server.json reads as missing'
+file = 'plugins/ui/desktop/src/page/service/server-file.ts'
+find = ': Effect.flatMap(response.text, (code) => Effect.fail(failed(path, "Unknown", code))),'
+replace = ': Effect.fail(failed(path, "NotFound")),'
+catcher = { test = 'plugins/ui/desktop/src/page/service/daemon.test.ts', title = 'explains each server.json it cannot use: missing, damaged, unreadable, or naming a port where no websocket opens' }
+
+[[mutant]]
+id = 'desktop api: writing the probe leaves the shown probe stale'
+file = 'plugins/ui/desktop/src/page/api.ts'
+find = 'invalidates: () => [Probe],'
+replace = 'invalidates: () => [],'
+catcher = { test = 'plugins/ui/desktop/src/page/shell.test.ts', title = 'shows the connection state with its reason, and writes a new probe to the device store and shows it' }
+
+[[mutant]]
+id = 'desktop front end: the probe is written under another key'
+file = 'plugins/ui/desktop/src/page/service/front-end.ts'
+find = 'store.set(probeKey,'
+replace = 'store.set(`${probeKey}-other`,'
+catcher = { test = 'plugins/ui/desktop/src/page/shell.test.ts', title = 'shows the connection state with its reason, and writes a new probe to the device store and shows it' }
+
+[[mutant]]
+id = 'desktop view: a lost connection hides its reason'
+file = 'plugins/ui/desktop/src/page/view/shell.ts'
+find = 'return [h.p.attr("role", "status").children("Disconnected"), h.p(state.reason)];'
+replace = 'return [h.p.attr("role", "status").children("Disconnected")];'
+catcher = { test = 'plugins/ui/desktop/src/page/shell.test.ts', title = 'labels each connection state, and says why it is disconnected' }
+
+[[mutant]]
+id = 'desktop view: a failed probe write is not shown'
+file = 'plugins/ui/desktop/src/page/view/shell.ts'
+find = 'FailedWriteProbe: ($, { reason }) => $.evolve({ writeFailure: reason }),'
+replace = 'FailedWriteProbe: ($) => $.model,'
+catcher = { test = 'plugins/ui/desktop/src/page/shell.test.ts', title = 'shows the stored probe or why it cannot be read, and why writing a new one failed' }

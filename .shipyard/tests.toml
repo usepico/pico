@@ -19,6 +19,7 @@ run = ["bun", "install", "--frozen-lockfile"]
 lint = ["bun", "run", "lint"]
 typecheck = ["bun", "run", "typecheck"]
 "test:all" = ["bun", "run", "test:all"]
+"test:large" = ["bun", "run", "test:large"]
 mutate = ["bun", "run", "mutate"]
 "test:rust" = ["bun", "run", "test:rust"]
 "fmt:check:rust" = ["bun", "run", "fmt:check:rust"]
@@ -35,6 +36,7 @@ test-tiers = [
   "vitest.config.ts",
   "scripts/vitest-text-imports.ts",
   "**/*.test.{ts,tsx}",
+  "vitest.large.config.ts",
 ]
 # runs oxlint with .oxlintrc.json
 oxlint-rules = [".oxlintrc.json", "bun.lock"]
@@ -240,6 +242,16 @@ runtime-build = [
   "plugins/**",
   "bun.lock",
 ]
+# builds the desktop app with plugins/ui/desktop/scripts/build.ts and runs it in Electron, hidden,
+# against pico/server on a kernel in the test process
+desktop-electron = [
+  "plugins/ui/desktop/**",
+  "plugins/server/**",
+  "packages/kernel/src/**",
+  "packages/kernel-api/src/**",
+  "vitest.large.config.ts",
+  "bun.lock",
+]
 # runs scripts/vendor-effect.ts in bun processes on fake checkouts
 vendor-effect = ["scripts/vendor-effect.ts"]
 # runs scripts/check-absence.ts in bun processes on temporary git repos
@@ -291,6 +303,7 @@ update-process = [
   "test:all packages/runtime/src/update/update.test.ts packages/runtime/src/update/plugins.test.ts",
 ]
 install-home = ["test:all scripts/install-home.test.ts"]
+desktop-electron = ["test:large plugins/ui/desktop/src/app.large.test.ts"]
 vendor-effect = ["test:all scripts/vendor-effect.test.ts"]
 check-absence = ["test:all scripts/check-absence.test.ts"]
 mutate-sweep = ["test:all scripts/mutate-sweep.test.ts"]

@@ -33,11 +33,11 @@ const run = (command: string, args: readonly string[], cwd = repo): string => {
   return result.stdout;
 };
 
-const listTests = (cwd: string): readonly string[] => {
+const listTests = (cwd: string, options: readonly string[] = []): readonly string[] => {
   const real = realpathSync(cwd);
   // Off: a run without the repo's lockfile clears the outer run's fs module cache in node_modules.
   const list = ["--bun", "run", "vitest", "list", "--filesOnly", "--json", "--no-fsModuleCache"];
-  return decodeListed(run(process.execPath, list, cwd))
+  return decodeListed(run(process.execPath, [...list, ...options], cwd))
     .map(({ file }) => relative(real, file))
     .toSorted();
 };
@@ -73,18 +73,18 @@ const cacheFiles = (modules: string): Readonly<Record<string, string>> =>
     ),
   );
 
-it("runs every test file but the large ones from test:all, which filters nothing", () => {
+it("runs every test file but the large ones from test:all, and every large one from test:large, neither of which filters anything", () => {
   const { scripts } = decodeManifest(readFileSync(join(repo, "package.json"), "utf8"));
   expect(scripts["test:all"]).toBe("bun --bun run vitest run");
+  expect(scripts["test:large"]).toBe("bun --bun run vitest run --config vitest.large.config.ts");
 
   const tests = run("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"])
     .split("\0")
     .filter((path) => testFile.test(path) && existsSync(join(repo, path)));
   expect(listTests(repo)).toEqual(tests.filter((path) => !largeFile.test(path)).toSorted());
-  expect(
-    tests.filter((path) => largeFile.test(path)),
-    "No command runs large tests yet: the first one adds a vitest project and a command for large tests that only ci runs, and extends this test to check it.",
-  ).toEqual([]);
+  expect(listTests(repo, ["--config", "vitest.large.config.ts"])).toEqual(
+    tests.filter((path) => largeFile.test(path)).toSorted(),
+  );
 }, 60_000);
 
 it("collects .test.ts and .test.tsx files and leaves .large.test files out", () => {
@@ -128,6 +128,7 @@ it("selects the collection check on any change to what vitest collects", () => {
     "package.json",
     "bun.lock",
     "vitest.config.ts",
+    "vitest.large.config.ts",
     "scripts/vitest-text-imports.ts",
     "packages/kernel/src/loop.test.ts",
     "plugins/web/src/view.test.tsx",

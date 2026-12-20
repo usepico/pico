@@ -1,0 +1,25 @@
+{
+  "name": "@usepico/ui-desktop",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./api": "./src/page/api.ts",
+    "./build": "./scripts/build.ts",
+    "./front-end": "./src/page/service/front-end.ts",
+    "./home": "./src/main/home.ts",
+    "./routes": "./src/main/routes.ts",
+    "./view": "./src/page/view/shell.ts"
+  },
+  "dependencies": {
+    "@effect/sql-sqlite-wasm": "catalog:",
+    "@effect/wa-sqlite": "catalog:",
+    "@usepico/server": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/platform-bun": "catalog:",
+    "@usepico/kernel": "workspace:*",
+    "electron": "catalog:",
+    "playwright": "catalog:"
+  }
+}

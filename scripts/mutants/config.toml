@@ -7,6 +7,7 @@ select = [
   'tsconfig.base.json',
   'tsconfig.json',
   'vitest.config.ts',
+  'vitest.large.config.ts',
   '**/*.test.{ts,tsx}',
 ]
 
@@ -235,3 +236,10 @@ file = '.oxlintrc.json'
 find = '"files": ["plugins/ui/desktop/scripts/**", "plugins/ui/desktop/src/main/**"]'
 replace = '"files": ["plugins/ui/desktop/scripts/**"]'
 catcher = { test = 'scripts/oxlint-rules.test.ts', title = "lets the desktop app's Electron main process and build scripts use Node built-ins, and not its window" }
+
+[[mutant]]
+id = 'test:large runs no large test'
+file = 'vitest.large.config.ts'
+find = 'include: ["**/*.large.test.{ts,tsx}"],'
+replace = 'include: ["**/*.large.test.tsx"],'
+catcher = { test = 'scripts/test-tiers.test.ts', title = 'runs every test file but the large ones from test:all, and every large one from test:large, neither of which filters anything' }

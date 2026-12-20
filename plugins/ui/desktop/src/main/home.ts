@@ -1,4 +1,4 @@
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import type { Launch } from "../launch.ts";
 
 type HomeOption =
@@ -27,21 +27,25 @@ const homeOption = (argv: ReadonlyArray<string>): HomeOption => {
 // pico/server keeps server.json in its data directory, which the host names after its package.
 const serverDirIn = (home: string) => `${resolve(home)}/data/@usepico/server`;
 
+// The pico launcher's fallback home is .pico-next in the user's home directory.
+const userDirVar = process.platform === "win32" ? "USERPROFILE" : "HOME";
+
 export const launchFrom = (
   argv: ReadonlyArray<string>,
   env: Readonly<Record<string, string | undefined>>,
 ): Launch => {
   const option = homeOption(argv);
-  switch (option._tag) {
-    case "Given":
-      return { _tag: "Home", serverDir: serverDirIn(option.dir) };
-    case "Invalid":
-      return { _tag: "NoHome", problem: option.problem };
-    case "Absent": {
-      const set = env["PICO_HOME"];
-      return set !== undefined && set !== ""
-        ? { _tag: "Home", serverDir: serverDirIn(set) }
-        : { _tag: "NoHome", problem: "could not find a home: pass --home <dir> or set PICO_HOME" };
-    }
-  }
+  if (option._tag === "Invalid") return { _tag: "NoHome", problem: option.problem };
+  const set = (name: string) => {
+    const value = env[name];
+    return value === undefined || value === "" ? undefined : value;
+  };
+  const userDir = set(userDirVar);
+  const home =
+    option._tag === "Given"
+      ? option.dir
+      : (set("PICO_HOME") ?? (userDir === undefined ? undefined : join(userDir, ".pico-next")));
+  return home === undefined
+    ? { _tag: "NoHome", problem: "could not find a home: pass --home <dir> or set PICO_HOME" }
+    : { _tag: "Home", serverDir: serverDirIn(home) };
 };

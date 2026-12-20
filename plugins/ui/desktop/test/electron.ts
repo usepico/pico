@@ -11,18 +11,6 @@ import { build } from "@usepico/ui-desktop/build";
 // Outside Electron, the electron package's main export is the path of its binary.
 const binary: unknown = electronPath;
 
-// The directory of the built app, built once for every test that shares the layer.
-export class BuiltApp extends Context.Service<BuiltApp, string>()("test/BuiltApp") {
-  static readonly layer = Layer.effect(
-    BuiltApp,
-    Effect.gen(function* () {
-      const dir = yield* tempDir;
-      yield* Effect.promise(() => build(dir));
-      return dir;
-    }),
-  );
-}
-
 export interface Window {
   readonly app: ElectronApplication;
   readonly page: Page;
@@ -56,3 +44,34 @@ export const openApp = (
   );
 
 export const quit = ({ app }: Window) => Effect.promise(() => app.close());
+
+// The environment with no PICO_HOME and userDir as the user's home directory, so the app never finds
+// a real home of its own.
+export const envWith = (userDir: string) => ({
+  ...Object.fromEntries(
+    Object.entries(process.env).flatMap(([name, value]) =>
+      name === "PICO_HOME" || value === undefined ? [] : [[name, value]],
+    ),
+  ),
+  HOME: userDir,
+});
+
+// The directory of the built app, built once for every test that shares the layer. Electron is opened
+// once here, so a test that times the launch does not count the first launch of a binary new to
+// macOS, which is slower by about two seconds.
+export class BuiltApp extends Context.Service<BuiltApp, string>()("test/BuiltApp") {
+  static readonly layer = Layer.effect(
+    BuiltApp,
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      yield* Effect.promise(() => build(dir));
+      const home = yield* tempDir;
+      yield* openApp(dir, {
+        userData: yield* tempDir,
+        args: ["--home", home],
+        env: envWith(home),
+      }).pipe(Effect.flatMap(quit), Effect.scoped);
+      return dir;
+    }),
+  );
+}

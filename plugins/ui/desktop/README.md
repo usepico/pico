@@ -9,4 +9,4 @@ Rules:
 - Views under `src/page/view/` reach pico/server and the device database only through the queries and commands in `src/page/api.ts`. The front-end service under `src/page/service/` is the only code that opens the connection or the database.
 - Only this package uses electron, @effect/sql-sqlite-wasm and @effect/wa-sqlite.
 
-Run it with `bun run desktop -- --home <pico home>`; the home may also come from `PICO_HOME`.
+Run it with `bun run desktop`. It finds the pico home the way the `pico` command does: `--home <dir>`, then `PICO_HOME`, then `~/.pico-next`.

@@ -4,11 +4,21 @@ import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import type { ConnectionState } from "@usepico/ui-desktop/api";
 import { Daemon } from "@usepico/ui-desktop/front-end";
-import { chmod, picoHome, serveRoutes, startServer, writeFile } from "../../../test/daemon.ts";
+import {
+  chmod,
+  EndpointJson,
+  freezableProxy,
+  picoHome,
+  readFile,
+  serveRoutes,
+  startServer,
+  writeFile,
+} from "../../../test/daemon.ts";
 
 type Launch = Parameters<typeof Daemon.layer>[0];
 
@@ -29,6 +39,29 @@ const watch = (launch: Launch) =>
   });
 
 const disconnected = (reason: string) => ({ _tag: "Disconnected", reason });
+
+// Moves the test clock on a second at a time, letting other fibers and sockets run in between, until
+// take ends.
+const advancing = <A>(take: Effect.Effect<A>) =>
+  Effect.raceFirst(
+    take,
+    TestClock.adjust("1 second").pipe(Effect.andThen(Effect.yieldNow), Effect.forever),
+  );
+
+// A pico/server behind a proxy that can freeze, and a server.json in another home naming the proxy.
+const behindProxy = Effect.gen(function* () {
+  const live = yield* picoHome;
+  const server = yield* startServer(live.home, live.serverDir);
+  const proxy = yield* freezableProxy(server.port);
+  const liveFile = yield* readFile(`${live.serverDir}/server.json`);
+  const { serverDir } = yield* picoHome;
+  const proxied = yield* Schema.encodeEffect(EndpointJson)({
+    port: proxy.port,
+    token: server.token,
+  }).pipe(Effect.orDie);
+  yield* writeFile(`${serverDir}/server.json`, proxied);
+  return { serverDir, proxy, server, liveFile };
+});
 
 describe("the front-end service's connection to pico/server", () => {
   it.effect(
@@ -56,6 +89,37 @@ describe("the front-end service's connection to pico/server", () => {
         yield* TestClock.adjust("1 millis");
         expect(yield* next).toStrictEqual(connected);
         yield* second.stop;
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "gives up opening a websocket to a stopped pico/server within a second of server.json naming another",
+    () =>
+      Effect.gen(function* () {
+        const { serverDir, proxy, server, liveFile } = yield* behindProxy;
+        yield* proxy.freeze;
+        const { next } = yield* watch({ _tag: "Home", serverDir });
+        expect(yield* next).toStrictEqual({ _tag: "Connecting" });
+        yield* proxy.accepted;
+        yield* writeFile(`${serverDir}/server.json`, liveFile);
+        yield* TestClock.adjust("1 second");
+        expect(yield* next).toStrictEqual({ _tag: "Connected", port: server.port });
+      }).pipe(Effect.scoped),
+    5_000,
+  );
+
+  it.effect(
+    "sees a pico/server that stops answering as disconnected, though its socket stays open",
+    () =>
+      Effect.gen(function* () {
+        const { serverDir, proxy } = yield* behindProxy;
+        const { next } = yield* watch({ _tag: "Home", serverDir });
+        expect(yield* next).toStrictEqual({ _tag: "Connecting" });
+        expect(yield* next).toStrictEqual({ _tag: "Connected", port: proxy.port });
+        yield* proxy.freeze;
+        expect(yield* advancing(next)).toStrictEqual(
+          disconnected("lost the connection to pico/server: it stopped answering"),
+        );
       }).pipe(Effect.scoped),
   );
 

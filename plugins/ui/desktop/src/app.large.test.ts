@@ -1,18 +1,28 @@
 import { expect, layer } from "@effect/vitest";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import { tempDir } from "@usepico/kernel/testing";
-import { picoHome, startServer } from "../test/daemon.ts";
-import { BuiltApp, openApp, quit, type Window } from "../test/electron.ts";
+import { exists, occupy, picoHome, picoHomeAt, startServer } from "../test/daemon.ts";
+import { BuiltApp, envWith, openApp, quit, type Window } from "../test/electron.ts";
 
-// The environment without PICO_HOME, so the app learns its home only from the arguments a test gives.
-const env = Object.fromEntries(
-  Object.entries(process.env).flatMap(([name, value]) =>
-    name === "PICO_HOME" || value === undefined ? [] : [[name, value]],
-  ),
-);
+const launch = (args: ReadonlyArray<string>, options: { readonly userData?: string } = {}) =>
+  Effect.gen(function* () {
+    const dir = yield* BuiltApp;
+    return yield* openApp(dir, {
+      userData: options.userData ?? (yield* tempDir),
+      args,
+      env: envWith(yield* tempDir),
+    });
+  });
 
 const seen = ({ page }: Window, text: string | RegExp, timeout = 5_000) =>
   Effect.promise(() => page.getByText(text, { exact: true }).waitFor({ timeout }));
+
+const now = Clock.currentTimeMillis;
+
+// Waits for text until five seconds after since, a time from now.
+const seenWithin5s = (window: Window, text: string | RegExp, since: number) =>
+  Effect.flatMap(now, (at) => seen(window, text, Math.max(1, since + 5_000 - at)));
 
 const statusOf = ({ page }: Window) => Effect.promise(() => page.getByRole("status").innerText());
 
@@ -20,30 +30,33 @@ layer(BuiltApp.layer, { excludeTestServices: true, timeout: "2 minutes" })(
   "the desktop app in Electron",
   (it) => {
     it.effect(
-      "shows Connected within 5 s, Disconnected within 5 s of pico/server stopping, and Connected again by itself when it comes back",
+      "shows Connected within 5 s of launch, Disconnected within 5 s of pico/server stopping, and Connected again within 5 s of it starting on another port, by itself",
       () =>
         Effect.gen(function* () {
-          const dir = yield* BuiltApp;
           const { home, serverDir } = yield* picoHome;
-          const first = yield* startServer(home, serverDir);
-          const window = yield* openApp(dir, {
-            userData: yield* tempDir,
-            args: ["--home", home],
-            env,
-          });
-          yield* seen(window, "Connected");
+          yield* Effect.gen(function* () {
+            const first = yield* startServer(home, serverDir);
+            const launched = yield* now;
+            const window = yield* launch(["--home", home]);
+            yield* seenWithin5s(window, "Connected", launched);
 
-          yield* first.stop;
-          yield* seen(window, "Disconnected");
-          yield* seen(
-            window,
-            `pico/server is not running: ${serverDir}/server.json does not exist`,
-          );
+            const stopped = yield* now;
+            yield* first.stop;
+            yield* seenWithin5s(window, "Disconnected", stopped);
+            yield* seen(
+              window,
+              `pico/server is not running: ${serverDir}/server.json does not exist`,
+            );
 
-          yield* startServer(home, serverDir);
-          yield* seen(window, "Connected");
-          expect(yield* statusOf(window)).toBe("Connected");
-        }).pipe(Effect.scoped),
+            yield* occupy(first.port);
+            const restarted = yield* now;
+            const second = yield* startServer(home, serverDir);
+            expect(second.port).not.toBe(first.port);
+            yield* seenWithin5s(window, `pico/server on port ${second.port}`, restarted);
+            expect(yield* statusOf(window)).toBe("Connected");
+          }).pipe(Effect.scoped);
+          expect(yield* exists(`${serverDir}/server.json`)).toBe(false);
+        }),
       120_000,
     );
 
@@ -51,11 +64,9 @@ layer(BuiltApp.layer, { excludeTestServices: true, timeout: "2 minutes" })(
       "keeps a probe written to the device database across a quit and a relaunch",
       () =>
         Effect.gen(function* () {
-          const dir = yield* BuiltApp;
           const userData = yield* tempDir;
           const { home } = yield* picoHome;
-          const options = { userData, args: ["--home", home], env };
-          const first = yield* openApp(dir, options);
+          const first = yield* launch(["--home", home], { userData });
           yield* seen(first, "probe: not set", 15_000);
           yield* Effect.promise(() =>
             first.page.getByRole("button", { name: "Write a new probe" }).click(),
@@ -66,23 +77,41 @@ layer(BuiltApp.layer, { excludeTestServices: true, timeout: "2 minutes" })(
           );
           yield* quit(first);
 
-          const second = yield* openApp(dir, options);
+          const second = yield* launch(["--home", home], { userData });
           yield* seen(second, written, 15_000);
         }).pipe(Effect.scoped),
       120_000,
     );
 
     it.effect(
-      "opens with no home given and says why it cannot connect",
+      "opens with a home whose pico/server is not running and says so within 5 s",
       () =>
         Effect.gen(function* () {
+          const { home, serverDir } = yield* picoHome;
+          const launched = yield* now;
+          const window = yield* launch(["--home", home]);
+          yield* seenWithin5s(window, "Disconnected", launched);
+          yield* seen(
+            window,
+            `pico/server is not running: ${serverDir}/server.json does not exist`,
+          );
+        }).pipe(Effect.scoped),
+      120_000,
+    );
+
+    it.effect(
+      "with neither --home nor PICO_HOME, connects to the pico/server of .pico-next in the user's home directory",
+      () =>
+        Effect.gen(function* () {
+          const userDir = yield* tempDir;
+          const { home, serverDir } = yield* picoHomeAt(`${userDir}/.pico-next`);
+          const server = yield* startServer(home, serverDir);
           const window = yield* openApp(yield* BuiltApp, {
             userData: yield* tempDir,
             args: [],
-            env,
+            env: envWith(userDir),
           });
-          yield* seen(window, "Disconnected");
-          yield* seen(window, "could not find a home: pass --home <dir> or set PICO_HOME");
+          yield* seen(window, `pico/server on port ${server.port}`);
         }).pipe(Effect.scoped),
       120_000,
     );

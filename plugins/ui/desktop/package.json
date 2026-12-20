@@ -10,6 +10,9 @@
     "./routes": "./src/main/routes.ts",
     "./view": "./src/page/view/shell.ts"
   },
+  "scripts": {
+    "postinstall": "install-electron"
+  },
   "dependencies": {
     "@effect/sql-sqlite-wasm": "catalog:",
     "@effect/wa-sqlite": "catalog:",

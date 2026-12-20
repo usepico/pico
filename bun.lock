@@ -40,6 +40,14 @@
         "@usepico/transcript": "workspace:*",
       },
     },
+    "packages/host/test/fixtures/plugin-board": {
+      "name": "@acme/plugin-board",
+      "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
     "packages/host/test/fixtures/plugin-refuse": {
       "name": "@acme/plugin-refuse",
       "dependencies": {
@@ -376,6 +384,17 @@
         "@usepico/kernel": "workspace:*",
       },
     },
+    "plugins/ui": {
+      "name": "@usepico/ui",
+      "dependencies": {
+        "@effect/platform-bun": "catalog:",
+        "@usepico/kernel-api": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@usepico/kernel": "workspace:*",
+      },
+    },
     "plugins/workspaces": {
       "name": "@usepico/workspaces",
       "dependencies": {
@@ -413,6 +432,8 @@
     "vitest": "5.1.2",
   },
   "packages": {
+    "@acme/plugin-board": ["@acme/plugin-board@workspace:packages/host/test/fixtures/plugin-board"],
+
     "@acme/plugin-refuse": ["@acme/plugin-refuse@workspace:packages/host/test/fixtures/plugin-refuse"],
 
     "@acme/plugin-todo": ["@acme/plugin-todo@workspace:packages/host/test/fixtures/plugin-todo"],
@@ -706,6 +727,8 @@
     "@usepico/tools": ["@usepico/tools@workspace:plugins/tools"],
 
     "@usepico/transcript": ["@usepico/transcript@workspace:plugins/transcript"],
+
+    "@usepico/ui": ["@usepico/ui@workspace:plugins/ui"],
 
     "@usepico/workspaces": ["@usepico/workspaces@workspace:plugins/workspaces"],
 

@@ -8,8 +8,8 @@ select = [
 [[mutant]]
 id = "build-plugin: kernel-api's imports of effect resolve from kernel-api's own directory"
 file = 'scripts/build-plugin.ts'
-find = '    plugins: [oneCopyFrom(dir), plugin],'
-replace = '    plugins: [plugin],'
+find = '    plugins: [oneCopyFrom(dir), ...plugins],'
+replace = '    plugins: [...plugins],'
 catcher = { test = 'scripts/build-plugin.test.ts', title = "bundles plugin-todo into <out>/<version>/ with the one effect copy its own directory resolves, also for kernel-api's imports of effect, beside a package.json naming its entry" }
 
 [[mutant]]
@@ -130,10 +130,10 @@ id = 'build-plugin: a build that runs again keeps the entries package.json named
 file = 'scripts/build-plugin.ts'
 find = '''
   for (let attempt = 1; attempt <= 3; attempt += 1) {
-    const { main, pkg, hook } = planOf(dir);
+    const { name, main, ui, pkg, hook } = planOf(dir);
 '''
 replace = '''
-  const { main, pkg, hook } = planOf(dir);
+  const { name, main, ui, pkg, hook } = planOf(dir);
   for (let attempt = 1; attempt <= 3; attempt += 1) {
 '''
 catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds again from the entry package.json names when package.json changes while it builds' }
@@ -164,8 +164,8 @@ catcher = { test = 'scripts/build-plugin.test.ts', title = "builds the entry's n
 [[mutant]]
 id = 'build-plugin: the version ignores files bun loads that the walk does not reach'
 file = 'scripts/build-plugin.ts'
-find = '    const after = snapshotOf([...sourcesOf(main, dir), ...loaded], dir);'
-replace = '    const after = snapshotOf(sourcesOf(main, dir), dir);'
+find = '    const after = snapshotOf([...sources(), ...loaded], dir);'
+replace = '    const after = snapshotOf(sources(), dir);'
 catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds a new version when a module the entry requires through a require export condition changes' }
 
 [[mutant]]
@@ -181,3 +181,107 @@ file = 'scripts/bundle-inputs.ts'
 find = '  existsSync(file) ? createHash("sha256").update(readFileSync(file)).digest("hex") : "gone";'
 replace = '  createHash("sha256").update(readFileSync(file)).digest("hex");'
 catcher = { test = 'scripts/build-plugin.test.ts', title = "builds the entry's new import when files() of pico.files switches to it and deletes the old one with its directory" }
+
+[[mutant]]
+id = 'build-plugin: the ./ui bundle is not written'
+file = 'scripts/build-plugin.ts'
+find = '    if (uiCode !== undefined) writeFileSync(join(temp, uiEntry), uiCode);'
+replace = ''
+catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'bundles the ./ui export into dist/ui.js beside dist/index.js, one browser module that imports nothing and holds the effect copy its own directory resolves' }
+
+[[mutant]]
+id = 'build-plugin: the ./ui export is bundled for bun'
+file = 'scripts/build-plugin.ts'
+find = 'await bundled({ name, dir }, ui, "browser", [plugin]);'
+replace = 'await bundled({ name, dir }, ui, "bun", [plugin]);'
+catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'bundles for a browser, taking the browser condition of each package the ./ui export imports, while dist/index.js takes the bun one' }
+
+[[mutant]]
+id = 'build-plugin: the ./ui bundle may hold a polyfill of a module built into Node'
+file = 'scripts/build-plugin.ts'
+find = '.filter(({ path, external }) => external === true || builtin.test(path))'
+replace = '.filter(({ external }) => external === true)'
+catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'refuses a ./ui export that imports events, which bun would replace with a polyfill, naming the package, the importing file and the module, and writes no version' }
+
+[[mutant]]
+id = 'build-plugin: the ./ui bundle may leave imports out'
+file = 'scripts/build-plugin.ts'
+find = '.filter(({ path, external }) => external === true || builtin.test(path))'
+replace = '.filter(({ path }) => builtin.test(path))'
+catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'refuses a ./ui export that imports fs, which bun would replace with an empty object, naming the package, the importing file and the module, and writes no version' }
+
+[[mutant]]
+id = 'build-plugin: a URL the ./ui bundle leaves out is called built into Node'
+file = 'scripts/build-plugin.ts'
+find = '${isBuiltin(name) ? "which is built into Node; a browser has no such module" : "which bun build leaves out of the bundle"}'
+replace = 'which is built into Node; a browser has no such module'
+catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'refuses a ./ui export that imports a URL, which bun would leave out of the bundle, naming the package, the importing file and the module, and writes no version' }
+
+[[mutant]]
+id = 'build-plugin: the ./ui bundle may import a module it names at run time'
+file = 'scripts/build-plugin.ts'
+find = 'if (node.type !== "ImportExpression" || node.source.type === "StringLiteral") return;'
+replace = 'return;'
+catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'refuses a ./ui export that imports a module it names at run time, naming the package, the importing file and the module, and writes no version' }
+
+[[mutant]]
+id = "build-plugin: bun's messages leave out where in the source they point"
+file = 'scripts/build-plugin.ts'
+find = '${message.position === null ? "" : `${show(message.position.file)}:${message.position.line}:${message.position.column}: `}'
+replace = ''
+catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'refuses a ./ui export that imports bun:sqlite, naming the package, the importing file and the module, and writes no version' }
+
+[[mutant]]
+id = "build-plugin: a failed bundle's error leaves out bun's messages"
+file = 'scripts/build-plugin.ts'
+find = '    throw error instanceof AggregateError'
+replace = '    throw false'
+catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'refuses a ./ui export that imports bun:sqlite, naming the package, the importing file and the module, and writes no version' }
+
+[[mutant]]
+id = 'build-plugin: the importer is named by its path from the working directory'
+file = 'scripts/build-plugin.ts'
+find = '  relative(realpathSync(dir), realpathSync(file));'
+replace = '  file;'
+catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'refuses a ./ui export that imports node:os through a package, naming the package, the importing file and the module, and writes no version' }
+
+[[mutant]]
+id = 'build-plugin: a ./ui export that is not a path builds'
+file = 'scripts/build-plugin.ts'
+find = '''
+  if (ui !== undefined && typeof ui !== "string")
+    throw new Error(`${dir}/package.json exports a "./ui" entry that is not a path`);
+'''
+replace = ''
+catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'refuses a ./ui export that is not a path, and writes no version' }
+
+[[mutant]]
+id = 'build-plugin: the version leaves out the modules only the ./ui export imports that bun leaves out of the bundle'
+file = 'scripts/build-plugin.ts'
+find = '[main, ...(ui === undefined ? [] : [ui])].flatMap((file) => sourcesOf(file, dir));'
+replace = 'sourcesOf(main, dir);'
+catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'builds a new version when a module only the ./ui export imports, where bun leaves it out of the bundle, changes' }
+
+[[mutant]]
+id = 'build-plugin: a kept //! comment before a computed import() is taken for the name of its module'
+file = 'scripts/build-plugin.ts'
+find = 'comment.type === "CommentLine" && Object.hasOwn(inputs, comment.value.slice(1))'
+replace = 'comment.type === "CommentLine"'
+catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'refuses a ./ui export that imports a module it names at run time, after a string and a kept comment holding lines that start with //, naming the package, the importing file and the module, and writes no version' }
+
+[[mutant]]
+id = 'build-plugin: a line of a string before a computed import() is taken for the name of its module'
+file = 'scripts/build-plugin.ts'
+find = '''
+    const module = modules
+      .findLast((comment) => (comment.start ?? 0) < (node.start ?? 0))
+      ?.value.slice(1);
+'''
+replace = '''
+    const module = code
+      .split("\n")
+      .slice(0, (node.loc?.start.line ?? 1) - 1)
+      .findLast((line) => line.startsWith("// "))
+      ?.slice(3);
+'''
+catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'refuses a ./ui export that imports a module it names at run time, after a string and a kept comment holding lines that start with //, naming the package, the importing file and the module, and writes no version' }

@@ -46,7 +46,7 @@ describe("pico/history/search filters", () => {
             ["2026-12-17T23:30:00+08:00", user("wren gamma", "acme/notes")],
             ["2026-12-18T00:00:00+08:00", said("wren delta")],
           ]);
-          const [m5] = yield* writeAt(S3, [["2026-12-18T12:00:00+08:00", user("wren epsilon")]]);
+          const [m5] = yield* writeAt(S3, [["2026-12-18T12:00:00.5+08:00", user("wren epsilon")]]);
           yield* indexed(S3, m5);
           expect(yield* newest({})).toEqual([m5, m4, m3, m2, m1]);
           expect(yield* newest({ role: "user" })).toEqual([m5, m3, m1]);
@@ -59,10 +59,13 @@ describe("pico/history/search filters", () => {
           expect(yield* newest({ since: "2026-12-17T15:00:00Z" })).toEqual([m5, m4, m3]);
           expect(yield* newest({ since: "2026-12-17T07:00:00-08:00" })).toEqual([m5, m4, m3]);
           expect(yield* newest({ until: "2026-12-17T06:30:00.5+05:30" })).toEqual([m2, m1]);
+          expect(yield* newest({ until: "2026-12-17T06:30+05:30" })).toEqual([m1]);
           expect(yield* newest({ until: "2026-12-17T09:00:00.001+08:00" })).toEqual([m2, m1]);
           expect(yield* newest({ since: "2026-12-17T01:00:00.000000Z" })).toEqual([m5, m4, m3, m2]);
           expect(yield* newest({ since: "2026-12-17T01:00:00.000001Z" })).toEqual([m5, m4, m3]);
           expect(yield* newest({ until: "2026-12-17T01:00:00.000001Z" })).toEqual([m2, m1]);
+          expect(yield* newest({ since: "2026-12-18T12:00:00.6+08:00" })).toEqual([]);
+          expect(yield* newest({ until: "2026-12-18T12:00:00.5+08:00" })).toEqual([m4, m3, m2, m1]);
           expect(yield* newest({ sessions: [S1, S2] })).toEqual([m4, m3, m2, m1]);
           expect(yield* newest({ exceptSessions: [S2] })).toEqual([m5, m2, m1]);
           expect(yield* search({ query: "wren", sessions: ["not-a-session"] })).toEqual({
@@ -147,7 +150,10 @@ describe("pico/history/read", () => {
     user("u2"),
     said("a3"),
     user("u3"),
-    said("a4"),
+    reply([
+      { type: "text", text: "a4" },
+      { type: "text", text: "a5" },
+    ]),
     user("u4", "acme/notes"),
   ] as const;
 
@@ -181,6 +187,10 @@ describe("pico/history/read", () => {
             r5,
             r4,
           ]);
+          expect(yield* shown({ before: r4, limit: 2 })).toMatchObject({
+            seqs: [r1, r2],
+            more: false,
+          });
           expect(yield* shown({ after: r2, limit: 3 })).toEqual({
             seqs: [r4, r5, r6],
             more: true,
@@ -211,11 +221,21 @@ describe("pico/history/read", () => {
             more: false,
             first: `2 messages around #${r1}.`,
           });
+          expect((yield* shown({ around: r9, window: 1 })).more).toBe(true);
+          expect((yield* read({ session: S1, around: r8, window: 0 })).messages[0]?.text).toBe(
+            "a4\na5",
+          );
           expect((yield* shown({ around: r3, window: 1 })).seqs).toEqual([r2, r4]);
           expect((yield* shown({ around: r5 })).seqs).toEqual([r1, r2, r4, r5, r6, r7, r8]);
-          expect(yield* failureOf(read({ session: S1, around: r5, after: r2 }))).toBe(
-            "around takes no after, before, order or limit",
-          );
+          for (const other of [
+            { after: r2 },
+            { before: r6 },
+            { order: "asc" },
+            { limit: 2 },
+          ] as const)
+            expect(yield* failureOf(read({ session: S1, around: r5, ...other }))).toBe(
+              "around takes no after, before, order or limit",
+            );
           expect(yield* failureOf(read({ session: S1, window: 2 }))).toBe(
             "window goes with around",
           );

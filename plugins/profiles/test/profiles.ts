@@ -93,7 +93,6 @@ export const shellPlugin = () => {
   return { definition, ran: () => ran };
 };
 
-// acme/kit handles define with `define`, in `stage`.
 export const kitPlugin = (
   define: (all: ReadonlyArray<Profile>) => Effect.Effect<ReadonlyArray<Profile>>,
   stage: Stage = "extend",

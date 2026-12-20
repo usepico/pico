@@ -1,9 +1,9 @@
 // Runs pico/prune on a real kernel with the real pico/transcript and pico/loop, beside a pico/models
 // double whose requests wait until the test answers them, and a test plugin that answers tool calls.
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
-import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Queue from "effect/Queue";
 import { type Script, tempDir, withKernel } from "@usepico/kernel/testing";
 import { Hooks } from "@usepico/kernel-api";
 import { loop } from "@usepico/loop";
@@ -35,6 +35,7 @@ const ids = [
   "01KDVDNAZFKHP1DQ6EJXHTHPZS",
   "01KDVDNB2B3W6KX8M3RXZ0Q4QT",
   "01KDVDNB2B3W6KX8M3RXZ0Q4QV",
+  "01KDVDNB2B3W6KX8M3RXZ0Q4QW",
 ].map((id) => InputId.make(id));
 
 // The id of the session's nth input, from 1.
@@ -103,7 +104,7 @@ export interface Session {
   // The next request, left unanswered.
   readonly next: Effect.Effect<HeldRequest>;
   readonly reply: (request: HeldRequest, reply: ReplyOutput) => Effect.Effect<void>;
-  // Waits until the tool call c2 runs; it runs until the run is interrupted.
+  // Waits until the next tool call c0 or c2 runs; each runs until its run is interrupted.
   readonly held: Effect.Effect<void>;
 }
 
@@ -121,7 +122,7 @@ export const withSession = <A>(
   Effect.gen(function* () {
     const dir = root ?? (yield* tempDir);
     const models = yield* scriptedModels;
-    const started = yield* Deferred.make<void>();
+    const started = yield* Queue.unbounded<void>();
     const data = `${dir}/prune`;
     const session: Session = {
       data,
@@ -129,14 +130,14 @@ export const withSession = <A>(
       answer: (output) => Effect.map(answer(models, output), ({ input }) => input),
       next: nextRequest(models),
       reply: (request, output) => Effect.asVoid(reply(request, output)),
-      held: Deferred.await(started),
+      held: Queue.take(started),
     };
     const handlers = Effect.andThen(
       Hooks.on(
         LoopApi.hooks["tool-call"],
         (value) =>
-          value.call.id === "c2"
-            ? Effect.andThen(Deferred.succeed(started, undefined), Effect.never)
+          value.call.id === "c0" || value.call.id === "c2"
+            ? Effect.andThen(Queue.offer(started, undefined), Effect.never)
             : Effect.succeed({ ...value, result: { failed: false, text: "ok" } }),
         { stage: "extend" },
       ),

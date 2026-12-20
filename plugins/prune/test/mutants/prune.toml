@@ -11,63 +11,63 @@ replace = '''
       isForeign(entry) || entry.kind === "input"
         ? entry.kind === "input" ? [] : [entry]
 '''
-catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'keeps the inputs, foreign entries and last text reply of each run up to the last that ended Done, at their seqs, and every entry after it; drops entries in filter and writes none' }
+catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'keeps the inputs, foreign entries and last text reply of each run up to the last that ended Done, at their seqs, and every entry after it' }
 
 [[mutant]]
 id = 'prune: tool results before the last Done are kept'
 file = 'plugins/prune/src/pruned.ts'
 find = 'isForeign(entry) || entry.kind === "input"'
 replace = 'isForeign(entry) || entry.kind === "input" || entry.kind === "tool-result"'
-catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'keeps the inputs, foreign entries and last text reply of each run up to the last that ended Done, at their seqs, and every entry after it; drops entries in filter and writes none' }
+catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'keeps the inputs, foreign entries and last text reply of each run up to the last that ended Done, at their seqs, and every entry after it' }
 
 [[mutant]]
 id = "prune: a reply with calls alone counts as the run's last reply"
 file = 'plugins/prune/src/pruned.ts'
 find = 'entry.data.content.some(({ type }) => type === "text")'
 replace = 'true'
-catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'keeps the inputs, foreign entries and last text reply of each run up to the last that ended Done, at their seqs, and every entry after it; drops entries in filter and writes none' }
+catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'keeps the inputs, foreign entries and last text reply of each run up to the last that ended Done, at their seqs, and every entry after it' }
 
 [[mutant]]
 id = "prune: the run's first text reply is kept"
 file = 'plugins/prune/src/pruned.ts'
 find = 'if (hasText(entry)) reply = entry;'
 replace = 'if (hasText(entry)) reply ??= entry;'
-catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'keeps the inputs, foreign entries and last text reply of each run up to the last that ended Done, at their seqs, and every entry after it; drops entries in filter and writes none' }
+catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'keeps the inputs, foreign entries and last text reply of each run up to the last that ended Done, at their seqs, and every entry after it' }
 
 [[mutant]]
 id = 'prune: a kept reply keeps its thinking and calls'
 file = 'plugins/prune/src/pruned.ts'
 find = 'content: data.content.filter(({ type }) => type === "text")'
 replace = 'content: data.content'
-catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'keeps the inputs, foreign entries and last text reply of each run up to the last that ended Done, at their seqs, and every entry after it; drops entries in filter and writes none' }
+catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'keeps the inputs, foreign entries and last text reply of each run up to the last that ended Done, at their seqs, and every entry after it' }
 
 [[mutant]]
 id = 'prune: a kept reply keeps its native'
 file = 'plugins/prune/src/pruned.ts'
 find = '({ data: { native: _native, ...data }, ...entry }: ReplyEntry)'
 replace = '({ data, ...entry }: ReplyEntry)'
-catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'keeps the inputs, foreign entries and last text reply of each run up to the last that ended Done, at their seqs, and every entry after it; drops entries in filter and writes none' }
+catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'keeps the inputs, foreign entries and last text reply of each run up to the last that ended Done, at their seqs, and every entry after it' }
 
 [[mutant]]
 id = 'prune: folds up to the first Done run-end'
 file = 'plugins/prune/src/pruned.ts'
 find = 'entries.findLastIndex('
 replace = 'entries.findIndex('
-catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'keeps the inputs, foreign entries and last text reply of each run up to the last that ended Done, at their seqs, and every entry after it; drops entries in filter and writes none' }
+catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'keeps the inputs, foreign entries and last text reply of each run up to the last that ended Done, at their seqs, and every entry after it' }
 
 [[mutant]]
 id = 'prune: folds up to the last run-end of any outcome'
 file = 'plugins/prune/src/pruned.ts'
 find = 'entry.kind === "run-end" && entry.data._tag === "Done"'
 replace = 'entry.kind === "run-end"'
-catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'keeps the inputs, foreign entries and last text reply of each run up to the last that ended Done, at their seqs, and every entry after it; drops entries in filter and writes none' }
+catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'keeps the inputs, foreign entries and last text reply of each run up to the last that ended Done, at their seqs, and every entry after it' }
 
 [[mutant]]
 id = 'prune: entries after the last Done are dropped'
 file = 'plugins/prune/src/pruned.ts'
 find = "    ...entries.slice(cut + 1),\n"
 replace = ''
-catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'keeps the inputs, foreign entries and last text reply of each run up to the last that ended Done, at their seqs, and every entry after it; drops entries in filter and writes none' }
+catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'keeps the inputs, foreign entries and last text reply of each run up to the last that ended Done, at their seqs, and every entry after it' }
 
 [[mutant]]
 id = 'prune: kept entries are renumbered from 0'
@@ -90,7 +90,7 @@ replace = """
   ...entry,
   seq: 0 as ReplyEntry["seq"],
   data: { ...data, content:"""
-catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'keeps the inputs, foreign entries and last text reply of each run up to the last that ended Done, at their seqs, and every entry after it; drops entries in filter and writes none' }
+catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'keeps the inputs, foreign entries and last text reply of each run up to the last that ended Done, at their seqs, and every entry after it' }
 
 [[mutant]]
 id = 'prune: a blank INDEX.md gets a notice'
@@ -184,7 +184,7 @@ replace = '''
         },
         { stage: "extend" },
 '''
-catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'keeps the inputs, foreign entries and last text reply of each run up to the last that ended Done, at their seqs, and every entry after it; drops entries in filter and writes none' }
+catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'keeps the inputs, foreign entries and last text reply of each run up to the last that ended Done, at their seqs, and every entry after it' }
 
 [[mutant]]
 id = 'prune: drops entries of a request whose rule its extend handler did not add'
@@ -222,21 +222,21 @@ id = 'prune: no system part'
 file = 'plugins/prune/src/index.ts'
 find = 'system: [...request.system, { priority: 500, text: ruleFor(index) }],'
 replace = 'system: request.system,'
-catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'keeps the inputs, foreign entries and last text reply of each run up to the last that ended Done, at their seqs, and every entry after it; drops entries in filter and writes none' }
+catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'keeps the inputs, foreign entries and last text reply of each run up to the last that ended Done, at their seqs, and every entry after it' }
 
 [[mutant]]
 id = 'prune: the rule names INDEX.md without its path'
 file = 'plugins/prune/src/rule.ts'
 find = 'append to ${index} one line'
 replace = 'append to INDEX.md one line'
-catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'keeps the inputs, foreign entries and last text reply of each run up to the last that ended Done, at their seqs, and every entry after it; drops entries in filter and writes none' }
+catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'keeps the inputs, foreign entries and last text reply of each run up to the last that ended Done, at their seqs, and every entry after it' }
 
 [[mutant]]
 id = "prune: the rule says where the INDEX lines sit"
 file = 'plugins/prune/src/rule.ts'
 find = "Each request carries this file's newest lines."
 replace = "Each request ends with this file's newest lines."
-catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'keeps the inputs, foreign entries and last text reply of each run up to the last that ended Done, at their seqs, and every entry after it; drops entries in filter and writes none' }
+catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'keeps the inputs, foreign entries and last text reply of each run up to the last that ended Done, at their seqs, and every entry after it' }
 
 [[mutant]]
 id = 'prune: the notice goes first'
@@ -310,7 +310,7 @@ export const prune = Plugin.define(PruneApi, {
                 text,
               }).pipe(Effect.orDie);
 '''
-catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'keeps the inputs, foreign entries and last text reply of each run up to the last that ended Done, at their seqs, and every entry after it; drops entries in filter and writes none' }
+catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'keeps the inputs, foreign entries and last text reply of each run up to the last that ended Done, at their seqs, and every entry after it' }
 
 [[mutant]]
 id = 'prune: the notice key has 27 characters, so it is no ULID'
@@ -353,7 +353,7 @@ id = "prune: an entry of a kind pico/loop does not write is dropped before the l
 file = 'plugins/prune/src/pruned.ts'
 find = 'isForeign(entry) || entry.kind === "input"'
 replace = 'entry.kind === "input"'
-catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'keeps the inputs, foreign entries and last text reply of each run up to the last that ended Done, at their seqs, and every entry after it; drops entries in filter and writes none' }
+catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'keeps the inputs, foreign entries and last text reply of each run up to the last that ended Done, at their seqs, and every entry after it' }
 
 # archive: mutants of archiving and deleting sessions
 

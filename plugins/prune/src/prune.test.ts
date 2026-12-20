@@ -44,7 +44,7 @@ const rows = (entries: ReadonlyArray<{ readonly seq: number; readonly kind: stri
 
 describe("pico/prune", () => {
   it.effect(
-    "keeps the inputs, foreign entries and last text reply of each run up to the last that ended Done, at their seqs, and every entry after it; drops entries in filter and writes none",
+    "keeps the inputs, foreign entries and last text reply of each run up to the last that ended Done, at their seqs, and every entry after it, so a run of calls alone leaves its input and a run before any Done stays whole; drops entries in filter and writes none",
     () =>
       Effect.gen(function* () {
         const extended: Array<ReadonlyArray<LoopEntry>> = [];
@@ -55,31 +55,42 @@ describe("pico/prune", () => {
               yield* writeText(index, "- a.ts — where? here\n");
               yield* start;
               yield* sendText(1, "U1");
+              yield* answer(replyWith([call("c0")]));
+              yield* held;
+              yield* Actions.call(interrupt, { session: S1 });
+              yield* untilRunEnds(S1, 1);
+              yield* sendText(2, "U2");
               yield* answer(replyWith([thinking, call("c1")]));
               yield* answer(replyWith([thinking, { type: "text", text: "c1" }], { signed: "R1" }));
-              yield* untilRunEnds(S1, 1);
+              yield* untilRunEnds(S1, 2);
               yield* Actions.call(TranscriptApi.actions.write, {
                 session: S1,
                 entries: [{ kind: "acme-note", data: { x: 1 } }],
               });
-              yield* sendText(2, "U2");
+              yield* sendText(3, "U3");
               yield* answer(replyWith([{ type: "text", text: "a" }, call("c4")], { signed: "R2" }));
               yield* answer(replyWith([{ type: "text", text: "b" }, call("c5")]));
               yield* answer(replyWith([call("c2")]));
               yield* held;
               yield* Actions.call(interrupt, { session: S1 });
-              yield* untilRunEnds(S1, 2);
-              yield* sendText(3, "U3");
-              yield* answer(text("c3"));
               yield* untilRunEnds(S1, 3);
               yield* sendText(4, "U4");
+              yield* answer(text("c3"));
+              yield* untilRunEnds(S1, 4);
+              yield* sendText(5, "U5");
               yield* next;
               return { index, entries: yield* readAll(S1) };
             }),
           { more: () => Effect.andThen(spy("extend", extended), spy("final", passed)) },
         );
         const notice = user(`[from pico/prune]\n${value.index}\n- a.ts — where? here`);
-        const r2 = [
+        const r1 = [
+          user("U1"),
+          assistant([call("c0")]),
+          result("c0", true, "interrupted: the run ended"),
+        ];
+        const r2 = [user("U2"), assistant([thinking, call("c1")]), result("c1", false, "ok")];
+        const r3 = [
           assistant([{ type: "text", text: "a" }, call("c4")], { signed: "R2" }),
           result("c4", false, "ok"),
           assistant([{ type: "text", text: "b" }, call("c5")]),
@@ -87,65 +98,69 @@ describe("pico/prune", () => {
           assistant([call("c2")]),
           result("c2", true, "interrupted: the run ended"),
         ];
-        expect([1, 5, 6].map((at) => seen[at]?.messages)).toStrictEqual([
-          [user("U1"), assistant([thinking, call("c1")]), result("c1", false, "ok"), notice],
-          [user("U1"), said("c1"), user("U2"), ...r2, user("U3"), notice],
+        const folded = [user("U1"), user("U2"), said("c1"), user("U3")];
+        expect(seen.map(({ messages }) => messages)).toStrictEqual(
           [
-            user("U1"),
-            said("c1"),
-            user("U2"),
-            said("b"),
-            user("U3"),
-            said("c3"),
-            user("U4"),
-            notice,
-          ],
-        ]);
+            [user("U1")],
+            [...r1, user("U2")],
+            [...r1, ...r2],
+            folded,
+            [...folded, ...r3.slice(0, 2)],
+            [...folded, ...r3.slice(0, 4)],
+            [...folded, ...r3, user("U4")],
+            [...folded, said("b"), user("U4"), said("c3"), user("U5")],
+          ].map((messages) => [...messages, notice]),
+        );
         expect(seen.map(({ system }) => system)).toStrictEqual(seen.map(() => [rule(value.index)]));
         expect(rows(value.entries)).toStrictEqual([
           "1 model",
           "2 input",
           "3 run-start",
           "4 model-result",
-          "5 tool-result",
-          "6 model-result",
-          "7 run-end",
-          "8 acme-note",
-          "9 input",
-          "10 run-start",
-          "11 model-result",
-          "12 tool-result",
-          "13 model-result",
-          "14 tool-result",
+          "5 run-end",
+          "6 input",
+          "7 run-start",
+          "8 model-result",
+          "9 tool-result",
+          "10 model-result",
+          "11 run-end",
+          "12 acme-note",
+          "13 input",
+          "14 run-start",
           "15 model-result",
-          "16 run-end",
-          "17 input",
-          "18 run-start",
+          "16 tool-result",
+          "17 model-result",
+          "18 tool-result",
           "19 model-result",
           "20 run-end",
           "21 input",
           "22 run-start",
+          "23 model-result",
+          "24 run-end",
+          "25 input",
+          "26 run-start",
         ]);
         expect(
           value.entries.filter(({ kind }) => kind === "input").map(({ data }) => data),
         ).toStrictEqual(
-          ["U1", "U2", "U3", "U4"].map((words) => ({ from: "test/ui", text: words })),
+          ["U1", "U2", "U3", "U4", "U5"].map((words) => ({ from: "test/ui", text: words })),
         );
-        expect(rows(extended.at(-1))).toStrictEqual([...rows(value.entries), "23 input"]);
+        expect(rows(extended.at(-1))).toStrictEqual([...rows(value.entries), "27 input"]);
         expect(rows(passed.at(-1))).toStrictEqual([
           "2 input",
-          "6 model-result",
-          "8 acme-note",
-          "9 input",
-          "13 model-result",
-          "17 input",
-          "19 model-result",
+          "6 input",
+          "10 model-result",
+          "12 acme-note",
+          "13 input",
+          "17 model-result",
           "21 input",
-          "22 run-start",
-          "23 input",
+          "23 model-result",
+          "25 input",
+          "26 run-start",
+          "27 input",
         ]);
-        expect(passed.at(-1)?.[2]).toStrictEqual({
-          seq: 8,
+        expect(passed.at(-1)?.[3]).toStrictEqual({
+          seq: 12,
           kind: "acme-note",
           key: null,
           data: { x: 1 },

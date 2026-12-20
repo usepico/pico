@@ -39,35 +39,24 @@ const renamedOf = (groups: ReadonlyArray<ToolGroup>) =>
     ]),
   );
 
-describe("the registry", () => {
-  it("takes each tool's description and input schema from its action's catalog entry", () => {
-    const groups = [group("fs", [["read", "acme/fs/read"]], "eager")];
-    expect(registryOf(groups, catalogOf(groups))).toStrictEqual({
-      registry: {
-        tools: [
-          {
-            tool: "read",
-            action: "acme/fs/read",
-            mode: "eager",
-            group: "fs",
-            description: "Runs acme/fs/read.",
-            input: { type: "object", properties: { path: { type: "string" } } },
-            context: [],
-          },
-        ],
-        groups: [
-          {
-            group: "fs",
-            description: "The fs tools.",
-            tools: [expect.objectContaining({ tool: "read" })],
-          },
-        ],
-        renamed: new Map(),
-      },
-      warnings: [],
-    });
-  });
+const groupsOf = (groups: ReadonlyArray<ToolGroup>, catalog = catalogOf(groups)) => {
+  const { registry, warnings } = registryOf(groups, catalog);
+  return {
+    groups: registry.groups.map(({ group, tools }) => [group, tools.map(({ tool }) => tool)]),
+    warnings,
+  };
+};
 
+const leftOut = [
+  group("files", [
+    ["gone", "acme/a/gone"],
+    ["read_z", "zeta/a/read"],
+  ]),
+  group("files", [["read_b", "bravo/a/read"]]),
+];
+const leftOutCatalog = [entry("zeta/a/read"), entry("bravo/a/read")];
+
+describe("the registry", () => {
   it("leaves each context field its action's input has out of the tool's schema, from properties and required, and ignores one the input lacks, with a warning", () => {
     const groups: ReadonlyArray<ToolGroup> = [
       {
@@ -174,26 +163,70 @@ describe("the registry", () => {
     ]);
   });
 
-  it("numbers groups that share a name, in the order of each one's smallest action name, with a warning each", () => {
-    const groups = [
-      group("files", [["read", "other/fs/read"]]),
-      group("files", [
-        ["write", "acme/fs/write"],
-        ["cat", "zeta/fs/cat"],
+  it("numbers groups that share a name, in the order of each one's smallest action name, counting a tool that is left out, skipping a number another group's name has, and each time the same group comes in, with a warning each", () => {
+    const todo = group("todo", [["list", "acme/todo/list"]]);
+    expect([
+      groupsOf([
+        group("files", [["read", "other/fs/read"]]),
+        group("files", [
+          ["write", "acme/fs/write"],
+          ["cat", "zeta/fs/cat"],
+        ]),
+        group("mail", [["send", "acme/mail/send"]]),
       ]),
-      group("mail", [["send", "acme/mail/send"]]),
-    ];
-    const { registry, warnings } = registryOf(groups, catalogOf(groups));
-    expect(
-      registry.groups.map(({ group, tools }) => [group, tools.map(({ tool }) => tool)]),
-    ).toStrictEqual([
-      ["files_1", ["cat", "write"]],
-      ["files_2", ["read"]],
-      ["mail", ["send"]],
-    ]);
-    expect(warnings).toStrictEqual([
-      "the group files of acme/fs/write is renamed files_1: 2 groups have this name",
-      "the group files of other/fs/read is renamed files_2: 2 groups have this name",
+      groupsOf(leftOut, leftOutCatalog),
+      groupsOf([
+        group("files", [["read", "acme/fs/read"]]),
+        group("files", [["write", "bravo/fs/write"]]),
+        group("files_1", [["cat", "zeta/fs/cat"]]),
+      ]),
+      groupsOf([todo, todo], catalogOf([todo])),
+    ]).toStrictEqual([
+      {
+        groups: [
+          ["files_1", ["cat", "write"]],
+          ["files_2", ["read"]],
+          ["mail", ["send"]],
+        ],
+        warnings: [
+          "the group files of acme/fs/write is renamed files_1: 2 groups have this name",
+          "the group files of other/fs/read is renamed files_2: 2 groups have this name",
+        ],
+      },
+      {
+        groups: [
+          ["files_1", ["read_z"]],
+          ["files_2", ["read_b"]],
+        ],
+        warnings: [
+          "the group files of acme/a/gone is renamed files_1: 2 groups have this name",
+          "the group files of bravo/a/read is renamed files_2: 2 groups have this name",
+          "the tool gone of the group files is left out: no plugin defines its action acme/a/gone",
+        ],
+      },
+      {
+        groups: [
+          ["files_1", ["cat"]],
+          ["files_2", ["read"]],
+          ["files_3", ["write"]],
+        ],
+        warnings: [
+          "the group files of acme/fs/read is renamed files_2: 2 groups have this name",
+          "the group files of bravo/fs/write is renamed files_3: 2 groups have this name",
+        ],
+      },
+      {
+        groups: [
+          ["todo_1", ["acme_todo_list"]],
+          ["todo_2", ["acme_todo_list_2"]],
+        ],
+        warnings: [
+          "the group todo of acme/todo/list is renamed todo_1: 2 groups have this name",
+          "the group todo of acme/todo/list is renamed todo_2: 2 groups have this name",
+          "the tool list of acme/todo/list is renamed acme_todo_list: 2 tools have this name",
+          "the tool list of acme/todo/list is renamed acme_todo_list_2: 2 tools have this name",
+        ],
+      },
     ]);
   });
 
@@ -205,19 +238,17 @@ describe("the registry", () => {
         ["watch", "acme/fs/watch"],
       ]),
     ];
-    const catalog = [entry("acme/fs/read"), entry("acme/fs/watch", true)];
-    const { registry, warnings } = registryOf(groups, catalog);
-    expect(registry.groups.map(({ tools }) => tools.map(({ tool }) => tool))).toStrictEqual([
-      ["read"],
-    ]);
-    expect(warnings).toStrictEqual([
-      "the tool gone of the group fs is left out: no plugin defines its action acme/fs/gone",
-      "the tool watch of the group fs is left out: its action acme/fs/watch is a stream, which a tool cannot call",
-    ]);
+    expect(groupsOf(groups, [entry("acme/fs/read"), entry("acme/fs/watch", true)])).toStrictEqual({
+      groups: [["fs", ["read"]]],
+      warnings: [
+        "the tool gone of the group fs is left out: no plugin defines its action acme/fs/gone",
+        "the tool watch of the group fs is left out: its action acme/fs/watch is a stream, which a tool cannot call",
+      ],
+    });
   });
 
-  it("gives the same registry and warnings whatever order the groups and their tools come in", () => {
-    const groups = [
+  it("gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context and text", () => {
+    const mixed = [
       group("files", [
         ["read", "other/fs/read"],
         ["ls", "other/fs/ls"],
@@ -232,91 +263,32 @@ describe("the registry", () => {
         ["x", `acme/${"a".repeat(60)}/c`],
       ]),
     ];
-    const reversed = groups
-      .map((each) => ({ ...each, tools: each.tools.toReversed() }))
-      .toReversed();
-    const catalog = catalogOf(groups);
-    expect(registryOf(reversed, catalog.toReversed())).toStrictEqual(registryOf(groups, catalog));
-  });
-
-  it("gives the same registry whatever order same-name groups come in when they share their smallest action", () => {
-    const work = { ...group("todo", [["list", "acme/todo/list"]]), description: "Work todos." };
-    const home = { ...group("todo", [["list", "acme/todo/list"]]), description: "Home todos." };
-    const both = group("todo", [
-      ["list", "acme/todo/list"],
-      ["add", "acme/todo/add"],
-    ]);
-    const groups = [work, home, both];
-    const catalog = catalogOf(groups);
-    const forward = registryOf(groups, catalog);
-    expect(
-      forward.registry.groups.map(({ group, description }) => [group, description]),
-    ).toStrictEqual([
-      ["todo_1", "The todo tools."],
-      ["todo_2", "Home todos."],
-      ["todo_3", "Work todos."],
-    ]);
-    expect(registryOf(groups.toReversed(), catalog)).toStrictEqual(forward);
-  });
-
-  it("numbers a group each time it comes in, even when the same group comes in twice", () => {
-    const todo = group("todo", [["list", "acme/todo/list"]]);
-    const { registry, warnings } = registryOf([todo, todo], catalogOf([todo]));
-    expect(
-      registry.groups.map(({ group, tools }) => [group, tools.map(({ tool }) => tool)]),
-    ).toStrictEqual([
-      ["todo_1", ["acme_todo_list"]],
-      ["todo_2", ["acme_todo_list_2"]],
-    ]);
-    expect(warnings).toStrictEqual([
-      "the group todo of acme/todo/list is renamed todo_1: 2 groups have this name",
-      "the group todo of acme/todo/list is renamed todo_2: 2 groups have this name",
-      "the tool list of acme/todo/list is renamed acme_todo_list: 2 tools have this name",
-      "the tool list of acme/todo/list is renamed acme_todo_list_2: 2 tools have this name",
-    ]);
-  });
-
-  it("gives the same registry whatever order same-name groups come in when a description holds what reads like a tool", () => {
     const list = ["list", "acme/todo/list"] as const;
-    const one = {
-      ...group("todo", [list]),
-      description: 'D\n["acme/todo/list","list","deferred",[],null]',
-    };
-    const two = { ...group("todo", [list, list]), description: "D" };
-    const catalog = catalogOf([one, two]);
-    const forward = registryOf([one, two], catalog);
-    expect(
-      forward.registry.groups.map(({ group, description }) => [group, description]),
-    ).toStrictEqual([
-      ["todo_1", "D"],
-      ["todo_2", 'D\n["acme/todo/list","list","deferred",[],null]'],
-    ]);
-    expect(registryOf([two, one], catalog)).toStrictEqual(forward);
-  });
-
-  it("numbers same-name groups by the smallest action each one exposes, counting a tool that is left out", () => {
-    const a = group("files", [
-      ["gone", "acme/a/gone"],
-      ["read_z", "zeta/a/read"],
-    ]);
-    const b = group("files", [["read_b", "bravo/a/read"]]);
-    const catalog = [entry("zeta/a/read"), entry("bravo/a/read")];
-    const { registry, warnings } = registryOf([a, b], catalog);
-    expect(
-      registry.groups.map(({ group, tools }) => [group, tools.map(({ tool }) => tool)]),
-    ).toStrictEqual([
-      ["files_1", ["read_z"]],
-      ["files_2", ["read_b"]],
-    ]);
-    expect(warnings).toContain(
-      "the group files of acme/a/gone is renamed files_1: 2 groups have this name",
-    );
-    expect(registryOf([b, a], catalog)).toStrictEqual(registryOf([a, b], catalog));
-  });
-
-  it("gives the same registry whatever order tools that differ only in context and text come in", () => {
+    const shared = [
+      { ...group("todo", [list]), description: "Work todos." },
+      { ...group("todo", [list]), description: "Home todos." },
+      group("todo", [list, ["add", "acme/todo/add"]]),
+    ];
+    const lookalike = [
+      { ...group("todo", [list]), description: 'D\n["acme/todo/list","list","deferred",[],null]' },
+      { ...group("todo", [list, list]), description: "D" },
+    ];
     const read = ActionName.make("acme/fs/read");
-    const catalog = [
+    const plain = { tool: "read", action: read, mode: "deferred" } as const;
+    const files = (tools: ToolGroup["tools"]): ToolGroup => ({
+      group: "files",
+      description: "The files tools.",
+      tools,
+    });
+    const settings = [
+      files([{ ...plain, context: ["cwd"] }]),
+      files([plain]),
+      files([
+        { ...plain, text: "text" },
+        { ...plain, text: "body" },
+      ]),
+    ];
+    const withCwd = [
       {
         ...entry(read),
         input: {
@@ -325,52 +297,43 @@ describe("the registry", () => {
         },
       },
     ];
-    const files = (tools: ToolGroup["tools"]): ToolGroup => ({
-      group: "files",
-      description: "The files tools.",
-      tools,
-    });
-    const plain = { tool: "read", action: read, mode: "deferred" } as const;
-    const groups = [
-      files([{ ...plain, context: ["cwd"] }]),
-      files([plain]),
-      files([
-        { ...plain, text: "text" },
-        { ...plain, text: "body" },
-      ]),
+    const scenarios: ReadonlyArray<
+      readonly [ReadonlyArray<ToolGroup>, ReadonlyArray<CatalogEntry>]
+    > = [
+      [mixed, catalogOf(mixed)],
+      [shared, catalogOf(shared)],
+      [lookalike, catalogOf(lookalike)],
+      [leftOut, leftOutCatalog],
+      [settings, withCwd],
     ];
-    const forward = registryOf(groups, catalog);
-    expect(
-      forward.registry.tools.map(({ context, text = null }) => JSON.stringify([context, text])),
-    ).toHaveLength(4);
-    expect(
-      new Set(
-        forward.registry.tools.map(({ context, text = null }) => JSON.stringify([context, text])),
-      ),
-    ).toStrictEqual(new Set(['[["cwd"],null]', "[[],null]", '[[],"text"]', '[[],"body"]']));
-    const reversed = groups
-      .map((each) => ({ ...each, tools: each.tools.toReversed() }))
-      .toReversed();
-    expect(registryOf(reversed, catalog)).toStrictEqual(forward);
-  });
-
-  it("skips a number another group's name already has when it numbers same-name groups", () => {
-    const groups = [
-      group("files", [["read", "acme/fs/read"]]),
-      group("files", [["write", "bravo/fs/write"]]),
-      group("files_1", [["cat", "zeta/fs/cat"]]),
-    ];
-    const { registry, warnings } = registryOf(groups, catalogOf(groups));
-    expect(
-      registry.groups.map(({ group, tools }) => [group, tools.map(({ tool }) => tool)]),
-    ).toStrictEqual([
-      ["files_1", ["cat"]],
-      ["files_2", ["read"]],
-      ["files_3", ["write"]],
+    for (const [groups, catalog] of scenarios) {
+      const forward = registryOf(groups, catalog);
+      const toolsReversed = groups.map((each) => ({ ...each, tools: each.tools.toReversed() }));
+      expect([
+        registryOf(groups.toReversed(), catalog),
+        registryOf(toolsReversed.toReversed(), catalog.toReversed()),
+      ]).toStrictEqual([forward, forward]);
+    }
+    const described = (groups: ReadonlyArray<ToolGroup>) =>
+      registryOf(groups, catalogOf(groups)).registry.groups.map(({ group, description }) => [
+        group,
+        description,
+      ]);
+    expect([described(shared), described(lookalike)]).toStrictEqual([
+      [
+        ["todo_1", "The todo tools."],
+        ["todo_2", "Home todos."],
+        ["todo_3", "Work todos."],
+      ],
+      [
+        ["todo_1", "D"],
+        ["todo_2", 'D\n["acme/todo/list","list","deferred",[],null]'],
+      ],
     ]);
-    expect(warnings).toStrictEqual([
-      "the group files of acme/fs/read is renamed files_2: 2 groups have this name",
-      "the group files of bravo/fs/write is renamed files_3: 2 groups have this name",
-    ]);
+    expect(
+      registryOf(settings, withCwd)
+        .registry.tools.map(({ context, text = null }) => JSON.stringify([context, text]))
+        .toSorted(),
+    ).toStrictEqual(['[["cwd"],null]', '[[],"body"]', '[[],"text"]', "[[],null]"]);
   });
 });

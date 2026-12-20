@@ -8,14 +8,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import type * as Kernel from "@usepico/kernel";
 import { type Script, tempDir, withKernel as boot } from "@usepico/kernel/testing";
-import {
-  ActionFailed,
-  Action,
-  Actions,
-  type HandlerOptions,
-  Hooks,
-  Plugin,
-} from "@usepico/kernel-api";
+import { ActionFailed, Action, Actions, Hooks, Plugin } from "@usepico/kernel-api";
 import { loop } from "@usepico/loop";
 import { InputId, LoopApi } from "@usepico/loop/api";
 import { anthropicModels, fable, fakeAnthropic, type Reply } from "@usepico/models/testing";
@@ -24,13 +17,11 @@ import { type ToolGroup, ToolsApi } from "@usepico/tools/api";
 import { transcript } from "@usepico/transcript";
 import { type Entry, SessionId } from "@usepico/transcript/api";
 
-export { tempDir, untilSleeping, warningsInto } from "@usepico/kernel/testing";
-export { readAll, runEnds, toolResults, until } from "@usepico/loop/testing";
-export { fable } from "@usepico/models/testing";
+export { untilSleeping, warningsInto } from "@usepico/kernel/testing";
+export { runEnds, toolResults, until } from "@usepico/loop/testing";
 
 export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 export const I1 = InputId.make("01KDVDNAZ9GMVY4WD7SY5WWXHK");
-export const I2 = InputId.make("01KDVDNAZFKHP1DQ6EJXHTHPZS");
 
 export const TodoApi = Plugin.api("acme/todo", {
   actions: {
@@ -54,12 +45,8 @@ export const todoGroup: ToolGroup = {
   ],
 };
 
-// acme/todo keeps its todos in memory and exposes the groups it is given, its expose handler
-// placed by `place`.
-export const todoPlugin = (
-  groups: ReadonlyArray<ToolGroup> = [todoGroup],
-  place: HandlerOptions = { stage: "extend" },
-) => {
+// acme/todo keeps its todos in memory and exposes the groups it is given.
+export const todoPlugin = (groups: ReadonlyArray<ToolGroup> = [todoGroup]) => {
   const titles: Array<string> = [];
   const definition = Plugin.define(TodoApi, {
     setup: () =>
@@ -67,7 +54,7 @@ export const todoPlugin = (
         yield* Hooks.on(
           ToolsApi.hooks.expose,
           (exposed) => Effect.succeed({ ...exposed, groups: [...exposed.groups, ...groups] }),
-          place,
+          { stage: "extend" },
         );
         return {
           add: { run: ({ title }) => Effect.sync(() => ({ id: titles.push(title) })) },
@@ -151,7 +138,6 @@ export const kitPlugin = (groups: ReadonlyArray<ToolGroup>) =>
   Effect.gen(function* () {
     const hanging = yield* Deferred.make<void>();
     const stopped = yield* Deferred.make<void>();
-    let hangs = 0;
     const definition = Plugin.define(KitApi, {
       setup: () =>
         Effect.gen(function* () {
@@ -163,10 +149,9 @@ export const kitPlugin = (groups: ReadonlyArray<ToolGroup>) =>
           return {
             hang: {
               run: () =>
-                Effect.andThen(
-                  Effect.sync(() => hangs++),
-                  Effect.andThen(Deferred.succeed(hanging, undefined), Effect.never),
-                ).pipe(Effect.onInterrupt(() => Deferred.succeed(stopped, undefined))),
+                Effect.andThen(Deferred.succeed(hanging, undefined), Effect.never).pipe(
+                  Effect.onInterrupt(() => Deferred.succeed(stopped, undefined)),
+                ),
             },
             slow: { run: () => Effect.as(Effect.sleep(Duration.seconds(20)), "done") },
             count: { run: ({ text }) => Effect.succeed(text.split(" ").length) },
@@ -174,7 +159,7 @@ export const kitPlugin = (groups: ReadonlyArray<ToolGroup>) =>
           };
         }),
     });
-    return { definition, hanging, stopped, hangs: () => hangs };
+    return { definition, hanging, stopped };
   });
 
 const Where = {
@@ -242,21 +227,20 @@ export const echoPlugin = (groups: ReadonlyArray<ToolGroup>) => {
 type Definition = Kernel.Enabled["definition"];
 
 export interface Options {
-  readonly dir?: string;
   readonly more?: Effect.Effect<void, never, Hooks>;
 }
 
-// Starts a kernel on dir, or a temp directory, with the model endpoint answering `replies`, runs
-// script once every plugin is up, and stops the kernel when the script ends.
+// Starts a kernel on a temp directory with the model endpoint answering `replies`, runs script
+// once every plugin is up, and stops the kernel when the script ends.
 export const withKernel = <A>(
   replies: ReadonlyArray<Reply>,
   plugins: ReadonlyArray<Definition>,
   script: Script<A>,
-  { dir, more = Effect.void }: Options = {},
+  { more = Effect.void }: Options = {},
 ) =>
   Effect.gen(function* () {
     const fake = fakeAnthropic(replies);
-    const root = dir ?? (yield* tempDir);
+    const root = yield* tempDir;
     const models = yield* anthropicModels(fake, root);
     const result = yield* boot(
       [

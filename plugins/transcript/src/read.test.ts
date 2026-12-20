@@ -12,110 +12,9 @@ const { create, read } = TranscriptApi.actions;
 
 type Range = typeof read.input.Type;
 
-const writeMany = (count: number) =>
-  Effect.forEach(
-    Array.from({ length: count }, (_, n) => n + 1),
-    (n) => Effect.map(written(S1, [{ kind: "input", data: n }]), ([seq]) => seq),
-  );
-
-const seqsOf = (entries: ReadonlyArray<{ readonly seq: number }>) => entries.map(({ seq }) => seq);
-
 describe("read", () => {
   it.effect(
-    "takes after and before as exclusive bounds, and with order desc and a limit answers the newest first",
-    () =>
-      Effect.gen(function* () {
-        const dir = yield* dataDir;
-        const { seqs, between, newest } = yield* asChat(
-          dir,
-          Effect.gen(function* () {
-            yield* Actions.call(create, { id: S1, cwd: "/tmp/w" });
-            const seqs = yield* writeMany(5);
-            const [, s2, , , s5] = seqs;
-            if (s2 === undefined || s5 === undefined)
-              return yield* Effect.die("five writes, five seqs");
-            return {
-              seqs,
-              between: yield* Actions.call(read, { session: S1, after: s2, before: s5 }),
-              newest: yield* Actions.call(read, { session: S1, order: "desc", limit: 2 }),
-            };
-          }),
-        );
-        const [, , s3, s4, s5] = seqs;
-        expect(seqsOf(between.entries)).toStrictEqual([s3, s4]);
-        expect(seqsOf(newest.entries)).toStrictEqual([s5, s4]);
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect("answers the oldest 100 entries, oldest first, when given no bounds", () =>
-    Effect.gen(function* () {
-      const dir = yield* dataDir;
-      const { seqs, all } = yield* asChat(
-        dir,
-        Effect.gen(function* () {
-          yield* Actions.call(create, { id: S1, cwd: "/tmp/w" });
-          return {
-            seqs: yield* writeMany(101),
-            all: yield* Actions.call(read, { session: S1 }),
-          };
-        }),
-      );
-      expect(seqsOf(all.entries)).toStrictEqual(seqs.slice(0, 100));
-    }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "with where In keeps the entries whose kind is listed, together with after, before, order and limit, and last stays the session's newest seq",
-    () =>
-      Effect.gen(function* () {
-        const dir = yield* dataDir;
-        const { seqs, reads } = yield* asChat(
-          dir,
-          Effect.gen(function* () {
-            yield* Actions.call(create, { id: S1, cwd: "/tmp/w" });
-            const seqs = yield* written(S1, [
-              { kind: "input", data: "1" },
-              { kind: "run-start", data: {} },
-              { kind: "model-result", data: {} },
-              { kind: "run-end", data: {} },
-              { kind: "input", data: "2" },
-            ]);
-            const [s1, , , , s5] = seqs;
-            if (s1 === undefined || s5 === undefined)
-              return yield* Effect.die("five entries, five seqs");
-            const marks = { _tag: "In", field: "kind", values: ["run-start", "run-end"] } as const;
-            const reads = yield* Effect.all([
-              Actions.call(read, { session: S1, where: marks, order: "desc", limit: 1 }),
-              Actions.call(read, {
-                session: S1,
-                where: { _tag: "In", field: "kind", values: ["input"] },
-              }),
-              Actions.call(read, {
-                session: S1,
-                after: s1,
-                before: s5,
-                where: { _tag: "In", field: "kind", values: ["input", "run-end"] },
-              }),
-              Actions.call(read, {
-                session: S1,
-                where: { _tag: "In", field: "kind", values: ["resume"] },
-              }),
-            ]);
-            return { seqs, reads };
-          }),
-        );
-        const [s1, , , s4, s5] = seqs;
-        expect(reads.map(({ entries, last }) => [seqsOf(entries), last])).toStrictEqual([
-          [[s4], s5],
-          [[s1, s5], s5],
-          [[s4], s5],
-          [[], s5],
-        ]);
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "with where In answers, for each order, limit and bound, the entries a filter of the session's entries by kind would, while another session's entries interleave",
+    "answers, for each where, order, limit and bound, the entries a filter of the session's entries would, the oldest 100 by default, and last at the session's newest entry, while another session's entries interleave",
     () =>
       Effect.gen(function* () {
         const dir = yield* dataDir;
@@ -152,6 +51,9 @@ describe("read", () => {
             );
             const at = (n: number) => stored[n]?.seq ?? Seq.make(0);
             const ranges: ReadonlyArray<Range> = [
+              { session: S1 },
+              { session: S1, after: at(2), before: at(12) },
+              { session: S1, order: "desc", limit: 2 },
               { session: S1, where: kinds("rewind"), order: "desc", limit: 1 },
               { session: S1, where: kinds("aside"), order: "desc", limit: 1 },
               {
@@ -226,7 +128,7 @@ describe("read", () => {
         });
         expect(answers).toStrictEqual(expected);
         expect(expected.map(({ entries }) => entries.length)).toStrictEqual([
-          1, 0, 2, 7, 5, 50, 47, 6, 4, 3, 4, 30, 15,
+          100, 7, 2, 1, 0, 2, 7, 5, 50, 47, 6, 4, 3, 4, 30, 15,
         ]);
       }).pipe(Effect.scoped),
   );
@@ -280,7 +182,7 @@ describe("read", () => {
         }),
       );
       const [s1, , s3] = seqs;
-      expect([seqsOf(answer.entries), answer.last]).toStrictEqual([[s1, s3], s3]);
+      expect([answer.entries.map(({ seq }) => seq), answer.last]).toStrictEqual([[s1, s3], s3]);
     }).pipe(Effect.scoped),
   );
   it.effect(

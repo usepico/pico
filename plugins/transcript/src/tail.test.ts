@@ -17,36 +17,7 @@ const created = Effect.all([
 
 describe("tail", () => {
   it.effect(
-    "first delivers the entry sent right after subscribe returns, never one sent before it",
-    () =>
-      Effect.gen(function* () {
-        const dir = yield* dataDir;
-        const { sent, first } = yield* asChat(
-          dir,
-          Effect.gen(function* () {
-            yield* created;
-            yield* sentSeq(S1, 1);
-            const entries = yield* Actions.subscribe(tail, {});
-            const sent = yield* sentSeq(S1, 2);
-            const first = yield* Stream.runCollect(Stream.take(entries, 1));
-            return { sent, first };
-          }),
-        );
-        expect(first).toStrictEqual([
-          {
-            seq: sent,
-            session: S1,
-            at: expect.any(Number),
-            kind: "input",
-            key: null,
-            data: "2",
-          },
-        ]);
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "delivers the entries of each write in seq order with the kind, key and data written, any JSON value as data",
+    "first delivers the entry sent right after subscribe returns, never one sent before it, and then each entry in seq order across sessions with the kind, key and data written, any JSON value as data",
     () =>
       Effect.gen(function* () {
         const dir = yield* dataDir;
@@ -54,19 +25,22 @@ describe("tail", () => {
           dir,
           Effect.gen(function* () {
             yield* created;
-            yield* written(S1, [{ kind: "before", data: 0 }]);
+            yield* sentSeq(S1, 1);
             const entries = yield* Actions.subscribe(tail, {});
-            const first = yield* written(S1, [
-              { kind: "input", key: "I1", data: { text: "打印机", parts: [[1], []] } },
-              { kind: "run-start", data: null },
-            ]);
-            const second = yield* written(S2, [
-              { kind: "x", key: "K", data: "text" },
-              { kind: "y", data: -1.5 },
-              { kind: "z", data: true },
-            ]);
-            const delivered = yield* Stream.runCollect(Stream.take(entries, 5));
-            return { seqs: [...first, ...second], delivered };
+            const seqs = [
+              ...(yield* written(S1, [
+                { kind: "input", key: "I1", data: { text: "打印机", parts: [[1], []] } },
+                { kind: "run-start", data: null },
+              ])),
+              ...(yield* written(S2, [
+                { kind: "x", key: "K", data: "text" },
+                { kind: "y", data: -1.5 },
+                { kind: "z", data: true },
+              ])),
+              yield* sentSeq(S1, 2),
+            ];
+            const delivered = yield* Stream.runCollect(Stream.take(entries, 6));
+            return { seqs, delivered };
           }),
         );
         const at = expect.any(Number);
@@ -83,29 +57,9 @@ describe("tail", () => {
           { seq: seqs[2], session: S2, at, kind: "x", key: "K", data: "text" },
           { seq: seqs[3], session: S2, at, kind: "y", key: null, data: -1.5 },
           { seq: seqs[4], session: S2, at, kind: "z", key: null, data: true },
+          { seq: seqs[5], session: S1, at, kind: "input", key: null, data: "2" },
         ]);
       }).pipe(Effect.scoped),
-  );
-
-  it.effect("delivers entries of every session in seq order", () =>
-    Effect.gen(function* () {
-      const dir = yield* dataDir;
-      const { sent, delivered } = yield* asChat(
-        dir,
-        Effect.gen(function* () {
-          yield* created;
-          const entries = yield* Actions.subscribe(tail, {});
-          const sent = yield* Effect.all([sentSeq(S1, 1), sentSeq(S2, 2), sentSeq(S1, 3)]);
-          const delivered = yield* Stream.runCollect(Stream.take(entries, 3));
-          return { sent, delivered };
-        }),
-      );
-      expect(delivered.map(({ seq, session }) => [seq, session])).toStrictEqual([
-        [sent[0], S1],
-        [sent[1], S2],
-        [sent[2], S1],
-      ]);
-    }).pipe(Effect.scoped),
   );
 
   it.effect(

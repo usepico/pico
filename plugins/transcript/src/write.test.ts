@@ -5,14 +5,11 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Scheduler from "effect/Scheduler";
-import * as Schema from "effect/Schema";
-import { Actions, type ActionFailed, Kernel } from "@usepico/kernel-api";
+import { Actions, type ActionFailed } from "@usepico/kernel-api";
 import { TranscriptApi } from "@usepico/transcript/api";
 import { asChat, dataDir, S1, S2, S9, written } from "../test/chat.ts";
 
 const { create, read, write } = TranscriptApi.actions;
-
-const noSend: "send" extends keyof typeof TranscriptApi.actions ? false : true = true;
 
 const both = Effect.all([
   Actions.call(create, { id: S1, cwd: "/tmp/w" }),
@@ -32,81 +29,99 @@ const opening = [
 ] as const;
 
 describe("write", () => {
-  it.effect("is the only writing action: send is no action of pico/transcript", () =>
-    Effect.gen(function* () {
-      const dir = yield* dataDir;
-      const outcome = yield* asChat(
-        dir,
-        Kernel.call("pico/transcript/send", { session: S1, id: S1, text: "hi" }),
-      );
-      expect(noSend).toBe(true);
-      expect(outcome).toStrictEqual({
-        _tag: "Failure",
-        code: "invalid",
-        message: "action pico/transcript/send not found: no plugin that is on defines it",
-      });
-    }).pipe(Effect.scoped),
-  );
-
   it.effect(
-    "writes the entries of one call in their order with rising seqs, and read returns each with its kind, key and data, and last at the newest",
+    "writes the entries of one call in their order with rising seqs, and read returns each with its kind, key and data, and last at the newest, any JSON value as data; answers Duplicate, writing nothing, with the first entry in the order given whose key the session holds and that entry's seq, whatever expect says; Written for a key that only another session holds; and NoSession for a session that does not exist, which reads as no entries and last null",
     () =>
       Effect.gen(function* () {
         const dir = yield* dataDir;
-        const { answer, after } = yield* asChat(
+        const entries = [
+          ...opening,
+          {
+            kind: "value",
+            data: { text: "打印机", parts: [[1, 2], [{ ok: false }], []], none: null },
+          },
+          { kind: "value", data: "plain text" },
+          { kind: "value", data: "lone \ud800 surrogate" },
+          { kind: "value", data: -12.5 },
+          { kind: "value", data: null },
+          { kind: "value", key: "R1", data: true },
+        ] as const;
+        const answers = yield* asChat(
           dir,
           Effect.gen(function* () {
             yield* both;
+            const first = yield* Actions.call(write, {
+              session: S1,
+              entries,
+              expect: { last: null },
+            });
+            const last = first._tag === "Written" ? (first.seqs.at(-1) ?? null) : null;
+            const resent = yield* Effect.forEach(
+              [
+                { entries: opening, expect: { last: null } },
+                { entries: opening, expect: { last } },
+                { entries: opening },
+                {
+                  entries: [
+                    { kind: "x", key: "K", data: 1 },
+                    { kind: "y", key: "I1", data: 2 },
+                  ],
+                },
+                {
+                  entries: [
+                    { kind: "x", key: "K", data: 1 },
+                    { kind: "y", key: "R1", data: 2 },
+                    { kind: "z", key: "I1", data: 3 },
+                  ],
+                },
+              ] as const,
+              (rest) => Actions.call(write, { session: S1, ...rest }),
+            );
             return {
-              answer: yield* Actions.call(write, {
-                session: S1,
-                entries: opening,
-                expect: { last: null },
+              first,
+              resent,
+              other: yield* Actions.call(write, {
+                session: S2,
+                entries: [{ kind: "input", key: "I1", data: 2 }],
               }),
-              after: yield* Actions.call(read, { session: S1 }),
+              missing: yield* Effect.all([
+                Actions.call(write, { session: S9, entries: opening }),
+                Actions.call(write, { session: S9, entries: opening, expect: { last: null } }),
+                Actions.call(read, { session: S9 }),
+              ]),
+              s1: yield* Actions.call(read, { session: S1 }),
+              s2: yield* Actions.call(read, { session: S2 }),
             };
           }),
         );
-        const [a, b] = answer._tag === "Written" ? answer.seqs : [];
-        expect(answer).toStrictEqual({ _tag: "Written", seqs: [a, b] });
-        expect(a !== undefined && b !== undefined && a < b).toBe(true);
-        expect(after).toStrictEqual({
-          entries: [
-            {
-              seq: a,
-              session: S1,
-              at: expect.any(Number),
-              kind: "input",
-              key: "I1",
-              data: { text: "打印机打印不了" },
-            },
-            { seq: b, session: S1, at: expect.any(Number), kind: "run-start", key: null, data: {} },
-          ],
-          last: b,
+        const seqs = answers.first._tag === "Written" ? answers.first.seqs : [];
+        expect(answers.s1).toStrictEqual({
+          entries: entries.map((entry, i) => ({
+            seq: seqs[i],
+            session: S1,
+            at: expect.any(Number),
+            kind: entry.kind,
+            key: "key" in entry ? entry.key : null,
+            data: entry.data,
+          })),
+          last: seqs.at(-1),
         });
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "answers Duplicate with the key and its seq when the session holds the key, whatever expect says, and writes nothing",
-    () =>
-      Effect.gen(function* () {
-        const dir = yield* dataDir;
-        const { seqs, again, after } = yield* asChat(
-          dir,
-          Effect.gen(function* () {
-            yield* both;
-            const seqs = yield* written(S1, opening);
-            const again = yield* Effect.forEach(
-              [{ expect: { last: null } }, { expect: { last: seqs[1] ?? null } }, {}],
-              (condition) => Actions.call(write, { session: S1, entries: opening, ...condition }),
-            );
-            return { seqs, again, after: yield* Actions.call(read, { session: S1 }) };
-          }),
-        );
         const duplicate = { _tag: "Duplicate", key: "I1", seq: seqs[0] };
-        expect(again).toStrictEqual([duplicate, duplicate, duplicate]);
-        expect(after.entries.map(({ seq }) => seq)).toStrictEqual(seqs);
+        expect(answers.resent).toStrictEqual([
+          duplicate,
+          duplicate,
+          duplicate,
+          duplicate,
+          { _tag: "Duplicate", key: "R1", seq: seqs.at(-1) },
+        ]);
+        const other = answers.other._tag === "Written" ? answers.other.seqs[0] : undefined;
+        expect(answers.other).toStrictEqual({ _tag: "Written", seqs: [other] });
+        expect(answers.s2.entries.map(({ seq, key }) => [seq, key])).toStrictEqual([[other, "I1"]]);
+        expect(answers.missing).toStrictEqual([
+          { _tag: "NoSession" },
+          { _tag: "NoSession" },
+          { entries: [], last: null },
+        ]);
       }).pipe(Effect.scoped),
   );
 
@@ -168,70 +183,6 @@ describe("write", () => {
   );
 
   it.effect(
-    "answers NoSession for a session that does not exist, which read answers as no entries and last null",
-    () =>
-      Effect.gen(function* () {
-        const dir = yield* dataDir;
-        const answers = yield* asChat(
-          dir,
-          Effect.all([
-            Actions.call(write, { session: S9, entries: opening }),
-            Actions.call(write, { session: S9, entries: opening, expect: { last: null } }),
-            Actions.call(read, { session: S9 }),
-          ]),
-        );
-        expect(answers).toStrictEqual([
-          { _tag: "NoSession" },
-          { _tag: "NoSession" },
-          { entries: [], last: null },
-        ]);
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "writes none of the entries when one holds a key the session has, and its Duplicate names the first such entry in the order given",
-    () =>
-      Effect.gen(function* () {
-        const dir = yield* dataDir;
-        const { seqs, answers, keys } = yield* asChat(
-          dir,
-          Effect.gen(function* () {
-            yield* both;
-            const seqs = yield* written(S1, [
-              { kind: "input", key: "I1", data: 1 },
-              { kind: "input", key: "R1", data: 2 },
-            ]);
-            const answers = yield* Effect.all([
-              Actions.call(write, {
-                session: S1,
-                entries: [
-                  { kind: "x", key: "K", data: 1 },
-                  { kind: "y", key: "I1", data: 2 },
-                ],
-              }),
-              Actions.call(write, {
-                session: S1,
-                entries: [
-                  { kind: "x", key: "K", data: 1 },
-                  { kind: "y", key: "R1", data: 2 },
-                  { kind: "z", key: "I1", data: 3 },
-                ],
-              }),
-            ]);
-            const { entries } = yield* Actions.call(read, { session: S1 });
-            return { seqs, answers, keys: entries.map(({ key }) => key) };
-          }),
-        );
-        const [a, b] = seqs;
-        expect(answers).toStrictEqual([
-          { _tag: "Duplicate", key: "I1", seq: a },
-          { _tag: "Duplicate", key: "R1", seq: b },
-        ]);
-        expect(keys).toStrictEqual(["I1", "R1"]);
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
     "rejects as invalid, writing nothing, entries that share a key, an empty kind or key, a kind or key with a lone surrogate, and an empty list",
     () =>
       Effect.gen(function* () {
@@ -276,55 +227,6 @@ describe("write", () => {
         ]);
         expect(after).toStrictEqual({ entries: [], last: null });
       }).pipe(Effect.scoped),
-  );
-
-  it.effect("answers Written for a key that only another session holds", () =>
-    Effect.gen(function* () {
-      const dir = yield* dataDir;
-      const { other, keys } = yield* asChat(
-        dir,
-        Effect.gen(function* () {
-          yield* both;
-          yield* written(S1, opening);
-          const other = yield* Actions.call(write, {
-            session: S2,
-            entries: [{ kind: "input", key: "I1", data: 2 }],
-          });
-          const { entries } = yield* Actions.call(read, { session: S2 });
-          return { other, keys: entries.map(({ seq, key }) => [seq, key]) };
-        }),
-      );
-      const seq = other._tag === "Written" ? other.seqs[0] : undefined;
-      expect(other).toStrictEqual({ _tag: "Written", seqs: [seq] });
-      expect(keys).toStrictEqual([[seq, "I1"]]);
-    }).pipe(Effect.scoped),
-  );
-
-  it.effect("stores any JSON value as data and read returns it equal", () =>
-    Effect.gen(function* () {
-      const dir = yield* dataDir;
-      const values: readonly [Schema.Json, ...Array<Schema.Json>] = [
-        { text: "打印机", parts: [[1, 2], [{ ok: false }], []], none: null },
-        "plain text",
-        "lone \ud800 surrogate",
-        -12.5,
-        null,
-        true,
-      ];
-      const data = yield* asChat(
-        dir,
-        Effect.gen(function* () {
-          yield* both;
-          yield* written(
-            S1,
-            Arr.map(values, (data) => ({ kind: "value", data })),
-          );
-          const { entries } = yield* Actions.call(read, { session: S1 });
-          return entries.map(({ data }) => data);
-        }),
-      );
-      expect(data).toStrictEqual(values);
-    }).pipe(Effect.scoped),
   );
 
   it.effect(

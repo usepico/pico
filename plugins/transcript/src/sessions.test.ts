@@ -11,82 +11,53 @@ const remove = TranscriptApi.actions.delete;
 
 describe("sessions", () => {
   it.effect(
-    "create answers Created, then Exists for the same id, and session answers its id and cwd, or null for an id never created",
+    "create answers Created, then Exists for the same id, and session answers its id and cwd, or null for an id never created; list answers every session's id and cwd in id order, nothing on a fresh store; delete answers Deleted, then NotFound, drops the session from session and list, and leaves another session's entries readable",
     () =>
       Effect.gen(function* () {
         const dir = yield* dataDir;
         const answers = yield* asChat(
-          dir,
-          Effect.all([
-            Actions.call(create, { id: S1, cwd: "/tmp/w" }),
-            Actions.call(create, { id: S1, cwd: "/tmp/other" }),
-            Actions.call(session, { session: S1 }),
-            Actions.call(session, { session: S9 }),
-          ]),
-        );
-        expect(answers).toStrictEqual([
-          { _tag: "Created" },
-          { _tag: "Exists" },
-          { id: S1, cwd: "/tmp/w" },
-          null,
-        ]);
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "list answers every session's id and cwd in id order, nothing on a fresh store, and drops a deleted session",
-    () =>
-      Effect.gen(function* () {
-        const dir = yield* dataDir;
-        const lists = yield* asChat(
           dir,
           Effect.gen(function* () {
             const fresh = yield* Actions.call(list, {});
-            yield* Actions.call(create, { id: S2, cwd: "/tmp/two" });
-            yield* Actions.call(create, { id: S1, cwd: "/tmp/w" });
-            const both = yield* Actions.call(list, {});
-            yield* Actions.call(remove, { session: S1 });
-            return [fresh, both, yield* Actions.call(list, {})];
-          }),
-        );
-        expect(lists).toStrictEqual([
-          [],
-          [
-            { id: S1, cwd: "/tmp/w" },
-            { id: S2, cwd: "/tmp/two" },
-          ],
-          [{ id: S2, cwd: "/tmp/two" }],
-        ]);
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "delete answers Deleted, then NotFound, and leaves another session's entries readable",
-    () =>
-      Effect.gen(function* () {
-        const dir = yield* dataDir;
-        const answers = yield* asChat(
-          dir,
-          Effect.gen(function* () {
-            yield* Actions.call(create, { id: S1, cwd: "/tmp/w" });
-            yield* Actions.call(create, { id: S2, cwd: "/tmp/w" });
+            const created = yield* Effect.all([
+              Actions.call(create, { id: S2, cwd: "/tmp/two" }),
+              Actions.call(create, { id: S1, cwd: "/tmp/w" }),
+              Actions.call(create, { id: S1, cwd: "/tmp/other" }),
+            ]);
             yield* written(S1, [{ kind: "input", data: "one" }]);
             yield* written(S2, [{ kind: "input", data: "two" }]);
             return {
-              deleted: yield* Actions.call(remove, { session: S1 }),
-              again: yield* Actions.call(remove, { session: S1 }),
+              fresh,
+              created,
+              found: yield* Effect.all([
+                Actions.call(session, { session: S1 }),
+                Actions.call(session, { session: S9 }),
+              ]),
+              both: yield* Actions.call(list, {}),
+              deleted: yield* Effect.all([
+                Actions.call(remove, { session: S1 }),
+                Actions.call(remove, { session: S1 }),
+              ]),
               gone: yield* Actions.call(session, { session: S1 }),
               left: yield* Actions.call(read, { session: S1 }),
               kept: (yield* Actions.call(read, { session: S2 })).entries.map(({ data }) => data),
+              listed: yield* Actions.call(list, {}),
             };
           }),
         );
         expect(answers).toStrictEqual({
-          deleted: { _tag: "Deleted" },
-          again: { _tag: "NotFound" },
+          fresh: [],
+          created: [{ _tag: "Created" }, { _tag: "Created" }, { _tag: "Exists" }],
+          found: [{ id: S1, cwd: "/tmp/w" }, null],
+          both: [
+            { id: S1, cwd: "/tmp/w" },
+            { id: S2, cwd: "/tmp/two" },
+          ],
+          deleted: [{ _tag: "Deleted" }, { _tag: "NotFound" }],
           gone: null,
           left: { entries: [], last: null },
           kept: ["two"],
+          listed: [{ id: S2, cwd: "/tmp/two" }],
         });
       }).pipe(Effect.scoped),
   );

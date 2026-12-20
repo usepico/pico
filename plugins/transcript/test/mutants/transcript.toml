@@ -12,28 +12,28 @@ id = 'transcript: list answers sessions in the order they were stored'
 file = 'plugins/transcript/src/sessions.ts'
 find = 'SELECT id, cwd FROM sessions ORDER BY id'
 replace = 'SELECT id, cwd FROM sessions ORDER BY rowid'
-catcher = { test = 'plugins/transcript/src/sessions.test.ts', title = "list answers every session's id and cwd in id order, nothing on a fresh store, and drops a deleted session" }
+catcher = { test = 'plugins/transcript/src/sessions.test.ts', title = 'create answers Created, then Exists for the same id, and session answers its id and cwd, or null for an id never created' }
 
 [[mutant]]
 id = 'transcript: list answers no session'
 file = 'plugins/transcript/src/index.ts'
 find = 'list: { run: () => Effect.orDie(stored.list) },'
 replace = 'list: { run: () => Effect.succeed([]) },'
-catcher = { test = 'plugins/transcript/src/sessions.test.ts', title = "list answers every session's id and cwd in id order, nothing on a fresh store, and drops a deleted session" }
+catcher = { test = 'plugins/transcript/src/sessions.test.ts', title = 'create answers Created, then Exists for the same id, and session answers its id and cwd, or null for an id never created' }
 
 [[mutant]]
 id = 'transcript: delete removes every session'
 file = 'plugins/transcript/src/sessions.ts'
 find = 'DELETE FROM sessions WHERE id = ${id} RETURNING id'
 replace = 'DELETE FROM sessions WHERE id = ${id} OR 1 RETURNING id'
-catcher = { test = 'plugins/transcript/src/sessions.test.ts', title = "delete answers Deleted, then NotFound, and leaves another session's entries readable" }
+catcher = { test = 'plugins/transcript/src/sessions.test.ts', title = 'create answers Created, then Exists for the same id, and session answers its id and cwd, or null for an id never created' }
 
 [[mutant]]
 id = "transcript: a deleted session's entries stay"
 file = 'plugins/transcript/src/migrations/0001-transcript.ts'
 find = 'session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,'
 replace = 'session_id TEXT NOT NULL,'
-catcher = { test = 'plugins/transcript/src/sessions.test.ts', title = "delete answers Deleted, then NotFound, and leaves another session's entries readable" }
+catcher = { test = 'plugins/transcript/src/sessions.test.ts', title = 'create answers Created, then Exists for the same id, and session answers its id and cwd, or null for an id never created' }
 
 [[mutant]]
 id = 'transcript: delete leaves the WAL'
@@ -49,7 +49,7 @@ id = 'transcript: the database file is named after the data dir'
 file = 'plugins/transcript/src/database.ts'
 find = 'Sqlite.open(`${dir}/transcript.db`,'
 replace = 'Sqlite.open(`${dir}/${dir.slice(dir.lastIndexOf("/") + 1)}.db`,'
-catcher = { test = 'plugins/transcript/src/database.test.ts', title = "is transcript.db in the plugin's data dir, whatever that dir is named" }
+catcher = { test = 'plugins/transcript/src/database.test.ts', title = 'holds one entry per key in a session, even for a row inserted without write' }
 
 [[mutant]]
 id = 'transcript: deleted text stays in free space'
@@ -98,7 +98,7 @@ replace = '''
               return { _tag: "Conflict", last } as const;
             if (held !== undefined) return { _tag: "Duplicate", ...held } as const;
 '''
-catcher = { test = 'plugins/transcript/src/write.test.ts', title = 'answers Duplicate with the key and its seq when the session holds the key, whatever expect says, and writes nothing' }
+catcher = { test = 'plugins/transcript/src/write.test.ts', title = 'writes the entries of one call in their order with rising seqs, and read returns each with its kind, key and data, and last at the newest' }
 
 [[mutant]]
 id = 'transcript: a held key is written again'
@@ -107,28 +107,28 @@ find = '''
             if (held !== undefined) return { _tag: "Duplicate", ...held } as const;
 '''
 replace = ''
-catcher = { test = 'plugins/transcript/src/write.test.ts', title = 'answers Duplicate with the key and its seq when the session holds the key, whatever expect says, and writes nothing' }
+catcher = { test = 'plugins/transcript/src/write.test.ts', title = 'writes the entries of one call in their order with rising seqs, and read returns each with its kind, key and data, and last at the newest' }
 
 [[mutant]]
 id = 'transcript: a write skips its entries with held keys and writes the rest'
 file = 'plugins/transcript/src/entries.ts'
 find = 'if (held !== undefined) return { _tag: "Duplicate", ...held } as const;'
 replace = "if (held !== undefined) return yield* Effect.as(sql`INSERT OR IGNORE INTO entries (session_id, kind, key, data, created_at) SELECT ${session}, j.value ->> 'kind', j.value ->> 'key', j.value ->> 'data', 0 FROM json_each(${json}) AS j`, { _tag: \"Duplicate\", ...held } as const);"
-catcher = { test = 'plugins/transcript/src/write.test.ts', title = 'writes none of the entries when one holds a key the session has, and its Duplicate names the first such entry in the order given' }
+catcher = { test = 'plugins/transcript/src/write.test.ts', title = 'writes the entries of one call in their order with rising seqs, and read returns each with its kind, key and data, and last at the newest' }
 
 [[mutant]]
 id = 'transcript: Duplicate names the oldest held key, not the first in the write'
 file = 'plugins/transcript/src/entries.ts'
 find = 'ORDER BY j.key LIMIT 1'
 replace = 'ORDER BY e.seq LIMIT 1'
-catcher = { test = 'plugins/transcript/src/write.test.ts', title = 'writes none of the entries when one holds a key the session has, and its Duplicate names the first such entry in the order given' }
+catcher = { test = 'plugins/transcript/src/write.test.ts', title = 'writes the entries of one call in their order with rising seqs, and read returns each with its kind, key and data, and last at the newest' }
 
 [[mutant]]
 id = 'transcript: a key is unique across sessions'
 file = 'plugins/transcript/src/entries.ts'
 find = 'CROSS JOIN entries AS e ON e.session_id = ${session} AND e.key'
 replace = 'CROSS JOIN entries AS e ON e.key'
-catcher = { test = 'plugins/transcript/src/write.test.ts', title = 'answers Written for a key that only another session holds' }
+catcher = { test = 'plugins/transcript/src/write.test.ts', title = 'writes the entries of one call in their order with rising seqs, and read returns each with its kind, key and data, and last at the newest' }
 
 [[mutant]]
 id = 'transcript: two entries of a session may share a key'
@@ -168,7 +168,7 @@ id = 'transcript: a session holds one keyed entry'
 file = 'plugins/transcript/src/migrations/0001-transcript.ts'
 find = 'ON entries (session_id, key) WHERE key IS NOT NULL'
 replace = 'ON entries (session_id) WHERE key IS NOT NULL'
-catcher = { test = 'plugins/transcript/src/write.test.ts', title = 'writes none of the entries when one holds a key the session has, and its Duplicate names the first such entry in the order given' }
+catcher = { test = 'plugins/transcript/src/write.test.ts', title = 'writes the entries of one call in their order with rising seqs, and read returns each with its kind, key and data, and last at the newest' }
 
 [[mutant]]
 id = 'transcript: write to a missing session is a defect'
@@ -177,7 +177,7 @@ find = '''
           if (exists.length === 0) return { _tag: "NoSession" } as const;
 '''
 replace = ''
-catcher = { test = 'plugins/transcript/src/write.test.ts', title = 'answers NoSession for a session that does not exist, which read answers as no entries and last null' }
+catcher = { test = 'plugins/transcript/src/write.test.ts', title = 'writes the entries of one call in their order with rising seqs, and read returns each with its kind, key and data, and last at the newest' }
 
 [[mutant]]
 id = 'transcript: entries of one write may share a key'
@@ -219,28 +219,28 @@ id = 'transcript: data comes back as its JSON text'
 file = 'plugins/transcript/src/entries.ts'
 find = 'data: Schema.fromJsonString(Schema.Json)'
 replace = 'data: Schema.Json'
-catcher = { test = 'plugins/transcript/src/write.test.ts', title = 'stores any JSON value as data and read returns it equal' }
+catcher = { test = 'plugins/transcript/src/write.test.ts', title = 'writes the entries of one call in their order with rising seqs, and read returns each with its kind, key and data, and last at the newest' }
 
 [[mutant]]
 id = "transcript: read's after is inclusive"
 file = 'plugins/transcript/src/entries.ts'
 find = 'sql`AND seq > ${after}`'
 replace = 'sql`AND seq >= ${after}`'
-catcher = { test = 'plugins/transcript/src/read.test.ts', title = 'takes after and before as exclusive bounds, and with order desc and a limit answers the newest first' }
+catcher = { test = 'plugins/transcript/src/read.test.ts', title = "answers, for each where, order, limit and bound, the entries a filter of the session's entries would, the oldest 100 by default, and last at the session's newest entry, while another session's entries interleave" }
 
 [[mutant]]
 id = 'transcript: read ignores before'
 file = 'plugins/transcript/src/entries.ts'
 find = 'sql`AND seq < ${before}`'
 replace = 'sql`AND ${before} > 0`'
-catcher = { test = 'plugins/transcript/src/read.test.ts', title = 'takes after and before as exclusive bounds, and with order desc and a limit answers the newest first' }
+catcher = { test = 'plugins/transcript/src/read.test.ts', title = "answers, for each where, order, limit and bound, the entries a filter of the session's entries would, the oldest 100 by default, and last at the session's newest entry, while another session's entries interleave" }
 
 [[mutant]]
 id = 'transcript: read ignores order'
 file = 'plugins/transcript/src/entries.ts'
 find = 'order === "asc" ? "ASC" : "DESC"'
 replace = '"ASC"'
-catcher = { test = 'plugins/transcript/src/read.test.ts', title = 'takes after and before as exclusive bounds, and with order desc and a limit answers the newest first' }
+catcher = { test = 'plugins/transcript/src/read.test.ts', title = "answers, for each where, order, limit and bound, the entries a filter of the session's entries would, the oldest 100 by default, and last at the session's newest entry, while another session's entries interleave" }
 
 [[mutant]]
 id = 'transcript: read with where keeps every kind'
@@ -296,7 +296,7 @@ find = """
 replace = """
                 )
 """
-catcher = { test = 'plugins/transcript/src/read.test.ts', title = "with where In answers, for each order, limit and bound, the entries a filter of the session's entries by kind would, while another session's entries interleave" }
+catcher = { test = 'plugins/transcript/src/read.test.ts', title = "answers, for each where, order, limit and bound, the entries a filter of the session's entries would, the oldest 100 by default, and last at the session's newest entry, while another session's entries interleave" }
 
 [[mutant]]
 id = 'transcript: read selects entries and last in two transactions'
@@ -320,7 +320,7 @@ find = '''
 replace = '''
             last: Effect.map(sql<{ readonly last: Seq | null }>`SELECT MAX(seq) AS last FROM entries WHERE session_id = ${session} ${where === undefined ? sql.literal("") : sql`AND kind IN (SELECT value FROM json_each(${values}))`}`, ([row]) => row?.last ?? null),
 '''
-catcher = { test = 'plugins/transcript/src/read.test.ts', title = "with where In keeps the entries whose kind is listed, together with after, before, order and limit, and last stays the session's newest seq" }
+catcher = { test = 'plugins/transcript/src/read.test.ts', title = "answers, for each where, order, limit and bound, the entries a filter of the session's entries would, the oldest 100 by default, and last at the session's newest entry, while another session's entries interleave" }
 
 [[mutant]]
 id = 'transcript: read answers last null'
@@ -338,7 +338,7 @@ id = 'transcript: a page holds 50 entries'
 file = 'plugins/transcript/src/page-size.ts'
 find = 'export const pageSize = 100;'
 replace = 'export const pageSize = 50;'
-catcher = { test = 'plugins/transcript/src/read.test.ts', title = 'answers the oldest 100 entries, oldest first, when given no bounds' }
+catcher = { test = 'plugins/transcript/src/read.test.ts', title = "answers, for each where, order, limit and bound, the entries a filter of the session's entries would, the oldest 100 by default, and last at the session's newest entry, while another session's entries interleave" }
 
 [[mutant]]
 id = 'transcript: read takes a limit of 0'
@@ -409,4 +409,4 @@ id = 'transcript: its database goes in the user dir'
 file = 'plugins/transcript/src/index.ts'
 find = 'openDatabase(yield* Paths.data)'
 replace = 'openDatabase(yield* Paths.user)'
-catcher = { test = 'plugins/transcript/src/database.test.ts', title = "is transcript.db in the plugin's data dir, whatever that dir is named" }
+catcher = { test = 'plugins/transcript/src/database.test.ts', title = 'holds one entry per key in a session, even for a row inserted without write' }

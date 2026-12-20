@@ -17,7 +17,7 @@ export const UiApi = Plugin.api("pico/ui", {
   hooks: {
     bundles: Hook.define({
       description:
-        "Collects each plugin's bundle: the plugin's name and the absolute path of its front-end code, a browser ES module file, such as the dist/ui.js scripts/build-plugin.ts builds from a ./ui export beside dist/index.js, which names it as Bun.fileURLToPath(new URL(\"./ui.js\", import.meta.url)). pico/ui runs this hook on an empty list on each pico/ui/list and pico/ui/source call and reads the files then, so a file may change between calls. A plugin appends its entry in an extend handler and keeps the entries already there. A handler that fails or returns a value the schema rejects, such as a relative path, is skipped, and its entries are left out.",
+        "Collects each plugin's bundle: the plugin's name and the absolute path of its front-end code, a browser ES module file in UTF-8, such as the dist/ui.js scripts/build-plugin.ts builds from a ./ui export beside dist/index.js, which names it as Bun.fileURLToPath(new URL(\"./ui.js\", import.meta.url)). pico/ui runs this hook on an empty list on each pico/ui/list and pico/ui/source call and reads the files then, so a file may change between calls. A plugin appends its entry in an extend handler and keeps the entries already there. A handler that fails or returns a value the schema rejects, such as a relative path, is skipped, and its entries are left out.",
       value: Schema.Array(Schema.Struct({ plugin: PluginName, file: AbsolutePath })),
       onFailure: "skip",
     }),
@@ -25,7 +25,7 @@ export const UiApi = Plugin.api("pico/ui", {
   actions: {
     list: Action.query({
       description:
-        "Answers the bundles of the plugins that are on, in the order the bundles hook collected them: each is the plugin's name and the sha256 of its file's bytes, which pico/ui/source takes. A file pico/ui cannot read is left out, with a warning in pico's log naming the plugin and the path.",
+        "Answers the bundles of the plugins that are on, in the order the bundles hook collected them: each is the plugin's name and the sha256 of its file's bytes, which pico/ui/source takes. A file pico/ui cannot read, or whose bytes are not UTF-8, is left out, with a warning in pico's log naming the plugin and the path.",
       output: Schema.Array(Schema.Struct({ plugin: PluginName, sha256: Sha256 })),
     }),
     source: Action.query({

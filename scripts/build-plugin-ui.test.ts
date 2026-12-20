@@ -91,6 +91,18 @@ describe("buildPlugin with a ./ui export", () => {
     expect(readFileSync(join(changed.dir, "dist", "ui.js"), "utf8")).toContain('"Notes"');
   }, 60_000);
 
+  it("builds a new version when a module only the ./ui export imports, where bun leaves it out of the bundle, changes", async () => {
+    const dir = out();
+    const pkg = withUi({
+      "src/title.ts":
+        'export const title = "Todo";\nif (false) Object.assign(globalThis, { load: () => import("./dead.ts") });\n',
+      "src/dead.ts": 'export const dead = "one";\n',
+    });
+    const first = await buildPlugin(pkg, dir);
+    writeFileSync(join(pkg, "src", "dead.ts"), 'export const dead = "two";\n');
+    expect((await buildPlugin(pkg, dir)).version).not.toBe(first.version);
+  }, 60_000);
+
   const importing = (module: string) =>
     `import * as m from "${module}";\nexport const title = String(m);\n`;
   const fromDep = (code: string) => ({
@@ -137,6 +149,22 @@ describe("buildPlugin with a ./ui export", () => {
       {
         "src/title.ts":
           'const page = "node:fs";\nexport const title = "Todo";\nObject.assign(globalThis, { load: () => import(page) });\n',
+      },
+      "src/title.ts calls import(page), which will not be bundled because its argument is not a string literal",
+    ],
+    [
+      "a module it names at run time, after a string and a kept comment holding lines that start with //",
+      {
+        "src/title.ts": [
+          "//! Copyright Acme",
+          'const page = "node:fs";',
+          "export const title = `Todo",
+          "// src/ui.ts",
+          "// missing-file",
+          "`;",
+          "Object.assign(globalThis, { load: () => import(page) });",
+          "",
+        ].join("\n"),
       },
       "src/title.ts calls import(page), which will not be bundled because its argument is not a string literal",
     ],

@@ -127,4 +127,49 @@ describe("pico/ui", () => {
         expect(warnings).toStrictEqual([warning, warning]);
       }),
   );
+  it.effect(
+    "leaves a bundle whose bytes are not UTF-8 out of pico/ui/list, with one warning naming its plugin and path, and lists the other bundles",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        yield* writeText(`${dir}/todo.js`, todoText);
+        yield* writeBytes(
+          `${dir}/notes.js`,
+          new Uint8Array([0x2f, 0x2f, 0xff, 0x0a, ...new TextEncoder().encode(notesText)]),
+        );
+        const warnings: Array<string> = [];
+        const listed = yield* withUi(
+          [naming("todo", [`${dir}/todo.js`]), naming("notes", [`${dir}/notes.js`])],
+          Effect.gen(function* () {
+            return [yield* list, yield* list];
+          }),
+        ).pipe(Effect.provide(warningsInto(warnings)));
+        const todo = { plugin: "acme/todo", sha256: sha256Of(todoText) };
+        expect(listed).toStrictEqual([[todo], [todo]]);
+        expect(warnings).toStrictEqual([
+          `unable to read '${dir}/notes.js': stream did not contain valid UTF-8; leaving out the bundle of acme/notes`,
+        ]);
+      }),
+  );
+
+  it.effect(
+    "warns once for each plugin that names a file that does not exist, though two plugins name the same one",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const file = `${dir}/shared.js`;
+        const warnings: Array<string> = [];
+        const listed = yield* withUi(
+          [naming("notes", [file]), naming("gone", [file])],
+          Effect.gen(function* () {
+            return [yield* list, yield* list];
+          }),
+        ).pipe(Effect.provide(warningsInto(warnings)));
+        expect(listed).toStrictEqual([[], []]);
+        expect(warnings.toSorted()).toStrictEqual([
+          `unable to access '${file}': NotFound; leaving out the bundle of acme/gone`,
+          `unable to access '${file}': NotFound; leaving out the bundle of acme/notes`,
+        ]);
+      }),
+  );
 });

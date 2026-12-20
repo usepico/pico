@@ -254,3 +254,34 @@ find = '''
 '''
 replace = ''
 catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'refuses a ./ui export that is not a path, and writes no version' }
+
+[[mutant]]
+id = 'build-plugin: the version leaves out the modules only the ./ui export imports that bun leaves out of the bundle'
+file = 'scripts/build-plugin.ts'
+find = '[main, ...(ui === undefined ? [] : [ui])].flatMap((file) => sourcesOf(file, dir));'
+replace = 'sourcesOf(main, dir);'
+catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'builds a new version when a module only the ./ui export imports, where bun leaves it out of the bundle, changes' }
+
+[[mutant]]
+id = 'build-plugin: a kept //! comment before a computed import() is taken for the name of its module'
+file = 'scripts/build-plugin.ts'
+find = 'comment.type === "CommentLine" && Object.hasOwn(inputs, comment.value.slice(1))'
+replace = 'comment.type === "CommentLine"'
+catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'refuses a ./ui export that imports a module it names at run time, after a string and a kept comment holding lines that start with //, naming the package, the importing file and the module, and writes no version' }
+
+[[mutant]]
+id = 'build-plugin: a line of a string before a computed import() is taken for the name of its module'
+file = 'scripts/build-plugin.ts'
+find = '''
+    const module = modules
+      .findLast((comment) => (comment.start ?? 0) < (node.start ?? 0))
+      ?.value.slice(1);
+'''
+replace = '''
+    const module = code
+      .split("\n")
+      .slice(0, (node.loc?.start.line ?? 1) - 1)
+      .findLast((line) => line.startsWith("// "))
+      ?.slice(3);
+'''
+catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'refuses a ./ui export that imports a module it names at run time, after a string and a kept comment holding lines that start with //, naming the package, the importing file and the module, and writes no version' }

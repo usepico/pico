@@ -47,7 +47,8 @@ const located = (show: (file: string) => string, message: unknown) =>
 
 // Bun's browser build replaces a module built into Node with an empty object or a polyfill, and leaves
 // a URL import and an import() of a computed name out of the bundle, so the bundle would fail only
-// when it runs. Bun's output names each module above its code in a "// <path>" line.
+// when it runs. Bun's output names each module above its code in a "// <path>" comment, and keeps a
+// "//!" comment of the source.
 const outsideTheBundle = (
   show: (file: string) => string,
   code: string,
@@ -63,14 +64,16 @@ const outsideTheBundle = (
           return `${show(file)} imports ${name}, ${isBuiltin(name) ? "which is built into Node; a browser has no such module" : "which bun build leaves out of the bundle"}`;
         }),
     );
-  const lines = code.split("\n");
+  const ast = parse(code, { sourceType: "module" });
+  const modules = (ast.comments ?? []).filter(
+    (comment) => comment.type === "CommentLine" && Object.hasOwn(inputs, comment.value.slice(1)),
+  );
   const computed: Array<string> = [];
-  traverseFast(parse(code, { sourceType: "module" }), (node) => {
+  traverseFast(ast, (node) => {
     if (node.type !== "ImportExpression" || node.source.type === "StringLiteral") return;
-    const module = lines
-      .slice(0, (node.loc?.start.line ?? 1) - 1)
-      .findLast((line) => line.startsWith("// "))
-      ?.slice(3);
+    const module = modules
+      .findLast((comment) => (comment.start ?? 0) < (node.start ?? 0))
+      ?.value.slice(1);
     computed.push(
       `${module === undefined ? "dist/ui.js" : show(module)} calls import(${code.slice(node.source.start ?? 0, node.source.end ?? 0)}), which will not be bundled because its argument is not a string literal`,
     );

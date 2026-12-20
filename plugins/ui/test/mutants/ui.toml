@@ -10,7 +10,7 @@ catcher = { test = 'plugins/ui/src/ui.test.ts', title = "lists each bundle the b
 [[mutant]]
 id = 'ui: source decodes the file as Latin-1'
 file = 'plugins/ui/src/index.ts'
-find = 'new TextDecoder("utf-8", { ignoreBOM: true })'
+find = 'new TextDecoder("utf-8", { fatal: true, ignoreBOM: true })'
 replace = 'new TextDecoder("latin1")'
 catcher = { test = 'plugins/ui/src/ui.test.ts', title = "lists each bundle the bundles hook names, in hook order, as its plugin and the sha256 of its file, and serves each file's exact text by that sha256" }
 
@@ -38,8 +38,8 @@ catcher = { test = 'plugins/ui/src/ui.test.ts', title = 'reads the files on each
 [[mutant]]
 id = 'ui: a file that does not read fails the whole list'
 file = 'plugins/ui/src/index.ts'
-find = '        Effect.catch((error) => {'
-replace = '        Effect.tapError((error) => {'
+find = '        Effect.catch((reason) => {'
+replace = '        Effect.tapError((reason) => {'
 catcher = { test = 'plugins/ui/src/ui.test.ts', title = 'leaves a bundle whose file does not exist out of pico/ui/list, with one warning naming its plugin and path while it stays missing and another when it goes missing again after it read, and lists the other bundles' }
 
 [[mutant]]
@@ -52,20 +52,34 @@ catcher = { test = 'plugins/ui/src/ui.test.ts', title = 'leaves a bundle whose f
 [[mutant]]
 id = 'ui: a file that does not read is warned about on every call'
 file = 'plugins/ui/src/index.ts'
-find = '          if (unreadable.get(file) === warning) return Effect.succeed([]);'
+find = '          if (unreadable.get(key) === warning) return Effect.succeed([]);'
 replace = ''
 catcher = { test = 'plugins/ui/src/ui.test.ts', title = 'leaves a bundle whose file does not exist out of pico/ui/list, with one warning naming its plugin and path while it stays missing and another when it goes missing again after it read, and lists the other bundles' }
 
 [[mutant]]
 id = 'ui: a file that reads again is not warned about when it goes missing again'
 file = 'plugins/ui/src/index.ts'
-find = '          unreadable.delete(file);'
+find = '          unreadable.delete(key);'
 replace = ''
 catcher = { test = 'plugins/ui/src/ui.test.ts', title = 'leaves a bundle whose file does not exist out of pico/ui/list, with one warning naming its plugin and path while it stays missing and another when it goes missing again after it read, and lists the other bundles' }
 
 [[mutant]]
 id = 'ui: source drops a byte order mark the file starts with'
 file = 'plugins/ui/src/index.ts'
-find = '{ ignoreBOM: true }'
-replace = '{ ignoreBOM: false }'
+find = 'ignoreBOM: true'
+replace = 'ignoreBOM: false'
 catcher = { test = 'plugins/ui/src/ui.test.ts', title = 'serves a file that starts with a UTF-8 byte order mark with the mark kept, so the text encodes to the bytes pico/ui/list hashed' }
+
+[[mutant]]
+id = 'ui: a file that is not UTF-8 is listed, and source answers other bytes than list hashed'
+file = 'plugins/ui/src/index.ts'
+find = 'fatal: true, '
+replace = ''
+catcher = { test = 'plugins/ui/src/ui.test.ts', title = 'leaves a bundle whose bytes are not UTF-8 out of pico/ui/list, with one warning naming its plugin and path, and lists the other bundles' }
+
+[[mutant]]
+id = 'ui: two plugins that name the same unreadable file share one warning'
+file = 'plugins/ui/src/index.ts'
+find = 'const key = `${plugin}\0${file}`;'
+replace = 'const key = file;'
+catcher = { test = 'plugins/ui/src/ui.test.ts', title = 'warns once for each plugin that names a file that does not exist, though two plugins name the same one' }

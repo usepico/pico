@@ -93,260 +93,46 @@ replace = """
 catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'keeps the inputs, foreign entries and last text reply of each run up to the last that ended Done, at their seqs, and every entry after it' }
 
 [[mutant]]
-id = 'prune: a blank INDEX.md gets a notice'
-file = 'plugins/prune/src/index-notice.ts'
-find = 'if (file.trim() === "") return undefined;'
-replace = 'if (file === "") return undefined;'
-catcher = { test = 'plugins/prune/src/index-notice.test.ts', title = "is the last message, the file's path then its lines; of a file over 8192 bytes, the newest whole lines as they lie in the file up to 8192 bytes under a line that counts them; left out while INDEX.md is missing or blank" }
-
-[[mutant]]
-id = 'prune: the newline that ends INDEX.md counts as a line'
-file = 'plugins/prune/src/index-notice.ts'
-find = '(ended ? file.slice(0, -1) : file).split("\n")'
-replace = 'file.split("\n")'
-catcher = { test = 'plugins/prune/src/index-notice.test.ts', title = "is the last message, the file's path then its lines; of a file over 8192 bytes, the newest whole lines as they lie in the file up to 8192 bytes under a line that counts them; left out while INDEX.md is missing or blank" }
-
-[[mutant]]
-id = 'prune: the notice leaves out the path line'
-file = 'plugins/prune/src/index-notice.ts'
-find = 'return [path, ...lines].join("\n");'
-replace = 'return lines.join("\n");'
-catcher = { test = 'plugins/prune/src/index-notice.test.ts', title = "is the last message, the file's path then its lines; of a file over 8192 bytes, the newest whole lines as they lie in the file up to 8192 bytes under a line that counts them; left out while INDEX.md is missing or blank" }
-
-[[mutant]]
-id = 'prune: the cap is 16384 bytes'
-file = 'plugins/prune/src/index-notice.ts'
-find = 'const cap = 8192;'
-replace = 'const cap = 16384;'
-catcher = { test = 'plugins/prune/src/index-notice.test.ts', title = "is the last message, the file's path then its lines; of a file over 8192 bytes, the newest whole lines as they lie in the file up to 8192 bytes under a line that counts them; left out while INDEX.md is missing or blank" }
-
-[[mutant]]
-id = 'prune: a file of exactly the cap is cut'
-file = 'plugins/prune/src/index-notice.ts'
-find = 'if (bytes(file) <= cap)'
-replace = 'if (bytes(file) < cap)'
-catcher = { test = 'plugins/prune/src/index-notice.test.ts', title = "is the last message, the file's path then its lines; of a file over 8192 bytes, the newest whole lines as they lie in the file up to 8192 bytes under a line that counts them; left out while INDEX.md is missing or blank" }
-
-[[mutant]]
-id = 'prune: kept lines count without their newlines'
-file = 'plugins/prune/src/index-notice.ts'
-find = 'size += bytes(lines[from - 1] ?? "") + (from < lines.length ? 1 : 0);'
-replace = 'size += bytes(lines[from - 1] ?? "");'
-catcher = { test = 'plugins/prune/src/index-notice.test.ts', title = "is the last message, the file's path then its lines; of a file over 8192 bytes, the newest whole lines as they lie in the file up to 8192 bytes under a line that counts them; left out while INDEX.md is missing or blank" }
-
-[[mutant]]
-id = 'prune: the last kept line counts a newline the file does not end with'
-file = 'plugins/prune/src/index-notice.ts'
-find = 'size += bytes(lines[from - 1] ?? "") + (from < lines.length ? 1 : 0);'
-replace = 'size += bytes(lines[from - 1] ?? "") + 1;'
-catcher = { test = 'plugins/prune/src/index-notice.test.ts', title = "is the last message, the file's path then its lines; of a file over 8192 bytes, the newest whole lines as they lie in the file up to 8192 bytes under a line that counts them; left out while INDEX.md is missing or blank" }
-
-[[mutant]]
-id = 'prune: the newline that ends INDEX.md does not count toward the cap'
-file = 'plugins/prune/src/index-notice.ts'
-find = 'for (let size = ended ? 1 : 0;'
-replace = 'for (let size = 0;'
-catcher = { test = 'plugins/prune/src/index-notice.test.ts', title = "is the last message, the file's path then its lines; of a file over 8192 bytes, the newest whole lines as they lie in the file up to 8192 bytes under a line that counts them; left out while INDEX.md is missing or blank" }
-
-[[mutant]]
-id = 'prune: the cap counts characters, not UTF-8 bytes'
-file = 'plugins/prune/src/index-notice.ts'
-find = 'const bytes = (text: string) => encoder.encode(text).length;'
-replace = 'const bytes = (text: string) => text.length;'
-catcher = { test = 'plugins/prune/src/index-notice.test.ts', title = "is the last message, the file's path then its lines; of a file over 8192 bytes, the newest whole lines as they lie in the file up to 8192 bytes under a line that counts them; left out while INDEX.md is missing or blank" }
-
-[[mutant]]
-id = 'prune: a cut notice keeps the oldest lines'
-file = 'plugins/prune/src/index-notice.ts'
-find = 'const kept = lines.slice(from);'
-replace = 'const kept = lines.slice(0, lines.length - from);'
-catcher = { test = 'plugins/prune/src/index-notice.test.ts', title = "is the last message, the file's path then its lines; of a file over 8192 bytes, the newest whole lines as they lie in the file up to 8192 bytes under a line that counts them; left out while INDEX.md is missing or blank" }
-
-[[mutant]]
-id = "prune: the session's directory is not made"
-file = 'plugins/prune/src/index-notice.ts'
-find = "    yield* fs.makeDirectory(dir, { recursive: true });\n"
-replace = ''
-catcher = { test = 'plugins/prune/src/index-notice.test.ts', title = "is the last message, the file's path then its lines; of a file over 8192 bytes, the newest whole lines as they lie in the file up to 8192 bytes under a line that counts them; left out while INDEX.md is missing or blank" }
-
-[[mutant]]
 id = 'prune: entries are dropped in extend'
 file = 'plugins/prune/src/index.ts'
 find = '''
-              : request,
-          );
-        },
+        (request) => Effect.succeed({ ...request, entries: pruned(request.entries) }),
         { stage: "filter" },
 '''
 replace = '''
-              : request,
-          );
-        },
+        (request) => Effect.succeed({ ...request, entries: pruned(request.entries) }),
         { stage: "extend" },
 '''
 catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'keeps the inputs, foreign entries and last text reply of each run up to the last that ended Done, at their seqs, and every entry after it' }
 
 [[mutant]]
-id = 'prune: drops entries of a request whose rule its extend handler did not add'
-file = 'plugins/prune/src/index.ts'
-find = 'request.system.some(({ text }) => text === rule)'
-replace = 'true'
-catcher = { test = 'plugins/prune/src/system.test.ts', title = 'drops no entry of a request whose extend handler failed, so the model gets the whole history without the rule' }
-
-[[mutant]]
-id = 'prune: the rule and the notice are appended in filter'
+id = 'prune: the rule is appended in filter'
 file = 'plugins/prune/src/index.ts'
 find = '''
-              entries: [...request.entries, ...notice],
-            };
+            system: [...request.system, { priority: 500, text: rule }],
           }),
         { stage: "extend" },
 '''
 replace = '''
-              entries: [...request.entries, ...notice],
-            };
+            system: [...request.system, { priority: 500, text: rule }],
           }),
         { stage: "filter" },
 '''
-catcher = { test = 'plugins/prune/src/system.test.ts', title = 'gives its system part priority 500 and appends its INDEX notice in extend' }
+catcher = { test = 'plugins/base/src/request.test.ts', title = 'adds the part in extend, so a filter handler of a plugin whose name sorts earlier sees it among the parts of every extend handler, in the order the handlers ran' }
 
 [[mutant]]
 id = 'prune: the rule goes before the AGENTS.md files'
 file = 'plugins/prune/src/index.ts'
-find = '{ priority: 500, text: ruleFor(index) }'
-replace = '{ priority: 350, text: ruleFor(index) }'
+find = '{ priority: 500, text: rule }'
+replace = '{ priority: 350, text: rule }'
 catcher = { test = 'plugins/base/src/order.test.ts', title = "go in priority order: pico/base's 100" }
 
 [[mutant]]
 id = 'prune: no system part'
 file = 'plugins/prune/src/index.ts'
-find = 'system: [...request.system, { priority: 500, text: ruleFor(index) }],'
+find = 'system: [...request.system, { priority: 500, text: rule }],'
 replace = 'system: request.system,'
 catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'keeps the inputs, foreign entries and last text reply of each run up to the last that ended Done, at their seqs, and every entry after it' }
-
-[[mutant]]
-id = 'prune: the rule names INDEX.md without its path'
-file = 'plugins/prune/src/rule.ts'
-find = 'append to ${index} one line'
-replace = 'append to INDEX.md one line'
-catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'keeps the inputs, foreign entries and last text reply of each run up to the last that ended Done, at their seqs, and every entry after it' }
-
-[[mutant]]
-id = "prune: the rule says where the INDEX lines sit"
-file = 'plugins/prune/src/rule.ts'
-find = "Each request carries this file's newest lines."
-replace = "Each request ends with this file's newest lines."
-catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'keeps the inputs, foreign entries and last text reply of each run up to the last that ended Done, at their seqs, and every entry after it' }
-
-[[mutant]]
-id = 'prune: the notice goes first'
-file = 'plugins/prune/src/index.ts'
-find = 'entries: [...request.entries, ...notice],'
-replace = 'entries: [...notice, ...request.entries],'
-catcher = { test = 'plugins/prune/src/system.test.ts', title = 'gives its system part priority 500 and appends its INDEX notice in extend' }
-
-[[mutant]]
-id = 'prune: the notice key is not a ULID'
-file = 'plugins/prune/src/index.ts'
-find = 'key: InputId.make(yield* newUlid),'
-replace = 'key: InputId.make("not-a-ulid", { disableChecks: true }),'
-catcher = { test = 'plugins/prune/src/index-notice.test.ts', title = "is the last message, the file's path then its lines; of a file over 8192 bytes, the newest whole lines as they lie in the file up to 8192 bytes under a line that counts them; left out while INDEX.md is missing or blank" }
-
-[[mutant]]
-id = 'prune: the INDEX notice goes to the transcript through pico/loop notify'
-file = 'plugins/prune/src/index.ts'
-find = '''
-import { Hooks, Paths, Plugin } from "@usepico/kernel-api";
-import { InputId, LoopApi, type LoopEntry } from "@usepico/loop/api";
-import { Seq, type SessionId } from "@usepico/transcript/api";
-import { indexNotice } from "./index-notice.ts";
-import { pruned } from "./pruned.ts";
-import { ruleFor } from "./rule.ts";
-import { newUlid } from "./ulid.ts";
-
-const PruneApi = Plugin.api("pico/prune", {});
-
-export const prune = Plugin.define(PruneApi, {
-  setup: () =>
-    Effect.gen(function* () {
-      const data = yield* Paths.data;
-      const indexOf = (session: SessionId) => `${data}/${session}/INDEX.md`;
-      yield* Hooks.on(
-        LoopApi.hooks.request,
-        (request) =>
-          Effect.gen(function* () {
-            const dir = `${data}/${request.session}`;
-            const index = indexOf(request.session);
-            const text = yield* indexNotice(dir, index);
-'''
-replace = '''
-import { Actions, Hooks, Paths, Plugin } from "@usepico/kernel-api";
-import { InputId, LoopApi, type LoopEntry } from "@usepico/loop/api";
-import { Seq, type SessionId } from "@usepico/transcript/api";
-import { indexNotice } from "./index-notice.ts";
-import { pruned } from "./pruned.ts";
-import { ruleFor } from "./rule.ts";
-import { newUlid } from "./ulid.ts";
-
-const PruneApi = Plugin.api("pico/prune", {});
-
-export const prune = Plugin.define(PruneApi, {
-  requires: [LoopApi],
-  setup: () =>
-    Effect.gen(function* () {
-      const data = yield* Paths.data;
-      const indexOf = (session: SessionId) => `${data}/${session}/INDEX.md`;
-      yield* Hooks.on(
-        LoopApi.hooks.request,
-        (request) =>
-          Effect.gen(function* () {
-            const dir = `${data}/${request.session}`;
-            const index = indexOf(request.session);
-            const text = yield* indexNotice(dir, index);
-            if (text !== undefined)
-              yield* Actions.call(LoopApi.actions.notify, {
-                session: request.session,
-                id: InputId.make(request.session),
-                text,
-              }).pipe(Effect.orDie);
-'''
-catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'keeps the inputs, foreign entries and last text reply of each run up to the last that ended Done, at their seqs, and every entry after it' }
-
-[[mutant]]
-id = 'prune: the notice key has 27 characters, so it is no ULID'
-file = 'plugins/prune/src/ulid.ts'
-find = 'for (let at = 0; at < 10; at++) {'
-replace = 'for (let at = 0; at < 11; at++) {'
-catcher = { test = 'plugins/prune/src/index-notice.test.ts', title = "is the last message, the file's path then its lines; of a file over 8192 bytes, the newest whole lines as they lie in the file up to 8192 bytes under a line that counts them; left out while INDEX.md is missing or blank" }
-
-[[mutant]]
-id = "prune: a session directory it cannot make fails the request"
-file = 'plugins/prune/src/index-notice.ts'
-find = "    yield* fs.makeDirectory(dir, { recursive: true });\n"
-replace = "    yield* fs.makeDirectory(dir, { recursive: true }).pipe(Effect.orDie);\n"
-catcher = { test = 'plugins/prune/src/index-notice.test.ts', title = "is left out with a warning on each request while the session's directory cannot be made, and the request is still pruned and ends with the rule" }
-
-[[mutant]]
-id = 'prune: an INDEX.md it cannot read fails the request'
-file = 'plugins/prune/src/index-notice.ts'
-find = '''
-      error.reason._tag === "NotFound"
-        ? Effect.undefined
-'''
-replace = '''
-      error.reason._tag !== "NotFound"
-        ? Effect.fail(error)
-        : error.reason._tag === "NotFound"
-        ? Effect.undefined
-'''
-catcher = { test = 'plugins/prune/src/index-notice.test.ts', title = 'is left out with a warning on each request while INDEX.md cannot be read, and the request is still pruned and ends with the rule' }
-
-[[mutant]]
-id = 'prune: an INDEX.md it cannot read logs no warning'
-file = 'plugins/prune/src/index-notice.ts'
-find = 'Effect.logWarning('
-replace = 'Effect.logDebug('
-catcher = { test = 'plugins/prune/src/index-notice.test.ts', title = 'is left out with a warning on each request while INDEX.md cannot be read, and the request is still pruned and ends with the rule' }
 
 [[mutant]]
 id = "prune: an entry of a kind pico/loop does not write is dropped before the last Done"
@@ -355,18 +141,9 @@ find = 'isForeign(entry) || entry.kind === "input"'
 replace = 'entry.kind === "input"'
 catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'keeps the inputs, foreign entries and last text reply of each run up to the last that ended Done, at their seqs, and every entry after it' }
 
-# archive: mutants of archiving and deleting sessions
-
 [[mutant]]
-id = "prune: a deleted session's directory stays"
-file = 'plugins/prune/src/index.ts'
-find = 'fs.remove(`${data}/${deleted.session}`, { recursive: true, force: true }),'
-replace = 'Effect.void,'
-catcher = { test = 'plugins/prune/src/deleted.test.ts', title = "has its directory under pico/prune's data removed, INDEX.md with it" }
-
-[[mutant]]
-id = "prune: a deleted session takes every session's directory"
-file = 'plugins/prune/src/index.ts'
-find = 'fs.remove(`${data}/${deleted.session}`, { recursive: true, force: true }),'
-replace = 'fs.remove(data, { recursive: true, force: true }),'
-catcher = { test = 'plugins/prune/src/deleted.test.ts', title = "has its directory under pico/prune's data removed, INDEX.md with it" }
+id = 'prune: the rule leaves out that tool calls are gone'
+file = 'plugins/prune/src/rule.ts'
+find = '; its tool calls and their results are gone.'
+replace = '.'
+catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'keeps the inputs, foreign entries and last text reply of each run up to the last that ended Done, at their seqs, and every entry after it' }

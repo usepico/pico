@@ -102,8 +102,8 @@ describe("memory_write, memory_forget and memory_read", () => {
       Effect.gen(function* () {
         const value = yield* withMemory(() =>
           Effect.gen(function* () {
-            yield* create(S1);
             yield* create(S2);
+            yield* create(S1);
             const { version: written } = yield* Actions.call(write, {
               session: S1,
               key: "status/daemon",

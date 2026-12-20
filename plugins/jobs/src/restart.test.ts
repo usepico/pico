@@ -19,6 +19,7 @@ import {
   J3,
   J4,
   J5,
+  J6,
   readAll,
   S1,
   S9,
@@ -31,7 +32,7 @@ import {
 
 describe("delivery", () => {
   it.effect(
-    "a report pico/loop did not take is delivered once on the next start and never again, a report for a session that no longer exists is not sent again, and a running job stays running; a report whose notice was written before the daemon stopped is not written again on the next start",
+    "a report pico/loop did not take is delivered once on the next start and never again, a report for a session that no longer exists is not sent again, and a running job stays running; a report whose notice was written before the daemon stopped is not written again on the next start, and a job that ends after a restart is sent",
     () =>
       Effect.gen(function* () {
         const models = yield* scriptedModels;
@@ -59,6 +60,9 @@ describe("delivery", () => {
             const entries = yield* until(S1, (all) => inputsKeyed(J1)(all).length > 0);
             yield* begin({ id: J4, session: S9, title: "gone" });
             yield* end({ id: J4, state: "done", report: "nobody reads this" });
+            yield* begin({ id: J6, session: S1, title: "bun check" });
+            yield* end({ id: J6, state: "done", report: "ok" });
+            yield* settle;
             yield* begin({ id: J3, session: S1, title: "bun build" });
             yield* end({ id: J3, state: "failed", report: "exit 1" });
             return inputsKeyed(J1)(entries).map(({ data }) => data);
@@ -71,8 +75,9 @@ describe("delivery", () => {
           Effect.gen(function* () {
             const entries = yield* until(S1, (all) => inputsKeyed(J3)(all).length > 0);
             const listed = yield* Actions.call(JobsApi.actions.list, { session: S1 });
+            yield* end({ id: J2, state: "done", report: "clean" });
             return {
-              notices: [J1, J3, J5].map((id) => inputsKeyed(id)(entries).length),
+              notices: [J1, J3, J5, J6].map((id) => inputsKeyed(id)(entries).length),
               running: listed.jobs.filter(({ state }) => state === "running").map(({ id }) => id),
             };
           }),
@@ -87,11 +92,16 @@ describe("delivery", () => {
             notice: true,
           },
         ]);
-        expect(second.notified).toStrictEqual([J5, J1, J4, J3]);
-        expect(second.answered).toStrictEqual([`${J5} Duplicate`, `${J1} Sent`, `${J4} NoSession`]);
-        expect(third.notified).toStrictEqual([J3]);
-        expect(third.answered).toStrictEqual([`${J3} Sent`]);
-        expect(last).toStrictEqual({ notices: [1, 1, 1], running: [J2] });
+        expect(second.notified).toStrictEqual([J5, J1, J4, J6, J3]);
+        expect(second.answered).toStrictEqual([
+          `${J5} Duplicate`,
+          `${J1} Sent`,
+          `${J4} NoSession`,
+          `${J6} Sent`,
+        ]);
+        expect(third.notified).toStrictEqual([J3, J2]);
+        expect(third.answered).toStrictEqual([`${J3} Sent`, `${J2} Sent`]);
+        expect(last).toStrictEqual({ notices: [1, 1, 1, 1], running: [J2] });
       }).pipe(Effect.scoped),
   );
 

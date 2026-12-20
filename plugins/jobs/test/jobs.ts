@@ -33,6 +33,7 @@ export const J2 = JobId.make("01KDVDP000000000000000000B");
 export const J3 = JobId.make("01KDVDP000000000000000000C");
 export const J4 = JobId.make("01KDVDP000000000000000000D");
 export const J5 = JobId.make("01KDVDP000000000000000000E");
+export const J6 = JobId.make("01KDVDP000000000000000000F");
 
 // Whether a model request is waiting that the test has not taken.
 export const requestWaiting = (models: ScriptedModels) =>
@@ -42,6 +43,7 @@ type Definition = Kernel.Enabled["definition"];
 
 export interface Options {
   readonly dir?: string;
+  readonly worker?: boolean;
   readonly loop?: Definition;
   readonly transcript?: Definition;
 }
@@ -56,7 +58,7 @@ export const asUi = <A>(models: ScriptedModels, script: Script<A>, options: Opti
       ["loop", options.loop ?? loop],
       ["tools", tools],
       ["jobs", jobs],
-      ["worker", worker],
+      ...(options.worker === false ? [] : [["worker", worker] as const]),
     ],
     script,
     options.dir === undefined ? {} : { dir: options.dir },

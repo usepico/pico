@@ -1,0 +1,171 @@
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, relative, resolve } from "node:path";
+import * as Schema from "effect/Schema";
+
+const stryker = "@stryker-mutator/core@10.2.0";
+const strykerTemp = ".stryker-tmp";
+
+export const help = `usage: bun run mutate:sweep <package dir>
+
+Mutate each non-test file under <package dir>/src with Stryker, in place, run the
+package's tests against each mutant, restore the files from git, and print each
+mutant no test caught:
+
+  file:line  mutator  original -> replacement
+
+Run it by hand, one sweep at a time, on a package with no uncommitted changes.
+It takes minutes; do not edit the package while it runs.
+
+A survivor is a real gap when a plausible single-point bug in src/ produces it
+and a user of the package could observe it. Close each gap with one test change
+and a catchwire mutant whose catcher is that test. These are not gaps:
+  - description or prompt text
+  - values the type checker rejects
+  - rewrites that behave the same
+  - a fault keyed to a test's own input, such as a condition on a value only
+    that test passes, when other inputs take the same branch
+`;
+
+const Position = Schema.Struct({ line: Schema.Number, column: Schema.Number });
+const Report = Schema.Struct({
+  files: Schema.Record(
+    Schema.String,
+    Schema.Struct({
+      source: Schema.String,
+      mutants: Schema.Array(
+        Schema.Struct({
+          mutatorName: Schema.String,
+          replacement: Schema.String,
+          status: Schema.String,
+          location: Schema.Struct({ start: Position, end: Position }),
+        }),
+      ),
+    }),
+  ),
+});
+export const parseReport = Schema.decodeUnknownSync(Schema.fromJsonString(Report));
+type Report = typeof Report.Type;
+
+const oneLine = (text: string): string => {
+  const flat = text.replace(/\s+/gu, " ");
+  return flat.length > 60 ? `${flat.slice(0, 59)}…` : flat;
+};
+
+export const survivorLines = (report: Report): ReadonlyArray<string> =>
+  Object.entries(report.files)
+    .toSorted(([a], [b]) => a.localeCompare(b))
+    .flatMap(([file, { source, mutants }]) => {
+      const lines = source.split("\n");
+      const text = ({ start, end }: Report["files"][string]["mutants"][number]["location"]) =>
+        start.line === end.line
+          ? (lines[start.line - 1] ?? "").slice(start.column - 1, end.column - 1)
+          : [
+              (lines[start.line - 1] ?? "").slice(start.column - 1),
+              ...lines.slice(start.line, end.line - 1),
+              (lines[end.line - 1] ?? "").slice(0, end.column - 1),
+            ].join("\n");
+      return mutants
+        .filter((mutant) => mutant.status === "Survived" || mutant.status === "NoCoverage")
+        .toSorted((a, b) => a.location.start.line - b.location.start.line)
+        .map(
+          (mutant) =>
+            `${file}:${mutant.location.start.line}  ${mutant.mutatorName}  ${oneLine(text(mutant.location))} -> ${oneLine(mutant.replacement)}`,
+        );
+    });
+
+export const counts = (report: Report): string => {
+  const byStatus = new Map<string, number>();
+  for (const { mutants } of Object.values(report.files))
+    for (const { status } of mutants) byStatus.set(status, (byStatus.get(status) ?? 0) + 1);
+  const total = [...byStatus.values()].reduce((sum, count) => sum + count, 0);
+  return `${total} mutants: ${[...byStatus].map(([status, count]) => `${count} ${status}`).join(", ")}`;
+};
+
+const fail = (message: string, code: number): never => {
+  console.error(`mutate:sweep: ${message}`);
+  process.exit(code);
+};
+
+if (import.meta.main) {
+  const args = process.argv.slice(2);
+  if (args[0] === "--help" || args[0] === "-h") {
+    process.stdout.write(help);
+    process.exit(0);
+  }
+  if (args.length !== 1) {
+    process.stderr.write(help);
+    process.exit(2);
+  }
+  const root = process.cwd();
+  const dir = relative(root, resolve(args[0] ?? ""));
+  if (!existsSync(join(dir, "src"))) fail(`${dir}/src does not exist`, 2);
+  const status = spawnSync("git", ["status", "--porcelain", "--", dir], { encoding: "utf8" });
+  if (status.status !== 0) fail(`git status failed: ${status.stderr.trim()}`, 1);
+  if (status.stdout !== "")
+    fail(
+      `${dir} has uncommitted changes, and the sweep restores it from git when it ends; commit or stash them first:\n${status.stdout}`,
+      1,
+    );
+  if (existsSync(strykerTemp))
+    fail(
+      `${strykerTemp} exists: another sweep is running, or one was killed. Once none runs, restore the swept package with git checkout and delete ${strykerTemp}.`,
+      1,
+    );
+
+  const work = mkdtempSync(join(tmpdir(), "mutate-sweep-"));
+  const config = join(work, "stryker.json");
+  const reportFile = join(work, "report.json");
+  writeFileSync(
+    config,
+    JSON.stringify({
+      testRunner: "command",
+      commandRunner: { command: `bun --bun run vitest run --dir ${dir}` },
+      mutate: [
+        `${dir}/src/**/*.{ts,tsx}`,
+        `!${dir}/src/**/*.test.{ts,tsx}`,
+        `!${dir}/src/testing/**`,
+      ],
+      coverageAnalysis: "off",
+      concurrency: 4,
+      reporters: ["json", "progress"],
+      jsonReporter: { fileName: reportFile },
+      inPlace: true,
+      tempDirName: strykerTemp,
+      disableTypeChecks: false,
+      plugins: [],
+      checkers: [],
+    }),
+  );
+
+  const run = spawn(process.execPath, ["x", stryker, "run", config], {
+    stdio: "inherit",
+    detached: true,
+  });
+  const killRun = () => {
+    try {
+      process.kill(-(run.pid ?? 0), "SIGKILL");
+    } catch {}
+  };
+  const exitCodes = { SIGINT: 130, SIGTERM: 143 } as const;
+  let signalled: keyof typeof exitCodes | undefined;
+  for (const signal of ["SIGINT", "SIGTERM"] as const)
+    process.on(signal, () => {
+      signalled = signal;
+      killRun();
+    });
+  run.on("exit", (code) => {
+    spawnSync("git", ["checkout", "--", dir], { stdio: "inherit" });
+    rmSync(strykerTemp, { recursive: true, force: true });
+    rmSync(config);
+    if (signalled !== undefined || code !== 0) {
+      rmSync(work, { recursive: true, force: true });
+      if (signalled !== undefined) process.exit(exitCodes[signalled]);
+      fail(`stryker exited with code ${code}`, 1);
+    }
+    const report = parseReport(readFileSync(reportFile, "utf8"));
+    for (const line of survivorLines(report)) console.log(line);
+    console.log(`${dir}: ${counts(report)}. Stryker's report: ${reportFile}`);
+  });
+}

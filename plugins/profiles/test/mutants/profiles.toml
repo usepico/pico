@@ -212,3 +212,47 @@ file = 'plugins/profiles/src/store.ts'
 find = 'unassign: (session: SessionId) => sql`DELETE FROM assignments WHERE session = ${session}`,'
 replace = "unassign: (session: SessionId) => sql`SELECT 1 WHERE ${session} = ''`,"
 catcher = { test = 'plugins/profiles/src/deleted.test.ts', title = "loses its profile across a restart, and other sessions keep theirs" }
+
+# sweep: mutants of the gaps the Stryker sweep found
+
+[[mutant]]
+id = "profiles: a define handler that fails drops every profile"
+file = 'plugins/profiles/src/api.ts'
+find = 'onFailure: "skip",'
+replace = 'onFailure: "fail",'
+catcher = { test = 'plugins/profiles/src/define.test.ts', title = 'keeps the pico.toml profiles when a define handler fails, and drops only its own' }
+
+[[mutant]]
+id = "profiles: an action pattern matches every action whose name it starts"
+file = 'plugins/profiles/src/rules.ts'
+find = 'pattern.endsWith("/*") ? action.startsWith(pattern.slice(0, -1)) : action === pattern'
+replace = 'action.startsWith(pattern.endsWith("/*") ? pattern.slice(0, -1) : pattern)'
+catcher = { test = 'plugins/profiles/src/filter.test.ts', title = 'keeps only the tools whose action an allow pattern matches, by plugin or by action name, then leaves out those a deny pattern matches; shows no tools with allow = [], and every tool with neither allow nor deny' }
+
+[[mutant]]
+id = "profiles: every profile name is warned about as shared"
+file = 'plugins/profiles/src/rules.ts'
+find = 'filter(([, count]) => count > 1)'
+replace = 'filter(([, count]) => count >= 1)'
+catcher = { test = 'plugins/profiles/src/define.test.ts', title = 'defines no profile of a name two profiles share: assign answers ProfileNotFound, a session assigned it before sees no tools and a notice, and one warning names it' }
+
+[[mutant]]
+id = "profiles: pico/profiles stays on while pico/tools is off"
+file = 'plugins/profiles/src/index.ts'
+find = 'requires: [LoopApi, ToolsApi],'
+replace = 'requires: [LoopApi],'
+catcher = { test = 'plugins/profiles/src/settings.test.ts', title = 'is off while pico/loop and pico/tools are off' }
+
+[[mutant]]
+id = "profiles: final handlers of expose see the tools a profile leaves out"
+file = 'plugins/profiles/src/index.ts'
+find = '{ stage: "filter", timeout: filterTimeout },'
+replace = '{ stage: "final", timeout: filterTimeout },'
+catcher = { test = 'plugins/profiles/src/filter.test.ts', title = 'hands the final handlers of expose only the tools the profile keeps' }
+
+[[mutant]]
+id = "profiles: pico.toml profiles arrive after the filter handlers of define"
+file = 'plugins/profiles/src/index.ts'
+find = 'stage: "extend",'
+replace = 'stage: "filter",'
+catcher = { test = 'plugins/profiles/src/define.test.ts', title = 'lets a filter handler remove a pico.toml profile' }

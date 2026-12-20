@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { Hooks, Plugin } from "@usepico/kernel-api";
-import { ToolsApi } from "@usepico/tools/api";
+import { type ToolGroup, ToolsApi } from "@usepico/tools/api";
 import { called, said, systemIn, toolNamesIn } from "@usepico/models/testing";
 import {
   assign,
@@ -88,7 +88,7 @@ describe("the tools the model of a session with a profile sees", () => {
           {
             profiles: {
               reviewer: { allow: ["acme/notes/*"], deny: ["acme/notes/write"] },
-              runner: { allow: ["acme/shell/run", "acme/notes/read"] },
+              runner: { allow: ["acme/shell/run", "acme/notes/read", "acme/notes/wr"] },
               none: { allow: [] },
               open: {},
             },
@@ -135,5 +135,31 @@ describe("the tools the model of a session with a profile sees", () => {
         expect(shell.ran()).toBe(0);
         expect(toolNamesIn(bodies[2])).toStrictEqual(every);
       }).pipe(Effect.scoped),
+  );
+
+  it.effect("hands the final handlers of expose only the tools the profile keeps", () =>
+    Effect.gen(function* () {
+      const seen: Array<ReadonlyArray<ToolGroup>> = [];
+      const observer = Plugin.define(Plugin.api("acme/observer", {}), {
+        requires: [ToolsApi],
+        setup: () =>
+          Hooks.on(
+            ToolsApi.hooks.expose,
+            (exposed) => Effect.sync(() => (seen.push(exposed.groups), exposed)),
+            { stage: "final" },
+          ),
+      });
+      yield* withKernel(
+        yield* tempDir,
+        [[said("好")]],
+        { profiles: { worker: { deny: ["acme/shell/*"] } } },
+        [observer, notesPlugin, shellPlugin().definition],
+        Effect.andThen(assign(S1, "worker"), turn(S1, 1)),
+      );
+      expect(seen.flat().flatMap(({ tools }) => tools.map(({ tool }) => tool))).toStrictEqual([
+        "notes_read",
+        "notes_write",
+      ]);
+    }).pipe(Effect.scoped),
   );
 });

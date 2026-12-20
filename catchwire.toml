@@ -71,6 +71,3 @@ ignore = [
   # indent is rustfmt's 4 spaces, deeper than the 2 spaces of formatted TypeScript blocks.
   '^#\[cfg\(test\)\]\nmod tests \{\n( {4}[^\n]*\n|\n)*\}\n?(?![\s\S])',
 ]
-
-[select]
-always = ["catchwire.toml"]

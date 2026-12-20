@@ -9,6 +9,7 @@ import {
   isDirectory,
   readBytes,
   replyWith,
+  rule,
   S1,
   said,
   type Session,
@@ -34,14 +35,11 @@ const firstRequest = (content?: string | Uint8Array) =>
       return {
         messages: sent.messages,
         index,
-        dir: `${data}/${S1}`,
         made: yield* isDirectory(`${data}/${S1}`),
         after: content === undefined ? undefined : yield* readBytes(index),
       };
     }),
   ).pipe(Effect.map(({ value }) => value));
-
-const notice = (body: string) => user(`[from pico/prune]\n${body}`);
 
 // Line n of an INDEX whose lines are each 100 bytes in UTF-8 with their newline: "- 007 ", 31
 // three-byte characters, and the newline.
@@ -80,86 +78,41 @@ const utf8 = (text: string) => new TextEncoder().encode(text);
 
 describe("the INDEX notice pico/prune appends to each request", () => {
   it.effect(
-    "is left out while the session's INDEX.md does not exist, and the session's directory exists after the request",
+    "is the last message, the file's path then its lines; of a file over 8192 bytes, the newest whole lines as they lie in the file up to 8192 bytes under a line that counts them; left out while INDEX.md is missing or blank",
     () =>
       Effect.gen(function* () {
-        const sent = yield* firstRequest();
-        expect(sent.messages).toStrictEqual([user("U1")]);
-        expect(sent.made).toBe(true);
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect("is left out while INDEX.md is empty or holds only blank lines", () =>
-    Effect.gen(function* () {
-      expect((yield* firstRequest("")).messages).toStrictEqual([user("U1")]);
-      expect((yield* firstRequest("\n  \n")).messages).toStrictEqual([user("U1")]);
-    }).pipe(Effect.scoped),
-  );
-
-  it.effect("is the last message: the file's path, then its lines", () =>
-    Effect.gen(function* () {
-      const sent = yield* firstRequest("- a.ts — where? here\n- b.ts — why? because\n- c\n");
-      expect(sent.messages).toStrictEqual([
-        user("U1"),
-        notice(`${sent.index}\n- a.ts — where? here\n- b.ts — why? because\n- c`),
-      ]);
-    }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "of a file over 8192 bytes holds the newest whole lines whose bytes with their newlines total at most 8192, under a line that counts them, and leaves the file as it was",
-    () =>
-      Effect.gen(function* () {
-        const file = utf8(`${lines(1, 205).join("\n")}\n`);
-        expect(file.length).toBe(20500);
-        const sent = yield* firstRequest(file);
-        expect(sent.messages).toStrictEqual([
-          user("U1"),
-          notice([`${sent.index}, newest 81 of 205 lines`, ...lines(125, 205)].join("\n")),
-        ]);
-        expect(sent.after).toStrictEqual(file);
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect("of a file of 8192 bytes holds the whole file", () =>
-    Effect.gen(function* () {
-      const last = `- 082 ${"x".repeat(85)}`;
-      const content = `${[...lines(1, 81), last].join("\n")}\n`;
-      expect(utf8(content).length).toBe(8192);
-      const sent = yield* firstRequest(content);
-      expect(sent.messages).toStrictEqual([
-        user("U1"),
-        notice([sent.index, ...lines(1, 81), last].join("\n")),
-      ]);
-    }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "of a file over 8192 bytes counts the kept lines' bytes as they lie in the file, with a newline only where the file has one",
-    () =>
-      Effect.gen(function* () {
+        const capped = utf8(`${lines(1, 205).join("\n")}\n`);
+        const last = `- 082 ${"x".repeat(85)}`;
+        const exact = `${[...lines(1, 81), last].join("\n")}\n`;
         const newest = "x".repeat(8192);
-        const unended = yield* firstRequest(`old\n${newest}`);
-        expect(unended.messages).toStrictEqual([
-          user("U1"),
-          notice(`${unended.index}, newest 1 of 2 lines\n${newest}`),
-        ]);
-        const ended = yield* firstRequest(`old\n${newest}\n`);
-        expect(ended.messages).toStrictEqual([
-          user("U1"),
-          notice(`${ended.index}, newest 0 of 2 lines`),
-        ]);
+        expect([capped.length, utf8(exact).length]).toStrictEqual([20500, 8192]);
+        const cases: ReadonlyArray<
+          readonly [string | Uint8Array | undefined, ((index: string) => string) | undefined]
+        > = [
+          [undefined, undefined],
+          ["", undefined],
+          ["\n  \n", undefined],
+          [
+            "- a.ts — where? here\n- b.ts — why? because\n- c\n",
+            (index) => `${index}\n- a.ts — where? here\n- b.ts — why? because\n- c`,
+          ],
+          [capped, (index) => [`${index}, newest 81 of 205 lines`, ...lines(125, 205)].join("\n")],
+          [exact, (index) => [index, ...lines(1, 81), last].join("\n")],
+          [`old\n${newest}`, (index) => `${index}, newest 1 of 2 lines\n${newest}`],
+          [`old\n${newest}\n`, (index) => `${index}, newest 0 of 2 lines`],
+        ];
+        const sent = yield* Effect.forEach(cases, ([content, notice]) =>
+          Effect.map(firstRequest(content), (got) => ({ ...got, notice: notice?.(got.index) })),
+        );
+        expect(sent.map(({ messages }) => messages)).toStrictEqual(
+          sent.map(({ notice }) => [
+            user("U1"),
+            ...(notice === undefined ? [] : [user(`[from pico/prune]\n${notice}`)]),
+          ]),
+        );
+        expect(sent[0]?.made).toBe(true);
+        expect(sent[4]?.after).toStrictEqual(capped);
       }).pipe(Effect.scoped),
-  );
-
-  it.effect("of a file whose newest line alone is over 8192 bytes holds no line", () =>
-    Effect.gen(function* () {
-      const sent = yield* firstRequest(`- old\n${"x".repeat(9000)}\n`);
-      expect(sent.messages).toStrictEqual([
-        user("U1"),
-        notice(`${sent.index}, newest 0 of 2 lines`),
-      ]);
-    }).pipe(Effect.scoped),
   );
 
   it.effect.each([
@@ -180,17 +133,7 @@ describe("the INDEX notice pico/prune appends to each request", () => {
       Effect.gen(function* () {
         const { index, seen, warnings } = yield* blockedSecondRequest(make);
         expect(seen.at(-1)?.messages).toStrictEqual([user("U1"), said("c1"), user("U2")]);
-        const last = seen.map(({ system }) => system?.at(-1) ?? "");
-        expect(last.map((part) => part.startsWith("# Ended runs\n"))).toStrictEqual([
-          true,
-          true,
-          true,
-        ]);
-        expect(last.map((part) => part.includes(`append to ${index} one line`))).toStrictEqual([
-          true,
-          true,
-          true,
-        ]);
+        expect(seen.map(({ system }) => system)).toStrictEqual(seen.map(() => [rule(index)]));
         expect(warnings).toStrictEqual(
           seen.map(() => `unable to read '${index}': ${reason}; leaving it out of the request`),
         );

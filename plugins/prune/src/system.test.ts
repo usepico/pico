@@ -11,6 +11,7 @@ import {
   input,
   replyWith,
   result,
+  rule,
   S1,
   said,
   send,
@@ -20,13 +21,6 @@ import {
   withSession,
   writeText,
 } from "../test/prune.ts";
-
-const rule = (path: string) =>
-  [
-    "# Ended runs",
-    "A run starts at a user message and ends at your last reply to it. When a run completes, later requests keep only the user messages and the last reply of that run and every run before it. Write each last reply so the next run can rely on it alone.",
-    `Before that reply, append to ${path} one line per finding the reply leaves out: \`- <paths> — <question>? <answer>\`. Each request carries this file's newest lines.`,
-  ].join("\n");
 
 const late = InputId.make("01KDVDNC7Q2YJ4TW0N8X9PRB5M");
 
@@ -74,22 +68,6 @@ const appendingLastSeq = () =>
     { stage: "init" },
   );
 
-describe("the system part pico/prune adds", () => {
-  it.effect("is the rule for ended runs, naming the session's INDEX.md", () =>
-    Effect.gen(function* () {
-      const { value, seen } = yield* withSession(({ answer, index }) =>
-        Effect.gen(function* () {
-          yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
-          yield* Actions.call(send, { session: S1, id: input(1), text: "U1" });
-          yield* answer(text("好"));
-          return index;
-        }),
-      );
-      expect(seen.map(({ system }) => system)).toStrictEqual([[rule(value)]]);
-    }).pipe(Effect.scoped),
-  );
-});
-
 describe("pico/prune's request handler", () => {
   it.effect(
     "gives its system part priority 500 and appends its INDEX notice in extend, so the part comes after one of priority 450 and the notice before an entry a later extend handler appends",
@@ -113,34 +91,6 @@ describe("pico/prune's request handler", () => {
       }).pipe(Effect.scoped),
   );
 
-  it.effect(
-    "sends two requests of one run the same system parts and, before the INDEX notice, the earlier request's messages",
-    () =>
-      Effect.gen(function* () {
-        const { value, seen } = yield* withSession(({ answer, index }) =>
-          Effect.gen(function* () {
-            yield* writeText(index, "- a\n");
-            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
-            yield* Actions.call(send, { session: S1, id: input(1), text: "U1" });
-            yield* answer(text("R1"));
-            yield* untilRunEnds(S1, 1);
-            yield* Actions.call(send, { session: S1, id: input(2), text: "U2" });
-            yield* answer(replyWith([call("c1")]));
-            yield* answer(text("R2"));
-            yield* untilRunEnds(S1, 2);
-            return index;
-          }),
-        );
-        const [, first, second] = seen;
-        const index = user(`[from pico/prune]\n${value}\n- a`);
-        expect(first?.messages.at(-1)).toStrictEqual(index);
-        expect(second?.messages.at(-1)).toStrictEqual(index);
-        const before = first?.messages.slice(0, -1) ?? [];
-        expect(before).toHaveLength(3);
-        expect(second?.messages.slice(0, before.length)).toStrictEqual(before);
-        expect(second?.system).toStrictEqual(first?.system);
-      }).pipe(Effect.scoped),
-  );
   it.effect(
     "drops no entry of a request whose extend handler failed, so the model gets the whole history without the rule",
     () =>

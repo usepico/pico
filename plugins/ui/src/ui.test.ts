@@ -1,8 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import {
+  failing,
   list,
   naming,
+  relative,
   removed,
   sha256Of,
   source,
@@ -79,6 +81,52 @@ describe("pico/ui", () => {
         expect(after).toStrictEqual([{ plugin: "acme/todo", sha256: sha256Of(changed) }]);
         expect(text).toBe(changed);
         expect(old).toBe(`no such bundle: ${sha256Of(todoText)}`);
+      }),
+  );
+
+  it.effect(
+    "runs the bundles hook on each call, so after a plugin names another file it lists and serves that file instead",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        yield* writeText(`${dir}/todo.js`, todoText);
+        yield* writeText(`${dir}/notes.js`, notesText);
+        const files = [`${dir}/todo.js`];
+        const { before, after, text } = yield* withUi(
+          [naming("todo", files)],
+          Effect.gen(function* () {
+            const before = yield* list;
+            files[0] = `${dir}/notes.js`;
+            return { before, after: yield* list, text: yield* source(sha256Of(notesText)) };
+          }),
+        );
+        expect(before).toStrictEqual([{ plugin: "acme/todo", sha256: sha256Of(todoText) }]);
+        expect(after).toStrictEqual([{ plugin: "acme/todo", sha256: sha256Of(notesText) }]);
+        expect(text).toBe(notesText);
+      }),
+  );
+
+  it.effect(
+    "lists and serves the other bundles when a bundles handler fails or names a relative path, and warns only that the hook skipped those handlers",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        yield* writeText(`${dir}/todo.js`, todoText);
+        const warnings: Array<string> = [];
+        const { listed, text } = yield* withUi(
+          [failing, naming("todo", [`${dir}/todo.js`]), relative],
+          Effect.gen(function* () {
+            return { listed: yield* list, text: yield* source(sha256Of(todoText)) };
+          }),
+        ).pipe(Effect.provide(warningsInto(warnings)));
+        expect(listed).toStrictEqual([{ plugin: "acme/todo", sha256: sha256Of(todoText) }]);
+        expect(text).toBe(todoText);
+        expect(warnings.map((warning) => warning.replace(/;.*/su, "")).toSorted()).toStrictEqual([
+          "the pico/ui/bundles handler of acme/failing failed",
+          "the pico/ui/bundles handler of acme/failing failed",
+          "the pico/ui/bundles handler of acme/relative failed",
+          "the pico/ui/bundles handler of acme/relative failed",
+        ]);
       }),
   );
 

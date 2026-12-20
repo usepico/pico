@@ -65,5 +65,36 @@ export const naming = (name: "todo" | "notes" | "gone", files: ReadonlyArray<str
       : Plugin.define(GoneApi, { setup: () => appending(GoneApi.name, files) }),
 ];
 
+const FailingApi = Plugin.api("acme/failing", {});
+const RelativeApi = Plugin.api("acme/relative", {});
+
+// acme/failing, whose bundles handler fails.
+export const failing: Mounted = [
+  "failing",
+  Plugin.define(FailingApi, {
+    setup: () =>
+      Hooks.on(UiApi.hooks.bundles, () => Effect.fail("the build is missing"), {
+        stage: "extend",
+      }),
+  }),
+];
+
+// acme/relative, whose bundles handler appends a relative path, as a plugin without types could.
+export const relative: Mounted = [
+  "relative",
+  Plugin.define(RelativeApi, {
+    setup: () =>
+      Hooks.on(
+        UiApi.hooks.bundles,
+        (bundles) =>
+          Effect.succeed([
+            ...bundles,
+            { plugin: RelativeApi.name, file: "dist/ui.js" as AbsolutePath },
+          ]),
+        { stage: "extend" },
+      ),
+  }),
+];
+
 export const withUi = <A>(plugins: ReadonlyArray<Mounted>, script: Script<A>) =>
   withKernel([["ui", ui], ...plugins], script);

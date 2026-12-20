@@ -146,12 +146,12 @@ describe("a reply that filled more than 75% of the model's context window", () =
   );
 
   it.effect(
-    "has the run's later requests send one user message with the summary in place of every entry up to the compaction, then the entries after it in order, and the run ends Done",
+    "has the run's later requests send one user message with the summary in place of every entry up to the compaction, then the entries after it in order, and the run ends Done; it starts no second summary for a reply to a request sent before the compaction, however full, nor for a reply to a later request that filled 30%",
     () =>
       withKernel((kit) =>
         Effect.gen(function* () {
           const { run } = yield* compactedMidRun(kit);
-          yield* kit.reply(run, calling("c2", filled(0.3)));
+          yield* kit.reply(run, calling("c2", filled(0.8)));
           const next = yield* nextRunRequest(kit);
           const [first, ...rest] = shown(next.input.messages);
           expect(first).toMatch(/^user: The conversation before this point is summarized below/u);
@@ -164,23 +164,10 @@ describe("a reply that filled more than 75% of the model's context window", () =
               ),
             ),
           ).toEqual([]);
-          yield* kit.reply(next, text("printed"));
+          yield* kit.reply(next, calling("c3", filled(0.3)));
+          yield* kit.reply(yield* nextRunRequest(kit), text("printed"));
           const ends = (yield* untilRunEnds(1)).filter(({ kind }) => kind === "run-end");
           expect(ends.map(({ data }) => data)).toEqual([{ _tag: "Done" }]);
-        }),
-      ),
-  );
-
-  it.effect(
-    "starts no second summary for a reply to a request sent before the compaction, however full, nor for a reply to a later request that filled 30%",
-    () =>
-      withKernel((kit) =>
-        Effect.gen(function* () {
-          const { run } = yield* compactedMidRun(kit);
-          yield* kit.reply(run, calling("c2", filled(0.8)));
-          yield* kit.reply(yield* nextRunRequest(kit), calling("c3", filled(0.3)));
-          yield* kit.reply(yield* nextRunRequest(kit), text("printed"));
-          yield* untilRunEnds(1);
           yield* settle;
           expect(summaries(kit)).toHaveLength(1);
           expect(compactions(yield* readAll())).toHaveLength(1);
@@ -404,41 +391,7 @@ describe("a summary the model refuses", () => {
 
 describe("the lookup of the model's context window", () => {
   it.effect(
-    "holds back none of the run's requests: the run's next request goes out while it is unanswered, and the summary starts once it answers",
-    () =>
-      Effect.gen(function* () {
-        const asked = Deferred.makeUnsafe<void>();
-        const answered = Deferred.makeUnsafe<void>();
-        yield* withKernel(
-          (kit) =>
-            Effect.gen(function* () {
-              yield* create();
-              yield* kit.send(1, "print the report");
-              yield* kit.answer(calling("c1", filled(0.8)));
-              yield* Deferred.await(asked);
-              yield* settle;
-              expect(kit.seen.map(isSummaryRequest)).toEqual([false, false]);
-              const run = yield* nextRunRequest(kit);
-              yield* Deferred.succeed(answered, undefined);
-              const summary = yield* kit.next;
-              expect(isSummaryRequest(summary.input)).toBe(true);
-              yield* kit.reply(summary, text("SUMMARY-1"));
-              expect(compactions(yield* untilCompactions(1))).toHaveLength(1);
-              yield* kit.reply(run, text("printed"));
-              yield* untilRunEnds(1);
-            }),
-          {
-            beforeCheck: Effect.andThen(
-              Deferred.succeed(asked, undefined),
-              Deferred.await(answered),
-            ),
-          },
-        );
-      }),
-  );
-
-  it.effect(
-    "while it waits, keeps a render of the session from starting another, and the one summary starts once the lookup answers, after a reply to a request sent before it and one after it",
+    "while it waits, holds back none of the run's requests and keeps a render of the session from starting another, and the one summary starts once the lookup answers, after a reply to a request sent before it and one after it",
     () =>
       Effect.gen(function* () {
         const check = firstCheckHeld();
@@ -449,6 +402,8 @@ describe("the lookup of the model's context window", () => {
               yield* kit.send(1, "print the report");
               yield* kit.answer(calling("c1", filled(0.8)));
               yield* check.asked;
+              yield* settle;
+              expect(kit.seen.map(isSummaryRequest)).toEqual([false, false]);
               const run = yield* nextRunRequest(kit);
               yield* render();
               yield* settle;

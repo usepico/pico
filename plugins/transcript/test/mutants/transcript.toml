@@ -362,6 +362,20 @@ replace = 'export const SessionId = Schema.String'
 catcher = { test = 'plugins/transcript/src/read.test.ts', title = 'rejects a limit below 1, a session id that is not a ULID, and a where with no values or another field as invalid' }
 
 [[mutant]]
+id = 'transcript: a session id with text before the ULID is valid'
+file = 'plugins/transcript/src/ids.ts'
+find = '/^[0-7]'
+replace = '/[0-7]'
+catcher = { test = 'plugins/transcript/src/read.test.ts', title = 'rejects a limit below 1, a session id that is not a ULID, and a where with no values or another field as invalid' }
+
+[[mutant]]
+id = 'transcript: a session id with text after the ULID is valid'
+file = 'plugins/transcript/src/ids.ts'
+find = '{25}$/u'
+replace = '{25}/u'
+catcher = { test = 'plugins/transcript/src/read.test.ts', title = 'rejects a limit below 1, a session id that is not a ULID, and a where with no values or another field as invalid' }
+
+[[mutant]]
 id = 'transcript: tail starts at the oldest entry'
 file = 'plugins/transcript/src/tail.ts'
 find = 'const head = yield* Effect.orDie(entries.head);'

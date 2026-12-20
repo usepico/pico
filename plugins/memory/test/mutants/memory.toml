@@ -190,3 +190,24 @@ file = 'plugins/memory/src/store.ts'
 find = 'DELETE FROM memory_versions WHERE session = ${session}'
 replace = 'DELETE FROM memory_versions'
 catcher = { test = 'plugins/memory/src/deleted.test.ts', title = 'has its memory versions removed' }
+
+[[mutant]]
+id = 'memory: a forget cannot be stored'
+file = 'plugins/memory/src/migrations/0001-versions.ts'
+find = '  summary TEXT,'
+replace = '  summary TEXT NOT NULL,'
+catcher = { test = 'plugins/memory/src/memory.test.ts', title = "ends every request after a write with each key" }
+
+[[mutant]]
+id = 'memory: the rule leaves out that a write replaces the entry'
+file = 'plugins/memory/src/rule.ts'
+find = ' Writing a key that holds an entry replaces the entry; forget an entry'
+replace = ' Forget an entry'
+catcher = { test = 'plugins/memory/src/memory.test.ts', title = "ends every request after a write with each key" }
+
+[[mutant]]
+id = 'memory: UTF-8 length counts characters'
+file = 'plugins/memory/src/utf8.ts'
+find = 'encoder.encode(text).length'
+replace = 'text.length'
+catcher = { test = 'plugins/memory/src/read.test.ts', title = 'refuse as invalid a body over 8192 bytes in UTF-8' }

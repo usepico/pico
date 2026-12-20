@@ -125,15 +125,15 @@ describe("pico-runtime daemon", () => {
     60_000,
   );
 
-  it.live(
-    "shuts down on SIGTERM: exits 0, removes server.json, stops listening and frees the home for the next daemon",
-    () =>
+  it.live.each(["SIGTERM", "SIGINT"] as const)(
+    "shuts down on %s: exits 0, removes server.json, stops listening and frees the home for the next daemon",
+    (signal) =>
       Effect.gen(function* () {
         const root = yield* tempDir;
         const home = `${root}/home`;
         const first = yield* started(root, home);
         const endpoint = yield* endpointOf(home);
-        yield* first.signal("SIGTERM");
+        yield* first.signal(signal);
         expect(yield* first.exited).toBe(0);
         expect(first.stderr()).not.toContain("pico-daemon:");
         expect((yield* notRunning(home)).reason).toStrictEqual({
@@ -271,15 +271,17 @@ describe("pico-runtime daemon", () => {
   );
 
   it.live(
-    "runs with pico/server disabled in pico.toml, says so in the report, makes no pico/server data dir and a client finds it not running, and leaves the server.json of a daemon killed with SIGKILL, which a client reading it finds not running",
+    "runs with pico/server disabled in pico.toml, says so in the report, makes no pico/server data dir and a client finds it not running",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
         const home = `${root}/home`;
-        const serverOff = '[plugins."@usepico/server"]\nenabled = false\n';
-        yield* writeFile(`${home}/user/pico.toml`, serverOff);
-        const off = yield* started(root, home);
-        expect(off.stdout().split("\n")).toEqual(
+        yield* writeFile(
+          `${home}/user/pico.toml`,
+          '[plugins."@usepico/server"]\nenabled = false\n',
+        );
+        const daemon = yield* started(root, home);
+        expect(daemon.stdout().split("\n")).toEqual(
           report({ server: ["-", "off  disabled in pico.toml"] }),
         );
         expect(yield* exists(serverDir(home))).toBe(false);
@@ -287,15 +289,26 @@ describe("pico-runtime daemon", () => {
           _tag: "NoServerFile",
           file: serverFile(home),
         });
-        yield* off.signal("SIGTERM");
-        expect(yield* off.exited).toBe(0);
-        yield* removed(`${home}/user/pico.toml`);
+      }),
+    60_000,
+  );
+
+  it.live(
+    "leaves the server.json of a daemon killed with SIGKILL when the next one runs with pico/server disabled, and a client reading it finds pico/server not running",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const home = `${root}/home`;
         const killed = yield* started(root, home);
         const stale = yield* endpointOf(home);
         yield* killed.signal("SIGKILL");
         yield* killed.exited;
-        yield* writeFile(`${home}/user/pico.toml`, serverOff);
-        yield* started(root, home);
+        yield* writeFile(
+          `${home}/user/pico.toml`,
+          '[plugins."@usepico/server"]\nenabled = false\n',
+        );
+        const daemon = yield* started(root, home);
+        expect(daemon.stdout()).toMatch(/^@usepico\/server +- +off +disabled in pico\.toml$/mu);
         expect(yield* readEndpoint(serverDir(home))).toStrictEqual(stale);
         // Another process may have taken the port since the kill.
         expect(["NothingListens", "TokenRefused"]).toContain((yield* notRunning(home)).reason._tag);

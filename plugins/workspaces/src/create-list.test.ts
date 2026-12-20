@@ -6,20 +6,39 @@ import { asUi, called, create, list, tempDir } from "../test/workspaces.ts";
 
 const ulid = /^[0-7][0-9A-HJKMNP-TV-Z]{25}$/u;
 
-describe("create", () => {
+const invalid = (path: string) => ({
+  _tag: "Failure",
+  code: "invalid",
+  message: expect.stringContaining(path),
+});
+
+describe("create and patch", () => {
   it.effect(
-    "answers a new ULID per workspace and stores the name trimmed and the projects with repeats dropped, in first order",
+    "answer a new ULID per created workspace and store names trimmed and projects with repeats dropped, in first order, and refuse at input decode a name of only spaces and a path not absolute on this platform",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
-        const { first, second, listed } = yield* asUi(dir, () =>
+        const [native, foreign] =
+          process.platform === "win32" ? ["C:\\app", "/app"] : ["/app", "C:\\app"];
+        const { first, second, answers, listed } = yield* asUi(dir, () =>
           Effect.gen(function* () {
             const first = yield* called("pico/workspaces/create", {
               name: "  demo  ",
               projects: ["/a", "/b", "/a"],
             });
             const second = yield* create("x", []);
-            return { first, second, listed: yield* list() };
+            const answers = yield* Effect.forEach(
+              [
+                ["patch", { id: second, name: " next ", projects: ["/c", "/d", "/c"] }],
+                ["create", { name: "   ", projects: [] }],
+                ["create", { name: "x", projects: ["/a", "rel/path"] }],
+                ["create", { name: "x", projects: [native, foreign] }],
+                ["patch", { id: second, name: "  " }],
+                ["patch", { id: second, projects: ["/a", "c"] }],
+              ] as const,
+              ([action, input]) => called(`pico/workspaces/${action}`, input),
+            );
+            return { first, second, answers, listed: yield* list() };
           }),
         );
         expect(first).toMatchObject({
@@ -29,65 +48,19 @@ describe("create", () => {
         const id = first._tag === "Success" ? (first.output as { id: string }).id : "";
         expect(second).toMatch(ulid);
         expect(second).not.toBe(id);
+        expect(answers).toMatchObject([
+          { _tag: "Success", output: { _tag: "Patched" } },
+          invalid('["name"]'),
+          invalid('["projects"][1]'),
+          invalid('["projects"][1]'),
+          invalid('["name"]'),
+          invalid('["projects"][1]'),
+        ]);
         expect(listed).toStrictEqual([
           { id, name: "demo", projects: ["/a", "/b"], archived: false },
-          { id: second, name: "x", projects: [], archived: false },
+          { id: second, name: "next", projects: ["/c", "/d"], archived: false },
         ]);
       }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "refuses at input decode a name of only spaces and a relative project path, and stores neither",
-    () =>
-      Effect.gen(function* () {
-        const dir = yield* tempDir;
-        const { blank, relative, empty, listed } = yield* asUi(dir, () =>
-          Effect.gen(function* () {
-            const blank = yield* called("pico/workspaces/create", { name: "   ", projects: [] });
-            const relative = yield* called("pico/workspaces/create", {
-              name: "x",
-              projects: ["/a", "rel/path"],
-            });
-            const empty = yield* called("pico/workspaces/create", { name: "", projects: [] });
-            return { blank, relative, empty, listed: yield* list() };
-          }),
-        );
-        expect(blank).toMatchObject({
-          _tag: "Failure",
-          code: "invalid",
-          message: expect.stringContaining('["name"]'),
-        });
-        expect(relative).toMatchObject({
-          _tag: "Failure",
-          code: "invalid",
-          message: expect.stringContaining('["projects"][1]'),
-        });
-        expect(empty).toMatchObject({ _tag: "Failure", code: "invalid" });
-        expect(listed).toStrictEqual([]);
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect("refuses at input decode a path that is absolute only on another platform", () =>
-    Effect.gen(function* () {
-      const dir = yield* tempDir;
-      const [native, foreign] =
-        process.platform === "win32" ? ["C:\\app", "/app"] : ["/app", "C:\\app"];
-      const { refused, listed } = yield* asUi(dir, () =>
-        Effect.gen(function* () {
-          const refused = yield* called("pico/workspaces/create", {
-            name: "x",
-            projects: [native, foreign],
-          });
-          return { refused, listed: yield* list() };
-        }),
-      );
-      expect(refused).toMatchObject({
-        _tag: "Failure",
-        code: "invalid",
-        message: expect.stringContaining('["projects"][1]'),
-      });
-      expect(listed).toStrictEqual([]);
-    }).pipe(Effect.scoped),
   );
 });
 

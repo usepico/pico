@@ -53,7 +53,7 @@ catcher = { test = 'plugins/ui/desktop/src/main/routes.test.ts', title = 'serves
 
 [[mutant]]
 id = 'desktop main: the page scheme cannot fetch'
-file = 'plugins/ui/desktop/src/main/main.ts'
+file = 'plugins/ui/desktop/src/main/start.ts'
 find = 'supportFetchAPI: true'
 replace = 'supportFetchAPI: false'
 catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = 'shows Connected within 5 s of launch, Disconnected within 5 s of pico/server stopping, and Connected again within 5 s of it starting on another port, by itself' }
@@ -183,3 +183,17 @@ file = 'plugins/ui/desktop/src/page/service/transport.ts'
 find = 'onDisconnect: Deferred.succeed(closed, "it stopped answering"),'
 replace = 'onDisconnect: Effect.void,'
 catcher = { test = 'plugins/ui/desktop/src/page/service/daemon.test.ts', title = 'sees a pico/server that stops answering as disconnected, though its socket stays open' }
+
+[[mutant]]
+id = 'desktop main: --background still shows the window'
+file = 'plugins/ui/desktop/src/main/start.ts'
+find = 'show: !background,'
+replace = 'show: true,'
+catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = 'with --background, opens its window hidden and, on macOS, becomes an accessory app before it is ready, so it never takes the front' }
+
+[[mutant]]
+id = 'desktop main: --background becomes an accessory only once the app is ready'
+file = 'plugins/ui/desktop/src/main/start.ts'
+find = '  if (background && platform === "darwin") app.setActivationPolicy("accessory");'
+replace = '  void app.whenReady().then(() => background && platform === "darwin" && app.setActivationPolicy("accessory"));'
+catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = 'with --background, opens its window hidden and, on macOS, becomes an accessory app before it is ready, so it never takes the front' }

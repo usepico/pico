@@ -237,6 +237,7 @@
         "effect": "catalog:",
       },
       "devDependencies": {
+        "@usepico/compaction": "workspace:*",
         "@usepico/kernel": "workspace:*",
         "@usepico/models": "workspace:*",
       },

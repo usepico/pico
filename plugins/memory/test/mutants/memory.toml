@@ -269,11 +269,18 @@ replace = '[]'
 catcher = { test = 'plugins/memory/src/deleted.test.ts', title = 'deleted while pico/memory was off has its memory versions removed when pico/memory starts again' }
 
 [[mutant]]
-id = "memory: the notice takes the last entry's seq"
+id = "memory: the notice takes the newest entry's seq"
 file = 'plugins/memory/src/index.ts'
-find = 'seq: Seq.make((request.entries.at(-1)?.seq ?? -1) + 1),'
-replace = 'seq: Seq.make(request.entries.at(-1)?.seq ?? 0),'
-catcher = { test = 'plugins/memory/src/memory.test.ts', title = 'numbers the notice one past the last entry' }
+find = 'seq: Seq.make(request.last + 1),'
+replace = 'seq: Seq.make(request.last),'
+catcher = { test = 'plugins/memory/src/memory.test.ts', title = "numbers the notice one past the session's newest entry, also when an init request handler hid that entry" }
+
+[[mutant]]
+id = 'memory: the notice takes the seq after the last entry the request keeps'
+file = 'plugins/memory/src/index.ts'
+find = 'seq: Seq.make(request.last + 1),'
+replace = 'seq: Seq.make((request.entries.at(-1)?.seq ?? -1) + 1),'
+catcher = { test = 'plugins/memory/src/memory.test.ts', title = "numbers the notice one past the session's newest entry, also when an init request handler hid that entry" }
 
 [[mutant]]
 id = 'memory: a U+2028 or U+2029 passes as one line'

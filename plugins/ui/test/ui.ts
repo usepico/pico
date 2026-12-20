@@ -1,0 +1,56 @@
+// Runs pico/ui on a real kernel beside plugins that each name files through the bundles hook.
+import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import { type Mounted, type Script, withKernel } from "@usepico/kernel/testing";
+import { Actions, Hooks, Plugin, type PluginName } from "@usepico/kernel-api";
+import { ui } from "@usepico/ui";
+import { AbsolutePath, Sha256, UiApi } from "@usepico/ui/api";
+
+export { tempDir, warningsInto } from "@usepico/kernel/testing";
+
+export const writeText = (path: string, text: string) =>
+  Effect.flatMap(FileSystem.FileSystem, (fs) => fs.writeFileString(path, text)).pipe(
+    Effect.provide(BunFileSystem.layer),
+    Effect.orDie,
+  );
+
+export const sha256Of = (text: string) => new Bun.CryptoHasher("sha256").update(text).digest("hex");
+
+export const list = Actions.call(UiApi.actions.list, {});
+
+export const source = (sha256: string) =>
+  Actions.call(UiApi.actions.source, { sha256: Sha256.make(sha256) });
+
+// The message pico/ui/source fails with for sha256.
+export const sourceFailure = (sha256: string) =>
+  Effect.map(Effect.orDie(Effect.flip(source(sha256))), (failed) => failed.message);
+
+// Appends one entry under plugin for each of files to the bundles hook's value.
+const appending = (plugin: PluginName, files: ReadonlyArray<string>) =>
+  Hooks.on(
+    UiApi.hooks.bundles,
+    (bundles) =>
+      Effect.succeed([
+        ...bundles,
+        ...files.map((file) => ({ plugin, file: AbsolutePath.make(file) })),
+      ]),
+    { stage: "extend" },
+  );
+
+const TodoApi = Plugin.api("acme/todo", {});
+const NotesApi = Plugin.api("acme/notes", {});
+const GoneApi = Plugin.api("acme/gone", {});
+
+// acme/todo, acme/notes or acme/gone, naming each of files as its bundle.
+export const naming = (name: "todo" | "notes" | "gone", files: ReadonlyArray<string>): Mounted => [
+  name,
+  name === "todo"
+    ? Plugin.define(TodoApi, { setup: () => appending(TodoApi.name, files) })
+    : name === "notes"
+      ? Plugin.define(NotesApi, { setup: () => appending(NotesApi.name, files) })
+      : Plugin.define(GoneApi, { setup: () => appending(GoneApi.name, files) }),
+];
+
+export const withUi = <A>(plugins: ReadonlyArray<Mounted>, script: Script<A>) =>
+  withKernel([["ui", ui], ...plugins], script);

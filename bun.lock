@@ -376,6 +376,17 @@
         "@usepico/kernel": "workspace:*",
       },
     },
+    "plugins/ui": {
+      "name": "@usepico/ui",
+      "dependencies": {
+        "@effect/platform-bun": "catalog:",
+        "@usepico/kernel-api": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@usepico/kernel": "workspace:*",
+      },
+    },
     "plugins/workspaces": {
       "name": "@usepico/workspaces",
       "dependencies": {
@@ -706,6 +717,8 @@
     "@usepico/tools": ["@usepico/tools@workspace:plugins/tools"],
 
     "@usepico/transcript": ["@usepico/transcript@workspace:plugins/transcript"],
+
+    "@usepico/ui": ["@usepico/ui@workspace:plugins/ui"],
 
     "@usepico/workspaces": ["@usepico/workspaces@workspace:plugins/workspaces"],
 

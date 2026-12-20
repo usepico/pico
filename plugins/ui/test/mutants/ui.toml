@@ -1,0 +1,63 @@
+select = ['plugins/ui/**', '!plugins/ui/test/mutants/**']
+
+[[mutant]]
+id = 'ui: list hashes the path, not the bytes'
+file = 'plugins/ui/src/index.ts'
+find = 'new Bun.CryptoHasher("sha256").update(bytes)'
+replace = 'new Bun.CryptoHasher("sha256").update(file)'
+catcher = { test = 'plugins/ui/src/ui.test.ts', title = "lists each bundle the bundles hook names, in hook order, as its plugin and the sha256 of its file, and serves each file's exact text by that sha256" }
+
+[[mutant]]
+id = 'ui: source decodes the file as Latin-1'
+file = 'plugins/ui/src/index.ts'
+find = 'Effect.succeed(new TextDecoder().decode(found.bytes))'
+replace = 'Effect.succeed(new TextDecoder("latin1").decode(found.bytes))'
+catcher = { test = 'plugins/ui/src/ui.test.ts', title = "lists each bundle the bundles hook names, in hook order, as its plugin and the sha256 of its file, and serves each file's exact text by that sha256" }
+
+[[mutant]]
+id = 'ui: a sha256 is 40 hex digits'
+file = 'plugins/ui/src/api.ts'
+find = '[0-9a-f]{64}'
+replace = '[0-9a-f]{40}'
+catcher = { test = 'plugins/ui/src/ui.test.ts', title = "lists each bundle the bundles hook names, in hook order, as its plugin and the sha256 of its file, and serves each file's exact text by that sha256" }
+
+[[mutant]]
+id = 'ui: source answers an empty text for an unknown sha256'
+file = 'plugins/ui/src/index.ts'
+find = 'Effect.fail(ActionFailed.failed(`no bundle has the sha256 ${sha256}`))'
+replace = 'Effect.succeed("")'
+catcher = { test = 'plugins/ui/src/ui.test.ts', title = 'fails pico/ui/source with a message naming a sha256 that no bundle has' }
+
+[[mutant]]
+id = 'ui: the bundles are read once and kept'
+file = 'plugins/ui/src/index.ts'
+find = '  }).pipe(Effect.provide(BunFileSystem.layer));'
+replace = '  }).pipe(Effect.provide(BunFileSystem.layer), Effect.cached, Effect.runSync);'
+catcher = { test = 'plugins/ui/src/ui.test.ts', title = 'reads the files on each call, so after a file changes it lists the new sha256 and serves the new text, and the old sha256 no longer serves' }
+
+[[mutant]]
+id = 'ui: a file that does not read fails the whole list'
+file = 'plugins/ui/src/index.ts'
+find = '''
+        Effect.catch((error) =>
+          Effect.as(
+'''
+replace = '''
+        Effect.tapError((error) =>
+          Effect.as(
+'''
+catcher = { test = 'plugins/ui/src/ui.test.ts', title = 'leaves a bundle whose file does not exist out of pico/ui/list, with one warning naming its plugin and path however often pico/ui reads it, and lists the other bundles' }
+
+[[mutant]]
+id = 'ui: a file that does not read is left out silently'
+file = 'plugins/ui/src/index.ts'
+find = '          return Effect.logWarning(warning);'
+replace = '          return Effect.void;'
+catcher = { test = 'plugins/ui/src/ui.test.ts', title = 'leaves a bundle whose file does not exist out of pico/ui/list, with one warning naming its plugin and path however often pico/ui reads it, and lists the other bundles' }
+
+[[mutant]]
+id = 'ui: a file that does not read is warned about on every call'
+file = 'plugins/ui/src/index.ts'
+find = '          if (warned.has(warning)) return Effect.void;'
+replace = ''
+catcher = { test = 'plugins/ui/src/ui.test.ts', title = 'leaves a bundle whose file does not exist out of pico/ui/list, with one warning naming its plugin and path however often pico/ui reads it, and lists the other bundles' }

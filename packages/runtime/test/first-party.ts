@@ -82,6 +82,7 @@ const plugins = [
   "skills",
   "tools",
   "transcript",
+  "ui",
   "workspaces",
 ];
 

@@ -159,7 +159,7 @@ id = 'host: report text columns are not aligned'
 file = 'packages/host/src/report.ts'
 find = '${row.package.padEnd(packages)}'
 replace = '${row.package}'
-catcher = { test = 'packages/host/src/pico-toml.test.ts', title = 'prints one line per plugin sorted by package, then one line per warning' }
+catcher = { test = 'packages/host/src/pico-toml.test.ts', title = 'turns off a plugin its table disables, creates no data dir for it, and the kernel turns off the plugins that require it' }
 
 [[mutant]]
 id = 'host: BadConfig has another tag'
@@ -219,7 +219,7 @@ id = 'host: a plugin package must have a scope'
 file = 'packages/host/src/package-name.ts'
 find = '(?:@[a-z0-9-][a-z0-9._-]*\/)?'
 replace = '@[a-z0-9-][a-z0-9._-]*\/'
-catcher = { test = 'packages/host/src/boot.test.ts', title = 'boots a plugin whose package is an unscoped npm name' }
+catcher = { test = 'packages/host/src/boot.test.ts', title = "boots every plugin from a home with no pico.toml, keeps each one's data under data/<package>, and writes no pico.toml" }
 
 [[mutant]]
 id = 'host: home may be a relative path'
@@ -238,7 +238,7 @@ find = '''
             ),'''
 replace = '''
             fs.makeDirectory(paths.data, { recursive: true }),'''
-catcher = { test = 'packages/host/src/boot.test.ts', title = "keeps each plugin's data dir readable only by its owner, tightening one that already exists" }
+catcher = { test = 'packages/host/src/boot.test.ts', title = "boots every plugin from a home with no pico.toml, keeps each one's data under data/<package>, and writes no pico.toml" }
 
 [[mutant]]
 id = 'host: every plugin shares one data dir'
@@ -252,7 +252,7 @@ id = 'host: a data dir sits directly under the home'
 file = 'packages/host/src/home.ts'
 find = 'export const dataDir = (home: string, pkg: string) => `${home}/data/${pkg}`;'
 replace = 'export const dataDir = (home: string, pkg: string) => `${home}/${pkg}`;'
-catcher = { test = 'packages/host/src/home.test.ts', title = 'is data/<package> under the home' }
+catcher = { test = 'packages/host/src/boot.test.ts', title = 'hands each plugin its data dir, the user dir and the homedir it was given' }
 
 [[mutant]]
 id = "host: a plugin's user dir is its data dir"

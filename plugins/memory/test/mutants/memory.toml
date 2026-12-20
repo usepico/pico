@@ -213,6 +213,13 @@ replace = ' Forget an entry'
 catcher = { test = 'plugins/memory/src/memory.test.ts', title = "ends every request after a write with each key" }
 
 [[mutant]]
+id = 'memory: the rule leaves out that the notice drops the oldest entries past 8 KB'
+file = 'plugins/memory/src/rule.ts'
+find = ' The notice holds at most 8 KB and leaves out the oldest entries that do not fit.'
+replace = ''
+catcher = { test = 'plugins/memory/src/memory.test.ts', title = "ends every request after a write with each key" }
+
+[[mutant]]
 id = 'memory: UTF-8 length counts characters'
 file = 'plugins/memory/src/utf8.ts'
 find = 'encoder.encode(text).length'

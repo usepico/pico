@@ -136,57 +136,33 @@ describe("a subscription", () => {
       }),
   );
 
-  it.effect("ends when the call it was made under ends", () =>
-    Effect.gen(function* () {
-      const seen = yield* probe;
-      const driver = Plugin.define(DriverApi, {
-        requires: [KernelApi],
-        setup: forkOnStart(Effect.asVoid(Kernel.call(ChainApi.actions.follow.name, {}))),
-      });
-      yield* drive([entry(chain(seen)), entry(driver)], seen.ended);
-      expect(seen.lines).toStrictEqual([
-        'got "first"',
-        "feed ended",
-        "the subscriber's stream ended",
-        "close test/chain",
-      ]);
-    }),
-  );
-
   it.effect(
-    "ends when the call it was made under ends while the subscriber has not taken the items the handler streamed",
+    "ends when the call it was made under ends, also while the subscriber has not taken the items the handler streamed, or before the stream's handler starts",
     () =>
       Effect.gen(function* () {
-        const seen = yield* probe;
-        const driver = Plugin.define(DriverApi, {
-          requires: [KernelApi],
-          setup: forkOnStart(
-            Effect.andThen(
-              Kernel.call(ChainApi.actions.skim.name, {}),
-              Deferred.succeed(seen.resume, undefined),
+        for (const [action, lines] of [
+          [ChainApi.actions.follow, ['got "first"', "feed ended"]],
+          [ChainApi.actions.skim, ['got "a"', 'got "b"']],
+          [ChainApi.actions.glance, []],
+        ] as const) {
+          const seen = yield* probe;
+          const driver = Plugin.define(DriverApi, {
+            requires: [KernelApi],
+            setup: forkOnStart(
+              Effect.andThen(
+                Kernel.call(action.name, {}),
+                Deferred.succeed(seen.resume, undefined),
+              ),
             ),
-          ),
-        });
-        yield* drive([entry(chain(seen)), entry(driver)], seen.ended);
-        expect(seen.lines).toStrictEqual([
-          'got "a"',
-          'got "b"',
-          "the subscriber's stream ended",
-          "close test/chain",
-        ]);
+          });
+          yield* drive([entry(chain(seen)), entry(driver)], seen.ended);
+          expect(seen.lines).toStrictEqual([
+            ...lines,
+            "the subscriber's stream ended",
+            "close test/chain",
+          ]);
+        }
       }),
-  );
-
-  it.effect("ends when the call it was made under ends before the stream's handler starts", () =>
-    Effect.gen(function* () {
-      const seen = yield* probe;
-      const driver = Plugin.define(DriverApi, {
-        requires: [KernelApi],
-        setup: forkOnStart(Effect.asVoid(Kernel.call(ChainApi.actions.glance.name, {}))),
-      });
-      yield* drive([entry(chain(seen)), entry(driver)], seen.ended);
-      expect(seen.lines).toStrictEqual(["the subscriber's stream ended", "close test/chain"]);
-    }),
   );
 
   it.effect("ends its handler's stream at shutdown before plugin scopes close", () =>
@@ -333,13 +309,12 @@ const releasedPastTimeout = (name: string) =>
 
 describe("subscribe", () => {
   it.effect(
-    "returns once the handler's setup finished, so an item published right after it returns reaches the subscriber, through Actions.subscribe",
-    () => listensOnReturn(Actions.subscribe(FeedApi.actions.feed, {})),
-  );
-
-  it.effect(
-    "returns once the handler's setup finished, so an item published right after it returns reaches the subscriber, through Kernel.subscribe",
-    () => listensOnReturn(Kernel.subscribe(FeedApi.actions.feed.name, {})),
+    "returns once the handler's setup finished, so an item published right after it returns reaches the subscriber, through Actions.subscribe and Kernel.subscribe",
+    () =>
+      Effect.andThen(
+        listensOnReturn(Actions.subscribe(FeedApi.actions.feed, {})),
+        listensOnReturn(Kernel.subscribe(FeedApi.actions.feed.name, {})),
+      ),
   );
 
   it.effect(

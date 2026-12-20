@@ -11,7 +11,7 @@ import { Action, CallId, Kernel, KernelApi, type Outcome, Plugin } from "@usepic
 import { booted, settle } from "../test/boot.ts";
 import { chain, ChainApi, probe } from "../test/chain.ts";
 import { DriverApi, drive, forkOnStart, outcomeOf } from "../test/drive.ts";
-import { gate, gated } from "../test/gate.ts";
+import { gate, gated, stubbornlyGated } from "../test/gate.ts";
 import { entry, type Lines } from "../test/plugins.ts";
 import { work, WorkApi } from "../test/work.ts";
 
@@ -306,35 +306,41 @@ describe("the call chain", () => {
   );
 
   it.effect(
-    "ends as interrupted a child whose input still decodes when its parent ends, frees its id at once, and stops the decoding",
+    "ends as interrupted a child whose input still decodes when its parent ends, frees its id at once, and stops the decoding, without waiting for a decoding that ignores the interruption",
     () =>
       Effect.gen(function* () {
-        const seen = yield* gated;
-        const { GateApi, definition } = gate(seen);
-        const done = yield* Deferred.make<ReadonlyArray<unknown>>();
-        const driver = Plugin.define(DriverApi, {
-          requires: [KernelApi],
-          setup: forkOnStart(
-            Effect.gen(function* () {
-              const spawned = yield* Kernel.call(GateApi.actions.spawn.name, {});
-              yield* settle;
-              const child = yield* outcomeOf(seen.child);
-              const again = yield* Kernel.call(
-                GateApi.actions.take.name,
-                { text: "again" },
-                { id: CallId.make("kid") },
-              );
-              yield* Deferred.succeed(seen.opened, undefined);
-              yield* Deferred.succeed(done, [spawned, child, again]);
-            }),
-          ),
-        });
-        expect(yield* drive([entry(definition), entry(driver)], done)).toStrictEqual([
-          success("spawned"),
-          interrupted("test/gate/take did not run, because the call c1 it was made under ended"),
-          success("again"),
-        ]);
-        expect(seen.lines).toStrictEqual(["decode interrupted"]);
+        for (const [gating, decoding] of [
+          [gated, ["decode interrupted"]],
+          [stubbornlyGated, []],
+        ] as const) {
+          const seen = yield* gating;
+          const { GateApi, definition } = gate(seen);
+          const done = yield* Deferred.make<ReadonlyArray<unknown>>();
+          const driver = Plugin.define(DriverApi, {
+            requires: [KernelApi],
+            setup: forkOnStart(
+              Effect.gen(function* () {
+                const spawned = yield* Kernel.call(GateApi.actions.spawn.name, {});
+                yield* settle;
+                const child = yield* outcomeOf(seen.child);
+                const again = yield* Kernel.call(
+                  GateApi.actions.take.name,
+                  { text: "again" },
+                  { id: CallId.make("kid") },
+                );
+                const lines = [...seen.lines];
+                yield* Deferred.succeed(seen.opened, undefined);
+                yield* Deferred.succeed(done, [spawned, child, again, lines]);
+              }),
+            ),
+          });
+          expect(yield* drive([entry(definition), entry(driver)], done)).toStrictEqual([
+            success("spawned"),
+            interrupted("test/gate/take did not run, because the call c1 it was made under ended"),
+            success("again"),
+            decoding,
+          ]);
+        }
       }),
   );
 });
@@ -369,32 +375,43 @@ describe("shutdown", () => {
   );
 
   it.effect(
-    "ends as interrupted a call whose input still decodes, without waiting for the decoding",
+    "ends as interrupted a call whose input still decodes, without waiting for the decoding, which it stops, and closes plugin scopes without waiting for a decoding that ignores the interruption",
     () =>
       Effect.gen(function* () {
-        const seen = yield* gated;
-        const { GateApi, definition } = gate(seen);
-        const done = yield* Deferred.make<Outcome>();
-        const driver = Plugin.define(DriverApi, {
-          requires: [KernelApi],
-          setup: forkOnStart(
-            Effect.uninterruptible(
-              Effect.flatMap(Kernel.call(GateApi.actions.take.name, { text: "wait" }), (outcome) =>
-                Deferred.succeed(done, outcome),
+        for (const [gating, decoding] of [
+          [gated, ["decode interrupted"]],
+          [stubbornlyGated, []],
+        ] as const) {
+          const seen = yield* gating;
+          const { GateApi, definition } = gate(seen);
+          const closed = yield* probe;
+          const done = yield* Deferred.make<Outcome>();
+          const driver = Plugin.define(DriverApi, {
+            requires: [KernelApi],
+            setup: forkOnStart(
+              Effect.uninterruptible(
+                Effect.flatMap(
+                  Kernel.call(GateApi.actions.take.name, { text: "wait" }),
+                  (outcome) => Deferred.succeed(done, outcome),
+                ),
               ),
             ),
-          ),
-        });
-        const scope = yield* Scope.make();
-        yield* Scope.provide(booted([entry(definition), entry(driver)]), scope);
-        yield* Deferred.await(seen.entered);
-        const closing = yield* Effect.forkChild(Scope.close(scope, Exit.void));
-        yield* settle;
-        expect(yield* outcomeOf(done)).toStrictEqual(
-          interrupted("test/gate/take did not run, because pico is shutting down"),
-        );
-        yield* Fiber.join(closing);
-        expect(seen.lines).toStrictEqual(["decode interrupted"]);
+          });
+          const scope = yield* Scope.make();
+          yield* Scope.provide(
+            booted([entry(definition), entry(chain(closed)), entry(driver)]),
+            scope,
+          );
+          yield* Deferred.await(seen.entered);
+          const closing = yield* Effect.forkChild(Scope.close(scope, Exit.void));
+          yield* settle;
+          expect(yield* outcomeOf(done)).toStrictEqual(
+            interrupted("test/gate/take did not run, because pico is shutting down"),
+          );
+          expect([...closed.lines, ...seen.lines]).toStrictEqual(["close test/chain", ...decoding]);
+          yield* Deferred.succeed(seen.opened, undefined);
+          yield* Fiber.join(closing);
+        }
       }),
   );
 

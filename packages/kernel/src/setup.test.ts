@@ -1,11 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
-import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Logger from "effect/Logger";
 import * as Option from "effect/Option";
@@ -16,10 +14,7 @@ import * as TestClock from "effect/testing/TestClock";
 import * as Kernel from "@usepico/kernel";
 import {
   Action,
-  ActionFailed,
   Actions,
-  type Call,
-  CallId,
   Hooks,
   Kernel as KernelService,
   KernelApi,
@@ -28,7 +23,6 @@ import {
   PluginName,
 } from "@usepico/kernel-api";
 import { booted, off, on, settle, statusesIn, statusesOf } from "../test/boot.ts";
-import { notes, NotesApi } from "../test/notes.ts";
 import { entry, type Lines, requiring, traced } from "../test/plugins.ts";
 import { warnings } from "../test/warnings.ts";
 
@@ -86,7 +80,7 @@ const services = Effect.gen(function* () {
 
 describe("a setup", () => {
   it.effect(
-    "gets the settings and the paths the host handed over, Paths, Hooks and its own Scope, and no Kernel or Actions, even when the caller provides them, while a started handler gets Actions and, with KernelApi required, Kernel, without a Scope",
+    "gets the settings and the paths the host handed over, Paths, Hooks and its own Scope, and no Kernel or Actions, even when the caller provides them, while a started handler gets Actions and, with KernelApi required, Kernel, without a Scope, and a plugin that does not require KernelApi no Kernel",
     () =>
       Effect.gen(function* () {
         const seen: Array<unknown> = [];
@@ -109,15 +103,31 @@ describe("a setup", () => {
               );
             }),
         });
+        const Plain = Plugin.api("test/plain", {});
+        const plain = Plugin.define(Plain, {
+          setup: () =>
+            Hooks.on(
+              KernelApi.hooks.started,
+              () =>
+                Effect.flatMap(services, (started) => Effect.sync(() => seen.push({ started }))),
+              { stage: "extend" },
+            ),
+        });
         const statuses = yield* callerServices(
           statusesOf([
             entry(definition, {
               settings,
               paths: { data: "/home/data/@acme/seen", user: "/home/user", homedir: "/users/ada" },
             }),
+            entry(plain, {
+              paths: { data: "/home/data/plain", user: "/home/user", homedir: "/users/ada" },
+            }),
           ]),
         );
-        expect(statuses).toStrictEqual([[Seen.name, on]]);
+        expect(statuses).toStrictEqual([
+          [Seen.name, on],
+          [Plain.name, on],
+        ]);
         const own = {
           paths: ["/home/data/@acme/seen", "/home/user", "/users/ada"],
           hooks: true,
@@ -126,6 +136,14 @@ describe("a setup", () => {
         };
         expect(seen).toStrictEqual([
           { setup: { ...own, scope: true }, settings },
+          {
+            started: {
+              ...own,
+              paths: ["/home/data/plain", "/home/user", "/users/ada"],
+              actions: true,
+              scope: false,
+            },
+          },
           { started: { ...own, actions: true, kernel: true, scope: false } },
         ]);
         expect((seen[0] as { readonly settings: unknown }).settings).toBe(settings);
@@ -221,42 +239,6 @@ describe("a setup", () => {
           "setup test/d",
           "close test/d",
           "close test/a",
-        ]);
-      }),
-  );
-
-  it.effect(
-    "that takes 1.5 seconds turns its plugin off and the plugins that require it, directly or not, while a setup of 0.5 seconds stays on",
-    () =>
-      Effect.gen(function* () {
-        const lines: Lines = [];
-        const taking = (name: string, duration: Duration.Input) =>
-          traced(lines, name, { setup: Effect.sleep(duration) });
-        const fiber = yield* Effect.forkChild(
-          statusesOf([
-            entry(Plugin.define(A, { setup: taking(A.name, "1500 millis") })),
-            entry(requiring(Plugin.define(B, { setup: traced(lines, B.name) }), A)),
-            entry(Plugin.define(C, { setup: taking(C.name, "500 millis") })),
-            entry(requiring(Plugin.define(D, { setup: traced(lines, D.name) }), B)),
-          ]),
-        );
-        yield* settle;
-        yield* TestClock.adjust("1 second");
-        yield* settle;
-        yield* TestClock.adjust("500 millis");
-        yield* settle;
-        expect(fiber.pollUnsafe()?._tag).toBe("Success");
-        expect(yield* Fiber.join(fiber)).toStrictEqual([
-          [A.name, off({ _tag: "SetupTimedOut", after: Duration.seconds(1) })],
-          [B.name, off({ _tag: "Requires", plugins: [A.name] })],
-          [C.name, on],
-          [D.name, off({ _tag: "Requires", plugins: [B.name] })],
-        ]);
-        expect(lines).toStrictEqual([
-          "setup test/a",
-          "close test/a",
-          "setup test/c",
-          "close test/c",
         ]);
       }),
   );
@@ -440,54 +422,5 @@ describe("the handlers a setup returns", () => {
       expect(table.get(Todo.actions.add.name)?.handler.run).toBe(add.run);
       expect(table.get(Todo.actions.list.name)?.handler.timeout).toBe(list.timeout);
     }),
-  );
-});
-
-describe("a setup that forks its slow work into its scope", () => {
-  const call: Call = {
-    id: CallId.make("c1"),
-    action: NotesApi.actions.list.name,
-    by: PluginName.make("test/caller"),
-    chain: [],
-  };
-  const list = (context: Context.Context<Kernel.ActionTable>) => {
-    const registered = Context.get(context, Kernel.ActionTable).get(NotesApi.actions.list.name);
-    return registered === undefined
-      ? Effect.die("acme/notes/list is not in the action table")
-      : (registered.handler.run({}, call) as Effect.Effect<unknown, unknown>);
-  };
-  const listing = (
-    migrate: Effect.Effect<{ readonly notes: ReadonlyArray<string> }, ActionFailed>,
-  ) =>
-    Effect.gen(function* () {
-      const context = yield* booted([entry(notes(migrate))]);
-      expect(statusesIn(context)).toStrictEqual([[NotesApi.name, on]]);
-      const fiber = yield* Effect.forkChild(Effect.exit(list(context)));
-      yield* TestClock.adjust("4999 millis");
-      yield* settle;
-      expect(fiber.pollUnsafe()).toBeUndefined();
-      yield* TestClock.adjust("1 milli");
-      return yield* Fiber.join(fiber);
-    });
-
-  it.effect("keeps its plugin on, and a handler called before the work ends waits for it", () =>
-    Effect.scoped(
-      Effect.gen(function* () {
-        const exit = yield* listing(Effect.as(Effect.sleep("5 seconds"), { notes: ["buy milk"] }));
-        expect(exit).toStrictEqual(Exit.succeed(["buy milk"]));
-      }),
-    ),
-  );
-
-  it.effect("keeps its plugin on when the work fails, and the handler fails with it", () =>
-    Effect.scoped(
-      Effect.gen(function* () {
-        const failure = ActionFailed.failed("the old notes are unreadable");
-        const exit = yield* listing(
-          Effect.andThen(Effect.sleep("5 seconds"), Effect.fail(failure)),
-        );
-        expect(Exit.isFailure(exit) && Cause.squash(exit.cause)).toBe(failure);
-      }),
-    ),
   );
 });

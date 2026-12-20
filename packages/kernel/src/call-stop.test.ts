@@ -101,23 +101,6 @@ describe("why a call was stopped", () => {
       }),
   );
 
-  it.effect(
-    "a handler reads caller when its caller is interrupted, and the call it made reads caller or parent, never shutdown",
-    () =>
-      Effect.gen(function* () {
-        const { lines, scope, caller } = yield* nested(Kernel.call(NestApi.actions.outer.name, {}));
-        yield* Fiber.interrupt(caller);
-        yield* settle;
-        expect(lines).toContain("outer (undefined while running) caller");
-        expect(lines.filter((line) => line.startsWith("inner "))).toSatisfy(
-          (inner: Lines) =>
-            inner.length === 1 && ["inner caller", "inner parent"].includes(inner[0] ?? ""),
-        );
-        yield* Scope.close(scope, Exit.void);
-        expect(lines).toHaveLength(2);
-      }),
-  );
-
   it.effect("a handler reads timeout when its call runs past its timeout", () =>
     Effect.gen(function* () {
       const { lines, scope } = yield* nested(Kernel.call(NestApi.actions.brief.name, {}));

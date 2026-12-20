@@ -10,7 +10,6 @@ import {
   Hooks,
   Kernel,
   KernelApi,
-  type Outcome,
   Plugin,
   type Uses,
 } from "@usepico/kernel-api";
@@ -43,11 +42,6 @@ export const ProbeApi = Plugin.api("test/probe", {
       input: Schema.Struct({ text: Schema.String }),
       output: Schema.Json,
     }),
-    spawn: Action.command({
-      description:
-        "Call note with the text wait from another fiber under this call, and return once entered is done.",
-      output: Schema.String,
-    }),
     memo: Action.command({
       description: "Return the keys of the input.",
       input: Schema.Struct({ text: Schema.String, note: Schema.optionalKey(Schema.String) }),
@@ -72,19 +66,7 @@ export const ProbeApi = Plugin.api("test/probe", {
   },
 });
 
-export interface Spawned {
-  readonly entered: Deferred.Deferred<void>;
-  readonly child: Deferred.Deferred<Outcome>;
-}
-
-export const probe = (
-  lines: Lines,
-  { entered, child }: Spawned = {
-    entered: Deferred.makeUnsafe(),
-    child: Deferred.makeUnsafe(),
-  },
-  setup: Effect.Effect<void, never, Hooks> = Effect.void,
-) =>
+export const probe = (lines: Lines, setup: Effect.Effect<void, never, Hooks> = Effect.void) =>
   Plugin.define(ProbeApi, {
     requires: [KernelApi],
     setup: () =>
@@ -97,19 +79,6 @@ export const probe = (
             ),
         },
         relay: { run: ({ text }) => Kernel.call(ProbeApi.actions.note.name, { text }) },
-        spawn: {
-          run: (_input, call) =>
-            Effect.gen(function* () {
-              yield* Effect.forkDetach(
-                Effect.flatMap(
-                  Kernel.call(ProbeApi.actions.note.name, { text: "wait" }, { under: call }),
-                  (outcome) => Deferred.succeed(child, outcome),
-                ),
-              );
-              yield* Deferred.await(entered);
-              return "spawned";
-            }),
-        },
         memo: { run: (input) => Effect.succeed(Object.keys(input)) },
         echo: { run: ({ data }) => Effect.succeed(data) },
         depth: {

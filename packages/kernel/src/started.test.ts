@@ -206,82 +206,57 @@ describe("pico/kernel/started", () => {
     },
   );
 
-  it.effect("stops the running handler and runs no later one when the boot is interrupted", () => {
-    const release = Deferred.makeUnsafe<void>();
-    return Effect.gen(function* () {
-      const lines: Lines = [];
-      const reached = yield* Deferred.make<void>();
-      const waiting = () =>
-        Effect.andThen(
-          traced(lines, A.name)(),
-          Hooks.on(
-            KernelApi.hooks.started,
-            () =>
-              Deferred.succeed(reached, undefined).pipe(
-                Effect.andThen(Deferred.await(release)),
-                Effect.onInterrupt(() =>
-                  Effect.sync(() => lines.push("started test/a interrupted")),
-                ),
+  it.effect(
+    "stops the running handler and runs no later one when the boot is interrupted, also when the handler interrupts the boot as it starts",
+    () => {
+      const release = Deferred.makeUnsafe<void>();
+      return Effect.gen(function* () {
+        for (const fromHandler of [false, true]) {
+          const lines: Lines = [];
+          const boot: Array<Fiber.Fiber<unknown, unknown>> = [];
+          const reached = yield* Deferred.make<void>();
+          const waiting = () =>
+            Effect.andThen(
+              traced(lines, A.name)(),
+              Hooks.on(
+                KernelApi.hooks.started,
+                () =>
+                  Effect.sync(() => {
+                    if (fromHandler) for (const fiber of boot) fiber.interruptUnsafe();
+                  }).pipe(
+                    Effect.andThen(Deferred.succeed(reached, undefined)),
+                    Effect.andThen(Deferred.await(release)),
+                    Effect.onInterrupt(() =>
+                      Effect.sync(() => lines.push("started test/a interrupted")),
+                    ),
+                  ),
+                { stage: "extend" },
               ),
-            { stage: "extend" },
-          ),
-        );
-      const fiber = yield* Effect.forkChild(
-        statusesOf([
-          entry(Plugin.define(A, { setup: waiting })),
-          entry(Plugin.define(B, { setup: started(lines, B) })),
-        ]),
-      );
-      yield* Deferred.await(reached);
-      yield* Effect.forkChild(Fiber.interrupt(fiber));
-      yield* settle;
-      expect(lines).toStrictEqual([
-        "setup test/a",
-        "setup test/b",
-        "started test/a interrupted",
-        "close test/b",
-        "close test/a",
-      ]);
-    }).pipe(Effect.ensuring(Deferred.succeed(release, undefined)));
-  });
-  it.effect("stops a handler that interrupts the boot as the handler starts", () => {
-    const release = Deferred.makeUnsafe<void>();
-    return Effect.gen(function* () {
-      const lines: Lines = [];
-      const boot: Array<Fiber.Fiber<unknown, unknown>> = [];
-      const interrupting = () =>
-        Effect.andThen(
-          traced(lines, A.name)(),
-          Hooks.on(
-            KernelApi.hooks.started,
-            () =>
-              Effect.sync(() => boot.forEach((fiber) => fiber.interruptUnsafe())).pipe(
-                Effect.andThen(Deferred.await(release)),
-                Effect.onInterrupt(() =>
-                  Effect.sync(() => lines.push("started test/a interrupted")),
-                ),
-              ),
-            { stage: "extend" },
-          ),
-        );
-      const fiber = yield* Effect.forkChild(
-        statusesOf([
-          entry(Plugin.define(A, { setup: interrupting })),
-          entry(Plugin.define(B, { setup: started(lines, B) })),
-        ]),
-      );
-      boot.push(fiber);
-      yield* settle;
-      expect(lines).toStrictEqual([
-        "setup test/a",
-        "setup test/b",
-        "started test/a interrupted",
-        "close test/b",
-        "close test/a",
-      ]);
-      expect(fiber.pollUnsafe()?._tag).toBe("Failure");
-    }).pipe(Effect.ensuring(Deferred.succeed(release, undefined)));
-  });
+            );
+          const fiber = yield* Effect.forkChild(
+            statusesOf([
+              entry(Plugin.define(A, { setup: waiting })),
+              entry(Plugin.define(B, { setup: started(lines, B) })),
+            ]),
+          );
+          boot.push(fiber);
+          if (!fromHandler) {
+            yield* Deferred.await(reached);
+            yield* Effect.forkChild(Fiber.interrupt(fiber));
+          }
+          yield* settle;
+          expect(lines).toStrictEqual([
+            "setup test/a",
+            "setup test/b",
+            "started test/a interrupted",
+            "close test/b",
+            "close test/a",
+          ]);
+          expect(fiber.pollUnsafe()?._tag).toBe("Failure");
+        }
+      }).pipe(Effect.ensuring(Deferred.succeed(release, undefined)));
+    },
+  );
 });
 describe("Hooks", () => {
   it.effect(

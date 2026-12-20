@@ -53,28 +53,28 @@ id = "kernel: the handler's timeout beats the caller's"
 file = 'packages/kernel/src/run-call.ts'
 find = 'timeout ?? handler.timeout?.(input) ?? action.timeout ?? defaultTimeout;'
 replace = 'handler.timeout?.(input) ?? timeout ?? action.timeout ?? defaultTimeout;'
-catcher = { test = 'packages/kernel/src/run-call.test.ts', title = "is the caller's timeout when the caller sets one, before the handler's" }
+catcher = { test = 'packages/kernel/src/run-call.test.ts', title = "is the caller's timeout when the caller sets one, before the spec's" }
 
 [[mutant]]
 id = "kernel: the handler's timeout is ignored"
 file = 'packages/kernel/src/run-call.ts'
 find = 'timeout ?? handler.timeout?.(input) ?? action.timeout ?? defaultTimeout;'
 replace = 'timeout ?? action.timeout ?? defaultTimeout;'
-catcher = { test = 'packages/kernel/src/run-call.test.ts', title = "is the handler's timeout for its input, before the kernel's default" }
+catcher = { test = 'packages/kernel/src/run-call.test.ts', title = "is the caller's timeout when the caller sets one, before the spec's" }
 
 [[mutant]]
 id = "kernel: the spec's timeout is ignored"
 file = 'packages/kernel/src/run-call.ts'
 find = 'timeout ?? handler.timeout?.(input) ?? action.timeout ?? defaultTimeout;'
 replace = 'timeout ?? handler.timeout?.(input) ?? defaultTimeout;'
-catcher = { test = 'packages/kernel/src/run-call.test.ts', title = "is the spec's timeout, before the kernel's default" }
+catcher = { test = 'packages/kernel/src/run-call.test.ts', title = "is the caller's timeout when the caller sets one, before the spec's" }
 
 [[mutant]]
 id = 'kernel: the default timeout is 10 minutes'
 file = 'packages/kernel/src/run-call.ts'
 find = 'export const defaultTimeout = Duration.seconds(5);'
 replace = 'export const defaultTimeout = Duration.minutes(10);'
-catcher = { test = 'packages/kernel/src/run-call.test.ts', title = "is the kernel's default of 5 seconds" }
+catcher = { test = 'packages/kernel/src/run-call.test.ts', title = "is the caller's timeout when the caller sets one, before the spec's" }
 
 [[mutant]]
 id = "kernel: a handler's failure message is lost"
@@ -95,7 +95,7 @@ id = 'kernel: a timed-out call reads as interrupted'
 file = 'packages/kernel/src/run-call.ts'
 find = '    stopped === "timeout"'
 replace = '    stopped === "never"'
-catcher = { test = 'packages/kernel/src/run-call.test.ts', title = "is the spec's timeout, before the kernel's default" }
+catcher = { test = 'packages/kernel/src/run-call.test.ts', title = "is the caller's timeout when the caller sets one, before the spec's" }
 
 [[mutant]]
 id = "kernel: a child interrupted by its parent's end does not say so"
@@ -236,21 +236,21 @@ find = '''
 replace = '''
     Effect.interruptible(
       Effect.gen(function* () {'''
-catcher = { test = 'packages/kernel/src/actions.test.ts', title = 'lets an interruption that comes while it encodes the input take effect' }
+catcher = { test = 'packages/kernel/src/actions.test.ts', title = 'lets an interruption that comes while it encodes the input' }
 
 [[mutant]]
 id = 'kernel: Actions.call can be interrupted while it encodes the input'
 file = 'packages/kernel/src/actions.ts'
 find = 'yield* isolated(encoded(action, input))'
 replace = 'yield* encoded(action, input)'
-catcher = { test = 'packages/kernel/src/actions.test.ts', title = 'lets an interruption that comes while it encodes the input take effect' }
+catcher = { test = 'packages/kernel/src/actions.test.ts', title = 'lets an interruption that comes while it encodes the input' }
 
 [[mutant]]
 id = 'kernel: Actions.call can be interrupted while it decodes the output'
 file = 'packages/kernel/src/actions.ts'
 find = 'return yield* isolated(decoded(action, outcome.output));'
 replace = 'return yield* decoded(action, outcome.output);'
-catcher = { test = 'packages/kernel/src/actions.test.ts', title = "lets an interruption that comes while it decodes the handler's output take effect" }
+catcher = { test = 'packages/kernel/src/actions.test.ts', title = 'lets an interruption that comes while it encodes the input' }
 
 [[mutant]]
 id = 'kernel: Actions.call fails with Failed for an output it cannot decode'
@@ -278,7 +278,7 @@ id = 'kernel: every plugin gets Kernel'
 file = 'packages/kernel/src/caller.ts'
 find = '  return plugin.requires.includes(KernelApi.name)'
 replace = '  return true'
-catcher = { test = 'packages/kernel/src/kernel.test.ts', title = 'finds only the actions of plugins that are on' }
+catcher = { test = 'packages/kernel/src/setup.test.ts', title = 'gets the settings and the paths the host handed over' }
 
 [[mutant]]
 id = "kernel: Kernel.call drops the caller's options"
@@ -430,7 +430,7 @@ find = '''
 replace = '''
       yield* Stream.runIntoQueue(itemsOf(action, stream), queue);
 '''
-catcher = { test = 'packages/kernel/src/subscription.test.ts', title = 'ends when the call it was made under ends while the subscriber has not taken' }
+catcher = { test = 'packages/kernel/src/subscription.test.ts', title = 'ends when the call it was made under ends' }
 
 [[mutant]]
 id = 'kernel: a failed stream ends without an error'

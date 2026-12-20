@@ -15,7 +15,6 @@ import {
   KernelApi,
   Outcome,
   Plugin,
-  type Uses,
 } from "@usepico/kernel-api";
 import { settle } from "../test/boot.ts";
 import { chain, ChainApi, probe } from "../test/chain.ts";
@@ -37,68 +36,56 @@ const interrupting = (step: "decode" | "encode") =>
     ),
   );
 
-const timesOut = (
-  call: Effect.Effect<Outcome, never, Kernel | Uses<typeof KernelApi.name>>,
-  after: Duration.Duration,
-  message: string,
-) =>
-  Effect.gen(function* () {
-    const done = yield* Deferred.make<Outcome>();
-    const driver = Plugin.define(DriverApi, {
-      requires: [KernelApi],
-      setup: forkOnStart(Effect.flatMap(call, (outcome) => Deferred.succeed(done, outcome))),
-    });
-    const fiber = yield* Effect.forkChild(drive([entry(work([])), entry(driver)], done));
-    yield* settle;
-    yield* TestClock.adjust(Duration.subtract(after, Duration.millis(1)));
-    yield* settle;
-    expect(yield* outcomeOf(done)).toBe("pending");
-    yield* TestClock.adjust("1 milli");
-    yield* settle;
-    const timedOut = { _tag: "Failure", code: "timeout", message };
-    expect(yield* outcomeOf(done)).toStrictEqual(timedOut);
-    expect(yield* Fiber.join(fiber)).toStrictEqual(timedOut);
-  });
-
 describe("a call's timeout", () => {
-  it.effect("is the caller's timeout when the caller sets one, before the spec's", () =>
-    timesOut(
-      Kernel.call(WorkApi.actions.slow.name, {}, { timeout: Duration.seconds(1) }),
-      Duration.seconds(1),
-      "test/work/slow timed out after 1s",
-    ),
-  );
-
-  it.effect("is the caller's timeout when the caller sets one, before the handler's", () =>
-    timesOut(
-      Kernel.call(WorkApi.actions.paced.name, { seconds: 3 }, { timeout: Duration.seconds(1) }),
-      Duration.seconds(1),
-      "test/work/paced timed out after 1s",
-    ),
-  );
-
-  it.effect("is the spec's timeout, before the kernel's default", () =>
-    timesOut(
-      Kernel.call(WorkApi.actions.slow.name, {}),
-      Duration.seconds(2),
-      "test/work/slow timed out after 2s",
-    ),
-  );
-
-  it.effect("is the handler's timeout for its input, before the kernel's default", () =>
-    timesOut(
-      Kernel.call(WorkApi.actions.paced.name, { seconds: 3 }),
-      Duration.seconds(3),
-      "test/work/paced timed out after 3s",
-    ),
-  );
-
-  it.effect("is the kernel's default of 5 seconds when nothing else sets one", () =>
-    timesOut(
-      Kernel.call(WorkApi.actions.hold.name, {}),
-      Duration.seconds(5),
-      "test/work/hold timed out after 5s",
-    ),
+  it.effect(
+    "is the caller's timeout when the caller sets one, before the spec's or the handler's, else the spec's or the handler's for its input, before the kernel's default of 5 seconds when nothing else sets one",
+    () =>
+      Effect.gen(function* () {
+        const { hold, paced, slow } = WorkApi.actions;
+        const second = { timeout: Duration.seconds(1) };
+        const rows = [
+          [Kernel.call(slow.name, {}, second), 1000, "test/work/slow timed out after 1s"],
+          [
+            Kernel.call(paced.name, { seconds: 3 }, second),
+            1000,
+            "test/work/paced timed out after 1s",
+          ],
+          [Kernel.call(slow.name, {}), 2000, "test/work/slow timed out after 2s"],
+          [Kernel.call(paced.name, { seconds: 3 }), 3000, "test/work/paced timed out after 3s"],
+          [Kernel.call(hold.name, {}), 5000, "test/work/hold timed out after 5s"],
+        ] as const;
+        const calls = yield* Effect.forEach(rows, ([call, after, message]) =>
+          Effect.map(Deferred.make<Outcome>(), (got) => ({ call, after, message, got })),
+        );
+        const done = yield* Deferred.make<void>();
+        const driver = Plugin.define(DriverApi, {
+          requires: [KernelApi],
+          setup: forkOnStart(
+            Effect.andThen(
+              Effect.forEach(
+                calls,
+                ({ call, got }) =>
+                  Effect.flatMap(call, (outcome) => Deferred.succeed(got, outcome)),
+                { concurrency: "unbounded" },
+              ),
+              Deferred.succeed(done, undefined),
+            ),
+          ),
+        });
+        const fiber = yield* Effect.forkChild(drive([entry(work([])), entry(driver)], done));
+        let now = 0;
+        for (const at of [0, 999, 1000, 1999, 2000, 2999, 3000, 4999, 5000]) {
+          yield* TestClock.adjust(at - now);
+          now = at;
+          yield* settle;
+          expect(yield* Effect.forEach(calls, ({ got }) => outcomeOf(got))).toStrictEqual(
+            calls.map(({ after, message }) =>
+              after <= now ? { _tag: "Failure", code: "timeout", message } : "pending",
+            ),
+          );
+        }
+        yield* Fiber.join(fiber);
+      }),
   );
 });
 

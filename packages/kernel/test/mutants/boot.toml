@@ -209,7 +209,7 @@ id = 'kernel: a setup has 2 seconds'
 file = 'packages/kernel/src/boot.ts'
 find = 'const setupTimeout = Duration.seconds(1);'
 replace = 'const setupTimeout = Duration.seconds(2);'
-catcher = { test = 'packages/kernel/src/setup.test.ts', title = 'that takes 1.5 seconds turns its plugin off and the plugins that require it' }
+catcher = { test = 'packages/kernel/src/setup.test.ts', title = 'that ends, on or failed, logs once at Info how long it took' }
 
 [[mutant]]
 id = 'kernel: a setup past its deadline is not interrupted'

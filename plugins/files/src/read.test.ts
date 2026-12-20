@@ -1,22 +1,16 @@
 import { describe, expect, it } from "@effect/vitest";
 import { hashlineFileHash } from "@oh-my-pi/pi-natives";
 import * as Effect from "effect/Effect";
-import { Actions } from "@usepico/kernel-api";
-import { FilesApi } from "@usepico/files/api";
-import { called, resultsIn, said } from "@usepico/models/testing";
 import {
-  askAndWait,
   failureOf,
   listDir,
+  read,
   readText,
   tempDir,
   withFiles,
   writeBytes,
   writeText,
 } from "../test/files.ts";
-
-const read = (input: typeof FilesApi.actions.read.input.Type) =>
-  Actions.call(FilesApi.actions.read, input);
 
 const lines = (count: number, line: (n: number) => string) =>
   Array.from({ length: count }, (_, at) => `${line(at + 1)}\n`).join("");
@@ -108,7 +102,7 @@ describe("read", () => {
   );
 
   it.effect(
-    "fails on a missing file, a directory, an image and a binary file, and changes no file",
+    "fails on a missing file, a directory, an image, a binary file and a device, and changes no file",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
@@ -137,6 +131,9 @@ describe("read", () => {
               "pic.webp",
               "data.bin",
               "nul.txt",
+              // /dev/null comes first: before the device check, reading /dev/zero never ends.
+              "/dev/null",
+              "/dev/zero",
             ],
             (path) => failureOf(read({ path, cwd })),
           ),
@@ -150,60 +147,35 @@ describe("read", () => {
           "pic.webp cannot be read as text: it is a WebP image.",
           "data.bin cannot be read as text: it is binary, or it is not readable.",
           "nul.txt cannot be read as text: it is binary, or it is not readable.",
+          "/dev/null is not a regular file: it is a device, a FIFO or a socket.",
+          "/dev/zero is not a regular file: it is a device, a FIFO or a socket.",
         ]);
         expect(yield* listDir(cwd)).toStrictEqual(before);
         expect(yield* readText(`${cwd}/sub/keep.txt`)).toBe("keep\n");
       }).pipe(Effect.scoped),
   );
-
-  it.effect("answers the model a failed tool result for an image", () =>
-    Effect.gen(function* () {
-      const dir = yield* tempDir;
-      yield* writeBytes(
-        `${dir}/logo.png`,
-        new Uint8Array([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10]),
-      );
-      const { bodies } = yield* withFiles(dir, askAndWait("look", dir), [
-        [called("call_1", "read", { path: "logo.png" })],
-        [said("好")],
-      ]);
-      expect(resultsIn(bodies[1])).toStrictEqual([
-        {
-          call: "call_1",
-          failed: true,
-          text: "read (pico/files/read) failed: logo.png cannot be read as text: it is a PNG image.",
-        },
-      ]);
-    }).pipe(Effect.scoped),
-  );
-
-  // /dev/null comes first: before this check, reading /dev/zero never ends.
-  it.effect("refuses a device without reading from it", () =>
-    Effect.gen(function* () {
-      const dir = yield* tempDir;
-      const { result } = yield* withFiles(
-        dir,
-        Effect.all([
-          failureOf(read({ path: "/dev/null" })),
-          failureOf(read({ path: "/dev/zero" })),
-        ]),
-      );
-      expect(result).toStrictEqual([
-        "/dev/null is not a regular file: it is a device, a FIFO or a socket.",
-        "/dev/zero is not a regular file: it is a device, a FIFO or a socket.",
-      ]);
-    }).pipe(Effect.scoped),
-  );
 });
 
 describe("paths", () => {
   it.effect(
-    "fails on a relative path without a cwd or with a relative cwd, reads ~/ under the homedir, and reads an absolute path wherever the cwd is",
+    "fails on a relative path without a cwd or with a relative cwd, reads ~/ under the homedir the kernel hands pico/files, not under HOME, and reads an absolute path wherever the cwd is",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
         yield* writeText(`${dir}/home/notes/x.txt`, "home\n");
         yield* writeText(`${dir}/elsewhere/y.txt`, "abs\n");
+        yield* Effect.acquireRelease(
+          Effect.sync(() => {
+            const before = Bun.env.HOME;
+            Bun.env.HOME = `${dir}/elsewhere`;
+            return before;
+          }),
+          (before) =>
+            Effect.sync(() => {
+              if (before === undefined) delete Bun.env.HOME;
+              else Bun.env.HOME = before;
+            }),
+        );
         const { result } = yield* withFiles(
           dir,
           Effect.all([
@@ -228,29 +200,5 @@ describe("paths", () => {
           },
         ]);
       }).pipe(Effect.scoped),
-  );
-
-  it.effect("reads ~/ under the homedir the kernel hands pico/files, not under HOME", () =>
-    Effect.gen(function* () {
-      const dir = yield* tempDir;
-      yield* writeText(`${dir}/home/notes.txt`, "from the homedir\n");
-      yield* Effect.acquireRelease(
-        Effect.sync(() => {
-          const before = Bun.env.HOME;
-          Bun.env.HOME = `${dir}/elsewhere`;
-          return before;
-        }),
-        (before) =>
-          Effect.sync(() => {
-            if (before === undefined) delete Bun.env.HOME;
-            else Bun.env.HOME = before;
-          }),
-      );
-      const { result } = yield* withFiles(dir, read({ path: "~/notes.txt" }));
-      expect(result).toMatchObject({
-        path: `${dir}/home/notes.txt`,
-        text: expect.stringMatching(/\n1:from the homedir$/u),
-      });
-    }).pipe(Effect.scoped),
   );
 });

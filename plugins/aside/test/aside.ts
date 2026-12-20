@@ -37,7 +37,6 @@ export { readAll } from "@usepico/loop/testing";
 export { fable, type ReplyInput, user } from "@usepico/models/testing";
 
 export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
-export const S9 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4T9");
 
 export const system = "You help with printers.";
 export const lpstat = {

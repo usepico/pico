@@ -16,7 +16,6 @@ import {
   settle,
   share,
   text,
-  texts,
   untilRunEnds,
   user,
   withExchange,
@@ -40,41 +39,26 @@ const recreatedRun = (kit: Kit) =>
 
 describe("pico/aside and pico/loop/delete", () => {
   it.effect(
-    "stops an ask waiting on the model when the session is deleted, so a session created again with its id gets no aside",
-    () =>
-      withKernel((kit) =>
-        Effect.gen(function* () {
-          yield* afterA(kit);
-          const asking = yield* Effect.forkChild(ask("old private question"));
-          const held = yield* kit.next;
-          expect(yield* deleteS1).toStrictEqual({ _tag: "Deleted" });
-          yield* create();
-          yield* kit.reply(held, text("old private answer"));
-          expect(yield* Fiber.join(asking)).toStrictEqual({ _tag: "NoSession" });
-          yield* kit.send(2, "B");
-          const run = yield* kit.answer(text("reply to B"));
-          expect(run.messages).toStrictEqual([user("B")]);
-          yield* untilRunEnds(S1, 1);
-          expect(asides(yield* readAll(S1))).toStrictEqual([]);
-        }),
-      ),
-  );
-
-  it.effect(
-    "stops a share waiting on the model when the session is deleted, so a session created again with its id gets no notice",
+    "stops an ask and a share waiting on the model when the session is deleted, so a session created again with its id gets no aside and no notice",
     () =>
       withKernel((kit) =>
         Effect.gen(function* () {
           const { thread } = yield* withExchange(kit);
+          const asking = yield* Effect.forkChild(ask("old private question"));
+          const askHeld = yield* kit.next;
           const sharing = yield* Effect.forkChild(share(thread));
-          const held = yield* kit.next;
+          const shareHeld = yield* kit.next;
           expect(yield* deleteS1).toStrictEqual({ _tag: "Deleted" });
           yield* create();
-          yield* kit.reply(held, text("old private context"));
-          expect(yield* Fiber.join(sharing)).toStrictEqual({ _tag: "NoSession" });
+          yield* kit.reply(askHeld, text("old private answer"));
+          yield* kit.reply(shareHeld, text("old private context"));
+          expect(yield* Effect.all([Fiber.join(asking), Fiber.join(sharing)])).toStrictEqual([
+            { _tag: "NoSession" },
+            { _tag: "NoSession" },
+          ]);
           yield* kit.send(2, "B");
           const run = yield* kit.answer(text("reply to B"));
-          expect(texts(run.messages)).toStrictEqual(["B"]);
+          expect(run.messages).toStrictEqual([user("B")]);
           yield* untilRunEnds(S1, 1);
           expect(asides(yield* readAll(S1))).toStrictEqual([]);
         }),
@@ -155,28 +139,21 @@ describe("pico/aside and pico/loop/delete", () => {
     },
   );
 
-  it.effect("answers NoSession when the session is gone by the time ask writes", () =>
-    withKernel((kit) =>
-      Effect.gen(function* () {
-        yield* afterA(kit);
-        const asking = yield* Effect.forkChild(ask("which printer?"));
-        const held = yield* kit.next;
-        yield* Actions.call(TranscriptApi.actions.delete, { session: S1 });
-        yield* kit.reply(held, text("room 4"));
-        expect(yield* Fiber.join(asking)).toStrictEqual({ _tag: "NoSession" });
-      }),
-    ),
-  );
-
-  it.effect("answers NoSession when the session is gone by the time share writes", () =>
+  it.effect("answers NoSession when the session is gone by the time ask or share writes", () =>
     withKernel((kit) =>
       Effect.gen(function* () {
         const { thread } = yield* withExchange(kit);
+        const asking = yield* Effect.forkChild(ask("which printer?"));
+        const askHeld = yield* kit.next;
         const sharing = yield* Effect.forkChild(share(thread));
-        const held = yield* kit.next;
+        const shareHeld = yield* kit.next;
         yield* Actions.call(TranscriptApi.actions.delete, { session: S1 });
-        yield* kit.reply(held, text("use room 4"));
-        expect(yield* Fiber.join(sharing)).toStrictEqual({ _tag: "NoSession" });
+        yield* kit.reply(askHeld, text("room 4"));
+        yield* kit.reply(shareHeld, text("use room 4"));
+        expect(yield* Effect.all([Fiber.join(asking), Fiber.join(sharing)])).toStrictEqual([
+          { _tag: "NoSession" },
+          { _tag: "NoSession" },
+        ]);
       }),
     ),
   );

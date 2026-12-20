@@ -1,5 +1,4 @@
 import { describe, expect, it } from "@effect/vitest";
-import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import {
   everyCase,
@@ -117,9 +116,7 @@ describe("pico-runtime daemon with plugins installed on disk", () => {
           "@acme/plugin-hang": "plugin-hang",
           "@acme/plugin-hang-too": "plugin-hang-too",
         });
-        const start = yield* Clock.currentTimeMillis;
-        const daemon = yield* started(root, home);
-        expect((yield* Clock.currentTimeMillis) - start).toBeLessThan(18_000);
+        const daemon = yield* Effect.timeout(started(root, home), "18 seconds");
         expect(daemon.stdout().split("\n")).toEqual([
           row("@acme/plugin-audit", "acme/audit", "on"),
           row("@acme/plugin-hang", "-", "off  loading its module took longer than 10s"),

@@ -27,9 +27,10 @@ import {
 
 const tempDir = FileSystem.FileSystem.pipe(Effect.flatMap((fs) => fs.makeTempDirectoryScoped()));
 
-const kestrels = Effect.map(search({ query: "kestrel", order: "newest", limit: 50 }), (found) =>
-  found.hits.map(({ session, seq }) => ({ session, seq })),
-);
+const kestrels = Effect.map(search({ query: "kestrel", order: "newest", limit: 50 }), (found) => ({
+  total: found.total,
+  hits: found.hits.map(({ session, seq }) => ({ session, seq })),
+}));
 
 describe("pico/history catches up after a restart", () => {
   it.effect(
@@ -75,12 +76,15 @@ describe("pico/history catches up after a restart", () => {
             { dir },
           ),
         );
-        const once = [
-          { session: S2, seq: fourth },
-          { session: S1, seq: third },
-          { session: S1, seq: second },
-          { session: S1, seq: first },
-        ];
+        const once = {
+          total: 4,
+          hits: [
+            { session: S2, seq: fourth },
+            { session: S1, seq: third },
+            { session: S1, seq: second },
+            { session: S1, seq: first },
+          ],
+        };
         expect(found).toEqual([once, once]);
       }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
   );

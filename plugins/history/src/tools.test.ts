@@ -88,7 +88,8 @@ describe("pico/history's tools", () => {
           yield* create(S2);
           const long = `${"a".repeat(1999)}😀${"b".repeat(500)}`;
           const [mine] = yield* writeAt(S1, [[at, user("where does the osprey nest")]]);
-          const [other, cut] = yield* writeAt(S2, [
+          const [question, other, cut] = yield* writeAt(S2, [
+            [at, user("show me the whole log")],
             [at, said("The osprey nests on the old pier.")],
             [at, said(long)],
           ]);
@@ -96,7 +97,11 @@ describe("pico/history's tools", () => {
           // \u0072 is r: the message that asks for the call must not hold the word it searches.
           yield* send(S1, 1, 'tool_run history_search {"query":"osp\\u0072ey","order":"newest"}');
           yield* runsEnded(S1, 1);
-          yield* send(S1, 2, `tool_run history_read {"session":"${S2}","order":"asc"}`);
+          yield* send(
+            S1,
+            2,
+            `tool_run history_read {"session":"${S2}","around":${other},"window":1}`,
+          );
           yield* runsEnded(S1, 2);
           const { entries } = yield* Actions.call(TranscriptApi.actions.read, {
             session: S1,
@@ -146,7 +151,10 @@ describe("pico/history's tools", () => {
               failed: false,
               action: "pico/history/read",
               text: [
-                "2 messages, oldest first.",
+                `3 messages around #${other}.`,
+                "",
+                `#${question} 2026-12-18 09:14 user from pico/server`,
+                "show me the whole log",
                 "",
                 `#${other} 2026-12-18 09:14 assistant`,
                 "The osprey nests on the old pier.",
@@ -157,6 +165,13 @@ describe("pico/history's tools", () => {
               ].join("\n"),
               output: {
                 messages: [
+                  {
+                    seq: question,
+                    at: shownAt,
+                    role: "user",
+                    from: "pico/server",
+                    text: "show me the whole log",
+                  },
                   {
                     seq: other,
                     at: shownAt,

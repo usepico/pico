@@ -94,7 +94,7 @@ describe("pico/history forgets deleted sessions", () => {
   );
 
   it.effect(
-    "drops at start, before any search, the messages of a session deleted while it was off, also one whose id a new session took",
+    "drops at start, before any search, the messages of a session deleted while it was off, also one whose id a new session took, so a page without them counts without them",
     () =>
       Effect.gen(function* () {
         const dir = yield* FileSystem.FileSystem.pipe(
@@ -103,8 +103,8 @@ describe("pico/history forgets deleted sessions", () => {
         yield* withHistory(
           Effect.gen(function* () {
             for (const session of [S1, S2, S3]) yield* create(session);
-            yield* write(S1, [user("the heron waits")]);
-            yield* write(S3, [user("the heron sleeps")]);
+            yield* write(S1, [user("the heron waits"), user("the heron sleeps")]);
+            yield* write(S3, [user("the heron rests")]);
             const [newest] = yield* write(S2, [user("the heron flies")]);
             yield* indexed(S2, newest);
           }),
@@ -114,10 +114,11 @@ describe("pico/history forgets deleted sessions", () => {
           Effect.asVoid(Effect.all([deleteSession(S1), create(S1), deleteSession(S3)])),
           dir,
         );
-        yield* withHistory(
+        const later = yield* withHistory(
           Effect.gen(function* () {
             const [later] = yield* write(S2, [user("a later word")]);
             yield* indexed(S2, later);
+            return later;
           }),
           { dir },
         );
@@ -126,7 +127,20 @@ describe("pico/history forgets deleted sessions", () => {
             Effect.orDie(sql<{ readonly session: string }>`SELECT DISTINCT session FROM messages`),
           ),
         );
-        expect(rows.map(({ session }) => session)).toEqual([S2]);
+        const page = yield* withHistory(
+          Effect.andThen(indexed(S2, later), search({ query: "heron", order: "newest", limit: 1 })),
+          { dir },
+        );
+        expect({
+          sessions: rows.map(({ session }) => session),
+          hits: page.hits.map(({ session }) => session),
+          first: page.text.split("\n")[0],
+        }).toEqual({
+          sessions: [S2],
+          hits: [S2],
+          first:
+            "Matches 1-1 of 1, newest first. history_read {session, around: seq} shows a match in its conversation.",
+        });
       }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
   );
 

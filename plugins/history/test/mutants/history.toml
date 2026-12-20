@@ -334,7 +334,7 @@ find = '''
       yield* forgetReplaced(store, id);
 '''
 replace = ''
-catcher = { test = 'plugins/history/src/deleted.test.ts', title = "drops at start, before any search, the messages of a session deleted while it was off, also one whose id a new session took" }
+catcher = { test = 'plugins/history/src/deleted.test.ts', title = "drops at start, before any search, the messages of a session deleted while it was off, also one whose id a new session took, so a page without them counts without them" }
 
 [[mutant]]
 id = 'history: search counts the matches of deleted sessions'
@@ -692,7 +692,7 @@ id = 'history: start keeps the messages of sessions deleted while it was off'
 file = 'plugins/history/src/ingest.ts'
 find = '    const sessions = yield* forgetDeleted(store);'
 replace = '    const sessions = yield* Actions.call(TranscriptApi.actions.list, {});'
-catcher = { test = 'plugins/history/src/deleted.test.ts', title = "drops at start, before any search, the messages of a session deleted while it was off, also one whose id a new session took" }
+catcher = { test = 'plugins/history/src/deleted.test.ts', title = "drops at start, before any search, the messages of a session deleted while it was off, also one whose id a new session took, so a page without them counts without them" }
 
 [[mutant]]
 id = 'history: search says nothing of messages it has not indexed yet'

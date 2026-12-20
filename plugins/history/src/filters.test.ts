@@ -65,7 +65,12 @@ describe("pico/history/search filters", () => {
           expect(yield* newest({ until: "2026-12-17T01:00:00.000001Z" })).toEqual([m2, m1]);
           expect(yield* newest({ sessions: [S1, S2] })).toEqual([m4, m3, m2, m1]);
           expect(yield* newest({ exceptSessions: [S2] })).toEqual([m5, m2, m1]);
-          expect(yield* newest({ sessions: ["not-a-session"] })).toEqual([]);
+          expect(yield* search({ query: "wren", sessions: ["not-a-session"] })).toEqual({
+            hits: [],
+            more: false,
+            total: 0,
+            text: "No match.",
+          });
           expect(yield* newest({ sessions: ["not-a-session", S1] })).toEqual([m2, m1]);
           expect(yield* newest({ exceptSessions: ["not-a-session"] })).toEqual([
             m5,
@@ -181,7 +186,11 @@ describe("pico/history/read", () => {
             more: true,
             first: `3 messages, oldest first. after: ${r6} reads on.`,
           });
-          expect((yield* shown({ after: r2, before: r6 })).seqs).toEqual([r4, r5]);
+          expect(yield* shown({ after: r2, before: r6 })).toEqual({
+            seqs: [r4, r5],
+            more: false,
+            first: "2 messages, oldest first.",
+          });
           expect((yield* shown({ role: "user", from: ["acme/notes"] })).seqs).toEqual([r9]);
           expect((yield* shown({ role: "assistant", order: "asc", limit: 2 })).seqs).toEqual([
             r2,

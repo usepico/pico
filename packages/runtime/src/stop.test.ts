@@ -48,24 +48,7 @@ const shutDown = (root: string, home: string) =>
 
 describe("pico-runtime daemon stops", () => {
   it.live(
-    "on pico/daemon/restart: answers Restarting, then shuts down as on SIGTERM and exits 3",
-    () =>
-      Effect.gen(function* () {
-        const root = yield* tempDir;
-        const home = `${root}/home`;
-        yield* installed(root, home, {});
-        const daemon = yield* spawned({ args: ["--home", home, "daemon"], root });
-        yield* daemon.ready;
-        expect(yield* called(home, "pico/daemon/restart")).toStrictEqual(restarting);
-        expect(yield* daemon.exited).toBe(3);
-        expect(daemon.stderr()).not.toContain("pico-daemon:");
-        yield* shutDown(root, home);
-      }),
-    60_000,
-  );
-
-  it.live(
-    "once when two clients call pico/daemon/restart together: one answers Restarting, the other Restarting or ends with the shutdown, and the daemon exits 3",
+    "on pico/daemon/restart, once though two clients call it together: one answers Restarting, the other Restarting or ends with the shutdown, then it shuts down as on SIGTERM and exits 3",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
@@ -93,6 +76,7 @@ describe("pico-runtime daemon stops", () => {
             { _tag: "Disconnected" },
           ]).toContainEqual(answer);
         expect(yield* daemon.exited).toBe(3);
+        expect(daemon.stderr()).not.toContain("pico-daemon:");
         yield* shutDown(root, home);
       }),
     60_000,
@@ -150,34 +134,12 @@ describe("pico-runtime daemon stops", () => {
   );
 
   it.live(
-    "when PICO_LAUNCHER_PID names a launcher that died before the daemon started and its stdin ends: shuts down as on SIGTERM and exits 0",
+    "when PICO_LAUNCHER_PID names a launcher that died before the daemon started, reaped or not yet, and its stdin ends: shuts down as on SIGTERM and exits 0",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
-        const home = `${root}/home`;
-        yield* installed(root, home, {});
-        const launcher = Bun.spawn(["true"]);
-        yield* Effect.promise(() => launcher.exited);
-        const daemon = yield* spawned({
-          args: ["--home", home, "daemon"],
-          root,
-          stdin: "/dev/null",
-          env: { PICO_LAUNCHER_PID: String(launcher.pid) },
-        });
-        expect(yield* daemon.exited).toBe(0);
-        expect(daemon.stderr()).not.toContain("pico-daemon:");
-        yield* shutDown(root, home);
-      }),
-    60_000,
-  );
-
-  it.live(
-    "when PICO_LAUNCHER_PID names a launcher that died but was not reaped yet and its stdin ends: shuts down as on SIGTERM and exits 0",
-    () =>
-      Effect.gen(function* () {
-        const root = yield* tempDir;
-        const home = `${root}/home`;
-        yield* installed(root, home, {});
+        const reaped = Bun.spawn(["true"]);
+        yield* Effect.promise(() => reaped.exited);
         // perl forks a child that exits at once, and never reaps it. It resets SIGCHLD first: a
         // runner that ignores SIGCHLD passes that on, and the kernel then reaps every child itself.
         const parent = yield* Effect.acquireRelease(
@@ -198,22 +160,25 @@ describe("pico-runtime daemon stops", () => {
             }),
         );
         const chunk = yield* Effect.promise(() => parent.stdout.getReader().read());
-        const launcher = new TextDecoder().decode(chunk.value).trim();
-        const state = () => Bun.spawnSync(["ps", "-o", "stat=", "-p", launcher]).stdout.toString();
+        const zombie = new TextDecoder().decode(chunk.value).trim();
+        const state = () => Bun.spawnSync(["ps", "-o", "stat=", "-p", zombie]).stdout.toString();
         while (!state().trim().startsWith("Z")) yield* Effect.sleep("10 millis");
-        const daemon = yield* spawned({
-          args: ["--home", home, "daemon"],
-          root,
-          stdin: "/dev/null",
-          env: { PICO_LAUNCHER_PID: launcher },
-        });
-        expect(yield* daemon.exited).toBe(0);
-        expect(daemon.stderr()).not.toContain("pico-daemon:");
-        yield* shutDown(root, home);
+        for (const launcher of [String(reaped.pid), zombie]) {
+          const home = `${root}/home-${launcher}`;
+          yield* installed(root, home, {});
+          const daemon = yield* spawned({
+            args: ["--home", home, "daemon"],
+            root,
+            stdin: "/dev/null",
+            env: { PICO_LAUNCHER_PID: launcher },
+          });
+          expect(yield* daemon.exited).toBe(0);
+          expect(daemon.stderr()).not.toContain("pico-daemon:");
+          yield* shutDown(root, home);
+        }
       }),
     60_000,
   );
-
   it.live(
     "never on the end of its stdin when no launcher started it: with stdin from /dev/null, with stdin closed, with a PICO_LAUNCHER_PID it may not signal, or with one it inherited from a live process other than its parent, even after that process dies",
     () =>

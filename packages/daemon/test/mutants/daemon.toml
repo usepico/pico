@@ -80,14 +80,14 @@ find = '''
 replace = '''
       ? 1
 '''
-catcher = { test = 'packages/runtime/src/daemon.test.ts', title = 'exits 78 naming pico.toml when it does not parse, before it writes server.json' }
+catcher = { test = 'packages/runtime/src/daemon.test.ts', title = 'exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, keeping a reason that spans lines on its line, 78 naming state/plugins.json when it cannot be read, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home cannot be made' }
 
 [[mutant]]
 id = 'daemon: a broken pico.toml does not name the file'
 file = 'packages/daemon/src/exit-code.ts'
 find = '`${failure.file}: ${failure.message}`'
 replace = 'failure.message'
-catcher = { test = 'packages/runtime/src/daemon.test.ts', title = 'exits 78 naming pico.toml when it does not parse, before it writes server.json' }
+catcher = { test = 'packages/runtime/src/daemon.test.ts', title = 'exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, keeping a reason that spans lines on its line, 78 naming state/plugins.json when it cannot be read, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home cannot be made' }
 
 [[mutant]]
 id = 'daemon: every other failure exits 78'
@@ -100,7 +100,7 @@ replace = '''
         ? ExitCode.badConfig
         : ExitCode.badConfig;
 '''
-catcher = { test = 'packages/runtime/src/daemon.test.ts', title = 'exits 1 with the reason when the home cannot be made' }
+catcher = { test = 'packages/runtime/src/daemon.test.ts', title = 'exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, keeping a reason that spans lines on its line, 78 naming state/plugins.json when it cannot be read, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home cannot be made' }
 
 [[mutant]]
 id = "daemon: daemon.lock keeps the mode the umask leaves"
@@ -116,7 +116,7 @@ id = 'daemon: a reason keeps its line breaks on stderr'
 file = 'packages/daemon/src/exit-code.ts'
 find = '${oneLine(reason(Cause.squash(cause)))}'
 replace = '${reason(Cause.squash(cause))}'
-catcher = { test = 'packages/runtime/src/daemon.test.ts', title = 'keeps a reason that spans lines on its one stderr line' }
+catcher = { test = 'packages/runtime/src/daemon.test.ts', title = 'exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, keeping a reason that spans lines on its line, 78 naming state/plugins.json when it cannot be read, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home cannot be made' }
 
 [[mutant]]
 id = "daemon: a plugin its settings turn off stops the daemon's boot"
@@ -186,7 +186,7 @@ id = 'daemon: the bad-config exit code is not 78'
 file = 'packages/daemon/src/exit-code.ts'
 find = 'badConfig: 78,'
 replace = 'badConfig: 79,'
-catcher = { test = 'packages/runtime/src/daemon.test.ts', title = 'exits 78 naming pico.toml when it does not parse, before it writes server.json' }
+catcher = { test = 'packages/runtime/src/daemon.test.ts', title = 'exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, keeping a reason that spans lines on its line, 78 naming state/plugins.json when it cannot be read, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home cannot be made' }
 
 [[mutant]]
 id = 'daemon: the usage exit code is not 64'
@@ -204,7 +204,7 @@ find = '''
 replace = '''
         ? Effect.void
 '''
-catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'on pico/daemon/restart: answers Restarting, then shuts down as on SIGTERM and exits 3' }
+catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'on pico/daemon/restart, once though two clients call it together: one answers Restarting, the other Restarting or ends with the shutdown, then it shuts down as on SIGTERM and exits 3' }
 
 [[mutant]]
 id = 'daemon: a restart exits 1'
@@ -215,7 +215,7 @@ find = '''
 replace = '''
     ? ExitCode.failure
 '''
-catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'on pico/daemon/restart: answers Restarting, then shuts down as on SIGTERM and exits 3' }
+catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'on pico/daemon/restart, once though two clients call it together: one answers Restarting, the other Restarting or ends with the shutdown, then it shuts down as on SIGTERM and exits 3' }
 
 [[mutant]]
 id = 'daemon: the restart exit code is not the one pico-launcher respawns on'
@@ -235,7 +235,7 @@ find = '''
 replace = '''
     const restart = Deferred.succeed(stop, "restart");
 '''
-catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'on pico/daemon/restart: answers Restarting, then shuts down as on SIGTERM and exits 3' }
+catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'on pico/daemon/restart, once though two clients call it together: one answers Restarting, the other Restarting or ends with the shutdown, then it shuts down as on SIGTERM and exits 3' }
 
 [[mutant]]
 id = 'daemon: pico/daemon is missing from the builtins'
@@ -251,7 +251,7 @@ id = 'daemon: the restart action answers without restarting'
 file = 'packages/daemon/src/restart.ts'
 find = 'Effect.as(restart, Restarting.make({}))'
 replace = 'Effect.succeed(Restarting.make({}))'
-catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'on pico/daemon/restart: answers Restarting, then shuts down as on SIGTERM and exits 3' }
+catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'on pico/daemon/restart, once though two clients call it together: one answers Restarting, the other Restarting or ends with the shutdown, then it shuts down as on SIGTERM and exits 3' }
 
 [[mutant]]
 id = 'daemon: a daemon its launcher started ignores the end of its stdin'
@@ -281,14 +281,14 @@ id = 'daemon: a launcher that died before the daemon started leaves the daemon r
 file = 'packages/daemon/src/daemon.ts'
 find = '(gone) => gone || !alive(Number(launcher))'
 replace = '(gone) => gone'
-catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'when PICO_LAUNCHER_PID names a launcher that died before the daemon started and its stdin ends: shuts down as on SIGTERM and exits 0' }
+catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'when PICO_LAUNCHER_PID names a launcher that died before the daemon started, reaped or not yet, and its stdin ends: shuts down as on SIGTERM and exits 0' }
 
 [[mutant]]
 id = 'daemon: a launcher that died but was not reaped yet counts as alive'
 file = 'packages/daemon/src/daemon.ts'
 find = 'state.trimStart().startsWith("Z")'
 replace = 'false'
-catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'when PICO_LAUNCHER_PID names a launcher that died but was not reaped yet and its stdin ends: shuts down as on SIGTERM and exits 0' }
+catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'when PICO_LAUNCHER_PID names a launcher that died before the daemon started, reaped or not yet, and its stdin ends: shuts down as on SIGTERM and exits 0' }
 
 [[mutant]]
 id = 'daemon: a PICO_LAUNCHER_PID the daemon may not signal counts as a dead launcher'
@@ -374,7 +374,7 @@ id = 'daemon: an unreadable plugins.json fails before the host reports it'
 file = 'packages/daemon/src/loaded-plugins.ts'
 find = '    const readable = installed(home).pipe(Effect.orElseSucceed(Option.none<string>));'
 replace = '    const readable = installed(home);'
-catcher = { test = 'packages/runtime/src/disk-plugins.test.ts', title = 'pico-runtime daemon with plugins installed on disk > exits 78 naming state/plugins.json when it cannot be read, before it writes server.json' }
+catcher = { test = 'packages/runtime/src/daemon.test.ts', title = 'exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, keeping a reason that spans lines on its line, 78 naming state/plugins.json when it cannot be read, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home cannot be made' }
 
 [[mutant]]
 id = "daemon: plugins get the pico home as their homedir"
@@ -388,18 +388,18 @@ id = "daemon: a missing HOME falls back to the root directory"
 file = 'packages/daemon/src/homedir.ts'
 find = 'Effect.mapError((error) => new NoHomedir({ message: error.reason.description ?? error.message })),'
 replace = 'Effect.orElseSucceed(() => "/"),'
-catcher = { test = 'packages/runtime/src/daemon.test.ts', title = 'exits 78 naming HOME when HOME is not set, rather than taking the homedir from the user database' }
+catcher = { test = 'packages/runtime/src/daemon.test.ts', title = 'exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, keeping a reason that spans lines on its line, 78 naming state/plugins.json when it cannot be read, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home cannot be made' }
 
 [[mutant]]
 id = "daemon: a missing HOME is reported with the platform error's prefix"
 file = 'packages/daemon/src/homedir.ts'
 find = 'error.reason.description ?? error.message'
 replace = 'error.message'
-catcher = { test = 'packages/runtime/src/daemon.test.ts', title = 'exits 78 naming HOME when HOME is not set, rather than taking the homedir from the user database' }
+catcher = { test = 'packages/runtime/src/daemon.test.ts', title = 'exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, keeping a reason that spans lines on its line, 78 naming state/plugins.json when it cannot be read, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home cannot be made' }
 
 [[mutant]]
 id = "daemon: a missing HOME exits 1"
 file = 'packages/daemon/src/exit-code.ts'
 find = 'failure instanceof Host.BadConfig || failure instanceof NoHomedir'
 replace = 'failure instanceof Host.BadConfig'
-catcher = { test = 'packages/runtime/src/daemon.test.ts', title = 'exits 78 naming HOME when HOME is not set, rather than taking the homedir from the user database' }
+catcher = { test = 'packages/runtime/src/daemon.test.ts', title = 'exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, keeping a reason that spans lines on its line, 78 naming state/plugins.json when it cannot be read, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home cannot be made' }

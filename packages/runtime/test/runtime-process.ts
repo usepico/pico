@@ -129,6 +129,8 @@ export const usageErrors = (root: string) => {
     [["--home", home, "daemon", "extra"], 'Unexpected positional argument: "extra"'],
     [["-h", "version", "extra"], 'Unexpected positional argument: "extra"'],
     [["--home", home, "--version"], "Unrecognized flag: --version"],
+    [["--home", home, "update"], "Missing required flag: --checkout"],
+    [["--home", home, "update", "--checkout", ""], "Missing value for flag --checkout"],
     [["--home", home], ""],
   ] as const;
 };

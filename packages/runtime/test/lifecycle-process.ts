@@ -1,5 +1,5 @@
 import * as Effect from "effect/Effect";
-import { finished, writeFile } from "./runtime-process.ts";
+import { finished, tempDir, writeFile } from "./runtime-process.ts";
 
 const repo = `${import.meta.dirname}/../../..`;
 const main = `${import.meta.dirname}/../src/main.ts`;
@@ -77,11 +77,9 @@ const daemons = (root: string) => ({
   "held-stop": stopAfter(root, `until [ -e "${root}/stop" ]; do sleep 0.02; done`),
 });
 
-export const installed = (
-  root: string,
-  binaries: Built,
-  daemon: keyof ReturnType<typeof daemons> = "plain",
-) =>
+type Daemon = keyof ReturnType<typeof daemons>;
+
+export const installed = (root: string, binaries: Built, daemon: Daemon = "plain") =>
   Effect.gen(function* () {
     const home = `${root}/home`;
     const runtime = `${root}/build/pico-runtime`;
@@ -163,3 +161,20 @@ export const leftRunning = (binaries: Built, home: string) =>
 
 export const withoutPids = (text: string, home: string) =>
   text.replaceAll(home, "<home>").replaceAll(/pid \d+/gu, "pid <pid>");
+
+// A home installed in a temporary root, whose launcher and daemon the scope kills if they are left running.
+export const homeWith = (build: Effect.Effect<Built>, daemon: Daemon = "plain") =>
+  Effect.gen(function* () {
+    const root = yield* tempDir;
+    const binaries = yield* build;
+    const home = yield* installed(root, binaries, daemon);
+    yield* Effect.addFinalizer(() => leftRunning(binaries, home));
+    return {
+      root,
+      home,
+      binaries,
+      run: (args: ReadonlyArray<string>, env?: Readonly<Record<string, string>>) =>
+        pico(binaries, root, ["--home", home, ...args], env),
+      status: () => launcherStatus(binaries, home),
+    };
+  });

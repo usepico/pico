@@ -44,7 +44,7 @@ const rows = (entries: ReadonlyArray<{ readonly seq: number; readonly kind: stri
 
 describe("pico/prune", () => {
   it.effect(
-    "keeps the inputs, foreign entries and last text reply of each run up to the last that ended Done, at their seqs, and every entry after it, so a run of calls alone leaves its input and a run before any Done stays whole; drops entries in filter and writes none",
+    "keeps the inputs, foreign entries and last text reply of each run up to the last that ended Done, at their seqs, and every entry after it, so a run of calls alone leaves its input and a run before any Done stays whole with its calls and native data; drops entries in filter and writes none",
     () =>
       Effect.gen(function* () {
         const extended: Array<ReadonlyArray<LoopEntry>> = [];
@@ -60,7 +60,9 @@ describe("pico/prune", () => {
               yield* Actions.call(interrupt, { session: S1 });
               yield* untilRunEnds(S1, 1);
               yield* sendText(2, "U2");
-              yield* answer(replyWith([thinking, call("c1")]));
+              yield* answer(
+                replyWith([thinking, { type: "text", text: "x" }, call("c1")], { signed: "R0" }),
+              );
               yield* answer(replyWith([thinking, { type: "text", text: "c1" }], { signed: "R1" }));
               yield* untilRunEnds(S1, 2);
               yield* Actions.call(TranscriptApi.actions.write, {
@@ -89,7 +91,11 @@ describe("pico/prune", () => {
           assistant([call("c0")]),
           result("c0", true, "interrupted: the run ended"),
         ];
-        const r2 = [user("U2"), assistant([thinking, call("c1")]), result("c1", false, "ok")];
+        const r2 = [
+          user("U2"),
+          assistant([thinking, { type: "text", text: "x" }, call("c1")], { signed: "R0" }),
+          result("c1", false, "ok"),
+        ];
         const r3 = [
           assistant([{ type: "text", text: "a" }, call("c4")], { signed: "R2" }),
           result("c4", false, "ok"),

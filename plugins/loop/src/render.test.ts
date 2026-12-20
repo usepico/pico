@@ -3,11 +3,11 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
-import { Actions, Hooks } from "@usepico/kernel-api";
-import { LoopApi } from "@usepico/loop/api";
+import { Actions, Hooks, PluginName } from "@usepico/kernel-api";
+import { InputId, LoopApi, type LoopEntry } from "@usepico/loop/api";
 import { type Message, ToolCallId, ToolName } from "@usepico/models/api";
 import { transcript } from "@usepico/transcript";
-import { TranscriptApi } from "@usepico/transcript/api";
+import { Seq, TranscriptApi } from "@usepico/transcript/api";
 import {
   answer,
   asUi,
@@ -209,6 +209,79 @@ describe("pico/loop/render", () => {
         const { through: _, ...sent } = seen.rendered;
         expect(sent).toStrictEqual(seen.latest);
         expect(seen.after).toBe(seen.before);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "while a tool call of the run executes, fails when a request handler adds an entry between through and the session's newest seq, and renders the entry a handler adds above that seq as the last message",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        const started = yield* Deferred.make<void>();
+        const release = yield* Deferred.make<void>();
+        let above = false;
+        const seen = yield* asUi(
+          models,
+          Effect.gen(function* () {
+            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+            yield* Actions.call(send, { session: S1, id: I1, text: "A" });
+            yield* answer(models, replyWith([callOf("c1", "sleep")]));
+            yield* Deferred.await(started);
+            const entries = yield* readAll(S1);
+            const failed = yield* Effect.flip(
+              Effect.andThen(Actions.call(render, { session: S1 }), Effect.die("it rendered")),
+            );
+            above = true;
+            const rendered = yield* Actions.call(render, { session: S1 });
+            yield* Deferred.succeed(release, undefined);
+            yield* answer(models, text("好了"));
+            yield* until(S1, runEnds(1));
+            return { entries, failed: failed.reason.message, rendered };
+          }),
+          {
+            more: () =>
+              Effect.andThen(
+                Hooks.on(
+                  LoopApi.hooks.request,
+                  (value) =>
+                    Effect.succeed({
+                      ...value,
+                      entries: [
+                        ...value.entries,
+                        {
+                          seq: Seq.make(
+                            above ? value.last + 1 : (value.entries.at(-1)?.seq ?? 0) + 1,
+                          ),
+                          kind: "input",
+                          key: InputId.make("01KDVDNC7Q2YJ4TW0N8X9PRB5M"),
+                          data: { from: PluginName.make("test/x"), notice: true, text: "INDEX" },
+                        } satisfies LoopEntry,
+                      ],
+                    }),
+                  { stage: "extend" },
+                ),
+                Hooks.on(
+                  LoopApi.hooks["tool-call"],
+                  (value) =>
+                    Effect.gen(function* () {
+                      yield* Deferred.succeed(started, undefined);
+                      yield* Deferred.await(release);
+                      return { ...value, result: { failed: false, text: "slept" } };
+                    }),
+                  { stage: "extend" },
+                ),
+              ),
+          },
+        );
+        const runStart = seen.entries.find(({ kind }) => kind === "run-start")?.seq;
+        const newest = seen.entries.at(-1);
+        expect(newest?.kind).toBe("model-result");
+        expect(seen.failed).toBe(
+          `the request hook added an entry of kind input at seq ${(runStart ?? 0) + 1}, at or below the session's newest seq ${newest?.seq}; an added entry needs a seq above ${newest?.seq}`,
+        );
+        if (!("messages" in seen.rendered)) return expect.fail("rendered NoSession");
+        expect(seen.rendered.through).toBe(runStart);
+        expect(seen.rendered.messages).toStrictEqual([user("A"), user("[from test/x]\nINDEX")]);
       }).pipe(Effect.scoped),
   );
 

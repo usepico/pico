@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { Actions, Hooks, PluginName } from "@usepico/kernel-api";
-import { LoopApi, type LoopEntry } from "@usepico/loop/api";
+import { isForeign, LoopApi, type LoopEntry } from "@usepico/loop/api";
 import { type Reply, ToolCallId, ToolName } from "@usepico/models/api";
 import { Seq } from "@usepico/transcript/api";
 import {
@@ -63,7 +63,16 @@ const runEnd = (at: number): LoopEntry => ({
   data: { _tag: "Interrupted" },
 });
 
-// The messages the model gets when a request handler replaces the session's entries with these.
+// entry moved above last, as a request handler must add it; a reply's seen moves with it.
+const above = (last: Seq, entry: LoopEntry): LoopEntry => {
+  const at = Seq.make(last + entry.seq);
+  return !isForeign(entry) && entry.kind === "model-result"
+    ? { ...entry, seq: at, data: { ...entry.data, seen: Seq.make(last + entry.data.seen) } }
+    : { ...entry, seq: at };
+};
+
+// The messages the model gets when a request handler replaces the session's entries with these,
+// moved above the session's newest seq.
 const messagesFor = (entries: ReadonlyArray<LoopEntry>) =>
   Effect.gen(function* () {
     const models = yield* scriptedModels;
@@ -78,9 +87,15 @@ const messagesFor = (entries: ReadonlyArray<LoopEntry>) =>
       }),
       {
         more: () =>
-          Hooks.on(LoopApi.hooks.request, (value) => Effect.succeed({ ...value, entries }), {
-            stage: "extend",
-          }),
+          Hooks.on(
+            LoopApi.hooks.request,
+            (value) =>
+              Effect.succeed({
+                ...value,
+                entries: entries.map((entry) => above(value.last, entry)),
+              }),
+            { stage: "init" },
+          ),
       },
     );
     return request.messages;

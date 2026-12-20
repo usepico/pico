@@ -114,11 +114,12 @@ export const LoopApi = Plugin.api("pico/loop", {
   hooks: {
     request: Hook.define({
       description:
-        "Runs before each model request of a run, and for each pico/loop/render, which may find no run open. The value is the session, its cwd, fixed for the run, and the request: model, system parts, tools, and entries, which start as the session's entries in seq order up to the newest the request reads, other plugins' kinds included. Init handlers choose the entries the request starts from, as pico/rewind hides rewound ones. Extend handlers append system parts, tools and entries. Filter handlers may drop tools, and drop or change entries. A handler that picks entries by kind keeps the kinds it does not know. The loop sends the system parts sorted by priority, lowest first and ties in append order. The returned entries shape only this request's messages: the loop never writes them and decides the run's next step from the transcript alone.",
+        "Runs before each model request of a run, and for each pico/loop/render, which may find no run open. The value is the session, its cwd, fixed for the run, and the request: model, system parts, tools, and entries, which start as the session's entries in seq order up to the newest the request reads, other plugins' kinds included. Init handlers choose the entries the request starts from, as pico/rewind hides rewound ones. Extend handlers append system parts, tools and entries. last is the seq of the session's newest entry when the loop built the request, also when entries stop before it. An entry a handler adds takes a seq above last, so it never shares a seq with an entry of the session, including one an init handler hid; a returned entry at or below last that does not match one of the entries the hook started with by seq, kind and key fails the request: the run ends Failed and pico/loop/render fails. Filter handlers may drop tools, and drop or change entries. A handler that picks entries by kind keeps the kinds it does not know. The loop sends the system parts sorted by priority, lowest first and ties in append order. The returned entries shape only this request's messages: the loop never writes them and decides the run's next step from the transcript alone.",
       value: Schema.Struct({
         session: SessionId,
         cwd: Schema.String,
         model: ModelRef,
+        last: Seq,
         system: Schema.Array(Schema.Struct({ priority: Schema.Finite, text: Schema.String })),
         tools: Schema.Array(Tool),
         entries: Schema.Array(LoopEntry),

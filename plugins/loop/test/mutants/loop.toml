@@ -508,8 +508,8 @@ catcher = { test = 'plugins/loop/src/tool-calls.test.ts', title = 'answers each 
 [[mutant]]
 id = "loop: the request hook gets no cwd"
 file = 'plugins/loop/src/run.ts'
-find = 'renderRequest(session, cwd, step.model, entries.slice())'
-replace = 'renderRequest(session, "", step.model, entries.slice())'
+find = 'renderRequest(session, cwd, step.model, entries.slice(), seen)'
+replace = 'renderRequest(session, "", step.model, entries.slice(), seen)'
 catcher = { test = 'plugins/loop/src/tool-calls.test.ts', title = "carry the session's working directory as cwd on every request and call of a run, and of the run a restart resumes" }
 
 [[mutant]]
@@ -760,16 +760,16 @@ catcher = { test = 'plugins/loop/src/await-input.test.ts', title = 'answers Arri
 [[mutant]]
 id = 'loop: the request hook gets no entries'
 file = 'plugins/loop/src/run.ts'
-find = 'renderRequest(session, cwd, step.model, entries.slice())'
-replace = 'renderRequest(session, cwd, step.model, [])'
-catcher = { test = 'plugins/loop/src/request.test.ts', title = "are the session's loop entries in the transcript, in seq order, and the value has no messages" }
+find = 'renderRequest(session, cwd, step.model, entries.slice(), seen)'
+replace = 'renderRequest(session, cwd, step.model, [], seen)'
+catcher = { test = 'plugins/loop/src/request.test.ts', title = "are the session's loop entries in the transcript, in seq order, last is the newest one's seq, and the value has no messages" }
 
 [[mutant]]
 id = "loop: the request hook gets the run's own entries array, which grows after the request"
 file = 'plugins/loop/src/run.ts'
-find = 'renderRequest(session, cwd, step.model, entries.slice())'
-replace = 'renderRequest(session, cwd, step.model, entries)'
-catcher = { test = 'plugins/loop/src/request.test.ts', title = "are the session's loop entries in the transcript, in seq order, and the value has no messages" }
+find = 'renderRequest(session, cwd, step.model, entries.slice(), seen)'
+replace = 'renderRequest(session, cwd, step.model, entries, seen)'
+catcher = { test = 'plugins/loop/src/request.test.ts', title = "are the session's loop entries in the transcript, in seq order, last is the newest one's seq, and the value has no messages" }
 
 [[mutant]]
 id = "loop: the model gets the session's entries instead of the request hook's"
@@ -1307,8 +1307,8 @@ catcher = { test = 'plugins/loop/src/render.test.ts', title = 'while a tool call
 [[mutant]]
 id = 'loop: render runs no request hook'
 file = 'plugins/loop/src/render.ts'
-find = 'Hooks.run(LoopApi.hooks.request, { session, cwd, model, system: [], tools: [], entries }),'
-replace = 'Effect.succeed({ session, cwd, model, system: [], tools: [], entries }),'
+find = 'const request = yield* Hooks.run(LoopApi.hooks.request, {'
+replace = 'const request = yield* Effect.succeed({'
 catcher = { test = 'plugins/loop/src/render.test.ts', title = 'renders what the next run sends: its request has the same model, system, tools and cache key, and the rendered messages then the new input' }
 
 [[mutant]]
@@ -1365,3 +1365,57 @@ replace = '''
     const { folded, read } = yield* catchUp(session, nothingFolded);
 '''
 catcher = { test = 'plugins/loop/src/render.test.ts', title = 'answers NoSession when the session is deleted between two pages of its entries' }
+
+[[mutant]]
+id = "loop: the request hook's last is one below the session's newest seq"
+file = 'plugins/loop/src/render.ts'
+find = '''
+      last,
+      system: [],
+'''
+replace = '''
+      last: (last - 1) as Seq,
+      system: [],
+'''
+catcher = { test = 'plugins/loop/src/request.test.ts', title = "are the session's loop entries in the transcript, in seq order, last is the newest one's seq, and the value has no messages" }
+
+[[mutant]]
+id = 'loop: an entry a request handler adds at or below last reaches the model'
+file = 'plugins/loop/src/render.ts'
+find = 'const added = addedBelow(entries, request.entries, last);'
+replace = 'const added = addedBelow(entries, [], last);'
+catcher = { test = 'plugins/loop/src/request.test.ts', title = 'at the seq of a session entry of another kind fails the request: the run ends Failed and render fails, both naming the seq and the newest seq; above last it reaches the model' }
+
+[[mutant]]
+id = 'loop: an entry a request handler adds above last fails the request'
+file = 'plugins/loop/src/render.ts'
+find = '    if (entry.seq > last) return false;'
+replace = '    if (entry.seq > last + 1) return false;'
+catcher = { test = 'plugins/loop/src/request.test.ts', title = 'at the seq of a session entry of another kind fails the request: the run ends Failed and render fails, both naming the seq and the newest seq; above last it reaches the model' }
+
+[[mutant]]
+id = "loop: an entry a request handler adds at a session input's seq with another key reaches the model"
+file = 'plugins/loop/src/render.ts'
+find = ' && keyOf(a) === keyOf(b);'
+replace = ';'
+catcher = { test = 'plugins/loop/src/request.test.ts', title = 'at the seq of a session input with another key fails the request, while a filter handler that changes the data of an entry in place reaches the model' }
+
+[[mutant]]
+id = 'loop: a request handler that changes the data of an entry fails the request'
+file = 'plugins/loop/src/render.ts'
+find = ' && keyOf(a) === keyOf(b);'
+replace = ' && keyOf(a) === keyOf(b) && a.data === b.data;'
+catcher = { test = 'plugins/loop/src/request.test.ts', title = 'at the seq of a session input with another key fails the request, while a filter handler that changes the data of an entry in place reaches the model' }
+
+[[mutant]]
+id = "loop: render checks added entries against through, not the session's newest seq"
+file = 'plugins/loop/src/render.ts'
+find = '''
+      read.filter(({ seq }) => seq <= through),
+      last,
+'''
+replace = '''
+      read.filter(({ seq }) => seq <= through),
+      through,
+'''
+catcher = { test = 'plugins/loop/src/render.test.ts', title = "while a tool call of the run executes, fails when a request handler adds an entry between through and the session's newest seq, and renders the entry a handler adds above that seq as the last message" }

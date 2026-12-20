@@ -437,6 +437,7 @@ describe("the request hook", () => {
           session: S1,
           cwd: "/tmp/w",
           model: fable,
+          last: values[0]?.entries.at(-1)?.seq,
           system: [],
           tools: [],
           entries: [],

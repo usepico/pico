@@ -85,7 +85,10 @@ export const memory = Plugin.define(MemoryApi, {
           run: ({ session, version }) =>
             Effect.gen(function* () {
               const found = yield* store.at(session, version);
-              if (found === undefined)
+              const {
+                entries: [first],
+              } = yield* Actions.call(TranscriptApi.actions.read, { session, limit: 1 });
+              if (found === undefined || found.anchor < (first?.seq ?? Number.POSITIVE_INFINITY))
                 return yield* ActionFailed.failed(`this session has no memory version ${version}`);
               if (found._tag === "Forgot")
                 return yield* ActionFailed.failed(

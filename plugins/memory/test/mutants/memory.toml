@@ -105,15 +105,15 @@ catcher = { test = 'plugins/memory/src/read.test.ts', title = 'refuse as invalid
 [[mutant]]
 id = 'memory: a carriage return passes as one line'
 file = 'plugins/memory/src/api.ts'
-find = '/^[^\r\n]+$/u'
-replace = '/^[^\n]+$/u'
+find = '/^[^\n\v\f\r\u0085\u2028\u2029]+$/u'
+replace = '/^[^\n\v\f\u0085\u2028\u2029]+$/u'
 catcher = { test = 'plugins/memory/src/read.test.ts', title = 'refuse as invalid a body over 8192 bytes in UTF-8' }
 
 [[mutant]]
 id = 'memory: an empty key or summary passes'
 file = 'plugins/memory/src/api.ts'
-find = '/^[^\r\n]+$/u'
-replace = '/^[^\r\n]*$/u'
+find = '/^[^\n\v\f\r\u0085\u2028\u2029]+$/u'
+replace = '/^[^\n\v\f\r\u0085\u2028\u2029]*$/u'
 catcher = { test = 'plugins/memory/src/read.test.ts', title = 'refuse as invalid a body over 8192 bytes in UTF-8' }
 
 [[mutant]]
@@ -260,3 +260,31 @@ file = 'plugins/memory/src/index.ts'
 find = 'seq: Seq.make((request.entries.at(-1)?.seq ?? -1) + 1),'
 replace = 'seq: Seq.make(request.entries.at(-1)?.seq ?? 0),'
 catcher = { test = 'plugins/memory/src/memory.test.ts', title = 'numbers the notice one past the last entry' }
+
+[[mutant]]
+id = 'memory: a U+2028 or U+2029 passes as one line'
+file = 'plugins/memory/src/api.ts'
+find = '/^[^\n\v\f\r\u0085\u2028\u2029]+$/u'
+replace = '/^[^\n\v\f\r\u0085]+$/u'
+catcher = { test = 'plugins/memory/src/read.test.ts', title = 'refuse as invalid a body over 8192 bytes in UTF-8' }
+
+[[mutant]]
+id = 'memory: a version of a session with no entries reads'
+file = 'plugins/memory/src/index.ts'
+find = 'found.anchor < (first?.seq ?? Number.POSITIVE_INFINITY)'
+replace = 'found.anchor < (first?.seq ?? 0)'
+catcher = { test = 'plugins/memory/src/deleted.test.ts', title = 'reads as not found when the start-up sweep fails' }
+
+[[mutant]]
+id = 'memory: a version older than the session reads'
+file = 'plugins/memory/src/index.ts'
+find = 'found.anchor < (first?.seq ?? Number.POSITIVE_INFINITY)'
+replace = 'first === undefined'
+catcher = { test = 'plugins/memory/src/deleted.test.ts', title = 'reads as not found in a session created since under the same id' }
+
+[[mutant]]
+id = 'memory: the start-up sweep drops versions written after it began'
+file = 'plugins/memory/src/store.ts'
+find = 'WHERE id <= ${through} AND session NOT IN'
+replace = 'WHERE session NOT IN'
+catcher = { test = 'plugins/memory/src/deleted.test.ts', title = 'keeps the versions written after it began' }

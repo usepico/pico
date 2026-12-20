@@ -12,7 +12,7 @@ export const Version = Schema.Int.check(Schema.isGreaterThan(0)).pipe(
 );
 export type Version = typeof Version.Type;
 
-const oneLine = Schema.isPattern(/^[^\r\n]+$/u, {
+const oneLine = Schema.isPattern(/^[^\n\v\f\r\u0085\u2028\u2029]+$/u, {
   expected: "one line of text, without line breaks",
 });
 

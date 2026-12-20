@@ -36,7 +36,7 @@ const longSummary = `${longestSummary}x`;
 
 describe("memory_write, memory_forget and memory_read", () => {
   it.effect(
-    "refuse as invalid a body over 8192 bytes in UTF-8, a key over 256, a summary over 1024, and a key or summary that is empty or holds a line break, writing no version; keep a body of 8192 bytes, which memory_read shows and the notice marks",
+    "refuse as invalid a body over 8192 bytes in UTF-8, a key over 256, a summary over 1024, and a key or summary that is empty or holds a line break of any kind, writing no version; keep a body of 8192 bytes, which memory_read shows and the notice marks",
     () =>
       Effect.gen(function* () {
         const value = yield* withMemory(() =>
@@ -57,6 +57,8 @@ describe("memory_write, memory_forget and memory_read", () => {
               yield* at({ key: "finding\nlru" }),
               yield* at({ summary: "" }),
               yield* at({ summary: "the cap\r" }),
+              yield* at({ key: "finding\u2028lru" }),
+              yield* at({ summary: "the\u2029cap" }),
               yield* at({ key: longKey }),
               yield* at({ summary: longSummary }),
             ].map(({ reason }) => reason);
@@ -79,7 +81,7 @@ describe("memory_write, memory_forget and memory_read", () => {
           }),
         );
         expect(value).toStrictEqual({
-          refused: ["Invalid", "Invalid", "Invalid", "Invalid", "Invalid", "Invalid", "Invalid"],
+          refused: Array.from({ length: 9 }, () => "Invalid"),
           none: { reason: "Failed", message: "this session has no memory version 1" },
           version: 1,
           read: {

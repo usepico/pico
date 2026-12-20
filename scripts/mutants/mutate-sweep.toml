@@ -8,6 +8,39 @@ catcher = { test = 'scripts/mutate-sweep.test.ts', title = 'prints each survived
 [[mutant]]
 id = 'mutate-sweep: a package with uncommitted changes is swept'
 file = 'scripts/mutate-sweep.ts'
-find = 'if (status.stdout !== "")'
+find = 'if (unrestorable.length > 0)'
 replace = 'if (false)'
-catcher = { test = 'scripts/mutate-sweep.test.ts', title = 'refuses a package with uncommitted changes and leaves them in place' }
+catcher = { test = 'scripts/mutate-sweep.test.ts', title = 'refuses a package with a changed file and leaves every file in place' }
+
+[[mutant]]
+id = 'mutate-sweep: an ignored file in src is swept'
+file = 'scripts/mutate-sweep.ts'
+find = '(!line.startsWith("!! ") || line.startsWith(`!! ${dir}/src/`))'
+replace = '!line.startsWith("!! ")'
+catcher = { test = 'scripts/mutate-sweep.test.ts', title = 'refuses a package with an ignored file in src and leaves every file in place' }
+
+[[mutant]]
+id = 'mutate-sweep: a second sweep starts while one runs'
+file = 'scripts/mutate-sweep.ts'
+find = 'mkdirSync(strykerTemp);'
+replace = 'mkdirSync(strykerTemp, { recursive: true });'
+catcher = { test = 'scripts/mutate-sweep.test.ts', title = "refuses a package with another sweep's .stryker-tmp and leaves every file in place" }
+
+[[mutant]]
+id = 'mutate-sweep: a refused sweep keeps the lock'
+file = 'scripts/mutate-sweep.ts'
+find = """
+    rmSync(strykerTemp, { recursive: true, force: true });
+    fail(message, 1);
+"""
+replace = """
+    fail(message, 1);
+"""
+catcher = { test = 'scripts/mutate-sweep.test.ts', title = 'refuses a package with a changed file and leaves every file in place' }
+
+[[mutant]]
+id = 'mutate-sweep: a package dir with a space is passed to the shell'
+file = 'scripts/mutate-sweep.ts'
+find = 'if (!/^[\w./-]+$/u.test(dir))'
+replace = 'if (false)'
+catcher = { test = 'scripts/mutate-sweep.test.ts', title = 'refuses a package with a space in its path and leaves every file in place' }

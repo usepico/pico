@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -74,23 +74,72 @@ it("prints each survived mutant on one line as file:line, mutator, and original 
   expect(counts(report)).toBe("5 mutants: 3 Survived, 1 Killed, 1 Timeout");
 });
 
-it("refuses a package with uncommitted changes and leaves them in place", () => {
+const files = (root: string) =>
+  Object.fromEntries(
+    readdirSync(root, { recursive: true, withFileTypes: true })
+      .filter((entry) => !entry.parentPath.includes(".git") && entry.name !== ".git")
+      .map((entry) => {
+        const path = join(entry.parentPath, entry.name);
+        return [path, entry.isFile() ? readFileSync(path, "utf8") : null];
+      }),
+  );
+
+it.each([
+  {
+    what: "a changed file",
+    dir: "pkg",
+    made: "pkg/src/a.ts",
+    code: 1,
+    says: "pkg has uncommitted changes",
+  },
+  {
+    what: "an ignored file in src",
+    dir: "pkg",
+    made: "pkg/src/local.ts",
+    code: 1,
+    says: "!! pkg/src/local.ts",
+  },
+  {
+    what: "another sweep's .stryker-tmp",
+    dir: "pkg",
+    made: ".stryker-tmp/backup-1",
+    code: 1,
+    says: ".stryker-tmp exists",
+  },
+  {
+    what: "a space in its path",
+    dir: "my pkg",
+    made: "my pkg/src/b.ts",
+    code: 2,
+    says: "may contain only",
+  },
+])("refuses a package with $what and leaves every file in place", ({ dir, made, code, says }) => {
   const root = mkdtempSync(join(tmpdir(), "mutate-sweep-"));
   roots.push(root);
   const git = (...args: string[]) =>
     spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], {
       cwd: root,
     });
-  mkdirSync(join(root, "pkg/src"), { recursive: true });
-  writeFileSync(join(root, "pkg/src/a.ts"), "export const a = 1;\n");
+  for (const src of ["pkg/src", "my pkg/src"]) {
+    mkdirSync(join(root, src), { recursive: true });
+    writeFileSync(join(root, src, "a.ts"), "export const a = 1;\n");
+  }
+  writeFileSync(join(root, ".gitignore"), "local.ts\n");
   git("init", "-q");
   git("add", "-A");
   git("commit", "-q", "--no-gpg-sign", "-m", "base");
-  writeFileSync(join(root, "pkg/src/a.ts"), "export const a = 2;\n");
+  mkdirSync(join(root, made, ".."), { recursive: true });
+  writeFileSync(join(root, made), "export const a = 2;\n");
+  const before = files(root);
 
-  const run = spawnSync(process.execPath, [script, "pkg"], { cwd: root, encoding: "utf8" });
+  // A missing TMPDIR stops a sweep that gets past its checks before it starts Stryker.
+  const run = spawnSync(process.execPath, [script, dir], {
+    cwd: root,
+    encoding: "utf8",
+    env: { ...process.env, TMPDIR: join(root, "missing") },
+  });
 
-  expect(run.status).toBe(1);
-  expect(run.stderr).toContain("pkg has uncommitted changes");
-  expect(readFileSync(join(root, "pkg/src/a.ts"), "utf8")).toBe("export const a = 2;\n");
+  expect(run.status).toBe(code);
+  expect(run.stderr).toContain(says);
+  expect(files(root)).toEqual(before);
 });

@@ -16,8 +16,9 @@ Stryker's JSON report:
 
   file:line  mutator  original -> replacement
 
-Run it by hand, one sweep at a time, on a package with no uncommitted changes.
-It takes minutes; do not edit the package while it runs.
+Run it by hand, one sweep at a time, on a package with no uncommitted changes
+and no ignored files in src. It takes minutes; do not edit the package while
+it runs.
 
 A survivor is a real gap when a plausible single-point bug in src/ produces it
 and a user of the package could observe it. Close each gap with one test change
@@ -101,18 +102,33 @@ if (import.meta.main) {
   }
   const root = process.cwd();
   const dir = relative(root, resolve(args[0] ?? ""));
+  if (!/^[\w./-]+$/u.test(dir))
+    fail(`${dir}: a package dir may contain only letters, digits, and . _ / -`, 2);
   if (!existsSync(join(dir, "src"))) fail(`${dir}/src does not exist`, 2);
-  if (existsSync(strykerTemp))
+  try {
+    mkdirSync(strykerTemp);
+  } catch {
     fail(
       `${strykerTemp} exists: another sweep is running, or one was killed. Once none runs, restore the swept package with git checkout -- <package dir> and delete ${strykerTemp}.`,
       1,
     );
-  const status = spawnSync("git", ["status", "--porcelain", "--", dir], { encoding: "utf8" });
-  if (status.status !== 0) fail(`git status failed: ${status.stderr.trim()}`, 1);
-  if (status.stdout !== "")
-    fail(
-      `${dir} has uncommitted changes, and the sweep restores it from git when it ends; commit or stash them first:\n${status.stdout}`,
-      1,
+  }
+  const refuse = (message: string) => {
+    rmSync(strykerTemp, { recursive: true, force: true });
+    fail(message, 1);
+  };
+  const status = spawnSync("git", ["status", "--porcelain", "--ignored", "--", dir], {
+    encoding: "utf8",
+  });
+  if (status.status !== 0) refuse(`git status failed: ${status.stderr.trim()}`);
+  const unrestorable = status.stdout
+    .split("\n")
+    .filter(
+      (line) => line !== "" && (!line.startsWith("!! ") || line.startsWith(`!! ${dir}/src/`)),
+    );
+  if (unrestorable.length > 0)
+    refuse(
+      `${dir} has uncommitted changes or ignored files in src, and the sweep restores it from git when it ends; commit, stash or move them first:\n${unrestorable.join("\n")}`,
     );
 
   const work = mkdtempSync(join(tmpdir(), "mutate-sweep-"));
@@ -136,6 +152,7 @@ if (import.meta.main) {
       jsonReporter: { fileName: reportFile },
       inPlace: true,
       tempDirName: strykerTemp,
+      cleanTempDir: false,
       disableTypeChecks: false,
       plugins: [],
       checkers: [],

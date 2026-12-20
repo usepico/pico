@@ -115,4 +115,42 @@ describe("tail", () => {
         expect(early.length).toBeLessThan(sent.length);
       }).pipe(Effect.scoped),
   );
+
+  it.effect("keeps the CPU idle while no entry is sent", () =>
+    Effect.gen(function* () {
+      const dir = yield* dataDir;
+      const busy = yield* asChat(
+        dir,
+        Effect.gen(function* () {
+          const entries = yield* Actions.subscribe(tail, {});
+          yield* Effect.forkChild(Stream.runDrain(entries));
+          yield* Effect.replicateEffect(Effect.yieldNow, 10, { discard: true });
+          const start = process.cpuUsage();
+          yield* Effect.replicateEffect(Effect.yieldNow, 200, { discard: true });
+          const { user, system } = process.cpuUsage(start);
+          return user + system;
+        }),
+      );
+      expect(busy).toBeLessThan(50_000);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("keeps no memory for tails that have closed", () =>
+    Effect.gen(function* () {
+      const dir = yield* dataDir;
+      const retained = yield* asChat(
+        dir,
+        Effect.gen(function* () {
+          const openAndClose = Effect.scoped(Effect.asVoid(Actions.subscribe(tail, {})));
+          yield* Effect.replicateEffect(openAndClose, 500, { discard: true });
+          Bun.gc(true);
+          const before = process.memoryUsage().heapUsed;
+          yield* Effect.replicateEffect(openAndClose, 5000, { discard: true });
+          Bun.gc(true);
+          return process.memoryUsage().heapUsed - before;
+        }),
+      );
+      expect(retained).toBeLessThan(1_000_000);
+    }).pipe(Effect.scoped),
+  );
 });

@@ -288,9 +288,19 @@ catcher = { test = 'plugins/repl/src/lifecycle.test.ts', title = 'is not stopped
 [[mutant]]
 id = 'repl: a kernel whose cell computes outlives pico'
 file = 'plugins/repl/kernel/main.ts'
-find = '  if (process.ppid === pico) return;'
+find = '  if (process.ppid === ${pico}) return;'
 replace = '  return;'
 catcher = { test = 'plugins/repl/src/lifecycle.test.ts', title = 'kills itself and the processes its cells started when pico exits while a cell computes' }
+
+[[mutant]]
+id = "repl: a kernel takes pico's pid from its parent when its watchdog starts"
+file = 'plugins/repl/kernel/main.ts'
+find = '''const watchdog = `setInterval(() => {
+  if (process.ppid === ${pico}) return;'''
+replace = '''const watchdog = `const pico = process.ppid;
+setInterval(() => {
+  if (process.ppid === pico) return;'''
+catcher = { test = 'plugins/repl/src/lifecycle.test.ts', title = 'kills itself when pico exits before the kernel has started, while its first cell computes' }
 
 [[mutant]]
 id = 'repl: a character written in parts comes back broken'

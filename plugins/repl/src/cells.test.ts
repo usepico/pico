@@ -1,10 +1,12 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Clock from "effect/Clock";
+import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
-import { cell, S1, S2, tempDir, withKernel } from "../test/repl.ts";
+import { cell, probePlugin, readPid, S1, S2, tempDir, withKernel } from "../test/repl.ts";
 
 describe("a cell", () => {
   it.live(
@@ -249,7 +251,7 @@ process.exit(3)`;
             const before = yield* pipes;
             const left = yield* cell(S2, dir, exits(true), { timeout: 10 });
             const after = yield* pipes;
-            process.kill(Number(yield* Effect.orDie(fs.readFileString(`${dir}/held`))));
+            process.kill(yield* readPid(`${dir}/held`));
             return { exited, took, left, before, after };
           }).pipe(Effect.provide(BunFileSystem.layer)),
         );
@@ -288,7 +290,6 @@ process.exit(3)`;
           [],
           [],
           Effect.gen(function* () {
-            const fs = yield* FileSystem.FileSystem;
             const exiting = yield* cell(
               S1,
               dir,
@@ -299,7 +300,7 @@ undefined`,
             );
             yield* Effect.sleep(Duration.millis(400));
             const next = yield* cell(S1, dir, '"ran"');
-            process.kill(Number(yield* Effect.orDie(fs.readFileString(`${dir}/held`))));
+            process.kill(yield* readPid(`${dir}/held`));
             return { exiting, next };
           }).pipe(Effect.provide(BunFileSystem.layer)),
         );
@@ -318,14 +319,16 @@ undefined`,
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
+        const probe = yield* probePlugin;
         const heap = () => {
           Bun.gc(true);
           return process.memoryUsage().heapUsed;
         };
+        const lines = 20;
         const { result } = yield* withKernel(
           dir,
           [],
-          [],
+          [probe.definition],
           Effect.gen(function* () {
             const fs = yield* FileSystem.FileSystem;
             yield* cell(S1, dir, "1");
@@ -336,22 +339,29 @@ undefined`,
               `let printed = 0;
 const printing = setInterval(() => {
   console.log("x".repeat(1_000_000));
-  if (++printed === 100) {
+  if (++printed === ${lines}) {
     clearInterval(printing);
-    void Bun.write("${dir}/printed", "100");
+    void Bun.write("${dir}/printed", "");
   }
 }, 1);
 undefined`,
             );
             while (!(yield* Effect.orDie(fs.exists(`${dir}/printed`))))
               yield* Effect.sleep(Duration.millis(50));
-            // Lets the printed lines reach pico/repl.
-            yield* Effect.sleep(Duration.millis(1000));
+            // The kernel's messages arrive in order, so the call reaches pico/repl after every line.
+            const next = yield* Effect.forkChild(
+              cell(S1, dir, 'await tools.call("probe_hold", {}); "next"'),
+            );
+            yield* Deferred.await(probe.holding);
             const grew = heap() - before;
-            return { grew, next: yield* cell(S1, dir, '"next"') };
-          }).pipe(Effect.provide(BunFileSystem.layer)),
+            yield* Deferred.succeed(probe.released, undefined);
+            return { grew, next: yield* Fiber.join(next) };
+          }).pipe(
+            Effect.ensuring(Deferred.succeed(probe.released, undefined)),
+            Effect.provide(BunFileSystem.layer),
+          ),
         );
-        expect(result.grew).toBeLessThan(30_000_000);
+        expect(result.grew).toBeLessThan((lines * 1_000_000) / 2);
         const [cutLine = "", ...kept] = result.next.text.split("\n");
         expect(cutLine).toMatch(/^\[\d+ earlier characters cut\]$/u);
         expect(kept.join("\n")).toHaveLength(30000 + "\n[ok]".length);

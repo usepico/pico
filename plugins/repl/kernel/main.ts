@@ -19,6 +19,9 @@ interface Cell {
 // The plugin starts this file with BUN_BE_BUN=1 so that a compiled pico-runtime runs it as bun does;
 // a program a cell starts must not inherit it.
 delete process.env["BUN_BE_BUN"];
+// pico passes its pid because this process's parent pid turns into launchd's when pico exits, which
+// can happen before this process starts.
+const pico = Number(process.argv[2]);
 
 const send = (message: Record<string, unknown>) => {
   process.send?.(message);
@@ -132,9 +135,8 @@ process.on("disconnect", () => {
   }
 });
 // A cell that never yields keeps disconnect from firing, so a thread of its own watches for pico's exit.
-const watchdog = `const pico = process.ppid;
-setInterval(() => {
-  if (process.ppid === pico) return;
+const watchdog = `setInterval(() => {
+  if (process.ppid === ${pico}) return;
   try {
     process.kill(-process.pid, "SIGKILL");
   } catch {

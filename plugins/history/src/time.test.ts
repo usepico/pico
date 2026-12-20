@@ -23,6 +23,7 @@ describe("since and until", () => {
   it("refuse a day the month lacks, an hour past 23, an offset without a time or past 23:59, and other formats", () => {
     for (const time of [
       "2026-02-30",
+      "x2026-12-18",
       "2026-12-18T24:00",
       "2026-12-18Z",
       "18/12/2026",

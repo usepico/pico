@@ -9,6 +9,7 @@ import { TranscriptApi } from "@usepico/transcript/api";
 import {
   create,
   indexed,
+  read,
   runsEnded,
   S1,
   S2,
@@ -16,6 +17,7 @@ import {
   send,
   user,
   withHistory,
+  write,
   writeAt,
 } from "../test/history.ts";
 
@@ -86,7 +88,7 @@ describe("pico/history's tools", () => {
         Effect.gen(function* () {
           yield* Actions.call(LoopApi.actions.create, { id: S1, cwd: "/tmp", model: fable });
           yield* create(S2);
-          const long = `${"a".repeat(1999)}😀${"b".repeat(500)}`;
+          const long = `${"a".repeat(1999)}\u{10FFFD}${"b".repeat(500)}`;
           const [mine] = yield* writeAt(S1, [[at, user("where does the osprey nest")]]);
           const [question, other, cut] = yield* writeAt(S2, [
             [at, user("show me the whole log")],
@@ -183,6 +185,21 @@ describe("pico/history's tools", () => {
                 more: false,
               },
             },
+          ]);
+          const [, , , edge] = yield* write(S2, [
+            user("a".repeat(2000)),
+            user("a".repeat(2001)),
+            user(`${"a".repeat(1999)}\u{10000}`),
+            user(`${"a".repeat(1998)}\u{10000}a`),
+          ]);
+          yield* indexed(S2, edge);
+          const { text } = yield* read({ session: S2, after: cut });
+          expect(text.split("\n\n").map((shown) => shown.split("\n").slice(1))).toEqual([
+            [],
+            ["a".repeat(2000)],
+            ["a".repeat(2000), "[1 more characters not shown]"],
+            ["a".repeat(1999), "[2 more characters not shown]"],
+            [`${"a".repeat(1998)}\u{10000}`, "[1 more characters not shown]"],
           ]);
         }),
       ),

@@ -5,6 +5,7 @@ import {
   create,
   indexed,
   reply,
+  said,
   S1,
   search,
   seqsOf,
@@ -44,9 +45,10 @@ describe("pico/history indexes what users and the assistant wrote", () => {
               },
             },
             { kind: "aquarium", data: { text: "zebrafish in an entry of another kind" } },
+            { kind: "aquarium", data: said("zebrafish in a reply of another kind").data },
             user("the zebrafish swims", "acme/notes"),
           ]);
-          const found = seqs[6];
+          const found = seqs[7];
           yield* indexed(S1, found);
           expect(seqsOf(yield* search({ query: "zebrafish" }))).toEqual([found]);
         }),

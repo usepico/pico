@@ -110,6 +110,13 @@ describe("pico/history/search matches words", () => {
           expect(messages.map(({ text }) => text)).toEqual([
             "我们可以回退。Then rewind the session.",
           ]);
+          const [wades, finds, waits] = yield* write(S1, [
+            user("鹬 wades in shallow water"),
+            user("鹬在浅滩找小虾"),
+            user("鹬在浅滩"),
+          ]);
+          yield* indexed(S1, waits);
+          expect(seqsOf(yield* search({ query: "鹬" }))).toEqual([waits, wades, finds]);
         }),
       ),
   );

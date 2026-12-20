@@ -17,6 +17,7 @@ import {
   read,
   S1,
   S2,
+  S3,
   search,
   seqsOf,
   user,
@@ -26,6 +27,10 @@ import {
 } from "../test/history.ts";
 
 const tempDir = FileSystem.FileSystem.pipe(Effect.flatMap((fs) => fs.makeTempDirectoryScoped()));
+
+// A read of the catch-up: it pages with where and no order, unlike pico/loop's reads.
+const catchUpRead = (input: unknown): input is { readonly session: string } =>
+  typeof input === "object" && input !== null && "where" in input && !("order" in input);
 
 const kestrels = Effect.map(search({ query: "kestrel", order: "newest", limit: 50 }), (found) => ({
   total: found.total,
@@ -37,24 +42,28 @@ describe("pico/history catches up after a restart", () => {
     "finds the messages written while it was off, in a session it knew and after the first 250 entries of a new one, once each, also when it reads them again",
     () =>
       Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
         const dir = yield* tempDir;
+        const wal = Effect.orDie(fs.stat(`${dir}/history/index-1.db-wal`));
         const [first] = yield* withoutHistory(
           Effect.andThen(create(S1), write(S1, [user("kestrel one")])),
           dir,
         );
         const second = yield* withHistory(
           Effect.gen(function* () {
+            yield* indexed(S1, first);
             const [seq] = yield* write(S1, [user("kestrel two")]);
             yield* indexed(S1, seq);
             return seq;
           }),
           { dir },
         );
-        const { third, fourth } = yield* withoutHistory(
+        const { third, fourth, paged } = yield* withoutHistory(
           Effect.gen(function* () {
             const [third] = yield* write(S1, [user("kestrel three")]);
             yield* create(S2);
-            yield* Actions.call(TranscriptApi.actions.write, {
+            yield* create(S3);
+            const filled = yield* Actions.call(TranscriptApi.actions.write, {
               session: S2,
               entries: [
                 user("filler 0"),
@@ -62,18 +71,30 @@ describe("pico/history catches up after a restart", () => {
               ],
             });
             const [fourth] = yield* write(S2, [user("kestrel four")]);
-            return { third: third, fourth: fourth };
+            const paged = filled._tag === "Written" ? filled.seqs[199] : undefined;
+            return { third: third, fourth: fourth, paged };
           }),
           dir,
         );
+        const hold = yield* makeHold;
+        const reads: Array<unknown> = [];
+        yield* Ref.set(hold.armed, (_, input) => {
+          if (catchUpRead(input)) reads.push(input);
+          return false;
+        });
         const found = yield* Effect.forEach([1, 2], () =>
           withHistory(
             Effect.gen(function* () {
+              // S3 has no message, so reading it drops nothing.
+              yield* Effect.repeat(read({ session: S3 }), {
+                until: ({ text }) => !text.includes("still being indexed"),
+              });
+              const caughtUp = yield* wal;
               yield* indexed(S1, third);
               yield* indexed(S2, fourth);
-              return yield* kestrels;
+              return { ...(yield* kestrels), wrote: (yield* wal).size !== caughtUp.size };
             }),
-            { dir },
+            { dir, transcript: heldTranscript(hold) },
           ),
         );
         const once = {
@@ -84,8 +105,16 @@ describe("pico/history catches up after a restart", () => {
             { session: S1, seq: second },
             { session: S1, seq: first },
           ],
+          wrote: false,
         };
         expect(found).toEqual([once, once]);
+        const catchUp = [
+          { session: S1, after: second },
+          { session: S2, after: second },
+          { session: S2, after: paged },
+          { session: S3, after: second },
+        ];
+        expect(reads).toMatchObject([...catchUp, ...catchUp]);
       }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
   );
 
@@ -105,17 +134,10 @@ describe("pico/history catches up after a restart", () => {
           dir,
         );
         const hold = yield* makeHold;
-        // The catch-up's first read of S2: it pages with where and no order, unlike pico/loop's reads.
+        // The catch-up's first read of S2.
         yield* Ref.set(
           hold.armed,
-          (action, input) =>
-            action === "read" &&
-            typeof input === "object" &&
-            input !== null &&
-            "session" in input &&
-            input.session === S2 &&
-            "where" in input &&
-            !("order" in input),
+          (action, input) => action === "read" && catchUpRead(input) && input.session === S2,
         );
         const answers = () =>
           Effect.all({

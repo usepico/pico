@@ -192,30 +192,58 @@ catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'bundles the ./ui 
 [[mutant]]
 id = 'build-plugin: the ./ui export is bundled for bun'
 file = 'scripts/build-plugin.ts'
-find = 'await bundled({ name, dir }, ui, "browser", [noBuiltins(dir), plugin]);'
-replace = 'await bundled({ name, dir }, ui, "bun", [noBuiltins(dir), plugin]);'
+find = 'await bundled({ name, dir }, ui, "browser", [plugin]);'
+replace = 'await bundled({ name, dir }, ui, "bun", [plugin]);'
 catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'bundles for a browser, taking the browser condition of each package the ./ui export imports, while dist/index.js takes the bun one' }
 
 [[mutant]]
-id = 'build-plugin: the ./ui bundle may import modules built into Bun and Node'
+id = 'build-plugin: the ./ui bundle may hold a polyfill of a module built into Node'
 file = 'scripts/build-plugin.ts'
-find = 'await bundled({ name, dir }, ui, "browser", [noBuiltins(dir), plugin]);'
-replace = 'await bundled({ name, dir }, ui, "browser", [plugin]);'
-catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'refuses a ./ui export that imports node:fs, which src/title.ts imports, naming the package and the module, and writes no version' }
+find = '.filter(({ path, external }) => external === true || builtin.test(path))'
+replace = '.filter(({ external }) => external === true)'
+catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'refuses a ./ui export that imports events, which bun would replace with a polyfill, naming the package, the importing file and the module, and writes no version' }
 
 [[mutant]]
-id = 'build-plugin: the ./ui bundle may import a built-in module by its bare name'
+id = 'build-plugin: the ./ui bundle may leave imports out'
 file = 'scripts/build-plugin.ts'
-find = '${builtinModules.map((name) => RegExp.escape(name)).join("|")}'
-replace = 'node:fs'
-catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'refuses a ./ui export that imports fs, which src/title.ts imports, naming the package and the module, and writes no version' }
+find = '.filter(({ path, external }) => external === true || builtin.test(path))'
+replace = '.filter(({ path }) => builtin.test(path))'
+catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'refuses a ./ui export that imports fs, which bun would replace with an empty object, naming the package, the importing file and the module, and writes no version' }
+
+[[mutant]]
+id = 'build-plugin: a URL the ./ui bundle leaves out is called built into Node'
+file = 'scripts/build-plugin.ts'
+find = '${isBuiltin(name) ? "which is built into Node; a browser has no such module" : "which bun build leaves out of the bundle"}'
+replace = 'which is built into Node; a browser has no such module'
+catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'refuses a ./ui export that imports a URL, which bun would leave out of the bundle, naming the package, the importing file and the module, and writes no version' }
+
+[[mutant]]
+id = 'build-plugin: the ./ui bundle may import a module it names at run time'
+file = 'scripts/build-plugin.ts'
+find = 'if (node.type !== "ImportExpression" || node.source.type === "StringLiteral") return;'
+replace = 'return;'
+catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'refuses a ./ui export that imports a module it names at run time, naming the package, the importing file and the module, and writes no version' }
+
+[[mutant]]
+id = "build-plugin: bun's messages leave out where in the source they point"
+file = 'scripts/build-plugin.ts'
+find = '${message.position === null ? "" : `${show(message.position.file)}:${message.position.line}:${message.position.column}: `}'
+replace = ''
+catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'refuses a ./ui export that imports bun:sqlite, naming the package, the importing file and the module, and writes no version' }
 
 [[mutant]]
 id = "build-plugin: a failed bundle's error leaves out bun's messages"
 file = 'scripts/build-plugin.ts'
 find = '    throw error instanceof AggregateError'
 replace = '    throw false'
-catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'refuses a ./ui export that imports node:os, which node_modules/dep/index.js imports, naming the package and the module, and writes no version' }
+catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'refuses a ./ui export that imports bun:sqlite, naming the package, the importing file and the module, and writes no version' }
+
+[[mutant]]
+id = 'build-plugin: the importer is named by its path from the working directory'
+file = 'scripts/build-plugin.ts'
+find = '  relative(realpathSync(dir), realpathSync(file));'
+replace = '  file;'
+catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'refuses a ./ui export that imports node:os through a package, naming the package, the importing file and the module, and writes no version' }
 
 [[mutant]]
 id = 'build-plugin: a ./ui export that is not a path builds'

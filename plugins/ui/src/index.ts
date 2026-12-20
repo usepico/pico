@@ -4,27 +4,28 @@ import * as FileSystem from "effect/FileSystem";
 import { ActionFailed, Hooks, Plugin } from "@usepico/kernel-api";
 import { Sha256, UiApi } from "./api.ts";
 
-const readBundles = (warn: (warning: string) => Effect.Effect<void>) =>
+const readBundles = (unreadable: Map<string, string>) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const entries = yield* Hooks.run(UiApi.hooks.bundles, []);
     const read = yield* Effect.forEach(entries, ({ plugin, file }) =>
       fs.readFile(file).pipe(
-        Effect.map((bytes) => [
-          {
-            plugin,
-            bytes,
-            sha256: Sha256.make(new Bun.CryptoHasher("sha256").update(bytes).digest("hex")),
-          },
-        ]),
-        Effect.catch((error) =>
-          Effect.as(
-            warn(
-              `unable to access '${file}': ${error.reason._tag}; leaving out the bundle of ${plugin}`,
-            ),
-            [],
-          ),
-        ),
+        Effect.map((bytes) => {
+          unreadable.delete(file);
+          return [
+            {
+              plugin,
+              bytes,
+              sha256: Sha256.make(new Bun.CryptoHasher("sha256").update(bytes).digest("hex")),
+            },
+          ];
+        }),
+        Effect.catch((error) => {
+          const warning = `unable to access '${file}': ${error.reason._tag}; leaving out the bundle of ${plugin}`;
+          if (unreadable.get(file) === warning) return Effect.succeed([]);
+          unreadable.set(file, warning);
+          return Effect.as(Effect.logWarning(warning), []);
+        }),
       ),
     );
     return read.flat();
@@ -33,14 +34,7 @@ const readBundles = (warn: (warning: string) => Effect.Effect<void>) =>
 export const ui = Plugin.define(UiApi, {
   setup: () =>
     Effect.sync(() => {
-      const warned = new Set<string>();
-      const bundles = readBundles((warning) =>
-        Effect.suspend(() => {
-          if (warned.has(warning)) return Effect.void;
-          warned.add(warning);
-          return Effect.logWarning(warning);
-        }),
-      );
+      const bundles = readBundles(new Map());
       return {
         list: {
           run: () =>
@@ -52,7 +46,7 @@ export const ui = Plugin.define(UiApi, {
               const found = read.find((bundle) => bundle.sha256 === sha256);
               return found === undefined
                 ? Effect.fail(ActionFailed.failed(`no such bundle: ${sha256}`))
-                : Effect.succeed(new TextDecoder().decode(found.bytes));
+                : Effect.succeed(new TextDecoder("utf-8", { ignoreBOM: true }).decode(found.bytes));
             }),
         },
       };

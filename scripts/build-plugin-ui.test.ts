@@ -91,32 +91,83 @@ describe("buildPlugin with a ./ui export", () => {
     expect(readFileSync(join(changed.dir, "dist", "ui.js"), "utf8")).toContain('"Notes"');
   }, 60_000);
 
+  const importing = (module: string) =>
+    `import * as m from "${module}";\nexport const title = String(m);\n`;
+  const fromDep = (code: string) => ({
+    "src/title.ts": 'export { title } from "dep";\n',
+    "node_modules/dep/package.json": JSON.stringify({ name: "dep", main: "index.js" }),
+    "node_modules/dep/index.js": code,
+  });
+  const notBuiltIn = (module: string) =>
+    `${module}, which is built into Node; a browser has no such module`;
+
   it.each([
-    ["node:fs", "src/title.ts"],
-    ["fs", "src/title.ts"],
-    ["bun:sqlite", "src/title.ts"],
-    ["node:os", "node_modules/dep/index.js"],
+    [
+      "node:fs, which bun would replace with an empty object",
+      { "src/title.ts": importing("node:fs") },
+      `src/title.ts imports ${notBuiltIn("node:fs")}`,
+    ],
+    [
+      "fs, which bun would replace with an empty object",
+      { "src/title.ts": importing("fs") },
+      `src/title.ts imports ${notBuiltIn("fs")}`,
+    ],
+    [
+      "events, which bun would replace with a polyfill",
+      { "src/title.ts": importing("events") },
+      `src/title.ts imports ${notBuiltIn("events")}`,
+    ],
+    [
+      "node:os through a package",
+      fromDep(importing("node:os")),
+      `node_modules/dep/index.js imports ${notBuiltIn("node:os")}`,
+    ],
+    [
+      "bun:sqlite",
+      { "src/title.ts": importing("bun:sqlite") },
+      `src/title.ts:1:20: Browser build cannot import Bun builtin: "bun:sqlite". When bundling for Bun, set target to 'bun'`,
+    ],
+    [
+      "a URL, which bun would leave out of the bundle",
+      { "src/title.ts": importing("https://cdn.example.com/title.js") },
+      "src/title.ts imports https://cdn.example.com/title.js, which bun build leaves out of the bundle",
+    ],
+    [
+      "a module it names at run time",
+      {
+        "src/title.ts":
+          'const page = "node:fs";\nexport const title = "Todo";\nObject.assign(globalThis, { load: () => import(page) });\n',
+      },
+      "src/title.ts calls import(page), which will not be bundled because its argument is not a string literal",
+    ],
   ])(
-    "refuses a ./ui export that imports %s, which %s imports, naming the package and the module, and writes no version",
-    async (module, importer) => {
+    "refuses a ./ui export that imports %s, naming the package, the importing file and the module, and writes no version",
+    async (_, files, refusal) => {
       const dir = out();
-      const line = `import * as m from "${module}";\nexport const title = String(m);\n`;
-      const pkg = withUi(
-        importer === "src/title.ts"
-          ? { "src/title.ts": line }
-          : {
-              "src/title.ts": 'export { title } from "dep";\n',
-              "node_modules/dep/package.json": JSON.stringify({ name: "dep", main: "index.js" }),
-              "node_modules/dep/index.js": line,
-            },
-      );
-      await expect(buildPlugin(pkg, dir)).rejects.toThrow(
-        `bundling src/ui.ts of @acme/plugin-ui failed:\n  ${importer} imports ${module}, which is built into Bun and Node; a browser has no such module`,
+      await expect(buildPlugin(withUi(files), dir)).rejects.toThrow(
+        `bundling src/ui.ts of @acme/plugin-ui failed:\n  ${refusal}`,
       );
       expect(readdirSync(dir)).toEqual([]);
     },
     60_000,
   );
+
+  it("bundles a package whose name bun also gives a module of its own, such as ws, from the ./ui export's node_modules", async () => {
+    const built = await buildPlugin(
+      withUi({
+        "src/title.ts": 'export { title } from "ws";\n',
+        "node_modules/ws/package.json": JSON.stringify({
+          name: "ws",
+          exports: { ".": { browser: "./browser.js", default: "./index.js" } },
+        }),
+        "node_modules/ws/browser.js": 'export const title = "from ws";\n',
+        "node_modules/ws/index.js": 'export const title = "from ws for node";\n',
+      }),
+      out(),
+    );
+    const module = await import(join(built.dir, "dist", "ui.js"));
+    expect(module.ready).toBe("from ws ready");
+  }, 60_000);
 
   it("refuses a ./ui export that is not a path, and writes no version", async () => {
     const dir = out();

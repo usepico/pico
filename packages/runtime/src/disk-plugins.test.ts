@@ -12,6 +12,7 @@ import {
   clientOf,
   exists,
   fileText,
+  removed,
   spawned,
   tempDir,
   writeFile,
@@ -31,6 +32,8 @@ const todoAndAudit = { "@acme/plugin-todo": "plugin-todo", "@acme/plugin-audit":
 const success = (output: unknown) => ({ _tag: "Success", output });
 
 const jsonText = (value: unknown) => `${JSON.stringify(value)}\n`;
+
+const uiPlugin = `${import.meta.dirname}/../../../plugins/ui`;
 
 describe("pico-runtime daemon with plugins installed on disk", () => {
   it.live(
@@ -91,6 +94,68 @@ describe("pico-runtime daemon with plugins installed on disk", () => {
           yield* daemon.signal("SIGTERM");
           expect(yield* daemon.exited).toBe(0);
         }
+      }).pipe(Effect.scoped),
+    120_000,
+  );
+
+  it.live(
+    "serves the dist/ui.js of a disk plugin through pico/ui in a home whose path has a space: a client lists its sha256 and gets its exact text, an unknown sha256 fails naming it, a file that is gone is left out with one warning, and a plugin pico.toml disables lists nothing",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const home = `${root}/a home`;
+        const versions = yield* installed(root, home, {
+          "@acme/plugin-board": "plugin-board",
+          "@usepico/ui": uiPlugin,
+        });
+        const file = `${home}/plugins/@acme/plugin-board/${versions["@acme/plugin-board"]}/dist/ui.js`;
+        const bytes = yield* Effect.promise(() => Bun.file(file).bytes());
+        const sha256 = new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
+        const zeros = "0".repeat(64);
+
+        const daemon = yield* started(root, home);
+        const client = yield* clientOf(home);
+        expect(yield* client.call("pico/ui/list", {})).toStrictEqual(
+          success([{ plugin: "acme/board", sha256 }]),
+        );
+        const served = yield* client.call("pico/ui/source", { sha256 });
+        expect(
+          served._tag === "Success" && typeof served.output === "string"
+            ? new TextEncoder().encode(served.output)
+            : served,
+        ).toStrictEqual(bytes);
+        expect(yield* client.call("pico/ui/source", { sha256: zeros })).toStrictEqual({
+          _tag: "Failure",
+          code: "failed",
+          message: `no such bundle: ${zeros}`,
+        });
+        yield* removed(file);
+        expect(yield* client.call("pico/ui/list", {})).toStrictEqual(success([]));
+        expect(yield* client.call("pico/ui/list", {})).toStrictEqual(success([]));
+        expect(
+          daemon
+            .stderr()
+            .split("\n")
+            .filter((line) =>
+              line.includes(
+                `unable to access '${file}': NotFound; leaving out the bundle of acme/board`,
+              ),
+            ),
+        ).toHaveLength(1);
+        yield* daemon.signal("SIGTERM");
+        expect(yield* daemon.exited).toBe(0);
+
+        yield* Effect.promise(() => Bun.write(file, bytes));
+        yield* writeFile(
+          `${home}/user/pico.toml`,
+          '[plugins."@acme/plugin-board"]\nenabled = false\n',
+        );
+        const disabled = yield* started(root, home);
+        expect(disabled.stdout().split("\n")).toContainEqual(
+          row("@acme/plugin-board", "-", "off  disabled in pico.toml"),
+        );
+        const again = yield* clientOf(home);
+        expect(yield* again.call("pico/ui/list", {})).toStrictEqual(success([]));
       }).pipe(Effect.scoped),
     120_000,
   );

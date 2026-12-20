@@ -3,12 +3,14 @@ import * as Effect from "effect/Effect";
 import {
   list,
   naming,
+  removed,
   sha256Of,
   source,
   sourceFailure,
   tempDir,
   warningsInto,
   withUi,
+  writeBytes,
   writeText,
 } from "../test/ui.ts";
 
@@ -81,28 +83,48 @@ describe("pico/ui", () => {
   );
 
   it.effect(
-    "leaves a bundle whose file does not exist out of pico/ui/list, with one warning naming its plugin and path however often pico/ui reads it, and lists the other bundles",
+    "serves a file that starts with a UTF-8 byte order mark with the mark kept, so the text encodes to the bytes pico/ui/list hashed",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const bytes = new Uint8Array([0xef, 0xbb, 0xbf, ...new TextEncoder().encode(todoText)]);
+        yield* writeBytes(`${dir}/todo.js`, bytes);
+        const { listed, text } = yield* withUi(
+          [naming("todo", [`${dir}/todo.js`])],
+          Effect.gen(function* () {
+            return { listed: yield* list, text: yield* source(sha256Of(bytes)) };
+          }),
+        );
+        expect(listed).toStrictEqual([{ plugin: "acme/todo", sha256: sha256Of(bytes) }]);
+        expect(new TextEncoder().encode(text)).toStrictEqual(bytes);
+      }),
+  );
+
+  it.effect(
+    "leaves a bundle whose file does not exist out of pico/ui/list, with one warning naming its plugin and path while it stays missing and another when it goes missing again after it read, and lists the other bundles",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
         yield* writeText(`${dir}/todo.js`, todoText);
         const warnings: Array<string> = [];
-        const { first, again, text } = yield* withUi(
+        const todo = { plugin: "acme/todo", sha256: sha256Of(todoText) };
+        const gone = { plugin: "acme/gone", sha256: sha256Of(notesText) };
+        const { missing, again, text, back, lost } = yield* withUi(
           [naming("todo", [`${dir}/todo.js`]), naming("gone", [`${dir}/gone.js`])],
           Effect.gen(function* () {
-            return {
-              first: yield* list,
-              again: yield* list,
-              text: yield* source(sha256Of(todoText)),
-            };
+            const missing = yield* list;
+            const again = yield* list;
+            const text = yield* source(sha256Of(todoText));
+            yield* writeText(`${dir}/gone.js`, notesText);
+            const back = yield* list;
+            yield* removed(`${dir}/gone.js`);
+            return { missing, again, text, back, lost: yield* list };
           }),
         ).pipe(Effect.provide(warningsInto(warnings)));
-        const listed = [{ plugin: "acme/todo", sha256: sha256Of(todoText) }];
-        expect([first, again]).toStrictEqual([listed, listed]);
+        expect([missing, again, back, lost]).toStrictEqual([[todo], [todo], [gone, todo], [todo]]);
         expect(text).toBe(todoText);
-        expect(warnings).toStrictEqual([
-          `unable to access '${dir}/gone.js': NotFound; leaving out the bundle of acme/gone`,
-        ]);
+        const warning = `unable to access '${dir}/gone.js': NotFound; leaving out the bundle of acme/gone`;
+        expect(warnings).toStrictEqual([warning, warning]);
       }),
   );
 });

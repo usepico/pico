@@ -10,9 +10,11 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { builtinModules } from "node:module";
+import { isBuiltin } from "node:module";
 import { dirname, isAbsolute, join, normalize, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { parse } from "@babel/parser";
+import { traverseFast } from "@babel/types";
 import {
   digestOf,
   loadRecorder,
@@ -32,23 +34,49 @@ const oneCopyFrom = (dir: string): Bun.BunPlugin => ({
   },
 });
 
-// Bun's browser build would replace a module built into Bun or Node with an empty object or a
-// polyfill, and the bundle would fail only when it runs.
-const builtin = new RegExp(
-  `^(?:(?:node|bun):.*|${builtinModules.map((name) => RegExp.escape(name)).join("|")})$`,
-  "u",
-);
+const builtin = /^(?:node|bun):/u;
 
-const noBuiltins = (dir: string): Bun.BunPlugin => ({
-  name: "no-builtins-in-the-browser",
-  setup(build) {
-    build.onResolve({ filter: builtin }, ({ path, importer }) => {
-      throw new Error(
-        `${relative(realpathSync(dir), realpathSync(importer))} imports ${path}, which is built into Bun and Node; a browser has no such module`,
-      );
-    });
-  },
-});
+// A path in bun's messages and metafile is absolute or relative to the working directory.
+const shownFrom = (dir: string) => (file: string) =>
+  relative(realpathSync(dir), realpathSync(file));
+
+const located = (show: (file: string) => string, message: unknown) =>
+  message instanceof BuildMessage || message instanceof ResolveMessage
+    ? `${message.position === null ? "" : `${show(message.position.file)}:${message.position.line}:${message.position.column}: `}${message.message}`
+    : String(message);
+
+// Bun's browser build replaces a module built into Node with an empty object or a polyfill, and leaves
+// a URL import and an import() of a computed name out of the bundle, so the bundle would fail only
+// when it runs. Bun's output names each module above its code in a "// <path>" line.
+const outsideTheBundle = (
+  show: (file: string) => string,
+  code: string,
+  inputs: Bun.BuildMetafile["inputs"],
+) => {
+  const imported = Object.entries(inputs)
+    .filter(([file]) => !builtin.test(file))
+    .flatMap(([file, { imports }]) =>
+      imports
+        .filter(({ path, external }) => external === true || builtin.test(path))
+        .map(({ path, original }) => {
+          const name = original ?? path;
+          return `${show(file)} imports ${name}, ${isBuiltin(name) ? "which is built into Node; a browser has no such module" : "which bun build leaves out of the bundle"}`;
+        }),
+    );
+  const lines = code.split("\n");
+  const computed: Array<string> = [];
+  traverseFast(parse(code, { sourceType: "module" }), (node) => {
+    if (node.type !== "ImportExpression" || node.source.type === "StringLiteral") return;
+    const module = lines
+      .slice(0, (node.loc?.start.line ?? 1) - 1)
+      .findLast((line) => line.startsWith("// "))
+      ?.slice(3);
+    computed.push(
+      `${module === undefined ? "dist/ui.js" : show(module)} calls import(${code.slice(node.source.start ?? 0, node.source.end ?? 0)}), which will not be bundled because its argument is not a string literal`,
+    );
+  });
+  return [...new Set([...imported, ...computed])];
+};
 
 const entry = "dist/index.js";
 const uiEntry = "dist/ui.js";
@@ -97,21 +125,29 @@ const bundled = async (
   target: "bun" | "browser",
   plugins: ReadonlyArray<Bun.BunPlugin>,
 ) => {
+  const show = shownFrom(dir);
+  const failed = (messages: ReadonlyArray<string>) =>
+    new Error(
+      `bundling ${relative(dir, main)} of ${name} failed:\n${messages.map((message) => `  ${message}`).join("\n")}`,
+    );
   const build = await Bun.build({
     entrypoints: [main],
     target,
     format: "esm",
+    metafile: true,
     plugins: [oneCopyFrom(dir), ...plugins],
   }).catch((error: unknown) => {
     throw error instanceof AggregateError
-      ? new Error(
-          `bundling ${relative(dir, main)} of ${name} failed:\n${error.errors.map((message) => `  ${message instanceof Error ? message.message : String(message)}`).join("\n")}`,
-        )
+      ? failed(error.errors.map((message) => located(show, message)))
       : error;
   });
   const [bundle, ...rest] = build.outputs;
   if (bundle === undefined || rest.length > 0)
     throw new Error(`bundling ${dir} made ${build.outputs.length} files, not one`);
+  if (target === "browser") {
+    const outside = outsideTheBundle(show, await bundle.text(), build.metafile?.inputs ?? {});
+    if (outside.length > 0) throw failed(outside);
+  }
   return new Uint8Array(await bundle.arrayBuffer());
 };
 
@@ -156,9 +192,7 @@ const builtStable = async (dir: string) => {
     const { plugin, loaded, read } = loadRecorder();
     const code = await bundled({ name, dir }, main, "bun", [plugin]);
     const uiCode =
-      ui === undefined
-        ? undefined
-        : await bundled({ name, dir }, ui, "browser", [noBuiltins(dir), plugin]);
+      ui === undefined ? undefined : await bundled({ name, dir }, ui, "browser", [plugin]);
     const added = await addedFiles(dir, hook);
     const after = snapshotOf([...sources(), ...loaded], dir);
     if (unchangedSince(before, read, after))

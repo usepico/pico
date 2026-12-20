@@ -40,6 +40,14 @@
         "@usepico/transcript": "workspace:*",
       },
     },
+    "packages/host/test/fixtures/plugin-board": {
+      "name": "@acme/plugin-board",
+      "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
     "packages/host/test/fixtures/plugin-refuse": {
       "name": "@acme/plugin-refuse",
       "dependencies": {
@@ -424,6 +432,8 @@
     "vitest": "5.1.2",
   },
   "packages": {
+    "@acme/plugin-board": ["@acme/plugin-board@workspace:packages/host/test/fixtures/plugin-board"],
+
     "@acme/plugin-refuse": ["@acme/plugin-refuse@workspace:packages/host/test/fixtures/plugin-refuse"],
 
     "@acme/plugin-todo": ["@acme/plugin-todo@workspace:packages/host/test/fixtures/plugin-todo"],

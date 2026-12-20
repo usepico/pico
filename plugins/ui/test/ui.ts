@@ -15,7 +15,20 @@ export const writeText = (path: string, text: string) =>
     Effect.orDie,
   );
 
-export const sha256Of = (text: string) => new Bun.CryptoHasher("sha256").update(text).digest("hex");
+export const writeBytes = (path: string, bytes: Uint8Array) =>
+  Effect.flatMap(FileSystem.FileSystem, (fs) => fs.writeFile(path, bytes)).pipe(
+    Effect.provide(BunFileSystem.layer),
+    Effect.orDie,
+  );
+
+export const removed = (path: string) =>
+  Effect.flatMap(FileSystem.FileSystem, (fs) => fs.remove(path)).pipe(
+    Effect.provide(BunFileSystem.layer),
+    Effect.orDie,
+  );
+
+export const sha256Of = (content: string | Uint8Array) =>
+  new Bun.CryptoHasher("sha256").update(content).digest("hex");
 
 export const list = Actions.call(UiApi.actions.list, {});
 

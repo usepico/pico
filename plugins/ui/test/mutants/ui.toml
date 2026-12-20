@@ -10,8 +10,8 @@ catcher = { test = 'plugins/ui/src/ui.test.ts', title = "lists each bundle the b
 [[mutant]]
 id = 'ui: source decodes the file as Latin-1'
 file = 'plugins/ui/src/index.ts'
-find = 'Effect.succeed(new TextDecoder().decode(found.bytes))'
-replace = 'Effect.succeed(new TextDecoder("latin1").decode(found.bytes))'
+find = 'new TextDecoder("utf-8", { ignoreBOM: true })'
+replace = 'new TextDecoder("latin1")'
 catcher = { test = 'plugins/ui/src/ui.test.ts', title = "lists each bundle the bundles hook names, in hook order, as its plugin and the sha256 of its file, and serves each file's exact text by that sha256" }
 
 [[mutant]]
@@ -38,26 +38,34 @@ catcher = { test = 'plugins/ui/src/ui.test.ts', title = 'reads the files on each
 [[mutant]]
 id = 'ui: a file that does not read fails the whole list'
 file = 'plugins/ui/src/index.ts'
-find = '''
-        Effect.catch((error) =>
-          Effect.as(
-'''
-replace = '''
-        Effect.tapError((error) =>
-          Effect.as(
-'''
-catcher = { test = 'plugins/ui/src/ui.test.ts', title = 'leaves a bundle whose file does not exist out of pico/ui/list, with one warning naming its plugin and path however often pico/ui reads it, and lists the other bundles' }
+find = '        Effect.catch((error) => {'
+replace = '        Effect.tapError((error) => {'
+catcher = { test = 'plugins/ui/src/ui.test.ts', title = 'leaves a bundle whose file does not exist out of pico/ui/list, with one warning naming its plugin and path while it stays missing and another when it goes missing again after it read, and lists the other bundles' }
 
 [[mutant]]
 id = 'ui: a file that does not read is left out silently'
 file = 'plugins/ui/src/index.ts'
-find = '          return Effect.logWarning(warning);'
-replace = '          return Effect.void;'
-catcher = { test = 'plugins/ui/src/ui.test.ts', title = 'leaves a bundle whose file does not exist out of pico/ui/list, with one warning naming its plugin and path however often pico/ui reads it, and lists the other bundles' }
+find = '          return Effect.as(Effect.logWarning(warning), []);'
+replace = '          return Effect.succeed([]);'
+catcher = { test = 'plugins/ui/src/ui.test.ts', title = 'leaves a bundle whose file does not exist out of pico/ui/list, with one warning naming its plugin and path while it stays missing and another when it goes missing again after it read, and lists the other bundles' }
 
 [[mutant]]
 id = 'ui: a file that does not read is warned about on every call'
 file = 'plugins/ui/src/index.ts'
-find = '          if (warned.has(warning)) return Effect.void;'
+find = '          if (unreadable.get(file) === warning) return Effect.succeed([]);'
 replace = ''
-catcher = { test = 'plugins/ui/src/ui.test.ts', title = 'leaves a bundle whose file does not exist out of pico/ui/list, with one warning naming its plugin and path however often pico/ui reads it, and lists the other bundles' }
+catcher = { test = 'plugins/ui/src/ui.test.ts', title = 'leaves a bundle whose file does not exist out of pico/ui/list, with one warning naming its plugin and path while it stays missing and another when it goes missing again after it read, and lists the other bundles' }
+
+[[mutant]]
+id = 'ui: a file that reads again is not warned about when it goes missing again'
+file = 'plugins/ui/src/index.ts'
+find = '          unreadable.delete(file);'
+replace = ''
+catcher = { test = 'plugins/ui/src/ui.test.ts', title = 'leaves a bundle whose file does not exist out of pico/ui/list, with one warning naming its plugin and path while it stays missing and another when it goes missing again after it read, and lists the other bundles' }
+
+[[mutant]]
+id = 'ui: source drops a byte order mark the file starts with'
+file = 'plugins/ui/src/index.ts'
+find = '{ ignoreBOM: true }'
+replace = '{ ignoreBOM: false }'
+catcher = { test = 'plugins/ui/src/ui.test.ts', title = 'serves a file that starts with a UTF-8 byte order mark with the mark kept, so the text encodes to the bytes pico/ui/list hashed' }

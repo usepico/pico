@@ -158,7 +158,7 @@ describe("read", () => {
 
 describe("paths", () => {
   it.effect(
-    "fails on a relative path without a cwd or with a relative cwd, reads ~/ under the homedir the kernel hands pico/files, not under HOME, and reads an absolute path wherever the cwd is",
+    "fails on a relative path without a cwd or with a relative cwd, reads ~/ under the homedir the kernel hands pico/files, not under HOME, with or without a cwd, and reads an absolute path wherever the cwd is",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
@@ -182,17 +182,20 @@ describe("paths", () => {
             failureOf(read({ path: "y.txt" })),
             failureOf(read({ path: "y.txt", cwd: "elsewhere" })),
             read({ path: "~/notes/x.txt", cwd: `${dir}/w` }),
+            read({ path: "~/notes/x.txt" }),
             read({ path: `${dir}/elsewhere/y.txt`, cwd: `${dir}/home` }),
           ]),
         );
+        const notes = {
+          path: `${dir}/home/notes/x.txt`,
+          tag: hashlineFileHash("home\n"),
+          text: `[${dir}/home/notes/x.txt#${hashlineFileHash("home\n")}]\n1:home`,
+        };
         expect(result).toStrictEqual([
           "y.txt is a relative path, and this call has no working directory; give an absolute path or one starting with `~/`.",
           "The working directory elsewhere is relative; give an absolute one or one starting with `~/`.",
-          {
-            path: `${dir}/home/notes/x.txt`,
-            tag: hashlineFileHash("home\n"),
-            text: `[${dir}/home/notes/x.txt#${hashlineFileHash("home\n")}]\n1:home`,
-          },
+          notes,
+          notes,
           {
             path: `${dir}/elsewhere/y.txt`,
             tag: hashlineFileHash("abs\n"),

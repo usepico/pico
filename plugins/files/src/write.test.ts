@@ -1,18 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
 import { hashlineFileHash } from "@oh-my-pi/pi-natives";
 import * as Effect from "effect/Effect";
-import { Actions } from "@usepico/kernel-api";
-import { FilesApi } from "@usepico/files/api";
-import { failureOf, readText, tempDir, withFiles, writeText } from "../test/files.ts";
+import { failureOf, read, readText, tempDir, withFiles, write, writeText } from "../test/files.ts";
 
-const read = (input: typeof FilesApi.actions.read.input.Type) =>
-  Actions.call(FilesApi.actions.read, input);
-
-const write = (input: typeof FilesApi.actions.write.input.Type) =>
-  Actions.call(FilesApi.actions.write, input);
-
-const notRead =
-  "f.txt already exists and this session has not read its current version. Show it with `read`, then write again, or change part of it with `edit`.";
+const notRead = (name: string) =>
+  `${name} already exists and this session has not read its current version. Show it with \`read\`, then write again, or change part of it with \`edit\`.`;
 
 describe("write", () => {
   it.effect("creates a file and its missing directories with the exact content", () =>
@@ -36,15 +28,22 @@ describe("write", () => {
   );
 
   it.effect(
-    "replaces a file only after this session read all of it, and without a session at once",
+    "replaces a file only after this session read all of it, and without a session at once, and refuses to replace a file whose content changed after the session read it, also when its tag did not",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
         const cwd = `${dir}/w`;
         yield* writeText(`${cwd}/f.txt`, "old 1\nold 2\n");
+        expect(hashlineFileHash("line 442\n")).toBe(hashlineFileHash("line 588\n"));
+        yield* writeText(`${cwd}/g.txt`, "line 442\n");
         const { result } = yield* withFiles(
           dir,
           Effect.gen(function* () {
+            yield* read({ path: "g.txt", cwd, session: "s1" });
+            yield* writeText(`${cwd}/g.txt`, "line 588\n");
+            const changed = yield* failureOf(
+              write({ path: "g.txt", content: "mine\n", cwd, session: "s1" }),
+            );
             const unread = yield* failureOf(
               write({ path: "f.txt", content: "s1\n", cwd, session: "s1" }),
             );
@@ -63,6 +62,7 @@ describe("write", () => {
             const afterWritten = yield* readText(`${cwd}/f.txt`);
             const direct = yield* write({ path: "f.txt", content: "direct\n", cwd });
             return {
+              changed,
               unread,
               afterUnread,
               partly,
@@ -75,45 +75,24 @@ describe("write", () => {
           }),
         );
         expect(result).toStrictEqual({
-          unread: notRead,
+          changed: notRead("g.txt"),
+          unread: notRead("f.txt"),
           afterUnread: "old 1\nold 2\n",
           partly:
             "This session has not seen line 2 of f.txt, and `write` replaces the whole file. Show the rest with `read` (offset=2), then write again, or change part of it with `edit`. A line longer than 30000 characters cannot be shown in full.",
           afterPartly: "old 1\nold 2\n",
-          otherSession: notRead,
+          otherSession: notRead("f.txt"),
           afterOther: "old 1\nold 2\n",
           created: [false, false],
           afterWritten: "s1\n",
         });
         expect(yield* readText(`${cwd}/f.txt`)).toBe("direct\n");
+        expect(yield* readText(`${cwd}/g.txt`)).toBe("line 588\n");
       }).pipe(Effect.scoped),
   );
 
   it.effect(
-    "refuses to replace a file whose content changed after the session read it, also when its tag did not",
-    () =>
-      Effect.gen(function* () {
-        const dir = yield* tempDir;
-        const cwd = `${dir}/w`;
-        expect(hashlineFileHash("line 442\n")).toBe(hashlineFileHash("line 588\n"));
-        yield* writeText(`${cwd}/f.txt`, "line 442\n");
-        const { result } = yield* withFiles(
-          dir,
-          Effect.gen(function* () {
-            yield* read({ path: "f.txt", cwd, session: "s1" });
-            yield* writeText(`${cwd}/f.txt`, "line 588\n");
-            return yield* failureOf(
-              write({ path: "f.txt", content: "mine\n", cwd, session: "s1" }),
-            );
-          }),
-        );
-        expect(result).toBe(notRead);
-        expect(yield* readText(`${cwd}/f.txt`)).toBe("line 588\n");
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "writes a ~/ path under the home without a cwd, and refuses a relative path and a directory",
+    "writes a ~/ path under the home without a cwd, and refuses a relative path and a directory, and a device with or without a session",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
@@ -123,6 +102,9 @@ describe("write", () => {
             write({ path: "~/notes/n.txt", content: "n\n" }),
             failureOf(write({ path: "n.txt", content: "n\n" })),
             failureOf(write({ path: "~/notes", content: "n\n" })),
+            // /dev/null comes first: before the device check, a session's write to /dev/zero never ends.
+            failureOf(write({ path: "/dev/null", content: "x\n" })),
+            failureOf(write({ path: "/dev/zero", content: "x\n", session: "s1" })),
           ]),
         );
         expect(result[0].path).toBe(`${dir}/home/notes/n.txt`);
@@ -131,24 +113,10 @@ describe("write", () => {
           "n.txt is a relative path, and this call has no working directory; give an absolute path or one starting with `~/`.",
         );
         expect(result[2]).toBe("~/notes is a directory. Give the path of a file in it.");
+        expect(result.slice(3)).toStrictEqual([
+          "/dev/null is not a regular file: it is a device, a FIFO or a socket.",
+          "/dev/zero is not a regular file: it is a device, a FIFO or a socket.",
+        ]);
       }).pipe(Effect.scoped),
-  );
-
-  // /dev/null comes first: before this check, a session's write to /dev/zero never ends.
-  it.effect("refuses to write to a device, with or without a session", () =>
-    Effect.gen(function* () {
-      const dir = yield* tempDir;
-      const { result } = yield* withFiles(
-        dir,
-        Effect.all([
-          failureOf(write({ path: "/dev/null", content: "x\n" })),
-          failureOf(write({ path: "/dev/zero", content: "x\n", session: "s1" })),
-        ]),
-      );
-      expect(result).toStrictEqual([
-        "/dev/null is not a regular file: it is a device, a FIFO or a socket.",
-        "/dev/zero is not a regular file: it is a device, a FIFO or a socket.",
-      ]);
-    }).pipe(Effect.scoped),
   );
 });

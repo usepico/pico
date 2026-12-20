@@ -1,18 +1,17 @@
 import { describe, expect, it } from "@effect/vitest";
 import { hashlineFileHash } from "@oh-my-pi/pi-natives";
 import * as Effect from "effect/Effect";
-import { Actions } from "@usepico/kernel-api";
-import { FilesApi } from "@usepico/files/api";
-import { failureOf, readText, tempDir, withFiles, writeBytes, writeText } from "../test/files.ts";
-
-const read = (input: typeof FilesApi.actions.read.input.Type) =>
-  Actions.call(FilesApi.actions.read, input);
-
-const edit = (input: typeof FilesApi.actions.edit.input.Type) =>
-  Actions.call(FilesApi.actions.edit, input);
-
-const write = (input: typeof FilesApi.actions.write.input.Type) =>
-  Actions.call(FilesApi.actions.write, input);
+import {
+  edit,
+  failureOf,
+  read,
+  readText,
+  tempDir,
+  withFiles,
+  write,
+  writeBytes,
+  writeText,
+} from "../test/files.ts";
 
 const numbered = (count: number) =>
   Array.from({ length: count }, (_, at) => `line ${at + 1}\n`).join("");
@@ -20,27 +19,8 @@ const numbered = (count: number) =>
 const tagged = /^\[huge\.log#(?<tag>[0-9A-F]{4})\]$/u;
 
 describe("a file larger than 4 MiB", () => {
-  it.effect("reads its first lines with a hint to continue", () =>
-    Effect.gen(function* () {
-      const dir = yield* tempDir;
-      const text = "short line\n".repeat(400_000);
-      yield* writeText(`${dir}/big.log`, text);
-      const { result } = yield* withFiles(
-        dir,
-        read({ path: "big.log", offset: 1, limit: 10, cwd: dir, session: "s1" }),
-      );
-      const tag = hashlineFileHash(text);
-      const rows = Array.from({ length: 10 }, (_, at) => `${at + 1}:short line`);
-      expect(result).toStrictEqual({
-        path: `${dir}/big.log`,
-        tag,
-        text: `[big.log#${tag}]\n${rows.join("\n")}\n\n[showing lines 1-10; continue with offset=11]`,
-      });
-    }).pipe(Effect.scoped),
-  );
-
   it.effect(
-    "reads a page from its middle, a last page that names its line count, CRLF and BOM files as LF text, and fails past its end",
+    "reads its first lines with a hint to continue, a page from its middle, a last page that names its line count, CRLF and BOM files as LF text, and fails past its end",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
@@ -51,6 +31,7 @@ describe("a file larger than 4 MiB", () => {
         const { result } = yield* withFiles(
           dir,
           Effect.all([
+            read({ path: "big.log", offset: 1, limit: 10, cwd: dir, session: "s1" }),
             read({ path: "big.log", offset: 250_000, limit: 3, cwd: dir }),
             read({ path: "big.log", offset: 250_000, cwd: dir }),
             read({ path: "big.log", offset: 499_999, cwd: dir }),
@@ -60,7 +41,13 @@ describe("a file larger than 4 MiB", () => {
           ]),
         );
         const tag = hashlineFileHash(text);
-        const [middle, wide, end, past, crlf, bom] = result;
+        const [first, middle, wide, end, past, crlf, bom] = result;
+        const rows10 = Array.from({ length: 10 }, (_, at) => `${at + 1}:line ${at + 1}`);
+        expect(first).toStrictEqual({
+          path: `${dir}/big.log`,
+          tag,
+          text: `[big.log#${tag}]\n${rows10.join("\n")}\n\n[showing lines 1-10; continue with offset=11]`,
+        });
         expect(middle?.text).toBe(
           `[big.log#${tag}]\n250000:line 250000\n250001:line 250001\n250002:line 250002\n\n[showing lines 250000-250002; continue with offset=250003]`,
         );
@@ -95,49 +82,23 @@ describe("a file larger than 4 MiB", () => {
   );
 
   it.effect(
-    "fails as binary on invalid UTF-8 or on a NUL byte up to the page it reads, and reads the lines before the NUL byte",
-    () =>
-      Effect.gen(function* () {
-        const dir = yield* tempDir;
-        yield* writeText(`${dir}/nul.log`, `${"short line\n".repeat(400_000)}a\u0000b\n`);
-        const bytes = new TextEncoder().encode("short line\n".repeat(400_000));
-        bytes[5] = 0xff;
-        yield* writeBytes(`${dir}/invalid.log`, bytes);
-        const { result } = yield* withFiles(
-          dir,
-          Effect.all([
-            failureOf(read({ path: "nul.log", offset: 400_001, cwd: dir })),
-            failureOf(read({ path: "invalid.log", offset: 1, limit: 1, cwd: dir })),
-            read({ path: "nul.log", offset: 399_999, limit: 2, cwd: dir }),
-          ]),
-        );
-        const [nul, invalid, before] = result;
-        expect([nul, invalid]).toStrictEqual([
-          "nul.log cannot be read as text: it is binary, or it is not readable.",
-          "invalid.log cannot be read as text: it is binary, or it is not readable.",
-        ]);
-        expect(before?.text.split("\n").slice(1)).toStrictEqual([
-          "399999:short line",
-          "400000:short line",
-          "",
-          "[showing lines 399999-400000; continue with offset=400001]",
-        ]);
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "reads the page before invalid UTF-8, also in the same chunk, and fails as binary from there",
+    "fails as binary on invalid UTF-8 or on a NUL byte up to the page it reads, and reads the lines before the NUL byte and the page before invalid UTF-8, also in the same chunk",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
         const encoded = (text: string) => new TextEncoder().encode(text);
+        const short = "short line\n".repeat(400_000);
+        yield* writeText(`${dir}/nul.log`, `${short}a\u0000b\n`);
+        const invalid = encoded(short);
+        invalid[5] = 0xff;
+        yield* writeBytes(`${dir}/invalid.log`, invalid);
         const after = encoded(`ok\n${"a".repeat(4 * 1024 * 1024 + 100)}`);
         after[4] = 0xff;
         yield* writeBytes(`${dir}/after.log`, after);
         const next = encoded(`\uFEFFok\n${"a".repeat(4 * 1024 * 1024 + 100)}`);
         next[6] = 0xff;
         yield* writeBytes(`${dir}/next.log`, next);
-        const lines = encoded("short line\n".repeat(400_000));
+        const lines = encoded(short);
         const cut = new Uint8Array(lines.length + 1);
         cut.set(lines);
         cut[lines.length] = 0xe2;
@@ -146,36 +107,38 @@ describe("a file larger than 4 MiB", () => {
         const { result } = yield* withFiles(
           dir,
           Effect.all([
-            read({ path: "after.log", offset: 1, limit: 1, cwd: dir }),
+            failureOf(read({ path: "nul.log", offset: 400_001, cwd: dir })),
+            failureOf(read({ path: "invalid.log", offset: 1, limit: 1, cwd: dir })),
             failureOf(read({ path: "after.log", offset: 2, limit: 1, cwd: dir })),
-            read({ path: "next.log", offset: 1, limit: 1, cwd: dir }),
-            read({ path: "cut.log", offset: 399_999, limit: 2, cwd: dir }),
             failureOf(read({ path: "cut.log", offset: 400_001, cwd: dir })),
+            read({ path: "nul.log", offset: 399_999, limit: 2, cwd: dir }),
+            read({ path: "cut.log", offset: 399_999, limit: 2, cwd: dir }),
+            read({ path: "after.log", offset: 1, limit: 1, cwd: dir }),
+            read({ path: "next.log", offset: 1, limit: 1, cwd: dir }),
             read({ path: "wide.log", offset: 399_999, limit: 2, cwd: dir }),
           ]),
         );
-        const [shown, binary, beforeNext, beforeCut, cutBinary, wide] = result;
-        expect(shown?.text.split("\n").slice(1)).toStrictEqual([
-          "1:ok",
-          "",
-          "[showing lines 1-1; continue with offset=2]",
-        ]);
-        expect(beforeNext?.text.split("\n").slice(1)).toStrictEqual([
-          "1:ok",
-          "",
-          "[showing lines 1-1; continue with offset=2]",
-        ]);
-        expect(beforeCut?.text.split("\n").slice(1)).toStrictEqual([
-          "399999:short line",
-          "400000:short line",
-          "",
-          "[showing lines 399999-400000; continue with offset=400001]",
-        ]);
-        expect([binary, cutBinary]).toStrictEqual([
-          "after.log cannot be read as text: it is binary, or it is not readable.",
-          "cut.log cannot be read as text: it is binary, or it is not readable.",
-        ]);
-        expect(wide?.text.split("\n").slice(1)).toStrictEqual([
+        const [nul, invalidUtf8, binary, cutBinary, beforeNul, beforeCut, shown, beforeNext, wide] =
+          result;
+        expect([nul, invalidUtf8, binary, cutBinary]).toStrictEqual(
+          ["nul.log", "invalid.log", "after.log", "cut.log"].map(
+            (name) => `${name} cannot be read as text: it is binary, or it is not readable.`,
+          ),
+        );
+        for (const page of [beforeNul, beforeCut])
+          expect(page.text.split("\n").slice(1)).toStrictEqual([
+            "399999:short line",
+            "400000:short line",
+            "",
+            "[showing lines 399999-400000; continue with offset=400001]",
+          ]);
+        for (const page of [shown, beforeNext])
+          expect(page.text.split("\n").slice(1)).toStrictEqual([
+            "1:ok",
+            "",
+            "[showing lines 1-1; continue with offset=2]",
+          ]);
+        expect(wide.text.split("\n").slice(1)).toStrictEqual([
           "399999:x\u20AC\u{1F600}\u00E9",
           "400000:x\u20AC\u{1F600}\u00E9",
         ]);

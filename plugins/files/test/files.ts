@@ -8,6 +8,7 @@ import * as Formatter from "effect/Formatter";
 import { type Script, withKernel } from "@usepico/kernel/testing";
 import { type ActionFailed, Actions } from "@usepico/kernel-api";
 import { files } from "@usepico/files";
+import { FilesApi } from "@usepico/files/api";
 import { loop } from "@usepico/loop";
 import { InputId, LoopApi } from "@usepico/loop/api";
 import { runEnds, until } from "@usepico/loop/testing";
@@ -22,6 +23,15 @@ export { tempDir } from "@usepico/kernel/testing";
 
 export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 const I1 = InputId.make("01KDVDNAZ9GMVY4WD7SY5WWXHK");
+
+export const read = (input: typeof FilesApi.actions.read.input.Type) =>
+  Actions.call(FilesApi.actions.read, input);
+
+export const edit = (input: typeof FilesApi.actions.edit.input.Type) =>
+  Actions.call(FilesApi.actions.edit, input);
+
+export const write = (input: typeof FilesApi.actions.write.input.Type) =>
+  Actions.call(FilesApi.actions.write, input);
 
 export const writeText = (path: string, text: string) =>
   Effect.gen(function* () {

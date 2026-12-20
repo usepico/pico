@@ -274,6 +274,7 @@ describe("a setup", () => {
         yield* settle;
         yield* TestClock.adjust("1 second");
         yield* settle;
+        expect(fiber.pollUnsafe()?._tag).toBe("Success");
         expect(yield* Fiber.join(fiber)).toStrictEqual([
           [A.name, on],
           [B.name, off({ _tag: "SetupFailed", message: "broken" })],

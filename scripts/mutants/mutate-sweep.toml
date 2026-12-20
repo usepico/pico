@@ -44,3 +44,17 @@ file = 'scripts/mutate-sweep.ts'
 find = 'if (!/^[\w./-]+$/u.test(dir))'
 replace = 'if (false)'
 catcher = { test = 'scripts/mutate-sweep.test.ts', title = 'refuses a package with a space in its path and leaves every file in place' }
+
+[[mutant]]
+id = 'mutate-sweep: an ignored file in src with a quoted path is swept'
+file = 'scripts/mutate-sweep.ts'
+find = '["status", "--porcelain", "-z", "--ignored", "--", dir]'
+replace = '["status", "--porcelain", "--ignored", "--", dir]'
+catcher = { test = 'scripts/mutate-sweep.test.ts', title = 'refuses a package with an ignored non-ASCII file name in src and leaves every file in place' }
+
+[[mutant]]
+id = 'mutate-sweep: a sweep that cannot create its work dir keeps the lock'
+file = 'scripts/mutate-sweep.ts'
+find = 'refuse(`cannot create a work dir: ${String(error)}`);'
+replace = 'fail(`cannot create a work dir: ${String(error)}`, 1);'
+catcher = { test = 'scripts/mutate-sweep.test.ts', title = 'refuses a package with no TMPDIR to work in and leaves every file in place' }

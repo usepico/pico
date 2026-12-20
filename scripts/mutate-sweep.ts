@@ -117,12 +117,12 @@ if (import.meta.main) {
     rmSync(strykerTemp, { recursive: true, force: true });
     fail(message, 1);
   };
-  const status = spawnSync("git", ["status", "--porcelain", "--ignored", "--", dir], {
+  const status = spawnSync("git", ["status", "--porcelain", "-z", "--ignored", "--", dir], {
     encoding: "utf8",
   });
   if (status.status !== 0) refuse(`git status failed: ${status.stderr.trim()}`);
   const unrestorable = status.stdout
-    .split("\n")
+    .split("\0")
     .filter(
       (line) => line !== "" && (!line.startsWith("!! ") || line.startsWith(`!! ${dir}/src/`)),
     );
@@ -131,7 +131,12 @@ if (import.meta.main) {
       `${dir} has uncommitted changes or ignored files in src, and the sweep restores it from git when it ends; commit, stash or move them first:\n${unrestorable.join("\n")}`,
     );
 
-  const work = mkdtempSync(join(tmpdir(), "mutate-sweep-"));
+  let work = "";
+  try {
+    work = mkdtempSync(join(tmpdir(), "mutate-sweep-"));
+  } catch (error) {
+    refuse(`cannot create a work dir: ${String(error)}`);
+  }
   const config = join(work, "stryker.json");
   const reportFile = join(work, "report.json");
   const testTemp = join(work, "tmp");
@@ -176,7 +181,11 @@ if (import.meta.main) {
       } catch {}
     });
   run.on("exit", (code) => {
-    spawnSync("git", ["checkout", "--", dir], { stdio: "inherit" });
+    if (spawnSync("git", ["checkout", "--", dir], { stdio: "inherit" }).status !== 0)
+      fail(
+        `git checkout -- ${dir} failed, so ${dir} may still hold mutated code. Kept ${strykerTemp}, which holds Stryker's backups and the lock, and ${work}. Restore ${dir} with git checkout -- ${dir}, then delete ${strykerTemp}.`,
+        1,
+      );
     rmSync(strykerTemp, { recursive: true, force: true });
     rmSync(config);
     rmSync(testTemp, { recursive: true, force: true });

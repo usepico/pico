@@ -100,6 +100,20 @@ it.each([
     says: "!! pkg/src/local.ts",
   },
   {
+    what: "an ignored non-ASCII file name in src",
+    dir: "pkg",
+    made: "pkg/src/私人.ts",
+    code: 1,
+    says: "!! pkg/src/私人.ts",
+  },
+  {
+    what: "no TMPDIR to work in",
+    dir: "pkg",
+    made: "pkg/local.ts",
+    code: 1,
+    says: "cannot create a work dir",
+  },
+  {
     what: "another sweep's .stryker-tmp",
     dir: "pkg",
     made: ".stryker-tmp/backup-1",
@@ -124,7 +138,7 @@ it.each([
     mkdirSync(join(root, src), { recursive: true });
     writeFileSync(join(root, src, "a.ts"), "export const a = 1;\n");
   }
-  writeFileSync(join(root, ".gitignore"), "local.ts\n");
+  writeFileSync(join(root, ".gitignore"), "local.ts\n私人.ts\n");
   git("init", "-q");
   git("add", "-A");
   git("commit", "-q", "--no-gpg-sign", "-m", "base");

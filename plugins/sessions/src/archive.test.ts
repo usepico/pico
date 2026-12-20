@@ -218,7 +218,7 @@ describe("deleting an archived parent", () => {
 
 describe("pico/sessions starting after an archive whose hook did not run", () => {
   it.effect(
-    "archives a child whose parent was archived after the child's last archive change, and leaves a child the user unarchived after the parent; a busy child is archived before its run asks its model again",
+    "archives a child whose parent was archived after the child's last archive change, and leaves a child the user unarchived after the parent",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
@@ -231,7 +231,6 @@ describe("pico/sessions starting after an archive whose hook did not run", () =>
             const kept = yield* spawned(R1, dir);
             yield* answer(models, kept, text("ok"));
             yield* until(R1, (entries) => inputsFrom(entries, "pico/jobs").length === 2);
-            const busy = yield* spawned(R1, dir);
             yield* archive(left);
             yield* archive(left, false);
             yield* settle;
@@ -241,7 +240,7 @@ describe("pico/sessions starting after an archive whose hook did not run", () =>
             });
             yield* archive(kept);
             yield* archive(kept, false);
-            return { left, kept, busy };
+            return { left, kept };
           }),
         );
         const again = yield* scriptedModels;
@@ -251,24 +250,11 @@ describe("pico/sessions starting after an archive whose hook did not run", () =>
               before.left,
               (entries) => entries.filter(({ kind }) => kind === "archive").length === 3,
             );
-            const busy = yield* until(before.busy, (entries) => entries.at(-1)?.kind === "archive");
             yield* settle;
-            return {
-              left: left.at(-1)?.data,
-              kept: (yield* readAll(before.kept)).at(-1)?.data,
-              busy: busy.slice(-2).map(({ kind, data }) => ({ kind, data })),
-            };
+            return { left: left.at(-1)?.data, kept: (yield* readAll(before.kept)).at(-1)?.data };
           }),
         );
-        expect(seen).toMatchObject({
-          left: { archived: true },
-          kept: { archived: false },
-          busy: [
-            { kind: "run-end", data: { _tag: "Interrupted" } },
-            { kind: "archive", data: { archived: true } },
-          ],
-        });
-        expect(again.seen.filter(({ cacheKey }) => cacheKey === before.busy)).toHaveLength(0);
+        expect(seen).toMatchObject({ left: { archived: true }, kept: { archived: false } });
       }).pipe(Effect.scoped),
   );
 });

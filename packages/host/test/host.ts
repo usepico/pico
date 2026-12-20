@@ -23,8 +23,8 @@ export const writeFile = (path: string, text: string) =>
 
 export const writeToml = (home: string, text: string) => writeFile(tomlFile(home), text);
 
-export const readToml = (home: string) =>
-  Effect.flatMap(FileSystem.FileSystem, (fs) => fs.readFileString(tomlFile(home))).pipe(
+export const readFile = (path: string) =>
+  Effect.flatMap(FileSystem.FileSystem, (fs) => fs.readFileString(path)).pipe(
     Effect.provide(BunFileSystem.layer),
   );
 

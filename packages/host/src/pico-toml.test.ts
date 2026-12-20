@@ -12,7 +12,7 @@ import {
   counted,
   exists,
   plain,
-  readToml,
+  readFile,
   reportOf,
   requirer,
   statuses,
@@ -52,7 +52,7 @@ describe("pico.toml", () => {
         expect(disabled.setups()).toBe(0);
         expect(yield* exists(`${home}/data/@usepico/test-counted`)).toBe(false);
         expect(yield* exists(`${home}/data/@usepico/test-plain`)).toBe(true);
-        expect(yield* readToml(home)).toBe(toml);
+        expect(yield* readFile(tomlFile(home))).toBe(toml);
       }).pipe(Effect.scoped),
   );
 

@@ -13,6 +13,7 @@ import {
   makeDirWithMode,
   modeOf,
   plain,
+  readFile,
   reportOf,
   tempHome,
   tomlFile,
@@ -37,7 +38,7 @@ describe("Host.layer", () => {
       Effect.gen(function* () {
         const home = yield* tempHome;
         yield* makeDirWithMode(`${home}/data/left-pad.js_2`, 0o755);
-        yield* writeFile(`${home}/data/left-pad.js_2/kept`, "");
+        yield* writeFile(`${home}/data/left-pad.js_2/kept`, "kept");
         const report = yield* reportOf(home, [
           { ...plain, package: "left-pad.js_2" },
           counted().plugin,
@@ -51,7 +52,7 @@ describe("Host.layer", () => {
         });
         expect(yield* modeOf(`${home}/data/@usepico/test-counted`)).toBe(0o700);
         expect(yield* modeOf(`${home}/data/left-pad.js_2`)).toBe(0o700);
-        expect(yield* exists(`${home}/data/left-pad.js_2/kept`)).toBe(true);
+        expect(yield* readFile(`${home}/data/left-pad.js_2/kept`)).toBe("kept");
         expect(yield* exists(tomlFile(home))).toBe(false);
       }).pipe(Effect.scoped),
   );

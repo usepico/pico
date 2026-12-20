@@ -6,7 +6,6 @@ import * as Queue from "effect/Queue";
 import * as Random from "effect/Random";
 import * as Deferred from "effect/Deferred";
 import * as FileSystem from "effect/FileSystem";
-import type { Script } from "@usepico/kernel/testing";
 import { Actions } from "@usepico/kernel-api";
 import { JobId, JobsApi } from "@usepico/jobs/api";
 import { LoopApi } from "@usepico/loop/api";
@@ -63,14 +62,12 @@ const second = (
   models: ScriptedModels,
   sessions: ReadonlyArray<SessionId>,
   options: Parameters<typeof asUi>[3] = {},
-  first: Script<void> = Effect.void,
 ) =>
   asUi(
     dir,
     models,
     Effect.gen(function* () {
       yield* answering(models);
-      yield* first;
       for (const session of sessions) yield* noticeTexts(session);
       yield* Effect.sleep("2 seconds");
       return yield* Effect.forEach(sessions, noticeTexts);
@@ -108,25 +105,18 @@ describe("a daemon restart", () => {
         );
         const commands = yield* commandDirs(dir);
         const alive = yield* Effect.forEach(commands, ({ pgid }) => groupPids(pgid));
-        const texts = yield* second(
-          dir,
-          models,
-          [S1, S2],
-          { jobs: failingFinish(1) },
-          Effect.gen(function* () {
-            yield* polled(
-              Effect.map(Actions.call(JobsApi.actions.list, { session: S2 }), ({ jobs }) =>
-                jobs.length > 0 ? true : undefined,
-              ),
-            );
-            yield* Effect.sleep("2 seconds");
-            yield* released(cwd);
-          }),
-        );
         const [background, foreground] = [
           commands.find(({ command }) => command === gated("bg")),
           commands.find(({ command }) => command === gated("fg")),
         ];
+        // The next start leaves no trace of finding a command still running, so the commands keep
+        // running for 2 s after it writes the foreground one's job file, right before that check.
+        yield* Effect.forkScoped(
+          polled(
+            fileExists(`${foreground?.path}/job`).pipe(Effect.map((is) => is || undefined)),
+          ).pipe(Effect.andThen(Effect.sleep("2 seconds")), Effect.andThen(released(cwd))),
+        );
+        const texts = yield* second(dir, models, [S1, S2], { jobs: failingFinish(1) });
         expect(alive.map((pids) => pids.length > 0)).toStrictEqual([true, true]);
         expect(texts).toStrictEqual([
           [

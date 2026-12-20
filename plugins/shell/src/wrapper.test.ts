@@ -1,9 +1,18 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import { unixLaunch } from "@usepico/shell/unix";
-import { fileExists, fileText, groupPids, polled, reaped, tempDir } from "../test/shell.ts";
+import {
+  fileExists,
+  fileText,
+  groupEnded,
+  groupPids,
+  killedAtEnd,
+  modified,
+  tempDir,
+} from "../test/shell.ts";
 
 const groupOf = (dir: string) =>
   Effect.gen(function* () {
@@ -45,22 +54,24 @@ describe("the wrapper", () => {
         const started = yield* Effect.forEach(["SIGKILL", "SIGSTOP"] as const, (signal) =>
           Effect.gen(function* () {
             const dir = yield* tempDir;
+            yield* killedAtEnd(dir);
             const { pid } = Bun.spawn(unixLaunch(dir, 2, "sleep 100 & sleep 100"), {
               detached: true,
               stdio: ["ignore", "ignore", "ignore"],
             });
-            yield* Effect.addFinalizer(() => reaped(pid, dir));
             while ((yield* groupOf(dir)).length < 4) yield* Effect.sleep("20 millis");
             process.kill(pid, signal);
             return { dir, pid };
           }),
         );
-        yield* polled(
-          Effect.map(
-            Effect.forEach(started, ({ pid }) => groupPids(pid)),
-            (left) => (left.flat().length === 0 ? true : undefined),
-          ),
-        );
+        // From the pid file, which the wrapper writes before it starts its timer: 2 s of timeout and
+        // 5 s of grace, plus 3 s for the timer's processes and this poll on a loaded machine.
+        for (const { dir, pid } of started) {
+          yield* groupEnded(pid);
+          const gone = (yield* Clock.currentTimeMillis) - (yield* modified(`${dir}/pid`));
+          expect(gone).toBeGreaterThanOrEqual(7_000);
+          expect(gone).toBeLessThan(10_000);
+        }
         expect(yield* Effect.forEach(started, ({ dir }) => fileText(`${dir}/exit`))).toStrictEqual([
           "timeout 2\n",
           "timeout 2\n",

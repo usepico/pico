@@ -190,21 +190,6 @@ export const groupPids = (pgid: number) =>
 export const groupEnded = (pgid: number) =>
   polled(Effect.map(groupPids(pgid), (pids) => (pids.length === 0 ? true : undefined)));
 
-// Kills process group pgid while a process in it has marker in its arguments, so a group id the
-// system has since given to another group is left alone.
-export const reaped = (pgid: number, marker: string) =>
-  Effect.promise(async () => {
-    const ps = Bun.spawn(["ps", "-A", "-ww", "-o", "pgid=,args="], {
-      stdio: ["ignore", "pipe", "ignore"],
-    });
-    const lines = (await new Response(ps.stdout).text()).split("\n");
-    await ps.exited;
-    if (lines.some((line) => line.trim().startsWith(`${pgid} `) && line.includes(marker)))
-      try {
-        process.kill(-pgid, "SIGKILL");
-      } catch {}
-  });
-
 export const fileText = (path: string) =>
   Effect.flatMap(FileSystem.FileSystem, (fs) => fs.readFileString(path)).pipe(
     Effect.provide(BunFileSystem.layer),
@@ -233,15 +218,20 @@ export const released = (cwd: string) =>
     Effect.orDie,
   );
 
-// When the test's scope closes, kills the process group of each command pico/shell started under
-// dir, so a test that fails leaves no command behind, also one it stopped with SIGSTOP.
-export const killedAtEnd = (dir: string) =>
+// When the test's scope closes, kills every process group in which a process has marker, such as
+// the test's temp dir, in its arguments. A wrapper has its command's dir in its arguments from its
+// start, so this also kills one stopped with SIGSTOP before it wrote its pid.
+export const killedAtEnd = (marker: string) =>
   Effect.addFinalizer(() =>
-    Effect.flatMap(Effect.exit(commandDirs(dir)), (found) =>
-      Effect.forEach(
-        found._tag === "Success" ? found.value : [],
-        ({ path, pgid }) => reaped(pgid, path.split("/").at(-1) ?? path),
-        { discard: true },
-      ),
-    ),
+    Effect.promise(async () => {
+      const ps = Bun.spawn(["ps", "-A", "-ww", "-o", "pgid=,args="], {
+        stdio: ["ignore", "pipe", "ignore"],
+      });
+      const lines = (await new Response(ps.stdout).text()).split("\n");
+      await ps.exited;
+      for (const line of lines.filter((line) => line.includes(marker)))
+        try {
+          process.kill(-Number(/^\s*(\d+)\s/u.exec(line)?.[1]), "SIGKILL");
+        } catch {}
+    }),
   );

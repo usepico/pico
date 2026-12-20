@@ -566,6 +566,18 @@ catcher = { test = 'plugins/loop/src/tool-calls.test.ts', harness = 'typecheck',
 ] }
 
 [[mutant]]
+id = "loop: the request hook's value has no last"
+file = 'plugins/loop/src/api.ts'
+find = '''
+        model: ModelRef,
+        last: Seq,'''
+replace = '''
+        model: ModelRef,'''
+catcher = { test = 'plugins/loop/src/request.test.ts', harness = 'typecheck', lines = [
+  '            seq: Seq.make(value.last + 1),',
+] }
+
+[[mutant]]
 id = "loop: the tool-call hook's value has no cwd"
 file = 'plugins/loop/src/api.ts'
 find = '''

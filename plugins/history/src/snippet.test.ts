@@ -12,7 +12,7 @@ const texts = {
   window: `egret alone here. ${filler} an egret and its colony together. ${filler}`,
   tokens: "Compactions 压缩上下文 compaction",
   accents: "A NAÏVE café",
-  emoji: `${"😀".repeat(100)} kestrels ${"😀".repeat(100)}`,
+  emoji: `${"🐀".repeat(100)} kestrels ${"🏿".repeat(100)}`,
   cyrillic: "и й",
   decomposed: "jalapen\u0303os",
   apart: `sanderling first. ${filler} turnstone next. ${filler} sanderling and turnstone together.`,
@@ -20,6 +20,12 @@ const texts = {
   devanagari: `${filler} किसान`,
   greek: `${filler} ΚΌΣΜΟΣ`,
   many: `${"plover ".repeat(3000)}a dunlin ${"plover ".repeat(20)}`,
+  edges: `${"，".repeat(59)}乙${"，".repeat(40)}乙${"，".repeat(117)}鹭，乙${"，".repeat(79)}`,
+  last: `${"x ".repeat(50)}osprey ${"y ".repeat(74)}heron`,
+  crossing: `a ${"b ".repeat(24)}egret ${"c ".repeat(60)}${"z".repeat(130)} egret ${"d ".repeat(60)}`,
+  crossed: `a ${"b ".repeat(24)}wren ${"c ".repeat(60)}${"k".repeat(130)} ${"d ".repeat(30)}kkkk wren ${"e ".repeat(60)}`,
+  tail: `egret ${"b ".repeat(69)}c ${"w".repeat(30)} end`,
+  joined: "tools call, then tool call",
 };
 
 // The snippet of the one match of query, and the words its spans mark.
@@ -75,8 +81,8 @@ describe("the snippet of a match", () => {
               matches: [[0, 160]],
             });
             const kestrels = yield* snippetFor("kestrels");
-            expect([kestrels.snippet.isWellFormed(), kestrels.marked]).toEqual([
-              true,
+            expect([kestrels.snippet, kestrels.marked]).toEqual([
+              `…${"🐀".repeat(19)} kestrels ${"🏿".repeat(55)}…`,
               ["kestrels"],
             ]);
             const plovers = yield* snippetFor("plover dunlin");
@@ -90,8 +96,18 @@ describe("the snippet of a match", () => {
               ["jalapenos", ["jalapen\u0303os"]],
               ["सान", ["सान"]],
               ["κόσμος", ["ΚΌΣΜΟΣ"]],
+              ["鹭 乙", ["乙", "鹭"]],
+              ["tool-call", ["tool call"]],
             ] as const)
               expect([query, (yield* snippetFor(query)).marked]).toEqual([query, words]);
+            for (const [query, snippet] of [
+              ["鹭 乙", `…${"，".repeat(40)}乙${"，".repeat(117)}鹭，…`],
+              ["osprey heron", `…osprey ${"y ".repeat(74)}heron`],
+              ["zzz egret", `…${"b ".repeat(19)}egret ${"c ".repeat(56)}c…`],
+              ["kkk wren", `…${"d ".repeat(19)}kkkk wren ${"e ".repeat(54)}e…`],
+              ["egret www", `egret ${"b ".repeat(69)}c…`],
+            ] as const)
+              expect([query, (yield* snippetFor(query)).snippet]).toEqual([query, snippet]);
           }),
         ),
       ),

@@ -104,14 +104,14 @@ id = 'compaction: a later request sends the oldest compaction'
 file = 'plugins/compaction/src/entry.ts'
 find = 'for (let at = entries.length - 1; at >= 0; at--) {'
 replace = 'for (let at = 0; at < entries.length; at++) {'
-catcher = { test = 'plugins/compaction/src/compact.test.ts', title = 'a second compaction summarizes the first summary with what came after it, and later requests send only the second' }
+catcher = { test = 'plugins/compaction/src/compact.test.ts', title = "sends the render with the summary request appended, answers Compacted with the render's through" }
 
 [[mutant]]
 id = 'compaction: a reply to a request sent before the compaction starts another'
 file = 'plugins/compaction/src/trigger.ts'
 find = 'return marker === undefined || entry.data.seen >= marker.seq'
 replace = 'return true'
-catcher = { test = 'plugins/compaction/src/auto.test.ts', title = 'starts no second summary for a reply to a request sent before the compaction' }
+catcher = { test = 'plugins/compaction/src/auto.test.ts', title = "has the run's later requests send one user message with the summary in place of every entry up to the compaction" }
 
 [[mutant]]
 id = 'compaction: a reply that filled exactly 75% starts a summary'
@@ -348,7 +348,7 @@ id = 'compaction: the request waits for the lookup of the context window'
 file = 'plugins/compaction/src/index.ts'
 find = ': Effect.asVoid(jobs.start(session, inBackground(auto(session, model, found))));'
 replace = ': Effect.asVoid(inBackground(auto(session, model, found)));'
-catcher = { test = 'plugins/compaction/src/auto.test.ts', title = "holds back none of the run's requests" }
+catcher = { test = 'plugins/compaction/src/auto.test.ts', title = "while it waits, holds back none of the run's requests" }
 
 [[mutant]]
 id = 'compaction: compact is dropped for a compaction written before it started'
@@ -390,7 +390,7 @@ id = "compaction: the window lookup runs outside the session's job, so another r
 file = 'plugins/compaction/src/index.ts'
 find = ': Effect.asVoid(jobs.start(session, inBackground(auto(session, model, found))));'
 replace = ': Effect.asVoid(Effect.forkIn(inBackground(auto(session, model, found)), scope));'
-catcher = { test = 'plugins/compaction/src/auto.test.ts', title = 'while it waits, keeps a render of the session from starting another' }
+catcher = { test = 'plugins/compaction/src/auto.test.ts', title = "while it waits, holds back none of the run's requests and keeps a render of the session from starting another" }
 
 [[mutant]]
 id = 'compaction: a compaction written after the full reply does not stop its summary'

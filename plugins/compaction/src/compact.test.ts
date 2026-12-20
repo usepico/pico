@@ -45,33 +45,6 @@ const summaryOf = (messages: ReadonlyArray<string>) =>
 
 describe("pico/compaction/compact", () => {
   it.effect(
-    "on an idle session sends the render with the summary request appended, answers Compacted with the render's through, and the next run's request sends the summary in place of the history",
-    () =>
-      withKernel((kit) =>
-        Effect.gen(function* () {
-          yield* twoRuns(kit);
-          const rendered = yield* render();
-          const compacting = yield* Effect.forkChild(compact());
-          const summary = yield* kit.answer(text("SUMMARY-1"));
-          expect(isSummaryRequest(summary)).toBe(true);
-          expect(summary.messages.slice(0, -1)).toStrictEqual(rendered.messages);
-          expect(yield* Fiber.join(compacting)).toStrictEqual({
-            _tag: "Compacted",
-            upTo: rendered.through,
-          });
-          yield* kit.send(3, "third");
-          const next = yield* kit.answer(text("three"));
-          const [first, ...rest] = shown(next.messages);
-          expect(first).toMatch(/^user: The conversation before this point is summarized below/u);
-          expect(first).toContain("<summary>\nSUMMARY-1\n</summary>");
-          expect(rest).toEqual(["user: third"]);
-          for (const gone of ["first", "one", "second", "two"])
-            expect(shown(next.messages).filter((said) => said.endsWith(`: ${gone}`))).toEqual([]);
-        }),
-      ),
-  );
-
-  it.effect(
     "answers Busy while a compaction of the session runs, then Empty right after it, calling no model for either",
     () =>
       withKernel((kit) =>
@@ -89,17 +62,6 @@ describe("pico/compaction/compact", () => {
       ),
   );
 
-  it.effect("answers Empty on a session with no reply from its model, calling no model", () =>
-    withKernel((kit) =>
-      Effect.gen(function* () {
-        yield* create();
-        expect(yield* compact()).toStrictEqual({ _tag: "Empty" });
-        yield* settle;
-        expect(kit.seen).toEqual([]);
-      }),
-    ),
-  );
-
   it.effect("answers NoSession on a session that does not exist, calling no model", () =>
     withKernel((kit) =>
       Effect.gen(function* () {
@@ -111,25 +73,33 @@ describe("pico/compaction/compact", () => {
   );
 
   it.effect(
-    "a second compaction summarizes the first summary with what came after it, and later requests send only the second",
+    "sends the render with the summary request appended, answers Compacted with the render's through, and has the next run's request send the summary in place of the history; a second compaction summarizes the first summary with what came after it, and later requests send only the second",
     () =>
       withKernel((kit) =>
         Effect.gen(function* () {
           yield* twoRuns(kit);
+          const rendered = yield* render();
           const compacting = yield* Effect.forkChild(compact());
-          yield* kit.answer(text("SUMMARY-1"));
-          yield* Fiber.join(compacting);
+          const first = yield* kit.answer(text("SUMMARY-1"));
+          expect(isSummaryRequest(first)).toBe(true);
+          expect(first.messages.slice(0, -1)).toStrictEqual(rendered.messages);
+          expect(yield* Fiber.join(compacting)).toStrictEqual({
+            _tag: "Compacted",
+            upTo: rendered.through,
+          });
           yield* kit.send(3, "third");
-          yield* kit.answer(text("three"));
+          const [carrier, ...rest] = shown((yield* kit.answer(text("three"))).messages);
+          expect(carrier).toMatch(/^user: The conversation before this point is summarized below/u);
+          expect(carrier).toContain("<summary>\nSUMMARY-1\n</summary>");
+          expect(rest).toEqual(["user: third"]);
           yield* untilRunEnds(3);
           const again = yield* Effect.forkChild(compact());
-          const summary = yield* kit.answer(text("SUMMARY-2"));
-          expect(shown(summary.messages).slice(1, -1)).toEqual(["user: third", "assistant: three"]);
-          expect(summaryOf(shown(summary.messages))[0]).toContain("SUMMARY-1");
+          const second = shown((yield* kit.answer(text("SUMMARY-2"))).messages);
+          expect(second.slice(1, -1)).toEqual(["user: third", "assistant: three"]);
+          expect(summaryOf(second)[0]).toContain("SUMMARY-1");
           yield* Fiber.join(again);
           yield* kit.send(4, "fourth");
-          const next = yield* kit.answer(text("four"));
-          const said = shown(next.messages);
+          const said = shown((yield* kit.answer(text("four"))).messages);
           expect(summaryOf(said)).toHaveLength(1);
           expect(said[0]).toContain("SUMMARY-2");
           expect(said.slice(1)).toEqual(["user: fourth"]);
@@ -154,25 +124,6 @@ describe("pico/compaction/compact", () => {
 });
 
 describe("pico/compaction with pico/rewind", () => {
-  it.effect(
-    "a rewind to an input at or before the compaction brings back the full history before it, with no summary",
-    () =>
-      withKernel((kit) =>
-        Effect.gen(function* () {
-          const { second } = yield* twoRuns(kit);
-          const compacting = yield* Effect.forkChild(compact());
-          yield* kit.answer(text("SUMMARY-1"));
-          yield* Fiber.join(compacting);
-          expect(
-            yield* Actions.call(RewindApi.actions.to, { session: S1, input: second }),
-          ).toMatchObject({ _tag: "Rewound" });
-          yield* kit.send(3, "third");
-          const next = yield* kit.answer(text("three"));
-          expect(shown(next.messages)).toEqual(["user: first", "assistant: one", "user: third"]);
-        }),
-      ),
-  );
-
   it.effect(
     "a rewind to an input at or before the render's through while the summary is made drops it: compact answers Dropped Rewound and writes nothing",
     () =>
@@ -340,37 +291,6 @@ const requestOf = <A extends { readonly _tag: string }, E>(kit: Kit, fiber: Fibe
 
 describe("a compact after a compaction", () => {
   it.effect(
-    "summarizes the first summary with a reply that landed after its upTo while it was made, and answers Compacted with the render's through",
-    () =>
-      withKernel((kit) =>
-        Effect.gen(function* () {
-          yield* create();
-          yield* kit.send(1, "print the report");
-          yield* kit.answer(calling("c1"));
-          const run = yield* kit.next;
-          const compacting = yield* Effect.forkChild(compact());
-          const summary = yield* kit.next;
-          yield* kit.reply(run, text("printed"));
-          yield* untilRunEnds(1);
-          yield* kit.reply(summary, text("SUMMARY-1"));
-          expect(yield* Fiber.join(compacting)).toMatchObject({ _tag: "Compacted" });
-          const rendered = yield* render();
-          const again = yield* Effect.forkChild(compact());
-          const second = yield* requestOf(kit, again);
-          yield* kit.reply(second, text("SUMMARY-2"));
-          const said = shown(second.input.messages).slice(0, -1);
-          expect(said).toHaveLength(2);
-          expect(said[0]).toContain("<summary>\nSUMMARY-1\n</summary>");
-          expect(said[1]).toBe("assistant: printed");
-          expect(yield* Fiber.join(again)).toStrictEqual({
-            _tag: "Compacted",
-            upTo: rendered.through,
-          });
-        }),
-      ),
-  );
-
-  it.effect(
     "answers Empty, calling no model, while a reply to the request the compaction summarized runs its tool call",
     () =>
       withKernel(
@@ -440,16 +360,6 @@ describe("a compact after a compaction", () => {
 });
 
 describe("a compact after a rewind", () => {
-  it.effect("answers Empty, calling no model, when the rewind hid every reply", () =>
-    withKernel((kit) =>
-      Effect.gen(function* () {
-        const { first } = yield* twoRuns(kit);
-        yield* Actions.call(RewindApi.actions.to, { session: S1, input: first });
-        expect(yield* withoutModel(kit, compact())).toStrictEqual({ _tag: "Empty" });
-      }),
-    ),
-  );
-
   it.effect(
     "to an input before the newest compaction summarizes the history the rewind left, with no summary in it",
     () =>

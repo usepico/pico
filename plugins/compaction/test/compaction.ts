@@ -1,7 +1,6 @@
 // Runs pico/compaction on a real kernel with the real pico/transcript, pico/loop and pico/rewind,
-// and pico/prune when asked, beside a pico/models double whose requests wait until the test
-// answers them, and a test plugin that adds a system part and a tool to each request, runs that
-// tool's calls, and runs the script.
+// beside a pico/models double whose requests wait until the test answers them, and a test plugin
+// that adds a system part and a tool to each request, runs that tool's calls, and runs the script.
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import { compaction } from "@usepico/compaction";
@@ -37,7 +36,6 @@ import {
   reply,
   scriptedModels,
 } from "@usepico/models/testing";
-import { prune } from "@usepico/prune";
 import { rewind } from "@usepico/rewind";
 import { transcript } from "@usepico/transcript";
 import { type Entry, type Seq, SessionId, TranscriptApi } from "@usepico/transcript/api";
@@ -123,8 +121,6 @@ export interface Kit {
     nth: number,
     text: string,
   ) => Effect.Effect<Seq, ActionFailed, HandlerServices | Uses<typeof LoopApi.name>>;
-  // The directory pico/prune keeps a session's INDEX.md in.
-  readonly pruneData: string;
   // Waits until the held tool call with this id runs.
   readonly holding: (id: string) => Effect.Effect<void>;
 }
@@ -135,7 +131,6 @@ const inputIds = Array.from({ length: 9 }, (_, at) =>
 
 export interface Options {
   readonly contextWindow?: number | null;
-  readonly prune?: boolean;
   // Tool calls with these ids wait until the run is interrupted.
   readonly held?: ReadonlyArray<string>;
   // Runs in pico/kernel's action-call hook before pico/compaction's first pico/transcript/write.
@@ -186,7 +181,6 @@ export const withKernel = <A>(script: (kit: Kit) => Script<A>, options: Options 
           (sent) =>
             sent._tag === "NoSession" ? Effect.die("no session S1") : Effect.succeed(sent.seq),
         ),
-      pruneData: `${dir}/prune`,
       holding: (id) => {
         const started = holds.get(id);
         return started === undefined ? Effect.die(`${id} is not held`) : Deferred.await(started);
@@ -264,7 +258,6 @@ export const withKernel = <A>(script: (kit: Kit) => Script<A>, options: Options 
         ["loop", loop],
         ["compaction", compaction],
         ["rewind", rewind],
-        ...(options.prune === true ? [["prune", prune] as const] : []),
       ],
       script(kit),
       { dir, handlers },

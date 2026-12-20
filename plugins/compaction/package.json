@@ -14,9 +14,7 @@
     "effect": "catalog:"
   },
   "devDependencies": {
-    "@effect/platform-bun": "catalog:",
     "@usepico/kernel": "workspace:*",
-    "@usepico/prune": "workspace:*",
     "@usepico/rewind": "workspace:*"
   }
 }

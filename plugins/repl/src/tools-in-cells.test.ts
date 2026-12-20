@@ -132,7 +132,7 @@ console.log(JSON.stringify([await tools.call("probe_where", {}), await tools.cal
         expect(rest).toStrictEqual([
           { failed: false, text: "false\n[ok]" },
           { failed: false, text: "false\n[ok]" },
-          { failed: false, text: `${JSON.stringify({ cwd: dir, session: S2 })}\n[ok]` },
+          { failed: false, text: `{"cwd":"${dir}","session":"${S2}"}\n[ok]` },
         ]);
       }).pipe(Effect.scoped),
   );
@@ -207,10 +207,8 @@ console.log(JSON.stringify([
             { timeout: 1 },
           ),
         );
-        expect(result).toStrictEqual({
-          failed: false,
-          text: `${JSON.stringify(Array(5).fill({ waited: 700 }))}\n[ok]`,
-        });
+        expect(result.failed).toBe(false);
+        expect(printed(result.text)).toStrictEqual(Array(5).fill({ waited: 700 }));
         expect(probe.counts.most).toBe(4);
       }).pipe(Effect.scoped),
   );

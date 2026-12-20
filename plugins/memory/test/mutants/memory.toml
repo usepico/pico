@@ -1,0 +1,194 @@
+select = ['plugins/memory/**', '!plugins/memory/test/mutants/**']
+
+[[mutant]]
+id = 'memory: the oldest version of a key wins'
+file = 'plugins/memory/src/notice.ts'
+find = 'held.id < version.id'
+replace = 'held.id > version.id'
+catcher = { test = 'plugins/memory/src/notice.test.ts', title = 'shows, of the versions anchored at a seq the request holds' }
+
+[[mutant]]
+id = 'memory: a forget leaves the version before it shown'
+file = 'plugins/memory/src/notice.ts'
+find = 'if (held === undefined || held.id < version.id) newest.set(version.key, version);'
+replace = '''
+if (version._tag === "Written" && (held === undefined || held.id < version.id))
+      newest.set(version.key, version);'''
+catcher = { test = 'plugins/memory/src/memory.test.ts', title = 'ends every request after a write with each key' }
+
+[[mutant]]
+id = 'memory: a version shows whether or not the request holds its anchor'
+file = 'plugins/memory/src/notice.ts'
+find = '''
+    if (!seqs.has(version.anchor)) continue;
+'''
+replace = ''
+catcher = { test = 'plugins/memory/src/memory.test.ts', title = 'shows the version written before a span of entries that an init request handler hides' }
+
+[[mutant]]
+id = 'memory: the oldest entry comes first'
+file = 'plugins/memory/src/notice.ts'
+find = '(a, b) => b.id - a.id'
+replace = '(a, b) => a.id - b.id'
+catcher = { test = 'plugins/memory/src/notice.test.ts', title = 'shows, of the versions anchored at a seq the request holds' }
+
+[[mutant]]
+id = 'memory: the label counts the run-starts before the anchor'
+file = 'plugins/memory/src/notice.ts'
+find = 'seq > version.anchor'
+replace = 'seq < version.anchor'
+catcher = { test = 'plugins/memory/src/memory.test.ts', title = 'ends every request after a write with each key' }
+
+[[mutant]]
+id = 'memory: the current run is labeled 0 runs ago'
+file = 'plugins/memory/src/notice.ts'
+find = 'runs === 0 ? "this run" : '
+replace = ''
+catcher = { test = 'plugins/memory/src/memory.test.ts', title = 'ends every request after a write with each key' }
+
+[[mutant]]
+id = 'memory: one run ago reads 1 runs ago'
+file = 'plugins/memory/src/notice.ts'
+find = 'runs === 1 ? "1 run ago" : '
+replace = ''
+catcher = { test = 'plugins/memory/src/memory.test.ts', title = 'ends every request after a write with each key' }
+
+[[mutant]]
+id = 'memory: an entry with a body is not marked'
+file = 'plugins/memory/src/notice.ts'
+find = '" [body]"'
+replace = '""'
+catcher = { test = 'plugins/memory/src/read.test.ts', title = 'refuse as invalid a body over 8192 bytes in UTF-8' }
+
+[[mutant]]
+id = 'memory: the notice cap is 16384 bytes'
+file = 'plugins/memory/src/notice.ts'
+find = 'const noticeCap = 8192;'
+replace = 'const noticeCap = 16384;'
+catcher = { test = 'plugins/memory/src/notice.test.ts', title = 'keeps the most recently written entries that fit in 8192 bytes' }
+
+[[mutant]]
+id = 'memory: a notice of exactly the cap leaves its last line out'
+file = 'plugins/memory/src/notice.ts'
+find = 'if (size > noticeCap) break;'
+replace = 'if (size >= noticeCap) break;'
+catcher = { test = 'plugins/memory/src/notice.test.ts', title = 'keeps the most recently written entries that fit in 8192 bytes' }
+
+[[mutant]]
+id = 'memory: the notice cap counts characters, not UTF-8 bytes'
+file = 'plugins/memory/src/notice.ts'
+find = 'size += utf8Length(line) + 1;'
+replace = 'size += line.length + 1;'
+catcher = { test = 'plugins/memory/src/notice.test.ts', title = 'keeps the most recently written entries that fit in 8192 bytes' }
+
+[[mutant]]
+id = 'memory: the notice cap leaves out the tags'
+file = 'plugins/memory/src/notice.ts'
+find = 'let size = utf8Length(open) + 1 + utf8Length(close);'
+replace = 'let size = 0;'
+catcher = { test = 'plugins/memory/src/notice.test.ts', title = 'keeps the most recently written entries that fit in 8192 bytes' }
+
+[[mutant]]
+id = 'memory: a body over 8192 bytes of UTF-8 in 8192 characters is kept'
+file = 'plugins/memory/src/api.ts'
+find = 'utf8Length(body) <= bodyCap'
+replace = 'body.length <= bodyCap'
+catcher = { test = 'plugins/memory/src/read.test.ts', title = 'refuse as invalid a body over 8192 bytes in UTF-8' }
+
+[[mutant]]
+id = 'memory: a body of exactly 8192 bytes is refused'
+file = 'plugins/memory/src/api.ts'
+find = 'utf8Length(body) <= bodyCap'
+replace = 'utf8Length(body) < bodyCap'
+catcher = { test = 'plugins/memory/src/read.test.ts', title = 'refuse as invalid a body over 8192 bytes in UTF-8' }
+
+[[mutant]]
+id = 'memory: a carriage return passes as one line'
+file = 'plugins/memory/src/api.ts'
+find = '/^[^\r\n]+$/u'
+replace = '/^[^\n]+$/u'
+catcher = { test = 'plugins/memory/src/read.test.ts', title = 'refuse as invalid a body over 8192 bytes in UTF-8' }
+
+[[mutant]]
+id = 'memory: an empty key or summary passes'
+file = 'plugins/memory/src/api.ts'
+find = '/^[^\r\n]+$/u'
+replace = '/^[^\r\n]*$/u'
+catcher = { test = 'plugins/memory/src/read.test.ts', title = 'refuse as invalid a body over 8192 bytes in UTF-8' }
+
+[[mutant]]
+id = "memory: the anchor is the session's oldest entry"
+file = 'plugins/memory/src/index.ts'
+find = '''
+            order: "desc",
+'''
+replace = ''
+catcher = { test = 'plugins/memory/src/memory.test.ts', title = 'shows the version written before a span of entries that an init request handler hides' }
+
+[[mutant]]
+id = 'memory: the notice is appended in filter'
+file = 'plugins/memory/src/index.ts'
+find = '''
+              entries: [...request.entries, ...notice],
+            };
+          }),
+        { stage: "extend" },'''
+replace = '''
+              entries: [...request.entries, ...notice],
+            };
+          }),
+        { stage: "filter" },'''
+catcher = { test = 'plugins/memory/src/memory.test.ts', title = 'shows a version whose anchor a filter request handler drops' }
+
+[[mutant]]
+id = 'memory: no rule'
+file = 'plugins/memory/src/index.ts'
+find = 'system: [...request.system, { priority: 600, text: rule }],'
+replace = 'system: request.system,'
+catcher = { test = 'plugins/memory/src/memory.test.ts', title = 'ends every request after a write with each key' }
+
+[[mutant]]
+id = 'memory: the rule goes before the ended-runs rule'
+file = 'plugins/memory/src/index.ts'
+find = '{ priority: 600, text: rule }'
+replace = '{ priority: 450, text: rule }'
+catcher = { test = 'plugins/base/src/order.test.ts', title = "go in priority order: pico/base's 100" }
+
+[[mutant]]
+id = 'memory: the tools are deferred'
+file = 'plugins/memory/src/index.ts'
+find = 'mode: "eager",'
+replace = 'mode: "deferred",'
+catcher = { test = 'plugins/memory/src/memory.test.ts', title = 'ends every request after a write with each key' }
+
+[[mutant]]
+id = 'memory: a version of another session is read'
+file = 'plugins/memory/src/store.ts'
+find = 'WHERE session = ${session} AND id = ${id}'
+replace = 'WHERE id = ${id}'
+catcher = { test = 'plugins/memory/src/read.test.ts', title = 'read a version without a body as its key and summary' }
+
+[[mutant]]
+id = 'memory: a forget reads as an empty entry'
+file = 'plugins/memory/src/index.ts'
+find = '''
+              if (found._tag === "Forgot")
+'''
+replace = '''
+              if (found._tag === "Forgot" && found.key === "")
+'''
+catcher = { test = 'plugins/memory/src/read.test.ts', title = 'read a version without a body as its key and summary' }
+
+[[mutant]]
+id = 'memory: a deleted session keeps its versions'
+file = 'plugins/memory/src/index.ts'
+find = 'Effect.as(store.drop(deleted.session), deleted)'
+replace = 'Effect.succeed(deleted)'
+catcher = { test = 'plugins/memory/src/deleted.test.ts', title = 'has its memory versions removed' }
+
+[[mutant]]
+id = "memory: a deleted session takes every session's versions"
+file = 'plugins/memory/src/store.ts'
+find = 'DELETE FROM memory_versions WHERE session = ${session}'
+replace = 'DELETE FROM memory_versions'
+catcher = { test = 'plugins/memory/src/deleted.test.ts', title = 'has its memory versions removed' }

@@ -37,6 +37,7 @@ import {
   systemIn,
   toolNamesIn,
 } from "@usepico/models/testing";
+import { memory } from "@usepico/memory";
 import { profiles } from "@usepico/profiles";
 import { prune } from "@usepico/prune";
 import { rewind } from "@usepico/rewind";
@@ -227,6 +228,7 @@ export const requestsOf = <A>(
       { definition: skills, name: "skills", settings: {} },
       { definition: instructions, name: "instructions", settings: {} },
       { definition: prune, name: "prune", settings: {} },
+      { definition: memory, name: "memory", settings: {} },
       { definition: rewind, name: "rewind", settings: {} },
       { definition: files, name: "files", settings: {} },
       { definition: jobs, name: "jobs", settings: {} },

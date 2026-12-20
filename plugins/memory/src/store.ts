@@ -1,0 +1,83 @@
+import * as Effect from "effect/Effect";
+import type * as SqlClient from "effect/sql/SqlClient";
+import { Sqlite } from "@usepico/sqlite";
+import type { Seq, SessionId } from "@usepico/transcript/api";
+import type { Version as VersionId } from "./api.ts";
+import type { Version } from "./notice.ts";
+import versions from "./migrations/0001-versions.ts";
+
+export type NewVersion =
+  | {
+      readonly _tag: "Written";
+      readonly key: string;
+      readonly summary: string;
+      readonly body?: string;
+    }
+  | { readonly _tag: "Forgot"; readonly key: string };
+
+interface Common {
+  readonly id: VersionId;
+  readonly key: string;
+  readonly anchor: Seq;
+}
+
+// The table's CHECK constraints keep a forget's summary and body null, and a write's summary set.
+type Row =
+  | (Common & { readonly forgot: 0; readonly summary: string; readonly body: string | null })
+  | (Common & { readonly forgot: 1; readonly summary: null; readonly body: null });
+
+const versionOf = (row: Row): Version => {
+  const { id, key, anchor } = row;
+  if (row.forgot === 1) return { _tag: "Forgot", id, key, anchor };
+  const { summary, body } = row;
+  return { _tag: "Written", id, key, anchor, summary, ...(body === null ? {} : { body }) };
+};
+
+const store = (sql: SqlClient.SqlClient) => ({
+  add: (session: SessionId, anchor: Seq, version: NewVersion) =>
+    Effect.orDie(
+      Effect.flatMap(
+        version._tag === "Written"
+          ? sql<{ readonly id: VersionId }>`
+              INSERT INTO memory_versions (session, key, anchor, summary, body, forgot)
+              VALUES (${session}, ${version.key}, ${anchor}, ${version.summary},
+                      ${version.body ?? null}, 0)
+              RETURNING id
+            `
+          : sql<{ readonly id: VersionId }>`
+              INSERT INTO memory_versions (session, key, anchor, summary, body, forgot)
+              VALUES (${session}, ${version.key}, ${anchor}, NULL, NULL, 1)
+              RETURNING id
+            `,
+        ([row]) =>
+          row === undefined ? Effect.die("the insert returned no id") : Effect.succeed(row.id),
+      ),
+    ),
+  of: (session: SessionId) =>
+    Effect.orDie(
+      Effect.map(
+        sql<Row>`
+          SELECT id, key, anchor, summary, body, forgot FROM memory_versions
+          WHERE session = ${session} ORDER BY id
+        `,
+        (rows) => rows.map(versionOf),
+      ),
+    ),
+  at: (session: SessionId, id: VersionId) =>
+    Effect.orDie(
+      Effect.map(
+        sql<Row>`
+          SELECT id, key, anchor, summary, body, forgot FROM memory_versions
+          WHERE session = ${session} AND id = ${id}
+        `,
+        ([row]) => (row === undefined ? undefined : versionOf(row)),
+      ),
+    ),
+  drop: (session: SessionId) =>
+    Effect.orDie(Effect.asVoid(sql`DELETE FROM memory_versions WHERE session = ${session}`)),
+});
+
+export type Store = ReturnType<typeof store>;
+
+export const openStore = (dir: string) =>
+  Effect.map(Sqlite.open(`${dir}/memory.db`, { "0001_versions": versions }), store);

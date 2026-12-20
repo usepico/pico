@@ -17,9 +17,8 @@ export const instructionsPart = expect.stringMatching(/^Follow these files\..*US
 export const workspacePart = expect.stringMatching(
   /^Workspace: pico \([0-7][0-9A-HJKMNP-TV-Z]{25}\)\nProjects: \/x$/u,
 );
-export const pruneRule = expect.stringMatching(
-  /^# Ended runs\n.*\/prune\/01KDVDNA006WS0A7AS7VS1T4TR\/INDEX\.md one line per finding/su,
-);
+export const pruneRule = expect.stringMatching(/^# Ended runs\n/u);
+export const memoryRule = expect.stringMatching(/^# Memory\n/u);
 
 // H/user holds the user's AGENTS.md and one skill, so pico/instructions and pico/skills add their
 // parts; P and Q are sessions' cwds, and P has an AGENTS.md of its own.

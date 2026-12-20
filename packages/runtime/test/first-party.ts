@@ -71,6 +71,7 @@ const plugins = [
   "instructions",
   "jobs",
   "loop",
+  "memory",
   "models",
   "profiles",
   "prune",

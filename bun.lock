@@ -123,6 +123,7 @@
         "@usepico/instructions": "workspace:*",
         "@usepico/jobs": "workspace:*",
         "@usepico/kernel": "workspace:*",
+        "@usepico/memory": "workspace:*",
         "@usepico/models": "workspace:*",
         "@usepico/profiles": "workspace:*",
         "@usepico/prune": "workspace:*",
@@ -225,6 +226,21 @@
         "@usepico/kernel": "workspace:*",
       },
     },
+    "plugins/memory": {
+      "name": "@usepico/memory",
+      "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/loop": "workspace:*",
+        "@usepico/sqlite": "workspace:*",
+        "@usepico/tools": "workspace:*",
+        "@usepico/transcript": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@usepico/kernel": "workspace:*",
+        "@usepico/models": "workspace:*",
+      },
+    },
     "plugins/models": {
       "name": "@usepico/models",
       "dependencies": {
@@ -257,15 +273,14 @@
     "plugins/prune": {
       "name": "@usepico/prune",
       "dependencies": {
-        "@effect/platform-bun": "catalog:",
         "@usepico/kernel-api": "workspace:*",
         "@usepico/loop": "workspace:*",
-        "@usepico/transcript": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
         "@usepico/kernel": "workspace:*",
         "@usepico/models": "workspace:*",
+        "@usepico/transcript": "workspace:*",
       },
     },
     "plugins/repl": {
@@ -701,6 +716,8 @@
     "@usepico/kernel-api": ["@usepico/kernel-api@workspace:packages/kernel-api"],
 
     "@usepico/loop": ["@usepico/loop@workspace:plugins/loop"],
+
+    "@usepico/memory": ["@usepico/memory@workspace:plugins/memory"],
 
     "@usepico/models": ["@usepico/models@workspace:plugins/models"],
 

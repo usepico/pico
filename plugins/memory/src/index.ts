@@ -30,11 +30,7 @@ export const memory = Plugin.define(MemoryApi, {
       const store = yield* openStore(yield* Paths.data);
       const add = (session: SessionId, version: NewVersion) =>
         Effect.gen(function* () {
-          const { last } = yield* Actions.call(TranscriptApi.actions.read, {
-            session,
-            order: "desc",
-            limit: 1,
-          });
+          const { last } = yield* Actions.call(TranscriptApi.actions.read, { session, limit: 1 });
           if (last === null) return yield* ActionFailed.failed(`no session has the id ${session}`);
           return { version: yield* store.add(session, last, version) };
         });

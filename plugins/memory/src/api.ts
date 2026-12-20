@@ -1,11 +1,9 @@
 import * as Schema from "effect/Schema";
 import { Action, Plugin } from "@usepico/kernel-api";
 import { SessionId } from "@usepico/transcript/api";
+import { utf8Length } from "./utf8.ts";
 
-export const bodyCap = 8192;
-
-const encoder = new TextEncoder();
-export const utf8Length = (text: string) => encoder.encode(text).length;
+const bodyCap = 8192;
 
 export const Version = Schema.Int.check(Schema.isGreaterThan(0)).pipe(
   Schema.brand("MemoryVersion"),

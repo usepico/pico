@@ -1,6 +1,7 @@
 import type { LoopEntry } from "@usepico/loop/api";
 import type { Seq } from "@usepico/transcript/api";
-import { utf8Length, type Version as VersionId } from "./api.ts";
+import type { Version as VersionId } from "./api.ts";
+import { utf8Length } from "./utf8.ts";
 
 const noticeCap = 8192;
 

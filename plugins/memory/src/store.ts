@@ -77,7 +77,5 @@ const store = (sql: SqlClient.SqlClient) => ({
     Effect.orDie(Effect.asVoid(sql`DELETE FROM memory_versions WHERE session = ${session}`)),
 });
 
-export type Store = ReturnType<typeof store>;
-
 export const openStore = (dir: string) =>
   Effect.map(Sqlite.open(`${dir}/memory.db`, { "0001_versions": versions }), store);

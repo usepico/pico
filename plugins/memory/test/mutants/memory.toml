@@ -117,12 +117,10 @@ replace = '/^[^\r\n]*$/u'
 catcher = { test = 'plugins/memory/src/read.test.ts', title = 'refuse as invalid a body over 8192 bytes in UTF-8' }
 
 [[mutant]]
-id = "memory: the anchor is the session's oldest entry"
+id = "memory: the anchor is the session's first entry"
 file = 'plugins/memory/src/index.ts'
-find = '''
-            order: "desc",
-'''
-replace = ''
+find = 'store.add(session, last, version)'
+replace = 'store.add(session, Seq.make(1), version)'
 catcher = { test = 'plugins/memory/src/memory.test.ts', title = 'shows the version written before a span of entries that an init request handler hides' }
 
 [[mutant]]

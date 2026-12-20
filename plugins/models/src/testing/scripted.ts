@@ -19,19 +19,14 @@ export type ReplyOutput = ReplyAction["output"]["Type"];
 export interface HeldRequest {
   readonly input: ReplyInput;
   readonly answer: Deferred.Deferred<ReplyOutput, ActionFailed>;
-  readonly interrupted: Deferred.Deferred<void>;
 }
 
 export const fable: ModelRef = { provider: "anthropic", model: "claude-fable-5" };
 
-// A pico/models double that takes every model: each request waits until the test answers it. A
-// request whose cacheKey is in `stubborn` keeps waiting through an interrupt. `inFlight` holds the
-// cacheKey of each request whose handler has not returned yet.
+// A pico/models double that takes every model: each request waits until the test answers it.
 export const scriptedModels = Effect.gen(function* () {
   const requests = yield* Queue.unbounded<HeldRequest>();
   const seen: Array<ReplyInput> = [];
-  const stubborn = new Set<string>();
-  const inFlight: Array<string> = [];
   const definition = Plugin.define(ModelsApi, {
     setup: () =>
       Effect.succeed({
@@ -40,25 +35,14 @@ export const scriptedModels = Effect.gen(function* () {
           run: (input: ReplyInput) =>
             Effect.gen(function* () {
               const answer = yield* Deferred.make<ReplyOutput, ActionFailed>();
-              const interrupted = yield* Deferred.make<void>();
-              const key = input.cacheKey ?? "";
               seen.push(input);
-              inFlight.push(key);
-              const waiting = Effect.andThen(
-                Queue.offer(requests, { input, answer, interrupted }),
-                Deferred.await(answer),
-              );
-              return yield* Effect.ensuring(
-                stubborn.has(key)
-                  ? Effect.uninterruptible(waiting)
-                  : Effect.onInterrupt(waiting, () => Deferred.succeed(interrupted, undefined)),
-                Effect.sync(() => inFlight.splice(inFlight.indexOf(key), 1)),
-              );
+              yield* Queue.offer(requests, { input, answer });
+              return yield* Deferred.await(answer);
             }),
         },
       }),
   });
-  return { definition, settings: {}, requests, seen, stubborn, inFlight };
+  return { definition, settings: {}, requests, seen };
 });
 
 export type ScriptedModels = Effect.Success<typeof scriptedModels>;

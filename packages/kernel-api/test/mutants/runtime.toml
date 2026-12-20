@@ -36,7 +36,7 @@ replace = '''
             plugin: kernelName,
             description,
 '''
-catcher = { test = 'packages/kernel-api/src/plugin.test.ts', title = 'names each action and each hook' }
+catcher = { test = 'packages/kernel-api/src/plugin.test.ts', title = 'binds each hook to its plugin with the description' }
 
 [[mutant]]
 id = 'kernel-api: action keys are not checked'

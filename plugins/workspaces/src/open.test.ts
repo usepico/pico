@@ -36,7 +36,7 @@ describe("open", () => {
           Effect.gen(function* () {
             const w1 = yield* create("one", ["/x"]);
             const w2 = yield* create("two", []);
-            const first = [yield* open(w1, S1), yield* open(w2, S2)];
+            const first = [yield* open(w1, S1), yield* open(w2, S2), yield* open(w1, S1)];
             yield* archive(w1);
             const answers = [
               yield* open(w1, S1),
@@ -55,7 +55,7 @@ describe("open", () => {
           _tag: "Opened",
           cwd: `${dir}/workspaces/${w}/${session}`,
         });
-        expect(first).toStrictEqual([opened(w1, S1), opened(w2, S2)]);
+        expect(first).toStrictEqual([opened(w1, S1), opened(w2, S2), opened(w1, S1)]);
         expect(yield* isDirectory(opened(w1, S1).cwd)).toBe(true);
         expect(answers).toStrictEqual([
           opened(w1, S1),

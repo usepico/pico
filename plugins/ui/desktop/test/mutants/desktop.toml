@@ -197,3 +197,10 @@ file = 'plugins/ui/desktop/src/main/start.ts'
 find = '  if (background && platform === "darwin") app.setActivationPolicy("accessory");'
 replace = '  void app.whenReady().then(() => background && platform === "darwin" && app.setActivationPolicy("accessory"));'
 catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = 'with --background, opens its window hidden and, on macOS, becomes an accessory app before it is ready, so it never takes the front' }
+
+[[mutant]]
+id = 'desktop main: the app reads no environment'
+file = 'plugins/ui/desktop/src/main/main.ts'
+find = 'env: process.env,'
+replace = 'env: {},'
+catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = "with neither --home nor PICO_HOME, connects to the pico/server of .pico-next in the user's home directory" }

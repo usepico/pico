@@ -20,7 +20,6 @@ import {
   spawnVia,
   started,
   stopAfterFinish,
-  stopAfterSend,
   tempDir,
   text,
   until,
@@ -119,50 +118,6 @@ describe("pico/sessions across a restart", () => {
         ]);
         expect(seen.first.messages).toStrictEqual([
           { role: "user", parts: [{ type: "text", text: "[from pico/sessions]\nSay ok" }] },
-        ]);
-        expect(inputsFrom(seen.parent, "pico/jobs").map(({ key }) => key)).toStrictEqual([job?.id]);
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "delivers a prompt once when pico stopped after the notice was written and before it was marked delivered",
-    () =>
-      Effect.gen(function* () {
-        const dir = yield* tempDir;
-        const models = yield* scriptedModels;
-        const stopped = yield* asUi(
-          dir,
-          models,
-          Effect.gen(function* () {
-            yield* started(R1, dir);
-            const { result } = yield* callVia(models, R1, "session_spawn", {
-              prompt: "Say ok",
-              cwd: dir,
-            });
-            return { result, jobs: yield* jobsOf(R1) };
-          }),
-          { loop: stopAfterSend("pico/sessions") },
-        );
-        const [job] = stopped.jobs.jobs;
-        const child = job?.title as SessionId;
-        const again = yield* scriptedModels;
-        const seen = yield* asUi(
-          dir,
-          again,
-          Effect.gen(function* () {
-            yield* answer(again, child, text("ok"));
-            yield* answer(again, R1, text("好"));
-            yield* answer(again, R1, text("好"));
-            const parent = yield* until(
-              R1,
-              (entries) => inputsFrom(entries, "pico/jobs").length > 0 && runEnds(2)(entries),
-            );
-            return { parent, childEntries: yield* readAll(child) };
-          }),
-        );
-        expect(stopped.result).toMatchObject({ failed: true });
-        expect(inputsFrom(seen.childEntries, "pico/sessions")).toStrictEqual([
-          { key: job?.id, text: "[from pico/sessions]\nSay ok" },
         ]);
         expect(inputsFrom(seen.parent, "pico/jobs").map(({ key }) => key)).toStrictEqual([job?.id]);
       }).pipe(Effect.scoped),

@@ -1,6 +1,6 @@
 // Runs pico/sessions on a real kernel with the real pico/transcript, pico/loop, pico/tools and
 // pico/jobs, a pico/models double whose requests the test answers per session, optionally
-// pico/base, pico/profiles, pico/workspaces and pico/prune, acme/work, which runs jobs for a session on request,
+// pico/base, pico/profiles and pico/workspaces, acme/work, which runs jobs for a session on request,
 // and a test plugin that runs the test's script. Each plugin keeps its data under dir, so a second
 // run on the same dir restarts on it.
 import * as Deferred from "effect/Deferred";
@@ -19,7 +19,6 @@ import { readAll, toolResults, until } from "@usepico/loop/testing";
 import { type ModelRef, ModelsApi } from "@usepico/models/api";
 import { calls, type ReplyInput, type ReplyOutput } from "@usepico/models/testing";
 import { profiles } from "@usepico/profiles";
-import { prune } from "@usepico/prune";
 import { sessions } from "@usepico/sessions";
 import { SessionsApi } from "@usepico/sessions/api";
 import { tools } from "@usepico/tools";
@@ -28,16 +27,16 @@ import { type Entry, SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { workspaces } from "@usepico/workspaces";
 
 export { tempDir } from "@usepico/kernel/testing";
-export { readAll, runEnds, toolResults, until } from "@usepico/loop/testing";
-export { calls, fable, type ReplyInput, text } from "@usepico/models/testing";
+export { readAll, runEnds, until } from "@usepico/loop/testing";
+export { calls, text } from "@usepico/models/testing";
 
 export const R1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 export const R2 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TS");
-export const I1 = InputId.make("01KDVDNAZ9GMVY4WD7SY5WWXHK");
+const I1 = InputId.make("01KDVDNAZ9GMVY4WD7SY5WWXHK");
 export const I2 = InputId.make("01KDVDNAZFKHP1DQ6EJXHTHPZS");
 export const W1 = JobId.make("01KDVDP000000000000000000A");
 
-export interface Request {
+interface Request {
   readonly input: ReplyInput;
   readonly answer: Deferred.Deferred<ReplyOutput, ActionFailed>;
 }
@@ -137,7 +136,6 @@ export interface Options {
   readonly base?: boolean;
   readonly profiles?: Parameters<typeof profiles.setup>[0];
   readonly workspaces?: boolean;
-  readonly prune?: boolean;
   readonly sessions?: boolean;
   readonly loop?: Definition;
   readonly jobs?: Definition;
@@ -165,7 +163,6 @@ export const asUi = <A>(
         ? []
         : [["profiles", profiles, options.profiles] as const]),
       ...(options.workspaces === true ? [["workspaces", workspaces] as const] : []),
-      ...(options.prune === true ? [["prune", prune] as const] : []),
       ["work", work],
       ...(options.more ?? []).map((definition, at) => [`more-${at}`, definition] as const),
     ],
@@ -310,7 +307,7 @@ export const stopAfterFinish = (plugin: string): typeof jobs => ({
     })),
 });
 
-export interface Gate {
+interface Gate {
   readonly reached: Deferred.Deferred<void>;
   readonly release: Deferred.Deferred<void>;
 }

@@ -31,7 +31,7 @@ replace = '''
   mode: "deferred",
   context: ["session"],
 '''
-catcher = { test = 'plugins/sessions/src/tools.test.ts', title = 'shows the model session_spawn and session_send while on, and neither while off' }
+catcher = { test = 'plugins/sessions/src/profiles.test.ts', title = "is the one spawn names, else the parent's, else none, and the child's model sees only the tools it allows" }
 
 [[mutant]]
 id = "sessions: the model's tool input keeps no session"
@@ -64,7 +64,7 @@ replace = '''
     case "Failed":
       return "done";
 '''
-catcher = { test = 'plugins/sessions/src/report.test.ts', title = "end failed with the error when the child's run fails" }
+catcher = { test = 'plugins/sessions/src/report.test.ts', title = "come one per busy period, so a child woken by its own job's notice reports again, and end failed with the error when the child's run fails; entries of other plugins change no report" }
 
 [[mutant]]
 id = 'sessions: a relative cwd is taken'
@@ -85,7 +85,7 @@ id = 'sessions: the hook runs for every prompt'
 file = 'plugins/sessions/src/index.ts'
 find = '          if (!(yield* hasInput(open.child)))'
 replace = '          if (open.child !== undefined)'
-catcher = { test = 'plugins/sessions/src/hook.test.ts', title = "runs once per child, with the parent and the child, before the child has its prompt, and not for a later send" }
+catcher = { test = 'plugins/sessions/src/send.test.ts', title = "to a busy child opens no job, and its runs report as one period; to an idle child it opens a new job that reports on its own; the spawned hook runs once per child, with the parent and the child, before the child has its prompt" }
 
 [[mutant]]
 id = 'sessions: the hook runs after the prompt'
@@ -102,7 +102,7 @@ replace = '''
           if (!(yield* sendTo(parent, open.child, InputId.make(open.job), prompt))) return false;
           if (first) yield* Hooks.run(SessionsApi.hooks.spawned, { parent, child: open.child });
 '''
-catcher = { test = 'plugins/sessions/src/hook.test.ts', title = "runs once per child, with the parent and the child, before the child has its prompt, and not for a later send" }
+catcher = { test = 'plugins/sessions/src/send.test.ts', title = "to a busy child opens no job, and its runs report as one period; to an idle child it opens a new job that reports on its own; the spawned hook runs once per child, with the parent and the child, before the child has its prompt" }
 
 [[mutant]]
 id = "sessions: a prompt's input id is fresh, not its job's"
@@ -337,7 +337,7 @@ id = "sessions: reports read another plugin's entries"
 file = 'plugins/sessions/src/marks.ts'
 find = 'values: ["run-start", "run-end", "model-result"] },'
 replace = 'values: ["run-start", "run-end", "model-result", "rewind"] },'
-catcher = { test = 'plugins/sessions/src/foreign.test.ts', title = 'reports each busy period as if those entries were not there' }
+catcher = { test = 'plugins/sessions/src/report.test.ts', title = "come one per busy period, so a child woken by its own job's notice reports again, and end failed with the error when the child's run fails; entries of other plugins change no report" }
 
 # archive: mutants of archiving and deleting sessions
 
@@ -374,7 +374,7 @@ id = "sessions: a parent's archive undoes a child's later unarchive"
 file = 'plugins/sessions/src/archive.ts'
 find = '          unchangedSince: cutoff,'
 replace = ''
-catcher = { test = 'plugins/sessions/src/archive.test.ts', title = "leaves a child the user unarchived after the parent's archive entry, though the cascade reached the child later" }
+catcher = { test = 'plugins/sessions/src/archive-tree.test.ts', title = "leaves a grandchild the user unarchived after the parent's archive, though the cascade reached the child between them later" }
 
 [[mutant]]
 id = "sessions: a child the user unarchived after its parent is archived again at start"

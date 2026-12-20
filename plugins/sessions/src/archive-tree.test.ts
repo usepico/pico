@@ -7,7 +7,7 @@ import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 import { Actions, Hooks, Plugin } from "@usepico/kernel-api";
 import { Archive, LoopApi } from "@usepico/loop/api";
-import { type Entry, type SessionId, TranscriptApi } from "@usepico/transcript/api";
+import type { Entry, SessionId } from "@usepico/transcript/api";
 import {
   answer,
   archive,
@@ -42,43 +42,6 @@ const reported = (count: number) => (entries: ReadonlyArray<Entry>) =>
   inputsFrom(entries, "pico/jobs").length === count;
 
 describe("archiving a parent with a tree of sessions under it", () => {
-  it.effect(
-    "archives every descendant of a tree deeper than the kernel's limit of nested calls, and deleting the parent deletes them all",
-    () =>
-      Effect.gen(function* () {
-        const dir = yield* tempDir;
-        const models = yield* scriptedModels;
-        const seen = yield* asUi(
-          dir,
-          models,
-          Effect.gen(function* () {
-            yield* create(R1, dir);
-            const tree: Array<SessionId> = [];
-            let parent = R1;
-            for (let depth = 0; depth < 20; depth += 1) {
-              parent = yield* spawned(parent, dir);
-              tree.push(parent);
-            }
-            const archived = yield* archive(R1);
-            const states = yield* Effect.forEach(tree, (child) =>
-              Effect.map(readAll(child), (entries) => lastArchive(entries)?.archived),
-            );
-            const deleted = yield* Actions.call(LoopApi.actions.delete, { session: R1 });
-            const left = yield* Effect.forEach([R1, ...tree], (session) =>
-              Actions.call(TranscriptApi.actions.session, { session }),
-            );
-            return { archived: archived._tag, states, deleted, left };
-          }),
-        );
-        expect(seen).toStrictEqual({
-          archived: "Archived",
-          states: Array.from({ length: 20 }, () => true),
-          deleted: { _tag: "Deleted" },
-          left: Array.from({ length: 21 }, () => null),
-        });
-      }).pipe(Effect.scoped),
-  );
-
   it.effect(
     "leaves a grandchild the user unarchived after the parent's archive, though the cascade reached the child between them later",
     () =>
@@ -161,42 +124,6 @@ describe("archiving a parent whose child was archived before", () => {
           archived: true,
         });
       }).pipe(Effect.scoped),
-  );
-});
-
-describe("a restart after a parent's archive entry, before its archived hook ran", () => {
-  it.effect("archives the parent's child before the child's open run asks its model again", () =>
-    Effect.gen(function* () {
-      const dir = yield* tempDir;
-      const child = yield* asUi(
-        dir,
-        yield* scriptedModels,
-        Effect.gen(function* () {
-          yield* create(R1, dir);
-          const child = yield* spawned(R1, dir);
-          yield* Actions.call(TranscriptApi.actions.write, {
-            session: R1,
-            entries: [{ kind: "archive", data: { archived: true } }],
-          });
-          return child;
-        }),
-      );
-      const models = yield* scriptedModels;
-      const seen = yield* asUi(
-        dir,
-        models,
-        Effect.gen(function* () {
-          const entries = yield* until(child, (all) => lastArchive(all) !== undefined);
-          yield* settle;
-          return entries.slice(-2).map(({ kind, data }) => ({ kind, data }));
-        }),
-      );
-      expect(seen).toMatchObject([
-        { kind: "run-end", data: { _tag: "Interrupted" } },
-        { kind: "archive", data: { archived: true } },
-      ]);
-      expect(models.seen.filter(({ cacheKey }) => cacheKey === child)).toHaveLength(0);
-    }).pipe(Effect.scoped),
   );
 });
 

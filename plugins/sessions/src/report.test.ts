@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { Actions } from "@usepico/kernel-api";
 import { JobsApi } from "@usepico/jobs/api";
+import { type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import {
   answer,
   asUi,
@@ -24,9 +25,15 @@ import {
   WorkApi,
 } from "../test/sessions.ts";
 
+const rewind = (session: SessionId) =>
+  Actions.call(TranscriptApi.actions.write, {
+    session,
+    entries: [{ kind: "rewind", data: { to: 1 } }],
+  });
+
 describe("the reports of a child session", () => {
   it.effect(
-    "come one per busy period, so a child woken by its own job's notice reports again",
+    "come one per busy period, so a child woken by its own job's notice reports again, and end failed with the error when the child's run fails; entries of other plugins change no report",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
@@ -40,6 +47,7 @@ describe("the reports of a child session", () => {
             if (child === undefined) return yield* Effect.die("no child");
             yield* answer(models, R1, text("等着"));
             const first = yield* models.next(child);
+            yield* rewind(child);
             yield* Actions.call(WorkApi.actions.begin, { id: W1, session: child });
             yield* reply(first, text("The tests run as a job; I wait for it."));
             yield* answer(models, R1, text("好"));
@@ -49,7 +57,8 @@ describe("the reports of a child session", () => {
             const busy = yield* eventually(jobsOf(R1), ({ jobs }) =>
               jobs.some(({ state }) => state === "running"),
             );
-            yield* reply(woken, text("2 tests fail: a.test.ts, b.test.ts"));
+            yield* rewind(child);
+            yield* refuse(woken, "overloaded");
             yield* answer(models, R1, text("好"));
             return {
               child,
@@ -64,35 +73,13 @@ describe("the reports of a child session", () => {
         const reports = inputsFrom(seen.parent, "pico/jobs");
         expect(reports.map(({ text }) => text)).toStrictEqual([
           `job ${reports[0]?.key} done: pico/sessions "${child}"\nSession ${child} finished 1 run since its last report.\nRun 1 final reply:\nThe tests run as a job; I wait for it.`,
-          `job ${reports[1]?.key} done: pico/sessions "${child}"\nSession ${child} finished 1 run since its last report.\nRun 1 final reply:\n2 tests fail: a.test.ts, b.test.ts`,
+          `job ${reports[1]?.key} failed: pico/sessions "${child}"\nSession ${child} finished 1 run since its last report.\nRun 1 failed: overloaded`,
         ]);
-        expect(seen.jobs.jobs).toHaveLength(2);
+        expect(seen.jobs.jobs.map(({ state }) => state).toSorted()).toStrictEqual([
+          "done",
+          "failed",
+        ]);
       }).pipe(Effect.scoped),
-  );
-
-  it.effect("end failed with the error when the child's run fails", () =>
-    Effect.gen(function* () {
-      const dir = yield* tempDir;
-      const models = yield* scriptedModels;
-      const seen = yield* asUi(
-        dir,
-        models,
-        Effect.gen(function* () {
-          yield* started(R1, dir);
-          const { child } = yield* spawnVia(models, R1, { prompt: "Say ok", cwd: dir });
-          if (child === undefined) return yield* Effect.die("no child");
-          yield* answer(models, R1, text("等着"));
-          yield* Effect.flatMap(models.next(child), (request) => refuse(request, "overloaded"));
-          yield* answer(models, R1, text("好"));
-          return { child, parent: yield* until(R1, runEnds(2)), jobs: yield* jobsOf(R1) };
-        }),
-      );
-      const [report] = inputsFrom(seen.parent, "pico/jobs");
-      expect(report?.text).toBe(
-        `job ${report?.key} failed: pico/sessions "${seen.child}"\nSession ${seen.child} finished 1 run since its last report.\nRun 1 failed: overloaded`,
-      );
-      expect(seen.jobs.jobs.map(({ state }) => state)).toStrictEqual(["failed"]);
-    }).pipe(Effect.scoped),
   );
 
   it.effect(

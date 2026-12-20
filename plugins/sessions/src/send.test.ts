@@ -14,6 +14,7 @@ import {
   reply,
   runEnds,
   scriptedModels,
+  spawnedRecorder,
   spawnVia,
   started,
   tempDir,
@@ -23,11 +24,12 @@ import {
 
 describe("session_send", () => {
   it.effect(
-    "to a busy child opens no job, and its runs report as one period; to an idle child it opens a new job that reports on its own",
+    "to a busy child opens no job, and its runs report as one period; to an idle child it opens a new job that reports on its own; the spawned hook runs once per child, with the parent and the child, before the child has its prompt",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
         const models = yield* scriptedModels;
+        const recorder = spawnedRecorder();
         const seen = yield* asUi(
           dir,
           models,
@@ -38,6 +40,7 @@ describe("session_send", () => {
             yield* answer(models, R1, text("等着"));
             yield* until(R1, runEnds(1));
             const held = yield* models.next(child);
+            const hooked = recorder.spawned.length;
             yield* Actions.call(LoopApi.actions.send, { session: R1, id: I2, text: "再加一句" });
             const busy = yield* callVia(models, R1, "session_send", {
               child,
@@ -59,6 +62,7 @@ describe("session_send", () => {
             yield* until(R1, runEnds(4));
             return {
               child,
+              hooked,
               busy: busy.result,
               idle: idle.result,
               busyJobs,
@@ -68,8 +72,11 @@ describe("session_send", () => {
               childEntries: yield* readAll(child),
             };
           }),
+          { more: [recorder.definition] },
         );
         const { child } = seen;
+        expect(seen.hooked).toBe(1);
+        expect(recorder.spawned).toStrictEqual([{ parent: R1, child, inputs: 0 }]);
         expect(seen.busy).toMatchObject({
           failed: false,
           text: `Sent to session ${child}. Its report arrives as a notice when it finishes.`,

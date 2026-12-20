@@ -26,39 +26,37 @@ const decisionFor = (table: Readonly<Record<string, unknown>>) =>
   });
 
 describe("pico.toml settings of pico/profiles", () => {
-  it.effect("start it with no profiles, or with the profiles a table names", () =>
-    Effect.gen(function* () {
-      expect(yield* decisionFor({})).toStrictEqual({ _tag: "Start", settings: {} });
-      const table = {
-        profiles: {
-          worker: { deny: ["pico/shell/*"] },
-          reviewer: { allow: ["pico/files/*"], deny: ["pico/files/write"] },
-        },
-      };
-      expect(yield* decisionFor(table)).toStrictEqual({ _tag: "Start", settings: table });
-    }),
-  );
-
   it.effect(
-    "turn it off for a profile name with / or none at all, and for a pattern that is neither an action name nor a plugin name and /*",
+    "start it with no profiles or the profiles a table names, and turn it off for a profile name with / or none at all, and for a pattern that is neither an action name nor a plugin name and /*",
     () =>
       Effect.gen(function* () {
         const off = (reason: string) => ({ _tag: "Off", reason: `bad settings: ${reason}` });
+        const name = "Expected a profile name that is not empty and has no /";
         const pattern =
           "Expected an action name such as pico/files/read, or a plugin name and /* such as pico/shell/*";
-        expect(yield* decisionFor({ profiles: { "acme/ro": {} } })).toStrictEqual(
-          off("profiles.acme/ro: Expected a profile name that is not empty and has no /"),
-        );
-        expect(yield* decisionFor({ profiles: { "": {} } })).toStrictEqual(
-          off("profiles.: Expected a profile name that is not empty and has no /"),
-        );
-        for (const bad of ["pico/*/read", "pico/files*", "pico/*", "pico/files", "*"])
-          expect(yield* decisionFor({ profiles: { worker: { deny: [bad] } } })).toStrictEqual(
-            off(`profiles.worker.deny.0: ${pattern}`),
-          );
-        expect(
-          yield* decisionFor({ profiles: { worker: { allow: ["pico/Files/read"] } } }),
-        ).toStrictEqual(off(`profiles.worker.allow.0: ${pattern}`));
+        const named = {
+          profiles: {
+            worker: { deny: ["pico/shell/*"] },
+            reviewer: { allow: ["pico/files/*"], deny: ["pico/files/write"] },
+          },
+        };
+        const bad = ["pico/*/read", "pico/files*", "pico/*", "pico/files", "*"];
+        const tables = [
+          {},
+          named,
+          { profiles: { "acme/ro": {} } },
+          { profiles: { "": {} } },
+          ...bad.map((bad) => ({ profiles: { worker: { deny: [bad] } } })),
+          { profiles: { worker: { allow: ["pico/Files/read"] } } },
+        ];
+        expect(yield* Effect.forEach(tables, decisionFor)).toStrictEqual([
+          { _tag: "Start", settings: {} },
+          { _tag: "Start", settings: named },
+          off(`profiles.acme/ro: ${name}`),
+          off(`profiles.: ${name}`),
+          ...bad.map(() => off(`profiles.worker.deny.0: ${pattern}`)),
+          off(`profiles.worker.allow.0: ${pattern}`),
+        ]);
       }),
   );
 });

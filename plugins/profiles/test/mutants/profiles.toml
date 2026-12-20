@@ -5,35 +5,35 @@ id = 'profiles: deny leaves every tool'
 file = 'plugins/profiles/src/rules.ts'
 find = '&& !deny.some(matches(action))'
 replace = '&& true'
-catcher = { test = 'plugins/profiles/src/filter.test.ts', title = 'leaves out the tools whose action a deny pattern matches, eager and deferred, and shows a session with no profile every tool' }
+catcher = { test = 'plugins/profiles/src/filter.test.ts', title = 'leaves out the tools whose action a deny pattern matches, eager and deferred, and shows a session with no profile every tool; a call to a tool it leaves out, by its name or through tool_run, fails and runs no action' }
 
 [[mutant]]
 id = 'profiles: allow keeps every tool'
 file = 'plugins/profiles/src/rules.ts'
 find = '(allow === undefined || allow.some(matches(action)))'
 replace = 'true'
-catcher = { test = 'plugins/profiles/src/filter.test.ts', title = 'keeps only the tools whose action an allow pattern matches, by plugin or by action name, then leaves out those a deny pattern matches' }
+catcher = { test = 'plugins/profiles/src/filter.test.ts', title = 'keeps only the tools whose action an allow pattern matches, by plugin or by action name, then leaves out those a deny pattern matches; shows no tools with allow = [], and every tool with neither allow nor deny' }
 
 [[mutant]]
 id = 'profiles: allow = [] keeps every tool'
 file = 'plugins/profiles/src/rules.ts'
 find = '(allow === undefined || allow.some(matches(action)))'
 replace = '(allow === undefined || allow.length === 0 || allow.some(matches(action)))'
-catcher = { test = 'plugins/profiles/src/filter.test.ts', title = 'shows no tools with allow = [], and every tool with neither allow nor deny' }
+catcher = { test = 'plugins/profiles/src/filter.test.ts', title = 'keeps only the tools whose action an allow pattern matches, by plugin or by action name, then leaves out those a deny pattern matches; shows no tools with allow = [], and every tool with neither allow nor deny' }
 
 [[mutant]]
 id = 'profiles: a plugin pattern matches no action'
 file = 'plugins/profiles/src/rules.ts'
 find = 'pattern.endsWith("/*") ? action.startsWith(pattern.slice(0, -1)) : action === pattern'
 replace = 'action === pattern'
-catcher = { test = 'plugins/profiles/src/filter.test.ts', title = 'leaves out the tools whose action a deny pattern matches, eager and deferred, and shows a session with no profile every tool' }
+catcher = { test = 'plugins/profiles/src/filter.test.ts', title = 'leaves out the tools whose action a deny pattern matches, eager and deferred, and shows a session with no profile every tool; a call to a tool it leaves out, by its name or through tool_run, fails and runs no action' }
 
 [[mutant]]
 id = 'profiles: an action pattern matches no action'
 file = 'plugins/profiles/src/rules.ts'
 find = 'pattern.endsWith("/*") ? action.startsWith(pattern.slice(0, -1)) : action === pattern'
 replace = 'pattern.endsWith("/*") && action.startsWith(pattern.slice(0, -1))'
-catcher = { test = 'plugins/profiles/src/filter.test.ts', title = 'keeps only the tools whose action an allow pattern matches, by plugin or by action name, then leaves out those a deny pattern matches' }
+catcher = { test = 'plugins/profiles/src/filter.test.ts', title = 'keeps only the tools whose action an allow pattern matches, by plugin or by action name, then leaves out those a deny pattern matches; shows no tools with allow = [], and every tool with neither allow nor deny' }
 
 [[mutant]]
 id = 'profiles: a session with no profile is filtered'
@@ -41,7 +41,7 @@ file = 'plugins/profiles/src/index.ts'
 find = '''
           if (!assigned.has(exposed.session)) return Effect.succeed(exposed);'''
 replace = ''
-catcher = { test = 'plugins/profiles/src/filter.test.ts', title = 'leaves out the tools whose action a deny pattern matches, eager and deferred, and shows a session with no profile every tool' }
+catcher = { test = 'plugins/profiles/src/filter.test.ts', title = 'leaves out the tools whose action a deny pattern matches, eager and deferred, and shows a session with no profile every tool; a call to a tool it leaves out, by its name or through tool_run, fails and runs no action' }
 
 [[mutant]]
 id = 'profiles: a profile that is not defined shows every tool'
@@ -90,7 +90,7 @@ id = 'profiles: pico.toml profiles are not defined'
 file = 'plugins/profiles/src/index.ts'
 find = '(all) => Effect.succeed([...all, ...own])'
 replace = '(all) => Effect.succeed(all)'
-catcher = { test = 'plugins/profiles/src/filter.test.ts', title = 'leaves out the tools whose action a deny pattern matches, eager and deferred, and shows a session with no profile every tool' }
+catcher = { test = 'plugins/profiles/src/filter.test.ts', title = 'leaves out the tools whose action a deny pattern matches, eager and deferred, and shows a session with no profile every tool; a call to a tool it leaves out, by its name or through tool_run, fails and runs no action' }
 
 [[mutant]]
 id = 'profiles: assign takes a profile that is not defined'
@@ -132,14 +132,14 @@ id = 'profiles: a pico.toml profile name may hold /'
 file = 'plugins/profiles/src/settings.ts'
 find = 'name === "" || name.includes("/")'
 replace = 'name === ""'
-catcher = { test = 'plugins/profiles/src/settings.test.ts', title = 'turn it off for a profile name with / or none at all, and for a pattern that is neither an action name nor a plugin name and /*' }
+catcher = { test = 'plugins/profiles/src/settings.test.ts', title = 'start it with no profiles or the profiles a table names, and turn it off for a profile name with / or none at all, and for a pattern that is neither an action name nor a plugin name and /*' }
 
 [[mutant]]
 id = 'profiles: a pattern may end in * anywhere'
 file = 'plugins/profiles/src/api.ts'
 find = '(pattern.endsWith("/*") && isPlugin(pattern.slice(0, -2)))'
 replace = 'pattern.endsWith("*")'
-catcher = { test = 'plugins/profiles/src/settings.test.ts', title = 'turn it off for a profile name with / or none at all, and for a pattern that is neither an action name nor a plugin name and /*' }
+catcher = { test = 'plugins/profiles/src/settings.test.ts', title = 'start it with no profiles or the profiles a table names, and turn it off for a profile name with / or none at all, and for a pattern that is neither an action name nor a plugin name and /*' }
 
 [[mutant]]
 id = 'profiles: the notice does not ask the model to tell the user'

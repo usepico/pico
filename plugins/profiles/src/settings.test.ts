@@ -1,9 +1,13 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as SchemaIssue from "effect/SchemaIssue";
 import * as SchemaParser from "effect/SchemaParser";
+import * as Kernel from "@usepico/kernel";
+import { tempDir } from "@usepico/kernel/testing";
 import { profiles } from "@usepico/profiles";
 
 const formatter = SchemaIssue.makeFormatterStandardSchemaV1();
@@ -58,5 +62,20 @@ describe("pico.toml settings of pico/profiles", () => {
           off(`profiles.worker.allow.0: ${pattern}`),
         ]);
       }),
+  );
+});
+
+describe("pico/profiles", () => {
+  it.effect("is off while pico/loop and pico/tools are off", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      const paths = { data: dir, user: dir, homedir: dir };
+      const booted = yield* Layer.build(
+        Kernel.layer({ plugins: [{ definition: profiles, settings: {}, paths }] }),
+      );
+      expect(Context.get(booted, Kernel.PluginStatuses).map(({ status }) => status)).toStrictEqual([
+        { _tag: "Off", reason: { _tag: "Requires", plugins: ["pico/loop", "pico/tools"] } },
+      ]);
+    }).pipe(Effect.scoped),
   );
 });

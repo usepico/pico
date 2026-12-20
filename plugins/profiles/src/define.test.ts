@@ -83,7 +83,7 @@ describe("the profiles plugins define", () => {
           [notice("worker")],
           [notice("worker")],
         ]);
-        expect(warnings.filter((line) => line.includes("worker"))).toStrictEqual([
+        expect(warnings.filter((line) => line.startsWith("more than one profile"))).toStrictEqual([
           "more than one profile is named worker, so pico/profiles defines none of them; a session assigned worker has no tools",
         ]);
       }).pipe(Effect.scoped),
@@ -157,6 +157,24 @@ describe("the profiles plugins define", () => {
         yield* TestClock.adjust("3 seconds");
         const { bodies } = yield* Fiber.join(run);
         expect(toolNamesIn(bodies[0])).toStrictEqual([]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "keeps the pico.toml profiles when a define handler fails, and drops only its own",
+    () =>
+      Effect.gen(function* () {
+        const { result } = yield* withKernel(
+          yield* tempDir,
+          [],
+          { profiles: { worker: {} } },
+          [kitPlugin(appending({ name: "acme/bad", deny: ["shell"] }))],
+          Effect.all([assign(S1, "worker"), assign(S2, "acme/bad")]),
+        );
+        expect(result).toStrictEqual([
+          { _tag: "Assigned" },
+          { _tag: "ProfileNotFound", profile: "acme/bad", known: ["worker"] },
+        ]);
       }).pipe(Effect.scoped),
   );
 });

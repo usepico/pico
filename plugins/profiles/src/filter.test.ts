@@ -88,7 +88,7 @@ describe("the tools the model of a session with a profile sees", () => {
           {
             profiles: {
               reviewer: { allow: ["acme/notes/*"], deny: ["acme/notes/write"] },
-              runner: { allow: ["acme/shell/run", "acme/notes/read"] },
+              runner: { allow: ["acme/shell/run", "acme/notes/read", "acme/notes/wr"] },
               none: { allow: [] },
               open: {},
             },

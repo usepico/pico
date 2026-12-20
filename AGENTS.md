@@ -132,6 +132,9 @@ not those only a `select` glob reaches; the nightly CI run runs every mutant and
 that weakens a mutant's catcher through another file.
 Reviewers check that each new behavior has its own mutant.
 
+To find behaviors no test pins, run `bun run mutate:sweep <package dir>` by hand, never in CI;
+close each real gap it prints with a test change and a mutant.
+
 A PR that deletes or renames a field, option, action, stage, name or code path deletes the tests
 and mutants that covered it, and adds no test or mutant that checks it stays gone, such as a
 `@ts-expect-error` for the old name or a mutant that brings it back. Tests and mutants of current

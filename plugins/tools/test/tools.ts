@@ -8,14 +8,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import type * as Kernel from "@usepico/kernel";
 import { type Script, tempDir, withKernel as boot } from "@usepico/kernel/testing";
-import {
-  ActionFailed,
-  Action,
-  Actions,
-  type HandlerOptions,
-  Hooks,
-  Plugin,
-} from "@usepico/kernel-api";
+import { ActionFailed, Action, Actions, Hooks, Plugin } from "@usepico/kernel-api";
 import { loop } from "@usepico/loop";
 import { InputId, LoopApi } from "@usepico/loop/api";
 import { anthropicModels, fable, fakeAnthropic, type Reply } from "@usepico/models/testing";
@@ -52,12 +45,8 @@ export const todoGroup: ToolGroup = {
   ],
 };
 
-// acme/todo keeps its todos in memory and exposes the groups it is given, its expose handler
-// placed by `place`.
-export const todoPlugin = (
-  groups: ReadonlyArray<ToolGroup> = [todoGroup],
-  place: HandlerOptions = { stage: "extend" },
-) => {
+// acme/todo keeps its todos in memory and exposes the groups it is given.
+export const todoPlugin = (groups: ReadonlyArray<ToolGroup> = [todoGroup]) => {
   const titles: Array<string> = [];
   const definition = Plugin.define(TodoApi, {
     setup: () =>
@@ -65,7 +54,7 @@ export const todoPlugin = (
         yield* Hooks.on(
           ToolsApi.hooks.expose,
           (exposed) => Effect.succeed({ ...exposed, groups: [...exposed.groups, ...groups] }),
-          place,
+          { stage: "extend" },
         );
         return {
           add: { run: ({ title }) => Effect.sync(() => ({ id: titles.push(title) })) },
@@ -144,10 +133,11 @@ export const KitApi = Plugin.api("acme/kit", {
   },
 });
 
-// acme/kit exposes the groups it is given; hang signals when it starts.
+// acme/kit exposes the groups it is given; hang signals when it starts and when it is stopped.
 export const kitPlugin = (groups: ReadonlyArray<ToolGroup>) =>
   Effect.gen(function* () {
     const hanging = yield* Deferred.make<void>();
+    const stopped = yield* Deferred.make<void>();
     const definition = Plugin.define(KitApi, {
       setup: () =>
         Effect.gen(function* () {
@@ -157,14 +147,19 @@ export const kitPlugin = (groups: ReadonlyArray<ToolGroup>) =>
             { stage: "extend" },
           );
           return {
-            hang: { run: () => Effect.andThen(Deferred.succeed(hanging, undefined), Effect.never) },
+            hang: {
+              run: () =>
+                Effect.andThen(Deferred.succeed(hanging, undefined), Effect.never).pipe(
+                  Effect.onInterrupt(() => Deferred.succeed(stopped, undefined)),
+                ),
+            },
             slow: { run: () => Effect.as(Effect.sleep(Duration.seconds(20)), "done") },
             count: { run: ({ text }) => Effect.succeed(text.split(" ").length) },
             watch: { run: () => Effect.succeed(Stream.empty) },
           };
         }),
     });
-    return { definition, hanging };
+    return { definition, hanging, stopped };
   });
 
 const Where = {

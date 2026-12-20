@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as TestClock from "effect/testing/TestClock";
-import { ActionName, Decision, Hooks, KernelApi } from "@usepico/kernel-api";
+import { ActionName, Actions, Decision, Hooks, KernelApi } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { called, resultsIn, said, systemIn } from "@usepico/models/testing";
 import {
@@ -165,6 +165,31 @@ describe("a model call to a tool", () => {
           },
         ]);
       }).pipe(Effect.scoped),
+  );
+
+  it.effect("an interrupt stops the tool's action and writes no tool-result", () =>
+    Effect.gen(function* () {
+      const kit = yield* kitPlugin([
+        {
+          group: "kit",
+          description: "Odd jobs.",
+          tools: [{ tool: "kit_hang", action: KitApi.actions.hang.name, mode: "eager" }],
+        },
+      ]);
+      const { result: entries } = yield* withKernel(
+        [[called("call_1", "kit_hang", {})]],
+        [kit.definition],
+        Effect.gen(function* () {
+          yield* ask("等一下");
+          yield* Deferred.await(kit.hanging);
+          yield* Actions.call(LoopApi.actions.interrupt, { session: S1 });
+          yield* Deferred.await(kit.stopped);
+          return yield* until(S1, runEnds(1));
+        }),
+      );
+      expect(kinds(entries).slice(3)).toStrictEqual(["model-result", "run-end"]);
+      expect(entries.at(-1)?.data).toStrictEqual({ _tag: "Interrupted" });
+    }).pipe(Effect.scoped),
   );
 });
 

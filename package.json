@@ -41,6 +41,7 @@
     "lint:layout": "bun scripts/check-layout.ts",
     "lint:mutants": "catchwire check",
     "mutate": "catchwire",
+    "mutate:sweep": "bun scripts/mutate-sweep.ts",
     "split-proof": "bun scripts/split-proof.ts",
     "typecheck": "effect-tsgo tsc --noEmit -p tsconfig.json",
     "test": "bun --bun run vitest run --changed origin/main --maxWorkers=2",

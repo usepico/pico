@@ -145,6 +145,8 @@ describe("read", () => {
               { session: S1, limit: 0 },
               { session: S1, limit: -1 },
               { session: "S1" as SessionId },
+              { session: `x${S1}` as SessionId },
+              { session: `${S1}x` as SessionId },
               { session: S1, where: { _tag: "In", field: "kind", values: [] } },
               { session: S1, where: { _tag: "In", field: "data", values: ["input"] } },
             ] as unknown as ReadonlyArray<typeof read.input.Type>,
@@ -158,7 +160,7 @@ describe("read", () => {
               ),
           ),
         );
-        expect(reasons).toStrictEqual(["Invalid", "Invalid", "Invalid", "Invalid", "Invalid"]);
+        expect(reasons).toStrictEqual(Array(7).fill("Invalid"));
       }).pipe(Effect.scoped),
   );
   it.effect("with where In takes more kinds than SQLite binds parameters in one statement", () =>

@@ -1,0 +1,60 @@
+[[mutant]]
+id = 'mutate-sweep: a timed-out mutant prints as a survivor'
+file = 'scripts/mutate-sweep.ts'
+find = '.filter((mutant) => mutant.status === "Survived")'
+replace = '.filter((mutant) => mutant.status !== "Killed")'
+catcher = { test = 'scripts/mutate-sweep.test.ts', title = 'prints each survived mutant on one line as file:line, mutator, and original -> replacement, in line order' }
+
+[[mutant]]
+id = 'mutate-sweep: a package with uncommitted changes is swept'
+file = 'scripts/mutate-sweep.ts'
+find = 'if (unrestorable.length > 0)'
+replace = 'if (false)'
+catcher = { test = 'scripts/mutate-sweep.test.ts', title = 'refuses a package with a changed file and leaves every file in place' }
+
+[[mutant]]
+id = 'mutate-sweep: an ignored file in src is swept'
+file = 'scripts/mutate-sweep.ts'
+find = '(!line.startsWith("!! ") || line.startsWith(`!! ${dir}/src/`))'
+replace = '!line.startsWith("!! ")'
+catcher = { test = 'scripts/mutate-sweep.test.ts', title = 'refuses a package with an ignored file in src and leaves every file in place' }
+
+[[mutant]]
+id = 'mutate-sweep: a second sweep starts while one runs'
+file = 'scripts/mutate-sweep.ts'
+find = 'mkdirSync(strykerTemp);'
+replace = 'mkdirSync(strykerTemp, { recursive: true });'
+catcher = { test = 'scripts/mutate-sweep.test.ts', title = "refuses a package with another sweep's .stryker-tmp and leaves every file in place" }
+
+[[mutant]]
+id = 'mutate-sweep: a refused sweep keeps the lock'
+file = 'scripts/mutate-sweep.ts'
+find = """
+    rmSync(strykerTemp, { recursive: true, force: true });
+    fail(message, 1);
+"""
+replace = """
+    fail(message, 1);
+"""
+catcher = { test = 'scripts/mutate-sweep.test.ts', title = 'refuses a package with a changed file and leaves every file in place' }
+
+[[mutant]]
+id = 'mutate-sweep: a package dir with a space is passed to the shell'
+file = 'scripts/mutate-sweep.ts'
+find = 'if (!/^[\w./-]+$/u.test(dir))'
+replace = 'if (false)'
+catcher = { test = 'scripts/mutate-sweep.test.ts', title = 'refuses a package with a space in its path and leaves every file in place' }
+
+[[mutant]]
+id = 'mutate-sweep: an ignored file in src with a quoted path is swept'
+file = 'scripts/mutate-sweep.ts'
+find = '["status", "--porcelain", "-z", "--ignored", "--", dir]'
+replace = '["status", "--porcelain", "--ignored", "--", dir]'
+catcher = { test = 'scripts/mutate-sweep.test.ts', title = 'refuses a package with an ignored non-ASCII file name in src and leaves every file in place' }
+
+[[mutant]]
+id = 'mutate-sweep: a sweep that cannot create its work dir keeps the lock'
+file = 'scripts/mutate-sweep.ts'
+find = 'refuse(`cannot create a work dir: ${String(error)}`);'
+replace = 'fail(`cannot create a work dir: ${String(error)}`, 1);'
+catcher = { test = 'scripts/mutate-sweep.test.ts', title = 'refuses a package with no TMPDIR to work in and leaves every file in place' }

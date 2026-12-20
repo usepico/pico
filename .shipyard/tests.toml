@@ -243,6 +243,8 @@ runtime-build = [
 vendor-effect = ["scripts/vendor-effect.ts"]
 # runs scripts/check-absence.ts in bun processes on temporary git repos
 check-absence = ["scripts/check-absence.ts"]
+# runs scripts/mutate-sweep.ts in a bun process on a temporary git repo
+mutate-sweep = ["scripts/mutate-sweep.ts"]
 # the Rust workspace: cargo test runs pico-launcher with its fake daemon, then rustfmt, and clippy
 # for this machine and for Windows
 rust = ["packages/launcher/**", "Cargo.toml", "Cargo.lock"]
@@ -290,6 +292,7 @@ update-process = [
 install-home = ["test:all scripts/install-home.test.ts"]
 vendor-effect = ["test:all scripts/vendor-effect.test.ts"]
 check-absence = ["test:all scripts/check-absence.test.ts"]
+mutate-sweep = ["test:all scripts/mutate-sweep.test.ts"]
 rust = ["test:rust", "fmt:check:rust", "clippy:rust", "check:rust:windows"]
 
 [groups]

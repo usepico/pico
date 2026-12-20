@@ -58,14 +58,14 @@ id = 'repl: reset keeps the kernel'
 file = 'plugins/repl/src/index.ts'
 find = 'reset !== true && previous?.ending() === undefined ? previous : undefined;'
 replace = 'previous?.ending() === undefined ? previous : undefined;'
-catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'keeps its top-level names for later cells of its session only, and the first cell after reset: true lists the names the old kernel had' }
+catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'keeps its top-level names for later cells of its session only, and the first cell after reset: true lists every name the old kernel had, however many' }
 
 [[mutant]]
 id = 'repl: a new kernel does not list the names the old one had'
 file = 'plugins/repl/src/index.ts'
 find = 'const restarted = live === undefined ? lost.get(session) : undefined;'
 replace = 'const restarted = undefined;'
-catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'keeps its top-level names for later cells of its session only, and the first cell after reset: true lists the names the old kernel had' }
+catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'keeps its top-level names for later cells of its session only, and the first cell after reset: true lists every name the old kernel had, however many' }
 
 [[mutant]]
 id = 'repl: a cell may run more than 4 tool calls at once'
@@ -86,14 +86,14 @@ id = 'repl: a cell keeps all its output'
 file = 'plugins/repl/src/cell.ts'
 find = 'const { kept, cut } = keepLast(joined);'
 replace = 'const { kept, cut } = { kept: joined, cut: 0 };'
-catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'keeps the last 30000 characters of what it printed and its value or error together, and shows the value of a trailing assignment but not of a trailing declaration' }
+catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'answers what it printed and the value of its last expression, awaited when it is a promise, or the error it throws, keeping the last 30000 characters of them together, cut between whole characters, and shows the value of a trailing assignment but not of a trailing declaration' }
 
 [[mutant]]
 id = 'repl: a cell drops its output'
 file = 'plugins/repl/src/protocol.ts'
 find = 'export const FromKernel = Schema.Union([Out, Beat, CallRequest, SearchRequest, Done]);'
 replace = 'export const FromKernel = Schema.Union([Beat, CallRequest, SearchRequest, Done]);'
-catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'answers what it printed and the value of its last expression, awaited when it is a promise, keeps the last 30000 characters of output, and fails with the error it throws' }
+catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'answers what it printed and the value of its last expression, awaited when it is a promise, or the error it throws, keeping the last 30000 characters of them together, cut between whole characters, and shows the value of a trailing assignment but not of a trailing declaration' }
 
 [[mutant]]
 id = 'repl: a cell that throws answers as one that succeeds'
@@ -104,35 +104,35 @@ find = '''
 replace = '''
                   return cell.ended._tag !== "TimedOut"
                     ? text'''
-catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'answers what it printed and the value of its last expression, awaited when it is a promise, keeps the last 30000 characters of output, and fails with the error it throws' }
+catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'answers what it printed and the value of its last expression, awaited when it is a promise, or the error it throws, keeping the last 30000 characters of them together, cut between whole characters, and shows the value of a trailing assignment but not of a trailing declaration' }
 
 [[mutant]]
 id = 'repl: the first cell after a restart says nothing of the cut output'
 file = 'plugins/repl/src/model-text.ts'
 find = '...(cut > 0 ? [`[${cut} earlier characters cut]`] : []),'
 replace = ''
-catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'answers what it printed and the value of its last expression, awaited when it is a promise, keeps the last 30000 characters of output, and fails with the error it throws' }
+catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'answers what it printed and the value of its last expression, awaited when it is a promise, or the error it throws, keeping the last 30000 characters of them together, cut between whole characters, and shows the value of a trailing assignment but not of a trailing declaration' }
 
 [[mutant]]
 id = 'repl: a cell may run without reset'
 file = 'plugins/repl/src/api.ts'
 find = '        reset: Schema.optionalKey(Schema.Boolean.annotate({ description: replText.reset })),'
 replace = ''
-catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'keeps its top-level names for later cells of its session only, and the first cell after reset: true lists the names the old kernel had' }
+catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'keeps its top-level names for later cells of its session only, and the first cell after reset: true lists every name the old kernel had, however many' }
 
 [[mutant]]
 id = 'repl: a cell that ends in a declaration shows the value'
 file = 'plugins/repl/kernel/main.ts'
 find = '    if (endsInDeclaration(code, script)) return { ok: true };'
 replace = ''
-catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'keeps its top-level names for later cells of its session only, and the first cell after reset: true lists the names the old kernel had' }
+catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'keeps its top-level names for later cells of its session only, and the first cell after reset: true lists every name the old kernel had, however many' }
 
 [[mutant]]
 id = 'repl: a promise a cell ends in is not awaited'
 file = 'plugins/repl/kernel/main.ts'
 find = 'const value = isThenable(last) ? await last : last;'
 replace = 'const value = last;'
-catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'answers what it printed and the value of its last expression, awaited when it is a promise, keeps the last 30000 characters of output, and fails with the error it throws' }
+catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'answers what it printed and the value of its last expression, awaited when it is a promise, or the error it throws, keeping the last 30000 characters of them together, cut between whole characters, and shows the value of a trailing assignment but not of a trailing declaration' }
 
 [[mutant]]
 id = "repl: a cell that spins beside a call it never awaits never times out"
@@ -153,14 +153,14 @@ id = 'repl: a cell that ends in an assignment hides the value'
 file = 'plugins/repl/kernel/main.ts'
 find = '''  return /(?:^|[\s;{}])(?:const|let|var|using)$|,$/u.test(before);'''
 replace = '  return true;'
-catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'keeps the last 30000 characters of what it printed and its value or error together, and shows the value of a trailing assignment but not of a trailing declaration' }
+catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'answers what it printed and the value of its last expression, awaited when it is a promise, or the error it throws, keeping the last 30000 characters of them together, cut between whole characters, and shows the value of a trailing assignment but not of a trailing declaration' }
 
 [[mutant]]
 id = 'repl: a restart lists only the first 200 names'
 file = 'plugins/repl/kernel/main.ts'
 find = 'const names = Object.keys(globalThis).filter((name) => !baseline.has(name));'
 replace = 'const names = Object.keys(globalThis).filter((name) => !baseline.has(name)).slice(0, 200);'
-catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'after reset: true lists every name the old kernel had, however many' }
+catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'keeps its top-level names for later cells of its session only, and the first cell after reset: true lists every name the old kernel had, however many' }
 
 [[mutant]]
 id = "repl: a kernel's exit waits for the processes holding its output"
@@ -275,7 +275,7 @@ find = '''      at > first &&
       line.trimStart().startsWith("at ") &&
 '''
 replace = ''
-catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'that throws an error whose message names the cell runner answers the whole error' }
+catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'answers what it printed and the value of its last expression, awaited when it is a promise, or the error it throws, keeping the last 30000 characters of them together, cut between whole characters, and shows the value of a trailing assignment but not of a trailing declaration' }
 
 [[mutant]]
 id = 'repl: a cell queued with reset: true before a delete stops the kernel a later cell started'
@@ -307,11 +307,11 @@ id = 'repl: a character written in parts comes back broken'
 file = 'plugins/repl/kernel/main.ts'
 find = 'decoder.decode(chunk, { stream: true })'
 replace = 'decoder.decode(chunk)'
-catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'answers a character written in parts across writes of bytes whole' }
+catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'answers what it printed and the value of its last expression, awaited when it is a promise, or the error it throws, keeping the last 30000 characters of them together, cut between whole characters, and shows the value of a trailing assignment but not of a trailing declaration' }
 
 [[mutant]]
 id = 'repl: a cut output starts with half a surrogate pair'
 file = 'plugins/repl/src/model-text.ts'
 find = 'const cut = from > 0 && (text.codePointAt(from - 1) ?? 0) > 0xffff ? from + 1 : from;'
 replace = 'const cut = from;'
-catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'cuts its output between whole characters, counting a dropped half of a surrogate pair as cut' }
+catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'answers what it printed and the value of its last expression, awaited when it is a promise, or the error it throws, keeping the last 30000 characters of them together, cut between whole characters, and shows the value of a trailing assignment but not of a trailing declaration' }

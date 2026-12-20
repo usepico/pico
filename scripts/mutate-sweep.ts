@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import * as Schema from "effect/Schema";
@@ -118,6 +118,8 @@ if (import.meta.main) {
   const work = mkdtempSync(join(tmpdir(), "mutate-sweep-"));
   const config = join(work, "stryker.json");
   const reportFile = join(work, "report.json");
+  const testTemp = join(work, "tmp");
+  mkdirSync(testTemp);
   writeFileSync(
     config,
     JSON.stringify({
@@ -143,6 +145,7 @@ if (import.meta.main) {
   const run = spawn(process.execPath, ["x", stryker, "run", config], {
     stdio: "inherit",
     detached: true,
+    env: { ...process.env, TMPDIR: testTemp },
   });
   const exitCodes = { SIGINT: 130, SIGTERM: 143 } as const;
   let signalled: keyof typeof exitCodes | undefined;
@@ -158,6 +161,7 @@ if (import.meta.main) {
     spawnSync("git", ["checkout", "--", dir], { stdio: "inherit" });
     rmSync(strykerTemp, { recursive: true, force: true });
     rmSync(config);
+    rmSync(testTemp, { recursive: true, force: true });
     if (signalled !== undefined || code !== 0) {
       rmSync(work, { recursive: true, force: true });
       if (signalled !== undefined) process.exit(exitCodes[signalled]);

@@ -30,18 +30,21 @@ export const openApp = (
     readonly env: Readonly<Record<string, string>>;
   },
 ) =>
-  Effect.acquireRelease(
-    Effect.promise(async (): Promise<Window> => {
-      if (typeof binary !== "string") throw new Error("the electron package names no binary");
-      const app = await _electron.launch({
-        executablePath: binary,
-        args: [dir, `--user-data-dir=${userData}`, "--background", ...args],
-        env,
-      });
-      return { app, page: await app.firstWindow() };
-    }),
-    ({ app }) => Effect.promise(() => app.close()),
-  );
+  Effect.gen(function* () {
+    const app = yield* Effect.acquireRelease(
+      Effect.promise(async () => {
+        if (typeof binary !== "string") throw new Error("the electron package names no binary");
+        return _electron.launch({
+          executablePath: binary,
+          args: [dir, `--user-data-dir=${userData}`, "--background", ...args],
+          env,
+        });
+      }),
+      (app) => Effect.promise(() => app.close()),
+    );
+    const page = yield* Effect.promise(() => app.firstWindow());
+    return { app, page } satisfies Window;
+  });
 
 export const quit = ({ app }: Window) => Effect.promise(() => app.close());
 

@@ -239,3 +239,21 @@ file = 'plugins/ui/desktop/scripts/install-electron.ts'
 find = 'if (starts(electronDir)) return;'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/scripts/install-electron.test.ts', title = 'leaves an Electron that starts as it is' }
+
+[[mutant]]
+id = 'desktop worker: a worker that cannot open the database says nothing'
+file = 'plugins/ui/desktop/src/page/worker.ts'
+find = 'self.postMessage(Schema.encodeSync(WorkerFailed)(["failed", String(Cause.squash(cause))])),'
+replace = 'void cause,'
+catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = 'says the device database could not open, rather than staying blank, when another window of the app holds it' }
+
+[[mutant]]
+id = 'desktop device db: a failed worker waits on the interruption of the client it never readied'
+file = 'plugins/ui/desktop/src/page/service/device-db.ts'
+find = '''
+          ).pipe(Effect.forkDetach);
+          return yield* Effect.raceFirst(Fiber.join(client), Deferred.await(failed));'''
+replace = '''
+          ).pipe(Effect.raceFirst(Deferred.await(failed)));
+          return client;'''
+catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = 'says the device database could not open, rather than staying blank, when another window of the app holds it' }

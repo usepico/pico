@@ -50,7 +50,7 @@
     "mutate": "catchwire",
     "mutate:sweep": "bun scripts/mutate-sweep.ts",
     "split-proof": "bun scripts/split-proof.ts",
-    "typecheck": "effect-tsgo tsc --noEmit -p tsconfig.json && effect-tsgo tsc --noEmit -p plugins/ui/desktop/tsconfig.json",
+    "typecheck": "sh -c 'effect-tsgo tsc --noEmit -p tsconfig.json \"$@\" && effect-tsgo tsc --noEmit -p plugins/ui/desktop/tsconfig.json \"$@\"' typecheck",
     "test": "bun --bun run vitest run --changed origin/main --maxWorkers=2",
     "test:all": "bun --bun run vitest run",
     "test:large": "bun --bun run vitest run --config vitest.large.config.ts",

@@ -84,6 +84,32 @@ layer(BuiltApp.layer, { excludeTestServices: true, timeout: "2 minutes" })(
     );
 
     it.effect(
+      "says the device database could not open, rather than staying blank, when another window of the app holds it",
+      () =>
+        Effect.gen(function* () {
+          const { home } = yield* picoHome;
+          const first = yield* launch(["--home", home]);
+          yield* seen(first, "probe: not set", 15_000);
+          const [second] = yield* Effect.promise(() =>
+            Promise.all([
+              first.app.waitForEvent("window"),
+              first.app.evaluate(({ BrowserWindow }, url) => {
+                void new BrowserWindow({ show: false }).loadURL(url);
+              }, first.page.url()),
+            ]),
+          );
+          yield* Effect.promise(() =>
+            second
+              .getByText(
+                /^pico could not start: .*the device database could not open: NoModificationAllowedError/u,
+              )
+              .waitFor({ timeout: 15_000 }),
+          );
+        }).pipe(Effect.scoped),
+      120_000,
+    );
+
+    it.effect(
       "opens with a home whose pico/server is not running and says so within 5 s",
       () =>
         Effect.gen(function* () {

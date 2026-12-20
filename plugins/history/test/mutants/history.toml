@@ -798,3 +798,108 @@ file = 'plugins/history/src/read.ts'
 find = 'if (!isSessionId(session))'
 replace = 'if (!isSessionId(session) && false)'
 catcher = { test = 'plugins/history/src/filters.test.ts', title = "reads the newest first by default, pages after and before a seq, keeps a role and senders, reads window messages that pass the filters on each side of around and the message at around whatever its role, and fails for a string that names no session" }
+
+[[mutant]]
+id = 'history: the text parts of a reply run together'
+file = 'plugins/history/src/messages.ts'
+find = '.join("\n"),'
+replace = '.join(""),'
+catcher = { test = 'plugins/history/src/filters.test.ts', title = "reads the newest first by default, pages after and before a seq, keeps a role and senders, reads window messages that pass the filters on each side of around and the message at around whatever its role, and fails for a string that names no session" }
+
+[[mutant]]
+id = 'history: read cuts a long message one character early'
+file = 'plugins/history/src/model-text.ts'
+find = 'const cut = code >= 0xd800 && code <= 0xdbff ? shownLength - 1 : shownLength;'
+replace = 'const cut = code <= 0xdbff ? shownLength - 1 : shownLength;'
+catcher = { test = 'plugins/history/src/tools.test.ts', title = "a model that calls history_search and history_read through pico/loop reads each match's session, seq, local time, role and sender with its own marked, and messages cut at 2000 characters, and the transcript keeps their output whole" }
+
+[[mutant]]
+id = 'history: around reads around with before, order or limit'
+file = 'plugins/history/src/read.ts'
+find = 'if (after !== undefined || before !== undefined || order !== undefined || limit !== undefined)'
+replace = 'if (after !== undefined)'
+catcher = { test = 'plugins/history/src/filters.test.ts', title = "reads the newest first by default, pages after and before a seq, keeps a role and senders, reads window messages that pass the filters on each side of around and the message at around whatever its role, and fails for a string that names no session" }
+
+[[mutant]]
+id = 'history: around says nothing of earlier messages past the window'
+file = 'plugins/history/src/read.ts'
+find = 'more: earlier.length > size || later.length > size'
+replace = 'more: later.length > size'
+catcher = { test = 'plugins/history/src/filters.test.ts', title = "reads the newest first by default, pages after and before a seq, keeps a role and senders, reads window messages that pass the filters on each side of around and the message at around whatever its role, and fails for a string that names no session" }
+
+[[mutant]]
+id = 'history: read before a seq reads the newest first'
+file = 'plugins/history/src/read.ts'
+find = 'input.order ?? (after === undefined && before === undefined ? "desc" : "asc")'
+replace = 'input.order ?? (after === undefined ? "desc" : "asc")'
+catcher = { test = 'plugins/history/src/filters.test.ts', title = "reads the newest first by default, pages after and before a seq, keeps a role and senders, reads window messages that pass the filters on each side of around and the message at around whatever its role, and fails for a string that names no session" }
+
+[[mutant]]
+id = 'history: read says more when exactly limit messages are left'
+file = 'plugins/history/src/read.ts'
+find = 'more: rows.length > limit'
+replace = 'more: rows.length >= limit'
+catcher = { test = 'plugins/history/src/filters.test.ts', title = "reads the newest first by default, pages after and before a seq, keeps a role and senders, reads window messages that pass the filters on each side of around and the message at around whatever its role, and fails for a string that names no session" }
+
+[[mutant]]
+id = 'history: since takes text before the date'
+file = 'plugins/history/src/time.ts'
+find = '/^(\d{4})-'
+replace = '/(\d{4})-'
+catcher = { test = 'plugins/history/src/time.test.ts', title = "refuse a day the month lacks, an hour past 23, an offset without a time or past 23:59, and other formats" }
+
+[[mutant]]
+id = 'history: an offset loses its minutes'
+file = 'plugins/history/src/time.ts'
+find = 'sign * (hours * 60 + minutes) * 60_000'
+replace = 'sign * hours * 3_600_000'
+catcher = { test = 'plugins/history/src/filters.test.ts', title = "keeps the matches of a role, of senders, from since up to until in the daemon's time zone, in or out of sessions, and pages with limit and offset" }
+
+[[mutant]]
+id = 'history: a fraction of a second shorter than 3 digits is read as milliseconds'
+file = 'plugins/history/src/time.ts'
+find = '.slice(0, 3).padEnd(3, "0")'
+replace = '.slice(0, 3)'
+catcher = { test = 'plugins/history/src/filters.test.ts', title = "keeps the matches of a role, of senders, from since up to until in the daemon's time zone, in or out of sessions, and pages with limit and offset" }
+
+[[mutant]]
+id = 'history: the snippet shows the last of the windows with the most query words'
+file = 'plugins/history/src/snippet.ts'
+find = 'if (terms > best.terms) best = { start, terms };'
+replace = 'if (terms >= best.terms) best = { start, terms };'
+catcher = { test = 'plugins/history/src/snippet.test.ts', title = "is a short text whole with each run of whitespace as one space, or 160 characters of the window with the most different words of the query, cut on whole words and marked …, and marks the words found as unicode61 matches them" }
+
+[[mutant]]
+id = 'history: the snippet start moves to whitespace past a match'
+file = 'plugins/history/src/snippet.ts'
+find = '  const first = Math.min(end, ...kept.map(({ span }) => span[0]));'
+replace = '  const first = end;'
+catcher = { test = 'plugins/history/src/snippet.test.ts', title = "is a short text whole with each run of whitespace as one space, or 160 characters of the window with the most different words of the query, cut on whole words and marked …, and marks the words found as unicode61 matches them" }
+
+[[mutant]]
+id = 'history: a match that ends where the snippet starts is marked empty'
+file = 'plugins/history/src/snippet.ts'
+find = '    if (e <= from || s >= to) return [];'
+replace = ''
+catcher = { test = 'plugins/history/src/snippet.test.ts', title = "is a short text whole with each run of whitespace as one space, or 160 characters of the window with the most different words of the query, cut on whole words and marked …, and marks the words found as unicode61 matches them" }
+
+[[mutant]]
+id = 'history: a gap token parts Latin words too'
+file = 'plugins/history/src/words.ts'
+find = 'previous.end < token.start && (previous.exact || token.exact)'
+replace = 'previous.end < token.start'
+catcher = { test = 'plugins/history/src/words.test.ts', title = "answers for one-, two- and five-character Chinese and a mixed query exactly the messages a LIKE scan finds, Latin words as word prefixes, takes quotes, *, -, AND, NEAR and parentheses as no operator, and answers each hit's snippet with the spans of the words found in it" }
+
+[[mutant]]
+id = 'history: a joined term highlights where any of its words stands'
+file = 'plugins/history/src/words.ts'
+find = 'folded.every((word, i) => {'
+replace = 'folded.some((word, i) => {'
+catcher = { test = 'plugins/history/src/snippet.test.ts', title = "is a short text whole with each run of whitespace as one space, or 160 characters of the window with the most different words of the query, cut on whole words and marked …, and marks the words found as unicode61 matches them" }
+
+[[mutant]]
+id = 'history: a restart reads every session from its start'
+file = 'plugins/history/src/ingest.ts'
+find = '    const through = yield* store.through;'
+replace = '    const through = undefined;'
+catcher = { test = 'plugins/history/src/restart.test.ts', title = "finds the messages written while it was off, in a session it knew and after the first 250 entries of a new one, once each, also when it reads them again" }

@@ -41,7 +41,7 @@ const oldestOf = (session: typeof S1) => (action: string, input: unknown) =>
 
 describe("pico/history forgets deleted sessions", () => {
   it.effect(
-    "answers no message of a session deleted while it runs, counts without them, and fails to read it",
+    "answers no match of a session deleted while it runs, also past the page it answers, counts without them, and fails to read it",
     () =>
       withHistory(
         Effect.gen(function* () {
@@ -52,11 +52,11 @@ describe("pico/history forgets deleted sessions", () => {
           yield* indexed(S1, gone);
           yield* indexed(S2, kept);
           expect(yield* deleteSession(S1)).toEqual({ _tag: "Deleted" });
-          const found = yield* search({ query: "heron" });
-          expect(found.hits.map(({ session, seq }) => ({ session, seq }))).toEqual([
-            { session: S2, seq: kept },
-          ]);
-          expect(found.text.split("\n")[0]).toMatch(/^Matches 1-1 of 1, best first\./u);
+          const found = yield* search({ query: "heron", order: "newest", limit: 1 });
+          expect({ seqs: seqsOf(found), more: found.more }).toEqual({ seqs: [kept], more: false });
+          expect(found.text.split("\n")[0]).toBe(
+            "Matches 1-1 of 1, newest first. history_read {session, around: seq} shows a match in its conversation.",
+          );
           expect(yield* failureOf(read({ session: S1 }))).toBe(`no session has the id ${S1}`);
         }),
       ),
@@ -94,7 +94,7 @@ describe("pico/history forgets deleted sessions", () => {
   );
 
   it.effect(
-    "drops at start the messages of a session deleted while it was off whose id a new session took, so a page without them counts without them",
+    "drops at start, before any search, the messages of a session deleted while it was off, also one whose id a new session took, so a page without them counts without them",
     () =>
       Effect.gen(function* () {
         const dir = yield* FileSystem.FileSystem.pipe(
@@ -102,52 +102,23 @@ describe("pico/history forgets deleted sessions", () => {
         );
         yield* withHistory(
           Effect.gen(function* () {
-            yield* create(S1);
-            yield* create(S2);
+            for (const session of [S1, S2, S3]) yield* create(session);
             yield* write(S1, [user("the heron waits"), user("the heron sleeps")]);
+            yield* write(S3, [user("the heron rests")]);
             const [newest] = yield* write(S2, [user("the heron flies")]);
             yield* indexed(S2, newest);
           }),
           { dir },
         );
-        yield* withoutHistory(Effect.asVoid(Effect.andThen(deleteSession(S1), create(S1))), dir);
-        const found = yield* withHistory(
+        yield* withoutHistory(
+          Effect.asVoid(Effect.all([deleteSession(S1), create(S1), deleteSession(S3)])),
+          dir,
+        );
+        const later = yield* withHistory(
           Effect.gen(function* () {
             const [later] = yield* write(S2, [user("a later word")]);
             yield* indexed(S2, later);
-            return yield* search({ query: "heron", order: "newest", limit: 1 });
-          }),
-          { dir },
-        );
-        expect(found.hits.map(({ session }) => session)).toEqual([S2]);
-        expect(found.text.split("\n")[0]).toBe(
-          "Matches 1-1 of 1, newest first. history_read {session, around: seq} shows a match in its conversation.",
-        );
-      }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
-  );
-
-  it.effect(
-    "drops at start, before any search, the messages of a session deleted while it was off",
-    () =>
-      Effect.gen(function* () {
-        const dir = yield* FileSystem.FileSystem.pipe(
-          Effect.flatMap((fs) => fs.makeTempDirectoryScoped()),
-        );
-        yield* withHistory(
-          Effect.gen(function* () {
-            yield* create(S1);
-            yield* create(S2);
-            yield* write(S1, [user("the heron waits")]);
-            const [newest] = yield* write(S2, [user("the heron flies")]);
-            yield* indexed(S2, newest);
-          }),
-          { dir },
-        );
-        yield* withoutHistory(Effect.asVoid(deleteSession(S1)), dir);
-        yield* withHistory(
-          Effect.gen(function* () {
-            const [later] = yield* write(S2, [user("a later word")]);
-            yield* indexed(S2, later);
+            return later;
           }),
           { dir },
         );
@@ -156,7 +127,20 @@ describe("pico/history forgets deleted sessions", () => {
             Effect.orDie(sql<{ readonly session: string }>`SELECT DISTINCT session FROM messages`),
           ),
         );
-        expect(rows.map(({ session }) => session)).toEqual([S2]);
+        const page = yield* withHistory(
+          Effect.andThen(indexed(S2, later), search({ query: "heron", order: "newest", limit: 1 })),
+          { dir },
+        );
+        expect({
+          sessions: rows.map(({ session }) => session),
+          hits: page.hits.map(({ session }) => session),
+          first: page.text.split("\n")[0],
+        }).toEqual({
+          sessions: [S2],
+          hits: [S2],
+          first:
+            "Matches 1-1 of 1, newest first. history_read {session, around: seq} shows a match in its conversation.",
+        });
       }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
   );
 
@@ -233,26 +217,6 @@ describe("pico/history forgets deleted sessions", () => {
       const atStart = yield* withHistory(wal(crashed), { dir: crashed });
       expect({ left: left > 0, atStart }).toEqual({ left: true, atStart: 0 });
     }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
-  );
-
-  it.effect("counts no match of a deleted session, also one past the page it answers", () =>
-    withHistory(
-      Effect.gen(function* () {
-        yield* create(S1);
-        yield* create(S2);
-        const [gone] = yield* write(S1, [user("the heron waits")]);
-        const [kept] = yield* write(S2, [user("the heron flies")]);
-        yield* indexed(S1, gone);
-        yield* indexed(S2, kept);
-        yield* deleteSession(S1);
-        const found = yield* search({ query: "heron", order: "newest", limit: 1 });
-        expect(seqsOf(found)).toEqual([kept]);
-        expect(found.more).toBe(false);
-        expect(found.text.split("\n")[0]).toBe(
-          "Matches 1-1 of 1, newest first. history_read {session, around: seq} shows a match in its conversation.",
-        );
-      }),
-    ),
   );
 
   it.effect(

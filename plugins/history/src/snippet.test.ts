@@ -49,116 +49,51 @@ const withTexts = <A, E, R>(check: Effect.Effect<A, E, R>) =>
 
 describe("the snippet of a match", () => {
   it.effect(
-    "is a short text whole, with each run of whitespace as one space, and spans that mark the words found",
+    "is a short text whole with each run of whitespace as one space, or 160 characters of the window with the most different words of the query, cut on whole words and marked …, and marks the words found as unicode61 matches them",
     () =>
       withHistory(
         withTexts(
-          Effect.map(snippetFor("osprey nest"), (found) =>
-            expect(found).toEqual({
+          Effect.gen(function* () {
+            expect(yield* snippetFor("osprey nest")).toEqual({
               snippet: "where does the osprey nest?",
               matches: [
                 [15, 21],
                 [22, 26],
               ],
               marked: ["osprey", "nest"],
-            }),
-          ),
-        ),
-      ),
-  );
-
-  it.effect(
-    "cuts a long text to 160 characters around the match, marks each cut end with …, and opens and closes on whole words",
-    () =>
-      withHistory(
-        withTexts(
-          Effect.map(snippetFor("herons"), ({ snippet, marked }) => {
+            });
+            const { snippet, marked } = yield* snippetFor("herons");
             expect(snippet.startsWith("…w")).toBe(true);
             expect(snippet.endsWith("…")).toBe(true);
             expect(snippet.length).toBeLessThanOrEqual(162);
             expect(marked).toEqual(["herons"]);
             for (const word of snippet.slice(1, -1).split(" "))
               expect(texts.long.split(" ")).toContain(word);
-          }),
-        ),
-      ),
-  );
-
-  it.effect("is the window that holds the most different words of the query", () =>
-    withHistory(
-      withTexts(
-        Effect.gen(function* () {
-          expect((yield* snippetFor("egret colony")).marked).toEqual(["egret", "colony"]);
-          expect((yield* snippetFor("sanderling turnstone")).marked).toEqual([
-            "sanderling",
-            "turnstone",
-          ]);
-        }),
-      ),
-    ),
-  );
-
-  it.effect(
-    "marks CJK words where they appear, Latin words as the whole tokens they start, whatever their case and accents",
-    () =>
-      withHistory(
-        withTexts(
-          Effect.gen(function* () {
-            expect((yield* snippetFor("compaction 上下")).marked).toEqual([
-              "Compactions",
-              "上下",
-              "compaction",
+            const zebra = yield* snippetFor("zebra");
+            expect({ snippet: zebra.snippet, matches: zebra.matches }).toEqual({
+              snippet: `zebra${"q".repeat(155)}…`,
+              matches: [[0, 160]],
+            });
+            const kestrels = yield* snippetFor("kestrels");
+            expect([kestrels.snippet.isWellFormed(), kestrels.marked]).toEqual([
+              true,
+              ["kestrels"],
             ]);
-            expect((yield* snippetFor("naive Cafe")).marked).toEqual(["NAÏVE", "café"]);
-            expect((yield* snippetFor("й")).marked).toEqual(["й"]);
-            expect((yield* snippetFor("jalapenos")).marked).toEqual(["jalapen\u0303os"]);
+            const plovers = yield* snippetFor("plover dunlin");
+            expect(new Set(plovers.marked)).toEqual(new Set(["plover", "dunlin"]));
+            for (const [query, words] of [
+              ["egret colony", ["egret", "colony"]],
+              ["sanderling turnstone", ["sanderling", "turnstone"]],
+              ["compaction 上下", ["Compactions", "上下", "compaction"]],
+              ["naive Cafe", ["NAÏVE", "café"]],
+              ["й", ["й"]],
+              ["jalapenos", ["jalapen\u0303os"]],
+              ["सान", ["सान"]],
+              ["κόσμος", ["ΚΌΣΜΟΣ"]],
+            ] as const)
+              expect([query, (yield* snippetFor(query)).marked]).toEqual([query, words]);
           }),
         ),
       ),
-  );
-
-  it.effect(
-    "marks words where unicode61 parts and folds them: inside a Devanagari word, and with a final sigma",
-    () =>
-      withHistory(
-        withTexts(
-          Effect.gen(function* () {
-            expect((yield* snippetFor("सान")).marked).toEqual(["सान"]);
-            expect((yield* snippetFor("κόσμος")).marked).toEqual(["ΚΌΣΜΟΣ"]);
-          }),
-        ),
-      ),
-  );
-
-  it.effect("finds the window with the most different words among thousands of matches", () =>
-    withHistory(
-      withTexts(
-        Effect.map(snippetFor("plover dunlin"), ({ marked }) =>
-          expect(new Set(marked)).toEqual(new Set(["plover", "dunlin"])),
-        ),
-      ),
-    ),
-  );
-
-  it.effect("marks a word longer than the snippet as far as the snippet shows it", () =>
-    withHistory(
-      withTexts(
-        Effect.map(snippetFor("zebra"), ({ snippet, matches }) => {
-          expect(snippet).toBe(`zebra${"q".repeat(155)}…`);
-          expect(matches).toEqual([[0, 160]]);
-        }),
-      ),
-    ),
-  );
-
-  it.effect("never splits a character outside the BMP at a cut end", () =>
-    withHistory(
-      withTexts(
-        Effect.map(snippetFor("kestrels"), ({ snippet, marked }) => {
-          expect(snippet.isWellFormed()).toBe(true);
-          expect(marked).toEqual(["kestrels"]);
-        }),
-      ),
-    ),
   );
 });

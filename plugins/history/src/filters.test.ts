@@ -65,6 +65,20 @@ describe("pico/history/search filters", () => {
           expect(yield* newest({ until: "2026-12-17T01:00:00.000001Z" })).toEqual([m2, m1]);
           expect(yield* newest({ sessions: [S1, S2] })).toEqual([m4, m3, m2, m1]);
           expect(yield* newest({ exceptSessions: [S2] })).toEqual([m5, m2, m1]);
+          expect(yield* search({ query: "wren", sessions: ["not-a-session"] })).toEqual({
+            hits: [],
+            more: false,
+            total: 0,
+            text: "No match.",
+          });
+          expect(yield* newest({ sessions: ["not-a-session", S1] })).toEqual([m2, m1]);
+          expect(yield* newest({ exceptSessions: ["not-a-session"] })).toEqual([
+            m5,
+            m4,
+            m3,
+            m2,
+            m1,
+          ]);
           const first = yield* search({ query: "wren", order: "newest", limit: 2 });
           expect({ seqs: seqsOf(first), more: first.more }).toEqual({ seqs: [m5, m4], more: true });
           expect(first.text.split("\n")[0]).toBe(
@@ -85,82 +99,14 @@ describe("pico/history/search filters", () => {
       ),
   );
 
-  it.effect("puts the best match first by relevance, and the newest first with order newest", () =>
-    withHistory(
-      Effect.gen(function* () {
-        yield* create(S1);
-        const [dense, sparse] = yield* writeAt(S1, [
-          ["2026-12-17T09:00:00+08:00", user("wren wren wren")],
-          [
-            "2026-12-18T09:00:00+08:00",
-            user("a long note that names the wren once among many other words"),
-          ],
-        ]);
-        yield* indexed(S1, sparse);
-        expect(seqsOf(yield* search({ query: "wren" }))).toEqual([dense, sparse]);
-        expect(seqsOf(yield* search({ query: "wren", order: "newest" }))).toEqual([sparse, dense]);
-      }),
-    ),
-  );
-});
-
-describe("pico/history session ids", () => {
   it.effect(
-    "takes any string: a read of one that names no session fails as not found, and in sessions or exceptSessions it matches nothing and leaves nothing out",
-    () =>
-      withHistory(
-        Effect.gen(function* () {
-          yield* create(S1);
-          const [m1] = yield* write(S1, [user("wren alpha")]);
-          yield* indexed(S1, m1);
-          expect(yield* failureOf(read({ session: "not-a-session" }))).toBe(
-            "no session has the id not-a-session",
-          );
-          const none = yield* search({ query: "wren", sessions: ["not-a-session"] });
-          expect({ hits: none.hits, more: none.more, text: none.text }).toEqual({
-            hits: [],
-            more: false,
-            text: "No match.",
-          });
-          expect(yield* newest({ sessions: ["not-a-session", S1] })).toEqual([m1]);
-          expect(yield* newest({ exceptSessions: ["not-a-session"] })).toEqual([m1]);
-        }),
-      ),
-  );
-});
-
-describe("pico/history defaults", () => {
-  it.effect("search answers 8 matches and read 20 messages unless limit says otherwise", () =>
-    withHistory(
-      Effect.gen(function* () {
-        yield* create(S1);
-        const seqs = yield* write(
-          S1,
-          Array.from({ length: 25 }, (_, i) => user(`wren ${i}`)),
-        );
-        const last = seqs.at(-1);
-        if (last === undefined) return yield* Effect.die("nothing was written");
-        yield* indexed(S1, last);
-        const found = yield* search({ query: "wren" });
-        expect({ hits: found.hits.length, more: found.more }).toEqual({ hits: 8, more: true });
-        const shown = yield* read({ session: S1 });
-        expect({ messages: shown.messages.length, more: shown.more }).toEqual({
-          messages: 20,
-          more: true,
-        });
-      }),
-    ),
-  );
-});
-
-describe("pico/history/search total", () => {
-  it.effect(
-    "answers how many messages match, the same number the text shows, on every page and past the last",
+    "search answers the best match first and 8 matches, read 20 messages, unless limit says otherwise, and search says how many match, as its text shows",
     () =>
       withHistory(
         Effect.gen(function* () {
           yield* create(S1);
           const seqs = yield* write(S1, [
+            user("wren wren wren"),
             ...Array.from({ length: 23 }, (_, i) => user(`wren ${i}`)),
             user("finch 1"),
             said("finch 2"),
@@ -168,24 +114,24 @@ describe("pico/history/search total", () => {
           const last = seqs.at(-1);
           if (last === undefined) return yield* Effect.die("nothing was written");
           yield* indexed(S1, last);
-          const first = yield* search({ query: "wren", limit: 8 });
-          expect({ hits: first.hits.length, more: first.more, total: first.total }).toEqual({
+          const found = yield* search({ query: "wren" });
+          expect({
+            first: seqsOf(found)[0],
+            hits: found.hits.length,
+            more: found.more,
+            total: found.total,
+            text: found.text.split("\n")[0],
+          }).toEqual({
+            first: seqs[0],
             hits: 8,
             more: true,
-            total: 23,
+            total: 24,
+            text: "Matches 1-8 of 24, best first. offset: 8 shows the next ones. history_read {session, around: seq} shows a match in its conversation.",
           });
-          expect(/^Matches 1-8 of (\d+),/u.exec(first.text)?.[1]).toBe(String(first.total));
-          const past = yield* search({ query: "wren", offset: 30 });
-          expect({ hits: past.hits.length, more: past.more, total: past.total }).toEqual({
-            hits: 0,
-            more: false,
-            total: 23,
-          });
-          const none = yield* search({ query: "osprey" });
-          expect({ hits: none.hits.length, more: none.more, total: none.total }).toEqual({
-            hits: 0,
-            more: false,
-            total: 0,
+          const shown = yield* read({ session: S1 });
+          expect({ messages: shown.messages.length, more: shown.more }).toEqual({
+            messages: 20,
+            more: true,
           });
         }),
       ),
@@ -206,90 +152,75 @@ describe("pico/history/read", () => {
   ] as const;
 
   it.effect(
-    "reads the newest first by default, pages after and before a seq, and keeps a role and senders",
+    "reads the newest first by default, pages after and before a seq, keeps a role and senders, reads window messages that pass the filters on each side of around and the message at around whatever its role, and fails for a string that names no session",
     () =>
       withHistory(
         Effect.gen(function* () {
           yield* create(S1);
           yield* clockAt("2026-12-18T09:00:00+08:00");
-          const [r1, r2, , r4, r5, r6, r7, r8, r9] = yield* write(S1, conversation);
-          yield* indexed(S1, r9);
-          const seqs = (answer: { readonly messages: ReadonlyArray<{ readonly seq: number }> }) =>
-            answer.messages.map(({ seq }) => seq);
-          const all = yield* read({ session: S1 });
-          expect({ seqs: seqs(all), more: all.more }).toEqual({
-            seqs: [r9, r8, r7, r6, r5, r4, r2, r1],
-            more: false,
-          });
-          expect(all.text.split("\n")[0]).toBe("8 messages, newest first.");
-          const newest = yield* read({ session: S1, limit: 3 });
-          expect({ seqs: seqs(newest), more: newest.more }).toEqual({
-            seqs: [r9, r8, r7],
-            more: true,
-          });
-          expect(newest.text.split("\n")[0]).toBe(
-            `3 messages, newest first. before: ${r7} with order: desc reads further back.`,
-          );
-          expect(seqs(yield* read({ session: S1, before: r7, order: "desc", limit: 3 }))).toEqual([
-            r6,
-            r5,
-            r4,
-          ]);
-          const after = yield* read({ session: S1, after: r2, limit: 3 });
-          expect({ seqs: seqs(after), more: after.more }).toEqual({
-            seqs: [r4, r5, r6],
-            more: true,
-          });
-          expect(after.text.split("\n")[0]).toBe(
-            `3 messages, oldest first. after: ${r6} reads on.`,
-          );
-          expect(seqs(yield* read({ session: S1, after: r2, before: r6 }))).toEqual([r4, r5]);
-          expect(seqs(yield* read({ session: S1, role: "user", from: ["acme/notes"] }))).toEqual([
-            r9,
-          ]);
-          expect(
-            seqs(yield* read({ session: S1, role: "assistant", order: "asc", limit: 2 })),
-          ).toEqual([r2, r4]);
-        }),
-      ),
-  );
-
-  it.effect(
-    "reads window messages that pass the filters on each side of around, and the message at around whatever its role",
-    () =>
-      withHistory(
-        Effect.gen(function* () {
-          yield* create(S1);
           const [r1, r2, r3, r4, r5, r6, r7, r8, r9] = yield* write(S1, conversation);
           yield* indexed(S1, r9);
-          const around = (input: Omit<Parameters<typeof read>[0], "session">) =>
+          const shown = (input: Omit<Parameters<typeof read>[0], "session">) =>
             Effect.map(read({ session: S1, ...input }), ({ messages, more, text }) => ({
               seqs: messages.map(({ seq }) => seq),
               more,
               first: text.split("\n")[0],
             }));
-          expect(yield* around({ around: r6, role: "user", window: 1 })).toEqual({
+          expect(yield* shown({})).toEqual({
+            seqs: [r9, r8, r7, r6, r5, r4, r2, r1],
+            more: false,
+            first: "8 messages, newest first.",
+          });
+          expect(yield* shown({ limit: 3 })).toEqual({
+            seqs: [r9, r8, r7],
+            more: true,
+            first: `3 messages, newest first. before: ${r7} with order: desc reads further back.`,
+          });
+          expect((yield* shown({ before: r7, order: "desc", limit: 3 })).seqs).toEqual([
+            r6,
+            r5,
+            r4,
+          ]);
+          expect(yield* shown({ after: r2, limit: 3 })).toEqual({
+            seqs: [r4, r5, r6],
+            more: true,
+            first: `3 messages, oldest first. after: ${r6} reads on.`,
+          });
+          expect(yield* shown({ after: r2, before: r6 })).toEqual({
+            seqs: [r4, r5],
+            more: false,
+            first: "2 messages, oldest first.",
+          });
+          expect((yield* shown({ role: "user", from: ["acme/notes"] })).seqs).toEqual([r9]);
+          expect((yield* shown({ role: "assistant", order: "asc", limit: 2 })).seqs).toEqual([
+            r2,
+            r4,
+          ]);
+          expect(yield* shown({ around: r6, role: "user", window: 1 })).toEqual({
             seqs: [r5, r6, r7],
             more: true,
             first: `3 messages around #${r6}. More lie beyond them; a larger window, after or before shows them.`,
           });
-          expect(yield* around({ around: r4, role: "user", window: 2 })).toEqual({
+          expect(yield* shown({ around: r4, role: "user", window: 2 })).toEqual({
             seqs: [r1, r4, r5, r7],
             more: true,
             first: `4 messages around #${r4}. More lie beyond them; a larger window, after or before shows them.`,
           });
-          expect(yield* around({ around: r1, from: ["acme/notes"], window: 5 })).toEqual({
+          expect(yield* shown({ around: r1, from: ["acme/notes"], window: 5 })).toEqual({
             seqs: [r1, r9],
             more: false,
             first: `2 messages around #${r1}.`,
           });
-          expect((yield* around({ around: r3, window: 1 })).seqs).toEqual([r2, r4]);
-          expect((yield* around({ around: r5 })).seqs).toEqual([r1, r2, r4, r5, r6, r7, r8]);
+          expect((yield* shown({ around: r3, window: 1 })).seqs).toEqual([r2, r4]);
+          expect((yield* shown({ around: r5 })).seqs).toEqual([r1, r2, r4, r5, r6, r7, r8]);
           expect(yield* failureOf(read({ session: S1, around: r5, after: r2 }))).toBe(
             "around takes no after, before, order or limit",
           );
           expect(yield* failureOf(read({ session: S1, window: 2 }))).toBe(
             "window goes with around",
+          );
+          expect(yield* failureOf(read({ session: "not-a-session" }))).toBe(
+            "no session has the id not-a-session",
           );
         }),
       ),

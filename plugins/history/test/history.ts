@@ -9,7 +9,6 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
-import type * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
@@ -20,7 +19,6 @@ import {
   type Call,
   type HandlerServices,
   Hooks,
-  Kernel as KernelService,
   KernelApi,
   Plugin,
   type Uses,
@@ -79,7 +77,7 @@ const WriterApi = Plugin.api("acme/writer", {});
 type Script<A, Name extends string> = Effect.Effect<
   A,
   ActionFailed,
-  HandlerServices | UsesEach<Name> | Scope.Scope | KernelService
+  HandlerServices | UsesEach<Name> | Scope.Scope
 >;
 
 // Uses of each name, as a plugin's handlers get them.
@@ -150,8 +148,6 @@ const run = <A>(
 export interface Options {
   // The directory that holds each plugin's data, kept across kernels; a temp directory otherwise.
   readonly dir?: string;
-  // More plugins to run, each with the name of its data directory.
-  readonly extra?: ReadonlyArray<readonly [string, Definition]>;
   // pico/transcript, when not the plugin itself.
   readonly transcript?: Definition;
 }
@@ -174,7 +170,6 @@ export const withHistory = <A>(script: Script<A, HistoryUses>, options: Options 
       ["loop", loop],
       ["tools", tools],
       ["history", history],
-      ...(options.extra ?? []),
     ],
     (done) =>
       Plugin.define(NotesApi, {
@@ -281,14 +276,6 @@ export const failureOf = <A, R>(effect: Effect.Effect<A, ActionFailed, R>) =>
     result._tag === "Failure"
       ? Effect.succeed(result.failure.message)
       : Effect.die("the call succeeded"),
-  );
-
-// Calls an action of a plugin acme/notes does not require, and answers its output.
-export const callByName = (action: string, input: Schema.Json) =>
-  Effect.flatMap(KernelService.call(action, input), (outcome) =>
-    outcome._tag === "Success"
-      ? Effect.succeed(outcome.output)
-      : Effect.die(`${action} failed: ${outcome.message}`),
   );
 
 // Waits until session has count run-end entries.

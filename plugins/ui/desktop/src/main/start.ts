@@ -41,7 +41,7 @@ export const start = (
   protocol.registerSchemesAsPrivileged([
     { scheme, privileges: { standard: true, secure: true, supportFetchAPI: true } },
   ]);
-  const launch = launchFrom(argv, env);
+  const launch = launchFrom(argv, env, platform);
   // Set before ready: an accessory app shows no Dock icon and never takes the front, even at launch.
   const background = app.commandLine.hasSwitch("background");
   if (background && platform === "darwin") app.setActivationPolicy("accessory");

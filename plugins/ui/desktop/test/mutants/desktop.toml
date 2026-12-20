@@ -5,7 +5,7 @@ id = 'desktop home: PICO_HOME is ignored'
 file = 'plugins/ui/desktop/src/main/home.ts'
 find = 'set("PICO_HOME")'
 replace = 'set("PICO_HOME_UNSET")'
-catcher = { test = 'plugins/ui/desktop/src/main/home.test.ts', title = "takes the home from --home <dir> or --home=<dir>, then PICO_HOME, then .pico-next in the user's home directory, and resolves a relative one" }
+catcher = { test = 'plugins/ui/desktop/src/main/home.test.ts', title = "takes the home from --home <dir> or --home=<dir>, then PICO_HOME, then .pico-next in the user's home directory, USERPROFILE on Windows, and resolves a relative one" }
 
 [[mutant]]
 id = 'desktop home: --home may be given twice'
@@ -21,14 +21,21 @@ id = 'desktop home: with no --home or PICO_HOME, the home is ~/.pico'
 file = 'plugins/ui/desktop/src/main/home.ts'
 find = 'join(userDir, ".pico-next")'
 replace = 'join(userDir, ".pico")'
-catcher = { test = 'plugins/ui/desktop/src/main/home.test.ts', title = "takes the home from --home <dir> or --home=<dir>, then PICO_HOME, then .pico-next in the user's home directory, and resolves a relative one" }
+catcher = { test = 'plugins/ui/desktop/src/main/home.test.ts', title = "takes the home from --home <dir> or --home=<dir>, then PICO_HOME, then .pico-next in the user's home directory, USERPROFILE on Windows, and resolves a relative one" }
+
+[[mutant]]
+id = 'desktop home: on Windows the user home directory is HOME'
+file = 'plugins/ui/desktop/src/main/home.ts'
+find = 'platform === "win32" ? "USERPROFILE" : "HOME"'
+replace = '"HOME"'
+catcher = { test = 'plugins/ui/desktop/src/main/home.test.ts', title = "takes the home from --home <dir> or --home=<dir>, then PICO_HOME, then then .pico-next in the user's home directory, USERPROFILE on Windows, and resolves a relative one" }
 
 [[mutant]]
 id = "desktop home: server.json is looked for outside pico/server's data directory"
 file = 'plugins/ui/desktop/src/main/home.ts'
 find = '/data/@usepico/server`'
 replace = '/data/server`'
-catcher = { test = 'plugins/ui/desktop/src/main/home.test.ts', title = "takes the home from --home <dir> or --home=<dir>, then PICO_HOME, then .pico-next in the user's home directory, and resolves a relative one" }
+catcher = { test = 'plugins/ui/desktop/src/main/home.test.ts', title = "takes the home from --home <dir> or --home=<dir>, then PICO_HOME, then .pico-next in the user's home directory, USERPROFILE on Windows, and resolves a relative one" }
 
 [[mutant]]
 id = 'desktop routes: wasm is served without its type'
@@ -204,3 +211,31 @@ file = 'plugins/ui/desktop/src/main/main.ts'
 find = 'env: process.env,'
 replace = 'env: {},'
 catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = "with neither --home nor PICO_HOME, connects to the pico/server of .pico-next in the user's home directory" }
+
+[[mutant]]
+id = 'desktop install: a dist whose binary exists counts as installed'
+file = 'plugins/ui/desktop/scripts/install-electron.ts'
+find = 'return run.exitCode === 0;'
+replace = 'return true;'
+catcher = { test = 'plugins/ui/desktop/scripts/install-electron.test.ts', title = 'installs Electron again over a dist whose binary exists but does not start' }
+
+[[mutant]]
+id = 'desktop install: the installer runs over the broken dist'
+file = 'plugins/ui/desktop/scripts/install-electron.ts'
+find = 'rmSync(join(electronDir, "dist"), { recursive: true, force: true });'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/scripts/install-electron.test.ts', title = 'installs Electron again over a dist whose binary exists but does not start' }
+
+[[mutant]]
+id = 'desktop install: a failed install passes'
+file = 'plugins/ui/desktop/scripts/install-electron.ts'
+find = 'if (install.exitCode !== 0 || !starts(electronDir)) {'
+replace = 'if (false) {'
+catcher = { test = 'plugins/ui/desktop/scripts/install-electron.test.ts', title = 'fails when the installer leaves no Electron that starts' }
+
+[[mutant]]
+id = 'desktop install: an Electron that starts is installed again'
+file = 'plugins/ui/desktop/scripts/install-electron.ts'
+find = 'if (starts(electronDir)) return;'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/scripts/install-electron.test.ts', title = 'leaves an Electron that starts as it is' }

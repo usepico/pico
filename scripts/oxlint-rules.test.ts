@@ -165,7 +165,7 @@ export const joined = join;
   ]);
 }, 30_000);
 
-it("bans a desktop view from importing the front-end service, the main process, pico/server, the device database and their effect modules, and passes the queries and commands in page/api.ts", () => {
+it("lets a desktop view import only effect namespaces, effect/ui, effect/reactivity, the views beside it and the queries and commands in page/api.ts", () => {
   expect(
     lint({
       "plugins/ui/desktop/src/page/view/shell.ts": `import * as Html from "effect/ui/html/Html";
@@ -182,8 +182,15 @@ import * as Socket from "effect/socket/Socket";
 import * as SqlClient from "effect/sql/SqlClient";
 import { app } from "electron";
 import { Effect } from "effect";
+import "../worker.ts";
+import { launchIn } from "../../launch.ts";
+import * as Option from "effect/Option";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { Row } from "./row.ts";
+import WebSocket from "ws";
 export const all = [Html, Query, Probe, Daemon, launchFrom, connectWith, SqliteClient, HttpClient];
-export const more = [KeyValueStore, RpcClient, Socket, SqlClient, app, Effect];
+export const more = [KeyValueStore, RpcClient, Socket, SqlClient, app, Effect, launchIn, Option];
+export const rest = [AsyncResult, Row, WebSocket];
 `,
       "plugins/ui/desktop/src/page/service/front-end.ts": `import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import { connectWith } from "@usepico/server/protocol";
@@ -204,6 +211,9 @@ export const all = [KeyValueStore, connectWith, Probe, Daemon];
     "plugins/ui/desktop/src/page/view/shell.ts:12 effect/sql/SqlClient eslint(no-restricted-imports)",
     "plugins/ui/desktop/src/page/view/shell.ts:13 electron eslint(no-restricted-imports)",
     "plugins/ui/desktop/src/page/view/shell.ts:14 effect eslint(no-restricted-imports)",
+    "plugins/ui/desktop/src/page/view/shell.ts:15 ../worker.ts eslint(no-restricted-imports)",
+    "plugins/ui/desktop/src/page/view/shell.ts:16 ../../launch.ts eslint(no-restricted-imports)",
+    "plugins/ui/desktop/src/page/view/shell.ts:20 ws eslint(no-restricted-imports)",
   ]);
 }, 30_000);
 

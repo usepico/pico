@@ -69,24 +69,21 @@
         "eslint/no-restricted-imports": [
           "error",
           {
-            "paths": [
-              {
-                "name": "effect",
-                "message": "Import one namespace per module (effect/Effect, effect/Schema, ...), not the effect barrel."
-              }
-            ],
             "patterns": [
               {
                 "regex": "^effect/[a-z][a-z-]*$",
                 "message": "Import one namespace per module (effect/sql/SqlClient), not an area barrel such as effect/sql."
               },
               {
-                "regex": "(^|/)(service|main)/",
-                "message": "A view reaches pico/server and the device database only through the queries and commands in page/api.ts; the front-end service under page/service/ is the only code that talks to them."
-              },
-              {
-                "regex": "^(@usepico/|@effect/|electron$|effect/(http|persistence|rpc|socket|sql)/)",
-                "message": "A view reaches pico/server and the device database only through the queries and commands in page/api.ts; the front-end service under page/service/ is the only code that talks to them."
+                "group": [
+                  "**",
+                  "!effect/*",
+                  "!effect/reactivity/**",
+                  "!effect/ui/**",
+                  "!./*.ts",
+                  "!../api.ts"
+                ],
+                "message": "A view imports only effect's namespaces, effect/ui, effect/reactivity, the views beside it and the queries and commands in page/api.ts; the front-end service under page/service/ is the only code that talks to pico/server and the device database."
               }
             ]
           }

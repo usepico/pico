@@ -252,6 +252,8 @@ desktop-electron = [
   "vitest.large.config.ts",
   "bun.lock",
 ]
+# runs the desktop app's Electron installer over fake electron packages
+desktop-install-electron = ["plugins/ui/desktop/scripts/install-electron.ts"]
 # runs scripts/vendor-effect.ts in bun processes on fake checkouts
 vendor-effect = ["scripts/vendor-effect.ts"]
 # runs scripts/check-absence.ts in bun processes on temporary git repos
@@ -304,6 +306,7 @@ update-process = [
 ]
 install-home = ["test:all scripts/install-home.test.ts"]
 desktop-electron = ["test:large plugins/ui/desktop/src/app.large.test.ts"]
+desktop-install-electron = ["test:all plugins/ui/desktop/scripts/install-electron.test.ts"]
 vendor-effect = ["test:all scripts/vendor-effect.test.ts"]
 check-absence = ["test:all scripts/check-absence.test.ts"]
 mutate-sweep = ["test:all scripts/mutate-sweep.test.ts"]

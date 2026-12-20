@@ -45,8 +45,8 @@ export const openApp = (
 
 export const quit = ({ app }: Window) => Effect.promise(() => app.close());
 
-// The environment with no PICO_HOME and userDir as the user's home directory, so the app never finds
-// a real home of its own.
+// The environment with no PICO_HOME and userDir as the user's home directory on every platform, so
+// the app never finds a real home of its own.
 export const envWith = (userDir: string) => ({
   ...Object.fromEntries(
     Object.entries(process.env).flatMap(([name, value]) =>
@@ -54,6 +54,7 @@ export const envWith = (userDir: string) => ({
     ),
   ),
   HOME: userDir,
+  USERPROFILE: userDir,
 });
 
 // The directory of the built app, built once for every test that shares the layer. Electron is opened

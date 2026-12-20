@@ -27,12 +27,10 @@ const homeOption = (argv: ReadonlyArray<string>): HomeOption => {
 // pico/server keeps server.json in its data directory, which the host names after its package.
 const serverDirIn = (home: string) => `${resolve(home)}/data/@usepico/server`;
 
-// The pico launcher's fallback home is .pico-next in the user's home directory.
-const userDirVar = process.platform === "win32" ? "USERPROFILE" : "HOME";
-
 export const launchFrom = (
   argv: ReadonlyArray<string>,
   env: Readonly<Record<string, string | undefined>>,
+  platform: NodeJS.Platform,
 ): Launch => {
   const option = homeOption(argv);
   if (option._tag === "Invalid") return { _tag: "NoHome", problem: option.problem };
@@ -40,7 +38,8 @@ export const launchFrom = (
     const value = env[name];
     return value === undefined || value === "" ? undefined : value;
   };
-  const userDir = set(userDirVar);
+  // The pico launcher's fallback home is .pico-next in the user's home directory.
+  const userDir = set(platform === "win32" ? "USERPROFILE" : "HOME");
   const home =
     option._tag === "Given"
       ? option.dir

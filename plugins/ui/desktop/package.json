@@ -7,12 +7,13 @@
     "./build": "./scripts/build.ts",
     "./front-end": "./src/page/service/front-end.ts",
     "./home": "./src/main/home.ts",
+    "./install-electron": "./scripts/install-electron.ts",
     "./main": "./src/main/start.ts",
     "./routes": "./src/main/routes.ts",
     "./view": "./src/page/view/shell.ts"
   },
   "scripts": {
-    "postinstall": "install-electron"
+    "postinstall": "bun scripts/install-electron.ts"
   },
   "dependencies": {
     "@effect/sql-sqlite-wasm": "catalog:",

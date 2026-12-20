@@ -5,6 +5,7 @@
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 import { jobs } from "@usepico/jobs";
 import type * as Kernel from "@usepico/kernel";
@@ -219,3 +220,34 @@ export const runs = (pid: number) =>
     }
     return true;
   });
+
+// process.kill reads 0 and negative numbers as process groups, 0 as the caller's own.
+const isPid = (pid: number) => Number.isInteger(pid) && pid > 1;
+
+export const readPid = (path: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const text = yield* Effect.orDie(fs.readFileString(path));
+    const pid = Number(text);
+    if (!isPid(pid)) return yield* Effect.die(new Error(`${path} holds no pid but "${text}"`));
+    return pid;
+  });
+
+// Waits until no process has this pid; one that never exits fails the test on its timeout.
+export const exits = (pid: number) =>
+  Effect.gen(function* () {
+    if (!isPid(pid)) return yield* Effect.die(new Error(`not a pid: ${pid}`));
+    for (;;) {
+      try {
+        process.kill(pid, 0);
+      } catch {
+        return;
+      }
+      yield* Effect.sleep(Duration.millis(50));
+    }
+  });
+
+// Code that writes text, a JavaScript expression, to path in one rename, so a reader never sees part of it.
+export const writeAtOnce = (path: string, text: string) =>
+  `await Bun.write("${path}.part", ${text});
+(await import("node:fs")).renameSync("${path}.part", "${path}");`;

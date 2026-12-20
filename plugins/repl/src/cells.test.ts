@@ -6,7 +6,7 @@ import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
-import { cell, probePlugin, S1, S2, tempDir, withKernel } from "../test/repl.ts";
+import { cell, probePlugin, readPid, S1, S2, tempDir, withKernel } from "../test/repl.ts";
 
 describe("a cell", () => {
   it.live(
@@ -251,7 +251,7 @@ process.exit(3)`;
             const before = yield* pipes;
             const left = yield* cell(S2, dir, exits(true), { timeout: 10 });
             const after = yield* pipes;
-            process.kill(Number(yield* Effect.orDie(fs.readFileString(`${dir}/held`))));
+            process.kill(yield* readPid(`${dir}/held`));
             return { exited, took, left, before, after };
           }).pipe(Effect.provide(BunFileSystem.layer)),
         );
@@ -290,7 +290,6 @@ process.exit(3)`;
           [],
           [],
           Effect.gen(function* () {
-            const fs = yield* FileSystem.FileSystem;
             const exiting = yield* cell(
               S1,
               dir,
@@ -301,7 +300,7 @@ undefined`,
             );
             yield* Effect.sleep(Duration.millis(400));
             const next = yield* cell(S1, dir, '"ran"');
-            process.kill(Number(yield* Effect.orDie(fs.readFileString(`${dir}/held`))));
+            process.kill(yield* readPid(`${dir}/held`));
             return { exiting, next };
           }).pipe(Effect.provide(BunFileSystem.layer)),
         );

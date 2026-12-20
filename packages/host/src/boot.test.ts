@@ -3,8 +3,9 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
 import * as Host from "@usepico/host";
-import { Paths, Plugin } from "@usepico/kernel-api";
+import { Action, Actions, Hooks, KernelApi, Paths, Plugin } from "@usepico/kernel-api";
 import {
   booted,
   counted,
@@ -15,17 +16,28 @@ import {
   reportOf,
   tempHome,
   tomlFile,
+  writeFile,
 } from "../test/host.ts";
 
 const on = { _tag: "On" } as const;
 
+const ProbeApi = Plugin.api("test/probe", {
+  actions: {
+    paths: Action.query({
+      description: "Read this plugin's Paths.",
+      output: Schema.Array(Schema.String),
+    }),
+  },
+});
+
 describe("Host.layer", () => {
   it.effect(
-    "boots every plugin from a home with no pico.toml, keeps each one's data under data/<package>, and writes no pico.toml, with each data dir readable only by its owner, tightening one that already exists",
+    "boots every plugin from a home with no pico.toml, keeps each one's data under data/<package>, and writes no pico.toml, with each data dir readable only by its owner, tightening one that already exists and keeping what it holds",
     () =>
       Effect.gen(function* () {
         const home = yield* tempHome;
         yield* makeDirWithMode(`${home}/data/left-pad.js_2`, 0o755);
+        yield* writeFile(`${home}/data/left-pad.js_2/kept`, "");
         const report = yield* reportOf(home, [
           { ...plain, package: "left-pad.js_2" },
           counted().plugin,
@@ -39,6 +51,7 @@ describe("Host.layer", () => {
         });
         expect(yield* modeOf(`${home}/data/@usepico/test-counted`)).toBe(0o700);
         expect(yield* modeOf(`${home}/data/left-pad.js_2`)).toBe(0o700);
+        expect(yield* exists(`${home}/data/left-pad.js_2/kept`)).toBe(true);
         expect(yield* exists(tomlFile(home))).toBe(false);
       }).pipe(Effect.scoped),
   );
@@ -83,21 +96,45 @@ describe("Host.layer", () => {
   );
 
   it.effect(
-    "hands each plugin its data dir, the user dir and the homedir it was given, and creates no user dir, with the data dir Host.dataDir names",
+    "hands each plugin its data dir, the user dir and the homedir it was given, and creates no user dir, with the data dir Host.dataDir names, the same at setup and in its action handlers",
     () =>
       Effect.gen(function* () {
         const home = yield* tempHome;
         const homedir = yield* tempHome;
-        let seen: ReadonlyArray<string> = [];
-        const probe = Plugin.define(Plugin.api("test/probe", {}), {
+        const allPaths = Effect.all([Paths.data, Paths.user, Paths.homedir]);
+        let atSetup: ReadonlyArray<string> = [];
+        let inHandler: ReadonlyArray<string> = [];
+        const probe = Plugin.define(ProbeApi, {
           setup: () =>
-            Effect.map(Effect.all([Paths.data, Paths.user, Paths.homedir]), (paths) => {
-              seen = paths;
+            Effect.map(allPaths, (paths) => {
+              atSetup = paths;
+              return { paths: { run: () => allPaths } };
             }),
         });
-        yield* booted(home, [{ package: "@acme/probe", definition: probe }], homedir);
-        expect(seen).toStrictEqual([`${home}/data/@acme/probe`, `${home}/user`, homedir]);
-        expect(Host.dataDir(home, "@acme/probe")).toBe(seen[0]);
+        const caller = Plugin.define(Plugin.api("test/caller", {}), {
+          requires: [ProbeApi, KernelApi],
+          setup: () =>
+            Hooks.on(
+              KernelApi.hooks.started,
+              () =>
+                Effect.map(Actions.call(ProbeApi.actions.paths, {}), (paths) => {
+                  inHandler = paths;
+                }),
+              { stage: "extend" },
+            ),
+        });
+        yield* booted(
+          home,
+          [
+            { package: "@acme/probe", definition: probe },
+            { package: "@acme/caller", definition: caller },
+          ],
+          homedir,
+        );
+        const expected = [`${home}/data/@acme/probe`, `${home}/user`, homedir];
+        expect(atSetup).toStrictEqual(expected);
+        expect(inHandler).toStrictEqual(expected);
+        expect(Host.dataDir(home, "@acme/probe")).toBe(expected[0]);
         expect(yield* exists(`${home}/user`)).toBe(false);
       }).pipe(Effect.scoped),
   );

@@ -150,3 +150,9 @@ export const chmod = (path: string, mode: number) =>
     Effect.provide(BunFileSystem.layer),
     Effect.orDie,
   );
+
+export const remove = (path: string) =>
+  Effect.flatMap(FileSystem.FileSystem, (fs) => fs.remove(path)).pipe(
+    Effect.provide(BunFileSystem.layer),
+    Effect.orDie,
+  );

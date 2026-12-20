@@ -173,8 +173,15 @@ catcher = { test = 'plugins/ui/desktop/src/page/shell.test.ts', title = 'shows t
 [[mutant]]
 id = 'desktop daemon: an opening websocket waits out its timeout though server.json names another endpoint'
 file = 'plugins/ui/desktop/src/page/service/daemon.ts'
-find = 'Effect.raceFirst(movedFrom(endpoint).pipe(Effect.tap(() => browser.abandon))),'
-replace = 'Effect.raceFirst(Effect.never),'
+find = '''
+              Effect.raceFirst(
+                movedFrom(endpoint).pipe(
+                  Effect.tap(() => browser.abandon),
+                  Effect.tapError(() => browser.abandon),
+                ),
+              ),'''
+replace = '''
+              Effect.raceFirst(Effect.never),'''
 catcher = { test = 'plugins/ui/desktop/src/page/service/daemon.test.ts', title = 'gives up opening a websocket to a stopped pico/server within a second of server.json naming another' }
 
 [[mutant]]
@@ -264,3 +271,18 @@ file = 'plugins/ui/desktop/src/page/service/worker-failed.ts'
 find = 'Schema.Tuple([Schema.Literal("failed"), Schema.String])'
 replace = 'Schema.Tuple([Schema.Literal("failed"), Schema.Number])'
 catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = 'says the device database could not open, rather than staying blank, when another window of the app holds it' }
+
+[[mutant]]
+id = 'desktop daemon: an opening websocket waits out its timeout though server.json went away'
+file = 'plugins/ui/desktop/src/page/service/daemon.ts'
+find = '''
+                  Effect.tapError(() => browser.abandon),'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/service/daemon.test.ts', title = 'gives up opening a websocket to a stopped pico/server within a second of its server.json going away' }
+
+[[mutant]]
+id = 'desktop build: the app goes by Electron, sharing its default data directory'
+file = 'plugins/ui/desktop/scripts/build.ts'
+find = 'name: "@usepico/ui-desktop", '
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = 'names itself @usepico/ui-desktop, so a launch without --user-data-dir keeps its data apart from other Electron apps' }

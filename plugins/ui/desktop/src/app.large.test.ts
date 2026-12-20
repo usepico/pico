@@ -110,6 +110,19 @@ layer(BuiltApp.layer, { excludeTestServices: true, timeout: "2 minutes" })(
     );
 
     it.effect(
+      "names itself @usepico/ui-desktop, so a launch without --user-data-dir keeps its data apart from other Electron apps",
+      () =>
+        Effect.gen(function* () {
+          const { home } = yield* picoHome;
+          const window = yield* launch(["--home", home]);
+          expect(yield* Effect.promise(() => window.app.evaluate(({ app }) => app.getName()))).toBe(
+            "@usepico/ui-desktop",
+          );
+        }).pipe(Effect.scoped),
+      120_000,
+    );
+
+    it.effect(
       "opens with a home whose pico/server is not running and says so within 5 s",
       () =>
         Effect.gen(function* () {

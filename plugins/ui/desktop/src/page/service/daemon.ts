@@ -52,7 +52,12 @@ export class Daemon extends Context.Service<
             const browser = browserTransport(closed);
             const moved = yield* connectWith(browser.transport, endpoint).pipe(
               Effect.as(undefined),
-              Effect.raceFirst(movedFrom(endpoint).pipe(Effect.tap(() => browser.abandon))),
+              Effect.raceFirst(
+                movedFrom(endpoint).pipe(
+                  Effect.tap(() => browser.abandon),
+                  Effect.tapError(() => browser.abandon),
+                ),
+              ),
             );
             if (moved !== undefined) return yield* attempt(moved);
             yield* SubscriptionRef.set(state, { _tag: "Connected", port: endpoint.port });

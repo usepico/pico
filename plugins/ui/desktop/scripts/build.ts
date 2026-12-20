@@ -57,7 +57,7 @@ export const build = async (out: string) => {
   await Bun.write(join(out, "index.html"), html);
   await Bun.write(
     join(out, "package.json"),
-    `${JSON.stringify({ type: "module", main: "main.js" })}\n`,
+    `${JSON.stringify({ name: "@usepico/ui-desktop", type: "module", main: "main.js" })}\n`,
   );
 };
 

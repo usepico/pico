@@ -15,6 +15,7 @@ import {
   freezableProxy,
   picoHome,
   readFile,
+  remove,
   serveRoutes,
   startServer,
   writeFile,
@@ -104,6 +105,24 @@ describe("the front-end service's connection to pico/server", () => {
         yield* writeFile(`${serverDir}/server.json`, liveFile);
         yield* TestClock.adjust("1 second");
         expect(yield* next).toStrictEqual({ _tag: "Connected", port: server.port });
+      }).pipe(Effect.scoped),
+    5_000,
+  );
+
+  it.effect(
+    "gives up opening a websocket to a stopped pico/server within a second of its server.json going away",
+    () =>
+      Effect.gen(function* () {
+        const { serverDir, proxy } = yield* behindProxy;
+        yield* proxy.freeze;
+        const { next } = yield* watch({ _tag: "Home", serverDir });
+        expect(yield* next).toStrictEqual({ _tag: "Connecting" });
+        yield* proxy.accepted;
+        yield* remove(`${serverDir}/server.json`);
+        yield* TestClock.adjust("1 second");
+        expect(yield* next).toStrictEqual(
+          disconnected(`pico/server is not running: ${serverDir}/server.json does not exist`),
+        );
       }).pipe(Effect.scoped),
     5_000,
   );

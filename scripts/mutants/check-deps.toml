@@ -382,9 +382,16 @@ catcher = { test = 'scripts/package-names.test.ts', title = 'fails a package und
 [[mutant]]
 id = "package name rule: fixture packages deeper down are held to it too"
 file = 'scripts/package-names.ts'
-find = 'const manifestFile = /^(?:packages|plugins)\/[^/]+\/package\.json$/u;'
+find = 'const manifestFile = /^(?:(?:packages|plugins)\/[^/]+|plugins\/ui\/desktop)\/package\.json$/u;'
 replace = 'const manifestFile = /^(?:packages|plugins)\/.+\/package\.json$/u;'
 catcher = { test = 'scripts/package-names.test.ts', title = 'passes packages named @usepico/<directory>, and leaves fixture packages deeper down to their own names' }
+
+[[mutant]]
+id = "package name rule: the desktop app's name goes unchecked"
+file = 'scripts/package-names.ts'
+find = 'const manifestFile = /^(?:(?:packages|plugins)\/[^/]+|plugins\/ui\/desktop)\/package\.json$/u;'
+replace = 'const manifestFile = /^(?:packages|plugins)\/[^/]+\/package\.json$/u;'
+catcher = { test = 'scripts/package-names.test.ts', title = 'holds the desktop app in plugins/ui/desktop to @usepico/ui-desktop' }
 
 [[mutant]]
 id = "layer table: a plugin's test code may not import another plugin's /testing entry"

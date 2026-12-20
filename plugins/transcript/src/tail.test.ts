@@ -74,13 +74,16 @@ describe("tail", () => {
             const entries = yield* Actions.subscribe(tail, {});
             const sent = yield* Effect.forEach(
               Array.from({ length: 150 }, (_, n) => n + 1),
-              (n) => sentSeq(n % 2 === 0 ? S2 : S1, n),
+              (n) => {
+                const session = n % 2 === 0 ? S2 : S1;
+                return Effect.map(sentSeq(session, n), (seq) => ({ seq, session }));
+              },
             );
             const delivered = yield* Stream.runCollect(Stream.take(entries, 150));
             return { sent, delivered };
           }),
         );
-        expect(delivered.map(({ seq }) => seq)).toStrictEqual(sent);
+        expect(delivered.map(({ seq, session }) => ({ seq, session }))).toStrictEqual(sent);
       }).pipe(Effect.scoped),
   );
 

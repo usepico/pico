@@ -40,6 +40,19 @@ describe("a restart on the same data dir", () => {
         expect(after.again).toStrictEqual({ _tag: "Duplicate", key: "I1", seq: before.kept });
         expect(after.session).toStrictEqual({ id: S1, cwd: "/tmp/w" });
         expect(after.read).toStrictEqual(before.read);
+        expect(after.read).toStrictEqual({
+          entries: [
+            {
+              seq: before.kept,
+              session: S1,
+              at: expect.any(Number),
+              kind: "input",
+              key: "I1",
+              data: "kept",
+            },
+          ],
+          last: before.kept,
+        });
         expect(after.next._tag === "Written" && (after.next.seqs[0] ?? -1) > before.last).toBe(
           true,
         );

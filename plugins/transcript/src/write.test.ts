@@ -95,6 +95,10 @@ describe("write", () => {
           }),
         );
         const seqs = answers.first._tag === "Written" ? answers.first.seqs : [];
+        expect(answers.first).toStrictEqual({
+          _tag: "Written",
+          seqs: entries.map(() => expect.any(Number)),
+        });
         expect(answers.s1).toStrictEqual({
           entries: entries.map((entry, i) => ({
             seq: seqs[i],

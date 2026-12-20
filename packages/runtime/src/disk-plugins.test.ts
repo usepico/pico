@@ -12,8 +12,6 @@ import {
   clientOf,
   exists,
   fileText,
-  finished,
-  serverFile,
   spawned,
   tempDir,
   writeFile,
@@ -55,52 +53,44 @@ describe("pico-runtime daemon with plugins installed on disk", () => {
   );
 
   it.live(
-    "turns off a disk plugin whose pico.toml setting its schema rejects, naming the key, and the plugins that require it, and serves the rest",
-    () =>
-      Effect.gen(function* () {
-        const root = yield* tempDir;
-        const home = `${root}/home`;
-        yield* installed(root, home, todoAndAudit);
-        yield* writeFile(`${home}/user/pico.toml`, todoSettings('limit = "x"'));
-        const daemon = yield* started(root, home);
-        expect(daemon.stdout().split("\n")).toEqual([
-          row("@acme/plugin-audit", "acme/audit", "off  it requires acme/todo, which is not on"),
-          row(
-            "@acme/plugin-todo",
-            "acme/todo",
-            "off  bad settings: limit: Expected a finite number",
-          ),
-          ...picoRows,
-          "pico-daemon ready",
-          "",
-        ]);
-        const client = yield* clientOf(home);
-        expect(yield* client.call("pico/transcript/list", {})).toStrictEqual(success([]));
-      }).pipe(Effect.scoped),
-    120_000,
-  );
-
-  it.live(
-    "never imports a disk plugin that pico.toml disables",
+    "never imports a disk plugin that pico.toml disables, turns off one whose setting its schema rejects, naming the key, and the plugins that require each, and serves the rest",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
         const home = `${root}/home`;
         const versions = yield* installed(root, home, todoAndAudit);
-        yield* writeFile(`${home}/user/pico.toml`, todoSettings("enabled = false"));
-        const daemon = yield* started(root, home);
-        expect(daemon.stdout().split("\n")).toEqual([
-          row("@acme/plugin-audit", "acme/audit", "off  it requires acme/todo, which is not on"),
-          row("@acme/plugin-todo", "-", "off  disabled in pico.toml"),
-          ...picoRows,
-          "pico-daemon ready",
-          "",
-        ]);
-        expect(
-          yield* exists(
-            `${home}/plugins/@acme/plugin-todo/${versions["@acme/plugin-todo"]}/dist/imported`,
-          ),
-        ).toBe(false);
+        const imported = `${home}/plugins/@acme/plugin-todo/${versions["@acme/plugin-todo"]}/dist/imported`;
+        const audit = row(
+          "@acme/plugin-audit",
+          "acme/audit",
+          "off  it requires acme/todo, which is not on",
+        );
+        for (const [table, todo] of [
+          ["enabled = false", row("@acme/plugin-todo", "-", "off  disabled in pico.toml")],
+          [
+            'limit = "x"',
+            row(
+              "@acme/plugin-todo",
+              "acme/todo",
+              "off  bad settings: limit: Expected a finite number",
+            ),
+          ],
+        ] as const) {
+          yield* writeFile(`${home}/user/pico.toml`, todoSettings(table));
+          const daemon = yield* started(root, home);
+          expect(daemon.stdout().split("\n")).toEqual([
+            audit,
+            todo,
+            ...picoRows,
+            "pico-daemon ready",
+            "",
+          ]);
+          expect(yield* exists(imported)).toBe(table === 'limit = "x"');
+          const client = yield* clientOf(home);
+          expect(yield* client.call("pico/transcript/list", {})).toStrictEqual(success([]));
+          yield* daemon.signal("SIGTERM");
+          expect(yield* daemon.exited).toBe(0);
+        }
       }).pipe(Effect.scoped),
     120_000,
   );
@@ -174,37 +164,5 @@ copyFileSync("${root}/changed.json", "${plugins}");
         expect(yield* fileText(record)).toBe(changed);
       }).pipe(Effect.scoped),
     120_000,
-  );
-
-  it.live(
-    "exits 78 naming state/plugins.json when it cannot be read, before it writes server.json",
-    () =>
-      Effect.gen(function* () {
-        const root = yield* tempDir;
-        const home = `${root}/home`;
-        yield* writeFile(`${home}/state/plugins.json/inside`, "");
-        const run = yield* finished({ args: ["--home", home, "daemon"], root });
-        expect(run.code).toBe(78);
-        expect(run.stderr).toMatch(new RegExp(`^pico-daemon: ${home}/state/plugins\\.json: `, "u"));
-        expect(yield* exists(serverFile(home))).toBe(false);
-      }),
-    60_000,
-  );
-
-  it.live(
-    "exits 78 naming state/plugins.json when it is not JSON, before it writes server.json",
-    () =>
-      Effect.gen(function* () {
-        const root = yield* tempDir;
-        const home = `${root}/home`;
-        yield* writeFile(`${home}/state/plugins.json`, "{");
-        expect(yield* finished({ args: ["--home", home, "daemon"], root })).toEqual({
-          code: 78,
-          stdout: "",
-          stderr: `pico-daemon: ${home}/state/plugins.json: JSON Parse error: Expected '}'\n`,
-        });
-        expect(yield* exists(serverFile(home))).toBe(false);
-      }),
-    60_000,
   );
 });

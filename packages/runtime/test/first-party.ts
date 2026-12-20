@@ -6,6 +6,7 @@ import { afterAll, beforeAll } from "@effect/vitest";
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import { row } from "./disk-plugins.ts";
 import { fileText, finished, writeFile } from "./runtime-process.ts";
 
 const script = `${import.meta.dirname}/../../../scripts/install-plugins.ts`;
@@ -59,3 +60,37 @@ export const withFirstParty = (home: string) =>
       fs.symlink(`${dir}/plugins`, `${home}/plugins`),
     ).pipe(Effect.provide(BunFileSystem.layer));
   });
+
+const plugins = [
+  "aside",
+  "base",
+  "compaction",
+  "daemon",
+  "files",
+  "history",
+  "instructions",
+  "jobs",
+  "loop",
+  "models",
+  "profiles",
+  "prune",
+  "repl",
+  "rewind",
+  "server",
+  "sessions",
+  "shell",
+  "skills",
+  "tools",
+  "transcript",
+  "workspaces",
+];
+
+export const report = (
+  changed: Readonly<Record<string, readonly [name: string, status: string]>> = {},
+) => [
+  ...plugins.map((plugin) =>
+    row(`@usepico/${plugin}`, ...(changed[plugin] ?? [`pico/${plugin}`, "on"])),
+  ),
+  "pico-daemon ready",
+  "",
+];

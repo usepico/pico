@@ -20,7 +20,7 @@ import {
   usageErrors,
   writeFile,
 } from "../test/runtime-process.ts";
-import { withFirstParty } from "../test/first-party.ts";
+import { report, withFirstParty } from "../test/first-party.ts";
 
 const repo = `${import.meta.dirname}/../../..`;
 
@@ -51,32 +51,6 @@ const built = (root: string, outfile: string, checkout?: string) =>
       return [outfile];
     },
   );
-
-const report = [
-  expect.stringMatching(/^@usepico\/aside +pico\/aside +on$/u),
-  expect.stringMatching(/^@usepico\/base +pico\/base +on$/u),
-  expect.stringMatching(/^@usepico\/compaction +pico\/compaction +on$/u),
-  expect.stringMatching(/^@usepico\/daemon +pico\/daemon +on$/u),
-  expect.stringMatching(/^@usepico\/files +pico\/files +on$/u),
-  expect.stringMatching(/^@usepico\/history +pico\/history +on$/u),
-  expect.stringMatching(/^@usepico\/instructions +pico\/instructions +on$/u),
-  expect.stringMatching(/^@usepico\/jobs +pico\/jobs +on$/u),
-  expect.stringMatching(/^@usepico\/loop +pico\/loop +on$/u),
-  expect.stringMatching(/^@usepico\/models +pico\/models +on$/u),
-  expect.stringMatching(/^@usepico\/profiles +pico\/profiles +on$/u),
-  expect.stringMatching(/^@usepico\/prune +pico\/prune +on$/u),
-  expect.stringMatching(/^@usepico\/repl +pico\/repl +on$/u),
-  expect.stringMatching(/^@usepico\/rewind +pico\/rewind +on$/u),
-  expect.stringMatching(/^@usepico\/server +pico\/server +on$/u),
-  expect.stringMatching(/^@usepico\/sessions +pico\/sessions +on$/u),
-  expect.stringMatching(/^@usepico\/shell +pico\/shell +on$/u),
-  expect.stringMatching(/^@usepico\/skills +pico\/skills +on$/u),
-  expect.stringMatching(/^@usepico\/tools +pico\/tools +on$/u),
-  expect.stringMatching(/^@usepico\/transcript +pico\/transcript +on$/u),
-  expect.stringMatching(/^@usepico\/workspaces +pico\/workspaces +on$/u),
-  "pico-daemon ready",
-  "",
-];
 
 const called = (home: string, action: string, input: Schema.Json) =>
   Effect.flatMap(clientOf(home), (client) => client.call(action, input)).pipe(Effect.scoped);
@@ -229,7 +203,7 @@ describe("the compiled pico-runtime", () => {
         yield* withFirstParty(home);
         const first = yield* spawned({ runtime, args: ["--home", home, "daemon"], root });
         yield* first.ready;
-        expect(first.stdout().split("\n")).toEqual(report);
+        expect(first.stdout().split("\n")).toEqual(report());
         expect(yield* created(home, S1, root)).toStrictEqual(createdOutcome);
         yield* readsAndEdits(home, `${cwd}/notes.txt`);
         expect(yield* exists(`${home}/cache`)).toBe(false);
@@ -250,7 +224,7 @@ describe("the compiled pico-runtime", () => {
           env: { PI_NATIVES_DIR: `${root}/elsewhere` },
         });
         yield* second.ready;
-        expect(second.stdout().split("\n")).toEqual(report);
+        expect(second.stdout().split("\n")).toEqual(report());
         expect(yield* created(home, S2, root)).toStrictEqual(createdOutcome);
         expect(yield* exists(`${home}/cache`)).toBe(false);
         expect(yield* exists(`${root}/elsewhere`)).toBe(false);
@@ -297,7 +271,7 @@ describe("the compiled pico-runtime", () => {
           env: { ANTHROPIC_BASE_URL: yield* serve(provider) },
         });
         yield* daemon.ready;
-        expect(daemon.stdout().split("\n")).toEqual(report);
+        expect(daemon.stdout().split("\n")).toEqual(report());
         const client = yield* clientOf(home);
         expect(yield* created(home, S1, root)).toStrictEqual(createdOutcome);
         expect(

@@ -47,7 +47,7 @@ id = "update: installing rewrites the checkout's lockfile"
 file = 'packages/runtime/src/update/checkout.ts'
 find = '["install", "--frozen-lockfile"]'
 replace = '["install"]'
-catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > keeps the checkout's lockfile: a checkout whose lockfile is out of date fails to install and stages nothing" }
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > a build, a plugin install or a dependency install that fails shows its error, stages nothing, removes its build and leaves pico running as it was, with its plugins as they were and the checkout's lockfile kept, though it is out of date" }
 
 [[mutant]]
 id = 'update: a failed step is ignored'
@@ -60,7 +60,7 @@ replace = '''
       true
         ? Effect.void
 '''
-catcher = { test = 'packages/runtime/src/update/update.test.ts', title = 'pico update --checkout > a build that fails shows its error, stages nothing, removes its build and leaves pico running as it was, with its plugins as they were' }
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > a build, a plugin install or a dependency install that fails shows its error, stages nothing, removes its build and leaves pico running as it was, with its plugins as they were and the checkout's lockfile kept, though it is out of date" }
 
 [[mutant]]
 id = "update: the build's errors are hidden"
@@ -83,7 +83,7 @@ replace = '''
     Effect.catchTag("PlatformError", (error) =>
       failWith(
 '''
-catcher = { test = 'packages/runtime/src/update/update.test.ts', title = 'pico update --checkout > a build that fails shows its error, stages nothing, removes its build and leaves pico running as it was, with its plugins as they were' }
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > a build, a plugin install or a dependency install that fails shows its error, stages nothing, removes its build and leaves pico running as it was, with its plugins as they were and the checkout's lockfile kept, though it is out of date" }
 
 [[mutant]]
 id = 'update: a missing bun is reported without naming it'
@@ -208,14 +208,14 @@ find = '''
 replace = '''
       Command.make("update", {}, () => Effect.void).pipe(
 '''
-catcher = { test = 'packages/runtime/src/update/update.test.ts', title = 'pico update --checkout > exits 64 naming --checkout when it is missing or empty, and makes no home' }
+catcher = { test = 'packages/runtime/src/cli.test.ts', title = 'pico-runtime > exits 64 on a usage error, even beside --help, prints the help once and names the error on stderr, and makes no home, whatever PICO_HOME says' }
 
 [[mutant]]
 id = 'update: update runs without PICO_LAUNCHER'
 file = 'packages/runtime/src/main.ts'
 find = 'Effect.flatMap(targetOf(home, "update"), (target) => update(target, checkout)),'
 replace = 'update({ home, launcher: "pico-launcher" }, checkout),'
-catcher = { test = 'packages/runtime/src/update/update.test.ts', title = 'pico update --checkout > exits 64 naming PICO_LAUNCHER when it runs without it, and makes no home' }
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = 'run without PICO_LAUNCHER, each command exits 64 naming the variable and starts nothing' }
 
 [[mutant]]
 id = 'update: a tool that cannot start is reported without its name'
@@ -330,7 +330,7 @@ find = '''
 replace = '''
     const version = yield* versionOf(file, home);
 '''
-catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > a build that fails shows its error, stages nothing, removes its build and leaves pico running as it was, with its plugins as they were" }
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > a build, a plugin install or a dependency install that fails shows its error, stages nothing, removes its build and leaves pico running as it was, with its plugins as they were and the checkout's lockfile kept, though it is out of date" }
 
 [[mutant.also]]
 find = '''

@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import { homeWith } from "./lifecycle-process.ts";
 import { writeFile } from "./runtime-process.ts";
 
 const main = `${import.meta.dirname}/../src/main.ts`;
@@ -94,7 +95,7 @@ const runtimePackageJson = JSON.stringify({
   module: "index.js",
 });
 
-export const fakeCheckout = (root: string) =>
+const fakeCheckout = (root: string) =>
   Effect.gen(function* () {
     const checkout = `${root}/checkout`;
     yield* writeFile(`${checkout}/package.json`, packageJson);
@@ -118,3 +119,10 @@ export const withoutDependencies = (checkout: string) =>
 
 export const willBuild = (checkout: string, build: FakeBuild) =>
   writeFile(`${checkout}/build.json`, JSON.stringify(build));
+
+export const updating = (build: Parameters<typeof homeWith>[0]) =>
+  Effect.gen(function* () {
+    const home = yield* homeWith(build);
+    const checkout = yield* fakeCheckout(home.root);
+    return { ...home, checkout, update: home.run(["update", "--checkout", checkout]) };
+  });

@@ -19,7 +19,7 @@ import {
   tempDir,
   writeFile,
 } from "../test/runtime-process.ts";
-import { withFirstParty } from "../test/first-party.ts";
+import { report, withFirstParty } from "../test/first-party.ts";
 
 // The daemon on a home with this checkout's plugins installed, unless the home has plugins already.
 const started = (root: string, home: string) =>
@@ -65,31 +65,7 @@ describe("pico-runtime daemon", () => {
         const root = yield* tempDir;
         const home = `${root}/home`;
         const daemon = yield* started(root, home);
-        expect(daemon.stdout().split("\n")).toEqual([
-          expect.stringMatching(/^@usepico\/aside +pico\/aside +on$/u),
-          expect.stringMatching(/^@usepico\/base +pico\/base +on$/u),
-          expect.stringMatching(/^@usepico\/compaction +pico\/compaction +on$/u),
-          expect.stringMatching(/^@usepico\/daemon +pico\/daemon +on$/u),
-          expect.stringMatching(/^@usepico\/files +pico\/files +on$/u),
-          expect.stringMatching(/^@usepico\/history +pico\/history +on$/u),
-          expect.stringMatching(/^@usepico\/instructions +pico\/instructions +on$/u),
-          expect.stringMatching(/^@usepico\/jobs +pico\/jobs +on$/u),
-          expect.stringMatching(/^@usepico\/loop +pico\/loop +on$/u),
-          expect.stringMatching(/^@usepico\/models +pico\/models +on$/u),
-          expect.stringMatching(/^@usepico\/profiles +pico\/profiles +on$/u),
-          expect.stringMatching(/^@usepico\/prune +pico\/prune +on$/u),
-          expect.stringMatching(/^@usepico\/repl +pico\/repl +on$/u),
-          expect.stringMatching(/^@usepico\/rewind +pico\/rewind +on$/u),
-          expect.stringMatching(/^@usepico\/server +pico\/server +on$/u),
-          expect.stringMatching(/^@usepico\/sessions +pico\/sessions +on$/u),
-          expect.stringMatching(/^@usepico\/shell +pico\/shell +on$/u),
-          expect.stringMatching(/^@usepico\/skills +pico\/skills +on$/u),
-          expect.stringMatching(/^@usepico\/tools +pico\/tools +on$/u),
-          expect.stringMatching(/^@usepico\/transcript +pico\/transcript +on$/u),
-          expect.stringMatching(/^@usepico\/workspaces +pico\/workspaces +on$/u),
-          "pico-daemon ready",
-          "",
-        ]);
+        expect(daemon.stdout().split("\n")).toEqual(report());
         expect(daemon.stderr()).toContain("pico/transcript set up in");
         const client = yield* clientOf(home);
         expect(yield* client.call("pico/transcript/list", {})).toStrictEqual(listed);
@@ -200,89 +176,52 @@ describe("pico-runtime daemon", () => {
   );
 
   it.live(
-    "exits 78 naming pico.toml when it does not parse, before it writes server.json",
+    "exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, keeping a reason that spans lines on its line, 78 naming state/plugins.json when it cannot be read, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home cannot be made",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
-        const home = `${root}/home`;
-        yield* writeFile(`${home}/user/pico.toml`, "[plugins\n");
-        const daemon = yield* failed(root, ["--home", home, "daemon"]);
-        expect(daemon).toEqual({
-          code: 78,
-          stdout: "",
-          stderr: expect.stringMatching(
-            new RegExp(
-              `^pico-daemon: ${RegExp.escape(`${home}/user/pico.toml`)}: [^\\n]+\\n$`,
-              "u",
-            ),
-          ),
-        });
-        expect(yield* exists(serverFile(home))).toBe(false);
-      }),
-    60_000,
-  );
-
-  it.live(
-    "exits 78 naming HOME when HOME is not set, rather than taking the homedir from the user database",
-    () =>
-      Effect.gen(function* () {
-        const root = yield* tempDir;
-        const home = `${root}/home`;
-        const daemon = yield* finished({
-          args: ["--home", home, "daemon"],
-          root,
-          runtime: [
-            "/usr/bin/env",
-            "-u",
-            "HOME",
-            process.execPath,
-            `${import.meta.dirname}/main.ts`,
+        const at = (name: string) => `${root}/${name}`;
+        yield* writeFile(`${at("toml")}/user/pico.toml`, "[plugins\n");
+        yield* writeFile(`${at("lines")}/user/pico.toml`, '[plugins]\n"line\\nbreak" = 1\n');
+        yield* writeFile(`${at("plugins")}/state/plugins.json/inside`, "");
+        yield* writeFile(at("file"), "a file, not a home\n");
+        const main = `${import.meta.dirname}/main.ts`;
+        const failures = [
+          ["toml", 78, `${RegExp.escape(`${at("toml")}/user/pico.toml`)}: .+`],
+          ["lines", 78, `.*"line\\\\nbreak".*`],
+          ["plugins", 78, `${RegExp.escape(`${at("plugins")}/state/plugins.json`)}: .+`],
+          ["no-env", 78, "HOME is not set", ["/usr/bin/env", "-u", "HOME", process.execPath, main]],
+          [
+            "no-module",
+            1,
+            "the daemon module failed to load",
+            [
+              process.execPath,
+              "--preload",
+              `${import.meta.dirname}/../test/daemon-fails-to-load.ts`,
+              main,
+            ],
           ],
-        });
-        expect(daemon).toEqual({ code: 78, stdout: "", stderr: "pico-daemon: HOME is not set\n" });
-        expect(yield* exists(serverFile(home))).toBe(false);
-      }),
-    60_000,
-  );
-
-  it.live(
-    "exits 1 with one stderr line when the daemon module fails to load",
-    () =>
-      Effect.gen(function* () {
-        const root = yield* tempDir;
-        const home = `${root}/home`;
-        const daemon = yield* finished({
-          args: ["--home", home, "daemon"],
-          root,
-          runtime: [
-            process.execPath,
-            "--preload",
-            `${import.meta.dirname}/../test/daemon-fails-to-load.ts`,
-            `${import.meta.dirname}/main.ts`,
-          ],
-        });
-        expect(daemon).toEqual({
-          code: 1,
-          stdout: "",
-          stderr: "pico-daemon: the daemon module failed to load\n",
-        });
-      }),
-    60_000,
-  );
-
-  it.live(
-    "keeps a reason that spans lines on its one stderr line",
-    () =>
-      Effect.gen(function* () {
-        const root = yield* tempDir;
-        const home = `${root}/home`;
-        yield* writeFile(`${home}/user/pico.toml`, '[plugins]\n"line\\nbreak" = 1\n');
-        const daemon = yield* failed(root, ["--home", home, "daemon"]);
-        expect(daemon).toEqual({
-          code: 78,
-          stdout: "",
-          stderr: expect.stringMatching(/^pico-daemon: [^\n]*"line\\nbreak"[^\n]*\n$/u),
-        });
+          ["file", 1, `.*${RegExp.escape(at("file"))}.*`],
+        ] as const;
+        const runs = yield* Effect.forEach(failures, ([name, , , runtime]) =>
+          Effect.gen(function* () {
+            const args = ["--home", at(name), "daemon"];
+            const run = yield* finished(
+              runtime === undefined ? { args, root } : { args, root, runtime },
+            );
+            const server = name === "file" ? false : yield* exists(serverFile(at(name)));
+            return { ...run, server };
+          }),
+        );
+        expect(runs).toEqual(
+          failures.map(([, code, reason]) => ({
+            code,
+            stdout: "",
+            stderr: expect.stringMatching(new RegExp(`^pico-daemon: ${reason}\\n$`, "u")),
+            server: false,
+          })),
+        );
       }),
     60_000,
   );
@@ -304,49 +243,27 @@ describe("pico-runtime daemon", () => {
           ].join("\n"),
         );
         const daemon = yield* started(root, home);
-        expect(daemon.stdout().split("\n")).toEqual([
-          expect.stringMatching(
-            /^@usepico\/aside +pico\/aside +off +it requires pico\/loop and pico\/models, which are not on$/u,
-          ),
-          expect.stringMatching(/^@usepico\/base +pico\/base +on$/u),
-          expect.stringMatching(
-            /^@usepico\/compaction +pico\/compaction +off +it requires pico\/loop and pico\/models, which are not on$/u,
-          ),
-          expect.stringMatching(/^@usepico\/daemon +pico\/daemon +on$/u),
-          expect.stringMatching(/^@usepico\/files +pico\/files +on$/u),
-          expect.stringMatching(/^@usepico\/history +pico\/history +on$/u),
-          expect.stringMatching(/^@usepico\/instructions +pico\/instructions +on$/u),
-          expect.stringMatching(
-            /^@usepico\/jobs +pico\/jobs +off +it requires pico\/loop, which is not on$/u,
-          ),
-          expect.stringMatching(
-            /^@usepico\/loop +pico\/loop +off +it requires pico\/models, which is not on$/u,
-          ),
-          expect.stringMatching(
-            /^@usepico\/models +pico\/models +off +bad settings: authFile: Expected string/u,
-          ),
-          expect.stringMatching(
-            /^@usepico\/profiles +pico\/profiles +off +bad settings: profiles\.team\/worker: Expected a profile name that is not empty and has no \/$/u,
-          ),
-          expect.stringMatching(/^@usepico\/prune +pico\/prune +on$/u),
-          expect.stringMatching(
-            /^@usepico\/repl +pico\/repl +off +it requires pico\/loop, which is not on$/u,
-          ),
-          expect.stringMatching(/^@usepico\/rewind +pico\/rewind +on$/u),
-          expect.stringMatching(/^@usepico\/server +pico\/server +on$/u),
-          expect.stringMatching(
-            /^@usepico\/sessions +pico\/sessions +off +it requires pico\/loop and pico\/jobs, which are not on$/u,
-          ),
-          expect.stringMatching(
-            /^@usepico\/shell +pico\/shell +off +it requires pico\/jobs, which is not on$/u,
-          ),
-          expect.stringMatching(/^@usepico\/skills +pico\/skills +on$/u),
-          expect.stringMatching(/^@usepico\/tools +pico\/tools +on$/u),
-          expect.stringMatching(/^@usepico\/transcript +pico\/transcript +on$/u),
-          expect.stringMatching(/^@usepico\/workspaces +pico\/workspaces +on$/u),
-          "pico-daemon ready",
-          "",
-        ]);
+        const off = (plugin: string, reason: string) =>
+          [`pico/${plugin}`, `off  ${reason}`] as const;
+        expect(daemon.stdout().split("\n")).toEqual(
+          report({
+            aside: off("aside", "it requires pico/loop and pico/models, which are not on"),
+            compaction: off(
+              "compaction",
+              "it requires pico/loop and pico/models, which are not on",
+            ),
+            jobs: off("jobs", "it requires pico/loop, which is not on"),
+            loop: off("loop", "it requires pico/models, which is not on"),
+            models: off("models", "bad settings: authFile: Expected string"),
+            profiles: off(
+              "profiles",
+              "bad settings: profiles.team/worker: Expected a profile name that is not empty and has no /",
+            ),
+            repl: off("repl", "it requires pico/loop, which is not on"),
+            sessions: off("sessions", "it requires pico/loop and pico/jobs, which are not on"),
+            shell: off("shell", "it requires pico/jobs, which is not on"),
+          }),
+        );
         const client = yield* clientOf(home);
         expect(yield* client.call("pico/transcript/list", {})).toStrictEqual(listed);
       }),
@@ -354,7 +271,7 @@ describe("pico-runtime daemon", () => {
   );
 
   it.live(
-    "runs with pico/server disabled in pico.toml, says so in the report, and a client finds it not running",
+    "runs with pico/server disabled in pico.toml, says so in the report, makes no pico/server data dir and a client finds it not running",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
@@ -364,31 +281,9 @@ describe("pico-runtime daemon", () => {
           '[plugins."@usepico/server"]\nenabled = false\n',
         );
         const daemon = yield* started(root, home);
-        expect(daemon.stdout().split("\n")).toEqual([
-          expect.stringMatching(/^@usepico\/aside +pico\/aside +on$/u),
-          expect.stringMatching(/^@usepico\/base +pico\/base +on$/u),
-          expect.stringMatching(/^@usepico\/compaction +pico\/compaction +on$/u),
-          expect.stringMatching(/^@usepico\/daemon +pico\/daemon +on$/u),
-          expect.stringMatching(/^@usepico\/files +pico\/files +on$/u),
-          expect.stringMatching(/^@usepico\/history +pico\/history +on$/u),
-          expect.stringMatching(/^@usepico\/instructions +pico\/instructions +on$/u),
-          expect.stringMatching(/^@usepico\/jobs +pico\/jobs +on$/u),
-          expect.stringMatching(/^@usepico\/loop +pico\/loop +on$/u),
-          expect.stringMatching(/^@usepico\/models +pico\/models +on$/u),
-          expect.stringMatching(/^@usepico\/profiles +pico\/profiles +on$/u),
-          expect.stringMatching(/^@usepico\/prune +pico\/prune +on$/u),
-          expect.stringMatching(/^@usepico\/repl +pico\/repl +on$/u),
-          expect.stringMatching(/^@usepico\/rewind +pico\/rewind +on$/u),
-          expect.stringMatching(/^@usepico\/server +- +off +disabled in pico\.toml$/u),
-          expect.stringMatching(/^@usepico\/sessions +pico\/sessions +on$/u),
-          expect.stringMatching(/^@usepico\/shell +pico\/shell +on$/u),
-          expect.stringMatching(/^@usepico\/skills +pico\/skills +on$/u),
-          expect.stringMatching(/^@usepico\/tools +pico\/tools +on$/u),
-          expect.stringMatching(/^@usepico\/transcript +pico\/transcript +on$/u),
-          expect.stringMatching(/^@usepico\/workspaces +pico\/workspaces +on$/u),
-          "pico-daemon ready",
-          "",
-        ]);
+        expect(daemon.stdout().split("\n")).toEqual(
+          report({ server: ["-", "off  disabled in pico.toml"] }),
+        );
         expect(yield* exists(serverDir(home))).toBe(false);
         expect((yield* notRunning(home)).reason).toStrictEqual({
           _tag: "NoServerFile",
@@ -442,22 +337,6 @@ describe("pico-runtime daemon", () => {
           expect(yield* daemon.exited).toBe(0);
           expect(yield* exists(serverFile(home))).toBe(false);
         }
-      }),
-    60_000,
-  );
-
-  it.live(
-    "exits 1 with the reason when the home cannot be made",
-    () =>
-      Effect.gen(function* () {
-        const root = yield* tempDir;
-        yield* writeFile(`${root}/home`, "a file, not a home\n");
-        const daemon = yield* failed(root, ["--home", `${root}/home`, "daemon"]);
-        expect(daemon).toEqual({
-          code: 1,
-          stdout: "",
-          stderr: expect.stringMatching(/^pico-daemon: [^\n]*\/home[^\n]*\n$/u),
-        });
       }),
     60_000,
   );

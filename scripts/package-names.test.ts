@@ -21,7 +21,7 @@ const messages = (files: Record<string, string>) => {
 };
 
 const rule =
-  "a package directly under packages/ or plugins/ is named @usepico/<its directory> (the package name rule in scripts/check-deps.ts)";
+  "a package directly under packages/ or plugins/, or the desktop app in plugins/ui/desktop, is named @usepico/<its directories below packages/ or plugins/, joined with -> (the package name rule in scripts/check-deps.ts)";
 
 it("passes packages named @usepico/<directory>, and leaves fixture packages deeper down to their own names", () => {
   expect(
@@ -46,5 +46,16 @@ it("fails a package under packages/ or plugins/ whose name is not @usepico/<dire
     `packages/kernel/package.json names the package @usepico/core, not @usepico/kernel: ${rule}`,
     `plugins/files/package.json names the package @usepico/plugin-files, not @usepico/files: ${rule}`,
     `plugins/loop/package.json names the package nothing, not @usepico/loop: ${rule}`,
+  ]);
+});
+
+it("holds the desktop app in plugins/ui/desktop to @usepico/ui-desktop", () => {
+  expect(
+    messages({
+      "plugins/ui/package.json": '{ "name": "@usepico/ui" }',
+      "plugins/ui/desktop/package.json": '{ "name": "@usepico/desktop" }',
+    }),
+  ).toEqual([
+    `plugins/ui/desktop/package.json names the package @usepico/desktop, not @usepico/ui-desktop: ${rule}`,
   ]);
 });

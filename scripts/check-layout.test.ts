@@ -271,6 +271,19 @@ describe("READMEs", () => {
     ]);
   });
 
+  it("asks the desktop app in plugins/ui/desktop for a README.md of its own, and not plugins/ui", () => {
+    const file = "plugins/ui/desktop/src/page/page.ts";
+    expect([
+      checkAsIs({ [file]: "export const a = 1;\n" }),
+      checkAsIs({ [file]: "export const a = 1;\n", "plugins/ui/desktop/README.md": readme(20) }),
+    ]).toEqual([
+      [
+        `plugins/ui/desktop has no README.md; write plugins/ui/desktop/README.md in at most 20 lines: ${format}.`,
+      ],
+      [],
+    ]);
+  });
+
   it("passes a README.md of 20 lines, and files outside a directory under packages/ or plugins/", () => {
     expect(
       checkAsIs({

@@ -164,3 +164,65 @@ export const joined = join;
     "packages/daemon/src/daemon.ts:7 typescript(no-require-imports)",
   ]);
 }, 30_000);
+
+it("lets a desktop view import only effect namespaces, effect/ui, effect/reactivity, the views beside it and the queries and commands in page/api.ts", () => {
+  expect(
+    lint({
+      "plugins/ui/desktop/src/page/view/shell.ts": `import * as Html from "effect/ui/html/Html";
+import * as Query from "effect/ui/Query";
+import { Probe } from "../api.ts";
+import { Daemon } from "../service/daemon.ts";
+import { launchFrom } from "../../main/home.ts";
+import { connectWith } from "@usepico/server/protocol";
+import * as SqliteClient from "@effect/sql-sqlite-wasm/SqliteClient";
+import * as HttpClient from "effect/http/HttpClient";
+import * as KeyValueStore from "effect/persistence/KeyValueStore";
+import * as RpcClient from "effect/rpc/RpcClient";
+import * as Socket from "effect/socket/Socket";
+import * as SqlClient from "effect/sql/SqlClient";
+import { app } from "electron";
+import { Effect } from "effect";
+import "../worker.ts";
+import { launchIn } from "../../launch.ts";
+import * as Option from "effect/Option";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { Row } from "./row.ts";
+import WebSocket from "ws";
+export const all = [Html, Query, Probe, Daemon, launchFrom, connectWith, SqliteClient, HttpClient];
+export const more = [KeyValueStore, RpcClient, Socket, SqlClient, app, Effect, launchIn, Option];
+export const rest = [AsyncResult, Row, WebSocket];
+`,
+      "plugins/ui/desktop/src/page/service/front-end.ts": `import * as KeyValueStore from "effect/persistence/KeyValueStore";
+import { connectWith } from "@usepico/server/protocol";
+import { Probe } from "../api.ts";
+import { Daemon } from "./daemon.ts";
+export const all = [KeyValueStore, connectWith, Probe, Daemon];
+`,
+    }),
+  ).toEqual([
+    "plugins/ui/desktop/src/page/view/shell.ts:4 ../service/daemon.ts eslint(no-restricted-imports)",
+    "plugins/ui/desktop/src/page/view/shell.ts:5 ../../main/home.ts eslint(no-restricted-imports)",
+    "plugins/ui/desktop/src/page/view/shell.ts:6 @usepico/server/protocol eslint(no-restricted-imports)",
+    "plugins/ui/desktop/src/page/view/shell.ts:7 @effect/sql-sqlite-wasm/SqliteClient eslint(no-restricted-imports)",
+    "plugins/ui/desktop/src/page/view/shell.ts:8 effect/http/HttpClient eslint(no-restricted-imports)",
+    "plugins/ui/desktop/src/page/view/shell.ts:9 effect/persistence/KeyValueStore eslint(no-restricted-imports)",
+    "plugins/ui/desktop/src/page/view/shell.ts:10 effect/rpc/RpcClient eslint(no-restricted-imports)",
+    "plugins/ui/desktop/src/page/view/shell.ts:11 effect/socket/Socket eslint(no-restricted-imports)",
+    "plugins/ui/desktop/src/page/view/shell.ts:12 effect/sql/SqlClient eslint(no-restricted-imports)",
+    "plugins/ui/desktop/src/page/view/shell.ts:13 electron eslint(no-restricted-imports)",
+    "plugins/ui/desktop/src/page/view/shell.ts:14 effect eslint(no-restricted-imports)",
+    "plugins/ui/desktop/src/page/view/shell.ts:15 ../worker.ts eslint(no-restricted-imports)",
+    "plugins/ui/desktop/src/page/view/shell.ts:16 ../../launch.ts eslint(no-restricted-imports)",
+    "plugins/ui/desktop/src/page/view/shell.ts:20 ws eslint(no-restricted-imports)",
+  ]);
+}, 30_000);
+
+it("lets the desktop app's Electron main process and build scripts use Node built-ins, and not its window", () => {
+  expect(
+    lint({
+      "plugins/ui/desktop/src/main/routes.ts": `import { readFile } from "node:fs/promises";\nexport const read = readFile;\n`,
+      "plugins/ui/desktop/scripts/build.ts": `import { join } from "node:path";\nexport const joined = join;\n`,
+      "plugins/ui/desktop/src/page/page.ts": `import { join } from "node:path";\nexport const joined = join;\n`,
+    }),
+  ).toEqual(["plugins/ui/desktop/src/page/page.ts:1 import(no-nodejs-modules)"]);
+}, 30_000);

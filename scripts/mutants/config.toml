@@ -7,6 +7,7 @@ select = [
   'tsconfig.base.json',
   'tsconfig.json',
   'vitest.config.ts',
+  'vitest.large.config.ts',
   '**/*.test.{ts,tsx}',
 ]
 
@@ -34,8 +35,12 @@ catcher = { test = 'scripts/oxlint-rules.test.ts', title = 'bans module mocks, s
 [[mutant]]
 id = 'barrel ban'
 file = '.oxlintrc.json'
-find = '"regex": "^effect/[a-z][a-z-]*$"'
-replace = '"regex": "^effect/removed$"'
+find = '''
+          {
+            "regex": "^effect/[a-z][a-z-]*$",'''
+replace = '''
+          {
+            "regex": "^effect/removed$",'''
 catcher = { test = 'scripts/oxlint-rules.test.ts', title = 'bans the effect barrel and area barrels, imported or required, and passes one namespace per module' }
 
 [[mutant]]
@@ -210,3 +215,38 @@ replace = '''
         "eslint/no-restricted-properties": [
 '''
 catcher = { test = 'scripts/oxlint-rules.test.ts', title = 'bans Node built-in modules outside scripts/ and tests' }
+
+[[mutant]]
+id = 'desktop view: imports anything'
+file = '.oxlintrc.json'
+find = '"**",'
+replace = '"removed",'
+catcher = { test = 'scripts/oxlint-rules.test.ts', title = 'lets a desktop view import only effect namespaces, effect/ui, effect/reactivity, the views beside it and the queries and commands in page/api.ts' }
+
+[[mutant]]
+id = 'desktop view: imports any module of the page'
+file = '.oxlintrc.json'
+find = '"!../api.ts"'
+replace = '"!../*.ts"'
+catcher = { test = 'scripts/oxlint-rules.test.ts', title = 'lets a desktop view import only effect namespaces, effect/ui, effect/reactivity, the views beside it and the queries and commands in page/api.ts' }
+
+[[mutant]]
+id = 'desktop view: imports any effect module'
+file = '.oxlintrc.json'
+find = '"!effect/*",'
+replace = '"!effect/**",'
+catcher = { test = 'scripts/oxlint-rules.test.ts', title = 'lets a desktop view import only effect namespaces, effect/ui, effect/reactivity, the views beside it and the queries and commands in page/api.ts' }
+
+[[mutant]]
+id = 'desktop main: Node built-ins are banned'
+file = '.oxlintrc.json'
+find = '"files": ["plugins/ui/desktop/scripts/**", "plugins/ui/desktop/src/main/**"]'
+replace = '"files": ["plugins/ui/desktop/scripts/**"]'
+catcher = { test = 'scripts/oxlint-rules.test.ts', title = "lets the desktop app's Electron main process and build scripts use Node built-ins, and not its window" }
+
+[[mutant]]
+id = 'test:large runs no large test'
+file = 'vitest.large.config.ts'
+find = 'include: ["**/*.large.test.{ts,tsx}"],'
+replace = 'include: ["**/*.large.test.tsx"],'
+catcher = { test = 'scripts/test-tiers.test.ts', title = 'runs every test file but the large ones from test:all, and every large one from test:large, neither of which filters anything' }

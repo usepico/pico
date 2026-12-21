@@ -1,8 +1,27 @@
-catalogs = ["{packages,plugins}/*/test/mutants/*.toml", "scripts/mutants/*.toml"]
+catalogs = [
+  "{packages,plugins}/*/test/mutants/*.toml",
+  "plugins/ui/desktop/test/mutants/*.toml",
+  "scripts/mutants/*.toml",
+]
 
 [harness.vitest]
 tests = ["**/*.test.ts", "**/*.test.tsx"]
 command = ["catchwire-command", "vitest", "--", "bun", "--bun", "run", "vitest", "run"]
+
+[harness.vitest-large]
+tests = ["**/*.large.test.ts", "**/*.large.test.tsx"]
+command = [
+  "catchwire-command",
+  "vitest",
+  "--",
+  "bun",
+  "--bun",
+  "run",
+  "vitest",
+  "run",
+  "--config",
+  "vitest.large.config.ts",
+]
 
 [harness.typecheck]
 # tsgo checks on several threads by default; each worker's typecheck then takes cores from the other workers' tests.
@@ -56,6 +75,7 @@ esac
 [changed]
 source = [
   "{packages,plugins}/*/src/**/*.{ts,tsx}",
+  "plugins/ui/desktop/src/**/*.{ts,tsx}",
   "scripts/**/*.{ts,tsx}",
   "packages/*/src/**/*.rs",
 ]

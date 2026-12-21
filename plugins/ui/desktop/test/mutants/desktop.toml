@@ -1,0 +1,288 @@
+select = ['plugins/ui/desktop/**', '!plugins/ui/desktop/test/mutants/**']
+
+[[mutant]]
+id = 'desktop home: PICO_HOME is ignored'
+file = 'plugins/ui/desktop/src/main/home.ts'
+find = 'set("PICO_HOME")'
+replace = 'set("PICO_HOME_UNSET")'
+catcher = { test = 'plugins/ui/desktop/src/main/home.test.ts', title = "takes the home from --home <dir> or --home=<dir>, then PICO_HOME, then .pico-next in the user's home directory, USERPROFILE on Windows, and resolves a relative one" }
+
+[[mutant]]
+id = 'desktop home: --home may be given twice'
+file = 'plugins/ui/desktop/src/main/home.ts'
+find = '''
+    if (found !== undefined)
+      return { _tag: "Invalid", problem: "option '--home' cannot be given twice" };'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/main/home.test.ts', title = "names the problem, as the pico launcher does, when neither --home, PICO_HOME nor the user's home directory is set, or --home is malformed" }
+
+[[mutant]]
+id = 'desktop home: with no --home or PICO_HOME, the home is ~/.pico'
+file = 'plugins/ui/desktop/src/main/home.ts'
+find = 'join(userDir, ".pico-next")'
+replace = 'join(userDir, ".pico")'
+catcher = { test = 'plugins/ui/desktop/src/main/home.test.ts', title = "takes the home from --home <dir> or --home=<dir>, then PICO_HOME, then .pico-next in the user's home directory, USERPROFILE on Windows, and resolves a relative one" }
+
+[[mutant]]
+id = 'desktop home: on Windows the user home directory is HOME'
+file = 'plugins/ui/desktop/src/main/home.ts'
+find = 'platform === "win32" ? "USERPROFILE" : "HOME"'
+replace = '"HOME"'
+catcher = { test = 'plugins/ui/desktop/src/main/home.test.ts', title = "takes the home from --home <dir> or --home=<dir>, then PICO_HOME, then .pico-next in the user's home directory, USERPROFILE on Windows, and resolves a relative one" }
+
+[[mutant]]
+id = "desktop home: server.json is looked for outside pico/server's data directory"
+file = 'plugins/ui/desktop/src/main/home.ts'
+find = '/data/@usepico/server`'
+replace = '/data/server`'
+catcher = { test = 'plugins/ui/desktop/src/main/home.test.ts', title = "takes the home from --home <dir> or --home=<dir>, then PICO_HOME, then .pico-next in the user's home directory, USERPROFILE on Windows, and resolves a relative one" }
+
+[[mutant]]
+id = 'desktop routes: wasm is served without its type'
+file = 'plugins/ui/desktop/src/main/routes.ts'
+find = 'type: "application/wasm"'
+replace = 'type: "application/octet-stream"'
+catcher = { test = 'plugins/ui/desktop/src/main/routes.test.ts', title = "serves the window's files with the type each needs, and nothing else from the page directory" }
+
+[[mutant]]
+id = 'desktop routes: any file in the page directory is served'
+file = 'plugins/ui/desktop/src/main/routes.ts'
+find = 'const page = pageFiles[pathname];'
+replace = 'const page = pageFiles[pathname] ?? { file: pathname, type: "text/plain" };'
+catcher = { test = 'plugins/ui/desktop/src/main/routes.test.ts', title = "serves the window's files with the type each needs, and nothing else from the page directory" }
+
+[[mutant]]
+id = 'desktop routes: a missing server.json is an error'
+file = 'plugins/ui/desktop/src/main/routes.ts'
+find = 'return code === "ENOENT"'
+replace = 'return code === "ENOENT_NEVER"'
+catcher = { test = 'plugins/ui/desktop/src/main/routes.test.ts', title = 'serves server.json as it is on disk at each request: its bytes, 404 while it does not exist or no home is known, and 500 with the error code when it cannot be read' }
+
+[[mutant]]
+id = 'desktop main: the page scheme cannot fetch'
+file = 'plugins/ui/desktop/src/main/start.ts'
+find = 'supportFetchAPI: true'
+replace = 'supportFetchAPI: false'
+catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = 'shows Connected within 5 s of launch, Disconnected within 5 s of pico/server stopping, and Connected again within 5 s of it starting on another port, by itself' }
+
+[[mutant]]
+id = 'desktop launch: the page is not told where pico/server is'
+file = 'plugins/ui/desktop/src/launch.ts'
+find = '`${scheme}://pico/index.html?${launchParam}='
+replace = '`${scheme}://pico/index.html?unused='
+catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = 'opens with a home whose pico/server is not running and says so within 5 s' }
+
+[[mutant]]
+id = 'desktop page: the service reads server.json from another origin'
+file = 'plugins/ui/desktop/src/page/page.ts'
+find = 'origin: location.origin,'
+replace = 'origin: "app://elsewhere",'
+catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = 'shows Connected within 5 s of launch, Disconnected within 5 s of pico/server stopping, and Connected again within 5 s of it starting on another port, by itself' }
+
+[[mutant]]
+id = 'desktop device db: the store lives in memory'
+file = 'plugins/ui/desktop/src/page/service/device-db.ts'
+find = 'KeyValueStore.layerSql().pipe('
+replace = 'KeyValueStore.layerMemory.pipe('
+catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = 'keeps a probe written to the device database across a quit and a relaunch' }
+
+[[mutant]]
+id = 'desktop worker: each launch opens a new database'
+file = 'plugins/ui/desktop/src/page/worker.ts'
+find = 'dbName: "device.db"'
+replace = 'dbName: `device-${crypto.randomUUID()}.db`'
+catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = 'keeps a probe written to the device database across a quit and a relaunch' }
+
+[[mutant]]
+id = 'desktop daemon: no attempt after the first'
+file = 'plugins/ui/desktop/src/page/service/daemon.ts'
+find = '''
+          Effect.forever,'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/service/daemon.test.ts', title = 'connects to the port in server.json, sees pico/server stop, and connects again by itself one second after it comes back' }
+
+[[mutant]]
+id = 'desktop daemon: tries again after two seconds'
+file = 'plugins/ui/desktop/src/page/service/daemon.ts'
+find = 'const retryAfter = Duration.seconds(1);'
+replace = 'const retryAfter = Duration.seconds(2);'
+catcher = { test = 'plugins/ui/desktop/src/page/service/daemon.test.ts', title = 'connects to the port in server.json, sees pico/server stop, and connects again by itself one second after it comes back' }
+
+[[mutant]]
+id = 'desktop daemon: a missing home is not explained'
+file = 'plugins/ui/desktop/src/page/service/daemon.ts'
+find = 'yield* disconnected(launch.problem);'
+replace = 'yield* disconnected("");'
+catcher = { test = 'plugins/ui/desktop/src/page/service/daemon.test.ts', title = 'shows why it cannot tell where pico/server is, and never tries' }
+
+[[mutant]]
+id = 'desktop transport: a closed socket goes unnoticed'
+file = 'plugins/ui/desktop/src/page/service/transport.ts'
+find = 'socket.addEventListener("close", (event) =>'
+replace = 'socket.addEventListener("close-never", (event: CloseEvent) =>'
+catcher = { test = 'plugins/ui/desktop/src/page/service/daemon.test.ts', title = 'connects to the port in server.json, sees pico/server stop, and connects again by itself one second after it comes back' }
+
+[[mutant]]
+id = 'desktop transport: an unopened socket is blamed on a dead pico'
+file = 'plugins/ui/desktop/src/page/service/transport.ts'
+find = '''
+      Effect.succeed({
+        _tag: "Other",
+        port: endpoint.port,
+        detail: "the websocket did not open",
+      }),'''
+replace = '''
+      Effect.succeed({ _tag: "NothingListens", port: endpoint.port }),'''
+catcher = { test = 'plugins/ui/desktop/src/page/service/daemon.test.ts', title = 'explains each server.json it cannot use: missing, damaged, unreadable, or naming a port where no websocket opens' }
+
+[[mutant]]
+id = 'desktop server file: an unreadable server.json reads as missing'
+file = 'plugins/ui/desktop/src/page/service/server-file.ts'
+find = ': Effect.flatMap(response.text, (code) => Effect.fail(failed(path, "Unknown", code))),'
+replace = ': Effect.fail(failed(path, "NotFound")),'
+catcher = { test = 'plugins/ui/desktop/src/page/service/daemon.test.ts', title = 'explains each server.json it cannot use: missing, damaged, unreadable, or naming a port where no websocket opens' }
+
+[[mutant]]
+id = 'desktop api: writing the probe leaves the shown probe stale'
+file = 'plugins/ui/desktop/src/page/api.ts'
+find = 'invalidates: () => [Probe],'
+replace = 'invalidates: () => [],'
+catcher = { test = 'plugins/ui/desktop/src/page/shell.test.ts', title = 'shows the connection state with its reason, and writes a new probe to the device store and shows it' }
+
+[[mutant]]
+id = 'desktop front end: the probe is written under another key'
+file = 'plugins/ui/desktop/src/page/service/front-end.ts'
+find = 'store.set(probeKey,'
+replace = 'store.set(`${probeKey}-other`,'
+catcher = { test = 'plugins/ui/desktop/src/page/shell.test.ts', title = 'shows the connection state with its reason, and writes a new probe to the device store and shows it' }
+
+[[mutant]]
+id = 'desktop view: a lost connection hides its reason'
+file = 'plugins/ui/desktop/src/page/view/shell.ts'
+find = 'return [h.p.attr("role", "status").children("Disconnected"), h.p(state.reason)];'
+replace = 'return [h.p.attr("role", "status").children("Disconnected")];'
+catcher = { test = 'plugins/ui/desktop/src/page/shell.test.ts', title = 'labels each connection state, and says why it is disconnected' }
+
+[[mutant]]
+id = 'desktop view: a failed probe write is not shown'
+file = 'plugins/ui/desktop/src/page/view/shell.ts'
+find = 'FailedWriteProbe: ($, { reason }) => $.evolve({ writeFailure: reason }),'
+replace = 'FailedWriteProbe: ($) => $.model,'
+catcher = { test = 'plugins/ui/desktop/src/page/shell.test.ts', title = 'shows the stored probe or why it cannot be read, and why writing a new one failed' }
+
+[[mutant]]
+id = 'desktop daemon: an opening websocket waits out its timeout though server.json names another endpoint'
+file = 'plugins/ui/desktop/src/page/service/daemon.ts'
+find = '''
+              Effect.raceFirst(
+                movedFrom(endpoint).pipe(
+                  Effect.tap(() => browser.abandon),
+                  Effect.tapError(() => browser.abandon),
+                ),
+              ),'''
+replace = '''
+              Effect.raceFirst(Effect.never),'''
+catcher = { test = 'plugins/ui/desktop/src/page/service/daemon.test.ts', title = 'gives up opening a websocket to a stopped pico/server within a second of server.json naming another' }
+
+[[mutant]]
+id = 'desktop transport: abandoning leaves the websocket opening'
+file = 'plugins/ui/desktop/src/page/service/transport.ts'
+find = 'abandon: Effect.sync(() => opened?.close())'
+replace = 'abandon: Effect.void'
+catcher = { test = 'plugins/ui/desktop/src/page/service/daemon.test.ts', title = 'gives up opening a websocket to a stopped pico/server within a second of server.json naming another' }
+
+[[mutant]]
+id = 'desktop transport: unanswered pings go unnoticed while the socket stays open'
+file = 'plugins/ui/desktop/src/page/service/transport.ts'
+find = 'onDisconnect: Deferred.succeed(closed, "it stopped answering"),'
+replace = 'onDisconnect: Effect.void,'
+catcher = { test = 'plugins/ui/desktop/src/page/service/daemon.test.ts', title = 'sees a pico/server that stops answering as disconnected, though its socket stays open' }
+
+[[mutant]]
+id = 'desktop main: --background still shows the window'
+file = 'plugins/ui/desktop/src/main/start.ts'
+find = 'show: !background,'
+replace = 'show: true,'
+catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = 'with --background, opens its window hidden and, on macOS, becomes an accessory app before it is ready, so it never takes the front' }
+
+[[mutant]]
+id = 'desktop main: --background becomes an accessory only once the app is ready'
+file = 'plugins/ui/desktop/src/main/start.ts'
+find = '  if (background && platform === "darwin") app.setActivationPolicy("accessory");'
+replace = '  void app.whenReady().then(() => background && platform === "darwin" && app.setActivationPolicy("accessory"));'
+catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = 'with --background, opens its window hidden and, on macOS, becomes an accessory app before it is ready, so it never takes the front' }
+
+[[mutant]]
+id = 'desktop main: the app reads no environment'
+file = 'plugins/ui/desktop/src/main/main.ts'
+find = 'env: process.env,'
+replace = 'env: {},'
+catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = "with neither --home nor PICO_HOME, connects to the pico/server of .pico-next in the user's home directory" }
+
+[[mutant]]
+id = 'desktop install: a dist whose binary exists counts as installed'
+file = 'plugins/ui/desktop/scripts/install-electron.ts'
+find = 'return run.exitCode === 0;'
+replace = 'return true;'
+catcher = { test = 'plugins/ui/desktop/scripts/install-electron.test.ts', title = 'installs Electron again over a dist whose binary exists but does not start' }
+
+[[mutant]]
+id = 'desktop install: the installer runs over the broken dist'
+file = 'plugins/ui/desktop/scripts/install-electron.ts'
+find = 'rmSync(join(electronDir, "dist"), { recursive: true, force: true });'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/scripts/install-electron.test.ts', title = 'installs Electron again over a dist whose binary exists but does not start' }
+
+[[mutant]]
+id = 'desktop install: a failed install passes'
+file = 'plugins/ui/desktop/scripts/install-electron.ts'
+find = 'if (install.exitCode !== 0 || !starts(electronDir)) {'
+replace = 'if (false) {'
+catcher = { test = 'plugins/ui/desktop/scripts/install-electron.test.ts', title = 'fails when the installer leaves no Electron that starts' }
+
+[[mutant]]
+id = 'desktop install: an Electron that starts is installed again'
+file = 'plugins/ui/desktop/scripts/install-electron.ts'
+find = 'if (starts(electronDir)) return;'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/scripts/install-electron.test.ts', title = 'leaves an Electron that starts as it is' }
+
+[[mutant]]
+id = 'desktop worker: a worker that cannot open the database says nothing'
+file = 'plugins/ui/desktop/src/page/worker.ts'
+find = 'self.postMessage(Schema.encodeSync(WorkerFailed)(["failed", String(Cause.squash(cause))])),'
+replace = 'void cause,'
+catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = 'says the device database could not open, rather than staying blank, when another window of the app holds it' }
+
+[[mutant]]
+id = 'desktop device db: a failed worker waits on the interruption of the client it never readied'
+file = 'plugins/ui/desktop/src/page/service/device-db.ts'
+find = '''
+          ).pipe(Effect.forkDetach);
+          return yield* Effect.raceFirst(Fiber.join(client), Deferred.await(failed));'''
+replace = '''
+          ).pipe(Effect.raceFirst(Deferred.await(failed)));
+          return client;'''
+catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = 'says the device database could not open, rather than staying blank, when another window of the app holds it' }
+
+[[mutant]]
+id = 'desktop worker: the failure message has no room for its reason'
+file = 'plugins/ui/desktop/src/page/service/worker-failed.ts'
+find = 'Schema.Tuple([Schema.Literal("failed"), Schema.String])'
+replace = 'Schema.Tuple([Schema.Literal("failed"), Schema.Number])'
+catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = 'says the device database could not open, rather than staying blank, when another window of the app holds it' }
+
+[[mutant]]
+id = 'desktop daemon: an opening websocket waits out its timeout though server.json went away'
+file = 'plugins/ui/desktop/src/page/service/daemon.ts'
+find = '''
+                  Effect.tapError(() => browser.abandon),'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/service/daemon.test.ts', title = 'gives up opening a websocket to a stopped pico/server within a second of its server.json going away' }
+
+[[mutant]]
+id = 'desktop build: the app goes by Electron, sharing its default data directory'
+file = 'plugins/ui/desktop/scripts/build.ts'
+find = 'name: "@usepico/ui-desktop", '
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = 'names itself @usepico/ui-desktop, so a launch without --user-data-dir keeps its data apart from other Electron apps' }

@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { apiReaches } from "./api-reaches.ts";
+import { desktopOnlyReaches } from "./desktop-only.ts";
 import { pluginReaches } from "./plugin-reaches.ts";
 import { type Reach, reaches } from "./module-reaches.ts";
 import { picoName, publishedIn } from "./package-exports.ts";
@@ -16,7 +17,15 @@ import {
   testImportProblem,
 } from "./test-import-rules.ts";
 
-type LayerName = "kernel-api" | "kernel" | "sqlite" | "plugin" | "host" | "daemon" | "runtime";
+type LayerName =
+  | "kernel-api"
+  | "kernel"
+  | "sqlite"
+  | "desktop"
+  | "plugin"
+  | "host"
+  | "daemon"
+  | "runtime";
 
 interface Layer {
   readonly dir: string;
@@ -31,6 +40,14 @@ const layers: Readonly<Record<LayerName, Layer>> = {
   "kernel-api": { dir: "packages/kernel-api", imports: [] },
   kernel: { dir: "packages/kernel", imports: ["kernel-api"] },
   sqlite: { dir: "packages/sqlite", imports: [] },
+  // The desktop app, a client of pico/server rather than a plugin. It comes before plugin, whose
+  // plugins/* would read it as plugins/ui.
+  desktop: {
+    dir: "plugins/ui/desktop",
+    imports: ["plugin"],
+    testImports: ["kernel"],
+    pluginEntries: "exported",
+  },
   plugin: {
     dir: "plugins/*",
     imports: ["kernel-api", "sqlite", "plugin"],
@@ -55,14 +72,19 @@ const layerRoots = new Set(layerNames.map((layer) => layers[layer].dir.split("/"
 
 export type Violation =
   | {
-      readonly kind: "layer" | "testImport" | "pluginReach" | "apiReach";
+      readonly kind: "layer" | "testImport" | "pluginReach" | "apiReach" | "desktopImport";
       readonly file: string;
       readonly line: number;
       readonly specifier: string;
       readonly message: string;
     }
   | {
-      readonly kind: "noLayer" | "noPackage" | "exportedTestFile" | "packageName";
+      readonly kind:
+        | "noLayer"
+        | "noPackage"
+        | "exportedTestFile"
+        | "packageName"
+        | "desktopDependency";
       readonly file: string;
       readonly message: string;
     };
@@ -73,7 +95,7 @@ interface Package {
   readonly name: string;
 }
 
-const packageOfPath = (path: string): Package | undefined => {
+export const packageOfPath = (path: string): Package | undefined => {
   const parts = path.split("/");
   for (const layer of layerNames) {
     const pattern = layers[layer].dir.split("/");
@@ -88,7 +110,9 @@ const packageOfPath = (path: string): Package | undefined => {
 
 const packageOfName = (root: string, name: string): Package | undefined => {
   const base = name.slice(scope.length);
-  const fixed = layerNames.find((layer) => layers[layer].dir === `packages/${base}`);
+  const fixed = layerNames.find(
+    (layer) => !layers[layer].dir.includes("*") && packageName(layers[layer].dir) === name,
+  );
   if (fixed !== undefined) return { layer: fixed, root: layers[fixed].dir, name };
   const dir = layers.plugin.dir.replace("*", base);
   return existsSync(join(root, dir, "package.json"))
@@ -231,6 +255,7 @@ export const checkDeps = (givenRoot: string, files: ReadonlyArray<string>): Viol
     }),
     ...apiReaches(root, files),
     ...packageNames(root, files),
+    ...desktopOnlyReaches(root, files),
   ];
 };
 

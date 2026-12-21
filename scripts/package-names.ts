@@ -1,15 +1,16 @@
 import { readFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
 import type { Violation } from "./check-deps.ts";
 import { decodeManifest } from "./package-exports.ts";
 
 export const scope = "@usepico/";
 
-export const packageName = (dir: string): string => `${scope}${basename(dir)}`;
+// plugins/ui/desktop is @usepico/ui-desktop: the directories below packages/ or plugins/, joined.
+export const packageName = (dir: string): string => `${scope}${dir.split("/").slice(1).join("-")}`;
 
-const nameRule = `a package directly under packages/ or plugins/ is named ${scope}<its directory> (the package name rule in scripts/check-deps.ts)`;
+const nameRule = `a package directly under packages/ or plugins/, or the desktop app in plugins/ui/desktop, is named ${scope}<its directories below packages/ or plugins/, joined with -> (the package name rule in scripts/check-deps.ts)`;
 
-const manifestFile = /^(?:packages|plugins)\/[^/]+\/package\.json$/u;
+const manifestFile = /^(?:(?:packages|plugins)\/[^/]+|plugins\/ui\/desktop)\/package\.json$/u;
 
 export const packageNames = (root: string, files: ReadonlyArray<string>): Violation[] => {
   const violations: Violation[] = [];

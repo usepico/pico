@@ -1,6 +1,7 @@
 select = [
   'scripts/check-layout.test.ts',
   'scripts/check-layout.ts',
+  'scripts/check-deps.ts',
   'scripts/lexical-scope.ts',
   'scripts/line-caps.test.ts',
   'scripts/line-caps.ts',
@@ -253,13 +254,6 @@ replace = '.trimEnd()'
 catcher = { test = 'scripts/check-layout.test.ts', title = 'fails a directory under packages/ or plugins/ that holds a file but no README.md, and a README.md over 20 lines' }
 
 [[mutant]]
-id = 'READMEs: plugins/ goes unchecked'
-file = 'scripts/check-layout.ts'
-find = '(?:packages|plugins)\/[^/]+'
-replace = '(?:packages)\/[^/]+'
-catcher = { test = 'scripts/check-layout.test.ts', title = 'fails a directory under packages/ or plugins/ that holds a file but no README.md, and a README.md over 20 lines' }
-
-[[mutant]]
 id = 'READMEs: a file right under packages/ counts as a directory'
 file = 'scripts/check-layout.ts'
 find = '[^/]+(?=\/)/u'
@@ -309,3 +303,10 @@ find = '''
 '''
 replace = ''
 catcher = { test = 'scripts/check-layout.test.ts', title = 'fails a package.json with a version field' }
+
+[[mutant]]
+id = "READMEs: a nested package's README is asked of its parent directory"
+file = 'scripts/check-layout.ts'
+find = 'return own !== undefined ? [own] : (path.match(packageDir) ?? []);'
+replace = 'return path.match(packageDir) ?? [];'
+catcher = { test = 'scripts/check-layout.test.ts', title = 'asks the desktop app in plugins/ui/desktop for a README.md of its own, and not plugins/ui' }

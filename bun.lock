@@ -417,13 +417,40 @@
         "@effect/sql-sqlite-wasm": "catalog:",
         "@effect/wa-sqlite": "catalog:",
         "@usepico/server": "workspace:*",
+        "@usepico/ui": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
+        "@acme/naming": "workspace:*",
+        "@acme/todo": "workspace:*",
         "@effect/platform-bun": "catalog:",
         "@usepico/kernel": "workspace:*",
         "electron": "catalog:",
         "playwright": "catalog:",
+      },
+    },
+    "plugins/ui/test/fixtures/bad-ui": {
+      "name": "@acme/bad-ui",
+      "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
+    "plugins/ui/test/fixtures/naming": {
+      "name": "@acme/naming",
+      "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
+    "plugins/ui/test/fixtures/todo": {
+      "name": "@acme/todo",
+      "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
       },
     },
     "plugins/workspaces": {
@@ -467,11 +494,17 @@
     "vitest": "5.1.2",
   },
   "packages": {
+    "@acme/bad-ui": ["@acme/bad-ui@workspace:plugins/ui/test/fixtures/bad-ui"],
+
+    "@acme/naming": ["@acme/naming@workspace:plugins/ui/test/fixtures/naming"],
+
     "@acme/plugin-board": ["@acme/plugin-board@workspace:packages/host/test/fixtures/plugin-board"],
 
     "@acme/plugin-refuse": ["@acme/plugin-refuse@workspace:packages/host/test/fixtures/plugin-refuse"],
 
     "@acme/plugin-todo": ["@acme/plugin-todo@workspace:packages/host/test/fixtures/plugin-todo"],
+
+    "@acme/todo": ["@acme/todo@workspace:plugins/ui/test/fixtures/todo"],
 
     "@babel/helper-string-parser": ["@babel/helper-string-parser@8.1.5", "", {}, "sha512-Bum324sUteUXxK0d5sAEyeuXxevfBamn+SmZL6PCD9dn7qq7kjItMBIPl4Eh2lrg/Geuzncz/VSb4gAh5EmDVA=="],
 

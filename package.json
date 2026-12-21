@@ -8,6 +8,7 @@
       "packages/host/test/fixtures/plugin-refuse",
       "packages/host/test/fixtures/plugin-todo",
       "plugins/*",
+      "plugins/ui/test/fixtures/*",
       "plugins/ui/desktop"
     ],
     "catalog": {

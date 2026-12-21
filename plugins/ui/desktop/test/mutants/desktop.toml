@@ -74,7 +74,7 @@ catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest
 
 [[mutant]]
 id = 'desktop page: the service reads server.json from another origin'
-file = 'plugins/ui/desktop/src/page/page.ts'
+file = 'plugins/ui/desktop/src/page/window.ts'
 find = 'origin: location.origin,'
 replace = 'origin: "app://elsewhere",'
 catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = 'shows Connected within 5 s of launch, Disconnected within 5 s of pico/server stopping, and Connected again within 5 s of it starting on another port, by itself' }
@@ -95,32 +95,32 @@ catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest
 
 [[mutant]]
 id = 'desktop daemon: no attempt after the first'
-file = 'plugins/ui/desktop/src/page/service/daemon.ts'
+file = 'plugins/ui/desktop/src/page/service/connection.ts'
 find = '''
           Effect.forever,'''
 replace = ''
-catcher = { test = 'plugins/ui/desktop/src/page/service/daemon.test.ts', title = 'connects to the port in server.json, sees pico/server stop, and connects again by itself one second after it comes back' }
+catcher = { test = 'plugins/ui/desktop/src/page/service/connection.test.ts', title = 'connects to the port in server.json, sees pico/server stop, and connects again by itself one second after it comes back' }
 
 [[mutant]]
 id = 'desktop daemon: tries again after two seconds'
-file = 'plugins/ui/desktop/src/page/service/daemon.ts'
+file = 'plugins/ui/desktop/src/page/service/connection.ts'
 find = 'const retryAfter = Duration.seconds(1);'
 replace = 'const retryAfter = Duration.seconds(2);'
-catcher = { test = 'plugins/ui/desktop/src/page/service/daemon.test.ts', title = 'connects to the port in server.json, sees pico/server stop, and connects again by itself one second after it comes back' }
+catcher = { test = 'plugins/ui/desktop/src/page/service/connection.test.ts', title = 'connects to the port in server.json, sees pico/server stop, and connects again by itself one second after it comes back' }
 
 [[mutant]]
 id = 'desktop daemon: a missing home is not explained'
-file = 'plugins/ui/desktop/src/page/service/daemon.ts'
+file = 'plugins/ui/desktop/src/page/service/connection.ts'
 find = 'yield* disconnected(launch.problem);'
 replace = 'yield* disconnected("");'
-catcher = { test = 'plugins/ui/desktop/src/page/service/daemon.test.ts', title = 'shows why it cannot tell where pico/server is, and never tries' }
+catcher = { test = 'plugins/ui/desktop/src/page/service/connection.test.ts', title = 'shows why it cannot tell where pico/server is, and never tries' }
 
 [[mutant]]
 id = 'desktop transport: a closed socket goes unnoticed'
 file = 'plugins/ui/desktop/src/page/service/transport.ts'
 find = 'socket.addEventListener("close", (event) =>'
 replace = 'socket.addEventListener("close-never", (event: CloseEvent) =>'
-catcher = { test = 'plugins/ui/desktop/src/page/service/daemon.test.ts', title = 'connects to the port in server.json, sees pico/server stop, and connects again by itself one second after it comes back' }
+catcher = { test = 'plugins/ui/desktop/src/page/service/connection.test.ts', title = 'connects to the port in server.json, sees pico/server stop, and connects again by itself one second after it comes back' }
 
 [[mutant]]
 id = 'desktop transport: an unopened socket is blamed on a dead pico'
@@ -133,14 +133,14 @@ find = '''
       }),'''
 replace = '''
       Effect.succeed({ _tag: "NothingListens", port: endpoint.port }),'''
-catcher = { test = 'plugins/ui/desktop/src/page/service/daemon.test.ts', title = 'explains each server.json it cannot use: missing, damaged, unreadable, or naming a port where no websocket opens' }
+catcher = { test = 'plugins/ui/desktop/src/page/service/connection.test.ts', title = 'explains each server.json it cannot use: missing, damaged, unreadable, or naming a port where no websocket opens' }
 
 [[mutant]]
 id = 'desktop server file: an unreadable server.json reads as missing'
 file = 'plugins/ui/desktop/src/page/service/server-file.ts'
 find = ': Effect.flatMap(response.text, (code) => Effect.fail(failed(path, "Unknown", code))),'
 replace = ': Effect.fail(failed(path, "NotFound")),'
-catcher = { test = 'plugins/ui/desktop/src/page/service/daemon.test.ts', title = 'explains each server.json it cannot use: missing, damaged, unreadable, or naming a port where no websocket opens' }
+catcher = { test = 'plugins/ui/desktop/src/page/service/connection.test.ts', title = 'explains each server.json it cannot use: missing, damaged, unreadable, or naming a port where no websocket opens' }
 
 [[mutant]]
 id = 'desktop api: writing the probe leaves the shown probe stale'
@@ -172,31 +172,32 @@ catcher = { test = 'plugins/ui/desktop/src/page/shell.test.ts', title = 'shows t
 
 [[mutant]]
 id = 'desktop daemon: an opening websocket waits out its timeout though server.json names another endpoint'
-file = 'plugins/ui/desktop/src/page/service/daemon.ts'
+file = 'plugins/ui/desktop/src/page/service/connection.ts'
 find = '''
               Effect.raceFirst(
                 movedFrom(endpoint).pipe(
+                  Effect.map((moved) => ({ moved })),
                   Effect.tap(() => browser.abandon),
                   Effect.tapError(() => browser.abandon),
                 ),
               ),'''
 replace = '''
               Effect.raceFirst(Effect.never),'''
-catcher = { test = 'plugins/ui/desktop/src/page/service/daemon.test.ts', title = 'gives up opening a websocket to a stopped pico/server within a second of server.json naming another' }
+catcher = { test = 'plugins/ui/desktop/src/page/service/connection.test.ts', title = 'gives up opening a websocket to a stopped pico/server within a second of server.json naming another' }
 
 [[mutant]]
 id = 'desktop transport: abandoning leaves the websocket opening'
 file = 'plugins/ui/desktop/src/page/service/transport.ts'
 find = 'abandon: Effect.sync(() => opened?.close())'
 replace = 'abandon: Effect.void'
-catcher = { test = 'plugins/ui/desktop/src/page/service/daemon.test.ts', title = 'gives up opening a websocket to a stopped pico/server within a second of server.json naming another' }
+catcher = { test = 'plugins/ui/desktop/src/page/service/connection.test.ts', title = 'gives up opening a websocket to a stopped pico/server within a second of server.json naming another' }
 
 [[mutant]]
 id = 'desktop transport: unanswered pings go unnoticed while the socket stays open'
 file = 'plugins/ui/desktop/src/page/service/transport.ts'
 find = 'onDisconnect: Deferred.succeed(closed, "it stopped answering"),'
 replace = 'onDisconnect: Effect.void,'
-catcher = { test = 'plugins/ui/desktop/src/page/service/daemon.test.ts', title = 'sees a pico/server that stops answering as disconnected, though its socket stays open' }
+catcher = { test = 'plugins/ui/desktop/src/page/service/connection.test.ts', title = 'sees a pico/server that stops answering as disconnected, though its socket stays open' }
 
 [[mutant]]
 id = 'desktop main: --background still shows the window'
@@ -274,11 +275,11 @@ catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest
 
 [[mutant]]
 id = 'desktop daemon: an opening websocket waits out its timeout though server.json went away'
-file = 'plugins/ui/desktop/src/page/service/daemon.ts'
+file = 'plugins/ui/desktop/src/page/service/connection.ts'
 find = '''
                   Effect.tapError(() => browser.abandon),'''
 replace = ''
-catcher = { test = 'plugins/ui/desktop/src/page/service/daemon.test.ts', title = 'gives up opening a websocket to a stopped pico/server within a second of its server.json going away' }
+catcher = { test = 'plugins/ui/desktop/src/page/service/connection.test.ts', title = 'gives up opening a websocket to a stopped pico/server within a second of its server.json going away' }
 
 [[mutant]]
 id = 'desktop build: the app goes by Electron, sharing its default data directory'

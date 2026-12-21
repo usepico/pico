@@ -243,10 +243,13 @@ runtime-build = [
   "bun.lock",
 ]
 # builds the desktop app with plugins/ui/desktop/scripts/build.ts and runs it in Electron, hidden,
-# against pico/server on a kernel in the test process
+# against pico/server, pico/ui and the plugin fixtures of plugins/ui/test/fixtures, which
+# scripts/build-plugin.ts builds in a bun process of its own, on a kernel in the test process
 desktop-electron = [
-  "plugins/ui/desktop/**",
+  "plugins/ui/**",
   "plugins/server/**",
+  "scripts/build-plugin.ts",
+  "scripts/bundle-inputs.ts",
   "packages/kernel/src/**",
   "packages/kernel-api/src/**",
   "vitest.large.config.ts",

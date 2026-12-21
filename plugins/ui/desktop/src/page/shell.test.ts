@@ -71,6 +71,7 @@ describe("the window over the front-end service", () => {
         launch: { _tag: "NoHome", problem },
         origin: "http://127.0.0.1:1",
         store: KeyValueStore.layerMemory,
+        importBundle: () => Effect.fail("this test imports no bundle"),
       }),
       KeyValueStore.layerMemory,
     ).pipe(Layer.provideMerge(TestHost.layer())),

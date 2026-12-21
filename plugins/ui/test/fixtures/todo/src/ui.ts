@@ -1,0 +1,112 @@
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
+import * as Command from "effect/ui/Command";
+import * as Query from "effect/ui/Query";
+import * as UiSchema from "effect/ui/UiSchema";
+import * as Html from "effect/ui/html/Html";
+import { Daemon, type DaemonFailed } from "@usepico/ui/client";
+import { Todo, TodoApi } from "./api.ts";
+import { TodoItem, TodoList } from "./features.ts";
+
+class Todos extends Query.StreamService<Todos>()("acme/todo/Todos", {
+  success: Schema.Array(Todo),
+  error: Schema.String,
+  persist: true,
+}) {}
+
+class AddTodo extends Command.Service<AddTodo>()("acme/todo/AddTodo", {
+  args: { text: Schema.String },
+  success: Schema.Int,
+  error: Schema.String,
+}) {}
+
+const failedText = (failed: DaemonFailed) =>
+  failed._tag === "Failed" ? failed.message : failed.reason;
+
+const todos = Todos.toLayer(
+  Daemon.useSync(
+    (daemon) => () => daemon.subscribe(TodoApi.actions.watch, {}).pipe(Stream.mapError(failedText)),
+  ),
+);
+
+const addTodo = AddTodo.toLayer(
+  Daemon.useSync(
+    (daemon) =>
+      ({ text }: { readonly text: string }) =>
+        daemon.call(TodoApi.actions.add, { text }).pipe(Effect.mapError(failedText)),
+  ),
+);
+
+const ListMessage = UiSchema.TaggedEnum({
+  Typed: { text: Schema.String },
+  Submitted: {},
+  Added: {},
+  FailedAdd: { reason: Schema.String },
+});
+
+const List = Html.component({
+  name: "TodoList",
+  props: TodoList.props,
+  model: Schema.Struct({ draft: Schema.String, failure: Schema.NullOr(Schema.String) }),
+  message: ListMessage,
+  queries: { todos: { query: Todos, args: () => ({}) } },
+}).make({
+  init: () => ({ draft: "", failure: null }),
+  update: {
+    Typed: ($, { text }) => $.evolve({ draft: text }),
+    Submitted: ($) =>
+      $.run(
+        AddTodo.make({ text: $.model.draft }).pipe(
+          Command.match({
+            onSuccess: () => ListMessage.Added(),
+            onFailure: (reason) => ListMessage.FailedAdd({ reason }),
+          }),
+        ),
+      ),
+    Added: ($) => $.evolve({ draft: "", failure: null }),
+    FailedAdd: ($, { reason }) => $.evolve({ failure: reason }),
+  },
+  view: (h, model) =>
+    h.section.attr("aria-label", "Todos").children(
+      h.form.on("submit", ListMessage.Submitted()).children(
+        h.input
+          .attr("aria-label", "New todo")
+          .value(model.draft)
+          .on("input", ({ value }) => ListMessage.Typed({ text: value })),
+        h.button.attr("type", "submit").children("Add"),
+      ),
+      model.failure !== null && h.p.attr("role", "alert").children(model.failure),
+      AsyncResult.match(h.queries.todos, {
+        onInitial: () => h.p("Loading…"),
+        onFailure: () => h.p("The todos could not be loaded."),
+        onSuccess: ({ value }) => h.ul(value.map((todo) => h.li.key(todo.id).children(todo.text))),
+      }),
+    ),
+});
+
+const Item = Html.component({
+  name: "TodoItem",
+  props: TodoItem.props,
+  model: Schema.Struct({}),
+  message: Schema.Never,
+  queries: { todos: { query: Todos, args: () => ({}) } },
+}).make({
+  init: () => ({}),
+  update: ($) => $.model,
+  view: (h) =>
+    AsyncResult.match(h.queries.todos, {
+      onInitial: () => h.p("Loading…"),
+      onFailure: () => h.p("The todos could not be loaded."),
+      onSuccess: ({ value }) =>
+        h.p(value.find((todo) => todo.id === h.props.id)?.text ?? `no todo ${h.props.id}`),
+    }),
+});
+
+export const layer = Layer.mergeAll(TodoList.toLayer(List), TodoItem.toLayer(Item)).pipe(
+  Layer.provideMerge(Layer.mergeAll(todos, addTodo)),
+);
+
+export const tabs = [TodoList];

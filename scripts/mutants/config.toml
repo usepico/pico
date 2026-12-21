@@ -250,3 +250,74 @@ file = 'vitest.large.config.ts'
 find = 'include: ["**/*.large.test.{ts,tsx}"],'
 replace = 'include: ["**/*.large.test.tsx"],'
 catcher = { test = 'scripts/test-tiers.test.ts', title = 'runs every test file but the large ones from test:all, and every large one from test:large, neither of which filters anything' }
+
+[[mutant]]
+id = "plugin ui: reaches the socket transport"
+file = '.oxlintrc.json'
+find = '''
+                  "@usepico/server",
+                  "@usepico/server/*",'''
+replace = '''
+                  "@usepico/server",'''
+catcher = { test = 'scripts/oxlint-rules.test.ts', title = "keeps a plugin's front-end code off the connection, the device database and the window's own code, and leaves the plugin's other code alone" }
+
+[[mutant]]
+id = "plugin ui: only a ui.ts file is front-end code"
+file = '.oxlintrc.json'
+find = '''
+        "plugins/*/src/ui/**",'''
+replace = ''
+catcher = { test = 'scripts/oxlint-rules.test.ts', title = "keeps a plugin's front-end code off the connection, the device database and the window's own code, and leaves the plugin's other code alone" }
+
+[[mutant]]
+id = "plugin ui: the device database is open to it"
+file = '.oxlintrc.json'
+find = '''
+                  "effect/persistence/*"'''
+replace = '''
+                  "effect/never/*"'''
+catcher = { test = 'scripts/oxlint-rules.test.ts', title = "keeps a plugin's front-end code off the connection, the device database and the window's own code, and leaves the plugin's other code alone" }
+
+[[mutant]]
+id = "ui rule: a module a ./ui entry imports is not checked in turn"
+file = 'scripts/ui-reaches.ts'
+find = 'queue.push({ file: next, via: [...via, next] });'
+replace = 'void next;'
+catcher = { test = 'scripts/desktop-deps.test.ts', title = "fails a plugin's ./ui entry or a view of the window that reaches the device database, the socket or the window's services through a module of its own" }
+
+[[mutant]]
+id = "ui rule: the window's views are not checked"
+file = 'scripts/ui-reaches.ts'
+find = '''    ...files.filter(isView),
+'''
+replace = ''
+catcher = { test = 'scripts/desktop-deps.test.ts', title = "fails a plugin's ./ui entry or a view of the window that reaches the device database, the socket or the window's services through a module of its own" }
+
+[[mutant]]
+id = "ui rule: the window's service files are open to a view"
+file = 'scripts/ui-reaches.ts'
+find = ' || targets.some(bannedFile)'
+replace = ''
+catcher = { test = 'scripts/desktop-deps.test.ts', title = "fails a plugin's ./ui entry or a view of the window that reaches the device database, the socket or the window's services through a module of its own" }
+
+[[mutant]]
+id = "ui rule: a package.json imports alias passes unchecked"
+file = 'scripts/ui-reaches.ts'
+find = 'found.specifier.startsWith("#")'
+replace = 'found.specifier.startsWith("#never#")'
+catcher = { test = 'scripts/desktop-deps.test.ts', title = "fails a plugin's ./ui entry or a view of the window that reaches a package.json imports alias, which the rule does not follow" }
+
+[[mutant]]
+id = "check-deps: the ui rule is not run"
+file = 'scripts/check-deps.ts'
+find = '''    ...uiReaches(root, files),
+'''
+replace = ''
+catcher = { test = 'scripts/desktop-deps.test.ts', title = "fails a plugin's ./ui entry or a view of the window that reaches the device database, the socket or the window's services through a module of its own" }
+
+[[mutant]]
+id = "check-deps: a plugin may not import Daemon from @usepico/ui/client"
+file = 'scripts/check-deps.ts'
+find = ' || specifier === uiClient)'
+replace = ')'
+catcher = { test = 'scripts/desktop-deps.test.ts', title = "passes a plugin of its own that imports Daemon from @usepico/ui/client, and still fails one that imports another entry of pico/ui" }

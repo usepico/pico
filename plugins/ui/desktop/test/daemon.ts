@@ -7,6 +7,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
+import * as TestClock from "effect/testing/TestClock";
 import * as Kernel from "@usepico/kernel";
 import { tempDir } from "@usepico/kernel/testing";
 import server from "@usepico/server";
@@ -14,6 +15,29 @@ import { Endpoint } from "@usepico/server/protocol";
 import { respond } from "@usepico/ui-desktop/routes";
 
 type Launch = Parameters<typeof respond>[1]["launch"];
+
+// Moves the test clock on a second at a time, letting other fibers and sockets run in between, until
+// take ends.
+export const advancing = <A, E, R>(take: Effect.Effect<A, E, R>) =>
+  Effect.raceFirst(
+    take,
+    TestClock.adjust("1 second").pipe(Effect.andThen(Effect.yieldNow), Effect.forever),
+  );
+
+// Ends the window's one-second wait before it tries pico/server again, and moves the test clock no
+// further: the connection's answer and liveness timeouts run on it too, and they fire if it moves
+// on while a real socket opens.
+export const retryNow = TestClock.testClockWith((clock) =>
+  Effect.yieldNow.pipe(
+    Effect.repeat({
+      until: () => {
+        const { timestamp, sleeps } = clock.stateUnsafe();
+        return sleeps.some(([due]) => due === timestamp + 1_000);
+      },
+    }),
+    Effect.andThen(clock.adjust("1 second")),
+  ),
+);
 
 export const picoHomeAt = (home: string) =>
   Effect.gen(function* () {
@@ -31,21 +55,32 @@ export const exists = (path: string) =>
     Effect.orDie,
   );
 
-// Starts pico/server with its data in serverDir and returns the port in its server.json; stop, or
-// the end of the caller's scope, stops it the way pico stop does, which removes server.json.
-export const startServer = (home: string, serverDir: string) =>
+type Definition = Parameters<typeof Kernel.layer>[0]["plugins"][number]["definition"];
+
+// A plugin to run beside pico/server, with its data in the home under its package name.
+export interface Beside {
+  readonly name: string;
+  readonly definition: Definition;
+}
+
+// Starts pico/server with its data in serverDir, beside plugins, and returns the port in its
+// server.json; stop, or the end of the caller's scope, stops it the way pico stop does, which
+// removes server.json.
+export const startServer = (home: string, serverDir: string, plugins: ReadonlyArray<Beside> = []) =>
   Effect.gen(function* () {
     const scope = yield* Scope.make();
     const stop = Scope.close(scope, Exit.void);
     yield* Effect.addFinalizer(() => stop);
+    const user = { user: `${home}/user`, homedir: `${home}/user` };
     yield* Layer.buildWithScope(
       Kernel.layer({
         plugins: [
-          {
-            definition: server,
+          { definition: server, settings: {}, paths: { data: serverDir, ...user } },
+          ...plugins.map(({ name, definition }) => ({
+            definition,
             settings: {},
-            paths: { data: serverDir, user: `${home}/user`, homedir: `${home}/user` },
-          },
+            paths: { data: `${home}/data/${name}`, ...user },
+          })),
         ],
       }),
       scope,

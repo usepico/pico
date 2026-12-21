@@ -1,185 +1,160 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
-import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import * as TestClock from "effect/testing/TestClock";
-import type { ConnectionState } from "@usepico/ui-desktop/api";
-import { Daemon } from "@usepico/ui-desktop/front-end";
-import {
-  chmod,
-  EndpointJson,
-  freezableProxy,
-  picoHome,
-  readFile,
-  remove,
-  serveRoutes,
-  startServer,
-  writeFile,
-} from "../../../test/daemon.ts";
+import todo from "@acme/todo";
+import { TodoApi } from "@acme/todo/api";
+import { Daemon } from "@usepico/ui/client";
+import { Connection, DaemonLive } from "@usepico/ui-desktop/front-end";
+import { picoHome, retryNow, serveRoutes, startServer } from "../../../test/daemon.ts";
 
-type Launch = Parameters<typeof Daemon.layer>[0];
+const withTodo = [{ name: "@acme/todo", definition: todo }];
 
-// The connection states the view's ConnectionStatus query follows, one take at a time.
-const watch = (launch: Launch) =>
+type Link = Effect.Success<Context.Service.Shape<typeof Connection>["link"]>;
+
+// The plugin-facing Daemon over the window's connection to the pico/server in serverDir, with the
+// name of each action it sends over that connection in sent.
+const daemonAt = (serverDir: string) =>
   Effect.gen(function* () {
+    const launch = { _tag: "Home", serverDir } as const;
     const origin = yield* serveRoutes(launch);
+    const sent: Array<string> = [];
+    const counted = (link: Link): Link =>
+      link._tag === "Connected"
+        ? {
+            ...link,
+            client: {
+              ...link.client,
+              call: (action, input, options) => {
+                sent.push(action);
+                return link.client.call(action, input, options);
+              },
+            },
+          }
+        : link;
+    const counting = Layer.effect(
+      Connection,
+      Connection.useSync((real) =>
+        Connection.of({
+          link: Effect.map(real.link, counted),
+          links: Stream.map(real.links, counted),
+        }),
+      ),
+    );
     const context = yield* Layer.build(
-      Daemon.layer(launch, origin).pipe(Layer.provide(FetchHttpClient.layer)),
+      DaemonLive.pipe(
+        Layer.provide(counting),
+        Layer.provideMerge(Connection.layer(launch, origin)),
+        Layer.provide(FetchHttpClient.layer),
+      ),
     );
-    const daemon = Context.get(context, Daemon);
-    const states = yield* Queue.unbounded<ConnectionState>();
-    yield* daemon.state.pipe(
-      Stream.runForEach((state) => Queue.offer(states, state)),
-      Effect.forkScoped,
-    );
-    return { next: Queue.take(states) };
+    const connection = Context.get(context, Connection);
+    // Waits until the connection is in a state with this tag and, when given, this reason.
+    const linked = (tag: "Connected" | "Disconnected", reason?: string) =>
+      connection.links.pipe(
+        Stream.filter(
+          (link) =>
+            link._tag === tag &&
+            (reason === undefined || ("reason" in link && link.reason === reason)),
+        ),
+        Stream.runHead,
+      );
+    return { daemon: Context.get(context, Daemon), linked, sent };
   });
 
-const disconnected = (reason: string) => ({ _tag: "Disconnected", reason });
-
-// Moves the test clock on a second at a time, letting other fibers and sockets run in between, until
-// take ends.
-const advancing = <A>(take: Effect.Effect<A>) =>
-  Effect.raceFirst(
-    take,
-    TestClock.adjust("1 second").pipe(Effect.andThen(Effect.yieldNow), Effect.forever),
+describe("Daemon in the window", () => {
+  it.effect("calls an action with its input encoded and its output decoded", () =>
+    Effect.gen(function* () {
+      const { home, serverDir } = yield* picoHome;
+      yield* startServer(home, serverDir, withTodo);
+      const { daemon, linked } = yield* daemonAt(serverDir);
+      yield* linked("Connected");
+      expect(yield* daemon.call(TodoApi.actions.add, { text: "buy milk" })).toBe(1);
+      expect(yield* daemon.call(TodoApi.actions.add, { text: "from agent" })).toBe(2);
+    }).pipe(Effect.scoped),
   );
 
-// A pico/server behind a proxy that can freeze, and a server.json in another home naming the proxy.
-const behindProxy = Effect.gen(function* () {
-  const live = yield* picoHome;
-  const server = yield* startServer(live.home, live.serverDir);
-  const proxy = yield* freezableProxy(server.port);
-  const liveFile = yield* readFile(`${live.serverDir}/server.json`);
-  const { serverDir } = yield* picoHome;
-  const proxied = yield* Schema.encodeEffect(EndpointJson)({
-    port: proxy.port,
-    token: server.token,
-  }).pipe(Effect.orDie);
-  yield* writeFile(`${serverDir}/server.json`, proxied);
-  return { serverDir, proxy, server, liveFile };
-});
-
-describe("the front-end service's connection to pico/server", () => {
   it.effect(
-    "connects to the port in server.json, sees pico/server stop, and connects again by itself one second after it comes back",
+    "fails a call whose input the action's schema rejects with Failed and sends nothing, and a call while disconnected with Offline and the reason the connection status shows",
     () =>
       Effect.gen(function* () {
         const { home, serverDir } = yield* picoHome;
-        const first = yield* startServer(home, serverDir);
-        const { next } = yield* watch({ _tag: "Home", serverDir });
-        expect(yield* next).toStrictEqual({ _tag: "Connecting" });
-        const connected = yield* next;
-        expect(connected).toMatchObject({ _tag: "Connected", port: expect.any(Number) });
+        const server = yield* startServer(home, serverDir, withTodo);
+        const { daemon, linked, sent } = yield* daemonAt(serverDir);
+        yield* linked("Connected");
+        expect(yield* Effect.flip(daemon.call(TodoApi.actions.add, { text: "" }))).toStrictEqual({
+          _tag: "Failed",
+          message:
+            'invalid input for acme/todo/add: Expected a value with a length of at least 1 at ["text"]',
+        });
+        expect(sent).toStrictEqual([]);
+        expect(yield* daemon.call(TodoApi.actions.add, { text: "buy milk" })).toBe(1);
+        expect(sent).toStrictEqual(["acme/todo/add"]);
+
+        yield* server.stop;
+        yield* linked("Disconnected");
+        yield* retryNow;
+        const notRunning = `pico/server is not running: ${serverDir}/server.json does not exist`;
+        yield* linked("Disconnected", notRunning);
+        expect(
+          yield* Effect.flip(daemon.call(TodoApi.actions.add, { text: "buy milk" })),
+        ).toStrictEqual({ _tag: "Offline", reason: notRunning });
+        expect(yield* Effect.flip(daemon.call(TodoApi.actions.add, { text: "" }))).toMatchObject({
+          _tag: "Failed",
+        });
+        expect(sent).toStrictEqual(["acme/todo/add"]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "keeps a subscription going across a restart of pico/server, with the new daemon's answers",
+    () =>
+      Effect.gen(function* () {
+        const { home, serverDir } = yield* picoHome;
+        const first = yield* startServer(home, serverDir, withTodo);
+        const { daemon, linked } = yield* daemonAt(serverDir);
+        const seen = yield* Queue.unbounded<ReadonlyArray<string>>();
+        const watching = yield* daemon.subscribe(TodoApi.actions.watch, {}).pipe(
+          Stream.runForEach((todos) =>
+            Queue.offer(
+              seen,
+              todos.map(({ text }) => text),
+            ),
+          ),
+          Effect.forkScoped,
+        );
+        expect(yield* Queue.take(seen)).toStrictEqual([]);
+        yield* daemon.call(TodoApi.actions.add, { text: "buy milk" });
+        expect(yield* Queue.take(seen)).toStrictEqual(["buy milk"]);
 
         yield* first.stop;
-        expect(yield* next).toStrictEqual(
-          disconnected("lost the connection to pico/server: the connection closed with code 1001"),
-        );
-        yield* TestClock.adjust("1 second");
-        expect(yield* next).toStrictEqual(
-          disconnected(`pico/server is not running: ${serverDir}/server.json does not exist`),
-        );
-
-        const second = yield* startServer(home, serverDir);
-        yield* TestClock.adjust("999 millis");
-        yield* TestClock.adjust("1 millis");
-        expect(yield* next).toStrictEqual(connected);
-        yield* second.stop;
+        yield* linked("Disconnected");
+        yield* startServer(home, serverDir, withTodo);
+        yield* retryNow;
+        expect(yield* Queue.take(seen)).toStrictEqual([]);
+        yield* daemon.call(TodoApi.actions.add, { text: "after the restart" });
+        expect(yield* Queue.take(seen)).toStrictEqual(["after the restart"]);
+        expect(watching.pollUnsafe()).toBeUndefined();
       }).pipe(Effect.scoped),
+    30_000,
   );
 
-  it.effect(
-    "gives up opening a websocket to a stopped pico/server within a second of server.json naming another",
-    () =>
-      Effect.gen(function* () {
-        const { serverDir, proxy, server, liveFile } = yield* behindProxy;
-        yield* proxy.freeze;
-        const { next } = yield* watch({ _tag: "Home", serverDir });
-        expect(yield* next).toStrictEqual({ _tag: "Connecting" });
-        yield* proxy.accepted;
-        yield* writeFile(`${serverDir}/server.json`, liveFile);
-        yield* TestClock.adjust("1 second");
-        expect(yield* next).toStrictEqual({ _tag: "Connected", port: server.port });
-      }).pipe(Effect.scoped),
-    5_000,
-  );
-
-  it.effect(
-    "gives up opening a websocket to a stopped pico/server within a second of its server.json going away",
-    () =>
-      Effect.gen(function* () {
-        const { serverDir, proxy } = yield* behindProxy;
-        yield* proxy.freeze;
-        const { next } = yield* watch({ _tag: "Home", serverDir });
-        expect(yield* next).toStrictEqual({ _tag: "Connecting" });
-        yield* proxy.accepted;
-        yield* remove(`${serverDir}/server.json`);
-        yield* TestClock.adjust("1 second");
-        expect(yield* next).toStrictEqual(
-          disconnected(`pico/server is not running: ${serverDir}/server.json does not exist`),
-        );
-      }).pipe(Effect.scoped),
-    5_000,
-  );
-
-  it.effect(
-    "sees a pico/server that stops answering as disconnected, though its socket stays open",
-    () =>
-      Effect.gen(function* () {
-        const { serverDir, proxy } = yield* behindProxy;
-        const { next } = yield* watch({ _tag: "Home", serverDir });
-        expect(yield* next).toStrictEqual({ _tag: "Connecting" });
-        expect(yield* next).toStrictEqual({ _tag: "Connected", port: proxy.port });
-        yield* proxy.freeze;
-        expect(yield* advancing(next)).toStrictEqual(
-          disconnected("lost the connection to pico/server: it stopped answering"),
-        );
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "explains each server.json it cannot use: missing, damaged, unreadable, or naming a port where no websocket opens",
-    () =>
-      Effect.gen(function* () {
-        const { serverDir } = yield* picoHome;
-        const file = `${serverDir}/server.json`;
-        const { next } = yield* watch({ _tag: "Home", serverDir });
-        expect(yield* next).toStrictEqual({ _tag: "Connecting" });
-        expect(yield* next).toStrictEqual(
-          disconnected(`pico/server is not running: ${file} does not exist`),
-        );
-        yield* writeFile(file, "{");
-        yield* TestClock.adjust("1 second");
-        expect(yield* next).toStrictEqual(
-          disconnected(`cannot reach pico/server: ${file} is damaged (it is not JSON)`),
-        );
-        yield* chmod(file, 0);
-        yield* TestClock.adjust("1 second");
-        expect(yield* next).toStrictEqual(
-          disconnected(`cannot reach pico/server: reading ${file} failed with EACCES`),
-        );
-        yield* chmod(file, 0o600);
-        const port = yield* serveRoutes({ _tag: "NoHome", problem: "unused" }).pipe(
-          Effect.map((origin) => Number(new URL(origin).port)),
-        );
-        yield* writeFile(file, `{"port":${port},"token":"${"t".repeat(43)}"}`);
-        yield* TestClock.adjust("1 second");
-        expect(yield* next).toStrictEqual(
-          disconnected(`cannot reach pico/server on port ${port}: the websocket did not open`),
-        );
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect("shows why it cannot tell where pico/server is, and never tries", () =>
+  it.effect("fails a subscription with Failed when pico/server answers it with a failure", () =>
     Effect.gen(function* () {
-      const problem = "could not find a home: pass --home <dir> or set PICO_HOME";
-      const { next } = yield* watch({ _tag: "NoHome", problem });
-      expect(yield* next).toStrictEqual(disconnected(problem));
+      const { home, serverDir } = yield* picoHome;
+      yield* startServer(home, serverDir);
+      const { daemon } = yield* daemonAt(serverDir);
+      const failed = yield* daemon
+        .subscribe(TodoApi.actions.watch, {})
+        .pipe(Stream.runDrain, Effect.flip, Effect.forkScoped, Effect.flatMap(Fiber.join));
+      expect(failed).toMatchObject({
+        _tag: "Failed",
+        message: expect.stringContaining("acme/todo/watch"),
+      });
     }).pipe(Effect.scoped),
   );
 });

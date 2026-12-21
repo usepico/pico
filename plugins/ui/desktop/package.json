@@ -9,8 +9,10 @@
     "./home": "./src/main/home.ts",
     "./install-electron": "./scripts/install-electron.ts",
     "./main": "./src/main/start.ts",
+    "./roots": "./src/page/roots.ts",
     "./routes": "./src/main/routes.ts",
-    "./view": "./src/page/view/shell.ts"
+    "./view": "./src/page/view/shell.ts",
+    "./window": "./src/page/window.ts"
   },
   "scripts": {
     "postinstall": "bun scripts/install-electron.ts"
@@ -19,12 +21,16 @@
     "@effect/sql-sqlite-wasm": "catalog:",
     "@effect/wa-sqlite": "catalog:",
     "@usepico/server": "workspace:*",
+    "@usepico/ui": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {
+    "@acme/naming": "workspace:*",
+    "@acme/todo": "workspace:*",
     "@effect/platform-bun": "catalog:",
     "@usepico/kernel": "workspace:*",
     "electron": "catalog:",
+    "happy-dom": "catalog:",
     "playwright": "catalog:"
   }
 }

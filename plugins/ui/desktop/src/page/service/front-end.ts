@@ -3,17 +3,25 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import * as Random from "effect/Random";
+import * as Stream from "effect/Stream";
 import * as Query from "effect/ui/Query";
 import type { Launch } from "../../launch.ts";
-import { ConnectionStatus, Probe, probeKey, WriteProbe } from "../api.ts";
-import { Daemon } from "./daemon.ts";
+import { type ConnectionState, ConnectionStatus, Probe, probeKey, WriteProbe } from "../api.ts";
+import { Connection, type Link } from "./connection.ts";
+import { DaemonLive } from "./daemon.ts";
+import { type ImportBundle, Plugins } from "./plugins.ts";
 
-export { Daemon } from "./daemon.ts";
+export { Connection } from "./connection.ts";
+export { DaemonLive } from "./daemon.ts";
+export { type Plugin, Plugins } from "./plugins.ts";
+
+const stateOf = (link: Link): ConnectionState =>
+  link._tag === "Connected" ? { _tag: "Connected", port: link.port } : link;
 
 const connectionStatus = ConnectionStatus.toLayer(
   Effect.gen(function* () {
-    const daemon = yield* Daemon;
-    return () => daemon.state;
+    const connection = yield* Connection;
+    return () => Stream.map(connection.links, stateOf);
   }),
 );
 
@@ -39,21 +47,20 @@ const writeProbe = WriteProbe.toLayer(
   }),
 );
 
-const answers = Layer.mergeAll(connectionStatus, probe, writeProbe).pipe(
-  Layer.provideMerge(Query.layer()),
-);
-
 export const FrontEnd = ({
   launch,
   origin,
   store,
+  importBundle,
 }: {
   readonly launch: Launch;
   readonly origin: string;
   readonly store: Layer.Layer<KeyValueStore.KeyValueStore, unknown>;
+  readonly importBundle: ImportBundle;
 }) =>
-  answers.pipe(
-    Layer.provide(Daemon.layer(launch, origin)),
+  Layer.mergeAll(connectionStatus, probe, writeProbe, Plugins.layer(importBundle, launch)).pipe(
+    Layer.provideMerge(Layer.mergeAll(Query.layer(), DaemonLive)),
+    Layer.provideMerge(Connection.layer(launch, origin)),
     Layer.provide(store),
     Layer.provide(FetchHttpClient.layer),
   );

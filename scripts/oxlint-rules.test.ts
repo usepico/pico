@@ -226,3 +226,41 @@ it("lets the desktop app's Electron main process and build scripts use Node buil
     }),
   ).toEqual(["plugins/ui/desktop/src/page/page.ts:1 import(no-nodejs-modules)"]);
 }, 30_000);
+
+it("keeps a plugin's front-end code off the connection, the device database and the window's own code, and leaves the plugin's other code alone", () => {
+  const imports = `import { Daemon } from "@usepico/ui/client";
+import * as Html from "effect/ui/html/Html";
+import { TodoApi } from "./api.ts";
+import { connect } from "@usepico/server/client";
+import { connectWith } from "@usepico/server/protocol";
+import { FrontEnd } from "@usepico/ui-desktop/front-end";
+import * as SqliteClient from "@effect/sql-sqlite-wasm/SqliteClient";
+import * as SqlClient from "effect/sql/SqlClient";
+import * as Socket from "effect/socket/Socket";
+import * as KeyValueStore from "effect/persistence/KeyValueStore";
+export const all = [Daemon, Html, TodoApi, connect, connectWith, FrontEnd, SqliteClient];
+export const more = [SqlClient, Socket, KeyValueStore];
+`;
+  const banned = (file: string) =>
+    [
+      "4 @usepico/server/client",
+      "5 @usepico/server/protocol",
+      "6 @usepico/ui-desktop/front-end",
+      "7 @effect/sql-sqlite-wasm/SqliteClient",
+      "8 effect/sql/SqlClient",
+      "9 effect/socket/Socket",
+      "10 effect/persistence/KeyValueStore",
+    ].map((line) => `${file}:${line} eslint(no-restricted-imports)`);
+  expect(
+    lint({
+      "plugins/todo/src/ui.ts": imports,
+      "plugins/todo/src/ui/list.ts": imports,
+      "plugins/ui/test/fixtures/todo/src/ui.ts": imports,
+      "plugins/todo/src/index.ts": imports,
+    }),
+  ).toEqual([
+    ...banned("plugins/todo/src/ui.ts"),
+    ...banned("plugins/todo/src/ui/list.ts"),
+    ...banned("plugins/ui/test/fixtures/todo/src/ui.ts"),
+  ]);
+}, 30_000);

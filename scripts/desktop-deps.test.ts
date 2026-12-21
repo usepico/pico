@@ -111,3 +111,89 @@ describe("desktop-only rule", () => {
     ).toEqual([]);
   });
 });
+
+describe("ui rule", () => {
+  const uiRule =
+    "a plugin's ./ui entry and the window's views reach pico/server only through Daemon from @usepico/ui/client and keep their data in Query and Command services; the window's page/service/ code owns the connection, the worker and the device database (the ui rule in scripts/check-deps.ts)";
+  const uiPackages = {
+    "plugins/ui/package.json": {
+      name: "@usepico/ui",
+      exports: { "./api": "./src/api.ts", "./client": "./src/client.ts" },
+    },
+    "plugins/ui/src/client.ts": 'export * from "./daemon.ts";\n',
+    "plugins/ui/src/daemon.ts": 'import * as Context from "effect/Context";\nexport { Context };\n',
+    "plugins/ui/test/fixtures/todo/package.json": {
+      name: "@acme/todo",
+      exports: { "./api": "./src/api.ts", "./ui": "./src/ui.ts" },
+    },
+    "plugins/ui/desktop/src/page/api.ts": 'import * as Query from "effect/ui/Query";\n',
+    "plugins/ui/desktop/src/page/service/device-db.ts": "export const db = 1;\n",
+  };
+
+  it("passes a plugin's ./ui entry and the window's views that reach pico/server through Daemon and the window's queries", () => {
+    expect(
+      messages({
+        ...uiPackages,
+        "plugins/ui/test/fixtures/todo/src/ui.ts":
+          'import { Daemon } from "@usepico/ui/client";\nimport "./api.ts";\n',
+        "plugins/ui/test/fixtures/todo/src/api.ts": 'import * as Schema from "effect/Schema";\n',
+        "plugins/ui/desktop/src/page/view/shell.ts":
+          'import "../api.ts";\nimport "./problem.ts";\n',
+        "plugins/ui/desktop/src/page/view/problem.ts":
+          'import * as Html from "effect/ui/html/Html";\n',
+      }),
+    ).toEqual([]);
+  });
+
+  it("passes a plugin of its own that imports Daemon from @usepico/ui/client, and still fails one that imports another entry of pico/ui", () => {
+    expect(
+      messages({
+        ...uiPackages,
+        "plugins/notes/package.json": {
+          name: "@usepico/notes",
+          exports: { ".": "./src/index.ts", "./ui": "./src/ui.ts" },
+        },
+        "plugins/notes/src/ui.ts": 'import { Daemon } from "@usepico/ui/client";\n',
+        "plugins/notes/src/index.ts": 'import "@usepico/ui";\n',
+      }),
+    ).toEqual([
+      `plugins/notes/src/index.ts:1 imports @usepico/ui: a plugin reaches another plugin only through its /api entry, @usepico/ui/api, and pico/ui also through @usepico/ui/client ${table}`,
+    ]);
+  });
+
+  it("fails a plugin's ./ui entry or a view of the window that reaches a package.json imports alias, which the rule does not follow", () => {
+    expect(
+      messages({
+        ...uiPackages,
+        "plugins/ui/test/fixtures/todo/package.json": {
+          name: "@acme/todo",
+          exports: { "./ui": "./src/ui.ts" },
+          imports: { "#socket": "./src/net.ts" },
+        },
+        "plugins/ui/test/fixtures/todo/src/ui.ts": 'import "./helper.ts";\n',
+        "plugins/ui/test/fixtures/todo/src/helper.ts": 'export * from "#socket";\n',
+        "plugins/ui/test/fixtures/todo/src/net.ts": 'export * from "effect/socket/Socket";\n',
+      }),
+    ).toEqual([
+      `plugins/ui/test/fixtures/todo/src/helper.ts:1 imports #socket, which plugins/ui/test/fixtures/todo/src/ui.ts reaches (plugins/ui/test/fixtures/todo/src/ui.ts -> plugins/ui/test/fixtures/todo/src/helper.ts -> #socket): the ui rule does not follow package.json "imports" aliases, so a plugin's ./ui entry and the window's views import their modules by relative path or package name (the ui rule in scripts/check-deps.ts)`,
+    ]);
+  });
+
+  it("fails a plugin's ./ui entry or a view of the window that reaches the device database, the socket or the window's services through a module of its own", () => {
+    expect(
+      messages({
+        ...uiPackages,
+        "plugins/ui/test/fixtures/todo/src/ui.ts": 'import "./store.ts";\nimport "./net.ts";\n',
+        "plugins/ui/test/fixtures/todo/src/store.ts":
+          'export * from "effect/persistence/KeyValueStore";\n',
+        "plugins/ui/test/fixtures/todo/src/net.ts": 'import "effect/socket/Socket";\n',
+        "plugins/ui/desktop/src/page/view/shell.ts": 'import "./helper.ts";\n',
+        "plugins/ui/desktop/src/page/view/helper.ts": 'import "../service/device-db.ts";\n',
+      }),
+    ).toEqual([
+      `plugins/ui/desktop/src/page/view/helper.ts:1 imports ../service/device-db.ts, which plugins/ui/desktop/src/page/view/helper.ts reaches (plugins/ui/desktop/src/page/view/helper.ts -> ../service/device-db.ts): ${uiRule}`,
+      `plugins/ui/test/fixtures/todo/src/store.ts:1 imports effect/persistence/KeyValueStore, which plugins/ui/test/fixtures/todo/src/ui.ts reaches (plugins/ui/test/fixtures/todo/src/ui.ts -> plugins/ui/test/fixtures/todo/src/store.ts -> effect/persistence/KeyValueStore): ${uiRule}`,
+      `plugins/ui/test/fixtures/todo/src/net.ts:1 imports effect/socket/Socket, which plugins/ui/test/fixtures/todo/src/ui.ts reaches (plugins/ui/test/fixtures/todo/src/ui.ts -> plugins/ui/test/fixtures/todo/src/net.ts -> effect/socket/Socket): ${uiRule}`,
+    ]);
+  });
+});

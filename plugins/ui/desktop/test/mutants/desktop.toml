@@ -74,7 +74,7 @@ catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest
 
 [[mutant]]
 id = 'desktop page: the service reads server.json from another origin'
-file = 'plugins/ui/desktop/src/page/page.ts'
+file = 'plugins/ui/desktop/src/page/window.ts'
 find = 'origin: location.origin,'
 replace = 'origin: "app://elsewhere",'
 catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = 'shows Connected within 5 s of launch, Disconnected within 5 s of pico/server stopping, and Connected again within 5 s of it starting on another port, by itself' }
@@ -95,32 +95,32 @@ catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest
 
 [[mutant]]
 id = 'desktop daemon: no attempt after the first'
-file = 'plugins/ui/desktop/src/page/service/daemon.ts'
+file = 'plugins/ui/desktop/src/page/service/connection.ts'
 find = '''
           Effect.forever,'''
 replace = ''
-catcher = { test = 'plugins/ui/desktop/src/page/service/daemon.test.ts', title = 'connects to the port in server.json, sees pico/server stop, and connects again by itself one second after it comes back' }
+catcher = { test = 'plugins/ui/desktop/src/page/service/connection.test.ts', title = 'connects to the port in server.json, sees pico/server stop, and connects again by itself one second after it comes back' }
 
 [[mutant]]
 id = 'desktop daemon: tries again after two seconds'
-file = 'plugins/ui/desktop/src/page/service/daemon.ts'
+file = 'plugins/ui/desktop/src/page/service/connection.ts'
 find = 'const retryAfter = Duration.seconds(1);'
 replace = 'const retryAfter = Duration.seconds(2);'
-catcher = { test = 'plugins/ui/desktop/src/page/service/daemon.test.ts', title = 'connects to the port in server.json, sees pico/server stop, and connects again by itself one second after it comes back' }
+catcher = { test = 'plugins/ui/desktop/src/page/service/connection.test.ts', title = 'connects to the port in server.json, sees pico/server stop, and connects again by itself one second after it comes back' }
 
 [[mutant]]
 id = 'desktop daemon: a missing home is not explained'
-file = 'plugins/ui/desktop/src/page/service/daemon.ts'
+file = 'plugins/ui/desktop/src/page/service/connection.ts'
 find = 'yield* disconnected(launch.problem);'
 replace = 'yield* disconnected("");'
-catcher = { test = 'plugins/ui/desktop/src/page/service/daemon.test.ts', title = 'shows why it cannot tell where pico/server is, and never tries' }
+catcher = { test = 'plugins/ui/desktop/src/page/service/connection.test.ts', title = 'shows why it cannot tell where pico/server is, and never tries' }
 
 [[mutant]]
 id = 'desktop transport: a closed socket goes unnoticed'
 file = 'plugins/ui/desktop/src/page/service/transport.ts'
 find = 'socket.addEventListener("close", (event) =>'
 replace = 'socket.addEventListener("close-never", (event: CloseEvent) =>'
-catcher = { test = 'plugins/ui/desktop/src/page/service/daemon.test.ts', title = 'connects to the port in server.json, sees pico/server stop, and connects again by itself one second after it comes back' }
+catcher = { test = 'plugins/ui/desktop/src/page/service/connection.test.ts', title = 'connects to the port in server.json, sees pico/server stop, and connects again by itself one second after it comes back' }
 
 [[mutant]]
 id = 'desktop transport: an unopened socket is blamed on a dead pico'
@@ -133,14 +133,14 @@ find = '''
       }),'''
 replace = '''
       Effect.succeed({ _tag: "NothingListens", port: endpoint.port }),'''
-catcher = { test = 'plugins/ui/desktop/src/page/service/daemon.test.ts', title = 'explains each server.json it cannot use: missing, damaged, unreadable, or naming a port where no websocket opens' }
+catcher = { test = 'plugins/ui/desktop/src/page/service/connection.test.ts', title = 'explains each server.json it cannot use: missing, damaged, unreadable, or naming a port where no websocket opens' }
 
 [[mutant]]
 id = 'desktop server file: an unreadable server.json reads as missing'
 file = 'plugins/ui/desktop/src/page/service/server-file.ts'
 find = ': Effect.flatMap(response.text, (code) => Effect.fail(failed(path, "Unknown", code))),'
 replace = ': Effect.fail(failed(path, "NotFound")),'
-catcher = { test = 'plugins/ui/desktop/src/page/service/daemon.test.ts', title = 'explains each server.json it cannot use: missing, damaged, unreadable, or naming a port where no websocket opens' }
+catcher = { test = 'plugins/ui/desktop/src/page/service/connection.test.ts', title = 'explains each server.json it cannot use: missing, damaged, unreadable, or naming a port where no websocket opens' }
 
 [[mutant]]
 id = 'desktop api: writing the probe leaves the shown probe stale'
@@ -172,31 +172,32 @@ catcher = { test = 'plugins/ui/desktop/src/page/shell.test.ts', title = 'shows t
 
 [[mutant]]
 id = 'desktop daemon: an opening websocket waits out its timeout though server.json names another endpoint'
-file = 'plugins/ui/desktop/src/page/service/daemon.ts'
+file = 'plugins/ui/desktop/src/page/service/connection.ts'
 find = '''
               Effect.raceFirst(
                 movedFrom(endpoint).pipe(
+                  Effect.map((moved) => ({ moved })),
                   Effect.tap(() => browser.abandon),
                   Effect.tapError(() => browser.abandon),
                 ),
               ),'''
 replace = '''
               Effect.raceFirst(Effect.never),'''
-catcher = { test = 'plugins/ui/desktop/src/page/service/daemon.test.ts', title = 'gives up opening a websocket to a stopped pico/server within a second of server.json naming another' }
+catcher = { test = 'plugins/ui/desktop/src/page/service/connection.test.ts', title = 'gives up opening a websocket to a stopped pico/server within a second of server.json naming another' }
 
 [[mutant]]
 id = 'desktop transport: abandoning leaves the websocket opening'
 file = 'plugins/ui/desktop/src/page/service/transport.ts'
 find = 'abandon: Effect.sync(() => opened?.close())'
 replace = 'abandon: Effect.void'
-catcher = { test = 'plugins/ui/desktop/src/page/service/daemon.test.ts', title = 'gives up opening a websocket to a stopped pico/server within a second of server.json naming another' }
+catcher = { test = 'plugins/ui/desktop/src/page/service/connection.test.ts', title = 'gives up opening a websocket to a stopped pico/server within a second of server.json naming another' }
 
 [[mutant]]
 id = 'desktop transport: unanswered pings go unnoticed while the socket stays open'
 file = 'plugins/ui/desktop/src/page/service/transport.ts'
 find = 'onDisconnect: Deferred.succeed(closed, "it stopped answering"),'
 replace = 'onDisconnect: Effect.void,'
-catcher = { test = 'plugins/ui/desktop/src/page/service/daemon.test.ts', title = 'sees a pico/server that stops answering as disconnected, though its socket stays open' }
+catcher = { test = 'plugins/ui/desktop/src/page/service/connection.test.ts', title = 'sees a pico/server that stops answering as disconnected, though its socket stays open' }
 
 [[mutant]]
 id = 'desktop main: --background still shows the window'
@@ -274,11 +275,11 @@ catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest
 
 [[mutant]]
 id = 'desktop daemon: an opening websocket waits out its timeout though server.json went away'
-file = 'plugins/ui/desktop/src/page/service/daemon.ts'
+file = 'plugins/ui/desktop/src/page/service/connection.ts'
 find = '''
                   Effect.tapError(() => browser.abandon),'''
 replace = ''
-catcher = { test = 'plugins/ui/desktop/src/page/service/daemon.test.ts', title = 'gives up opening a websocket to a stopped pico/server within a second of its server.json going away' }
+catcher = { test = 'plugins/ui/desktop/src/page/service/connection.test.ts', title = 'gives up opening a websocket to a stopped pico/server within a second of its server.json going away' }
 
 [[mutant]]
 id = 'desktop build: the app goes by Electron, sharing its default data directory'
@@ -286,3 +287,243 @@ file = 'plugins/ui/desktop/scripts/build.ts'
 find = 'name: "@usepico/ui-desktop", '
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = 'names itself @usepico/ui-desktop, so a launch without --user-data-dir keeps its data apart from other Electron apps' }
+
+[[mutant]]
+id = "desktop daemon: an input its schema rejects is sent anyway before the call fails"
+file = 'plugins/ui/desktop/src/page/service/daemon.ts'
+find = 'const json = yield* encoded(action, input);'
+replace = 'const json = yield* encoded(action, input).pipe(Effect.tapError(() => Effect.flatMap(connection.link, (sending) => (sending._tag === "Connected" ? Effect.ignore(sending.client.call(action.name, input as Schema.Json)) : Effect.void))));'
+catcher = { test = 'plugins/ui/desktop/src/page/service/daemon.test.ts', title = "fails a call whose input the action's schema rejects with Failed and sends nothing, and a call while disconnected with Offline and the reason the connection status shows" }
+
+[[mutant]]
+id = "desktop Daemon: a call sends its input unchecked"
+file = 'plugins/ui/desktop/src/page/service/daemon.ts'
+find = 'const json = yield* encoded(action, input);'
+replace = 'const json = input as Schema.Json;'
+catcher = { test = 'plugins/ui/desktop/src/page/service/daemon.test.ts', title = "fails a call whose input the action's schema rejects with Failed and sends nothing, and a call while disconnected with Offline and the reason the connection status shows" }
+
+[[mutant]]
+id = "desktop Daemon: a call while disconnected waits for no one and fails as Failed"
+file = 'plugins/ui/desktop/src/page/service/daemon.ts'
+find = '''
+              _tag: "Offline",
+              reason: offlineReason(link),'''
+replace = '''
+              _tag: "Failed",
+              message: offlineReason(link),'''
+catcher = { test = 'plugins/ui/desktop/src/page/service/daemon.test.ts', title = "fails a call whose input the action's schema rejects with Failed and sends nothing, and a call while disconnected with Offline and the reason the connection status shows" }
+
+[[mutant]]
+id = "desktop Daemon: a failure pico/server answers ends a subscription quietly"
+file = 'plugins/ui/desktop/src/page/service/daemon.ts'
+find = 'ActionFailed: (error) => Stream.fail(failed(error.message)),'
+replace = 'ActionFailed: () => Stream.empty,'
+catcher = { test = 'plugins/ui/desktop/src/page/service/daemon.test.ts', title = "fails a subscription with Failed when pico/server answers it with a failure" }
+
+[[mutant]]
+id = "desktop plugins: a bundle is imported without checking its sha256"
+file = 'plugins/ui/desktop/src/page/service/plugins.ts'
+find = 'actual === bundle.sha256'
+replace = 'actual !== undefined'
+catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "opened while pico/server is down, runs the plugins it ran last from the device store, never imports a stored bundle whose text does not match its sha256, and loads pico/server's copy once it is back" }
+
+[[mutant]]
+id = "desktop plugins: a retry imports the bundle again"
+file = 'plugins/ui/desktop/src/page/service/plugins.ts'
+find = 'imported.get(bundle.sha256) ??'
+replace = 'undefined ??'
+catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "imports each bundle once per window: across three reconnects it imports again neither a bundle whose import failed, nor a ui module that is not valid, nor one whose layer failed to build, and builds that layer again until it builds" }
+
+[[mutant]]
+id = "desktop plugins: an import that failed is tried again"
+file = 'plugins/ui/desktop/src/page/service/plugins.ts'
+find = 'Effect.sync(() => imported.set(bundle.sha256, exit))'
+replace = 'Effect.sync(() => Exit.isSuccess(exit) && imported.set(bundle.sha256, exit))'
+catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "imports each bundle once per window: across three reconnects it imports again neither a bundle whose import failed, nor a ui module that is not valid, nor one whose layer failed to build, and builds that layer again until it builds" }
+
+[[mutant]]
+id = "desktop plugins: a plugin is loaded again on every list"
+file = 'plugins/ui/desktop/src/page/service/plugins.ts'
+find = 'const loaded = kept.find((plugin) => keyOf(plugin) === keyOf(bundle));'
+replace = 'const loaded = undefined;'
+catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "imports each listed bundle once and builds its layer once, and keeps it across a reconnect while its sha256 is unchanged" }
+
+[[mutant]]
+id = "desktop plugins: the layer of a plugin no longer listed stays open"
+file = 'plugins/ui/desktop/src/page/service/plugins.ts'
+find = 'close: Effect.andThen(Deferred.await(idle), Scope.close(scope, Exit.void)),'
+replace = 'close: Deferred.await(idle),'
+catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "closes the layer of a plugin no longer listed, and loads a changed bundle in place of the old one" }
+
+[[mutant]]
+id = "desktop plugins: the window starts with no plugins while pico/server is down"
+file = 'plugins/ui/desktop/src/page/service/plugins.ts'
+find = 'Effect.flatMap((listed) => show(listed, cachedText)),'
+replace = 'Effect.flatMap(() => show([], cachedText)),'
+catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "opened while pico/server is down, runs the plugins it ran last from the device store, never imports a stored bundle whose text does not match its sha256, and loads pico/server's copy once it is back" }
+
+[[mutant]]
+id = "desktop plugins: the list is not kept on the device"
+file = 'plugins/ui/desktop/src/page/service/plugins.ts'
+find = '(json) => store.set(listKey, json)'
+replace = '() => Effect.void'
+catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "opened while pico/server is down, runs the plugins it ran last from the device store, never imports a stored bundle whose text does not match its sha256, and loads pico/server's copy once it is back" }
+
+[[mutant]]
+id = "desktop plugins: any module counts as a ui module"
+file = 'plugins/ui/desktop/src/page/service/plugins.ts'
+find = 'if (problems.length > 0) return'
+replace = 'if (problems.length < 0) return'
+catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "names a plugin whose ui module does not export a layer and Features as tabs" }
+
+[[mutant]]
+id = "desktop roots: a broken plugin shows nothing"
+file = 'plugins/ui/desktop/src/page/roots.ts'
+find = '            ? [{ _tag: "Problem", key: `${plugin.plugin} ${plugin.sha256}`, text: plugin.problem }]'
+replace = '            ? []'
+catcher = { test = 'plugins/ui/desktop/src/page/roots.test.ts', title = "shows, for each plugin in list order, each Feature in its tabs that takes no props, or why it shows none, then each extra root" }
+
+[[mutant]]
+id = "desktop roots: props are shown undecoded"
+file = 'plugins/ui/desktop/src/page/roots.ts'
+find = 'return Schema.decodeUnknownEffect(found.implementation.component.props)(root.props).pipe('
+replace = 'return Effect.succeed(root.props).pipe('
+catcher = { test = 'plugins/ui/desktop/src/page/roots.test.ts', title = "names the Feature in place of one whose props its schema rejects, and says no plugin provides a Feature no plugin has" }
+
+[[mutant]]
+id = "desktop roots: a root keeps its key when its plugin changes"
+file = 'plugins/ui/desktop/src/page/roots.ts'
+find = '''key: `${found.plugin.plugin} ${found.plugin.sha256} ${root.feature} ${props}`,
+        feature: root.feature,'''
+replace = '''key: `${root.feature} ${props}`,
+        feature: root.feature,'''
+catcher = { test = 'plugins/ui/desktop/src/page/roots.test.ts', title = "keeps each root's key while the plugin that provides its Feature keeps its sha256, and changes it when that changes or the plugin goes" }
+
+[[mutant]]
+id = "desktop window: a bundle is imported from no URL"
+file = 'plugins/ui/desktop/src/page/window.ts'
+find = 'Effect.tryPromise({ try: (): Promise<unknown> => import(url), catch: String })'
+replace = 'Effect.tryPromise({ try: (): Promise<unknown> => import("data:text/javascript,"), catch: String })'
+catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = "shows each Feature a plugin lists in its tabs with the daemon's data, sees an add from the window and one from an agent within 2 s, and names a plugin whose ui module is not valid" }
+
+[[mutant]]
+id = "desktop build: the page may not import a bundle from a blob: URL"
+file = 'plugins/ui/desktop/scripts/build.ts'
+find = '''"script-src 'self' 'wasm-unsafe-eval' blob:",'''
+replace = '''"script-src 'self' 'wasm-unsafe-eval'",'''
+catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = "shows each Feature a plugin lists in its tabs with the daemon's data, sees an add from the window and one from an agent within 2 s, and names a plugin whose ui module is not valid" }
+
+[[mutant]]
+id = "desktop window: roots of plugins are not shown"
+file = 'plugins/ui/desktop/src/page/window.ts'
+find = '''      Layer.effectDiscard(showRoots(plugins, extra)),
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = "shows each Feature a plugin lists in its tabs with the daemon's data, sees an add from the window and one from an agent within 2 s, and names a plugin whose ui module is not valid" }
+
+[[mutant]]
+id = "desktop roots: a root of a plugin no longer listed stays"
+file = 'plugins/ui/desktop/src/page/roots.ts'
+find = '            if (!plans.some((plan) => plan.key === key)) {'
+replace = '            if (plans.length < 0) {'
+catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = "drops the roots of a plugin that is no longer on after pico/server restarts without it" }
+
+[[mutant]]
+id = "desktop plugins: a plugin's query answers are not kept on the device"
+file = 'plugins/ui/desktop/src/page/service/plugins.ts'
+find = 'QueryPersistence.layerKvs({ prefix: bundle.plugin, maxAge: keptFor, version: bundle.sha256 }),'
+replace = 'Layer.empty,'
+catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = "opened while pico/server is down, shows the plugins and todos it showed last from the device database, and the daemon's todos once it is back" }
+
+[[mutant]]
+id = "desktop roots: a plugin's Feature is looked up under another name"
+file = 'plugins/ui/desktop/src/page/view/feature-root.ts'
+find = 'class Contract extends Feature.Service<Contract>()(name, { props: Schema.Unknown }) {}'
+replace = 'class Contract extends Feature.Service<Contract>()(`${name}/x`, { props: Schema.Unknown }) {}'
+catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = "shows each Feature a plugin lists in its tabs with the daemon's data, sees an add from the window and one from an agent within 2 s, and names a plugin whose ui module is not valid" }
+
+[[mutant]]
+id = "desktop roots: a problem shows no text"
+file = 'plugins/ui/desktop/src/page/view/problem.ts'
+find = 'children(h.props.text)'
+replace = 'children("")'
+catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = "shows each Feature a plugin lists in its tabs with the daemon's data, sees an add from the window and one from an agent within 2 s, and names a plugin whose ui module is not valid" }
+
+[[mutant]]
+id = "desktop plugins: a root may hold the layer of a plugin that left the list"
+file = 'plugins/ui/desktop/src/page/service/plugins.ts'
+find = """          if (listed) holders += 1;
+          return listed;"""
+replace = """          holders += 1;
+          return true;"""
+catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "keeps the layer of a plugin that left the list open while a root holds it, lets no new root hold it, and builds its replacement only after it closed" }
+
+[[mutant]]
+id = "desktop plugins: the layer of a plugin that left closes while a root holds it"
+file = 'plugins/ui/desktop/src/page/service/plugins.ts'
+find = '!listed && holders === 0 ?'
+replace = '!listed ?'
+catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "keeps the layer of a plugin that left the list open while a root holds it, lets no new root hold it, and builds its replacement only after it closed" }
+
+[[mutant]]
+id = "desktop roots: a root is shown without holding its plugin's layer"
+file = 'plugins/ui/desktop/src/page/roots.ts'
+find = 'const held = plan._tag === "Show" ? yield* Scope.provide(plan.hold, scope) : true;'
+replace = 'const held = true;'
+catcher = { test = 'plugins/ui/desktop/src/page/roots.test.ts', title = "holds the layer of each plugin it shows a root of until that root is gone, and shows no root of a plugin whose layer it may no longer hold" }
+
+[[mutant]]
+id = "desktop plugins: a plugin that failed to load is not tried again"
+file = 'plugins/ui/desktop/src/page/service/plugins.ts'
+find = """                plugin._tag === "Loaded" &&
+"""
+replace = ""
+catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "opened while pico/server is down, runs the plugins it ran last from the device store, never imports a stored bundle whose text does not match its sha256, and loads pico/server's copy once it is back" }
+
+[[mutant]]
+id = "desktop plugins: a bundle from pico/ui/source is imported unchecked"
+file = 'plugins/ui/desktop/src/page/service/plugins.ts'
+find = """                Effect.flatMap(checked(bundle)),
+"""
+replace = ""
+catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "never imports a bundle whose text from pico/ui/source does not hash to the sha256 pico/ui/list gave, and names the plugin and both hashes" }
+
+[[mutant]]
+id = "desktop plugins: every load of a plugin shares one query cache"
+file = 'plugins/ui/desktop/src/page/service/plugins.ts'
+find = """const queriesOf = (bundle: Bundle) =>
+  Query.layer().pipe("""
+replace = """const shared = Effect.runSync(
+  Effect.flatMap(Scope.make(), (scope) => Layer.buildWithScope(Query.layer(), scope)),
+);
+const queriesOf = (bundle: Bundle) =>
+  Layer.succeedContext(shared).pipe("""
+catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "gives a changed bundle a query cache of its own, so its queries answer with its definitions rather than the old bundle's" }
+
+[[mutant]]
+id = "desktop front-end: the window runs no plugins"
+file = 'plugins/ui/desktop/src/page/service/front-end.ts'
+find = 'Layer.mergeAll(connectionStatus, probe, writeProbe, Plugins.layer(importBundle, launch))'
+replace = 'Layer.mergeAll(connectionStatus, probe, writeProbe)'
+catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = "shows each Feature a plugin lists in its tabs with the daemon's data, sees an add from the window and one from an agent within 2 s, and names a plugin whose ui module is not valid" }
+
+[[mutant]]
+id = "desktop plugins: a window that starts online runs the stored list first"
+file = 'plugins/ui/desktop/src/page/service/plugins.ts'
+find = 'Effect.flatMap((offline) => (offline ? fromDevice : Effect.void)),'
+replace = 'Effect.flatMap(() => fromDevice),'
+catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "opened while pico/server is up, runs only the plugins pico/server lists, never one the device store kept from before" }
+
+[[mutant]]
+id = "desktop plugins: every home shares the device store's keys"
+file = 'plugins/ui/desktop/src/page/service/plugins.ts'
+find = 'const home = launch._tag === "Home" ? launch.serverDir : "";'
+replace = 'const home = "";'
+catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "keeps each home's plugins apart in one device store: another home opened while its pico/server is down runs none of them, and its pico/server's list removes none of their bundles" }
+
+[[mutant]]
+id = "desktop plugins: a plugin listed twice is loaded twice"
+file = 'plugins/ui/desktop/src/page/service/plugins.ts'
+find = 'const listed = Arr.dedupeWith(given, (a, b) => keyOf(a) === keyOf(b));'
+replace = 'const listed = given;'
+catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "runs a plugin that pico/ui/list names twice from one layer, and closes that layer once the plugin leaves the list" }

@@ -111,3 +111,18 @@ file = 'plugins/ui/src/index.ts'
 find = 'read.find((bundle) => bundle.sha256 === sha256)'
 replace = 'read[0]'
 catcher = { test = 'plugins/ui/src/ui.test.ts', title = "lists each bundle the bundles hook names, in hook order, as its plugin and the sha256 of its file, and serves each file's exact text by that sha256" }
+
+[[mutant]]
+id = 'ui client: Daemon has another service key than the window provides'
+file = 'plugins/ui/src/daemon.ts'
+find = '>()("pico/ui/Daemon") {}'
+replace = '>()("pico/ui/Client") {}'
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon as its one value, beside the types DaemonFailed and UiModule" }
+
+[[mutant]]
+id = 'ui client: the client entry exports a second value'
+file = 'plugins/ui/src/client.ts'
+find = 'export type { UiModule } from "./ui-module.ts";'
+replace = '''export type { UiModule } from "./ui-module.ts";
+export const version = 1;'''
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon as its one value, beside the types DaemonFailed and UiModule" }

@@ -91,6 +91,49 @@
       }
     },
     {
+      "files": [
+        "plugins/*/src/ui.ts",
+        "plugins/*/src/ui/**",
+        "plugins/ui/test/fixtures/*/src/ui.ts",
+        "plugins/ui/test/fixtures/*/src/ui/**"
+      ],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "effect",
+                "message": "Import one namespace per module (effect/Effect, effect/Schema, ...), not the effect barrel."
+              }
+            ],
+            "patterns": [
+              {
+                "regex": "^effect/[a-z][a-z-]*$",
+                "message": "Import one namespace per module (effect/sql/SqlClient), not an area barrel such as effect/sql."
+              },
+              {
+                "group": [
+                  "@usepico/server",
+                  "@usepico/server/*",
+                  "@usepico/ui-desktop",
+                  "@usepico/ui-desktop/*",
+                  "@effect/sql-sqlite-wasm",
+                  "@effect/sql-sqlite-wasm/*",
+                  "@effect/wa-sqlite",
+                  "@effect/wa-sqlite/*",
+                  "effect/sql/*",
+                  "effect/socket/*",
+                  "effect/persistence/*"
+                ],
+                "message": "A plugin's front-end code reaches pico/server only through Daemon from @usepico/ui/client, and keeps its data in Query and Command services; the window owns the connection and the device database."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": ["**/*.test.ts", "**/*.test.tsx", "**/test/**"],
       "rules": {
         "import/no-nodejs-modules": "off",

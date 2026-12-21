@@ -7,7 +7,9 @@ const desktop = join(import.meta.dirname, "..");
 
 const contentSecurityPolicy = [
   "default-src 'none'",
-  "script-src 'self' 'wasm-unsafe-eval'",
+  // Plugin bundles are imported from blob: URLs. Only code already running in the window can make
+  // one, and every module the window imports itself is checked against its sha256 first.
+  "script-src 'self' 'wasm-unsafe-eval' blob:",
   "worker-src 'self'",
   "connect-src 'self' ws://127.0.0.1:*",
   "style-src 'unsafe-inline'",
@@ -19,10 +21,14 @@ const html = `<!doctype html>
     <meta charset="utf-8" />
     <meta http-equiv="Content-Security-Policy" content="${contentSecurityPolicy}" />
     <title>pico</title>
-    <style>body { font: 14px system-ui, sans-serif; margin: 24px; }</style>
+    <style>
+      body { font: 14px system-ui, sans-serif; margin: 24px; }
+      #plugins > div { border-top: 1px solid #ddd; margin-top: 12px; padding-top: 4px; }
+    </style>
   </head>
   <body>
     <div id="root"></div>
+    <div id="plugins"></div>
     <script type="module" src="page.js"></script>
   </body>
 </html>

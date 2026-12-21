@@ -1,77 +1,73 @@
-import * as Context from "effect/Context";
-import * as Deferred from "effect/Deferred";
-import * as Duration from "effect/Duration";
+import type * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import type * as HttpClient from "effect/http/HttpClient";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import * as SubscriptionRef from "effect/SubscriptionRef";
-import {
-  connectWith,
-  Disconnected,
-  type Endpoint,
-  type NotRunning,
-} from "@usepico/server/protocol";
-import type { Launch } from "../../launch.ts";
-import type { ConnectionState } from "../api.ts";
-import { readEndpoint } from "./server-file.ts";
-import { browserTransport } from "./transport.ts";
+import { Daemon, type DaemonFailed } from "@usepico/ui/client";
+import { Connection, type Link } from "./connection.ts";
 
-const retryAfter = Duration.seconds(1);
+type Shape = Context.Service.Shape<typeof Daemon>;
+type AnyAction = Parameters<Shape["call"]>[0] | Parameters<Shape["subscribe"]>[0];
 
-const sameEndpoint = (a: Endpoint, b: Endpoint) => a.port === b.port && a.token === b.token;
+const failed = (message: string): DaemonFailed => ({ _tag: "Failed", message });
 
-export class Daemon extends Context.Service<
+const oneLine = (error: { readonly message: string }) =>
+  error.message.replaceAll(/\s*\n\s*/gu, " ");
+
+const encoded = (action: AnyAction, input: unknown) =>
+  Schema.encodeUnknownEffect(action.input)(input).pipe(
+    Effect.mapError((error) => failed(`invalid input for ${action.name}: ${oneLine(error)}`)),
+  );
+
+const decoded = <A extends AnyAction>(action: A, output: unknown) =>
+  Schema.decodeUnknownEffect(action.output)(output).pipe(
+    Effect.mapError((error) => failed(`invalid output from ${action.name}: ${oneLine(error)}`)),
+  ) as Effect.Effect<A["output"]["Type"], DaemonFailed>;
+
+const offlineReason = (link: Exclude<Link, { readonly _tag: "Connected" }>) =>
+  link._tag === "Connecting" ? "not connected to pico/server yet" : link.reason;
+
+// Daemon for plugin front-end code over the window's one connection to pico/server: inputs and
+// outputs cross it as JSON, encoded and decoded with the action's own schemas.
+export const DaemonLive = Layer.effect(
   Daemon,
-  { readonly state: Stream.Stream<ConnectionState> }
->()("pico/ui-desktop/Daemon") {
-  static readonly layer = (launch: Launch, origin: string) =>
-    Layer.effect(
-      Daemon,
-      Effect.gen(function* () {
-        const state = yield* SubscriptionRef.make<ConnectionState>({ _tag: "Connecting" });
-        const disconnected = (reason: string) =>
-          SubscriptionRef.set(state, { _tag: "Disconnected", reason });
-        if (launch._tag === "NoHome") {
-          yield* disconnected(launch.problem);
-          return Daemon.of({ state: SubscriptionRef.changes(state) });
-        }
-        const read = readEndpoint(launch.serverDir, origin);
-        // A websocket to a stopped process waits out its whole open timeout, so while one opens,
-        // server.json is read each second and a new endpoint in it ends the wait.
-        const movedFrom = (endpoint: Endpoint) =>
-          read.pipe(
-            Effect.delay(retryAfter),
-            Effect.repeat({ while: (next) => sameEndpoint(next, endpoint) }),
+  Effect.gen(function* () {
+    const connection = yield* Connection;
+    return Daemon.of({
+      call: (action, input) =>
+        Effect.gen(function* () {
+          const json = yield* encoded(action, input);
+          const link = yield* connection.link;
+          if (link._tag !== "Connected")
+            return yield* Effect.fail<DaemonFailed>({
+              _tag: "Offline",
+              reason: offlineReason(link),
+            });
+          const outcome = yield* link.client.call(action.name, json).pipe(
+            Effect.mapError((error): DaemonFailed => ({
+              _tag: "Offline",
+              reason: error.message,
+            })),
           );
-        const attempt = (
-          endpoint: Endpoint,
-        ): Effect.Effect<string, NotRunning, HttpClient.HttpClient> =>
-          Effect.gen(function* () {
-            const closed = yield* Deferred.make<string>();
-            const browser = browserTransport(closed);
-            const moved = yield* connectWith(browser.transport, endpoint).pipe(
-              Effect.as(undefined),
-              Effect.raceFirst(
-                movedFrom(endpoint).pipe(
-                  Effect.tap(() => browser.abandon),
-                  Effect.tapError(() => browser.abandon),
-                ),
-              ),
-            );
-            if (moved !== undefined) return yield* attempt(moved);
-            yield* SubscriptionRef.set(state, { _tag: "Connected", port: endpoint.port });
-            return new Disconnected({ detail: yield* Deferred.await(closed) }).message;
-          }).pipe(Effect.scoped);
-        yield* read.pipe(
-          Effect.flatMap(attempt),
-          Effect.catchTag("NotRunning", (error) => Effect.succeed(error.message)),
-          Effect.flatMap(disconnected),
-          Effect.andThen(Effect.sleep(retryAfter)),
-          Effect.forever,
-          Effect.forkScoped,
-        );
-        return Daemon.of({ state: SubscriptionRef.changes(state) });
-      }),
-    );
-}
+          if (outcome._tag === "Failure") return yield* Effect.fail(failed(outcome.message));
+          return yield* decoded(action, outcome.output);
+        }),
+      subscribe: (action, input) =>
+        Stream.unwrap(
+          Effect.map(encoded(action, input), (json) =>
+            Stream.switchMap(connection.links, (link) =>
+              link._tag !== "Connected"
+                ? Stream.empty
+                : Stream.unwrap(link.client.subscribe(action.name, json)).pipe(
+                    Stream.catchTags({
+                      Disconnected: () => Stream.empty,
+                      ActionFailed: (error) => Stream.fail(failed(error.message)),
+                    }),
+                    Stream.mapEffect((output) => decoded(action, output)),
+                  ),
+            ),
+          ),
+        ),
+    });
+  }),
+);

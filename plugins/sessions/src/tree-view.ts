@@ -2,7 +2,6 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import * as Query from "effect/ui/Query";
 import * as UiSchema from "effect/ui/UiSchema";
-import type * as View from "effect/ui/View";
 import * as Html from "effect/ui/html/Html";
 import { SessionId } from "@usepico/transcript/api";
 import { Layout } from "@usepico/ui/client";
@@ -17,16 +16,12 @@ export class Lists extends Query.StreamService<Lists>()("pico/sessions/Lists", {
 
 const TreeMessage = UiSchema.TaggedEnum({ ClickedSession: { session: SessionId } });
 
-const sessionItem = (
-  h: Html.H<typeof TreeMessage.Type>,
-  node: SessionNode,
-): View.Content<typeof TreeMessage.Type> =>
+const sessionItem = (h: Html.H<typeof TreeMessage.Type>, node: SessionNode) =>
   h.li.key(node.id).children(
     h.button
       .attr("type", "button")
       .on("click", TreeMessage.ClickedSession({ session: node.id }))
       .children(h.code(node.id), " ", h.span.style({ opacity: "0.7" }).children(node.cwd)),
-    node.children.length > 0 && h.ul(node.children.map((child) => sessionItem(h, child))),
   );
 
 export const Tree = Html.component({

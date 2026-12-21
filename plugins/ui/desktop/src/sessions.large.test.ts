@@ -12,6 +12,7 @@ const s0 = "01KDVDNA006WS0A7AS7VS1T4S0";
 const s1 = "01KDVDNA006WS0A7AS7VS1T4S1";
 const s2 = "01KDVDNA006WS0A7AS7VS1T4S2";
 const s3 = "01KDVDNA006WS0A7AS7VS1T4S3";
+const s4 = "01KDVDNA006WS0A7AS7VS1T4S4";
 const tree = "pico/sessions/tree";
 const chat = "pico/sessions/chat";
 
@@ -48,8 +49,8 @@ const launch = (home: string, userData: string) =>
 
 type Outline = ReadonlyArray<string | Outline>;
 
-// Each group of the tree as its heading and its sessions' ids, a session followed by the list of
-// its children.
+// Each group of the tree as its heading and its sessions' ids, a session followed by any list
+// nested in its item.
 const treeShown = ({ page }: Window) =>
   promise((): Promise<Outline> =>
     page.locator('nav[aria-label="Sessions"]').evaluate((nav) => {
@@ -143,11 +144,6 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     () =>
       Effect.gen(function* () {
         const { home, script, demo, project } = yield* demoHome;
-        const { session: child } = (yield* script("pico/sessions/spawn", {
-          prompt: "help",
-          cwd: home.dir,
-          session: s0,
-        })) as { readonly session: string };
         const window = yield* launch(home.home, yield* tempDir);
         yield* settled(panels(window), (shown) => shown.length === 1);
 
@@ -156,35 +152,39 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(menu).toContain(tree);
         expect(menu).not.toContain(chat);
         yield* promise(() => window.page.getByRole("menuitem", { name: tree }).click());
-        yield* settled(treeShown(window), (shown) => shown.length === 2);
-        const shown = yield* treeShown(window);
-        expect(shown).toStrictEqual([
-          ["demo", s1, s2],
-          ["Other sessions", s0, [child]],
-        ]);
+        yield* settled(treeShown(window), (shown) => shown.length > 0);
+        expect(yield* treeShown(window)).toStrictEqual([["demo", s1, s2]]);
+        const nav = window.page.locator('nav[aria-label="Sessions"]');
+        const navText = yield* promise(() => nav.innerText());
+        expect(navText).not.toContain(s0);
+        expect(navText).not.toContain("Other sessions");
 
+        const { session: child } = (yield* script("pico/sessions/spawn", {
+          prompt: "help",
+          cwd: home.dir,
+          session: s1,
+        })) as { readonly session: string };
+        expect(yield* opened(script, demo, child)).toMatchObject({ _tag: "Opened" });
         yield* created(script, s3, project);
         yield* opened(script, demo, s3);
-        yield* promise(() =>
-          window.page
-            .locator('nav[aria-label="Sessions"]')
-            .getByRole("button", { name: s3 })
-            .waitFor({ timeout: 2_000 }),
-        );
-        expect((yield* treeShown(window))[0]).toStrictEqual(["demo", s1, s2, s3]);
+        yield* promise(() => nav.getByRole("button", { name: s3 }).waitFor({ timeout: 2_000 }));
+        expect(yield* treeShown(window)).toStrictEqual([["demo", s1, s2, s3]]);
+        expect(yield* promise(() => nav.innerText())).not.toContain(child);
 
         const { id: retired } = (yield* script("pico/workspaces/create", {
           name: "retired",
           projects: [`${home.dir}/retired`],
         })) as { readonly id: string };
-        yield* opened(script, retired, child);
-        yield* settled(treeShown(window), (groups) => groups.length === 3);
-        yield* script("pico/workspaces/patch", { id: retired, archived: true });
+        yield* created(script, s4, home.dir);
+        yield* opened(script, retired, s4);
         yield* settled(treeShown(window), (groups) => groups.length === 2);
         expect(yield* treeShown(window)).toStrictEqual([
           ["demo", s1, s2, s3],
-          ["Other sessions", s0, [child]],
+          ["retired", s4],
         ]);
+        yield* script("pico/workspaces/patch", { id: retired, archived: true });
+        yield* settled(treeShown(window), (groups) => groups.length === 1);
+        expect(yield* treeShown(window)).toStrictEqual([["demo", s1, s2, s3]]);
 
         yield* clickSession(window, s1);
         yield* settled(panels(window), (layout) => layout.length === 2);

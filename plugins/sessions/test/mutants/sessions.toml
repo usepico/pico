@@ -710,80 +710,45 @@ catcher = { test = 'plugins/sessions/src/spawn.test.ts', title = "answers at onc
 
 [[mutant]]
 id = 'sessions ui: archived workspaces show in the tree'
-file = 'plugins/sessions/src/tree.ts'
-find = '.filter(({ workspace }) => !workspace.archived)'
-replace = '.filter(() => true)'
-catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'groups each workspace that is not archived with its sessions in the order they opened there, nests a child under its parent, puts sessions in no workspace last under Other sessions, and follows each list as it changes' }
-
-[[mutant]]
-id = 'sessions ui: a child also shows at the top of its group'
-file = 'plugins/sessions/src/tree.ts'
-find = 'ids.filter((id) => shown.has(id) && !nested.has(id))'
-replace = 'ids.filter((id) => shown.has(id))'
-catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'groups each workspace that is not archived with its sessions in the order they opened there, nests a child under its parent, puts sessions in no workspace last under Other sessions, and follows each list as it changes' }
+file = 'plugins/sessions/src/ui.ts'
+find = '.subscribe(WorkspacesApi.actions.watch, {})'
+replace = '.subscribe(WorkspacesApi.actions.watch, {}).pipe(Stream.zipLatestWith(daemon.subscribe(WorkspacesApi.actions.watch, { archived: true }), (open, archived) => [...open, ...archived]))'
+catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'groups each workspace that is not archived with its sessions in the order they opened there, leaves out sessions in no workspace and sessions that no longer exist, and follows each list as it changes' }
 
 [[mutant]]
 id = 'sessions ui: a session that no longer exists still shows in its workspace'
 file = 'plugins/sessions/src/tree.ts'
-find = '[...open.flatMap((each) => each.sessions), ...other].filter((id) => cwds.has(id)),'
-replace = '[...open.flatMap((each) => each.sessions), ...other],'
-catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'groups each workspace that is not archived with its sessions in the order they opened there, nests a child under its parent, puts sessions in no workspace last under Other sessions, and follows each list as it changes' }
+find = 'return cwd === undefined || isChild.has(id) ? [] : [{ id, cwd }];'
+replace = 'return isChild.has(id) ? [] : [{ id, cwd: cwd ?? "" }];'
+catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'groups each workspace that is not archived with its sessions in the order they opened there, leaves out sessions in no workspace and sessions that no longer exist, and follows each list as it changes' }
 
 [[mutant]]
-id = 'sessions ui: a child nests under a parent that does not show'
+id = 'sessions ui: sessions in no workspace show in a group of their own'
 file = 'plugins/sessions/src/tree.ts'
-find = 'if (shows(parent)) kids.set'
-replace = 'kids.set'
-catcher = { test = 'plugins/sessions/src/ui.test.ts', title = "nests a child under a parent that shows, also when the child's workspace is archived, and otherwise shows the child only in its own group" }
+find = 'return workspaces.map('
+replace = 'return [...workspaces, { workspace: { id: "other", name: "Other sessions" }, sessions: sessions.map(({ id }) => id).filter((id) => !workspaces.some((each) => each.sessions.includes(id))) }].map('
+catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'groups each workspace that is not archived with its sessions in the order they opened there, leaves out sessions in no workspace and sessions that no longer exist, and follows each list as it changes' }
 
 [[mutant]]
-id = 'sessions ui: a child in an archived workspace is hidden under a parent that shows'
+id = 'sessions ui: a child session shows in its workspace'
 file = 'plugins/sessions/src/tree.ts'
-find = 'if (shows(parent)) kids.set'
-replace = 'if (shows(parent) && shown.has(child)) kids.set'
-catcher = { test = 'plugins/sessions/src/ui.test.ts', title = "nests a child under a parent that shows, also when the child's workspace is archived, and otherwise shows the child only in its own group" }
+find = 'cwd === undefined || isChild.has(id)'
+replace = 'cwd === undefined'
+catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'shows no child session, whatever workspace it opened in and whether its parent shows' }
 
 [[mutant]]
-id = 'sessions ui: a grandchild in an archived workspace is hidden under its nested parent'
-file = 'plugins/sessions/src/tree.ts'
-find = 'if (shows(parent)) kids.set'
-replace = 'if (shown.has(parent)) kids.set'
-catcher = { test = 'plugins/sessions/src/ui.test.ts', title = "nests a child under a parent that shows, also when the child's workspace is archived, and otherwise shows the child only in its own group" }
-
-[[mutant]]
-id = 'sessions ui: a child that no longer exists shows under its parent'
-file = 'plugins/sessions/src/tree.ts'
-find = 'children.filter(({ child }) => cwds.has(child))'
-replace = 'children.filter(() => true)'
-catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'groups each workspace that is not archived with its sessions in the order they opened there, nests a child under its parent, puts sessions in no workspace last under Other sessions, and follows each list as it changes' }
-
-[[mutant]]
-id = "sessions ui: a session of an archived workspace takes its child out of the child's group"
-file = 'plugins/sessions/src/tree.ts'
-find = '[...open.flatMap((each) => each.sessions), ...other]'
-replace = '[...workspaces.flatMap((each) => each.sessions), ...other]'
-catcher = { test = 'plugins/sessions/src/ui.test.ts', title = "nests a child under a parent that shows, also when the child's workspace is archived, and otherwise shows the child only in its own group" }
-
-[[mutant]]
-id = 'sessions ui: Other sessions repeats sessions that are in a workspace'
-file = 'plugins/sessions/src/tree.ts'
-find = '.filter((id) => !inWorkspace.has(id))'
-replace = '.filter(() => true)'
-catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'groups each workspace that is not archived with its sessions in the order they opened there, nests a child under its parent, puts sessions in no workspace last under Other sessions, and follows each list as it changes' }
-
-[[mutant]]
-id = 'sessions ui: sessions of archived workspaces show under Other sessions'
+id = 'sessions ui: the tree reads no children'
 file = 'plugins/sessions/src/ui.ts'
-find = 'daemon.subscribe(WorkspacesApi.actions.watch, { archived: true }),'
-replace = 'Stream.succeed<ReadonlyArray<Workspace>>([]),'
-catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'groups each workspace that is not archived with its sessions in the order they opened there, nests a child under its parent, puts sessions in no workspace last under Other sessions, and follows each list as it changes' }
+find = 'daemon.subscribe(SessionsApi.actions.children, {}),'
+replace = 'Stream.succeed([]),'
+catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'shows no child session, whatever workspace it opened in and whether its parent shows' }
 
 [[mutant]]
 id = 'sessions ui: an empty workspace shows nothing under its name'
 file = 'plugins/sessions/src/tree-view.ts'
 find = '? h.p("No sessions")'
 replace = '? null'
-catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'groups each workspace that is not archived with its sessions in the order they opened there, nests a child under its parent, puts sessions in no workspace last under Other sessions, and follows each list as it changes' }
+catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'groups each workspace that is not archived with its sessions in the order they opened there, leaves out sessions in no workspace and sessions that no longer exist, and follows each list as it changes' }
 
 [[mutant]]
 id = "sessions ui: a clicked session opens in a tab of the tree's Panel"

@@ -23,17 +23,15 @@ const lists = Lists.toLayer(
       daemon
         .subscribe(WorkspacesApi.actions.sessions, { workspace: workspace.id })
         .pipe(Stream.map((sessions) => ({ workspace, sessions })));
-    const workspaces = Stream.zipLatestAll(
-      daemon.subscribe(WorkspacesApi.actions.watch, {}),
-      daemon.subscribe(WorkspacesApi.actions.watch, { archived: true }),
-    ).pipe(
-      Stream.switchMap(([open, archived]) => {
-        const all = [...open, ...archived];
-        return all.length === 0
-          ? Stream.succeed<ReadonlyArray<InWorkspace>>([])
-          : Stream.zipLatestAll(...all.map(inWorkspace));
-      }),
-    );
+    const workspaces = daemon
+      .subscribe(WorkspacesApi.actions.watch, {})
+      .pipe(
+        Stream.switchMap((open) =>
+          open.length === 0
+            ? Stream.succeed<ReadonlyArray<InWorkspace>>([])
+            : Stream.zipLatestAll(...open.map(inWorkspace)),
+        ),
+      );
     return Stream.zipLatestAll(
       workspaces,
       daemon.subscribe(SessionsApi.actions.children, {}),

@@ -30,7 +30,7 @@ const s9 = sessionId(9);
 
 describe("the session tree", () => {
   it.effect(
-    "groups each workspace that is not archived with its sessions in the order they opened there, nests a child under its parent, puts sessions in no workspace last under Other sessions, and follows each list as it changes",
+    "groups each workspace that is not archived with its sessions in the order they opened there, leaves out sessions in no workspace and sessions that no longer exist, and follows each list as it changes",
     () =>
       Effect.gen(function* () {
         const daemon = yield* daemonDouble;
@@ -38,22 +38,19 @@ describe("the session tree", () => {
         const old = workspace(2, "old", true);
         const empty = workspace(3, "empty");
         yield* daemon.set.workspaces([demo, old, empty]);
-        yield* daemon.set.members(demo.id, [s2, s1, s4]);
+        yield* daemon.set.members(demo.id, [s2, s1]);
         yield* daemon.set.members(old.id, [s9]);
-        yield* daemon.set.children([{ parent: s1, child: s4 }]);
         yield* daemon.set.sessions([
           { id: s0, cwd: "/tmp/other" },
           { id: s1, cwd: "/tmp/demo" },
           { id: s2, cwd: "/tmp/demo" },
-          { id: s4, cwd: "/tmp/demo/child" },
           { id: s9, cwd: "/tmp/old" },
         ]);
         const element = yield* show(daemon.layer, null);
         yield* settled(() => treeOf(element).length > 0);
         expect(treeOf(element)).toStrictEqual([
-          ["demo", `${s2} /tmp/demo`, `${s1} /tmp/demo`, [`${s4} /tmp/demo/child`]],
+          ["demo", `${s2} /tmp/demo`, `${s1} /tmp/demo`],
           ["empty"],
-          ["Other sessions", `${s0} /tmp/other`],
         ]);
         expect(element.querySelector('section[aria-label="empty"]')?.textContent).toBe(
           "emptyNo sessions",
@@ -64,79 +61,60 @@ describe("the session tree", () => {
           { id: s1, cwd: "/tmp/demo" },
           { id: s2, cwd: "/tmp/demo" },
           { id: s3, cwd: "/tmp/demo" },
-          { id: s4, cwd: "/tmp/demo/child" },
           { id: s9, cwd: "/tmp/old" },
         ]);
-        yield* daemon.set.members(demo.id, [s2, s1, s4, s3]);
-        yield* settled(() => treeOf(element)[0]?.length === 5);
-        expect(treeOf(element)[0]).toStrictEqual([
-          "demo",
-          `${s2} /tmp/demo`,
-          `${s1} /tmp/demo`,
-          [`${s4} /tmp/demo/child`],
-          `${s3} /tmp/demo`,
+        yield* daemon.set.members(demo.id, [s2, s1, s3]);
+        yield* settled(() => treeOf(element)[0]?.length === 4);
+        expect(treeOf(element)).toStrictEqual([
+          ["demo", `${s2} /tmp/demo`, `${s1} /tmp/demo`, `${s3} /tmp/demo`],
+          ["empty"],
         ]);
 
         yield* daemon.set.workspaces([demo, old, empty, workspace(4, "later")]);
-        yield* daemon.set.children([
-          { parent: s1, child: s4 },
-          { parent: s0, child: s2 },
-          { parent: s2, child: s3 },
-        ]);
         yield* daemon.set.sessions([
+          { id: s0, cwd: "/tmp/other" },
           { id: s2, cwd: "/tmp/demo" },
-          { id: s4, cwd: "/tmp/demo/child" },
+          { id: s3, cwd: "/tmp/demo" },
         ]);
-        const expected = [
-          ["demo", `${s2} /tmp/demo`, `${s4} /tmp/demo/child`],
-          ["empty"],
-          ["later"],
-        ];
+        const expected = [["demo", `${s2} /tmp/demo`, `${s3} /tmp/demo`], ["empty"], ["later"]];
         yield* settled(() => JSON.stringify(treeOf(element)) === JSON.stringify(expected));
         expect(treeOf(element)).toStrictEqual(expected);
       }).pipe(Effect.scoped),
   );
 
   it.effect(
-    "nests a child under a parent that shows, also when the child's workspace is archived, and otherwise shows the child only in its own group",
+    "shows no child session, whatever workspace it opened in and whether its parent shows",
     () =>
       Effect.gen(function* () {
         const daemon = yield* daemonDouble;
         const demo = workspace(1, "demo");
         const old = workspace(2, "old", true);
         yield* daemon.set.workspaces([demo, old]);
-        yield* daemon.set.members(demo.id, [s1, s2]);
-        yield* daemon.set.members(old.id, [s9, s3, s5, s6, s7]);
+        yield* daemon.set.members(demo.id, [s1, s4, s2, s5, s6, s7]);
+        yield* daemon.set.members(old.id, [s9, s3]);
         yield* daemon.set.children([
-          { parent: s9, child: s1 },
-          { parent: s2, child: s3 },
-          { parent: s3, child: s7 },
+          { parent: s1, child: s4 },
           { parent: s0, child: s5 },
           { parent: s9, child: s6 },
+          { parent: s4, child: s7 },
+          { parent: s2, child: s3 },
         ]);
-        yield* daemon.set.sessions([
-          { id: s0, cwd: "/tmp/other" },
-          { id: s1, cwd: "/tmp/demo" },
-          { id: s2, cwd: "/tmp/demo" },
-          { id: s3, cwd: "/tmp/old" },
-          { id: s5, cwd: "/tmp/old" },
-          { id: s6, cwd: "/tmp/old" },
-          { id: s7, cwd: "/tmp/old" },
-          { id: s9, cwd: "/tmp/old" },
-        ]);
+        yield* daemon.set.sessions(
+          [s0, s1, s2, s3, s4, s5, s6, s7, s9].map((id) => ({ id, cwd: "/tmp/demo" })),
+        );
         const element = yield* show(daemon.layer, null);
         yield* settled(() => treeOf(element).length > 0);
-        expect(treeOf(element)).toStrictEqual([
-          ["demo", `${s1} /tmp/demo`, `${s2} /tmp/demo`, [`${s3} /tmp/old`, [`${s7} /tmp/old`]]],
-          ["Other sessions", `${s0} /tmp/other`, [`${s5} /tmp/old`]],
-        ]);
+        expect(treeOf(element)).toStrictEqual([["demo", `${s1} /tmp/demo`, `${s2} /tmp/demo`]]);
       }).pipe(Effect.scoped),
   );
 
   it.effect("opens a clicked session's chat beside the tree", () =>
     Effect.gen(function* () {
       const daemon = yield* daemonDouble;
-      yield* daemon.set.sessions([{ id: s0, cwd: "/tmp/other" }]);
+      const demo = workspace(1, "demo");
+      yield* daemon.set.workspaces([demo]);
+      yield* daemon.set.members(demo.id, [s0]);
+      yield* daemon.set.sessions([{ id: s0, cwd: "/tmp/demo" }]);
       const element = yield* show(daemon.layer, null);
       yield* settled(() => element.querySelector("nav button") !== null);
       click(element, "nav button");

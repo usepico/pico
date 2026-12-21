@@ -74,9 +74,22 @@ describe("the session tree", () => {
         ]);
 
         yield* daemon.set.workspaces([demo, old, empty, workspace(4, "later")]);
-        yield* daemon.set.sessions([{ id: s1, cwd: "/tmp/demo" }]);
-        yield* settled(() => treeOf(element).length === 3);
-        expect(treeOf(element)).toStrictEqual([["demo", `${s1} /tmp/demo`], ["empty"], ["later"]]);
+        yield* daemon.set.children([
+          { parent: s1, child: s4 },
+          { parent: s0, child: s2 },
+          { parent: s2, child: s3 },
+        ]);
+        yield* daemon.set.sessions([
+          { id: s2, cwd: "/tmp/demo" },
+          { id: s4, cwd: "/tmp/demo/child" },
+        ]);
+        const expected = [
+          ["demo", `${s2} /tmp/demo`, `${s4} /tmp/demo/child`],
+          ["empty"],
+          ["later"],
+        ];
+        yield* settled(() => JSON.stringify(treeOf(element)) === JSON.stringify(expected));
+        expect(treeOf(element)).toStrictEqual(expected);
       }).pipe(Effect.scoped),
   );
 

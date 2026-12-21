@@ -724,3 +724,10 @@ find = '''    <style>${dockviewCss}</style>
 '''
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = "keeps a tab's content as it is when the tab is dragged into another Panel, to a Panel's edge, onto another Space or onto the new-Space button" }
+
+[[mutant]]
+id = 'desktop layout: the strip, Panels and menu get no class names'
+file = 'plugins/ui/desktop/src/page/layout/element.ts'
+find = '  made.className = className;'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = "opens on one Space holding one empty Panel, lists in a Panel's + menu the Features a plugin offers that need no props and why a plugin offers none, and focuses a tab opened twice" }

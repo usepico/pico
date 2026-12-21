@@ -507,16 +507,18 @@ catcher = { test = 'plugins/transcript/src/follow.test.ts', title = 'delivers ev
 id = 'transcript: follow of a session that does not exist waits'
 file = 'plugins/transcript/src/follow.ts'
 find = '''
-    if (!(yield* exists)) return yield* ActionFailed.failed(`no session has the id ${session}`);
+    if (!(yield* Effect.orDie(followed.bind))) {
 '''
-replace = ''
+replace = '''
+    if (false) {
+'''
 catcher = { test = 'plugins/transcript/src/follow.test.ts', title = 'fails naming the session when no session has its id' }
 
 [[mutant]]
 id = 'transcript: follow goes on after its session is deleted'
 file = 'plugins/transcript/src/follow.ts'
 find = '''
-        if (!(yield* exists)) return [page, Option.none()] as const;
+        if (state === "deleted") return [page, Option.none()] as const;
 '''
 replace = ''
 catcher = { test = 'plugins/transcript/src/follow.test.ts', title = 'fails naming the session when no session has its id' }
@@ -551,7 +553,7 @@ catcher = { test = 'plugins/transcript/src/follow.test.ts', title = 'delivers ev
 [[mutant]]
 id = 'transcript: follow goes on into a new session that takes its id'
 file = 'plugins/transcript/src/follow.ts'
-find = '        if (yield* replaced) return [[], Option.none()] as const;'
+find = '        if (state === "replaced") return [[], Option.none()] as const;'
 replace = ''
 catcher = { test = 'plugins/transcript/src/follow.test.ts', title = 'ends without an entry of a session created later with the same id' }
 

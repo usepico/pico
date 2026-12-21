@@ -5,6 +5,10 @@ import type { SessionId } from "./ids.ts";
 
 export const sessions = (sql: SqlClient.SqlClient, changed: Effect.Effect<void>) => {
   const watching = new Map<SessionId, Set<{ replaced: boolean }>>();
+  const find = (id: SessionId) =>
+    Effect.map(sql<{ readonly cwd: string }>`SELECT cwd FROM sessions WHERE id = ${id}`, ([row]) =>
+      row === undefined ? null : { id, cwd: row.cwd },
+    );
   return {
     create: (id: SessionId, cwd: string) =>
       sql.withTransaction(
@@ -21,7 +25,7 @@ export const sessions = (sql: SqlClient.SqlClient, changed: Effect.Effect<void>)
           return { _tag: "Created" } as const;
         }),
       ),
-    replaced: (id: SessionId) =>
+    follow: (id: SessionId) =>
       Effect.map(
         Effect.acquireRelease(
           Effect.sync(() => {
@@ -37,17 +41,29 @@ export const sessions = (sql: SqlClient.SqlClient, changed: Effect.Effect<void>)
               if (set?.size === 0) watching.delete(id);
             }),
         ),
-        (instance) => Effect.sync(() => instance.replaced),
+        (instance) => ({
+          bind: sql.withTransaction(
+            Effect.map(find(id), (found) => {
+              instance.replaced = false;
+              return found !== null;
+            }),
+          ),
+          read: <A, E, R>(read: Effect.Effect<A, E, R>) =>
+            sql.withTransaction(
+              Effect.all([
+                read,
+                Effect.map(find(id), (found) =>
+                  instance.replaced ? "replaced" : found === null ? "deleted" : "same",
+                ),
+              ]),
+            ),
+        }),
       ),
     list: sql<{
       readonly id: SessionId;
       readonly cwd: string;
     }>`SELECT id, cwd FROM sessions ORDER BY id`,
-    find: (id: SessionId) =>
-      Effect.map(
-        sql<{ readonly cwd: string }>`SELECT cwd FROM sessions WHERE id = ${id}`,
-        ([row]) => (row === undefined ? null : { id, cwd: row.cwd }),
-      ),
+    find,
     delete: (id: SessionId) =>
       Effect.gen(function* () {
         const deleted = yield* sql`DELETE FROM sessions WHERE id = ${id} RETURNING id`;

@@ -9,9 +9,14 @@ export const childPairs = (store: Store, rows: ChildRows) =>
   Effect.gen(function* () {
     const changed = yield* store.changed;
     const sessions = yield* Actions.subscribe(TranscriptApi.actions.sessions, {});
-    const pairs = Effect.flatMap(Effect.orDie(store.pairs), (pairs) =>
-      Effect.filter(pairs, ({ child }) => rows.stands(child)),
-    );
+    const pairs = Effect.gen(function* () {
+      const pairs = yield* Effect.orDie(store.pairs);
+      const listed = yield* Actions.call(TranscriptApi.actions.list, {});
+      const ids = new Set(listed.map(({ id }) => id));
+      return yield* Effect.filter(pairs, ({ child }) =>
+        ids.has(child) ? rows.listedStands(child) : Effect.succeed(false),
+      );
+    });
     return Stream.merge(Stream.fromQueue(changed), sessions).pipe(
       Stream.mapEffect(() => pairs),
       Stream.changes,

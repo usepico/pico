@@ -539,11 +539,18 @@ replace = '''
 catcher = { test = 'plugins/sessions/src/answers.test.ts', title = 'are CwdNotFound for a relative, missing or file cwd, ProfileNotFound with the known profiles, and NotYourChild for a session the caller did not start, and none starts a session or a job' }
 
 [[mutant]]
-id = 'sessions: children keeps a deleted child until pico/sessions forgets it'
+id = 'sessions: children keeps a child whose session is gone until pico/sessions forgets it'
 file = 'plugins/sessions/src/children.ts'
-find = 'Effect.filter(pairs, ({ child }) => rows.stands(child)),'
-replace = 'Effect.succeed(pairs),'
-catcher = { test = 'plugins/sessions/src/children.test.ts', title = 'first delivers every parent and child pair' }
+find = 'ids.has(child) ? rows.listedStands(child) : Effect.succeed(false),'
+replace = 'rows.listedStands(child),'
+catcher = { test = 'plugins/sessions/src/children.test.ts', title = 'leaves out a child whose session pico/transcript/delete removes directly' }
+
+[[mutant]]
+id = 'sessions: children lists a listed child whose id a new session took after its delete'
+file = 'plugins/sessions/src/rows.ts'
+find = 'deleting.has(child) ? stands(child) : Effect.succeed(true),'
+replace = 'Effect.succeed(true),'
+catcher = { test = 'plugins/sessions/src/children.test.ts', title = 'leaves out a deleted child whose id a new session takes' }
 
 [[mutant]]
 id = 'sessions: children waits for a transcript change before its first item'

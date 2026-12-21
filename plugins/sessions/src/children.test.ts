@@ -152,6 +152,27 @@ describe("children", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect("leaves out a child whose session pico/transcript/delete removes directly", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      const models = yield* scriptedModels;
+      const seen = yield* asUi(
+        dir,
+        models,
+        Effect.gen(function* () {
+          yield* create(R1, dir);
+          const gone = yield* spawned(R1, dir);
+          const next = yield* pairsOf;
+          const items = [yield* next];
+          yield* Actions.call(TranscriptApi.actions.delete, { session: gone });
+          items.push(yield* next);
+          return { gone, items };
+        }),
+      );
+      expect(seen.items).toStrictEqual([[{ parent: R1, child: seen.gone }], []]);
+    }).pipe(Effect.scoped),
+  );
+
   it.effect(
     "leaves out a deleted child whose id a new session takes before pico/sessions forgets it",
     () =>

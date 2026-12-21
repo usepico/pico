@@ -34,7 +34,8 @@ export const childRows = (store: Store, children: Set<SessionId>) => {
       return undefined;
     });
   return {
-    stands,
+    listedStands: (child: SessionId) =>
+      deleting.has(child) ? stands(child) : Effect.succeed(true),
     rowOf,
     forget,
     childrenOf: <E, R>(parent: SessionId, gone: (row: Child) => Effect.Effect<void, E, R>) =>

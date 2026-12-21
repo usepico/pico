@@ -289,6 +289,13 @@ replace = ''
 catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = 'names itself @usepico/ui-desktop, so a launch without --user-data-dir keeps its data apart from other Electron apps' }
 
 [[mutant]]
+id = "desktop daemon: an input its schema rejects is sent anyway before the call fails"
+file = 'plugins/ui/desktop/src/page/service/daemon.ts'
+find = 'const json = yield* encoded(action, input);'
+replace = 'const json = yield* encoded(action, input).pipe(Effect.tapError(() => Effect.flatMap(connection.link, (sending) => (sending._tag === "Connected" ? Effect.ignore(sending.client.call(action.name, input as Schema.Json)) : Effect.void))));'
+catcher = { test = 'plugins/ui/desktop/src/page/service/daemon.test.ts', title = "fails a call whose input the action's schema rejects with Failed and sends nothing, and a call while disconnected with Offline and the reason the connection status shows" }
+
+[[mutant]]
 id = "desktop Daemon: a call sends its input unchecked"
 file = 'plugins/ui/desktop/src/page/service/daemon.ts'
 find = 'const json = yield* encoded(action, input);'
@@ -319,6 +326,20 @@ file = 'plugins/ui/desktop/src/page/service/plugins.ts'
 find = 'actual === bundle.sha256'
 replace = 'actual !== undefined'
 catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "opened while pico/server is down, runs the plugins it ran last from the device store, never imports a stored bundle whose text does not match its sha256, and loads pico/server's copy once it is back" }
+
+[[mutant]]
+id = "desktop plugins: a retry imports the bundle again"
+file = 'plugins/ui/desktop/src/page/service/plugins.ts'
+find = 'imported.get(bundle.sha256) ??'
+replace = 'undefined ??'
+catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "imports each bundle once per window: across three reconnects it neither imports a ui module that is not valid again nor one whose layer failed to build, and builds that layer again until it builds" }
+
+[[mutant]]
+id = "desktop plugins: an import that failed is tried again"
+file = 'plugins/ui/desktop/src/page/service/plugins.ts'
+find = 'Effect.sync(() => imported.set(bundle.sha256, exit))'
+replace = 'Effect.sync(() => Exit.isSuccess(exit) && imported.set(bundle.sha256, exit))'
+catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "imports each bundle once per window: across three reconnects it neither imports a ui module that is not valid again nor one whose layer failed to build, and builds that layer again until it builds" }
 
 [[mutant]]
 id = "desktop plugins: a plugin is loaded again on every list"

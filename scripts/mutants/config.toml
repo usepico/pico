@@ -301,6 +301,13 @@ replace = ''
 catcher = { test = 'scripts/desktop-deps.test.ts', title = "fails a plugin's ./ui entry or a view of the window that reaches the device database, the socket or the window's services through a module of its own" }
 
 [[mutant]]
+id = "ui rule: a package.json imports alias passes unchecked"
+file = 'scripts/ui-reaches.ts'
+find = 'found.specifier.startsWith("#")'
+replace = 'found.specifier.startsWith("#never#")'
+catcher = { test = 'scripts/desktop-deps.test.ts', title = "fails a plugin's ./ui entry or a view of the window that reaches a package.json imports alias, which the rule does not follow" }
+
+[[mutant]]
 id = "check-deps: the ui rule is not run"
 file = 'scripts/check-deps.ts'
 find = '''    ...uiReaches(root, files),

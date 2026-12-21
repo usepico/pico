@@ -147,9 +147,23 @@ export class Plugins extends Context.Service<
           { readonly leave: Effect.Effect<void>; readonly close: Effect.Effect<void> }
         >();
 
+        // Importing a module runs its top level, so each sha256 is imported once per window and a
+        // retry only builds the layer again.
+        const imported = new Map<string, Exit.Exit<unknown, string>>();
+        const exportsOf = (bundle: Bundle, text: Effect.Effect<string, string>) =>
+          Effect.suspend(
+            () =>
+              imported.get(bundle.sha256) ??
+              text.pipe(
+                Effect.flatMap((checkedText) => Effect.exit(importBundle(checkedText))),
+                Effect.tap((exit) => Effect.sync(() => imported.set(bundle.sha256, exit))),
+                Effect.flatten,
+              ),
+          );
+
         const load = (bundle: Bundle, text: Effect.Effect<string, string>) =>
           Effect.gen(function* () {
-            const ui = uiModuleOf(bundle.plugin, yield* importBundle(yield* text));
+            const ui = uiModuleOf(bundle.plugin, yield* exportsOf(bundle, text));
             if (typeof ui === "string") return yield* Effect.fail(ui);
             const scope = yield* Scope.fork(outer, "sequential");
             const context = yield* Layer.buildWithScope(

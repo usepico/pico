@@ -145,6 +145,24 @@ describe("ui rule", () => {
     ).toEqual([]);
   });
 
+  it("fails a plugin's ./ui entry or a view of the window that reaches a package.json imports alias, which the rule does not follow", () => {
+    expect(
+      messages({
+        ...uiPackages,
+        "plugins/ui/test/fixtures/todo/package.json": {
+          name: "@acme/todo",
+          exports: { "./ui": "./src/ui.ts" },
+          imports: { "#socket": "./src/net.ts" },
+        },
+        "plugins/ui/test/fixtures/todo/src/ui.ts": 'import "./helper.ts";\n',
+        "plugins/ui/test/fixtures/todo/src/helper.ts": 'export * from "#socket";\n',
+        "plugins/ui/test/fixtures/todo/src/net.ts": 'export * from "effect/socket/Socket";\n',
+      }),
+    ).toEqual([
+      `plugins/ui/test/fixtures/todo/src/helper.ts:1 imports #socket, which plugins/ui/test/fixtures/todo/src/ui.ts reaches (plugins/ui/test/fixtures/todo/src/ui.ts -> plugins/ui/test/fixtures/todo/src/helper.ts -> #socket): the ui rule does not follow package.json "imports" aliases, so a plugin's ./ui entry and the window's views import their modules by relative path or package name (the ui rule in scripts/check-deps.ts)`,
+    ]);
+  });
+
   it("fails a plugin's ./ui entry or a view of the window that reaches the device database, the socket or the window's services through a module of its own", () => {
     expect(
       messages({

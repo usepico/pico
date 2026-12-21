@@ -14,13 +14,40 @@ import { advancing, picoHome, serveRoutes, startServer } from "../../../test/dae
 
 const withTodo = [{ name: "@acme/todo", definition: todo }];
 
-// The plugin-facing Daemon over the window's connection to the pico/server in serverDir.
+type Link = Effect.Success<Context.Service.Shape<typeof Connection>["link"]>;
+
+// The plugin-facing Daemon over the window's connection to the pico/server in serverDir, with the
+// name of each action it sends over that connection in sent.
 const daemonAt = (serverDir: string) =>
   Effect.gen(function* () {
     const launch = { _tag: "Home", serverDir } as const;
     const origin = yield* serveRoutes(launch);
+    const sent: Array<string> = [];
+    const counted = (link: Link): Link =>
+      link._tag === "Connected"
+        ? {
+            ...link,
+            client: {
+              ...link.client,
+              call: (action, input, options) => {
+                sent.push(action);
+                return link.client.call(action, input, options);
+              },
+            },
+          }
+        : link;
+    const counting = Layer.effect(
+      Connection,
+      Connection.useSync((real) =>
+        Connection.of({
+          link: Effect.map(real.link, counted),
+          links: Stream.map(real.links, counted),
+        }),
+      ),
+    );
     const context = yield* Layer.build(
       DaemonLive.pipe(
+        Layer.provide(counting),
         Layer.provideMerge(Connection.layer(launch, origin)),
         Layer.provide(FetchHttpClient.layer),
       ),
@@ -37,7 +64,7 @@ const daemonAt = (serverDir: string) =>
         Stream.runHead,
         advancing,
       );
-    return { daemon: Context.get(context, Daemon), linked };
+    return { daemon: Context.get(context, Daemon), linked, sent };
   });
 
 describe("Daemon in the window", () => {
@@ -58,14 +85,16 @@ describe("Daemon in the window", () => {
       Effect.gen(function* () {
         const { home, serverDir } = yield* picoHome;
         const server = yield* startServer(home, serverDir, withTodo);
-        const { daemon, linked } = yield* daemonAt(serverDir);
+        const { daemon, linked, sent } = yield* daemonAt(serverDir);
         yield* linked("Connected");
         expect(yield* Effect.flip(daemon.call(TodoApi.actions.add, { text: "" }))).toStrictEqual({
           _tag: "Failed",
           message:
             'invalid input for acme/todo/add: Expected a value with a length of at least 1 at ["text"]',
         });
+        expect(sent).toStrictEqual([]);
         expect(yield* daemon.call(TodoApi.actions.add, { text: "buy milk" })).toBe(1);
+        expect(sent).toStrictEqual(["acme/todo/add"]);
 
         yield* server.stop;
         const notRunning = `pico/server is not running: ${serverDir}/server.json does not exist`;
@@ -76,6 +105,7 @@ describe("Daemon in the window", () => {
         expect(yield* Effect.flip(daemon.call(TodoApi.actions.add, { text: "" }))).toMatchObject({
           _tag: "Failed",
         });
+        expect(sent).toStrictEqual(["acme/todo/add"]);
       }).pipe(Effect.scoped),
   );
 

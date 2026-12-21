@@ -367,6 +367,69 @@ describe("the plugins the window runs", () => {
     30_000,
   );
 
+  it.effect(
+    "imports each bundle once per window: across three reconnects it imports again neither a bundle whose import failed, nor a ui module that is not valid, nor one whose layer failed to build, and builds that layer again until it builds",
+    () =>
+      Effect.gen(function* () {
+        const { home, serverDir } = yield* picoHome;
+        yield* writeFile(`${home}/todo.js`, textA);
+        yield* writeFile(`${home}/notes.js`, notesText);
+        const badText = "// acme/bad, throws when imported\n";
+        yield* writeFile(`${home}/bad.js`, badText);
+        let attempts = 0;
+        const served = bundles([], {
+          [notesText]: { tabs: [] },
+          [textA]: {
+            tabs: [],
+            layer: Layer.effectDiscard(
+              Effect.suspend(() => {
+                attempts += 1;
+                return attempts < 4 ? Effect.fail(`attempt ${attempts}`) : Effect.void;
+              }),
+            ),
+          },
+        });
+        const servedPlugins = [
+          withUi,
+          naming("todo", `${home}/todo.js`),
+          naming("notes", `${home}/notes.js`),
+          naming("bad", `${home}/bad.js`),
+        ];
+        let server = yield* startServer(home, serverDir, servedPlugins);
+        const restart = Effect.map(startServer(home, serverDir, servedPlugins), (next) => {
+          server = next;
+        });
+        const { until, reconnect } = yield* pluginsWith(
+          serverDir,
+          yield* deviceStore,
+          served.importBundle,
+        );
+        const failed = (attempt: number) => (plugins: ReadonlyArray<Plugin>) =>
+          plugins.some(
+            (plugin) =>
+              plugin.plugin === "acme/todo" &&
+              plugin._tag === "Broken" &&
+              plugin.problem.includes(`attempt ${attempt}`),
+          );
+        yield* until(failed(1));
+        for (const attempt of [2, 3]) {
+          yield* server.stop;
+          yield* reconnect(restart);
+          yield* until(failed(attempt));
+        }
+        yield* server.stop;
+        yield* reconnect(restart);
+        const plugins = yield* until(loaded("acme/todo", sha256Of(textA)));
+        expect(problems(plugins).toSorted()).toStrictEqual([
+          "Loaded",
+          `no module ${badText}`,
+          "the ui module of acme/notes does not provide an export named 'layer'",
+        ]);
+        expect(served.imported.toSorted()).toStrictEqual([badText, notesText, textA].toSorted());
+      }).pipe(Effect.scoped),
+    30_000,
+  );
+
   it.effect("names a plugin whose ui module does not export a layer and Features as tabs", () =>
     Effect.gen(function* () {
       const { home, serverDir } = yield* picoHome;

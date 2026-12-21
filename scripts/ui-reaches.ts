@@ -8,6 +8,9 @@ import { sourceFile, testFile } from "./test-import-rules.ts";
 const uiRule =
   "a plugin's ./ui entry and the window's views reach pico/server only through Daemon from @usepico/ui/client and keep their data in Query and Command services; the window's page/service/ code owns the connection, the worker and the device database (the ui rule in scripts/check-deps.ts)";
 
+const aliasProblem =
+  "the ui rule does not follow package.json \"imports\" aliases, so a plugin's ./ui entry and the window's views import their modules by relative path or package name (the ui rule in scripts/check-deps.ts)";
+
 const moduleFile = /\.[cm]?[jt]sx?$/u;
 
 const bannedImport =
@@ -44,7 +47,12 @@ export const uiReaches = (root: string, files: ReadonlyArray<string>): Violation
       const source = readFileSync(join(root, file), "utf8");
       for (const found of reaches(source, file.endsWith("x"))) {
         const targets = resolveImports(file, found.specifier);
-        if (bannedImport.test(found.specifier) || targets.some(bannedFile)) {
+        const problem = found.specifier.startsWith("#")
+          ? aliasProblem
+          : bannedImport.test(found.specifier) || targets.some(bannedFile)
+            ? uiRule
+            : undefined;
+        if (problem !== undefined) {
           const key = `${file}:${found.line}:${found.specifier}`;
           if (reported.has(key)) continue;
           reported.add(key);
@@ -53,7 +61,7 @@ export const uiReaches = (root: string, files: ReadonlyArray<string>): Violation
             file,
             line: found.line,
             specifier: found.specifier,
-            message: `${file}:${found.line} imports ${found.specifier}, which ${entry} reaches (${[...via, found.specifier].join(" -> ")}): ${uiRule}`,
+            message: `${file}:${found.line} imports ${found.specifier}, which ${entry} reaches (${[...via, found.specifier].join(" -> ")}): ${problem}`,
           });
           continue;
         }

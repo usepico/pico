@@ -562,3 +562,87 @@ file = 'plugins/models/src/api.ts'
 find = 'contextWindow: Schema.NullOr(Schema.Finite).annotate({'
 replace = 'contextWindow: Schema.Finite.annotate({'
 catcher = { test = 'plugins/models/src/reply.test.ts', title = 'answers the context window pi-catalog lists for a catalog model pico/models supports, with or without an effort it lists, and null when the catalog lists none' }
+
+[[mutant]]
+id = 'models: pico reads no login omp still holds in its WAL'
+file = 'plugins/models/src/credentials.ts'
+find = '    const walOf = Effect.flatMap(fs.exists(`${file}-wal`), (exists) =>'
+replace = '    const walOf = Effect.flatMap(fs.exists(``), (exists) =>'
+catcher = { test = 'plugins/models/src/credentials.test.ts', title = 'reaches the next call when omp logs in after pico started' }
+
+[[mutant]]
+id = 'models: an edited reply replays its thinking without its signature'
+file = 'plugins/models/src/native.ts'
+find = '      ? block.type === "thinking" && block.thinking === part.text'
+replace = '      ? false'
+catcher = { test = 'plugins/models/src/provider.test.ts', title = 'replays the parts of a reply a plugin edited as edited, and the rest with their signatures' }
+
+[[mutant]]
+id = "models: a user's image is refused as invalid input"
+file = 'plugins/models/src/content.ts'
+find = '  type: Schema.Literal("image"),'
+replace = '  type: Schema.Literal(""),'
+catcher = { test = 'plugins/models/src/provider.test.ts', title = "sends a user's image to the model" }
+
+[[mutant]]
+id = 'models: pi-ai sends a request again after a 408'
+file = 'plugins/models/src/retry-guard.ts'
+find = '  status === 408 || status === 409 || status === 429 || status >= 500;'
+replace = '  status === 409 || status === 429 || status >= 500;'
+catcher = { test = 'plugins/models/src/retry-guard.test.ts', title = 'anthropic-messages: a 408 ends the call after one request' }
+
+[[mutant]]
+id = 'models: a usage limit with one key answers that omp holds no credentials'
+file = 'plugins/models/src/credentials.ts'
+find = '      else if (context.error === undefined) refusal = sealed(provider) ? "Sealed" : "NoCredentials";'
+replace = '      else if (true) refusal = sealed(provider) ? "Sealed" : "NoCredentials";'
+catcher = { test = 'plugins/models/src/credentials.test.ts', title = 'stays byte for byte as it was through a reply, a usage limit, a refused key and a 503' }
+
+[[mutant]]
+id = 'models: a JSON-escaped key with text after it shows in a failure'
+file = 'plugins/models/src/call-model.ts'
+find = 'JSON.stringify(secret).slice(1, -1);'
+replace = 'JSON.stringify(secret).slice(1);'
+catcher = { test = 'plugins/models/src/provider.test.ts', title = 'anthropic-messages: keeps a key out of a failure that echoes it JSON-escaped, with text after it' }
+
+[[mutant]]
+id = 'models: reply times out after 1 minute'
+file = 'plugins/models/src/api.ts'
+find = 'timeout: Duration.minutes(10),'
+replace = 'timeout: Duration.minutes(1),'
+catcher = { test = 'plugins/models/src/reply.test.ts', title = "fails with the kernel's Timeout after 10 minutes without a reply, not before" }
+
+[[mutant]]
+id = 'models: pi-utils rewrites an install-id file with text before its id'
+file = 'plugins/models/src/pi-files.ts'
+find = 'const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;'
+replace = 'const uuid = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;'
+catcher = { test = 'plugins/models/src/own-process.test.ts', title = "sends an install id of its own, and leaves omp's file as it was, when the install-id omp left under the homedir holds two ids run together" }
+
+[[mutant]]
+id = "models: pi-ai's loop guard cuts a reply whose thinking repeats"
+file = 'plugins/models/src/call-model.ts'
+find = '          loopGuard: { enabled: false },'
+replace = '          loopGuard: { enabled: true },'
+catcher = { test = 'plugins/models/src/retry-guard.test.ts', title = 'openai-responses: answers a reply whose thinking repeats one sentence, after one request' }
+
+[[mutant]]
+id = 'models: an overloaded error after the reply began is rejected'
+file = 'plugins/models/src/model-error.ts'
+find = '      (status === undefined || AIError.isTransientStatus(status)));'
+replace = '      (status !== undefined && AIError.isTransientStatus(status)));'
+catcher = { test = 'plugins/models/src/retry-guard.test.ts', title = 'anthropic-messages: an overloaded error after the reply began is transient, and a 400 pi-ai counts as transient is rejected, after one request each' }
+
+[[mutant]]
+id = 'models: a stored key pi-ai sends in a request body shows in a failure'
+file = 'plugins/models/src/credentials.ts'
+find = '    sent.add(key.apiKey);'
+replace = ''
+catcher = { test = 'plugins/models/src/provider.test.ts', title = 'keeps a token pi-ai fetched and sent in the request body out of a failure' }
+
+[[mutant]]
+id = 'models: a login token echoed without its scheme shows in a failure'
+file = 'plugins/models/src/retry-guard.ts'
+find = '      for (const secret of [value, value.replace(scheme, "")])'
+replace = '      for (const secret of [value])'
+catcher = { test = 'plugins/models/src/provider.test.ts', title = 'keeps the login token pi-ai sends out of a failure that echoes it' }

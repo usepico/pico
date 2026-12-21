@@ -1,9 +1,12 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Result from "effect/Result";
+import * as TestClock from "effect/testing/TestClock";
 import type { ActionFailed } from "@usepico/kernel-api";
 import { type ModelRef, ModelsApi, ToolName } from "@usepico/models/api";
-import { fakeModel, reply } from "../test/fake-model.ts";
+import { fakeModel, hang, reply } from "../test/fake-model.ts";
 import { authFile, startModels, tempDir, user } from "../test/models.ts";
 
 const gpt5: ModelRef = { provider: "openai", model: "gpt-5" };
@@ -192,6 +195,20 @@ describe("pico/models/reply", () => {
         }
         expect(fake.seen).toEqual([]);
       }).pipe(Effect.scoped),
+  );
+
+  it.effect("fails with the kernel's Timeout after 10 minutes without a reply, not before", () =>
+    Effect.gen(function* () {
+      const { fake, models } = yield* started;
+      fake.answer([hang]);
+      const call = outcome(models.reply({ model: gpt5, messages: [user("Hi.")] }));
+      const fiber = yield* Effect.forkChild(call);
+      yield* Effect.promise(() => fake.received);
+      yield* TestClock.adjust(Duration.millis(10 * 60_000 - 1));
+      expect(fiber.pollUnsafe()).toBeUndefined();
+      yield* TestClock.adjust(Duration.millis(1));
+      expect(yield* Fiber.join(fiber)).toMatchObject({ _tag: "Timeout" });
+    }).pipe(Effect.scoped),
   );
 
   it.effect("sends a model's effort as its reasoning effort, and none without one", () =>

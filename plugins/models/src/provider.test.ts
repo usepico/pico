@@ -1,6 +1,12 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { type Message, type ModelRef, ToolCallId, ToolName } from "@usepico/models/api";
+import {
+  type Message,
+  type ModelRef,
+  type ReplyPart,
+  ToolCallId,
+  ToolName,
+} from "@usepico/models/api";
 import { anthropicEvents } from "@usepico/models/testing";
 import {
   devin,
@@ -226,6 +232,72 @@ describe("the pico/models provider", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "replays the parts of a reply a plugin edited as edited, and the rest with their signatures",
+    () =>
+      Effect.gen(function* () {
+        const { fake, models } = yield* started;
+        const editing = (edit: (part: ReplyPart) => ReplyPart) => (message: Message) =>
+          message.role === "assistant" ? { ...message, parts: message.parts.map(edit) } : message;
+        const newInput = editing((p) => (p.type === "call" ? { ...p, input: { value: 2 } } : p));
+        const thinkingCall = signedCall.filter(({ type }) => type !== "text");
+        fake.answer([reply(signedCall), reply(signedCall), reply(thinkingCall), reply([])]);
+        const opus = yield* models.reply(request(opusRef, [user("Echo 1.")], tools));
+        const luna = yield* models.reply(request(lunaRef, [user("Echo 1.")], tools));
+        const opusCall = yield* models.reply(request(opusRef, [user("Echo 1.")], tools));
+        const said = editing((p) => (p.type === "call" ? p : { ...p, text: `${p.text}, edited` }));
+        yield* models.reply(request(opusRef, afterCall(opusRef, opus, said), tools));
+        // pi-ai names an unsigned message after its place in the conversation, here not the fake's msg_1.
+        yield* models.reply(request(lunaRef, [user("Hi."), ...afterCall(lunaRef, luna, newInput)]));
+        const ok: Message = {
+          role: "assistant",
+          model: opusRef,
+          parts: [{ type: "text", text: "Ok." }],
+        };
+        yield* models.reply(
+          request(opusRef, [...afterCall(opusRef, opusCall, newInput), ok, user("Again.")]),
+        );
+        expect(sent(fake.seen[3]?.body)).toMatchObject([
+          { role: "user" },
+          {
+            role: "assistant",
+            content: [{ type: "text", text: "Echoing., edited" }, { type: "tool_use" }],
+          },
+          { role: "user" },
+        ]);
+        expect(sent(fake.seen[4]?.body)).toMatchObject([
+          { role: "developer" },
+          { role: "user" },
+          { role: "user" },
+          { type: "reasoning", encrypted_content: "sig-1" },
+          { type: "message", id: "msg_1", content: [{ type: "output_text", text: "Echoing." }] },
+          { type: "function_call", call_id: "call_1", arguments: '{"value":2}' },
+          { type: "function_call_output" },
+        ]);
+        expect(textOf(fake.seen[5]?.body)).toContain('"signature":"sig-1"');
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("sends a user's image to the model", () =>
+    Effect.gen(function* () {
+      const { fake, models } = yield* started;
+      fake.answer([reply([{ type: "text", text: "A cat." }])]);
+      const data = new TextEncoder().encode("png-bytes");
+      const image: Message = {
+        role: "user",
+        parts: [
+          { type: "text", text: "What is this?" },
+          { type: "image", mime: "image/png", data },
+        ],
+      };
+      expect(yield* models.reply(request(opusRef, [image]))).toMatchObject({ _tag: "Reply" });
+      const source = { type: "base64", media_type: "image/png", data: "cG5nLWJ5dGVz" };
+      expect(sent(fake.seen[0]?.body)).toMatchObject([
+        { content: [{}, { type: "image", source }] },
+      ]);
+    }).pipe(Effect.scoped),
+  );
+
   it.effect.each([
     [
       "a block that lacks the fields pi-ai reads",
@@ -372,11 +444,13 @@ describe("the pico/models provider", () => {
 
   const jsonOf = (value: unknown) => JSON.stringify(value);
   const slashesEscaped = (value: unknown) => JSON.stringify(value).replaceAll("/", "\\/");
+  const textAfter = (value: unknown) => JSON.stringify(value).replace(/"\}\}$/u, ' again"}}');
   it.effect.each([
     ["anthropic-messages", "JSON-escaped", opusRef, jsonOf],
     ["openai-responses", "JSON-escaped", lunaRef, jsonOf],
     ["anthropic-messages", "JSON-escaped with its slashes escaped", opusRef, slashesEscaped],
     ["openai-responses", "JSON-escaped with its slashes escaped", lunaRef, slashesEscaped],
+    ["anthropic-messages", "JSON-escaped, with text after it", opusRef, textAfter],
   ] as const)("%s: keeps a key out of a failure that echoes it %s", ([, , ref, encode]) =>
     Effect.gen(function* () {
       const fake = yield* fakeModel;
@@ -423,7 +497,7 @@ describe("the pico/models provider", () => {
             JSON.stringify({
               error: {
                 type: "invalid_request_error",
-                message: `refused ${request.headers.get("authorization")}`,
+                message: `refused ${request.headers.get("authorization")} as ${request.headers.get("authorization")?.slice(7)}`,
               },
             }),
             { status: 400, headers: { "content-type": "application/json" } },
@@ -444,11 +518,12 @@ describe("the pico/models provider", () => {
         devin: "devin-key-0123456789",
       });
       const models = yield* startModels({ authFile: file }, { fakeUrl: fake.url });
+      const message = `bad jwt ${jwt} for key devin-key-0123456789`;
       fake.answer([
         devin(
           jwt,
           () =>
-            new Response(JSON.stringify({ code: "invalid_argument", message: `bad jwt ${jwt}` }), {
+            new Response(JSON.stringify({ code: "invalid_argument", message }), {
               status: 400,
               headers: { "content-type": "application/json" },
             }),
@@ -463,6 +538,7 @@ describe("the pico/models provider", () => {
       ]);
       expect(result._tag === "Error" && result.error.message).toContain("bad jwt ***");
       expect(textOf(result)).not.toContain("eyJ");
+      expect(textOf(result)).not.toContain("devin-key");
     }).pipe(Effect.scoped),
   );
 

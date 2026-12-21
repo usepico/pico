@@ -171,6 +171,15 @@ describe("pico/models in a process of its own", () => {
     },
     {
       title:
+        "sends an install id of its own, and leaves omp's file as it was, when the install-id omp left under the homedir holds two ids run together",
+      sameHome: false,
+      configDir: undefined,
+      inHome: undefined,
+      inHomedir: `${homedirId}${homedirId}`,
+      sent: undefined,
+    },
+    {
+      title:
         "sends the install id omp left in HOME itself when PI_CONFIG_DIR is / and HOME is the homedir, and writes none of its own",
       sameHome: true,
       configDir: "/",

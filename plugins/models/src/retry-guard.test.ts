@@ -4,6 +4,7 @@ import * as Exit from "effect/Exit";
 import { getBundledModels, getBundledProviders } from "@oh-my-pi/pi-catalog/models";
 import * as Fiber from "effect/Fiber";
 import type { ModelRef } from "@usepico/models/api";
+import { anthropicEvents, sse } from "@usepico/models/testing";
 import {
   type Answer,
   deadUrl,
@@ -20,6 +21,7 @@ import {
   redirectTo,
   reply,
   status,
+  stream,
 } from "../test/fake-model.ts";
 import * as Result from "effect/Result";
 import { authFile, request, copilotKey, startModels, tempDir, user } from "../test/models.ts";
@@ -85,6 +87,9 @@ const tooLong = JSON.stringify({
   },
 });
 const badCredentials = JSON.stringify({ error: { message: "bad credentials" } });
+const nanDetected = JSON.stringify({
+  error: { type: "invalid_request_error", message: "Floating point NaN detected in generation" },
+});
 
 // Calls the model once through a seam that counts each request pi-ai sends.
 const once = (
@@ -314,6 +319,41 @@ describe("one provider call sends one model request", () => {
       }),
   );
 
+  it.effect.each(apis)("%s: a 408 ends the call after one request", ([, ref]) =>
+    Effect.gen(function* () {
+      const { result, sent } = yield* once(ref, [
+        status(408, {}, boom),
+        reply([{ type: "text", text: "late" }]),
+      ]);
+      expect(sent).toBe(1);
+      expect(result).toMatchObject({ _tag: "Error" });
+    }),
+  );
+
+  it.effect(
+    "anthropic-messages: an overloaded error after the reply began is transient, and a 400 pi-ai counts as transient is rejected, after one request each",
+    () =>
+      Effect.gen(function* () {
+        const began = anthropicEvents([{ type: "text", text: "partial" }])
+          .split("\n\n")
+          .filter((event) => event !== "" && !/message_(delta|stop)/u.test(event))
+          .join("\n\n");
+        const error = { type: "overloaded_error", message: "Overloaded" };
+        const overloaded = yield* once(opusRef, [
+          () => stream(`${began}\n\n${sse([["error", { type: "error", error }]])}`),
+          reply([{ type: "text", text: "late" }]),
+        ]);
+        const refused = yield* once(opusRef, [
+          status(400, {}, nanDetected),
+          reply([{ type: "text", text: "late" }]),
+        ]);
+        expect([overloaded, refused]).toMatchObject([
+          { sent: 1, result: { error: { _tag: "Transient" } } },
+          { sent: 1, result: { error: { _tag: "Rejected", status: 400 } } },
+        ]);
+      }),
+  );
+
   it.effect(
     "ollama-chat: a reply that reports a usage limit inside its stream is transient after one request, though another key could take it",
     () =>
@@ -353,6 +393,26 @@ describe("a provider call", () => {
       expect(sent).toBe(1);
       expect(result).toMatchObject({ _tag: "Reply", content: [{ type: "text", text: "Hello." }] });
     }),
+  );
+
+  it.effect(
+    "openai-responses: answers a reply whose thinking repeats one sentence, after one request",
+    () =>
+      Effect.gen(function* () {
+        const thinking = "I will check it now. ".repeat(40);
+        const { result, sent } = yield* once(lunaRef, [
+          reply([
+            { type: "thinking", text: thinking, signature: "enc-1" },
+            { type: "text", text: "Done." },
+          ]),
+          reply([{ type: "text", text: "Second request." }]),
+        ]);
+        expect(sent).toBe(1);
+        expect(result).toMatchObject({
+          _tag: "Reply",
+          content: [{ type: "thinking" }, { text: "Done." }],
+        });
+      }),
   );
 
   it.effect(

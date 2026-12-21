@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
+import { AuthStorage } from "@oh-my-pi/pi-ai/auth-storage";
 import { fakeModel, reply, status } from "../test/fake-model.ts";
 import { authFile, request, copilotKey, startModels, tempDir, user } from "../test/models.ts";
 
@@ -83,7 +84,7 @@ describe("omp's agent.db", () => {
         fake.answer([reply([{ type: "text", text: "Hello." }])]);
         expect(yield* call()).toMatchObject({ _tag: "Reply" });
         fake.answer([status(429, {}, usageLimit)]);
-        yield* call();
+        expect(yield* call()).toMatchObject({ _tag: "Error", error: { _tag: "Transient" } });
         fake.answer([status(401, {}, badCredentials)]);
         yield* call();
         fake.answer([status(503, {}, badCredentials)]);
@@ -104,6 +105,15 @@ describe("omp's agent.db", () => {
       yield* authFile(dir, { "github-copilot": "tid=fake;exp=9999999999" });
       expect(yield* call()).toMatchObject({ _tag: "Reply" });
       expect(fake.seen).toHaveLength(1);
+      // omp stays open, so its new login stays in the WAL.
+      const omp = yield* Effect.acquireRelease(
+        Effect.promise(() => AuthStorage.create(file, { copilotBillingProbe: false })),
+        (omp) => Effect.sync(() => omp.close()),
+      );
+      yield* Effect.promise(() =>
+        omp.credentials.set("anthropic", { type: "api_key", key: "k-1" }),
+      );
+      expect(yield* models.reply(request(fable, [user("Hi.")]))).toMatchObject({ _tag: "Reply" });
     }).pipe(Effect.scoped),
   );
 

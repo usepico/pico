@@ -11,6 +11,7 @@ import { ToolsApi } from "@usepico/tools/api";
 import { Seq, SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { SessionsApi } from "./api.ts";
 import { archiving } from "./archive.ts";
+import { childPairs } from "./children.ts";
 import { isDirectory } from "./cwd.ts";
 import { sessionsGroup } from "./group.ts";
 import { archivedAt, marksAfter, wroteInput } from "./marks.ts";
@@ -25,7 +26,6 @@ import {
   subAgentPart,
 } from "./model-text.ts";
 import { endStateOf, periods } from "./periods.ts";
-import { childPairs } from "./children.ts";
 import { childProfile } from "./profile.ts";
 import { childRows } from "./rows.ts";
 import { type Child, type Open, openStore } from "./store.ts";

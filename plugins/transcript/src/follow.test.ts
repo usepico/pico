@@ -88,22 +88,23 @@ describe("follow", () => {
                 );
                 yield* Deferred.await(midway);
                 const entries = yield* Actions.subscribe(follow, { session });
-                const delivered: Array<Seq> = [];
-                const following = yield* Effect.forkChild(
-                  Stream.runForEach(entries, ({ seq }) => Effect.sync(() => delivered.push(seq))),
+                const queued = yield* Queue.unbounded<Seq>();
+                yield* Effect.forkScoped(
+                  Stream.runForEach(entries, ({ seq }) => Queue.offer(queued, seq)),
                 );
                 const seqs = yield* Fiber.join(writing);
-                yield* Effect.repeat(Effect.yieldNow, {
-                  until: () => delivered.at(-1) === seqs.at(-1),
-                });
+                const delivered = [yield* Queue.take(queued)];
+                while (delivered.at(-1) !== seqs.at(-1)) delivered.push(yield* Queue.take(queued));
                 yield* Effect.repeat(Effect.yieldNow, { times: 100 });
-                yield* Fiber.interrupt(following);
+                delivered.push(...(yield* Queue.clear(queued)));
                 return { seqs, delivered };
               }).pipe(Effect.scoped),
           ),
         );
         for (const { seqs, delivered } of rounds) expect(delivered).toStrictEqual(seqs);
       }).pipe(Effect.scoped),
+    // The 4000 writes take about 3 s alone and ran past vitest's 5 s default in the full suite.
+    30_000,
   );
 
   it.effect(

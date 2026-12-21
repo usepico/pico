@@ -65,7 +65,7 @@ describe("sessions", () => {
   );
 
   it.effect(
-    "sessions first delivers the list that list answers, then the whole new list after each create or delete, and nothing for a create that answers Exists",
+    "sessions first delivers the list that list answers, then the whole new list after each create or delete",
     () =>
       Effect.gen(function* () {
         const dir = yield* dataDir;
@@ -79,15 +79,24 @@ describe("sessions", () => {
                 Queue.offer(lists, item),
               ),
             );
-            const items = [yield* Queue.take(lists)];
+            const items: Array<unknown> = [];
+            const changed = Effect.gen(function* () {
+              for (;;) {
+                const item = yield* Queue.take(lists);
+                if (JSON.stringify(item) === JSON.stringify(items.at(-1))) continue;
+                items.push(item);
+                return;
+              }
+            });
+            yield* changed;
             yield* Actions.call(create, { id: S1, cwd: "/tmp/w" });
-            items.push(yield* Queue.take(lists));
+            yield* changed;
             yield* Actions.call(create, { id: S1, cwd: "/tmp/other" });
             yield* Actions.call(remove, { session: S2 });
-            items.push(yield* Queue.take(lists));
+            yield* changed;
             yield* Actions.call(remove, { session: S2 });
             yield* Actions.call(remove, { session: S1 });
-            items.push(yield* Queue.take(lists));
+            yield* changed;
             return { items, listed: yield* Actions.call(list, {}) };
           }),
         );

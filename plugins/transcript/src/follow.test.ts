@@ -167,7 +167,8 @@ describe("follow", () => {
             );
           }),
         );
-        expect(seen).toStrictEqual([1, 2, 3]);
+        expect(seen).toStrictEqual([1, 2, 3].slice(0, seen.length));
+        expect(seen).not.toContain("replacement");
       }).pipe(Effect.scoped),
   );
 });

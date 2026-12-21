@@ -17,7 +17,8 @@ import { type ImportBundle, Plugins } from "./plugins.ts";
 export { Connection } from "./connection.ts";
 export { DaemonLive } from "./daemon.ts";
 export { LayoutLive, type OpenRequest } from "./layout.ts";
-export { LayoutStore } from "./layout-store.ts";
+export { layoutWritten } from "../../launch.ts";
+export { LayoutStore, type Saved } from "./layout-store.ts";
 export { type Plugin, Plugins } from "./plugins.ts";
 
 const stateOf = (link: Link): ConnectionState =>

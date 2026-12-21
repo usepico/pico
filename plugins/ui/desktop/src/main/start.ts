@@ -1,5 +1,6 @@
+import * as Effect from "effect/Effect";
 import type * as Electron from "electron";
-import { pageUrl, scheme } from "../launch.ts";
+import { layoutWritten, pageUrl, scheme } from "../launch.ts";
 import { launchFrom } from "./home.ts";
 import { respond } from "./routes.ts";
 
@@ -13,16 +14,24 @@ export interface ElectronParts {
     readonly quit: () => void;
   };
   readonly protocol: Pick<Electron.Protocol, "registerSchemesAsPrivileged" | "handle">;
-  readonly openWindow: (options: Electron.BrowserWindowConstructorOptions) => {
-    readonly webContents: {
-      readonly on: (
-        event: "will-navigate",
-        listener: (event: { readonly preventDefault: () => void }) => void,
-      ) => void;
-      readonly setWindowOpenHandler: (handler: () => { readonly action: "deny" }) => void;
-    };
-    readonly loadURL: (url: string) => Promise<void>;
+  readonly openWindow: (options: Electron.BrowserWindowConstructorOptions) => AppWindow;
+}
+
+interface AppWindow {
+  readonly webContents: {
+    readonly on: (
+      event: "will-navigate",
+      listener: (event: { readonly preventDefault: () => void }) => void,
+    ) => void;
+    readonly setWindowOpenHandler: (handler: () => { readonly action: "deny" }) => void;
+    readonly executeJavaScript: (code: string) => Promise<unknown>;
   };
+  readonly on: (
+    event: "close",
+    listener: (event: { readonly preventDefault: () => void }) => void,
+  ) => void;
+  readonly close: () => void;
+  readonly loadURL: (url: string) => Promise<void>;
 }
 
 export interface Process {
@@ -31,6 +40,31 @@ export interface Process {
   readonly dir: string;
   readonly platform: NodeJS.Platform;
 }
+
+// A quit closes each window first, and a window that cancels its close cancels the quit; the last
+// window to close quits the app through window-all-closed.
+const closeOnceLayoutWritten = (window: AppWindow) => {
+  let closing: "no" | "waiting" | "now" = "no";
+  window.on("close", (event) => {
+    if (closing === "now") return;
+    event.preventDefault();
+    if (closing === "waiting") return;
+    closing = "waiting";
+    Effect.tryPromise(() =>
+      window.webContents.executeJavaScript(`globalThis.${layoutWritten}?.()`),
+    ).pipe(
+      Effect.timeout("3 seconds"),
+      Effect.ignore(),
+      Effect.andThen(
+        Effect.sync(() => {
+          closing = "now";
+          window.close();
+        }),
+      ),
+      Effect.runFork,
+    );
+  });
+};
 
 export const start = (
   { app, protocol, openWindow }: ElectronParts,
@@ -63,6 +97,7 @@ export const start = (
     });
     window.webContents.on("will-navigate", (event) => event.preventDefault());
     window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    closeOnceLayoutWritten(window);
     return window.loadURL(pageUrl(launch));
   });
 };

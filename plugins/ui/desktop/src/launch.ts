@@ -14,6 +14,8 @@ export const scheme = "app";
 
 export const serverJsonRoute = "/server.json";
 
+export const layoutWritten = "picoLayoutWritten";
+
 export const pageUrl = (launch: Launch) =>
   `${scheme}://pico/index.html?${launchParam}=${encodeURIComponent(Schema.encodeSync(LaunchJson)(launch))}`;
 

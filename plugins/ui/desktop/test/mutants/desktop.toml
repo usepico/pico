@@ -690,12 +690,43 @@ replace = '      plugins = list;'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "opens from a Panel's + menu, opened before the plugins arrive, a Feature with the props its schema decodes from none" }
 
 [[mutant]]
-id = 'desktop layout: the window quits before its layout is written'
-file = 'plugins/ui/desktop/src/page/service/layout-store.ts'
-find = '''        event.preventDefault();
+id = 'desktop main: the window closes before its layout is written'
+file = 'plugins/ui/desktop/src/main/start.ts'
+find = '''    event.preventDefault();
+    if (closing === "waiting") return;'''
+replace = '''    if (closing === "waiting") return;'''
+catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = 'keeps a layout change made just before each quit' }
+
+[[mutant]]
+id = 'desktop main: a close waits for the layout write with no bound'
+file = 'plugins/ui/desktop/src/main/start.ts'
+find = '''      Effect.timeout("3 seconds"),
 '''
 replace = ''
+catcher = { test = 'plugins/ui/desktop/src/close.large.test.ts', harness = 'vitest-large', title = 'closes on a quit, without waiting for good, when the last layout write never ends' }
+
+[[mutant]]
+id = 'desktop launch: the main process and the page name the layout write differently'
+file = 'plugins/ui/desktop/src/launch.ts'
+find = 'export const layoutWritten = "picoLayoutWritten";'
+replace = 'export const layoutWritten = `picoLayoutWritten${Math.random()}`;'
 catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = 'keeps a layout change made just before each quit' }
+
+[[mutant]]
+id = 'desktop layout: the page answers before its last layout is written'
+file = 'plugins/ui/desktop/src/page/service/layout-store.ts'
+find = 'Stream.takeUntil((ended) => ended >= version),'
+replace = 'Stream.take(1),'
+catcher = { test = 'plugins/ui/desktop/src/page/service/layout-store.test.ts', title = 'answers the main process once the last layout it was given has been written or has failed to be, and not while its write is pending' }
+
+[[mutant]]
+id = 'desktop layout: a failed layout write never answers'
+file = 'plugins/ui/desktop/src/page/service/layout-store.ts'
+find = '''          Effect.catchCause((cause) => Effect.logWarning("the layout could not be saved", cause)),
+          Effect.andThen(SubscriptionRef.set(lastEnded, version)),'''
+replace = '''          Effect.andThen(SubscriptionRef.set(lastEnded, version)),
+          Effect.catchCause((cause) => Effect.logWarning("the layout could not be saved", cause)),'''
+catcher = { test = 'plugins/ui/desktop/src/page/service/layout-store.test.ts', title = 'answers the main process once the last layout it was given has been written or has failed to be, and not while its write is pending' }
 
 [[mutant]]
 id = 'desktop layout: the current Space is not scrolled into view'

@@ -6,14 +6,13 @@ import * as Layer from "effect/Layer";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
-import * as SchemaGetter from "effect/SchemaGetter";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as Feature from "effect/ui/Feature";
 import * as Query from "effect/ui/Query";
 import * as Html from "effect/ui/html/Html";
 import * as TodoUi from "@acme/todo/ui";
-import { Daemon } from "@usepico/ui/client";
+import { Daemon, Layout } from "@usepico/ui/client";
 import {
   LayoutLive,
   LayoutStore,
@@ -52,14 +51,12 @@ const todo = Effect.map(
   }),
 );
 
-// Its props decode from {} to a name, which does not encode back from {}.
+// Its props decode from {} to defaults, and encode a number as a string.
 class Greeting extends Feature.Service<Greeting>()("acme/greet/hello", {
-  props: Schema.Struct({}).pipe(
-    Schema.decodeTo(Schema.Struct({ name: Schema.String }), {
-      decode: SchemaGetter.transform(() => ({ name: "anonymous" })),
-      encode: SchemaGetter.transform(() => ({})),
-    }),
-  ),
+  props: Schema.Struct({
+    name: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed("anonymous"))),
+    times: Schema.NumberFromString.pipe(Schema.withDecodingDefaultKey(Effect.succeed("1"))),
+  }),
 }) {}
 
 const Hello = Html.component({
@@ -84,19 +81,36 @@ const greeting = Effect.map(Layer.build(Greeting.toLayer(Hello)), (context): Plu
 
 // Shows the window's layout in a fresh document until the returned close, over the device store of
 // the caller's context, carrying out the requests offered to the returned requests.
-const show = Effect.gen(function* () {
-  const requests = yield* Queue.unbounded<OpenRequest>();
-  const plugin = yield* todo;
-  const scope = yield* Scope.make();
-  document.body.replaceChildren();
-  const container = document.createElement("div");
-  document.body.append(container);
-  yield* showLayout(container, requests).pipe(
-    Effect.provideService(Plugins, Plugins.of({ plugins: Stream.make([plugin, yield* greeting]) })),
-    Scope.provide(scope),
-  );
-  return { container, requests, close: Scope.close(scope, Exit.void) };
+const showWith = (
+  lists: (plugins: ReadonlyArray<Plugin>) => Stream.Stream<ReadonlyArray<Plugin>>,
+) =>
+  Effect.gen(function* () {
+    const requests = yield* Queue.unbounded<OpenRequest>();
+    const plugins = [yield* todo, yield* greeting];
+    const scope = yield* Scope.make();
+    document.body.replaceChildren();
+    const container = document.createElement("div");
+    document.body.append(container);
+    yield* showLayout(container, requests).pipe(
+      Effect.provideService(Plugins, Plugins.of({ plugins: lists(plugins) })),
+      Scope.provide(scope),
+    );
+    return { container, requests, plugins, close: Scope.close(scope, Exit.void) };
+  });
+
+// What the window's layout is asked when a component in no tab runs the Layout.open command.
+const requestOf = (command: { readonly args: unknown }): OpenRequest => ({
+  ...Schema.decodeUnknownSync(
+    Schema.Struct({
+      feature: Schema.String,
+      props: Schema.Unknown,
+      where: Schema.Literals(["tab", "beside", "replace", "space"]),
+    }),
+  )(command.args),
+  caller: null,
 });
+
+const show = showWith((plugins) => Stream.make(plugins));
 
 const settled = (check: () => boolean) =>
   Effect.yieldNow.pipe(Effect.repeat({ until: check, times: 1_000 }));
@@ -198,13 +212,13 @@ describe("the window's layout", () => {
   );
 
   it.effect(
-    "opens from a Panel's + menu, opened before the plugins arrive, a Feature with the props its schema decodes from none",
+    "opens from a Panel's + menu, opened before the plugins arrive, a Feature with the props its schema decodes from none, as the tab Layout.open opens with those props",
     () =>
       Effect.gen(function* () {
         // happy-dom has no popover; the menu only needs the calls to exist.
         HTMLElement.prototype.showPopover = () => {};
         HTMLElement.prototype.hidePopover = () => {};
-        const { container } = yield* show;
+        const { container, requests } = yield* show;
         const menuItems = () => [...container.querySelectorAll<HTMLElement>('[role="menuitem"]')];
         container.querySelector<HTMLElement>('[aria-label="Open a tab"]')?.click();
         yield* settled(() => menuItems().length > 0);
@@ -216,6 +230,39 @@ describe("the window's layout", () => {
         items[1]?.click();
         yield* settled(() => document.body.textContent?.includes("Hello anonymous") === true);
         expect(shownIn(container).panels).toStrictEqual([["acme/greet/hello"]]);
+        yield* Queue.offer(
+          requests,
+          requestOf(Layout.open(Greeting, { name: "anonymous", times: 1 })),
+        );
+        yield* Queue.offer(requests, requestOf(Layout.open(Greeting, { name: "Ada", times: 1 })));
+        yield* settled(() => document.body.textContent?.includes("Hello Ada") === true);
+        expect(shownIn(container).panels).toStrictEqual([["acme/greet/hello", "acme/greet/hello"]]);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
+    "keeps keyboard focus on the + menu entry it was on when the plugin list changes, or on the first entry once that one is gone",
+    () =>
+      Effect.gen(function* () {
+        HTMLElement.prototype.showPopover = () => {};
+        HTMLElement.prototype.hidePopover = () => {};
+        const lists = yield* Queue.unbounded<ReadonlyArray<Plugin>>();
+        const { container, plugins } = yield* showWith(() => Stream.fromQueue(lists));
+        const [todoPlugin] = plugins;
+        yield* Queue.offer(lists, plugins);
+        const menuItems = () => [...container.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+        container.querySelector<HTMLElement>('[aria-label="Open a tab"]')?.click();
+        yield* settled(() => menuItems().length === 2);
+        const before = menuItems();
+        before[1]?.focus();
+
+        yield* Queue.offer(lists, plugins);
+        yield* settled(() => menuItems()[1] !== before[1]);
+        expect(document.activeElement?.textContent).toBe("acme/greet/hello");
+
+        yield* Queue.offer(lists, todoPlugin === undefined ? [] : [todoPlugin]);
+        yield* settled(() => menuItems().length === 1);
+        expect(document.activeElement?.textContent).toBe("acme/todo/list");
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 

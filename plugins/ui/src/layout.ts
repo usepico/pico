@@ -10,12 +10,12 @@ export class Layout extends Command.Service<Layout>()("pico/ui/Layout", {
   static open<
     F extends {
       readonly [Feature.TypeId]: { readonly name: string };
-      readonly props: Schema.Top;
+      readonly props: Schema.Codec<unknown, unknown>;
     },
   >(feature: F, props: F["props"]["Type"], options?: { readonly where?: typeof Where.Type }) {
     return Layout.make({
       feature: feature[Feature.TypeId].name,
-      props,
+      props: Schema.encodeSync(feature.props)(props),
       where: options?.where ?? "tab",
     });
   }

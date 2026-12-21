@@ -27,7 +27,7 @@ export type Plan =
 const oneLine = (error: { readonly message: string }) =>
   error.message.replaceAll(/\s*\n\s*/gu, " ");
 
-export const implementationOf = (plugins: ReadonlyArray<Plugin>, feature: string) => {
+const implementationOf = (plugins: ReadonlyArray<Plugin>, feature: string) => {
   for (const plugin of plugins)
     if (plugin._tag === "Loaded") {
       const found = Context.getOption(

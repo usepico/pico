@@ -3,12 +3,11 @@ import * as Effect from "effect/Effect";
 import * as FiberSet from "effect/FiberSet";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
-import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { implementationOf, makeTabRoots } from "../roots.ts";
+import { makeTabRoots } from "../roots.ts";
 import type { OpenRequest } from "../service/layout.ts";
 import { LayoutStore, type Saved, type Tab } from "../service/layout-store.ts";
-import { type Plugin, Plugins } from "../service/plugins.ts";
+import { Plugins } from "../service/plugins.ts";
 import { element } from "./element.ts";
 import { makeMenu } from "./menu.ts";
 import { decide, identityOf } from "./open.ts";
@@ -31,7 +30,6 @@ export const showLayout = (container: HTMLElement, requests: Queue.Dequeue<OpenR
     const { plugins: pluginLists } = yield* Plugins;
     const run = yield* FiberSet.makeRuntime<never, unknown, never>();
 
-    let plugins: ReadonlyArray<Plugin> = [];
     let spaces: Array<Space> = [];
     let current = "";
     let loading = true;
@@ -174,14 +172,7 @@ export const showLayout = (container: HTMLElement, requests: Queue.Dequeue<OpenR
 
     const open = (space: Space, request: OpenRequest, into?: string) =>
       Effect.gen(function* () {
-        const found = implementationOf(plugins, request.feature);
-        const props =
-          found === undefined
-            ? request.props
-            : yield* Schema.encodeUnknownEffect(found.implementation.component.props)(
-                request.props,
-              );
-        const tab: Tab = { feature: request.feature, props };
+        const tab: Tab = { feature: request.feature, props: request.props };
         const panels = panelsOf(space);
         if (panels === undefined) return;
         const decision = decide(panels, {
@@ -274,10 +265,7 @@ export const showLayout = (container: HTMLElement, requests: Queue.Dequeue<OpenR
     yield* Effect.forkScoped(
       Stream.runForEach(pluginLists, (list) =>
         Effect.andThen(
-          Effect.sync(() => {
-            plugins = list;
-            menu.update(list);
-          }),
+          Effect.sync(() => menu.update(list)),
           roots.showPlugins(list),
         ),
       ),

@@ -471,3 +471,66 @@ replace = '''
         ...Where,
         name:'''
 catcher = { test = 'plugins/tools/src/run.test.ts', title = "waits for a tool that runs past an action's default 5 seconds" }
+
+[[mutant]]
+id = 'tools: a tool named tool_search keeps its name'
+file = 'plugins/tools/src/registry.ts'
+find = 'new Set(["tool_search", "tool_run"])'
+replace = 'new Set(["tool_run"])'
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'keeps a valid name one tool has, and renames after its action every tool of a clash, a tool with an invalid name and one named tool_search or tool_run, with a warning each' }
+
+[[mutant]]
+id = 'tools: a renamed tool whose action has a digit anywhere starts with t_'
+file = 'plugins/tools/src/registry.ts'
+find = '/^[0-9]/u.test(flat)'
+replace = '/[0-9]/u.test(flat)'
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'numbers a new name that is still taken, or that a clash took from every tool, in action-name order, starts one that would start with a digit with t_, and cuts one over 64 characters so its number fits' }
+
+[[mutant]]
+id = "tools: search does not match a tool's input field names"
+file = 'plugins/tools/src/search.ts'
+find = 'return [tool, group, action, description, ...fields].join(" ");'
+replace = 'return [tool, group, action, description].join(" ");'
+catcher = { test = 'plugins/tools/src/search.test.ts', title = "ranks deferred tools by BM25, at most 5 with each one's schema, the tool named by the query first and ties by name, and answers No match. when no term matches" }
+
+[[mutant]]
+id = 'tools: BM25 normalizes a length by the total length of all tools'
+file = 'plugins/tools/src/search.ts'
+find = '/ Math.max(documents.length, 1);'
+replace = ';'
+catcher = { test = 'plugins/tools/src/search.test.ts', title = "ranks deferred tools by BM25, at most 5 with each one's schema, the tool named by the query first and ties by name, and answers No match. when no term matches" }
+
+[[mutant]]
+id = 'tools: run fills the context fields into an input that is not an object'
+file = 'plugins/tools/src/answer.ts'
+find = 'tool.context.length === 0 || !isJsonObject(input)'
+replace = 'tool.context.length === 0'
+catcher = { test = 'plugins/tools/src/run.test.ts', title = "answers the output of an eager or a deferred tool's action as it is, text field included, with the tool's context fields filled from session and cwd" }
+
+[[mutant]]
+id = "tools: a request filter handler named before pico/tools misses its tools"
+file = 'plugins/tools/src/index.ts'
+find = '{ stage: "extend" },'
+replace = '{ stage: "filter" },'
+catcher = { test = 'plugins/tools/src/request.test.ts', title = "adds each eager tool with its action's description and input schema, and tool_search, tool_run and a part listing the groups of deferred tools, after what an earlier handler added" }
+
+[[mutant]]
+id = 'tools: a tool-call filter handler named before pico/tools misses its result'
+file = 'plugins/tools/src/index.ts'
+find = '{ stage: "extend", timeout: Duration.hours(1) }'
+replace = '{ stage: "filter", timeout: Duration.hours(1) }'
+catcher = { test = 'plugins/tools/src/tool-call.test.ts', title = 'answers the calls of one reply in their order and writes a tool-result for each before the next request' }
+
+[[mutant]]
+id = 'tools: a tool call gets 30 minutes'
+file = 'plugins/tools/src/index.ts'
+find = '{ stage: "extend", timeout: Duration.hours(1) }'
+replace = '{ stage: "extend", timeout: Duration.minutes(30) }'
+catcher = { test = 'plugins/tools/src/tool-call.test.ts', title = "waits for an action that runs longer than a hook handler's usual 10 seconds" }
+
+[[mutant]]
+id = 'tools: run gives a tool 30 minutes'
+file = 'plugins/tools/src/api.ts'
+find = 'timeout: Duration.hours(1),'
+replace = 'timeout: Duration.minutes(30),'
+catcher = { test = 'plugins/tools/src/run.test.ts', title = "waits for a tool that runs past an action's default 5 seconds" }

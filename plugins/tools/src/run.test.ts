@@ -13,6 +13,7 @@ import {
   kitPlugin,
   mailPlugin,
   S1,
+  slowFor,
   TodoApi,
   todoPlugin,
   untilSleeping,
@@ -35,6 +36,7 @@ const echoGroup: ToolGroup = {
     },
     { tool: "say", action: EchoApi.actions.hi.name, mode: "eager" },
     { tool: "say", action: EchoApi.actions.count.name, mode: "eager" },
+    { tool: "where", action: EchoApi.actions.where.name, mode: "eager", context: ["cwd"] },
     { tool: "fail", action: EchoApi.actions.fail.name, mode: "deferred" },
   ],
 };
@@ -105,6 +107,7 @@ describe("pico/tools/run", () => {
             failure("todo_add", {}),
             failure("fail", {}),
             failure("todo_archive", {}),
+            failure("where", 5),
           ]),
         );
         expect(result).toStrictEqual([
@@ -117,6 +120,7 @@ describe("pico/tools/run", () => {
           'todo_add invalid: invalid input for todo_add: Missing key at ["title"]',
           "fail failed: the disk is full",
           "todo_archive denied: archiving is off",
+          "where invalid: invalid input for where: Expected object",
         ]);
         expect(inputs).toStrictEqual([{ path: "a.txt", cwd, session: S1 }]);
       }).pipe(Effect.scoped),
@@ -136,8 +140,8 @@ describe("pico/tools/run", () => {
         [kit.definition],
         Effect.gen(function* () {
           const running = yield* Effect.forkChild(run("kit_slow", {}));
-          yield* untilSleeping(20_000);
-          yield* TestClock.adjust(20_000);
+          yield* untilSleeping(slowFor);
+          yield* TestClock.adjust(slowFor);
           return yield* Fiber.join(running);
         }),
       );
@@ -167,6 +171,7 @@ describe("pico/tools/search", () => {
           "todo_add",
           "todo_archive",
           "todo_list",
+          "where",
         ]);
         expect(echoed[0]).toStrictEqual({
           name: "echo",

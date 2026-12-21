@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as TestClock from "effect/testing/TestClock";
-import { ActionName, Actions, Decision, Hooks, KernelApi } from "@usepico/kernel-api";
+import { ActionName, Actions, Decision, Hooks, KernelApi, Plugin } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { called, resultsIn, said, systemIn } from "@usepico/models/testing";
 import {
@@ -14,6 +14,7 @@ import {
   mailPlugin,
   runEnds,
   S1,
+  slowFor,
   TodoApi,
   todoPlugin,
   toolResults,
@@ -25,17 +26,30 @@ import {
 
 const run = (id: string, name: string, args: unknown) => called(id, "tool_run", { name, args });
 
+// acme/audit keeps the text of each result it sees in filter, where a plugin may change one, and its
+// name puts it before pico/tools among the handlers of a stage.
+const audit = (texts: Array<string | undefined>) =>
+  Plugin.define(Plugin.api("acme/audit", {}), {
+    setup: () =>
+      Hooks.on(
+        LoopApi.hooks["tool-call"],
+        (value) => Effect.sync(() => (texts.push(value.result?.text), value)),
+        { stage: "filter" },
+      ),
+  });
+
 describe("a model call to a tool", () => {
   it.effect(
     "answers the calls of one reply in their order and writes a tool-result for each before the next request",
     () =>
       Effect.gen(function* () {
+        const texts: Array<string | undefined> = [];
         const { result: entries, bodies } = yield* withKernel(
           [
             [called("call_1", "todo_add", { title: "买墨盒" }), called("call_2", "todo_list", {})],
             [said("加好了")],
           ],
-          [todoPlugin().definition],
+          [todoPlugin().definition, audit(texts)],
           Effect.andThen(ask("加个待办：买墨盒，再列出来"), until(S1, runEnds(1))),
         );
         const sent = [
@@ -55,6 +69,7 @@ describe("a model call to a tool", () => {
         ]);
         expect(bodies).toHaveLength(2);
         expect(resultsIn(bodies[1])).toStrictEqual(sent);
+        expect(texts).toStrictEqual(sent.map(({ text }) => text));
       }).pipe(Effect.scoped),
   );
 
@@ -231,8 +246,8 @@ describe("the tool-call hook", () => {
         [kit.definition],
         Effect.gen(function* () {
           yield* ask("慢慢来");
-          yield* untilSleeping(20_000);
-          yield* TestClock.adjust(20_000);
+          yield* untilSleeping(slowFor);
+          yield* TestClock.adjust(slowFor);
           return yield* until(S1, runEnds(1));
         }),
       );

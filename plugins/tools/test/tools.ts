@@ -112,6 +112,9 @@ export const mailPlugin = (groups: ReadonlyArray<ToolGroup> = [mailGroup]) =>
       }),
   });
 
+// The milliseconds acme/kit's slow takes, just under the hour pico/tools gives a tool.
+export const slowFor = 59 * 60_000;
+
 export const KitApi = Plugin.api("acme/kit", {
   actions: {
     hang: Action.command({
@@ -120,8 +123,8 @@ export const KitApi = Plugin.api("acme/kit", {
       output: Schema.String,
     }),
     slow: Action.command({
-      description: "Finish after 20 seconds.",
-      timeout: Duration.minutes(1),
+      description: "Finish after 59 minutes.",
+      timeout: Duration.hours(1),
       output: Schema.String,
     }),
     count: Action.command({
@@ -153,7 +156,7 @@ export const kitPlugin = (groups: ReadonlyArray<ToolGroup>) =>
                   Effect.onInterrupt(() => Deferred.succeed(stopped, undefined)),
                 ),
             },
-            slow: { run: () => Effect.as(Effect.sleep(Duration.seconds(20)), "done") },
+            slow: { run: () => Effect.as(Effect.sleep(slowFor), "done") },
             count: { run: ({ text }) => Effect.succeed(text.split(" ").length) },
             watch: { run: () => Effect.succeed(Stream.empty) },
           };
@@ -183,6 +186,11 @@ export const EchoApi = Plugin.api("acme/echo", {
     count: Action.command({
       description: "Answer a number as text.",
       output: Schema.Struct({ text: Schema.Finite }),
+    }),
+    where: Action.command({
+      description: "Answer where it was asked from.",
+      input: Schema.Struct(Where),
+      output: Schema.Struct(Where),
     }),
     hi: Action.command({ description: "Say hi.", output: Schema.String }),
     fail: Action.command({ description: "Fail.", output: Schema.String }),
@@ -217,6 +225,7 @@ export const echoPlugin = (groups: ReadonlyArray<ToolGroup>) => {
           nothing: { run: () => Effect.succeed(null) },
           count: { run: () => Effect.succeed({ text: 1 }) },
           hi: { run: () => Effect.succeed("hi") },
+          where: { run: (input) => Effect.succeed(input) },
           fail: { run: () => Effect.fail(ActionFailed.failed("the disk is full")) },
         };
       }),

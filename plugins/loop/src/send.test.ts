@@ -21,6 +21,7 @@ import {
   nextRequest,
   readAll,
   reply,
+  replyWith,
   runEnds,
   S1,
   S9,
@@ -54,15 +55,15 @@ describe("send", () => {
               id: I1,
               text: "打印机打印不了",
             });
-            const notUlid = yield* Effect.flip(
-              Effect.andThen(
-                Actions.call(send, {
-                  session: S1,
-                  id: "81KDVDNAZ9GMVY4WD7SY5WWXHK" as InputId,
-                  text: "Hi.",
-                }),
-                Effect.die("it answered"),
-              ),
+            const notUlid = yield* Effect.forEach(
+              ["81KDVDNAZ9GMVY4WD7SY5WWXHK", `0${I1}`, `${I1}0`],
+              (id) =>
+                Effect.flip(
+                  Effect.andThen(
+                    Actions.call(send, { session: S1, id: id as InputId, text: "Hi." }),
+                    Effect.die("it answered"),
+                  ),
+                ),
             );
             const missing = yield* Actions.call(send, { session: S9, id: I1, text: "Hi." });
             return { sent, entries, again, notUlid, missing, after: yield* readAll(S1) };
@@ -91,7 +92,11 @@ describe("send", () => {
           },
         ]);
         expect(seen.again).toStrictEqual({ _tag: "Duplicate", seq: input?.seq });
-        expect(seen.notUlid.reason._tag).toBe("Invalid");
+        expect(seen.notUlid.map(({ reason }) => reason._tag)).toStrictEqual([
+          "Invalid",
+          "Invalid",
+          "Invalid",
+        ]);
         expect(seen.missing).toStrictEqual({ _tag: "NoSession" });
         expect(seen.after).toStrictEqual(seen.entries);
       }).pipe(Effect.scoped),
@@ -138,7 +143,7 @@ describe("send", () => {
               text: "算了，查下墨盒",
             });
             const joined = kinds(yield* readAll(S1));
-            yield* reply(first, text("先看一下电源"));
+            yield* reply(first, replyWith([{ type: "text", text: "先看一下电源" }], { id: "r1" }));
             const second = yield* answer(models, text("好的"));
             return { during, joined, second: second.input, entries: yield* until(S1, runEnds(2)) };
           }),
@@ -158,7 +163,12 @@ describe("send", () => {
         ]);
         expect(seen.second.messages).toStrictEqual([
           user("打印机打印不了"),
-          { role: "assistant", model: fable, parts: [{ type: "text", text: "先看一下电源" }] },
+          {
+            role: "assistant",
+            model: fable,
+            parts: [{ type: "text", text: "先看一下电源" }],
+            native: { id: "r1" },
+          },
           user("算了，查下墨盒"),
         ]);
       }).pipe(Effect.scoped),

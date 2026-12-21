@@ -1445,3 +1445,95 @@ replace = '''
       through,
 '''
 catcher = { test = 'plugins/loop/src/render.test.ts', title = "while a tool call of the run executes, fails when a request handler adds an entry between through and the session's newest seq, and renders the entry a handler adds above that seq as the last message" }
+
+[[mutant]]
+id = "loop: the next request drops a reply's native data"
+file = 'plugins/loop/src/messages.ts'
+find = '...(result.native === undefined ? {} : { native: result.native }),'
+replace = ''
+catcher = { test = 'plugins/loop/src/send.test.ts', title = "an input sent during a run joins it, and the run's end starts the next run, whose request has the input after the reply" }
+
+[[mutant]]
+id = 'loop: an input id may go on after a ULID'
+file = 'plugins/loop/src/input-id.ts'
+find = '/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/u'
+replace = '/^[0-7][0-9A-HJKMNP-TV-Z]{25}/u'
+catcher = { test = 'plugins/loop/src/send.test.ts', title = 'writes the input and a run-start, answers Sent before the model answers, and the run writes the reply and Done; a resend answers Duplicate, an input id that is not a ULID is refused, and both write nothing; a session that does not exist answers NoSession' }
+
+[[mutant]]
+id = 'loop: a notice to a session whose delete started is refused'
+file = 'plugins/loop/src/delivery.ts'
+find = 'return sender === "send" ? { _tag: "Refuse" } : { _tag: "Hold" };'
+replace = 'return { _tag: "Refuse" };'
+catcher = { test = 'plugins/loop/src/delete.test.ts', title = "fails the delete, which names the plugin and keeps the session taking no send or archive, also after a restart; the next delete runs the handlers again, which can still read the session's entries, and deletes it" }
+
+[[mutant]]
+id = 'loop: a run-end leaves the run open'
+file = 'plugins/loop/src/fold.ts'
+find = 'return { ...at, run: undefined };'
+replace = 'return at;'
+catcher = { test = 'plugins/loop/src/tool-calls.test.ts', title = "an interrupt stops the handler and writes no tool-result; the next run's request answers the call as failed, the run ended" }
+
+[[mutant]]
+id = 'loop: an input the last request read still waits'
+file = 'plugins/loop/src/fold.ts'
+find = 'folded.newestInput > (run.result?.seen ?? run.start)'
+replace = 'folded.newestInput >= (run.result?.seen ?? run.start)'
+catcher = { test = 'plugins/loop/src/retry.test.ts', title = 'a Transient error waits its after before the next request, which leaves the failed ones out, and a later Reply ends the run Done' }
+
+[[mutant]]
+id = "loop: a broken run reads an earlier run's seen"
+file = 'plugins/loop/src/run-marks.ts'
+find = '...(since === undefined ? {} : { after: since }),'
+replace = ''
+catcher = { test = 'plugins/loop/src/retry.test.ts', title = 'ends Failed, so a later interrupt finds no open run' }
+
+[[mutant]]
+id = 'loop: waiting inputs whose seqs fall count as ascending'
+file = 'plugins/loop/src/messages.ts'
+find = 'said.every((each, at) =>'
+replace = 'said.some((each, at) =>'
+catcher = { test = 'plugins/loop/src/conversation.test.ts', title = 'put an input a reply saw before it even when an earlier input has a higher seq' }
+
+[[mutant]]
+id = 'loop: a reply that did not see a placed input keeps it placed'
+file = 'plugins/loop/src/messages.ts'
+find = 'const stay = placed.filter(({ said }) => said.seq <= result.seen);'
+replace = 'const stay = placed;'
+catcher = { test = 'plugins/loop/src/conversation.test.ts', title = 'move an input a reply saw after a later reply that did not see it' }
+
+[[mutant]]
+id = 'loop: start runs no archived hook for a session whose delete started'
+file = 'plugins/loop/src/recover.ts'
+find = 'if (state._tag === "Archived" || state._tag === "Deleting") owed.add(session);'
+replace = 'if (state._tag === "Archived") owed.add(session);'
+catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'runs the archived hook with archived true for each archived session, and for no other session' }
+
+[[mutant]]
+id = 'loop: a tool-call handler that fails ends the run'
+file = 'plugins/loop/src/api.ts'
+find = '''
+        result: Schema.NullOr(Answer),
+      }),
+      onFailure: "skip",
+'''
+replace = '''
+        result: Schema.NullOr(Answer),
+      }),
+      onFailure: "fail",
+'''
+catcher = { test = 'plugins/loop/src/tool-calls.test.ts', title = 'answers a call no handler answers as failed, no plugin ran the tool, and calls the model again' }
+
+[[mutant]]
+id = 'loop: an interrupt whose run-end write conflicts answers Idle'
+file = 'plugins/loop/src/run-marks.ts'
+find = 'if (answer._tag === "Conflict") continue;'
+replace = ''
+catcher = { test = 'plugins/loop/src/interrupt.test.ts', title = 'starts no run for an input sent during the interrupted run; the next send starts one with every input' }
+
+[[mutant]]
+id = 'loop: a send that fails restarts the run a fiber drives'
+file = 'plugins/loop/src/run-fibers.ts'
+find = 'if (newest !== undefined && newest.start >= run.start) return;'
+replace = 'if (newest !== undefined && newest.start > run.start) return;'
+catcher = { test = 'plugins/loop/src/sessions.test.ts', title = 'run at once, and each run ends on its own' }

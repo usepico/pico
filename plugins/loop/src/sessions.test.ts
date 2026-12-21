@@ -1,7 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
-import { Actions } from "@usepico/kernel-api";
+import * as Queue from "effect/Queue";
+import * as Schema from "effect/Schema";
+import { Actions, Decision } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import {
   asUi,
@@ -10,12 +12,12 @@ import {
   I2,
   I3,
   nextRequest,
+  onActionCall,
   readAll,
   reply,
   runEnds,
   S1,
   S2,
-  scriptedModels,
   text,
   until,
   watchedModels,
@@ -26,27 +28,39 @@ const { create, interrupt, send } = LoopApi.actions;
 describe("two sessions", () => {
   it.effect("run at once, and each run ends on its own", () =>
     Effect.gen(function* () {
-      const models = yield* scriptedModels;
+      const models = yield* watchedModels;
+      const writesI3 = Schema.is(
+        Schema.Struct({ entries: Schema.Tuple([Schema.Struct({ key: Schema.Literal(I3) })]) }),
+      );
       const seen = yield* asUi(
         models,
         Effect.gen(function* () {
-          for (const [id, input] of [
-            [S1, I1],
-            [S2, I2],
-          ] as const) {
+          for (const id of [S1, S2])
             yield* Actions.call(create, { id, cwd: "/tmp/w", model: fable });
-            yield* Actions.call(send, { session: id, id: input, text: `hello ${id}` });
-          }
-          const requests = [yield* nextRequest(models), yield* nextRequest(models)];
-          const forS2 = requests.find(({ input }) => input.cacheKey === S2);
-          const forS1 = requests.find(({ input }) => input.cacheKey === S1);
-          if (forS1 === undefined || forS2 === undefined) return yield* Effect.die(requests);
+          yield* Actions.call(send, { session: S1, id: I1, text: `hello ${S1}` });
+          const forS1 = yield* nextRequest(models);
+          const failed = yield* Effect.exit(Actions.call(send, { session: S1, id: I3, text: "?" }));
+          yield* Actions.call(send, { session: S2, id: I2, text: `hello ${S2}` });
+          const forS2 = yield* nextRequest(models);
+          expect(failed._tag).toBe("Failure");
+          expect(forS2.input.cacheKey).toBe(S2);
+          expect(yield* Queue.size(models.interrupted)).toBe(0);
           yield* reply(forS2, text("S2 done"));
           const s2 = yield* until(S2, runEnds(1));
           const s1Meanwhile = (yield* readAll(S1)).map(({ kind }) => kind);
           yield* reply(forS1, text("S1 done"));
           return { s2, s1Meanwhile, s1: yield* until(S1, runEnds(1)) };
         }),
+        {
+          more: () =>
+            onActionCall((value) =>
+              Effect.succeed(
+                value.decision._tag === "Continue" && writesI3(value.decision.input)
+                  ? { call: value.call, decision: Decision.block("disk full") }
+                  : value,
+              ),
+            ),
+        },
       );
       expect(seen.s1Meanwhile).toStrictEqual(["model", "input", "run-start"]);
       for (const [entries, said] of [

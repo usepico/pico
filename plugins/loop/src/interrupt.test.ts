@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Logger from "effect/Logger";
 import * as Queue from "effect/Queue";
+import * as Schema from "effect/Schema";
 import { Actions, Hooks, KernelApi } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { TranscriptApi } from "@usepico/transcript/api";
@@ -14,6 +15,7 @@ import {
   I2,
   I3,
   nextRequest,
+  onActionCall,
   readAll,
   reply,
   runEnds,
@@ -32,6 +34,10 @@ const { archive, send, interrupt } = LoopApi.actions;
 const remove = LoopApi.actions.delete;
 const kinds = (entries: ReadonlyArray<{ readonly kind: string }>) =>
   entries.map(({ kind }) => kind);
+
+const endsRun = Schema.is(
+  Schema.Struct({ entries: Schema.Tuple([Schema.Struct({ kind: Schema.Literal("run-end") })]) }),
+);
 
 describe("interrupt", () => {
   it.effect(
@@ -66,18 +72,29 @@ describe("interrupt", () => {
     () =>
       Effect.gen(function* () {
         const models = yield* scriptedModels;
+        let sent = false;
+        const sendDuringRunEnd = () =>
+          onActionCall((value) => {
+            if (sent || value.decision._tag !== "Continue" || !endsRun(value.decision.input))
+              return Effect.succeed(value);
+            sent = true;
+            return Effect.as(
+              Actions.call(send, { session: S1, id: I2, text: "算了，查下墨盒" }),
+              value,
+            );
+          });
         const seen = yield* asUi(
           models,
           Effect.gen(function* () {
             yield* started;
             yield* nextRequest(models);
-            yield* Actions.call(send, { session: S1, id: I2, text: "算了，查下墨盒" });
-            yield* Actions.call(interrupt, { session: S1 });
+            expect((yield* Actions.call(interrupt, { session: S1 }))._tag).toBe("Interrupted");
             const interrupted = kinds(yield* readAll(S1));
             yield* Actions.call(send, { session: S1, id: I3, text: "还是先看打印机" });
             const next = yield* answer(models, text("好的"));
             return { interrupted, next: next.input, entries: yield* until(S1, runEnds(2)) };
           }),
+          { more: sendDuringRunEnd },
         );
         expect(seen.interrupted).toStrictEqual(["model", "input", "run-start", "input", "run-end"]);
         expect(kinds(seen.entries).slice(5)).toStrictEqual([

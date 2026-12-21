@@ -36,6 +36,12 @@ export const TranscriptApi = Plugin.api("pico/transcript", {
       description: "List every session's id and working directory, ordered by id.",
       output: Schema.Array(Session),
     }),
+    sessions: Action.query({
+      description:
+        "Stream the list that list answers: every session's id and working directory, ordered by id. The first item is the current list; after each create or delete commits, the next item is the whole new list.",
+      stream: true,
+      output: Schema.Array(Session),
+    }),
     delete: Action.command({
       description: "Delete a session and all its entries.",
       input: Schema.Struct({ session: SessionId }),
@@ -55,8 +61,15 @@ export const TranscriptApi = Plugin.api("pico/transcript", {
     }),
     tail: Action.query({
       description:
-        "Stream each entry of every session committed after the subscription starts, in seq order; entries of a deleted session that the stream has not read yet are skipped. To miss nothing, subscribe first, then page each session with read, after the last seq you hold, until a page holds fewer entries than the limit. read and this stream can return the same entry; keep one per seq.",
+        "Stream each entry of every session committed after the subscription starts, in seq order; entries of a deleted session that the stream has not read yet are skipped. To miss nothing, subscribe first, then page each session with read, after the last seq you hold, until a page holds fewer entries than the limit. read and this stream can return the same entry; keep one per seq. To stream a single session, use follow, which does this paging for you.",
       stream: true,
+      output: Entry,
+    }),
+    follow: Action.query({
+      description:
+        "Stream one session's entries in seq order, each seq once: first every entry with a seq above after, or all of them without after, then each entry as it is committed. Fails when no session has this id. Ends when the session is deleted; entries the stream has not read by then are skipped.",
+      stream: true,
+      input: Schema.Struct({ session: SessionId, after: Schema.optionalKey(Seq) }),
       output: Entry,
     }),
     write: Action.command({

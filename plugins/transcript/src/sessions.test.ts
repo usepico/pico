@@ -2,11 +2,13 @@ import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Queue from "effect/Queue";
+import * as Stream from "effect/Stream";
 import { Actions } from "@usepico/kernel-api";
 import { TranscriptApi } from "@usepico/transcript/api";
 import { asChat, dataDir, S1, S2, S9, written } from "../test/chat.ts";
 
-const { create, session, list, read } = TranscriptApi.actions;
+const { create, session, list, read, sessions } = TranscriptApi.actions;
 const remove = TranscriptApi.actions.delete;
 
 describe("sessions", () => {
@@ -58,6 +60,48 @@ describe("sessions", () => {
           left: { entries: [], last: null },
           kept: ["two"],
           listed: [{ id: S2, cwd: "/tmp/two" }],
+        });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "sessions first delivers the list that list answers, then the whole new list after each create or delete, and nothing for a create that answers Exists",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* dataDir;
+        const seen = yield* asChat(
+          dir,
+          Effect.gen(function* () {
+            yield* Actions.call(create, { id: S2, cwd: "/tmp/two" });
+            const lists = yield* Queue.unbounded<unknown>();
+            yield* Effect.forkChild(
+              Stream.runForEach(yield* Actions.subscribe(sessions, {}), (item) =>
+                Queue.offer(lists, item),
+              ),
+            );
+            const items = [yield* Queue.take(lists)];
+            yield* Actions.call(create, { id: S1, cwd: "/tmp/w" });
+            items.push(yield* Queue.take(lists));
+            yield* Actions.call(create, { id: S1, cwd: "/tmp/other" });
+            yield* Actions.call(remove, { session: S2 });
+            items.push(yield* Queue.take(lists));
+            yield* Actions.call(remove, { session: S2 });
+            yield* Actions.call(remove, { session: S1 });
+            items.push(yield* Queue.take(lists));
+            return { items, listed: yield* Actions.call(list, {}) };
+          }),
+        );
+        expect(seen).toStrictEqual({
+          items: [
+            [{ id: S2, cwd: "/tmp/two" }],
+            [
+              { id: S1, cwd: "/tmp/w" },
+              { id: S2, cwd: "/tmp/two" },
+            ],
+            [{ id: S1, cwd: "/tmp/w" }],
+            [],
+          ],
+          listed: [],
         });
       }).pipe(Effect.scoped),
   );

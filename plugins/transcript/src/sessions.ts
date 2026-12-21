@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import type * as SqlClient from "effect/sql/SqlClient";
 import type { SessionId } from "./ids.ts";
 
-export const sessions = (sql: SqlClient.SqlClient) => ({
+export const sessions = (sql: SqlClient.SqlClient, changed: Effect.Effect<void>) => ({
   create: (id: SessionId, cwd: string) =>
     Effect.gen(function* () {
       const at = yield* Clock.currentTimeMillis;
@@ -12,7 +12,9 @@ export const sessions = (sql: SqlClient.SqlClient) => ({
         ON CONFLICT (id) DO NOTHING
         RETURNING id
       `;
-      return created.length === 0 ? ({ _tag: "Exists" } as const) : ({ _tag: "Created" } as const);
+      if (created.length === 0) return { _tag: "Exists" } as const;
+      yield* sql.afterCommit(changed);
+      return { _tag: "Created" } as const;
     }),
   list: sql<{
     readonly id: SessionId;
@@ -28,6 +30,9 @@ export const sessions = (sql: SqlClient.SqlClient) => ({
       if (deleted.length === 0) return { _tag: "NotFound" } as const;
       // SQLite's own checkpoints are PASSIVE and keep the deleted text in old -wal frames.
       yield* sql`PRAGMA wal_checkpoint(TRUNCATE)`;
+      yield* sql.afterCommit(changed);
       return { _tag: "Deleted" } as const;
     }),
 });
+
+export type Sessions = ReturnType<typeof sessions>;

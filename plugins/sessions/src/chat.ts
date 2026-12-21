@@ -3,14 +3,19 @@ import * as Schema from "effect/Schema";
 import { isForeign, LoopEntry } from "@usepico/loop/api";
 import type { Entry } from "@usepico/transcript/api";
 
-// pico/transcript/follow starts over at the first entry each time Daemon subscribes again, so an
-// entry at or below the last seq held is one the chat shows already.
+// pico/transcript/follow starts over at the first entry each time Daemon subscribes again, also in
+// the middle of a group of entries, so an entry at or below the last seq before it is one the chat
+// shows already.
 export const withEntries = (
   held: ReadonlyArray<Entry>,
   entries: ReadonlyArray<Entry>,
 ): ReadonlyArray<Entry> => {
-  const last = held.at(-1)?.seq;
-  const fresh = last === undefined ? entries : entries.filter(({ seq }) => seq > last);
+  let last = held.at(-1)?.seq ?? Number.NEGATIVE_INFINITY;
+  const fresh = entries.filter(({ seq }) => {
+    if (seq <= last) return false;
+    last = seq;
+    return true;
+  });
   return fresh.length === 0 ? held : [...held, ...fresh];
 };
 

@@ -58,6 +58,8 @@ const transcript = Transcript.toLayer(
               return [next, next === held ? [] : [next]] as const;
             },
           ),
+          // follow delivers nothing for a session with no entries yet.
+          (shown) => Stream.concat(Stream.succeed<ReadonlyArray<Entry>>([]), shown),
           Stream.mapError(failedText),
         ),
   ),

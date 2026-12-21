@@ -781,9 +781,30 @@ catcher = { test = 'plugins/sessions/src/ui.test.ts', title = "opens a clicked s
 [[mutant]]
 id = 'sessions ui: the chat shows an entry again when follow starts over'
 file = 'plugins/sessions/src/chat.ts'
-find = 'const fresh = last === undefined ? entries : entries.filter(({ seq }) => seq > last);'
-replace = 'const fresh = entries;'
+find = '    if (seq <= last) return false;'
+replace = ''
 catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'shows each entry once in seq order, also when the transcript is followed again from the start, with inputs and replies as text and other entries as their kind' }
+
+[[mutant]]
+id = 'sessions ui: the chat shows an entry again when follow starts over within one group'
+file = 'plugins/sessions/src/chat.ts'
+find = '    last = seq;'
+replace = ''
+catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'shows each entry once when follow starts over in the middle of a group it delivers' }
+
+[[mutant]]
+id = 'sessions ui: a session with no entries stays loading'
+file = 'plugins/sessions/src/ui.ts'
+find = '(shown) => Stream.concat(Stream.succeed<ReadonlyArray<Entry>>([]), shown),'
+replace = '(shown) => shown,'
+catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'shows an empty transcript and the message field for a session with no entries' }
+
+[[mutant]]
+id = 'sessions ui: a retry the daemon answers Duplicate stays unsent'
+file = 'plugins/sessions/src/ui.ts'
+find = 'sent._tag === "NoSession" ? Effect.fail(`no session ${input.session}`) : Effect.void,'
+replace = 'sent._tag !== "Sent" ? Effect.fail(`no session ${input.session}`) : Effect.void,'
+catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'clears a retried message that the daemon recorded before the failure, which shows once' }
 
 [[mutant]]
 id = 'sessions ui: the chat renders once for each entry a replay delivers'

@@ -25,6 +25,7 @@ export type Opened = Parameters<typeof Layout.make>[0];
 export type SendInput = { readonly session: string; readonly id: string; readonly text: string };
 export type SendAnswer =
   | { readonly _tag: "Sent"; readonly seq: number }
+  | { readonly _tag: "Duplicate"; readonly seq: number }
   | { readonly _tag: "NoSession" }
   | DaemonFailed;
 

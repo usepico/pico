@@ -204,6 +204,31 @@ describe("the session chat", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "shows each entry once when follow starts over in the middle of a group it delivers",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* daemonDouble;
+        const [a, b, c] = [1, 2, 3].map((i) => entry(s1, "acme/note", { i }));
+        if (a === undefined || b === undefined || c === undefined) throw new Error("no entries");
+        yield* daemon.follow([a, b, a, b, c]);
+        const element = yield* show(daemon.layer, s1);
+        yield* settled(() => rowsOf(element).length >= 3);
+        expect(seqsOf(element)).toStrictEqual([a.seq, b.seq, c.seq]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("shows an empty transcript and the message field for a session with no entries", () =>
+    Effect.gen(function* () {
+      const daemon = yield* daemonDouble;
+      const element = yield* show(daemon.layer, s1);
+      yield* settled(() => element.querySelector('ol[aria-label="Transcript"]') !== null);
+      expect(element.querySelector('ol[aria-label="Transcript"]')?.children).toHaveLength(0);
+      expect(element.textContent).not.toContain("Loading");
+      expect(messageField(element)).not.toBeNull();
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("shows a transcript that arrives one entry at a time in a few renders", () =>
     Effect.gen(function* () {
       const daemon = yield* daemonDouble;
@@ -299,6 +324,42 @@ describe("the session chat", () => {
         yield* settled(() => unsent().length === 0);
         expect(unsent()).toStrictEqual([]);
         expect(daemon.sent).toHaveLength(3);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "clears a retried message that the daemon recorded before the failure, which shows once",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* daemonDouble;
+        yield* daemon.answerNext({ _tag: "Offline", reason: "pico/server stopped" });
+        const element = yield* show(daemon.layer, s1);
+        yield* settled(() => messageField(element) !== null);
+        const field = messageField(element);
+        if (field === null) throw new Error("no message field");
+        const unsent = () => element.querySelectorAll('[aria-label="Unsent message"]').length;
+
+        typeInto(field, "while offline");
+        pressEnter(field, {});
+        yield* settled(() => unsent() === 1);
+        const first = daemon.sent[0];
+        if (first === undefined) throw new Error("nothing sent");
+        const recorded = entry(
+          s1,
+          "input",
+          { from: "pico/server", text: "while offline" },
+          first.id,
+        );
+        yield* daemon.follow([recorded]);
+        yield* daemon.answerNext({ _tag: "Duplicate", seq: recorded.seq });
+
+        click(element, '[aria-label="Unsent message"] button');
+        yield* settled(
+          () => daemon.sent.length === 2 && unsent() === 0 && rowsOf(element).length > 0,
+        );
+        expect(daemon.sent[1]).toStrictEqual(first);
+        expect(unsent()).toBe(0);
+        expect(rowsOf(element)).toStrictEqual(["User | while offline"]);
       }).pipe(Effect.scoped),
   );
 });

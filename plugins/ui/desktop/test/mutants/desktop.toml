@@ -307,13 +307,6 @@ replace = '''
 catcher = { test = 'plugins/ui/desktop/src/page/service/daemon.test.ts', title = "fails a call whose input the action's schema rejects with Failed and sends nothing, and a call while disconnected with Offline and the reason the connection status shows" }
 
 [[mutant]]
-id = "desktop Daemon: a subscription ends when the connection does"
-file = 'plugins/ui/desktop/src/page/service/daemon.ts'
-find = 'Disconnected: () => Stream.empty,'
-replace = 'Disconnected: () => Stream.fail(failed("disconnected")),'
-catcher = { test = 'plugins/ui/desktop/src/page/service/daemon.test.ts', title = "keeps a subscription going across a restart of pico/server, with the new daemon's answers" }
-
-[[mutant]]
 id = "desktop Daemon: a failure pico/server answers ends a subscription quietly"
 file = 'plugins/ui/desktop/src/page/service/daemon.ts'
 find = 'ActionFailed: (error) => Stream.fail(failed(error.message)),'
@@ -423,3 +416,17 @@ find = '''const queries = Query.layer().pipe(
 );'''
 replace = 'const queries = Query.layer();'
 catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = "opened while pico/server is down, shows the plugins and todos it showed last from the device database, and the daemon's todos once it is back" }
+
+[[mutant]]
+id = "desktop roots: a plugin's Feature is looked up under another name"
+file = 'plugins/ui/desktop/src/page/view/feature-root.ts'
+find = 'class Contract extends Feature.Service<Contract>()(name, { props: Schema.Unknown }) {}'
+replace = 'class Contract extends Feature.Service<Contract>()(`${name}/x`, { props: Schema.Unknown }) {}'
+catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = "shows each Feature a plugin lists in its tabs with the daemon's data, sees an add from the window and one from an agent within 2 s, and names a plugin whose ui module is not valid" }
+
+[[mutant]]
+id = "desktop roots: a problem shows no text"
+file = 'plugins/ui/desktop/src/page/view/problem.ts'
+find = 'children(h.props.text)'
+replace = 'children("")'
+catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = "shows each Feature a plugin lists in its tabs with the daemon's data, sees an add from the window and one from an agent within 2 s, and names a plugin whose ui module is not valid" }

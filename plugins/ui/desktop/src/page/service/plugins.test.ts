@@ -9,6 +9,7 @@ import * as Stream from "effect/Stream";
 import { naming } from "@acme/naming";
 import * as TodoUi from "@acme/todo/ui";
 import { ui } from "@usepico/ui";
+import type { UiModule } from "@usepico/ui/client";
 import { planOf } from "@usepico/ui-desktop/roots";
 import { Connection, FrontEnd, type Plugin, Plugins } from "@usepico/ui-desktop/front-end";
 import { advancing, picoHome, serveRoutes, startServer, writeFile } from "../../../test/daemon.ts";
@@ -27,7 +28,7 @@ const bundles = (
 ) => {
   const imported: Array<string> = [];
   const counts = { builds: 0, closed: 0 };
-  const todo = {
+  const todo: UiModule = {
     tabs: TodoUi.tabs,
     layer: Layer.merge(
       TodoUi.layer,

@@ -236,11 +236,10 @@ catcher = { test = 'plugins/tools/src/registry.test.ts', title = "numbers groups
 id = "tools: context fields are not filled into the action's input"
 file = 'plugins/tools/src/answer.ts'
 find = '''
-    : Object.assign(
-        {},
-        input,
-        Object.fromEntries(tool.context.map((field) => [field, value[field]])),
-      );'''
+    : Object.fromEntries([
+        ...Object.entries(input),
+        ...tool.context.map((field) => [field, value[field]]),
+      ]);'''
 replace = '''
     : input;'''
 catcher = { test = 'plugins/tools/src/context.test.ts', title = "fills cwd and session into the action's input, shows the model a schema without them, and stores the action and its output without the text field" }
@@ -249,11 +248,11 @@ catcher = { test = 'plugins/tools/src/context.test.ts', title = "fills cwd and s
 id = "tools: the cwd and session the model gives win over the session's"
 file = 'plugins/tools/src/answer.ts'
 find = '''
-        input,
-        Object.fromEntries(tool.context.map((field) => [field, value[field]])),'''
+        ...Object.entries(input),
+        ...tool.context.map((field) => [field, value[field]]),'''
 replace = '''
-        Object.fromEntries(tool.context.map((field) => [field, value[field]])),
-        input,'''
+        ...tool.context.map((field) => [field, value[field]]),
+        ...Object.entries(input),'''
 catcher = { test = 'plugins/tools/src/context.test.ts', title = 'as a deferred tool, tool_search shows its schema without cwd and session, and tool_run replaces the cwd and session the model gives and stores the action it ran' }
 
 [[mutant]]
@@ -503,9 +502,25 @@ catcher = { test = 'plugins/tools/src/search.test.ts', title = "ranks deferred t
 [[mutant]]
 id = 'tools: run fills the context fields into an input that is not an object'
 file = 'plugins/tools/src/answer.ts'
-find = 'tool.context.length === 0 || !isJsonObject(input)'
-replace = 'tool.context.length === 0'
+find = '!isJsonObject(input)'
+replace = 'false'
 catcher = { test = 'plugins/tools/src/run.test.ts', title = "answers the output of an eager or a deferred tool's action as it is, text field included, with the tool's context fields filled from session and cwd" }
+
+[[mutant]]
+id = "tools: a tool's input copy drops an own __proto__ key"
+file = 'plugins/tools/src/answer.ts'
+find = '''
+    : Object.fromEntries([
+        ...Object.entries(input),
+        ...tool.context.map((field) => [field, value[field]]),
+      ]);'''
+replace = '''
+    : Object.assign(
+        {},
+        input,
+        Object.fromEntries(tool.context.map((field) => [field, value[field]])),
+      );'''
+catcher = { test = 'plugins/tools/src/run.test.ts', title = 'passes an own __proto__ key of the input to the action, of a tool with context fields and of one without' }
 
 [[mutant]]
 id = "tools: a request filter handler named before pico/tools misses its tools"

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
-import type * as Schema from "effect/Schema";
+import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
-import { Actions, Decision, Hooks, KernelApi } from "@usepico/kernel-api";
+import { Action, Actions, Decision, Hooks, KernelApi, Plugin } from "@usepico/kernel-api";
 import { type ToolGroup, ToolsApi } from "@usepico/tools/api";
 import { SessionId } from "@usepico/transcript/api";
 import {
@@ -147,6 +147,65 @@ describe("pico/tools/run", () => {
       );
       expect(result).toBe("done");
     }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "passes an own __proto__ key of the input to the action, of a tool with context fields and of one without",
+    () =>
+      Effect.gen(function* () {
+        const ProbeApi = Plugin.api("acme/probe", {
+          actions: {
+            check: Action.command({
+              description: "Answer its input as JSON text.",
+              input: Schema.Struct({
+                ["__proto__"]: Schema.Json,
+                cwd: Schema.optionalKey(Schema.String),
+              }),
+              output: Schema.String,
+            }),
+          },
+        });
+        const probe = Plugin.define(ProbeApi, {
+          setup: () =>
+            Effect.as(
+              Hooks.on(
+                ToolsApi.hooks.expose,
+                (exposed) =>
+                  Effect.succeed({
+                    ...exposed,
+                    groups: [
+                      ...exposed.groups,
+                      {
+                        group: "probe",
+                        description: "Checks inputs.",
+                        tools: [
+                          {
+                            tool: "check",
+                            action: ProbeApi.actions.check.name,
+                            mode: "eager",
+                            context: ["cwd"],
+                          },
+                          { tool: "check_own", action: ProbeApi.actions.check.name, mode: "eager" },
+                        ],
+                      },
+                    ],
+                  }),
+                { stage: "extend" },
+              ),
+              { check: { run: (input) => Effect.succeed(JSON.stringify(input)) } },
+            ),
+        });
+        const input = (): Schema.Json => JSON.parse('{"__proto__":{"injected":true}}');
+        const { result } = yield* withKernel(
+          [],
+          [probe],
+          Effect.all([run("check", input()), run("check_own", input())]),
+        );
+        expect(result).toStrictEqual([
+          '{"__proto__":{"injected":true},"cwd":"/tmp/w"}',
+          '{"__proto__":{"injected":true}}',
+        ]);
+      }).pipe(Effect.scoped),
   );
 });
 

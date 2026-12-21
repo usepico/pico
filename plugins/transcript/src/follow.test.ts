@@ -140,4 +140,34 @@ describe("follow", () => {
         });
       }).pipe(Effect.scoped),
   );
+
+  it.effect(
+    "ends without an entry of a session created later with the same id, when the delete and the create both land before it reads again",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* dataDir;
+        const seen = yield* asChat(
+          dir,
+          Effect.gen(function* () {
+            yield* created;
+            for (const n of [1, 2, 3]) yield* sent(S1, n);
+            const entries = yield* Actions.subscribe(follow, { session: S1 });
+            // A subscription queues one item, so follow reads no page past entry 3 until entry 2 is taken.
+            const replaced = Effect.all([
+              Actions.call(remove, { session: S1 }),
+              Actions.call(create, { id: S1, cwd: "/tmp/w" }),
+              written(S1, [{ kind: "input", data: "replacement" }]),
+            ]);
+            return yield* Stream.runCollect(
+              entries.pipe(
+                Stream.tap(({ data }) => (data === 1 ? replaced : Effect.void)),
+                Stream.takeUntil(({ data }) => data === "replacement"),
+                Stream.map(({ data }) => data),
+              ),
+            );
+          }),
+        );
+        expect(seen).toStrictEqual([1, 2, 3]);
+      }).pipe(Effect.scoped),
+  );
 });

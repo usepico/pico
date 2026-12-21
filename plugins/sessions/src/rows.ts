@@ -19,18 +19,22 @@ export const childRows = (store: Store, children: Set<SessionId>) => {
         deleting.delete(child);
       }),
     );
+  const stands = (child: SessionId) =>
+    Effect.map(edgeSeq(child, "asc"), (first) => {
+      const newest = deleting.get(child);
+      return first !== undefined && (newest === undefined || first <= newest);
+    });
   const rowOf = <E, R>(id: string, gone: (row: Child) => Effect.Effect<void, E, R>) =>
     Effect.gen(function* () {
       const row = yield* Effect.orDie(store.child(id));
       if (row === undefined) return undefined;
-      const first = yield* edgeSeq(row.child, "asc");
-      const newest = deleting.get(row.child);
-      if (first !== undefined && (newest === undefined || first <= newest)) return row;
+      if (yield* stands(row.child)) return row;
       yield* gone(row);
       yield* forget(row.child);
       return undefined;
     });
   return {
+    stands,
     rowOf,
     forget,
     childrenOf: <E, R>(parent: SessionId, gone: (row: Child) => Effect.Effect<void, E, R>) =>

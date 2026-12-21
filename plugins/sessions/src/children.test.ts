@@ -4,7 +4,7 @@ import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import { Actions, Hooks, Plugin } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
-import type { SessionId } from "@usepico/transcript/api";
+import { type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { SessionsApi } from "@usepico/sessions/api";
 import {
   archive,
@@ -150,5 +150,39 @@ describe("children", () => {
         byChild([kept, { parent: R1, child: seen.later }]),
       ]);
     }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "leaves out a deleted child whose id a new session takes before pico/sessions forgets it",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const models = yield* scriptedModels;
+        const seen = yield* asUi(
+          dir,
+          models,
+          Effect.gen(function* () {
+            yield* create(R1, dir);
+            const gone = yield* spawned(R1, dir);
+            const next = yield* pairsOf;
+            const items = [yield* next];
+            yield* removed(gone);
+            items.push(yield* next);
+            yield* Actions.call(TranscriptApi.actions.create, { id: gone, cwd: dir });
+            yield* Actions.call(TranscriptApi.actions.write, {
+              session: gone,
+              entries: [{ kind: "note", data: "a new session under the old id" }],
+            });
+            const later = yield* spawned(R1, dir);
+            items.push(yield* next);
+            return { gone, later, items };
+          }),
+        );
+        expect(seen.items).toStrictEqual([
+          [{ parent: R1, child: seen.gone }],
+          [],
+          [{ parent: R1, child: seen.later }],
+        ]);
+      }).pipe(Effect.scoped),
   );
 });

@@ -38,7 +38,7 @@ export const TranscriptApi = Plugin.api("pico/transcript", {
     }),
     sessions: Action.query({
       description:
-        "Stream the list that list answers: every session's id and working directory, ordered by id. The first item is the current list; after each create or delete commits, the next item is the whole new list.",
+        "Stream the list that list answers: every session's id and working directory, ordered by id. The first item is the current list; after each create or delete commits, the next item is the whole new list. A reader that falls behind gets the newest list, not each list in between.",
       stream: true,
       output: Schema.Array(Session),
     }),
@@ -67,7 +67,7 @@ export const TranscriptApi = Plugin.api("pico/transcript", {
     }),
     follow: Action.query({
       description:
-        "Stream one session's entries in seq order, each seq once: first every entry with a seq above after, or all of them without after, then each entry as it is committed. Fails when no session has this id. Ends when the session is deleted; entries the stream has not read by then are skipped.",
+        "Stream one session's entries in seq order, each seq once: first every entry with a seq above after, or all of them without after, then each entry as it is committed. Fails when no session has this id. Ends when the session is deleted, also when a new session then takes its id; entries the stream has not read by then are skipped.",
       stream: true,
       input: Schema.Struct({ session: SessionId, after: Schema.optionalKey(Seq) }),
       output: Entry,

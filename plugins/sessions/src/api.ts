@@ -51,7 +51,7 @@ export const SessionsApi = Plugin.api("pico/sessions", {
     }),
     children: Action.query({
       description:
-        "Stream the parent and child of every child session that still exists, ordered by child. The first item is the current list; after a spawn or a child's delete, the next item is the whole new list.",
+        "Stream the parent and child of every child session that still exists, ordered by child. The first item is the current list; after a spawn or a child's delete, the next item is the whole new list. A reader that falls behind gets the newest list, not each list in between, and no item equals the one before it.",
       stream: true,
       output: Schema.Array(Schema.Struct({ parent: SessionId, child: SessionId })),
     }),

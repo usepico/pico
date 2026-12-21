@@ -414,8 +414,8 @@ catcher = { test = 'plugins/sessions/src/archive.test.ts', title = 'archives the
 [[mutant]]
 id = "sessions: a new session with a deleted child's id is the old parent's child"
 file = 'plugins/sessions/src/rows.ts'
-find = '      if (first !== undefined && (newest === undefined || first <= newest)) return row;'
-replace = '      if (first !== undefined) return row;'
+find = '      return first !== undefined && (newest === undefined || first <= newest);'
+replace = '      return first !== undefined;'
 catcher = { test = 'plugins/sessions/src/deleted.test.ts', title = 'forgets its parent, so a new session with its id is no child of that parent' }
 
 [[mutant]]
@@ -541,8 +541,8 @@ catcher = { test = 'plugins/sessions/src/answers.test.ts', title = 'are CwdNotFo
 [[mutant]]
 id = 'sessions: children keeps a deleted child until pico/sessions forgets it'
 file = 'plugins/sessions/src/children.ts'
-find = 'return rows.filter(({ child }) => existing.has(child));'
-replace = 'return rows;'
+find = 'Effect.filter(pairs, ({ child }) => rows.stands(child)),'
+replace = 'Effect.succeed(pairs),'
 catcher = { test = 'plugins/sessions/src/children.test.ts', title = 'first delivers every parent and child pair' }
 
 [[mutant]]
@@ -591,4 +591,23 @@ id = 'sessions: children wakes no subscriber'
 file = 'plugins/sessions/src/wake-ups.ts'
 find = 'for (const wakeUp of waiting) Queue.offerUnsafe(wakeUp, undefined);'
 replace = 'for (const wakeUp of []) Queue.offerUnsafe(wakeUp, undefined);'
+catcher = { test = 'plugins/sessions/src/children.test.ts', title = 'first delivers every parent and child pair' }
+
+[[mutant]]
+id = 'sessions: children lists a deleted child again once a new session takes its id'
+file = 'plugins/sessions/src/rows.ts'
+find = 'return first !== undefined && (newest === undefined || first <= newest);'
+replace = 'return first !== undefined;'
+catcher = { test = 'plugins/sessions/src/children.test.ts', title = 'leaves out a deleted child whose id a new session takes' }
+
+[[mutant]]
+id = 'sessions: children delivers a list equal to the one before'
+file = 'plugins/sessions/src/children.ts'
+find = '''
+      Stream.mapEffect(() => pairs),
+      Stream.changes,
+'''
+replace = '''
+      Stream.mapEffect(() => pairs),
+'''
 catcher = { test = 'plugins/sessions/src/children.test.ts', title = 'first delivers every parent and child pair' }

@@ -275,7 +275,7 @@ export const sessions = Plugin.define(SessionsApi, {
                 : ({ _tag: "Deleted", child, text: sendText.deleted(child) } as const);
             }),
         },
-        children: { run: () => childPairs(store) },
+        children: { run: () => childPairs(store, rows) },
         cancel: {
           run: ({ job }) =>
             Effect.gen(function* () {

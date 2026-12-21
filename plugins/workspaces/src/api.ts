@@ -75,7 +75,7 @@ export const WorkspacesApi = Plugin.api("pico/workspaces", {
     }),
     watch: Action.query({
       description:
-        "Stream the list that list answers for the same input. The first item is the current list; after each create or change of a workspace, the next item is the whole new list.",
+        "Stream the list that list answers for the same input. The first item is the current list; after each create or change of a workspace, the next item is the whole new list. A reader that falls behind gets the newest list, not each list in between, and no item equals the one before it.",
       stream: true,
       input: Listed,
       output: Schema.Array(Workspace),
@@ -99,7 +99,7 @@ export const WorkspacesApi = Plugin.api("pico/workspaces", {
     }),
     sessions: Action.query({
       description:
-        "Stream the ids of the sessions in a workspace, in the order they first opened there. The first item is the current list; after a session opens there or is deleted, the next item is the whole new list. Fails, naming the id, when no workspace has this id.",
+        "Stream the ids of the sessions in a workspace, in the order they first opened there. The first item is the current list; after a session opens there or is deleted, the next item is the whole new list. A reader that falls behind gets the newest list, not each list in between, and no item equals the one before it. Fails, naming the id, when no workspace has this id.",
       stream: true,
       input: Schema.Struct({ workspace: WorkspaceId }),
       output: Schema.Array(SessionId),

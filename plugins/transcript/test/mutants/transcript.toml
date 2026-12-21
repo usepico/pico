@@ -450,11 +450,11 @@ catcher = { test = 'plugins/transcript/src/sessions.test.ts', title = 'sessions 
 id = 'transcript: sessions misses a created session'
 file = 'plugins/transcript/src/sessions.ts'
 find = '''
-      if (created.length === 0) return { _tag: "Exists" } as const;
-      yield* sql.afterCommit(changed);
+          for (const instance of watching.get(id) ?? []) instance.replaced = true;
+          yield* sql.afterCommit(changed);
 '''
 replace = '''
-      if (created.length === 0) return { _tag: "Exists" } as const;
+          for (const instance of watching.get(id) ?? []) instance.replaced = true;
 '''
 catcher = { test = 'plugins/transcript/src/sessions.test.ts', title = 'sessions first delivers the list that list answers' }
 
@@ -462,11 +462,11 @@ catcher = { test = 'plugins/transcript/src/sessions.test.ts', title = 'sessions 
 id = 'transcript: sessions misses a deleted session'
 file = 'plugins/transcript/src/sessions.ts'
 find = '''
-      yield* sql`PRAGMA wal_checkpoint(TRUNCATE)`;
-      yield* sql.afterCommit(changed);
+        yield* sql`PRAGMA wal_checkpoint(TRUNCATE)`;
+        yield* sql.afterCommit(changed);
 '''
 replace = '''
-      yield* sql`PRAGMA wal_checkpoint(TRUNCATE)`;
+        yield* sql`PRAGMA wal_checkpoint(TRUNCATE)`;
 '''
 catcher = { test = 'plugins/transcript/src/sessions.test.ts', title = 'sessions first delivers the list that list answers' }
 
@@ -547,3 +547,17 @@ file = 'plugins/transcript/src/api.ts'
 find = 'input: Schema.Struct({ session: SessionId, after: Schema.optionalKey(Seq) }),'
 replace = 'input: Schema.Struct({ session: SessionId }),'
 catcher = { test = 'plugins/transcript/src/follow.test.ts', title = 'delivers every entry of the session in seq order' }
+
+[[mutant]]
+id = 'transcript: follow goes on into a new session that takes its id'
+file = 'plugins/transcript/src/follow.ts'
+find = '        if (yield* replaced) return [[], Option.none()] as const;'
+replace = ''
+catcher = { test = 'plugins/transcript/src/follow.test.ts', title = 'ends without an entry of a session created later with the same id' }
+
+[[mutant]]
+id = 'transcript: a create tells no follow that its session was replaced'
+file = 'plugins/transcript/src/sessions.ts'
+find = 'for (const instance of watching.get(id) ?? []) instance.replaced = true;'
+replace = ''
+catcher = { test = 'plugins/transcript/src/follow.test.ts', title = 'ends without an entry of a session created later with the same id' }

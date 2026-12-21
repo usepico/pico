@@ -99,10 +99,12 @@ describe("a child session that was deleted", () => {
         Effect.gen(function* () {
           const { child } = yield* deletedChild(dir, models);
           const created = yield* create(child, dir);
+          yield* Actions.call(LoopApi.actions.archive, { session: R1, archived: true });
           return {
             created,
             sent: (yield* sendDirectly({ child, prompt: "Now say done", session: R1 }))._tag,
             requests: (yield* readAll(child)).filter(({ kind }) => kind === "input").length,
+            archives: (yield* readAll(child)).filter(({ kind }) => kind === "archive").length,
           };
         }),
       );
@@ -110,64 +112,75 @@ describe("a child session that was deleted", () => {
         created: { _tag: "Created" },
         sent: "NotYourChild",
         requests: 0,
+        archives: 0,
       });
     }).pipe(Effect.scoped),
   );
 
   it.effect("answers Deleted when it was deleted while the message was on its way", () =>
     Effect.gen(function* () {
-      const dir = yield* tempDir;
-      const models = yield* scriptedModels;
-      const notify = yield* makeGate;
-      const seen = yield* asUi(
-        dir,
-        models,
-        Effect.gen(function* () {
-          yield* create(R1, dir);
-          const spawned = yield* spawnDirectly({ prompt: "Say ok", cwd: dir, session: R1 });
-          if (spawned._tag !== "Spawned") return yield* Effect.die("no child");
-          const spawnedJob = yield* runningJob(R1, spawned.session);
-          const child = spawned.session;
-          yield* models.next(child);
-          const sending = yield* Effect.forkScoped(
-            sendDirectly({ child, prompt: "Now say done", session: R1 }),
-          );
-          yield* Deferred.await(notify.reached);
-          yield* Actions.call(LoopApi.actions.archive, { session: child, archived: true });
-          const deleting = yield* Effect.forkScoped(
-            Actions.call(LoopApi.actions.delete, { session: child }),
-          );
-          yield* Effect.repeat(
-            Actions.call(LoopApi.actions.archive, { session: child, archived: true }),
-            { until: (archived) => archived._tag === "NoSession" },
-          );
-          yield* Deferred.succeed(notify.release, undefined);
-          return {
-            child,
-            job: spawnedJob,
-            sent: yield* Fiber.join(sending),
-            deleted: yield* Fiber.join(deleting),
-            jobs: (yield* jobsOf(R1)).jobs.map(({ id, state }) => ({ id, state })),
-            parent: yield* until(R1, hasReport),
-          };
-        }),
-        {
-          loop: gatedLoop("pico/sessions", {
-            send: notify,
-            when: (text) => text === "[from pico/sessions]\nNow say done",
+      for (const busy of [true, false]) {
+        const dir = yield* tempDir;
+        const models = yield* scriptedModels;
+        const notify = yield* makeGate;
+        const seen = yield* asUi(
+          dir,
+          models,
+          Effect.gen(function* () {
+            yield* create(R1, dir);
+            const spawned = yield* spawnDirectly({ prompt: "Say ok", cwd: dir, session: R1 });
+            if (spawned._tag !== "Spawned") return yield* Effect.die("no child");
+            const spawnedJob = yield* runningJob(R1, spawned.session);
+            const child = spawned.session;
+            yield* busy ? models.next(child) : answer(models, child, text("ok"));
+            if (!busy) yield* until(R1, hasReport);
+            const sending = yield* Effect.forkScoped(
+              sendDirectly({ child, prompt: "Now say done", session: R1 }),
+            );
+            yield* Deferred.await(notify.reached);
+            yield* Actions.call(LoopApi.actions.archive, { session: child, archived: true });
+            const deleting = yield* Effect.forkScoped(
+              Actions.call(LoopApi.actions.delete, { session: child }),
+            );
+            yield* Effect.repeat(
+              Actions.call(LoopApi.actions.archive, { session: child, archived: true }),
+              { until: (archived) => archived._tag === "NoSession" },
+            );
+            yield* Deferred.succeed(notify.release, undefined);
+            return {
+              child,
+              job: spawnedJob,
+              sent: yield* Fiber.join(sending),
+              deleted: yield* Fiber.join(deleting),
+              jobs: (yield* jobsOf(R1)).jobs.map(({ id, state }) => ({ id, state })),
+              parent: yield* until(
+                R1,
+                (all) => inputsFrom(all, "pico/jobs").length === (busy ? 1 : 2),
+              ),
+            };
           }),
-        },
-      );
-      expect(seen.sent).toStrictEqual({
-        _tag: "Deleted",
-        child: seen.child,
-        text: `Session ${seen.child} was deleted or is being deleted, so it cannot take messages. Start a new session with session_spawn if the work still needs one.`,
-      });
-      expect(seen.deleted).toStrictEqual({ _tag: "Deleted" });
-      expect(seen.jobs).toStrictEqual([{ id: seen.job, state: "cancelled" }]);
-      expect(inputsFrom(seen.parent, "pico/jobs")).toStrictEqual([
-        { key: seen.job, text: deletingReport(seen.job, seen.child) },
-      ]);
+          {
+            loop: gatedLoop("pico/sessions", {
+              send: notify,
+              when: (text) => text === "[from pico/sessions]\nNow say done",
+            }),
+          },
+        );
+        expect(seen.sent).toStrictEqual({
+          _tag: "Deleted",
+          child: seen.child,
+          text: `Session ${seen.child} was deleted or is being deleted, so it cannot take messages. Start a new session with session_spawn if the work still needs one.`,
+        });
+        expect(seen.deleted).toStrictEqual({ _tag: "Deleted" });
+        const job = busy ? seen.job : (seen.jobs.find(({ id }) => id !== seen.job)?.id ?? "");
+        expect(seen.jobs.toSorted((a, b) => a.state.localeCompare(b.state))).toStrictEqual([
+          { id: job, state: "cancelled" },
+          ...(busy ? [] : [{ id: seen.job, state: "done" }]),
+        ]);
+        expect(inputsFrom(seen.parent, "pico/jobs").slice(busy ? 0 : 1)).toStrictEqual([
+          { key: job, text: deletingReport(job, seen.child) },
+        ]);
+      }
     }).pipe(Effect.scoped),
   );
 

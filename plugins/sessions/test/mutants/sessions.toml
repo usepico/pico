@@ -618,3 +618,92 @@ replace = '''
       Stream.mapEffect(() => pairs),
 '''
 catcher = { test = 'plugins/sessions/src/children.test.ts', title = 'first delivers every parent and child pair' }
+
+[[mutant]]
+id = 'sessions: session_send gives up after a minute'
+file = 'plugins/sessions/src/api.ts'
+find = 'const sendTimeout = Duration.minutes(2);'
+replace = 'const sendTimeout = Duration.minutes(1);'
+catcher = { test = 'plugins/sessions/src/archive-tree.test.ts', title = 'waits for the archive and reaches the child' }
+
+[[mutant]]
+id = "sessions: a parent's archive cascade has the default hook timeout"
+file = 'plugins/sessions/src/archive.ts'
+find = '''
+      stage: "extend",
+      timeout: cascadeTimeout,
+    }),
+'''
+replace = '''
+      stage: "extend",
+    }),
+'''
+catcher = { test = 'plugins/sessions/src/archive-tree.test.ts', title = "leaves a grandchild the user unarchived after the parent's archive, though the cascade reached the child between them later" }
+
+[[mutant]]
+id = "sessions: the cascade reads the parent's oldest archive"
+file = 'plugins/sessions/src/marks.ts'
+find = '''
+      where: { _tag: "In", field: "kind", values: ["archive"] },
+      order: "desc",
+'''
+replace = '''
+      where: { _tag: "In", field: "kind", values: ["archive"] },
+      order: "asc",
+'''
+catcher = { test = 'plugins/sessions/src/archive.test.ts', title = 'changes no child when it is unarchived: an archived child stays archived, and a child the user unarchived stays unarchived' }
+
+[[mutant]]
+id = 'sessions: a send that opened a job counts as delivered when the child is gone'
+file = 'plugins/sessions/src/index.ts'
+find = 'InputId.make(open.job), prompt))) return false;'
+replace = 'InputId.make(open.job), prompt))) return true;'
+catcher = { test = 'plugins/sessions/src/deleted.test.ts', title = 'answers Deleted when it was deleted while the message was on its way' }
+
+[[mutant]]
+id = 'sessions: a model result without text counts as an empty reply'
+file = 'plugins/sessions/src/marks.ts'
+find = 'return text === "" ? [] : [{ seq, kind: "reply", text } as const];'
+replace = 'return [{ seq, kind: "reply", text } as const];'
+catcher = { test = 'plugins/sessions/src/report.test.ts', title = "come one per busy period, so a child woken by its own job's notice reports again, and end failed with the error when the child's run fails; entries of other plugins change no report" }
+
+[[mutant]]
+id = "sessions: an interrupted or failed run's report leaves out its last reply"
+file = 'plugins/sessions/src/model-text.ts'
+find = 'const last = reply === undefined ? [] : ["Its last reply:", reply];'
+replace = 'const last = reply === undefined ? [] : [];'
+catcher = { test = 'plugins/sessions/src/report.test.ts', title = "come one per busy period, so a child woken by its own job's notice reports again, and end failed with the error when the child's run fails; entries of other plugins change no report" }
+
+[[mutant]]
+id = 'sessions: the report leaves out a run that ended without a reply'
+file = 'plugins/sessions/src/model-text.ts'
+find = '? [`Run ${n} ended without a reply.`]'
+replace = '? []'
+catcher = { test = 'plugins/sessions/src/send.test.ts', title = 'to a busy child opens no job, and its runs report as one period; to an idle child it opens a new job that reports on its own' }
+
+[[mutant]]
+id = "sessions: the next page of a child's marks starts after the page's second entry"
+file = 'plugins/sessions/src/marks.ts'
+find = '''
+      const last = entries.at(-1);
+      if (last === undefined || entries.length < pageSize) return marks;
+'''
+replace = '''
+      const last = entries.at(1);
+      if (last === undefined || entries.length < pageSize) return marks;
+'''
+catcher = { test = 'plugins/sessions/src/report.test.ts', title = "come one per busy period, so a child woken by its own job's notice reports again, and end failed with the error when the child's run fails; entries of other plugins change no report" }
+
+[[mutant]]
+id = "sessions: a parent's children keep a child whose session is gone"
+file = 'plugins/sessions/src/rows.ts'
+find = 'Effect.map(rowOf(child, gone), (row) => row !== undefined)),'
+replace = 'Effect.map(rowOf(child, gone), (row) => row !== null)),'
+catcher = { test = 'plugins/sessions/src/deleted.test.ts', title = 'forgets its parent, so a new session with its id is no child of that parent' }
+
+[[mutant]]
+id = 'sessions: ids keep only the low bits of their time'
+file = 'plugins/sessions/src/ulid.ts'
+find = '    time = Math.floor(time / 32);'
+replace = '    time = Math.floor(time * 32);'
+catcher = { test = 'plugins/sessions/src/spawn.test.ts', title = "answers at once with the child's id and a running job, the child works on the prompt with the parent's model and the sub-agent part, and its final reply reaches the parent as one notice that opens a run" }

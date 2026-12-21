@@ -50,7 +50,7 @@ describe("session_send", () => {
             yield* until(R1, runEnds(2));
             const busyJobs = yield* jobsOf(R1);
             yield* reply(held, text("ok"));
-            const second = yield* answer(models, child, text("done"));
+            const second = yield* answer(models, child, text(""));
             yield* until(child, runEnds(2));
             const idle = yield* callVia(models, R1, "session_send", {
               child,
@@ -98,7 +98,7 @@ describe("session_send", () => {
         expect(reports).toStrictEqual([
           {
             key: first,
-            text: `job ${first} done: pico/sessions "${child}"\nSession ${child} finished 2 runs since its last report.\nRun 1 final reply:\nok\nRun 2 final reply:\ndone`,
+            text: `job ${first} done: pico/sessions "${child}"\nSession ${child} finished 2 runs since its last report.\nRun 1 final reply:\nok\nRun 2 ended without a reply.`,
           },
           {
             key: later,

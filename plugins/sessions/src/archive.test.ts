@@ -112,13 +112,20 @@ describe("archiving a parent session", () => {
             yield* archive(woken, false);
             yield* archive(R1, false);
             yield* settle;
-            return {
+            const unarchived = {
               kept: (yield* readAll(kept)).at(-1)?.data,
               woken: (yield* readAll(woken)).at(-1)?.data,
             };
+            yield* archive(R1);
+            yield* settle;
+            return { ...unarchived, again: (yield* readAll(woken)).at(-1)?.data };
           }),
         );
-        expect(seen).toMatchObject({ kept: { archived: true }, woken: { archived: false } });
+        expect(seen).toMatchObject({
+          kept: { archived: true },
+          woken: { archived: false },
+          again: { archived: true },
+        });
       }).pipe(Effect.scoped),
   );
 });

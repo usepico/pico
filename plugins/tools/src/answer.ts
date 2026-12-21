@@ -38,13 +38,12 @@ export const withContext = (
   input: Schema.Json,
   value: Pick<ToolCall, "cwd" | "session">,
 ): Schema.Json =>
-  tool.context.length === 0 || !isJsonObject(input)
+  !isJsonObject(input)
     ? input
-    : Object.assign(
-        {},
-        input,
-        Object.fromEntries(tool.context.map((field) => [field, value[field]])),
-      );
+    : Object.fromEntries([
+        ...Object.entries(input),
+        ...tool.context.map((field) => [field, value[field]]),
+      ]);
 
 const succeeded = (tool: RegisteredTool, output: Schema.Json, warn: Warn) => {
   if (tool.text === undefined) return Effect.succeed(shown(output));

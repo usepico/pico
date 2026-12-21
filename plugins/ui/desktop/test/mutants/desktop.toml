@@ -579,9 +579,8 @@ catcher = { test = 'plugins/ui/desktop/src/page/roots.test.ts', title = "keeps i
 [[mutant]]
 id = 'desktop layout: a tab moved to another Space loses its content'
 file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
-find = '''          Effect.yieldNow,
-'''
-replace = ''
+find = '          Effect.yieldNow,'
+replace = '          Effect.void,'
 catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = "keeps a tab's content as it is when the tab is dragged into another Panel, to a Panel's edge, onto another Space or onto the new-Space button" }
 
 [[mutant]]

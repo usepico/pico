@@ -87,11 +87,14 @@ const stored = (check: (layout: string) => boolean) =>
 
 const deviceStore = LayoutStore.layer.pipe(Layer.provideMerge(KeyValueStore.layerMemory));
 
+const emptyDock =
+  '{"grid":{"root":{"type":"branch","data":[{"type":"leaf","data":{"views":[],"id":"1"},"size":100}],"size":100},"width":100,"height":100,"orientation":"HORIZONTAL"},"panels":{},"activeGroup":"1"}';
+
 // Not JSON, a current Space that is not among the Spaces, and a Space dockview cannot lay out.
 const unreadables = [
   "{",
-  '{"current":"space-9","spaces":[{"id":"space-1","title":"Space 1","dock":{"grid":{},"panels":{}}}]}',
-  '{"current":"space-1","spaces":[{"id":"space-1","title":"Space 1","dock":{"grid":{},"panels":{}}}]}',
+  `{"current":"space-9","spaces":[{"id":"space-1","title":"Space 2","dock":${emptyDock}}]}`,
+  '{"current":"space-1","spaces":[{"id":"space-1","title":"Space 2","dock":{"grid":{},"panels":{}}}]}',
 ];
 
 describe("the window's layout", () => {
@@ -131,10 +134,17 @@ describe("the window's layout", () => {
           where: "tab",
           caller: null,
         });
-        yield* settled(() => shownIn(second.container).panels[0]?.length === 2);
+        yield* Queue.offer(second.requests, {
+          feature: "acme/todo/item",
+          props: { id: "3" },
+          where: "tab",
+          caller: null,
+        });
+        yield* settled(() => shownIn(second.container).panels[0]?.length === 3);
         expect(shownIn(second.container).panels).toStrictEqual([
-          ["acme/todo/item", "acme/todo/item"],
+          ["acme/todo/item", "acme/todo/item", "acme/todo/item"],
         ]);
+        expect(document.querySelectorAll(".pico-tab").length).toBe(4);
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 

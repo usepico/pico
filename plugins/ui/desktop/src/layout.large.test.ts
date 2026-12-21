@@ -339,7 +339,14 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
         const { home, serverDir } = yield* picoHome;
         const { ui, todo } = yield* Fixtures;
         const server = yield* startServer(home, serverDir, [ui, todo]);
-        yield* (yield* agentAt(server)).add("buy milk");
+        const agent = yield* agentAt(server);
+        yield* agent.add("buy milk");
+        // A tab whose content is gone no longer subscribes to the todos.
+        const watching = (n: number) =>
+          settled(
+            agent.subscriptions,
+            (open) => JSON.stringify(open) === JSON.stringify({ _tag: "Success", output: n }),
+          );
         const window = yield* launch(home, yield* tempDir);
         yield* settled(panels(window), (shown) => shown.length === 1);
         const close = window.page.getByRole("button", { name: "Close Panel" });
@@ -373,15 +380,18 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
         yield* settled(panels(window), (shown) => shown.length === 1);
         expect(yield* panels(window)).toStrictEqual([[]]);
         expect(yield* promise(() => window.page.locator(".pico-tab").count())).toBe(0);
+        yield* watching(0);
         expect(yield* promise(() => close.isVisible())).toBe(false);
 
         yield* promise(() =>
           window.page.getByRole("button", { name: "New Space", exact: true }).click(),
         );
         yield* openFromMenu(window, 0, "acme/todo/list");
+        yield* watching(1);
         yield* promise(() => window.page.getByRole("button", { name: "Close Space 2" }).click());
         expect(yield* spaces(window)).toStrictEqual(["Space 1 *"]);
         expect(yield* promise(() => window.page.locator(".pico-tab").count())).toBe(0);
+        yield* watching(0);
       }).pipe(Effect.scoped),
     120_000,
   );

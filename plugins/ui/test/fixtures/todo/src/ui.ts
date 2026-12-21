@@ -11,10 +11,12 @@ import { Daemon, type DaemonFailed, Layout } from "@usepico/ui/client";
 import { Todo, TodoApi } from "./api.ts";
 import { TodoEdit, TodoItem, TodoList } from "./features.ts";
 
+// Unwatched, it closes its acme/todo/watch subscription at once, so a test sees when no tab shows it.
 class Todos extends Query.StreamService<Todos>()("acme/todo/Todos", {
   success: Schema.Array(Todo),
   error: Schema.String,
   persist: true,
+  idleTimeToLive: "0 millis",
 }) {}
 
 class AddTodo extends Command.Service<AddTodo>()("acme/todo/AddTodo", {

@@ -167,6 +167,7 @@ describe("follow", () => {
             );
           }),
         );
+        expect(seen[0]).toBe(1);
         expect(seen).toStrictEqual([1, 2, 3].slice(0, seen.length));
         expect(seen).not.toContain("replacement");
       }).pipe(Effect.scoped),

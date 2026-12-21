@@ -64,6 +64,7 @@ describe("archiving a parent with a tree of sessions under it", () => {
             const archiving = yield* Effect.forkScoped(archive(R1));
             yield* Deferred.await(cascade.reached);
             yield* archive(grandchild, false);
+            yield* TestClock.adjust(Duration.seconds(110));
             yield* Deferred.succeed(cascade.release, undefined);
             yield* Fiber.join(archiving);
             yield* settle;
@@ -147,7 +148,7 @@ const slowArchive = (
                 ),
                 value,
               ),
-        { stage: "extend", timeout: Duration.minutes(1) },
+        { stage: "extend", timeout: Duration.minutes(2) },
       ),
   });
 
@@ -173,7 +174,7 @@ describe("a parent's message to a child whose archive takes longer than 5 second
             sendDirectly({ child, prompt: "try X", session: R1 }),
           );
           yield* settle;
-          yield* TestClock.adjust(Duration.seconds(10));
+          yield* TestClock.adjust(Duration.seconds(110));
           yield* Deferred.succeed(gate.release, undefined);
           yield* Fiber.join(archiving);
           return (yield* Fiber.join(sending))._tag;

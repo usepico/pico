@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as TestClock from "effect/testing/TestClock";
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import { LoopApi } from "@usepico/loop/api";
 import { Actions } from "@usepico/kernel-api";
@@ -43,6 +44,7 @@ describe("session_spawn", () => {
           dir,
           models,
           Effect.gen(function* () {
+            yield* TestClock.setTime(Date.UTC(2026, 0, 1));
             yield* started(R1, cwd);
             const {
               child,
@@ -71,6 +73,7 @@ describe("session_spawn", () => {
           { base: true },
         );
         const { child } = seen;
+        expect(child.slice(0, 10)).toBe("01KDVDNA00");
         expect(seen.result).toMatchObject({
           failed: false,
           text: `Started session ${child}. Its report arrives as a notice when it finishes.`,

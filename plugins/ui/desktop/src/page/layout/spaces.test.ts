@@ -1,0 +1,154 @@
+// @vitest-environment happy-dom
+import { describe, expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Layer from "effect/Layer";
+import * as KeyValueStore from "effect/persistence/KeyValueStore";
+import * as Queue from "effect/Queue";
+import * as Scope from "effect/Scope";
+import * as Stream from "effect/Stream";
+import * as Query from "effect/ui/Query";
+import * as TodoUi from "@acme/todo/ui";
+import { Daemon } from "@usepico/ui/client";
+import {
+  LayoutLive,
+  LayoutStore,
+  type OpenRequest,
+  type Plugin,
+  Plugins,
+} from "@usepico/ui-desktop/front-end";
+import { showLayout } from "@usepico/ui-desktop/layout";
+
+const layoutKey = "pico/ui/layout";
+
+// The todo fixture's ui module as a loaded Plugin, over a Daemon that never answers.
+const todo = Effect.map(
+  Layer.build(
+    TodoUi.layer.pipe(
+      Layer.provide(
+        Layer.mergeAll(
+          Query.layer(),
+          LayoutLive(Effect.runSync(Queue.unbounded<OpenRequest>())),
+          Layer.succeed(Daemon, {
+            call: () => Effect.never,
+            subscribe: () => Stream.never,
+          } as never),
+        ),
+      ),
+    ),
+  ),
+  (context): Plugin => ({
+    _tag: "Loaded",
+    plugin: "acme/todo" as Plugin["plugin"],
+    sha256: "a".repeat(64) as Plugin["sha256"],
+    context,
+    tabs: TodoUi.tabs,
+    hold: Effect.succeed(true),
+  }),
+);
+
+// Shows the window's layout in a fresh document until the returned close, over the device store of
+// the caller's context, carrying out the requests offered to the returned requests.
+const show = Effect.gen(function* () {
+  const requests = yield* Queue.unbounded<OpenRequest>();
+  const plugin = yield* todo;
+  const scope = yield* Scope.make();
+  document.body.replaceChildren();
+  const container = document.createElement("div");
+  document.body.append(container);
+  yield* showLayout(container, requests).pipe(
+    Effect.provideService(Plugins, Plugins.of({ plugins: Stream.make([plugin]) })),
+    Scope.provide(scope),
+  );
+  return { container, requests, close: Scope.close(scope, Exit.void) };
+});
+
+const settled = (check: () => boolean) =>
+  Effect.yieldNow.pipe(Effect.repeat({ until: check, times: 1_000 }));
+
+// Each Space's title, the current one marked, and each Panel of the current Space as its tabs.
+const shownIn = (container: HTMLElement) => ({
+  spaces: [...container.querySelectorAll(".pico-space-title")].map(
+    (title) => `${title.textContent}${title.getAttribute("aria-pressed") === "true" ? " *" : ""}`,
+  ),
+  panels: [...container.querySelectorAll(".pico-space-dock:not([hidden]) .dv-groupview")].map(
+    (group) => [...group.querySelectorAll(".dv-tab")].map((tab) => tab.getAttribute("aria-label")),
+  ),
+});
+
+// Waits until the device store holds a layout that check accepts.
+const stored = (check: (layout: string) => boolean) =>
+  Effect.gen(function* () {
+    const store = yield* KeyValueStore.KeyValueStore;
+    yield* Effect.andThen(Effect.yieldNow, store.get(layoutKey)).pipe(
+      Effect.repeat({ until: (json) => json !== undefined && check(json), times: 1_000 }),
+    );
+  });
+
+const deviceStore = LayoutStore.layer.pipe(Layer.provideMerge(KeyValueStore.layerMemory));
+
+// Not JSON, a current Space that is not among the Spaces, and a Space dockview cannot lay out.
+const unreadables = [
+  "{",
+  '{"current":"space-9","spaces":[{"id":"space-1","title":"Space 1","dock":{"grid":{},"panels":{}}}]}',
+  '{"current":"space-1","spaces":[{"id":"space-1","title":"Space 1","dock":{"grid":{},"panels":{}}}]}',
+];
+
+describe("the window's layout", () => {
+  it.effect(
+    "starts on one Space holding one empty Panel, saves each change, and shows what it saved when it starts again",
+    () =>
+      Effect.gen(function* () {
+        const first = yield* show;
+        expect(shownIn(first.container)).toStrictEqual({ spaces: ["Space 1 *"], panels: [[]] });
+        yield* Queue.offer(first.requests, {
+          feature: "acme/todo/list",
+          props: {},
+          where: "tab",
+          caller: null,
+        });
+        yield* settled(() => shownIn(first.container).panels[0]?.length === 1);
+        yield* Queue.offer(first.requests, {
+          feature: "acme/todo/item",
+          props: { id: "1" },
+          where: "space",
+          caller: null,
+        });
+        yield* settled(() => shownIn(first.container).spaces.length === 2);
+        const before = shownIn(first.container);
+        expect(before).toStrictEqual({
+          spaces: ["Space 1", "Space 2 *"],
+          panels: [["acme/todo/item"]],
+        });
+        yield* stored((json) => json.includes("Space 2") && json.includes("acme/todo/item"));
+        yield* first.close;
+
+        const second = yield* show;
+        expect(shownIn(second.container)).toStrictEqual(before);
+        yield* Queue.offer(second.requests, {
+          feature: "acme/todo/item",
+          props: { id: "2" },
+          where: "tab",
+          caller: null,
+        });
+        yield* settled(() => shownIn(second.container).panels[0]?.length === 2);
+        expect(shownIn(second.container).panels).toStrictEqual([
+          ["acme/todo/item", "acme/todo/item"],
+        ]);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
+    "starts on one Space holding one empty Panel when the stored layout cannot be read",
+    () =>
+      Effect.gen(function* () {
+        const store = yield* KeyValueStore.KeyValueStore;
+        for (const unreadable of unreadables) {
+          yield* store.set(layoutKey, unreadable);
+          const { container, close } = yield* show;
+          expect(shownIn(container)).toStrictEqual({ spaces: ["Space 1 *"], panels: [[]] });
+          yield* close;
+        }
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+});

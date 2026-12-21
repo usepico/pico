@@ -2,13 +2,14 @@ import { describe, expect, it, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
+import * as Queue from "effect/Queue";
 import * as HtmlLocator from "effect/ui/html/testing/HtmlLocator";
 import * as HtmlPlay from "effect/ui/html/testing/HtmlPlay";
 import * as HtmlScene from "effect/ui/html/testing/HtmlScene";
 import * as Locator from "effect/ui/testing/Locator";
 import * as TestHost from "effect/ui/testing/TestHost";
 import { probeKey, WriteProbe } from "@usepico/ui-desktop/api";
-import { FrontEnd } from "@usepico/ui-desktop/front-end";
+import { FrontEnd, type OpenRequest } from "@usepico/ui-desktop/front-end";
 import { Shell } from "@usepico/ui-desktop/view";
 
 const problem = "could not find a home: pass --home <dir> or set PICO_HOME";
@@ -72,6 +73,7 @@ describe("the window over the front-end service", () => {
         origin: "http://127.0.0.1:1",
         store: KeyValueStore.layerMemory,
         importBundle: () => Effect.fail("this test imports no bundle"),
+        requests: Effect.runSync(Queue.unbounded<OpenRequest>()),
       }),
       KeyValueStore.layerMemory,
     ).pipe(Layer.provideMerge(TestHost.layer())),

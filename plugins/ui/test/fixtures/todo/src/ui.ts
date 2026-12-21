@@ -7,9 +7,9 @@ import * as Command from "effect/ui/Command";
 import * as Query from "effect/ui/Query";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
-import { Daemon, type DaemonFailed } from "@usepico/ui/client";
+import { Daemon, type DaemonFailed, Layout } from "@usepico/ui/client";
 import { Todo, TodoApi } from "./api.ts";
-import { TodoItem, TodoList } from "./features.ts";
+import { TodoEdit, TodoItem, TodoList } from "./features.ts";
 
 class Todos extends Query.StreamService<Todos>()("acme/todo/Todos", {
   success: Schema.Array(Todo),
@@ -45,6 +45,7 @@ const ListMessage = UiSchema.TaggedEnum({
   Submitted: {},
   Added: {},
   FailedAdd: { reason: Schema.String },
+  ClickedTodo: { id: Schema.String },
 });
 
 const List = Html.component({
@@ -68,6 +69,7 @@ const List = Html.component({
       ),
     Added: ($) => $.evolve({ draft: "", failure: null }),
     FailedAdd: ($, { reason }) => $.evolve({ failure: reason }),
+    ClickedTodo: ($, { id }) => $.run(Layout.open(TodoItem, { id }, { where: "beside" })),
   },
   view: (h, model) =>
     h.section.attr("aria-label", "Todos").children(
@@ -82,31 +84,82 @@ const List = Html.component({
       AsyncResult.match(h.queries.todos, {
         onInitial: () => h.p("Loading…"),
         onFailure: () => h.p("The todos could not be loaded."),
-        onSuccess: ({ value }) => h.ul(value.map((todo) => h.li.key(todo.id).children(todo.text))),
+        onSuccess: ({ value }) =>
+          h.ul(
+            value.map((todo) =>
+              h.li
+                .key(todo.id)
+                .children(
+                  h.button
+                    .on("click", ListMessage.ClickedTodo({ id: todo.id }))
+                    .children(todo.text),
+                ),
+            ),
+          ),
       }),
     ),
 });
+
+const ItemMessage = UiSchema.TaggedEnum({
+  ClickedEdit: {},
+  ClickedNewSpace: {},
+});
+
+const textOf = (todos: ReadonlyArray<typeof Todo.Type>, id: string) =>
+  todos.find((todo) => todo.id === id)?.text ?? `no todo ${id}`;
 
 const Item = Html.component({
   name: "TodoItem",
   props: TodoItem.props,
   model: Schema.Struct({}),
-  message: Schema.Never,
+  message: ItemMessage,
   queries: { todos: { query: Todos, args: () => ({}) } },
 }).make({
   init: () => ({}),
-  update: ($) => $.model,
+  update: {
+    ClickedEdit: ($) => $.run(Layout.open(TodoEdit, { id: $.props.id }, { where: "replace" })),
+    ClickedNewSpace: ($) => $.run(Layout.open(TodoItem, { id: $.props.id }, { where: "space" })),
+  },
   view: (h) =>
-    AsyncResult.match(h.queries.todos, {
-      onInitial: () => h.p("Loading…"),
-      onFailure: () => h.p("The todos could not be loaded."),
-      onSuccess: ({ value }) =>
-        h.p(value.find((todo) => todo.id === h.props.id)?.text ?? `no todo ${h.props.id}`),
-    }),
+    h.article.children(
+      AsyncResult.match(h.queries.todos, {
+        onInitial: () => h.p("Loading…"),
+        onFailure: () => h.p("The todos could not be loaded."),
+        onSuccess: ({ value }) => h.p(textOf(value, h.props.id)),
+      }),
+      h.button.on("click", ItemMessage.ClickedEdit()).children("Edit here"),
+      h.button.on("click", ItemMessage.ClickedNewSpace()).children("Open in a new Space"),
+    ),
 });
 
-export const layer = Layer.mergeAll(TodoList.toLayer(List), TodoItem.toLayer(Item)).pipe(
-  Layer.provideMerge(Layer.mergeAll(todos, addTodo)),
-);
+const EditMessage = UiSchema.TaggedEnum({ ClickedDone: {} });
 
-export const tabs = [TodoList];
+const Edit = Html.component({
+  name: "TodoEdit",
+  props: TodoEdit.props,
+  model: Schema.Struct({}),
+  message: EditMessage,
+  queries: { todos: { query: Todos, args: () => ({}) } },
+}).make({
+  init: () => ({}),
+  update: {
+    ClickedDone: ($) => $.run(Layout.open(TodoItem, { id: $.props.id }, { where: "replace" })),
+  },
+  view: (h) =>
+    h.article.children(
+      AsyncResult.match(h.queries.todos, {
+        onInitial: () => h.p("Loading…"),
+        onFailure: () => h.p("The todos could not be loaded."),
+        onSuccess: ({ value }) => h.p(`Editing ${textOf(value, h.props.id)}`),
+      }),
+      h.button.on("click", EditMessage.ClickedDone()).children("Done"),
+    ),
+});
+
+export const layer = Layer.mergeAll(
+  TodoList.toLayer(List),
+  TodoItem.toLayer(Item),
+  TodoEdit.toLayer(Edit),
+).pipe(Layer.provideMerge(Layer.mergeAll(todos, addTodo)));
+
+export const tabs = [TodoList, TodoItem];

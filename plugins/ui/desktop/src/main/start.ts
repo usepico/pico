@@ -50,8 +50,8 @@ export const start = (
     protocol.handle(scheme, (request) => respond(request, { pageDir: dir, launch }));
     const window = openWindow({
       show: !background,
-      width: 720,
-      height: 480,
+      width: 1024,
+      height: 680,
       title: "pico",
       // Electron's spellchecker downloads its dictionaries from Google on Windows and Linux.
       webPreferences: {

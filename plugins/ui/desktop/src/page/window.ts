@@ -1,11 +1,14 @@
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import type * as KeyValueStore from "effect/persistence/KeyValueStore";
+import * as Queue from "effect/Queue";
 import * as BrowserHost from "effect/ui/html/BrowserHost";
 import { launchIn } from "../launch.ts";
-import { type Root, showRoots } from "./roots.ts";
+import { showLayout } from "./layout/spaces.ts";
 import { DeviceDb } from "./service/device-db.ts";
 import { FrontEnd } from "./service/front-end.ts";
+import type { OpenRequest } from "./service/layout.ts";
 import type { ImportBundle } from "./service/plugins.ts";
 import { Shell } from "./view/shell.ts";
 
@@ -22,23 +25,35 @@ const elementById = (id: string) => {
   return element;
 };
 
-// Shows the shell in #root and below it, in #plugins, a root for each Feature the plugins list in
-// their tabs, then one for each of extra.
-export const launchWindow = (extra: ReadonlyArray<Root>, importBundle: ImportBundle) => {
+export const deviceDb = () => DeviceDb(new URL("worker.js", location.href).href);
+
+// Shows the Spaces, Panels and tabs in #layout and the shell's status in #root.
+export const launchWindow = ({
+  importBundle,
+  store,
+}: {
+  readonly importBundle: ImportBundle;
+  readonly store: Layer.Layer<KeyValueStore.KeyValueStore, unknown>;
+}) => {
   const root = elementById("root");
-  const plugins = elementById("plugins");
+  const layout = elementById("layout");
   Layer.launch(
-    Layer.mergeAll(
-      BrowserHost.mount(Shell, {}, root),
-      Layer.effectDiscard(showRoots(plugins, extra)),
-    ).pipe(
-      Layer.provide(
-        FrontEnd({
-          launch: launchIn(location.search),
-          origin: location.origin,
-          store: DeviceDb(new URL("worker.js", location.href).href),
-          importBundle,
-        }),
+    Layer.unwrap(
+      Effect.map(Queue.unbounded<OpenRequest>(), (requests) =>
+        Layer.mergeAll(
+          BrowserHost.mount(Shell, {}, root),
+          Layer.effectDiscard(showLayout(layout, requests)),
+        ).pipe(
+          Layer.provide(
+            FrontEnd({
+              launch: launchIn(location.search),
+              origin: location.origin,
+              store,
+              importBundle,
+              requests,
+            }),
+          ),
+        ),
       ),
     ),
   ).pipe(

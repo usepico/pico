@@ -1,3 +1,4 @@
+import * as Arr from "effect/Array";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
@@ -207,10 +208,11 @@ export class Plugins extends Context.Service<
         // that leaves is published as gone first, and its layer closes once its roots let go, before
         // any new layer builds.
         const show = (
-          listed: ReadonlyArray<Bundle>,
+          given: ReadonlyArray<Bundle>,
           textOf: (bundle: Bundle) => Effect.Effect<string, string>,
         ) =>
           Effect.gen(function* () {
+            const listed = Arr.dedupeWith(given, (a, b) => keyOf(a) === keyOf(b));
             const kept = (yield* SubscriptionRef.get(state)).filter(
               (plugin) =>
                 plugin._tag === "Loaded" &&

@@ -505,6 +505,44 @@ describe("the plugins the window runs", () => {
     30_000,
   );
 
+  it.effect(
+    "runs a plugin that pico/ui/list names twice from one layer, and closes that layer once the plugin leaves the list",
+    () =>
+      Effect.gen(function* () {
+        const { home, serverDir } = yield* picoHome;
+        const file = `${home}/todo.js`;
+        yield* writeFile(file, textA);
+        const served = bundles([textA]);
+        const first = yield* startServer(home, serverDir, [withUi, naming("todo", file)]);
+        const { until, reconnect } = yield* pluginsWith(
+          serverDir,
+          yield* deviceStore,
+          served.importBundle,
+          (real) => ({
+            ...real,
+            call: (action, input) =>
+              action.name === UiApi.actions.list.name
+                ? (Effect.map(real.call(UiApi.actions.list, {}), (listed) => [
+                    ...listed,
+                    ...listed,
+                  ]) as never)
+                : real.call(action, input),
+          }),
+        );
+        expect(problems(yield* until(loaded("acme/todo", sha256Of(textA))))).toStrictEqual([
+          "Loaded",
+        ]);
+        expect(served.events).toStrictEqual(["build A"]);
+
+        yield* first.stop;
+        yield* reconnect(startServer(home, serverDir, [withUi]));
+        yield* until((plugins) => plugins.length === 0);
+        yield* settled(() => served.events.length > 1);
+        expect(served.events).toStrictEqual(["build A", "close A"]);
+      }).pipe(Effect.scoped),
+    30_000,
+  );
+
   it.effect("names a plugin whose ui module does not export a layer and Features as tabs", () =>
     Effect.gen(function* () {
       const { home, serverDir } = yield* picoHome;

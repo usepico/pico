@@ -520,3 +520,10 @@ file = 'plugins/ui/desktop/src/page/service/plugins.ts'
 find = 'const home = launch._tag === "Home" ? launch.serverDir : "";'
 replace = 'const home = "";'
 catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "keeps each home's plugins apart in one device store: another home opened while its pico/server is down runs none of them, and its pico/server's list removes none of their bundles" }
+
+[[mutant]]
+id = "desktop plugins: a plugin listed twice is loaded twice"
+file = 'plugins/ui/desktop/src/page/service/plugins.ts'
+find = 'const listed = Arr.dedupeWith(given, (a, b) => keyOf(a) === keyOf(b));'
+replace = 'const listed = given;'
+catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "runs a plugin that pico/ui/list names twice from one layer, and closes that layer once the plugin leaves the list" }

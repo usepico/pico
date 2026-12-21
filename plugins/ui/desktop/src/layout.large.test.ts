@@ -457,8 +457,7 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
 
         yield* promise(() =>
           window.page.evaluate(
-            (layout) =>
-              (globalThis as unknown as { hooks: Hooks }).hooks.setStored("pico/ui/layout", layout),
+            (layout) => (globalThis as unknown as { hooks: Hooks }).hooks.setStoredLayout(layout),
             JSON.stringify({
               current: "space-1",
               spaces: [

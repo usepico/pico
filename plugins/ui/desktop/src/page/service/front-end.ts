@@ -17,7 +17,7 @@ import { type ImportBundle, Plugins } from "./plugins.ts";
 export { Connection } from "./connection.ts";
 export { DaemonLive } from "./daemon.ts";
 export { LayoutLive, type OpenRequest } from "./layout.ts";
-export { layoutWritten } from "../../launch.ts";
+export { homeKeys, launchIn, layoutWritten } from "../../launch.ts";
 export { LayoutStore, type Saved } from "./layout-store.ts";
 export { type Plugin, Plugins } from "./plugins.ts";
 
@@ -70,7 +70,7 @@ export const FrontEnd = ({
     connectionStatus,
     probe,
     writeProbe,
-    LayoutStore.layer,
+    LayoutStore.layer(launch),
     Plugins.layer(importBundle, launch).pipe(Layer.provide(LayoutLive(requests))),
   ).pipe(
     Layer.provideMerge(Layer.mergeAll(Query.layer(), DaemonLive)),

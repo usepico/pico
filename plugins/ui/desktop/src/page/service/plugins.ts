@@ -17,7 +17,7 @@ import * as Query from "effect/ui/Query";
 import * as QueryPersistence from "effect/ui/QueryPersistence";
 import { UiApi } from "@usepico/ui/api";
 import { Daemon, type Layout, type UiModule } from "@usepico/ui/client";
-import type { Launch } from "../../launch.ts";
+import { homeKeys, type Launch } from "../../launch.ts";
 import { Connection } from "./connection.ts";
 
 // What the window reads of a Feature a plugin lists in its tabs. Feature.Any takes no Feature whose
@@ -144,8 +144,7 @@ export class Plugins extends Context.Service<
     Layer.effect(
       Plugins,
       Effect.gen(function* () {
-        const home = launch._tag === "Home" ? launch.serverDir : "";
-        const store = KeyValueStore.prefix(yield* KeyValueStore.KeyValueStore, `${home}/`);
+        const store = KeyValueStore.prefix(yield* KeyValueStore.KeyValueStore, homeKeys(launch));
         const base = Context.add(
           yield* Effect.context<Daemon | Layout>(),
           KeyValueStore.KeyValueStore,

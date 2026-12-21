@@ -23,7 +23,8 @@ import {
 } from "@usepico/ui-desktop/front-end";
 import { showLayout } from "@usepico/ui-desktop/layout";
 
-const layoutKey = "pico/ui/layout";
+const home = { _tag: "Home", serverDir: "/home/a/server" } as const;
+const layoutKey = `${home.serverDir}/pico/ui/layout`;
 
 // The todo fixture's ui module as a loaded Plugin, over a Daemon that never answers.
 const todo = Effect.map(
@@ -119,7 +120,7 @@ const stored = (check: (layout: string) => boolean) =>
     );
   });
 
-const deviceStore = LayoutStore.layer.pipe(Layer.provideMerge(KeyValueStore.layerMemory));
+const deviceStore = LayoutStore.layer(home).pipe(Layer.provideMerge(KeyValueStore.layerMemory));
 
 const emptyDock =
   '{"grid":{"root":{"type":"branch","data":[{"type":"leaf","data":{"views":[],"id":"1"},"size":100}],"size":100},"width":100,"height":100,"orientation":"HORIZONTAL"},"panels":{},"activeGroup":"1"}';
@@ -215,6 +216,37 @@ describe("the window's layout", () => {
         items[1]?.click();
         yield* settled(() => document.body.textContent?.includes("Hello anonymous") === true);
         expect(shownIn(container).panels).toStrictEqual([["acme/greet/hello"]]);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
+    "keeps keyboard focus in the Space strip on the control that was used, or on the current Space once the focused one is closed",
+    () =>
+      Effect.gen(function* () {
+        const { container } = yield* show;
+        const control = (label: string) =>
+          [...container.querySelectorAll<HTMLElement>('[aria-label="Spaces"] button')].find(
+            (button) => (button.getAttribute("aria-label") ?? button.textContent) === label,
+          );
+        const press = (label: string) => {
+          control(label)?.focus();
+          control(label)?.click();
+        };
+        const focused = () =>
+          document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent;
+
+        press("New Space");
+        yield* settled(() => shownIn(container).spaces.length === 2);
+        expect(focused()).toBe("New Space");
+
+        press("Space 1");
+        yield* settled(() => shownIn(container).spaces[0] === "Space 1 *");
+        expect(focused()).toBe("Space 1");
+
+        press("Close Space 1");
+        yield* settled(() => shownIn(container).spaces.length === 1);
+        expect(shownIn(container).spaces).toStrictEqual(["Space 2 *"]);
+        expect(focused()).toBe("Space 2");
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 });

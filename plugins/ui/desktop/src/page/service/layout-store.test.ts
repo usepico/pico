@@ -1,7 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Orientation } from "dockview";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import { LayoutStore, layoutWritten, type Saved } from "@usepico/ui-desktop/front-end";
 
@@ -38,9 +40,17 @@ const askedBeforeClose = () =>
     return answered.yet;
   });
 
-// A device database whose writes do what the test says next.
-const deviceStore = (writes: { next: "hold" | "fail" | "save" }) =>
-  LayoutStore.layer.pipe(
+type Launch = Parameters<typeof LayoutStore.layer>[0];
+
+const homeA = { _tag: "Home", serverDir: "/home/a/server" } as const;
+const homeB = { _tag: "Home", serverDir: "/home/b/server" } as const;
+
+type Writes = { next: "hold" | "fail" | "save"; readonly held: Array<Deferred.Deferred<void>> };
+
+// The window's layout store for a home, over a device database whose writes do what the test says
+// next: a held write ends when the test releases it.
+const deviceStore = (writes: Writes, home: Launch = homeA) =>
+  LayoutStore.layer(home).pipe(
     Layer.provideMerge(
       Layer.effect(
         KeyValueStore.KeyValueStore,
@@ -50,7 +60,10 @@ const deviceStore = (writes: { next: "hold" | "fail" | "save" }) =>
             ...store,
             set: (key, value) =>
               writes.next === "hold"
-                ? Effect.never
+                ? Effect.flatMap(Deferred.make<void>(), (held) => {
+                    writes.held.push(held);
+                    return Effect.andThen(Deferred.await(held), store.set(key, value));
+                  })
                 : writes.next === "fail"
                   ? Effect.fail(
                       new KeyValueStore.KeyValueStoreError({
@@ -62,16 +75,24 @@ const deviceStore = (writes: { next: "hold" | "fail" | "save" }) =>
                   : store.set(key, value),
           });
         }),
-      ).pipe(Layer.provide(KeyValueStore.layerMemory)),
+      ),
     ),
   );
+
+const release = (writes: Writes) =>
+  Effect.suspend(() => {
+    const held = writes.held.shift();
+    return held === undefined ? Effect.die("no write is held") : Deferred.succeed(held, undefined);
+  });
+
+const written = () => Effect.andThen(askedBeforeClose(), Effect.void);
 
 describe("the window's layout store", () => {
   it.effect(
     "answers the main process once the last layout it was given has been written or has failed to be, and not while its write is pending",
     () =>
       Effect.gen(function* () {
-        const writes = { next: "save" as "hold" | "fail" | "save" };
+        const writes: Writes = { next: "save", held: [] };
         yield* Effect.gen(function* () {
           const layout = yield* LayoutStore;
           expect(yield* askedBeforeClose()).toBe(true);
@@ -80,7 +101,7 @@ describe("the window's layout store", () => {
           expect(yield* askedBeforeClose()).toBe(true);
           expect(
             yield* Effect.flatMap(KeyValueStore.KeyValueStore, (store) =>
-              store.get("pico/ui/layout"),
+              store.get(`${homeA.serverDir}/pico/ui/layout`),
             ),
           ).toBeDefined();
 
@@ -91,8 +112,56 @@ describe("the window's layout store", () => {
           writes.next = "hold";
           layout.save(saved);
           expect(yield* askedBeforeClose()).toBe(false);
-        }).pipe(Effect.provide(deviceStore(writes)));
+        }).pipe(Effect.provide(deviceStore(writes).pipe(Layer.provide(KeyValueStore.layerMemory))));
         expect(Reflect.has(globalThis, layoutWritten)).toBe(false);
       }),
+  );
+
+  it.effect(
+    "answers a close that waits on one write only once a layout given while it waits is written too",
+    () =>
+      Effect.gen(function* () {
+        const writes: Writes = { next: "hold", held: [] };
+        yield* Effect.gen(function* () {
+          const layout = yield* LayoutStore;
+          layout.save(saved);
+          yield* Effect.yieldNow;
+          const answered = { yet: false };
+          const answer = Reflect.get(globalThis, layoutWritten) as () => Promise<void>;
+          void answer().then(() => {
+            answered.yet = true;
+          });
+          yield* written();
+          expect(answered.yet).toBe(false);
+
+          layout.save({ ...saved, spaces: [{ ...saved.spaces[0], title: "Space 2" }] });
+          yield* release(writes);
+          yield* written();
+          expect(answered.yet).toBe(false);
+
+          yield* release(writes);
+          yield* written();
+          expect(answered.yet).toBe(true);
+        }).pipe(Effect.provide(deviceStore(writes).pipe(Layer.provide(KeyValueStore.layerMemory))));
+      }),
+  );
+
+  it.effect("keeps each home's layout apart in one device store", () =>
+    Effect.gen(function* () {
+      const writes: Writes = { next: "save", held: [] };
+      const shared = yield* Layer.build(KeyValueStore.layerMemory);
+      const inHome = (home: Launch) =>
+        Effect.provide(deviceStore(writes, home).pipe(Layer.provide(Layer.succeedContext(shared))));
+      yield* Effect.gen(function* () {
+        (yield* LayoutStore).save(saved);
+        yield* written();
+      }).pipe(inHome(homeA));
+      expect(
+        yield* Effect.flatMap(LayoutStore, (store) => store.load).pipe(inHome(homeB)),
+      ).toStrictEqual(Option.none());
+      expect(
+        yield* Effect.flatMap(LayoutStore, (store) => store.load).pipe(inHome(homeA)),
+      ).toStrictEqual(Option.some(saved));
+    }).pipe(Effect.scoped),
   );
 });

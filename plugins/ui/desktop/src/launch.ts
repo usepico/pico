@@ -6,6 +6,8 @@ export const Launch = Schema.Union([
 ]);
 export type Launch = typeof Launch.Type;
 
+export const homeKeys = (launch: Launch) => `${launch._tag === "Home" ? launch.serverDir : ""}/`;
+
 const LaunchJson = Schema.fromJsonString(Launch);
 
 const launchParam = "launch";

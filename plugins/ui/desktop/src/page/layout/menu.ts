@@ -6,7 +6,8 @@ import { element } from "./element.ts";
 
 // The + menu of a Panel: each Feature a plugin lists in its tabs whose props decode from none, with
 // the props they decode to, in plugin list order, and why a plugin whose ui module did not load offers
-// none. An open menu follows the plugins as they change.
+// none. An open menu follows the plugins as they change, and stays inside the window: below its +
+// button, above it when there is no room below, or scrolled.
 export const makeMenu = (parent: HTMLElement) => {
   const menu = element("div", "pico-menu");
   menu.setAttribute("role", "menu");
@@ -14,6 +15,25 @@ export const makeMenu = (parent: HTMLElement) => {
   parent.append(menu);
   let plugins: ReadonlyArray<Plugin> = [];
   let choose: (feature: string, props: unknown) => void = () => {};
+  let anchor: HTMLElement | undefined;
+  const margin = 4;
+  const place = () => {
+    if (anchor === undefined || !menu.matches(":popover-open")) return;
+    menu.style.left = "0px";
+    menu.style.top = "0px";
+    const at = anchor.getBoundingClientRect();
+    const { width, height } = menu.getBoundingClientRect();
+    const below = at.bottom + 2;
+    const above = at.top - 2 - height;
+    menu.style.left = `${Math.max(margin, Math.min(at.left, innerWidth - width - margin))}px`;
+    menu.style.top = `${
+      below + height <= innerHeight - margin
+        ? below
+        : above >= margin
+          ? above
+          : Math.max(margin, innerHeight - height - margin)
+    }px`;
+  };
   const render = () => {
     const items = plugins.flatMap((plugin): ReadonlyArray<HTMLElement> =>
       plugin._tag === "Broken"
@@ -37,19 +57,18 @@ export const makeMenu = (parent: HTMLElement) => {
     menu.replaceChildren(
       ...(items.length > 0 ? items : [element("p", "pico-menu-problem", "Nothing to open")]),
     );
+    place();
   };
   return {
     update: (list: ReadonlyArray<Plugin>) => {
       plugins = list;
       render();
     },
-    show: (anchor: HTMLElement, chosen: (feature: string, props: unknown) => void) => {
+    show: (button: HTMLElement, chosen: (feature: string, props: unknown) => void) => {
       choose = chosen;
-      render();
-      const { left, bottom } = anchor.getBoundingClientRect();
-      menu.style.left = `${left}px`;
-      menu.style.top = `${bottom + 2}px`;
+      anchor = button;
       menu.showPopover();
+      render();
       menu.querySelector("button")?.focus();
     },
   };

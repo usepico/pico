@@ -487,9 +487,9 @@ catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title 
 
 [[mutant]]
 id = "desktop plugins: every home shares the device store's keys"
-file = 'plugins/ui/desktop/src/page/service/plugins.ts'
-find = 'const home = launch._tag === "Home" ? launch.serverDir : "";'
-replace = 'const home = "";'
+file = 'plugins/ui/desktop/src/launch.ts'
+find = 'export const homeKeys = (launch: Launch) => `${launch._tag === "Home" ? launch.serverDir : ""}/`;'
+replace = 'export const homeKeys = (_: Launch) => "/";'
 catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "keeps each home's plugins apart in one device store: another home opened while its pico/server is down runs none of them, and its pico/server's list removes none of their bundles" }
 
 [[mutant]]
@@ -715,25 +715,23 @@ catcher = { test = 'plugins/ui/desktop/src/close.large.test.ts', harness = 'vite
 [[mutant]]
 id = 'desktop layout: the page answers before its last layout is written'
 file = 'plugins/ui/desktop/src/page/service/layout-store.ts'
-find = 'Stream.takeUntil((ended) => ended >= version),'
+find = 'Stream.takeUntil((ended) => ended >= offered),'
 replace = 'Stream.take(1),'
 catcher = { test = 'plugins/ui/desktop/src/page/service/layout-store.test.ts', title = 'answers the main process once the last layout it was given has been written or has failed to be, and not while its write is pending' }
 
 [[mutant]]
 id = 'desktop layout: a failed layout write never answers'
 file = 'plugins/ui/desktop/src/page/service/layout-store.ts'
-find = '''          Effect.catchCause((cause) => Effect.logWarning("the layout could not be saved", cause)),
-          Effect.andThen(SubscriptionRef.set(lastEnded, version)),'''
-replace = '''          Effect.andThen(SubscriptionRef.set(lastEnded, version)),
-          Effect.catchCause((cause) => Effect.logWarning("the layout could not be saved", cause)),'''
+find = '''            Effect.catchCause((cause) => Effect.logWarning("the layout could not be saved", cause)),
+            Effect.andThen(SubscriptionRef.set(lastEnded, version)),'''
+replace = '''            Effect.andThen(SubscriptionRef.set(lastEnded, version)),
+            Effect.catchCause((cause) => Effect.logWarning("the layout could not be saved", cause)),'''
 catcher = { test = 'plugins/ui/desktop/src/page/service/layout-store.test.ts', title = 'answers the main process once the last layout it was given has been written or has failed to be, and not while its write is pending' }
 
 [[mutant]]
 id = 'desktop layout: the current Space is not scrolled into view'
 file = 'plugins/ui/desktop/src/page/layout/strip.ts'
-find = '''  chips
-    .querySelector('[aria-pressed="true"]')
-    ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+find = '''  pressed?.scrollIntoView({ block: "nearest", inline: "nearest" });
 '''
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = 'keeps the new-Space button and the current Space in view when more Spaces than fit, and scrolls the strip to switch, close and drop on the others' }
@@ -825,3 +823,38 @@ file = 'plugins/ui/desktop/src/page/layout/space.ts'
 find = 'space.recent = saved.recent.filter((group) => groups.has(group));'
 replace = 'space.recent = [];'
 catcher = { test = 'plugins/ui/desktop/src/focus.large.test.ts', harness = 'vitest-large', title = "opens a tab beside its caller, after a quit and relaunch, in the Panel focused most recently before the quit" }
+
+[[mutant]]
+id = 'desktop layout: every home shares one stored layout'
+file = 'plugins/ui/desktop/src/page/service/layout-store.ts'
+find = 'const store = KeyValueStore.prefix(yield* KeyValueStore.KeyValueStore, homeKeys(launch));'
+replace = 'const store = yield* KeyValueStore.KeyValueStore;'
+catcher = { test = 'plugins/ui/desktop/src/page/service/layout-store.test.ts', title = "keeps each home's layout apart in one device store" }
+
+[[mutant]]
+id = 'desktop layout: a close answers once the write it waited on ends, though a newer one is pending'
+file = 'plugins/ui/desktop/src/page/service/layout-store.ts'
+find = 'Stream.takeUntil((ended) => ended >= offered),'
+replace = 'Stream.takeUntil((ended) => ended >= 1),'
+catcher = { test = 'plugins/ui/desktop/src/page/service/layout-store.test.ts', title = 'answers a close that waits on one write only once a layout given while it waits is written too' }
+
+[[mutant]]
+id = 'desktop layout: the Space strip drops keyboard focus when it redraws'
+file = 'plugins/ui/desktop/src/page/layout/strip.ts'
+find = '(strip.querySelector<HTMLElement>(`[data-key="${refocus}"]`) ?? pressed)?.focus();'
+replace = 'pressed?.focus();'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "keeps keyboard focus in the Space strip on the control that was used, or on the current Space once the focused one is closed" }
+
+[[mutant]]
+id = 'desktop layout: the + menu reaches past the right edge of the window'
+file = 'plugins/ui/desktop/src/page/layout/menu.ts'
+find = 'menu.style.left = `${Math.max(margin, Math.min(at.left, innerWidth - width - margin))}px`;'
+replace = 'menu.style.left = `${at.left}px`;'
+catcher = { test = 'plugins/ui/desktop/src/menu.large.test.ts', harness = 'vitest-large', title = "stays inside a narrow, low window, and opens below its + when there is room" }
+
+[[mutant]]
+id = 'desktop layout: the + menu reaches past the bottom of the window'
+file = 'plugins/ui/desktop/src/page/layout/menu.ts'
+find = 'below + height <= innerHeight - margin'
+replace = 'true'
+catcher = { test = 'plugins/ui/desktop/src/menu.large.test.ts', harness = 'vitest-large', title = "stays inside a narrow, low window, and opens below its + when there is room" }

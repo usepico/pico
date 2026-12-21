@@ -5,6 +5,7 @@ import {
   click,
   daemonDouble,
   entry,
+  listRenders,
   messageField,
   pressEnter,
   rowsOf,
@@ -93,6 +94,32 @@ describe("the session tree", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "shows a child at the top of its workspace when its parent is in an archived workspace, and hides a child in an archived workspace under a parent that shows",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* daemonDouble;
+        const demo = workspace(1, "demo");
+        const old = workspace(2, "old", true);
+        yield* daemon.set.workspaces([demo, old]);
+        yield* daemon.set.members(demo.id, [s1, s2]);
+        yield* daemon.set.members(old.id, [s9, s3]);
+        yield* daemon.set.children([
+          { parent: s9, child: s1 },
+          { parent: s2, child: s3 },
+        ]);
+        yield* daemon.set.sessions([
+          { id: s1, cwd: "/tmp/demo" },
+          { id: s2, cwd: "/tmp/demo" },
+          { id: s3, cwd: "/tmp/old" },
+          { id: s9, cwd: "/tmp/old" },
+        ]);
+        const element = yield* show(daemon.layer, null);
+        yield* settled(() => treeOf(element).length > 0);
+        expect(treeOf(element)).toStrictEqual([["demo", `${s1} /tmp/demo`, `${s2} /tmp/demo`]]);
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("opens a clicked session's chat beside the tree", () =>
     Effect.gen(function* () {
       const daemon = yield* daemonDouble;
@@ -177,6 +204,19 @@ describe("the session chat", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect("shows a transcript that arrives one entry at a time in a few renders", () =>
+    Effect.gen(function* () {
+      const daemon = yield* daemonDouble;
+      const many = Array.from({ length: 500 }, (_, i) => entry(s1, "acme/note", { i }));
+      yield* daemon.follow(many);
+      const element = yield* show(daemon.layer, s1);
+      const renders = yield* listRenders(element);
+      yield* settled(() => rowsOf(element).length === many.length);
+      expect(seqsOf(element)).toStrictEqual(many.map(({ seq }) => seq));
+      expect(renders()).toBeLessThan(50);
+    }).pipe(Effect.scoped),
+  );
+
   it.effect(
     "sends the message on Enter or Send and clears the field, keeps Shift+Enter and Enter during a composition as typing, and sends no blank message",
     () =>
@@ -218,31 +258,47 @@ describe("the session chat", () => {
       }).pipe(Effect.scoped),
   );
 
-  it.effect("puts back a message it could not send and says why", () =>
-    Effect.gen(function* () {
-      const daemon = yield* daemonDouble;
-      yield* daemon.answerNext({ _tag: "NoSession" });
-      yield* daemon.answerNext({ _tag: "Offline", reason: "pico/server stopped" });
-      const element = yield* show(daemon.layer, s1);
-      yield* settled(() => messageField(element) !== null);
-      const field = messageField(element);
-      if (field === null) throw new Error("no message field");
-      typeInto(field, "hello");
-      yield* settled(() => field.value === "hello");
-      pressEnter(field, {});
-      yield* settled(() => element.querySelector('[role="alert"]') !== null);
-      expect(element.querySelector('[role="alert"]')?.textContent).toBe(
-        `Sending failed: no session ${s1}`,
-      );
-      expect(field.value).toBe("hello");
-      pressEnter(field, {});
-      yield* settled(
-        () => element.querySelector('[role="alert"]')?.textContent?.includes("stopped") === true,
-      );
-      expect(element.querySelector('[role="alert"]')?.textContent).toBe(
-        "Sending failed: pico/server stopped",
-      );
-      expect(field.value).toBe("hello");
-    }).pipe(Effect.scoped),
+  it.effect(
+    "keeps each message it could not send apart from the field with the reason, and Retry sends it again with the same id while Discard drops it",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* daemonDouble;
+        yield* daemon.answerNext({ _tag: "NoSession" });
+        yield* daemon.answerNext({ _tag: "Offline", reason: "pico/server stopped" });
+        const element = yield* show(daemon.layer, s1);
+        yield* settled(() => messageField(element) !== null);
+        const field = messageField(element);
+        if (field === null) throw new Error("no message field");
+        const unsent = () =>
+          [...element.querySelectorAll('[aria-label="Unsent message"]')].map((each) =>
+            [...each.querySelectorAll("p")].map((part) => part.textContent),
+          );
+
+        typeInto(field, "first draft");
+        pressEnter(field, {});
+        typeInto(field, "second draft");
+        yield* settled(() => unsent().length === 1);
+        expect(unsent()).toStrictEqual([[`Sending failed: no session ${s1}`, "first draft"]]);
+        expect(field.value).toBe("second draft");
+
+        pressEnter(field, {});
+        yield* settled(() => unsent().length === 2);
+        expect(unsent()).toStrictEqual([
+          [`Sending failed: no session ${s1}`, "first draft"],
+          ["Sending failed: pico/server stopped", "second draft"],
+        ]);
+        expect(field.value).toBe("");
+
+        click(element, '[aria-label="Unsent message"] button');
+        yield* settled(() => daemon.sent.length === 3);
+        expect(daemon.sent[2]).toStrictEqual(daemon.sent[0]);
+        yield* settled(() => unsent().length === 1);
+        expect(unsent()).toStrictEqual([["Sending failed: pico/server stopped", "second draft"]]);
+
+        click(element, '[aria-label="Unsent message"] button:last-of-type');
+        yield* settled(() => unsent().length === 0);
+        expect(unsent()).toStrictEqual([]);
+        expect(daemon.sent).toHaveLength(3);
+      }).pipe(Effect.scoped),
   );
 });

@@ -1,17 +1,16 @@
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
-import { InputId, LoopApi } from "@usepico/loop/api";
+import { type InputId, LoopApi } from "@usepico/loop/api";
 import { type Entry, type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { Daemon, type DaemonFailed } from "@usepico/ui/client";
 import { type Workspace, WorkspacesApi } from "@usepico/workspaces/api";
 import { SessionsApi } from "./api.ts";
-import { withEntry } from "./chat.ts";
+import { withEntries } from "./chat.ts";
 import { Chat, Send, Transcript } from "./chat-view.ts";
 import { SessionChat, SessionTree } from "./features.ts";
 import type { SessionLists } from "./tree.ts";
 import { Lists, Tree } from "./tree-view.ts";
-import { newUlid } from "./ulid.ts";
 
 const failedText = (failed: DaemonFailed) =>
   failed._tag === "Failed" ? failed.message : failed.reason;
@@ -51,10 +50,11 @@ const transcript = Transcript.toLayer(
     (daemon) =>
       ({ session }: { readonly session: SessionId }) =>
         daemon.subscribe(TranscriptApi.actions.follow, { session }).pipe(
+          Stream.groupedWithin(1_000, "50 millis"),
           Stream.mapAccum(
             (): ReadonlyArray<Entry> => [],
-            (held, entry) => {
-              const next = withEntry(held, entry);
+            (held, entries) => {
+              const next = withEntries(held, entries);
               return [next, next === held ? [] : [next]] as const;
             },
           ),
@@ -66,14 +66,11 @@ const transcript = Transcript.toLayer(
 const send = Send.toLayer(
   Daemon.useSync(
     (daemon) =>
-      ({ session, text }: { readonly session: SessionId; readonly text: string }) =>
-        newUlid.pipe(
-          Effect.flatMap((id) =>
-            daemon.call(LoopApi.actions.send, { session, id: InputId.make(id), text }),
-          ),
+      (input: { readonly session: SessionId; readonly id: InputId; readonly text: string }) =>
+        daemon.call(LoopApi.actions.send, input).pipe(
           Effect.mapError(failedText),
           Effect.flatMap((sent) =>
-            sent._tag === "NoSession" ? Effect.fail(`no session ${session}`) : Effect.void,
+            sent._tag === "NoSession" ? Effect.fail(`no session ${input.session}`) : Effect.void,
           ),
         ),
   ),

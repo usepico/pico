@@ -7,6 +7,7 @@ import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
+import * as TestClock from "effect/testing/TestClock";
 import * as Query from "effect/ui/Query";
 import * as BrowserHost from "effect/ui/html/BrowserHost";
 import * as Html from "effect/ui/html/Html";
@@ -95,7 +96,8 @@ export const daemonDouble = Effect.gen(function* () {
       case "pico/transcript/sessions":
         return SubscriptionRef.changes(sessions);
       case "pico/transcript/follow":
-        return Stream.fromQueue(follow);
+        // The window's connection delivers a replay one entry at a time, about 2 ms apart.
+        return Stream.fromQueue(follow).pipe(Stream.tap(() => Effect.sleep("1 millis")));
       default:
         return Stream.die(`the double answers no ${name}`);
     }
@@ -159,9 +161,11 @@ export const show = (built: Layer.Layer<SessionTree | SessionChat>, session: Ses
     return element;
   });
 
-// Lets the window's fibers run until check holds, or a thousand times.
+// Lets the window's fibers run, and the test clock move 5 ms, until check holds, or a thousand times.
 export const settled = (check: () => boolean) =>
-  Effect.yieldNow.pipe(Effect.repeat({ until: check, times: 1_000 }));
+  Effect.andThen(Effect.yieldNow, TestClock.adjust("5 millis")).pipe(
+    Effect.repeat({ until: check, times: 1_000 }),
+  );
 
 type Outline = ReadonlyArray<string | Outline>;
 
@@ -227,3 +231,16 @@ export const pressEnter = (
 
 export const textOf = (element: DomElement, selector: string) =>
   element.querySelector(selector)?.textContent;
+
+// Counts the times the page changes the rows of a list in the element, from now until the scope
+// ends.
+export const listRenders = (element: DomElement) =>
+  Effect.gen(function* () {
+    let renders = 0;
+    const observer = new dom.MutationObserver((records) => {
+      if (records.some(({ target }) => (target as DomElement).tagName === "OL")) renders++;
+    });
+    observer.observe(element as never, { childList: true, subtree: true });
+    yield* Effect.addFinalizer(() => Effect.sync(() => observer.disconnect()));
+    return () => renders;
+  });

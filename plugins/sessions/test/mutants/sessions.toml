@@ -718,30 +718,37 @@ catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'groups each works
 [[mutant]]
 id = 'sessions ui: a child also shows at the top of its group'
 file = 'plugins/sessions/src/tree.ts'
-find = 'ids.filter((id) => cwds.has(id) && !nested.has(id))'
-replace = 'ids.filter((id) => cwds.has(id))'
+find = 'ids.filter((id) => shown.has(id) && !nested.has(id))'
+replace = 'ids.filter((id) => shown.has(id))'
 catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'groups each workspace that is not archived with its sessions in the order they opened there, nests a child under its parent, puts sessions in no workspace last under Other sessions, and follows each list as it changes' }
 
 [[mutant]]
 id = 'sessions ui: a session that no longer exists still shows in its workspace'
 file = 'plugins/sessions/src/tree.ts'
-find = 'ids.filter((id) => cwds.has(id) && !nested.has(id))'
-replace = 'ids.filter((id) => !nested.has(id))'
+find = '[...open.flatMap((each) => each.sessions), ...other].filter((id) => cwds.has(id)),'
+replace = '[...open.flatMap((each) => each.sessions), ...other],'
 catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'groups each workspace that is not archived with its sessions in the order they opened there, nests a child under its parent, puts sessions in no workspace last under Other sessions, and follows each list as it changes' }
 
 [[mutant]]
-id = 'sessions ui: a child whose parent no longer exists is hidden'
+id = 'sessions ui: a child whose parent does not show is hidden'
 file = 'plugins/sessions/src/tree.ts'
-find = 'if (cwds.has(parent) && cwds.has(child))'
-replace = 'if (cwds.has(child))'
+find = 'if (shown.has(parent) && shown.has(child))'
+replace = 'if (shown.has(child))'
 catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'groups each workspace that is not archived with its sessions in the order they opened there, nests a child under its parent, puts sessions in no workspace last under Other sessions, and follows each list as it changes' }
 
 [[mutant]]
-id = 'sessions ui: a child that no longer exists shows under its parent'
+id = 'sessions ui: a child that does not show elsewhere shows under its parent'
 file = 'plugins/sessions/src/tree.ts'
-find = 'if (cwds.has(parent) && cwds.has(child))'
-replace = 'if (cwds.has(parent))'
+find = 'if (shown.has(parent) && shown.has(child))'
+replace = 'if (shown.has(parent))'
 catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'groups each workspace that is not archived with its sessions in the order they opened there, nests a child under its parent, puts sessions in no workspace last under Other sessions, and follows each list as it changes' }
+
+[[mutant]]
+id = 'sessions ui: a session of an archived workspace shows under its parent'
+file = 'plugins/sessions/src/tree.ts'
+find = '[...open.flatMap((each) => each.sessions), ...other]'
+replace = '[...workspaces.flatMap((each) => each.sessions), ...other]'
+catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'shows a child at the top of its workspace when its parent is in an archived workspace, and hides a child in an archived workspace under a parent that shows' }
 
 [[mutant]]
 id = 'sessions ui: Other sessions repeats sessions that are in a workspace'
@@ -774,9 +781,16 @@ catcher = { test = 'plugins/sessions/src/ui.test.ts', title = "opens a clicked s
 [[mutant]]
 id = 'sessions ui: the chat shows an entry again when follow starts over'
 file = 'plugins/sessions/src/chat.ts'
-find = 'return last !== undefined && entry.seq <= last.seq ? held : [...held, entry];'
-replace = 'return [...held, entry];'
+find = 'const fresh = last === undefined ? entries : entries.filter(({ seq }) => seq > last);'
+replace = 'const fresh = entries;'
 catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'shows each entry once in seq order, also when the transcript is followed again from the start, with inputs and replies as text and other entries as their kind' }
+
+[[mutant]]
+id = 'sessions ui: the chat renders once for each entry a replay delivers'
+file = 'plugins/sessions/src/ui.ts'
+find = 'Stream.groupedWithin(1_000, "50 millis"),'
+replace = 'Stream.map((entry) => [entry]),'
+catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'shows a transcript that arrives one entry at a time in a few renders' }
 
 [[mutant]]
 id = "sessions ui: a notice shows as the user's message"
@@ -823,23 +837,44 @@ catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'sends the message
 [[mutant]]
 id = 'sessions ui: the field keeps a sent message'
 file = 'plugins/sessions/src/chat-view.ts'
-find = 'return $.evolve({ draft: "", failure: null }).run('
-replace = 'return $.evolve({ failure: null }).run('
+find = 'return $.evolve({ draft: "" }).run(NewInputId.make({ text }));'
+replace = 'return $.run(NewInputId.make({ text }));'
 catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'sends the message on Enter or Send and clears the field, keeps Shift+Enter and Enter during a composition as typing, and sends no blank message' }
 
 [[mutant]]
 id = 'sessions ui: a message that could not be sent is lost'
 file = 'plugins/sessions/src/chat-view.ts'
-find = '$.evolve({ draft: (draft) => (draft === "" ? text : draft), failure: reason }),'
-replace = '$.evolve({ failure: reason }),'
-catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'puts back a message it could not send and says why' }
+find = 'unsent: (list) => [...list.filter(({ id }) => id !== unsent.id), unsent],'
+replace = 'unsent: (list) => list,'
+catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'keeps each message it could not send apart from the field with the reason, and Retry sends it again with the same id while Discard drops it' }
+
+[[mutant]]
+id = 'sessions ui: Retry sends the message with a new id'
+file = 'plugins/sessions/src/chat-view.ts'
+find = 'sendOf($.props.session, id, unsent.text),'
+replace = 'NewInputId.make({ text: unsent.text }),'
+catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'keeps each message it could not send apart from the field with the reason, and Retry sends it again with the same id while Discard drops it' }
+
+[[mutant]]
+id = 'sessions ui: a retried message stays among the unsent'
+file = 'plugins/sessions/src/chat-view.ts'
+find = 'return $.evolve({ unsent: (list) => list.filter((each) => each.id !== id) }).run('
+replace = 'return $.run('
+catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'keeps each message it could not send apart from the field with the reason, and Retry sends it again with the same id while Discard drops it' }
+
+[[mutant]]
+id = 'sessions ui: Discard keeps the unsent message'
+file = 'plugins/sessions/src/chat-view.ts'
+find = 'Discarded: ($, { id }) => $.evolve({ unsent: (list) => list.filter((each) => each.id !== id) }),'
+replace = 'Discarded: ($) => $.model,'
+catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'keeps each message it could not send apart from the field with the reason, and Retry sends it again with the same id while Discard drops it' }
 
 [[mutant]]
 id = 'sessions ui: sending to a session that does not exist looks sent'
 file = 'plugins/sessions/src/ui.ts'
-find = 'sent._tag === "NoSession" ? Effect.fail(`no session ${session}`) : Effect.void,'
+find = 'sent._tag === "NoSession" ? Effect.fail(`no session ${input.session}`) : Effect.void,'
 replace = 'Effect.void,'
-catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'puts back a message it could not send and says why' }
+catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'keeps each message it could not send apart from the field with the reason, and Retry sends it again with the same id while Discard drops it' }
 
 [[mutant]]
 id = 'sessions ui: pico/sessions offers no bundle'

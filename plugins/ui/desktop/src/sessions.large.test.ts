@@ -4,6 +4,7 @@ import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
 import { BuiltApp, envWith, openApp, quit, type Window } from "../test/electron.ts";
 import { openFromMenu, panels, promise, settled, texts } from "../test/layout-window.ts";
+import { readFile, writeFile } from "../test/daemon.ts";
 import { FirstParty, picoHomeWith, replyTo, scriptOn, startDaemon } from "../test/pico.ts";
 
 const model = { provider: "anthropic", model: "claude-fable-5" };
@@ -254,25 +255,42 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
-    "leaves pico/sessions, the agent and its replies working when pico/ui is disabled",
+    "leaves pico/sessions, the agent and its replies working after pico/ui is disabled and the daemon restarts",
     () =>
       Effect.gen(function* () {
-        const home = yield* picoHomeWith('[plugins."@usepico/ui"]\nenabled = false\n');
-        const { report } = yield* startDaemon(home);
-        expect(report.split("\n")).toEqual(
+        const home = yield* picoHomeWith();
+        const replied = (script: Script, text: string) =>
+          settled(
+            Effect.map(script("pico/transcript/read", { session: s1, limit: 1000 }), (read) =>
+              JSON.stringify(read).includes(replyTo(text)),
+            ),
+            (done) => done,
+          );
+        const first = yield* startDaemon(home);
+        expect(first.report.split("\n")).toEqual(
+          expect.arrayContaining([expect.stringMatching(/^@usepico\/ui +pico\/ui +on$/u)]),
+        );
+        const script = yield* scriptOn(home.home);
+        yield* created(script, s1, home.dir);
+        yield* send(script, s1, "ping");
+        yield* replied(script, "ping");
+        yield* first.stop;
+
+        const toml = `${home.home}/user/pico.toml`;
+        yield* writeFile(
+          toml,
+          `${yield* readFile(toml)}[plugins."@usepico/ui"]\nenabled = false\n`,
+        );
+        const second = yield* startDaemon(home);
+        expect(second.report.split("\n")).toEqual(
           expect.arrayContaining([
             expect.stringMatching(/^@usepico\/ui .* off +disabled in pico\.toml$/u),
             expect.stringMatching(/^@usepico\/sessions +pico\/sessions +on$/u),
           ]),
         );
-        const script = yield* scriptOn(home.home);
-        yield* created(script, s1, home.dir);
-        yield* send(script, s1, "ping");
-        const replied = Effect.map(
-          script("pico/transcript/read", { session: s1, limit: 1000 }),
-          (read) => JSON.stringify(read).includes(replyTo("ping")),
-        );
-        yield* settled(replied, (done) => done);
+        const again = yield* scriptOn(home.home);
+        yield* send(again, s1, "ui is off");
+        yield* replied(again, "ui is off");
       }).pipe(Effect.scoped),
     180_000,
   );

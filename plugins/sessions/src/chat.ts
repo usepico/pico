@@ -5,9 +5,13 @@ import type { Entry } from "@usepico/transcript/api";
 
 // pico/transcript/follow starts over at the first entry each time Daemon subscribes again, so an
 // entry at or below the last seq held is one the chat shows already.
-export const withEntry = (held: ReadonlyArray<Entry>, entry: Entry): ReadonlyArray<Entry> => {
-  const last = held.at(-1);
-  return last !== undefined && entry.seq <= last.seq ? held : [...held, entry];
+export const withEntries = (
+  held: ReadonlyArray<Entry>,
+  entries: ReadonlyArray<Entry>,
+): ReadonlyArray<Entry> => {
+  const last = held.at(-1)?.seq;
+  const fresh = last === undefined ? entries : entries.filter(({ seq }) => seq > last);
+  return fresh.length === 0 ? held : [...held, ...fresh];
 };
 
 export type Row =

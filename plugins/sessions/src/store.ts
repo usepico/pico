@@ -4,6 +4,7 @@ import type { JobId } from "@usepico/jobs/api";
 import { Sqlite } from "@usepico/sqlite";
 import type { Seq, SessionId } from "@usepico/transcript/api";
 import sessionsTables from "./migrations/0001-sessions.ts";
+import { makeWakeUps, type WakeUps } from "./wake-ups.ts";
 
 export interface Child {
   readonly child: SessionId;
@@ -18,7 +19,7 @@ export interface Open {
   readonly prompt: string | null;
 }
 
-const store = (sql: SqlClient.SqlClient) => {
+const store = (sql: SqlClient.SqlClient, changed: WakeUps) => {
   const open = (child: SessionId) =>
     Effect.map(
       sql<Open>`SELECT child, job, prompt FROM open WHERE child = ${child}`,
@@ -26,6 +27,11 @@ const store = (sql: SqlClient.SqlClient) => {
     );
   return {
     children: sql<Child>`SELECT child, parent, root, reported FROM children`,
+    pairs: sql<{
+      readonly parent: SessionId;
+      readonly child: SessionId;
+    }>`SELECT parent, child FROM children ORDER BY child`,
+    changed: changed.register,
     childrenOf: (parent: SessionId) =>
       Effect.map(
         sql<{ readonly child: SessionId }>`SELECT child FROM children WHERE parent = ${parent}`,
@@ -44,7 +50,7 @@ const store = (sql: SqlClient.SqlClient) => {
             VALUES (${child.child}, ${child.parent}, ${child.root}, ${child.reported})
           `,
           sql`INSERT INTO open (child, job, prompt) VALUES (${child.child}, ${job}, ${prompt})`,
-        ),
+        ).pipe(Effect.andThen(sql.afterCommit(changed.wake))),
       ),
     open,
     ensureOpen: (child: SessionId, job: JobId, prompt: string | null) =>
@@ -75,7 +81,7 @@ const store = (sql: SqlClient.SqlClient) => {
         Effect.andThen(
           sql`DELETE FROM open WHERE child = ${child}`,
           sql`DELETE FROM children WHERE child = ${child}`,
-        ),
+        ).pipe(Effect.andThen(sql.afterCommit(changed.wake))),
       ),
   };
 };
@@ -83,4 +89,7 @@ const store = (sql: SqlClient.SqlClient) => {
 export type Store = ReturnType<typeof store>;
 
 export const openStore = (dir: string) =>
-  Effect.map(Sqlite.open(`${dir}/sessions.db`, { "0001_sessions": sessionsTables }), store);
+  Effect.gen(function* () {
+    const sql = yield* Sqlite.open(`${dir}/sessions.db`, { "0001_sessions": sessionsTables });
+    return store(sql, yield* makeWakeUps);
+  });

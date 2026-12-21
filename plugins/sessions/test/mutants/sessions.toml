@@ -537,3 +537,58 @@ replace = '''
                   child: session,
                   text: sendText.notYourChild(id),'''
 catcher = { test = 'plugins/sessions/src/answers.test.ts', title = 'are CwdNotFound for a relative, missing or file cwd, ProfileNotFound with the known profiles, and NotYourChild for a session the caller did not start, and none starts a session or a job' }
+
+[[mutant]]
+id = 'sessions: children keeps a deleted child until pico/sessions forgets it'
+file = 'plugins/sessions/src/children.ts'
+find = 'return rows.filter(({ child }) => existing.has(child));'
+replace = 'return rows;'
+catcher = { test = 'plugins/sessions/src/children.test.ts', title = 'first delivers every parent and child pair' }
+
+[[mutant]]
+id = 'sessions: children waits for a transcript change before its first item'
+file = 'plugins/sessions/src/children.ts'
+find = 'return Stream.merge(Stream.fromQueue(changed), sessions).pipe('
+replace = 'return Stream.fromQueue(changed).pipe('
+catcher = { test = 'plugins/sessions/src/children.test.ts', title = 'first delivers every parent and child pair' }
+
+[[mutant]]
+id = 'sessions: children misses a spawn'
+file = 'plugins/sessions/src/store.ts'
+find = '''
+          sql`INSERT INTO open (child, job, prompt) VALUES (${child.child}, ${job}, ${prompt})`,
+        ).pipe(Effect.andThen(sql.afterCommit(changed.wake))),
+'''
+replace = '''
+          sql`INSERT INTO open (child, job, prompt) VALUES (${child.child}, ${job}, ${prompt})`,
+        ),
+'''
+catcher = { test = 'plugins/sessions/src/children.test.ts', title = 'first delivers every parent and child pair' }
+
+[[mutant]]
+id = 'sessions: children lists pairs in spawn order'
+file = 'plugins/sessions/src/store.ts'
+find = 'SELECT parent, child FROM children ORDER BY child'
+replace = 'SELECT parent, child FROM children ORDER BY rowid'
+catcher = { test = 'plugins/sessions/src/children.test.ts', title = 'first delivers every parent and child pair' }
+
+[[mutant]]
+id = 'sessions: a child is forgotten as soon as its delete starts'
+file = 'plugins/sessions/src/index.ts'
+find = 'locked(session)(Effect.andThen(reconcile(session), rows.deleting(session))),'
+replace = 'locked(session)(Effect.andThen(reconcile(session), rows.forget(session))),'
+catcher = { test = 'plugins/sessions/src/children.test.ts', title = 'keeps a child whose delete failed and kept its session' }
+
+[[mutant]]
+id = 'sessions: children lists no parent'
+file = 'plugins/sessions/src/api.ts'
+find = 'output: Schema.Array(Schema.Struct({ parent: SessionId, child: SessionId })),'
+replace = 'output: Schema.Array(Schema.Struct({ child: SessionId })),'
+catcher = { test = 'plugins/sessions/src/children.test.ts', title = 'first delivers every parent and child pair' }
+
+[[mutant]]
+id = 'sessions: children wakes no subscriber'
+file = 'plugins/sessions/src/wake-ups.ts'
+find = 'for (const wakeUp of waiting) Queue.offerUnsafe(wakeUp, undefined);'
+replace = 'for (const wakeUp of []) Queue.offerUnsafe(wakeUp, undefined);'
+catcher = { test = 'plugins/sessions/src/children.test.ts', title = 'first delivers every parent and child pair' }

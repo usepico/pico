@@ -25,6 +25,7 @@ import {
   subAgentPart,
 } from "./model-text.ts";
 import { endStateOf, periods } from "./periods.ts";
+import { childPairs } from "./children.ts";
 import { childProfile } from "./profile.ts";
 import { childRows } from "./rows.ts";
 import { type Child, type Open, openStore } from "./store.ts";
@@ -274,6 +275,7 @@ export const sessions = Plugin.define(SessionsApi, {
                 : ({ _tag: "Deleted", child, text: sendText.deleted(child) } as const);
             }),
         },
+        children: { run: () => childPairs(store) },
         cancel: {
           run: ({ job }) =>
             Effect.gen(function* () {

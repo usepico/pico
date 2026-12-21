@@ -3,7 +3,13 @@ import * as Schema from "effect/Schema";
 import { Action, Hook, Plugin } from "@usepico/kernel-api";
 import { JobId } from "@usepico/jobs/api";
 import { SessionId } from "@usepico/transcript/api";
-import { cancelDescription, sendText, spawnedDescription, spawnText } from "./model-text.ts";
+import {
+  cancelDescription,
+  childrenDescription,
+  sendText,
+  spawnedDescription,
+  spawnText,
+} from "./model-text.ts";
 
 const sendTimeout = Duration.minutes(2);
 
@@ -48,6 +54,11 @@ export const SessionsApi = Plugin.api("pico/sessions", {
       description: cancelDescription,
       input: Schema.Struct({ job: JobId }),
       output: Schema.Null,
+    }),
+    children: Action.query({
+      description: childrenDescription,
+      stream: true,
+      output: Schema.Array(Schema.Struct({ parent: SessionId, child: SessionId })),
     }),
   },
   hooks: {

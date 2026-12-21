@@ -19,8 +19,8 @@ export type WakeUps = Effect.Success<typeof makeWakeUps>;
 
 export const watched = <A, R>(wakeUps: WakeUps, read: Effect.Effect<A, never, R>) =>
   Effect.map(wakeUps.register, (wakeUp) =>
-    Stream.concat(Stream.succeed(undefined), Stream.fromQueue(wakeUp)).pipe(
-      Stream.mapEffect(() => read),
-      Stream.changes,
+    Stream.mapEffect(
+      Stream.concat(Stream.succeed(undefined), Stream.fromQueue(wakeUp)),
+      () => read,
     ),
   );

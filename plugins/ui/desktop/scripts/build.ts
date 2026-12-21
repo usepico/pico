@@ -24,11 +24,12 @@ const styles = `
   #root main, #root section { display: flex; gap: 12px; align-items: center; }
   #root p { margin: 0; }
   .pico-spaces { display: flex; gap: 4px; align-items: center; padding: 6px 8px; background: #f3f3f3; border-bottom: 1px solid #ddd; }
-  .pico-space { display: flex; align-items: center; border-radius: 6px; }
+  .pico-space-chips { display: flex; gap: 4px; align-items: center; min-width: 0; padding: 2px; overflow-x: auto; scrollbar-width: thin; }
+  .pico-space { flex: none; display: flex; align-items: center; border-radius: 6px; }
   .pico-space-title, .pico-space-close, .pico-space-add { border: 1px solid transparent; background: none; border-radius: 6px; padding: 3px 10px; cursor: pointer; }
   .pico-space-close { padding: 3px 6px; color: #777; }
   .pico-space:has([aria-pressed="true"]) { background: #fff; border: 1px solid #d4d4d4; }
-  .pico-space-add { border: 1px dashed #bbb; padding: 3px 8px; }
+  .pico-space-add { flex: none; border: 1px dashed #bbb; padding: 3px 8px; }
   .pico-drop { outline: 2px dashed #3b6fe0; outline-offset: 1px; }
   .pico-docks { flex: 1; min-height: 0; position: relative; }
   .pico-space-dock { position: absolute; inset: 0; }

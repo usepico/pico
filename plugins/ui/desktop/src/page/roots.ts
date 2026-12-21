@@ -9,7 +9,7 @@ import * as Feature from "effect/ui/Feature";
 import * as BrowserHost from "effect/ui/html/BrowserHost";
 import { CallerTab } from "./service/layout.ts";
 import type { Tab } from "./service/layout-store.ts";
-import type { Plugin, TabFeature } from "./service/plugins.ts";
+import type { Plugin } from "./service/plugins.ts";
 import { FeatureRoot } from "./view/feature-root.ts";
 import { Problem } from "./view/problem.ts";
 
@@ -38,9 +38,6 @@ export const implementationOf = (plugins: ReadonlyArray<Plugin>, feature: string
     }
   return undefined;
 };
-
-export const acceptsNoProps = (tab: TabFeature) =>
-  Option.isSome(Schema.decodeUnknownOption(tab.props)({}));
 
 // What a tab shows: its Feature with props decoded by the implementation's schema, or why it
 // cannot. The key stays the same while the plugin that provides the Feature keeps its sha256.

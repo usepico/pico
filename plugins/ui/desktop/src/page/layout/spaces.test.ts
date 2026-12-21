@@ -5,9 +5,13 @@ import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import * as Queue from "effect/Queue";
+import * as Schema from "effect/Schema";
+import * as SchemaGetter from "effect/SchemaGetter";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
+import * as Feature from "effect/ui/Feature";
 import * as Query from "effect/ui/Query";
+import * as Html from "effect/ui/html/Html";
 import * as TodoUi from "@acme/todo/ui";
 import { Daemon } from "@usepico/ui/client";
 import {
@@ -47,6 +51,36 @@ const todo = Effect.map(
   }),
 );
 
+// Its props decode from {} to a name, which does not encode back from {}.
+class Greeting extends Feature.Service<Greeting>()("acme/greet/hello", {
+  props: Schema.Struct({}).pipe(
+    Schema.decodeTo(Schema.Struct({ name: Schema.String }), {
+      decode: SchemaGetter.transform(() => ({ name: "anonymous" })),
+      encode: SchemaGetter.transform(() => ({})),
+    }),
+  ),
+}) {}
+
+const Hello = Html.component({
+  name: "Hello",
+  props: Greeting.props,
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: ($) => $.model,
+  view: (h) => h.p(`Hello ${h.props.name}`),
+});
+
+const greeting = Effect.map(Layer.build(Greeting.toLayer(Hello)), (context): Plugin => ({
+  _tag: "Loaded",
+  plugin: "acme/greet" as Plugin["plugin"],
+  sha256: "b".repeat(64) as Plugin["sha256"],
+  context,
+  tabs: [Greeting],
+  hold: Effect.succeed(true),
+}));
+
 // Shows the window's layout in a fresh document until the returned close, over the device store of
 // the caller's context, carrying out the requests offered to the returned requests.
 const show = Effect.gen(function* () {
@@ -57,7 +91,7 @@ const show = Effect.gen(function* () {
   const container = document.createElement("div");
   document.body.append(container);
   yield* showLayout(container, requests).pipe(
-    Effect.provideService(Plugins, Plugins.of({ plugins: Stream.make([plugin]) })),
+    Effect.provideService(Plugins, Plugins.of({ plugins: Stream.make([plugin, yield* greeting]) })),
     Scope.provide(scope),
   );
   return { container, requests, close: Scope.close(scope, Exit.void) };
@@ -159,6 +193,28 @@ describe("the window's layout", () => {
           expect(shownIn(container)).toStrictEqual({ spaces: ["Space 1 *"], panels: [[]] });
           yield* close;
         }
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
+    "opens from a Panel's + menu, opened before the plugins arrive, a Feature with the props its schema decodes from none",
+    () =>
+      Effect.gen(function* () {
+        // happy-dom has no popover; the menu only needs the calls to exist.
+        HTMLElement.prototype.showPopover = () => {};
+        HTMLElement.prototype.hidePopover = () => {};
+        const { container } = yield* show;
+        const menuItems = () => [...container.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+        container.querySelector<HTMLElement>('[aria-label="Open a tab"]')?.click();
+        yield* settled(() => menuItems().length > 0);
+        const items = menuItems();
+        expect(items.map((item) => item.textContent)).toStrictEqual([
+          "acme/todo/list",
+          "acme/greet/hello",
+        ]);
+        items[1]?.click();
+        yield* settled(() => document.body.textContent?.includes("Hello anonymous") === true);
+        expect(shownIn(container).panels).toStrictEqual([["acme/greet/hello"]]);
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 });

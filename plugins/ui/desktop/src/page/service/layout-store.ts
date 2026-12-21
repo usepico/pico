@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
+import * as Queue from "effect/Queue";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import * as Schema from "effect/Schema";
 
@@ -33,18 +34,45 @@ const SavedJson = Schema.fromJsonString(Saved);
 const layoutKey = "pico/ui/layout";
 
 // The window's Spaces, Panels and tabs, kept in the device database as one value, so a tab moved
-// from one Space to another is written in one step.
+// from one Space to another is written in one step. Only the latest layout is written, and the window
+// stays open until it is.
 export class LayoutStore extends Context.Service<
   LayoutStore,
   {
     readonly load: Effect.Effect<Option.Option<Saved>>;
-    readonly save: (saved: Saved) => Effect.Effect<void>;
+    readonly save: (saved: Saved) => void;
   }
 >()("pico/ui-desktop/LayoutStore") {
   static readonly layer = Layer.effect(
     LayoutStore,
     Effect.gen(function* () {
       const store = yield* KeyValueStore.KeyValueStore;
+      const latest = yield* Queue.sliding<{ readonly saved: Saved; readonly version: number }>(1);
+      let offered = 0;
+      let written = 0;
+      let closing = false;
+      const write = ({ saved, version }: { readonly saved: Saved; readonly version: number }) =>
+        Schema.encodeEffect(SavedJson)(saved).pipe(
+          Effect.flatMap((json) => store.set(layoutKey, json)),
+          Effect.catchCause((cause) => Effect.logWarning("the layout could not be saved", cause)),
+          Effect.andThen(
+            Effect.sync(() => {
+              written = version;
+              if (closing && written === offered) globalThis.close();
+            }),
+          ),
+        );
+      yield* Effect.forkScoped(Effect.forever(Effect.flatMap(Queue.take(latest), write)));
+      // Electron cancels a quit, silently, when the window's page cancels its unload.
+      const holdUntilWritten = (event: Event) => {
+        if (written === offered) return;
+        event.preventDefault();
+        closing = true;
+      };
+      yield* Effect.acquireRelease(
+        Effect.sync(() => globalThis.addEventListener("beforeunload", holdUntilWritten)),
+        () => Effect.sync(() => globalThis.removeEventListener("beforeunload", holdUntilWritten)),
+      );
       return LayoutStore.of({
         load: store.get(layoutKey).pipe(
           Effect.flatMap((json) =>
@@ -59,11 +87,10 @@ export class LayoutStore extends Context.Service<
             ),
           ),
         ),
-        save: (saved) =>
-          Schema.encodeEffect(SavedJson)(saved).pipe(
-            Effect.flatMap((json) => store.set(layoutKey, json)),
-            Effect.catchCause((cause) => Effect.logWarning("the layout could not be saved", cause)),
-          ),
+        save: (saved) => {
+          offered += 1;
+          Queue.offerUnsafe(latest, { saved, version: offered });
+        },
       });
     }),
   );

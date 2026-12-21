@@ -663,8 +663,8 @@ catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vit
 [[mutant]]
 id = 'desktop layout: the + menu lists Features that need props'
 file = 'plugins/ui/desktop/src/page/layout/menu.ts'
-find = 'plugin.tabs.filter(acceptsNoProps)'
-replace = 'plugin.tabs'
+find = 'Option.match(Schema.decodeUnknownOption(feature.props)({}), {'
+replace = 'Option.match(Option.some<unknown>({}), {'
 catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = "opens on one Space holding one empty Panel, lists in a Panel's + menu the Features a plugin offers that need no props and why a plugin offers none, and focuses a tab opened twice" }
 
 [[mutant]]
@@ -673,6 +673,46 @@ file = 'plugins/ui/desktop/src/page/layout/menu.ts'
 find = '? [element("p", "pico-menu-problem", plugin.problem)]'
 replace = '? []'
 catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = "opens on one Space holding one empty Panel, lists in a Panel's + menu the Features a plugin offers that need no props and why a plugin offers none, and focuses a tab opened twice" }
+
+[[mutant]]
+id = 'desktop layout: the + menu opens a Feature with the props it decodes from'
+file = 'plugins/ui/desktop/src/page/layout/menu.ts'
+find = 'choose(name, props);'
+replace = 'choose(name, {});'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "opens from a Panel's + menu, opened before the plugins arrive, a Feature with the props its schema decodes from none" }
+
+[[mutant]]
+id = 'desktop layout: an open + menu keeps the plugins it opened with'
+file = 'plugins/ui/desktop/src/page/layout/menu.ts'
+find = '''      plugins = list;
+      render();'''
+replace = '      plugins = list;'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "opens from a Panel's + menu, opened before the plugins arrive, a Feature with the props its schema decodes from none" }
+
+[[mutant]]
+id = 'desktop layout: the window quits before its layout is written'
+file = 'plugins/ui/desktop/src/page/service/layout-store.ts'
+find = '''        event.preventDefault();
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = 'keeps a layout change made just before each quit' }
+
+[[mutant]]
+id = 'desktop layout: the current Space is not scrolled into view'
+file = 'plugins/ui/desktop/src/page/layout/strip.ts'
+find = '''  chips
+    .querySelector('[aria-pressed="true"]')
+    ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = 'keeps the new-Space button and the current Space in view when more Spaces than fit, and scrolls the strip to switch, close and drop on the others' }
+
+[[mutant]]
+id = 'desktop layout: the Space strip does not scroll'
+file = 'plugins/ui/desktop/scripts/build.ts'
+find = 'padding: 2px; overflow-x: auto;'
+replace = 'padding: 2px; overflow-x: hidden;'
+catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = 'keeps the new-Space button and the current Space in view when more Spaces than fit, and scrolls the strip to switch, close and drop on the others' }
 
 [[mutant]]
 id = 'desktop layout: a stored current Space need not exist'

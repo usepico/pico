@@ -26,8 +26,8 @@ const acceptTabs = (target: HTMLElement, drop: (tab: string) => void) => {
   });
 };
 
-// The strip above the Spaces: a chip for each Space, the current one pressed, a close button on
-// each while there is more than one, and a button that adds a Space. A tab dropped on a chip moves
+// The strip above the Spaces: a chip for each Space, the current one pressed and scrolled into view,
+// a close button on each while there is more than one, and a button that adds a Space. A tab dropped on a chip moves
 // to that Space, and one dropped on the add button to a Space of its own.
 export const showStrip = (
   strip: HTMLElement,
@@ -39,7 +39,8 @@ export const showStrip = (
   add.setAttribute("aria-label", "New Space");
   add.addEventListener("click", actions.add);
   acceptTabs(add, (tab) => actions.drop(tab, "new"));
-  strip.replaceChildren(
+  const chips = element("div", "pico-space-chips");
+  chips.replaceChildren(
     ...spaces.map((space) => {
       const chip = element("div", "pico-space");
       const title = element("button", "pico-space-title", space.title);
@@ -55,6 +56,9 @@ export const showStrip = (
       acceptTabs(chip, (tab) => actions.drop(tab, { space: space.id }));
       return chip;
     }),
-    add,
   );
+  strip.replaceChildren(chips, add);
+  chips
+    .querySelector('[aria-pressed="true"]')
+    ?.scrollIntoView({ block: "nearest", inline: "nearest" });
 };

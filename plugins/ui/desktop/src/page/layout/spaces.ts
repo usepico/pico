@@ -30,7 +30,6 @@ export const showLayout = (container: HTMLElement, requests: Queue.Dequeue<OpenR
     const store = yield* LayoutStore;
     const { plugins: pluginLists } = yield* Plugins;
     const run = yield* FiberSet.makeRuntime<never, unknown, never>();
-    const saves = yield* Queue.sliding<Saved>(1);
 
     let plugins: ReadonlyArray<Plugin> = [];
     let spaces: Array<Space> = [];
@@ -58,7 +57,7 @@ export const showLayout = (container: HTMLElement, requests: Queue.Dequeue<OpenR
         title,
         dock: api.toJSON(),
       }));
-      if (first !== undefined) Queue.offerUnsafe(saves, { current, spaces: [first, ...rest] });
+      if (first !== undefined) store.save({ current, spaces: [first, ...rest] });
     };
 
     // A tab's content leaves with the last Space that holds it; a tab moved between Spaces is held
@@ -83,8 +82,8 @@ export const showLayout = (container: HTMLElement, requests: Queue.Dequeue<OpenR
         dock: saved?.dock,
         show: (tab, shown) => run(roots.show(tab, shown)),
         menu: (target, group, anchor) =>
-          menu.show(anchor, plugins, (feature) =>
-            run(open(target, { feature, props: {}, where: "tab", caller: null }, group.id)),
+          menu.show(anchor, (feature, props) =>
+            run(open(target, { feature, props, where: "tab", caller: null }, group.id)),
           ),
         changed: save,
         removed: dropClosedTabs,
@@ -259,7 +258,6 @@ export const showLayout = (container: HTMLElement, requests: Queue.Dequeue<OpenR
     showSpaces();
     save();
 
-    yield* Effect.forkScoped(Effect.forever(Effect.flatMap(Queue.take(saves), store.save)));
     yield* Effect.forkScoped(
       Effect.forever(
         Effect.flatMap(Queue.take(requests), (request) => {
@@ -273,6 +271,7 @@ export const showLayout = (container: HTMLElement, requests: Queue.Dequeue<OpenR
         Effect.andThen(
           Effect.sync(() => {
             plugins = list;
+            menu.update(list);
           }),
           roots.showPlugins(list),
         ),

@@ -149,8 +149,12 @@ const requestsSent = ({ page }: Window) =>
     return sent;
   });
 
-// The window saves its layout to the device database a moment after each change.
-const saved = Effect.sleep("1 second");
+// The window asks pico/server for the plugins' front ends and the todo plugin's data, never to keep
+// its layout.
+const onlyPluginData = (sent: ReadonlyArray<string>) =>
+  expect(new Set(sent)).toStrictEqual(
+    new Set(["Call pico/ui/list", "Call pico/ui/source", "Subscribe acme/todo/watch"]),
+  );
 
 layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
   excludeTestServices: true,
@@ -198,6 +202,7 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
         yield* agent.add("buy milk");
         yield* agent.add("walk dog");
         const window = yield* launch(home, yield* tempDir);
+        const sent = yield* requestsSent(window);
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* openFromMenu(window, 0, "acme/todo/list");
         const list = todoList(yield* shownIn(window, 0));
@@ -251,6 +256,7 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
           ["acme/todo/list *"],
           ["acme/todo/item *", "acme/todo/item"],
         ]);
+        onlyPluginData(sent);
       }).pipe(Effect.scoped),
     120_000,
   );
@@ -264,6 +270,7 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
         const server = yield* startServer(home, serverDir, [ui, todo]);
         yield* (yield* agentAt(server)).add("buy milk");
         const window = yield* launch(home, yield* tempDir);
+        const sent = yield* requestsSent(window);
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* openFromMenu(window, 0, "acme/todo/list");
         const list = yield* shownIn(window, 0);
@@ -328,6 +335,58 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
         expect(yield* spaces(window)).toStrictEqual(["Space 1", "Space 2", "Space 3 *"]);
         expect(yield* panels(window)).toStrictEqual([["acme/todo/list *"]]);
         expect(yield* draft).toBe("half");
+        onlyPluginData(sent);
+      }).pipe(Effect.scoped),
+    120_000,
+  );
+
+  it.effect(
+    "keeps the new-Space button and the current Space in view when more Spaces than fit, and scrolls the strip to switch, close and drop on the others",
+    () =>
+      Effect.gen(function* () {
+        const { home, serverDir } = yield* picoHome;
+        const { ui, todo } = yield* Fixtures;
+        yield* startServer(home, serverDir, [ui, todo]);
+        const window = yield* launch(home, yield* tempDir);
+        yield* settled(panels(window), (shown) => shown.length === 1);
+        yield* openFromMenu(window, 0, "acme/todo/list");
+        const add = window.page.getByRole("button", { name: "New Space", exact: true });
+        for (let n = 2; n <= 12; n += 1) yield* promise(() => add.click());
+        expect((yield* spaces(window)).at(-1)).toBe("Space 12 *");
+        const width = yield* promise(() => window.page.evaluate(() => innerWidth));
+        const inView = (locator: Locator) =>
+          Effect.map(boxOf(locator), ({ x, width: w }) => x >= 0 && x + w <= width);
+        const chip = (title: string) =>
+          window.page.locator(".pico-spaces").getByRole("button", { name: title, exact: true });
+        expect(yield* inView(add)).toBe(true);
+        expect(yield* inView(chip("Space 12"))).toBe(true);
+        expect(yield* inView(chip("Space 1"))).toBe(false);
+
+        const strip = yield* boxOf(window.page.locator(".pico-spaces"));
+        const scroll = (by: number) =>
+          promise(async () => {
+            await window.page.mouse.move(strip.x + strip.width / 2, strip.y + strip.height / 2);
+            await window.page.mouse.wheel(by, 0);
+          });
+        yield* scroll(-5000);
+        yield* settled(inView(chip("Space 1")), (shown) => shown);
+        yield* promise(() => chip("Space 1").click());
+        expect((yield* spaces(window))[0]).toBe("Space 1 *");
+
+        const target = yield* boxOf(chip("Space 2"));
+        yield* drag(window, tabIn(window, 0, "acme/todo/list"), {
+          x: target.x + target.width / 2,
+          y: target.y + target.height / 2,
+        });
+        yield* settled(spaces(window), (shown) => shown[1] === "Space 2 *");
+        expect(yield* panels(window)).toStrictEqual([["acme/todo/list *"]]);
+
+        yield* scroll(5000);
+        const close = window.page.getByRole("button", { name: "Close Space 12" });
+        yield* settled(inView(close), (shown) => shown);
+        yield* promise(() => close.click());
+        yield* settled(spaces(window), (shown) => shown.length === 11);
+        expect(yield* inView(add)).toBe(true);
       }).pipe(Effect.scoped),
     120_000,
   );
@@ -348,6 +407,7 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
             (open) => JSON.stringify(open) === JSON.stringify({ _tag: "Success", output: n }),
           );
         const window = yield* launch(home, yield* tempDir);
+        const sent = yield* requestsSent(window);
         yield* settled(panels(window), (shown) => shown.length === 1);
         const close = window.page.getByRole("button", { name: "Close Panel" });
         expect(yield* promise(() => close.isVisible())).toBe(false);
@@ -392,6 +452,7 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
         expect(yield* spaces(window)).toStrictEqual(["Space 1 *"]);
         expect(yield* promise(() => window.page.locator(".pico-tab").count())).toBe(0);
         yield* watching(0);
+        onlyPluginData(sent);
       }).pipe(Effect.scoped),
     120_000,
   );
@@ -433,11 +494,8 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
             yield* openFromMenu(window, 0, "acme/todo/list");
             yield* click(window.page.locator(".pico-spaces"), "Space 1");
             yield* settled(panels(window), (shown) => shown[1]?.[0] === "acme/todo/item *");
-            yield* saved;
             const shown = yield* layoutOf(window);
-            expect(new Set(sent)).toStrictEqual(
-              new Set(["Call pico/ui/list", "Call pico/ui/source", "Subscribe acme/todo/watch"]),
-            );
+            onlyPluginData(sent);
             yield* quit(window);
             return shown;
           }),
@@ -467,6 +525,32 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
   );
 
   it.effect(
+    "keeps a layout change made just before each quit",
+    () =>
+      Effect.gen(function* () {
+        const userData = yield* tempDir;
+        const { home, serverDir } = yield* picoHome;
+        const { ui, todo } = yield* Fixtures;
+        yield* startServer(home, serverDir, [ui, todo]);
+        for (const shown of [1, 2, 3])
+          yield* Effect.scoped(
+            Effect.gen(function* () {
+              const window = yield* launch(home, userData);
+              yield* settled(spaces(window), (titles) => titles.length === shown);
+              yield* promise(() =>
+                window.page.getByRole("button", { name: "New Space", exact: true }).click(),
+              );
+              yield* quit(window);
+            }),
+          );
+        const window = yield* launch(home, userData);
+        yield* settled(panels(window), (shown) => shown.length === 1);
+        expect(yield* spaces(window)).toStrictEqual(["Space 1", "Space 2", "Space 3", "Space 4 *"]);
+      }).pipe(Effect.scoped),
+    120_000,
+  );
+
+  it.effect(
     "keeps a tab whose plugin is gone, saying no plugin provides it, shows its content again once the plugin is back, and shows a tab whose stored props its Feature rejects as that error alone",
     () =>
       Effect.gen(function* () {
@@ -482,7 +566,6 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
             yield* openFromMenu(window, 0, "acme/todo/list");
             yield* click(todoList(yield* shownIn(window, 0)), "buy milk");
             yield* settled(panels(window), (shown) => shown.length === 2);
-            yield* saved;
             yield* quit(window);
           }),
         );

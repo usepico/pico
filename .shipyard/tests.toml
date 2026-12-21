@@ -255,6 +255,24 @@ desktop-electron = [
   "vitest.large.config.ts",
   "bun.lock",
 ]
+# installs this checkout's plugins with scripts/install-plugins.ts and runs packages/runtime's main from
+# source in a bun process of its own on homes that hold them, with a local fake of Anthropic, then
+# builds the desktop app with plugins/ui/desktop/scripts/build.ts and runs it in Electron, hidden,
+# against that daemon
+sessions-electron = [
+  "plugins/**",
+  "scripts/install-plugins.ts",
+  "scripts/build-plugin.ts",
+  "scripts/bundle-inputs.ts",
+  "packages/runtime/**",
+  "packages/daemon/**",
+  "packages/host/src/**",
+  "packages/kernel/src/**",
+  "packages/kernel-api/src/**",
+  "packages/sqlite/src/**",
+  "vitest.large.config.ts",
+  "bun.lock",
+]
 # runs the desktop app's Electron installer over fake electron packages
 desktop-install-electron = ["plugins/ui/desktop/scripts/install-electron.ts"]
 # runs scripts/vendor-effect.ts in bun processes on fake checkouts
@@ -311,6 +329,7 @@ install-home = ["test:all scripts/install-home.test.ts"]
 desktop-electron = [
   "test:large plugins/ui/desktop/src/app.large.test.ts plugins/ui/desktop/src/layout.large.test.ts plugins/ui/desktop/src/close.large.test.ts plugins/ui/desktop/src/focus.large.test.ts plugins/ui/desktop/src/menu.large.test.ts",
 ]
+sessions-electron = ["test:large plugins/ui/desktop/src/sessions.large.test.ts"]
 desktop-install-electron = ["test:all plugins/ui/desktop/scripts/install-electron.test.ts"]
 vendor-effect = ["test:all scripts/vendor-effect.test.ts"]
 check-absence = ["test:all scripts/check-absence.test.ts"]

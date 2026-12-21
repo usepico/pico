@@ -60,7 +60,7 @@ export class Fixtures extends Context.Service<
 
 // @usepico/server/client's own transport closes with a Bun-only method that this package's DOM
 // types do not have.
-const transport: Transport = {
+export const transport: Transport = {
   socket: (url, openTimeout) =>
     Layer.effect(
       Socket.Socket,

@@ -5,7 +5,9 @@
   "exports": {
     ".": "./src/index.ts",
     "./api": "./src/api.ts",
-    "./periods": "./src/periods.ts"
+    "./features": "./src/features.ts",
+    "./periods": "./src/periods.ts",
+    "./ui": "./src/ui.ts"
   },
   "dependencies": {
     "@effect/platform-bun": "catalog:",
@@ -17,11 +19,13 @@
     "@usepico/sqlite": "workspace:*",
     "@usepico/tools": "workspace:*",
     "@usepico/transcript": "workspace:*",
+    "@usepico/ui": "workspace:*",
+    "@usepico/workspaces": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {
     "@usepico/base": "workspace:*",
     "@usepico/kernel": "workspace:*",
-    "@usepico/workspaces": "workspace:*"
+    "happy-dom": "catalog:"
   }
 }

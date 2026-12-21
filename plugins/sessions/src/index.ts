@@ -11,6 +11,7 @@ import { ToolsApi } from "@usepico/tools/api";
 import { Seq, SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { SessionsApi } from "./api.ts";
 import { archiving } from "./archive.ts";
+import { offerBundle } from "./bundle.ts";
 import { childPairs } from "./children.ts";
 import { isDirectory } from "./cwd.ts";
 import { sessionsGroup } from "./group.ts";
@@ -203,6 +204,7 @@ export const sessions = Plugin.define(SessionsApi, {
         (exposed) => Effect.succeed({ ...exposed, groups: [...exposed.groups, sessionsGroup] }),
         { stage: "extend" },
       );
+      yield* offerBundle;
       yield* Hooks.on(
         LoopApi.hooks.request,
         (request) =>

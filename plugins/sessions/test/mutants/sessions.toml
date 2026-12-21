@@ -707,3 +707,212 @@ file = 'plugins/sessions/src/ulid.ts'
 find = '    time = Math.floor(time / 32);'
 replace = '    time = Math.floor(time * 32);'
 catcher = { test = 'plugins/sessions/src/spawn.test.ts', title = "answers at once with the child's id and a running job, the child works on the prompt with the parent's model and the sub-agent part, and its final reply reaches the parent as one notice that opens a run" }
+
+[[mutant]]
+id = 'sessions ui: archived workspaces show in the tree'
+file = 'plugins/sessions/src/ui.ts'
+find = '.subscribe(WorkspacesApi.actions.watch, {})'
+replace = '.subscribe(WorkspacesApi.actions.watch, {}).pipe(Stream.zipLatestWith(daemon.subscribe(WorkspacesApi.actions.watch, { archived: true }), (open, archived) => [...open, ...archived]))'
+catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'groups each workspace that is not archived with its sessions in the order they opened there, leaves out sessions in no workspace and sessions that no longer exist, and follows each list as it changes' }
+
+[[mutant]]
+id = 'sessions ui: a session that no longer exists still shows in its workspace'
+file = 'plugins/sessions/src/tree.ts'
+find = 'return cwd === undefined || isChild.has(id) ? [] : [{ id, cwd }];'
+replace = 'return isChild.has(id) ? [] : [{ id, cwd: cwd ?? "" }];'
+catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'groups each workspace that is not archived with its sessions in the order they opened there, leaves out sessions in no workspace and sessions that no longer exist, and follows each list as it changes' }
+
+[[mutant]]
+id = 'sessions ui: a child session shows in its workspace'
+file = 'plugins/sessions/src/tree.ts'
+find = 'cwd === undefined || isChild.has(id)'
+replace = 'cwd === undefined'
+catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'shows no child session, whatever workspace it opened in and whether its parent shows' }
+
+[[mutant]]
+id = 'sessions ui: the tree reads no children'
+file = 'plugins/sessions/src/ui.ts'
+find = 'daemon.subscribe(SessionsApi.actions.children, {}).pipe('
+replace = 'Stream.succeed<ReadonlyArray<Pair>>([]).pipe('
+catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'shows no child session, whatever workspace it opened in and whether its parent shows' }
+
+[[mutant]]
+id = 'sessions ui: a child shows once the children list drops it before the other lists do'
+file = 'plugins/sessions/src/ui.ts'
+find = 'const next = new Map(held);'
+replace = 'const next = new Map<SessionId, Pair>();'
+catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'never shows a child when the children list drops it before the workspace and session lists do, as when the child is deleted' }
+
+[[mutant]]
+id = 'sessions ui: an empty workspace shows nothing under its name'
+file = 'plugins/sessions/src/tree-view.ts'
+find = '? h.p("No sessions")'
+replace = '? null'
+catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'groups each workspace that is not archived with its sessions in the order they opened there, leaves out sessions in no workspace and sessions that no longer exist, and follows each list as it changes' }
+
+[[mutant]]
+id = "sessions ui: a clicked session opens in a tab of the tree's Panel"
+file = 'plugins/sessions/src/tree-view.ts'
+find = '$.run(Layout.open(SessionChat, { session }, { where: "beside" })),'
+replace = '$.run(Layout.open(SessionChat, { session }, { where: "tab" })),'
+catcher = { test = 'plugins/sessions/src/ui.test.ts', title = "opens a clicked session's chat beside the tree" }
+
+[[mutant]]
+id = 'sessions ui: the chat shows an entry again when follow starts over'
+file = 'plugins/sessions/src/chat.ts'
+find = '    if (seq <= last) return false;'
+replace = ''
+catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'shows each entry once in seq order, also when the transcript is followed again from the start, with inputs and replies as text and other entries as their kind' }
+
+[[mutant]]
+id = 'sessions ui: the chat shows an entry again when follow starts over within one group'
+file = 'plugins/sessions/src/chat.ts'
+find = '    last = seq;'
+replace = ''
+catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'shows each entry once when follow starts over in the middle of a group it delivers' }
+
+[[mutant]]
+id = 'sessions ui: a session with no entries stays loading'
+file = 'plugins/sessions/src/ui.ts'
+find = '(shown) => Stream.concat(Stream.succeed<ReadonlyArray<Entry>>([]), shown),'
+replace = '(shown) => shown,'
+catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'shows an empty transcript and the message field for a session with no entries' }
+
+[[mutant]]
+id = 'sessions ui: a retry the daemon answers Duplicate stays unsent'
+file = 'plugins/sessions/src/ui.ts'
+find = 'sent._tag === "NoSession" ? Effect.fail(`no session ${input.session}`) : Effect.void,'
+replace = 'sent._tag !== "Sent" ? Effect.fail(`no session ${input.session}`) : Effect.void,'
+catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'clears a retried message that the daemon recorded before the failure, which shows once' }
+
+[[mutant]]
+id = 'sessions ui: the chat renders once for each entry a replay delivers'
+file = 'plugins/sessions/src/ui.ts'
+find = 'Stream.groupedWithin(1_000, "50 millis"),'
+replace = 'Stream.map((entry) => [entry]),'
+catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'shows a transcript that arrives one entry at a time in a few renders' }
+
+[[mutant]]
+id = "sessions ui: a notice shows as the user's message"
+file = 'plugins/sessions/src/chat.ts'
+find = 'label: decoded.data.notice === true ? `Notice from ${decoded.data.from}` : "User",'
+replace = 'label: "User",'
+catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'shows each entry once in seq order, also when the transcript is followed again from the start, with inputs and replies as text and other entries as their kind' }
+
+[[mutant]]
+id = 'sessions ui: a reply leaves out the tools it called'
+file = 'plugins/sessions/src/chat.ts'
+find = 'calls: decoded.data.content.flatMap((part) => (part.type === "call" ? [part.name] : [])),'
+replace = 'calls: [],'
+catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'shows each entry once in seq order, also when the transcript is followed again from the start, with inputs and replies as text and other entries as their kind' }
+
+[[mutant]]
+id = 'sessions ui: a reply shows only its first text part'
+file = 'plugins/sessions/src/chat.ts'
+find = '.join("\n\n"),'
+replace = '.slice(0, 1).join(""),'
+catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'shows each entry once in seq order, also when the transcript is followed again from the start, with inputs and replies as text and other entries as their kind' }
+
+[[mutant]]
+id = 'sessions ui: Shift+Enter sends'
+file = 'plugins/sessions/src/chat-view.ts'
+find = 'key === "Enter" && !shift && !composing'
+replace = 'key === "Enter" && !composing'
+catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'sends the message on Enter or Send and clears the field, keeps Shift+Enter and Enter during a composition as typing, and sends no blank message' }
+
+[[mutant]]
+id = 'sessions ui: Enter that ends a composition sends'
+file = 'plugins/sessions/src/chat-view.ts'
+find = 'key === "Enter" && !shift && !composing'
+replace = 'key === "Enter" && !shift'
+catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'sends the message on Enter or Send and clears the field, keeps Shift+Enter and Enter during a composition as typing, and sends no blank message' }
+
+[[mutant]]
+id = 'sessions ui: a blank message is sent'
+file = 'plugins/sessions/src/chat-view.ts'
+find = 'if (text.trim() === "") return $.model;'
+replace = 'if (text === "") return $.model;'
+catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'sends the message on Enter or Send and clears the field, keeps Shift+Enter and Enter during a composition as typing, and sends no blank message' }
+
+[[mutant]]
+id = 'sessions ui: the field keeps a sent message'
+file = 'plugins/sessions/src/chat-view.ts'
+find = 'return $.evolve({ draft: "" }).run(NewInputId.make({ text }));'
+replace = 'return $.run(NewInputId.make({ text }));'
+catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'sends the message on Enter or Send and clears the field, keeps Shift+Enter and Enter during a composition as typing, and sends no blank message' }
+
+[[mutant]]
+id = 'sessions ui: a message that could not be sent is lost'
+file = 'plugins/sessions/src/chat-view.ts'
+find = 'unsent: (list) => [...list.filter(({ id }) => id !== unsent.id), unsent],'
+replace = 'unsent: (list) => list,'
+catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'keeps each message it could not send apart from the field with the reason, and Retry sends it again with the same id while Discard drops it' }
+
+[[mutant]]
+id = 'sessions ui: Retry sends the message with a new id'
+file = 'plugins/sessions/src/chat-view.ts'
+find = 'sendOf($.props.session, id, unsent.text),'
+replace = 'NewInputId.make({ text: unsent.text }),'
+catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'keeps each message it could not send apart from the field with the reason, and Retry sends it again with the same id while Discard drops it' }
+
+[[mutant]]
+id = 'sessions ui: a retried message stays among the unsent'
+file = 'plugins/sessions/src/chat-view.ts'
+find = 'return $.evolve({ unsent: (list) => list.filter((each) => each.id !== id) }).run('
+replace = 'return $.run('
+catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'keeps each message it could not send apart from the field with the reason, and Retry sends it again with the same id while Discard drops it' }
+
+[[mutant]]
+id = 'sessions ui: Discard keeps the unsent message'
+file = 'plugins/sessions/src/chat-view.ts'
+find = 'Discarded: ($, { id }) => $.evolve({ unsent: (list) => list.filter((each) => each.id !== id) }),'
+replace = 'Discarded: ($) => $.model,'
+catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'keeps each message it could not send apart from the field with the reason, and Retry sends it again with the same id while Discard drops it' }
+
+[[mutant]]
+id = 'sessions ui: sending to a session that does not exist looks sent'
+file = 'plugins/sessions/src/ui.ts'
+find = 'sent._tag === "NoSession" ? Effect.fail(`no session ${input.session}`) : Effect.void,'
+replace = 'Effect.void,'
+catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'keeps each message it could not send apart from the field with the reason, and Retry sends it again with the same id while Discard drops it' }
+
+[[mutant]]
+id = 'sessions ui: pico/sessions offers no bundle'
+file = 'plugins/sessions/src/bundle.ts'
+find = '(bundles) => Effect.succeed([...bundles, { plugin: SessionsApi.name, file }]),'
+replace = '(bundles) => Effect.succeed(bundles),'
+catcher = { test = 'plugins/ui/desktop/src/sessions.large.test.ts', harness = 'vitest-large', title = "offers the session tree in the + menu and keeps it live, opens a clicked session's chat beside it or focuses the one open, and shows a sent message, the model's reply and a script's message without a reload" }
+
+[[mutant]]
+id = 'sessions ui: the + menu offers no session tree'
+file = 'plugins/sessions/src/ui.ts'
+find = 'export const tabs = [SessionTree];'
+replace = 'export const tabs = [];'
+catcher = { test = 'plugins/ui/desktop/src/sessions.large.test.ts', harness = 'vitest-large', title = "offers the session tree in the + menu and keeps it live, opens a clicked session's chat beside it or focuses the one open, and shows a sent message, the model's reply and a script's message without a reload" }
+
+[[mutant]]
+id = 'sessions ui: a chat opens without a session'
+file = 'plugins/sessions/src/features.ts'
+find = 'props: Schema.Struct({ session: SessionId }),'
+replace = 'props: Schema.Struct({ session: Schema.optional(SessionId) }),'
+catcher = { test = 'plugins/sessions/test/types/features.type-test.ts', harness = 'typecheck', lines = [
+  '// @ts-expect-error a chat without the session it shows',
+] }
+
+[[mutant]]
+id = 'sessions ui: a chat opens on any string'
+file = 'plugins/sessions/src/features.ts'
+find = 'props: Schema.Struct({ session: SessionId }),'
+replace = 'props: Schema.Struct({ session: Schema.String }),'
+catcher = { test = 'plugins/sessions/test/types/features.type-test.ts', harness = 'typecheck', lines = [
+  '// @ts-expect-error a session that is a plain string, not a SessionId',
+] }
+
+[[mutant]]
+id = 'sessions ui: pico/sessions registers no bundle handler'
+file = 'plugins/sessions/src/index.ts'
+find = '''
+      yield* offerBundle;
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/sessions.large.test.ts', harness = 'vitest-large', title = "offers the session tree in the + menu and keeps it live, opens a clicked session's chat beside it or focuses the one open, and shows a sent message, the model's reply and a script's message without a reload" }

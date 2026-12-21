@@ -1,6 +1,7 @@
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import * as FileSystem from "effect/FileSystem";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
@@ -83,7 +84,7 @@ describe("sessions", () => {
             const changed = Effect.gen(function* () {
               for (;;) {
                 const item = yield* Queue.take(lists);
-                if (JSON.stringify(item) === JSON.stringify(items.at(-1))) continue;
+                if (items.length > 0 && Equal.equals(item, items.at(-1))) continue;
                 items.push(item);
                 return;
               }

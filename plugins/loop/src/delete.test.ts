@@ -10,6 +10,7 @@ import {
   fable,
   holdingTranscript,
   I1,
+  I2,
   readAll,
   S1,
   scriptedModels,
@@ -17,7 +18,7 @@ import {
   tempDir,
 } from "../test/loop.ts";
 
-const { archive, create, send } = LoopApi.actions;
+const { archive, create, notify, send } = LoopApi.actions;
 const remove = LoopApi.actions.delete;
 
 const kinds = (entries: ReadonlyArray<{ readonly kind: string }>) =>
@@ -174,6 +175,7 @@ describe("a deleted handler that fails", () => {
               failed: failed.reason.message,
               sent: yield* Actions.call(send, { session: S1, id: I1, text: "hi" }),
               unarchived: yield* Actions.call(archive, { session: S1, archived: false }),
+              noticed: (yield* Actions.call(notify, { session: S1, id: I2, text: "fyi" }))._tag,
             };
           }),
           { dir, more: failOnce },
@@ -197,14 +199,15 @@ describe("a deleted handler that fails", () => {
           failed: `pico/loop kept session ${S1}: the hook pico/loop/deleted failed, because the handler of test/ui failed; the details are in pico's log. Delete it again to retry, or turn test/ui off in pico.toml to delete the session without that plugin's cleanup.`,
           sent: { _tag: "NoSession" },
           unarchived: { _tag: "NoSession" },
+          noticed: "Held",
         });
         expect(after).toStrictEqual({
           sent: { _tag: "NoSession" },
-          kept: ["model", "archive", "archive"],
+          kept: ["model", "archive", "archive", "input"],
           deleted: { _tag: "Deleted" },
           session: null,
         });
-        expect(read).toStrictEqual([after.kept, after.kept]);
+        expect(read).toStrictEqual([after.kept.slice(0, -1), after.kept]);
         expect(models.seen).toHaveLength(0);
       }).pipe(Effect.scoped),
   );

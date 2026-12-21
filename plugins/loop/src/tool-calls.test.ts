@@ -26,7 +26,7 @@ import {
   user,
 } from "../test/loop.ts";
 
-const { create, interrupt, send } = LoopApi.actions;
+const { create, interrupt, render, send } = LoopApi.actions;
 const toolCall = LoopApi.hooks["tool-call"];
 type ToolCall = typeof toolCall.value.Type;
 
@@ -234,6 +234,9 @@ describe("a Reply with tool calls", () => {
             const second = yield* answer(models, text("没有工具可用"));
             return { second: second.input, entries: yield* until(S1, runEnds(1)) };
           }),
+          {
+            more: () => Hooks.on(toolCall, () => Effect.fail("cups is down"), { stage: "extend" }),
+          },
         );
         expect(kinds(seen.entries).slice(3)).toStrictEqual([
           "model-result",
@@ -320,10 +323,11 @@ describe("a tool call the run does not finish", () => {
             yield* Actions.call(interrupt, { session: S1 });
             yield* Deferred.await(stopped);
             const interrupted = kinds(yield* readAll(S1));
+            const rendered = yield* Actions.call(render, { session: S1 });
             yield* Actions.call(send, { session: S1, id: I2, text: "怎么停了" });
             const next = yield* answer(models, text("刚才被打断了"));
             yield* until(S1, runEnds(2));
-            return { interrupted, next: next.input };
+            return { interrupted, rendered, next: next.input };
           }),
           { more: blocking(running, stopped) },
         );
@@ -334,6 +338,7 @@ describe("a tool call the run does not finish", () => {
           result("call_1", true, "interrupted: the run ended"),
           user("怎么停了"),
         ]);
+        expect(seen.rendered).toMatchObject({ messages: seen.next.messages.slice(0, -1) });
       }).pipe(Effect.scoped),
   );
 

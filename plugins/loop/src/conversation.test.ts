@@ -194,6 +194,25 @@ describe("the messages of a request handler's entries", () => {
           replied(6, 4, [{ type: "text", text: "r1" }]),
         ]),
       ).toStrictEqual([user("U2"), assistant([{ type: "text", text: "r1" }]), user("U1")]);
+      expect(
+        yield* messagesFor([
+          input(1, "U1"),
+          input(9, "U9"),
+          replied(10, 2, [{ type: "text", text: "r1" }]),
+          input(7, "U7"),
+          input(3, "U3"),
+          replied(11, 3, [{ type: "text", text: "r2" }]),
+          replied(12, 8, [{ type: "text", text: "r3" }]),
+        ]),
+      ).toStrictEqual([
+        user("U1"),
+        assistant([{ type: "text", text: "r1" }]),
+        user("U3"),
+        assistant([{ type: "text", text: "r2" }]),
+        user("U7"),
+        assistant([{ type: "text", text: "r3" }]),
+        user("U9"),
+      ]);
     }).pipe(Effect.scoped),
   );
 
@@ -218,6 +237,21 @@ describe("the messages of a request handler's entries", () => {
         assistant([{ type: "text", text: "r1" }]),
         assistant([{ type: "text", text: "r2" }]),
         user("U1"),
+      ]);
+      expect(
+        yield* messagesFor([
+          input(1, "U1"),
+          input(5, "U5"),
+          replied(6, 9, [{ type: "text", text: "r1" }]),
+          replied(7, 1, [{ type: "text", text: "r2" }]),
+          replied(8, 0, [{ type: "text", text: "r3" }]),
+        ]),
+      ).toStrictEqual([
+        assistant([{ type: "text", text: "r1" }]),
+        assistant([{ type: "text", text: "r2" }]),
+        assistant([{ type: "text", text: "r3" }]),
+        user("U1"),
+        user("U5"),
       ]);
     }).pipe(Effect.scoped),
   );

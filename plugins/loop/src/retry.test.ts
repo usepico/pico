@@ -28,7 +28,7 @@ import {
   user,
 } from "../test/loop.ts";
 
-const { create, interrupt, send } = LoopApi.actions;
+const { interrupt, send } = LoopApi.actions;
 const results = (entries: ReadonlyArray<{ readonly kind: string; readonly data: unknown }>) =>
   entries
     .filter(({ kind }) => kind === "model-result" || kind === "run-end")
@@ -50,9 +50,10 @@ describe("a run's model errors", () => {
           Effect.gen(function* () {
             yield* started;
             const counts: Array<number> = [];
-            for (const _ of [1, 2]) {
+            for (const at of [1, 2]) {
               yield* answer(models, transient(2000));
               yield* untilSleeping(2000);
+              if (at === 2) yield* Actions.call(send, { session: S1, id: I2, text: "算了" });
               yield* TestClock.adjust(1999);
               counts.push(models.seen.length);
               yield* TestClock.adjust(1);
@@ -68,9 +69,12 @@ describe("a run's model errors", () => {
           "Reply",
           "Done",
         ]);
-        expect(models.seen.map(({ messages }) => messages)).toStrictEqual(
-          Array.from({ length: 3 }, () => [user("打印机打印不了")]),
-        );
+        expect(seen.entries.at(-1)?.kind).toBe("run-end");
+        expect(models.seen.map(({ messages }) => messages)).toStrictEqual([
+          [user("打印机打印不了")],
+          [user("打印机打印不了")],
+          [user("打印机打印不了"), user("算了")],
+        ]);
       }).pipe(Effect.scoped),
   );
 
@@ -195,18 +199,19 @@ describe("a run that cannot read its session", () => {
       const seen = yield* asUi(
         models,
         Effect.gen(function* () {
-          yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+          yield* started;
+          yield* answer(models, text("先看一下电源"));
+          yield* until(S1, runEnds(1));
           yield* Actions.call(TranscriptApi.actions.write, {
             session: S1,
             entries: [{ kind: "input", key: "broken", data: { from: "test/ui" } }],
           });
-          yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
-          const entries = yield* until(S1, runEnds(1));
+          yield* Actions.call(send, { session: S1, id: I2, text: "算了" });
+          const entries = (yield* until(S1, runEnds(2))).slice(5);
           return { entries, interrupted: yield* Actions.call(interrupt, { session: S1 }) };
         }),
       );
       expect(shown(seen.entries).map(({ kind }) => kind)).toStrictEqual([
-        "model",
         "input",
         "input",
         "run-start",
@@ -217,7 +222,7 @@ describe("a run that cannot read its session", () => {
         error: expect.any(String),
       });
       expect(seen.interrupted).toStrictEqual({ _tag: "Idle" });
-      expect(models.seen).toHaveLength(0);
+      expect(models.seen).toHaveLength(1);
     }).pipe(Effect.scoped),
   );
 });

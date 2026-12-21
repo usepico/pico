@@ -360,6 +360,10 @@ describe("the loop starting", () => {
             });
             yield* Actions.call(archive, { session: S2, archived: true });
             yield* Actions.call(archive, { session: S2, archived: false });
+            yield* Actions.call(TranscriptApi.actions.write, {
+              session: S9,
+              entries: [{ kind: "archive", data: { archived: true, deleting: true } }],
+            });
           }),
           { dir },
         );
@@ -374,11 +378,16 @@ describe("the loop starting", () => {
                 Effect.sync(() => {
                   calls.push(value);
                   return value;
-                }).pipe(Effect.tap(Deferred.succeed(ran, undefined))),
+                }).pipe(
+                  Effect.tap(value.session === S1 ? Deferred.succeed(ran, undefined) : Effect.void),
+                ),
               { stage: "extend" },
             ),
         });
-        expect(calls).toStrictEqual([{ session: S1, archived: true }]);
+        expect(calls).toStrictEqual([
+          { session: S9, archived: true },
+          { session: S1, archived: true },
+        ]);
       }).pipe(Effect.scoped),
   );
 });

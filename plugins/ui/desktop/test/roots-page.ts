@@ -18,22 +18,20 @@ const counted = (exports: unknown) =>
   Predicate.hasProperty(exports, "layer") && Layer.isLayer(exports.layer)
     ? {
         ...exports,
-        layer: Layer.merge(
-          exports.layer,
-          Layer.effectDiscard(
-            Effect.acquireRelease(
+        // Built after the plugin's own layer, so it is the first to close.
+        layer: Layer.effectDiscard(
+          Effect.acquireRelease(
+            Effect.sync(() => {
+              layers.builds += 1;
+            }),
+            () =>
               Effect.sync(() => {
-                layers.builds += 1;
+                layers.todoListsAtClose.push(
+                  document.querySelectorAll('#plugins section[aria-label="Todos"]').length,
+                );
               }),
-              () =>
-                Effect.sync(() => {
-                  layers.todoListsAtClose.push(
-                    document.querySelectorAll('#plugins section[aria-label="Todos"]').length,
-                  );
-                }),
-            ),
           ),
-        ),
+        ).pipe(Layer.provideMerge(exports.layer)),
       }
     : exports;
 

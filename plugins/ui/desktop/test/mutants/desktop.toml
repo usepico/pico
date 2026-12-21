@@ -478,3 +478,10 @@ replace = """const shared = Effect.runSync(
 const queriesOf = (bundle: Bundle) =>
   Layer.succeedContext(shared).pipe("""
 catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "gives a changed bundle a query cache of its own, so its queries answer with its definitions rather than the old bundle's" }
+
+[[mutant]]
+id = "desktop front-end: the window runs no plugins"
+file = 'plugins/ui/desktop/src/page/service/front-end.ts'
+find = 'Layer.mergeAll(connectionStatus, probe, writeProbe, Plugins.layer(importBundle))'
+replace = 'Layer.mergeAll(connectionStatus, probe, writeProbe)'
+catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = "shows each Feature a plugin lists in its tabs with the daemon's data, sees an add from the window and one from an agent within 2 s, and names a plugin whose ui module is not valid" }

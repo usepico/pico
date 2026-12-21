@@ -299,3 +299,11 @@ file = 'scripts/ui-reaches.ts'
 find = ' || targets.some(bannedFile)'
 replace = ''
 catcher = { test = 'scripts/desktop-deps.test.ts', title = "fails a plugin's ./ui entry or a view of the window that reaches the device database, the socket or the window's services through a module of its own" }
+
+[[mutant]]
+id = "check-deps: the ui rule is not run"
+file = 'scripts/check-deps.ts'
+find = '''    ...uiReaches(root, files),
+'''
+replace = ''
+catcher = { test = 'scripts/desktop-deps.test.ts', title = "fails a plugin's ./ui entry or a view of the window that reaches the device database, the socket or the window's services through a module of its own" }

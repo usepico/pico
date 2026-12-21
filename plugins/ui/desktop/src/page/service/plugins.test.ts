@@ -117,8 +117,8 @@ const pluginsWith = (
 
 const deviceStore = Layer.build(KeyValueStore.layerMemory);
 
-// Lets the other fibers run until check holds: a plugin's layer closes after the list without it
-// is published.
+// Lets the other fibers run until check holds, or a thousand times: a plugin's layer closes after
+// the list without it is published.
 const settled = (check: () => boolean) =>
   Effect.yieldNow.pipe(Effect.repeat({ until: check, times: 1_000 }));
 
@@ -264,6 +264,7 @@ describe("the plugins the window runs", () => {
         yield* reconnect(startServer(home, serverDir, [withUi, naming("todo", file)]));
         yield* until((plugins) => plugins.length === 0);
         expect(yield* Effect.scoped(old.hold)).toBe(false);
+        yield* settled(() => served.events.length > 1);
         expect(served.events).toStrictEqual(["build A"]);
 
         yield* Scope.close(root, Exit.void);

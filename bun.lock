@@ -336,12 +336,14 @@
         "@usepico/sqlite": "workspace:*",
         "@usepico/tools": "workspace:*",
         "@usepico/transcript": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "@usepico/workspaces": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
         "@usepico/base": "workspace:*",
         "@usepico/kernel": "workspace:*",
-        "@usepico/workspaces": "workspace:*",
+        "happy-dom": "catalog:",
       },
     },
     "plugins/shell": {
@@ -426,6 +428,7 @@
         "@acme/todo": "workspace:*",
         "@effect/platform-bun": "catalog:",
         "@usepico/kernel": "workspace:*",
+        "@usepico/models": "workspace:*",
         "electron": "catalog:",
         "happy-dom": "catalog:",
         "playwright": "catalog:",

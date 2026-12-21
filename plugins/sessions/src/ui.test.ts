@@ -1,0 +1,235 @@
+// @vitest-environment happy-dom
+import { describe, expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import {
+  click,
+  daemonDouble,
+  entry,
+  messageField,
+  pressEnter,
+  rowsOf,
+  seqsOf,
+  sessionId,
+  settled,
+  show,
+  treeOf,
+  typeInto,
+  workspace,
+} from "../test/ui.ts";
+
+const s0 = sessionId(0);
+const s1 = sessionId(1);
+const s2 = sessionId(2);
+const s3 = sessionId(3);
+const s4 = sessionId(4);
+const s9 = sessionId(9);
+
+describe("the session tree", () => {
+  it.effect(
+    "groups each workspace that is not archived with its sessions in the order they opened there, nests a child under its parent, puts sessions in no workspace last under Other sessions, and follows each list as it changes",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* daemonDouble;
+        const demo = workspace(1, "demo");
+        const old = workspace(2, "old", true);
+        const empty = workspace(3, "empty");
+        yield* daemon.set.workspaces([demo, old, empty]);
+        yield* daemon.set.members(demo.id, [s2, s1, s4]);
+        yield* daemon.set.members(old.id, [s9]);
+        yield* daemon.set.children([{ parent: s1, child: s4 }]);
+        yield* daemon.set.sessions([
+          { id: s0, cwd: "/tmp/other" },
+          { id: s1, cwd: "/tmp/demo" },
+          { id: s2, cwd: "/tmp/demo" },
+          { id: s4, cwd: "/tmp/demo/child" },
+          { id: s9, cwd: "/tmp/old" },
+        ]);
+        const element = yield* show(daemon.layer, null);
+        yield* settled(() => treeOf(element).length > 0);
+        expect(treeOf(element)).toStrictEqual([
+          ["demo", `${s2} /tmp/demo`, `${s1} /tmp/demo`, [`${s4} /tmp/demo/child`]],
+          ["empty"],
+          ["Other sessions", `${s0} /tmp/other`],
+        ]);
+        expect(element.querySelector('section[aria-label="empty"]')?.textContent).toBe(
+          "emptyNo sessions",
+        );
+
+        yield* daemon.set.sessions([
+          { id: s0, cwd: "/tmp/other" },
+          { id: s1, cwd: "/tmp/demo" },
+          { id: s2, cwd: "/tmp/demo" },
+          { id: s3, cwd: "/tmp/demo" },
+          { id: s4, cwd: "/tmp/demo/child" },
+          { id: s9, cwd: "/tmp/old" },
+        ]);
+        yield* daemon.set.members(demo.id, [s2, s1, s4, s3]);
+        yield* settled(() => treeOf(element)[0]?.length === 5);
+        expect(treeOf(element)[0]).toStrictEqual([
+          "demo",
+          `${s2} /tmp/demo`,
+          `${s1} /tmp/demo`,
+          [`${s4} /tmp/demo/child`],
+          `${s3} /tmp/demo`,
+        ]);
+
+        yield* daemon.set.workspaces([demo, old, empty, workspace(4, "later")]);
+        yield* daemon.set.sessions([{ id: s1, cwd: "/tmp/demo" }]);
+        yield* settled(() => treeOf(element).length === 3);
+        expect(treeOf(element)).toStrictEqual([["demo", `${s1} /tmp/demo`], ["empty"], ["later"]]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("opens a clicked session's chat beside the tree", () =>
+    Effect.gen(function* () {
+      const daemon = yield* daemonDouble;
+      yield* daemon.set.sessions([{ id: s0, cwd: "/tmp/other" }]);
+      const element = yield* show(daemon.layer, null);
+      yield* settled(() => element.querySelector("nav button") !== null);
+      click(element, "nav button");
+      yield* settled(() => daemon.opened.length > 0);
+      expect(daemon.opened).toStrictEqual([
+        { feature: "pico/sessions/chat", props: { session: s0 }, where: "beside" },
+      ]);
+    }).pipe(Effect.scoped),
+  );
+});
+
+describe("the session chat", () => {
+  it.effect(
+    "shows each entry once in seq order, also when the transcript is followed again from the start, with inputs and replies as text and other entries as their kind",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* daemonDouble;
+        const first = [
+          entry(
+            s1,
+            "model",
+            { model: { provider: "anthropic", model: "claude-fable-5" } },
+            "model",
+          ),
+          entry(
+            s1,
+            "input",
+            { from: "pico/server", text: "hi\nthere" },
+            "01KDVDNAZ9GMVY4WD7SY5WWXA1",
+          ),
+          entry(s1, "run-start", {}),
+          entry(s1, "model-result", {
+            _tag: "Reply",
+            model: { provider: "anthropic", model: "claude-fable-5" },
+            content: [
+              { type: "thinking", text: "plan" },
+              { type: "text", text: "Hello" },
+              { type: "call", id: "call-1", name: "bash", input: {} },
+              { type: "text", text: "again" },
+            ],
+            stop: "end",
+            usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 },
+            seen: 2,
+          }),
+          entry(
+            s1,
+            "input",
+            { from: "pico/jobs", text: "job done", notice: true },
+            "01KDVDNAZ9GMVY4WD7SY5WWXA2",
+          ),
+          entry(s1, "input", { text: 3 }, "01KDVDNAZ9GMVY4WD7SY5WWXA3"),
+          entry(s1, "acme/note", { anything: true }),
+        ];
+        yield* daemon.follow(first);
+        const element = yield* show(daemon.layer, s1);
+        yield* settled(() => rowsOf(element).length === first.length);
+        const shown = [
+          "model",
+          "User | hi\nthere",
+          "run-start",
+          "Agent | Hello\n\nagain | Called bash",
+          "Notice from pico/jobs | job done",
+          "input",
+          "acme/note",
+        ];
+        expect(rowsOf(element)).toStrictEqual(shown);
+
+        const later = entry(s1, "model-result", {
+          _tag: "Error",
+          model: { provider: "anthropic", model: "claude-fable-5" },
+          error: { _tag: "Overflow", message: "too long" },
+          seen: 9,
+        });
+        yield* daemon.follow([...first, later]);
+        yield* settled(() => rowsOf(element).length > first.length);
+        expect(rowsOf(element)).toStrictEqual([...shown, "Agent | The model failed: too long"]);
+        expect(seqsOf(element)).toStrictEqual([...first, later].map(({ seq }) => seq));
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "sends the message on Enter or Send and clears the field, keeps Shift+Enter and Enter during a composition as typing, and sends no blank message",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* daemonDouble;
+        const element = yield* show(daemon.layer, s1);
+        yield* settled(() => messageField(element) !== null);
+        const field = messageField(element);
+        if (field === null) throw new Error("no message field");
+
+        typeInto(field, "hello");
+        yield* settled(() => field.value === "hello");
+        expect(pressEnter(field, { shiftKey: true })).toBe(false);
+        expect(pressEnter(field, { isComposing: true })).toBe(false);
+        expect(pressEnter(field, { keyCode: 229 })).toBe(false);
+        yield* settled(() => daemon.sent.length > 0);
+        expect(daemon.sent).toStrictEqual([]);
+
+        expect(pressEnter(field, {})).toBe(true);
+        yield* settled(() => daemon.sent.length === 1);
+        expect(daemon.sent).toStrictEqual([
+          {
+            session: s1,
+            id: expect.stringMatching(/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/u),
+            text: "hello",
+          },
+        ]);
+        yield* settled(() => field.value === "");
+        expect(field.value).toBe("");
+
+        typeInto(field, "   ");
+        pressEnter(field, {});
+        typeInto(field, "second");
+        yield* settled(() => field.value === "second");
+        click(element, 'button[type="submit"]');
+        yield* settled(() => daemon.sent.length === 2);
+        expect(daemon.sent.map(({ text }) => text)).toStrictEqual(["hello", "second"]);
+        expect(new Set(daemon.sent.map(({ id }) => id)).size).toBe(2);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("puts back a message it could not send and says why", () =>
+    Effect.gen(function* () {
+      const daemon = yield* daemonDouble;
+      yield* daemon.answerNext({ _tag: "NoSession" });
+      yield* daemon.answerNext({ _tag: "Offline", reason: "pico/server stopped" });
+      const element = yield* show(daemon.layer, s1);
+      yield* settled(() => messageField(element) !== null);
+      const field = messageField(element);
+      if (field === null) throw new Error("no message field");
+      typeInto(field, "hello");
+      yield* settled(() => field.value === "hello");
+      pressEnter(field, {});
+      yield* settled(() => element.querySelector('[role="alert"]') !== null);
+      expect(element.querySelector('[role="alert"]')?.textContent).toBe(
+        `Sending failed: no session ${s1}`,
+      );
+      expect(field.value).toBe("hello");
+      pressEnter(field, {});
+      yield* settled(
+        () => element.querySelector('[role="alert"]')?.textContent?.includes("stopped") === true,
+      );
+      expect(element.querySelector('[role="alert"]')?.textContent).toBe(
+        "Sending failed: pico/server stopped",
+      );
+      expect(field.value).toBe("hello");
+    }).pipe(Effect.scoped),
+  );
+});

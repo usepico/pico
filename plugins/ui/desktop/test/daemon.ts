@@ -24,6 +24,21 @@ export const advancing = <A, E, R>(take: Effect.Effect<A, E, R>) =>
     TestClock.adjust("1 second").pipe(Effect.andThen(Effect.yieldNow), Effect.forever),
   );
 
+// Ends the window's one-second wait before it tries pico/server again, and moves the test clock no
+// further: the connection's answer and liveness timeouts run on it too, and they fire if it moves
+// on while a real socket opens.
+export const retryNow = TestClock.testClockWith((clock) =>
+  Effect.yieldNow.pipe(
+    Effect.repeat({
+      until: () => {
+        const { timestamp, sleeps } = clock.stateUnsafe();
+        return sleeps.some(([due]) => due === timestamp + 1_000);
+      },
+    }),
+    Effect.andThen(clock.adjust("1 second")),
+  ),
+);
+
 export const picoHomeAt = (home: string) =>
   Effect.gen(function* () {
     const serverDir = `${home}/data/@usepico/server`;

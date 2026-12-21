@@ -16,7 +16,7 @@ import { ui } from "@usepico/ui";
 import { UiApi } from "@usepico/ui/api";
 import { Daemon, type UiModule } from "@usepico/ui/client";
 import { Connection, DaemonLive, type Plugin, Plugins } from "@usepico/ui-desktop/front-end";
-import { advancing, picoHome, serveRoutes, startServer, writeFile } from "../../../test/daemon.ts";
+import { picoHome, retryNow, serveRoutes, startServer, writeFile } from "../../../test/daemon.ts";
 
 const sha256Of = (text: string) => new Bun.CryptoHasher("sha256").update(text).digest("hex");
 
@@ -110,7 +110,8 @@ const pluginsWith = (
         Effect.gen(function* () {
           yield* linked("Disconnected");
           yield* start;
-          yield* advancing(linked("Connected"));
+          yield* retryNow;
+          yield* linked("Connected");
         }),
     };
   });

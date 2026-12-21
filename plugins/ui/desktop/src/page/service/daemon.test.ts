@@ -10,7 +10,7 @@ import todo from "@acme/todo";
 import { TodoApi } from "@acme/todo/api";
 import { Daemon } from "@usepico/ui/client";
 import { Connection, DaemonLive } from "@usepico/ui-desktop/front-end";
-import { advancing, picoHome, serveRoutes, startServer } from "../../../test/daemon.ts";
+import { picoHome, retryNow, serveRoutes, startServer } from "../../../test/daemon.ts";
 
 const withTodo = [{ name: "@acme/todo", definition: todo }];
 
@@ -62,7 +62,6 @@ const daemonAt = (serverDir: string) =>
             (reason === undefined || ("reason" in link && link.reason === reason)),
         ),
         Stream.runHead,
-        advancing,
       );
     return { daemon: Context.get(context, Daemon), linked, sent };
   });
@@ -97,6 +96,8 @@ describe("Daemon in the window", () => {
         expect(sent).toStrictEqual(["acme/todo/add"]);
 
         yield* server.stop;
+        yield* linked("Disconnected");
+        yield* retryNow;
         const notRunning = `pico/server is not running: ${serverDir}/server.json does not exist`;
         yield* linked("Disconnected", notRunning);
         expect(
@@ -133,7 +134,8 @@ describe("Daemon in the window", () => {
         yield* first.stop;
         yield* linked("Disconnected");
         yield* startServer(home, serverDir, withTodo);
-        expect(yield* advancing(Queue.take(seen))).toStrictEqual([]);
+        yield* retryNow;
+        expect(yield* Queue.take(seen)).toStrictEqual([]);
         yield* daemon.call(TodoApi.actions.add, { text: "after the restart" });
         expect(yield* Queue.take(seen)).toStrictEqual(["after the restart"]);
         expect(watching.pollUnsafe()).toBeUndefined();

@@ -187,6 +187,22 @@ export const treeOf = (element: DomElement): Outline =>
     ...itemsOf(group.querySelector(":scope > ul")),
   ]);
 
+// Every session label the tree shows from now on, recorded at each change of the element.
+export const labelsSeen = (element: DomElement) =>
+  Effect.acquireRelease(
+    Effect.sync(() => {
+      const seen = new Set<string>();
+      const record = () => {
+        for (const button of element.querySelectorAll("nav button")) seen.add(button.textContent);
+      };
+      const observer = new dom.MutationObserver(record);
+      observer.observe(element as never, { subtree: true, childList: true, characterData: true });
+      record();
+      return { seen, observer };
+    }),
+    ({ observer }) => Effect.sync(() => observer.disconnect()),
+  ).pipe(Effect.map(({ seen }) => seen));
+
 // Each row of the chat as the texts of its parts.
 export const rowsOf = (element: DomElement) =>
   [...element.querySelectorAll("ol > li")].map((row) =>

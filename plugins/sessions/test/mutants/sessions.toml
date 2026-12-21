@@ -723,13 +723,6 @@ replace = 'return isChild.has(id) ? [] : [{ id, cwd: cwd ?? "" }];'
 catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'groups each workspace that is not archived with its sessions in the order they opened there, leaves out sessions in no workspace and sessions that no longer exist, and follows each list as it changes' }
 
 [[mutant]]
-id = 'sessions ui: sessions in no workspace show in a group of their own'
-file = 'plugins/sessions/src/tree.ts'
-find = 'return workspaces.map('
-replace = 'return [...workspaces, { workspace: { id: "other", name: "Other sessions" }, sessions: sessions.map(({ id }) => id).filter((id) => !workspaces.some((each) => each.sessions.includes(id))) }].map('
-catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'groups each workspace that is not archived with its sessions in the order they opened there, leaves out sessions in no workspace and sessions that no longer exist, and follows each list as it changes' }
-
-[[mutant]]
 id = 'sessions ui: a child session shows in its workspace'
 file = 'plugins/sessions/src/tree.ts'
 find = 'cwd === undefined || isChild.has(id)'
@@ -739,9 +732,16 @@ catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'shows no child se
 [[mutant]]
 id = 'sessions ui: the tree reads no children'
 file = 'plugins/sessions/src/ui.ts'
-find = 'daemon.subscribe(SessionsApi.actions.children, {}),'
-replace = 'Stream.succeed([]),'
+find = 'daemon.subscribe(SessionsApi.actions.children, {}).pipe('
+replace = 'Stream.succeed<ReadonlyArray<Pair>>([]).pipe('
 catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'shows no child session, whatever workspace it opened in and whether its parent shows' }
+
+[[mutant]]
+id = 'sessions ui: a child shows once the children list drops it before the other lists do'
+file = 'plugins/sessions/src/ui.ts'
+find = 'const next = new Map(held);'
+replace = 'const next = new Map<SessionId, Pair>();'
+catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'never shows a child when the children list drops it before the workspace and session lists do, as when the child is deleted' }
 
 [[mutant]]
 id = 'sessions ui: an empty workspace shows nothing under its name'

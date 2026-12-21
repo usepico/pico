@@ -5,6 +5,7 @@ import {
   click,
   daemonDouble,
   entry,
+  labelsSeen,
   listRenders,
   messageField,
   pressEnter,
@@ -105,6 +106,34 @@ describe("the session tree", () => {
         const element = yield* show(daemon.layer, null);
         yield* settled(() => treeOf(element).length > 0);
         expect(treeOf(element)).toStrictEqual([["demo", `${s1} /tmp/demo`, `${s2} /tmp/demo`]]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "never shows a child when the children list drops it before the workspace and session lists do, as when the child is deleted",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* daemonDouble;
+        const demo = workspace(1, "demo");
+        yield* daemon.set.workspaces([demo]);
+        yield* daemon.set.members(demo.id, [s1, s4]);
+        yield* daemon.set.children([{ parent: s1, child: s4 }]);
+        yield* daemon.set.sessions([s1, s4].map((id) => ({ id, cwd: "/tmp/demo" })));
+        const element = yield* show(daemon.layer, null);
+        yield* settled(() => treeOf(element).length > 0);
+        const seen = yield* labelsSeen(element);
+
+        yield* daemon.set.children([]);
+        yield* daemon.set.sessions([s1, s4, s3].map((id) => ({ id, cwd: "/tmp/demo" })));
+        yield* daemon.set.members(demo.id, [s1, s4, s3]);
+        yield* settled(() => seen.has(`${s3} /tmp/demo`));
+        expect(treeOf(element)).toStrictEqual([["demo", `${s1} /tmp/demo`, `${s3} /tmp/demo`]]);
+
+        yield* daemon.set.members(demo.id, [s1, s3]);
+        yield* daemon.set.sessions([s1, s3].map((id) => ({ id, cwd: "/tmp/demo" })));
+        yield* settled(() => false);
+        expect(treeOf(element)).toStrictEqual([["demo", `${s1} /tmp/demo`, `${s3} /tmp/demo`]]);
+        expect([...seen]).toStrictEqual([`${s1} /tmp/demo`, `${s3} /tmp/demo`]);
       }).pipe(Effect.scoped),
   );
 

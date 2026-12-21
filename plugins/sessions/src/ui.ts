@@ -16,6 +16,7 @@ const failedText = (failed: DaemonFailed) =>
   failed._tag === "Failed" ? failed.message : failed.reason;
 
 type InWorkspace = SessionLists["workspaces"][number];
+type Pair = SessionLists["children"][number];
 
 const lists = Lists.toLayer(
   Daemon.useSync((daemon) => () => {
@@ -32,9 +33,20 @@ const lists = Lists.toLayer(
             : Stream.zipLatestAll(...open.map(inWorkspace)),
         ),
       );
+    // pico/sessions forgets a child only when the child is deleted (rows.ts forget), so it stays a child.
+    const children = daemon.subscribe(SessionsApi.actions.children, {}).pipe(
+      Stream.mapAccum(
+        () => new Map<SessionId, Pair>(),
+        (held, pairs) => {
+          const next = new Map(held);
+          for (const pair of pairs) next.set(pair.child, pair);
+          return [next, [[...next.values()]]] as const;
+        },
+      ),
+    );
     return Stream.zipLatestAll(
       workspaces,
-      daemon.subscribe(SessionsApi.actions.children, {}),
+      children,
       daemon.subscribe(TranscriptApi.actions.sessions, {}),
     ).pipe(
       Stream.map(([workspaces, children, sessions]) => ({ workspaces, children, sessions })),

@@ -106,12 +106,14 @@ describe("the registry", () => {
         ["read", "acme/fs/read"],
         ["list files", "acme/fs/list"],
         ["tool_run", "acme/fs/run"],
+        ["tool_search", "acme/fs/find"],
         ["ls", "acme/fs/ls"],
       ]),
       group("other", [["read", "other/fs/read"]]),
     ];
     const { registry, warnings } = registryOf(groups, catalogOf(groups));
     expect(registry.tools.map(({ tool, action }) => [tool, action])).toStrictEqual([
+      ["acme_fs_find", "acme/fs/find"],
       ["acme_fs_list", "acme/fs/list"],
       ["acme_fs_read", "acme/fs/read"],
       ["acme_fs_run", "acme/fs/run"],
@@ -122,12 +124,14 @@ describe("the registry", () => {
       read: ["acme_fs_read", "other_fs_read"],
       "list files": ["acme_fs_list"],
       tool_run: ["acme_fs_run"],
+      tool_search: ["acme_fs_find"],
     });
     expect(warnings).toStrictEqual([
       "the tool list files of acme/fs/list is renamed acme_fs_list: it is not a valid tool name",
       "the tool read of acme/fs/read is renamed acme_fs_read: 2 tools have this name",
       "the tool read of other/fs/read is renamed other_fs_read: 2 tools have this name",
       "the tool tool_run of acme/fs/run is renamed acme_fs_run: pico/tools has a tool named tool_run",
+      "the tool tool_search of acme/fs/find is renamed acme_fs_find: pico/tools has a tool named tool_search",
     ]);
   });
 
@@ -142,6 +146,7 @@ describe("the registry", () => {
           ["other_fs_read", "acme/fs/read"],
           ["read", "other/fs/read"],
           ["x", long],
+          ["s3 get", "acme/s3/get"],
           ["3d", "3d/print/run"],
         ]),
         group("two", [
@@ -155,6 +160,7 @@ describe("the registry", () => {
       [flat.slice(0, 64), long],
       ["acme_fs_cat", "acme/fs/cat"],
       ["acme_fs_ls_2", "acme/fs/ls"],
+      ["acme_s3_get", "acme/s3/get"],
       ["other_fs_read", "acme/fs/read"],
       ["other_fs_read_2", "other/fs/read"],
       ["other_fs_read_3", "other/fs/read"],

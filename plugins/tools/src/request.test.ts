@@ -56,6 +56,21 @@ const around = (seen: Array<Request>) =>
     }),
   );
 
+// acme/trim drops todo_add in filter, where a plugin may drop tools, and its name puts it before
+// pico/tools among the handlers of a stage.
+const trim = Plugin.define(Plugin.api("acme/trim", {}), {
+  setup: () =>
+    Hooks.on(
+      LoopApi.hooks.request,
+      (request) =>
+        Effect.succeed({
+          ...request,
+          tools: request.tools.filter(({ name }) => name !== "todo_add"),
+        }),
+      { stage: "filter" },
+    ),
+});
+
 describe("the request pico/tools sends", () => {
   it.effect(
     "adds each eager tool with its action's description and input schema, and tool_search, tool_run and a part listing the groups of deferred tools, after what an earlier handler added",
@@ -71,7 +86,7 @@ describe("the request pico/tools sends", () => {
         ]);
         const { bodies } = yield* withKernel(
           [[said("好")]],
-          [todoPlugin().definition, mailPlugin(), kit.definition],
+          [todoPlugin().definition, mailPlugin(), kit.definition, trim],
           Effect.andThen(ask("有什么工具"), until(S1, runEnds(1))),
           { more: around(seen) },
         );
@@ -107,7 +122,6 @@ describe("the request pico/tools sends", () => {
               additionalProperties: false,
             },
           },
-          todoAdd,
           {
             name: "tool_search",
             description: "Search deferred tools. Returns up to 5, each with its input schema.",
@@ -133,7 +147,6 @@ describe("the request pico/tools sends", () => {
         expect(toolNamesIn(bodies[0])).toStrictEqual([
           "lpstat",
           "count",
-          "todo_add",
           "tool_search",
           "tool_run",
         ]);

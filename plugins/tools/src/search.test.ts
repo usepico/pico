@@ -56,6 +56,8 @@ describe("tool_search", () => {
           "Archive",
           "printer",
           "title",
+          "before",
+          "kit todos",
         ]);
         // finished is in one tool, mail in four, and mail_list has it four times.
         expect(names(answers.get("mail finished"))[0]).toBe("todo_archive");
@@ -66,6 +68,15 @@ describe("tool_search", () => {
           "mail_archive",
         ]);
         expect(names(answers.get("stopped"))).toStrictEqual(["hang_a", "hang_b"]);
+        expect(names(answers.get("before"))).toStrictEqual(["mail_archive"]);
+        // kit is in three tools, twice in each; todos is in two, once in each.
+        expect(names(answers.get("kit todos"))).toStrictEqual([
+          "todo_archive",
+          "hang_a",
+          "hang_b",
+          "todo_list",
+          "mail",
+        ]);
         expect(names(answers.get("acme"))).toHaveLength(5);
         expect(answers.get("Archive")).toStrictEqual({
           call: "call_4",

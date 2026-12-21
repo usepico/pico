@@ -19,7 +19,13 @@ const fakeElectron = (switches: ReadonlyArray<string>) => {
     openWindow: (options) => {
       windows.push(options);
       return {
-        webContents: { on: () => {}, setWindowOpenHandler: () => {} },
+        webContents: {
+          on: () => {},
+          setWindowOpenHandler: () => {},
+          executeJavaScript: () => Promise.resolve(),
+        },
+        on: () => {},
+        close: () => {},
         loadURL: () => Promise.resolve(),
       };
     },

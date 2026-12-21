@@ -1,12 +1,12 @@
-select = ['plugins/ui/src/ui-module.ts', 'plugins/ui/test/types/**']
+select = ['plugins/ui/src/ui-module.ts', 'plugins/ui/src/layout.ts', 'plugins/ui/test/types/**']
 
 [[mutant]]
 id = 'ui client: a ui module layer may need any service'
 file = 'plugins/ui/src/ui-module.ts'
-find = 'readonly layer: Layer.Layer<never, never, Daemon>;'
+find = 'readonly layer: Layer.Layer<never, never, Daemon | Layout>;'
 replace = 'readonly layer: Layer.Layer<never, never, unknown>;'
 catcher = { test = 'plugins/ui/test/types/ui-module.type-test.ts', harness = 'typecheck', lines = [
-  '// @ts-expect-error a layer that needs a service besides Daemon',
+  '// @ts-expect-error a layer that needs a service besides Daemon and Layout',
 ] }
 
 [[mutant]]
@@ -16,4 +16,22 @@ find = 'readonly tabs: ReadonlyArray<Feature.Any>;'
 replace = 'readonly tabs: ReadonlyArray<unknown>;'
 catcher = { test = 'plugins/ui/test/types/ui-module.type-test.ts', harness = 'typecheck', lines = [
   '// @ts-expect-error tabs that are not Features',
+] }
+
+[[mutant]]
+id = 'ui client: tabs may need props the + menu cannot give'
+file = 'plugins/ui/src/ui-module.ts'
+find = 'readonly tabs: ReadonlyArray<Feature.Any>;'
+replace = 'readonly tabs: ReadonlyArray<Pick<Feature.Any, typeof Feature.TypeId | "props">>;'
+catcher = { test = 'plugins/ui/test/types/ui-module.type-test.ts', harness = 'typecheck', lines = [
+  '// @ts-expect-error a tab whose props need an id, which the + menu cannot give',
+] }
+
+[[mutant]]
+id = 'ui client: Layout.open takes any props'
+file = 'plugins/ui/src/layout.ts'
+find = 'props: F["props"]["Type"],'
+replace = 'props: unknown,'
+catcher = { test = 'plugins/ui/test/types/ui-module.type-test.ts', harness = 'typecheck', lines = [
+  "// @ts-expect-error props without the id the Feature's schema needs",
 ] }

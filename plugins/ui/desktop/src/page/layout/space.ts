@@ -1,0 +1,143 @@
+import {
+  createDockview,
+  type DockviewApi,
+  type DockviewGroupPanel,
+  type IDockviewPanel,
+  type SerializedDockview,
+  themeLight,
+} from "dockview";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import type { TabRoots } from "../roots.ts";
+import { Tab } from "../service/layout-store.ts";
+import { element } from "./element.ts";
+import { identityOf, type PanelState } from "./open.ts";
+
+// A Space is a dockview of Panels, which dockview calls groups, each holding tabs, which it calls
+// panels. A tab's dockview panel id is the tab's id and its params are the tab.
+export interface Space {
+  readonly id: string;
+  readonly title: string;
+  readonly element: HTMLElement;
+  readonly api: DockviewApi;
+  // The ids of its Panels, most recently focused first.
+  recent: ReadonlyArray<string>;
+}
+
+export const tabComponent = "tab";
+
+const decodeTab = Schema.decodeUnknownOption(Tab);
+
+export const tabOf = (panel: IDockviewPanel) => decodeTab(panel.params);
+
+// The Panels of space, most recently focused first, with the identity of each tab.
+export const panelsOf = (space: Space): readonly [PanelState, ...Array<PanelState>] | undefined => {
+  const rank = (group: DockviewGroupPanel) => {
+    const at = space.recent.indexOf(group.id);
+    return at === -1 ? space.recent.length : at;
+  };
+  const [first, ...rest] = space.api.groups
+    .toSorted((a, b) => rank(a) - rank(b))
+    .map((group) => ({
+      id: group.id,
+      tabs: group.panels.flatMap((panel) =>
+        Option.match(tabOf(panel), {
+          onNone: () => [],
+          onSome: (tab) => [{ id: panel.id, identity: identityOf(tab) }],
+        }),
+      ),
+    }));
+  return first === undefined ? undefined : [first, ...rest];
+};
+
+// Makes a Space in parent, laid out from saved when given. Each tab shows its content from roots;
+// each Panel has a + button that calls menu and, while the Space has more than one Panel, a button
+// that closes it. changed runs after every change dockview makes, a change of focused Panel among
+// them, and removed after a tab leaves.
+export const makeSpace = ({
+  id,
+  title,
+  parent,
+  roots,
+  show,
+  menu,
+  changed,
+  removed,
+  saved,
+}: {
+  readonly id: string;
+  readonly title: string;
+  readonly parent: HTMLElement;
+  readonly roots: TabRoots;
+  readonly show: (tab: string, shown: Tab) => void;
+  readonly menu: (space: Space, group: DockviewGroupPanel, anchor: HTMLElement) => void;
+  readonly changed: () => void;
+  readonly removed: () => void;
+  readonly saved?:
+    | { readonly dock: SerializedDockview; readonly recent: ReadonlyArray<string> }
+    | undefined;
+}): Space => {
+  // Shown until the Spaces are shown, so that dockview lays it out at its real size.
+  const holder = element("div", "pico-space-dock");
+  parent.append(holder);
+  const space: Space = {
+    id,
+    title,
+    element: holder,
+    recent: [],
+    api: createDockview(holder, {
+      theme: themeLight,
+      defaultRenderer: "always",
+      closeEmptyGroups: false,
+      disableFloatingGroups: true,
+      noPanelsOverlay: "emptyGroup",
+      createComponent: ({ id: tab }) => ({
+        element: roots.elementOf(tab),
+        init: ({ params }) => {
+          Option.map(decodeTab(params), (shown) => show(tab, shown));
+        },
+      }),
+      createLeftHeaderActionComponent: (group) => {
+        const add = element("button", "pico-panel-add", "+");
+        add.setAttribute("aria-label", "Open a tab");
+        add.setAttribute("aria-haspopup", "menu");
+        add.addEventListener("click", () => menu(space, group, add));
+        return { element: add, init: () => {}, dispose: () => {} };
+      },
+      createRightHeaderActionComponent: (group) => {
+        const close = element("button", "pico-panel-close", "×");
+        close.setAttribute("aria-label", "Close Panel");
+        close.addEventListener("click", () => {
+          if (space.api.groups.length > 1) space.api.removeGroup(group);
+        });
+        const shown = () => {
+          close.hidden = space.api.groups.length < 2;
+        };
+        const watching = space.api.onDidLayoutChange(shown);
+        shown();
+        return { element: close, init: shown, dispose: () => watching.dispose() };
+      },
+    }),
+  };
+  space.api.onDidActiveGroupChange((group) => {
+    if (group !== undefined)
+      space.recent = [group.id, ...space.recent.filter((each) => each !== group.id)];
+  });
+  space.api.onDidRemoveGroup((group) => {
+    space.recent = space.recent.filter((each) => each !== group.id);
+  });
+  space.api.onDidRemovePanel(removed);
+  space.api.onDidLayoutChange(changed);
+  if (saved !== undefined) {
+    try {
+      space.api.fromJSON(saved.dock);
+    } catch (error) {
+      space.api.dispose();
+      holder.remove();
+      throw error;
+    }
+    const groups = new Set(space.api.groups.map((group) => group.id));
+    space.recent = saved.recent.filter((group) => groups.has(group));
+  }
+  return space;
+};

@@ -1,3 +1,3 @@
-import { importInPage, launchWindow } from "./window.ts";
+import { deviceDb, importInPage, launchWindow } from "./window.ts";
 
-launchWindow([], importInPage);
+launchWindow({ importBundle: importInPage, store: deviceDb() });

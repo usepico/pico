@@ -8,7 +8,9 @@
     "./front-end": "./src/page/service/front-end.ts",
     "./home": "./src/main/home.ts",
     "./install-electron": "./scripts/install-electron.ts",
+    "./layout": "./src/page/layout/spaces.ts",
     "./main": "./src/main/start.ts",
+    "./open": "./src/page/layout/open.ts",
     "./roots": "./src/page/roots.ts",
     "./routes": "./src/main/routes.ts",
     "./view": "./src/page/view/shell.ts",
@@ -22,6 +24,7 @@
     "@effect/wa-sqlite": "catalog:",
     "@usepico/server": "workspace:*",
     "@usepico/ui": "workspace:*",
+    "dockview": "catalog:",
     "effect": "catalog:"
   },
   "devDependencies": {

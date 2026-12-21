@@ -1,0 +1,160 @@
+// Opens the desktop app on a test home and reads and drives its Spaces, Panels and tabs the way a
+// person sees and uses them.
+import { expect } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as Schedule from "effect/Schedule";
+import type { Locator } from "playwright";
+import { tempDir } from "@usepico/kernel/testing";
+import { BuiltTestApp, envWith, openApp, type Window } from "./electron.ts";
+import type { Hooks } from "./layout-page.ts";
+
+export const launch = (home: string, userData: string) =>
+  Effect.gen(function* () {
+    return yield* openApp(yield* BuiltTestApp, {
+      userData,
+      args: ["--home", home],
+      env: envWith(yield* tempDir),
+    });
+  });
+
+export const promise = <A>(run: () => Promise<A>) => Effect.promise(run);
+
+// Reads until check holds, every 50 ms for up to five seconds; dockview applies a click on a tab a
+// moment after it.
+export const settled = <A>(read: Effect.Effect<A>, check: (value: A) => boolean) =>
+  read.pipe(
+    Effect.repeat({ schedule: Schedule.spaced("50 millis"), until: check }),
+    Effect.timeoutOrElse({
+      duration: "5 seconds",
+      orElse: () => Effect.flatMap(read, (last) => Effect.die(`still ${JSON.stringify(last)}`)),
+    }),
+  );
+
+const panelsOf = ({ page }: Window) => page.locator(".pico-space-dock:not([hidden]) .dv-groupview");
+export const panel = (window: Window, n: number) => panelsOf(window).nth(n);
+export const tabIn = (window: Window, n: number, title: string) =>
+  panel(window, n).getByRole("tab", { name: title, exact: true });
+
+export const texts = (locator: Locator) => promise(() => locator.allInnerTexts());
+
+// Each Space's title, with the current one marked.
+export const spaces = ({ page }: Window) =>
+  promise(() =>
+    page
+      .locator(".pico-space-title")
+      .evaluateAll((titles) =>
+        titles.map(
+          (title) =>
+            `${title.textContent}${title.getAttribute("aria-pressed") === "true" ? " *" : ""}`,
+        ),
+      ),
+  );
+
+// Each Panel of the current Space as the titles of its tabs, the active one marked.
+export const panels = (window: Window) =>
+  promise(() =>
+    panelsOf(window).evaluateAll((groups) =>
+      groups.map((group) =>
+        [...group.querySelectorAll(".dv-tab")].map(
+          (tab) =>
+            `${tab.getAttribute("aria-label")}${tab.classList.contains("dv-active-tab") ? " *" : ""}`,
+        ),
+      ),
+    ),
+  );
+
+// Every Space, shown or not: its title, whether it is shown, and each Panel's size and tabs.
+export const layoutOf = ({ page }: Window) =>
+  promise(() =>
+    page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>(".pico-space-dock")].map((dock, at) => ({
+        title: document.querySelectorAll(".pico-space-title")[at]?.textContent,
+        shown: !dock.hidden,
+        panels: [...dock.querySelectorAll<HTMLElement>(".dv-groupview")].map((group) => ({
+          width: group.parentElement?.style.width,
+          height: group.parentElement?.style.height,
+          tabs: [...group.querySelectorAll(".dv-tab")].map(
+            (tab) =>
+              `${tab.getAttribute("aria-label")}${tab.classList.contains("dv-active-tab") ? " *" : ""}`,
+          ),
+        })),
+      })),
+    ),
+  );
+
+export const openFromMenu = (window: Window, n: number, feature: string) =>
+  promise(async () => {
+    await panel(window, n).getByRole("button", { name: "Open a tab" }).click();
+    await window.page.getByRole("menuitem", { name: feature }).click();
+  });
+
+// The content of the tab active in the current Space's Panel n, which dockview draws over the Panel.
+export const shownIn = (window: Window, n: number) =>
+  Effect.map(
+    promise(() =>
+      panel(window, n).locator(".dv-tab.dv-active-tab").getAttribute("data-tab-panel-id"),
+    ),
+    (id) => window.page.locator(`.pico-tab[data-tab="${id}"]`),
+  );
+
+export const waitFor = (locator: Locator) => promise(() => locator.waitFor());
+
+export const todoList = (where: Locator) => where.getByRole("region", { name: "Todos" });
+
+export const click = (where: Locator, name: string) =>
+  promise(() => where.getByRole("button", { name, exact: true }).click());
+
+export const boxOf = (locator: Locator) =>
+  promise(async () => {
+    const box = await locator.boundingBox();
+    if (box === null) throw new Error("the element is not shown");
+    return box;
+  });
+
+// Drags tab by its title onto the point at, the way a mouse does.
+export const drag = (
+  { page }: Window,
+  tab: Locator,
+  at: { readonly x: number; readonly y: number },
+) =>
+  Effect.flatMap(boxOf(tab), (from) =>
+    promise(async () => {
+      await page.mouse.move(from.x + 10, from.y + from.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(from.x + 20, from.y + from.height / 2 + 10, { steps: 3 });
+      await page.mouse.move(at.x, at.y, { steps: 15 });
+      await page.waitForTimeout(150);
+      await page.mouse.move(at.x + 1, at.y, { steps: 2 });
+      await page.mouse.up();
+    }),
+  );
+
+export const contentOf = (window: Window, n: number) =>
+  boxOf(panel(window, n).locator(".dv-content-container"));
+
+export const layersOf = ({ page }: Window) =>
+  promise((): Promise<Hooks["layers"]> =>
+    page.evaluate(() => (globalThis as unknown as { hooks: Hooks }).hooks.layers),
+  );
+
+// The Call and Subscribe requests the window sends pico/server, as "Call acme/todo/add".
+export const requestsSent = ({ page }: Window) =>
+  Effect.sync(() => {
+    const sent: Array<string> = [];
+    page.on("websocket", (socket) =>
+      socket.on("framesent", ({ payload }) => {
+        for (const [, tag, action] of String(payload).matchAll(
+          /"tag":"(Call|Subscribe)".*?"action":"([^"]+)"/gu,
+        ))
+          sent.push(`${tag} ${action}`);
+      }),
+    );
+    return sent;
+  });
+
+// The window asks pico/server for the plugins' front ends and the todo plugin's data, never to keep
+// its layout.
+export const onlyPluginData = (sent: ReadonlyArray<string>) =>
+  expect(new Set(sent)).toStrictEqual(
+    new Set(["Call pico/ui/list", "Call pico/ui/source", "Subscribe acme/todo/watch"]),
+  );

@@ -16,9 +16,13 @@ import * as Feature from "effect/ui/Feature";
 import * as Query from "effect/ui/Query";
 import * as QueryPersistence from "effect/ui/QueryPersistence";
 import { UiApi } from "@usepico/ui/api";
-import { Daemon, type UiModule } from "@usepico/ui/client";
-import type { Launch } from "../../launch.ts";
+import { Daemon, type Layout, type UiModule } from "@usepico/ui/client";
+import { homeKeys, type Launch } from "../../launch.ts";
 import { Connection } from "./connection.ts";
+
+// What the window reads of a Feature a plugin lists in its tabs. Feature.Any takes no Feature whose
+// props are required.
+export type TabFeature = Pick<Feature.Any, typeof Feature.TypeId | "props">;
 
 export type Bundle = (typeof UiApi.actions.list.output.Type)[number];
 
@@ -26,7 +30,7 @@ export type Plugin =
   | (Bundle & {
       readonly _tag: "Loaded";
       readonly context: Context.Context<never>;
-      readonly tabs: ReadonlyArray<Feature.Any>;
+      readonly tabs: ReadonlyArray<TabFeature>;
       // Keeps the plugin's layer open until the caller's scope closes; false once the plugin has
       // left the list, when its layer is closing.
       readonly hold: Effect.Effect<boolean, never, Scope.Scope>;
@@ -131,7 +135,7 @@ const uiModuleOf = (plugin: string, exports: unknown): UiModule | string => {
 // against its sha256, imported, and its layer built once for every root that shows its Features.
 // The last list, each bundle's text and the plugins' persisted answers stay in the device store
 // under the home's own keys, so a window that starts while pico/server is down shows the plugins
-// it showed before for that home.
+// it showed before for that home. The stream starts at the first list the window has.
 export class Plugins extends Context.Service<
   Plugins,
   { readonly plugins: Stream.Stream<ReadonlyArray<Plugin>> }
@@ -140,17 +144,16 @@ export class Plugins extends Context.Service<
     Layer.effect(
       Plugins,
       Effect.gen(function* () {
-        const home = launch._tag === "Home" ? launch.serverDir : "";
-        const store = KeyValueStore.prefix(yield* KeyValueStore.KeyValueStore, `${home}/`);
+        const store = KeyValueStore.prefix(yield* KeyValueStore.KeyValueStore, homeKeys(launch));
         const base = Context.add(
-          yield* Effect.context<Daemon>(),
+          yield* Effect.context<Daemon | Layout>(),
           KeyValueStore.KeyValueStore,
           store,
         );
         const daemon = yield* Daemon;
         const connection = yield* Connection;
         const outer = yield* Effect.scope;
-        const state = yield* SubscriptionRef.make<ReadonlyArray<Plugin>>([]);
+        const state = yield* SubscriptionRef.make<ReadonlyArray<Plugin> | undefined>(undefined);
         const leases = new Map<
           string,
           { readonly leave: Effect.Effect<void>; readonly close: Effect.Effect<void> }
@@ -213,7 +216,7 @@ export class Plugins extends Context.Service<
         ) =>
           Effect.gen(function* () {
             const listed = Arr.dedupeWith(given, (a, b) => keyOf(a) === keyOf(b));
-            const kept = (yield* SubscriptionRef.get(state)).filter(
+            const kept = ((yield* SubscriptionRef.get(state)) ?? []).filter(
               (plugin) =>
                 plugin._tag === "Loaded" &&
                 listed.some((bundle) => keyOf(bundle) === keyOf(plugin)),
@@ -225,7 +228,7 @@ export class Plugins extends Context.Service<
               leases.delete(key);
               yield* lease.leave;
             }
-            yield* SubscriptionRef.set(state, kept);
+            if (leaving.length > 0) yield* SubscriptionRef.set(state, kept);
             for (const [, lease] of leaving) yield* lease.close;
             const next = yield* Effect.forEach(listed, (bundle) => {
               const loaded = kept.find((plugin) => keyOf(plugin) === keyOf(bundle));
@@ -306,7 +309,9 @@ export class Plugins extends Context.Service<
           ),
           Effect.forkScoped,
         );
-        return Plugins.of({ plugins: SubscriptionRef.changes(state) });
+        return Plugins.of({
+          plugins: SubscriptionRef.changes(state).pipe(Stream.filter(Predicate.isNotUndefined)),
+        });
       }),
     );
 }

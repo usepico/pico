@@ -377,77 +377,55 @@ replace = 'if (problems.length < 0) return'
 catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "names a plugin whose ui module does not export a layer and Features as tabs" }
 
 [[mutant]]
-id = "desktop roots: a broken plugin shows nothing"
-file = 'plugins/ui/desktop/src/page/roots.ts'
-find = '            ? [{ _tag: "Problem", key: `${plugin.plugin} ${plugin.sha256}`, text: plugin.problem }]'
-replace = '            ? []'
-catcher = { test = 'plugins/ui/desktop/src/page/roots.test.ts', title = "shows, for each plugin in list order, each Feature in its tabs that takes no props, or why it shows none, then each extra root" }
-
-[[mutant]]
 id = "desktop roots: props are shown undecoded"
 file = 'plugins/ui/desktop/src/page/roots.ts'
-find = 'return Schema.decodeUnknownEffect(found.implementation.component.props)(root.props).pipe('
-replace = 'return Effect.succeed(root.props).pipe('
-catcher = { test = 'plugins/ui/desktop/src/page/roots.test.ts', title = "names the Feature in place of one whose props its schema rejects, and says no plugin provides a Feature no plugin has" }
+find = 'return Schema.decodeUnknownEffect(found.implementation.component.props)(tab.props).pipe('
+replace = 'return Effect.succeed(tab.props).pipe('
+catcher = { test = 'plugins/ui/desktop/src/page/roots.test.ts', title = "is the Feature with its props, the Feature named in place of one whose props its schema rejects, or that no plugin provides it" }
 
 [[mutant]]
 id = "desktop roots: a root keeps its key when its plugin changes"
 file = 'plugins/ui/desktop/src/page/roots.ts'
-find = '''key: `${found.plugin.plugin} ${found.plugin.sha256} ${root.feature} ${props}`,
-        feature: root.feature,'''
-replace = '''key: `${root.feature} ${props}`,
-        feature: root.feature,'''
-catcher = { test = 'plugins/ui/desktop/src/page/roots.test.ts', title = "keeps each root's key while the plugin that provides its Feature keeps its sha256, and changes it when that changes or the plugin goes" }
+find = '''key: `${found.plugin.plugin} ${found.plugin.sha256} ${tab.feature} ${props}`,
+        feature: tab.feature,'''
+replace = '''key: `${tab.feature} ${props}`,
+        feature: tab.feature,'''
+catcher = { test = 'plugins/ui/desktop/src/page/roots.test.ts', title = "keeps its key while the plugin that provides its Feature keeps its sha256, and changes it when that changes or the plugin goes" }
 
 [[mutant]]
 id = "desktop window: a bundle is imported from no URL"
 file = 'plugins/ui/desktop/src/page/window.ts'
 find = 'Effect.tryPromise({ try: (): Promise<unknown> => import(url), catch: String })'
 replace = 'Effect.tryPromise({ try: (): Promise<unknown> => import("data:text/javascript,"), catch: String })'
-catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = "shows each Feature a plugin lists in its tabs with the daemon's data, sees an add from the window and one from an agent within 2 s, and names a plugin whose ui module is not valid" }
+catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = "shows the daemon's todos in a tab, an add from the window and one from an agent within 2 s, and todo lists in two Spaces from one plugin layer and one subscription, whose layer closes only after its tabs show it no more" }
 
 [[mutant]]
 id = "desktop build: the page may not import a bundle from a blob: URL"
 file = 'plugins/ui/desktop/scripts/build.ts'
 find = '''"script-src 'self' 'wasm-unsafe-eval' blob:",'''
 replace = '''"script-src 'self' 'wasm-unsafe-eval'",'''
-catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = "shows each Feature a plugin lists in its tabs with the daemon's data, sees an add from the window and one from an agent within 2 s, and names a plugin whose ui module is not valid" }
-
-[[mutant]]
-id = "desktop window: roots of plugins are not shown"
-file = 'plugins/ui/desktop/src/page/window.ts'
-find = '''      Layer.effectDiscard(showRoots(plugins, extra)),
-'''
-replace = ''
-catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = "shows each Feature a plugin lists in its tabs with the daemon's data, sees an add from the window and one from an agent within 2 s, and names a plugin whose ui module is not valid" }
-
-[[mutant]]
-id = "desktop roots: a root of a plugin no longer listed stays"
-file = 'plugins/ui/desktop/src/page/roots.ts'
-find = '            if (!plans.some((plan) => plan.key === key)) {'
-replace = '            if (plans.length < 0) {'
-catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = "drops the roots of a plugin that is no longer on after pico/server restarts without it" }
+catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = "shows the daemon's todos in a tab, an add from the window and one from an agent within 2 s, and todo lists in two Spaces from one plugin layer and one subscription, whose layer closes only after its tabs show it no more" }
 
 [[mutant]]
 id = "desktop plugins: a plugin's query answers are not kept on the device"
 file = 'plugins/ui/desktop/src/page/service/plugins.ts'
 find = 'QueryPersistence.layerKvs({ prefix: bundle.plugin, maxAge: keptFor, version: bundle.sha256 }),'
 replace = 'Layer.empty,'
-catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = "opened while pico/server is down, shows the plugins and todos it showed last from the device database, and the daemon's todos once it is back" }
+catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = "opened while pico/server is down, shows the tabs and todos it showed last, and the daemon's todos once it is back" }
 
 [[mutant]]
 id = "desktop roots: a plugin's Feature is looked up under another name"
 file = 'plugins/ui/desktop/src/page/view/feature-root.ts'
 find = 'class Contract extends Feature.Service<Contract>()(name, { props: Schema.Unknown }) {}'
 replace = 'class Contract extends Feature.Service<Contract>()(`${name}/x`, { props: Schema.Unknown }) {}'
-catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = "shows each Feature a plugin lists in its tabs with the daemon's data, sees an add from the window and one from an agent within 2 s, and names a plugin whose ui module is not valid" }
+catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = "shows the daemon's todos in a tab, an add from the window and one from an agent within 2 s, and todo lists in two Spaces from one plugin layer and one subscription, whose layer closes only after its tabs show it no more" }
 
 [[mutant]]
 id = "desktop roots: a problem shows no text"
 file = 'plugins/ui/desktop/src/page/view/problem.ts'
 find = 'children(h.props.text)'
 replace = 'children("")'
-catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = "shows each Feature a plugin lists in its tabs with the daemon's data, sees an add from the window and one from an agent within 2 s, and names a plugin whose ui module is not valid" }
+catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = "keeps a tab whose plugin is gone, saying no plugin provides it, shows its content again once the plugin is back, and shows a tab whose stored props its Feature rejects as that error alone" }
 
 [[mutant]]
 id = "desktop plugins: a root may hold the layer of a plugin that left the list"
@@ -470,7 +448,7 @@ id = "desktop roots: a root is shown without holding its plugin's layer"
 file = 'plugins/ui/desktop/src/page/roots.ts'
 find = 'const held = plan._tag === "Show" ? yield* Scope.provide(plan.hold, scope) : true;'
 replace = 'const held = true;'
-catcher = { test = 'plugins/ui/desktop/src/page/roots.test.ts', title = "holds the layer of each plugin it shows a root of until that root is gone, and shows no root of a plugin whose layer it may no longer hold" }
+catcher = { test = 'plugins/ui/desktop/src/page/roots.test.ts', title = "keeps its element and state while its key stays, and holds its plugin's layer until the tab is gone" }
 
 [[mutant]]
 id = "desktop plugins: a plugin that failed to load is not tried again"
@@ -501,13 +479,6 @@ const queriesOf = (bundle: Bundle) =>
 catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "gives a changed bundle a query cache of its own, so its queries answer with its definitions rather than the old bundle's" }
 
 [[mutant]]
-id = "desktop front-end: the window runs no plugins"
-file = 'plugins/ui/desktop/src/page/service/front-end.ts'
-find = 'Layer.mergeAll(connectionStatus, probe, writeProbe, Plugins.layer(importBundle, launch))'
-replace = 'Layer.mergeAll(connectionStatus, probe, writeProbe)'
-catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = "shows each Feature a plugin lists in its tabs with the daemon's data, sees an add from the window and one from an agent within 2 s, and names a plugin whose ui module is not valid" }
-
-[[mutant]]
 id = "desktop plugins: a window that starts online runs the stored list first"
 file = 'plugins/ui/desktop/src/page/service/plugins.ts'
 find = 'Effect.flatMap((offline) => (offline ? fromDevice : Effect.void)),'
@@ -516,9 +487,9 @@ catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title 
 
 [[mutant]]
 id = "desktop plugins: every home shares the device store's keys"
-file = 'plugins/ui/desktop/src/page/service/plugins.ts'
-find = 'const home = launch._tag === "Home" ? launch.serverDir : "";'
-replace = 'const home = "";'
+file = 'plugins/ui/desktop/src/launch.ts'
+find = 'export const homeKeys = (launch: Launch) => `${launch._tag === "Home" ? launch.serverDir : ""}/`;'
+replace = 'export const homeKeys = (_: Launch) => "/";'
 catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "keeps each home's plugins apart in one device store: another home opened while its pico/server is down runs none of them, and its pico/server's list removes none of their bundles" }
 
 [[mutant]]
@@ -527,3 +498,387 @@ file = 'plugins/ui/desktop/src/page/service/plugins.ts'
 find = 'const listed = Arr.dedupeWith(given, (a, b) => keyOf(a) === keyOf(b));'
 replace = 'const listed = given;'
 catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "runs a plugin that pico/ui/list names twice from one layer, and closes that layer once the plugin leaves the list" }
+
+[[mutant]]
+id = 'desktop layout: a tab opened again opens a second one'
+file = 'plugins/ui/desktop/src/page/layout/open.ts'
+find = 'if (same !== undefined) return { _tag: "Focus", tab: same.id };'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/open.test.ts', title = "focuses a tab of the current Space with the same Feature and props, whatever the place asked for, except a new Space" }
+
+[[mutant]]
+id = 'desktop layout: a new Space is not opened when the tab is in the current one'
+file = 'plugins/ui/desktop/src/page/layout/open.ts'
+find = 'if (request.where === "space") return { _tag: "NewSpace" };'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/open.test.ts', title = "focuses a tab of the current Space with the same Feature and props, whatever the place asked for, except a new Space" }
+
+[[mutant]]
+id = 'desktop layout: the same props in another key order make another tab'
+file = 'plugins/ui/desktop/src/page/layout/open.ts'
+find = '.toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/open.test.ts', title = "is the same tab when the Feature and props are the same, whatever the order of the props' keys" }
+
+[[mutant]]
+id = "desktop layout: beside opens in the caller's own Panel"
+file = 'plugins/ui/desktop/src/page/layout/open.ts'
+find = 'const other = panels.find((panel) => panel !== callerPanel);'
+replace = 'const other = panels[0];'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/open.test.ts', title = "puts a tab beside its caller in the most recently focused other Panel, or splits the caller's Panel to the right when it has no other" }
+
+[[mutant]]
+id = 'desktop layout: beside never splits'
+file = 'plugins/ui/desktop/src/page/layout/open.ts'
+find = '? { _tag: "SplitRight", panel: panels[0].id }'
+replace = '? { _tag: "Add", panel: panels[0].id }'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/open.test.ts', title = "puts a tab beside its caller in the most recently focused other Panel, or splits the caller's Panel to the right when it has no other" }
+
+[[mutant]]
+id = 'desktop layout: replace adds a tab'
+file = 'plugins/ui/desktop/src/page/layout/open.ts'
+find = '? { _tag: "Replace", tab: request.caller }'
+replace = '? { _tag: "Add", panel: panels[0].id }'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/open.test.ts', title = "shows the new tab in its caller's place, or adds it as a tab when the caller is no tab of the current Space" }
+
+[[mutant]]
+id = 'desktop layout: the + menu opens into the most recently focused Panel'
+file = 'plugins/ui/desktop/src/page/layout/open.ts'
+find = 'return { _tag: "Add", panel: request.into ?? panels[0].id };'
+replace = 'return { _tag: "Add", panel: panels[0].id };'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/open.test.ts', title = "adds a tab to the most recently focused Panel, or to the Panel whose + menu asked" }
+
+[[mutant]]
+id = 'desktop layout: Layout.open names no calling tab'
+file = 'plugins/ui/desktop/src/page/service/layout.ts'
+find = 'caller: yield* CallerTab'
+replace = 'caller: null'
+catcher = { test = 'plugins/ui/desktop/src/page/roots.test.ts', title = "asks the window's layout to open what a plugin component opens with Layout.open, naming the tab it runs in" }
+
+[[mutant]]
+id = "desktop roots: a tab's root runs without its tab's id"
+file = 'plugins/ui/desktop/src/page/roots.ts'
+find = 'Effect.provideContext(Context.add(plan.context, CallerTab, id))'
+replace = 'Effect.provideContext(plan.context)'
+catcher = { test = 'plugins/ui/desktop/src/page/roots.test.ts', title = "asks the window's layout to open what a plugin component opens with Layout.open, naming the tab it runs in" }
+
+[[mutant]]
+id = 'desktop roots: a tab is shown again on every plugin list'
+file = 'plugins/ui/desktop/src/page/roots.ts'
+find = 'if (entry.root?.key === plan.key) return;'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/roots.test.ts', title = "keeps its element and state while its key stays, and holds its plugin's layer until the tab is gone" }
+
+[[mutant]]
+id = 'desktop roots: a tab keeps its content after its plugin leaves'
+file = 'plugins/ui/desktop/src/page/roots.ts'
+find = 'if (entry.root?.key === plan.key) return;'
+replace = 'if (entry.root !== undefined) return;'
+catcher = { test = 'plugins/ui/desktop/src/page/roots.test.ts', title = "keeps its element and state while its key stays, and holds its plugin's layer until the tab is gone" }
+
+[[mutant]]
+id = 'desktop layout: a tab moved to another Space loses its content'
+file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
+find = '          Effect.yieldNow,'
+replace = '          Effect.void,'
+catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = "keeps a tab's content as it is when the tab is dragged into another Panel, to a Panel's edge, onto another Space or onto the new-Space button" }
+
+[[mutant]]
+id = 'desktop roots: which tabs are gone is read before the layout changes'
+file = 'plugins/ui/desktop/src/page/roots.ts'
+find = '''        Effect.suspend(() =>
+          Effect.forEach(
+            [...shown].filter(([id]) => !live(id)),'''
+replace = '''        Effect.forEach(
+            [...shown].filter(([id]) => !live(id)),'''
+catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = "keeps a tab's content as it is when the tab is dragged into another Panel, to a Panel's edge, onto another Space or onto the new-Space button" }
+
+[[mutant]]
+id = "desktop layout: a closed Space keeps its tabs' content"
+file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
+find = '''      closed.element.remove();
+      dropClosedTabs();'''
+replace = '      closed.element.remove();'
+catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = "resizes Panels by their divider, keeps a Panel whose last tab closes, closes a Panel and its tabs but never a Space's last, and closes a Space" }
+
+[[mutant]]
+id = 'desktop layout: a tab opened in a new Space leaves the current Space as it is'
+file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
+find = '            switchTo(added);'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = "opens a todo clicked in the list beside it, focuses it when clicked again, replaces a tab in place, and opens one in a Space of its own, each Space with its own tabs" }
+
+[[mutant]]
+id = 'desktop layout: a replaced tab shows what it showed'
+file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
+find = '            yield* roots.show(panel.id, tab);'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = "opens a todo clicked in the list beside it, focuses it when clicked again, replaces a tab in place, and opens one in a Space of its own, each Space with its own tabs" }
+
+[[mutant]]
+id = 'desktop layout: the stored layout is not shown at start'
+file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
+find = 'yield* Option.match(yield* store.load, {'
+replace = 'yield* Option.match(Option.none<Saved>(), {'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "starts on one Space holding one empty Panel, saves each change, and shows what it saved when it starts again" }
+
+[[mutant]]
+id = 'desktop layout: tab ids start over after a restart'
+file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
+find = '        made = Math.max('
+replace = '        made = 0 * Math.max('
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "starts on one Space holding one empty Panel, saves each change, and shows what it saved when it starts again" }
+
+[[mutant]]
+id = 'desktop layout: a Space is laid out while hidden'
+file = 'plugins/ui/desktop/src/page/layout/space.ts'
+find = '''  const holder = element("div", "pico-space-dock");
+'''
+replace = '''  const holder = element("div", "pico-space-dock");
+  holder.hidden = true;
+'''
+catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = "shows after a quit and relaunch the same Spaces, Panels, sizes, tabs and current Space, and sends pico/server no layout" }
+
+[[mutant]]
+id = 'desktop layout: a Panel closes with its last tab'
+file = 'plugins/ui/desktop/src/page/layout/space.ts'
+find = 'closeEmptyGroups: false,'
+replace = 'closeEmptyGroups: true,'
+catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = "resizes Panels by their divider, keeps a Panel whose last tab closes, closes a Panel and its tabs but never a Space's last, and closes a Space" }
+
+[[mutant]]
+id = "desktop layout: a Space's last Panel shows a close button"
+file = 'plugins/ui/desktop/src/page/layout/space.ts'
+find = 'close.hidden = space.api.groups.length < 2;'
+replace = 'close.hidden = false;'
+catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = "resizes Panels by their divider, keeps a Panel whose last tab closes, closes a Panel and its tabs but never a Space's last, and closes a Space" }
+
+[[mutant]]
+id = 'desktop layout: a tab dropped on a Space stays'
+file = 'plugins/ui/desktop/src/page/layout/strip.ts'
+find = 'acceptTabs(chip, (tab) => actions.drop(tab, { space: space.id }));'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = "keeps a tab's content as it is when the tab is dragged into another Panel, to a Panel's edge, onto another Space or onto the new-Space button" }
+
+[[mutant]]
+id = 'desktop layout: the + menu lists Features that need props'
+file = 'plugins/ui/desktop/src/page/layout/menu.ts'
+find = '''              Option.flatMap(
+                Schema.decodeUnknownOption(feature.props)({}),
+                Schema.encodeUnknownOption(feature.props),
+              ),'''
+replace = '              Option.some<unknown>({}),'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "opens from a Panel's + menu, opened before the plugins arrive, a Feature with the props its schema decodes from none, as the tab Layout.open opens with those props, and offers no Feature whose props need a field" }
+
+[[mutant]]
+id = 'desktop layout: the + menu hides why a plugin offers no tabs'
+file = 'plugins/ui/desktop/src/page/layout/menu.ts'
+find = '? [element("p", "pico-menu-problem", plugin.problem)]'
+replace = '? []'
+catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = "opens on one Space holding one empty Panel, lists in a Panel's + menu the Features a plugin offers that need no props and why a plugin offers none, and focuses a tab opened twice" }
+
+[[mutant]]
+id = 'desktop layout: the + menu opens a Feature with the props it decodes from'
+file = 'plugins/ui/desktop/src/page/layout/menu.ts'
+find = 'choose(name, props);'
+replace = 'choose(name, {});'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "opens from a Panel's + menu, opened before the plugins arrive, a Feature with the props its schema decodes from none, as the tab Layout.open opens with those props, and offers no Feature whose props need a field" }
+
+[[mutant]]
+id = 'desktop layout: an open + menu keeps the plugins it opened with'
+file = 'plugins/ui/desktop/src/page/layout/menu.ts'
+find = '''      plugins = list;
+      render();'''
+replace = '      plugins = list;'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "opens from a Panel's + menu, opened before the plugins arrive, a Feature with the props its schema decodes from none, as the tab Layout.open opens with those props, and offers no Feature whose props need a field" }
+
+[[mutant]]
+id = 'desktop main: the window closes before its layout is written'
+file = 'plugins/ui/desktop/src/main/start.ts'
+find = '''    event.preventDefault();
+    if (closing === "waiting") return;'''
+replace = '''    if (closing === "waiting") return;'''
+catcher = { test = 'plugins/ui/desktop/src/close.large.test.ts', harness = 'vitest-large', title = 'keeps a layout change made just before a quit whose write takes half a second' }
+
+[[mutant]]
+id = 'desktop main: a close waits for the layout write with no bound'
+file = 'plugins/ui/desktop/src/main/start.ts'
+find = '''      Effect.timeout("3 seconds"),
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/close.large.test.ts', harness = 'vitest-large', title = 'closes on a quit, without waiting for good, when the last layout write never ends' }
+
+[[mutant]]
+id = 'desktop launch: the main process and the page name the layout write differently'
+file = 'plugins/ui/desktop/src/launch.ts'
+find = 'export const layoutWritten = "picoLayoutWritten";'
+replace = 'export const layoutWritten = `picoLayoutWritten${Math.random()}`;'
+catcher = { test = 'plugins/ui/desktop/src/close.large.test.ts', harness = 'vitest-large', title = 'keeps a layout change made just before a quit whose write takes half a second' }
+
+[[mutant]]
+id = 'desktop layout: the page answers before its last layout is written'
+file = 'plugins/ui/desktop/src/page/service/layout-store.ts'
+find = 'Stream.takeUntil((ended) => ended >= offered),'
+replace = 'Stream.take(1),'
+catcher = { test = 'plugins/ui/desktop/src/page/service/layout-store.test.ts', title = 'answers the main process once the last layout it was given has been written or has failed to be, and not while its write is pending' }
+
+[[mutant]]
+id = 'desktop layout: a failed layout write never answers'
+file = 'plugins/ui/desktop/src/page/service/layout-store.ts'
+find = '''            Effect.catchCause((cause) => Effect.logWarning("the layout could not be saved", cause)),
+            Effect.andThen(SubscriptionRef.set(lastEnded, version)),'''
+replace = '''            Effect.andThen(SubscriptionRef.set(lastEnded, version)),
+            Effect.catchCause((cause) => Effect.logWarning("the layout could not be saved", cause)),'''
+catcher = { test = 'plugins/ui/desktop/src/page/service/layout-store.test.ts', title = 'answers the main process once the last layout it was given has been written or has failed to be, and not while its write is pending' }
+
+[[mutant]]
+id = 'desktop layout: the current Space is not scrolled into view'
+file = 'plugins/ui/desktop/src/page/layout/strip.ts'
+find = '''  pressed?.scrollIntoView({ block: "nearest", inline: "nearest" });
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = 'keeps the new-Space button and the current Space in view when more Spaces than fit, and scrolls the strip to switch, close and drop on the others' }
+
+[[mutant]]
+id = 'desktop layout: a mouse wheel does not scroll the Space strip'
+file = 'plugins/ui/desktop/src/page/layout/strip.ts'
+find = 'chips.scrollLeft += event.deltaY;'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = 'keeps the new-Space button and the current Space in view when more Spaces than fit, and scrolls the strip to switch, close and drop on the others' }
+
+[[mutant]]
+id = 'desktop layout: the Space strip does not scroll'
+file = 'plugins/ui/desktop/scripts/build.ts'
+find = 'padding: 2px; overflow-x: auto;'
+replace = 'padding: 2px; overflow-x: hidden;'
+catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = 'keeps the new-Space button and the current Space in view when more Spaces than fit, and scrolls the strip to switch, close and drop on the others' }
+
+[[mutant]]
+id = 'desktop layout: a stored current Space need not exist'
+file = 'plugins/ui/desktop/src/page/service/layout-store.ts'
+find = '.check(Schema.makeFilter(({ current, spaces }) => spaces.some((space) => space.id === current)));'
+replace = '.check(Schema.makeFilter(() => true));'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "starts on one Space holding one empty Panel when the stored layout cannot be read" }
+
+[[mutant]]
+id = 'desktop layout: the layout is not saved'
+file = 'plugins/ui/desktop/src/page/service/layout-store.ts'
+find = 'Effect.flatMap((json) => store.set(layoutKey, json)),'
+replace = 'Effect.asVoid,'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "starts on one Space holding one empty Panel, saves each change, and shows what it saved when it starts again" }
+
+[[mutant]]
+id = 'desktop window: the layout is not shown'
+file = 'plugins/ui/desktop/src/page/window.ts'
+find = '''          Layer.effectDiscard(showLayout(layout, requests)),
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = "opens on one Space holding one empty Panel, lists in a Panel's + menu the Features a plugin offers that need no props and why a plugin offers none, and focuses a tab opened twice" }
+
+[[mutant]]
+id = 'desktop front-end: the window runs no plugins'
+file = 'plugins/ui/desktop/src/page/service/front-end.ts'
+find = 'Plugins.layer(importBundle, launch).pipe(Layer.provide(LayoutLive(requests))),'
+replace = 'Layer.succeed(Plugins, Plugins.of({ plugins: Stream.make([]) })),'
+catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = "opens on one Space holding one empty Panel, lists in a Panel's + menu the Features a plugin offers that need no props and why a plugin offers none, and focuses a tab opened twice" }
+
+[[mutant]]
+id = 'desktop plugins: tabs show no plugin before the window has a list'
+file = 'plugins/ui/desktop/src/page/service/plugins.ts'
+find = 'SubscriptionRef.changes(state).pipe(Stream.filter(Predicate.isNotUndefined))'
+replace = 'SubscriptionRef.changes(state).pipe(Stream.map((list) => list ?? []))'
+catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "publishes no list before the first one pico/server or the device store gives, so a tab never shows its plugin as missing while the window starts" }
+
+[[mutant]]
+id = 'desktop plugins: a list without the plugins still loading is published first'
+file = 'plugins/ui/desktop/src/page/service/plugins.ts'
+find = 'if (leaving.length > 0) yield* SubscriptionRef.set(state, kept);'
+replace = 'yield* SubscriptionRef.set(state, kept);'
+catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "publishes no list before the first one pico/server or the device store gives, so a tab never shows its plugin as missing while the window starts" }
+
+[[mutant]]
+id = 'desktop build: the window has no dockview styles'
+file = 'plugins/ui/desktop/scripts/build.ts'
+find = '''    <style>${dockviewCss}</style>
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = "keeps a tab's content as it is when the tab is dragged into another Panel, to a Panel's edge, onto another Space or onto the new-Space button" }
+
+[[mutant]]
+id = 'desktop layout: the strip, Panels and menu get no class names'
+file = 'plugins/ui/desktop/src/page/layout/element.ts'
+find = '  made.className = className;'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = "opens on one Space holding one empty Panel, lists in a Panel's + menu the Features a plugin offers that need no props and why a plugin offers none, and focuses a tab opened twice" }
+
+[[mutant]]
+id = "desktop layout: a Space's Panel focus order is not saved"
+file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
+find = '''        recent,
+      }));'''
+replace = '''        recent: [],
+      }));'''
+catcher = { test = 'plugins/ui/desktop/src/focus.large.test.ts', harness = 'vitest-large', title = "opens a tab beside its caller, after a quit and relaunch, in the Panel focused most recently before the quit" }
+
+[[mutant]]
+id = "desktop layout: a Space's saved Panel focus order is not restored"
+file = 'plugins/ui/desktop/src/page/layout/space.ts'
+find = 'space.recent = saved.recent.filter((group) => groups.has(group));'
+replace = 'space.recent = [];'
+catcher = { test = 'plugins/ui/desktop/src/focus.large.test.ts', harness = 'vitest-large', title = "opens a tab beside its caller, after a quit and relaunch, in the Panel focused most recently before the quit" }
+
+[[mutant]]
+id = 'desktop layout: every home shares one stored layout'
+file = 'plugins/ui/desktop/src/page/service/layout-store.ts'
+find = 'const store = KeyValueStore.prefix(yield* KeyValueStore.KeyValueStore, homeKeys(launch));'
+replace = 'const store = yield* KeyValueStore.KeyValueStore;'
+catcher = { test = 'plugins/ui/desktop/src/page/service/layout-store.test.ts', title = "keeps each home's layout apart in one device store" }
+
+[[mutant]]
+id = 'desktop layout: a close answers once the write it waited on ends, though a newer one is pending'
+file = 'plugins/ui/desktop/src/page/service/layout-store.ts'
+find = 'Stream.takeUntil((ended) => ended >= offered),'
+replace = 'Stream.takeUntil((ended) => ended >= 1),'
+catcher = { test = 'plugins/ui/desktop/src/page/service/layout-store.test.ts', title = 'answers a close that waits on one write only once a layout given while it waits is written too' }
+
+[[mutant]]
+id = 'desktop layout: the Space strip drops keyboard focus when it redraws'
+file = 'plugins/ui/desktop/src/page/layout/strip.ts'
+find = '(strip.querySelector<HTMLElement>(`[data-key="${refocus}"]`) ?? pressed)?.focus();'
+replace = 'pressed?.focus();'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "keeps keyboard focus in the Space strip on the control that was used, or on the current Space once the focused one is closed" }
+
+[[mutant]]
+id = 'desktop layout: the + menu reaches past the right edge of the window'
+file = 'plugins/ui/desktop/src/page/layout/menu.ts'
+find = 'menu.style.left = `${Math.max(margin, Math.min(at.left, innerWidth - width - margin))}px`;'
+replace = 'menu.style.left = `${at.left}px`;'
+catcher = { test = 'plugins/ui/desktop/src/menu.large.test.ts', harness = 'vitest-large', title = "stays inside a narrow, low window, and opens below its + when there is room" }
+
+[[mutant]]
+id = 'desktop layout: the + menu reaches past the bottom of the window'
+file = 'plugins/ui/desktop/src/page/layout/menu.ts'
+find = 'below + height <= innerHeight - margin'
+replace = 'true'
+catcher = { test = 'plugins/ui/desktop/src/menu.large.test.ts', harness = 'vitest-large', title = "stays inside a narrow, low window, and opens below its + when there is room" }
+
+[[mutant]]
+id = 'desktop layout: the + menu drops keyboard focus when the plugin list changes'
+file = 'plugins/ui/desktop/src/page/layout/menu.ts'
+find = '''    if (focused !== null)
+      (
+        items.find((item) => item.textContent === focused.textContent) ??
+        menu.querySelector("button")
+      )?.focus();'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "keeps keyboard focus on the + menu entry it was on when the plugin list changes, or on the first entry once that one is gone" }
+
+[[mutant]]
+id = 'desktop layout: the + menu opens a Feature with its decoded props, not encoded as Layout.open does'
+file = 'plugins/ui/desktop/src/page/layout/menu.ts'
+find = '''              Option.flatMap(
+                Schema.decodeUnknownOption(feature.props)({}),
+                Schema.encodeUnknownOption(feature.props),
+              ),'''
+replace = '''              Option.flatMap(Schema.decodeUnknownOption(feature.props)({}), (props) => Option.some<unknown>(props)),'''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "opens from a Panel's + menu, opened before the plugins arrive, a Feature with the props its schema decodes from none, as the tab Layout.open opens with those props, and offers no Feature whose props need a field" }

@@ -117,7 +117,7 @@ id = 'ui client: Daemon has another service key than the window provides'
 file = 'plugins/ui/src/daemon.ts'
 find = '>()("pico/ui/Daemon") {}'
 replace = '>()("pico/ui/Client") {}'
-catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon as its one value, beside the types DaemonFailed and UiModule" }
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon and Layout as its values, beside the types DaemonFailed and UiModule" }
 
 [[mutant]]
 id = 'ui client: the client entry exports a second value'
@@ -125,4 +125,18 @@ file = 'plugins/ui/src/client.ts'
 find = 'export type { UiModule } from "./ui-module.ts";'
 replace = '''export type { UiModule } from "./ui-module.ts";
 export const version = 1;'''
-catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon as its one value, beside the types DaemonFailed and UiModule" }
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon and Layout as its values, beside the types DaemonFailed and UiModule" }
+
+[[mutant]]
+id = 'ui client: Layout has another service key than the window provides'
+file = 'plugins/ui/src/layout.ts'
+find = '>()("pico/ui/Layout", {'
+replace = '>()("pico/ui/Opener", {'
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon and Layout as its values, beside the types DaemonFailed and UiModule" }
+
+[[mutant]]
+id = 'ui client: Layout.open sends props as their type, not encoded'
+file = 'plugins/ui/src/layout.ts'
+find = 'props: Schema.encodeSync(feature.props)(props),'
+replace = 'props,'
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "issues Layout.open with the props in their encoded form, so a tab whose plugin is away keeps props its plugin can read" }

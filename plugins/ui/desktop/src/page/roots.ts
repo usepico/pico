@@ -4,18 +4,14 @@ import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
-import * as Stream from "effect/Stream";
+import * as Semaphore from "effect/Semaphore";
 import * as Feature from "effect/ui/Feature";
 import * as BrowserHost from "effect/ui/html/BrowserHost";
-import { type Plugin, Plugins } from "./service/plugins.ts";
+import { CallerTab } from "./service/layout.ts";
+import type { Tab } from "./service/layout-store.ts";
+import type { Plugin } from "./service/plugins.ts";
 import { FeatureRoot } from "./view/feature-root.ts";
 import { Problem } from "./view/problem.ts";
-
-// A Feature to show in a root of its own, by name, with props a plugin's code did not check.
-export interface Root {
-  readonly feature: string;
-  readonly props: unknown;
-}
 
 export type Plan =
   | {
@@ -43,29 +39,28 @@ const implementationOf = (plugins: ReadonlyArray<Plugin>, feature: string) => {
   return undefined;
 };
 
-const acceptsNoProps = (tab: Feature.Any) =>
-  Option.isSome(Schema.decodeUnknownOption(tab.props)({}));
-
-const planRoot = (plugins: ReadonlyArray<Plugin>, root: Root): Effect.Effect<Plan> => {
-  const found = implementationOf(plugins, root.feature);
-  const props = JSON.stringify(root.props);
+// What a tab shows: its Feature with props decoded by the implementation's schema, or why it
+// cannot. The key stays the same while the plugin that provides the Feature keeps its sha256.
+export const planRoot = (plugins: ReadonlyArray<Plugin>, tab: Tab): Effect.Effect<Plan> => {
+  const found = implementationOf(plugins, tab.feature);
+  const props = JSON.stringify(tab.props);
   if (found === undefined)
     return Effect.succeed({
       _tag: "Problem",
-      key: `${root.feature} ${props} missing`,
-      text: `no plugin provides ${root.feature}`,
+      key: `${tab.feature} ${props} missing`,
+      text: `no plugin provides ${tab.feature}`,
     });
-  return Schema.decodeUnknownEffect(found.implementation.component.props)(root.props).pipe(
+  return Schema.decodeUnknownEffect(found.implementation.component.props)(tab.props).pipe(
     Effect.match({
       onFailure: (error): Plan => ({
         _tag: "Problem",
-        key: `${found.plugin.plugin} ${found.plugin.sha256} ${root.feature} ${props}`,
-        text: `invalid props for ${root.feature}: ${oneLine(error)}`,
+        key: `${found.plugin.plugin} ${found.plugin.sha256} ${tab.feature} ${props}`,
+        text: `invalid props for ${tab.feature}: ${oneLine(error)}`,
       }),
       onSuccess: (decoded): Plan => ({
         _tag: "Show",
-        key: `${found.plugin.plugin} ${found.plugin.sha256} ${root.feature} ${props}`,
-        feature: root.feature,
+        key: `${found.plugin.plugin} ${found.plugin.sha256} ${tab.feature} ${props}`,
+        feature: tab.feature,
         context: found.plugin.context,
         hold: found.plugin.hold,
         props: decoded,
@@ -73,32 +68,6 @@ const planRoot = (plugins: ReadonlyArray<Plugin>, root: Root): Effect.Effect<Pla
     }),
   );
 };
-
-// The roots the window shows: for each plugin in list order, each Feature it lists in its tabs that
-// takes no props, or why it shows none; then each of extra, with its props decoded by the
-// Feature's schema. A root keeps its key while the plugin that provides its Feature keeps its sha256.
-export const planOf = (plugins: ReadonlyArray<Plugin>, extra: ReadonlyArray<Root>) =>
-  Effect.gen(function* () {
-    const planned = yield* Effect.forEach(
-      [
-        ...plugins.flatMap((plugin): ReadonlyArray<Root | Plan> =>
-          plugin._tag === "Broken"
-            ? [{ _tag: "Problem", key: `${plugin.plugin} ${plugin.sha256}`, text: plugin.problem }]
-            : plugin.tabs
-                .filter(acceptsNoProps)
-                .map((tab) => ({ feature: tab[Feature.TypeId].name, props: {} })),
-        ),
-        ...extra,
-      ],
-      (root) => ("_tag" in root ? Effect.succeed(root) : planRoot(plugins, root)),
-    );
-    const seen = new Map<string, number>();
-    return planned.map((plan): Plan => {
-      const n = (seen.get(plan.key) ?? 0) + 1;
-      seen.set(plan.key, n);
-      return { ...plan, key: `${plan.key} #${n}` };
-    });
-  });
 
 const mounted = (
   plan: Plan,
@@ -110,50 +79,87 @@ const mounted = (
     : BrowserHost.mountEffect(FeatureRoot, { feature: plan.feature, props: plan.props }, element, {
         head: false,
         key: id,
-      }).pipe(Effect.provideContext(plan.context));
+      }).pipe(Effect.provideContext(Context.add(plan.context, CallerTab, id)));
 
-// Shows each planned root in an element of its own under container, in plan order, and on each
-// change of the plugins keeps the roots whose key is unchanged, so they keep their state. A root
-// holds its plugin's layer while it is shown, and is not shown once that plugin has left the list.
-export const showRoots = (container: HTMLElement, extra: ReadonlyArray<Root>) =>
-  Effect.gen(function* () {
-    const plugins = yield* Plugins;
-    const shown = new Map<
-      string,
-      { readonly element: HTMLElement; readonly scope: Scope.Closeable }
-    >();
-    const outer = yield* Effect.scope;
-    let next = 0;
-    yield* plugins.plugins.pipe(
-      Stream.runForEach((list) =>
-        Effect.gen(function* () {
-          const plans = yield* planOf(list, extra);
-          for (const [key, root] of shown)
-            if (!plans.some((plan) => plan.key === key)) {
-              shown.delete(key);
-              root.element.remove();
-              yield* Scope.close(root.scope, Exit.void);
-            }
-          for (const plan of plans) {
-            const existing = shown.get(plan.key);
-            if (existing !== undefined) {
-              container.append(existing.element);
-              continue;
-            }
-            const scope = yield* Scope.fork(outer, "sequential");
-            const held = plan._tag === "Show" ? yield* Scope.provide(plan.hold, scope) : true;
-            if (!held) {
-              yield* Scope.close(scope, Exit.void);
-              continue;
-            }
-            const element = document.createElement("div");
-            container.append(element);
-            next += 1;
-            yield* mounted(plan, element, `root-${next}`).pipe(Scope.provide(scope));
-            shown.set(plan.key, { element, scope });
-          }
+interface Shown {
+  readonly element: HTMLElement;
+  tab: Tab | undefined;
+  root: { readonly key: string; readonly scope: Scope.Closeable } | undefined;
+}
+
+// The content of every tab, each a root of its own in an element that stays the tab's for as long as
+// the tab exists, wherever the layout moves it. A root keeps its state while its plan keeps its
+// key, and holds its plugin's layer while it shows the plugin's Feature.
+export const makeTabRoots = Effect.gen(function* () {
+  const outer = yield* Effect.scope;
+  const lock = yield* Semaphore.make(1);
+  const shown = new Map<string, Shown>();
+  let plugins: ReadonlyArray<Plugin> | undefined;
+
+  const unmount = (entry: Shown) =>
+    Effect.suspend(() => {
+      const root = entry.root;
+      entry.root = undefined;
+      return root === undefined ? Effect.void : Scope.close(root.scope, Exit.void);
+    });
+
+  const replan = (id: string, entry: Shown) =>
+    Effect.gen(function* () {
+      if (plugins === undefined || entry.tab === undefined) return;
+      const plan = yield* planRoot(plugins, entry.tab);
+      if (entry.root?.key === plan.key) return;
+      yield* unmount(entry);
+      const scope = yield* Scope.fork(outer, "sequential");
+      const held = plan._tag === "Show" ? yield* Scope.provide(plan.hold, scope) : true;
+      if (!held) return yield* Scope.close(scope, Exit.void);
+      yield* mounted(plan, entry.element, id).pipe(Scope.provide(scope));
+      entry.root = { key: plan.key, scope };
+    });
+
+  return {
+    elementOf: (id: string) => {
+      const entry = shown.get(id);
+      if (entry !== undefined) return entry.element;
+      const element = document.createElement("div");
+      element.className = "pico-tab";
+      element.dataset["tab"] = id;
+      shown.set(id, { element, tab: undefined, root: undefined });
+      return element;
+    },
+    show: (id: string, tab: Tab) =>
+      lock.withPermits(1)(
+        Effect.suspend(() => {
+          const entry = shown.get(id);
+          if (entry === undefined) return Effect.void;
+          entry.tab = tab;
+          return replan(id, entry);
         }),
       ),
-      Effect.forkScoped,
-    );
-  });
+    showPlugins: (list: ReadonlyArray<Plugin>) =>
+      lock.withPermits(1)(
+        Effect.suspend(() => {
+          plugins = list;
+          return Effect.forEach(shown, ([id, entry]) => replan(id, entry), { discard: true });
+        }),
+      ),
+    keepOnly: (live: (id: string) => boolean) =>
+      lock.withPermits(1)(
+        Effect.suspend(() =>
+          Effect.forEach(
+            [...shown].filter(([id]) => !live(id)),
+            ([id, entry]) =>
+              Effect.andThen(
+                Effect.sync(() => {
+                  shown.delete(id);
+                  entry.element.remove();
+                }),
+                unmount(entry),
+              ),
+            { discard: true },
+          ),
+        ),
+      ),
+  };
+});
+
+export type TabRoots = Effect.Success<typeof makeTabRoots>;

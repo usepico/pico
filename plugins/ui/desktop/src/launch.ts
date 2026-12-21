@@ -6,6 +6,8 @@ export const Launch = Schema.Union([
 ]);
 export type Launch = typeof Launch.Type;
 
+export const homeKeys = (launch: Launch) => `${launch._tag === "Home" ? launch.serverDir : ""}/`;
+
 const LaunchJson = Schema.fromJsonString(Launch);
 
 const launchParam = "launch";
@@ -13,6 +15,8 @@ const launchParam = "launch";
 export const scheme = "app";
 
 export const serverJsonRoute = "/server.json";
+
+export const layoutWritten = "picoLayoutWritten";
 
 export const pageUrl = (launch: Launch) =>
   `${scheme}://pico/index.html?${launchParam}=${encodeURIComponent(Schema.encodeSync(LaunchJson)(launch))}`;

@@ -5,6 +5,7 @@ import * as Exit from "effect/Exit";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Queue from "effect/Queue";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
@@ -14,8 +15,15 @@ import { naming } from "@acme/naming";
 import * as TodoUi from "@acme/todo/ui";
 import { ui } from "@usepico/ui";
 import { UiApi } from "@usepico/ui/api";
-import { Daemon, type UiModule } from "@usepico/ui/client";
-import { Connection, DaemonLive, type Plugin, Plugins } from "@usepico/ui-desktop/front-end";
+import { Daemon } from "@usepico/ui/client";
+import {
+  Connection,
+  DaemonLive,
+  LayoutLive,
+  type OpenRequest,
+  type Plugin,
+  Plugins,
+} from "@usepico/ui-desktop/front-end";
 import { picoHome, retryNow, serveRoutes, startServer, writeFile } from "../../../test/daemon.ts";
 
 const sha256Of = (text: string) => new Bun.CryptoHasher("sha256").update(text).digest("hex");
@@ -33,7 +41,7 @@ const bundles = (
 ) => {
   const imported: Array<string> = [];
   const events: Array<string> = [];
-  const todo = (text: string): UiModule => {
+  const todo = (text: string) => {
     const name = text.trim().split(" ").at(-1);
     return {
       tabs: TodoUi.tabs,
@@ -89,6 +97,7 @@ const pluginsWith = (
     const context = yield* Layer.build(
       Plugins.layer(importBundle, launch).pipe(
         Layer.provide(Layer.effect(Daemon, Daemon.useSync(daemon)).pipe(Layer.provide(DaemonLive))),
+        Layer.provide(Layer.unwrap(Effect.map(Queue.unbounded<OpenRequest>(), LayoutLive))),
         Layer.provideMerge(Connection.layer(launch, yield* serveRoutes(launch))),
         Layer.provide(Layer.succeedContext(store)),
         Layer.provide(FetchHttpClient.layer),
@@ -102,6 +111,8 @@ const pluginsWith = (
         Stream.runHead,
       );
     return {
+      // The first list of plugins the window publishes.
+      first: plugins.pipe(Stream.runHead, Effect.map(Option.getOrThrow)),
       // Waits for the first list of plugins that passes check.
       until: (check: (plugins: ReadonlyArray<Plugin>) => boolean) =>
         plugins.pipe(Stream.filter(check), Stream.runHead, Effect.map(Option.getOrThrow)),
@@ -173,6 +184,24 @@ const reviewOf = (plugin: Plugin | undefined) =>
     : Effect.die("not loaded");
 
 describe("the plugins the window runs", () => {
+  it.effect(
+    "publishes no list before the first one pico/server or the device store gives, so a tab never shows its plugin as missing while the window starts",
+    () =>
+      Effect.gen(function* () {
+        const { home, serverDir } = yield* picoHome;
+        const file = `${home}/todo.js`;
+        yield* writeFile(file, textA);
+        yield* startServer(home, serverDir, [withUi, naming("todo", file)]);
+        const { first } = yield* pluginsWith(
+          serverDir,
+          yield* deviceStore,
+          bundles([textA]).importBundle,
+        );
+        expect(problems(yield* first)).toStrictEqual(["Loaded"]);
+      }).pipe(Effect.scoped),
+    30_000,
+  );
+
   it.effect(
     "imports each listed bundle once and builds its layer once, and keeps it across a reconnect while its sha256 is unchanged",
     () =>

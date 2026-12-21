@@ -80,22 +80,23 @@ export class BuiltApp extends Context.Service<BuiltApp, string>()("test/BuiltApp
   );
 }
 
-// The built app with test/roots-page.ts as its page, which adds roots to those the plugins list.
-export class BuiltRootsApp extends Context.Service<BuiltRootsApp, string>()("test/BuiltRootsApp") {
+// The built app with test/layout-page.ts as its page, which counts plugin layers and lets a test write
+// the device database.
+export class BuiltTestApp extends Context.Service<BuiltTestApp, string>()("test/BuiltTestApp") {
   static readonly layer = Layer.effect(
-    BuiltRootsApp,
+    BuiltTestApp,
     Effect.gen(function* () {
       const dir = yield* tempDir;
       yield* Effect.promise(async () => {
         await build(dir);
         const page = await Bun.build({
-          entrypoints: [`${import.meta.dirname}/roots-page.ts`],
+          entrypoints: [`${import.meta.dirname}/layout-page.ts`],
           outdir: dir,
           target: "browser",
           format: "esm",
           naming: "page.js",
         });
-        if (!page.success) throw new AggregateError(page.logs, "the roots page build failed");
+        if (!page.success) throw new AggregateError(page.logs, "the test page build failed");
       });
       return dir;
     }),

@@ -57,7 +57,7 @@ describe("session_send", () => {
               prompt: "One more",
             });
             yield* answer(models, R1, text("好"));
-            yield* answer(models, child, text(""));
+            yield* answer(models, child, text("more"));
             yield* answer(models, R1, text("收到"));
             yield* until(R1, runEnds(4));
             return {
@@ -102,7 +102,7 @@ describe("session_send", () => {
           },
           {
             key: later,
-            text: `job ${later} done: pico/sessions "${child}"\nSession ${child} finished 1 run since its last report.\nRun 1 ended without a reply.`,
+            text: `job ${later} done: pico/sessions "${child}"\nSession ${child} finished 1 run since its last report.\nRun 1 final reply:\nmore`,
           },
         ]);
         expect(seen.busy).toMatchObject({ output: { _tag: "Sent" } });

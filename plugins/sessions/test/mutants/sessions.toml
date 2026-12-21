@@ -679,7 +679,7 @@ id = 'sessions: the report leaves out a run that ended without a reply'
 file = 'plugins/sessions/src/model-text.ts'
 find = '? [`Run ${n} ended without a reply.`]'
 replace = '? []'
-catcher = { test = 'plugins/sessions/src/send.test.ts', title = 'to a busy child opens no job, and its runs report as one period; to an idle child it opens a new job that reports on its own' }
+catcher = { test = 'plugins/sessions/src/report.test.ts', title = "come one per busy period, so a child woken by its own job's notice reports again, and end failed with the error when the child's run fails; entries of other plugins change no report" }
 
 [[mutant]]
 id = "sessions: the next page of a child's marks starts after the page's second entry"

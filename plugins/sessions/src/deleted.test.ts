@@ -98,13 +98,18 @@ describe("a child session that was deleted", () => {
         models,
         Effect.gen(function* () {
           const { child } = yield* deletedChild(dir, models);
+          const other = (yield* deletedChild(dir, models)).child;
           const created = yield* create(child, dir);
-          yield* Actions.call(LoopApi.actions.archive, { session: R1, archived: true });
+          yield* create(other, dir);
           return {
             created,
             sent: (yield* sendDirectly({ child, prompt: "Now say done", session: R1 }))._tag,
             requests: (yield* readAll(child)).filter(({ kind }) => kind === "input").length,
-            archives: (yield* readAll(child)).filter(({ kind }) => kind === "archive").length,
+            archived: (yield* Actions.call(LoopApi.actions.archive, {
+              session: R1,
+              archived: true,
+            }))._tag,
+            archives: (yield* readAll(other)).filter(({ kind }) => kind === "archive").length,
           };
         }),
       );
@@ -112,6 +117,7 @@ describe("a child session that was deleted", () => {
         created: { _tag: "Created" },
         sent: "NotYourChild",
         requests: 0,
+        archived: "Archived",
         archives: 0,
       });
     }).pipe(Effect.scoped),

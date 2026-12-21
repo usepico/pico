@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { Actions } from "@usepico/kernel-api";
 import { JobsApi } from "@usepico/jobs/api";
+import { LoopApi } from "@usepico/loop/api";
 import { replyWith } from "@usepico/models/testing";
 import { type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import {
@@ -10,6 +11,7 @@ import {
   calls,
   callVia,
   eventually,
+  I2,
   inputsFrom,
   jobsOf,
   R1,
@@ -18,6 +20,7 @@ import {
   reply,
   runEnds,
   scriptedModels,
+  sendDirectly,
   spawnVia,
   started,
   tempDir,
@@ -60,8 +63,14 @@ describe("the reports of a child session", () => {
               jobs.some(({ state }) => state === "running"),
             );
             yield* rewind(child);
+            yield* refuse(woken, "overloaded");
+            yield* answer(models, R1, text("好"));
+            yield* sendDirectly({ child, prompt: "Try again", session: R1 });
+            const retry = yield* models.next(child);
+            yield* Actions.call(LoopApi.actions.send, { session: child, id: I2, text: "继续" });
+            yield* reply(retry, text(""));
             yield* reply(
-              woken,
+              yield* models.next(child),
               replyWith([...text("2 tests fail.").content, ...calls("read", {}).content]),
             );
             for (let turn = 2; turn < 203; turn += 1)
@@ -71,7 +80,7 @@ describe("the reports of a child session", () => {
             return {
               child,
               busy,
-              parent: yield* until(R1, runEnds(3)),
+              parent: yield* until(R1, runEnds(4)),
               jobs: yield* jobsOf(R1),
             };
           }),
@@ -81,10 +90,12 @@ describe("the reports of a child session", () => {
         const reports = inputsFrom(seen.parent, "pico/jobs");
         expect(reports.map(({ text }) => text)).toStrictEqual([
           `job ${reports[0]?.key} done: pico/sessions "${child}"\nSession ${child} finished 1 run since its last report.\nRun 1 final reply:\nThe tests run as a job; I wait for it.`,
-          `job ${reports[1]?.key} failed: pico/sessions "${child}"\nSession ${child} finished 1 run since its last report.\nRun 1 failed: overloaded\nIts last reply:\n2 tests fail.`,
+          `job ${reports[1]?.key} failed: pico/sessions "${child}"\nSession ${child} finished 1 run since its last report.\nRun 1 failed: overloaded`,
+          `job ${reports[2]?.key} failed: pico/sessions "${child}"\nSession ${child} finished 2 runs since its last report.\nRun 1 ended without a reply.\nRun 2 failed: overloaded\nIts last reply:\n2 tests fail.`,
         ]);
         expect(seen.jobs.jobs.map(({ state }) => state).toSorted()).toStrictEqual([
           "done",
+          "failed",
           "failed",
         ]);
       }).pipe(Effect.scoped),

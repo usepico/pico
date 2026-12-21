@@ -843,11 +843,9 @@ catcher = { test = 'plugins/sessions/src/ui.test.ts', title = 'puts back a messa
 
 [[mutant]]
 id = 'sessions ui: pico/sessions offers no bundle'
-file = 'plugins/sessions/src/index.ts'
-find = '''
-      yield* offerBundle;
-'''
-replace = ''
+file = 'plugins/sessions/src/bundle.ts'
+find = '(bundles) => Effect.succeed([...bundles, { plugin: SessionsApi.name, file }]),'
+replace = '(bundles) => Effect.succeed(bundles),'
 catcher = { test = 'plugins/ui/desktop/src/sessions.large.test.ts', harness = 'vitest-large', title = "offers the session tree in the + menu and keeps it live, opens a clicked session's chat beside it or focuses the one open, and shows a sent message, the model's reply and a script's message without a reload" }
 
 [[mutant]]

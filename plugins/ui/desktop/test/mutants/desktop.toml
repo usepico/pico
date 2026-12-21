@@ -316,23 +316,22 @@ catcher = { test = 'plugins/ui/desktop/src/page/service/daemon.test.ts', title =
 [[mutant]]
 id = "desktop plugins: a bundle is imported without checking its sha256"
 file = 'plugins/ui/desktop/src/page/service/plugins.ts'
-find = 'if (actual !== bundle.sha256)'
-replace = 'if (actual === undefined)'
-catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "opened while pico/server is down, runs the plugins it ran last from the device store, and never imports a stored bundle whose text does not match its sha256" }
+find = 'actual === bundle.sha256'
+replace = 'actual !== undefined'
+catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "opened while pico/server is down, runs the plugins it ran last from the device store, never imports a stored bundle whose text does not match its sha256, and loads pico/server's copy once it is back" }
 
 [[mutant]]
 id = "desktop plugins: a plugin is loaded again on every list"
 file = 'plugins/ui/desktop/src/page/service/plugins.ts'
-find = 'const loaded = kept.find(same(bundle));'
+find = 'const loaded = kept.find((plugin) => keyOf(plugin) === keyOf(bundle));'
 replace = 'const loaded = undefined;'
-catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "imports each listed bundle once and builds its layer once for every root that shows its Features, and keeps it across a reconnect while its sha256 is unchanged" }
+catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "imports each listed bundle once and builds its layer once, and keeps it across a reconnect while its sha256 is unchanged" }
 
 [[mutant]]
 id = "desktop plugins: the layer of a plugin no longer listed stays open"
 file = 'plugins/ui/desktop/src/page/service/plugins.ts'
-find = '''                yield* Scope.close(scope, Exit.void);
-'''
-replace = ''
+find = 'close: Effect.andThen(Deferred.await(idle), Scope.close(scope, Exit.void)),'
+replace = 'close: Deferred.await(idle),'
 catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "closes the layer of a plugin no longer listed, and loads a changed bundle in place of the old one" }
 
 [[mutant]]
@@ -340,14 +339,14 @@ id = "desktop plugins: the window starts with no plugins while pico/server is do
 file = 'plugins/ui/desktop/src/page/service/plugins.ts'
 find = 'Effect.flatMap((listed) => show(listed, cachedText)),'
 replace = 'Effect.flatMap(() => show([], cachedText)),'
-catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "opened while pico/server is down, runs the plugins it ran last from the device store, and never imports a stored bundle whose text does not match its sha256" }
+catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "opened while pico/server is down, runs the plugins it ran last from the device store, never imports a stored bundle whose text does not match its sha256, and loads pico/server's copy once it is back" }
 
 [[mutant]]
 id = "desktop plugins: the list is not kept on the device"
 file = 'plugins/ui/desktop/src/page/service/plugins.ts'
 find = '(json) => store.set(listKey, json)'
 replace = '() => Effect.void'
-catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "opened while pico/server is down, runs the plugins it ran last from the device store, and never imports a stored bundle whose text does not match its sha256" }
+catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "opened while pico/server is down, runs the plugins it ran last from the device store, never imports a stored bundle whose text does not match its sha256, and loads pico/server's copy once it is back" }
 
 [[mutant]]
 id = "desktop plugins: any module counts as a ui module"
@@ -409,12 +408,10 @@ replace = '            if (plans.length < 0) {'
 catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = "drops the roots of a plugin that is no longer on after pico/server restarts without it" }
 
 [[mutant]]
-id = "desktop front-end: query answers are not kept on the device"
-file = 'plugins/ui/desktop/src/page/service/front-end.ts'
-find = '''const queries = Query.layer().pipe(
-  Layer.provide(QueryPersistence.layerKvs({ prefix: "query", maxAge: keptFor })),
-);'''
-replace = 'const queries = Query.layer();'
+id = "desktop plugins: a plugin's query answers are not kept on the device"
+file = 'plugins/ui/desktop/src/page/service/plugins.ts'
+find = 'QueryPersistence.layerKvs({ prefix: bundle.plugin, maxAge: keptFor, version: bundle.sha256 }),'
+replace = 'Layer.empty,'
 catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = "opened while pico/server is down, shows the plugins and todos it showed last from the device database, and the daemon's todos once it is back" }
 
 [[mutant]]
@@ -430,3 +427,54 @@ file = 'plugins/ui/desktop/src/page/view/problem.ts'
 find = 'children(h.props.text)'
 replace = 'children("")'
 catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = "shows each Feature a plugin lists in its tabs with the daemon's data, sees an add from the window and one from an agent within 2 s, and names a plugin whose ui module is not valid" }
+
+[[mutant]]
+id = "desktop plugins: a root may hold the layer of a plugin that left the list"
+file = 'plugins/ui/desktop/src/page/service/plugins.ts'
+find = """          if (listed) holders += 1;
+          return listed;"""
+replace = """          holders += 1;
+          return true;"""
+catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "keeps the layer of a plugin that left the list open while a root holds it, lets no new root hold it, and builds its replacement only after it closed" }
+
+[[mutant]]
+id = "desktop plugins: the layer of a plugin that left closes while a root holds it"
+file = 'plugins/ui/desktop/src/page/service/plugins.ts'
+find = '!listed && holders === 0 ?'
+replace = '!listed ?'
+catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "keeps the layer of a plugin that left the list open while a root holds it, lets no new root hold it, and builds its replacement only after it closed" }
+
+[[mutant]]
+id = "desktop roots: a root is shown without holding its plugin's layer"
+file = 'plugins/ui/desktop/src/page/roots.ts'
+find = 'const held = plan._tag === "Show" ? yield* Scope.provide(plan.hold, scope) : true;'
+replace = 'const held = true;'
+catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = "shows two roots of the same Feature from one plugin layer and one daemon subscription, an error naming the Feature in a root whose props do not decode, and that no plugin provides a Feature no plugin has, and closes the layer of a plugin that leaves only after its roots are gone" }
+
+[[mutant]]
+id = "desktop plugins: a plugin that failed to load is not tried again"
+file = 'plugins/ui/desktop/src/page/service/plugins.ts'
+find = """                plugin._tag === "Loaded" &&
+"""
+replace = ""
+catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "opened while pico/server is down, runs the plugins it ran last from the device store, never imports a stored bundle whose text does not match its sha256, and loads pico/server's copy once it is back" }
+
+[[mutant]]
+id = "desktop plugins: a bundle from pico/ui/source is imported unchecked"
+file = 'plugins/ui/desktop/src/page/service/plugins.ts'
+find = """                Effect.flatMap(checked(bundle)),
+"""
+replace = ""
+catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "never imports a bundle whose text from pico/ui/source does not hash to the sha256 pico/ui/list gave, and names the plugin and both hashes" }
+
+[[mutant]]
+id = "desktop plugins: every load of a plugin shares one query cache"
+file = 'plugins/ui/desktop/src/page/service/plugins.ts'
+find = """const queriesOf = (bundle: Bundle) =>
+  Query.layer().pipe("""
+replace = """const shared = Effect.runSync(
+  Effect.flatMap(Scope.make(), (scope) => Layer.buildWithScope(Query.layer(), scope)),
+);
+const queriesOf = (bundle: Bundle) =>
+  Layer.succeedContext(shared).pipe("""
+catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "gives a changed bundle a query cache of its own, so its queries answer with its definitions rather than the old bundle's" }

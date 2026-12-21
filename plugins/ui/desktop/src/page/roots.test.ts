@@ -31,6 +31,7 @@ const todoFrom = (sha256: string) =>
       sha256: sha256 as Plugin["sha256"],
       context,
       tabs: TodoUi.tabs,
+      hold: Effect.succeed(true),
     }),
   );
 

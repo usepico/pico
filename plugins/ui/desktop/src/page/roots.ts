@@ -23,6 +23,7 @@ export type Plan =
       readonly key: string;
       readonly feature: string;
       readonly context: Context.Context<never>;
+      readonly hold: Effect.Effect<boolean, never, Scope.Scope>;
       readonly props: unknown;
     }
   | { readonly _tag: "Problem"; readonly key: string; readonly text: string };
@@ -66,6 +67,7 @@ const planRoot = (plugins: ReadonlyArray<Plugin>, root: Root): Effect.Effect<Pla
         key: `${found.plugin.plugin} ${found.plugin.sha256} ${root.feature} ${props}`,
         feature: root.feature,
         context: found.plugin.context,
+        hold: found.plugin.hold,
         props: decoded,
       }),
     }),
@@ -111,7 +113,8 @@ const mounted = (
       }).pipe(Effect.provideContext(plan.context));
 
 // Shows each planned root in an element of its own under container, in plan order, and on each
-// change of the plugins keeps the roots whose key is unchanged, so they keep their state.
+// change of the plugins keeps the roots whose key is unchanged, so they keep their state. A root
+// holds its plugin's layer while it is shown, and is not shown once that plugin has left the list.
 export const showRoots = (container: HTMLElement, extra: ReadonlyArray<Root>) =>
   Effect.gen(function* () {
     const plugins = yield* Plugins;
@@ -128,8 +131,8 @@ export const showRoots = (container: HTMLElement, extra: ReadonlyArray<Root>) =>
           for (const [key, root] of shown)
             if (!plans.some((plan) => plan.key === key)) {
               shown.delete(key);
-              yield* Scope.close(root.scope, Exit.void);
               root.element.remove();
+              yield* Scope.close(root.scope, Exit.void);
             }
           for (const plan of plans) {
             const existing = shown.get(plan.key);
@@ -137,9 +140,14 @@ export const showRoots = (container: HTMLElement, extra: ReadonlyArray<Root>) =>
               container.append(existing.element);
               continue;
             }
+            const scope = yield* Scope.fork(outer, "sequential");
+            const held = plan._tag === "Show" ? yield* Scope.provide(plan.hold, scope) : true;
+            if (!held) {
+              yield* Scope.close(scope, Exit.void);
+              continue;
+            }
             const element = document.createElement("div");
             container.append(element);
-            const scope = yield* Scope.fork(outer, "sequential");
             next += 1;
             yield* mounted(plan, element, `root-${next}`).pipe(Scope.provide(scope));
             shown.set(plan.key, { element, scope });

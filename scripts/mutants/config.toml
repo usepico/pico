@@ -277,3 +277,25 @@ find = '''
 replace = '''
                   "effect/never/*"'''
 catcher = { test = 'scripts/oxlint-rules.test.ts', title = "keeps a plugin's front-end code off the connection, the device database and the window's own code, and leaves the plugin's other code alone" }
+
+[[mutant]]
+id = "ui rule: a module a ./ui entry imports is not checked in turn"
+file = 'scripts/ui-reaches.ts'
+find = 'queue.push({ file: next, via: [...via, next] });'
+replace = 'void next;'
+catcher = { test = 'scripts/desktop-deps.test.ts', title = "fails a plugin's ./ui entry or a view of the window that reaches the device database, the socket or the window's services through a module of its own" }
+
+[[mutant]]
+id = "ui rule: the window's views are not checked"
+file = 'scripts/ui-reaches.ts'
+find = '''    ...files.filter(isView),
+'''
+replace = ''
+catcher = { test = 'scripts/desktop-deps.test.ts', title = "fails a plugin's ./ui entry or a view of the window that reaches the device database, the socket or the window's services through a module of its own" }
+
+[[mutant]]
+id = "ui rule: the window's service files are open to a view"
+file = 'scripts/ui-reaches.ts'
+find = ' || targets.some(bannedFile)'
+replace = ''
+catcher = { test = 'scripts/desktop-deps.test.ts', title = "fails a plugin's ./ui entry or a view of the window that reaches the device database, the socket or the window's services through a module of its own" }

@@ -5,6 +5,7 @@ import { apiReaches } from "./api-reaches.ts";
 import { desktopOnlyReaches } from "./desktop-only.ts";
 import { pluginReaches } from "./plugin-reaches.ts";
 import { type Reach, reaches } from "./module-reaches.ts";
+import { uiReaches } from "./ui-reaches.ts";
 import { picoName, publishedIn } from "./package-exports.ts";
 import { packageName, packageNames, scope } from "./package-names.ts";
 import {
@@ -72,7 +73,13 @@ const layerRoots = new Set(layerNames.map((layer) => layers[layer].dir.split("/"
 
 export type Violation =
   | {
-      readonly kind: "layer" | "testImport" | "pluginReach" | "apiReach" | "desktopImport";
+      readonly kind:
+        | "layer"
+        | "testImport"
+        | "pluginReach"
+        | "apiReach"
+        | "uiReach"
+        | "desktopImport";
       readonly file: string;
       readonly line: number;
       readonly specifier: string;
@@ -254,6 +261,7 @@ export const checkDeps = (givenRoot: string, files: ReadonlyArray<string>): Viol
       isHelperFile: (file) => isHelper(file, packageOfPath(file)),
     }),
     ...apiReaches(root, files),
+    ...uiReaches(root, files),
     ...packageNames(root, files),
     ...desktopOnlyReaches(root, files),
   ];

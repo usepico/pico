@@ -1,3 +1,3 @@
-import { launchWindow } from "./window.ts";
+import { importInPage, launchWindow } from "./window.ts";
 
-launchWindow([]);
+launchWindow([], importInPage);

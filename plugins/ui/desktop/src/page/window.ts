@@ -9,7 +9,7 @@ import { FrontEnd } from "./service/front-end.ts";
 import type { ImportBundle } from "./service/plugins.ts";
 import { Shell } from "./view/shell.ts";
 
-const importInPage: ImportBundle = (text) =>
+export const importInPage: ImportBundle = (text) =>
   Effect.acquireUseRelease(
     Effect.sync(() => URL.createObjectURL(new Blob([text], { type: "text/javascript" }))),
     (url) => Effect.tryPromise({ try: (): Promise<unknown> => import(url), catch: String }),
@@ -24,7 +24,7 @@ const elementById = (id: string) => {
 
 // Shows the shell in #root and below it, in #plugins, a root for each Feature the plugins list in
 // their tabs, then one for each of extra.
-export const launchWindow = (extra: ReadonlyArray<Root>) => {
+export const launchWindow = (extra: ReadonlyArray<Root>, importBundle: ImportBundle) => {
   const root = elementById("root");
   const plugins = elementById("plugins");
   Layer.launch(
@@ -37,7 +37,7 @@ export const launchWindow = (extra: ReadonlyArray<Root>) => {
           launch: launchIn(location.search),
           origin: location.origin,
           store: DeviceDb(new URL("worker.js", location.href).href),
-          importBundle: importInPage,
+          importBundle,
         }),
       ),
     ),

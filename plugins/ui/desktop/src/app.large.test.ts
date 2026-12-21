@@ -7,6 +7,7 @@ import { tempDir } from "@usepico/kernel/testing";
 import { exists, occupy, picoHome, picoHomeAt, startServer } from "../test/daemon.ts";
 import { BuiltApp, BuiltRootsApp, envWith, openApp, quit, type Window } from "../test/electron.ts";
 import { agentAt, Fixtures } from "../test/plugins.ts";
+import type { Layers } from "../test/roots-page.ts";
 
 const launch = (args: ReadonlyArray<string>, options: { readonly userData?: string } = {}) =>
   Effect.gen(function* () {
@@ -40,6 +41,12 @@ const addInWindow = ({ page }: Window, text: string) =>
     await page.getByRole("textbox", { name: "New todo" }).first().fill(text);
     await page.getByRole("button", { name: "Add" }).first().click();
   });
+
+// What test/roots-page.ts counted of the plugin layers the window built and closed.
+const layersOf = ({ page }: Window) =>
+  Effect.promise((): Promise<Layers> =>
+    page.evaluate(() => (globalThis as unknown as { layers: Layers }).layers),
+  );
 
 const todosShown = (window: Window) =>
   Effect.promise(() => todoList(window).first().getByRole("listitem").allInnerTexts());
@@ -205,7 +212,7 @@ layer(Layer.mergeAll(BuiltApp.layer, BuiltRootsApp.layer, Fixtures.layer), {
   );
 
   it.effect(
-    "shows two roots of the same Feature from one plugin layer and one daemon subscription, an error naming the Feature in a root whose props do not decode, and that no plugin provides a Feature no plugin has",
+    "shows two roots of the same Feature from one plugin layer and one daemon subscription, an error naming the Feature in a root whose props do not decode, and that no plugin provides a Feature no plugin has, and closes the layer of a plugin that leaves only after its roots are gone",
     () =>
       Effect.gen(function* () {
         const { home, serverDir } = yield* picoHome;
@@ -232,6 +239,21 @@ layer(Layer.mergeAll(BuiltApp.layer, BuiltRootsApp.layer, Fixtures.layer), {
         );
         expect(yield* todosShown(window)).toStrictEqual(["buy milk", "from agent"]);
         expect(yield* agent.subscriptions).toStrictEqual({ _tag: "Success", output: 1 });
+        expect(yield* layersOf(window)).toStrictEqual({ builds: 1, todoListsAtClose: [] });
+
+        yield* server.stop;
+        yield* seen(window, "Disconnected");
+        yield* startServer(home, serverDir, [ui, badUi]);
+        yield* Effect.promise(() =>
+          todoList(window).first().waitFor({ state: "detached", timeout: 15_000 }),
+        );
+        yield* Effect.promise(() =>
+          window.page.waitForFunction(
+            () =>
+              (globalThis as unknown as { layers: Layers }).layers.todoListsAtClose.length === 1,
+          ),
+        );
+        expect(yield* layersOf(window)).toStrictEqual({ builds: 1, todoListsAtClose: [0] });
       }).pipe(Effect.scoped),
     120_000,
   );

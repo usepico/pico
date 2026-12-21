@@ -5,7 +5,6 @@ import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import * as Random from "effect/Random";
 import * as Stream from "effect/Stream";
 import * as Query from "effect/ui/Query";
-import * as QueryPersistence from "effect/ui/QueryPersistence";
 import type { Launch } from "../../launch.ts";
 import { type ConnectionState, ConnectionStatus, Probe, probeKey, WriteProbe } from "../api.ts";
 import { Connection, type Link } from "./connection.ts";
@@ -48,14 +47,6 @@ const writeProbe = WriteProbe.toLayer(
   }),
 );
 
-// Persisted query answers stay on the device for this long after their last save, so a window that
-// starts while pico/server is down shows what it showed last.
-const keptFor = "30 days";
-
-const queries = Query.layer().pipe(
-  Layer.provide(QueryPersistence.layerKvs({ prefix: "query", maxAge: keptFor })),
-);
-
 export const FrontEnd = ({
   launch,
   origin,
@@ -68,7 +59,7 @@ export const FrontEnd = ({
   readonly importBundle: ImportBundle;
 }) =>
   Layer.mergeAll(connectionStatus, probe, writeProbe, Plugins.layer(importBundle)).pipe(
-    Layer.provideMerge(Layer.mergeAll(queries, DaemonLive)),
+    Layer.provideMerge(Layer.mergeAll(Query.layer(), DaemonLive)),
     Layer.provideMerge(Connection.layer(launch, origin)),
     Layer.provide(store),
     Layer.provide(FetchHttpClient.layer),

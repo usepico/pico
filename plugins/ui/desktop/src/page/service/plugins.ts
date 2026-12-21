@@ -1,5 +1,6 @@
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
@@ -10,7 +11,8 @@ import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as Feature from "effect/ui/Feature";
-import type * as Query from "effect/ui/Query";
+import * as Query from "effect/ui/Query";
+import * as QueryPersistence from "effect/ui/QueryPersistence";
 import { UiApi } from "@usepico/ui/api";
 import { Daemon, type UiModule } from "@usepico/ui/client";
 import { Connection } from "./connection.ts";
@@ -22,6 +24,9 @@ export type Plugin =
       readonly _tag: "Loaded";
       readonly context: Context.Context<never>;
       readonly tabs: ReadonlyArray<Feature.Any>;
+      // Keeps the plugin's layer open until the caller's scope closes; false once the plugin has
+      // left the list, when its layer is closing.
+      readonly hold: Effect.Effect<boolean, never, Scope.Scope>;
     })
   | (Bundle & { readonly _tag: "Broken"; readonly problem: string });
 
@@ -33,12 +38,69 @@ const listKey = "bundles";
 const textKey = (sha256: string) => `bundle/${sha256}`;
 const keyOf = (bundle: Bundle) => `${bundle.plugin} ${bundle.sha256}`;
 
+// A plugin's persisted query answers stay on the device for this long after their last save, so a
+// window that starts while pico/server is down shows what it showed last.
+const keptFor = "7 days";
+
+// Each load of a plugin gets a query cache of its own: a cache keeps the first definition of each
+// query name, so a changed bundle in a shared one would get the old bundle's answers and schemas.
+const queriesOf = (bundle: Bundle) =>
+  Query.layer().pipe(
+    Layer.provide(
+      QueryPersistence.layerKvs({ prefix: bundle.plugin, maxAge: keptFor, version: bundle.sha256 }),
+    ),
+  );
+
 const sha256Of = (text: string) =>
   Effect.promise(() => crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))).pipe(
     Effect.map((digest) =>
       Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join(""),
     ),
   );
+
+const checked = (bundle: Bundle) => (text: string) =>
+  Effect.flatMap(sha256Of(text), (actual) =>
+    actual === bundle.sha256
+      ? Effect.succeed(text)
+      : Effect.fail(
+          `the bundle of ${bundle.plugin} failed its checksum: wanted sha256 ${bundle.sha256} but got ${actual}`,
+        ),
+  );
+
+// The roots of a plugin hold its layer; once the plugin has left the list no new root may, and the
+// layer closes after the last root let go, so no root runs on a closed layer.
+const leaseOn = (scope: Scope.Closeable) =>
+  Effect.map(Deferred.make<void>(), (idle) => {
+    let listed = true;
+    let holders = 0;
+    const settle = Effect.suspend(() =>
+      !listed && holders === 0 ? Deferred.succeed(idle, undefined) : Effect.void,
+    );
+    return {
+      hold: Effect.acquireRelease(
+        Effect.sync(() => {
+          if (listed) holders += 1;
+          return listed;
+        }),
+        (held) =>
+          held
+            ? Effect.andThen(
+                Effect.sync(() => {
+                  holders -= 1;
+                }),
+                settle,
+              )
+            : Effect.void,
+      ),
+      leave: Effect.andThen(
+        Effect.sync(() => {
+          listed = false;
+        }),
+        settle,
+      ),
+      close: Effect.andThen(Deferred.await(idle), Scope.close(scope, Exit.void)),
+    };
+  });
 
 const uiModuleOf = (plugin: string, exports: unknown): UiModule | string => {
   const exported = (name: string) =>
@@ -74,26 +136,26 @@ export class Plugins extends Context.Service<
     Layer.effect(
       Plugins,
       Effect.gen(function* () {
-        const base = yield* Effect.context<Daemon | Query.Cache>();
+        const base = yield* Effect.context<Daemon | KeyValueStore.KeyValueStore>();
         const daemon = yield* Daemon;
         const connection = yield* Connection;
         const store = yield* KeyValueStore.KeyValueStore;
         const outer = yield* Effect.scope;
         const state = yield* SubscriptionRef.make<ReadonlyArray<Plugin>>([]);
-        const scopes = new Map<string, Scope.Closeable>();
+        const leases = new Map<
+          string,
+          { readonly leave: Effect.Effect<void>; readonly close: Effect.Effect<void> }
+        >();
 
         const load = (bundle: Bundle, text: Effect.Effect<string, string>) =>
           Effect.gen(function* () {
-            const checked = yield* text;
-            const actual = yield* sha256Of(checked);
-            if (actual !== bundle.sha256)
-              return yield* Effect.fail(
-                `the bundle of ${bundle.plugin} failed its checksum: wanted sha256 ${bundle.sha256} but got ${actual}`,
-              );
-            const ui = uiModuleOf(bundle.plugin, yield* importBundle(checked));
+            const ui = uiModuleOf(bundle.plugin, yield* importBundle(yield* text));
             if (typeof ui === "string") return yield* Effect.fail(ui);
             const scope = yield* Scope.fork(outer, "sequential");
-            const context = yield* Layer.buildWithScope(ui.layer, scope).pipe(
+            const context = yield* Layer.buildWithScope(
+              ui.layer.pipe(Layer.provide(queriesOf(bundle))),
+              scope,
+            ).pipe(
               Effect.provideContext(base),
               Effect.catchCause((cause) =>
                 Effect.andThen(
@@ -104,34 +166,45 @@ export class Plugins extends Context.Service<
                 ),
               ),
             );
-            scopes.set(keyOf(bundle), scope);
-            return { ...bundle, _tag: "Loaded", context, tabs: ui.tabs } satisfies Plugin;
+            const lease = yield* leaseOn(scope);
+            leases.set(keyOf(bundle), lease);
+            return {
+              ...bundle,
+              _tag: "Loaded",
+              context,
+              tabs: ui.tabs,
+              hold: lease.hold,
+            } satisfies Plugin;
           }).pipe(
             Effect.catch((problem) =>
               Effect.succeed<Plugin>({ ...bundle, _tag: "Broken", problem }),
             ),
           );
 
-        // Keeps each listed plugin already loaded from the same sha256, closes the layers of the rest
-        // first, then loads the new ones, in list order.
+        // Keeps each listed plugin loaded from the same sha256 and tries the rest again. A plugin
+        // that leaves is published as gone first, and its layer closes once its roots let go, before
+        // any new layer builds.
         const show = (
           listed: ReadonlyArray<Bundle>,
           textOf: (bundle: Bundle) => Effect.Effect<string, string>,
         ) =>
           Effect.gen(function* () {
-            const same = (a: Bundle) => (b: Bundle) =>
-              a.plugin === b.plugin && a.sha256 === b.sha256;
-            const kept = (yield* SubscriptionRef.get(state)).filter((plugin) =>
-              listed.some(same(plugin)),
+            const kept = (yield* SubscriptionRef.get(state)).filter(
+              (plugin) =>
+                plugin._tag === "Loaded" &&
+                listed.some((bundle) => keyOf(bundle) === keyOf(plugin)),
             );
-            for (const [key, scope] of scopes)
-              if (!kept.some((loaded) => keyOf(loaded) === key)) {
-                scopes.delete(key);
-                yield* Scope.close(scope, Exit.void);
-              }
+            const leaving = [...leases].filter(
+              ([key]) => !kept.some((loaded) => keyOf(loaded) === key),
+            );
+            for (const [key, lease] of leaving) {
+              leases.delete(key);
+              yield* lease.leave;
+            }
             yield* SubscriptionRef.set(state, kept);
+            for (const [, lease] of leaving) yield* lease.close;
             const next = yield* Effect.forEach(listed, (bundle) => {
-              const loaded = kept.find(same(bundle));
+              const loaded = kept.find((plugin) => keyOf(plugin) === keyOf(bundle));
               return loaded === undefined ? load(bundle, textOf(bundle)) : Effect.succeed(loaded);
             });
             yield* SubscriptionRef.set(state, next);
@@ -143,10 +216,11 @@ export class Plugins extends Context.Service<
             Effect.flatMap((text) =>
               text === undefined
                 ? Effect.fail(`the bundle of ${bundle.plugin} is not on this device`)
-                : Effect.succeed(text),
+                : checked(bundle)(text),
             ),
           );
 
+        // A stored text that fails its checksum is replaced by the daemon's, checked in turn.
         const fetchedText = (bundle: Bundle) =>
           cachedText(bundle).pipe(
             Effect.catch(() =>
@@ -154,6 +228,7 @@ export class Plugins extends Context.Service<
                 Effect.mapError((failed) =>
                   failed._tag === "Failed" ? failed.message : failed.reason,
                 ),
+                Effect.flatMap(checked(bundle)),
                 Effect.tap((text) => Effect.ignore(store.set(textKey(bundle.sha256), text))),
               ),
             ),

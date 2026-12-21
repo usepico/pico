@@ -7,7 +7,8 @@ const desktop = join(import.meta.dirname, "..");
 
 const contentSecurityPolicy = [
   "default-src 'none'",
-  // A plugin's bundle is imported from a blob: URL, and only after its text matched its sha256.
+  // Plugin bundles are imported from blob: URLs. Only code already running in the window can make
+  // one, and every module the window imports itself is checked against its sha256 first.
   "script-src 'self' 'wasm-unsafe-eval' blob:",
   "worker-src 'self'",
   "connect-src 'self' ws://127.0.0.1:*",

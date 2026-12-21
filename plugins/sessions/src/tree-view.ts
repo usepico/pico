@@ -15,7 +15,7 @@ export class Lists extends Query.StreamService<Lists>()("pico/sessions/Lists", {
   persist: true,
 }) {}
 
-export const TreeMessage = UiSchema.TaggedEnum({ ClickedSession: { session: SessionId } });
+const TreeMessage = UiSchema.TaggedEnum({ ClickedSession: { session: SessionId } });
 
 const sessionItem = (
   h: Html.H<typeof TreeMessage.Type>,

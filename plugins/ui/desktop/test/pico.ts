@@ -111,14 +111,17 @@ export const startDaemon = (home: {
       ),
       (child) => Effect.promise(() => (child.kill("SIGTERM"), child.exited)),
     );
-    let stdout = "";
-    const reading = (async () => {
-      for await (const chunk of child.stdout) stdout += new TextDecoder().decode(chunk);
-    })();
-    void reading;
-    while (!readyLine.test(stdout) && child.exitCode === null) yield* Effect.sleep("20 millis");
-    if (!readyLine.test(stdout))
-      return yield* Effect.die(`the daemon exited ${child.exitCode} before it was ready`);
+    const out = { stdout: "", stderr: "" };
+    for (const name of ["stdout", "stderr"] as const)
+      void (async () => {
+        for await (const chunk of child[name]) out[name] += new TextDecoder().decode(chunk);
+      })();
+    while (!readyLine.test(out.stdout) && child.exitCode === null) yield* Effect.sleep("20 millis");
+    if (!readyLine.test(out.stdout))
+      return yield* Effect.die(
+        `the daemon exited ${child.exitCode} before it was ready: ${out.stderr}`,
+      );
+    const stdout = out.stdout;
     return {
       report: stdout,
       stop: Effect.promise(async () => {

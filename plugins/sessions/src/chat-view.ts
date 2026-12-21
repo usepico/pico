@@ -20,7 +20,7 @@ export class Send extends Command.Service<Send>()("pico/sessions/Send", {
   error: Schema.String,
 }) {}
 
-export const ChatMessage = UiSchema.TaggedEnum({
+const ChatMessage = UiSchema.TaggedEnum({
   Typed: { text: Schema.String },
   Submitted: {},
   Sent: {},

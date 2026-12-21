@@ -503,6 +503,20 @@ catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title 
 [[mutant]]
 id = "desktop front-end: the window runs no plugins"
 file = 'plugins/ui/desktop/src/page/service/front-end.ts'
-find = 'Layer.mergeAll(connectionStatus, probe, writeProbe, Plugins.layer(importBundle))'
+find = 'Layer.mergeAll(connectionStatus, probe, writeProbe, Plugins.layer(importBundle, launch))'
 replace = 'Layer.mergeAll(connectionStatus, probe, writeProbe)'
 catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = "shows each Feature a plugin lists in its tabs with the daemon's data, sees an add from the window and one from an agent within 2 s, and names a plugin whose ui module is not valid" }
+
+[[mutant]]
+id = "desktop plugins: a window that starts online runs the stored list first"
+file = 'plugins/ui/desktop/src/page/service/plugins.ts'
+find = 'Effect.flatMap((offline) => (offline ? fromDevice : Effect.void)),'
+replace = 'Effect.flatMap(() => fromDevice),'
+catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "opened while pico/server is up, runs only the plugins pico/server lists, never one the device store kept from before" }
+
+[[mutant]]
+id = "desktop plugins: every home shares the device store's keys"
+file = 'plugins/ui/desktop/src/page/service/plugins.ts'
+find = 'const home = launch._tag === "Home" ? launch.serverDir : "";'
+replace = 'const home = "";'
+catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "keeps each home's plugins apart in one device store: another home opened while its pico/server is down runs none of them, and its pico/server's list removes none of their bundles" }

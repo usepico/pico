@@ -143,6 +143,8 @@ const describeImports = (layer: LayerName): string => {
 
 const layerRule = `the layer table in scripts/check-deps.ts`;
 
+const uiClient = "@usepico/ui/client";
+
 export const workspacePackages = (root: string): Packages<Package> => {
   const publishedBy = publishedIn(root);
 
@@ -209,8 +211,10 @@ export const checkDeps = (givenRoot: string, files: ReadonlyArray<string>): Viol
       const tests = testCode ? [`${target.name}/api`, target.name] : [];
       if (testCode && own.layer === "plugin" && specifier === `${target.name}/testing`)
         return undefined;
-      if ([`${target.name}/api`, ...tests].includes(specifier)) return undefined;
-      return `a plugin reaches another plugin only through its /api entry, ${target.name}/api (${layerRule})`;
+      if ([`${target.name}/api`, ...tests].includes(specifier) || specifier === uiClient)
+        return undefined;
+      const client = target.name === "@usepico/ui" ? `, and pico/ui also through ${uiClient}` : "";
+      return `a plugin reaches another plugin only through its /api entry, ${target.name}/api${client} (${layerRule})`;
     }
     const subpath = name === undefined ? undefined : `.${specifier.slice(name.length)}`;
     if (subpath === undefined || !packages.publishedBy(target.root).subpaths.has(subpath))

@@ -4,6 +4,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import * as Schema from "effect/Schema";
@@ -15,6 +16,7 @@ import * as Query from "effect/ui/Query";
 import * as QueryPersistence from "effect/ui/QueryPersistence";
 import { UiApi } from "@usepico/ui/api";
 import { Daemon, type UiModule } from "@usepico/ui/client";
+import type { Launch } from "../../launch.ts";
 import { Connection } from "./connection.ts";
 
 export type Bundle = (typeof UiApi.actions.list.output.Type)[number];
@@ -126,20 +128,26 @@ const uiModuleOf = (plugin: string, exports: unknown): UiModule | string => {
 
 // The plugins whose front-end code the window runs: the bundles pico/ui/list answers, each checked
 // against its sha256, imported, and its layer built once for every root that shows its Features.
-// The last list and each bundle's text stay in the device store, so a window that starts while
-// pico/server is down shows the plugins it showed before.
+// The last list, each bundle's text and the plugins' persisted answers stay in the device store
+// under the home's own keys, so a window that starts while pico/server is down shows the plugins
+// it showed before for that home.
 export class Plugins extends Context.Service<
   Plugins,
   { readonly plugins: Stream.Stream<ReadonlyArray<Plugin>> }
 >()("pico/ui-desktop/Plugins") {
-  static readonly layer = (importBundle: ImportBundle) =>
+  static readonly layer = (importBundle: ImportBundle, launch: Launch) =>
     Layer.effect(
       Plugins,
       Effect.gen(function* () {
-        const base = yield* Effect.context<Daemon | KeyValueStore.KeyValueStore>();
+        const home = launch._tag === "Home" ? launch.serverDir : "";
+        const store = KeyValueStore.prefix(yield* KeyValueStore.KeyValueStore, `${home}/`);
+        const base = Context.add(
+          yield* Effect.context<Daemon>(),
+          KeyValueStore.KeyValueStore,
+          store,
+        );
         const daemon = yield* Daemon;
         const connection = yield* Connection;
-        const store = yield* KeyValueStore.KeyValueStore;
         const outer = yield* Effect.scope;
         const state = yield* SubscriptionRef.make<ReadonlyArray<Plugin>>([]);
         const leases = new Map<
@@ -277,7 +285,17 @@ export class Plugins extends Context.Service<
           ),
         );
 
-        yield* fromDevice.pipe(
+        // The stored list runs only in a window that starts without pico/server: once connected,
+        // pico/server's list decides which modules run at all, as a module's top level cannot be
+        // undone.
+        const startsOffline = connection.links.pipe(
+          Stream.filter((link) => link._tag !== "Connecting"),
+          Stream.runHead,
+          Effect.map(Option.exists((link) => link._tag === "Disconnected")),
+        );
+
+        yield* startsOffline.pipe(
+          Effect.flatMap((offline) => (offline ? fromDevice : Effect.void)),
           Effect.andThen(
             connection.links.pipe(
               Stream.filter((link) => link._tag === "Connected"),

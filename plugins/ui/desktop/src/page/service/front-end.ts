@@ -58,7 +58,7 @@ export const FrontEnd = ({
   readonly store: Layer.Layer<KeyValueStore.KeyValueStore, unknown>;
   readonly importBundle: ImportBundle;
 }) =>
-  Layer.mergeAll(connectionStatus, probe, writeProbe, Plugins.layer(importBundle)).pipe(
+  Layer.mergeAll(connectionStatus, probe, writeProbe, Plugins.layer(importBundle, launch)).pipe(
     Layer.provideMerge(Layer.mergeAll(Query.layer(), DaemonLive)),
     Layer.provideMerge(Connection.layer(launch, origin)),
     Layer.provide(store),

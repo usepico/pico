@@ -145,6 +145,22 @@ describe("ui rule", () => {
     ).toEqual([]);
   });
 
+  it("passes a plugin of its own that imports Daemon from @usepico/ui/client, and still fails one that imports another entry of pico/ui", () => {
+    expect(
+      messages({
+        ...uiPackages,
+        "plugins/notes/package.json": {
+          name: "@usepico/notes",
+          exports: { ".": "./src/index.ts", "./ui": "./src/ui.ts" },
+        },
+        "plugins/notes/src/ui.ts": 'import { Daemon } from "@usepico/ui/client";\n',
+        "plugins/notes/src/index.ts": 'import "@usepico/ui";\n',
+      }),
+    ).toEqual([
+      `plugins/notes/src/index.ts:1 imports @usepico/ui: a plugin reaches another plugin only through its /api entry, @usepico/ui/api, and pico/ui also through @usepico/ui/client ${table}`,
+    ]);
+  });
+
   it("fails a plugin's ./ui entry or a view of the window that reaches a package.json imports alias, which the rule does not follow", () => {
     expect(
       messages({

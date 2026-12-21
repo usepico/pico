@@ -314,3 +314,10 @@ find = '''    ...uiReaches(root, files),
 '''
 replace = ''
 catcher = { test = 'scripts/desktop-deps.test.ts', title = "fails a plugin's ./ui entry or a view of the window that reaches the device database, the socket or the window's services through a module of its own" }
+
+[[mutant]]
+id = "check-deps: a plugin may not import Daemon from @usepico/ui/client"
+file = 'scripts/check-deps.ts'
+find = ' || specifier === uiClient)'
+replace = ')'
+catcher = { test = 'scripts/desktop-deps.test.ts', title = "passes a plugin of its own that imports Daemon from @usepico/ui/client, and still fails one that imports another entry of pico/ui" }

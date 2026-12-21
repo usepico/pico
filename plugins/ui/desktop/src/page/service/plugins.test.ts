@@ -87,7 +87,7 @@ const pluginsWith = (
         ? ({ _tag: "NoHome", problem: "no home in this test" } as const)
         : ({ _tag: "Home", serverDir } as const);
     const context = yield* Layer.build(
-      Plugins.layer(importBundle).pipe(
+      Plugins.layer(importBundle, launch).pipe(
         Layer.provide(Layer.effect(Daemon, Daemon.useSync(daemon)).pipe(Layer.provide(DaemonLive))),
         Layer.provideMerge(Connection.layer(launch, yield* serveRoutes(launch))),
         Layer.provide(Layer.succeedContext(store)),
@@ -321,7 +321,7 @@ describe("the plugins the window runs", () => {
         }).pipe(Effect.scoped);
         const notes = sha256Of(notesText);
         const kvs = Context.get(store, KeyValueStore.KeyValueStore);
-        yield* kvs.set(`bundle/${notes}`, "// tampered\n");
+        yield* kvs.set(`${serverDir}/bundle/${notes}`, "// tampered\n");
         served.imported.length = 0;
 
         const { until, reconnect } = yield* pluginsWith(serverDir, store, served.importBundle);
@@ -334,7 +334,7 @@ describe("the plugins the window runs", () => {
         yield* reconnect(startServer(home, serverDir, servedPlugins));
         yield* until(loaded("acme/notes", notes));
         expect(served.imported).toStrictEqual([textA, notesText]);
-        expect(yield* kvs.get(`bundle/${notes}`)).toBe(notesText);
+        expect(yield* kvs.get(`${serverDir}/bundle/${notes}`)).toBe(notesText);
       }).pipe(Effect.scoped),
     30_000,
   );
@@ -426,6 +426,80 @@ describe("the plugins the window runs", () => {
           "the ui module of acme/notes does not provide an export named 'layer'",
         ]);
         expect(served.imported.toSorted()).toStrictEqual([badText, notesText, textA].toSorted());
+      }).pipe(Effect.scoped),
+    30_000,
+  );
+
+  it.effect(
+    "opened while pico/server is up, runs only the plugins pico/server lists, never one the device store kept from before",
+    () =>
+      Effect.gen(function* () {
+        const { home, serverDir } = yield* picoHome;
+        yield* writeFile(`${home}/todo.js`, textA);
+        yield* writeFile(`${home}/notes.js`, notesText);
+        const store = yield* deviceStore;
+        const served = bundles([textA]);
+        yield* Effect.gen(function* () {
+          yield* startServer(home, serverDir, [
+            withUi,
+            naming("todo", `${home}/todo.js`),
+            naming("notes", `${home}/notes.js`),
+          ]);
+          const { until } = yield* pluginsWith(serverDir, store, served.importBundle);
+          yield* until((plugins) => plugins.length === 2);
+        }).pipe(Effect.scoped);
+        served.imported.length = 0;
+
+        yield* startServer(home, serverDir, [withUi, naming("todo", `${home}/todo.js`)]);
+        const { until } = yield* pluginsWith(serverDir, store, served.importBundle);
+        yield* until(loaded("acme/todo", sha256Of(textA)));
+        expect(served.imported).toStrictEqual([textA]);
+      }).pipe(Effect.scoped),
+    30_000,
+  );
+
+  it.effect(
+    "keeps each home's plugins apart in one device store: another home opened while its pico/server is down runs none of them, and its pico/server's list removes none of their bundles",
+    () =>
+      Effect.gen(function* () {
+        const first = yield* picoHome;
+        yield* writeFile(`${first.home}/notes.js`, notesText);
+        const store = yield* deviceStore;
+        const served = bundles([textA]);
+        yield* Effect.gen(function* () {
+          yield* startServer(first.home, first.serverDir, [
+            withUi,
+            naming("notes", `${first.home}/notes.js`),
+          ]);
+          const { until } = yield* pluginsWith(first.serverDir, store, served.importBundle);
+          yield* until(loaded("acme/notes", sha256Of(notesText)));
+        }).pipe(Effect.scoped);
+        served.imported.length = 0;
+
+        const second = yield* picoHome;
+        yield* writeFile(`${second.home}/todo.js`, textA);
+        const { until, reconnect } = yield* pluginsWith(
+          second.serverDir,
+          store,
+          served.importBundle,
+        );
+        yield* reconnect(
+          startServer(second.home, second.serverDir, [
+            withUi,
+            naming("todo", `${second.home}/todo.js`),
+          ]),
+        );
+        yield* until(loaded("acme/todo", sha256Of(textA)));
+        expect(served.imported).toStrictEqual([textA]);
+        served.imported.length = 0;
+
+        const { until: untilFirst } = yield* pluginsWith(
+          first.serverDir,
+          store,
+          served.importBundle,
+        );
+        yield* untilFirst(loaded("acme/notes", sha256Of(notesText)));
+        expect(served.imported).toStrictEqual([notesText]);
       }).pipe(Effect.scoped),
     30_000,
   );

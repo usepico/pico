@@ -332,14 +332,14 @@ id = "desktop plugins: a retry imports the bundle again"
 file = 'plugins/ui/desktop/src/page/service/plugins.ts'
 find = 'imported.get(bundle.sha256) ??'
 replace = 'undefined ??'
-catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "imports each bundle once per window: across three reconnects it neither imports a ui module that is not valid again nor one whose layer failed to build, and builds that layer again until it builds" }
+catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "imports each bundle once per window: across three reconnects it imports again neither a bundle whose import failed, nor a ui module that is not valid, nor one whose layer failed to build, and builds that layer again until it builds" }
 
 [[mutant]]
 id = "desktop plugins: an import that failed is tried again"
 file = 'plugins/ui/desktop/src/page/service/plugins.ts'
 find = 'Effect.sync(() => imported.set(bundle.sha256, exit))'
 replace = 'Effect.sync(() => Exit.isSuccess(exit) && imported.set(bundle.sha256, exit))'
-catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "imports each bundle once per window: across three reconnects it neither imports a ui module that is not valid again nor one whose layer failed to build, and builds that layer again until it builds" }
+catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "imports each bundle once per window: across three reconnects it imports again neither a bundle whose import failed, nor a ui module that is not valid, nor one whose layer failed to build, and builds that layer again until it builds" }
 
 [[mutant]]
 id = "desktop plugins: a plugin is loaded again on every list"

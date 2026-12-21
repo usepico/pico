@@ -449,7 +449,7 @@ id = "desktop roots: a root is shown without holding its plugin's layer"
 file = 'plugins/ui/desktop/src/page/roots.ts'
 find = 'const held = plan._tag === "Show" ? yield* Scope.provide(plan.hold, scope) : true;'
 replace = 'const held = true;'
-catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = "shows two roots of the same Feature from one plugin layer and one daemon subscription, an error naming the Feature in a root whose props do not decode, and that no plugin provides a Feature no plugin has, and closes the layer of a plugin that leaves only after its roots are gone" }
+catcher = { test = 'plugins/ui/desktop/src/page/roots.test.ts', title = "holds the layer of each plugin it shows a root of until that root is gone, and shows no root of a plugin whose layer it may no longer hold" }
 
 [[mutant]]
 id = "desktop plugins: a plugin that failed to load is not tried again"

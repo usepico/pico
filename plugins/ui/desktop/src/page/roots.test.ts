@@ -1,16 +1,24 @@
+// @vitest-environment happy-dom
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import type * as Scope from "effect/Scope";
 import * as Layer from "effect/Layer";
+import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as Query from "effect/ui/Query";
 import * as TodoUi from "@acme/todo/ui";
 import { Daemon } from "@usepico/ui/client";
-import type { Plugin } from "@usepico/ui-desktop/front-end";
-import { planOf } from "@usepico/ui-desktop/roots";
+import { type Plugin, Plugins } from "@usepico/ui-desktop/front-end";
+import { planOf, showRoots } from "@usepico/ui-desktop/roots";
 
 const sha = (digit: string) => digit.repeat(64);
 
-// The todo fixture's ui module, loaded from sha256 as a Plugin, over a Daemon this test never uses.
-const todoFrom = (sha256: string) =>
+// The todo fixture's ui module, loaded from sha256 as a Plugin, over a Daemon that never answers,
+// with hold as the hold of its layer.
+const todoFrom = (
+  sha256: string,
+  hold: Effect.Effect<boolean, never, Scope.Scope> = Effect.succeed(true),
+) =>
   Effect.map(
     Layer.build(
       TodoUi.layer.pipe(
@@ -18,8 +26,8 @@ const todoFrom = (sha256: string) =>
           Layer.mergeAll(
             Query.layer(),
             Layer.succeed(Daemon, {
-              call: () => Effect.die("unused"),
-              subscribe: () => Effect.die("unused"),
+              call: () => Effect.never,
+              subscribe: () => Stream.never,
             } as never),
           ),
         ),
@@ -31,7 +39,7 @@ const todoFrom = (sha256: string) =>
       sha256: sha256 as Plugin["sha256"],
       context,
       tabs: TodoUi.tabs,
-      hold: Effect.succeed(true),
+      hold,
     }),
   );
 
@@ -101,6 +109,51 @@ describe("the roots the window shows", () => {
         expect(changed.filter((key) => before.includes(key))).toStrictEqual([]);
         const gone = yield* keys([]);
         expect(gone.filter((key) => before.includes(key))).toStrictEqual([]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "holds the layer of each plugin it shows a root of until that root is gone, and shows no root of a plugin whose layer it may no longer hold",
+    () =>
+      Effect.gen(function* () {
+        let open = true;
+        let holders = 0;
+        const todo = yield* todoFrom(
+          sha("a"),
+          Effect.acquireRelease(
+            Effect.sync(() => {
+              if (open) holders += 1;
+              return open;
+            }),
+            (held) =>
+              Effect.sync(() => {
+                if (held) holders -= 1;
+              }),
+          ),
+        );
+        const list = yield* SubscriptionRef.make<ReadonlyArray<Plugin>>([]);
+        const container = document.createElement("div");
+        yield* showRoots(container, []).pipe(
+          Effect.provideService(Plugins, Plugins.of({ plugins: SubscriptionRef.changes(list) })),
+        );
+        const sections = () => container.querySelectorAll('section[aria-label="Todos"]').length;
+        // Lets the window's fibers run until check holds, or a thousand times.
+        const settled = (check: () => boolean) =>
+          Effect.yieldNow.pipe(Effect.repeat({ until: check, times: 1_000 }));
+
+        yield* SubscriptionRef.set(list, [todo]);
+        yield* settled(() => sections() === 1);
+        expect(holders).toBe(1);
+
+        yield* SubscriptionRef.set(list, []);
+        yield* settled(() => sections() === 0);
+        expect(holders).toBe(0);
+
+        open = false;
+        yield* SubscriptionRef.set(list, [todo]);
+        yield* SubscriptionRef.set(list, [todo, todo]);
+        yield* settled(() => container.children.length > 0);
+        expect([sections(), container.children.length, holders]).toStrictEqual([0, 0, 0]);
       }).pipe(Effect.scoped),
   );
 });

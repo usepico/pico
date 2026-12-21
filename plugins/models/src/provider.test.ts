@@ -1,8 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
-import { type Message, type ModelRef, type Tool, ToolCallId, ToolName } from "@usepico/models/api";
-import { anthropicEvents, type Block } from "@usepico/models/testing";
+import { type Message, type ModelRef, ToolCallId, ToolName } from "@usepico/models/api";
+import { anthropicEvents } from "@usepico/models/testing";
 import {
   devin,
   fakeModel,
@@ -11,39 +10,25 @@ import {
   status,
   stream,
 } from "../test/fake-model.ts";
-import {
-  authFile,
-  copilotKey,
-  type ReplyOutput,
-  request,
-  startModels,
-  tempDir,
-  user,
-} from "../test/models.ts";
+import { authFile, copilotKey, request, startModels, tempDir, user } from "../test/models.ts";
 import { recordingProxy } from "../test/recording-proxy.ts";
+import {
+  afterCall,
+  ollama,
+  reply1,
+  resultNames,
+  sent,
+  shared,
+  sharedResult,
+  signedCall,
+  started,
+  toolNames,
+  tools,
+} from "../test/provider.ts";
 
 const opusRef: ModelRef = { provider: "github-copilot", model: "claude-opus-5.5", effort: "high" };
 const lunaRef: ModelRef = { provider: "github-copilot", model: "gpt-6-luna" };
 const sonnetRef: ModelRef = { provider: "github-copilot", model: "claude-sonnet-5.5" };
-
-const started = Effect.gen(function* () {
-  const fake = yield* fakeModel;
-  const dir = yield* tempDir;
-  const file = yield* authFile(dir, { "github-copilot": copilotKey });
-  const models = yield* startModels({ authFile: file }, { fakeUrl: fake.url });
-  return { fake, models };
-});
-
-const signedCall: ReadonlyArray<Block> = [
-  { type: "thinking", text: "plan", signature: "sig-1" },
-  { type: "text", text: "Echoing." },
-  { type: "call", id: "call_1", name: "test_echo", input: { value: 1 } },
-];
-
-const tools: ReadonlyArray<Tool> = [
-  { name: ToolName.make("test_echo"), description: "Answer the input.", input: { type: "object" } },
-  { name: ToolName.make("test_later"), description: "Not called here.", input: { type: "object" } },
-];
 
 const textOf = (body: unknown) => JSON.stringify(body);
 
@@ -60,74 +45,6 @@ const withEnv = (name: string, value: string) =>
         else Bun.env[name] = before;
       }),
   );
-
-const reply1 = (result: ReplyOutput) => {
-  if (result._tag !== "Reply") throw new Error(`expected a reply, got ${JSON.stringify(result)}`);
-  return result;
-};
-
-const sent = (body: unknown): unknown => {
-  if (typeof body !== "object" || body === null) return undefined;
-  return "messages" in body ? body.messages : "input" in body ? body.input : undefined;
-};
-
-const toolNames = (body: unknown): unknown =>
-  typeof body === "object" && body !== null && "tools" in body && Array.isArray(body.tools)
-    ? body.tools.map((tool: { readonly name: string }) => tool.name)
-    : undefined;
-
-// The first reply, its call's result, and the turn after them, as core's Context holds them.
-const afterCall = (ref: ModelRef, first: ReplyOutput, edit = (m: Message) => m) => {
-  const { content, native } = reply1(first);
-  const assistant: Message = {
-    role: "assistant",
-    model: ref,
-    parts: content,
-    ...(native === undefined ? {} : { native }),
-  };
-  const result: Message = {
-    role: "result",
-    call: ToolCallId.make("call_1"),
-    failed: false,
-    parts: [{ type: "text", text: "1" }],
-  };
-  return [user("Echo 1."), edit(assistant), result];
-};
-
-const ollama: ModelRef = { provider: "ollama-cloud", model: "beam" };
-
-const shared = (name: string) =>
-  ({ type: "call", id: ToolCallId.make("call_0"), name: ToolName.make(name), input: {} }) as const;
-
-const sharedResult = (text: string): Message => ({
-  role: "result",
-  call: ToolCallId.make("call_0"),
-  failed: false,
-  parts: [{ type: "text", text }],
-});
-
-const toolResultNames = (body: unknown) =>
-  Schema.decodeUnknownSync(
-    Schema.Array(
-      Schema.Struct({ role: Schema.String, tool_name: Schema.optionalKey(Schema.String) }),
-    ),
-  )(sent(body))
-    .filter(({ role }) => role === "tool")
-    .map(({ tool_name }) => tool_name);
-
-// Ollama's request names the tool of each result, which Anthropic's and OpenAI's do not.
-const resultNames = (messages: ReadonlyArray<Message>) =>
-  Effect.gen(function* () {
-    const fake = yield* fakeModel;
-    const file = yield* authFile(yield* tempDir, {
-      "github-copilot": copilotKey,
-      "ollama-cloud": "ollama-key-1",
-    });
-    const models = yield* startModels({ authFile: file }, { fakeUrl: fake.url });
-    fake.answer([status(400, {}, '{"error":"stop here"}')]);
-    yield* models.reply(request(ollama, [user("Go."), ...messages]));
-    return toolResultNames(fake.seen[0]?.body);
-  });
 
 describe("the pico/models provider", () => {
   it.effect.each([

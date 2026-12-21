@@ -1,160 +1,34 @@
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Schedule from "effect/Schedule";
 import type { Locator } from "playwright";
 import { tempDir } from "@usepico/kernel/testing";
 import { picoHome, startServer } from "../test/daemon.ts";
-import { BuiltTestApp, envWith, openApp, quit, type Window } from "../test/electron.ts";
+import { BuiltTestApp, quit } from "../test/electron.ts";
 import type { Hooks } from "../test/layout-page.ts";
+import {
+  launch,
+  promise,
+  settled,
+  panel,
+  tabIn,
+  texts,
+  spaces,
+  panels,
+  layoutOf,
+  openFromMenu,
+  shownIn,
+  waitFor,
+  todoList,
+  click,
+  boxOf,
+  drag,
+  contentOf,
+  layersOf,
+  requestsSent,
+  onlyPluginData,
+} from "../test/layout-window.ts";
 import { agentAt, Fixtures } from "../test/plugins.ts";
-
-const launch = (home: string, userData: string) =>
-  Effect.gen(function* () {
-    return yield* openApp(yield* BuiltTestApp, {
-      userData,
-      args: ["--home", home],
-      env: envWith(yield* tempDir),
-    });
-  });
-
-const promise = <A>(run: () => Promise<A>) => Effect.promise(run);
-
-// Reads until check holds, every 50 ms for up to five seconds; dockview applies a click on a tab a
-// moment after it.
-const settled = <A>(read: Effect.Effect<A>, check: (value: A) => boolean) =>
-  read.pipe(
-    Effect.repeat({ schedule: Schedule.spaced("50 millis"), until: check }),
-    Effect.timeoutOrElse({
-      duration: "5 seconds",
-      orElse: () => Effect.flatMap(read, (last) => Effect.die(`still ${JSON.stringify(last)}`)),
-    }),
-  );
-
-const panelsOf = ({ page }: Window) => page.locator(".pico-space-dock:not([hidden]) .dv-groupview");
-const panel = (window: Window, n: number) => panelsOf(window).nth(n);
-const tabIn = (window: Window, n: number, title: string) =>
-  panel(window, n).getByRole("tab", { name: title, exact: true });
-
-const texts = (locator: Locator) => promise(() => locator.allInnerTexts());
-
-// Each Space's title, with the current one marked.
-const spaces = ({ page }: Window) =>
-  promise(() =>
-    page
-      .locator(".pico-space-title")
-      .evaluateAll((titles) =>
-        titles.map(
-          (title) =>
-            `${title.textContent}${title.getAttribute("aria-pressed") === "true" ? " *" : ""}`,
-        ),
-      ),
-  );
-
-// Each Panel of the current Space as the titles of its tabs, the active one marked.
-const panels = (window: Window) =>
-  promise(() =>
-    panelsOf(window).evaluateAll((groups) =>
-      groups.map((group) =>
-        [...group.querySelectorAll(".dv-tab")].map(
-          (tab) =>
-            `${tab.getAttribute("aria-label")}${tab.classList.contains("dv-active-tab") ? " *" : ""}`,
-        ),
-      ),
-    ),
-  );
-
-// Every Space, shown or not: its title, whether it is shown, and each Panel's size and tabs.
-const layoutOf = ({ page }: Window) =>
-  promise(() =>
-    page.evaluate(() =>
-      [...document.querySelectorAll<HTMLElement>(".pico-space-dock")].map((dock, at) => ({
-        title: document.querySelectorAll(".pico-space-title")[at]?.textContent,
-        shown: !dock.hidden,
-        panels: [...dock.querySelectorAll<HTMLElement>(".dv-groupview")].map((group) => ({
-          width: group.parentElement?.style.width,
-          height: group.parentElement?.style.height,
-          tabs: [...group.querySelectorAll(".dv-tab")].map(
-            (tab) =>
-              `${tab.getAttribute("aria-label")}${tab.classList.contains("dv-active-tab") ? " *" : ""}`,
-          ),
-        })),
-      })),
-    ),
-  );
-
-const openFromMenu = (window: Window, n: number, feature: string) =>
-  promise(async () => {
-    await panel(window, n).getByRole("button", { name: "Open a tab" }).click();
-    await window.page.getByRole("menuitem", { name: feature }).click();
-  });
-
-// The content of the tab active in the current Space's Panel n, which dockview draws over the Panel.
-const shownIn = (window: Window, n: number) =>
-  Effect.map(
-    promise(() =>
-      panel(window, n).locator(".dv-tab.dv-active-tab").getAttribute("data-tab-panel-id"),
-    ),
-    (id) => window.page.locator(`.pico-tab[data-tab="${id}"]`),
-  );
-
-const waitFor = (locator: Locator) => promise(() => locator.waitFor());
-
-const todoList = (where: Locator) => where.getByRole("region", { name: "Todos" });
-
-const click = (where: Locator, name: string) =>
-  promise(() => where.getByRole("button", { name, exact: true }).click());
-
-const boxOf = (locator: Locator) =>
-  promise(async () => {
-    const box = await locator.boundingBox();
-    if (box === null) throw new Error("the element is not shown");
-    return box;
-  });
-
-// Drags tab by its title onto the point at, the way a mouse does.
-const drag = ({ page }: Window, tab: Locator, at: { readonly x: number; readonly y: number }) =>
-  Effect.flatMap(boxOf(tab), (from) =>
-    promise(async () => {
-      await page.mouse.move(from.x + 10, from.y + from.height / 2);
-      await page.mouse.down();
-      await page.mouse.move(from.x + 20, from.y + from.height / 2 + 10, { steps: 3 });
-      await page.mouse.move(at.x, at.y, { steps: 15 });
-      await page.waitForTimeout(150);
-      await page.mouse.move(at.x + 1, at.y, { steps: 2 });
-      await page.mouse.up();
-    }),
-  );
-
-const contentOf = (window: Window, n: number) =>
-  boxOf(panel(window, n).locator(".dv-content-container"));
-
-const layersOf = ({ page }: Window) =>
-  promise((): Promise<Hooks["layers"]> =>
-    page.evaluate(() => (globalThis as unknown as { hooks: Hooks }).hooks.layers),
-  );
-
-// The Call and Subscribe requests the window sends pico/server, as "Call acme/todo/add".
-const requestsSent = ({ page }: Window) =>
-  Effect.sync(() => {
-    const sent: Array<string> = [];
-    page.on("websocket", (socket) =>
-      socket.on("framesent", ({ payload }) => {
-        for (const [, tag, action] of String(payload).matchAll(
-          /"tag":"(Call|Subscribe)".*?"action":"([^"]+)"/gu,
-        ))
-          sent.push(`${tag} ${action}`);
-      }),
-    );
-    return sent;
-  });
-
-// The window asks pico/server for the plugins' front ends and the todo plugin's data, never to keep
-// its layout.
-const onlyPluginData = (sent: ReadonlyArray<string>) =>
-  expect(new Set(sent)).toStrictEqual(
-    new Set(["Call pico/ui/list", "Call pico/ui/source", "Subscribe acme/todo/watch"]),
-  );
 
 layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
   excludeTestServices: true,

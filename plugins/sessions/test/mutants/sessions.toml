@@ -872,3 +872,12 @@ replace = 'props: Schema.Struct({ session: Schema.String }),'
 catcher = { test = 'plugins/sessions/test/types/features.type-test.ts', harness = 'typecheck', lines = [
   '// @ts-expect-error a session that is a plain string, not a SessionId',
 ] }
+
+[[mutant]]
+id = 'sessions ui: pico/sessions registers no bundle handler'
+file = 'plugins/sessions/src/index.ts'
+find = '''
+      yield* offerBundle;
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/sessions.large.test.ts', harness = 'vitest-large', title = "offers the session tree in the + menu and keeps it live, opens a clicked session's chat beside it or focuses the one open, and shows a sent message, the model's reply and a script's message without a reload" }

@@ -31,8 +31,9 @@ export type ImportBundle = (text: string) => Effect.Effect<unknown, string>;
 const Listed = Schema.fromJsonString(UiApi.actions.list.output);
 const listKey = "bundles";
 const textKey = (sha256: string) => `bundle/${sha256}`;
+const keyOf = (bundle: Bundle) => `${bundle.plugin} ${bundle.sha256}`;
 
-export const sha256Of = (text: string) =>
+const sha256Of = (text: string) =>
   Effect.promise(() => crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))).pipe(
     Effect.map((digest) =>
       Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join(""),
@@ -103,7 +104,7 @@ export class Plugins extends Context.Service<
                 ),
               ),
             );
-            scopes.set(bundle.plugin, scope);
+            scopes.set(keyOf(bundle), scope);
             return { ...bundle, _tag: "Loaded", context, tabs: ui.tabs } satisfies Plugin;
           }).pipe(
             Effect.catch((problem) =>
@@ -123,9 +124,9 @@ export class Plugins extends Context.Service<
             const kept = (yield* SubscriptionRef.get(state)).filter((plugin) =>
               listed.some(same(plugin)),
             );
-            for (const [plugin, scope] of scopes)
-              if (!kept.some((loaded) => loaded.plugin === plugin)) {
-                scopes.delete(plugin);
+            for (const [key, scope] of scopes)
+              if (!kept.some((loaded) => keyOf(loaded) === key)) {
+                scopes.delete(key);
                 yield* Scope.close(scope, Exit.void);
               }
             yield* SubscriptionRef.set(state, kept);

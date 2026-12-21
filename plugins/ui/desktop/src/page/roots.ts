@@ -119,6 +119,7 @@ export const showRoots = (container: HTMLElement, extra: ReadonlyArray<Root>) =>
       string,
       { readonly element: HTMLElement; readonly scope: Scope.Closeable }
     >();
+    const outer = yield* Effect.scope;
     let next = 0;
     yield* plugins.plugins.pipe(
       Stream.runForEach((list) =>
@@ -138,7 +139,7 @@ export const showRoots = (container: HTMLElement, extra: ReadonlyArray<Root>) =>
             }
             const element = document.createElement("div");
             container.append(element);
-            const scope = yield* Scope.make();
+            const scope = yield* Scope.fork(outer, "sequential");
             next += 1;
             yield* mounted(plan, element, `root-${next}`).pipe(Scope.provide(scope));
             shown.set(plan.key, { element, scope });

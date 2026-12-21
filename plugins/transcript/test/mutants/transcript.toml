@@ -462,11 +462,11 @@ catcher = { test = 'plugins/transcript/src/sessions.test.ts', title = 'sessions 
 id = 'transcript: sessions misses a deleted session'
 file = 'plugins/transcript/src/sessions.ts'
 find = '''
-        yield* sql`PRAGMA wal_checkpoint(TRUNCATE)`;
+        if (deleted.length === 0) return { _tag: "NotFound" } as const;
         yield* sql.afterCommit(changed);
 '''
 replace = '''
-        yield* sql`PRAGMA wal_checkpoint(TRUNCATE)`;
+        if (deleted.length === 0) return { _tag: "NotFound" } as const;
 '''
 catcher = { test = 'plugins/transcript/src/sessions.test.ts', title = 'sessions first delivers the list that list answers' }
 

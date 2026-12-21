@@ -28,7 +28,8 @@ const Name = Schema.String.annotate({
   ),
 );
 
-const Project = absoluteProject(process.platform);
+// A browser, where a plugin's ./ui imports this API, has no process.
+const Project = absoluteProject(typeof process === "undefined" ? "" : process.platform);
 
 const Projects = Schema.Array(Project)
   .annotate({

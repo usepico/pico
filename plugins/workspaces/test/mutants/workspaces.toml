@@ -66,7 +66,7 @@ catcher = { test = 'plugins/workspaces/src/project.test.ts', title = 'takes on m
 [[mutant]]
 id = 'workspaces: create checks paths with the Windows rule on every platform'
 file = 'plugins/workspaces/src/api.ts'
-find = 'absoluteProject(process.platform)'
+find = 'absoluteProject(typeof process === "undefined" ? "" : process.platform)'
 replace = 'absoluteProject("win32")'
 catcher = { test = 'plugins/workspaces/src/create-list.test.ts', title = 'answer a new ULID per created workspace and store names trimmed' }
 

@@ -73,6 +73,9 @@ describe("Daemon in the window", () => {
         expect(
           yield* Effect.flip(daemon.call(TodoApi.actions.add, { text: "buy milk" })),
         ).toStrictEqual({ _tag: "Offline", reason: notRunning });
+        expect(yield* Effect.flip(daemon.call(TodoApi.actions.add, { text: "" }))).toMatchObject({
+          _tag: "Failed",
+        });
       }).pipe(Effect.scoped),
   );
 

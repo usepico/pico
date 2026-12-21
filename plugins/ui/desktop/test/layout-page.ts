@@ -1,6 +1,7 @@
 // The window's page with hooks for a test: it counts each build of a plugin's layer and records
 // how many todo lists the window still shows when one closes, it lets the test write a row of the
-// device database, and it lets the test make every later write of the window's own never end.
+// device database, and it lets the test make every later write of the window's own take longer, or
+// never end.
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
@@ -15,12 +16,12 @@ export interface Layers {
 export interface Hooks {
   readonly layers: Layers;
   readonly setStored: (key: string, value: string) => Promise<void>;
-  readonly holdWrites: () => void;
+  readonly delayWrites: (millis: number | "forever") => void;
 }
 
 const layers = { builds: 0, todoListsAtClose: new Array<number>() };
 
-let held = false;
+let delay: number | "forever" = 0;
 
 const counted = (exports: unknown) =>
   Predicate.hasProperty(exports, "layer") && Layer.isLayer(exports.layer)
@@ -52,14 +53,17 @@ launchWindow({
       const hooks: Hooks = {
         layers,
         setStored: (key, value) => Effect.runPromise(store.set(key, value)),
-        holdWrites: () => {
-          held = true;
+        delayWrites: (millis) => {
+          delay = millis;
         },
       };
       Object.assign(globalThis, { hooks });
       return KeyValueStore.KeyValueStore.of({
         ...store,
-        set: (key, value) => (held ? Effect.never : store.set(key, value)),
+        set: (key, value) =>
+          delay === "forever"
+            ? Effect.never
+            : Effect.delay(store.set(key, value), `${delay} millis`),
       });
     }),
   ).pipe(Layer.provide(deviceDb())),

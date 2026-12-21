@@ -695,7 +695,7 @@ file = 'plugins/ui/desktop/src/main/start.ts'
 find = '''    event.preventDefault();
     if (closing === "waiting") return;'''
 replace = '''    if (closing === "waiting") return;'''
-catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = 'keeps a layout change made just before each quit' }
+catcher = { test = 'plugins/ui/desktop/src/close.large.test.ts', harness = 'vitest-large', title = 'keeps a layout change made just before a quit whose write takes half a second' }
 
 [[mutant]]
 id = 'desktop main: a close waits for the layout write with no bound'
@@ -710,7 +710,7 @@ id = 'desktop launch: the main process and the page name the layout write differ
 file = 'plugins/ui/desktop/src/launch.ts'
 find = 'export const layoutWritten = "picoLayoutWritten";'
 replace = 'export const layoutWritten = `picoLayoutWritten${Math.random()}`;'
-catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = 'keeps a layout change made just before each quit' }
+catcher = { test = 'plugins/ui/desktop/src/close.large.test.ts', harness = 'vitest-large', title = 'keeps a layout change made just before a quit whose write takes half a second' }
 
 [[mutant]]
 id = 'desktop layout: the page answers before its last layout is written'

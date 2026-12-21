@@ -8,9 +8,12 @@ import type { Hooks } from "../test/layout-page.ts";
 import { launch, panels, promise, settled, spaces } from "../test/layout-window.ts";
 import { Fixtures } from "../test/plugins.ts";
 
-const holdWrites = ({ page }: Window) =>
+const delayWrites = ({ page }: Window, millis: number | "forever") =>
   promise(() =>
-    page.evaluate(() => (globalThis as unknown as { hooks: Hooks }).hooks.holdWrites()),
+    page.evaluate(
+      (delay) => (globalThis as unknown as { hooks: Hooks }).hooks.delayWrites(delay),
+      millis,
+    ),
   );
 
 const newSpace = ({ page }: Window) =>
@@ -21,6 +24,31 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
   timeout: "2 minutes",
 })("closing the desktop window while its layout is being written", (it) => {
   it.effect(
+    "keeps a layout change made just before a quit whose write takes half a second",
+    () =>
+      Effect.gen(function* () {
+        const userData = yield* tempDir;
+        const { home, serverDir } = yield* picoHome;
+        const { ui, todo } = yield* Fixtures;
+        yield* startServer(home, serverDir, [ui, todo]);
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const window = yield* launch(home, userData);
+            yield* settled(panels(window), (shown) => shown.length === 1);
+            yield* delayWrites(window, 500);
+            yield* newSpace(window);
+            yield* settled(spaces(window), (titles) => titles.length === 2);
+            yield* quit(window);
+          }),
+        );
+        const window = yield* launch(home, userData);
+        yield* settled(panels(window), (shown) => shown.length === 1);
+        expect(yield* spaces(window)).toStrictEqual(["Space 1", "Space 2 *"]);
+      }).pipe(Effect.scoped),
+    120_000,
+  );
+
+  it.effect(
     "closes on a quit, without waiting for good, when the last layout write never ends",
     () =>
       Effect.gen(function* () {
@@ -29,7 +57,7 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
         yield* startServer(home, serverDir, [ui, todo]);
         const window = yield* launch(home, yield* tempDir);
         yield* settled(panels(window), (shown) => shown.length === 1);
-        yield* holdWrites(window);
+        yield* delayWrites(window, "forever");
         yield* newSpace(window);
         yield* settled(spaces(window), (titles) => titles.length === 2);
         yield* quit(window).pipe(Effect.timeout("15 seconds"));
@@ -49,7 +77,7 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
         yield* promise(() =>
           window.page.evaluate(() => Object.assign(globalThis, { beforeReload: true })),
         );
-        yield* holdWrites(window);
+        yield* delayWrites(window, "forever");
         yield* newSpace(window);
         yield* settled(spaces(window), (titles) => titles.length === 2);
         yield* promise(async () => {

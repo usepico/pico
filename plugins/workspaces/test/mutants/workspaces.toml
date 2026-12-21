@@ -115,8 +115,14 @@ catcher = { test = 'plugins/workspaces/src/create-list.test.ts', title = "answer
 [[mutant]]
 id = 'workspaces: list puts the newest first'
 file = 'plugins/workspaces/src/store.ts'
-find = 'ORDER BY rowid'
-replace = 'ORDER BY rowid DESC'
+find = '''
+        WHERE archived = ${bit(archived)}
+        ORDER BY rowid
+'''
+replace = '''
+        WHERE archived = ${bit(archived)}
+        ORDER BY rowid DESC
+'''
 catcher = { test = 'plugins/workspaces/src/create-list.test.ts', title = "answers the workspaces whose archived equals the input's" }
 
 [[mutant]]
@@ -434,8 +440,8 @@ catcher = { test = 'plugins/workspaces/src/deleted.test.ts', title = "leaves its
 [[mutant]]
 id = "workspaces: a deleted session takes every session out of its workspace"
 file = 'plugins/workspaces/src/store.ts'
-find = 'Effect.orDie(sql`DELETE FROM sessions WHERE session = ${session}`),'
-replace = 'Effect.orDie(sql`DELETE FROM sessions`),'
+find = 'Effect.orDie(sql`DELETE FROM sessions WHERE session = ${session}`).pipe('
+replace = 'Effect.orDie(sql`DELETE FROM sessions`).pipe('
 catcher = { test = 'plugins/workspaces/src/deleted.test.ts', title = "leaves its workspace, so of answers null, and its cwd stays on disk; other sessions stay" }
 
 [[mutant]]
@@ -450,3 +456,106 @@ replace = '''
         id: WorkspaceId,
 '''
 catcher = { test = 'plugins/workspaces/src/patch.test.ts', title = 'replaces the fields it gets and keeps the rest' }
+
+[[mutant]]
+id = 'workspaces: watch delivers no first item'
+file = 'plugins/workspaces/src/wake-ups.ts'
+find = 'Stream.concat(Stream.succeed(undefined), Stream.fromQueue(wakeUp)).pipe('
+replace = 'Stream.fromQueue(wakeUp).pipe('
+catcher = { test = 'plugins/workspaces/src/watch.test.ts', title = 'first delivers the list that list answers' }
+
+[[mutant]]
+id = 'workspaces: sessions delivers a list equal to the one before'
+file = 'plugins/workspaces/src/wake-ups.ts'
+find = '''
+      Stream.mapEffect(() => read),
+      Stream.changes,
+'''
+replace = '''
+      Stream.mapEffect(() => read),
+'''
+catcher = { test = 'plugins/workspaces/src/watch.test.ts', title = 'first delivers the workspace' }
+
+[[mutant]]
+id = 'workspaces: watch misses a created workspace'
+file = 'plugins/workspaces/src/store.ts'
+find = '''
+        VALUES (${row.id}, ${row.name}, ${row.projects}, ${row.archived})
+      `).pipe(Effect.andThen(sql.afterCommit(changed.wake)));
+'''
+replace = '''
+        VALUES (${row.id}, ${row.name}, ${row.projects}, ${row.archived})
+      `);
+'''
+catcher = { test = 'plugins/workspaces/src/watch.test.ts', title = 'first delivers the list that list answers' }
+
+[[mutant]]
+id = 'workspaces: watch misses a patch'
+file = 'plugins/workspaces/src/store.ts'
+find = '`).pipe(Effect.tap(sql.afterCommit(changed.wake))),'
+replace = '`),'
+catcher = { test = 'plugins/workspaces/src/watch.test.ts', title = 'first delivers the list that list answers' }
+
+[[mutant]]
+id = 'workspaces: watch lists the workspaces that are not archived whatever archived is'
+file = 'plugins/workspaces/src/index.ts'
+find = 'watch: { run: ({ archived = false }) => store.watched(store.list(archived)) },'
+replace = 'watch: { run: () => store.watched(store.list(false)) },'
+catcher = { test = 'plugins/workspaces/src/watch.test.ts', title = 'first delivers the list that list answers' }
+
+[[mutant]]
+id = 'workspaces: sessions misses a session that opens'
+file = 'plugins/workspaces/src/store.ts'
+find = '''
+            `;
+            yield* sql.afterCommit(changed.wake);
+'''
+replace = '''
+            `;
+'''
+catcher = { test = 'plugins/workspaces/src/watch.test.ts', title = 'first delivers the workspace' }
+
+[[mutant]]
+id = 'workspaces: sessions misses a deleted session'
+file = 'plugins/workspaces/src/store.ts'
+find = '''
+      Effect.orDie(sql`DELETE FROM sessions WHERE session = ${session}`).pipe(
+        Effect.andThen(sql.afterCommit(changed.wake)),
+      ),
+'''
+replace = '''
+      Effect.orDie(sql`DELETE FROM sessions WHERE session = ${session}`),
+'''
+catcher = { test = 'plugins/workspaces/src/watch.test.ts', title = 'first delivers the workspace' }
+
+[[mutant]]
+id = 'workspaces: sessions lists sessions by id'
+file = 'plugins/workspaces/src/store.ts'
+find = 'SELECT session FROM sessions WHERE workspace = ${workspace} ORDER BY rowid'
+replace = 'SELECT session FROM sessions WHERE workspace = ${workspace} ORDER BY session'
+catcher = { test = 'plugins/workspaces/src/watch.test.ts', title = 'first delivers the workspace' }
+
+[[mutant]]
+id = 'workspaces: sessions of a workspace no workspace has delivers empty lists'
+file = 'plugins/workspaces/src/index.ts'
+find = '''
+              if ((yield* store.find(workspace)) === undefined)
+                return yield* ActionFailed.failed(`no workspace has the id ${workspace}`);
+'''
+replace = ''
+catcher = { test = 'plugins/workspaces/src/watch.test.ts', title = 'fails naming the id when no workspace has it' }
+
+[[mutant]]
+id = 'workspaces: watch answers only ids'
+file = 'plugins/workspaces/src/api.ts'
+find = '''
+      stream: true,
+      input: Listed,
+      output: Schema.Array(Workspace),
+'''
+replace = '''
+      stream: true,
+      input: Listed,
+      output: Schema.Array(Schema.Struct({ id: WorkspaceId })),
+'''
+catcher = { test = 'plugins/workspaces/src/watch.test.ts', title = 'first delivers the list that list answers' }

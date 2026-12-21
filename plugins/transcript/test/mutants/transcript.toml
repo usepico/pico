@@ -438,3 +438,128 @@ file = 'plugins/transcript/src/index.ts'
 find = 'openDatabase(yield* Paths.data)'
 replace = 'openDatabase(yield* Paths.user)'
 catcher = { test = 'plugins/transcript/src/database.test.ts', title = 'holds one entry per key in a session, even for a row inserted without write' }
+
+[[mutant]]
+id = 'transcript: sessions delivers no first item'
+file = 'plugins/transcript/src/wake-ups.ts'
+find = 'Stream.concat(Stream.succeed(undefined), Stream.fromQueue(wakeUp)),'
+replace = 'Stream.fromQueue(wakeUp),'
+catcher = { test = 'plugins/transcript/src/sessions.test.ts', title = 'sessions first delivers the list that list answers' }
+
+[[mutant]]
+id = 'transcript: sessions misses a created session'
+file = 'plugins/transcript/src/sessions.ts'
+find = '''
+          for (const instance of watching.get(id) ?? []) instance.replaced = true;
+          yield* sql.afterCommit(changed);
+'''
+replace = '''
+          for (const instance of watching.get(id) ?? []) instance.replaced = true;
+'''
+catcher = { test = 'plugins/transcript/src/sessions.test.ts', title = 'sessions first delivers the list that list answers' }
+
+[[mutant]]
+id = 'transcript: sessions misses a deleted session'
+file = 'plugins/transcript/src/sessions.ts'
+find = '''
+        if (deleted.length === 0) return { _tag: "NotFound" } as const;
+        yield* sql.afterCommit(changed);
+'''
+replace = '''
+        if (deleted.length === 0) return { _tag: "NotFound" } as const;
+'''
+catcher = { test = 'plugins/transcript/src/sessions.test.ts', title = 'sessions first delivers the list that list answers' }
+
+[[mutant]]
+id = 'transcript: follow starts at the first entry whatever after is'
+file = 'plugins/transcript/src/follow.ts'
+find = 'return Stream.paginate(after, (last: Seq) =>'
+replace = 'return Stream.paginate(Seq.make(0), (last: Seq) =>'
+catcher = { test = 'plugins/transcript/src/follow.test.ts', title = 'delivers every entry of the session in seq order' }
+
+[[mutant]]
+id = 'transcript: follow delivers each page again'
+file = 'plugins/transcript/src/follow.ts'
+find = 'if (newest !== undefined) return [page, Option.some(newest.seq)] as const;'
+replace = 'if (newest !== undefined) return [page, Option.some(last)] as const;'
+catcher = { test = 'plugins/transcript/src/follow.test.ts', title = 'delivers every entry of the session in seq order' }
+
+[[mutant]]
+id = 'transcript: follow delivers one entry per page'
+file = 'plugins/transcript/src/follow.ts'
+find = 'if (newest !== undefined) return [page, Option.some(newest.seq)] as const;'
+replace = 'if (newest !== undefined) return [page.slice(0, 1), Option.some(newest.seq)] as const;'
+catcher = { test = 'plugins/transcript/src/follow.test.ts', title = 'delivers every entry of the session in seq order' }
+
+[[mutant]]
+id = 'transcript: follow ends after the entries that exist'
+file = 'plugins/transcript/src/follow.ts'
+find = '''
+        yield* Queue.take(wakeUp);
+        return [page, Option.some(last)] as const;
+'''
+replace = '''
+        return [page, Option.none()] as const;
+'''
+catcher = { test = 'plugins/transcript/src/follow.test.ts', title = 'delivers every entry of the session in seq order' }
+
+[[mutant]]
+id = 'transcript: follow of a session that does not exist waits'
+file = 'plugins/transcript/src/follow.ts'
+find = '''
+    if (!(yield* Effect.orDie(followed.bind))) {
+'''
+replace = '''
+    if (false) {
+'''
+catcher = { test = 'plugins/transcript/src/follow.test.ts', title = 'fails naming the session when no session has its id' }
+
+[[mutant]]
+id = 'transcript: follow goes on after its session is deleted'
+file = 'plugins/transcript/src/follow.ts'
+find = '''
+        if (state === "deleted") return [page, Option.none()] as const;
+'''
+replace = ''
+catcher = { test = 'plugins/transcript/src/follow.test.ts', title = 'fails naming the session when no session has its id' }
+
+[[mutant]]
+id = 'transcript: a delete does not wake follow'
+file = 'plugins/transcript/src/index.ts'
+find = 'const stored = sessions(sql, Effect.andThen(listed.wake, written.wake));'
+replace = 'const stored = sessions(sql, listed.wake);'
+catcher = { test = 'plugins/transcript/src/follow.test.ts', title = 'fails naming the session when no session has its id' }
+
+[[mutant]]
+id = 'transcript: sessions answers no cwd'
+file = 'plugins/transcript/src/api.ts'
+find = '''
+      stream: true,
+      output: Schema.Array(Session),
+'''
+replace = '''
+      stream: true,
+      output: Schema.Array(Schema.Struct({ id: SessionId })),
+'''
+catcher = { test = 'plugins/transcript/src/sessions.test.ts', title = 'sessions first delivers the list that list answers' }
+
+[[mutant]]
+id = 'transcript: follow takes no after'
+file = 'plugins/transcript/src/api.ts'
+find = 'input: Schema.Struct({ session: SessionId, after: Schema.optionalKey(Seq) }),'
+replace = 'input: Schema.Struct({ session: SessionId }),'
+catcher = { test = 'plugins/transcript/src/follow.test.ts', title = 'delivers every entry of the session in seq order' }
+
+[[mutant]]
+id = 'transcript: follow goes on into a new session that takes its id'
+file = 'plugins/transcript/src/follow.ts'
+find = '        if (state === "replaced") return [[], Option.none()] as const;'
+replace = ''
+catcher = { test = 'plugins/transcript/src/follow.test.ts', title = 'ends without an entry of a session created later with the same id' }
+
+[[mutant]]
+id = 'transcript: a create tells no follow that its session was replaced'
+file = 'plugins/transcript/src/sessions.ts'
+find = 'for (const instance of watching.get(id) ?? []) instance.replaced = true;'
+replace = ''
+catcher = { test = 'plugins/transcript/src/follow.test.ts', title = 'ends without an entry of a session created later with the same id' }

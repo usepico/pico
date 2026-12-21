@@ -2,7 +2,7 @@ import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
-import { Hooks, Paths, Plugin } from "@usepico/kernel-api";
+import { ActionFailed, Hooks, Paths, Plugin } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { SessionsApi } from "@usepico/sessions/api";
 import { type ExposedTool, type ToolGroup, ToolsApi } from "@usepico/tools/api";
@@ -88,6 +88,7 @@ export const workspaces = Plugin.define(WorkspacesApi, {
             }),
         },
         list: { run: ({ archived = false }) => store.list(archived) },
+        watch: { run: ({ archived = false }) => store.watched(store.list(archived)) },
         patch: {
           run: ({ id, ...change }) =>
             Effect.map(store.patch(id, change), (found) =>
@@ -105,6 +106,14 @@ export const workspaces = Plugin.define(WorkspacesApi, {
               if (recorded !== workspace)
                 return { _tag: "SessionInOtherWorkspace", workspace: recorded } as const;
               return { _tag: "Opened", cwd } as const;
+            }),
+        },
+        sessions: {
+          run: ({ workspace }) =>
+            Effect.gen(function* () {
+              if ((yield* store.find(workspace)) === undefined)
+                return yield* ActionFailed.failed(`no workspace has the id ${workspace}`);
+              return yield* store.watched(store.sessionsIn(workspace));
             }),
         },
         of: {

@@ -3,24 +3,28 @@ import { Paths, Plugin } from "@usepico/kernel-api";
 import { TranscriptApi } from "./api.ts";
 import { openDatabase } from "./database.ts";
 import { entries } from "./entries.ts";
+import { follow } from "./follow.ts";
 import { sessions } from "./sessions.ts";
 import { tail } from "./tail.ts";
-import { makeWakeUps } from "./wake-ups.ts";
+import { makeWakeUps, watched } from "./wake-ups.ts";
 
 export const transcript = Plugin.define(TranscriptApi, {
   setup: () =>
     Effect.gen(function* () {
       const sql = yield* openDatabase(yield* Paths.data);
-      const wakeUps = yield* makeWakeUps;
-      const stored = sessions(sql);
-      const log = entries(sql, wakeUps);
+      const written = yield* makeWakeUps;
+      const listed = yield* makeWakeUps;
+      const stored = sessions(sql, Effect.andThen(listed.wake, written.wake));
+      const log = entries(sql, written);
       return {
         create: { run: ({ id, cwd }) => Effect.orDie(stored.create(id, cwd)) },
         session: { run: ({ session }) => Effect.orDie(stored.find(session)) },
         list: { run: () => Effect.orDie(stored.list) },
+        sessions: { run: () => watched(listed, Effect.orDie(stored.list)) },
         delete: { run: ({ session }) => Effect.orDie(stored.delete(session)) },
         read: { run: (range) => Effect.orDie(log.read(range)) },
-        tail: { run: () => tail(log, wakeUps) },
+        tail: { run: () => tail(log, written) },
+        follow: { run: (input) => follow(log, stored, written, input) },
         write: { run: (write) => Effect.orDie(log.write(write)) },
       };
     }),

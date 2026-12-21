@@ -11,6 +11,7 @@ import { ToolsApi } from "@usepico/tools/api";
 import { Seq, SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { SessionsApi } from "./api.ts";
 import { archiving } from "./archive.ts";
+import { childPairs } from "./children.ts";
 import { isDirectory } from "./cwd.ts";
 import { sessionsGroup } from "./group.ts";
 import { archivedAt, marksAfter, wroteInput } from "./marks.ts";
@@ -274,6 +275,7 @@ export const sessions = Plugin.define(SessionsApi, {
                 : ({ _tag: "Deleted", child, text: sendText.deleted(child) } as const);
             }),
         },
+        children: { run: () => childPairs(store, rows) },
         cancel: {
           run: ({ job }) =>
             Effect.gen(function* () {

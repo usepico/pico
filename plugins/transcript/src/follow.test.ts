@@ -77,11 +77,13 @@ describe("follow", () => {
                 yield* Actions.call(create, { id: session, cwd: "/tmp/w" });
                 const midway = yield* Deferred.make<void>();
                 const writing = yield* Effect.forkChild(
-                  Effect.forEach(Array.from({ length: 200 }, (_, n) => n), (n) =>
-                    Effect.andThen(
-                      n === 20 + round * 8 ? Deferred.succeed(midway, undefined) : Effect.void,
-                      sent(session, n),
-                    ),
+                  Effect.forEach(
+                    Array.from({ length: 200 }, (_, n) => n),
+                    (n) =>
+                      Effect.andThen(
+                        n === 20 + round * 8 ? Deferred.succeed(midway, undefined) : Effect.void,
+                        sent(session, n),
+                      ),
                   ),
                 );
                 yield* Deferred.await(midway);
@@ -91,7 +93,9 @@ describe("follow", () => {
                   Stream.runForEach(entries, ({ seq }) => Effect.sync(() => delivered.push(seq))),
                 );
                 const seqs = yield* Fiber.join(writing);
-                yield* Effect.repeat(Effect.yieldNow, { until: () => delivered.at(-1) === seqs.at(-1) });
+                yield* Effect.repeat(Effect.yieldNow, {
+                  until: () => delivered.at(-1) === seqs.at(-1),
+                });
                 yield* Effect.repeat(Effect.yieldNow, { times: 100 });
                 yield* Fiber.interrupt(following);
                 return { seqs, delivered };
@@ -110,7 +114,10 @@ describe("follow", () => {
         const seen = yield* asChat(
           dir,
           Effect.gen(function* () {
-            const missing = yield* Effect.flip(Actions.subscribe(follow, { session: S9 }));
+            const missing = yield* Effect.match(Actions.subscribe(follow, { session: S9 }), {
+              onFailure: ({ message }) => message,
+              onSuccess: () => "subscribed",
+            });
             yield* created;
             yield* sent(S1, 1);
             const entries = yield* Actions.subscribe(follow, { session: S1 });
@@ -122,7 +129,7 @@ describe("follow", () => {
             const before = [yield* Queue.take(delivered), yield* Queue.take(delivered)];
             yield* Actions.call(remove, { session: S1 });
             yield* Fiber.join(following);
-            return { missing: missing.message, before, after: yield* Queue.clear(delivered) };
+            return { missing, before, after: yield* Queue.clear(delivered) };
           }),
         );
         expect(seen).toStrictEqual({

@@ -52,6 +52,14 @@ const SessionInOtherWorkspace = Schema.TaggedStruct("SessionInOtherWorkspace", {
   workspace: WorkspaceId,
 });
 
+const Listed = Schema.Struct({
+  archived: Schema.optionalKey(
+    Schema.Boolean.annotate({
+      description: "true lists the archived workspaces instead of the others; defaults to false",
+    }),
+  ),
+});
+
 export const WorkspacesApi = Plugin.api("pico/workspaces", {
   actions: {
     create: Action.command({
@@ -62,14 +70,14 @@ export const WorkspacesApi = Plugin.api("pico/workspaces", {
     }),
     list: Action.query({
       description: "List workspaces, oldest first.",
-      input: Schema.Struct({
-        archived: Schema.optionalKey(
-          Schema.Boolean.annotate({
-            description:
-              "true lists the archived workspaces instead of the others; defaults to false",
-          }),
-        ),
-      }),
+      input: Listed,
+      output: Schema.Array(Workspace),
+    }),
+    watch: Action.query({
+      description:
+        "Stream the list that list answers for the same input. The first item is the current list; after each create or change of a workspace, the next item is the whole new list.",
+      stream: true,
+      input: Listed,
       output: Schema.Array(Workspace),
     }),
     patch: Action.command({
@@ -88,6 +96,13 @@ export const WorkspacesApi = Plugin.api("pico/workspaces", {
         "Put a session in a workspace and answer Opened with the session's working directory, which open creates. A session stays in the workspace it first opened in: opening it there again answers the same cwd, also after the workspace was archived. Answers SessionInOtherWorkspace, with that workspace's id, when the session is in another workspace, and WorkspaceArchived when the session is in no workspace yet and this one is archived.",
       input: Schema.Struct({ workspace: WorkspaceId, session: SessionId }),
       output: Schema.Union([Opened, WorkspaceNotFound, WorkspaceArchived, SessionInOtherWorkspace]),
+    }),
+    sessions: Action.query({
+      description:
+        "Stream the ids of the sessions in a workspace, in the order they first opened there. The first item is the current list; after a session opens there or is deleted, the next item is the whole new list. Fails, naming the id, when no workspace has this id.",
+      stream: true,
+      input: Schema.Struct({ workspace: WorkspaceId }),
+      output: Schema.Array(SessionId),
     }),
     of: Action.query({
       description:

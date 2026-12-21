@@ -115,8 +115,14 @@ catcher = { test = 'plugins/workspaces/src/create-list.test.ts', title = "answer
 [[mutant]]
 id = 'workspaces: list puts the newest first'
 file = 'plugins/workspaces/src/store.ts'
-find = 'ORDER BY rowid'
-replace = 'ORDER BY rowid DESC'
+find = '''
+        WHERE archived = ${bit(archived)}
+        ORDER BY rowid
+'''
+replace = '''
+        WHERE archived = ${bit(archived)}
+        ORDER BY rowid DESC
+'''
 catcher = { test = 'plugins/workspaces/src/create-list.test.ts', title = "answers the workspaces whose archived equals the input's" }
 
 [[mutant]]

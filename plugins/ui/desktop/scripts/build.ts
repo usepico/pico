@@ -24,7 +24,7 @@ const styles = `
   #root main, #root section { display: flex; gap: 12px; align-items: center; }
   #root p { margin: 0; }
   .pico-spaces { display: flex; gap: 4px; align-items: center; padding: 6px 8px; background: #f3f3f3; border-bottom: 1px solid #ddd; }
-  .pico-space-chips { display: flex; gap: 4px; align-items: center; min-width: 0; padding: 2px; overflow-x: auto; scrollbar-width: thin; }
+  .pico-space-chips { display: flex; gap: 4px; align-items: center; min-width: 0; padding: 2px; overflow-x: auto; scrollbar-width: none; }
   .pico-space { flex: none; display: flex; align-items: center; border-radius: 6px; }
   .pico-space-title, .pico-space-close, .pico-space-add { border: 1px solid transparent; background: none; border-radius: 6px; padding: 3px 10px; cursor: pointer; }
   .pico-space-close { padding: 3px 6px; color: #777; }

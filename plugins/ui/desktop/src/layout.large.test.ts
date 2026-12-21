@@ -237,12 +237,12 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
         expect(yield* inView(chip("Space 1"))).toBe(false);
 
         const strip = yield* boxOf(window.page.locator(".pico-spaces"));
-        const scroll = (by: number) =>
+        const scroll = (x: number, y: number) =>
           promise(async () => {
             await window.page.mouse.move(strip.x + strip.width / 2, strip.y + strip.height / 2);
-            await window.page.mouse.wheel(by, 0);
+            await window.page.mouse.wheel(x, y);
           });
-        yield* scroll(-5000);
+        yield* scroll(-5000, 0);
         yield* settled(inView(chip("Space 1")), (shown) => shown);
         yield* promise(() => chip("Space 1").click());
         expect((yield* spaces(window))[0]).toBe("Space 1 *");
@@ -255,7 +255,7 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
         yield* settled(spaces(window), (shown) => shown[1] === "Space 2 *");
         expect(yield* panels(window)).toStrictEqual([["acme/todo/list *"]]);
 
-        yield* scroll(5000);
+        yield* scroll(0, 5000);
         const close = window.page.getByRole("button", { name: "Close Space 12" });
         yield* settled(inView(close), (shown) => shown);
         yield* promise(() => close.click());

@@ -30,8 +30,7 @@ export const settled = <A>(read: Effect.Effect<A>, check: (value: A) => boolean)
     }),
   );
 
-const panelsOf = ({ page }: Window) =>
-  page.locator(".pico-space-dock:not([hidden]) .dv-groupview");
+const panelsOf = ({ page }: Window) => page.locator(".pico-space-dock:not([hidden]) .dv-groupview");
 export const panel = (window: Window, n: number) => panelsOf(window).nth(n);
 export const tabIn = (window: Window, n: number, title: string) =>
   panel(window, n).getByRole("tab", { name: title, exact: true });

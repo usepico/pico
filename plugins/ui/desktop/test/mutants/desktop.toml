@@ -708,6 +708,13 @@ replace = ''
 catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = 'keeps the new-Space button and the current Space in view when more Spaces than fit, and scrolls the strip to switch, close and drop on the others' }
 
 [[mutant]]
+id = 'desktop layout: a mouse wheel does not scroll the Space strip'
+file = 'plugins/ui/desktop/src/page/layout/strip.ts'
+find = 'chips.scrollLeft += event.deltaY;'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = 'keeps the new-Space button and the current Space in view when more Spaces than fit, and scrolls the strip to switch, close and drop on the others' }
+
+[[mutant]]
 id = 'desktop layout: the Space strip does not scroll'
 file = 'plugins/ui/desktop/scripts/build.ts'
 find = 'padding: 2px; overflow-x: auto;'

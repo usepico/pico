@@ -59,6 +59,11 @@ class Greeting extends Feature.Service<Greeting>()("acme/greet/hello", {
   }),
 }) {}
 
+// Listed in the greet plugin's tabs without UiModule's type, which would reject it.
+class Letter extends Feature.Service<Letter>()("acme/greet/letter", {
+  props: Schema.Struct({ to: Schema.String }),
+}) {}
+
 const Hello = Html.component({
   name: "Hello",
   props: Greeting.props,
@@ -75,7 +80,7 @@ const greeting = Effect.map(Layer.build(Greeting.toLayer(Hello)), (context): Plu
   plugin: "acme/greet" as Plugin["plugin"],
   sha256: "b".repeat(64) as Plugin["sha256"],
   context,
-  tabs: [Greeting],
+  tabs: [Greeting, Letter],
   hold: Effect.succeed(true),
 }));
 
@@ -212,7 +217,7 @@ describe("the window's layout", () => {
   );
 
   it.effect(
-    "opens from a Panel's + menu, opened before the plugins arrive, a Feature with the props its schema decodes from none, as the tab Layout.open opens with those props",
+    "opens from a Panel's + menu, opened before the plugins arrive, a Feature with the props its schema decodes from none, as the tab Layout.open opens with those props, and offers no Feature whose props need a field",
     () =>
       Effect.gen(function* () {
         // happy-dom has no popover; the menu only needs the calls to exist.

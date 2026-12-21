@@ -11,6 +11,14 @@ class Item extends Feature.Service<Item>()("acme/todo/item", {
   props: Schema.Struct({ id: Schema.String }),
 }) {}
 
+class List extends Feature.Service<List>()("acme/todo/list", {
+  props: Schema.Struct({}),
+}) {}
+
+class Search extends Feature.Service<Search>()("acme/todo/search", {
+  props: Schema.Struct({ query: Schema.optional(Schema.String) }),
+}) {}
+
 const needsDaemon = Layer.effectDiscard(Daemon.useSync(() => undefined));
 const needsLayout = Layer.effectDiscard(Layout.useSync(() => undefined));
 const needsClock = Layer.effectDiscard(Clock.useSync(() => undefined));
@@ -22,6 +30,10 @@ export const needsMore: UiModule = { layer: needsClock, tabs: [] };
 // @effect-diagnostics missingLayerContext:error
 // @ts-expect-error tabs that are not Features
 export const notFeatures: UiModule = { layer: Layer.empty, tabs: ["acme/todo/list"] };
+
+export const menuTabs: UiModule = { layer: Layer.empty, tabs: [List, Search] };
+// @ts-expect-error a tab whose props need an id, which the + menu cannot give
+export const itemTab: UiModule = { layer: Layer.empty, tabs: [Item] };
 
 export const opensItem = Layout.open(Item, { id: "1" }, { where: "beside" });
 // @ts-expect-error props without the id the Feature's schema needs

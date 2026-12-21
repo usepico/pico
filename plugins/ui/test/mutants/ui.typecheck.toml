@@ -19,6 +19,15 @@ catcher = { test = 'plugins/ui/test/types/ui-module.type-test.ts', harness = 'ty
 ] }
 
 [[mutant]]
+id = 'ui client: tabs may need props the + menu cannot give'
+file = 'plugins/ui/src/ui-module.ts'
+find = 'readonly tabs: ReadonlyArray<Feature.Any>;'
+replace = 'readonly tabs: ReadonlyArray<Pick<Feature.Any, typeof Feature.TypeId | "props">>;'
+catcher = { test = 'plugins/ui/test/types/ui-module.type-test.ts', harness = 'typecheck', lines = [
+  '// @ts-expect-error a tab whose props need an id, which the + menu cannot give',
+] }
+
+[[mutant]]
 id = 'ui client: Layout.open takes any props'
 file = 'plugins/ui/src/layout.ts'
 find = 'props: F["props"]["Type"],'

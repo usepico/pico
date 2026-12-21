@@ -164,4 +164,4 @@ export const layer = Layer.mergeAll(
   TodoEdit.toLayer(Edit),
 ).pipe(Layer.provideMerge(Layer.mergeAll(todos, addTodo)));
 
-export const tabs = [TodoList, TodoItem];
+export const tabs = [TodoList];

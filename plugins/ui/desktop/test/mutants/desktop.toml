@@ -668,7 +668,7 @@ find = '''              Option.flatMap(
                 Schema.encodeUnknownOption(feature.props),
               ),'''
 replace = '              Option.some<unknown>({}),'
-catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = "opens on one Space holding one empty Panel, lists in a Panel's + menu the Features a plugin offers that need no props and why a plugin offers none, and focuses a tab opened twice" }
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "opens from a Panel's + menu, opened before the plugins arrive, a Feature with the props its schema decodes from none, as the tab Layout.open opens with those props, and offers no Feature whose props need a field" }
 
 [[mutant]]
 id = 'desktop layout: the + menu hides why a plugin offers no tabs'
@@ -682,7 +682,7 @@ id = 'desktop layout: the + menu opens a Feature with the props it decodes from'
 file = 'plugins/ui/desktop/src/page/layout/menu.ts'
 find = 'choose(name, props);'
 replace = 'choose(name, {});'
-catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "opens from a Panel's + menu, opened before the plugins arrive, a Feature with the props its schema decodes from none, as the tab Layout.open opens with those props" }
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "opens from a Panel's + menu, opened before the plugins arrive, a Feature with the props its schema decodes from none, as the tab Layout.open opens with those props, and offers no Feature whose props need a field" }
 
 [[mutant]]
 id = 'desktop layout: an open + menu keeps the plugins it opened with'
@@ -690,7 +690,7 @@ file = 'plugins/ui/desktop/src/page/layout/menu.ts'
 find = '''      plugins = list;
       render();'''
 replace = '      plugins = list;'
-catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "opens from a Panel's + menu, opened before the plugins arrive, a Feature with the props its schema decodes from none, as the tab Layout.open opens with those props" }
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "opens from a Panel's + menu, opened before the plugins arrive, a Feature with the props its schema decodes from none, as the tab Layout.open opens with those props, and offers no Feature whose props need a field" }
 
 [[mutant]]
 id = 'desktop main: the window closes before its layout is written'
@@ -881,4 +881,4 @@ find = '''              Option.flatMap(
                 Schema.encodeUnknownOption(feature.props),
               ),'''
 replace = '''              Option.flatMap(Schema.decodeUnknownOption(feature.props)({}), (props) => Option.some<unknown>(props)),'''
-catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "opens from a Panel's + menu, opened before the plugins arrive, a Feature with the props its schema decodes from none, as the tab Layout.open opens with those props" }
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "opens from a Panel's + menu, opened before the plugins arrive, a Feature with the props its schema decodes from none, as the tab Layout.open opens with those props, and offers no Feature whose props need a field" }

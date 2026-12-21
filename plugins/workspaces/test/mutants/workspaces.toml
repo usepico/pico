@@ -546,14 +546,16 @@ replace = ''
 catcher = { test = 'plugins/workspaces/src/watch.test.ts', title = 'fails naming the id when no workspace has it' }
 
 [[mutant]]
-id = 'workspaces: watch takes no archived'
+id = 'workspaces: watch answers only ids'
 file = 'plugins/workspaces/src/api.ts'
 find = '''
       stream: true,
       input: Listed,
+      output: Schema.Array(Workspace),
 '''
 replace = '''
       stream: true,
-      input: Schema.Struct({}),
+      input: Listed,
+      output: Schema.Array(Schema.Struct({ id: WorkspaceId })),
 '''
 catcher = { test = 'plugins/workspaces/src/watch.test.ts', title = 'first delivers the list that list answers' }

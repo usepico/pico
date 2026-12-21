@@ -3,13 +3,7 @@ import * as Schema from "effect/Schema";
 import { Action, Hook, Plugin } from "@usepico/kernel-api";
 import { JobId } from "@usepico/jobs/api";
 import { SessionId } from "@usepico/transcript/api";
-import {
-  cancelDescription,
-  childrenDescription,
-  sendText,
-  spawnedDescription,
-  spawnText,
-} from "./model-text.ts";
+import { cancelDescription, sendText, spawnedDescription, spawnText } from "./model-text.ts";
 
 const sendTimeout = Duration.minutes(2);
 
@@ -56,7 +50,8 @@ export const SessionsApi = Plugin.api("pico/sessions", {
       output: Schema.Null,
     }),
     children: Action.query({
-      description: childrenDescription,
+      description:
+        "Stream the parent and child of every child session that still exists, ordered by child. The first item is the current list; after a spawn or a child's delete, the next item is the whole new list.",
       stream: true,
       output: Schema.Array(Schema.Struct({ parent: SessionId, child: SessionId })),
     }),

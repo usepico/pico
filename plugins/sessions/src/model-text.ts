@@ -44,9 +44,6 @@ export const sendText = {
 export const cancelDescription =
   "Stop the child session's work that job tracks: end the child's open run as Interrupted and the job as cancelled, with a report of its runs. A job whose runs already ended ends as its last run did, and the child's later work goes on. pico/jobs calls this when a job of pico/sessions is cancelled.";
 
-export const childrenDescription =
-  "Stream every pair of a parent session and a child session it spawned whose session still exists, ordered by child. The first item is the current list; after a spawn or the delete of a child, the next item is the whole new list.";
-
 export const spawnedDescription =
   "Runs when a session starts a child session, after the child exists and before it reads its first prompt, so a handler's effect shows in the child's first model request. Handlers return the value unchanged. The hook runs again for the same child when pico restarts before the child got its prompt, so a handler must leave the same state when it runs twice.";
 

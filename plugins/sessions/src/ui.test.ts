@@ -23,6 +23,9 @@ const s1 = sessionId(1);
 const s2 = sessionId(2);
 const s3 = sessionId(3);
 const s4 = sessionId(4);
+const s5 = sessionId(5);
+const s6 = sessionId(6);
+const s7 = sessionId(7);
 const s9 = sessionId(9);
 
 describe("the session tree", () => {
@@ -95,7 +98,7 @@ describe("the session tree", () => {
   );
 
   it.effect(
-    "shows a child at the top of its workspace when its parent is in an archived workspace, and hides a child in an archived workspace under a parent that shows",
+    "nests a child under a parent that shows, also when the child's workspace is archived, and otherwise shows the child only in its own group",
     () =>
       Effect.gen(function* () {
         const daemon = yield* daemonDouble;
@@ -103,20 +106,30 @@ describe("the session tree", () => {
         const old = workspace(2, "old", true);
         yield* daemon.set.workspaces([demo, old]);
         yield* daemon.set.members(demo.id, [s1, s2]);
-        yield* daemon.set.members(old.id, [s9, s3]);
+        yield* daemon.set.members(old.id, [s9, s3, s5, s6, s7]);
         yield* daemon.set.children([
           { parent: s9, child: s1 },
           { parent: s2, child: s3 },
+          { parent: s3, child: s7 },
+          { parent: s0, child: s5 },
+          { parent: s9, child: s6 },
         ]);
         yield* daemon.set.sessions([
+          { id: s0, cwd: "/tmp/other" },
           { id: s1, cwd: "/tmp/demo" },
           { id: s2, cwd: "/tmp/demo" },
           { id: s3, cwd: "/tmp/old" },
+          { id: s5, cwd: "/tmp/old" },
+          { id: s6, cwd: "/tmp/old" },
+          { id: s7, cwd: "/tmp/old" },
           { id: s9, cwd: "/tmp/old" },
         ]);
         const element = yield* show(daemon.layer, null);
         yield* settled(() => treeOf(element).length > 0);
-        expect(treeOf(element)).toStrictEqual([["demo", `${s1} /tmp/demo`, `${s2} /tmp/demo`]]);
+        expect(treeOf(element)).toStrictEqual([
+          ["demo", `${s1} /tmp/demo`, `${s2} /tmp/demo`, [`${s3} /tmp/old`, [`${s7} /tmp/old`]]],
+          ["Other sessions", `${s0} /tmp/other`, [`${s5} /tmp/old`]],
+        ]);
       }).pipe(Effect.scoped),
   );
 

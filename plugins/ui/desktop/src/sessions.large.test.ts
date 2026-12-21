@@ -173,6 +173,19 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         );
         expect((yield* treeShown(window))[0]).toStrictEqual(["demo", s1, s2, s3]);
 
+        const { id: retired } = (yield* script("pico/workspaces/create", {
+          name: "retired",
+          projects: [`${home.dir}/retired`],
+        })) as { readonly id: string };
+        yield* opened(script, retired, child);
+        yield* settled(treeShown(window), (groups) => groups.length === 3);
+        yield* script("pico/workspaces/patch", { id: retired, archived: true });
+        yield* settled(treeShown(window), (groups) => groups.length === 2);
+        expect(yield* treeShown(window)).toStrictEqual([
+          ["demo", s1, s2, s3],
+          ["Other sessions", s0, [child]],
+        ]);
+
         yield* clickSession(window, s1);
         yield* settled(panels(window), (layout) => layout.length === 2);
         expect(yield* panels(window)).toStrictEqual([[`${tree} *`], [`${chat} *`]]);

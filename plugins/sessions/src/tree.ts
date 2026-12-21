@@ -26,7 +26,8 @@ export interface SessionGroup {
 export const otherSessions = "Other sessions";
 
 // A group per workspace that is not archived, in the order the lists give, then the sessions of no
-// workspace. A session whose parent shows in the tree shows only under that parent.
+// workspace. A session whose parent shows in the tree shows only under that parent, also when its
+// own workspace is archived.
 export const treeOf = ({ workspaces, children, sessions }: SessionLists) => {
   const cwds = new Map(sessions.map(({ id, cwd }) => [id, cwd]));
   const open = workspaces.filter(({ workspace }) => !workspace.archived);
@@ -35,10 +36,16 @@ export const treeOf = ({ workspaces, children, sessions }: SessionLists) => {
   const shown = new Set(
     [...open.flatMap((each) => each.sessions), ...other].filter((id) => cwds.has(id)),
   );
+  const parents = new Map(
+    children.filter(({ child }) => cwds.has(child)).map(({ parent, child }) => [child, parent]),
+  );
+  const shows = (id: SessionId): boolean => {
+    const parent = parents.get(id);
+    return shown.has(id) || (parent !== undefined && shows(parent));
+  };
   const kids = new Map<SessionId, Array<SessionId>>();
-  for (const { parent, child } of children)
-    if (shown.has(parent) && shown.has(child))
-      kids.set(parent, [...(kids.get(parent) ?? []), child]);
+  for (const [child, parent] of parents)
+    if (shows(parent)) kids.set(parent, [...(kids.get(parent) ?? []), child]);
   const nested = new Set([...kids.values()].flat());
   const node = (id: SessionId): SessionNode => ({
     id,

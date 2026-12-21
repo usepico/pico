@@ -570,7 +570,7 @@ id = 'sessions: children lists pairs in spawn order'
 file = 'plugins/sessions/src/store.ts'
 find = 'SELECT parent, child FROM children ORDER BY child'
 replace = 'SELECT parent, child FROM children ORDER BY rowid'
-catcher = { test = 'plugins/sessions/src/children.test.ts', title = 'first delivers every parent and child pair' }
+catcher = { test = 'plugins/sessions/src/children.test.ts', title = 'orders the pairs by child, not by when each child was spawned' }
 
 [[mutant]]
 id = 'sessions: a child is forgotten as soon as its delete starts'

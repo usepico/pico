@@ -94,6 +94,35 @@ describe("children", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect("orders the pairs by child, not by when each child was spawned", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      const models = yield* scriptedModels;
+      const seen = yield* asUi(
+        dir,
+        models,
+        Effect.gen(function* () {
+          yield* create(R1, dir);
+          const next = yield* pairsOf;
+          yield* next;
+          const children: Array<SessionId> = [];
+          const inSpawnOrder = () => children.join() === children.toSorted().join();
+          let item: ReadonlyArray<Pair> = [];
+          while (inSpawnOrder()) {
+            children.push(yield* spawned(R1, dir));
+            item = yield* next;
+          }
+          return { children, item };
+        }),
+      );
+      expect(seen.item).toStrictEqual(
+        seen.children
+          .map((child) => ({ parent: R1, child }))
+          .toSorted((a, b) => (a.child < b.child ? -1 : 1)),
+      );
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("keeps a child whose delete failed and kept its session", () =>
     Effect.gen(function* () {
       const dir = yield* tempDir;

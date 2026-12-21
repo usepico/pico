@@ -127,8 +127,8 @@ const emptyDock =
 // Not JSON, a current Space that is not among the Spaces, and a Space dockview cannot lay out.
 const unreadables = [
   "{",
-  `{"current":"space-9","spaces":[{"id":"space-1","title":"Space 2","dock":${emptyDock}}]}`,
-  '{"current":"space-1","spaces":[{"id":"space-1","title":"Space 2","dock":{"grid":{},"panels":{}}}]}',
+  `{"current":"space-9","spaces":[{"id":"space-1","title":"Space 2","dock":${emptyDock},"recent":[]}]}`,
+  '{"current":"space-1","spaces":[{"id":"space-1","title":"Space 2","dock":{"grid":{},"panels":{}},"recent":[]}]}',
 ];
 
 describe("the window's layout", () => {

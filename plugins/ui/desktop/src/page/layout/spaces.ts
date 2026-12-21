@@ -52,10 +52,11 @@ export const showLayout = (container: HTMLElement, requests: Queue.Dequeue<OpenR
 
     const save = () => {
       if (loading) return;
-      const [first, ...rest] = spaces.map(({ id, title, api }) => ({
+      const [first, ...rest] = spaces.map(({ id, title, api, recent }) => ({
         id,
         title,
         dock: api.toJSON(),
+        recent,
       }));
       if (first !== undefined) store.save({ current, spaces: [first, ...rest] });
     };
@@ -72,14 +73,18 @@ export const showLayout = (container: HTMLElement, requests: Queue.Dequeue<OpenR
 
     const addSpace = (
       title: string,
-      saved?: { readonly id: string; readonly dock: SerializedDockview },
+      saved?: {
+        readonly id: string;
+        readonly dock: SerializedDockview;
+        readonly recent: ReadonlyArray<string>;
+      },
     ) => {
       const space = makeSpace({
         id: saved?.id ?? newId("space"),
         title,
         parent: docks,
         roots,
-        dock: saved?.dock,
+        saved,
         show: (tab, shown) => run(roots.show(tab, shown)),
         menu: (target, group, anchor) =>
           menu.show(anchor, (feature, props) =>
@@ -229,7 +234,7 @@ export const showLayout = (container: HTMLElement, requests: Queue.Dequeue<OpenR
             .flatMap(({ id, dock }) => [id, ...Object.keys(dock.panels)])
             .map((id) => Number(/-(\d+)$/u.exec(id)?.[1] ?? 0)),
         );
-        for (const { id, title, dock } of saved.spaces) addSpace(title, { id, dock });
+        for (const { title, ...space } of saved.spaces) addSpace(title, space);
         current = saved.current;
       });
 

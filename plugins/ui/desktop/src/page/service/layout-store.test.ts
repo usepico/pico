@@ -20,6 +20,7 @@ const saved: Saved = {
         },
         panels: {},
       },
+      recent: [],
     },
   ],
 };

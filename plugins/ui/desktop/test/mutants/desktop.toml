@@ -809,3 +809,19 @@ file = 'plugins/ui/desktop/src/page/layout/element.ts'
 find = '  made.className = className;'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = "opens on one Space holding one empty Panel, lists in a Panel's + menu the Features a plugin offers that need no props and why a plugin offers none, and focuses a tab opened twice" }
+
+[[mutant]]
+id = "desktop layout: a Space's Panel focus order is not saved"
+file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
+find = '''        recent,
+      }));'''
+replace = '''        recent: [],
+      }));'''
+catcher = { test = 'plugins/ui/desktop/src/focus.large.test.ts', harness = 'vitest-large', title = "opens a tab beside its caller, after a quit and relaunch, in the Panel focused most recently before the quit" }
+
+[[mutant]]
+id = "desktop layout: a Space's saved Panel focus order is not restored"
+file = 'plugins/ui/desktop/src/page/layout/space.ts'
+find = 'space.recent = saved.recent.filter((group) => groups.has(group));'
+replace = 'space.recent = [];'
+catcher = { test = 'plugins/ui/desktop/src/focus.large.test.ts', harness = 'vitest-large', title = "opens a tab beside its caller, after a quit and relaunch, in the Panel focused most recently before the quit" }

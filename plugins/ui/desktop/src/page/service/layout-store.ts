@@ -27,7 +27,12 @@ const Dock = Schema.declare(
 export const Saved = Schema.Struct({
   current: Schema.String,
   spaces: Schema.NonEmptyArray(
-    Schema.Struct({ id: Schema.String, title: Schema.String, dock: Dock }),
+    Schema.Struct({
+      id: Schema.String,
+      title: Schema.String,
+      dock: Dock,
+      recent: Schema.Array(Schema.String),
+    }),
   ),
 }).check(Schema.makeFilter(({ current, spaces }) => spaces.some((space) => space.id === current)));
 export type Saved = typeof Saved.Type;

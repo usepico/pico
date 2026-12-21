@@ -50,9 +50,10 @@ export const panelsOf = (space: Space): readonly [PanelState, ...Array<PanelStat
   return first === undefined ? undefined : [first, ...rest];
 };
 
-// Makes a Space in parent, laid out from dock when given. Each tab shows its content from roots; each
-// Panel has a + button that calls menu and, while the Space has more than one Panel, a button that
-// closes it. changed runs after every change dockview makes, and removed after a tab leaves.
+// Makes a Space in parent, laid out from saved when given. Each tab shows its content from roots;
+// each Panel has a + button that calls menu and, while the Space has more than one Panel, a button
+// that closes it. changed runs after every change dockview makes, a change of focused Panel among
+// them, and removed after a tab leaves.
 export const makeSpace = ({
   id,
   title,
@@ -62,7 +63,7 @@ export const makeSpace = ({
   menu,
   changed,
   removed,
-  dock,
+  saved,
 }: {
   readonly id: string;
   readonly title: string;
@@ -72,7 +73,9 @@ export const makeSpace = ({
   readonly menu: (space: Space, group: DockviewGroupPanel, anchor: HTMLElement) => void;
   readonly changed: () => void;
   readonly removed: () => void;
-  readonly dock?: SerializedDockview | undefined;
+  readonly saved?:
+    | { readonly dock: SerializedDockview; readonly recent: ReadonlyArray<string> }
+    | undefined;
 }): Space => {
   // Shown until the Spaces are shown, so that dockview lays it out at its real size.
   const holder = element("div", "pico-space-dock");
@@ -125,16 +128,16 @@ export const makeSpace = ({
   });
   space.api.onDidRemovePanel(removed);
   space.api.onDidLayoutChange(changed);
-  if (dock !== undefined) {
+  if (saved !== undefined) {
     try {
-      space.api.fromJSON(dock);
+      space.api.fromJSON(saved.dock);
     } catch (error) {
       space.api.dispose();
       holder.remove();
       throw error;
     }
-    const active = space.api.activeGroup;
-    space.recent = active === undefined ? [] : [active.id];
+    const groups = new Set(space.api.groups.map((group) => group.id));
+    space.recent = saved.recent.filter((group) => groups.has(group));
   }
   return space;
 };

@@ -503,6 +503,7 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
                     },
                     activeGroup: "1",
                   },
+                  recent: ["1", "2"],
                 },
               ],
             }),

@@ -32,7 +32,6 @@ export type Plugin =
       readonly _tag: "Loaded";
       readonly context: Context.Context<never>;
       readonly tabs: ReadonlyArray<TabFeature>;
-      readonly features: ReadonlyArray<string>;
       readonly hooks: ReadonlyArray<UiHook.Handler>;
       // Keeps the plugin's layer open until the caller's scope closes; false once the plugin has
       // left the list, when its layer is closing.
@@ -128,13 +127,17 @@ export const loadedByName = (plugins: ReadonlyArray<Plugin>): ReadonlyArray<Load
     .filter((plugin) => plugin._tag === "Loaded")
     .toSorted((a, b) => (a.plugin < b.plugin ? -1 : a.plugin > b.plugin ? 1 : 0));
 
+// The Features a plugin's layer provides, which may be more than its UiPlugin.api lists.
+export const featuresOf = (plugin: Loaded): ReadonlySet<string> =>
+  Effect.runSync(Effect.provideContext(UiPlugin.provided, plugin.context));
+
 // Each Feature that more than one plugin provides, with the plugin whose implementation the window
 // uses: the first by plugin name.
 export const sharedFeatures = (plugins: ReadonlyArray<Plugin>) =>
   Object.entries(
     Object.groupBy(
-      loadedByName(plugins).flatMap(({ plugin, features }) =>
-        features.map((feature) => ({ feature, plugin })),
+      loadedByName(plugins).flatMap((loaded) =>
+        Array.from(featuresOf(loaded), (feature) => ({ feature, plugin: loaded.plugin })),
       ),
       ({ feature }) => feature,
     ),
@@ -217,7 +220,6 @@ export class Plugins extends Context.Service<
               _tag: "Loaded",
               context,
               tabs: ui.tabs,
-              features: ui.api.features.map((feature) => feature[Feature.TypeId].name),
               hooks: ui.hooks,
               hold: lease.hold,
             } satisfies Plugin;

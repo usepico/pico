@@ -57,7 +57,6 @@ const todoFrom = (
       sha256: sha256 as Plugin["sha256"],
       context,
       tabs: TodoUi.default.tabs,
-      features: ["acme/todo/list", "acme/todo/item", "acme/todo/edit"],
       hooks: [],
       hold,
     }),
@@ -89,9 +88,6 @@ const greetFrom = (plugin: string, word: string, sha256 = sha("b"), bye?: string
       sha256: sha256 as Plugin["sha256"],
       context: context as Context.Context<never>,
       tabs: [],
-      features: [Hello, ...(bye === undefined ? [] : [Bye])].map(
-        (feature) => feature[Feature.TypeId].name,
-      ),
       hooks: [],
       hold: Effect.succeed(true),
     }),
@@ -126,7 +122,6 @@ const frame = Effect.map(Layer.build(frameLayer), (context): Plugin => ({
   sha256: sha("f") as Plugin["sha256"],
   context: context as Context.Context<never>,
   tabs: [],
-  features: ["acme/frame/page"],
   hooks: [],
   hold: Effect.succeed(true),
 }));
@@ -272,7 +267,6 @@ describe("the content of a tab", () => {
           sha256: sha("e") as Plugin["sha256"],
           context: Context.empty(),
           tabs: [],
-          features: [],
           hooks: [],
           hold: Effect.succeed(true),
         };

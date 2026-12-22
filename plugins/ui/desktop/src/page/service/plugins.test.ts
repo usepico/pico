@@ -10,7 +10,9 @@ import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
+import * as Feature from "effect/ui/Feature";
 import * as Query from "effect/ui/Query";
+import * as Html from "effect/ui/html/Html";
 import { naming } from "@acme/naming";
 import * as TodoUi from "@acme/todo/ui";
 import { ui } from "@usepico/ui";
@@ -24,6 +26,7 @@ import {
   type Plugin,
   Plugins,
 } from "@usepico/ui-desktop/front-end";
+import { planRoot } from "@usepico/ui-desktop/roots";
 import { picoHome, retryNow, serveRoutes, startServer, writeFile } from "../../../test/daemon.ts";
 
 const sha256Of = (text: string) => new Bun.CryptoHasher("sha256").update(text).digest("hex");
@@ -608,5 +611,34 @@ describe("the plugins the window runs", () => {
           "the ui module of acme/todo does not provide a default export made by UiPlugin.define",
         ]);
       }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "lets a tab show a Feature that a plugin's layer provides though its UiPlugin.api lists none",
+    () =>
+      Effect.gen(function* () {
+        class Hello extends Feature.Service<Hello>()("acme/notes/hello", {
+          props: Schema.Struct({}),
+        }) {}
+        const hello = Hello.toLayer(
+          Html.component({
+            name: "Hello",
+            props: Schema.Struct({}),
+            model: Schema.Struct({}),
+            message: Schema.Never,
+          }).make({ init: () => ({}), update: ($) => $.model, view: (h) => h.p("hello") }),
+        );
+        const { home, serverDir } = yield* picoHome;
+        yield* writeFile(`${home}/notes.js`, notesText);
+        const served = bundles([], { [notesText]: uiModule("acme/notes", hello) });
+        yield* startServer(home, serverDir, [withUi, naming("notes", `${home}/notes.js`)]);
+        const { until } = yield* pluginsWith(serverDir, yield* deviceStore, served.importBundle);
+        const plan = yield* planRoot(yield* until(loaded("acme/notes", sha256Of(notesText))), {
+          feature: "acme/notes/hello",
+          props: {},
+        });
+        expect(plan._tag === "Show" ? plan.feature : plan.text).toBe("acme/notes/hello");
+      }).pipe(Effect.scoped),
+    30_000,
   );
 });

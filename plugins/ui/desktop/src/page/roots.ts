@@ -9,7 +9,7 @@ import * as Feature from "effect/ui/Feature";
 import * as BrowserHost from "effect/ui/html/BrowserHost";
 import { CallerTab } from "./service/layout.ts";
 import type { Tab } from "./service/layout-store.ts";
-import { loadedByName, type Plugin } from "./service/plugins.ts";
+import { featuresOf, loadedByName, type Plugin } from "./service/plugins.ts";
 import { FeatureRoot } from "./view/feature-root.ts";
 import { Problem } from "./view/problem.ts";
 
@@ -33,10 +33,13 @@ const oneLine = (error: { readonly message: string }) =>
 // same while the plugins whose Features win keep their sha256s, as a root's Feature instances keep
 // the context they mounted with and only a new root shows another plugin's Feature.
 export const planRoot = (plugins: ReadonlyArray<Plugin>, tab: Tab): Effect.Effect<Plan> => {
-  const loaded = loadedByName(plugins);
+  const loaded = loadedByName(plugins).map((plugin) => ({
+    ...plugin,
+    features: featuresOf(plugin),
+  }));
   const providers = loaded.filter(({ features }, at) =>
-    features.some(
-      (feature) => !loaded.slice(0, at).some((earlier) => earlier.features.includes(feature)),
+    Array.from(features).some(
+      (feature) => !loaded.slice(0, at).some((earlier) => earlier.features.has(feature)),
     ),
   );
   const context = providers.reduceRight<Context.Context<never>>(

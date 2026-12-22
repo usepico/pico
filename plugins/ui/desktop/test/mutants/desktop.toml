@@ -384,6 +384,13 @@ replace = 'if (defined.api.name === undefined)'
 catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "names a plugin whose ui module has no default export made by UiPlugin.define, and one whose UiPlugin is another plugin's" }
 
 [[mutant]]
+id = "desktop plugins: a plugin provides no Feature its UiPlugin.api does not list"
+file = 'plugins/ui/desktop/src/page/service/plugins.ts'
+find = 'Effect.runSync(Effect.provideContext(UiPlugin.provided, plugin.context));'
+replace = 'new Set<string>();'
+catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "lets a tab show a Feature that a plugin's layer provides though its UiPlugin.api lists none" }
+
+[[mutant]]
 id = "desktop roots: props are shown undecoded"
 file = 'plugins/ui/desktop/src/page/roots.ts'
 find = 'return Schema.decodeUnknownEffect(found.value.component.props)(tab.props).pipe('
@@ -401,13 +408,13 @@ catcher = { test = 'plugins/ui/desktop/src/page/roots.test.ts', title = "keeps i
 id = "desktop roots: a root has only the context of the plugin whose Feature it shows"
 file = 'plugins/ui/desktop/src/page/roots.ts'
 find = '(merged, plugin) => Context.merge(merged, plugin.context),'
-replace = '(merged, plugin) => (plugin.features.includes(tab.feature) ? Context.merge(merged, plugin.context) : merged),'
+replace = '(merged, plugin) => (plugin.features.has(tab.feature) ? Context.merge(merged, plugin.context) : merged),'
 catcher = { test = 'plugins/ui/desktop/src/page/roots.test.ts', title = "shows a Feature that shows another plugin's Feature, as every loaded plugin's Features are in each root" }
 
 [[mutant]]
 id = "desktop roots: a plugin whose Features no tab can reach remounts every tab"
 file = 'plugins/ui/desktop/src/page/roots.ts'
-find = '(feature) => !loaded.slice(0, at).some((earlier) => earlier.features.includes(feature)),'
+find = '(feature) => !loaded.slice(0, at).some((earlier) => earlier.features.has(feature)),'
 replace = '() => true,'
 catcher = { test = 'plugins/ui/desktop/src/page/roots.test.ts', title = "keeps its element and state while a plugin that provides no Feature, or only Features a plugin first by name provides, comes or goes, and shows afresh when the plugin that provides a Feature changes" }
 

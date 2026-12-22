@@ -48,7 +48,6 @@ const todo = Effect.map(
     sha256: "a".repeat(64) as Plugin["sha256"],
     context,
     tabs: TodoUi.default.tabs,
-    features: ["acme/todo/list", "acme/todo/item", "acme/todo/edit"],
     hooks: [],
     hold: Effect.succeed(true),
   }),
@@ -84,7 +83,6 @@ const greeting = Effect.map(Layer.build(Greeting.toLayer(Hello)), (context): Plu
   sha256: "b".repeat(64) as Plugin["sha256"],
   context,
   tabs: [Greeting, Letter],
-  features: ["acme/greet/hello"],
   hooks: [],
   hold: Effect.succeed(true),
 }));

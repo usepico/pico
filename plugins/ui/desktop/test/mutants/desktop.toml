@@ -370,27 +370,74 @@ replace = '() => Effect.void'
 catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "opened while pico/server is down, runs the plugins it ran last from the device store, never imports a stored bundle whose text does not match its sha256, and loads pico/server's copy once it is back" }
 
 [[mutant]]
-id = "desktop plugins: any module counts as a ui module"
+id = "desktop plugins: any default export counts as a UI plugin"
 file = 'plugins/ui/desktop/src/page/service/plugins.ts'
-find = 'if (problems.length > 0) return'
-replace = 'if (problems.length < 0) return'
-catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "names a plugin whose ui module does not export a layer and Features as tabs" }
+find = 'if (!UiPlugin.isDefined(defined))'
+replace = 'if (defined === undefined)'
+catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "names a plugin whose ui module has no default export made by UiPlugin.define, and one whose UiPlugin is another plugin's" }
+
+[[mutant]]
+id = "desktop plugins: a bundle may define another plugin's UI plugin"
+file = 'plugins/ui/desktop/src/page/service/plugins.ts'
+find = 'if (defined.api.name !== plugin)'
+replace = 'if (defined.api.name === undefined)'
+catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "names a plugin whose ui module has no default export made by UiPlugin.define, and one whose UiPlugin is another plugin's" }
 
 [[mutant]]
 id = "desktop roots: props are shown undecoded"
 file = 'plugins/ui/desktop/src/page/roots.ts'
-find = 'return Schema.decodeUnknownEffect(found.implementation.component.props)(tab.props).pipe('
+find = 'return Schema.decodeUnknownEffect(found.value.component.props)(tab.props).pipe('
 replace = 'return Effect.succeed(tab.props).pipe('
 catcher = { test = 'plugins/ui/desktop/src/page/roots.test.ts', title = "is the Feature with its props, the Feature named in place of one whose props its schema rejects, or that no plugin provides it" }
 
 [[mutant]]
-id = "desktop roots: a root keeps its key when its plugin changes"
+id = "desktop roots: a root keeps its key when a plugin changes"
 file = 'plugins/ui/desktop/src/page/roots.ts'
-find = '''key: `${found.plugin.plugin} ${found.plugin.sha256} ${tab.feature} ${props}`,
-        feature: tab.feature,'''
-replace = '''key: `${tab.feature} ${props}`,
-        feature: tab.feature,'''
-catcher = { test = 'plugins/ui/desktop/src/page/roots.test.ts', title = "keeps its key while the plugin that provides its Feature keeps its sha256, and changes it when that changes or the plugin goes" }
+find = 'const key = `${loaded.map(({ plugin, sha256 }) => `${plugin} ${sha256}`).join(" ")} ${tab.feature} ${props}`;'
+replace = 'const key = `${tab.feature} ${props}`;'
+catcher = { test = 'plugins/ui/desktop/src/page/roots.test.ts', title = "keeps its key while the loaded plugins keep their sha256s, and changes it when any of them changes, comes or goes" }
+
+[[mutant]]
+id = "desktop roots: a root has only the context of the plugin whose Feature it shows"
+file = 'plugins/ui/desktop/src/page/roots.ts'
+find = '(merged, plugin) => Context.merge(merged, plugin.context),'
+replace = '(merged, plugin) => (plugin.features.includes(tab.feature) ? Context.merge(merged, plugin.context) : merged),'
+catcher = { test = 'plugins/ui/desktop/src/page/roots.test.ts', title = "shows a Feature that shows another plugin's Feature, as every loaded plugin's Features are in each root" }
+
+[[mutant]]
+id = "desktop roots: the last plugin by name wins a shared Feature"
+file = 'plugins/ui/desktop/src/page/roots.ts'
+find = 'const context = loaded.reduceRight<Context.Context<never>>('
+replace = 'const context = loaded.reduce<Context.Context<never>>('
+catcher = { test = 'plugins/ui/desktop/src/page/roots.test.ts', title = "shows the Feature of the first plugin by name of those that provide it, and names each Feature two plugins provide" }
+
+[[mutant]]
+id = "desktop roots: a root holds only the first plugin's layer"
+file = 'plugins/ui/desktop/src/page/roots.ts'
+find = 'Effect.forEach(loaded, ({ hold }) => hold),'
+replace = 'Effect.forEach(loaded.slice(0, 1), ({ hold }) => hold),'
+catcher = { test = 'plugins/ui/desktop/src/page/roots.test.ts', title = "holds the layer of every loaded plugin while it shows a Feature" }
+
+[[mutant]]
+id = "desktop plugins: a shared Feature is not named"
+file = 'plugins/ui/desktop/src/page/service/plugins.ts'
+find = 'providers.length > 1'
+replace = 'providers.length > 2'
+catcher = { test = 'plugins/ui/desktop/src/page/roots.test.ts', title = "shows the Feature of the first plugin by name of those that provide it, and names each Feature two plugins provide" }
+
+[[mutant]]
+id = "desktop plugins: the window gives a plugin no other plugin's hook handlers"
+file = 'plugins/ui/desktop/src/page/service/loaded.ts'
+find = '    handlers: loaded.flatMap(({ plugin, hooks }) =>'
+replace = '    handlers: loaded.slice(0, 1).flatMap(({ plugin, hooks }) =>'
+catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness = 'vitest-large', title = "shows an entry that no plugin draws as one line with its kind and data, merges notes by acme/notes-ui into one row it draws, skips the rows hook handlers of acme/squatter-ui and acme/broken-ui with a warning each, and shows the notes as lines once acme/notes-ui is off" }
+
+[[mutant]]
+id = "desktop plugins: the window names no plugin's Features as loaded"
+file = 'plugins/ui/desktop/src/page/service/loaded.ts'
+find = 'features: new Set(loaded.flatMap(({ features }) => features)),'
+replace = 'features: new Set<string>(),'
+catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness = 'vitest-large', title = "folds the thinking and tool call of a turn into one row that says how long the work took, shows its steps when clicked and a step's input and result when that is clicked, and collapses each again" }
 
 [[mutant]]
 id = "desktop window: a bundle is imported from no URL"
@@ -785,8 +832,12 @@ catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vit
 [[mutant]]
 id = 'desktop plugins: tabs show no plugin before the window has a list'
 file = 'plugins/ui/desktop/src/page/service/plugins.ts'
-find = 'SubscriptionRef.changes(state).pipe(Stream.filter(Predicate.isNotUndefined))'
-replace = 'SubscriptionRef.changes(state).pipe(Stream.map((list) => list ?? []))'
+find = '''
+          Stream.filter(Predicate.isNotUndefined),
+        );'''
+replace = '''
+          Stream.map((list) => list ?? []),
+        );'''
 catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "publishes no list before the first one pico/server or the device store gives, so a tab never shows its plugin as missing while the window starts" }
 
 [[mutant]]

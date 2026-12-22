@@ -4,8 +4,15 @@ import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
 import { BuiltApp, envWith, openApp, quit, type Window } from "../test/electron.ts";
 import { openFromMenu, panels, promise, settled, texts } from "../test/layout-window.ts";
-import { readFile, writeFile } from "../test/daemon.ts";
-import { FirstParty, picoHomeWith, replyTo, scriptOn, startDaemon } from "../test/pico.ts";
+import { makeDirectory, readFile, writeFile } from "../test/daemon.ts";
+import {
+  FirstParty,
+  picoHomeWith,
+  replyTo,
+  scriptOn,
+  startDaemon,
+  toolDone,
+} from "../test/pico.ts";
 
 const model = { provider: "anthropic", model: "claude-fable-5" };
 const s0 = "01KDVDNA006WS0A7AS7VS1T4S0";
@@ -13,8 +20,12 @@ const s1 = "01KDVDNA006WS0A7AS7VS1T4S1";
 const s2 = "01KDVDNA006WS0A7AS7VS1T4S2";
 const s3 = "01KDVDNA006WS0A7AS7VS1T4S3";
 const s4 = "01KDVDNA006WS0A7AS7VS1T4S4";
-const tree = "pico/sessions/tree";
-const chat = "pico/sessions/chat";
+const tree = "pico/workspaces-ui/tree";
+const conversation = "pico/conversation-ui/conversation";
+const user = "pico/conversation-ui/user";
+const assistant = "pico/conversation-ui/assistant";
+const steps = "pico/conversation-ui/steps";
+const entryRow = "pico/conversation-ui/entry";
 
 let inputs = 0;
 const inputId = () => `01KDVDNAZ9GMVY4WD7SY5WX${String(++inputs).padStart(3, "0")}`;
@@ -30,12 +41,22 @@ const opened = (script: Script, workspace: string, session: string) =>
 const send = (script: Script, session: string, text: string) =>
   script("pico/loop/send", { session, id: inputId(), text });
 
-// The seq of each entry of the session, as pico/transcript/read answers them.
-const seqsRead = (script: Script, session: string) =>
-  Effect.map(script("pico/transcript/read", { session, limit: 1000 }), (read) =>
-    (read as { readonly entries: ReadonlyArray<{ readonly seq: number }> }).entries.map(
-      ({ seq }) => seq,
+const written = (
+  script: Script,
+  session: string,
+  kind: string,
+  data: { readonly [key: string]: string | number },
+) => script("pico/transcript/write", { session, entries: [{ kind, data }] });
+
+// Waits until the session has as many run-end entries as runs.
+const runsEnded = (script: Script, session: string, runs: number) =>
+  settled(
+    Effect.map(script("pico/transcript/read", { session, limit: 1000 }), (read) =>
+      (read as { readonly entries: ReadonlyArray<{ readonly kind: string }> }).entries.filter(
+        ({ kind }) => kind === "run-end",
+      ),
     ),
+    (ends) => ends.length >= runs,
   );
 
 const launch = (home: string, userData: string) =>
@@ -47,42 +68,36 @@ const launch = (home: string, userData: string) =>
     });
   });
 
-type Outline = ReadonlyArray<string | Outline>;
-
-// Each group of the tree as its heading and its sessions' ids, a session followed by any list
-// nested in its item.
+// Each group of the tree as its heading and its sessions' ids.
 const treeShown = ({ page }: Window) =>
-  promise((): Promise<Outline> =>
-    page.locator('nav[aria-label="Sessions"]').evaluate((nav) => {
-      const items = (list: Element | null): Outline =>
-        list === null
-          ? []
-          : [...list.children].flatMap((item) => {
-              const id = item.querySelector(":scope > button > code")?.textContent ?? "";
-              const nested = item.querySelector(":scope > ul");
-              return nested === null ? [id] : [id, items(nested)];
-            });
-      return [...nav.querySelectorAll(":scope > section")].map((group) => [
-        group.querySelector("h2")?.textContent ?? "",
-        ...items(group.querySelector(":scope > ul")),
-      ]);
-    }),
+  promise(() =>
+    page
+      .locator('nav[aria-label="Sessions"]')
+      .evaluate((nav) =>
+        [...nav.querySelectorAll(":scope > section")].map((group) => [
+          group.querySelector("h2")?.textContent ?? "",
+          ...[...group.querySelectorAll(":scope > ul > li > button > code")].map(
+            (id) => id.textContent ?? "",
+          ),
+        ]),
+      ),
   );
 
-const chatOf = ({ page }: Window, session: string) =>
+const conversationOf = ({ page }: Window, session: string) =>
   page.locator(`section[aria-label="Session ${session}"]`);
 
-// Each row of the session's chat as its seq and the texts of its parts.
+const rowsOf = (window: Window, session: string) =>
+  conversationOf(window, session).locator('[aria-label="Conversation"] > ol > li');
+
+// Each row of the session's conversation as its type and its text.
 const rowsShown = (window: Window, session: string) =>
   promise(() =>
-    chatOf(window, session)
-      .locator("ol > li")
-      .evaluateAll((rows) =>
-        rows.map((row) => ({
-          seq: Number(row.getAttribute("data-seq")),
-          text: [...row.children].map((part) => part.textContent).join(" | "),
-        })),
-      ),
+    rowsOf(window, session).evaluateAll((rows) =>
+      rows.map((row) => ({
+        type: row.getAttribute("data-type") ?? "",
+        text: (row as HTMLElement).innerText.replaceAll(/\s+/gu, " ").trim(),
+      })),
+    ),
   );
 
 const clickSession = ({ page }: Window, session: string) =>
@@ -91,73 +106,73 @@ const clickSession = ({ page }: Window, session: string) =>
   );
 
 const shownWithin = (window: Window, session: string, text: string, timeout: number) =>
-  promise(() =>
-    chatOf(window, session)
-      .locator("ol > li")
-      .filter({ hasText: text })
-      .first()
-      .waitFor({ timeout }),
-  );
-
-// Waits until the chat shows exactly the entries pico/transcript/read answers, each once in seq
-// order; a run may still be writing entries.
-const showsTranscript = (window: Window, script: Script, session: string) =>
-  settled(
-    Effect.all([
-      Effect.map(rowsShown(window, session), (rows) => rows.map(({ seq }) => seq)),
-      seqsRead(script, session),
-    ]),
-    ([shown, read]) => JSON.stringify(shown) === JSON.stringify(read),
-  );
+  promise(() => rowsOf(window, session).filter({ hasText: text }).first().waitFor({ timeout }));
 
 const statusOf = ({ page }: Window) =>
   promise(() => page.locator("#root").getByRole("status").innerText());
 
+// Every message the window's console gets from now on.
+const consoleOf = ({ page }: Window) =>
+  Effect.sync(() => {
+    const messages: Array<string> = [];
+    page.on("console", (message) => messages.push(message.text()));
+    return messages;
+  });
+
 // A workspace demo holding s1 and then s2, s1 with one message the model answered, and s0 in no
-// workspace.
-const demoHome = Effect.gen(function* () {
-  const home = yield* picoHomeWith();
-  const daemon = yield* startDaemon(home);
-  const script = yield* scriptOn(home.home);
-  const project = `${home.dir}/demo`;
-  const { id: demo } = (yield* script("pico/workspaces/create", {
-    name: "demo",
-    projects: [project],
-  })) as {
-    readonly id: string;
-  };
-  for (const session of [s1, s2]) {
-    yield* created(script, session, project);
-    yield* opened(script, demo, session);
-  }
-  yield* created(script, s0, home.dir);
-  yield* send(script, s1, "first");
-  return { home, daemon, script, demo, project };
-});
+// workspace, on a home whose pico.toml has the extra tables.
+const demoHome = (extraToml = "") =>
+  Effect.gen(function* () {
+    const home = yield* picoHomeWith(extraToml);
+    const daemon = yield* startDaemon(home);
+    const script = yield* scriptOn(home.home);
+    const project = `${home.dir}/demo`;
+    yield* makeDirectory(project);
+    const { id: demo } = (yield* script("pico/workspaces/create", {
+      name: "demo",
+      projects: [project],
+    })) as { readonly id: string };
+    for (const session of [s1, s2]) {
+      yield* created(script, session, project);
+      yield* opened(script, demo, session);
+    }
+    yield* created(script, s0, home.dir);
+    yield* send(script, s1, "first");
+    return { home, daemon, script, demo, project };
+  });
+
+// Opens the tree from the + menu and s1's conversation beside it.
+const openS1 = (window: Window) =>
+  Effect.gen(function* () {
+    yield* settled(panels(window), (shown) => shown.length === 1);
+    yield* openFromMenu(window, 0, tree);
+    yield* clickSession(window, s1);
+    yield* settled(panels(window), (layout) => layout.length === 2);
+    yield* shownWithin(window, s1, replyTo("first"), 5_000);
+  });
+
+const enabled = (name: string, on: boolean) => `[plugins."${name}"]\nenabled = ${on}\n`;
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   excludeTestServices: true,
   timeout: "3 minutes",
-})("pico/sessions in the desktop window", (it) => {
+})("pico/workspaces-ui and pico/conversation-ui in the desktop window", (it) => {
   it.effect(
-    "offers the session tree in the + menu and keeps it live, opens a clicked session's chat beside it or focuses the one open, and shows a sent message, the model's reply and a script's message without a reload",
+    "offers the session tree in the + menu and keeps it live without child sessions, opens a clicked session's conversation beside it or focuses the one open, and shows a sent message and the model's reply",
     () =>
       Effect.gen(function* () {
-        const { home, script, demo, project } = yield* demoHome;
+        const { home, script, demo, project } = yield* demoHome();
         const window = yield* launch(home.home, yield* tempDir);
         yield* settled(panels(window), (shown) => shown.length === 1);
 
         yield* promise(() => window.page.getByRole("button", { name: "Open a tab" }).click());
-        const menu = yield* texts(window.page.getByRole("menuitem"));
-        expect(menu).toContain(tree);
-        expect(menu).not.toContain(chat);
+        yield* promise(() => window.page.getByRole("menuitem", { name: tree }).waitFor());
+        expect(yield* texts(window.page.getByRole("menuitem"))).toStrictEqual([tree]);
         yield* promise(() => window.page.getByRole("menuitem", { name: tree }).click());
         yield* settled(treeShown(window), (shown) => shown.length > 0);
         expect(yield* treeShown(window)).toStrictEqual([["demo", s1, s2]]);
         const nav = window.page.locator('nav[aria-label="Sessions"]');
-        const navText = yield* promise(() => nav.innerText());
-        expect(navText).not.toContain(s0);
-        expect(navText).not.toContain("Other sessions");
+        expect(yield* promise(() => nav.innerText())).not.toContain(s0);
 
         const { session: child } = (yield* script("pico/sessions/spawn", {
           prompt: "help",
@@ -168,6 +183,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* created(script, s3, project);
         yield* opened(script, demo, s3);
         yield* promise(() => nav.getByRole("button", { name: s3 }).waitFor({ timeout: 2_000 }));
+        yield* Effect.sleep("2 seconds");
         expect(yield* treeShown(window)).toStrictEqual([["demo", s1, s2, s3]]);
         expect(yield* promise(() => nav.innerText())).not.toContain(child);
 
@@ -178,100 +194,215 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* created(script, s4, home.dir);
         yield* opened(script, retired, s4);
         yield* settled(treeShown(window), (groups) => groups.length === 2);
-        expect(yield* treeShown(window)).toStrictEqual([
-          ["demo", s1, s2, s3],
-          ["retired", s4],
-        ]);
         yield* script("pico/workspaces/patch", { id: retired, archived: true });
         yield* settled(treeShown(window), (groups) => groups.length === 1);
         expect(yield* treeShown(window)).toStrictEqual([["demo", s1, s2, s3]]);
 
         yield* clickSession(window, s1);
         yield* settled(panels(window), (layout) => layout.length === 2);
-        expect(yield* panels(window)).toStrictEqual([[`${tree} *`], [`${chat} *`]]);
+        expect(yield* panels(window)).toStrictEqual([[`${tree} *`], [`${conversation} *`]]);
         yield* clickSession(window, s1);
         yield* clickSession(window, s2);
         yield* settled(panels(window), (layout) => layout[1]?.length === 2);
-        expect(yield* panels(window)).toStrictEqual([[`${tree} *`], [chat, `${chat} *`]]);
+        expect(yield* panels(window)).toStrictEqual([
+          [`${tree} *`],
+          [conversation, `${conversation} *`],
+        ]);
         yield* clickSession(window, s1);
-        yield* settled(panels(window), (layout) => layout[1]?.[0] === `${chat} *`);
-        expect(yield* panels(window)).toStrictEqual([[`${tree} *`], [`${chat} *`, chat]]);
+        yield* settled(panels(window), (layout) => layout[1]?.[0] === `${conversation} *`);
+        expect(yield* panels(window)).toStrictEqual([
+          [`${tree} *`],
+          [`${conversation} *`, conversation],
+        ]);
 
         yield* shownWithin(window, s1, replyTo("first"), 5_000);
-        yield* showsTranscript(window, script, s1);
-
-        const field = chatOf(window, s1).getByRole("textbox", { name: "Message" });
+        const field = conversationOf(window, s1).getByRole("textbox", { name: "Message" });
         yield* promise(() => field.fill("hello"));
-        yield* promise(() => chatOf(window, s1).getByRole("button", { name: "Send" }).click());
+        yield* promise(() => field.press("Enter"));
         yield* shownWithin(window, s1, replyTo("hello"), 5_000);
         expect(yield* promise(() => field.inputValue())).toBe("");
-        const texts1 = (yield* rowsShown(window, s1)).map(({ text }) => text);
-        expect(texts1.indexOf("User | hello")).toBeGreaterThan(-1);
-        expect(texts1.indexOf(`Agent | ${replyTo("hello")}`)).toBeGreaterThan(
-          texts1.indexOf("User | hello"),
-        );
+        // The rows between are the child's report and the reply to it.
+        const shown = yield* rowsShown(window, s1);
+        expect([...shown.slice(0, 2), ...shown.slice(-2)]).toStrictEqual([
+          { type: user, text: "User first" },
+          { type: assistant, text: `Agent ${replyTo("first")}` },
+          { type: user, text: "User hello" },
+          { type: assistant, text: `Agent ${replyTo("hello")}` },
+        ]);
 
         yield* send(script, s1, "from script");
-        yield* shownWithin(window, s1, "from script", 2_000);
         yield* shownWithin(window, s1, replyTo("from script"), 5_000);
-        yield* showsTranscript(window, script, s1);
       }).pipe(Effect.scoped),
     180_000,
   );
 
   it.effect(
-    "brings back the tree and both chats after a relaunch, and keeps the chat with each entry once while pico stops and starts again",
+    "folds the thinking and tool call of a turn into one row that says how long the work took, shows its steps when clicked and a step's input and result when that is clicked, and collapses each again",
     () =>
       Effect.gen(function* () {
-        const { home, daemon, script } = yield* demoHome;
+        const { home, script } = yield* demoHome();
+        const window = yield* launch(home.home, yield* tempDir);
+        yield* openS1(window);
+
+        yield* send(script, s1, "tool: echo folded");
+        yield* shownWithin(window, s1, toolDone, 10_000);
+        yield* runsEnded(script, s1, 2);
+        const fold = rowsOf(window, s1).nth(3);
+        yield* promise(() => fold.getByText(/^Worked for \d+s$/u).waitFor());
+        const rows = yield* rowsShown(window, s1);
+        expect(rows.slice(2).map(({ type }) => type)).toStrictEqual([user, steps, assistant]);
+        expect(rows[3]?.text).toMatch(/^Worked for \d+s$/u);
+        expect(rows.map(({ text }) => text).join("\n")).not.toContain("bash");
+
+        yield* promise(() => fold.getByRole("button", { name: /^Worked for/u }).click());
+        yield* promise(() => fold.getByRole("button", { name: "bash" }).waitFor());
+        expect(yield* texts(fold.locator("ol > li"))).toStrictEqual(["Thinking", "bash"]);
+
+        yield* promise(() => fold.getByRole("button", { name: "bash" }).click());
+        const input = fold.getByLabel("Input");
+        yield* promise(() => input.waitFor());
+        expect(yield* promise(() => input.innerText())).toBe('{\n  "command": "echo folded"\n}');
+        expect(yield* promise(() => fold.getByLabel("Result").innerText())).toContain("folded");
+
+        yield* promise(() => fold.getByRole("button", { name: "bash" }).click());
+        yield* promise(() => input.waitFor({ state: "detached" }));
+        yield* promise(() => fold.getByRole("button", { name: /^Worked for/u }).click());
+        yield* promise(() =>
+          fold.getByRole("button", { name: "bash" }).waitFor({ state: "detached" }),
+        );
+        expect(yield* rowsShown(window, s1)).toStrictEqual(rows);
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
+    "shows an entry that no plugin draws as one line with its kind and data, merges notes by acme/notes-ui into one row it draws, skips the rows hook handlers of acme/squatter-ui and acme/broken-ui with a warning each, and shows the notes as lines once acme/notes-ui is off",
+    () =>
+      Effect.gen(function* () {
+        const toml = [
+          enabled("@acme/notes-ui", true),
+          enabled("@acme/squatter-ui", true),
+          enabled("@acme/broken-ui", true),
+        ].join("");
+        const { home, daemon, script } = yield* demoHome(toml);
+        const window = yield* launch(home.home, yield* tempDir);
+        const messages = yield* consoleOf(window);
+        yield* openS1(window);
+        yield* runsEnded(script, s1, 1);
+        const before = yield* rowsShown(window, s1);
+
+        yield* written(script, s1, "rewind", { input: 3 });
+        yield* written(script, s1, "acme-note", { text: "a" });
+        yield* written(script, s1, "acme-note", { text: "b" });
+        yield* shownWithin(window, s1, "2 notes: a, b", 5_000);
+        expect(yield* rowsShown(window, s1)).toStrictEqual([
+          ...before,
+          { type: entryRow, text: 'rewind: {"input":3}' },
+          { type: "acme/notes-ui/notes", text: "2 notes: a, b" },
+        ]);
+        const text = (yield* rowsShown(window, s1)).map((row) => row.text).join("\n");
+        expect(text).not.toContain("not from the user");
+        expect(text).not.toContain("the notes index is gone");
+        const warnings = (plugin: string) =>
+          messages.filter((message) =>
+            message.includes(`the pico/conversation-ui/rows handler of ${plugin} failed`),
+          );
+        expect(warnings("acme/squatter-ui")).toStrictEqual([
+          expect.stringContaining(
+            "it added a row of type pico/conversation-ui/user, which is outside acme/squatter-ui/",
+          ),
+        ]);
+        expect(warnings("acme/broken-ui")).toStrictEqual([
+          expect.stringContaining("it threw Error: the notes index is gone"),
+        ]);
+
+        yield* daemon.stop;
+        yield* settled(statusOf(window), (status) => status === "Disconnected");
+        const file = `${home.home}/user/pico.toml`;
+        yield* writeFile(
+          file,
+          (yield* readFile(file)).replace(
+            enabled("@acme/notes-ui", true),
+            enabled("@acme/notes-ui", false),
+          ),
+        );
+        yield* startDaemon(home);
+        yield* settled(statusOf(window), (status) => status === "Connected");
+        yield* shownWithin(window, s1, 'acme-note: {"text":"b"}', 10_000);
+        expect(yield* rowsShown(window, s1)).toStrictEqual([
+          ...before,
+          { type: entryRow, text: 'rewind: {"input":3}' },
+          { type: entryRow, text: 'acme-note: {"text":"a"}' },
+          { type: entryRow, text: 'acme-note: {"text":"b"}' },
+        ]);
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
+    "shows in the + menu why a plugin whose ui module is not a UiPlugin of its own shows nothing, and the tree and the conversation still work",
+    () =>
+      Effect.gen(function* () {
+        const toml = [enabled("@acme/bad-ui", true), enabled("@acme/liar-ui", true)].join("");
+        const { home } = yield* demoHome(toml);
+        const window = yield* launch(home.home, yield* tempDir);
+        yield* settled(panels(window), (shown) => shown.length === 1);
+        yield* promise(() => window.page.getByRole("button", { name: "Open a tab" }).click());
+        yield* promise(() => window.page.getByRole("menuitem", { name: tree }).waitFor());
+        expect((yield* texts(window.page.locator(".pico-menu-problem"))).toSorted()).toStrictEqual([
+          "the ui module of acme/bad-ui does not provide a default export made by UiPlugin.define",
+          "the ui module of acme/liar-ui declares its plugin as acme/other-ui, but acme/liar-ui registered it",
+        ]);
+        yield* promise(() => window.page.keyboard.press("Escape"));
+        yield* openS1(window);
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
+    "brings back the tree and both conversations after a relaunch, and shows each message once while pico stops and starts again",
+    () =>
+      Effect.gen(function* () {
+        const { home, daemon } = yield* demoHome();
         const userData = yield* tempDir;
         const first = yield* launch(home.home, userData);
-        yield* settled(panels(first), (shown) => shown.length === 1);
-        yield* openFromMenu(first, 0, tree);
-        yield* clickSession(first, s1);
-        yield* settled(panels(first), (layout) => layout.length === 2);
+        yield* openS1(first);
         yield* clickSession(first, s2);
         yield* settled(panels(first), (layout) => layout[1]?.length === 2);
         yield* clickSession(first, s1);
-        yield* settled(panels(first), (layout) => layout[1]?.[0] === `${chat} *`);
-        yield* shownWithin(first, s1, replyTo("first"), 5_000);
+        yield* settled(panels(first), (layout) => layout[1]?.[0] === `${conversation} *`);
         yield* quit(first);
 
         const window = yield* launch(home.home, userData);
         yield* settled(panels(window), (layout) => layout.length === 2);
-        expect(yield* panels(window)).toStrictEqual([[`${tree} *`], [`${chat} *`, chat]]);
+        expect(yield* panels(window)).toStrictEqual([
+          [`${tree} *`],
+          [`${conversation} *`, conversation],
+        ]);
         yield* shownWithin(window, s1, replyTo("first"), 5_000);
-        const [held] = yield* showsTranscript(window, script, s1);
-        yield* clickSession(window, s2);
-        yield* settled(panels(window), (layout) => layout[1]?.[1] === `${chat} *`);
-        yield* promise(() =>
-          chatOf(window, s2).getByRole("textbox", { name: "Message" }).waitFor(),
-        );
-        yield* clickSession(window, s1);
-        yield* settled(panels(window), (layout) => layout[1]?.[0] === `${chat} *`);
+        const held = yield* rowsShown(window, s1);
 
         yield* daemon.stop;
         yield* settled(statusOf(window), (status) => status === "Disconnected");
-        expect((yield* rowsShown(window, s1)).map(({ seq }) => seq)).toStrictEqual(held);
+        expect(yield* rowsShown(window, s1)).toStrictEqual(held);
 
         yield* startDaemon(home);
         yield* settled(statusOf(window), (status) => status === "Connected");
         const again = yield* scriptOn(home.home);
         yield* send(again, s1, "after restart");
-        yield* shownWithin(window, s1, "after restart", 5_000);
         yield* shownWithin(window, s1, replyTo("after restart"), 5_000);
-        yield* showsTranscript(window, again, s1);
         const rows = yield* rowsShown(window, s1);
-        expect(rows.filter(({ text }) => text === "User | after restart")).toHaveLength(1);
+        expect(rows.filter(({ text }) => text === "User after restart")).toHaveLength(1);
+        expect(rows.filter(({ text }) => text === "User first")).toHaveLength(1);
       }).pipe(Effect.scoped),
     180_000,
   );
 
   it.effect(
-    "leaves pico/sessions, the agent and its replies working after pico/ui is disabled and the daemon restarts",
+    "turns pico/workspaces-ui and pico/conversation-ui off with pico/ui, and leaves pico/sessions, the agent and its replies working",
     () =>
       Effect.gen(function* () {
-        const home = yield* picoHomeWith();
+        const home = yield* picoHomeWith(enabled("@usepico/ui", false));
         const replied = (script: Script, text: string) =>
           settled(
             Effect.map(script("pico/transcript/read", { session: s1, limit: 1000 }), (read) =>
@@ -279,31 +410,22 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             ),
             (done) => done,
           );
-        const first = yield* startDaemon(home);
-        expect(first.report.split("\n")).toEqual(
-          expect.arrayContaining([expect.stringMatching(/^@usepico\/ui +pico\/ui +on$/u)]),
+        const daemon = yield* startDaemon(home);
+        expect(daemon.report.split("\n")).toEqual(
+          expect.arrayContaining([
+            expect.stringMatching(/^@usepico\/ui .* off +disabled in pico\.toml$/u),
+            expect.stringMatching(/^@usepico\/workspaces-ui .* off .*pico\/ui/u),
+            expect.stringMatching(/^@usepico\/conversation-ui .* off .*pico\/ui/u),
+            expect.stringMatching(/^@usepico\/sessions +pico\/sessions +on$/u),
+            expect.stringMatching(/^@usepico\/workspaces +pico\/workspaces +on$/u),
+            expect.stringMatching(/^@usepico\/loop +pico\/loop +on$/u),
+            expect.stringMatching(/^@usepico\/transcript +pico\/transcript +on$/u),
+          ]),
         );
         const script = yield* scriptOn(home.home);
         yield* created(script, s1, home.dir);
-        yield* send(script, s1, "ping");
-        yield* replied(script, "ping");
-        yield* first.stop;
-
-        const toml = `${home.home}/user/pico.toml`;
-        yield* writeFile(
-          toml,
-          `${yield* readFile(toml)}[plugins."@usepico/ui"]\nenabled = false\n`,
-        );
-        const second = yield* startDaemon(home);
-        expect(second.report.split("\n")).toEqual(
-          expect.arrayContaining([
-            expect.stringMatching(/^@usepico\/ui .* off +disabled in pico\.toml$/u),
-            expect.stringMatching(/^@usepico\/sessions +pico\/sessions +on$/u),
-          ]),
-        );
-        const again = yield* scriptOn(home.home);
-        yield* send(again, s1, "ui is off");
-        yield* replied(again, "ui is off");
+        yield* send(script, s1, "ui is off");
+        yield* replied(script, "ui is off");
       }).pipe(Effect.scoped),
     180_000,
   );

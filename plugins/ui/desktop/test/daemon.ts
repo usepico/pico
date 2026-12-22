@@ -174,6 +174,12 @@ export const serveRoutes = (launch: Launch) =>
     (routes) => `http://127.0.0.1:${routes.port}`,
   );
 
+export const makeDirectory = (path: string) =>
+  Effect.flatMap(FileSystem.FileSystem, (fs) => fs.makeDirectory(path, { recursive: true })).pipe(
+    Effect.provide(BunFileSystem.layer),
+    Effect.orDie,
+  );
+
 export const writeFile = (path: string, text: string) =>
   Effect.flatMap(FileSystem.FileSystem, (fs) => fs.writeFileString(path, text)).pipe(
     Effect.provide(BunFileSystem.layer),

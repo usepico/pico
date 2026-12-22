@@ -1,0 +1,176 @@
+// Shows pico/workspaces-ui's session tree from its ./ui module in a happy-dom element, over a Daemon
+// double whose streams the test feeds, and a Layout that records each open.
+import type * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
+import * as TestClock from "effect/testing/TestClock";
+import * as Query from "effect/ui/Query";
+import * as BrowserHost from "effect/ui/html/BrowserHost";
+import * as Html from "effect/ui/html/Html";
+import { SessionId } from "@usepico/transcript/api";
+import { Daemon, Layout, UiPlugin } from "@usepico/ui/client";
+import { SessionTree } from "@usepico/workspaces-ui/api";
+import workspacesUi from "@usepico/workspaces-ui/ui";
+import { Workspace } from "@usepico/workspaces/api";
+import type { Element as DomElement, Window } from "happy-dom";
+
+type Pair = { readonly parent: SessionId; readonly child: SessionId };
+type Listed = { readonly id: SessionId; readonly cwd: string };
+
+export type Opened = Parameters<typeof Layout.make>[0];
+export const sessionId = (n: number) => SessionId.make(`01KDVDNA006WS0A7AS7VS1T4T${n}`);
+
+export const workspace = (n: number, name: string, archived = false) =>
+  Schema.decodeUnknownSync(Workspace)({
+    id: `01KDVDNA006WS0A7AS7VS1W0W${n}`,
+    name,
+    projects: [`/tmp/${name}`],
+    archived,
+  });
+
+const Root = Html.component({
+  name: "Root",
+  props: Schema.Struct({}),
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: ($) => $.model,
+  view: (h) =>
+    SessionTree.render(h, { key: "tree", props: {}, fallback: () => h.p("Loading the Feature") }),
+});
+
+export const daemonDouble = Effect.gen(function* () {
+  const open = yield* SubscriptionRef.make<ReadonlyArray<Workspace>>([]);
+  const archived = yield* SubscriptionRef.make<ReadonlyArray<Workspace>>([]);
+  const members = new Map<string, SubscriptionRef.SubscriptionRef<ReadonlyArray<SessionId>>>();
+  const children = yield* SubscriptionRef.make<ReadonlyArray<Pair>>([]);
+  const sessions = yield* SubscriptionRef.make<ReadonlyArray<Listed>>([]);
+  const opened: Array<Opened> = [];
+  const membersOf = (id: string) => {
+    const found = members.get(id);
+    if (found !== undefined) return found;
+    const made = Effect.runSync(SubscriptionRef.make<ReadonlyArray<SessionId>>([]));
+    members.set(id, made);
+    return made;
+  };
+  const changes = (name: string, input: Record<string, unknown>): Stream.Stream<unknown> => {
+    switch (name) {
+      case "pico/workspaces/watch":
+        return SubscriptionRef.changes(input["archived"] === true ? archived : open);
+      case "pico/workspaces/sessions":
+        return SubscriptionRef.changes(membersOf(String(input["workspace"])));
+      case "pico/sessions/children":
+        return SubscriptionRef.changes(children);
+      case "pico/transcript/sessions":
+        return SubscriptionRef.changes(sessions);
+      default:
+        return Stream.die(`the double answers no ${name}`);
+    }
+  };
+  const daemon = Layer.succeed(
+    Daemon,
+    Daemon.of({
+      call: (() => Effect.die("the double answers no call")) as never,
+      subscribe: ((action: { readonly name: string }, input: Record<string, unknown>) =>
+        changes(action.name, input)) as never,
+    }),
+  );
+  const layout = Layout.toLayer((args) => Effect.sync(() => void opened.push(args)));
+  return {
+    set: {
+      workspaces: (list: ReadonlyArray<Workspace>) =>
+        Effect.andThen(
+          SubscriptionRef.set(
+            open,
+            list.filter((each) => !each.archived),
+          ),
+          SubscriptionRef.set(
+            archived,
+            list.filter((each) => each.archived),
+          ),
+        ),
+      members: (id: string, ids: ReadonlyArray<SessionId>) =>
+        SubscriptionRef.set(membersOf(id), ids),
+      children: (pairs: ReadonlyArray<Pair>) => SubscriptionRef.set(children, pairs),
+      sessions: (list: ReadonlyArray<Listed>) => SubscriptionRef.set(sessions, list),
+    },
+    opened,
+    layer: workspacesUi.features.pipe(
+      Layer.provide(
+        Layer.mergeAll(
+          Query.layer(),
+          daemon,
+          layout,
+          Layer.succeed(UiPlugin.Loaded, { changes: Stream.never }),
+        ),
+      ),
+    ),
+  };
+});
+
+// The test environment's happy-dom window, which the root tsconfig's types leave out.
+const dom = globalThis as unknown as Window;
+
+// Shows the tree in a new element of the document.
+export const show = (built: Layer.Layer<never>) =>
+  Effect.gen(function* () {
+    const element = dom.document.createElement("div");
+    dom.document.body.append(element);
+    yield* Effect.addFinalizer(() => Effect.sync(() => element.remove()));
+    const context = (yield* Layer.build(built)) as Context.Context<SessionTree>;
+    yield* BrowserHost.mountEffect(Root, {}, element as never, { head: false }).pipe(
+      Effect.provideContext(context),
+    );
+    return element;
+  });
+
+// Lets the window's fibers run, and the test clock move 5 ms, until check holds, or a thousand times.
+export const settled = (check: () => boolean) =>
+  Effect.andThen(Effect.yieldNow, TestClock.adjust("5 millis")).pipe(
+    Effect.repeat({ until: check, times: 1_000 }),
+  );
+
+type Outline = ReadonlyArray<string | Outline>;
+
+// Each list item as its button's text, followed by the outline of the items nested in it.
+const itemsOf = (list: DomElement | null): Outline =>
+  list === null
+    ? []
+    : [...list.children].flatMap((item) => {
+        const label = item.querySelector(":scope > button")?.textContent ?? "";
+        const nested = item.querySelector(":scope > ul");
+        return nested === null ? [label] : [label, itemsOf(nested)];
+      });
+
+// Each group of the tree as its heading and its sessions.
+export const treeOf = (element: DomElement): Outline =>
+  [...element.querySelectorAll("nav > section")].map((group) => [
+    group.querySelector("h2")?.textContent ?? "",
+    ...itemsOf(group.querySelector(":scope > ul")),
+  ]);
+
+// Every session label the tree shows from now on, recorded at each change of the element.
+export const labelsSeen = (element: DomElement) =>
+  Effect.acquireRelease(
+    Effect.sync(() => {
+      const seen = new Set<string>();
+      const record = () => {
+        for (const button of element.querySelectorAll("nav button")) seen.add(button.textContent);
+      };
+      const observer = new dom.MutationObserver(record);
+      observer.observe(element as never, { subtree: true, childList: true, characterData: true });
+      record();
+      return { seen, observer };
+    }),
+    ({ observer }) => Effect.sync(() => observer.disconnect()),
+  ).pipe(Effect.map(({ seen }) => seen));
+
+export const click = (element: DomElement, selector: string) => {
+  const button = element.querySelector(selector);
+  if (button === null) throw new Error(`nothing matches ${selector}`);
+  (button as unknown as { click: () => void }).click();
+};

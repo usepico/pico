@@ -1,0 +1,287 @@
+select = ['plugins/conversation-ui/**', '!plugins/conversation-ui/test/mutants/**']
+
+[[mutant]]
+id = 'conversation-ui: an entry shows again when follow starts over'
+file = 'plugins/conversation-ui/src/rows.ts'
+find = '    if (seq <= last) return false;'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'shows each entry once when follow starts over in the middle of a group it delivers' }
+
+[[mutant]]
+id = 'conversation-ui: an entry shows again when follow starts over within one group'
+file = 'plugins/conversation-ui/src/rows.ts'
+find = '    last = seq;'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = 'hold each entry once when follow starts over from the first entry or in the middle of a group' }
+
+[[mutant]]
+id = 'conversation-ui: a seed row keeps no time'
+file = 'plugins/conversation-ui/src/rows.ts'
+find = 'data: { kind: entry.kind, key: entry.key, at: entry.at, data: entry.data },'
+replace = 'data: { kind: entry.kind, key: entry.key, at: 0, data: entry.data },'
+catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = 'are one row of pico/conversation-ui/entry for each entry, keyed by its seq, with its kind, key, at and data' }
+
+[[mutant]]
+id = "conversation-ui: a notice shows as the user's message"
+file = 'plugins/conversation-ui/src/rows.ts'
+find = 'entry.data.notice === true'
+replace = 'false'
+catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "gives a run that ended Interrupted or Failed a run-end row, and keeps a notice, a kind it does not know, data its schemas reject and other plugins' rows as they were" }
+
+[[mutant]]
+id = 'conversation-ui: a model result shows only its first text part'
+file = 'plugins/conversation-ui/src/rows.ts'
+find = '            out.push(row(rowTypes.assistant, key, each.seqs, { text: part.text }));'
+replace = '            if (index === 0) out.push(row(rowTypes.assistant, key, each.seqs, { text: part.text }));'
+catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = 'splits a model result into its parts in order, so text between tool calls shows and each run of steps is a row of its own' }
+
+[[mutant]]
+id = 'conversation-ui: text does not end the steps before it'
+file = 'plugins/conversation-ui/src/rows.ts'
+find = '''          if (part.type === "text") {
+            close(at);'''
+replace = '''          if (part.type === "text") {'''
+catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = 'splits a model result into its parts in order, so text between tool calls shows and each run of steps is a row of its own' }
+
+[[mutant]]
+id = 'conversation-ui: an input does not end the steps before it'
+file = 'plugins/conversation-ui/src/rows.ts'
+find = '''    else if (entry.kind === "input") {
+      close(at);'''
+replace = '''    else if (entry.kind === "input") {'''
+catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = 'leaves the steps open while no reply, next input or run-end follows them, and closes them at the input or run-end that does' }
+
+[[mutant]]
+id = 'conversation-ui: a run-end does not end the steps before it'
+file = 'plugins/conversation-ui/src/rows.ts'
+find = '''    } else if (entry.kind === "run-end") {
+      close(at);'''
+replace = '''    } else if (entry.kind === "run-end") {'''
+catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = 'leaves the steps open while no reply, next input or run-end follows them, and closes them at the input or run-end that does' }
+
+[[mutant]]
+id = 'conversation-ui: steps open when their first entry was written'
+file = 'plugins/conversation-ui/src/rows.ts'
+find = 'openedAt: previousAt ?? at,'
+replace = 'openedAt: at,'
+catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "shows a turn as the user's message, one steps row for its thinking and tool calls with each call's result, and the reply, and leaves out run-start, model and a run that ended Done" }
+
+[[mutant]]
+id = "conversation-ui: a tool call never gets its result"
+file = 'plugins/conversation-ui/src/rows.ts'
+find = 'result: { failed: entry.data.failed, text: entry.data.text },'
+replace = 'result: null,'
+catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "shows a turn as the user's message, one steps row for its thinking and tool calls with each call's result, and the reply, and leaves out run-start, model and a run that ended Done" }
+
+[[mutant]]
+id = 'conversation-ui: a run that ended Interrupted or Failed shows nothing'
+file = 'plugins/conversation-ui/src/rows.ts'
+find = 'if (entry.data._tag !== "Done")'
+replace = 'if (false)'
+catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "gives a run that ended Interrupted or Failed a run-end row, and keeps a notice, a kind it does not know, data its schemas reject and other plugins' rows as they were" }
+
+[[mutant]]
+id = "conversation-ui: a row another plugin added goes"
+file = 'plugins/conversation-ui/src/rows.ts'
+find = '''    if (seed === undefined || seq === undefined) {
+      out.push(each);
+      continue;
+    }'''
+replace = '''    if (seed === undefined || seq === undefined) continue;'''
+catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "gives a run that ended Interrupted or Failed a run-end row, and keeps a notice, a kind it does not know, data its schemas reject and other plugins' rows as they were" }
+
+[[mutant]]
+id = 'conversation-ui: a row nobody draws shows only its type'
+file = 'plugins/conversation-ui/src/rows.ts'
+find = '    : `${seed.kind}: ${JSON.stringify(seed.data)}`;'
+replace = '    : `${seed.kind}`;'
+catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "shows as one line: an entry's kind and data, or the row's type and data" }
+
+[[mutant]]
+id = "conversation-ui: a handler may add rows of another plugin's type"
+file = 'plugins/conversation-ui/src/api.ts'
+find = '({ key, type }) => !had.has(`${key}\0${type}`) && !type.startsWith(`${plugin}/`),'
+replace = '({ key, type }) => !had.has(`${key}\0${type}`) && !type.startsWith(plugin),'
+catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "names a row a handler adds of another plugin's type, also one that reuses a kept row's key" }
+
+[[mutant]]
+id = 'conversation-ui: a handler may not keep a row of another type'
+file = 'plugins/conversation-ui/src/api.ts'
+find = '({ key, type }) => !had.has(`${key}\0${type}`) && !type.startsWith(`${plugin}/`),'
+replace = '({ type }) => !type.startsWith(`${plugin}/`),'
+catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = 'lets a handler keep, change or drop any row and add rows of its own types' }
+
+[[mutant]]
+id = "conversation-ui: the rows hook does not check the rows' types"
+file = 'plugins/conversation-ui/src/api.ts'
+find = '  check: outsideOwnTypes,'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "draws the rows another UI plugin's rows handler makes with that plugin's RowView, skips the handlers that throw or add a row of conversation-ui's type, and shows those rows as lines again once the plugin leaves" }
+
+[[mutant]]
+id = 'conversation-ui: its own rows stay seed rows'
+file = 'plugins/conversation-ui/src/ui.ts'
+find = '  hooks: [ConversationUi.hooks.rows.on("init", foldRows)],'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the user's messages and the replies, folds the work between them into one row that opens to its steps and each step to its detail, and shows entries no plugin draws as one line" }
+
+[[mutant]]
+id = 'conversation-ui: a row whose view nobody provides still renders that view'
+file = 'plugins/conversation-ui/src/ui/row-list.ts'
+find = 'value.includes(viewName(row.type))'
+replace = 'true'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "draws the rows another UI plugin's rows handler makes with that plugin's RowView, skips the handlers that throw or add a row of conversation-ui's type, and shows those rows as lines again once the plugin leaves" }
+
+[[mutant]]
+id = "conversation-ui: no row is drawn by its view"
+file = 'plugins/conversation-ui/src/ui/row-list.ts'
+find = 'value.includes(viewName(row.type))'
+replace = 'false'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "draws the rows another UI plugin's rows handler makes with that plugin's RowView, skips the handlers that throw or add a row of conversation-ui's type, and shows those rows as lines again once the plugin leaves" }
+
+[[mutant]]
+id = 'conversation-ui: the provided Features are answered from the cache after the plugins change'
+file = 'plugins/conversation-ui/src/ui/row-list.ts'
+find = '  idleTimeToLive: "0 millis",'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness = 'vitest-large', title = "shows an entry that no plugin draws as one line with its kind and data, merges notes by acme/notes-ui into one row it draws, skips the rows hook handlers of acme/squatter-ui and acme/broken-ui with a warning each, and shows the notes as lines once acme/notes-ui is off" }
+
+[[mutant]]
+id = 'conversation-ui: open work does not count up'
+file = 'plugins/conversation-ui/src/ui/row-views.ts'
+find = 'stepsData(props.row)?.closedAt === null && Subscription.make("now", now),'
+replace = 'false,'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'counts the work of a run that is still open each second, and says how long it took once it ends' }
+
+[[mutant]]
+id = 'conversation-ui: open work is labelled as done'
+file = 'plugins/conversation-ui/src/duration.ts'
+find = '  closedAt === null'
+replace = '  false'
+catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = 'is Working with the time since the steps opened while they are open, and Worked for with their length once closed' }
+
+[[mutant]]
+id = 'conversation-ui: work under a second shows as 0s'
+file = 'plugins/conversation-ui/src/duration.ts'
+find = 'const seconds = Math.max(1, Math.round(ms / 1000));'
+replace = 'const seconds = Math.round(ms / 1000);'
+catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = 'counts whole seconds, at least one, then minutes, hours and days' }
+
+[[mutant]]
+id = 'conversation-ui: a minute shows as seconds'
+file = 'plugins/conversation-ui/src/duration.ts'
+find = '  if (seconds < 60) return `${seconds}s`;'
+replace = '  if (seconds < 3600) return `${seconds}s`;'
+catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = 'counts whole seconds, at least one, then minutes, hours and days' }
+
+[[mutant]]
+id = 'conversation-ui: the steps do not open'
+file = 'plugins/conversation-ui/src/ui/row-views.ts'
+find = 'RowListView(h, { key: "steps", props: { rows: data.items } })'
+replace = 'null'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the user's messages and the replies, folds the work between them into one row that opens to its steps and each step to its detail, and shows entries no plugin draws as one line" }
+
+[[mutant]]
+id = "conversation-ui: a tool call shows no result"
+file = 'plugins/conversation-ui/src/ui/row-views.ts'
+find = ': `${data.result.failed ? "Failed: " : ""}${data.result.text}`,'
+replace = ': "",'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the user's messages and the replies, folds the work between them into one row that opens to its steps and each step to its detail, and shows entries no plugin draws as one line" }
+
+[[mutant]]
+id = 'conversation-ui: a session with no entries stays loading'
+file = 'plugins/conversation-ui/src/ui/conversation.ts'
+find = '(shown) => Stream.concat(Stream.succeed<ReadonlyArray<Entry>>([]), shown),'
+replace = '(shown) => shown,'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'shows no rows and the message field for a session with no entries' }
+
+[[mutant]]
+id = 'conversation-ui: the conversation renders once for each entry a replay delivers'
+file = 'plugins/conversation-ui/src/ui/conversation.ts'
+find = 'Stream.groupedWithin(1_000, "50 millis"),'
+replace = 'Stream.map((entry) => [entry]),'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'shows a transcript that arrives one entry at a time in a few renders' }
+
+[[mutant]]
+id = 'conversation-ui: a retry the daemon answers Duplicate stays unsent'
+file = 'plugins/conversation-ui/src/ui/conversation.ts'
+find = 'sent._tag === "NoSession" ? Effect.fail(`no session ${input.session}`) : Effect.void,'
+replace = 'sent._tag !== "Sent" ? Effect.fail(`no session ${input.session}`) : Effect.void,'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'clears a retried message that the daemon recorded before the failure, which shows once' }
+
+[[mutant]]
+id = 'conversation-ui: sending to a session that does not exist looks sent'
+file = 'plugins/conversation-ui/src/ui/conversation.ts'
+find = 'sent._tag === "NoSession" ? Effect.fail(`no session ${input.session}`) : Effect.void,'
+replace = 'Effect.void,'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'keeps each message it could not send apart from the field with the reason, and Retry sends it again with the same id while Discard drops it' }
+
+[[mutant]]
+id = 'conversation-ui: Shift+Enter sends'
+file = 'plugins/conversation-ui/src/ui/conversation.ts'
+find = 'key === "Enter" && !shift && !composing'
+replace = 'key === "Enter" && !composing'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'sends the message on Enter or Send and clears the field, keeps Shift+Enter and Enter during a composition as typing, and sends no blank message' }
+
+[[mutant]]
+id = 'conversation-ui: Enter that ends a composition sends'
+file = 'plugins/conversation-ui/src/ui/conversation.ts'
+find = 'key === "Enter" && !shift && !composing'
+replace = 'key === "Enter" && !shift'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'sends the message on Enter or Send and clears the field, keeps Shift+Enter and Enter during a composition as typing, and sends no blank message' }
+
+[[mutant]]
+id = 'conversation-ui: a blank message is sent'
+file = 'plugins/conversation-ui/src/ui/conversation.ts'
+find = 'if (text.trim() === "") return $.model;'
+replace = 'if (text === "") return $.model;'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'sends the message on Enter or Send and clears the field, keeps Shift+Enter and Enter during a composition as typing, and sends no blank message' }
+
+[[mutant]]
+id = 'conversation-ui: the field keeps a sent message'
+file = 'plugins/conversation-ui/src/ui/conversation.ts'
+find = 'return $.evolve({ draft: "" }).run(NewInputId.make({ text }));'
+replace = 'return $.run(NewInputId.make({ text }));'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'sends the message on Enter or Send and clears the field, keeps Shift+Enter and Enter during a composition as typing, and sends no blank message' }
+
+[[mutant]]
+id = 'conversation-ui: a message that could not be sent is lost'
+file = 'plugins/conversation-ui/src/ui/conversation.ts'
+find = 'unsent: (list) => [...list.filter(({ id }) => id !== unsent.id), unsent],'
+replace = 'unsent: (list) => list,'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'keeps each message it could not send apart from the field with the reason, and Retry sends it again with the same id while Discard drops it' }
+
+[[mutant]]
+id = 'conversation-ui: Retry sends the message with a new id'
+file = 'plugins/conversation-ui/src/ui/conversation.ts'
+find = 'sendOf($.props.session, id, unsent.text),'
+replace = 'NewInputId.make({ text: unsent.text }),'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'keeps each message it could not send apart from the field with the reason, and Retry sends it again with the same id while Discard drops it' }
+
+[[mutant]]
+id = 'conversation-ui: Discard keeps the unsent message'
+file = 'plugins/conversation-ui/src/ui/conversation.ts'
+find = '$.evolve({ unsent: (list) => list.filter((each) => each.id !== id) }),'
+replace = '$.model,'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'keeps each message it could not send apart from the field with the reason, and Retry sends it again with the same id while Discard drops it' }
+
+[[mutant]]
+id = 'conversation-ui: pico/conversation-ui offers no bundle'
+file = 'plugins/conversation-ui/src/index.ts'
+find = '(bundles) => Effect.succeed([...bundles, { plugin: ConversationUiApi.name, file }]),'
+replace = '(bundles) => Effect.succeed(bundles),'
+catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness = 'vitest-large', title = "offers the session tree in the + menu and keeps it live without child sessions, opens a clicked session's conversation beside it or focuses the one open, and shows a sent message and the model's reply" }
+
+[[mutant]]
+id = 'conversation-ui: pico/conversation-ui stays on without pico/ui'
+file = 'plugins/conversation-ui/src/index.ts'
+find = '  requires: [UiApi],'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness = 'vitest-large', title = "turns pico/workspaces-ui and pico/conversation-ui off with pico/ui, and leaves pico/sessions, the agent and its replies working" }
+
+[[mutant]]
+id = 'conversation-ui: an input id is one character short'
+file = 'plugins/conversation-ui/src/ui/ulid.ts'
+find = 'for (let at = 0; at < 16; at++)'
+replace = 'for (let at = 0; at < 15; at++)'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'sends the message on Enter or Send and clears the field, keeps Shift+Enter and Enter during a composition as typing, and sends no blank message' }

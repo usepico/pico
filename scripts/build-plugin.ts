@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { isBuiltin } from "node:module";
-import { dirname, isAbsolute, join, normalize, relative, resolve } from "node:path";
+import { dirname, isAbsolute, join, normalize, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { parse } from "@babel/parser";
 import { traverseFast } from "@babel/types";
@@ -257,16 +257,32 @@ const builtStable = async (dir: string) => {
   throw new Error(`${dir} changed each time it was built; build it again`);
 };
 
-// This script and every module it runs, such as the CSS compiler and lightningcss, by content and by
-// path from here, which holds each package's version but not where the checkout is.
+// The package a file under node_modules belongs to, by name and version, which also name the files
+// it loads at run time, such as lightningcss's native binding.
+const packageOf = (file: string): string => {
+  for (let dir = dirname(file); ; dir = dirname(dir)) {
+    const json = join(dir, "package.json");
+    const { name, version } = existsSync(json) ? manifest(json) : {};
+    if (typeof name === "string" && typeof version === "string") return `${name}@${version}`;
+    if (dirname(dir) === dir) throw new Error(`${file} is in no package with a name and version`);
+  }
+};
+
+// This script and every module it imports: those of this checkout by path from its root and content,
+// and the packages under node_modules by name and version, so a copy anywhere gives the same digest.
 const builderDigest = () => {
-  const here = realpathSync(import.meta.dirname);
-  const hash = createHash("sha256");
-  for (const file of new Set(
-    sourcesOf(import.meta.filename, here).map((each) => realpathSync(each)),
-  ))
-    hash.update(`\0${relative(here, file)}\0`).update(readFileSync(file));
-  return hash.digest("hex");
+  const root = realpathSync(join(import.meta.dirname, ".."));
+  const identities = new Set(
+    sourcesOf(import.meta.filename, root).map((each) => {
+      const file = realpathSync(each);
+      return file.includes(`${sep}node_modules${sep}`)
+        ? packageOf(file)
+        : `${relative(root, file)}\0${createHash("sha256").update(readFileSync(file)).digest("hex")}`;
+    }),
+  );
+  return createHash("sha256")
+    .update([...identities].toSorted().join("\0\0"))
+    .digest("hex");
 };
 
 export const buildPlugin = async (

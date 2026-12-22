@@ -319,11 +319,25 @@ id = 'build-plugin: the version names this script alone of the code that builds'
 file = 'scripts/build-plugin.ts'
 find = '    .update(builderDigest())'
 replace = '    .update(readFileSync(import.meta.filename))'
-catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'builds a new version when the CSS compiler that builds it changes, and the same one from another copy of the same compiler' }
+catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'builds the same version from copies of the same scripts at any depth, and a new one when the CSS compiler or the version of lightningcss changes' }
 
 [[mutant]]
-id = 'build-plugin: the version names the code that builds by its absolute path'
+id = 'build-plugin: the version names a package the build imports by the path to its files'
 file = 'scripts/build-plugin.ts'
-find = '    hash.update(`\0${relative(here, file)}\0`).update(readFileSync(file));'
-replace = '    hash.update(`\0${file}\0`).update(readFileSync(file));'
-catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'builds a new version when the CSS compiler that builds it changes, and the same one from another copy of the same compiler' }
+find = '        ? packageOf(file)'
+replace = '        ? relative(root, file)'
+catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'builds the same version from copies of the same scripts at any depth, and a new one when the CSS compiler or the version of lightningcss changes' }
+
+[[mutant]]
+id = 'build-plugin: the version names a package the build imports by its name alone'
+file = 'scripts/build-plugin.ts'
+find = 'return `${name}@${version}`;'
+replace = 'return name;'
+catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'builds the same version from copies of the same scripts at any depth, and a new one when the CSS compiler or the version of lightningcss changes' }
+
+[[mutant]]
+id = 'build-plugin: the version names a module of this checkout the build imports by its path alone'
+file = 'scripts/build-plugin.ts'
+find = ': `${relative(root, file)}\0${createHash("sha256").update(readFileSync(file)).digest("hex")}`;'
+replace = ': relative(root, file);'
+catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'builds the same version from copies of the same scripts at any depth, and a new one when the CSS compiler or the version of lightningcss changes' }

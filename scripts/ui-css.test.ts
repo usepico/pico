@@ -275,6 +275,24 @@ const rejected: ReadonlyArray<readonly [string, string, ReadonlyArray<string>]> 
         [`${rule} is not allowed in plugin CSS`],
       ] as const,
   ),
+  [
+    "a literal color in an @supports condition",
+    "@supports (color: #f00) { .a { color: var(--foreground); } }",
+    [":1:1:", "in @supports (color: #f00): the color #ff0000 is a literal"],
+  ],
+  [
+    "a named color in an @supports condition inside not and or",
+    "@supports not ((display: grid) or (--tint: red)) { .a { color: var(--foreground); } }",
+    [":1:1:", "in @supports (--tint: red): the color red is a literal"],
+  ],
+  [
+    "url() in an @supports condition",
+    "@media (min-width: 1px) { @supports (background: url(https://example.test/a)) { .a { color: var(--foreground); } } }",
+    [
+      ":1:27:",
+      "in @supports (background: url(https://example.test/a)): url(https://example.test/a): a UI bundle ships no assets",
+    ],
+  ],
 ];
 
 describe("compileModuleCss", () => {
@@ -323,7 +341,7 @@ describe("compileModuleCss", () => {
         "@media (max-width: 600px) { .a { display: none; } }",
         ".box { container-type: inline-size; }",
         "@container (min-width: 300px) { .a { display: grid; } }",
-        "@supports (display: grid) { .a { display: grid; } }",
+        "@supports (display: grid) and (color: color-mix(in oklab, var(--primary) 50%, transparent)) and (not (color: currentColor)) { .a { display: grid; } }",
         "@keyframes spin { from { opacity: 0; } to { opacity: 1; } }",
         ".a { animation: spin 1s; }",
         "@starting-style { .a { opacity: 0; } }",

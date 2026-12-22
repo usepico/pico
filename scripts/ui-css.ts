@@ -1,6 +1,6 @@
 import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
-import { type Declaration, type Rule, transform } from "lightningcss";
+import { type Declaration, type Rule, type SupportsCondition, transform } from "lightningcss";
 import {
   colorFunctionProblem,
   colorFunctions,
@@ -86,6 +86,23 @@ const classPattern = (plugin: string, file: string) =>
 
 const protoRule = "the name __proto__ cannot be a property of the styles object; rename it";
 
+const supportsDeclarations = (
+  condition: SupportsCondition,
+): ReadonlyArray<{ readonly property: string; readonly value: string }> => {
+  switch (condition.type) {
+    case "not":
+      return supportsDeclarations(condition.value);
+    case "and":
+    case "or":
+      return condition.value.flatMap(supportsDeclarations);
+    case "declaration":
+      return [{ property: condition.propertyId.property, value: condition.value }];
+    case "selector":
+    case "unknown":
+      return [];
+  }
+};
+
 export const compileModuleCss = (
   plugin: string,
   file: string,
@@ -113,6 +130,18 @@ export const compileModuleCss = (
           rules.push(rule);
           if (rule.type === "keyframes" && rule.value.name.value === "__proto__") {
             problems.push(`${here()}: @keyframes __proto__: ${protoRule}`);
+          }
+          // lightningcss keeps the value of an @supports declaration as text, so it is checked as a
+          // declaration of a rule of its own.
+          if (rule.type === "supports") {
+            for (const { property, value } of supportsDeclarations(rule.value.condition)) {
+              const declared = compileModuleCss(plugin, "supports", `.a{${property}:${value}}`);
+              if (Result.isFailure(declared))
+                for (const problem of declared.failure)
+                  problems.push(
+                    `${here()}: in @supports (${property}: ${value}): ${problem.replace(/^supports(?::\d+:\d+)?: /u, "")}`,
+                  );
+            }
           }
           if (!allowedRules.has(rule.type)) {
             problems.push(

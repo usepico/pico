@@ -225,3 +225,24 @@ file = 'plugins/ui/src/ui-plugin.ts'
 find = '`${feature[Feature.TypeId].name}/original`'
 replace = '`${feature[Feature.TypeId].name}/originals`'
 catcher = { test = 'plugins/ui/desktop/src/page/roots.test.ts', title = "shows the one replacement of a Feature, in a tab and inside another plugin's Feature, with the owner's implementation where it shows the original, and the owner's while two plugins replace it or one provides it outside its name" }
+
+[[mutant]]
+id = 'ui theme: a handler may add a token outside its own name'
+file = 'plugins/ui/src/theme.ts'
+find = '!Object.hasOwn(input, name) && !name.startsWith(prefix)'
+replace = 'false'
+catcher = { test = 'plugins/ui/src/theme.test.ts', title = 'skips a handler that adds a token outside its own name with a warning naming the plugin, and keeps the changes of the others' }
+
+[[mutant]]
+id = 'ui theme: a token name is not checked'
+file = 'plugins/ui/src/theme.ts'
+find = '.check(Schema.isPropertyNames(TokenName))'
+replace = ''
+catcher = { test = 'plugins/ui/src/theme.test.ts', title = 'skips a handler that names a token with its leading --' }
+
+[[mutant]]
+id = 'ui theme: muted text on a card falls under 4.5:1 in light'
+file = 'plugins/ui/src/theme.ts'
+find = '"muted-foreground": { light: "#6b6b74"'
+replace = '"muted-foreground": { light: "#71717a"'
+catcher = { test = 'plugins/ui/src/theme.test.ts', title = 'keeps --muted-foreground on --card at a contrast of 4.5:1 or more in light' }

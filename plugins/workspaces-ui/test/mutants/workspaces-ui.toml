@@ -96,3 +96,23 @@ file = 'plugins/workspaces-ui/src/api.ts'
 find = '("pico/workspaces-ui/tree", {'
 replace = '("pico/workspaces-ui/sessions", {'
 catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness = 'vitest-large', title = "offers the session tree in the + menu and keeps it live without child sessions, opens a clicked session's conversation beside it or focuses the one open, and shows a sent message and the model's reply" }
+
+[[mutant]]
+id = 'workspaces-ui: a session row has no style of its own'
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = '      .class(styles.session)'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/theme.large.test.ts', harness = 'vitest-large', title = "follows the system appearance with pico/ui's default tokens, on the page, the user's message and the session tree" }
+
+[[mutant]]
+id = 'workspaces-ui: a hovered session row is not on the muted color'
+file = 'plugins/workspaces-ui/src/ui/tree.module.css'
+find = '''
+.session:hover {
+  background: var(--muted);
+'''
+replace = '''
+.session:hover {
+  background: var(--accent);
+'''
+catcher = { test = 'plugins/ui/desktop/src/theme.large.test.ts', harness = 'vitest-large', title = "follows the system appearance with pico/ui's default tokens, on the page, the user's message and the session tree" }

@@ -285,3 +285,31 @@ replace = '''
       ?.slice(3);
 '''
 catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'refuses a ./ui export that imports a module it names at run time, after a string and a kept comment holding lines that start with //, naming the package, the importing file and the module, and writes no version' }
+
+[[mutant]]
+id = 'build-plugin: a ./ui may import plain CSS'
+file = 'scripts/build-plugin.ts'
+find = '      throw new Error(plainCssProblem(path, `${show(importer)}:${line}`));'
+replace = '      return undefined;'
+catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'refuses a ./ui export that imports plain CSS, naming the package and the importing line, and writes no version' }
+
+[[mutant]]
+id = 'build-plugin: a CSS Module that breaks a rule builds'
+file = 'scripts/build-plugin.ts'
+find = 'if (Result.isFailure(compiled)) throw new Error(compiled.failure.join("\n  "));'
+replace = 'if (Result.isFailure(compiled)) return undefined;'
+catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'refuses a CSS module holding .a { color: red }, naming the package, the file and the rule, and writes no version' }
+
+[[mutant]]
+id = "build-plugin: the bundle leaves out its CSS"
+file = 'scripts/build-plugin.ts'
+find = '  if (css === "") return code;'
+replace = '  return code;'
+catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'bundles the classes scoped to the package into dist/ui.js, alone in dist, and exports the CSS of every module in import order as pico/ui/stylesheet' }
+
+[[mutant]]
+id = "build-plugin: the CSS is not in import order"
+file = 'scripts/build-plugin.ts'
+find = '.flatMap(({ inputs }) => Object.keys(inputs))'
+replace = '.flatMap(({ inputs }) => Object.keys(inputs).toReversed())'
+catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'bundles the classes scoped to the package into dist/ui.js, alone in dist, and exports the CSS of every module in import order as pico/ui/stylesheet' }

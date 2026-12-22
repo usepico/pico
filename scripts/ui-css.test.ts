@@ -291,14 +291,16 @@ describe("compileModuleCss", () => {
     );
   });
 
-  it("gives the same class another name in another file of the plugin and in the same file of another plugin", () => {
+  it("gives the same class another name in another file of the plugin and in the same file of another plugin, also one whose name makes the same prefix", () => {
     const source = ".title { color: var(--primary); }";
     const names = [
       compiled(source).classes["title"],
       compiled(source, "src/y.module.css").classes["title"],
       compiled(source, file, "@acme/other-ui").classes["title"],
+      compiled(source, file, "@acme/styled.ui").classes["title"],
+      compiled(source, file, "@acme/styled_ui").classes["title"],
     ];
-    expect(new Set(names).size).toBe(3);
+    expect(new Set(names).size).toBe(5);
   });
 
   it("exports both scoped classes for a composes of a class in the same file", () => {

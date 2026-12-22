@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "@effect/vitest";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
@@ -47,6 +48,7 @@ const todo = Effect.map(
     plugin: "acme/todo" as Plugin["plugin"],
     sha256: "a".repeat(64) as Plugin["sha256"],
     context,
+    replaces: Context.empty(),
     tabs: TodoUi.default.tabs,
     hooks: [],
     hold: Effect.succeed(true),
@@ -82,6 +84,7 @@ const greeting = Effect.map(Layer.build(Greeting.toLayer(Hello)), (context): Plu
   plugin: "acme/greet" as Plugin["plugin"],
   sha256: "b".repeat(64) as Plugin["sha256"],
   context,
+  replaces: Context.empty(),
   tabs: [Greeting, Letter],
   hooks: [],
   hold: Effect.succeed(true),

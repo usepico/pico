@@ -2,7 +2,7 @@ import type * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Predicate from "effect/Predicate";
-import type * as Feature from "effect/ui/Feature";
+import * as Feature from "effect/ui/Feature";
 import { PluginName } from "@usepico/kernel-api";
 import type { Daemon } from "./daemon.ts";
 import { bind, type Handler, type Hook, type Spec } from "./hook.ts";
@@ -50,6 +50,7 @@ type FeaturesOf<A extends Api> = [FeatureIds<A>] extends [never]
 // tabs are the Features the + menu offers, so each must open with no props; other Features open
 // only through Layout.open.
 export type Implementation<A extends Api> = FeaturesOf<A> & {
+  readonly replaces?: Layer.Layer<never, never, Services | Rendered>;
   readonly tabs?: ReadonlyArray<Feature.Any>;
   readonly hooks?: ReadonlyArray<Handler>;
 };
@@ -58,13 +59,17 @@ export interface Defined<A extends Api = Api> {
   readonly [TypeId]: typeof TypeId;
   readonly api: A;
   readonly features: Layer.Layer<never, never, Services>;
+  readonly replaces: Layer.Layer<never, never, Services>;
   readonly tabs: ReadonlyArray<Feature.Any>;
   readonly hooks: ReadonlyArray<Handler>;
 }
 
+// A plugin provides only Features named under its own name; it changes another plugin's with replaces.
+type Own<Name extends string> = Contract & { readonly key: `feature/${Name}/${string}` };
+
 export const api = <
   const Name extends string,
-  const Features extends ReadonlyArray<Contract> = readonly [],
+  const Features extends ReadonlyArray<Own<Name>> = readonly [],
   const Hooks extends Readonly<Record<string, Pick<Spec<never>, "description" | "onFailure">>> = {},
 >(
   name: Name,
@@ -90,9 +95,24 @@ export const define = <A extends Api>(api: A, implementation: Implementation<A>)
   // Feature.toLayer only captures the context it is built in, and a Feature its component renders
   // comes from the tab's context at render time, so the build needs no provider for one.
   features: (implementation.features ?? Layer.empty) as Layer.Layer<never, never, Services>,
+  replaces: (implementation.replaces ?? Layer.empty) as Layer.Layer<never, never, Services>,
   tabs: implementation.tabs ?? [],
   hooks: implementation.hooks ?? [],
 });
+
+export interface Original<Key extends string> {
+  readonly key: `${Key}/original`;
+}
+
+// The Feature under which the window gives a replacer the implementation of the plugin that owns
+// feature, so the replacer's component can show it inside its own.
+export const original = <Self, Props, Events, const Key extends `feature/${string}`>(
+  feature: Feature.Service<Self, Props, Events> & { readonly key: Key },
+) =>
+  Feature.Service<Original<Key>>()(`${feature[Feature.TypeId].name}/original`, {
+    props: feature.props,
+    events: feature.events,
+  });
 
 export const isDefined = (u: unknown): u is Defined => Predicate.hasProperty(u, TypeId);
 

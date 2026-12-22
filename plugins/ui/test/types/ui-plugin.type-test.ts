@@ -108,3 +108,38 @@ export const opensItem = Layout.open(Item, { id: "1" }, { where: "beside" });
 export const missingId = Layout.open(Item, {});
 // @ts-expect-error a place to open that is not tab, beside, replace or space
 export const nowhere = Layout.open(Item, { id: "1" }, { where: "window" });
+
+// @ts-expect-error an api that lists a Feature named under another plugin
+export const listsAnotherPlugins = UiPlugin.api("acme/board", { features: [Item] });
+
+const OriginalItem = UiPlugin.original(Item);
+const FancyItem = Html.component({
+  name: "FancyItem",
+  props: Item.props,
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: ($) => $.model,
+  view: (h) =>
+    h.div.children(
+      h.p("fancy"),
+      OriginalItem.render(h, { props: h.props, fallback: () => h.p("…") }),
+    ),
+});
+
+export const replacesItem = UiPlugin.define(UiPlugin.api("acme/fancy", {}), {
+  replaces: Item.toLayer(FancyItem),
+});
+
+export const replacesWithOtherProps = UiPlugin.define(UiPlugin.api("acme/fancy", {}), {
+  // @ts-expect-error a replacement whose component takes other props than the Feature's
+  replaces: Item.toLayer(BoardView),
+});
+
+export const replacesNeedingMore = UiPlugin.define(UiPlugin.api("acme/fancy", {}), {
+  // @effect-diagnostics missingLayerContext:off
+  // @ts-expect-error a replacement that needs a service the window does not give
+  replaces: Layer.mergeAll(Item.toLayer(FancyItem), needsClock),
+  // @effect-diagnostics missingLayerContext:error
+});

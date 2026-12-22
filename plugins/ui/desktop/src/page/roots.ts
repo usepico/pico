@@ -9,7 +9,8 @@ import * as Feature from "effect/ui/Feature";
 import * as BrowserHost from "effect/ui/html/BrowserHost";
 import { CallerTab } from "./service/layout.ts";
 import type { Tab } from "./service/layout-store.ts";
-import { featuresOf, loadedByName, type Plugin } from "./service/plugins.ts";
+import { chooseFeatures } from "./service/chosen.ts";
+import type { Plugin } from "./service/plugins.ts";
 import { FeatureRoot } from "./view/feature-root.ts";
 import { Problem } from "./view/problem.ts";
 
@@ -28,23 +29,13 @@ const oneLine = (error: { readonly message: string }) =>
   error.message.replaceAll(/\s*\n\s*/gu, " ");
 
 // What a tab shows: its Feature with props decoded by the implementation's schema, or why it
-// cannot. A root gets the Features of every loaded plugin, so a Feature can show any plugin's
-// Feature; where two plugins provide a Feature, the first by plugin name wins. The key stays the
-// same while the plugins whose Features win keep their sha256s, as a root's Feature instances keep
-// the context they mounted with and only a new root shows another plugin's Feature.
+// cannot. A root gets every Feature the window chose, so a Feature can show any plugin's Feature. The
+// key stays the same while the window chooses the same plugins at the same sha256s, as a root's
+// Feature instances keep the context they mounted with and only a new root shows another choice.
 export const planRoot = (plugins: ReadonlyArray<Plugin>, tab: Tab): Effect.Effect<Plan> => {
-  const loaded = loadedByName(plugins).map((plugin) => ({
-    ...plugin,
-    features: featuresOf(plugin),
-  }));
-  const providers = loaded.filter(({ features }, at) =>
-    Array.from(features).some(
-      (feature) => !loaded.slice(0, at).some((earlier) => earlier.features.has(feature)),
-    ),
-  );
-  const context = providers.reduceRight<Context.Context<never>>(
-    (merged, plugin) => Context.merge(merged, plugin.context),
-    Context.empty(),
+  const chosen = [...chooseFeatures(plugins).features];
+  const context = Context.makeUnsafe<never>(
+    new Map(chosen.map(([name, { implementation }]) => [`feature/${name}`, implementation])),
   );
   const found = Context.getOption(
     context,
@@ -57,7 +48,8 @@ export const planRoot = (plugins: ReadonlyArray<Plugin>, tab: Tab): Effect.Effec
       key: `${tab.feature} ${props} missing`,
       text: `no plugin provides ${tab.feature}`,
     });
-  const key = `${providers.map(({ plugin, sha256 }) => `${plugin} ${sha256}`).join(" ")} ${tab.feature} ${props}`;
+  const key = `${chosen.map(([name, { plugin }]) => `${name} ${plugin.plugin} ${plugin.sha256}`).join(" ")} ${tab.feature} ${props}`;
+  const providers = [...new Set(chosen.map(([, { plugin }]) => plugin))];
   return Schema.decodeUnknownEffect(found.value.component.props)(tab.props).pipe(
     Effect.match({
       onFailure: (error): Plan => ({

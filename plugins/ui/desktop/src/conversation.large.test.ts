@@ -151,6 +151,17 @@ const openS1 = (window: Window) =>
     yield* shownWithin(window, s1, replyTo("first"), 5_000);
   });
 
+// What the + menu of the window's one Panel says about the Features the window chose.
+const menuNotices = (window: Window) =>
+  Effect.gen(function* () {
+    yield* settled(panels(window), (shown) => shown.length === 1);
+    yield* promise(() => window.page.getByRole("button", { name: "Open a tab" }).click());
+    yield* promise(() => window.page.getByRole("menuitem", { name: tree }).waitFor());
+    const notices = yield* texts(window.page.locator(".pico-menu-notice"));
+    yield* promise(() => window.page.keyboard.press("Escape"));
+    return notices;
+  });
+
 const enabled = (name: string, on: boolean) => `[plugins."${name}"]\nenabled = ${on}\n`;
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
@@ -373,6 +384,79 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(messages.filter((message) => message.includes("nothing provides"))).toStrictEqual(
           [],
         );
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
+    "shows the conversation inside the replacement acme/fancy-chat-ui gives it and the user's messages as acme/bubbles-ui replaces them, leaves out the conversation acme/thief-ui provides outside its name, and says so in the + menu",
+    () =>
+      Effect.gen(function* () {
+        const toml = [
+          enabled("@acme/fancy-chat-ui", true),
+          enabled("@acme/bubbles-ui", true),
+          enabled("@acme/thief-ui", true),
+        ].join("");
+        const { home, script } = yield* demoHome(toml);
+        const window = yield* launch(home.home, yield* tempDir);
+        expect(yield* menuNotices(window)).toStrictEqual([
+          "acme/thief-ui provides pico/conversation-ui/conversation, which is outside acme/thief-ui/, so the window leaves it out; to replace another plugin's Feature, name it in replaces",
+          "acme/bubbles-ui replaces pico/conversation-ui/user/row-view",
+          "acme/fancy-chat-ui replaces pico/conversation-ui/conversation",
+        ]);
+        yield* openS1(window);
+        const tab = window.page.locator(".pico-tab", { has: conversationOf(window, s1) });
+        expect(yield* promise(() => tab.innerText())).toMatch(/^Fancy chat\n/u);
+        expect(yield* promise(() => window.page.getByText("Stolen conversation").count())).toBe(0);
+
+        const field = conversationOf(window, s1).getByRole("textbox", { name: "Message" });
+        yield* promise(() => field.fill("hello"));
+        yield* promise(() => field.press("Enter"));
+        yield* shownWithin(window, s1, replyTo("hello"), 5_000);
+        yield* send(script, s1, "tool: echo folded");
+        yield* shownWithin(window, s1, toolDone, 10_000);
+        yield* runsEnded(script, s1, 3);
+        const fold = rowsOf(window, s1).nth(5);
+        yield* promise(() => fold.getByText(/^Worked for \d+s$/u).waitFor());
+        expect(yield* rowsShown(window, s1)).toStrictEqual([
+          { type: user, text: "first" },
+          { type: assistant, text: `Agent ${replyTo("first")}` },
+          { type: user, text: "hello" },
+          { type: assistant, text: `Agent ${replyTo("hello")}` },
+          { type: user, text: "tool: echo folded" },
+          { type: steps, text: expect.stringMatching(/^Worked for \d+s$/u) },
+          { type: assistant, text: `Agent ${toolDone}` },
+        ]);
+        expect(
+          yield* promise(() => rowsOf(window, s1).locator('[aria-label="Bubble"]').count()),
+        ).toBe(3);
+
+        yield* promise(() => fold.getByRole("button", { name: /^Worked for/u }).click());
+        yield* promise(() => fold.getByRole("button", { name: "bash" }).waitFor());
+        expect(yield* texts(fold.locator("ol > li"))).toStrictEqual(["Thinking", "bash"]);
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
+    "shows pico/conversation-ui's own conversation while acme/fancy-chat-ui and acme/rival-chat-ui both replace it, and names both in the + menu",
+    () =>
+      Effect.gen(function* () {
+        const toml = [
+          enabled("@acme/fancy-chat-ui", true),
+          enabled("@acme/rival-chat-ui", true),
+        ].join("");
+        const { home } = yield* demoHome(toml);
+        const window = yield* launch(home.home, yield* tempDir);
+        expect(yield* menuNotices(window)).toStrictEqual([
+          "acme/fancy-chat-ui and acme/rival-chat-ui each replace pico/conversation-ui/conversation, so the window uses the one of pico/conversation-ui; turn off all but one of them in pico.toml",
+        ]);
+        yield* openS1(window);
+        const tab = window.page.locator(".pico-tab", { has: conversationOf(window, s1) });
+        expect(yield* promise(() => tab.locator("header").count())).toBe(0);
+        expect((yield* rowsShown(window, s1)).slice(0, 1)).toStrictEqual([
+          { type: user, text: "User first" },
+        ]);
       }).pipe(Effect.scoped),
     180_000,
   );

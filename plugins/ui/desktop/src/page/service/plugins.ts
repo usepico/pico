@@ -31,6 +31,7 @@ export type Plugin =
   | (Bundle & {
       readonly _tag: "Loaded";
       readonly context: Context.Context<never>;
+      readonly replaces: Context.Context<never>;
       readonly tabs: ReadonlyArray<TabFeature>;
       readonly hooks: ReadonlyArray<UiHook.Handler>;
       // Keeps the plugin's layer open until the caller's scope closes; false once the plugin has
@@ -127,28 +128,6 @@ export const loadedByName = (plugins: ReadonlyArray<Plugin>): ReadonlyArray<Load
     .filter((plugin) => plugin._tag === "Loaded")
     .toSorted((a, b) => (a.plugin < b.plugin ? -1 : a.plugin > b.plugin ? 1 : 0));
 
-// The Features a plugin's layer provides, which may be more than its UiPlugin.api lists.
-export const featuresOf = (plugin: Loaded): ReadonlySet<string> =>
-  Effect.runSync(Effect.provideContext(UiPlugin.provided, plugin.context));
-
-// Each Feature that more than one plugin provides, with the plugin whose implementation the window
-// uses: the first by plugin name.
-export const sharedFeatures = (plugins: ReadonlyArray<Plugin>) =>
-  Object.entries(
-    Object.groupBy(
-      loadedByName(plugins).flatMap((loaded) =>
-        Array.from(featuresOf(loaded), (feature) => ({ feature, plugin: loaded.plugin })),
-      ),
-      ({ feature }) => feature,
-    ),
-  ).flatMap(([feature, providers = []]) =>
-    providers.length > 1
-      ? [
-          `${providers.map(({ plugin }) => plugin).join(", ")} each provide the Feature ${feature}; the window uses the one of ${providers[0]?.plugin}, the first by plugin name`,
-        ]
-      : [],
-  );
-
 // The plugins whose front-end code the window runs: the bundles pico/ui/list answers, each checked
 // against its sha256, imported, and its layer built once for every root that shows its Features.
 // The last list, each bundle's text and the plugins' persisted answers stay in the device store
@@ -174,7 +153,6 @@ export class Plugins extends Context.Service<
         const daemon = yield* Daemon;
         const connection = yield* Connection;
         const outer = yield* Effect.scope;
-        const warned = new Set<string>();
         const leases = new Map<
           string,
           { readonly leave: Effect.Effect<void>; readonly close: Effect.Effect<void> }
@@ -199,9 +177,15 @@ export class Plugins extends Context.Service<
             const ui = uiPluginOf(bundle.plugin, yield* exportsOf(bundle, text));
             if (typeof ui === "string") return yield* Effect.fail(ui);
             const scope = yield* Scope.fork(outer, "sequential");
-            const context = yield* Layer.buildWithScope(
-              ui.features.pipe(Layer.provide(queriesOf(bundle))),
-              scope,
+            const [context, replaces] = yield* Effect.flatMap(
+              Layer.buildWithScope(queriesOf(bundle), scope),
+              (queries) => {
+                const built = (layer: Layer.Layer<never, never, UiPlugin.Services>) =>
+                  Layer.buildWithScope(layer, scope).pipe(
+                    Effect.provideContext(Context.merge(base, queries)),
+                  );
+                return Effect.all([built(ui.features), built(ui.replaces)]);
+              },
             ).pipe(
               Effect.provideContext(base),
               Effect.catchCause((cause) =>
@@ -219,6 +203,7 @@ export class Plugins extends Context.Service<
               ...bundle,
               _tag: "Loaded",
               context,
+              replaces,
               tabs: ui.tabs,
               hooks: ui.hooks,
               hold: lease.hold,
@@ -257,11 +242,6 @@ export class Plugins extends Context.Service<
               return loaded === undefined ? load(bundle, textOf(bundle)) : Effect.succeed(loaded);
             });
             yield* SubscriptionRef.set(state, next);
-            for (const warning of sharedFeatures(next))
-              if (!warned.has(warning)) {
-                warned.add(warning);
-                yield* Effect.logWarning(warning);
-              }
           });
 
         const cachedText = (bundle: Bundle) =>

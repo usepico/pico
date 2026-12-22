@@ -211,3 +211,17 @@ file = 'plugins/ui/src/loaded.ts'
 find = '>()("pico/ui/Loaded") {}'
 replace = '>()("pico/ui/Plugins") {}'
 catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon, Layout, UiHook and UiPlugin as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
+
+[[mutant]]
+id = "ui client: UiPlugin.define drops a plugin's replaces"
+file = 'plugins/ui/src/ui-plugin.ts'
+find = '  replaces: (implementation.replaces ?? Layer.empty) as Layer.Layer<never, never, Services>,'
+replace = '  replaces: Layer.empty as Layer.Layer<never, never, Services>,'
+catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness = 'vitest-large', title = "shows the conversation inside the replacement acme/fancy-chat-ui gives it and the user's messages as acme/bubbles-ui replaces them, leaves out the conversation acme/thief-ui provides outside its name, and says so in the + menu" }
+
+[[mutant]]
+id = "ui client: the original of a Feature is named apart from the one the window gives"
+file = 'plugins/ui/src/ui-plugin.ts'
+find = '`${feature[Feature.TypeId].name}/original`'
+replace = '`${feature[Feature.TypeId].name}/originals`'
+catcher = { test = 'plugins/ui/desktop/src/page/roots.test.ts', title = "shows the one replacement of a Feature, in a tab and inside another plugin's Feature, with the owner's implementation where it shows the original, and the owner's while two plugins replace it or one provides it outside its name" }

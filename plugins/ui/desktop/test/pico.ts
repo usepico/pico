@@ -34,7 +34,17 @@ const finished = (command: ReadonlyArray<string>) =>
 
 // The fixtures of plugins/ui/test/fixtures that a home holds beside this checkout's plugins, each
 // off until its home's pico.toml turns it on.
-const fixtures = ["bad-ui", "broken-ui", "liar-ui", "notes-ui", "squatter-ui"];
+const fixtures = [
+  "bad-ui",
+  "broken-ui",
+  "bubbles-ui",
+  "fancy-chat-ui",
+  "liar-ui",
+  "notes-ui",
+  "rival-chat-ui",
+  "squatter-ui",
+  "thief-ui",
+];
 
 // The directory install-plugins installed every plugin of this checkout into, as plugins/ and
 // state/plugins.json, with the fixtures built by scripts/build-plugin.ts beside them.

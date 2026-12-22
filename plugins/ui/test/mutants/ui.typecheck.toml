@@ -85,3 +85,39 @@ replace = '  ? { readonly features?: Layer.Layer<never, never, Services> }'
 catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'typecheck', lines = [
   '  features: Board.toLayer(BoardView),',
 ] }
+
+[[mutant]]
+id = "ui client: an api may list another plugin's Feature"
+file = 'plugins/ui/src/ui-plugin.ts'
+find = 'type Own<Name extends string> = Contract & { readonly key: `feature/${Name}/${string}` };'
+replace = 'type Own<Name extends string> = Contract & { readonly key: `feature/${Name | string}/${string}` };'
+catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'typecheck', lines = [
+  "// @ts-expect-error an api that lists a Feature named under another plugin",
+] }
+
+[[mutant]]
+id = "ui client: a replacement may need any service"
+file = 'plugins/ui/src/ui-plugin.ts'
+find = '  readonly replaces?: Layer.Layer<never, never, Services | Rendered>;'
+replace = '  readonly replaces?: Layer.Layer<never, never, any>;'
+catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'typecheck', lines = [
+  "  // @ts-expect-error a replacement that needs a service the window does not give",
+] }
+
+[[mutant]]
+id = "ui client: a replacement may not render another Feature"
+file = 'plugins/ui/src/ui-plugin.ts'
+find = '  readonly replaces?: Layer.Layer<never, never, Services | Rendered>;'
+replace = '  readonly replaces?: Layer.Layer<never, never, Services>;'
+catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'typecheck', lines = [
+  "  replaces: Item.toLayer(FancyItem),",
+] }
+
+[[mutant]]
+id = "ui client: the original of a Feature is not one a replacement may render"
+file = 'plugins/ui/src/ui-plugin.ts'
+find = '  readonly key: `${Key}/original`;'
+replace = ''
+catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'typecheck', lines = [
+  "  replaces: Item.toLayer(FancyItem),",
+] }

@@ -46,7 +46,7 @@ const said = (text: string, at = 0) =>
 
 // A UI plugin that draws each acme-note entry as one row of its own type.
 const notesType = ActionName.make("acme/notes-ui/notes");
-const Notes = RowView(notesType);
+const Notes = RowView("acme/notes-ui/notes");
 const notesUi = UiPlugin.define(UiPlugin.api("acme/notes-ui", { features: [Notes] }), {
   features: Notes.toLayer(
     Html.component({

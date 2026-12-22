@@ -385,9 +385,9 @@ catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title 
 
 [[mutant]]
 id = "desktop plugins: a plugin provides no Feature its UiPlugin.api does not list"
-file = 'plugins/ui/desktop/src/page/service/plugins.ts'
-find = 'Effect.runSync(Effect.provideContext(UiPlugin.provided, plugin.context));'
-replace = 'new Set<string>();'
+file = 'plugins/ui/desktop/src/page/service/chosen.ts'
+find = 'for (const [name, implementation] of featuresIn(plugin.context))'
+replace = 'for (const [name, implementation] of featuresIn(plugin.replaces))'
 catcher = { test = 'plugins/ui/desktop/src/page/service/plugins.test.ts', title = "lets a tab show a Feature that a plugin's layer provides though its UiPlugin.api lists none" }
 
 [[mutant]]
@@ -400,30 +400,89 @@ catcher = { test = 'plugins/ui/desktop/src/page/roots.test.ts', title = "is the 
 [[mutant]]
 id = "desktop roots: a root keeps its key when a plugin changes"
 file = 'plugins/ui/desktop/src/page/roots.ts'
-find = 'const key = `${providers.map(({ plugin, sha256 }) => `${plugin} ${sha256}`).join(" ")} ${tab.feature} ${props}`;'
+find = 'const key = `${chosen.map(([name, { plugin }]) => `${name} ${plugin.plugin} ${plugin.sha256}`).join(" ")} ${tab.feature} ${props}`;'
 replace = 'const key = `${tab.feature} ${props}`;'
 catcher = { test = 'plugins/ui/desktop/src/page/roots.test.ts', title = "keeps its key while the plugins whose Features it has keep their sha256s, and changes it when any of them changes, comes or goes" }
 
 [[mutant]]
 id = "desktop roots: a root has only the context of the plugin whose Feature it shows"
 file = 'plugins/ui/desktop/src/page/roots.ts'
-find = '(merged, plugin) => Context.merge(merged, plugin.context),'
-replace = '(merged, plugin) => (plugin.features.has(tab.feature) ? Context.merge(merged, plugin.context) : merged),'
+find = 'new Map(chosen.map(([name, { implementation }]) => [`feature/${name}`, implementation])),'
+replace = 'new Map(chosen.filter(([name]) => name === tab.feature).map(([name, { implementation }]) => [`feature/${name}`, implementation])),'
 catcher = { test = 'plugins/ui/desktop/src/page/roots.test.ts', title = "shows a Feature that shows another plugin's Feature, as every loaded plugin's Features are in each root" }
 
 [[mutant]]
-id = "desktop roots: a plugin whose Features no tab can reach remounts every tab"
+id = "desktop roots: a plugin whose Feature the window does not choose remounts every tab"
 file = 'plugins/ui/desktop/src/page/roots.ts'
-find = '(feature) => !loaded.slice(0, at).some((earlier) => earlier.features.has(feature)),'
-replace = '() => true,'
-catcher = { test = 'plugins/ui/desktop/src/page/roots.test.ts', title = "keeps its element and state while a plugin that provides no Feature, or only Features a plugin first by name provides, comes or goes, and shows afresh when the plugin that provides a Feature changes" }
+find = 'const key = `${chosen.map(([name, { plugin }]) => `${name} ${plugin.plugin} ${plugin.sha256}`).join(" ")} ${tab.feature} ${props}`;'
+replace = 'const key = `${plugins.map((plugin) => `${plugin.plugin} ${plugin.sha256}`).join(" ")} ${tab.feature} ${props}`;'
+catcher = { test = 'plugins/ui/desktop/src/page/roots.test.ts', title = "keeps its element and state while a plugin that provides no Feature, only a Feature outside its name, or a replacement that does not apply comes or goes, and shows afresh when a Feature the window chooses changes" }
 
 [[mutant]]
-id = "desktop roots: the last plugin by name wins a shared Feature"
-file = 'plugins/ui/desktop/src/page/roots.ts'
-find = 'const context = providers.reduceRight<Context.Context<never>>('
-replace = 'const context = providers.reduce<Context.Context<never>>('
-catcher = { test = 'plugins/ui/desktop/src/page/roots.test.ts', title = "shows the Feature of the first plugin by name of those that provide it, and names each Feature two plugins provide" }
+id = "desktop chosen: the one replacement of a Feature does not apply"
+file = 'plugins/ui/desktop/src/page/service/chosen.ts'
+find = 'const only = all.length === 1 ? all[0] : undefined;'
+replace = 'const only = all.length === 0 ? all[0] : undefined;'
+catcher = { test = 'plugins/ui/desktop/src/page/roots.test.ts', title = "shows the one replacement of a Feature, in a tab and inside another plugin's Feature, with the owner's implementation where it shows the original, and the owner's while two plugins replace it or one provides it outside its name" }
+
+[[mutant]]
+id = "desktop chosen: the first of several replacements of a Feature applies"
+file = 'plugins/ui/desktop/src/page/service/chosen.ts'
+find = 'const only = all.length === 1 ? all[0] : undefined;'
+replace = 'const only = all[0];'
+catcher = { test = 'plugins/ui/desktop/src/page/service/chosen.test.ts', title = "applies no replacement of a Feature that several plugins replace, and names them all" }
+
+[[mutant]]
+id = "desktop chosen: a plugin provides a Feature outside its name"
+file = 'plugins/ui/desktop/src/page/service/chosen.ts'
+find = 'if (name.startsWith(own)) owned.set(name, { plugin, implementation });'
+replace = 'if (name !== "") owned.set(name, { plugin, implementation });'
+catcher = { test = 'plugins/ui/desktop/src/page/service/chosen.test.ts', title = "leaves out a Feature a plugin provides outside its name, and one it replaces inside it, and says what to use instead" }
+
+[[mutant]]
+id = "desktop chosen: a plugin replaces its own Feature"
+file = 'plugins/ui/desktop/src/page/service/chosen.ts'
+find = '''    for (const [name, implementation] of featuresIn(plugin.replaces))
+      if (name.startsWith(own))'''
+replace = '''    for (const [name, implementation] of featuresIn(plugin.replaces))
+      if (name === "")'''
+catcher = { test = 'plugins/ui/desktop/src/page/service/chosen.test.ts', title = "leaves out a Feature a plugin provides outside its name, and one it replaces inside it, and says what to use instead" }
+
+[[mutant]]
+id = "desktop chosen: a replacement cannot show the original"
+file = 'plugins/ui/desktop/src/page/service/chosen.ts'
+find = 'for (const [name, owner] of owned) features.set(`${name}/original`, owner);'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/roots.test.ts', title = "shows the one replacement of a Feature, in a tab and inside another plugin's Feature, with the owner's implementation where it shows the original, and the owner's while two plugins replace it or one provides it outside its name" }
+
+[[mutant]]
+id = "desktop chosen: a plugin replaces the original of a Feature"
+file = 'plugins/ui/desktop/src/page/service/chosen.ts'
+find = 'for (const [name, owner] of owned) features.set(`${name}/original`, owner);'
+replace = 'for (const [name, owner] of owned) if (!features.has(`${name}/original`)) features.set(`${name}/original`, owner);'
+catcher = { test = 'plugins/ui/desktop/src/page/service/chosen.test.ts', title = "gives <name>/original the owner's implementation over one a plugin replaces it with" }
+
+[[mutant]]
+id = "desktop chosen: a replacement is not named"
+file = 'plugins/ui/desktop/src/page/service/chosen.ts'
+find = 'notices.push(`${only.plugin.plugin} replaces ${name}`);'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/service/chosen.test.ts', title = "gives a Feature the one plugin's that replaces it, and says so, whether or not the owner is loaded" }
+
+[[mutant]]
+id = "desktop menu: the + menu says nothing of the Features the window chose"
+file = 'plugins/ui/desktop/src/page/layout/menu.ts'
+find = '''      ...notices,
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness = 'vitest-large', title = "shows pico/conversation-ui's own conversation while acme/fancy-chat-ui and acme/rival-chat-ui both replace it, and names both in the + menu" }
+
+[[mutant]]
+id = "desktop plugins: a plugin's replaces are built as its features"
+file = 'plugins/ui/desktop/src/page/service/plugins.ts'
+find = 'return Effect.all([built(ui.features), built(ui.replaces)]);'
+replace = 'return Effect.all([built(Layer.merge(ui.features, ui.replaces)), built(Layer.empty)]);'
+catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness = 'vitest-large', title = "shows the conversation inside the replacement acme/fancy-chat-ui gives it and the user's messages as acme/bubbles-ui replaces them, leaves out the conversation acme/thief-ui provides outside its name, and says so in the + menu" }
 
 [[mutant]]
 id = "desktop roots: a root holds only the first plugin's layer"
@@ -431,13 +490,6 @@ file = 'plugins/ui/desktop/src/page/roots.ts'
 find = 'Effect.forEach(providers, ({ hold }) => hold),'
 replace = 'Effect.forEach(providers.slice(0, 1), ({ hold }) => hold),'
 catcher = { test = 'plugins/ui/desktop/src/page/roots.test.ts', title = "holds the layer of every plugin whose Feature it has while it shows a Feature" }
-
-[[mutant]]
-id = "desktop plugins: a shared Feature is not named"
-file = 'plugins/ui/desktop/src/page/service/plugins.ts'
-find = 'providers.length > 1'
-replace = 'providers.length > 2'
-catcher = { test = 'plugins/ui/desktop/src/page/roots.test.ts', title = "shows the Feature of the first plugin by name of those that provide it, and names each Feature two plugins provide" }
 
 [[mutant]]
 id = "desktop plugins: the window gives a plugin no other plugin's hook handlers"

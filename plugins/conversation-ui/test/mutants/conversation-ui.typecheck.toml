@@ -12,7 +12,7 @@ catcher = { test = 'plugins/conversation-ui/test/types/rows.type-test.ts', harne
 [[mutant]]
 id = "conversation-ui types: a RowView is not a Feature a UI plugin's component may render"
 file = 'plugins/conversation-ui/src/api.ts'
-find = '  readonly key: `feature/pico/conversation-ui/row/${T}`;'
+find = '  readonly key: `feature/${T}/row-view`;'
 replace = ''
 catcher = { test = 'plugins/conversation-ui/test/types/rows.type-test.ts', harness = 'typecheck', lines = [
   '  { features: Digest.toLayer(DigestView) },',

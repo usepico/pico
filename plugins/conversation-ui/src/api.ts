@@ -45,17 +45,18 @@ export const Rows = UiHook.define({
 declare const RowViewType: unique symbol;
 export interface RowViewOf<T extends string> {
   readonly [RowViewType]: T;
-  readonly key: `feature/pico/conversation-ui/row/${T}`;
+  readonly key: `feature/${T}/row-view`;
 }
 
 const rowViewOf = <T extends string>(type: T) =>
-  Feature.Service<RowViewOf<T>>()(`pico/conversation-ui/row/${type}`, {
+  Feature.Service<RowViewOf<T>>()(`${type}/row-view`, {
     props: Schema.Struct({ row: Row }),
   });
 
 const rowViews = new Map<string, unknown>();
 
-// The Feature that draws a row of this type, provided by the plugin that owns the type.
+// The Feature that draws a row of this type. The plugin that owns the type provides it, and another
+// plugin restyles the type by naming this Feature in its replaces.
 export const RowView = <const T extends string>(type: T): ReturnType<typeof rowViewOf<T>> => {
   const known = rowViews.get(type);
   if (known !== undefined) return known as ReturnType<typeof rowViewOf<T>>;

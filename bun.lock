@@ -463,6 +463,24 @@
         "effect": "catalog:",
       },
     },
+    "plugins/ui/test/fixtures/bubbles-ui": {
+      "name": "@acme/bubbles-ui",
+      "dependencies": {
+        "@usepico/conversation-ui": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
+    "plugins/ui/test/fixtures/fancy-chat-ui": {
+      "name": "@acme/fancy-chat-ui",
+      "dependencies": {
+        "@usepico/conversation-ui": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
     "plugins/ui/test/fixtures/liar-ui": {
       "name": "@acme/liar-ui",
       "dependencies": {
@@ -489,8 +507,26 @@
         "effect": "catalog:",
       },
     },
+    "plugins/ui/test/fixtures/rival-chat-ui": {
+      "name": "@acme/rival-chat-ui",
+      "dependencies": {
+        "@usepico/conversation-ui": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
     "plugins/ui/test/fixtures/squatter-ui": {
       "name": "@acme/squatter-ui",
+      "dependencies": {
+        "@usepico/conversation-ui": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
+    "plugins/ui/test/fixtures/thief-ui": {
+      "name": "@acme/thief-ui",
       "dependencies": {
         "@usepico/conversation-ui": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
@@ -569,6 +605,10 @@
 
     "@acme/broken-ui": ["@acme/broken-ui@workspace:plugins/ui/test/fixtures/broken-ui"],
 
+    "@acme/bubbles-ui": ["@acme/bubbles-ui@workspace:plugins/ui/test/fixtures/bubbles-ui"],
+
+    "@acme/fancy-chat-ui": ["@acme/fancy-chat-ui@workspace:plugins/ui/test/fixtures/fancy-chat-ui"],
+
     "@acme/liar-ui": ["@acme/liar-ui@workspace:plugins/ui/test/fixtures/liar-ui"],
 
     "@acme/naming": ["@acme/naming@workspace:plugins/ui/test/fixtures/naming"],
@@ -581,7 +621,11 @@
 
     "@acme/plugin-todo": ["@acme/plugin-todo@workspace:packages/host/test/fixtures/plugin-todo"],
 
+    "@acme/rival-chat-ui": ["@acme/rival-chat-ui@workspace:plugins/ui/test/fixtures/rival-chat-ui"],
+
     "@acme/squatter-ui": ["@acme/squatter-ui@workspace:plugins/ui/test/fixtures/squatter-ui"],
+
+    "@acme/thief-ui": ["@acme/thief-ui@workspace:plugins/ui/test/fixtures/thief-ui"],
 
     "@acme/todo": ["@acme/todo@workspace:plugins/ui/test/fixtures/todo"],
 

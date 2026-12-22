@@ -355,3 +355,10 @@ file = 'plugins/conversation-ui/src/ui/row-views.ts'
 find = '            : "Interrupted",'
 replace = '            : textOf(h.props.row),'
 catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'says a run was interrupted, or that it failed and with what error' }
+
+[[mutant]]
+id = "conversation-ui: a RowView is named under conversation-ui, not under its row type"
+file = 'plugins/conversation-ui/src/api.ts'
+find = 'Feature.Service<RowViewOf<T>>()(`${type}/row-view`, {'
+replace = 'Feature.Service<RowViewOf<T>>()(`pico/conversation-ui/row/${type}`, {'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "draws the rows another UI plugin's rows handler makes with that plugin's RowView, skips the handlers that throw or add a row of conversation-ui's type, and shows those rows as lines again once the plugin leaves" }

@@ -12,12 +12,7 @@ import * as Query from "effect/ui/Query";
 import * as Html from "effect/ui/html/Html";
 import * as TodoUi from "@acme/todo/ui";
 import { Daemon, UiPlugin } from "@usepico/ui/client";
-import {
-  LayoutLive,
-  type OpenRequest,
-  type Plugin,
-  sharedFeatures,
-} from "@usepico/ui-desktop/front-end";
+import { LayoutLive, type OpenRequest, type Plugin } from "@usepico/ui-desktop/front-end";
 import { makeTabRoots, planRoot } from "@usepico/ui-desktop/roots";
 
 const sha = (digit: string) => digit.repeat(64);
@@ -56,6 +51,7 @@ const todoFrom = (
       plugin: "acme/todo" as Plugin["plugin"],
       sha256: sha256 as Plugin["sha256"],
       context,
+      replaces: Context.empty(),
       tabs: TodoUi.default.tabs,
       hooks: [],
       hold,
@@ -63,7 +59,6 @@ const todoFrom = (
   );
 
 class Hello extends Feature.Service<Hello>()("acme/greet/hello", { props: Schema.Struct({}) }) {}
-class Bye extends Feature.Service<Bye>()("acme/greet/bye", { props: Schema.Struct({}) }) {}
 
 const saying = (word: string) =>
   Html.component({
@@ -73,25 +68,57 @@ const saying = (word: string) =>
     message: Schema.Never,
   }).make({ init: () => ({}), update: ($) => $.model, view: (h) => h.p(word) });
 
-// A plugin that provides acme/greet/hello saying word, and acme/greet/bye too when bye is given.
-const greetFrom = (plugin: string, word: string, sha256 = sha("b"), bye?: string) =>
+// A plugin whose features layer built features and whose replaces layer built replaces.
+const pluginFrom = (
+  plugin: string,
+  layers: {
+    readonly features?: Layer.Layer<never>;
+    readonly replaces?: Layer.Layer<never>;
+  },
+  sha256 = sha("b"),
+) =>
   Effect.map(
-    Layer.build(
-      Layer.mergeAll(
-        Hello.toLayer(saying(word)),
-        bye === undefined ? Layer.empty : Bye.toLayer(saying(bye)),
-      ),
-    ),
-    (context): Plugin => ({
+    Effect.all([
+      Layer.build(layers.features ?? Layer.empty),
+      Layer.build(layers.replaces ?? Layer.empty),
+    ]),
+    ([context, replaces]): Plugin => ({
       _tag: "Loaded",
       plugin: plugin as Plugin["plugin"],
       sha256: sha256 as Plugin["sha256"],
       context: context as Context.Context<never>,
+      replaces: replaces as Context.Context<never>,
       tabs: [],
       hooks: [],
       hold: Effect.succeed(true),
     }),
   );
+
+// acme/greet, whose acme/greet/hello says word.
+const greetFrom = (word: string, sha256 = sha("b")) =>
+  pluginFrom("acme/greet", { features: Hello.toLayer(saying(word)) }, sha256);
+
+// A plugin that replaces acme/greet/hello with a header above the original.
+const Original = UiPlugin.original(Hello);
+const wrapperFrom = (plugin: string, header: string) =>
+  pluginFrom(plugin, {
+    replaces: Hello.toLayer(
+      Html.component({
+        name: "Wrapper",
+        props: Schema.Struct({}),
+        model: Schema.Struct({}),
+        message: Schema.Never,
+      }).make({
+        init: () => ({}),
+        update: ($) => $.model,
+        view: (h) =>
+          h.div.children(
+            h.p(header),
+            Original.render(h, { key: "original", props: {}, fallback: () => h.p("…") }),
+          ),
+      }),
+    ) as unknown as Layer.Layer<Hello>,
+  });
 
 // A Feature of acme/frame that shows acme/todo's item 1 inside it.
 class Frame extends Feature.Service<Frame>()("acme/frame/page", { props: Schema.Struct({}) }) {}
@@ -121,6 +148,7 @@ const frame = Effect.map(Layer.build(frameLayer), (context): Plugin => ({
   plugin: "acme/frame" as Plugin["plugin"],
   sha256: sha("f") as Plugin["sha256"],
   context: context as Context.Context<never>,
+  replaces: Context.empty(),
   tabs: [],
   hooks: [],
   hold: Effect.succeed(true),
@@ -162,12 +190,12 @@ describe("the content of a tab", () => {
         const tab = { feature: "acme/todo/item", props: { id: "1" } };
         const key = (plugins: ReadonlyArray<Plugin>) =>
           Effect.map(planRoot(plugins, tab), ({ key }) => key);
-        const greet = yield* greetFrom("acme/greet", "Hi", sha("b"));
+        const greet = yield* greetFrom("Hi", sha("b"));
         const before = yield* key([yield* todoFrom(sha("a")), greet]);
         expect(yield* key([greet, yield* todoFrom(sha("a"))])).toBe(before);
         expect(yield* key([yield* todoFrom(sha("c")), greet])).not.toBe(before);
         expect(
-          yield* key([yield* todoFrom(sha("a")), yield* greetFrom("acme/greet", "Hi", sha("d"))]),
+          yield* key([yield* todoFrom(sha("a")), yield* greetFrom("Hi", sha("d"))]),
         ).not.toBe(before);
         expect(yield* key([yield* todoFrom(sha("a"))])).not.toBe(before);
         expect(yield* key([])).not.toBe(before);
@@ -257,38 +285,34 @@ describe("the content of a tab", () => {
   );
 
   it.effect(
-    "keeps its element and state while a plugin that provides no Feature, or only Features a plugin first by name provides, comes or goes, and shows afresh when the plugin that provides a Feature changes",
+    "keeps its element and state while a plugin that provides no Feature, only a Feature outside its name, or a replacement that does not apply comes or goes, and shows afresh when a Feature the window chooses changes",
     () =>
       Effect.gen(function* () {
         const todo = yield* todoFrom(sha("a"));
-        const hooksOnly: Plugin = {
-          _tag: "Loaded",
-          plugin: "acme/hooks-only" as Plugin["plugin"],
-          sha256: sha("e") as Plugin["sha256"],
-          context: Context.empty(),
-          tabs: [],
-          hooks: [],
-          hold: Effect.succeed(true),
-        };
-        const alpha = yield* greetFrom("acme/alpha", "Alpha");
-        const zeta = yield* greetFrom("acme/zeta", "Zeta");
+        const greet = yield* greetFrom("Hi");
+        const hooksOnly = yield* pluginFrom("acme/hooks-only", {});
+        const thief = yield* pluginFrom("acme/thief", { features: Hello.toLayer(saying("Mine")) });
+        const fancy = yield* wrapperFrom("acme/fancy", "Fancy");
+        const plain = yield* wrapperFrom("acme/plain", "Plain");
+        const third = yield* wrapperFrom("acme/third", "Third");
         const roots = yield* makeTabRoots;
         const element = roots.elementOf("t1");
         document.body.append(element);
         yield* roots.show("t1", { feature: "acme/todo/list", props: {} });
-        yield* roots.showPlugins([todo, alpha]);
+        yield* roots.showPlugins([todo, greet, fancy, plain]);
         const input = () => element.querySelector("input");
         yield* settled(() => input() !== null);
         const typed = input();
         if (typed !== null) typed.value = "half";
         const kept = () => input() === typed && typed?.value === "half";
 
-        yield* roots.showPlugins([todo, alpha, hooksOnly]);
-        yield* roots.showPlugins([todo, alpha, zeta]);
-        yield* roots.showPlugins([todo, alpha]);
+        yield* roots.showPlugins([todo, greet, fancy, plain, hooksOnly]);
+        yield* roots.showPlugins([todo, greet, fancy, plain, thief]);
+        yield* roots.showPlugins([todo, greet, fancy, plain, third]);
+        yield* roots.showPlugins([todo, greet, fancy, plain]);
         expect(kept()).toBe(true);
 
-        yield* roots.showPlugins([todo, zeta]);
+        yield* roots.showPlugins([todo, greet, fancy]);
         yield* settled(() => input() !== null && input() !== typed);
         expect(input()?.value).toBe("");
       }).pipe(Effect.scoped),
@@ -312,24 +336,42 @@ describe("the content of a tab", () => {
   );
 
   it.effect(
-    "shows the Feature of the first plugin by name of those that provide it, and names each Feature two plugins provide",
+    "shows the one replacement of a Feature, in a tab and inside another plugin's Feature, with the owner's implementation where it shows the original, and the owner's while two plugins replace it or one provides it outside its name",
     () =>
       Effect.gen(function* () {
-        const plugins = [
-          yield* greetFrom("acme/zeta", "Zeta", sha("b"), "Bye"),
-          yield* greetFrom("acme/alpha", "Alpha"),
-          yield* todoFrom(sha("a")),
-        ];
+        const greet = yield* greetFrom("Hi");
+        const fancy = yield* wrapperFrom("acme/fancy", "Fancy");
+        const plain = yield* wrapperFrom("acme/plain", "Plain");
+        const thief = yield* pluginFrom("acme/thief", { features: Hello.toLayer(saying("Mine")) });
+        const frame = yield* pluginFrom("acme/frame", {
+          features: Frame.toLayer(
+            Html.component({
+              name: "Frame",
+              props: Frame.props,
+              model: Schema.Struct({}),
+              message: Schema.Never,
+            }).make({
+              init: () => ({}),
+              update: ($) => $.model,
+              view: (h) =>
+                h.section.children(Hello.render(h, { key: "hello", props: {}, fallback: () => h.p("…") })),
+            }),
+          ) as unknown as Layer.Layer<Frame>,
+        });
         const roots = yield* makeTabRoots;
-        const element = roots.elementOf("t1");
-        document.body.append(element);
+        const tab = roots.elementOf("t1");
+        const framed = roots.elementOf("t2");
+        document.body.append(tab, framed);
         yield* roots.show("t1", { feature: "acme/greet/hello", props: {} });
-        yield* roots.showPlugins(plugins);
-        yield* settled(() => element.textContent !== "");
-        expect(element.textContent).toBe("Alpha");
-        expect(sharedFeatures(plugins)).toStrictEqual([
-          "acme/alpha, acme/zeta each provide the Feature acme/greet/hello; the window uses the one of acme/alpha, the first by plugin name",
-        ]);
+        yield* roots.show("t2", { feature: "acme/frame/page", props: {} });
+        const shows = (plugins: ReadonlyArray<Plugin>, text: string) =>
+          Effect.andThen(
+            roots.showPlugins(plugins),
+            settled(() => tab.textContent === text && framed.textContent === text),
+          ).pipe(Effect.map(() => [tab.textContent, framed.textContent]));
+        expect(yield* shows([greet, frame, fancy], "FancyHi")).toStrictEqual(["FancyHi", "FancyHi"]);
+        expect(yield* shows([greet, frame, fancy, plain], "Hi")).toStrictEqual(["Hi", "Hi"]);
+        expect(yield* shows([greet, frame, thief], "Hi")).toStrictEqual(["Hi", "Hi"]);
       }).pipe(Effect.scoped),
   );
 
@@ -346,7 +388,7 @@ describe("the content of a tab", () => {
             holders -= 1;
           }),
       );
-      const greet = { ...(yield* greetFrom("acme/greet", "Hi")), hold: counted };
+      const greet = { ...(yield* greetFrom("Hi")), hold: counted };
       const todo = yield* todoFrom(sha("a"), counted);
       const roots = yield* makeTabRoots;
       const element = roots.elementOf("t1");

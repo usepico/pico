@@ -8,7 +8,7 @@ import { UiPlugin } from "@usepico/ui/client";
 import { RowList, RowView } from "../api.ts";
 import { textOf } from "../rows.ts";
 
-const viewName = (type: string) => `pico/conversation-ui/row/${type}`;
+const viewName = (type: string) => `${type}/row-view`;
 
 const Message = UiSchema.TaggedEnum({ Provided: { features: Schema.Array(Schema.String) } });
 

@@ -9,4 +9,7 @@ Rules for other plugins:
 - The daemon holds only where each bundle is; titles, layout and other UI data live in the bundles and on the device that runs them.
 - A plugin's `./ui` export default-exports `UiPlugin.define` of the `UiPlugin.api` named for that plugin. It imports `@usepico/ui/client` and `/api` entries, and reaches pico/server only through `Daemon`.
 - A daemon plugin that offers a bundle requires `UiApi`, so turning pico/ui off turns it off.
-- The window gives every Feature the Features of every loaded UI plugin; where two provide one, the first by plugin name wins, except inside a plugin whose layer gives its own components that Feature.
+- A UI plugin's `features` provides only Features named under its own plugin name; it changes another plugin's Feature by naming it in `replaces`. The window uses a replacement while exactly one loaded plugin replaces that Feature, and the owner's own while none or several do.
+- A component finds every Feature it renders in the window's tab context, so a plugin never provides its own Features into its own components, such as with `Layer.provideMerge`; a replacement would not reach them.
+- A replacer that shows the owner's Feature inside its own through `UiPlugin.original` requires the owner on the daemon side.
+- Change the smallest thing that does the job: a hook handler or the replacement of a small Feature the owner offers before the replacement of a whole view.

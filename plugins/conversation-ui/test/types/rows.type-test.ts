@@ -57,3 +57,30 @@ export const rendersOtherViews = UiPlugin.define(
   UiPlugin.api("acme/digest-ui", { features: [Digest] }),
   { features: Digest.toLayer(DigestView) },
 );
+
+const User = RowView("pico/conversation-ui/user");
+const Bubble = Html.component({
+  name: "Bubble",
+  props: User.props,
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({ init: () => ({}), update: ($) => $.model, view: (h) => h.p(h.props.row.key) });
+
+export const restylesUser = UiPlugin.define(UiPlugin.api("acme/bubbles-ui", {}), {
+  replaces: User.toLayer(Bubble),
+});
+
+const Session = Html.component({
+  name: "Session",
+  props: Schema.Struct({ session: Schema.Number }),
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({ init: () => ({}), update: ($) => $.model, view: (h) => h.p(String(h.props.session)) });
+
+export const replacesWithOtherProps = UiPlugin.define(UiPlugin.api("acme/fancy-chat-ui", {}), {
+  // @ts-expect-error a Conversation whose session is a number, not a SessionId
+  replaces: Conversation.toLayer(Session),
+});
+
+// @ts-expect-error an api that lists conversation-ui's RowView of its own row type
+export const listsConversationUis = UiPlugin.api("acme/bubbles-ui", { features: [User] });

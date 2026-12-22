@@ -40,7 +40,7 @@ const styles = `
   .pico-menu { position: fixed; inset: auto; margin: 0; padding: 4px; min-width: 200px; max-width: calc(100vw - 8px); max-height: calc(100vh - 8px); overflow: auto; box-sizing: border-box; border: 1px solid #ccc; border-radius: 6px; box-shadow: 0 4px 16px rgb(0 0 0 / 0.12); }
   .pico-menu-item { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 5px 8px; border-radius: 4px; cursor: pointer; }
   .pico-menu-item:hover, .pico-menu-item:focus { background: #eef2ff; outline: none; }
-  .pico-menu-problem { margin: 4px 8px; color: #777; max-width: 320px; }
+  .pico-menu-problem, .pico-menu-notice { margin: 4px 8px; color: #777; max-width: 320px; }
 `;
 
 const html = (dockviewCss: string) => `<!doctype html>

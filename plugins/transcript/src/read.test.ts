@@ -163,29 +163,32 @@ describe("read", () => {
         expect(reasons).toStrictEqual(Array(7).fill("Invalid"));
       }).pipe(Effect.scoped),
   );
-  it.effect("with where In takes more kinds than SQLite binds parameters in one statement", () =>
-    Effect.gen(function* () {
-      const dir = yield* dataDir;
-      const { seqs, answer } = yield* asChat(
-        dir,
-        Effect.gen(function* () {
-          yield* Actions.call(create, { id: S1, cwd: "/tmp/w" });
-          const seqs = yield* written(S1, [
-            { kind: "input", data: 1 },
-            { kind: "run-start", data: {} },
-            { kind: "kind-500000", data: 2 },
-          ]);
-          const kinds = Array.from({ length: 500_001 }, (_, i) => `kind-${i}`);
-          const answer = yield* Actions.call(read, {
-            session: S1,
-            where: { _tag: "In", field: "kind", values: ["input", ...kinds] },
-          });
-          return { seqs, answer };
-        }),
-      );
-      const [s1, , s3] = seqs;
-      expect([answer.entries.map(({ seq }) => seq), answer.last]).toStrictEqual([[s1, s3], s3]);
-    }).pipe(Effect.scoped),
+  it.effect(
+    "with where In takes more kinds than SQLite binds parameters in one statement",
+    () =>
+      Effect.gen(function* () {
+        const { seqs, answer } = yield* asChat(
+          yield* dataDir,
+          Effect.gen(function* () {
+            yield* Actions.call(create, { id: S1, cwd: "/tmp/w" });
+            const seqs = yield* written(S1, [
+              { kind: "input", data: 1 },
+              { kind: "run-start", data: {} },
+              { kind: "kind-600000", data: 2 },
+            ]);
+            // SQLite seeks the kind index once per kind; ascending kinds halve the seek time.
+            const kinds = Array.from({ length: 500_001 }, (_, i) => `kind-${100_000 + i}`);
+            const answer = yield* Actions.call(read, {
+              session: S1,
+              where: { _tag: "In", field: "kind", values: ["input", ...kinds] },
+            });
+            return { seqs, answer };
+          }),
+        );
+        const [s1, , s3] = seqs;
+        expect([answer.entries.map(({ seq }) => seq), answer.last]).toStrictEqual([[s1, s3], s3]);
+      }).pipe(Effect.scoped),
+    15_000, // p95 2958 ms under 5 hogs (N=20): SQLite's per-kind seeks and jsonForm's per-item copy
   );
   it.effect(
     "answers entries and last as of one moment, even while a write lands during the read",

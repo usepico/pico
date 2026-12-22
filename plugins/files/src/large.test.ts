@@ -87,7 +87,8 @@ describe("a file larger than 4 MiB", () => {
       Effect.gen(function* () {
         const dir = yield* tempDir;
         const encoded = (text: string) => new TextEncoder().encode(text);
-        const short = "short line\n".repeat(400_000);
+        const line = "short line".repeat(100);
+        const short = `${line}\n`.repeat(4_400);
         yield* writeText(`${dir}/nul.log`, `${short}a\u0000b\n`);
         const invalid = encoded(short);
         invalid[5] = 0xff;
@@ -103,19 +104,20 @@ describe("a file larger than 4 MiB", () => {
         cut.set(lines);
         cut[lines.length] = 0xe2;
         yield* writeBytes(`${dir}/cut.log`, cut);
-        yield* writeText(`${dir}/wide.log`, "x\u20AC\u{1F600}\u00E9\n".repeat(400_000));
+        const glyphs = "x\u20AC\u{1F600}\u00E9".repeat(100);
+        yield* writeText(`${dir}/wide.log`, `${glyphs}\n`.repeat(4_400));
         const { result } = yield* withFiles(
           dir,
           Effect.all([
-            failureOf(read({ path: "nul.log", offset: 400_001, cwd: dir })),
+            failureOf(read({ path: "nul.log", offset: 4_401, cwd: dir })),
             failureOf(read({ path: "invalid.log", offset: 1, limit: 1, cwd: dir })),
             failureOf(read({ path: "after.log", offset: 2, limit: 1, cwd: dir })),
-            failureOf(read({ path: "cut.log", offset: 400_001, cwd: dir })),
-            read({ path: "nul.log", offset: 399_999, limit: 2, cwd: dir }),
-            read({ path: "cut.log", offset: 399_999, limit: 2, cwd: dir }),
+            failureOf(read({ path: "cut.log", offset: 4_401, cwd: dir })),
+            read({ path: "nul.log", offset: 4_399, limit: 2, cwd: dir }),
+            read({ path: "cut.log", offset: 4_399, limit: 2, cwd: dir }),
             read({ path: "after.log", offset: 1, limit: 1, cwd: dir }),
             read({ path: "next.log", offset: 1, limit: 1, cwd: dir }),
-            read({ path: "wide.log", offset: 399_999, limit: 2, cwd: dir }),
+            read({ path: "wide.log", offset: 4_399, limit: 2, cwd: dir }),
           ]),
         );
         const [nul, invalidUtf8, binary, cutBinary, beforeNul, beforeCut, shown, beforeNext, wide] =
@@ -127,10 +129,10 @@ describe("a file larger than 4 MiB", () => {
         );
         for (const page of [beforeNul, beforeCut])
           expect(page.text.split("\n").slice(1)).toStrictEqual([
-            "399999:short line",
-            "400000:short line",
+            `4399:${line}`,
+            `4400:${line}`,
             "",
-            "[showing lines 399999-400000; continue with offset=400001]",
+            "[showing lines 4399-4400; continue with offset=4401]",
           ]);
         for (const page of [shown, beforeNext])
           expect(page.text.split("\n").slice(1)).toStrictEqual([
@@ -138,10 +140,7 @@ describe("a file larger than 4 MiB", () => {
             "",
             "[showing lines 1-1; continue with offset=2]",
           ]);
-        expect(wide.text.split("\n").slice(1)).toStrictEqual([
-          "399999:x\u20AC\u{1F600}\u00E9",
-          "400000:x\u20AC\u{1F600}\u00E9",
-        ]);
+        expect(wide.text.split("\n").slice(1)).toStrictEqual([`4399:${glyphs}`, `4400:${glyphs}`]);
       }).pipe(Effect.scoped),
   );
 

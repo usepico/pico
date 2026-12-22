@@ -23,7 +23,6 @@ import {
   status,
   stream,
 } from "../test/fake-model.ts";
-import * as Result from "effect/Result";
 import { authFile, request, copilotKey, startModels, tempDir, user } from "../test/models.ts";
 
 const opusRef: ModelRef = { provider: "github-copilot", model: "claude-opus-5.5", effort: "high" };
@@ -118,15 +117,14 @@ describe("one provider call sends one model request", () => {
   it.effect("covers every api of the models pico/models supports", () =>
     Effect.gen(function* () {
       const models = getBundledProviders().flatMap((provider) =>
-        getBundledModels(provider).map((model) => ({ provider, model })),
+        getBundledModels(provider).map(({ id, api }) => ({ api, ref: { provider, model: id } })),
       );
       const started = yield* startModels({ authFile: `${yield* tempDir}/missing/agent.db` });
-      const decoded = yield* Effect.forEach(models, ({ provider, model }) =>
-        Effect.map(Effect.result(started.check({ provider, model: model.id })), (result) =>
-          Result.isSuccess(result) ? [model.api] : [],
-        ),
-      );
-      expect(new Set(everyApi.map(([api]) => api))).toEqual(new Set(decoded.flat()));
+      const supported = new Set<string>();
+      for (const { api, ref } of models)
+        if (!supported.has(api) && (yield* Effect.isSuccess(started.check(ref))))
+          supported.add(api);
+      expect(new Set(everyApi.map(([api]) => api))).toEqual(supported);
     }).pipe(Effect.scoped),
   );
 

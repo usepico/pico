@@ -310,3 +310,54 @@ file = 'scripts/check-layout.ts'
 find = 'return own !== undefined ? [own] : (path.match(packageDir) ?? []);'
 replace = 'return path.match(packageDir) ?? [];'
 catcher = { test = 'scripts/check-layout.test.ts', title = 'asks the desktop app in plugins/ui/desktop for a README.md of its own, and not plugins/ui' }
+
+[[mutant]]
+id = 'package versions: a Cargo.toml may carry a version in its [package] table'
+file = 'scripts/check-layout.ts'
+find = '''
+    if (basename(path) === "Cargo.toml") problems.push(...cargoManifestProblems(path, text));
+'''
+replace = ''
+catcher = { test = 'scripts/check-layout.test.ts', title = 'fails a Cargo.toml whose [package] table has a version' }
+
+[[mutant]]
+id = 'package versions: the [package] table of a Cargo.toml runs past the next table header'
+file = 'scripts/check-layout.ts'
+find = 'if (tableHeader.test(line)) inPackage = packageHeader.test(line);'
+replace = 'if (packageHeader.test(line)) inPackage = true;'
+catcher = { test = 'scripts/check-layout.test.ts', title = 'passes a Cargo.toml whose version keys sit outside its [package] table' }
+
+[[mutant]]
+id = "package versions: a comment after a Cargo.toml's [package] header hides the table"
+file = 'scripts/check-layout.ts'
+find = '[ \t]*(?:#.*)?$/u'
+replace = '[ \t]*$/u'
+catcher = { test = 'scripts/check-layout.test.ts', title = 'fails a Cargo.toml whose [package] table has a version' }
+
+[[mutant]]
+id = 'package versions: an indented [package] header in a Cargo.toml goes unseen'
+file = 'scripts/check-layout.ts'
+find = '/^[ \t]*\[[ \t]*package'
+replace = '/^\[package'
+catcher = { test = 'scripts/check-layout.test.ts', title = 'fails a Cargo.toml whose [package] table has a version' }
+
+[[mutant]]
+id = 'package versions: a Cargo.toml with CRLF line endings goes unchecked'
+file = 'scripts/check-layout.ts'
+find = 'text.split(/\r?\n/u)'
+replace = 'text.split("\n")'
+catcher = { test = 'scripts/check-layout.test.ts', title = 'fails a Cargo.toml whose [package] table has a version' }
+
+[[mutant]]
+id = 'package versions: a dotted version key such as version.workspace goes unseen'
+file = 'scripts/check-layout.ts'
+find = 'version[ \t]*[=.]/u'
+replace = 'version[ \t]*=/u'
+catcher = { test = 'scripts/check-layout.test.ts', title = 'fails a Cargo.toml whose [package] table has a version' }
+
+[[mutant]]
+id = 'package versions: a [package.metadata] table counts as the [package] table'
+file = 'scripts/check-layout.ts'
+find = 'package[ \t]*\][ \t]*(?:#.*)?$/u'
+replace = 'package/u'
+catcher = { test = 'scripts/check-layout.test.ts', title = 'passes a Cargo.toml whose version keys sit outside its [package] table' }

@@ -145,6 +145,26 @@ const manifestProblems = (path: string, text: string): ReadonlyArray<string> => 
   ];
 };
 
+const tableHeader = /^[ \t]*\[/u;
+const packageHeader = /^[ \t]*\[[ \t]*package[ \t]*\][ \t]*(?:#.*)?$/u;
+const versionKey = /^[ \t]*version[ \t]*[=.]/u;
+
+const hasPackageVersion = (text: string): boolean => {
+  let inPackage = false;
+  for (const line of text.split(/\r?\n/u)) {
+    if (tableHeader.test(line)) inPackage = packageHeader.test(line);
+    else if (inPackage && versionKey.test(line)) return true;
+  }
+  return false;
+};
+
+const cargoManifestProblems = (path: string, text: string): ReadonlyArray<string> =>
+  hasPackageVersion(text)
+    ? [
+        `${path} has a version in its [package] table; delete it: ${noCompatibility}, so its packages carry no version.`,
+      ]
+    : [];
+
 const readmeLines = 20;
 const readmeFormat = `"# @usepico/<dir>", one sentence on what it does, "Owns: ..." and, when it has any, "Rules for other plugins:" (AGENTS.md "Plugin READMEs")`;
 const packageDir = /^packages\/[^/]+(?=\/)/u;
@@ -176,6 +196,7 @@ export const checkLayout = (root: string, files: ReadonlyArray<string>): Readonl
   for (const path of files.toSorted()) {
     const text = readFileSync(join(root, path), "utf8");
     if (basename(path) === "package.json") problems.push(...manifestProblems(path, text));
+    if (basename(path) === "Cargo.toml") problems.push(...cargoManifestProblems(path, text));
     if (!sourceFile.test(path)) continue;
     const test = isTestCode(path);
     const ast = parse(text, {

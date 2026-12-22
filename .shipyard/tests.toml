@@ -81,14 +81,11 @@ shell-process = [
   "packages/kernel-api/src/**",
   "bun.lock",
 ]
-# runs pico/repl on a kernel with pico/transcript, pico/loop, pico/tools, pico/jobs, pico/shell and
-# pico/profiles, whose cells run in Bun processes of their own and call tools, bash among them
+# runs pico/repl on a kernel with pico/transcript, pico/models, pico/loop and pico/tools, whose cells
+# run in Bun processes of their own and call the tools of a plugin the tests define
 repl-process = [
   "plugins/repl/**",
   "plugins/tools/**",
-  "plugins/shell/**",
-  "plugins/jobs/**",
-  "plugins/profiles/**",
   "plugins/loop/**",
   "plugins/models/**",
   "plugins/transcript/**",

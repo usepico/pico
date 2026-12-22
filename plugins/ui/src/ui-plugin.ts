@@ -44,7 +44,7 @@ type FeatureIds<A extends Api> = A["features"][number] extends infer F
   : never;
 
 type FeaturesOf<A extends Api> = [FeatureIds<A>] extends [never]
-  ? { readonly features?: Layer.Layer<never, never, Services> }
+  ? { readonly features?: Layer.Layer<never, never, Services | Rendered> }
   : { readonly features: Layer.Layer<FeatureIds<A>, never, Services | Rendered> };
 
 // tabs are the Features the + menu offers, so each must open with no props; other Features open

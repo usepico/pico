@@ -66,6 +66,10 @@ export const rendersAnotherPlugins = UiPlugin.define(
   { features: Board.toLayer(BoardView) },
 );
 
+export const rendersAnotherPluginsUnlisted = UiPlugin.define(UiPlugin.api("acme/board", {}), {
+  features: Board.toLayer(BoardView),
+});
+
 export const missingFeature = UiPlugin.define(TodoUi, {
   // @ts-expect-error features that leave out one of the api's Features
   features: Layer.mergeAll(item, list),

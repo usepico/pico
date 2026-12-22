@@ -20,10 +20,15 @@ const outsideOwnTypes = ({
   input,
   output,
 }: UiHook.Ran<ReadonlyArray<Row>>): string | undefined => {
-  const had = new Set(input.map(({ key, type }) => `${key}\0${type}`));
-  const added = output.find(
-    ({ key, type }) => !had.has(`${key}\0${type}`) && !type.startsWith(`${plugin}/`),
-  );
+  const id = ({ key, type }: Row) => `${key}\0${type}`;
+  const left = new Map<string, number>();
+  for (const row of input) left.set(id(row), (left.get(id(row)) ?? 0) + 1);
+  // Each output row uses up one input row with its key and type, so a second copy counts as added.
+  const added = output.find((row) => {
+    const count = left.get(id(row)) ?? 0;
+    left.set(id(row), count - 1);
+    return count <= 0 && !row.type.startsWith(`${plugin}/`);
+  });
   return added === undefined
     ? undefined
     : `added a row of type ${added.type}, which is outside ${plugin}/`;
@@ -40,6 +45,7 @@ export const Rows = UiHook.define({
 declare const RowViewType: unique symbol;
 export interface RowViewOf<T extends string> {
   readonly [RowViewType]: T;
+  readonly key: `feature/pico/conversation-ui/row/${T}`;
 }
 
 const rowViewOf = <T extends string>(type: T) =>

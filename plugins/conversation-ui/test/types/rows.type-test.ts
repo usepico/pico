@@ -1,6 +1,8 @@
 // Compiled by `bun run typecheck` and never run.
 import type * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 import type * as Component from "effect/ui/Component";
+import * as Html from "effect/ui/html/Html";
 import {
   Conversation,
   ConversationUi,
@@ -34,3 +36,24 @@ export const wrongView = UiPlugin.define(NotesUi, {
   features: otherView,
 });
 export const unused = rowList;
+
+const Digest = RowView("acme/digest-ui/digest");
+const DigestView = Html.component({
+  name: "Digest",
+  props: Digest.props,
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: ($) => $.model,
+  view: (h) =>
+    h.div.children(
+      Notes.render(h, { props: { row: h.props.row }, fallback: () => h.p("…") }),
+      RowList.render(h, { props: { rows: [h.props.row] }, fallback: () => h.p("…") }),
+    ),
+});
+
+export const rendersOtherViews = UiPlugin.define(
+  UiPlugin.api("acme/digest-ui", { features: [Digest] }),
+  { features: Digest.toLayer(DigestView) },
+);

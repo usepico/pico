@@ -1,20 +1,14 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import type * as Feature from "effect/ui/Feature";
 import * as Subscription from "effect/ui/Subscription";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
 import { UiPlugin } from "@usepico/ui/client";
-import { type Row, RowList, RowView } from "../api.ts";
+import { RowList, RowView } from "../api.ts";
 import { textOf } from "../rows.ts";
 
 const viewName = (type: string) => `pico/conversation-ui/row/${type}`;
-
-// A row's view comes from the window's context, where any plugin may provide it, and RowListView
-// renders one only when its own context has it, so the list requires none of them.
-const viewOf = (type: string) =>
-  RowView(type) as unknown as Feature.Service<never, { readonly row: Row }, never>;
 
 const Message = UiSchema.TaggedEnum({ Provided: { features: Schema.Array(Schema.String) } });
 
@@ -49,7 +43,7 @@ export const RowListView = Html.component({
               .attr("data-type", row.type)
               .children(
                 provided.includes(viewName(row.type))
-                  ? viewOf(row.type).render(h, { key, props: { row }, fallback: text })
+                  ? RowView(row.type).render(h, { key, props: { row }, fallback: text })
                   : text(),
               );
           }),

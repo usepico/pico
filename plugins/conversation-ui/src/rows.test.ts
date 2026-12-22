@@ -283,6 +283,15 @@ describe("the rows hook's check", () => {
       "added a row of type acme/notes-ui-x/notes, which is outside acme/notes-ui/",
     );
   });
+
+  it("names a second copy of another plugin's row that a handler adds beside the one it keeps", () => {
+    expect(ran([mine, { ...mine, data: { text: "fake" } }])).toBe(
+      "added a row of type pico/conversation-ui/user, which is outside acme/notes-ui/",
+    );
+    expect(ran([mine, row("2", "acme/notes-ui/notes", [2], []), { ...mine }])).toBe(
+      "added a row of type pico/conversation-ui/user, which is outside acme/notes-ui/",
+    );
+  });
 });
 
 describe("how long work took", () => {

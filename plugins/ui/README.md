@@ -9,4 +9,4 @@ Rules for other plugins:
 - The daemon holds only where each bundle is; titles, layout and other UI data live in the bundles and on the device that runs them.
 - A plugin's `./ui` export default-exports `UiPlugin.define` of the `UiPlugin.api` named for that plugin. It imports `@usepico/ui/client` and `/api` entries, and reaches pico/server only through `Daemon`.
 - A daemon plugin that offers a bundle requires `UiApi`, so turning pico/ui off turns it off.
-- The window gives every Feature the Features of every loaded UI plugin; where two provide one, the first by plugin name wins.
+- The window gives every Feature the Features of every loaded UI plugin; where two provide one, the first by plugin name wins, except inside a plugin whose layer gives its own components that Feature.

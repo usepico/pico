@@ -3,6 +3,7 @@ import * as Context from "effect/Context";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Feature from "effect/ui/Feature";
+import * as Html from "effect/ui/html/Html";
 import { Daemon, Layout, UiHook, UiPlugin } from "@usepico/ui/client";
 
 class Clock extends Context.Service<Clock, { readonly now: number }>()("test/Clock") {}
@@ -44,6 +45,26 @@ export const accepted = UiPlugin.define(TodoUi, {
 export const noFeatures = UiPlugin.define(UiPlugin.api("acme/notes", {}), {
   hooks: [TodoUi.hooks.items.on("extend", (items) => [...items, "note"])],
 });
+
+class Board extends Feature.Service<Board>()("acme/board/board", {
+  props: Schema.Struct({}),
+}) {}
+
+const BoardView = Html.component({
+  name: "Board",
+  props: Board.props,
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: ($) => $.model,
+  view: (h) => h.div.children(List.render(h, { props: {}, fallback: () => h.p("…") })),
+});
+
+export const rendersAnotherPlugins = UiPlugin.define(
+  UiPlugin.api("acme/board", { features: [Board] }),
+  { features: Board.toLayer(BoardView) },
+);
 
 export const missingFeature = UiPlugin.define(TodoUi, {
   // @ts-expect-error features that leave out one of the api's Features

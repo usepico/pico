@@ -32,6 +32,11 @@ export interface Api<
 
 export type Services = Daemon | Layout | Loaded;
 
+// What Feature.render adds to a component's requirements: the Feature's Self, whose key names it.
+interface Rendered {
+  readonly key: `feature/${string}`;
+}
+
 type FeatureIds<A extends Api> = A["features"][number] extends infer F
   ? F extends Context.Key<infer I, infer _>
     ? I
@@ -40,7 +45,7 @@ type FeatureIds<A extends Api> = A["features"][number] extends infer F
 
 type FeaturesOf<A extends Api> = [FeatureIds<A>] extends [never]
   ? { readonly features?: Layer.Layer<never, never, Services> }
-  : { readonly features: Layer.Layer<FeatureIds<A>, never, Services> };
+  : { readonly features: Layer.Layer<FeatureIds<A>, never, Services | Rendered> };
 
 // tabs are the Features the + menu offers, so each must open with no props; other Features open
 // only through Layout.open.
@@ -82,7 +87,9 @@ export const api = <
 export const define = <A extends Api>(api: A, implementation: Implementation<A>): Defined<A> => ({
   [TypeId]: TypeId,
   api,
-  features: implementation.features ?? Layer.empty,
+  // Feature.toLayer only captures the context it is built in, and a Feature its component renders
+  // comes from the tab's context at render time, so the build needs no provider for one.
+  features: (implementation.features ?? Layer.empty) as Layer.Layer<never, never, Services>,
   tabs: implementation.tabs ?? [],
   hooks: implementation.hooks ?? [],
 });

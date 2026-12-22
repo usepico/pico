@@ -142,15 +142,15 @@ catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "shows as
 [[mutant]]
 id = "conversation-ui: a handler may add rows of another plugin's type"
 file = 'plugins/conversation-ui/src/api.ts'
-find = '({ key, type }) => !had.has(`${key}\0${type}`) && !type.startsWith(`${plugin}/`),'
-replace = '({ key, type }) => !had.has(`${key}\0${type}`) && !type.startsWith(plugin),'
+find = '    return count <= 0 && !row.type.startsWith(`${plugin}/`);'
+replace = '    return count <= 0 && !row.type.startsWith(plugin);'
 catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "names a row a handler adds of another plugin's type, also one that reuses a kept row's key" }
 
 [[mutant]]
 id = 'conversation-ui: a handler may not keep a row of another type'
 file = 'plugins/conversation-ui/src/api.ts'
-find = '({ key, type }) => !had.has(`${key}\0${type}`) && !type.startsWith(`${plugin}/`),'
-replace = '({ type }) => !type.startsWith(`${plugin}/`),'
+find = '    return count <= 0 && !row.type.startsWith(`${plugin}/`);'
+replace = '    return !row.type.startsWith(`${plugin}/`);'
 catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = 'lets a handler keep, change or drop any row and add rows of its own types' }
 
 [[mutant]]
@@ -334,3 +334,10 @@ file = 'plugins/conversation-ui/src/ui/ulid.ts'
 find = 'for (let at = 0; at < 16; at++)'
 replace = 'for (let at = 0; at < 15; at++)'
 catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'sends the message on Enter or Send and clears the field, keeps Shift+Enter and Enter during a composition as typing, and sends no blank message' }
+
+[[mutant]]
+id = "conversation-ui: the rows hook's check lets a handler copy another plugin's row it keeps"
+file = 'plugins/conversation-ui/src/api.ts'
+find = '    left.set(id(row), count - 1);'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "names a second copy of another plugin's row that a handler adds beside the one it keeps" }

@@ -104,8 +104,8 @@ describe("a file larger than 4 MiB", () => {
         cut.set(lines);
         cut[lines.length] = 0xe2;
         yield* writeBytes(`${dir}/cut.log`, cut);
-        const wideLine = "x\u20AC\u{1F600}\u00E9".repeat(100);
-        yield* writeText(`${dir}/wide.log`, `${wideLine}\n`.repeat(4_400));
+        const glyphs = "x\u20AC\u{1F600}\u00E9".repeat(100);
+        yield* writeText(`${dir}/wide.log`, `${glyphs}\n`.repeat(4_400));
         const { result } = yield* withFiles(
           dir,
           Effect.all([
@@ -140,10 +140,7 @@ describe("a file larger than 4 MiB", () => {
             "",
             "[showing lines 1-1; continue with offset=2]",
           ]);
-        expect(wide.text.split("\n").slice(1)).toStrictEqual([
-          `4399:${wideLine}`,
-          `4400:${wideLine}`,
-        ]);
+        expect(wide.text.split("\n").slice(1)).toStrictEqual([`4399:${glyphs}`, `4400:${glyphs}`]);
       }).pipe(Effect.scoped),
   );
 

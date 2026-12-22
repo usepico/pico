@@ -175,7 +175,7 @@ describe("read", () => {
             { kind: "run-start", data: {} },
             { kind: "kind-600000", data: 2 },
           ]);
-          // SQLite seeks the kind index once per value; ascending values halve the read's time.
+          // SQLite seeks the kind index once per value; in ascending order the seeks take half as long.
           const kinds = Array.from({ length: 500_001 }, (_, i) => `kind-${100_000 + i}`);
           const answer = yield* Actions.call(read, {
             session: S1,

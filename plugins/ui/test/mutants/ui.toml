@@ -246,3 +246,24 @@ file = 'plugins/ui/src/theme.ts'
 find = '"muted-foreground": { light: "#6b6b74"'
 replace = '"muted-foreground": { light: "#71717a"'
 catcher = { test = 'plugins/ui/src/theme.test.ts', title = 'keeps --muted-foreground on --card at a contrast of 4.5:1 or more in light' }
+
+[[mutant]]
+id = 'ui hooks: a handler may change the value it was given in place'
+file = 'plugins/ui/src/run-hook.ts'
+find = '    Object.freeze(value);'
+replace = ''
+catcher = { test = 'plugins/ui/src/ui-hook.test.ts', title = 'skips a handler that changes the value it was given in place, so neither the next handler nor a later run sees the change' }
+
+[[mutant]]
+id = "ui hooks: a handler may change the value the handler before it returned in place"
+file = 'plugins/ui/src/run-hook.ts'
+find = 'else folded = frozen(why.value);'
+replace = 'else folded = why.value;'
+catcher = { test = 'plugins/ui/src/ui-hook.test.ts', title = 'skips a handler that changes the value it was given in place, so neither the next handler nor a later run sees the change' }
+
+[[mutant]]
+id = 'ui theme: a token name holds only lowercase words joined by -'
+file = 'plugins/ui/src/theme.ts'
+find = '/^(?!--)[-\w\u{80}-\u{10FFFF}]+$/u'
+replace = '/^[a-z0-9]+(?:-[a-z0-9]+)*$/u'
+catcher = { test = 'plugins/ui/src/theme.test.ts', title = 'lets a plugin add a token under its own name with any characters a custom property name may hold' }

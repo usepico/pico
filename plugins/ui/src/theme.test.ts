@@ -87,6 +87,44 @@ describe("the theme hook", () => {
       ]);
     }),
   );
+
+  it.effect(
+    "lets a plugin add a token under its own name with any characters a custom property name may hold",
+    () =>
+      Effect.gen(function* () {
+        const added = {
+          "acme-example-ui-focus_ring": { light: "#4f46e5", dark: "#a5b4fc" },
+          "acme-example-ui-Glow2": { light: "#b58900", dark: "#b58900" },
+          "acme-example-ui-ü": { light: "#b58900", dark: "#b58900" },
+        };
+        expect(
+          yield* themed([placed("acme/example-ui", (tokens) => ({ ...tokens, ...added }))]),
+        ).toStrictEqual({ tokens: { ...Theme.defaults, ...added }, warnings: [] });
+      }),
+  );
+
+  it.effect(
+    "skips a handler that changes the tokens it was given in place, and a later run starts from the defaults again",
+    () =>
+      Effect.gen(function* () {
+        const { tokens, warnings } = yield* themed([
+          placed("acme/token-thief-ui", (tokens) => {
+            (tokens as Record<string, Tokens[string]>)["glow"] = {
+              light: "#ff0000",
+              dark: "#ff0000",
+            };
+            return tokens;
+          }),
+        ]);
+        expect(tokens).not.toHaveProperty("glow");
+        expect(warnings).toStrictEqual([
+          expect.stringMatching(
+            /^the pico\/ui\/theme handler of acme\/token-thief-ui failed; the hook goes on without it: it threw TypeError: /u,
+          ),
+        ]);
+        expect((yield* themed([])).tokens).not.toHaveProperty("glow");
+      }),
+  );
 });
 
 const luminance = (hex: string) => {

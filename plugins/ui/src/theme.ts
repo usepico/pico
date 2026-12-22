@@ -2,8 +2,9 @@ import * as Schema from "effect/Schema";
 import { bind, define, type Ran } from "./hook.ts";
 
 const TokenName = Schema.String.check(
-  Schema.isPattern(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u, {
-    expected: "a token name in lowercase words joined by -, without the leading --, such as card",
+  Schema.isPattern(/^(?!--)[-\w\u{80}-\u{10FFFF}]+$/u, {
+    expected:
+      "a custom property name without its leading --, in letters, digits, -, _ and non-ASCII characters, such as card",
   }),
 );
 
@@ -68,7 +69,7 @@ export const Theme = {
     "theme",
     define({
       description:
-        "The theme the desktop window writes on its :root as CSS custom properties: each token by its name without the leading --, such as card for --card, with its value in the light and in the dark appearance. The value starts as pico/ui's defaults, Theme.defaults: the colors background, foreground, card, card-foreground, popover, popover-foreground, muted, muted-foreground, border, input, primary, primary-foreground, secondary, secondary-foreground, accent, accent-foreground, destructive, ring, chart-1 to chart-5 and syntax-keyword, syntax-string, syntax-comment, syntax-function, syntax-number, syntax-type, syntax-variable and syntax-punctuation, and radius, font-sans and font-mono. A handler may change the values of any token, and adds tokens only under its own plugin name with / as -, such as acme-solarized-ui-glow for acme/solarized-ui; a handler that adds another token, throws or returns a value the schema rejects is skipped. The window writes a token whose light and dark values differ as light-dark(light, dark), which follows the system appearance and works only for colors, so a token that is not a color keeps one value for both.",
+        "The theme the desktop window writes on its :root as CSS custom properties: each token by its custom property name without the leading --, in letters, digits, -, _ and non-ASCII characters, such as card for --card, with its value in the light and in the dark appearance. The value starts as pico/ui's defaults, Theme.defaults: the colors background, foreground, card, card-foreground, popover, popover-foreground, muted, muted-foreground, border, input, primary, primary-foreground, secondary, secondary-foreground, accent, accent-foreground, destructive, ring, chart-1 to chart-5 and syntax-keyword, syntax-string, syntax-comment, syntax-function, syntax-number, syntax-type, syntax-variable and syntax-punctuation, and radius, font-sans and font-mono. A handler may change the values of any token, and adds tokens only under its own plugin name with / as -, such as acme-solarized-ui-glow for acme/solarized-ui; a handler that adds another token, throws or returns a value the schema rejects is skipped. The window writes a token whose light and dark values differ as light-dark(light, dark), which follows the system appearance and works only for colors, so a token that is not a color keeps one value for both.",
       value: Tokens,
       onFailure: "skip",
       check: outsideOwnPrefix,

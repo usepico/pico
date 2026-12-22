@@ -184,6 +184,8 @@ const textOn: ReadonlyArray<readonly [string, string]> = [
   ["accent-foreground", "accent"],
   ["destructive", "background"],
   ["destructive", "popover"],
+  ["destructive", "card"],
+  ["destructive", "muted"],
   ...syntax.flatMap((name) => [[name, "background"] as const, [name, "card"] as const]),
 ];
 

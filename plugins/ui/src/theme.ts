@@ -33,7 +33,7 @@ const defaults: Tokens = {
   "secondary-foreground": { light: "#18181b", dark: "#fafafa" },
   accent: { light: "#eef2ff", dark: "#1e1b4b" },
   "accent-foreground": { light: "#18181b", dark: "#fafafa" },
-  destructive: { light: "#dc2626", dark: "#f87171" },
+  destructive: { light: "#b91c1c", dark: "#f87171" },
   ring: { light: "#6366f1", dark: "#818cf8" },
   "chart-1": { light: "#e76e50", dark: "#2662d9" },
   "chart-2": { light: "#2a9d90", dark: "#2eb88a" },

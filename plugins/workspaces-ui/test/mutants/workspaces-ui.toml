@@ -61,7 +61,27 @@ id = 'workspaces-ui: pico/workspaces-ui stays on without pico/ui'
 file = 'plugins/workspaces-ui/src/index.ts'
 find = '  requires: [UiApi],'
 replace = ''
-catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness = 'vitest-large', title = "turns pico/workspaces-ui and pico/conversation-ui off with pico/ui, and leaves pico/sessions, the agent and its replies working" }
+catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness = 'vitest-large', title = "turns pico/workspaces-ui and pico/conversation-ui off once pico/ui is turned off and pico restarts, and leaves pico/sessions, the agent and its replies working" }
+
+[[mutant]]
+id = 'workspaces-ui: pico/workspaces-ui needs pico/conversation-ui'
+file = 'plugins/workspaces-ui/src/index.ts'
+find = '''import { WorkspacesUiApi } from "./api.ts";
+
+// The build writes dist/ui.js beside dist/index.js, which this module is bundled into.
+const file = AbsolutePath.make(Bun.fileURLToPath(new URL("./ui.js", import.meta.url)));
+
+export const workspacesUi = Plugin.define(WorkspacesUiApi, {
+  requires: [UiApi],'''
+replace = '''import { WorkspacesUiApi } from "./api.ts";
+import { ConversationUiApi } from "@usepico/conversation-ui/api";
+
+// The build writes dist/ui.js beside dist/index.js, which this module is bundled into.
+const file = AbsolutePath.make(Bun.fileURLToPath(new URL("./ui.js", import.meta.url)));
+
+export const workspacesUi = Plugin.define(WorkspacesUiApi, {
+  requires: [UiApi, ConversationUiApi],'''
+catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness = 'vitest-large', title = "opens a clicked session in a tab that says no plugin provides the conversation while pico/conversation-ui is off, and the tree still works" }
 
 [[mutant]]
 id = 'workspaces-ui: the + menu offers no session tree'

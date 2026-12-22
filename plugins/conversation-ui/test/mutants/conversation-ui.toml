@@ -31,24 +31,24 @@ catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "gives a 
 [[mutant]]
 id = 'conversation-ui: a model result shows only its first text part'
 file = 'plugins/conversation-ui/src/rows.ts'
-find = '            out.push(row(rowTypes.assistant, key, each.seqs, { text: part.text }));'
-replace = '            if (index === 0) out.push(row(rowTypes.assistant, key, each.seqs, { text: part.text }));'
+find = '            shown(row(rowTypes.assistant, key, each.seqs, { text: part.text }), at);'
+replace = '            index === 0 && shown(row(rowTypes.assistant, key, each.seqs, { text: part.text }), at);'
 catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = 'splits a model result into its parts in order, so text between tool calls shows and each run of steps is a row of its own' }
 
 [[mutant]]
 id = 'conversation-ui: text does not end the steps before it'
 file = 'plugins/conversation-ui/src/rows.ts'
-find = '''          if (part.type === "text") {
-            close(at);'''
-replace = '''          if (part.type === "text") {'''
+find = '            shown(row(rowTypes.assistant, key, each.seqs, { text: part.text }), at);'
+replace = '            out.push(row(rowTypes.assistant, key, each.seqs, { text: part.text }));'
 catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = 'splits a model result into its parts in order, so text between tool calls shows and each run of steps is a row of its own' }
 
 [[mutant]]
 id = 'conversation-ui: an input does not end the steps before it'
 file = 'plugins/conversation-ui/src/rows.ts'
-find = '''    else if (entry.kind === "input") {
-      close(at);'''
-replace = '''    else if (entry.kind === "input") {'''
+find = '''          : row(rowTypes.user, each.key, each.seqs, { text: entry.data.text }),
+        at,'''
+replace = '''          : row(rowTypes.user, each.key, each.seqs, { text: entry.data.text }),
+        undefined,'''
 catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = 'leaves the steps open while no reply, next input or run-end follows them, and closes them at the input or run-end that does' }
 
 [[mutant]]
@@ -69,9 +69,53 @@ catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "shows a 
 [[mutant]]
 id = "conversation-ui: a tool call never gets its result"
 file = 'plugins/conversation-ui/src/rows.ts'
-find = 'result: { failed: entry.data.failed, text: entry.data.text },'
-replace = 'result: null,'
+find = 'data: { ...(item.data as Record<string, Schema.Json>), result },'
+replace = 'data: { ...(item.data as Record<string, Schema.Json>), result: null },'
 catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "shows a turn as the user's message, one steps row for its thinking and tool calls with each call's result, and the reply, and leaves out run-start, model and a run that ended Done" }
+
+[[mutant]]
+id = 'conversation-ui: an entry it does not fold leaves the steps before it open'
+file = 'plugins/conversation-ui/src/rows.ts'
+find = 'if (entry === undefined || isForeign(entry)) shown(each, at);'
+replace = 'if (entry === undefined || isForeign(entry)) out.push(each);'
+catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = 'ends the steps at a row it does not fold, so the rows stay oldest first, and lets a model entry between steps stay out of the way' }
+
+[[mutant]]
+id = "conversation-ui: another plugin's row leaves the steps before it open"
+file = 'plugins/conversation-ui/src/rows.ts'
+find = '''      shown(each, previousAt);
+      continue;'''
+replace = '''      out.push(each);
+      continue;'''
+catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = 'ends the steps at a row it does not fold, so the rows stay oldest first, and lets a model entry between steps stay out of the way' }
+
+[[mutant]]
+id = 'conversation-ui: a tool result answers the first call with its id, answered or not'
+file = 'plugins/conversation-ui/src/rows.ts'
+find = 'const call = waiting.get(id)?.find(({ answered }) => !answered);'
+replace = 'const call = waiting.get(id)?.[0];'
+catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "answers the first unanswered call with a tool result's id in the last reply that made a call with that id, and keeps a result no such call is waiting for as it was" }
+
+[[mutant]]
+id = 'conversation-ui: a tool result answers a call of an earlier reply with the same id'
+file = 'plugins/conversation-ui/src/rows.ts'
+find = 'for (const [id, made] of calls) waiting.set(id, made);'
+replace = 'for (const [id, made] of calls) waiting.set(id, [...(waiting.get(id) ?? []), ...made]);'
+catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "answers the first unanswered call with a tool result's id in the last reply that made a call with that id, and keeps a result no such call is waiting for as it was" }
+
+[[mutant]]
+id = "conversation-ui: a tool result keeps only its text"
+file = 'plugins/conversation-ui/src/rows.ts'
+find = 'const { call: id, ...result } = entry.data;'
+replace = 'const { call: id, failed, text } = entry.data; const result = { failed, text };'
+catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = 'keeps the whole tool result, with the action that answered the call and its output' }
+
+[[mutant]]
+id = "conversation-ui: a tool call shows no action or output"
+file = 'plugins/conversation-ui/src/ui/row-views.ts'
+find = 'data.result?.output !== undefined &&'
+replace = 'false &&'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the user's messages and the replies, folds the work between them into one row that opens to its steps and each step to its detail with the whole tool result, and shows entries no plugin draws as one line" }
 
 [[mutant]]
 id = 'conversation-ui: a run that ended Interrupted or Failed shows nothing'
@@ -83,11 +127,9 @@ catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "gives a 
 [[mutant]]
 id = "conversation-ui: a row another plugin added goes"
 file = 'plugins/conversation-ui/src/rows.ts'
-find = '''    if (seed === undefined || seq === undefined) {
-      out.push(each);
-      continue;
-    }'''
-replace = '''    if (seed === undefined || seq === undefined) continue;'''
+find = '''      shown(each, previousAt);
+      continue;'''
+replace = '''      continue;'''
 catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "gives a run that ended Interrupted or Failed a run-end row, and keeps a notice, a kind it does not know, data its schemas reject and other plugins' rows as they were" }
 
 [[mutant]]
@@ -123,7 +165,7 @@ id = 'conversation-ui: its own rows stay seed rows'
 file = 'plugins/conversation-ui/src/ui.ts'
 find = '  hooks: [ConversationUi.hooks.rows.on("init", foldRows)],'
 replace = ''
-catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the user's messages and the replies, folds the work between them into one row that opens to its steps and each step to its detail, and shows entries no plugin draws as one line" }
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the user's messages and the replies, folds the work between them into one row that opens to its steps and each step to its detail with the whole tool result, and shows entries no plugin draws as one line" }
 
 [[mutant]]
 id = 'conversation-ui: a row whose view nobody provides still renders that view'
@@ -179,14 +221,14 @@ id = 'conversation-ui: the steps do not open'
 file = 'plugins/conversation-ui/src/ui/row-views.ts'
 find = 'RowListView(h, { key: "steps", props: { rows: data.items } })'
 replace = 'null'
-catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the user's messages and the replies, folds the work between them into one row that opens to its steps and each step to its detail, and shows entries no plugin draws as one line" }
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the user's messages and the replies, folds the work between them into one row that opens to its steps and each step to its detail with the whole tool result, and shows entries no plugin draws as one line" }
 
 [[mutant]]
 id = "conversation-ui: a tool call shows no result"
 file = 'plugins/conversation-ui/src/ui/row-views.ts'
 find = ': `${data.result.failed ? "Failed: " : ""}${data.result.text}`,'
 replace = ': "",'
-catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the user's messages and the replies, folds the work between them into one row that opens to its steps and each step to its detail, and shows entries no plugin draws as one line" }
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the user's messages and the replies, folds the work between them into one row that opens to its steps and each step to its detail with the whole tool result, and shows entries no plugin draws as one line" }
 
 [[mutant]]
 id = 'conversation-ui: a session with no entries stays loading'
@@ -277,7 +319,7 @@ id = 'conversation-ui: pico/conversation-ui stays on without pico/ui'
 file = 'plugins/conversation-ui/src/index.ts'
 find = '  requires: [UiApi],'
 replace = ''
-catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness = 'vitest-large', title = "turns pico/workspaces-ui and pico/conversation-ui off with pico/ui, and leaves pico/sessions, the agent and its replies working" }
+catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness = 'vitest-large', title = "turns pico/workspaces-ui and pico/conversation-ui off once pico/ui is turned off and pico restarts, and leaves pico/sessions, the agent and its replies working" }
 
 [[mutant]]
 id = 'conversation-ui: an input id is one character short'

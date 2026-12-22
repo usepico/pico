@@ -99,7 +99,7 @@ const brokenUi = UiPlugin.define(UiPlugin.api("acme/broken-ui", {}), {
 
 describe("the conversation", () => {
   it.effect(
-    "shows the user's messages and the replies, folds the work between them into one row that opens to its steps and each step to its detail, and shows entries no plugin draws as one line",
+    "shows the user's messages and the replies, folds the work between them into one row that opens to its steps and each step to its detail with the whole tool result, and shows entries no plugin draws as one line",
     () =>
       Effect.gen(function* () {
         const daemon = yield* daemonDouble;
@@ -111,7 +111,19 @@ describe("the conversation", () => {
             { type: "thinking", text: "look first" },
             { type: "call", id: "call-1", name: "bash", input: { command: "ls" } },
           ]),
-          entry(s1, "tool-result", { call: "call-1", failed: false, text: "a.ts" }, null, 6_000),
+          entry(
+            s1,
+            "tool-result",
+            {
+              call: "call-1",
+              failed: false,
+              text: "a.ts",
+              action: "acme/files/list",
+              output: { files: ["a.ts"] },
+            },
+            null,
+            6_000,
+          ),
           reply(9_000, [{ type: "text", text: "Fixed." }]),
           entry(s1, "run-end", { _tag: "Done" }, null, 9_100),
           entry(s1, "rewind", { input: 2 }, null, 9_200),
@@ -139,6 +151,10 @@ describe("the conversation", () => {
           '{\n  "command": "ls"\n}',
         );
         expect(element.querySelector('[aria-label="Result"]')?.textContent).toBe("a.ts");
+        expect(element.querySelector('[aria-label="Action"]')?.textContent).toBe("acme/files/list");
+        expect(element.querySelector('[aria-label="Output"]')?.textContent).toBe(
+          '{\n  "files": [\n    "a.ts"\n  ]\n}',
+        );
         clickText(element, "Thinking");
         yield* settled(() => element.querySelector('[aria-label="Thought"]') !== null);
         expect(element.querySelector('[aria-label="Thought"]')?.textContent).toBe("look first");

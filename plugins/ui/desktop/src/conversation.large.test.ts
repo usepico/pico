@@ -360,7 +360,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
-    "brings back the tree and both conversations after a relaunch, and shows each message once while pico stops and starts again",
+    "brings back the tree and both conversations after a relaunch, and shows each message once and keeps an unsent draft in the same field while pico stops and starts again",
     () =>
       Effect.gen(function* () {
         const { home, daemon } = yield* demoHome();
@@ -381,6 +381,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         ]);
         yield* shownWithin(window, s1, replyTo("first"), 5_000);
         const held = yield* rowsShown(window, s1);
+        const field = conversationOf(window, s1).getByRole("textbox", { name: "Message" });
+        yield* promise(() => field.fill("half a thought"));
+        yield* promise(() =>
+          field.evaluate((element) => {
+            element.dataset["before"] = "restart";
+          }),
+        );
 
         yield* daemon.stop;
         yield* settled(statusOf(window), (status) => status === "Disconnected");
@@ -391,6 +398,14 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const again = yield* scriptOn(home.home);
         yield* send(again, s1, "after restart");
         yield* shownWithin(window, s1, replyTo("after restart"), 5_000);
+        expect(
+          yield* promise(() =>
+            field.evaluate((element: HTMLTextAreaElement) => [
+              element.dataset["before"],
+              element.value,
+            ]),
+          ),
+        ).toStrictEqual(["restart", "half a thought"]);
         const rows = yield* rowsShown(window, s1);
         expect(rows.filter(({ text }) => text === "User after restart")).toHaveLength(1);
         expect(rows.filter(({ text }) => text === "User first")).toHaveLength(1);
@@ -399,10 +414,33 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
-    "turns pico/workspaces-ui and pico/conversation-ui off with pico/ui, and leaves pico/sessions, the agent and its replies working",
+    "opens a clicked session in a tab that says no plugin provides the conversation while pico/conversation-ui is off, and the tree still works",
     () =>
       Effect.gen(function* () {
-        const home = yield* picoHomeWith(enabled("@usepico/ui", false));
+        const { home, daemon } = yield* demoHome(enabled("@usepico/conversation-ui", false));
+        expect(daemon.report).toMatch(
+          /^@usepico\/conversation-ui .* off +disabled in pico\.toml$/mu,
+        );
+        const window = yield* launch(home.home, yield* tempDir);
+        yield* settled(panels(window), (shown) => shown.length === 1);
+        yield* openFromMenu(window, 0, tree);
+        yield* settled(treeShown(window), (shown) => shown.length > 0);
+        expect(yield* treeShown(window)).toStrictEqual([["demo", s1, s2]]);
+        yield* clickSession(window, s1);
+        yield* settled(panels(window), (layout) => layout.length === 2);
+        expect(yield* panels(window)).toStrictEqual([[`${tree} *`], [`${conversation} *`]]);
+        yield* promise(() =>
+          window.page.getByText(`no plugin provides ${conversation}`).waitFor({ timeout: 5_000 }),
+        );
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
+    "turns pico/workspaces-ui and pico/conversation-ui off once pico/ui is turned off and pico restarts, and leaves pico/sessions, the agent and its replies working",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* picoHomeWith();
         const replied = (script: Script, text: string) =>
           settled(
             Effect.map(script("pico/transcript/read", { session: s1, limit: 1000 }), (read) =>
@@ -410,6 +448,18 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             ),
             (done) => done,
           );
+        const first = yield* startDaemon(home);
+        expect(first.report.split("\n")).toEqual(
+          expect.arrayContaining([
+            expect.stringMatching(/^@usepico\/ui +pico\/ui +on$/u),
+            expect.stringMatching(/^@usepico\/workspaces-ui +pico\/workspaces-ui +on$/u),
+            expect.stringMatching(/^@usepico\/conversation-ui +pico\/conversation-ui +on$/u),
+          ]),
+        );
+        yield* first.stop;
+        const file = `${home.home}/user/pico.toml`;
+        yield* writeFile(file, `${yield* readFile(file)}${enabled("@usepico/ui", false)}`);
+
         const daemon = yield* startDaemon(home);
         expect(daemon.report.split("\n")).toEqual(
           expect.arrayContaining([

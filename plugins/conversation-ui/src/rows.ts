@@ -49,11 +49,16 @@ type Item = {
 };
 
 interface Steps {
-  readonly at: number;
   readonly items: Array<Item>;
   readonly seqs: Array<Seq>;
-  openedAt: number;
+  readonly openedAt: number;
   closedAt: number | null;
+}
+
+interface Call {
+  readonly steps: Steps;
+  readonly index: number;
+  answered: boolean;
 }
 
 const row = (type: string, key: string, seqs: ReadonlyArray<Seq>, data: Schema.Json): Row => ({
@@ -67,24 +72,32 @@ const row = (type: string, key: string, seqs: ReadonlyArray<Seq>, data: Schema.J
 // entries into its own rows and keeps every other row in place. An input is a user row, or stays a
 // seed row when it carries a notice from a plugin; each text part of a model result is an
 // assistant row, and its thinking and tool call parts, with each tool call's result, join the
-// steps row of the work since the last user or assistant row. A run that ended Interrupted or
-// Failed gets a run-end row; run-start, model, resume, archive, a run that ended Done and a model
-// error show nothing, as the run-end row of a failed run holds its error.
+// steps row of the work since the last row it did not fold. A run that ended Interrupted or Failed
+// gets a run-end row; run-start, model, resume, archive, a run that ended Done and a model error
+// show nothing, as the run-end row of a failed run holds its error. A tool result answers the
+// first unanswered call with its id in the last reply that made a call with that id, as pico/loop
+// pairs them, and stays a seed row when no such call waits for it.
 export const foldRows = (rows: ReadonlyArray<Row>): ReadonlyArray<Row> => {
   const out: Array<Row | Steps> = [];
   let open: Steps | undefined;
   let previousAt: number | undefined;
-  const close = (at: number) => {
-    if (open !== undefined) open.closedAt = at;
+  const waiting = new Map<string, Array<Call>>();
+  const close = (at: number | undefined) => {
+    if (open !== undefined && at !== undefined) open.closedAt = at;
     open = undefined;
+  };
+  const shown = (each: Row, at: number | undefined) => {
+    close(at);
+    out.push(each);
   };
   const step = (at: number, seq: Seq, item: Item) => {
     if (open === undefined) {
-      open = { at, items: [], seqs: [], openedAt: previousAt ?? at, closedAt: null };
+      open = { items: [], seqs: [], openedAt: previousAt ?? at, closedAt: null };
       out.push(open);
     }
     open.items.push(item);
     if (!open.seqs.includes(seq)) open.seqs.push(seq);
+    return { steps: open, index: open.items.length - 1, answered: false };
   };
   for (const each of rows) {
     const seq = each.seqs[0];
@@ -93,30 +106,30 @@ export const foldRows = (rows: ReadonlyArray<Row>): ReadonlyArray<Row> => {
         ? Option.getOrUndefined(decodeSeed(each.data))
         : undefined;
     if (seed === undefined || seq === undefined) {
-      out.push(each);
+      shown(each, previousAt);
       continue;
     }
     const at = seed.at;
     const entry = Option.getOrUndefined(decodeLoop({ seq, ...seed }));
-    if (entry === undefined || isForeign(entry)) out.push(each);
-    else if (entry.kind === "input") {
-      close(at);
-      out.push(
+    if (entry === undefined || isForeign(entry)) shown(each, at);
+    else if (entry.kind === "input")
+      shown(
         entry.data.notice === true
           ? each
           : row(rowTypes.user, each.key, each.seqs, { text: entry.data.text }),
+        at,
       );
-    } else if (entry.kind === "model-result") {
-      if (entry.data._tag === "Reply")
+    else if (entry.kind === "model-result") {
+      if (entry.data._tag === "Reply") {
+        const calls = new Map<string, Array<Call>>();
         entry.data.content.forEach((part, index) => {
           const key = `${each.key}:${index}`;
-          if (part.type === "text") {
-            close(at);
-            out.push(row(rowTypes.assistant, key, each.seqs, { text: part.text }));
-          } else if (part.type === "thinking")
+          if (part.type === "text")
+            shown(row(rowTypes.assistant, key, each.seqs, { text: part.text }), at);
+          else if (part.type === "thinking")
             step(at, seq, row(rowTypes.thinking, key, each.seqs, { text: part.text }));
-          else
-            step(
+          else {
+            const call = step(
               at,
               seq,
               row(rowTypes.toolCall, key, each.seqs, {
@@ -126,39 +139,24 @@ export const foldRows = (rows: ReadonlyArray<Row>): ReadonlyArray<Row> => {
                 result: null,
               }),
             );
+            calls.set(part.id, [...(calls.get(part.id) ?? []), call]);
+          }
         });
+        for (const [id, made] of calls) waiting.set(id, made);
+      }
     } else if (entry.kind === "tool-result") {
-      const steps = out.findLast(
-        (each): each is Steps =>
-          "items" in each &&
-          each.items.some(
-            (item) =>
-              item.type === rowTypes.toolCall &&
-              typeof item.data === "object" &&
-              item.data !== null &&
-              "id" in item.data &&
-              item.data.id === entry.data.call,
-          ),
-      );
-      const at = steps?.items.findIndex(
-        (item) =>
-          typeof item.data === "object" &&
-          item.data !== null &&
-          "id" in item.data &&
-          item.data.id === entry.data.call,
-      );
-      const call = at === undefined ? undefined : steps?.items[at];
-      if (steps === undefined || at === undefined || call === undefined) out.push(each);
+      const { call: id, ...result } = entry.data;
+      const call = waiting.get(id)?.find(({ answered }) => !answered);
+      const item = call?.steps.items[call.index];
+      if (call === undefined || item === undefined) shown(each, at);
       else {
-        steps.items[at] = {
-          ...call,
-          seqs: [...call.seqs, seq],
-          data: {
-            ...(call.data as Record<string, Schema.Json>),
-            result: { failed: entry.data.failed, text: entry.data.text },
-          },
+        call.answered = true;
+        call.steps.items[call.index] = {
+          ...item,
+          seqs: [...item.seqs, seq],
+          data: { ...(item.data as Record<string, Schema.Json>), result },
         };
-        if (!steps.seqs.includes(seq)) steps.seqs.push(seq);
+        if (!call.steps.seqs.includes(seq)) call.steps.seqs.push(seq);
       }
     } else if (entry.kind === "run-end") {
       close(at);

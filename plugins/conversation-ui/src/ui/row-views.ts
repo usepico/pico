@@ -21,7 +21,14 @@ const Steps = Schema.Struct({
 const ToolCall = Schema.Struct({
   name: Schema.String,
   input: Schema.Json,
-  result: Schema.NullOr(Schema.Struct({ failed: Schema.Boolean, text: Schema.String })),
+  result: Schema.NullOr(
+    Schema.Struct({
+      failed: Schema.Boolean,
+      text: Schema.String,
+      action: Schema.optionalKey(Schema.String),
+      output: Schema.optionalKey(Schema.Json),
+    }),
+  ),
 });
 const RunEnd = Schema.Union([
   Schema.Struct({ end: Schema.Literal("Interrupted") }),
@@ -127,6 +134,12 @@ const ToolCallView = Html.component({
                   ? "No result yet"
                   : `${data.result.failed ? "Failed: " : ""}${data.result.text}`,
               ),
+            data.result?.action !== undefined &&
+              h.p.attr("aria-label", "Action").children(h.code(data.result.action)),
+            data.result?.output !== undefined &&
+              h.pre
+                .attr("aria-label", "Output")
+                .children(JSON.stringify(data.result.output, null, 2)),
           ),
     );
   },

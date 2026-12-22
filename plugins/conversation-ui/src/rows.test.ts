@@ -155,6 +155,99 @@ describe("pico/conversation-ui's init handler", () => {
       seeds[4],
     ]);
   });
+
+  it("ends the steps at a row it does not fold, so the rows stay oldest first, and lets a model entry between steps stay out of the way", () => {
+    const call = (id: string) => ({ type: "call", id, name: "bash", input: {} });
+    const theirs = row("x", "acme/notes-ui/notes", [9], ["a"]);
+    const seeds = seedRows([
+      input(1, 1000, "go"),
+      reply(2, 2000, [call("a")]),
+      entry(3, 2500, "model", { model }, "model"),
+      entry(4, 3000, "tool-result", { call: "a", failed: false, text: "one" }),
+      entry(5, 4000, "rewind", { input: 1 }),
+      reply(6, 5000, [call("b")]),
+      entry(7, 6000, "tool-result", { call: "b", failed: false, text: "two" }),
+      reply(8, 7000, [call("c")]),
+    ]);
+    const rows = foldRows([...seeds, theirs, ...seedRows([reply(10, 9000, [call("d")])])]);
+    expect(rows.map(({ key, type, seqs }) => `${key} ${type} ${seqs.join(",")}`)).toStrictEqual([
+      "1 pico/conversation-ui/user 1",
+      "2:0 pico/conversation-ui/steps 2,4",
+      "5 pico/conversation-ui/entry 5",
+      "6:0 pico/conversation-ui/steps 6,7,8",
+      "x acme/notes-ui/notes 9",
+      "10:0 pico/conversation-ui/steps 10",
+    ]);
+    expect(rows.map(({ data }) => data)).toMatchObject([
+      {},
+      { openedAt: 1000, closedAt: 4000 },
+      {},
+      { openedAt: 4000, closedAt: 7000 },
+      ["a"],
+      { openedAt: 7000, closedAt: null },
+    ]);
+  });
+
+  it("answers the first unanswered call with a tool result's id in the last reply that made a call with that id, and keeps a result no such call is waiting for as it was", () => {
+    const same = (name: string) => ({ type: "call", id: "same", name, input: {} });
+    const result = (seq: number, text: string) =>
+      entry(seq, 0, "tool-result", { call: "same", failed: false, text });
+    const resultsOf = (rows: ReadonlyArray<Row>) =>
+      rows.flatMap(({ data }) =>
+        (data as { readonly items: ReadonlyArray<Row> }).items.map((item) => {
+          const call = item.data as { readonly name: string; readonly result: unknown };
+          return [call.name, call.result];
+        }),
+      );
+    expect(
+      resultsOf(
+        folded([reply(1, 0, [same("first"), same("second")]), result(2, "one"), result(3, "two")]),
+      ),
+    ).toStrictEqual([
+      ["first", { failed: false, text: "one" }],
+      ["second", { failed: false, text: "two" }],
+    ]);
+    const rows = folded([
+      reply(1, 0, [same("old")]),
+      reply(2, 0, [same("new")]),
+      result(3, "for new"),
+      result(4, "for nobody"),
+    ]);
+    expect(resultsOf(rows.slice(0, 1))).toStrictEqual([
+      ["old", null],
+      ["new", { failed: false, text: "for new" }],
+    ]);
+    expect(rows.slice(1).map(textOf)).toStrictEqual([
+      'tool-result: {"call":"same","failed":false,"text":"for nobody"}',
+    ]);
+  });
+
+  it("keeps the whole tool result, with the action that answered the call and its output", () => {
+    const [steps] = folded([
+      reply(1, 0, [{ type: "call", id: "call-1", name: "search", input: {} }]),
+      entry(2, 0, "tool-result", {
+        call: "call-1",
+        failed: false,
+        text: "found",
+        action: "acme/search/query",
+        output: { documentId: 42 },
+      }),
+    ]);
+    expect(steps?.data).toMatchObject({
+      items: [
+        {
+          data: {
+            result: {
+              failed: false,
+              text: "found",
+              action: "acme/search/query",
+              output: { documentId: 42 },
+            },
+          },
+        },
+      ],
+    });
+  });
 });
 
 describe("a row no plugin draws", () => {

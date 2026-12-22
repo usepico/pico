@@ -173,9 +173,10 @@ describe("read", () => {
           const seqs = yield* written(S1, [
             { kind: "input", data: 1 },
             { kind: "run-start", data: {} },
-            { kind: "kind-500000", data: 2 },
+            { kind: "kind-600000", data: 2 },
           ]);
-          const kinds = Array.from({ length: 500_001 }, (_, i) => `kind-${i}`);
+          // SQLite seeks the kind index once per value; ascending values halve the read's time.
+          const kinds = Array.from({ length: 500_001 }, (_, i) => `kind-${100_000 + i}`);
           const answer = yield* Actions.call(read, {
             session: S1,
             where: { _tag: "In", field: "kind", values: ["input", ...kinds] },

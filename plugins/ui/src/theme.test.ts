@@ -1,0 +1,133 @@
+import { describe, expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Stream from "effect/Stream";
+import { warningsInto } from "@usepico/kernel/testing";
+import { Theme, UiPlugin } from "@usepico/ui/client";
+
+type Tokens = typeof Theme.defaults;
+
+const placed = (plugin: string, handler: (tokens: Tokens) => Tokens) => ({
+  ...Theme.on("filter", handler),
+  plugin,
+});
+
+// The tokens the theme hook gives for the defaults with the handlers, and each warning.
+const themed = (handlers: ReadonlyArray<ReturnType<typeof placed>>) =>
+  Effect.gen(function* () {
+    const warnings: Array<string> = [];
+    const runner = yield* Theme.runner.pipe(
+      Effect.provide(Layer.succeed(UiPlugin.Loaded, { changes: Stream.make({ handlers }) })),
+    );
+    const [tokens] = yield* runner(Stream.make(Theme.defaults)).pipe(
+      Stream.take(1),
+      Stream.runCollect,
+      Effect.provide(warningsInto(warnings)),
+    );
+    return { tokens, warnings };
+  });
+
+const solarized = placed("acme/solarized-ui", (tokens) => ({
+  ...tokens,
+  card: { light: "#eee8d5", dark: "#073642" },
+  "acme-solarized-ui-glow": { light: "#b58900", dark: "#b58900" },
+}));
+
+describe("the theme hook", () => {
+  it.effect(
+    "is pico/ui/theme, starts from pico/ui's defaults and lets a plugin change any token and add tokens under its own name",
+    () =>
+      Effect.gen(function* () {
+        expect(Theme.name).toBe("pico/ui/theme");
+        expect(yield* themed([solarized])).toStrictEqual({
+          tokens: {
+            ...Theme.defaults,
+            card: { light: "#eee8d5", dark: "#073642" },
+            "acme-solarized-ui-glow": { light: "#b58900", dark: "#b58900" },
+          },
+          warnings: [],
+        });
+      }),
+  );
+
+  it.effect(
+    "skips a handler that adds a token outside its own name with a warning naming the plugin, and keeps the changes of the others",
+    () =>
+      Effect.gen(function* () {
+        const thief = placed("acme/token-thief-ui", (tokens) => ({
+          ...tokens,
+          foreground: { light: "#000000", dark: "#ffffff" },
+          glow: { light: "#ff0000", dark: "#ff0000" },
+        }));
+        const { tokens, warnings } = yield* themed([solarized, thief]);
+        expect(tokens).toStrictEqual({
+          ...Theme.defaults,
+          card: { light: "#eee8d5", dark: "#073642" },
+          "acme-solarized-ui-glow": { light: "#b58900", dark: "#b58900" },
+        });
+        expect(warnings).toStrictEqual([
+          "the pico/ui/theme handler of acme/token-thief-ui failed; the hook goes on without it: it added the token --glow, which is outside --acme-token-thief-ui-",
+        ]);
+      }),
+  );
+
+  it.effect("skips a handler that names a token with its leading --", () =>
+    Effect.gen(function* () {
+      const { tokens, warnings } = yield* themed([
+        placed("acme/dashed-ui", (tokens) => ({
+          ...tokens,
+          "--acme-dashed-ui-glow": { light: "#ff0000", dark: "#ff0000" },
+        })),
+      ]);
+      expect(tokens).toStrictEqual(Theme.defaults);
+      expect(warnings).toStrictEqual([
+        expect.stringContaining(
+          "the pico/ui/theme handler of acme/dashed-ui failed; the hook goes on without it: it returned a value that does not match the hook's value schema",
+        ),
+      ]);
+    }),
+  );
+});
+
+const luminance = (hex: string) => {
+  const [r = 0, g = 0, b = 0] = [1, 3, 5].map((at) => {
+    const channel = Number.parseInt(hex.slice(at, at + 2), 16) / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+
+// WCAG 2's contrast ratio of two #rrggbb colors.
+const contrast = (a: string, b: string) => {
+  const [lighter, darker] = [luminance(a), luminance(b)].toSorted((x, y) => y - x);
+  return ((lighter ?? 0) + 0.05) / ((darker ?? 0) + 0.05);
+};
+
+const syntax = Object.keys(Theme.defaults).filter((name) => name.startsWith("syntax-"));
+
+const textOn: ReadonlyArray<readonly [string, string]> = [
+  ["foreground", "background"],
+  ["card-foreground", "card"],
+  ["popover-foreground", "popover"],
+  ["muted-foreground", "background"],
+  ["muted-foreground", "card"],
+  ["muted-foreground", "muted"],
+  ["primary", "background"],
+  ["primary-foreground", "primary"],
+  ["secondary-foreground", "secondary"],
+  ["accent-foreground", "accent"],
+  ["destructive", "background"],
+  ["destructive", "popover"],
+  ...syntax.flatMap((name) => [[name, "background"] as const, [name, "card"] as const]),
+];
+
+describe("pico/ui's default theme", () => {
+  it.each(
+    textOn.flatMap(([text, surface]) =>
+      (["light", "dark"] as const).map((appearance) => [text, surface, appearance] as const),
+    ),
+  )("keeps --%s on --%s at a contrast of 4.5:1 or more in %s", (text, surface, appearance) => {
+    const color = (name: string) => Theme.defaults[name]?.[appearance] ?? "";
+    expect(contrast(color(text), color(surface))).toBeGreaterThanOrEqual(4.5);
+  });
+});

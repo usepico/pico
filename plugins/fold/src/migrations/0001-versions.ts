@@ -10,9 +10,9 @@ export default Effect.gen(function* () {
   anchor INTEGER NOT NULL,
   summary TEXT,
   body TEXT,
-  struck INTEGER NOT NULL CHECK (struck IN (0, 1)),
-  CHECK (struck = 0 OR (summary IS NULL AND body IS NULL)),
-  CHECK (struck = 1 OR summary IS NOT NULL)
+  invalidated INTEGER NOT NULL CHECK (invalidated IN (0, 1)),
+  CHECK (invalidated = 0 OR (summary IS NULL AND body IS NULL)),
+  CHECK (invalidated = 1 OR summary IS NOT NULL)
 ) STRICT`;
   yield* sql`CREATE INDEX ledger_versions_session ON ledger_versions (session, id)`;
 });

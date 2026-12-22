@@ -4,7 +4,7 @@ import { type ActionFailed, Actions } from "@usepico/kernel-api";
 import { Version } from "@usepico/fold/api";
 import {
   create,
-  strike,
+  invalidate,
   notice,
   noticeIn,
   read,
@@ -34,7 +34,7 @@ const longKey = `${longestKey}x`;
 const longestSummary = `${"索".repeat(341)}x`;
 const longSummary = `${longestSummary}x`;
 
-describe("ledger_write, ledger_strike and ledger_read", () => {
+describe("ledger_write, ledger_invalidate and ledger_read", () => {
   it.effect(
     "refuse as invalid a body over 8192 bytes in UTF-8, a key over 256, a summary over 1024, and a key or summary that is empty or holds a line break of any kind, writing no version; keep a body of 8192 bytes, which ledger_read shows and the notice marks",
     () =>
@@ -97,7 +97,7 @@ describe("ledger_write, ledger_strike and ledger_read", () => {
   );
 
   it.effect(
-    "read a version without a body as its key and summary, and fail for a version of another session and for a strike",
+    "read a version without a body as its key and summary, and fail for a version of another session and for an invalidation",
     () =>
       Effect.gen(function* () {
         const value = yield* withLedger(() =>
@@ -109,23 +109,25 @@ describe("ledger_write, ledger_strike and ledger_read", () => {
               key: "status/daemon",
               summary: "daemon on abc",
             });
-            const { version: struck } = yield* Actions.call(strike, {
+            const { version: invalidated } = yield* Actions.call(invalidate, {
               session: S1,
               key: "status/daemon",
             });
             return {
               own: yield* Actions.call(read, { session: S1, version: written }),
               other: yield* failureOf(Actions.call(read, { session: S2, version: written })),
-              strike: yield* failureOf(Actions.call(read, { session: S1, version: struck })),
+              invalidate: yield* failureOf(
+                Actions.call(read, { session: S1, version: invalidated }),
+              ),
             };
           }),
         );
         expect(value).toStrictEqual({
           own: { key: "status/daemon", summary: "daemon on abc" },
           other: { reason: "Failed", message: "this session has no ledger version 1" },
-          strike: {
+          invalidate: {
             reason: "Failed",
-            message: "ledger version 2 struck status/daemon and holds no text",
+            message: "ledger version 2 invalidated status/daemon and holds no text",
           },
         });
       }).pipe(Effect.scoped),

@@ -12,7 +12,7 @@ import { pruned } from "./pruned.ts";
 import { type NewVersion, openStore } from "./store.ts";
 import { newUlid } from "./ulid.ts";
 
-const tool = (name: "write" | "strike" | "read") =>
+const tool = (name: "write" | "invalidate" | "read") =>
   ({
     tool: `ledger_${name}`,
     action: FoldApi.actions[name].name,
@@ -22,8 +22,8 @@ const tool = (name: "write" | "strike" | "read") =>
 
 const ledgerGroup: ToolGroup = {
   group: "ledger",
-  description: "Write, strike and read ledger entries, which outlast runs.",
-  tools: [tool("write"), tool("strike"), tool("read")],
+  description: "Write, invalidate and read ledger entries, which outlast runs.",
+  tools: [tool("write"), tool("invalidate"), tool("read")],
 };
 
 export const fold = Plugin.define(FoldApi, {
@@ -101,7 +101,7 @@ export const fold = Plugin.define(FoldApi, {
               ...(body === undefined ? {} : { body }),
             }),
         },
-        strike: { run: ({ session, key }) => add(session, { _tag: "Struck", key }) },
+        invalidate: { run: ({ session, key }) => add(session, { _tag: "Invalidated", key }) },
         read: {
           run: ({ session, version }) =>
             Effect.gen(function* () {
@@ -111,9 +111,9 @@ export const fold = Plugin.define(FoldApi, {
               } = yield* Actions.call(TranscriptApi.actions.read, { session, limit: 1 });
               if (found === undefined || found.anchor < (first?.seq ?? Number.POSITIVE_INFINITY))
                 return yield* ActionFailed.failed(`this session has no ledger version ${version}`);
-              if (found.struck === 1)
+              if (found.invalidated === 1)
                 return yield* ActionFailed.failed(
-                  `ledger version ${version} struck ${found.key} and holds no text`,
+                  `ledger version ${version} invalidated ${found.key} and holds no text`,
                 );
               const { key, summary, body } = found;
               return { key, summary, ...(body === null ? {} : { body }) };

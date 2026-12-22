@@ -8,7 +8,7 @@ replace = 'held.id > version.id'
 catcher = { test = 'plugins/fold/src/notice.test.ts', title = 'shows, of the versions anchored at a seq the request holds' }
 
 [[mutant]]
-id = 'ledger: a strike leaves the version before it shown'
+id = 'ledger: an invalidation leaves the version before it shown'
 file = 'plugins/fold/src/notice.ts'
 find = 'if (held === undefined || held.id < version.id) newest.set(version.key, version);'
 replace = '''
@@ -174,13 +174,13 @@ replace = 'WHERE id = ${id}'
 catcher = { test = 'plugins/fold/src/read.test.ts', title = 'read a version without a body as its key and summary' }
 
 [[mutant]]
-id = 'ledger: a strike reads as an empty entry'
+id = 'ledger: an invalidation reads as an empty entry'
 file = 'plugins/fold/src/index.ts'
 find = '''
-              if (found.struck === 1)
+              if (found.invalidated === 1)
 '''
 replace = '''
-              if (found.struck === 1 && found.key === "")
+              if (found.invalidated === 1 && found.key === "")
 '''
 catcher = { test = 'plugins/fold/src/read.test.ts', title = 'read a version without a body as its key and summary' }
 
@@ -199,7 +199,7 @@ replace = 'DELETE FROM ledger_versions'
 catcher = { test = 'plugins/fold/src/deleted.test.ts', title = 'has its ledger versions removed' }
 
 [[mutant]]
-id = 'ledger: a strike cannot be stored'
+id = 'ledger: an invalidation cannot be stored'
 file = 'plugins/fold/src/migrations/0001-versions.ts'
 find = '  summary TEXT,'
 replace = '  summary TEXT NOT NULL,'
@@ -208,8 +208,8 @@ catcher = { test = 'plugins/fold/src/ledger.test.ts', title = "ends every reques
 [[mutant]]
 id = 'ledger: the rule leaves out that a write replaces the entry'
 file = 'plugins/fold/src/ledger-rule.ts'
-find = ' Writing a key that holds an entry replaces the entry; strike an entry'
-replace = ' Strike an entry'
+find = ' Writing a key that holds an entry replaces the entry; invalidate an entry'
+replace = ' Invalidate an entry'
 catcher = { test = 'plugins/fold/src/ledger.test.ts', title = "ends every request after a write with each key" }
 
 [[mutant]]

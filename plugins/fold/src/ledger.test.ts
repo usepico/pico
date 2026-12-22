@@ -36,7 +36,7 @@ const writeHidden = Effect.gen(function* () {
 
 describe("the ledger notice", () => {
   it.effect(
-    "ends every request after a write with each key's newest version, labeled by the runs started since, until the key is struck; the rule and the ledger tools come with every request",
+    "ends every request after a write with each key's newest version, labeled by the runs started since, until the key is invalidated; the rule and the ledger tools come with every request",
     () =>
       Effect.gen(function* () {
         const requests = yield* withLedger(({ answer }) =>
@@ -55,10 +55,12 @@ describe("the ledger notice", () => {
             const twoRunsLater = yield* answer(
               calling("ledger_write", { key: "status/daemon", summary: "daemon on def" }),
             );
-            const afterRewrite = yield* answer(calling("ledger_strike", { key: "status/daemon" }));
-            const afterStrike = yield* answer(text("done"));
+            const afterRewrite = yield* answer(
+              calling("ledger_invalidate", { key: "status/daemon" }),
+            );
+            const afterInvalidate = yield* answer(text("done"));
             yield* runsEnded(3);
-            return [first, afterWrite, nextRun, twoRunsLater, afterRewrite, afterStrike];
+            return [first, afterWrite, nextRun, twoRunsLater, afterRewrite, afterInvalidate];
           }),
         );
         expect([1, 4, 5].map((at) => versionIn(requests[at]?.messages ?? []))).toStrictEqual([
@@ -77,7 +79,7 @@ describe("the ledger notice", () => {
         );
         expect(
           requests.map(({ tools }) => tools?.map(({ name }) => name).toSorted()),
-        ).toStrictEqual(requests.map(() => ["ledger_read", "ledger_strike", "ledger_write"]));
+        ).toStrictEqual(requests.map(() => ["ledger_invalidate", "ledger_read", "ledger_write"]));
       }).pipe(Effect.scoped),
   );
 

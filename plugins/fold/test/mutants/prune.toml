@@ -151,6 +151,13 @@ replace = '.'
 catcher = { test = 'plugins/fold/src/prune.test.ts', title = 'keeps the inputs, foreign entries and last text reply of each run up to the last that ended Done, at their seqs, and every entry after it' }
 
 [[mutant]]
+id = 'prune: the rule leaves out that memory keeps what the next run needs'
+file = 'plugins/fold/src/ended-runs.ts'
+find = ', or keep what that run needs in memory.'
+replace = '.'
+catcher = { test = 'plugins/fold/src/prune.test.ts', title = 'keeps the inputs, foreign entries and last text reply of each run up to the last that ended Done, at their seqs, and every entry after it' }
+
+[[mutant]]
 id = 'prune: a request without its rule is pruned'
 file = 'plugins/fold/src/index.ts'
 find = 'request.system.some(({ text }) => text === endedRunsRule)'

@@ -42,8 +42,12 @@ const fixtures = [
   "liar-ui",
   "notes-ui",
   "rival-chat-ui",
+  "solarized-ui",
   "squatter-ui",
+  "swatch-a-ui",
+  "swatch-b-ui",
   "thief-ui",
+  "token-thief-ui",
 ];
 
 // The directory install-plugins installed every plugin of this checkout into, as plugins/ and

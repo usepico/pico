@@ -503,10 +503,34 @@
         "effect": "catalog:",
       },
     },
+    "plugins/ui/test/fixtures/solarized-ui": {
+      "name": "@acme/solarized-ui",
+      "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
     "plugins/ui/test/fixtures/squatter-ui": {
       "name": "@acme/squatter-ui",
       "dependencies": {
         "@usepico/conversation-ui": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
+    "plugins/ui/test/fixtures/swatch-a-ui": {
+      "name": "@acme/swatch-a-ui",
+      "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
+    "plugins/ui/test/fixtures/swatch-b-ui": {
+      "name": "@acme/swatch-b-ui",
+      "dependencies": {
         "@usepico/kernel-api": "workspace:*",
         "@usepico/ui": "workspace:*",
         "effect": "catalog:",
@@ -523,6 +547,14 @@
     },
     "plugins/ui/test/fixtures/todo": {
       "name": "@acme/todo",
+      "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
+    "plugins/ui/test/fixtures/token-thief-ui": {
+      "name": "@acme/token-thief-ui",
       "dependencies": {
         "@usepico/kernel-api": "workspace:*",
         "@usepico/ui": "workspace:*",
@@ -611,11 +643,19 @@
 
     "@acme/rival-chat-ui": ["@acme/rival-chat-ui@workspace:plugins/ui/test/fixtures/rival-chat-ui"],
 
+    "@acme/solarized-ui": ["@acme/solarized-ui@workspace:plugins/ui/test/fixtures/solarized-ui"],
+
     "@acme/squatter-ui": ["@acme/squatter-ui@workspace:plugins/ui/test/fixtures/squatter-ui"],
+
+    "@acme/swatch-a-ui": ["@acme/swatch-a-ui@workspace:plugins/ui/test/fixtures/swatch-a-ui"],
+
+    "@acme/swatch-b-ui": ["@acme/swatch-b-ui@workspace:plugins/ui/test/fixtures/swatch-b-ui"],
 
     "@acme/thief-ui": ["@acme/thief-ui@workspace:plugins/ui/test/fixtures/thief-ui"],
 
     "@acme/todo": ["@acme/todo@workspace:plugins/ui/test/fixtures/todo"],
+
+    "@acme/token-thief-ui": ["@acme/token-thief-ui@workspace:plugins/ui/test/fixtures/token-thief-ui"],
 
     "@babel/helper-string-parser": ["@babel/helper-string-parser@8.1.5", "", {}, "sha512-Bum324sUteUXxK0d5sAEyeuXxevfBamn+SmZL6PCD9dn7qq7kjItMBIPl4Eh2lrg/Geuzncz/VSb4gAh5EmDVA=="],
 

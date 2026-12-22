@@ -1,0 +1,12 @@
+.row {
+  padding: 8px;
+}
+
+.row:hover {
+  background: var(--muted);
+}
+
+.title {
+  margin: 0;
+  color: var(--destructive);
+}

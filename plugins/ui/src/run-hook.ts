@@ -33,24 +33,9 @@ const inOrder = (handlers: ReadonlyArray<Placed>) =>
           : 1,
   );
 
-// A value a handler changes in place would reach the next handler and the hook's later runs with
-// the change though the handler is skipped, so each value a handler gets is frozen.
-const frozen = <A>(value: A): A => {
-  if (
-    typeof value === "object" &&
-    value !== null &&
-    !Object.isFrozen(value) &&
-    (Array.isArray(value) || [Object.prototype, null].includes(Object.getPrototypeOf(value)))
-  ) {
-    Object.freeze(value);
-    for (const each of Object.values(value)) frozen(each);
-  }
-  return value;
-};
-
 // Runs the hook's handlers by stage, then by plugin name, each on the value the one before
-// returned. A handler that throws, returns a value the hook's schema rejects, breaks the hook's
-// check or changes its value in place is skipped, and the next one gets the value it was given.
+// returned. A handler that throws, returns a value the hook's schema rejects or breaks the hook's
+// check is skipped, and the next one gets the value it was given.
 export const runHandlers = <A>(
   hook: Ruled<A>,
   handlers: ReadonlyArray<Placed>,
@@ -59,7 +44,7 @@ export const runHandlers = <A>(
   const type = Schema.toType(hook.value);
   const decoded = Schema.decodeUnknownResult(type);
   const skipped: Array<Skipped> = [];
-  let folded = frozen(value);
+  let folded = value;
   for (const handler of inOrder(handlers.filter((each) => each.hook === hook.name))) {
     const why = whyNot(hook, handler, folded, decoded);
     if (typeof why === "string")
@@ -67,7 +52,7 @@ export const runHandlers = <A>(
         plugin: handler.plugin,
         message: `the ${hook.name} handler of ${handler.plugin} failed; the hook goes on without it: ${why}`,
       });
-    else folded = frozen(why.value);
+    else folded = why.value;
   }
   return { value: folded, skipped };
 };
@@ -80,7 +65,7 @@ const whyNot = <A>(
 ): string | { readonly value: A } => {
   let returned: unknown;
   try {
-    returned = handler.run(input);
+    returned = handler.run(structuredClone(input));
   } catch (error) {
     return `it threw ${String(error)}`;
   }

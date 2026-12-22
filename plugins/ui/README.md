@@ -13,5 +13,5 @@ Rules for other plugins:
 - A component finds every Feature it renders in the window's tab context, so a plugin never provides its own Features into its own components, such as with `Layer.provideMerge`; a replacement would not reach them.
 - A replacer that shows the owner's Feature inside its own through `UiPlugin.original` requires the owner on the daemon side. No plugin names a Feature `<name>/original`; the window keeps that name for the owner's implementation of `<name>`.
 - A UI plugin styles its elements with the CSS Modules its `./ui` imports, `*.module.css` files whose classes the build scopes to the plugin, and takes every color from a theme token, so a theme plugin's `Theme` handler restyles all plugins. A token whose light and dark values differ must be a color.
-- A hook handler gets a frozen value and returns a changed copy; changing the value in place throws, so the handler is skipped.
+- A hook handler gets its own copy of the value, so what it changes in place reaches nothing else unless it returns that value. A `UiHook.define` value therefore holds only data `structuredClone` copies: no functions or class instances.
 - Change the smallest thing that does the job: a hook handler or the replacement of a small Feature the owner offers before the replacement of a whole view.

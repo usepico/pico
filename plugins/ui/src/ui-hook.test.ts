@@ -116,7 +116,7 @@ describe("a UI hook's runner", () => {
   );
 
   it.effect(
-    "skips a handler that changes the value it was given in place, so neither the next handler nor a later run sees the change",
+    "gives each handler its own copy of the value, so a change in place stays when the handler returns it, leaves no trace when the handler is skipped and never reaches the caller's value",
     () =>
       Effect.gen(function* () {
         const pushing = placed(
@@ -133,8 +133,9 @@ describe("a UI hook's runner", () => {
             throw new Error("the disk is full");
           }),
         );
+        const start = ["start"];
         const { given, warnings } = yield* run(
-          [["start"]],
+          [start],
           [
             appending("acme/a", "filter", "a"),
             pushing,
@@ -142,16 +143,18 @@ describe("a UI hook's runner", () => {
             appending("acme/d", "filter", "d"),
           ],
           [pushing],
+          [],
         );
-        expect(given).toStrictEqual([["start", "a", "d"], ["start"]]);
-        expect(warnings).toStrictEqual([
-          expect.stringMatching(
-            /^the acme\/list\/items handler of acme\/b failed; the hook goes on without it: it threw TypeError: /u,
-          ),
-          expect.stringMatching(
-            /^the acme\/list\/items handler of acme\/c failed; the hook goes on without it: it threw TypeError: /u,
-          ),
+        expect(given).toStrictEqual([
+          ["start", "a", "pushed", "d"],
+          ["start", "pushed"],
+          ["start"],
         ]);
+        expect(warnings).toStrictEqual([
+          "the acme/list/items handler of acme/c failed; the hook goes on without it: it threw Error: the disk is full",
+        ]);
+        start.push("later");
+        expect(start).toStrictEqual(["start", "later"]);
       }),
   );
 

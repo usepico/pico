@@ -12,20 +12,23 @@ const placed = (plugin: string, handler: (tokens: Tokens) => Tokens) => ({
   plugin,
 });
 
-// The tokens the theme hook gives for the defaults with the handlers, and each warning.
-const themed = (handlers: ReadonlyArray<ReturnType<typeof placed>>) =>
+// The tokens the theme hook gives for tokens with the handlers, and each warning.
+const themedFrom = (tokens: Tokens, handlers: ReadonlyArray<ReturnType<typeof placed>>) =>
   Effect.gen(function* () {
     const warnings: Array<string> = [];
     const runner = yield* Theme.runner.pipe(
       Effect.provide(Layer.succeed(UiPlugin.Loaded, { changes: Stream.make({ handlers }) })),
     );
-    const [tokens] = yield* runner(Stream.make(Theme.defaults)).pipe(
+    const [given] = yield* runner(Stream.make(tokens)).pipe(
       Stream.take(1),
       Stream.runCollect,
       Effect.provide(warningsInto(warnings)),
     );
-    return { tokens, warnings };
+    return { tokens: given, warnings };
   });
+
+const themed = (handlers: ReadonlyArray<ReturnType<typeof placed>>) =>
+  themedFrom(Theme.defaults, handlers);
 
 const solarized = placed("acme/solarized-ui", (tokens) => ({
   ...tokens,
@@ -104,7 +107,7 @@ describe("the theme hook", () => {
   );
 
   it.effect(
-    "skips a handler that changes the tokens it was given in place, and a later run starts from the defaults again",
+    "checks a handler that adds a token in place in the tokens it was given against the tokens before it ran, and a later run starts from the defaults again",
     () =>
       Effect.gen(function* () {
         const { tokens, warnings } = yield* themed([
@@ -116,13 +119,38 @@ describe("the theme hook", () => {
             return tokens;
           }),
         ]);
-        expect(tokens).not.toHaveProperty("glow");
+        expect(tokens).toStrictEqual(Theme.defaults);
         expect(warnings).toStrictEqual([
-          expect.stringMatching(
-            /^the pico\/ui\/theme handler of acme\/token-thief-ui failed; the hook goes on without it: it threw TypeError: /u,
-          ),
+          "the pico/ui/theme handler of acme/token-thief-ui failed; the hook goes on without it: it added the token --glow, which is outside --acme-token-thief-ui-",
         ]);
         expect((yield* themed([])).tokens).not.toHaveProperty("glow");
+      }),
+  );
+
+  it.effect(
+    "leaves no trace of a skipped handler that changed a token of frozen tokens in place, and leaves the tokens it ran on unfrozen",
+    () =>
+      Effect.gen(function* () {
+        const recoloring = placed("acme/recolor-ui", (tokens) => {
+          (tokens.card as { light: string }).light = "#000000";
+          throw new Error("the disk is full");
+        });
+        const frozen = Object.freeze(structuredClone(Theme.defaults));
+        const { tokens, warnings } = yield* themedFrom(frozen, [recoloring]);
+        expect([tokens?.card, frozen.card]).toStrictEqual([
+          { light: "#f4f4f5", dark: "#18181b" },
+          { light: "#f4f4f5", dark: "#18181b" },
+        ]);
+        expect({ tokens, warnings }).toStrictEqual({
+          tokens: frozen,
+          warnings: [
+            "the pico/ui/theme handler of acme/recolor-ui failed; the hook goes on without it: it threw Error: the disk is full",
+          ],
+        });
+        const mine: Record<string, Tokens[string]> = structuredClone(Theme.defaults);
+        yield* themedFrom(mine, []);
+        mine["card"] = { light: "#eee8d5", dark: "#073642" };
+        expect(mine["card"]).toStrictEqual({ light: "#eee8d5", dark: "#073642" });
       }),
   );
 });

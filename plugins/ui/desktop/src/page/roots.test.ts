@@ -194,9 +194,9 @@ describe("the content of a tab", () => {
         const before = yield* key([yield* todoFrom(sha("a")), greet]);
         expect(yield* key([greet, yield* todoFrom(sha("a"))])).toBe(before);
         expect(yield* key([yield* todoFrom(sha("c")), greet])).not.toBe(before);
-        expect(
-          yield* key([yield* todoFrom(sha("a")), yield* greetFrom("Hi", sha("d"))]),
-        ).not.toBe(before);
+        expect(yield* key([yield* todoFrom(sha("a")), yield* greetFrom("Hi", sha("d"))])).not.toBe(
+          before,
+        );
         expect(yield* key([yield* todoFrom(sha("a"))])).not.toBe(before);
         expect(yield* key([])).not.toBe(before);
       }).pipe(Effect.scoped),
@@ -354,7 +354,9 @@ describe("the content of a tab", () => {
               init: () => ({}),
               update: ($) => $.model,
               view: (h) =>
-                h.section.children(Hello.render(h, { key: "hello", props: {}, fallback: () => h.p("…") })),
+                h.section.children(
+                  Hello.render(h, { key: "hello", props: {}, fallback: () => h.p("…") }),
+                ),
             }),
           ) as unknown as Layer.Layer<Frame>,
         });
@@ -369,7 +371,10 @@ describe("the content of a tab", () => {
             roots.showPlugins(plugins),
             settled(() => tab.textContent === text && framed.textContent === text),
           ).pipe(Effect.map(() => [tab.textContent, framed.textContent]));
-        expect(yield* shows([greet, frame, fancy], "FancyHi")).toStrictEqual(["FancyHi", "FancyHi"]);
+        expect(yield* shows([greet, frame, fancy], "FancyHi")).toStrictEqual([
+          "FancyHi",
+          "FancyHi",
+        ]);
         expect(yield* shows([greet, frame, fancy, plain], "Hi")).toStrictEqual(["Hi", "Hi"]);
         expect(yield* shows([greet, frame, thief], "Hi")).toStrictEqual(["Hi", "Hi"]);
       }).pipe(Effect.scoped),

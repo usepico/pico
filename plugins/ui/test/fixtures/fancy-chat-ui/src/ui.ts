@@ -15,16 +15,14 @@ const Wrapped = Html.component({
   init: () => ({}),
   update: ($) => $.model,
   view: (h) =>
-    h.div
-      .style({ display: "flex", flexDirection: "column", height: "100%" })
-      .children(
-        h.header.attr("aria-label", "Fancy chat").children("Fancy chat"),
-        Original.render(h, {
-          key: "original",
-          props: h.props,
-          fallback: () => h.p("The conversation is not available"),
-        }),
-      ),
+    h.div.style({ display: "flex", flexDirection: "column", height: "100%" }).children(
+      h.header.attr("aria-label", "Fancy chat").children("Fancy chat"),
+      Original.render(h, {
+        key: "original",
+        props: h.props,
+        fallback: () => h.p("The conversation is not available"),
+      }),
+    ),
 });
 
 export default UiPlugin.define(UiPlugin.api("acme/fancy-chat-ui", {}), {

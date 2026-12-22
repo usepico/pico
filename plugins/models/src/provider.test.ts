@@ -497,7 +497,7 @@ describe("the pico/models provider", () => {
             JSON.stringify({
               error: {
                 type: "invalid_request_error",
-                message: `refused ${request.headers.get("authorization")} as ${request.headers.get("authorization")?.slice(7)}`,
+                message: `refused ${request.headers.get("authorization")}`,
               },
             }),
             { status: 400, headers: { "content-type": "application/json" } },
@@ -506,6 +506,10 @@ describe("the pico/models provider", () => {
       const result = yield* models.reply(request(opusRef, [user("Hi.")]));
       expect(result._tag === "Error" && result.error.message).toContain("refused ***");
       expect(textOf(result)).not.toContain(access);
+      const bare = `{"error":{"type":"invalid_request_error","message":"refused ${access}"}}`;
+      fake.answer([status(400, {}, bare)]);
+      const echoed = yield* models.reply(request(opusRef, [user("Hi.")]));
+      expect(echoed._tag === "Error" && echoed.error.message).toContain('"refused ***"');
     }).pipe(Effect.scoped),
   );
 
@@ -518,12 +522,11 @@ describe("the pico/models provider", () => {
         devin: "devin-key-0123456789",
       });
       const models = yield* startModels({ authFile: file }, { fakeUrl: fake.url });
-      const message = `bad jwt ${jwt} for key devin-key-0123456789`;
       fake.answer([
         devin(
           jwt,
           () =>
-            new Response(JSON.stringify({ code: "invalid_argument", message }), {
+            new Response(JSON.stringify({ code: "invalid_argument", message: `bad jwt ${jwt}` }), {
               status: 400,
               headers: { "content-type": "application/json" },
             }),
@@ -538,7 +541,12 @@ describe("the pico/models provider", () => {
       ]);
       expect(result._tag === "Error" && result.error.message).toContain("bad jwt ***");
       expect(textOf(result)).not.toContain("eyJ");
-      expect(textOf(result)).not.toContain("devin-key");
+      const key = '{"code":"invalid_argument","message":"for key devin-key-0123456789"}';
+      fake.answer([devin(jwt, status(400, {}, key))]);
+      const echoed = yield* models.reply(
+        request({ provider: "devin", model: "swe-1-6" }, [user("Hi.")]),
+      );
+      expect(echoed._tag === "Error" && echoed.error.message).toMatch(/for key \*\*\*$/u);
     }).pipe(Effect.scoped),
   );
 

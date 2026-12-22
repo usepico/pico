@@ -326,7 +326,7 @@ describe("one provider call sends one model request", () => {
         reply([{ type: "text", text: "late" }]),
       ]);
       expect(sent).toBe(1);
-      expect(result).toMatchObject({ _tag: "Error" });
+      expect(result).toMatchObject({ _tag: "Error", error: { _tag: "Rejected", status: 408 } });
     }),
   );
 

@@ -36,6 +36,7 @@ const finished = (command: ReadonlyArray<string>) =>
 // off until its home's pico.toml turns it on.
 const fixtures = [
   "bad-ui",
+  "bare-ui",
   "broken-ui",
   "bubbles-ui",
   "fancy-chat-ui",

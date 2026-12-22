@@ -25,7 +25,7 @@ import {
   sourcesOf,
   unchangedSince,
 } from "./bundle-inputs.ts";
-import { compileModuleCss, cssFile, importLine, moduleCssFile, plainCssProblem } from "./ui-css.ts";
+import { compileModuleCss, cssFile, moduleCssFile, plainCssProblem } from "./ui-css.ts";
 
 // Every import of effect or @usepico/kernel-api, including kernel-api's own imports of effect, resolves
 // from the plugin's directory, so the bundle holds one copy of each.
@@ -125,6 +125,30 @@ const addedFiles = async (dir: string, pico: unknown): Promise<ReadonlyArray<Add
     .toSorted((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 };
 
+// The line of the first import statement or import() in source that names specifier.
+const importLine = (file: string, source: string, specifier: string): number => {
+  let line: number | undefined;
+  traverseFast(
+    parse(source, {
+      sourceType: "module",
+      plugins: file.endsWith("x") ? ["typescript", "jsx"] : ["typescript"],
+    }),
+    (node) => {
+      if (
+        line === undefined &&
+        (node.type === "ImportDeclaration" ||
+          node.type === "ExportNamedDeclaration" ||
+          node.type === "ExportAllDeclaration" ||
+          node.type === "ImportExpression") &&
+        node.source?.type === "StringLiteral" &&
+        node.source.value === specifier
+      )
+        line = node.source.loc?.start.line;
+    },
+  );
+  return line ?? 1;
+};
+
 // A ./ui export may import CSS Modules: each is checked, its classes scoped to the plugin, and its
 // CSS kept in sheets by its real path. A plain .css import fails the build.
 const moduleCss = (
@@ -136,7 +160,7 @@ const moduleCss = (
   setup(build) {
     build.onResolve({ filter: cssFile }, async ({ path, importer }) => {
       if (moduleCssFile.test(path)) return undefined;
-      const line = importLine(await Bun.file(importer).text(), path);
+      const line = importLine(importer, await Bun.file(importer).text(), path);
       throw new Error(plainCssProblem(path, `${show(importer)}:${line}`));
     });
     build.onLoad({ filter: cssFile }, async ({ path }) => {

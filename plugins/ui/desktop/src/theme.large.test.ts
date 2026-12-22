@@ -191,6 +191,21 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
+    "keeps pico/ui's default of a token that acme/bare-ui's handler leaves out, in the dark appearance as in the light",
+    () =>
+      Effect.gen(function* () {
+        const { home } = yield* demoHome(enabled("@acme/bare-ui", true));
+        const window = yield* launch(home.home);
+        yield* appearance(window, "dark");
+        yield* tokenIs(window, "acme-bare-ui-ran", "yes");
+        expect(yield* token(window, "card")).toBe(rgbOf(defaults["card"]?.dark ?? ""));
+        yield* appearance(window, "light");
+        yield* tokenIs(window, "card", rgbOf(defaults["card"]?.light ?? ""));
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
     "puts each plugin's CSS in a <style> named for it, with its classes scoped so that the .title of acme/swatch-a-ui and of acme/swatch-b-ui each keep their own color, and applies :hover",
     () =>
       Effect.gen(function* () {

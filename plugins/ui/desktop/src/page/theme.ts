@@ -36,8 +36,9 @@ export const registerColors = () => {
       });
 };
 
-// The theme hook's value with every loaded plugin's handlers on root, over the tokens written before,
-// and each plugin's stylesheet in a <style> of its own, each time the plugins change.
+// The theme hook's value with every loaded plugin's handlers on root, over pico/ui's defaults and the
+// tokens written before, and each plugin's stylesheet in a <style> of its own, each time the plugins
+// change.
 export const showTheme = (root: HTMLElement, before: ReadonlySet<string>) =>
   Effect.gen(function* () {
     let written = before;
@@ -46,7 +47,7 @@ export const showTheme = (root: HTMLElement, before: ReadonlySet<string>) =>
     yield* Effect.forkScoped(
       Stream.runForEach(runTheme(Stream.succeed(Theme.defaults)), (tokens) =>
         Effect.sync(() => {
-          written = writeTokens(root, tokens, written);
+          written = writeTokens(root, { ...Theme.defaults, ...tokens }, written);
         }),
       ),
     );

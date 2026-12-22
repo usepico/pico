@@ -356,10 +356,10 @@ describe("buildPlugin with CSS Modules in its ./ui export", () => {
     60_000,
   );
 
-  it("refuses a ./ui export that imports plain CSS, naming the package and the importing line, and writes no version", async () => {
+  it("refuses a ./ui export that imports plain CSS, naming the package and the line of the import, not of an earlier string that names the same file, and writes no version", async () => {
     const dir = out();
     const pkg = withUi({
-      "src/title.ts": 'export const title = "Todo";\nimport "./x.css";\n',
+      "src/title.ts": 'export const title = "./x.css";\nimport "./x.css";\n',
       "src/x.css": ".a { color: var(--foreground) }",
     });
     await expect(buildPlugin(pkg, dir)).rejects.toThrow(

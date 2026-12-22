@@ -441,6 +441,14 @@
         "effect": "catalog:",
       },
     },
+    "plugins/ui/test/fixtures/bare-ui": {
+      "name": "@acme/bare-ui",
+      "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
     "plugins/ui/test/fixtures/broken-ui": {
       "name": "@acme/broken-ui",
       "dependencies": {
@@ -622,6 +630,8 @@
   },
   "packages": {
     "@acme/bad-ui": ["@acme/bad-ui@workspace:plugins/ui/test/fixtures/bad-ui"],
+
+    "@acme/bare-ui": ["@acme/bare-ui@workspace:plugins/ui/test/fixtures/bare-ui"],
 
     "@acme/broken-ui": ["@acme/broken-ui@workspace:plugins/ui/test/fixtures/broken-ui"],
 

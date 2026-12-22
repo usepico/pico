@@ -291,7 +291,14 @@ id = 'build-plugin: a ./ui may import plain CSS'
 file = 'scripts/build-plugin.ts'
 find = '      throw new Error(plainCssProblem(path, `${show(importer)}:${line}`));'
 replace = '      return undefined;'
-catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'refuses a ./ui export that imports plain CSS, naming the package and the importing line, and writes no version' }
+catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'refuses a ./ui export that imports plain CSS, naming the package and the line of the import, not of an earlier string that names the same file, and writes no version' }
+
+[[mutant]]
+id = 'build-plugin: a plain CSS import is placed at the first text that names its file'
+file = 'scripts/build-plugin.ts'
+find = 'return line ?? 1;'
+replace = 'return source.slice(0, source.indexOf(`"${specifier}"`)).split("\n").length;'
+catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'refuses a ./ui export that imports plain CSS, naming the package and the line of the import, not of an earlier string that names the same file, and writes no version' }
 
 [[mutant]]
 id = 'build-plugin: a CSS Module that breaks a rule builds'

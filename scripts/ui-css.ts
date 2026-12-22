@@ -25,14 +25,6 @@ export const moduleCssFile = /\.module\.css$/iu;
 export const plainCssProblem = (file: string, importedAt: string) =>
   `${importedAt} imports ${file}, which is plain CSS and would style all of pico; a UI may import only CSS Modules, so name it *.module.css`;
 
-export const importLine = (source: string, specifier: string): number => {
-  const index = ['"', "'", "`"]
-    .map((quote) => source.indexOf(`${quote}${specifier}${quote}`))
-    .filter((i) => i >= 0)
-    .reduce((min, i) => Math.min(min, i), Number.POSITIVE_INFINITY);
-  return Number.isFinite(index) ? source.slice(0, index).split("\n").length : 1;
-};
-
 const allowedAtRules = "@media, @container, @supports, @keyframes and @starting-style";
 
 const atRuleNames: Readonly<Record<string, string>> = {

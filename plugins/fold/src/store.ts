@@ -13,7 +13,7 @@ export type NewVersion =
       readonly summary: string;
       readonly body?: string;
     }
-  | { readonly _tag: "Forgot"; readonly key: string };
+  | { readonly _tag: "Struck"; readonly key: string };
 
 interface Common {
   readonly id: VersionId;
@@ -22,18 +22,18 @@ interface Common {
 }
 
 type Listed =
-  | (Common & { readonly forgot: 0; readonly summary: string; readonly has_body: 0 | 1 })
-  | (Common & { readonly forgot: 1; readonly summary: null; readonly has_body: 0 });
+  | (Common & { readonly struck: 0; readonly summary: string; readonly has_body: 0 | 1 })
+  | (Common & { readonly struck: 1; readonly summary: null; readonly has_body: 0 });
 
 const versionOf = (row: Listed): Version => {
   const { id, key, anchor } = row;
-  if (row.forgot === 1) return { _tag: "Forgot", id, key, anchor };
+  if (row.struck === 1) return { _tag: "Struck", id, key, anchor };
   return { _tag: "Written", id, key, anchor, summary: row.summary, body: row.has_body === 1 };
 };
 
 type Row =
-  | (Common & { readonly forgot: 0; readonly summary: string; readonly body: string | null })
-  | (Common & { readonly forgot: 1; readonly summary: null; readonly body: null });
+  | (Common & { readonly struck: 0; readonly summary: string; readonly body: string | null })
+  | (Common & { readonly struck: 1; readonly summary: null; readonly body: null });
 
 const store = (sql: SqlClient.SqlClient) => ({
   add: (session: SessionId, anchor: Seq, version: NewVersion) =>
@@ -41,13 +41,13 @@ const store = (sql: SqlClient.SqlClient) => ({
       Effect.flatMap(
         version._tag === "Written"
           ? sql<{ readonly id: VersionId }>`
-              INSERT INTO ledger_versions (session, key, anchor, summary, body, forgot)
+              INSERT INTO ledger_versions (session, key, anchor, summary, body, struck)
               VALUES (${session}, ${version.key}, ${anchor}, ${version.summary},
                       ${version.body ?? null}, 0)
               RETURNING id
             `
           : sql<{ readonly id: VersionId }>`
-              INSERT INTO ledger_versions (session, key, anchor, summary, body, forgot)
+              INSERT INTO ledger_versions (session, key, anchor, summary, body, struck)
               VALUES (${session}, ${version.key}, ${anchor}, NULL, NULL, 1)
               RETURNING id
             `,
@@ -59,7 +59,7 @@ const store = (sql: SqlClient.SqlClient) => ({
     Effect.orDie(
       Effect.map(
         sql<Listed>`
-          SELECT id, key, anchor, summary, body IS NOT NULL AS has_body, forgot FROM ledger_versions
+          SELECT id, key, anchor, summary, body IS NOT NULL AS has_body, struck FROM ledger_versions
           WHERE session = ${session} ORDER BY id
         `,
         (rows) => rows.map(versionOf),
@@ -69,7 +69,7 @@ const store = (sql: SqlClient.SqlClient) => ({
     Effect.orDie(
       Effect.map(
         sql<Row>`
-          SELECT id, key, anchor, summary, body, forgot FROM ledger_versions
+          SELECT id, key, anchor, summary, body, struck FROM ledger_versions
           WHERE session = ${session} AND id = ${id}
         `,
         ([row]) => row,

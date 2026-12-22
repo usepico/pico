@@ -20,8 +20,8 @@ const written = (
   body,
 });
 
-const forgot = (id: number, key: string, anchor: number): Version => ({
-  _tag: "Forgot",
+const struck = (id: number, key: string, anchor: number): Version => ({
+  _tag: "Struck",
   id: VersionId.make(id),
   key,
   anchor: Seq.make(anchor),
@@ -45,19 +45,19 @@ const entries = (last: number, starts: ReadonlyArray<number>): ReadonlyArray<Loo
 const encoder = new TextEncoder();
 
 describe("noticeText", () => {
-  it("shows, of the versions anchored at a seq the request holds, each key's highest version unless it is a forget, newest first, each labeled with the run-starts after its anchor and marked when it has a body", () => {
+  it("shows, of the versions anchored at a seq the request holds, each key's highest version unless it is a strike, newest first, each labeled with the run-starts after its anchor and marked when it has a body", () => {
     const versions = [
       written(1, "a", 3, "a one"),
       written(2, "b", 3, "b one", true),
       written(3, "a", 3, "a two"),
       written(4, "c", 5, "c one"),
-      forgot(5, "c", 7),
+      struck(5, "c", 7),
       written(6, "d", 9, "d one"),
       written(7, "e", 12, "e hidden"),
       written(8, "b", 12, "b hidden"),
       written(9, "f", 13, "f one"),
       written(10, "g", 13, "g gone"),
-      forgot(11, "g", 13),
+      struck(11, "g", 13),
     ];
     const request = entries(13, [2, 6, 8]).filter(({ seq }) => seq !== 12);
     expect(noticeText(versions, request)?.split("\n")).toStrictEqual([
@@ -83,7 +83,7 @@ describe("noticeText", () => {
     expect(noticeText([], entries(3, []))).toBeUndefined();
     expect(noticeText([written(1, "a", 4, "a one")], entries(3, []))).toBeUndefined();
     expect(
-      noticeText([written(1, "a", 2, "a"), forgot(2, "a", 3)], entries(3, [])),
+      noticeText([written(1, "a", 2, "a"), struck(2, "a", 3)], entries(3, [])),
     ).toBeUndefined();
   });
 

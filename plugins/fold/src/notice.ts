@@ -14,7 +14,7 @@ export type Version =
       readonly summary: string;
       readonly body: boolean;
     }
-  | { readonly _tag: "Forgot"; readonly id: VersionId; readonly key: string; readonly anchor: Seq };
+  | { readonly _tag: "Struck"; readonly id: VersionId; readonly key: string; readonly anchor: Seq };
 
 type Written = Extract<Version, { readonly _tag: "Written" }>;
 

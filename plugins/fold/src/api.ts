@@ -49,15 +49,15 @@ export const FoldApi = Plugin.api("pico/fold", {
       }),
       output: Written,
     }),
-    forget: Action.command({
+    strike: Action.command({
       description:
-        "Drop the session's ledger entry under key from the ledger notice of the next requests by writing a forget version, and answer that version, also when the key holds no entry.",
+        "Drop the session's ledger entry under key from the ledger notice of the next requests by writing a strike version, and answer that version, also when the key holds no entry.",
       input: Schema.Struct({ session: SessionId, key: Key }),
       output: Written,
     }),
     read: Action.query({
       description:
-        "Read one version of the session's ledger entries, by the number the ledger notice shows after #: its key, summary and body, when it has one. Fails when the session has no such version, and for a version ledger_forget wrote, which holds no text.",
+        "Read one version of the session's ledger entries, by the number the ledger notice shows after #: its key, summary and body, when it has one. Fails when the session has no such version, and for a version ledger_strike wrote, which holds no text.",
       input: Schema.Struct({ session: SessionId, version: Version }),
       output: Schema.Struct({
         key: Schema.String,

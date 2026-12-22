@@ -36,7 +36,7 @@ const writeHidden = Effect.gen(function* () {
 
 describe("the ledger notice", () => {
   it.effect(
-    "ends every request after a write with each key's newest version, labeled by the runs started since, until the key is forgotten; the rule and the ledger tools come with every request",
+    "ends every request after a write with each key's newest version, labeled by the runs started since, until the key is struck; the rule and the ledger tools come with every request",
     () =>
       Effect.gen(function* () {
         const requests = yield* withLedger(({ answer }) =>
@@ -55,10 +55,10 @@ describe("the ledger notice", () => {
             const twoRunsLater = yield* answer(
               calling("ledger_write", { key: "status/daemon", summary: "daemon on def" }),
             );
-            const afterRewrite = yield* answer(calling("ledger_forget", { key: "status/daemon" }));
-            const afterForget = yield* answer(text("done"));
+            const afterRewrite = yield* answer(calling("ledger_strike", { key: "status/daemon" }));
+            const afterStrike = yield* answer(text("done"));
             yield* runsEnded(3);
-            return [first, afterWrite, nextRun, twoRunsLater, afterRewrite, afterForget];
+            return [first, afterWrite, nextRun, twoRunsLater, afterRewrite, afterStrike];
           }),
         );
         expect([1, 4, 5].map((at) => versionIn(requests[at]?.messages ?? []))).toStrictEqual([
@@ -75,9 +75,9 @@ describe("the ledger notice", () => {
         expect(requests.map(({ system }) => system)).toStrictEqual(
           requests.map(() => [endedRunsRule, rule]),
         );
-        expect(requests[0]?.tools?.map(({ name }) => name)).toEqual(
-          expect.arrayContaining(["ledger_write", "ledger_forget", "ledger_read"]),
-        );
+        expect(
+          requests.map(({ tools }) => tools?.map(({ name }) => name).toSorted()),
+        ).toStrictEqual(requests.map(() => ["ledger_read", "ledger_strike", "ledger_write"]));
       }).pipe(Effect.scoped),
   );
 

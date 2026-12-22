@@ -143,3 +143,12 @@ export const replacesNeedingMore = UiPlugin.define(UiPlugin.api("acme/fancy", {}
   replaces: Layer.mergeAll(Item.toLayer(FancyItem), needsClock),
   // @effect-diagnostics missingLayerContext:error
 });
+
+class Foo extends Feature.Service<Foo>()("acme/nested/foo", { props: Schema.Struct({}) }) {}
+class FooOriginal extends Feature.Service<FooOriginal>()("acme/nested/foo/original", {
+  props: Schema.Struct({}),
+}) {}
+// @ts-expect-error an api that lists a Feature named with the /original suffix the window keeps
+export const listsOriginal = UiPlugin.api("acme/nested", { features: [Foo, FooOriginal] });
+export const listsFoo = UiPlugin.api("acme/nested", { features: [Foo] });
+export const fooNames: "acme/nested" = listsFoo.name;

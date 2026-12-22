@@ -77,9 +77,10 @@ const Session = Html.component({
   message: Schema.Never,
 }).make({ init: () => ({}), update: ($) => $.model, view: (h) => h.p(String(h.props.session)) });
 
+// @ts-expect-error a Conversation whose session is a number, not a SessionId
+const otherProps = Conversation.toLayer(Session);
 export const replacesWithOtherProps = UiPlugin.define(UiPlugin.api("acme/fancy-chat-ui", {}), {
-  // @ts-expect-error a Conversation whose session is a number, not a SessionId
-  replaces: Conversation.toLayer(Session),
+  replaces: otherProps,
 });
 
 // @ts-expect-error an api that lists conversation-ui's RowView of its own row type

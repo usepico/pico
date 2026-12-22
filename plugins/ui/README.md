@@ -11,5 +11,5 @@ Rules for other plugins:
 - A daemon plugin that offers a bundle requires `UiApi`, so turning pico/ui off turns it off.
 - A UI plugin's `features` provides only Features named under its own plugin name; it changes another plugin's Feature by naming it in `replaces`. The window uses a replacement while exactly one loaded plugin replaces that Feature, and the owner's own while none or several do.
 - A component finds every Feature it renders in the window's tab context, so a plugin never provides its own Features into its own components, such as with `Layer.provideMerge`; a replacement would not reach them.
-- A replacer that shows the owner's Feature inside its own through `UiPlugin.original` requires the owner on the daemon side.
+- A replacer that shows the owner's Feature inside its own through `UiPlugin.original` requires the owner on the daemon side. No plugin names a Feature `<name>/original`; the window keeps that name for the owner's implementation of `<name>`.
 - Change the smallest thing that does the job: a hook handler or the replacement of a small Feature the owner offers before the replacement of a whole view.

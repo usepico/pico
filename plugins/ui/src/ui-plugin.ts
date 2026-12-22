@@ -73,7 +73,13 @@ export const api = <
   const Hooks extends Readonly<Record<string, Pick<Spec<never>, "description" | "onFailure">>> = {},
 >(
   name: Name,
-  spec: { readonly features?: Features; readonly hooks?: Hooks },
+  spec: {
+    // The window gives <name>/original the implementation of <name>'s owner.
+    readonly features?: Extract<Features[number]["key"], `${string}/original`> extends never
+      ? Features
+      : never;
+    readonly hooks?: Hooks;
+  },
 ): Api<Name, Features, Hooks> => {
   const plugin = PluginName.make(name);
   return {

@@ -133,4 +133,28 @@ describe("the Features the window chooses", () => {
       },
     ]);
   });
+
+  it("leaves out a Feature a plugin names <name>/original, gives that name the owner's implementation of <name>, and says the suffix is the window's", () => {
+    const nested = plugin("acme/nested", ["acme/nested/foo", "acme/nested/foo/original"]);
+    expect([
+      chosen([nested]),
+      chosen([plugin("acme/lone", ["acme/lone/bar/original"])]),
+    ]).toStrictEqual([
+      {
+        features: {
+          "acme/nested/foo": "acme/nested features",
+          "acme/nested/foo/original": "acme/nested features",
+        },
+        notices: [
+          "acme/nested provides acme/nested/foo/original, whose /original suffix the window keeps for UiPlugin.original, so the window leaves it out; to provide it, give it another name",
+        ],
+      },
+      {
+        features: {},
+        notices: [
+          "acme/lone provides acme/lone/bar/original, whose /original suffix the window keeps for UiPlugin.original, so the window leaves it out; to provide it, give it another name",
+        ],
+      },
+    ]);
+  });
 });

@@ -38,7 +38,11 @@ export const chooseFeatures = (plugins: ReadonlyArray<Plugin>): Chosen => {
   for (const plugin of loadedByName(plugins)) {
     const own = `${plugin.plugin}/`;
     for (const [name, implementation] of featuresIn(plugin.context)) {
-      if (name.startsWith(own)) owned.set(name, { plugin, implementation });
+      if (name.endsWith(original))
+        notices.push(
+          `${plugin.plugin} provides ${name}, whose ${original} suffix the window keeps for UiPlugin.original, so the window leaves it out; to provide it, give it another name`,
+        );
+      else if (name.startsWith(own)) owned.set(name, { plugin, implementation });
       else
         notices.push(
           `${plugin.plugin} provides ${name}, which is outside ${own}, so the window leaves it out; to replace another plugin's Feature, name it in replaces`,

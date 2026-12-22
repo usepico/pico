@@ -440,6 +440,13 @@ replace = 'if (name !== "") owned.set(name, { plugin, implementation });'
 catcher = { test = 'plugins/ui/desktop/src/page/service/chosen.test.ts', title = "leaves out a Feature a plugin provides outside its name, and one it replaces inside it, and says what to use instead" }
 
 [[mutant]]
+id = "desktop chosen: a plugin provides a Feature named <name>/original"
+file = 'plugins/ui/desktop/src/page/service/chosen.ts'
+find = 'if (name.endsWith(original))'
+replace = 'if (name === original)'
+catcher = { test = 'plugins/ui/desktop/src/page/service/chosen.test.ts', title = "leaves out a Feature a plugin names <name>/original, gives that name the owner's implementation of <name>, and says the suffix is the window's" }
+
+[[mutant]]
 id = "desktop chosen: a plugin replaces its own Feature"
 file = 'plugins/ui/desktop/src/page/service/chosen.ts'
 find = '''    for (const [name, implementation] of featuresIn(plugin.replaces))
@@ -472,11 +479,10 @@ catcher = { test = 'plugins/ui/desktop/src/page/service/chosen.test.ts', title =
 [[mutant]]
 id = "desktop chosen: a Feature a plugin provides outside its name shows, though the + menu says it is left out"
 file = 'plugins/ui/desktop/src/page/service/chosen.ts'
-find = '''      if (name.startsWith(own)) owned.set(name, { plugin, implementation });
+find = '''      else if (name.startsWith(own)) owned.set(name, { plugin, implementation });
       else
         notices.push('''
-replace = '''      owned.set(name, { plugin, implementation });
-      if (!name.startsWith(own))
+replace = '''      else if (owned.set(name, { plugin, implementation }) && !name.startsWith(own))
         notices.push('''
 catcher = { test = 'plugins/ui/desktop/src/page/service/chosen.test.ts', title = "leaves out a Feature a plugin provides outside its name, whether its owner is off or sorts before it" }
 

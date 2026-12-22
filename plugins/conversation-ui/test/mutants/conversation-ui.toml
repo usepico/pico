@@ -341,3 +341,17 @@ file = 'plugins/conversation-ui/src/api.ts'
 find = '    left.set(id(row), count - 1);'
 replace = ''
 catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "names a second copy of another plugin's row that a handler adds beside the one it keeps" }
+
+[[mutant]]
+id = 'conversation-ui: a failed run does not say its error'
+file = 'plugins/conversation-ui/src/ui/row-views.ts'
+find = '            ? `Failed: ${data.error}`'
+replace = '            ? "Failed"'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'says a run was interrupted, or that it failed and with what error' }
+
+[[mutant]]
+id = 'conversation-ui: an interrupted run shows as its data'
+file = 'plugins/conversation-ui/src/ui/row-views.ts'
+find = '            : "Interrupted",'
+replace = '            : textOf(h.props.row),'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'says a run was interrupted, or that it failed and with what error' }

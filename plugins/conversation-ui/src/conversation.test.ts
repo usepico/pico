@@ -190,6 +190,26 @@ describe("the conversation", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect("says a run was interrupted, or that it failed and with what error", () =>
+    Effect.gen(function* () {
+      const daemon = yield* daemonDouble;
+      yield* daemon.follow([
+        said("one", 0),
+        entry(s1, "run-end", { _tag: "Interrupted" }, null, 1_000),
+        said("two", 2_000),
+        entry(s1, "run-end", { _tag: "Failed", error: "the model is overloaded" }, null, 3_000),
+      ]);
+      const { element } = yield* show(daemon, s1);
+      yield* settled(() => rowsOf(element).length === 4);
+      expect(rowsOf(element)).toStrictEqual([
+        "pico/conversation-ui/user: User one",
+        "pico/conversation-ui/run-end: Interrupted",
+        "pico/conversation-ui/user: User two",
+        "pico/conversation-ui/run-end: Failed: the model is overloaded",
+      ]);
+    }).pipe(Effect.scoped),
+  );
+
   it.effect(
     "draws the rows another UI plugin's rows handler makes with that plugin's RowView, skips the handlers that throw or add a row of conversation-ui's type, and shows those rows as lines again once the plugin leaves",
     () =>

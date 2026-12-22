@@ -8,7 +8,7 @@ import * as Html from "effect/ui/html/Html";
 import { Row, RowView, rowTypes } from "../api.ts";
 import { workedLabel } from "../duration.ts";
 import { textOf } from "../rows.ts";
-import { RowListView } from "./row-list.ts";
+import { RowListView, textLine } from "./row-list.ts";
 import styles from "./row-views.module.css";
 
 const RowProps = Schema.Struct({ row: Row });
@@ -46,14 +46,12 @@ const stepsData = dataOf(Steps);
 const toolCallData = dataOf(ToolCall);
 const runEndData = dataOf(RunEnd);
 
-const fallback = <M>(h: Html.H<M>, row: Row) => h.p.class(styles.fallback).children(textOf(row));
-
 const messageView =
   (label: string, box: string | undefined, text: string | undefined) =>
   (h: Html.H<never>, row: Row) => {
     const data = textData(row);
     return data === undefined
-      ? fallback(h, row)
+      ? textLine(h, row)
       : h.div
           .class(box)
           .attr("aria-label", label)
@@ -100,7 +98,7 @@ const Thinking = Html.component({
   update: { Toggled: ($) => $.evolve({ open: (open) => !open }) },
   view: (h, model) => {
     const data = textData(h.props.row);
-    if (data === undefined) return fallback(h, h.props.row);
+    if (data === undefined) return textLine(h, h.props.row);
     return h.div.children(
       h.button
         .class(styles.toggle)
@@ -123,7 +121,7 @@ const ToolCallView = Html.component({
   update: { Toggled: ($) => $.evolve({ open: (open) => !open }) },
   view: (h, model) => {
     const data = toolCallData(h.props.row);
-    if (data === undefined) return fallback(h, h.props.row);
+    if (data === undefined) return textLine(h, h.props.row);
     return h.div.children(
       h.button
         .class(styles.toggle, styles.tool)
@@ -183,7 +181,7 @@ const StepsView = Html.component({
   ],
   view: (h, model) => {
     const data = stepsData(h.props.row);
-    if (data === undefined) return fallback(h, h.props.row);
+    if (data === undefined) return textLine(h, h.props.row);
     return h.div.children(
       h.button
         .class(styles.toggle)

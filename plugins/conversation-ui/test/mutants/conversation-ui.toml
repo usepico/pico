@@ -382,3 +382,10 @@ replace = '''
   background: var(--muted);
 '''
 catcher = { test = 'plugins/ui/desktop/src/theme.large.test.ts', harness = 'vitest-large', title = "applies the card color and the token of acme/solarized-ui, skips the handler of acme/token-thief-ui that adds --glow with a warning naming it, and brings back the default card once acme/solarized-ui is off and pico restarts" }
+
+[[mutant]]
+id = "conversation-ui: a row its view cannot read takes another class than a row no plugin draws"
+file = 'plugins/conversation-ui/src/ui/row-views.ts'
+find = '      ? textLine(h, row)'
+replace = '      ? h.p.class(styles.fallback).children(textOf(row))'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'shows a row whose data its RowView cannot read as the same line, in the same style, as a row no plugin draws' }

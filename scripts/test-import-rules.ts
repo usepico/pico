@@ -5,6 +5,7 @@ const testImportRule = `a test imports only the public entries (package.json exp
 export const testFile = /\.test\.tsx?$/u;
 export const sourceFile = /\.tsx?$/u;
 const textFile = /\.md$/u;
+const cssModule = /\.module\.css$/u;
 
 interface Owned {
   readonly root: string;
@@ -26,7 +27,7 @@ const underTest = (path: string, pkg: Owned | undefined): boolean =>
 const testingDir = (pkg: Owned): string => `${pkg.root}/src/testing`;
 
 export const isHelper = (path: string, pkg: Owned | undefined): boolean =>
-  underTest(path, pkg) && sourceFile.test(path) && !testFile.test(path);
+  underTest(path, pkg) && (sourceFile.test(path) || cssModule.test(path)) && !testFile.test(path);
 
 export const exportedTestFiles = (
   packages: Pick<Packages<Owned>, "publishedBy">,

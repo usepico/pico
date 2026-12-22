@@ -14,7 +14,7 @@ export type Version =
       readonly summary: string;
       readonly body: boolean;
     }
-  | { readonly _tag: "Forgot"; readonly id: VersionId; readonly key: string; readonly anchor: Seq };
+  | { readonly _tag: "Struck"; readonly id: VersionId; readonly key: string; readonly anchor: Seq };
 
 type Written = Extract<Version, { readonly _tag: "Written" }>;
 
@@ -39,8 +39,8 @@ const runLabel = (runs: number) =>
 const lineOf = (version: Written, runs: number) =>
   `${version.key} #${version.id} (${runLabel(runs)}): ${version.summary}${version.body ? " [body]" : ""}`;
 
-const open = "<memory>";
-const close = "</memory>";
+const open = "<ledger>";
+const close = "</ledger>";
 
 export const noticeText = (
   versions: ReadonlyArray<Version>,

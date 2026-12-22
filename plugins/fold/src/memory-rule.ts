@@ -1,4 +1,0 @@
-export const memoryRule = [
-  "# Memory",
-  "Memory entries outlast runs and come back in a <memory> notice at the end of every request: one line per entry, newest first, with its key, #version, the run that wrote it and its summary, and [body] when memory_read has more. The notice holds at most 8 KB and leaves out the oldest entries that do not fit. Keep there what later runs will need that your replies leave out. Writing a key that holds an entry replaces the entry; forget an entry once it is wrong or no longer matters.",
-].join("\n");

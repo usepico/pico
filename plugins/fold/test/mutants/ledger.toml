@@ -1,137 +1,137 @@
 select = ['plugins/fold/**', '!plugins/fold/test/mutants/**']
 
 [[mutant]]
-id = 'memory: the oldest version of a key wins'
+id = 'ledger: the oldest version of a key wins'
 file = 'plugins/fold/src/notice.ts'
 find = 'held.id < version.id'
 replace = 'held.id > version.id'
 catcher = { test = 'plugins/fold/src/notice.test.ts', title = 'shows, of the versions anchored at a seq the request holds' }
 
 [[mutant]]
-id = 'memory: a forget leaves the version before it shown'
+id = 'ledger: a strike leaves the version before it shown'
 file = 'plugins/fold/src/notice.ts'
 find = 'if (held === undefined || held.id < version.id) newest.set(version.key, version);'
 replace = '''
 if (version._tag === "Written" && (held === undefined || held.id < version.id))
       newest.set(version.key, version);'''
-catcher = { test = 'plugins/fold/src/memory.test.ts', title = 'ends every request after a write with each key' }
+catcher = { test = 'plugins/fold/src/ledger.test.ts', title = 'ends every request after a write with each key' }
 
 [[mutant]]
-id = 'memory: a version shows whether or not the request holds its anchor'
+id = 'ledger: a version shows whether or not the request holds its anchor'
 file = 'plugins/fold/src/notice.ts'
 find = '''
     if (!seqs.has(version.anchor)) continue;
 '''
 replace = ''
-catcher = { test = 'plugins/fold/src/memory.test.ts', title = 'shows the version written before a span of entries that an init request handler hides' }
+catcher = { test = 'plugins/fold/src/ledger.test.ts', title = 'shows the version written before a span of entries that an init request handler hides' }
 
 [[mutant]]
-id = 'memory: the oldest entry comes first'
+id = 'ledger: the oldest entry comes first'
 file = 'plugins/fold/src/notice.ts'
 find = '(a, b) => b.id - a.id'
 replace = '(a, b) => a.id - b.id'
 catcher = { test = 'plugins/fold/src/notice.test.ts', title = 'shows, of the versions anchored at a seq the request holds' }
 
 [[mutant]]
-id = 'memory: the label counts the run-starts before the anchor'
+id = 'ledger: the label counts the run-starts before the anchor'
 file = 'plugins/fold/src/notice.ts'
 find = 'seq > version.anchor'
 replace = 'seq < version.anchor'
-catcher = { test = 'plugins/fold/src/memory.test.ts', title = 'ends every request after a write with each key' }
+catcher = { test = 'plugins/fold/src/ledger.test.ts', title = 'ends every request after a write with each key' }
 
 [[mutant]]
-id = 'memory: the current run is labeled 0 runs ago'
+id = 'ledger: the current run is labeled 0 runs ago'
 file = 'plugins/fold/src/notice.ts'
 find = 'runs === 0 ? "this run" : '
 replace = ''
-catcher = { test = 'plugins/fold/src/memory.test.ts', title = 'ends every request after a write with each key' }
+catcher = { test = 'plugins/fold/src/ledger.test.ts', title = 'ends every request after a write with each key' }
 
 [[mutant]]
-id = 'memory: one run ago reads 1 runs ago'
+id = 'ledger: one run ago reads 1 runs ago'
 file = 'plugins/fold/src/notice.ts'
 find = 'runs === 1 ? "1 run ago" : '
 replace = ''
-catcher = { test = 'plugins/fold/src/memory.test.ts', title = 'ends every request after a write with each key' }
+catcher = { test = 'plugins/fold/src/ledger.test.ts', title = 'ends every request after a write with each key' }
 
 [[mutant]]
-id = 'memory: the notice sees no version as having a body'
+id = 'ledger: the notice sees no version as having a body'
 file = 'plugins/fold/src/store.ts'
 find = 'body IS NOT NULL AS has_body'
 replace = '0 AS has_body'
 catcher = { test = 'plugins/fold/src/read.test.ts', title = 'refuse as invalid a body over 8192 bytes in UTF-8' }
 
 [[mutant]]
-id = 'memory: an entry with a body is not marked'
+id = 'ledger: an entry with a body is not marked'
 file = 'plugins/fold/src/notice.ts'
 find = '" [body]"'
 replace = '""'
 catcher = { test = 'plugins/fold/src/read.test.ts', title = 'refuse as invalid a body over 8192 bytes in UTF-8' }
 
 [[mutant]]
-id = 'memory: the notice cap is 16384 bytes'
+id = 'ledger: the notice cap is 16384 bytes'
 file = 'plugins/fold/src/notice.ts'
 find = 'const noticeCap = 8192;'
 replace = 'const noticeCap = 16384;'
 catcher = { test = 'plugins/fold/src/notice.test.ts', title = 'keeps the most recently written entries that fit in 8192 bytes' }
 
 [[mutant]]
-id = 'memory: a notice of exactly the cap leaves its last line out'
+id = 'ledger: a notice of exactly the cap leaves its last line out'
 file = 'plugins/fold/src/notice.ts'
 find = 'if (size > noticeCap) break;'
 replace = 'if (size >= noticeCap) break;'
 catcher = { test = 'plugins/fold/src/notice.test.ts', title = 'keeps the most recently written entries that fit in 8192 bytes' }
 
 [[mutant]]
-id = 'memory: the notice cap counts characters, not UTF-8 bytes'
+id = 'ledger: the notice cap counts characters, not UTF-8 bytes'
 file = 'plugins/fold/src/notice.ts'
 find = 'size += utf8Length(line) + 1;'
 replace = 'size += line.length + 1;'
 catcher = { test = 'plugins/fold/src/notice.test.ts', title = 'keeps the most recently written entries that fit in 8192 bytes' }
 
 [[mutant]]
-id = 'memory: the notice cap leaves out the tags'
+id = 'ledger: the notice cap leaves out the tags'
 file = 'plugins/fold/src/notice.ts'
 find = 'let size = utf8Length(open) + 1 + utf8Length(close);'
 replace = 'let size = 0;'
 catcher = { test = 'plugins/fold/src/notice.test.ts', title = 'keeps the most recently written entries that fit in 8192 bytes' }
 
 [[mutant]]
-id = 'memory: the input caps count characters, not UTF-8 bytes'
+id = 'ledger: the input caps count characters, not UTF-8 bytes'
 file = 'plugins/fold/src/api.ts'
 find = 'utf8Length(text) <= cap'
 replace = 'text.length <= cap'
 catcher = { test = 'plugins/fold/src/read.test.ts', title = 'refuse as invalid a body over 8192 bytes in UTF-8' }
 
 [[mutant]]
-id = 'memory: an input of exactly its cap is refused'
+id = 'ledger: an input of exactly its cap is refused'
 file = 'plugins/fold/src/api.ts'
 find = 'utf8Length(text) <= cap'
 replace = 'utf8Length(text) < cap'
 catcher = { test = 'plugins/fold/src/read.test.ts', title = 'refuse as invalid a body over 8192 bytes in UTF-8' }
 
 [[mutant]]
-id = 'memory: a carriage return passes as one line'
+id = 'ledger: a carriage return passes as one line'
 file = 'plugins/fold/src/api.ts'
 find = '/^[^\n\v\f\r\u0085\u2028\u2029]+$/u'
 replace = '/^[^\n\v\f\u0085\u2028\u2029]+$/u'
 catcher = { test = 'plugins/fold/src/read.test.ts', title = 'refuse as invalid a body over 8192 bytes in UTF-8' }
 
 [[mutant]]
-id = 'memory: an empty key or summary passes'
+id = 'ledger: an empty key or summary passes'
 file = 'plugins/fold/src/api.ts'
 find = '/^[^\n\v\f\r\u0085\u2028\u2029]+$/u'
 replace = '/^[^\n\v\f\r\u0085\u2028\u2029]*$/u'
 catcher = { test = 'plugins/fold/src/read.test.ts', title = 'refuse as invalid a body over 8192 bytes in UTF-8' }
 
 [[mutant]]
-id = "memory: the anchor is the session's first entry"
+id = "ledger: the anchor is the session's first entry"
 file = 'plugins/fold/src/index.ts'
 find = 'store.add(session, last, version)'
 replace = 'store.add(session, Seq.make(1), version)'
-catcher = { test = 'plugins/fold/src/memory.test.ts', title = 'shows the version written before a span of entries that an init request handler hides' }
+catcher = { test = 'plugins/fold/src/ledger.test.ts', title = 'shows the version written before a span of entries that an init request handler hides' }
 
 [[mutant]]
-id = 'memory: the notice is appended in filter'
+id = 'ledger: the notice is appended in filter'
 file = 'plugins/fold/src/index.ts'
 find = '''
               entries: [...request.entries, ...notice],
@@ -143,169 +143,183 @@ replace = '''
             };
           }),
         { stage: "filter" },'''
-catcher = { test = 'plugins/fold/src/memory.test.ts', title = 'shows a version whose anchor a filter request handler drops' }
+catcher = { test = 'plugins/fold/src/ledger.test.ts', title = 'shows a version whose anchor a filter request handler drops' }
 
 [[mutant]]
-id = 'memory: no rule'
+id = 'ledger: no rule'
 file = 'plugins/fold/src/index.ts'
-find = 'system: [...request.system, { priority: 600, text: memoryRule }],'
+find = 'system: [...request.system, { priority: 600, text: ledgerRule }],'
 replace = 'system: request.system,'
-catcher = { test = 'plugins/fold/src/memory.test.ts', title = 'ends every request after a write with each key' }
+catcher = { test = 'plugins/fold/src/ledger.test.ts', title = 'ends every request after a write with each key' }
 
 [[mutant]]
-id = 'memory: the rule goes before the ended-runs rule'
+id = 'ledger: the rule goes before the ended-runs rule'
 file = 'plugins/fold/src/index.ts'
-find = '{ priority: 600, text: memoryRule }'
-replace = '{ priority: 450, text: memoryRule }'
+find = '{ priority: 600, text: ledgerRule }'
+replace = '{ priority: 450, text: ledgerRule }'
 catcher = { test = 'plugins/base/src/order.test.ts', title = "go in priority order: pico/base's 100" }
 
 [[mutant]]
-id = 'memory: the tools are deferred'
+id = 'ledger: the tools are deferred'
 file = 'plugins/fold/src/index.ts'
 find = 'mode: "eager",'
 replace = 'mode: "deferred",'
-catcher = { test = 'plugins/fold/src/memory.test.ts', title = 'ends every request after a write with each key' }
+catcher = { test = 'plugins/fold/src/ledger.test.ts', title = 'ends every request after a write with each key' }
 
 [[mutant]]
-id = 'memory: a version of another session is read'
+id = 'ledger: a version of another session is read'
 file = 'plugins/fold/src/store.ts'
 find = 'WHERE session = ${session} AND id = ${id}'
 replace = 'WHERE id = ${id}'
 catcher = { test = 'plugins/fold/src/read.test.ts', title = 'read a version without a body as its key and summary' }
 
 [[mutant]]
-id = 'memory: a forget reads as an empty entry'
+id = 'ledger: a strike reads as an empty entry'
 file = 'plugins/fold/src/index.ts'
 find = '''
-              if (found.forgot === 1)
+              if (found.struck === 1)
 '''
 replace = '''
-              if (found.forgot === 1 && found.key === "")
+              if (found.struck === 1 && found.key === "")
 '''
 catcher = { test = 'plugins/fold/src/read.test.ts', title = 'read a version without a body as its key and summary' }
 
 [[mutant]]
-id = 'memory: a deleted session keeps its versions'
+id = 'ledger: a deleted session keeps its versions'
 file = 'plugins/fold/src/index.ts'
 find = 'Effect.as(store.drop(deleted.session), deleted)'
 replace = 'Effect.succeed(deleted)'
-catcher = { test = 'plugins/fold/src/deleted.test.ts', title = 'has its memory versions removed' }
+catcher = { test = 'plugins/fold/src/deleted.test.ts', title = 'has its ledger versions removed' }
 
 [[mutant]]
-id = "memory: a deleted session takes every session's versions"
+id = "ledger: a deleted session takes every session's versions"
 file = 'plugins/fold/src/store.ts'
-find = 'DELETE FROM memory_versions WHERE session = ${session}'
-replace = 'DELETE FROM memory_versions'
-catcher = { test = 'plugins/fold/src/deleted.test.ts', title = 'has its memory versions removed' }
+find = 'DELETE FROM ledger_versions WHERE session = ${session}'
+replace = 'DELETE FROM ledger_versions'
+catcher = { test = 'plugins/fold/src/deleted.test.ts', title = 'has its ledger versions removed' }
 
 [[mutant]]
-id = 'memory: a forget cannot be stored'
+id = 'ledger: a strike cannot be stored'
 file = 'plugins/fold/src/migrations/0001-versions.ts'
 find = '  summary TEXT,'
 replace = '  summary TEXT NOT NULL,'
-catcher = { test = 'plugins/fold/src/memory.test.ts', title = "ends every request after a write with each key" }
+catcher = { test = 'plugins/fold/src/ledger.test.ts', title = "ends every request after a write with each key" }
 
 [[mutant]]
-id = 'memory: the rule leaves out that a write replaces the entry'
-file = 'plugins/fold/src/memory-rule.ts'
-find = ' Writing a key that holds an entry replaces the entry; forget an entry'
-replace = ' Forget an entry'
-catcher = { test = 'plugins/fold/src/memory.test.ts', title = "ends every request after a write with each key" }
+id = 'ledger: the rule leaves out that a write replaces the entry'
+file = 'plugins/fold/src/ledger-rule.ts'
+find = ' Writing a key that holds an entry replaces the entry; strike an entry'
+replace = ' Strike an entry'
+catcher = { test = 'plugins/fold/src/ledger.test.ts', title = "ends every request after a write with each key" }
 
 [[mutant]]
-id = 'memory: the rule leaves out that the notice drops the oldest entries past 8 KB'
-file = 'plugins/fold/src/memory-rule.ts'
+id = 'ledger: the rule leaves out that the notice drops the oldest entries past 8 KB'
+file = 'plugins/fold/src/ledger-rule.ts'
 find = ' The notice holds at most 8 KB and leaves out the oldest entries that do not fit.'
 replace = ''
-catcher = { test = 'plugins/fold/src/memory.test.ts', title = "ends every request after a write with each key" }
+catcher = { test = 'plugins/fold/src/ledger.test.ts', title = "ends every request after a write with each key" }
 
 [[mutant]]
-id = 'memory: UTF-8 length counts characters'
+id = 'ledger: UTF-8 length counts characters'
 file = 'plugins/fold/src/utf8.ts'
 find = 'encoder.encode(text).length'
 replace = 'text.length'
 catcher = { test = 'plugins/fold/src/read.test.ts', title = 'refuse as invalid a body over 8192 bytes in UTF-8' }
 
 [[mutant]]
-id = 'memory: a key of 257 bytes passes'
+id = 'ledger: a key of 257 bytes passes'
 file = 'plugins/fold/src/api.ts'
 find = 'const keyCap = 256;'
 replace = 'const keyCap = 257;'
 catcher = { test = 'plugins/fold/src/read.test.ts', title = 'refuse as invalid a body over 8192 bytes in UTF-8' }
 
 [[mutant]]
-id = 'memory: a key of 256 bytes is refused'
+id = 'ledger: a key of 256 bytes is refused'
 file = 'plugins/fold/src/api.ts'
 find = 'const keyCap = 256;'
 replace = 'const keyCap = 255;'
 catcher = { test = 'plugins/fold/src/read.test.ts', title = 'show an older entry in the notice beside a newer one at the largest key, summary and body' }
 
 [[mutant]]
-id = 'memory: a summary of 1025 bytes passes'
+id = 'ledger: a summary of 1025 bytes passes'
 file = 'plugins/fold/src/api.ts'
 find = 'const summaryCap = 1024;'
 replace = 'const summaryCap = 1025;'
 catcher = { test = 'plugins/fold/src/read.test.ts', title = 'refuse as invalid a body over 8192 bytes in UTF-8' }
 
 [[mutant]]
-id = 'memory: a summary of 1024 bytes is refused'
+id = 'ledger: a summary of 1024 bytes is refused'
 file = 'plugins/fold/src/api.ts'
 find = 'const summaryCap = 1024;'
 replace = 'const summaryCap = 1023;'
 catcher = { test = 'plugins/fold/src/read.test.ts', title = 'show an older entry in the notice beside a newer one at the largest key, summary and body' }
 
 [[mutant]]
-id = 'memory: a start keeps the versions of sessions deleted while pico/fold was off'
+id = 'ledger: a start keeps the versions of sessions deleted while pico/fold was off'
 file = 'plugins/fold/src/index.ts'
 find = 'yield* Hooks.on(KernelApi.hooks.started, () => forgetDeleted(store), { stage: "extend" });'
 replace = 'yield* Effect.void;'
-catcher = { test = 'plugins/fold/src/deleted.test.ts', title = 'deleted while pico/fold was off has its memory versions removed when pico/fold starts again' }
+catcher = { test = 'plugins/fold/src/deleted.test.ts', title = 'deleted while pico/fold was off has its ledger versions removed when pico/fold starts again' }
 
 [[mutant]]
-id = "memory: a start drops every session's versions"
+id = "ledger: a start drops every session's versions"
 file = 'plugins/fold/src/forget.ts'
 find = 'sessions.map(({ id }) => id)'
 replace = '[]'
-catcher = { test = 'plugins/fold/src/deleted.test.ts', title = 'deleted while pico/fold was off has its memory versions removed when pico/fold starts again' }
+catcher = { test = 'plugins/fold/src/deleted.test.ts', title = 'deleted while pico/fold was off has its ledger versions removed when pico/fold starts again' }
 
 [[mutant]]
-id = "memory: the notice takes the newest entry's seq"
+id = "ledger: the notice takes the newest entry's seq"
 file = 'plugins/fold/src/index.ts'
 find = 'seq: Seq.make(request.last + 1),'
 replace = 'seq: Seq.make(request.last),'
-catcher = { test = 'plugins/fold/src/memory.test.ts', title = "numbers the notice one past the session's newest entry, also when an init request handler hid that entry" }
+catcher = { test = 'plugins/fold/src/ledger.test.ts', title = "numbers the notice one past the session's newest entry, also when an init request handler hid that entry" }
 
 [[mutant]]
-id = 'memory: the notice takes the seq after the last entry the request keeps'
+id = 'ledger: the notice takes the seq after the last entry the request keeps'
 file = 'plugins/fold/src/index.ts'
 find = 'seq: Seq.make(request.last + 1),'
 replace = 'seq: Seq.make((request.entries.at(-1)?.seq ?? -1) + 1),'
-catcher = { test = 'plugins/fold/src/memory.test.ts', title = "numbers the notice one past the session's newest entry, also when an init request handler hid that entry" }
+catcher = { test = 'plugins/fold/src/ledger.test.ts', title = "numbers the notice one past the session's newest entry, also when an init request handler hid that entry" }
 
 [[mutant]]
-id = 'memory: a U+2028 or U+2029 passes as one line'
+id = 'ledger: a U+2028 or U+2029 passes as one line'
 file = 'plugins/fold/src/api.ts'
 find = '/^[^\n\v\f\r\u0085\u2028\u2029]+$/u'
 replace = '/^[^\n\v\f\r\u0085]+$/u'
 catcher = { test = 'plugins/fold/src/read.test.ts', title = 'refuse as invalid a body over 8192 bytes in UTF-8' }
 
 [[mutant]]
-id = 'memory: a version of a session with no entries reads'
+id = 'ledger: a version of a session with no entries reads'
 file = 'plugins/fold/src/index.ts'
 find = 'found.anchor < (first?.seq ?? Number.POSITIVE_INFINITY)'
 replace = 'found.anchor < (first?.seq ?? 0)'
 catcher = { test = 'plugins/fold/src/deleted.test.ts', title = 'reads as not found when the start-up sweep fails' }
 
 [[mutant]]
-id = 'memory: a version older than the session reads'
+id = 'ledger: a version older than the session reads'
 file = 'plugins/fold/src/index.ts'
 find = 'found.anchor < (first?.seq ?? Number.POSITIVE_INFINITY)'
 replace = 'first === undefined'
 catcher = { test = 'plugins/fold/src/deleted.test.ts', title = 'reads as not found in a session created since under the same id' }
 
 [[mutant]]
-id = 'memory: the start-up sweep drops versions written after it began'
+id = 'ledger: the start-up sweep drops versions written after it began'
 file = 'plugins/fold/src/store.ts'
 find = 'WHERE id <= ${through} AND session NOT IN'
 replace = 'WHERE session NOT IN'
 catcher = { test = 'plugins/fold/src/deleted.test.ts', title = 'keeps the versions written after it began' }
+
+[[mutant]]
+id = 'ledger: the tools take another name'
+file = 'plugins/fold/src/index.ts'
+find = 'tool: `ledger_${name}`,'
+replace = 'tool: `notes_${name}`,'
+catcher = { test = 'plugins/fold/src/ledger.test.ts', title = 'ends every request after a write with each key' }
+
+[[mutant]]
+id = 'ledger: the versions go to another file'
+file = 'plugins/fold/src/store.ts'
+find = '`${dir}/ledger.db`'
+replace = '`${dir}/notes.db`'
+catcher = { test = 'plugins/fold/src/deleted.test.ts', title = 'has its ledger versions removed' }

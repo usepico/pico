@@ -7,7 +7,7 @@ import {
   deferredPart,
   environment,
   instructionsPart,
-  memoryRule,
+  ledgerRule,
   places,
   platform,
   pruneRule,
@@ -26,7 +26,7 @@ describe("the system part pico/base adds to each request", () => {
           [
             { priority: 150, text: notesPart },
             { priority: 100, text: baseText + environment(workingDirectory(P), platform) },
-            { priority: 600, text: memoryRule },
+            { priority: 600, text: ledgerRule },
             { priority: 500, text: pruneRule },
             { priority: 400, text: instructionsPart },
             { priority: 200, text: skillsPart },
@@ -59,7 +59,7 @@ describe("the system part pico/base adds to each request", () => {
         deferredPart,
         instructionsPart,
         pruneRule,
-        memoryRule,
+        ledgerRule,
       ]);
     }).pipe(Effect.scoped),
   );

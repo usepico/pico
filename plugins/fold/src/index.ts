@@ -7,23 +7,23 @@ import { FoldApi } from "./api.ts";
 import { endedRunsRule } from "./ended-runs.ts";
 import { forgetDeleted } from "./forget.ts";
 import { noticeText } from "./notice.ts";
-import { memoryRule } from "./memory-rule.ts";
+import { ledgerRule } from "./ledger-rule.ts";
 import { pruned } from "./pruned.ts";
 import { type NewVersion, openStore } from "./store.ts";
 import { newUlid } from "./ulid.ts";
 
-const tool = (name: "write" | "forget" | "read") =>
+const tool = (name: "write" | "strike" | "read") =>
   ({
-    tool: `memory_${name}`,
+    tool: `ledger_${name}`,
     action: FoldApi.actions[name].name,
     mode: "eager",
     context: ["session"],
   }) as const;
 
-const memoryGroup: ToolGroup = {
-  group: "memory",
-  description: "Write, forget and read memory entries, which outlast runs.",
-  tools: [tool("write"), tool("forget"), tool("read")],
+const ledgerGroup: ToolGroup = {
+  group: "ledger",
+  description: "Write, strike and read ledger entries, which outlast runs.",
+  tools: [tool("write"), tool("strike"), tool("read")],
 };
 
 export const fold = Plugin.define(FoldApi, {
@@ -40,7 +40,7 @@ export const fold = Plugin.define(FoldApi, {
         });
       yield* Hooks.on(
         ToolsApi.hooks.expose,
-        (exposed) => Effect.succeed({ ...exposed, groups: [...exposed.groups, memoryGroup] }),
+        (exposed) => Effect.succeed({ ...exposed, groups: [...exposed.groups, ledgerGroup] }),
         { stage: "extend" },
       );
       yield* Hooks.on(
@@ -61,7 +61,7 @@ export const fold = Plugin.define(FoldApi, {
                   ];
             return {
               ...request,
-              system: [...request.system, { priority: 600, text: memoryRule }],
+              system: [...request.system, { priority: 600, text: ledgerRule }],
               entries: [...request.entries, ...notice],
             };
           }),
@@ -101,7 +101,7 @@ export const fold = Plugin.define(FoldApi, {
               ...(body === undefined ? {} : { body }),
             }),
         },
-        forget: { run: ({ session, key }) => add(session, { _tag: "Forgot", key }) },
+        strike: { run: ({ session, key }) => add(session, { _tag: "Struck", key }) },
         read: {
           run: ({ session, version }) =>
             Effect.gen(function* () {
@@ -110,10 +110,10 @@ export const fold = Plugin.define(FoldApi, {
                 entries: [first],
               } = yield* Actions.call(TranscriptApi.actions.read, { session, limit: 1 });
               if (found === undefined || found.anchor < (first?.seq ?? Number.POSITIVE_INFINITY))
-                return yield* ActionFailed.failed(`this session has no memory version ${version}`);
-              if (found.forgot === 1)
+                return yield* ActionFailed.failed(`this session has no ledger version ${version}`);
+              if (found.struck === 1)
                 return yield* ActionFailed.failed(
-                  `memory version ${version} forgot ${found.key} and holds no text`,
+                  `ledger version ${version} struck ${found.key} and holds no text`,
                 );
               const { key, summary, body } = found;
               return { key, summary, ...(body === null ? {} : { body }) };

@@ -9,7 +9,7 @@ import {
   deferredPart,
   environment,
   instructionsPart,
-  memoryRule,
+  ledgerRule,
   places,
   platform,
   pruneRule,
@@ -68,7 +68,7 @@ describe("the system parts of a request with every first-party plugin on", () =>
           deferredPart,
           instructionsPart,
           pruneRule,
-          memoryRule,
+          ledgerRule,
         ]);
       }).pipe(Effect.scoped),
   );

@@ -8,7 +8,7 @@ const summaryCap = 1024;
 const bodyCap = 8192;
 
 export const Version = Schema.Int.check(Schema.isGreaterThan(0)).pipe(
-  Schema.brand("MemoryVersion"),
+  Schema.brand("LedgerVersion"),
 );
 export type Version = typeof Version.Type;
 
@@ -31,7 +31,7 @@ const Summary = Schema.String.annotate({
 }).check(oneLine, atMost(summaryCap));
 
 const Body = Schema.String.annotate({
-  description: `Detail that memory_read shows, up to ${bodyCap} bytes in UTF-8`,
+  description: `Detail that ledger_read shows, up to ${bodyCap} bytes in UTF-8`,
 }).check(atMost(bodyCap));
 
 const Written = Schema.Struct({ version: Version });
@@ -40,7 +40,7 @@ export const FoldApi = Plugin.api("pico/fold", {
   actions: {
     write: Action.command({
       description:
-        "Write a memory entry of the session under key, replacing the entry the key holds. From the next request on, the memory notice shows summary under key with the new version. Answers the version.",
+        "Write a ledger entry of the session under key, replacing the entry the key holds. From the next request on, the ledger notice shows summary under key with the new version. Answers the version.",
       input: Schema.Struct({
         session: SessionId,
         key: Key,
@@ -49,15 +49,15 @@ export const FoldApi = Plugin.api("pico/fold", {
       }),
       output: Written,
     }),
-    forget: Action.command({
+    strike: Action.command({
       description:
-        "Drop the session's memory entry under key from the memory notice of the next requests by writing a forget version, and answer that version, also when the key holds no entry.",
+        "Drop the session's ledger entry under key from the ledger notice of the next requests by writing a strike version, and answer that version, also when the key holds no entry.",
       input: Schema.Struct({ session: SessionId, key: Key }),
       output: Written,
     }),
     read: Action.query({
       description:
-        "Read one version of the session's memory entries, by the number the memory notice shows after #: its key, summary and body, when it has one. Fails when the session has no such version, and for a version memory_forget wrote, which holds no text.",
+        "Read one version of the session's ledger entries, by the number the ledger notice shows after #: its key, summary and body, when it has one. Fails when the session has no such version, and for a version ledger_strike wrote, which holds no text.",
       input: Schema.Struct({ session: SessionId, version: Version }),
       output: Schema.Struct({
         key: Schema.String,

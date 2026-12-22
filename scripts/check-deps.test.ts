@@ -500,7 +500,7 @@ describe("plugin-free rule", () => {
 describe("api rule", () => {
   const apiReaches = (files: Record<string, string | object>) => violations("apiReach", files);
   const rule =
-    "a plugin's /api entry reaches only effect, @usepico/kernel-api and other plugins' /api entries, so a plugin that imports it bundles no other package (the api rule in scripts/check-deps.ts)";
+    "a plugin's /api entry reaches only effect, @usepico/kernel-api, @usepico/ui/client and other plugins' /api entries, so a plugin that imports it bundles no other package (the api rule in scripts/check-deps.ts)";
   const models = {
     "plugins/models/package.json": {
       name: "@usepico/models",
@@ -550,6 +550,24 @@ describe("api rule", () => {
       }),
     ).toEqual([
       `plugins/models/src/bridge.js:1 imports @oh-my-pi/pi-natives, which plugins/models/src/api.ts reaches (plugins/models/src/api.ts -> plugins/models/src/bridge.js -> @oh-my-pi/pi-natives): ${rule}`,
+    ]);
+  });
+
+  it("passes an /api entry that imports @usepico/ui/client for its UI contracts, and fails one that imports another entry of pico/ui", () => {
+    expect(
+      apiReaches({
+        ...models,
+        "plugins/models/src/api.ts": 'import { UiPlugin } from "@usepico/ui/client";\n',
+      }),
+    ).toEqual([]);
+    expect(
+      apiReaches({
+        ...models,
+        "plugins/models/src/api.ts": 'import "@usepico/ui/client-extra";\nimport "@usepico/ui";\n',
+      }),
+    ).toEqual([
+      `plugins/models/src/api.ts:1 imports @usepico/ui/client-extra, which plugins/models/src/api.ts reaches (plugins/models/src/api.ts -> @usepico/ui/client-extra): ${rule}`,
+      `plugins/models/src/api.ts:2 imports @usepico/ui, which plugins/models/src/api.ts reaches (plugins/models/src/api.ts -> @usepico/ui): ${rule}`,
     ]);
   });
 

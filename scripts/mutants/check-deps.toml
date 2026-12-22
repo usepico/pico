@@ -336,6 +336,20 @@ replace = 'const apiEntries: string[] = [];'
 catcher = { test = 'scripts/check-deps.test.ts', title = "api rule > passes an /api entry that reaches only effect, @usepico/kernel-api, its own modules and other plugins' /api entries, and checks each of those entries as its own" }
 
 [[mutant]]
+id = 'api rule: an /api entry may not import @usepico/ui/client'
+file = 'scripts/api-reaches.ts'
+find = '|@usepico\/ui\/client$)/u;'
+replace = ')/u;'
+catcher = { test = 'scripts/check-deps.test.ts', title = 'api rule > passes an /api entry that imports @usepico/ui/client for its UI contracts, and fails one that imports another entry of pico/ui' }
+
+[[mutant]]
+id = 'api rule: an /api entry may import any entry of pico/ui'
+file = 'scripts/api-reaches.ts'
+find = '|@usepico\/ui\/client$)/u;'
+replace = '|@usepico\/ui(?:\/|$))/u;'
+catcher = { test = 'scripts/check-deps.test.ts', title = 'api rule > passes an /api entry that imports @usepico/ui/client for its UI contracts, and fails one that imports another entry of pico/ui' }
+
+[[mutant]]
 id = 'api rule: the walk stops at a JavaScript module'
 file = 'scripts/api-reaches.ts'
 find = 'const moduleFile = /\.[cm]?[jt]sx?$/u;'

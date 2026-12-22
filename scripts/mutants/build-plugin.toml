@@ -8,8 +8,8 @@ select = [
 [[mutant]]
 id = "build-plugin: kernel-api's imports of effect resolve from kernel-api's own directory"
 file = 'scripts/build-plugin.ts'
-find = '    plugins: [oneCopyFrom(dir), ...plugins],'
-replace = '    plugins: [...plugins],'
+find = '      oneCopyFrom(dir),'
+replace = ''
 catcher = { test = 'scripts/build-plugin.test.ts', title = "bundles plugin-todo into <out>/<version>/ with the one effect copy its own directory resolves, also for kernel-api's imports of effect, beside a package.json naming its entry" }
 
 [[mutant]]
@@ -227,7 +227,7 @@ catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'refuses a ./ui ex
 [[mutant]]
 id = "build-plugin: bun's messages leave out where in the source they point"
 file = 'scripts/build-plugin.ts'
-find = '${message.position === null ? "" : `${show(message.position.file)}:${message.position.line}:${message.position.column}: `}'
+find = '${message.position === null || message.position.line === 0 ? "" : `${show(message.position.file)}:${message.position.line}:${message.position.column}: `}'
 replace = ''
 catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'refuses a ./ui export that imports bun:sqlite, naming the package, the importing file and the module, and writes no version' }
 

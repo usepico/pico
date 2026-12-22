@@ -145,10 +145,21 @@ const manifestProblems = (path: string, text: string): ReadonlyArray<string> => 
   ];
 };
 
-const cargoPackageVersion = /^\[package\][ \t]*(?:\n(?![ \t]*\[).*)*\n[ \t]*version[ \t]*=/mu;
+const tableHeader = /^[ \t]*\[/u;
+const packageHeader = /^[ \t]*\[[ \t]*package[ \t]*\][ \t]*(?:#.*)?$/u;
+const versionKey = /^[ \t]*version[ \t]*[=.]/u;
+
+const hasPackageVersion = (text: string): boolean => {
+  let inPackage = false;
+  for (const line of text.split(/\r?\n/u)) {
+    if (tableHeader.test(line)) inPackage = packageHeader.test(line);
+    else if (inPackage && versionKey.test(line)) return true;
+  }
+  return false;
+};
 
 const cargoManifestProblems = (path: string, text: string): ReadonlyArray<string> =>
-  cargoPackageVersion.test(text)
+  hasPackageVersion(text)
     ? [
         `${path} has a version in its [package] table; delete it: ${noCompatibility}, so its packages carry no version.`,
       ]

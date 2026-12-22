@@ -195,18 +195,24 @@ describe("package versions", () => {
       check({
         "packages/launcher/Cargo.toml": `[package]\nname = "pico-launcher"\nversion = "0.1.0"\nedition = "2024"\n`,
         "packages/helper/Cargo.toml": `# helper\n[package]\nname = "helper"\nauthors = ["a"]\ninclude = [\n  "src",\n]\n  version = "0.2.0"\n\n[dependencies]\nlibc = "0.2"\n`,
+        "packages/commented/Cargo.toml": `[package] # package definition\nname = "commented"\nversion = "0.1.0"\n`,
+        "packages/indented/Cargo.toml": `  [ package ]\nname = "indented"\nversion = "0.1.0"\n`,
+        "packages/crlf/Cargo.toml": `[package]\r\nname = "crlf"\r\nversion = "0.1.0"\r\n`,
+        "packages/inherited/Cargo.toml": `[package]\nname = "inherited"\nversion.workspace=true\n`,
       }),
-    ).toEqual([
-      "packages/helper/Cargo.toml has a version in its [package] table; delete it: pico keeps no compatibility before its first release, so its packages carry no version.",
-      "packages/launcher/Cargo.toml has a version in its [package] table; delete it: pico keeps no compatibility before its first release, so its packages carry no version.",
-    ]);
+    ).toEqual(
+      ["commented", "crlf", "helper", "indented", "inherited", "launcher"].map(
+        (name) =>
+          `packages/${name}/Cargo.toml has a version in its [package] table; delete it: pico keeps no compatibility before its first release, so its packages carry no version.`,
+      ),
+    );
   });
 
   it("passes a Cargo.toml whose version keys sit outside its [package] table", () => {
     expect(
       check({
         "Cargo.toml": `[workspace]\nmembers = ["packages/launcher"]\n`,
-        "packages/launcher/Cargo.toml": `[package]\nname = "pico-launcher"\nedition = "2024"\n\n[dependencies]\nhumantime = { version = "2" }\n\n[dependencies.libc]\nversion = "0.2"\n`,
+        "packages/launcher/Cargo.toml": `[package]\nname = "pico-launcher"\nedition = "2024"\n\n[package.metadata.release]\nversion = "1"\n\n[dependencies]\nhumantime = { version = "2" }\n\n[dependencies.libc]\nversion = "0.2"\n`,
       }),
     ).toEqual([]);
   });

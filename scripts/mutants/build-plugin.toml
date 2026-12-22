@@ -313,3 +313,17 @@ file = 'scripts/build-plugin.ts'
 find = '.flatMap(({ inputs }) => Object.keys(inputs))'
 replace = '.flatMap(({ inputs }) => Object.keys(inputs).toReversed())'
 catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'bundles the classes scoped to the package into dist/ui.js, alone in dist, and exports the CSS of every module in import order as pico/ui/stylesheet' }
+
+[[mutant]]
+id = 'build-plugin: the version names this script alone of the code that builds'
+file = 'scripts/build-plugin.ts'
+find = '    .update(builderDigest())'
+replace = '    .update(readFileSync(import.meta.filename))'
+catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'builds a new version when the CSS compiler that builds it changes, and the same one from another copy of the same compiler' }
+
+[[mutant]]
+id = 'build-plugin: the version names the code that builds by its absolute path'
+file = 'scripts/build-plugin.ts'
+find = '    hash.update(`\0${relative(here, file)}\0`).update(readFileSync(file));'
+replace = '    hash.update(`\0${file}\0`).update(readFileSync(file));'
+catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'builds a new version when the CSS compiler that builds it changes, and the same one from another copy of the same compiler' }

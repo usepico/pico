@@ -257,18 +257,29 @@ const builtStable = async (dir: string) => {
   throw new Error(`${dir} changed each time it was built; build it again`);
 };
 
+// This script and every module it runs, such as the CSS compiler and lightningcss, by content and by
+// path from here, which holds each package's version but not where the checkout is.
+const builderDigest = () => {
+  const here = realpathSync(import.meta.dirname);
+  const hash = createHash("sha256");
+  for (const file of new Set(
+    sourcesOf(import.meta.filename, here).map((each) => realpathSync(each)),
+  ))
+    hash.update(`\0${relative(here, file)}\0`).update(readFileSync(file));
+  return hash.digest("hex");
+};
+
 export const buildPlugin = async (
   packageDir: string,
   out: string,
 ): Promise<{ readonly version: string; readonly dir: string }> => {
   const dir = resolve(packageDir);
   const { pkg, code, uiCode, added, inputs } = await builtStable(dir);
-  // The version names what the bundle is built from: bun, this script, the sources, the package.json
-  // files and configs bun compiles them with, and the files beside it with their modes.
+  // The version names what the bundle is built from: bun, the code that builds it, the sources, the
+  // package.json files and configs bun compiles them with, and the files beside it with their modes.
   const hash = createHash("sha256")
     .update(`${Bun.version}\0`)
-    .update(readFileSync(import.meta.filename))
-    .update(readFileSync(new URL("bundle-inputs.ts", import.meta.url)))
+    .update(builderDigest())
     .update(pkg)
     .update(inputs);
   for (const { path, from } of added)

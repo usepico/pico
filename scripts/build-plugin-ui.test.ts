@@ -1,8 +1,17 @@
-import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  copyFileSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildPlugin } from "./build-plugin.ts";
-import { out, roots, tempPackage } from "./test/plugin-package.ts";
+import { out, repo, roots, tempPackage } from "./test/plugin-package.ts";
 
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
@@ -260,6 +269,28 @@ describe("buildPlugin with CSS Modules in its ./ui export", () => {
     const changed = await buildPlugin(pkg, dir);
     expect(changed.version).not.toBe(first.version);
     expect((await stylesheetOf(changed.dir)).css).toContain("var(--destructive)");
+  }, 60_000);
+
+  // A copy of these scripts beside this repo's packages, whose CSS compiler ends with the given text.
+  const builderCopy = (change: string) => {
+    const root = out();
+    mkdirSync(join(root, "scripts"));
+    for (const file of readdirSync(join(repo, "scripts")).filter((name) => name.endsWith(".ts")))
+      copyFileSync(join(repo, "scripts", file), join(root, "scripts", file));
+    symlinkSync(join(repo, "node_modules"), join(root, "node_modules"));
+    appendFileSync(join(root, "scripts", "ui-css.ts"), change);
+    return join(root, "scripts", "build-plugin.ts");
+  };
+
+  it("builds a new version when the CSS compiler that builds it changes, and the same one from another copy of the same compiler", async () => {
+    const pkg = styled({ "src/a.module.css": ".row { color: var(--primary); }" });
+    const versionBy = async (builder: string): Promise<string> =>
+      (await import(builder))
+        .buildPlugin(pkg, out())
+        .then(({ version }: { version: string }) => version);
+    const first = await versionBy(builderCopy(""));
+    expect(await versionBy(builderCopy(""))).toBe(first);
+    expect(await versionBy(builderCopy("\nexport const another = 1;\n"))).not.toBe(first);
   }, 60_000);
 
   it.each([

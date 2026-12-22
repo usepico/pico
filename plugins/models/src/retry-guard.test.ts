@@ -121,12 +121,15 @@ describe("one provider call sends one model request", () => {
         getBundledModels(provider).map((model) => ({ provider, model })),
       );
       const started = yield* startModels({ authFile: `${yield* tempDir}/missing/agent.db` });
-      const decoded = yield* Effect.forEach(models, ({ provider, model }) =>
-        Effect.map(Effect.result(started.check({ provider, model: model.id })), (result) =>
-          Result.isSuccess(result) ? [model.api] : [],
-        ),
+      const supported = new Set<string>();
+      yield* Effect.forEach(models, ({ provider, model }) =>
+        supported.has(model.api)
+          ? Effect.void
+          : Effect.map(Effect.result(started.check({ provider, model: model.id })), (result) => {
+              if (Result.isSuccess(result)) supported.add(model.api);
+            }),
       );
-      expect(new Set(everyApi.map(([api]) => api))).toEqual(new Set(decoded.flat()));
+      expect(new Set(everyApi.map(([api]) => api))).toEqual(supported);
     }).pipe(Effect.scoped),
   );
 

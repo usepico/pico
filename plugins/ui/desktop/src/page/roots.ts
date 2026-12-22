@@ -28,12 +28,18 @@ const oneLine = (error: { readonly message: string }) =>
   error.message.replaceAll(/\s*\n\s*/gu, " ");
 
 // What a tab shows: its Feature with props decoded by the implementation's schema, or why it
-// cannot. A root gets every loaded plugin's context, so a Feature can show any plugin's Feature;
-// where two plugins provide a Feature, the first by plugin name wins. The key stays the same while
-// the loaded plugins keep their sha256s.
+// cannot. A root gets the Features of every loaded plugin, so a Feature can show any plugin's
+// Feature; where two plugins provide a Feature, the first by plugin name wins. The key stays the
+// same while the plugins whose Features win keep their sha256s, as a root's Feature instances keep
+// the context they mounted with and only a new root shows another plugin's Feature.
 export const planRoot = (plugins: ReadonlyArray<Plugin>, tab: Tab): Effect.Effect<Plan> => {
   const loaded = loadedByName(plugins);
-  const context = loaded.reduceRight<Context.Context<never>>(
+  const providers = loaded.filter(({ features }, at) =>
+    features.some(
+      (feature) => !loaded.slice(0, at).some((earlier) => earlier.features.includes(feature)),
+    ),
+  );
+  const context = providers.reduceRight<Context.Context<never>>(
     (merged, plugin) => Context.merge(merged, plugin.context),
     Context.empty(),
   );
@@ -48,7 +54,7 @@ export const planRoot = (plugins: ReadonlyArray<Plugin>, tab: Tab): Effect.Effec
       key: `${tab.feature} ${props} missing`,
       text: `no plugin provides ${tab.feature}`,
     });
-  const key = `${loaded.map(({ plugin, sha256 }) => `${plugin} ${sha256}`).join(" ")} ${tab.feature} ${props}`;
+  const key = `${providers.map(({ plugin, sha256 }) => `${plugin} ${sha256}`).join(" ")} ${tab.feature} ${props}`;
   return Schema.decodeUnknownEffect(found.value.component.props)(tab.props).pipe(
     Effect.match({
       onFailure: (error): Plan => ({
@@ -62,7 +68,7 @@ export const planRoot = (plugins: ReadonlyArray<Plugin>, tab: Tab): Effect.Effec
         feature: tab.feature,
         context,
         hold: Effect.map(
-          Effect.forEach(loaded, ({ hold }) => hold),
+          Effect.forEach(providers, ({ hold }) => hold),
           (held) => held.every(Boolean),
         ),
         props: decoded,
@@ -91,7 +97,7 @@ interface Shown {
 
 // The content of every tab, each a root of its own in an element that stays the tab's for as long as
 // the tab exists, wherever the layout moves it. A root keeps its state while its plan keeps its
-// key, and holds the layers of the plugins it was planned with while it shows a Feature.
+// key, and holds the layers of the plugins whose Features it has while it shows a Feature.
 export const makeTabRoots = Effect.gen(function* () {
   const outer = yield* Effect.scope;
   const lock = yield* Semaphore.make(1);

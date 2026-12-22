@@ -393,9 +393,9 @@ catcher = { test = 'plugins/ui/desktop/src/page/roots.test.ts', title = "is the 
 [[mutant]]
 id = "desktop roots: a root keeps its key when a plugin changes"
 file = 'plugins/ui/desktop/src/page/roots.ts'
-find = 'const key = `${loaded.map(({ plugin, sha256 }) => `${plugin} ${sha256}`).join(" ")} ${tab.feature} ${props}`;'
+find = 'const key = `${providers.map(({ plugin, sha256 }) => `${plugin} ${sha256}`).join(" ")} ${tab.feature} ${props}`;'
 replace = 'const key = `${tab.feature} ${props}`;'
-catcher = { test = 'plugins/ui/desktop/src/page/roots.test.ts', title = "keeps its key while the loaded plugins keep their sha256s, and changes it when any of them changes, comes or goes" }
+catcher = { test = 'plugins/ui/desktop/src/page/roots.test.ts', title = "keeps its key while the plugins whose Features it has keep their sha256s, and changes it when any of them changes, comes or goes" }
 
 [[mutant]]
 id = "desktop roots: a root has only the context of the plugin whose Feature it shows"
@@ -405,18 +405,25 @@ replace = '(merged, plugin) => (plugin.features.includes(tab.feature) ? Context.
 catcher = { test = 'plugins/ui/desktop/src/page/roots.test.ts', title = "shows a Feature that shows another plugin's Feature, as every loaded plugin's Features are in each root" }
 
 [[mutant]]
+id = "desktop roots: a plugin whose Features no tab can reach remounts every tab"
+file = 'plugins/ui/desktop/src/page/roots.ts'
+find = '(feature) => !loaded.slice(0, at).some((earlier) => earlier.features.includes(feature)),'
+replace = '() => true,'
+catcher = { test = 'plugins/ui/desktop/src/page/roots.test.ts', title = "keeps its element and state while a plugin that provides no Feature, or only Features a plugin first by name provides, comes or goes, and shows afresh when the plugin that provides a Feature changes" }
+
+[[mutant]]
 id = "desktop roots: the last plugin by name wins a shared Feature"
 file = 'plugins/ui/desktop/src/page/roots.ts'
-find = 'const context = loaded.reduceRight<Context.Context<never>>('
-replace = 'const context = loaded.reduce<Context.Context<never>>('
+find = 'const context = providers.reduceRight<Context.Context<never>>('
+replace = 'const context = providers.reduce<Context.Context<never>>('
 catcher = { test = 'plugins/ui/desktop/src/page/roots.test.ts', title = "shows the Feature of the first plugin by name of those that provide it, and names each Feature two plugins provide" }
 
 [[mutant]]
 id = "desktop roots: a root holds only the first plugin's layer"
 file = 'plugins/ui/desktop/src/page/roots.ts'
-find = 'Effect.forEach(loaded, ({ hold }) => hold),'
-replace = 'Effect.forEach(loaded.slice(0, 1), ({ hold }) => hold),'
-catcher = { test = 'plugins/ui/desktop/src/page/roots.test.ts', title = "holds the layer of every loaded plugin while it shows a Feature" }
+find = 'Effect.forEach(providers, ({ hold }) => hold),'
+replace = 'Effect.forEach(providers.slice(0, 1), ({ hold }) => hold),'
+catcher = { test = 'plugins/ui/desktop/src/page/roots.test.ts', title = "holds the layer of every plugin whose Feature it has while it shows a Feature" }
 
 [[mutant]]
 id = "desktop plugins: a shared Feature is not named"
@@ -615,6 +622,13 @@ file = 'plugins/ui/desktop/src/page/roots.ts'
 find = 'if (entry.root?.key === plan.key) return;'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/page/roots.test.ts', title = "keeps its element and state while its key stays, and holds its plugin's layer until the tab is gone" }
+
+[[mutant]]
+id = 'desktop roots: a tab is shown again when pico/server comes back with the same bundles'
+file = 'plugins/ui/desktop/src/page/roots.ts'
+find = 'if (entry.root?.key === plan.key) return;'
+replace = 'if (entry.root?.key === plan.key && entry.root === undefined) return;'
+catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness = 'vitest-large', title = "brings back the tree and both conversations after a relaunch, and shows each message once and keeps an unsent draft in the same field while pico stops and starts again" }
 
 [[mutant]]
 id = 'desktop roots: a tab keeps its content after its plugin leaves'

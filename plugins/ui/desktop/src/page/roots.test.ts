@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "@effect/vitest";
-import type * as Context from "effect/Context";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
@@ -64,27 +64,34 @@ const todoFrom = (
   );
 
 class Hello extends Feature.Service<Hello>()("acme/greet/hello", { props: Schema.Struct({}) }) {}
+class Bye extends Feature.Service<Bye>()("acme/greet/bye", { props: Schema.Struct({}) }) {}
 
-// A plugin that provides acme/greet/hello, saying word.
-const greetFrom = (plugin: string, word: string, sha256 = sha("b")) =>
+const saying = (word: string) =>
+  Html.component({
+    name: "Saying",
+    props: Schema.Struct({}),
+    model: Schema.Struct({}),
+    message: Schema.Never,
+  }).make({ init: () => ({}), update: ($) => $.model, view: (h) => h.p(word) });
+
+// A plugin that provides acme/greet/hello saying word, and acme/greet/bye too when bye is given.
+const greetFrom = (plugin: string, word: string, sha256 = sha("b"), bye?: string) =>
   Effect.map(
     Layer.build(
-      Hello.toLayer(
-        Html.component({
-          name: "Hello",
-          props: Hello.props,
-          model: Schema.Struct({}),
-          message: Schema.Never,
-        }).make({ init: () => ({}), update: ($) => $.model, view: (h) => h.p(word) }),
+      Layer.mergeAll(
+        Hello.toLayer(saying(word)),
+        bye === undefined ? Layer.empty : Bye.toLayer(saying(bye)),
       ),
     ),
     (context): Plugin => ({
       _tag: "Loaded",
       plugin: plugin as Plugin["plugin"],
       sha256: sha256 as Plugin["sha256"],
-      context,
+      context: context as Context.Context<never>,
       tabs: [],
-      features: [Hello[Feature.TypeId].name],
+      features: [Hello, ...(bye === undefined ? [] : [Bye])].map(
+        (feature) => feature[Feature.TypeId].name,
+      ),
       hooks: [],
       hold: Effect.succeed(true),
     }),
@@ -154,7 +161,7 @@ describe("the content of a tab", () => {
   );
 
   it.effect(
-    "keeps its key while the loaded plugins keep their sha256s, and changes it when any of them changes, comes or goes",
+    "keeps its key while the plugins whose Features it has keep their sha256s, and changes it when any of them changes, comes or goes",
     () =>
       Effect.gen(function* () {
         const tab = { feature: "acme/todo/item", props: { id: "1" } };
@@ -255,6 +262,45 @@ describe("the content of a tab", () => {
   );
 
   it.effect(
+    "keeps its element and state while a plugin that provides no Feature, or only Features a plugin first by name provides, comes or goes, and shows afresh when the plugin that provides a Feature changes",
+    () =>
+      Effect.gen(function* () {
+        const todo = yield* todoFrom(sha("a"));
+        const hooksOnly: Plugin = {
+          _tag: "Loaded",
+          plugin: "acme/hooks-only" as Plugin["plugin"],
+          sha256: sha("e") as Plugin["sha256"],
+          context: Context.empty(),
+          tabs: [],
+          features: [],
+          hooks: [],
+          hold: Effect.succeed(true),
+        };
+        const alpha = yield* greetFrom("acme/alpha", "Alpha");
+        const zeta = yield* greetFrom("acme/zeta", "Zeta");
+        const roots = yield* makeTabRoots;
+        const element = roots.elementOf("t1");
+        document.body.append(element);
+        yield* roots.show("t1", { feature: "acme/todo/list", props: {} });
+        yield* roots.showPlugins([todo, alpha]);
+        const input = () => element.querySelector("input");
+        yield* settled(() => input() !== null);
+        const typed = input();
+        if (typed !== null) typed.value = "half";
+        const kept = () => input() === typed && typed?.value === "half";
+
+        yield* roots.showPlugins([todo, alpha, hooksOnly]);
+        yield* roots.showPlugins([todo, alpha, zeta]);
+        yield* roots.showPlugins([todo, alpha]);
+        expect(kept()).toBe(true);
+
+        yield* roots.showPlugins([todo, zeta]);
+        yield* settled(() => input() !== null && input() !== typed);
+        expect(input()?.value).toBe("");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
     "shows a Feature that shows another plugin's Feature, as every loaded plugin's Features are in each root",
     () =>
       Effect.gen(function* () {
@@ -276,7 +322,7 @@ describe("the content of a tab", () => {
     () =>
       Effect.gen(function* () {
         const plugins = [
-          yield* greetFrom("acme/zeta", "Zeta"),
+          yield* greetFrom("acme/zeta", "Zeta", sha("b"), "Bye"),
           yield* greetFrom("acme/alpha", "Alpha"),
           yield* todoFrom(sha("a")),
         ];
@@ -293,7 +339,7 @@ describe("the content of a tab", () => {
       }).pipe(Effect.scoped),
   );
 
-  it.effect("holds the layer of every loaded plugin while it shows a Feature", () =>
+  it.effect("holds the layer of every plugin whose Feature it has while it shows a Feature", () =>
     Effect.gen(function* () {
       let holders = 0;
       const counted = Effect.acquireRelease(

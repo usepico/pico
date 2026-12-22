@@ -6,7 +6,17 @@ import { LoopApi } from "@usepico/loop/api";
 import { FoldApi } from "@usepico/fold/api";
 import { Sqlite } from "@usepico/sqlite";
 import { SessionId, TranscriptApi } from "@usepico/transcript/api";
-import { create, noticeIn, read, render, S1, S2, withLedger, write } from "../test/ledger.ts";
+import {
+  create,
+  noticeIn,
+  read,
+  render,
+  S1,
+  S2,
+  search,
+  withLedger,
+  write,
+} from "../test/ledger.ts";
 
 const S3 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TV");
 
@@ -25,7 +35,96 @@ const sessionsIn = (dir: string) =>
     ),
   );
 
+// The versions whose words the FTS index of the store in dir holds.
+const indexedIn = (dir: string) =>
+  Effect.scoped(
+    Effect.flatMap(Sqlite.open(`${dir}/fold/ledger.db`, {}), (sql) =>
+      Effect.orDie(
+        Effect.map(
+          sql<{ readonly rowid: number }>`SELECT rowid FROM ledger_words ORDER BY rowid`,
+          (rows) => rows.map(({ rowid }) => rowid),
+        ),
+      ),
+    ),
+  );
+
+// The versions the ledger_shown table of the store in dir holds.
+const shownIn = (dir: string) =>
+  Effect.scoped(
+    Effect.flatMap(Sqlite.open(`${dir}/fold/ledger.db`, {}), (sql) =>
+      Effect.orDie(
+        Effect.map(
+          sql<{ readonly version: number }>`SELECT version FROM ledger_shown ORDER BY version`,
+          (rows) => rows.map(({ version }) => version),
+        ),
+      ),
+    ),
+  );
+
+// The sessions whose latest request's view the ledger_views table of the store in dir holds.
+const viewsIn = (dir: string) =>
+  Effect.scoped(
+    Effect.flatMap(Sqlite.open(`${dir}/fold/ledger.db`, {}), (sql) =>
+      Effect.orDie(
+        Effect.map(
+          sql<{ readonly session: string }>`SELECT session FROM ledger_views ORDER BY session`,
+          (rows) => rows.map(({ session }) => session),
+        ),
+      ),
+    ),
+  );
+
+// What ledger_search answers session for query, without its text.
+const found = (session: SessionId, query: string) =>
+  Effect.map(Actions.call(search, { session, query }), ({ hits, total }) => ({
+    total,
+    hits: hits.map(({ version, session: of }) => ({ version, session: of })),
+  }));
+
 describe("a deleted session", () => {
+  it.effect(
+    "is no longer found by ledger_search, which counts only the versions of live sessions, and leaves no word in the index",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const value = yield* withLedger(
+          () =>
+            Effect.gen(function* () {
+              yield* create(S1);
+              yield* create(S2);
+              const entry = { key: "status/daemon", summary: "daemon on abc" };
+              yield* Actions.call(write, { session: S1, ...entry });
+              yield* Actions.call(write, { session: S2, ...entry });
+              yield* render(S1);
+              yield* render(S2);
+              const before = yield* found(S2, "abc");
+              yield* Actions.call(LoopApi.actions.archive, { session: S1, archived: true });
+              yield* Actions.call(LoopApi.actions.delete, { session: S1 });
+              return { before, after: yield* found(S2, "abc") };
+            }),
+          { dir },
+        );
+        expect({
+          ...value,
+          indexed: yield* indexedIn(dir),
+          shown: yield* shownIn(dir),
+          views: yield* viewsIn(dir),
+        }).toStrictEqual({
+          before: {
+            total: 2,
+            hits: [
+              { version: 2, session: S2 },
+              { version: 1, session: S1 },
+            ],
+          },
+          after: { total: 1, hits: [{ version: 2, session: S2 }] },
+          indexed: [2],
+          shown: [2],
+          views: [S2],
+        });
+      }).pipe(Effect.scoped),
+  );
+
   it.effect(
     "has its ledger versions removed, and a delete with none left succeeds; another session keeps its own",
     () =>
@@ -55,7 +154,7 @@ describe("a deleted session", () => {
         );
         expect({ ...value, sessions: yield* sessionsIn(dir) }).toStrictEqual({
           deleted: ["Deleted", "Deleted"],
-          gone: "this session has no ledger version 1",
+          gone: "no ledger version 1",
           kept: { key: "status/daemon", summary: "daemon on abc" },
           sessions: [S2],
         });
@@ -73,10 +172,17 @@ describe("a deleted session", () => {
             Effect.gen(function* () {
               yield* create(S1);
               yield* create(S2);
-              return {
-                gone: yield* Actions.call(write, { session: S1, ...entry }),
+              const written = {
+                gone: yield* Actions.call(write, {
+                  session: S1,
+                  ...entry,
+                  summary: "daemon on xyz",
+                }),
                 kept: yield* Actions.call(write, { session: S2, ...entry }),
               };
+              yield* render(S1);
+              yield* render(S2);
+              return written;
             }),
           { dir },
         );
@@ -99,14 +205,50 @@ describe("a deleted session", () => {
             }),
           { dir },
         );
-        expect({ deleted: deleted._tag, ...value, sessions: yield* sessionsIn(dir) }).toStrictEqual(
-          {
-            deleted: "Deleted",
-            gone: "this session has no ledger version 1",
-            kept: entry,
-            sessions: [S2],
-          },
+        const swept = {
+          sessions: yield* sessionsIn(dir),
+          indexed: yield* indexedIn(dir),
+          shown: yield* shownIn(dir),
+          views: yield* viewsIn(dir),
+        };
+        const searched = yield* withLedger(() => found(S2, "xyz"), { dir });
+        expect({ deleted: deleted._tag, ...value, found: searched, ...swept }).toStrictEqual({
+          deleted: "Deleted",
+          gone: "no ledger version 1",
+          kept: entry,
+          found: { total: 0, hits: [] },
+          sessions: [S2],
+          indexed: [2],
+          shown: [2],
+          views: [S2],
+        });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "deleted while pico/fold was off with no ledger version has the view of its latest request removed when pico/fold starts again",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        yield* withLedger(
+          () =>
+            Effect.gen(function* () {
+              yield* create(S1);
+              yield* render(S1);
+            }),
+          { dir },
         );
+        const before = yield* viewsIn(dir);
+        yield* withLedger(
+          () =>
+            Effect.gen(function* () {
+              yield* Actions.call(LoopApi.actions.archive, { session: S1, archived: true });
+              yield* Actions.call(LoopApi.actions.delete, { session: S1 });
+            }),
+          { dir, fold: false },
+        );
+        yield* withLedger(() => Effect.void, { dir });
+        expect({ before, after: yield* viewsIn(dir) }).toStrictEqual({ before: [S1], after: [] });
       }).pipe(Effect.scoped),
   );
 });
@@ -152,18 +294,20 @@ const writesBeforeList = Plugin.define(Plugin.api("acme/before-list", {}), {
     }),
 });
 
-// Writes a version of S1, then deletes S1 while pico/fold is off, and creates it again when recreate.
+// Writes a version of S1 that a request of S1 shows, then deletes S1 while pico/fold is off, and creates it again when recreate.
 const deletedWhileOff = (dir: string, recreate = false) =>
   Effect.gen(function* () {
     const written = yield* withLedger(
       () =>
         Effect.gen(function* () {
           yield* create(S1);
-          return yield* Actions.call(write, {
+          const version = yield* Actions.call(write, {
             session: S1,
             key: "status/daemon",
             summary: "daemon on abc",
           });
+          yield* render(S1);
+          return version;
         }),
       { dir },
     );
@@ -194,7 +338,7 @@ describe("a version of a session deleted while pico/fold was off", () => {
         { dir, plugins: [["no-list", listBlocked]] },
       );
       expect({ value, sessions: yield* sessionsIn(dir) }).toStrictEqual({
-        value: "this session has no ledger version 1",
+        value: "no ledger version 1",
         sessions: [S1],
       });
     }).pipe(Effect.scoped),
@@ -217,8 +361,53 @@ describe("a version of a session deleted while pico/fold was off", () => {
           { dir },
         );
         expect(value).toStrictEqual({
-          read: "this session has no ledger version 1",
+          read: "no ledger version 1",
           notice: undefined,
+        });
+      }).pipe(Effect.scoped),
+  );
+});
+
+describe("ledger_search, for a session deleted while pico/fold was off", () => {
+  it.effect("finds none of its versions when the start-up sweep fails, and drops their words", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      yield* deletedWhileOff(dir);
+      const value = yield* withLedger(() => found(S2, "abc"), {
+        dir,
+        plugins: [["no-list", listBlocked]],
+      });
+      expect({ value, indexed: yield* indexedIn(dir) }).toStrictEqual({
+        value: { total: 0, hits: [] },
+        indexed: [],
+      });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "finds only the versions of a session created since under the same id, and counts only those",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        yield* deletedWhileOff(dir, true);
+        const value = yield* withLedger(
+          () =>
+            Effect.gen(function* () {
+              const before = yield* found(S1, "abc");
+              yield* Actions.call(write, {
+                session: S1,
+                key: "status/daemon",
+                summary: "daemon on abc again",
+              });
+              yield* render(S1);
+              return { before, after: yield* found(S1, "abc") };
+            }),
+          { dir, plugins: [["no-list", listBlocked]] },
+        );
+        expect({ ...value, indexed: yield* indexedIn(dir) }).toStrictEqual({
+          before: { total: 0, hits: [] },
+          after: { total: 1, hits: [{ version: 2, session: S1 }] },
+          indexed: [2],
         });
       }).pipe(Effect.scoped),
   );

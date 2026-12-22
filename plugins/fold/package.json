@@ -8,9 +8,11 @@
     "./notice": "./src/notice.ts"
   },
   "dependencies": {
+    "@usepico/fts": "workspace:*",
     "@usepico/kernel-api": "workspace:*",
     "@usepico/loop": "workspace:*",
     "@usepico/sqlite": "workspace:*",
+    "@usepico/time-text": "workspace:*",
     "@usepico/tools": "workspace:*",
     "@usepico/transcript": "workspace:*",
     "effect": "catalog:"
@@ -18,6 +20,7 @@
   "devDependencies": {
     "@usepico/compaction": "workspace:*",
     "@usepico/kernel": "workspace:*",
-    "@usepico/models": "workspace:*"
+    "@usepico/models": "workspace:*",
+    "@usepico/rewind": "workspace:*"
   }
 }

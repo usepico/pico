@@ -1,0 +1,8 @@
+{
+  "name": "@usepico/fts",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./words": "./src/words.ts"
+  }
+}

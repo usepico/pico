@@ -1,5 +1,6 @@
 // Runs pico/fold on a real kernel with the real pico/transcript, pico/loop and pico/tools, beside a
 // pico/models double whose requests wait until the test answers them.
+import { afterAll, beforeAll, vi } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import type * as Schema from "effect/Schema";
 import { fold } from "@usepico/fold";
@@ -23,6 +24,17 @@ import { transcript } from "@usepico/transcript";
 import { SessionId } from "@usepico/transcript/api";
 
 export { text } from "@usepico/models/testing";
+
+// Sets the daemon's local time zone to Asia/Shanghai, UTC+8 all year, for the tests of the calling
+// file, so the TestClock's start, the epoch, shows in a ledger line as 1970-01-01T08:00:00+08:00.
+export const inShanghai = () => {
+  beforeAll(() => {
+    vi.stubEnv("TZ", "Asia/Shanghai");
+  });
+  afterAll(() => {
+    vi.unstubAllEnvs();
+  });
+};
 
 export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 export const S2 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TS");
@@ -80,7 +92,7 @@ export const send = (words: string, session: SessionId = S1) =>
 
 export const runsEnded = (count: number, session: SessionId = S1) => until(session, runEnds(count));
 
-type Tool = "ledger_write" | "ledger_invalidate" | "ledger_read";
+type Tool = "ledger_write" | "ledger_invalidate" | "ledger_read" | "ledger_search";
 
 // A reply that calls one ledger tool.
 export const calling = (tool: Tool, input: Schema.Json) => calls(tool, input, `call_${tool}`);
@@ -115,12 +127,12 @@ export const render = (session: SessionId = S1) =>
     "messages" in rendered ? Effect.succeed(rendered) : Effect.die("render answered NoSession"),
   );
 
-export const { write, invalidate, read } = FoldApi.actions;
+export const { write, invalidate, read, search } = FoldApi.actions;
 
 // The system part about ledger that pico/fold adds to every request.
 export const rule = [
   "# Ledger",
-  "Ledger entries outlast runs and come back in a <ledger> notice at the end of every request: one line per entry, newest first, with its key, #version, the run that wrote it and its summary, and [body] when ledger_read has more. The notice holds at most 8 KB and leaves out the oldest entries that do not fit. Keep there what later runs will need that your replies leave out. Writing a key that holds an entry replaces the entry; invalidate an entry once it is wrong or no longer matters.",
+  "Ledger entries outlast runs and come back in a <ledger> notice at the end of every request: one line per entry, newest first, with its key, #version, the time it was written and its summary, and [body] when ledger_read has more. The notice holds at most 8 KB and leaves out the oldest entries that do not fit. Keep there what later runs will need that your replies leave out. Writing a key that holds an entry replaces the entry; invalidate an entry once it is wrong or no longer matters. ledger_search searches every session's entries as of that session's latest request, including those its notice left out.",
 ].join("\n");
 
 export const notice = (...lines: ReadonlyArray<string>) =>

@@ -9,6 +9,7 @@ import { read, runsEnded, S1, search, withHistory } from "../test/history.ts";
 
 const allowedNames = ["pico/history", "pico/transcript", "pico/tools"];
 const allowedPackages = [
+  "@usepico/fts/words",
   "@usepico/kernel-api",
   "@usepico/loop/api",
   "@usepico/sqlite",

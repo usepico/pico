@@ -29,6 +29,9 @@
         "effect": "catalog:",
       },
     },
+    "packages/fts": {
+      "name": "@usepico/fts",
+    },
     "packages/host": {
       "name": "@usepico/host",
       "dependencies": {
@@ -95,6 +98,12 @@
       "dependencies": {
         "@effect/platform-bun": "catalog:",
         "@effect/sql-sqlite-bun": "catalog:",
+        "effect": "catalog:",
+      },
+    },
+    "packages/time-text": {
+      "name": "@usepico/time-text",
+      "dependencies": {
         "effect": "catalog:",
       },
     },
@@ -184,9 +193,11 @@
     "plugins/fold": {
       "name": "@usepico/fold",
       "dependencies": {
+        "@usepico/fts": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
         "@usepico/loop": "workspace:*",
         "@usepico/sqlite": "workspace:*",
+        "@usepico/time-text": "workspace:*",
         "@usepico/tools": "workspace:*",
         "@usepico/transcript": "workspace:*",
         "effect": "catalog:",
@@ -195,11 +206,13 @@
         "@usepico/compaction": "workspace:*",
         "@usepico/kernel": "workspace:*",
         "@usepico/models": "workspace:*",
+        "@usepico/rewind": "workspace:*",
       },
     },
     "plugins/history": {
       "name": "@usepico/history",
       "dependencies": {
+        "@usepico/fts": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
         "@usepico/loop": "workspace:*",
         "@usepico/sqlite": "workspace:*",
@@ -931,6 +944,8 @@
 
     "@usepico/fold": ["@usepico/fold@workspace:plugins/fold"],
 
+    "@usepico/fts": ["@usepico/fts@workspace:packages/fts"],
+
     "@usepico/history": ["@usepico/history@workspace:plugins/history"],
 
     "@usepico/host": ["@usepico/host@workspace:packages/host"],
@@ -964,6 +979,8 @@
     "@usepico/skills": ["@usepico/skills@workspace:plugins/skills"],
 
     "@usepico/sqlite": ["@usepico/sqlite@workspace:packages/sqlite"],
+
+    "@usepico/time-text": ["@usepico/time-text@workspace:packages/time-text"],
 
     "@usepico/tools": ["@usepico/tools@workspace:plugins/tools"],
 

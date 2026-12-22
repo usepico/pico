@@ -2,8 +2,8 @@ import * as Effect from "effect/Effect";
 import type * as SqlClient from "effect/sql/SqlClient";
 import { Sqlite } from "@usepico/sqlite";
 import type { Seq, SessionId } from "@usepico/transcript/api";
+import { indexedText } from "@usepico/fts/words";
 import indexTables from "./migrations/0001-index.ts";
-import { indexedText } from "./words.ts";
 
 export type Role = "user" | "assistant";
 

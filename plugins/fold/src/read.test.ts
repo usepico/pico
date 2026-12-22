@@ -4,6 +4,7 @@ import { type ActionFailed, Actions } from "@usepico/kernel-api";
 import { Version } from "@usepico/fold/api";
 import {
   create,
+  inShanghai,
   invalidate,
   notice,
   noticeIn,
@@ -14,6 +15,8 @@ import {
   withLedger,
   write,
 } from "../test/ledger.ts";
+
+inShanghai();
 
 // The code and message of a call that should fail.
 const failureOf = <A, R>(call: Effect.Effect<A, ActionFailed, R>) =>
@@ -82,7 +85,7 @@ describe("ledger_write, ledger_invalidate and ledger_read", () => {
         );
         expect(value).toStrictEqual({
           refused: Array.from({ length: 9 }, () => "Invalid"),
-          none: { reason: "Failed", message: "this session has no ledger version 1" },
+          none: { reason: "Failed", message: "no ledger version 1" },
           version: 1,
           read: {
             key: "finding/lru",
@@ -90,19 +93,18 @@ describe("ledger_write, ledger_invalidate and ledger_read", () => {
             body: atCap,
           },
           notice: notice(
-            "finding/lru #1 (this run): policy.ts sets the cap that lru.ts enforces [body]",
+            "finding/lru #1 (1970-01-01T08:00:00+08:00): policy.ts sets the cap that lru.ts enforces [body]",
           ),
         });
       }).pipe(Effect.scoped),
   );
 
   it.effect(
-    "read a version without a body as its key and summary, and fail for a version of another session and for an invalidation",
+    "read a version without a body as its key and summary, a version of a session created before the reader's also with that session, and fail for an invalidation",
     () =>
       Effect.gen(function* () {
         const value = yield* withLedger(() =>
           Effect.gen(function* () {
-            yield* create(S2);
             yield* create(S1);
             const { version: written } = yield* Actions.call(write, {
               session: S1,
@@ -113,9 +115,10 @@ describe("ledger_write, ledger_invalidate and ledger_read", () => {
               session: S1,
               key: "status/daemon",
             });
+            yield* create(S2);
             return {
               own: yield* Actions.call(read, { session: S1, version: written }),
-              other: yield* failureOf(Actions.call(read, { session: S2, version: written })),
+              other: yield* Actions.call(read, { session: S2, version: written }),
               invalidate: yield* failureOf(
                 Actions.call(read, { session: S1, version: invalidated }),
               ),
@@ -124,7 +127,7 @@ describe("ledger_write, ledger_invalidate and ledger_read", () => {
         );
         expect(value).toStrictEqual({
           own: { key: "status/daemon", summary: "daemon on abc" },
-          other: { reason: "Failed", message: "this session has no ledger version 1" },
+          other: { key: "status/daemon", summary: "daemon on abc", session: S1 },
           invalidate: {
             reason: "Failed",
             message: "ledger version 2 invalidated status/daemon and holds no text",
@@ -156,8 +159,8 @@ describe("ledger_write, ledger_invalidate and ledger_read", () => {
         );
         expect(value).toBe(
           notice(
-            `${longestKey} #2 (this run): ${longestSummary} [body]`,
-            "status/daemon #1 (this run): daemon on abc",
+            `${longestKey} #2 (1970-01-01T08:00:00+08:00): ${longestSummary} [body]`,
+            "status/daemon #1 (1970-01-01T08:00:00+08:00): daemon on abc",
           ),
         );
       }).pipe(Effect.scoped),

@@ -22,6 +22,8 @@ type LayerName =
   | "kernel-api"
   | "kernel"
   | "sqlite"
+  | "fts"
+  | "time-text"
   | "desktop"
   | "plugin"
   | "host"
@@ -41,6 +43,8 @@ const layers: Readonly<Record<LayerName, Layer>> = {
   "kernel-api": { dir: "packages/kernel-api", imports: [] },
   kernel: { dir: "packages/kernel", imports: ["kernel-api"] },
   sqlite: { dir: "packages/sqlite", imports: [] },
+  fts: { dir: "packages/fts", imports: [] },
+  "time-text": { dir: "packages/time-text", imports: [] },
   // The desktop app, a client of pico/server rather than a plugin. It comes before plugin, whose
   // plugins/* would read it as plugins/ui.
   desktop: {
@@ -51,7 +55,7 @@ const layers: Readonly<Record<LayerName, Layer>> = {
   },
   plugin: {
     dir: "plugins/*",
-    imports: ["kernel-api", "sqlite", "plugin"],
+    imports: ["kernel-api", "sqlite", "fts", "time-text", "plugin"],
     testImports: ["kernel"],
   },
   host: {

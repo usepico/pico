@@ -10,6 +10,7 @@ import { Seq, TranscriptApi } from "@usepico/transcript/api";
 import {
   calling,
   create,
+  inShanghai,
   notice,
   noticeIn,
   render,
@@ -24,6 +25,8 @@ import {
 } from "../test/ledger.ts";
 import { rule as endedRunsRule } from "../test/prune.ts";
 
+inShanghai();
+
 // Writes an acme-hidden entry to S1 and answers its seq.
 const writeHidden = Effect.gen(function* () {
   yield* Actions.call(TranscriptApi.actions.write, {
@@ -36,7 +39,7 @@ const writeHidden = Effect.gen(function* () {
 
 describe("the ledger notice", () => {
   it.effect(
-    "ends every request after a write with each key's newest version, labeled by the runs started since, until the key is invalidated; the rule and the ledger tools come with every request",
+    "ends every request after a write with each key's newest version, with the time it was written, until the key is invalidated; the rule and the ledger tools come with every request",
     () =>
       Effect.gen(function* () {
         const requests = yield* withLedger(({ answer }) =>
@@ -68,10 +71,10 @@ describe("the ledger notice", () => {
         ]);
         expect(requests.map(({ messages }) => noticeIn(messages))).toStrictEqual([
           undefined,
-          notice("status/daemon #1 (this run): daemon on abc"),
-          notice("status/daemon #1 (1 run ago): daemon on abc"),
-          notice("status/daemon #1 (2 runs ago): daemon on abc"),
-          notice("status/daemon #2 (this run): daemon on def"),
+          notice("status/daemon #1 (1970-01-01T08:00:00+08:00): daemon on abc"),
+          notice("status/daemon #1 (1970-01-01T08:00:00+08:00): daemon on abc"),
+          notice("status/daemon #1 (1970-01-01T08:00:00+08:00): daemon on abc"),
+          notice("status/daemon #2 (1970-01-01T08:00:00+08:00): daemon on def"),
           undefined,
         ]);
         expect(requests.map(({ system }) => system)).toStrictEqual(
@@ -79,7 +82,9 @@ describe("the ledger notice", () => {
         );
         expect(
           requests.map(({ tools }) => tools?.map(({ name }) => name).toSorted()),
-        ).toStrictEqual(requests.map(() => ["ledger_invalidate", "ledger_read", "ledger_write"]));
+        ).toStrictEqual(
+          requests.map(() => ["ledger_invalidate", "ledger_read", "ledger_search", "ledger_write"]),
+        );
       }).pipe(Effect.scoped),
   );
 
@@ -130,9 +135,9 @@ describe("the ledger notice", () => {
           { handlers: hiding },
         );
         expect(value.map(noticeIn)).toStrictEqual([
-          notice("status/daemon #2 (this run): daemon on def"),
-          notice("status/daemon #1 (this run): daemon on abc"),
-          notice("status/daemon #1 (1 run ago): daemon on abc"),
+          notice("status/daemon #2 (1970-01-01T08:00:00+08:00): daemon on def"),
+          notice("status/daemon #1 (1970-01-01T08:00:00+08:00): daemon on abc"),
+          notice("status/daemon #1 (1970-01-01T08:00:00+08:00): daemon on abc"),
         ]);
       }).pipe(Effect.scoped),
   );
@@ -166,7 +171,9 @@ describe("the ledger notice", () => {
             }),
           { plugins: [["drop", dropping]] },
         );
-        expect(noticeIn(value.messages)).toBe(notice("status/daemon #1 (this run): daemon on abc"));
+        expect(noticeIn(value.messages)).toBe(
+          notice("status/daemon #1 (1970-01-01T08:00:00+08:00): daemon on abc"),
+        );
       }).pipe(Effect.scoped),
   );
 
@@ -294,7 +301,7 @@ describe("a version whose anchor an init request handler hides", () => {
           role: "user",
           parts: [{ type: "text", text: "[from acme/early]\nunrelated" }],
         });
-        expect(noticeIn(messages)).toBe(notice("x #1 (this run): old visible"));
+        expect(noticeIn(messages)).toBe(notice("x #1 (1970-01-01T08:00:00+08:00): old visible"));
       }).pipe(Effect.scoped),
   );
 });
@@ -339,9 +346,14 @@ describe("the ledger notice while a tool call of the run executes", () => {
           role: "user",
           parts: [{ type: "text", text: "U1" }],
         });
-        expect(noticeIn(value.rendered)).toBe(notice("a #1 (1 run ago): before the run"));
+        expect(noticeIn(value.rendered)).toBe(
+          notice("a #1 (1970-01-01T08:00:00+08:00): before the run"),
+        );
         expect(noticeIn(value.next)).toBe(
-          notice("b #2 (this run): during the call", "a #1 (1 run ago): before the run"),
+          notice(
+            "b #2 (1970-01-01T08:00:00+08:00): during the call",
+            "a #1 (1970-01-01T08:00:00+08:00): before the run",
+          ),
         );
       }).pipe(Effect.scoped),
   );
@@ -385,7 +397,9 @@ describe("the ledger notice beside pico/compaction", () => {
           },
         ],
       });
-      expect(noticeIn(value.messages)).toBe(notice("x #1 (this run): daemon on abc"));
+      expect(noticeIn(value.messages)).toBe(
+        notice("x #1 (1970-01-01T08:00:00+08:00): daemon on abc"),
+      );
     }).pipe(Effect.scoped),
   );
 });

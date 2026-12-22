@@ -440,13 +440,6 @@ replace = '    handlers: loaded.slice(0, 1).flatMap(({ plugin, hooks }) =>'
 catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness = 'vitest-large', title = "shows an entry that no plugin draws as one line with its kind and data, merges notes by acme/notes-ui into one row it draws, skips the rows hook handlers of acme/squatter-ui and acme/broken-ui with a warning each, and shows the notes as lines once acme/notes-ui is off" }
 
 [[mutant]]
-id = "desktop plugins: the window names no plugin's Features as loaded"
-file = 'plugins/ui/desktop/src/page/service/loaded.ts'
-find = 'features: new Set(loaded.flatMap(({ features }) => features)),'
-replace = 'features: new Set<string>(),'
-catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness = 'vitest-large', title = "folds the thinking and tool call of a turn into one row that says how long the work took, shows its steps when clicked and a step's input and result when that is clicked, and collapses each again" }
-
-[[mutant]]
 id = "desktop window: a bundle is imported from no URL"
 file = 'plugins/ui/desktop/src/page/window.ts'
 find = 'Effect.tryPromise({ try: (): Promise<unknown> => import(url), catch: String })'

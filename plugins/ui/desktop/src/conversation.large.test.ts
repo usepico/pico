@@ -340,6 +340,44 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
+    "draws the notes of an open conversation by acme/notes-ui once it is turned on and pico restarts, with no error while the tab still has the Features it opened with",
+    () =>
+      Effect.gen(function* () {
+        const { home, daemon, script } = yield* demoHome(enabled("@acme/notes-ui", false));
+        const window = yield* launch(home.home, yield* tempDir);
+        const messages = yield* consoleOf(window);
+        yield* openS1(window);
+        yield* runsEnded(script, s1, 1);
+        const before = yield* rowsShown(window, s1);
+        yield* written(script, s1, "acme-note", { text: "a" });
+        yield* written(script, s1, "acme-note", { text: "b" });
+        yield* shownWithin(window, s1, 'acme-note: {"text":"b"}', 5_000);
+
+        yield* daemon.stop;
+        yield* settled(statusOf(window), (status) => status === "Disconnected");
+        const file = `${home.home}/user/pico.toml`;
+        yield* writeFile(
+          file,
+          (yield* readFile(file)).replace(
+            enabled("@acme/notes-ui", false),
+            enabled("@acme/notes-ui", true),
+          ),
+        );
+        yield* startDaemon(home);
+        yield* settled(statusOf(window), (status) => status === "Connected");
+        yield* shownWithin(window, s1, "2 notes: a, b", 10_000);
+        expect(yield* rowsShown(window, s1)).toStrictEqual([
+          ...before,
+          { type: "acme/notes-ui/notes", text: "2 notes: a, b" },
+        ]);
+        expect(messages.filter((message) => message.includes("nothing provides"))).toStrictEqual(
+          [],
+        );
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
     "shows in the + menu why a plugin whose ui module is not a UiPlugin of its own shows nothing, and the tree and the conversation still work",
     () =>
       Effect.gen(function* () {

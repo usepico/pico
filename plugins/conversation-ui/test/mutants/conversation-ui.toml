@@ -170,23 +170,30 @@ catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "
 [[mutant]]
 id = 'conversation-ui: a row whose view nobody provides still renders that view'
 file = 'plugins/conversation-ui/src/ui/row-list.ts'
-find = 'value.includes(viewName(row.type))'
+find = 'provided.includes(viewName(row.type))'
 replace = 'true'
 catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "draws the rows another UI plugin's rows handler makes with that plugin's RowView, skips the handlers that throw or add a row of conversation-ui's type, and shows those rows as lines again once the plugin leaves" }
 
 [[mutant]]
 id = "conversation-ui: no row is drawn by its view"
 file = 'plugins/conversation-ui/src/ui/row-list.ts'
-find = 'value.includes(viewName(row.type))'
+find = 'provided.includes(viewName(row.type))'
 replace = 'false'
 catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "draws the rows another UI plugin's rows handler makes with that plugin's RowView, skips the handlers that throw or add a row of conversation-ui's type, and shows those rows as lines again once the plugin leaves" }
 
 [[mutant]]
-id = 'conversation-ui: the provided Features are answered from the cache after the plugins change'
+id = "conversation-ui: a row is drawn by its view though the list's context lacks it"
 file = 'plugins/conversation-ui/src/ui/row-list.ts'
-find = '  idleTimeToLive: "0 millis",'
-replace = ''
-catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness = 'vitest-large', title = "shows an entry that no plugin draws as one line with its kind and data, merges notes by acme/notes-ui into one row it draws, skips the rows hook handlers of acme/squatter-ui and acme/broken-ui with a warning each, and shows the notes as lines once acme/notes-ui is off" }
+find = 'provided.includes(viewName(row.type))'
+replace = 'row.type !== "pico/conversation-ui/entry"'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows a row as a line while the RowView that draws it is missing from the context the conversation mounted with, though its plugin's rows handler already runs" }
+
+[[mutant]]
+id = "ui client: provided names no Feature of the context it runs in"
+file = 'plugins/ui/src/ui-plugin.ts'
+find = 'key.startsWith(featureKey) ? key.slice(featureKey.length) : undefined,'
+replace = 'undefined,'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "draws the rows another UI plugin's rows handler makes with that plugin's RowView, skips the handlers that throw or add a row of conversation-ui's type, and shows those rows as lines again once the plugin leaves" }
 
 [[mutant]]
 id = 'conversation-ui: open work does not count up'

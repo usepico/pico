@@ -212,6 +212,23 @@ describe("the conversation", () => {
   );
 
   it.effect(
+    "shows a row as a line while the RowView that draws it is missing from the context the conversation mounted with, though its plugin's rows handler already runs",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* daemonDouble;
+        yield* daemon.follow([said("hi"), entry(s1, "acme-note", { text: "a" })]);
+        const { element, load } = yield* show(daemon, s1);
+        yield* settled(() => rowsOf(element).length === 2);
+        yield* load([notesUi]);
+        yield* settled(() => rowsOf(element)[1]?.startsWith("acme/notes-ui/notes") === true);
+        expect(rowsOf(element)).toStrictEqual([
+          "pico/conversation-ui/user: User hi",
+          'acme/notes-ui/notes: acme/notes-ui/notes: {"text":"a"}',
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
     "shows each entry once when follow starts over in the middle of a group it delivers",
     () =>
       Effect.gen(function* () {

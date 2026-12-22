@@ -1,7 +1,7 @@
 // Shows pico/conversation-ui's Conversation in a happy-dom element the way the window does: every
-// given UI plugin's Features in the root's context, their rows hook handlers and Features in
-// UiPlugin.Loaded, which the test can change, over a Daemon double whose follow the test feeds and
-// whose pico/loop/send calls it records.
+// given UI plugin's Features in the root's context and their rows hook handlers in UiPlugin.Loaded,
+// which the test can change while the root keeps its context, over a Daemon double whose follow the
+// test feeds and whose pico/loop/send calls it records.
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -10,7 +10,6 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as TestClock from "effect/testing/TestClock";
-import * as Feature from "effect/ui/Feature";
 import * as Query from "effect/ui/Query";
 import * as BrowserHost from "effect/ui/html/BrowserHost";
 import * as Html from "effect/ui/html/Html";
@@ -55,9 +54,6 @@ const Root = Html.component({
 });
 
 const contributionsOf = (plugins: ReadonlyArray<UiPlugin.Defined>): UiPlugin.Contributions => ({
-  features: new Set(
-    plugins.flatMap(({ api }) => api.features.map((feature) => feature[Feature.TypeId].name)),
-  ),
   handlers: plugins.flatMap(({ api, hooks }) =>
     hooks.map((handler) => ({ ...handler, plugin: api.name })),
   ),
@@ -95,7 +91,8 @@ export const daemonDouble = Effect.gen(function* () {
 const dom = globalThis as unknown as Window;
 
 // Shows the session's Conversation with conversation-ui and the other UI plugins loaded, and answers
-// the element and a way to load another set of UI plugins, as the window does when plugins change.
+// the element and a way to load another set of UI plugins' hook handlers, as the window does when
+// plugins change before it mounts the tab again.
 export const show = (
   double: Effect.Success<typeof daemonDouble>,
   session: SessionId,

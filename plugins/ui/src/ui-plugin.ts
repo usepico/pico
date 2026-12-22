@@ -1,13 +1,13 @@
 import type * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Predicate from "effect/Predicate";
-import * as Stream from "effect/Stream";
 import type * as Feature from "effect/ui/Feature";
 import { PluginName } from "@usepico/kernel-api";
 import type { Daemon } from "./daemon.ts";
 import { bind, type Handler, type Hook, type Spec } from "./hook.ts";
 import type { Layout } from "./layout.ts";
-import { Loaded } from "./loaded.ts";
+import type { Loaded } from "./loaded.ts";
 
 export { type Contributions, Loaded } from "./loaded.ts";
 
@@ -89,9 +89,17 @@ export const define = <A extends Api>(api: A, implementation: Implementation<A>)
 
 export const isDefined = (u: unknown): u is Defined => Predicate.hasProperty(u, TypeId);
 
-// The names of the Features the window's UI plugins provide now, and again each time the plugins
-// change. Feature.render fails its caller when nothing provides the Feature, so a caller that
-// names Features no plugin may provide checks here first.
-export const provided = Loaded.useSync((loaded) =>
-  Stream.map(loaded.changes, ({ features }) => features),
+const featureKey = "feature/";
+
+// The names of the Features in the context it runs in. Feature.render fails its caller when nothing
+// provides the Feature, and a component's subscription runs in the context its Feature.render
+// reads, so a component that renders Features no plugin may provide checks there first.
+export const provided: Effect.Effect<ReadonlySet<string>> = Effect.map(
+  Effect.context<never>(),
+  (context) =>
+    new Set(
+      Array.from(context.mapUnsafe.keys(), (key) =>
+        key.startsWith(featureKey) ? key.slice(featureKey.length) : undefined,
+      ).filter(Predicate.isNotUndefined),
+    ),
 );

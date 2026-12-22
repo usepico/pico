@@ -10,7 +10,6 @@ export interface Placed {
 }
 
 export interface Contributions {
-  readonly features: ReadonlySet<string>;
   readonly handlers: ReadonlyArray<Placed>;
 }
 

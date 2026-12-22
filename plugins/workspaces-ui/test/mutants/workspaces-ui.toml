@@ -81,7 +81,7 @@ const file = AbsolutePath.make(Bun.fileURLToPath(new URL("./ui.js", import.meta.
 
 export const workspacesUi = Plugin.define(WorkspacesUiApi, {
   requires: [UiApi, ConversationUiApi],'''
-catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness = 'vitest-large', title = "opens a clicked session in a tab that says no plugin provides the conversation while pico/conversation-ui is off, and the tree still works" }
+catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness = 'vitest-large', title = "opens a clicked session in a tab that says no plugin provides the conversation while pico/conversation-ui is off, though acme/thief-ui provides it outside its name, and the tree still works" }
 
 [[mutant]]
 id = 'workspaces-ui: the + menu offers no session tree'

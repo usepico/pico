@@ -310,3 +310,19 @@ file = 'scripts/check-layout.ts'
 find = 'return own !== undefined ? [own] : (path.match(packageDir) ?? []);'
 replace = 'return path.match(packageDir) ?? [];'
 catcher = { test = 'scripts/check-layout.test.ts', title = 'asks the desktop app in plugins/ui/desktop for a README.md of its own, and not plugins/ui' }
+
+[[mutant]]
+id = 'package versions: a Cargo.toml may carry a version in its [package] table'
+file = 'scripts/check-layout.ts'
+find = '''
+    if (basename(path) === "Cargo.toml") problems.push(...cargoManifestProblems(path, text));
+'''
+replace = ''
+catcher = { test = 'scripts/check-layout.test.ts', title = 'fails a Cargo.toml whose [package] table has a version' }
+
+[[mutant]]
+id = 'package versions: the [package] table of a Cargo.toml runs past the next table header'
+file = 'scripts/check-layout.ts'
+find = '(?![ \t]*\[)'
+replace = ''
+catcher = { test = 'scripts/check-layout.test.ts', title = 'passes a Cargo.toml whose version keys sit outside its [package] table' }

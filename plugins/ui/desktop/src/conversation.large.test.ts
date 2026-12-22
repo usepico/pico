@@ -536,14 +536,19 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
-    "opens a clicked session in a tab that says no plugin provides the conversation while pico/conversation-ui is off, and the tree still works",
+    "opens a clicked session in a tab that says no plugin provides the conversation while pico/conversation-ui is off, though acme/thief-ui provides it outside its name, and the tree still works",
     () =>
       Effect.gen(function* () {
-        const { home, daemon } = yield* demoHome(enabled("@usepico/conversation-ui", false));
+        const { home, daemon } = yield* demoHome(
+          [enabled("@usepico/conversation-ui", false), enabled("@acme/thief-ui", true)].join(""),
+        );
         expect(daemon.report).toMatch(
           /^@usepico\/conversation-ui .* off +disabled in pico\.toml$/mu,
         );
         const window = yield* launch(home.home, yield* tempDir);
+        expect(yield* menuNotices(window)).toStrictEqual([
+          `acme/thief-ui provides ${conversation}, which is outside acme/thief-ui/, so the window leaves it out; to replace another plugin's Feature, name it in replaces`,
+        ]);
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* openFromMenu(window, 0, tree);
         yield* settled(treeShown(window), (shown) => shown.length > 0);
@@ -554,6 +559,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() =>
           window.page.getByText(`no plugin provides ${conversation}`).waitFor({ timeout: 5_000 }),
         );
+        expect(yield* promise(() => window.page.getByText("Stolen conversation").count())).toBe(0);
       }).pipe(Effect.scoped),
     180_000,
   );

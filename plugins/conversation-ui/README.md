@@ -6,7 +6,7 @@ Owns: the Features `pico/conversation-ui/conversation`, `pico/conversation-ui/ro
 
 Rules for other plugins:
 
-- A UI plugin changes a conversation only through the rows hook, and draws the rows of its own types with a RowView it provides; a row of a type nobody draws shows as one line of text.
+- A UI plugin draws the rows of its own types with a RowView it provides; a row of a type nobody draws shows as one line of text.
 - To change how a row looks, replace that type's RowView; to add, drop or merge rows, add a rows hook handler; replace the whole Conversation only when neither does the job.
 - A row type is `<plugin>/<name>`, named for the plugin that adds it.
 - A daemon plugin whose UI plugin hooks into conversations requires `ConversationUiApi`.

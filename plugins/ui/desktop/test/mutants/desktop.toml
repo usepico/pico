@@ -458,9 +458,27 @@ catcher = { test = 'plugins/ui/desktop/src/page/roots.test.ts', title = "shows t
 [[mutant]]
 id = "desktop chosen: a plugin replaces the original of a Feature"
 file = 'plugins/ui/desktop/src/page/service/chosen.ts'
-find = 'for (const [name, owner] of owned) features.set(`${name}/original`, owner);'
-replace = 'for (const [name, owner] of owned) if (!features.has(`${name}/original`)) features.set(`${name}/original`, owner);'
-catcher = { test = 'plugins/ui/desktop/src/page/service/chosen.test.ts', title = "gives <name>/original the owner's implementation over one a plugin replaces it with" }
+find = 'const kept = base === undefined ? undefined : owned.get(base);'
+replace = 'const kept = base === undefined ? undefined : owned.get(name);'
+catcher = { test = 'plugins/ui/desktop/src/page/service/chosen.test.ts', title = "gives <name>/original the owner's implementation over those plugins replace it with, and says the window leaves them out, but applies one while the owner is off" }
+
+[[mutant]]
+id = "desktop chosen: the original of a Feature is kept from a plugin while its owner is off"
+file = 'plugins/ui/desktop/src/page/service/chosen.ts'
+find = 'const kept = base === undefined ? undefined : owned.get(base);'
+replace = 'const kept = base === undefined ? undefined : owned.get(base) ?? all[0];'
+catcher = { test = 'plugins/ui/desktop/src/page/service/chosen.test.ts', title = "gives <name>/original the owner's implementation over those plugins replace it with, and says the window leaves them out, but applies one while the owner is off" }
+
+[[mutant]]
+id = "desktop chosen: a Feature a plugin provides outside its name shows, though the + menu says it is left out"
+file = 'plugins/ui/desktop/src/page/service/chosen.ts'
+find = '''      if (name.startsWith(own)) owned.set(name, { plugin, implementation });
+      else
+        notices.push('''
+replace = '''      owned.set(name, { plugin, implementation });
+      if (!name.startsWith(own))
+        notices.push('''
+catcher = { test = 'plugins/ui/desktop/src/page/service/chosen.test.ts', title = "leaves out a Feature a plugin provides outside its name, whether its owner is off or sorts before it" }
 
 [[mutant]]
 id = "desktop chosen: a replacement is not named"

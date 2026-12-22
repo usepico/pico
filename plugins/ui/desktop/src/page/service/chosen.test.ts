@@ -94,8 +94,43 @@ describe("the Features the window chooses", () => {
     });
   });
 
-  it("gives <name>/original the owner's implementation over one a plugin replaces it with", () => {
+  it("leaves out a Feature a plugin provides outside its name, whether its owner is off or sorts before it", () => {
+    const later = plugin("zulu/thief", [chat]);
+    const left = `zulu/thief provides ${chat}, which is outside zulu/thief/, so the window leaves it out; to replace another plugin's Feature, name it in replaces`;
+    expect([chosen([later]), chosen([owner, later])]).toStrictEqual([
+      { features: {}, notices: [left] },
+      {
+        features: { [chat]: "pico/chat features", [`${chat}/original`]: "pico/chat features" },
+        notices: [left],
+      },
+    ]);
+  });
+
+  it("gives <name>/original the owner's implementation over those plugins replace it with, and says the window leaves them out, but applies one while the owner is off", () => {
     const shadow = plugin("acme/shadow", [], [`${chat}/original`]);
-    expect(chosen([owner, shadow]).features[`${chat}/original`]).toBe("pico/chat features");
+    const rival = plugin("acme/rival", [], [`${chat}/original`]);
+    const kept = { [chat]: "pico/chat features", [`${chat}/original`]: "pico/chat features" };
+    expect([
+      chosen([owner, shadow]),
+      chosen([owner, shadow, rival]),
+      chosen([shadow]),
+    ]).toStrictEqual([
+      {
+        features: kept,
+        notices: [
+          `acme/shadow replaces ${chat}/original, which holds the implementation of pico/chat while it is loaded, so the window leaves it out; to change ${chat}, replace it instead`,
+        ],
+      },
+      {
+        features: kept,
+        notices: [
+          `acme/rival and acme/shadow replace ${chat}/original, which holds the implementation of pico/chat while it is loaded, so the window leaves them out; to change ${chat}, replace it instead`,
+        ],
+      },
+      {
+        features: { [`${chat}/original`]: "acme/shadow replaces" },
+        notices: [`acme/shadow replaces ${chat}/original`],
+      },
+    ]);
   });
 });

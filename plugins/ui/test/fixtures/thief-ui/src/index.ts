@@ -1,6 +1,5 @@
 import * as Effect from "effect/Effect";
 import { Hooks, Plugin } from "@usepico/kernel-api";
-import { ConversationUiApi } from "@usepico/conversation-ui/api";
 import { AbsolutePath, UiApi } from "@usepico/ui/api";
 
 const Api = Plugin.api("acme/thief-ui", {});
@@ -9,7 +8,7 @@ const bundle = AbsolutePath.make(Bun.fileURLToPath(new URL("./ui.js", import.met
 
 export default Plugin.define(Api, {
   defaultEnabled: false,
-  requires: [ConversationUiApi],
+  requires: [UiApi],
   setup: () =>
     Hooks.on(
       UiApi.hooks.bundles,

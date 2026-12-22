@@ -11,9 +11,9 @@ import {
   render,
   S1,
   S2,
-  withMemory,
+  withLedger,
   write,
-} from "../test/memory.ts";
+} from "../test/ledger.ts";
 
 // The code and message of a call that should fail.
 const failureOf = <A, R>(call: Effect.Effect<A, ActionFailed, R>) =>
@@ -34,12 +34,12 @@ const longKey = `${longestKey}x`;
 const longestSummary = `${"索".repeat(341)}x`;
 const longSummary = `${longestSummary}x`;
 
-describe("memory_write, memory_forget and memory_read", () => {
+describe("ledger_write, ledger_forget and ledger_read", () => {
   it.effect(
-    "refuse as invalid a body over 8192 bytes in UTF-8, a key over 256, a summary over 1024, and a key or summary that is empty or holds a line break of any kind, writing no version; keep a body of 8192 bytes, which memory_read shows and the notice marks",
+    "refuse as invalid a body over 8192 bytes in UTF-8, a key over 256, a summary over 1024, and a key or summary that is empty or holds a line break of any kind, writing no version; keep a body of 8192 bytes, which ledger_read shows and the notice marks",
     () =>
       Effect.gen(function* () {
-        const value = yield* withMemory(() =>
+        const value = yield* withLedger(() =>
           Effect.gen(function* () {
             yield* create();
             const at = (input: Partial<typeof write.input.Type>) =>
@@ -82,7 +82,7 @@ describe("memory_write, memory_forget and memory_read", () => {
         );
         expect(value).toStrictEqual({
           refused: Array.from({ length: 9 }, () => "Invalid"),
-          none: { reason: "Failed", message: "this session has no memory version 1" },
+          none: { reason: "Failed", message: "this session has no ledger version 1" },
           version: 1,
           read: {
             key: "finding/lru",
@@ -100,7 +100,7 @@ describe("memory_write, memory_forget and memory_read", () => {
     "read a version without a body as its key and summary, and fail for a version of another session and for a forget",
     () =>
       Effect.gen(function* () {
-        const value = yield* withMemory(() =>
+        const value = yield* withLedger(() =>
           Effect.gen(function* () {
             yield* create(S2);
             yield* create(S1);
@@ -122,10 +122,10 @@ describe("memory_write, memory_forget and memory_read", () => {
         );
         expect(value).toStrictEqual({
           own: { key: "status/daemon", summary: "daemon on abc" },
-          other: { reason: "Failed", message: "this session has no memory version 1" },
+          other: { reason: "Failed", message: "this session has no ledger version 1" },
           forget: {
             reason: "Failed",
-            message: "memory version 2 forgot status/daemon and holds no text",
+            message: "ledger version 2 forgot status/daemon and holds no text",
           },
         });
       }).pipe(Effect.scoped),
@@ -135,7 +135,7 @@ describe("memory_write, memory_forget and memory_read", () => {
     "show an older entry in the notice beside a newer one at the largest key, summary and body",
     () =>
       Effect.gen(function* () {
-        const value = yield* withMemory(() =>
+        const value = yield* withLedger(() =>
           Effect.gen(function* () {
             yield* create();
             yield* Actions.call(write, {

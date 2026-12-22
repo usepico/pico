@@ -6,19 +6,19 @@ import { LoopApi } from "@usepico/loop/api";
 import { FoldApi } from "@usepico/fold/api";
 import { Sqlite } from "@usepico/sqlite";
 import { SessionId, TranscriptApi } from "@usepico/transcript/api";
-import { create, noticeIn, read, render, S1, S2, withMemory, write } from "../test/memory.ts";
+import { create, noticeIn, read, render, S1, S2, withLedger, write } from "../test/ledger.ts";
 
 const S3 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TV");
 
-// The sessions whose memory versions the store in dir holds.
+// The sessions whose ledger versions the store in dir holds.
 const sessionsIn = (dir: string) =>
   Effect.scoped(
-    Effect.flatMap(Sqlite.open(`${dir}/fold/memory.db`, {}), (sql) =>
+    Effect.flatMap(Sqlite.open(`${dir}/fold/ledger.db`, {}), (sql) =>
       Effect.orDie(
         Effect.map(
           sql<{
             readonly session: string;
-          }>`SELECT DISTINCT session FROM memory_versions ORDER BY session`,
+          }>`SELECT DISTINCT session FROM ledger_versions ORDER BY session`,
           (rows) => rows.map(({ session }) => session),
         ),
       ),
@@ -27,11 +27,11 @@ const sessionsIn = (dir: string) =>
 
 describe("a deleted session", () => {
   it.effect(
-    "has its memory versions removed, and a delete with none left succeeds; another session keeps its own",
+    "has its ledger versions removed, and a delete with none left succeeds; another session keeps its own",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
-        const value = yield* withMemory(
+        const value = yield* withLedger(
           () =>
             Effect.gen(function* () {
               yield* create(S1);
@@ -55,7 +55,7 @@ describe("a deleted session", () => {
         );
         expect({ ...value, sessions: yield* sessionsIn(dir) }).toStrictEqual({
           deleted: ["Deleted", "Deleted"],
-          gone: "this session has no memory version 1",
+          gone: "this session has no ledger version 1",
           kept: { key: "status/daemon", summary: "daemon on abc" },
           sessions: [S2],
         });
@@ -63,12 +63,12 @@ describe("a deleted session", () => {
   );
 
   it.effect(
-    "deleted while pico/fold was off has its memory versions removed when pico/fold starts again; another session keeps its own",
+    "deleted while pico/fold was off has its ledger versions removed when pico/fold starts again; another session keeps its own",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
         const entry = { key: "status/daemon", summary: "daemon on abc" };
-        const { gone, kept } = yield* withMemory(
+        const { gone, kept } = yield* withLedger(
           () =>
             Effect.gen(function* () {
               yield* create(S1);
@@ -80,7 +80,7 @@ describe("a deleted session", () => {
             }),
           { dir },
         );
-        const deleted = yield* withMemory(
+        const deleted = yield* withLedger(
           () =>
             Effect.gen(function* () {
               yield* Actions.call(LoopApi.actions.archive, { session: S1, archived: true });
@@ -88,7 +88,7 @@ describe("a deleted session", () => {
             }),
           { dir, fold: false },
         );
-        const value = yield* withMemory(
+        const value = yield* withLedger(
           () =>
             Effect.gen(function* () {
               const read1 = yield* Effect.result(Actions.call(read, { session: S1, ...gone }));
@@ -102,7 +102,7 @@ describe("a deleted session", () => {
         expect({ deleted: deleted._tag, ...value, sessions: yield* sessionsIn(dir) }).toStrictEqual(
           {
             deleted: "Deleted",
-            gone: "this session has no memory version 1",
+            gone: "this session has no ledger version 1",
             kept: entry,
             sessions: [S2],
           },
@@ -126,7 +126,7 @@ const listBlocked = Plugin.define(Plugin.api("acme/no-list", {}), {
     ),
 });
 
-// Before the first call of pico/transcript/list, writes a memory version of S3 and deletes S3
+// Before the first call of pico/transcript/list, writes a ledger version of S3 and deletes S3
 // through pico/transcript, which runs no deleted hook.
 const writesBeforeList = Plugin.define(Plugin.api("acme/before-list", {}), {
   requires: [FoldApi, TranscriptApi],
@@ -155,7 +155,7 @@ const writesBeforeList = Plugin.define(Plugin.api("acme/before-list", {}), {
 // Writes a version of S1, then deletes S1 while pico/fold is off, and creates it again when recreate.
 const deletedWhileOff = (dir: string, recreate = false) =>
   Effect.gen(function* () {
-    const written = yield* withMemory(
+    const written = yield* withLedger(
       () =>
         Effect.gen(function* () {
           yield* create(S1);
@@ -167,7 +167,7 @@ const deletedWhileOff = (dir: string, recreate = false) =>
         }),
       { dir },
     );
-    yield* withMemory(
+    yield* withLedger(
       () =>
         Effect.gen(function* () {
           yield* Actions.call(LoopApi.actions.archive, { session: S1, archived: true });
@@ -189,12 +189,12 @@ describe("a version of a session deleted while pico/fold was off", () => {
     Effect.gen(function* () {
       const dir = yield* tempDir;
       const written = yield* deletedWhileOff(dir);
-      const value = yield* withMemory(
+      const value = yield* withLedger(
         () => failureOf(Actions.call(read, { session: S1, ...written })),
         { dir, plugins: [["no-list", listBlocked]] },
       );
       expect({ value, sessions: yield* sessionsIn(dir) }).toStrictEqual({
-        value: "this session has no memory version 1",
+        value: "this session has no ledger version 1",
         sessions: [S1],
       });
     }).pipe(Effect.scoped),
@@ -206,7 +206,7 @@ describe("a version of a session deleted while pico/fold was off", () => {
       Effect.gen(function* () {
         const dir = yield* tempDir;
         const written = yield* deletedWhileOff(dir, true);
-        const value = yield* withMemory(
+        const value = yield* withLedger(
           () =>
             Effect.gen(function* () {
               return {
@@ -217,7 +217,7 @@ describe("a version of a session deleted while pico/fold was off", () => {
           { dir },
         );
         expect(value).toStrictEqual({
-          read: "this session has no memory version 1",
+          read: "this session has no ledger version 1",
           notice: undefined,
         });
       }).pipe(Effect.scoped),
@@ -230,7 +230,7 @@ describe("the start-up sweep", () => {
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
-        yield* withMemory(
+        yield* withLedger(
           () =>
             Effect.gen(function* () {
               yield* create(S1);
@@ -239,7 +239,7 @@ describe("the start-up sweep", () => {
             }),
           { dir },
         );
-        yield* withMemory(() => Effect.void, {
+        yield* withLedger(() => Effect.void, {
           dir,
           plugins: [["before-list", writesBeforeList]],
         });

@@ -41,7 +41,7 @@ export interface Options extends Pick<KernelOptions, "dir" | "handlers"> {
 
 // Runs script on a kernel in a temp directory, or dir, once every plugin is up, with the handlers
 // that handlers registers as test/ui.
-export const withMemory = <A>(
+export const withLedger = <A>(
   script: (session: Session) => Script<A>,
   { plugins = [], fold: on = true, ...options }: Options = {},
 ) =>
@@ -80,9 +80,9 @@ export const send = (words: string, session: SessionId = S1) =>
 
 export const runsEnded = (count: number, session: SessionId = S1) => until(session, runEnds(count));
 
-type Tool = "memory_write" | "memory_forget" | "memory_read";
+type Tool = "ledger_write" | "ledger_forget" | "ledger_read";
 
-// A reply that calls one memory tool.
+// A reply that calls one ledger tool.
 export const calling = (tool: Tool, input: Schema.Json) => calls(tool, input, `call_${tool}`);
 
 // The newest tool result in messages, as the model reads it.
@@ -93,14 +93,14 @@ export const resultIn = (messages: ReadonlyArray<Message>) => {
   return { failed: result.failed, text: part.text };
 };
 
-// The version a memory_write or memory_forget answered in the newest tool result of messages.
+// The version a ledger_write or ledger_forget answered in the newest tool result of messages.
 export const versionIn = (messages: ReadonlyArray<Message>) => {
   const { failed, text } = resultIn(messages);
   if (failed) throw new Error(`the call failed: ${text}`);
   return (JSON.parse(text) as { readonly version: number }).version;
 };
 
-// The text of the memory notice that ends messages, or undefined when they do not end with one.
+// The text of the ledger notice that ends messages, or undefined when they do not end with one.
 export const noticeIn = (messages: ReadonlyArray<Message>) => {
   const last = messages.at(-1);
   const part = last?.role === "user" ? last.parts.at(-1) : undefined;
@@ -117,11 +117,11 @@ export const render = (session: SessionId = S1) =>
 
 export const { write, forget, read } = FoldApi.actions;
 
-// The system part about memory that pico/fold adds to every request.
+// The system part about ledger that pico/fold adds to every request.
 export const rule = [
-  "# Memory",
-  "Memory entries outlast runs and come back in a <memory> notice at the end of every request: one line per entry, newest first, with its key, #version, the run that wrote it and its summary, and [body] when memory_read has more. The notice holds at most 8 KB and leaves out the oldest entries that do not fit. Keep there what later runs will need that your replies leave out. Writing a key that holds an entry replaces the entry; forget an entry once it is wrong or no longer matters.",
+  "# Ledger",
+  "Ledger entries outlast runs and come back in a <ledger> notice at the end of every request: one line per entry, newest first, with its key, #version, the run that wrote it and its summary, and [body] when ledger_read has more. The notice holds at most 8 KB and leaves out the oldest entries that do not fit. Keep there what later runs will need that your replies leave out. Writing a key that holds an entry replaces the entry; forget an entry once it is wrong or no longer matters.",
 ].join("\n");
 
 export const notice = (...lines: ReadonlyArray<string>) =>
-  ["<memory>", ...lines, "</memory>"].join("\n");
+  ["<ledger>", ...lines, "</ledger>"].join("\n");

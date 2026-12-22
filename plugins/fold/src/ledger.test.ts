@@ -19,9 +19,9 @@ import {
   send,
   text,
   versionIn,
-  withMemory,
+  withLedger,
   write,
-} from "../test/memory.ts";
+} from "../test/ledger.ts";
 import { rule as endedRunsRule } from "../test/prune.ts";
 
 // Writes an acme-hidden entry to S1 and answers its seq.
@@ -34,17 +34,17 @@ const writeHidden = Effect.gen(function* () {
   return last ?? -1;
 });
 
-describe("the memory notice", () => {
+describe("the ledger notice", () => {
   it.effect(
-    "ends every request after a write with each key's newest version, labeled by the runs started since, until the key is forgotten; the rule and the memory tools come with every request",
+    "ends every request after a write with each key's newest version, labeled by the runs started since, until the key is forgotten; the rule and the ledger tools come with every request",
     () =>
       Effect.gen(function* () {
-        const requests = yield* withMemory(({ answer }) =>
+        const requests = yield* withLedger(({ answer }) =>
           Effect.gen(function* () {
             yield* create();
             yield* send("U1");
             const first = yield* answer(
-              calling("memory_write", { key: "status/daemon", summary: "daemon on abc" }),
+              calling("ledger_write", { key: "status/daemon", summary: "daemon on abc" }),
             );
             const afterWrite = yield* answer(text("noted"));
             yield* runsEnded(1);
@@ -53,9 +53,9 @@ describe("the memory notice", () => {
             yield* runsEnded(2);
             yield* send("U3");
             const twoRunsLater = yield* answer(
-              calling("memory_write", { key: "status/daemon", summary: "daemon on def" }),
+              calling("ledger_write", { key: "status/daemon", summary: "daemon on def" }),
             );
-            const afterRewrite = yield* answer(calling("memory_forget", { key: "status/daemon" }));
+            const afterRewrite = yield* answer(calling("ledger_forget", { key: "status/daemon" }));
             const afterForget = yield* answer(text("done"));
             yield* runsEnded(3);
             return [first, afterWrite, nextRun, twoRunsLater, afterRewrite, afterForget];
@@ -76,7 +76,7 @@ describe("the memory notice", () => {
           requests.map(() => [endedRunsRule, rule]),
         );
         expect(requests[0]?.tools?.map(({ name }) => name)).toEqual(
-          expect.arrayContaining(["memory_write", "memory_forget", "memory_read"]),
+          expect.arrayContaining(["ledger_write", "ledger_forget", "ledger_read"]),
         );
       }).pipe(Effect.scoped),
   );
@@ -101,19 +101,19 @@ describe("the memory notice", () => {
             ),
           { stage: "init" },
         );
-        const value = yield* withMemory(
+        const value = yield* withLedger(
           ({ answer }) =>
             Effect.gen(function* () {
               yield* create();
               yield* send("U1");
               yield* answer(
-                calling("memory_write", { key: "status/daemon", summary: "daemon on abc" }),
+                calling("ledger_write", { key: "status/daemon", summary: "daemon on abc" }),
               );
               yield* answer(text("noted"));
               yield* runsEnded(1);
               const from = yield* send("U2");
               yield* answer(
-                calling("memory_write", { key: "status/daemon", summary: "daemon on def" }),
+                calling("ledger_write", { key: "status/daemon", summary: "daemon on def" }),
               );
               yield* answer(text("noted"));
               const ended = yield* runsEnded(2);
@@ -152,13 +152,13 @@ describe("the memory notice", () => {
               { stage: "filter" },
             ),
         });
-        const value = yield* withMemory(
+        const value = yield* withLedger(
           ({ answer }) =>
             Effect.gen(function* () {
               yield* create();
               yield* send("U1");
               yield* answer(
-                calling("memory_write", { key: "status/daemon", summary: "daemon on abc" }),
+                calling("ledger_write", { key: "status/daemon", summary: "daemon on abc" }),
               );
               return yield* answer(text("noted"));
             }),
@@ -187,7 +187,7 @@ describe("the memory notice", () => {
           (request) => Effect.as(Ref.set(final, request.entries), request),
           { stage: "final" },
         );
-        const value = yield* withMemory(
+        const value = yield* withLedger(
           () =>
             Effect.gen(function* () {
               yield* create();
@@ -250,7 +250,7 @@ const early = (at: (request: typeof LoopApi.hooks.request.value.Type) => number)
 // Writes "old visible" under x, an acme-hidden entry, then "new hidden" under x, whose anchor is
 // the acme-hidden entry, and renders.
 const hiddenAnchor = (at: (request: typeof LoopApi.hooks.request.value.Type) => number) =>
-  withMemory(
+  withLedger(
     () =>
       Effect.gen(function* () {
         yield* create();
@@ -297,7 +297,7 @@ describe("a version whose anchor an init request handler hides", () => {
   );
 });
 
-describe("the memory notice while a tool call of the run executes", () => {
+describe("the ledger notice while a tool call of the run executes", () => {
   it.effect(
     "ends the render and the next model request, without the version written during the call in the render",
     () =>
@@ -316,7 +316,7 @@ describe("the memory notice while a tool call of the run executes", () => {
               : Effect.succeed(value),
           { stage: "init" },
         );
-        const value = yield* withMemory(
+        const value = yield* withLedger(
           ({ answer }) =>
             Effect.gen(function* () {
               yield* create();
@@ -345,10 +345,10 @@ describe("the memory notice while a tool call of the run executes", () => {
   );
 });
 
-describe("the memory notice beside pico/compaction", () => {
+describe("the ledger notice beside pico/compaction", () => {
   it.effect("ends a request whose older messages a compaction summary replaced", () =>
     Effect.gen(function* () {
-      const value = yield* withMemory(
+      const value = yield* withLedger(
         ({ answer }) =>
           Effect.gen(function* () {
             yield* create();

@@ -41,13 +41,13 @@ const store = (sql: SqlClient.SqlClient) => ({
       Effect.flatMap(
         version._tag === "Written"
           ? sql<{ readonly id: VersionId }>`
-              INSERT INTO memory_versions (session, key, anchor, summary, body, forgot)
+              INSERT INTO ledger_versions (session, key, anchor, summary, body, forgot)
               VALUES (${session}, ${version.key}, ${anchor}, ${version.summary},
                       ${version.body ?? null}, 0)
               RETURNING id
             `
           : sql<{ readonly id: VersionId }>`
-              INSERT INTO memory_versions (session, key, anchor, summary, body, forgot)
+              INSERT INTO ledger_versions (session, key, anchor, summary, body, forgot)
               VALUES (${session}, ${version.key}, ${anchor}, NULL, NULL, 1)
               RETURNING id
             `,
@@ -59,7 +59,7 @@ const store = (sql: SqlClient.SqlClient) => ({
     Effect.orDie(
       Effect.map(
         sql<Listed>`
-          SELECT id, key, anchor, summary, body IS NOT NULL AS has_body, forgot FROM memory_versions
+          SELECT id, key, anchor, summary, body IS NOT NULL AS has_body, forgot FROM ledger_versions
           WHERE session = ${session} ORDER BY id
         `,
         (rows) => rows.map(versionOf),
@@ -69,24 +69,24 @@ const store = (sql: SqlClient.SqlClient) => ({
     Effect.orDie(
       Effect.map(
         sql<Row>`
-          SELECT id, key, anchor, summary, body, forgot FROM memory_versions
+          SELECT id, key, anchor, summary, body, forgot FROM ledger_versions
           WHERE session = ${session} AND id = ${id}
         `,
         ([row]) => row,
       ),
     ),
   drop: (session: SessionId) =>
-    Effect.orDie(Effect.asVoid(sql`DELETE FROM memory_versions WHERE session = ${session}`)),
+    Effect.orDie(Effect.asVoid(sql`DELETE FROM ledger_versions WHERE session = ${session}`)),
   newest: Effect.orDie(
     Effect.map(
-      sql<{ readonly id: VersionId | null }>`SELECT max(id) AS id FROM memory_versions`,
+      sql<{ readonly id: VersionId | null }>`SELECT max(id) AS id FROM ledger_versions`,
       ([row]) => row?.id ?? undefined,
     ),
   ),
   dropOthers: (live: ReadonlyArray<SessionId>, through: VersionId) =>
     Effect.orDie(
       Effect.asVoid(
-        sql`DELETE FROM memory_versions WHERE id <= ${through} AND session NOT IN ${sql.in(live)}`,
+        sql`DELETE FROM ledger_versions WHERE id <= ${through} AND session NOT IN ${sql.in(live)}`,
       ),
     ),
 });
@@ -94,4 +94,4 @@ const store = (sql: SqlClient.SqlClient) => ({
 export type Store = ReturnType<typeof store>;
 
 export const openStore = (dir: string) =>
-  Effect.map(Sqlite.open(`${dir}/memory.db`, { "0001_versions": versions }), store);
+  Effect.map(Sqlite.open(`${dir}/ledger.db`, { "0001_versions": versions }), store);

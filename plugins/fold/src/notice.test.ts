@@ -61,12 +61,12 @@ describe("noticeText", () => {
     ];
     const request = entries(13, [2, 6, 8]).filter(({ seq }) => seq !== 12);
     expect(noticeText(versions, request)?.split("\n")).toStrictEqual([
-      "<memory>",
+      "<ledger>",
       "f #9 (this run): f one",
       "d #6 (this run): d one",
       "a #3 (2 runs ago): a two",
       "b #2 (2 runs ago): b one [body]",
-      "</memory>",
+      "</ledger>",
     ]);
     expect(
       noticeText(
@@ -75,7 +75,7 @@ describe("noticeText", () => {
       )?.split("\n"),
     ).toContain("c #4 (2 runs ago): c one");
     expect(noticeText([written(1, "a", 3, "a one")], entries(5, [4]))).toBe(
-      "<memory>\na #1 (1 run ago): a one\n</memory>",
+      "<ledger>\na #1 (1 run ago): a one\n</ledger>",
     );
   });
 
@@ -97,9 +97,9 @@ describe("noticeText", () => {
     // The tags take 18 bytes, k100's line 143 and each of k099 to k010 142, so 56 of them fit.
     const text = noticeText(versions, entries(1, [])) ?? "";
     expect(text.split("\n")).toStrictEqual([
-      "<memory>",
+      "<ledger>",
       ...Array.from({ length: 57 }, (_, at) => line(100 - at)),
-      "</memory>",
+      "</ledger>",
     ]);
     expect(encoder.encode(text).length).toBe(8113);
     // "a #1 (this run): " is 17 bytes, so a summary of 8156 makes the notice 8192 bytes.

@@ -39,8 +39,8 @@ const runLabel = (runs: number) =>
 const lineOf = (version: Written, runs: number) =>
   `${version.key} #${version.id} (${runLabel(runs)}): ${version.summary}${version.body ? " [body]" : ""}`;
 
-const open = "<memory>";
-const close = "</memory>";
+const open = "<ledger>";
+const close = "</ledger>";
 
 export const noticeText = (
   versions: ReadonlyArray<Version>,

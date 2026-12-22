@@ -323,7 +323,7 @@ describe("the compiled pico-runtime", () => {
                 ].join("\n"),
               },
               { text: expect.stringMatching(/^# Ended runs\n/u) },
-              { text: expect.stringMatching(/^# Memory\n/u) },
+              { text: expect.stringMatching(/^# Ledger\n/u) },
             ],
           },
         ]);

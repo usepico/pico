@@ -10,7 +10,7 @@ import {
   fable,
   input,
   interrupt,
-  memoryRule,
+  ledgerRule,
   notify,
   readAll,
   replyWith,
@@ -113,7 +113,7 @@ describe("pico/fold", () => {
           [...folded, ...r3, user("U4")],
           [...folded, said("b"), user("U4"), said("c3"), user("U5")],
         ]);
-        expect(seen.map(({ system }) => system)).toStrictEqual(seen.map(() => [rule, memoryRule]));
+        expect(seen.map(({ system }) => system)).toStrictEqual(seen.map(() => [rule, ledgerRule]));
         expect(rows(value)).toStrictEqual([
           "1 model",
           "2 input",
@@ -229,7 +229,7 @@ describe("pico/fold", () => {
             }),
           { plugins: [["drop", dropping]] },
         );
-        expect(seen.at(-1)?.system).toStrictEqual([memoryRule]);
+        expect(seen.at(-1)?.system).toStrictEqual([ledgerRule]);
         expect(seen.at(-1)?.messages).toStrictEqual([
           user("U1"),
           assistant([call("c1")]),

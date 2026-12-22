@@ -9,6 +9,7 @@ import { Row, RowView, rowTypes } from "../api.ts";
 import { workedLabel } from "../duration.ts";
 import { textOf } from "../rows.ts";
 import { RowListView } from "./row-list.ts";
+import styles from "./row-views.module.css";
 
 const RowProps = Schema.Struct({ row: Row });
 
@@ -45,19 +46,25 @@ const stepsData = dataOf(Steps);
 const toolCallData = dataOf(ToolCall);
 const runEndData = dataOf(RunEnd);
 
-const wrapped = { whiteSpace: "pre-wrap", margin: "0.25rem 0" } as const;
+const fallback = <M>(h: Html.H<M>, row: Row) => h.p.class(styles.fallback).children(textOf(row));
 
-const messageView = (label: string) => (h: Html.H<never>, row: Row) => {
-  const data = textData(row);
-  return data === undefined
-    ? h.p(textOf(row))
-    : h.div
-        .attr("aria-label", label)
-        .children(h.strong(label), h.p.style(wrapped).children(data.text));
-};
+const messageView =
+  (label: string, box: string | undefined, text: string | undefined) =>
+  (h: Html.H<never>, row: Row) => {
+    const data = textData(row);
+    return data === undefined
+      ? fallback(h, row)
+      : h.div
+          .class(box)
+          .attr("aria-label", label)
+          .children(
+            h.strong.class(styles.hidden).children(label),
+            h.p.class(text).children(data.text),
+          );
+  };
 
-const userView = messageView("User");
-const agentView = messageView("Agent");
+const userView = messageView("User", styles.user, styles.bubble);
+const agentView = messageView("Agent", undefined, styles.assistant);
 
 const User = Html.component({
   name: "UserRow",
@@ -93,14 +100,15 @@ const Thinking = Html.component({
   update: { Toggled: ($) => $.evolve({ open: (open) => !open }) },
   view: (h, model) => {
     const data = textData(h.props.row);
-    if (data === undefined) return h.p(textOf(h.props.row));
+    if (data === undefined) return fallback(h, h.props.row);
     return h.div.children(
       h.button
+        .class(styles.toggle)
         .attr("type", "button")
         .attr("aria-expanded", model.open ? "true" : "false")
         .on("click", ToggleMessage.Toggled())
         .children("Thinking"),
-      model.open && h.p.attr("aria-label", "Thought").style(wrapped).children(data.text),
+      model.open && h.p.class(styles.thought).attr("aria-label", "Thought").children(data.text),
     );
   },
 });
@@ -115,32 +123,39 @@ const ToolCallView = Html.component({
   update: { Toggled: ($) => $.evolve({ open: (open) => !open }) },
   view: (h, model) => {
     const data = toolCallData(h.props.row);
-    if (data === undefined) return h.p(textOf(h.props.row));
+    if (data === undefined) return fallback(h, h.props.row);
     return h.div.children(
       h.button
+        .class(styles.toggle, styles.tool)
         .attr("type", "button")
         .attr("aria-expanded", model.open ? "true" : "false")
         .on("click", ToggleMessage.Toggled())
         .children(data.name),
       model.open &&
-        h.div
-          .style({ paddingLeft: "1rem" })
-          .children(
-            h.pre.attr("aria-label", "Input").children(JSON.stringify(data.input, null, 2)),
+        h.div.class(styles.detail).children(
+          h.pre
+            .class(styles.block)
+            .attr("aria-label", "Input")
+            .children(JSON.stringify(data.input, null, 2)),
+          h.pre
+            .class(styles.block, data.result?.failed === true && styles.failed)
+            .attr("aria-label", "Result")
+            .children(
+              data.result === null
+                ? "No result yet"
+                : `${data.result.failed ? "Failed: " : ""}${data.result.text}`,
+            ),
+          data.result?.action !== undefined &&
+            h.p
+              .class(styles.action)
+              .attr("aria-label", "Action")
+              .children(h.code(data.result.action)),
+          data.result?.output !== undefined &&
             h.pre
-              .attr("aria-label", "Result")
-              .children(
-                data.result === null
-                  ? "No result yet"
-                  : `${data.result.failed ? "Failed: " : ""}${data.result.text}`,
-              ),
-            data.result?.action !== undefined &&
-              h.p.attr("aria-label", "Action").children(h.code(data.result.action)),
-            data.result?.output !== undefined &&
-              h.pre
-                .attr("aria-label", "Output")
-                .children(JSON.stringify(data.result.output, null, 2)),
-          ),
+              .class(styles.block)
+              .attr("aria-label", "Output")
+              .children(JSON.stringify(data.result.output, null, 2)),
+        ),
     );
   },
 });
@@ -168,16 +183,17 @@ const StepsView = Html.component({
   ],
   view: (h, model) => {
     const data = stepsData(h.props.row);
-    if (data === undefined) return h.p(textOf(h.props.row));
+    if (data === undefined) return fallback(h, h.props.row);
     return h.div.children(
       h.button
+        .class(styles.toggle)
         .attr("type", "button")
         .attr("aria-expanded", model.open ? "true" : "false")
         .on("click", StepsMessage.Toggled())
         .children(workedLabel(data, model.now)),
       model.open &&
         h.div
-          .style({ paddingLeft: "1rem" })
+          .class(styles.steps)
           .children(RowListView(h, { key: "steps", props: { rows: data.items } })),
     );
   },
@@ -194,6 +210,7 @@ const RunEndView = Html.component({
   view: (h) => {
     const data = runEndData(h.props.row);
     return h.p
+      .class(styles.runEnd, data?.end === "Failed" && styles.runFailed)
       .attr("role", "status")
       .children(
         data === undefined

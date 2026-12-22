@@ -38,7 +38,7 @@ catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'never show
 [[mutant]]
 id = 'workspaces-ui: an empty workspace shows nothing under its name'
 file = 'plugins/workspaces-ui/src/ui/tree.ts'
-find = '? h.p("No sessions")'
+find = '? h.p.class(styles.note).children("No sessions")'
 replace = '? null'
 catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'groups each workspace that is not archived with its sessions in the order they opened there, leaves out sessions in no workspace and sessions that no longer exist, and follows each list as it changes' }
 

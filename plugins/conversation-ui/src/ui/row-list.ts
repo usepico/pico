@@ -7,6 +7,7 @@ import * as Html from "effect/ui/html/Html";
 import { UiPlugin } from "@usepico/ui/client";
 import { RowList, RowView } from "../api.ts";
 import { textOf } from "../rows.ts";
+import styles from "./row-list.module.css";
 
 const viewName = (type: string) => `${type}/row-view`;
 
@@ -33,11 +34,11 @@ export const RowListView = Html.component({
   subscriptions: () => [Subscription.make("provided", providedHere)],
   view: (h, { provided }) =>
     provided === null
-      ? h.p("Loading…")
-      : h.ol.style({ listStyle: "none", padding: "0", margin: "0" }).children(
+      ? h.p.class(styles.loading).children("Loading…")
+      : h.ol.class(styles.rows).children(
           h.props.rows.map((row) => {
             const key = `${row.type} ${row.key}`;
-            const text = () => h.p(textOf(row));
+            const text = () => h.p.class(styles.fallback).children(textOf(row));
             return h.li
               .key(key)
               .attr("data-type", row.type)

@@ -117,22 +117,22 @@ id = 'ui client: Daemon has another service key than the window provides'
 file = 'plugins/ui/src/daemon.ts'
 find = '>()("pico/ui/Daemon") {}'
 replace = '>()("pico/ui/Client") {}'
-catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon and Layout as its values, beside the types DaemonFailed and UiModule" }
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon, Layout, UiHook and UiPlugin as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
 
 [[mutant]]
 id = 'ui client: the client entry exports a second value'
 file = 'plugins/ui/src/client.ts'
-find = 'export type { UiModule } from "./ui-module.ts";'
-replace = '''export type { UiModule } from "./ui-module.ts";
+find = 'export * as UiPlugin from "./ui-plugin.ts";'
+replace = '''export * as UiPlugin from "./ui-plugin.ts";
 export const version = 1;'''
-catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon and Layout as its values, beside the types DaemonFailed and UiModule" }
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon, Layout, UiHook and UiPlugin as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
 
 [[mutant]]
 id = 'ui client: Layout has another service key than the window provides'
 file = 'plugins/ui/src/layout.ts'
 find = '>()("pico/ui/Layout", {'
 replace = '>()("pico/ui/Opener", {'
-catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon and Layout as its values, beside the types DaemonFailed and UiModule" }
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon, Layout, UiHook and UiPlugin as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
 
 [[mutant]]
 id = 'ui client: Layout.open sends props as their type, not encoded'
@@ -140,3 +140,88 @@ file = 'plugins/ui/src/layout.ts'
 find = 'props: Schema.encodeSync(feature.props)(props),'
 replace = 'props,'
 catcher = { test = 'plugins/ui/src/client.test.ts', title = "issues Layout.open with the props in their encoded form, so a tab whose plugin is away keeps props its plugin can read" }
+
+[[mutant]]
+id = 'ui hooks: handlers run in the order the window lists them'
+file = 'plugins/ui/src/run-hook.ts'
+find = 'for (const handler of inOrder(handlers.filter((each) => each.hook === hook.name))) {'
+replace = 'for (const handler of handlers.filter((each) => each.hook === hook.name)) {'
+catcher = { test = 'plugins/ui/src/ui-hook.test.ts', title = "runs the hook's handlers by stage, then by plugin name, each on the value the one before returned, and no handler of another hook" }
+
+[[mutant]]
+id = 'ui hooks: handlers of one stage run in reverse plugin order'
+file = 'plugins/ui/src/run-hook.ts'
+find = '''        : a.plugin < b.plugin
+          ? -1
+          : 1,'''
+replace = '''        : a.plugin < b.plugin
+          ? 1
+          : -1,'''
+catcher = { test = 'plugins/ui/src/ui-hook.test.ts', title = "runs the hook's handlers by stage, then by plugin name, each on the value the one before returned, and no handler of another hook" }
+
+[[mutant]]
+id = "ui hooks: a handler runs on every hook"
+file = 'plugins/ui/src/run-hook.ts'
+find = 'handlers.filter((each) => each.hook === hook.name)'
+replace = 'handlers'
+catcher = { test = 'plugins/ui/src/ui-hook.test.ts', title = "runs the hook's handlers by stage, then by plugin name, each on the value the one before returned, and no handler of another hook" }
+
+[[mutant]]
+id = 'ui hooks: a hook is named by its key alone'
+file = 'plugins/ui/src/hook.ts'
+find = 'const name = `${plugin}/${key}`;'
+replace = 'const name = key;'
+catcher = { test = 'plugins/ui/src/ui-hook.test.ts', title = "skips a handler that throws, returns a value the schema rejects or breaks the hook's check, gives the next one the value before it, and warns once for each, naming the plugin and why" }
+
+[[mutant]]
+id = 'ui hooks: a value the schema rejects is kept'
+file = 'plugins/ui/src/run-hook.ts'
+find = '''  if (Result.isFailure(output))
+    return'''
+replace = '''  if (Result.isFailure(output))
+    return { value: returned as A };
+  if (false)
+    return'''
+catcher = { test = 'plugins/ui/src/ui-hook.test.ts', title = "skips a handler that throws, returns a value the schema rejects or breaks the hook's check, gives the next one the value before it, and warns once for each, naming the plugin and why" }
+
+[[mutant]]
+id = "ui hooks: the hook's check is not run"
+file = 'plugins/ui/src/run-hook.ts'
+find = 'const broken = hook.check?.({ plugin: handler.plugin, input, output: output.success });'
+replace = 'const broken = undefined;'
+catcher = { test = 'plugins/ui/src/ui-hook.test.ts', title = "skips a handler that throws, returns a value the schema rejects or breaks the hook's check, gives the next one the value before it, and warns once for each, naming the plugin and why" }
+
+[[mutant]]
+id = 'ui hooks: a skipped handler is warned about on every run'
+file = 'plugins/ui/src/hook.ts'
+find = 'const fresh = ran.skipped.filter(({ message }) => !warned.has(message));'
+replace = 'const fresh = ran.skipped;'
+catcher = { test = 'plugins/ui/src/ui-hook.test.ts', title = "skips a handler that throws, returns a value the schema rejects or breaks the hook's check, gives the next one the value before it, and warns once for each, naming the plugin and why" }
+
+[[mutant]]
+id = 'ui hooks: the runner keeps the handlers it started with'
+file = 'plugins/ui/src/hook.ts'
+find = 'return Stream.zipLatest(values, loaded.changes).pipe('
+replace = 'return Stream.zipLatest(values, Stream.take(loaded.changes, 1)).pipe('
+catcher = { test = 'plugins/ui/src/ui-hook.test.ts', title = "runs the hook again with the handlers of the plugins loaded after a change" }
+
+[[mutant]]
+id = 'ui client: Loaded has another service key than the window provides'
+file = 'plugins/ui/src/loaded.ts'
+find = '>()("pico/ui/Loaded") {}'
+replace = '>()("pico/ui/Plugins") {}'
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon, Layout, UiHook and UiPlugin as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
+
+[[mutant]]
+id = "ui client: UiPlugin.define drops a plugin's replaces"
+file = 'plugins/ui/src/ui-plugin.ts'
+find = '  replaces: (implementation.replaces ?? Layer.empty) as Layer.Layer<never, never, Services>,'
+replace = '  replaces: Layer.empty as Layer.Layer<never, never, Services>,'
+catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness = 'vitest-large', title = "shows the conversation inside the replacement acme/fancy-chat-ui gives it and the user's messages as acme/bubbles-ui replaces them, leaves out the conversation acme/thief-ui provides outside its name, and says so in the + menu" }
+
+[[mutant]]
+id = "ui client: the original of a Feature is named apart from the one the window gives"
+file = 'plugins/ui/src/ui-plugin.ts'
+find = '`${feature[Feature.TypeId].name}/original`'
+replace = '`${feature[Feature.TypeId].name}/originals`'
+catcher = { test = 'plugins/ui/desktop/src/page/roots.test.ts', title = "shows the one replacement of a Feature, in a tab and inside another plugin's Feature, with the owner's implementation where it shows the original, and the owner's while two plugins replace it or one provides it outside its name" }

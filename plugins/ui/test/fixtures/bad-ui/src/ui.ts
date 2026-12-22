@@ -1,2 +1,4 @@
-// A ./ui module that exports no layer, and tabs that are not Features.
-export const tabs = ["acme/bad-ui/board"];
+import * as Layer from "effect/Layer";
+
+// A ./ui module of the shape UiPlugin.define replaced: a plain object of a layer and tabs.
+export default { layer: Layer.empty, tabs: [] };

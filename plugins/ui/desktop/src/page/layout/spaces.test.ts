@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "@effect/vitest";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
@@ -12,7 +13,7 @@ import * as Feature from "effect/ui/Feature";
 import * as Query from "effect/ui/Query";
 import * as Html from "effect/ui/html/Html";
 import * as TodoUi from "@acme/todo/ui";
-import { Daemon, Layout } from "@usepico/ui/client";
+import { Daemon, Layout, UiPlugin } from "@usepico/ui/client";
 import {
   LayoutLive,
   LayoutStore,
@@ -28,10 +29,11 @@ const layoutKey = `${home.serverDir}/pico/ui/layout`;
 // The todo fixture's ui module as a loaded Plugin, over a Daemon that never answers.
 const todo = Effect.map(
   Layer.build(
-    TodoUi.layer.pipe(
+    TodoUi.default.features.pipe(
       Layer.provide(
         Layer.mergeAll(
           Query.layer(),
+          Layer.succeed(UiPlugin.Loaded, { changes: Stream.never }),
           LayoutLive(Effect.runSync(Queue.unbounded<OpenRequest>())),
           Layer.succeed(Daemon, {
             call: () => Effect.never,
@@ -46,7 +48,9 @@ const todo = Effect.map(
     plugin: "acme/todo" as Plugin["plugin"],
     sha256: "a".repeat(64) as Plugin["sha256"],
     context,
-    tabs: TodoUi.tabs,
+    replaces: Context.empty(),
+    tabs: TodoUi.default.tabs,
+    hooks: [],
     hold: Effect.succeed(true),
   }),
 );
@@ -59,7 +63,7 @@ class Greeting extends Feature.Service<Greeting>()("acme/greet/hello", {
   }),
 }) {}
 
-// Listed in the greet plugin's tabs without UiModule's type, which would reject it.
+// Listed in the greet plugin's tabs without UiPlugin.define's type, which would reject it.
 class Letter extends Feature.Service<Letter>()("acme/greet/letter", {
   props: Schema.Struct({ to: Schema.String }),
 }) {}
@@ -80,7 +84,9 @@ const greeting = Effect.map(Layer.build(Greeting.toLayer(Hello)), (context): Plu
   plugin: "acme/greet" as Plugin["plugin"],
   sha256: "b".repeat(64) as Plugin["sha256"],
   context,
+  replaces: Context.empty(),
   tabs: [Greeting, Letter],
+  hooks: [],
   hold: Effect.succeed(true),
 }));
 

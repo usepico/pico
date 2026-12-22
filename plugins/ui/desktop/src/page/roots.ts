@@ -9,6 +9,7 @@ import * as Feature from "effect/ui/Feature";
 import * as BrowserHost from "effect/ui/html/BrowserHost";
 import { CallerTab } from "./service/layout.ts";
 import type { Tab } from "./service/layout-store.ts";
+import { chooseFeatures } from "./service/chosen.ts";
 import type { Plugin } from "./service/plugins.ts";
 import { FeatureRoot } from "./view/feature-root.ts";
 import { Problem } from "./view/problem.ts";
@@ -27,42 +28,44 @@ export type Plan =
 const oneLine = (error: { readonly message: string }) =>
   error.message.replaceAll(/\s*\n\s*/gu, " ");
 
-const implementationOf = (plugins: ReadonlyArray<Plugin>, feature: string) => {
-  for (const plugin of plugins)
-    if (plugin._tag === "Loaded") {
-      const found = Context.getOption(
-        plugin.context,
-        Context.Service<Feature.Implementation<unknown, unknown>>(`feature/${feature}`),
-      );
-      if (Option.isSome(found)) return { plugin, implementation: found.value };
-    }
-  return undefined;
-};
-
 // What a tab shows: its Feature with props decoded by the implementation's schema, or why it
-// cannot. The key stays the same while the plugin that provides the Feature keeps its sha256.
+// cannot. A root gets every Feature the window chose, so a Feature can show any plugin's Feature. The
+// key stays the same while the window chooses the same plugins at the same sha256s, as a root's
+// Feature instances keep the context they mounted with and only a new root shows another choice.
 export const planRoot = (plugins: ReadonlyArray<Plugin>, tab: Tab): Effect.Effect<Plan> => {
-  const found = implementationOf(plugins, tab.feature);
+  const chosen = [...chooseFeatures(plugins).features];
+  const context = Context.makeUnsafe<never>(
+    new Map(chosen.map(([name, { implementation }]) => [`feature/${name}`, implementation])),
+  );
+  const found = Context.getOption(
+    context,
+    Context.Service<Feature.Implementation<unknown, unknown>>(`feature/${tab.feature}`),
+  );
   const props = JSON.stringify(tab.props);
-  if (found === undefined)
+  if (Option.isNone(found))
     return Effect.succeed({
       _tag: "Problem",
       key: `${tab.feature} ${props} missing`,
       text: `no plugin provides ${tab.feature}`,
     });
-  return Schema.decodeUnknownEffect(found.implementation.component.props)(tab.props).pipe(
+  const key = `${chosen.map(([name, { plugin }]) => `${name} ${plugin.plugin} ${plugin.sha256}`).join(" ")} ${tab.feature} ${props}`;
+  const providers = [...new Set(chosen.map(([, { plugin }]) => plugin))];
+  return Schema.decodeUnknownEffect(found.value.component.props)(tab.props).pipe(
     Effect.match({
       onFailure: (error): Plan => ({
         _tag: "Problem",
-        key: `${found.plugin.plugin} ${found.plugin.sha256} ${tab.feature} ${props}`,
+        key,
         text: `invalid props for ${tab.feature}: ${oneLine(error)}`,
       }),
       onSuccess: (decoded): Plan => ({
         _tag: "Show",
-        key: `${found.plugin.plugin} ${found.plugin.sha256} ${tab.feature} ${props}`,
+        key,
         feature: tab.feature,
-        context: found.plugin.context,
-        hold: found.plugin.hold,
+        context,
+        hold: Effect.map(
+          Effect.forEach(providers, ({ hold }) => hold),
+          (held) => held.every(Boolean),
+        ),
         props: decoded,
       }),
     }),
@@ -89,7 +92,7 @@ interface Shown {
 
 // The content of every tab, each a root of its own in an element that stays the tab's for as long as
 // the tab exists, wherever the layout moves it. A root keeps its state while its plan keeps its
-// key, and holds its plugin's layer while it shows the plugin's Feature.
+// key, and holds the layers of the plugins whose Features it has while it shows a Feature.
 export const makeTabRoots = Effect.gen(function* () {
   const outer = yield* Effect.scope;
   const lock = yield* Semaphore.make(1);

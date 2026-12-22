@@ -1,30 +1,62 @@
-select = ['plugins/ui/src/ui-module.ts', 'plugins/ui/src/layout.ts', 'plugins/ui/test/types/**']
+select = [
+  'plugins/ui/src/ui-plugin.ts',
+  'plugins/ui/src/hook.ts',
+  'plugins/ui/src/layout.ts',
+  'plugins/ui/test/types/**',
+]
 
 [[mutant]]
-id = 'ui client: a ui module layer may need any service'
-file = 'plugins/ui/src/ui-module.ts'
-find = 'readonly layer: Layer.Layer<never, never, Daemon | Layout>;'
-replace = 'readonly layer: Layer.Layer<never, never, unknown>;'
-catcher = { test = 'plugins/ui/test/types/ui-module.type-test.ts', harness = 'typecheck', lines = [
-  '// @ts-expect-error a layer that needs a service besides Daemon and Layout',
+id = "ui client: a UI plugin's features may leave out a Feature of its api"
+file = 'plugins/ui/src/ui-plugin.ts'
+find = '{ readonly features: Layer.Layer<FeatureIds<A>, never, Services | Rendered> };'
+replace = '{ readonly features: Layer.Layer<never, never, Services | Rendered> };'
+catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'typecheck', lines = [
+  "  // @ts-expect-error features that leave out one of the api's Features",
+] }
+
+[[mutant]]
+id = "ui client: a UI plugin's features may need any service"
+file = 'plugins/ui/src/ui-plugin.ts'
+find = '{ readonly features: Layer.Layer<FeatureIds<A>, never, Services | Rendered> };'
+replace = '{ readonly features: Layer.Layer<FeatureIds<A>, never, unknown> };'
+catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'typecheck', lines = [
+  '  // @ts-expect-error features that need a service the window does not give',
+] }
+
+[[mutant]]
+id = 'ui client: UiPlugin.define takes keys it does not know'
+file = 'plugins/ui/src/ui-plugin.ts'
+find = 'export type Implementation<A extends Api> = FeaturesOf<A> & {'
+replace = 'export type Implementation<A extends Api> = FeaturesOf<A> & Record<string, unknown> & {'
+catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'typecheck', lines = [
+  '  // @ts-expect-error hook, a key UiPlugin.define does not take',
 ] }
 
 [[mutant]]
 id = 'ui client: tabs may be anything'
-file = 'plugins/ui/src/ui-module.ts'
-find = 'readonly tabs: ReadonlyArray<Feature.Any>;'
-replace = 'readonly tabs: ReadonlyArray<unknown>;'
-catcher = { test = 'plugins/ui/test/types/ui-module.type-test.ts', harness = 'typecheck', lines = [
-  '// @ts-expect-error tabs that are not Features',
+file = 'plugins/ui/src/ui-plugin.ts'
+find = 'readonly tabs?: ReadonlyArray<Feature.Any>;'
+replace = 'readonly tabs?: ReadonlyArray<unknown>;'
+catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'typecheck', lines = [
+  '  // @ts-expect-error tabs that are not Features',
 ] }
 
 [[mutant]]
 id = 'ui client: tabs may need props the + menu cannot give'
-file = 'plugins/ui/src/ui-module.ts'
-find = 'readonly tabs: ReadonlyArray<Feature.Any>;'
-replace = 'readonly tabs: ReadonlyArray<Pick<Feature.Any, typeof Feature.TypeId | "props">>;'
-catcher = { test = 'plugins/ui/test/types/ui-module.type-test.ts', harness = 'typecheck', lines = [
-  '// @ts-expect-error a tab whose props need an id, which the + menu cannot give',
+file = 'plugins/ui/src/ui-plugin.ts'
+find = 'readonly tabs?: ReadonlyArray<Feature.Any>;'
+replace = 'readonly tabs?: ReadonlyArray<Contract>;'
+catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'typecheck', lines = [
+  '  // @ts-expect-error a tab whose props need an id, which the + menu cannot give',
+] }
+
+[[mutant]]
+id = "ui client: a hook handler may answer any value"
+file = 'plugins/ui/src/hook.ts'
+find = 'readonly on: (stage: Stage, handler: (value: A) => A) => Handler;'
+replace = 'readonly on: (stage: Stage, handler: (value: A) => unknown) => Handler;'
+catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'typecheck', lines = [
+  '// @ts-expect-error a handler that answers a number for a list of todos',
 ] }
 
 [[mutant]]
@@ -32,6 +64,69 @@ id = 'ui client: Layout.open takes any props'
 file = 'plugins/ui/src/layout.ts'
 find = 'props: F["props"]["Type"],'
 replace = 'props: unknown,'
-catcher = { test = 'plugins/ui/test/types/ui-module.type-test.ts', harness = 'typecheck', lines = [
+catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'typecheck', lines = [
   "// @ts-expect-error props without the id the Feature's schema needs",
+] }
+
+[[mutant]]
+id = "ui client: a UI plugin's component may not render another plugin's Feature"
+file = 'plugins/ui/src/ui-plugin.ts'
+find = '  : { readonly features: Layer.Layer<FeatureIds<A>, never, Services | Rendered> };'
+replace = '  : { readonly features: Layer.Layer<FeatureIds<A>, never, Services> };'
+catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'typecheck', lines = [
+  '  { features: Board.toLayer(BoardView) },',
+] }
+
+[[mutant]]
+id = "ui client: a UI plugin whose api lists no Feature may not render another plugin's Feature"
+file = 'plugins/ui/src/ui-plugin.ts'
+find = '  ? { readonly features?: Layer.Layer<never, never, Services | Rendered> }'
+replace = '  ? { readonly features?: Layer.Layer<never, never, Services> }'
+catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'typecheck', lines = [
+  '  features: Board.toLayer(BoardView),',
+] }
+
+[[mutant]]
+id = "ui client: an api may list another plugin's Feature"
+file = 'plugins/ui/src/ui-plugin.ts'
+find = 'type Own<Name extends string> = Contract & { readonly key: `feature/${Name}/${string}` };'
+replace = 'type Own<Name extends string> = Contract & { readonly key: `feature/${Name | string}/${string}` };'
+catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'typecheck', lines = [
+  "// @ts-expect-error an api that lists a Feature named under another plugin",
+] }
+
+[[mutant]]
+id = "ui client: an api may list a Feature named <name>/original"
+file = 'plugins/ui/src/ui-plugin.ts'
+find = 'readonly features?: Extract<Features[number]["key"], `${string}/original`> extends never'
+replace = 'readonly features?: Extract<Features[number]["key"], `${string}/nothing`> extends never'
+catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'typecheck', lines = [
+  "// @ts-expect-error an api that lists a Feature named with the /original suffix the window keeps",
+] }
+
+[[mutant]]
+id = "ui client: a replacement may need any service"
+file = 'plugins/ui/src/ui-plugin.ts'
+find = '  readonly replaces?: Layer.Layer<never, never, Services | Rendered>;'
+replace = '  readonly replaces?: Layer.Layer<never, never, any>;'
+catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'typecheck', lines = [
+  "  // @ts-expect-error a replacement that needs a service the window does not give",
+] }
+
+[[mutant]]
+id = "ui client: a replacement may not render another Feature"
+file = 'plugins/ui/src/ui-plugin.ts'
+find = '  readonly replaces?: Layer.Layer<never, never, Services | Rendered>;'
+replace = '  readonly replaces?: Layer.Layer<never, never, Services>;'
+catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'typecheck', lines = [
+  "  replaces: Item.toLayer(FancyItem),",
+] }
+
+[[mutant]]
+id = "ui client: the original of a Feature is not one a replacement may render"
+file = 'plugins/ui/src/ui-plugin.ts'
+find = '  readonly key: `${Key}/original`;'
+replace = ''
+catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'typecheck', lines = [
+  "  replaces: Item.toLayer(FancyItem),",
 ] }

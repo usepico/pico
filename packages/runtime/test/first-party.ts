@@ -65,6 +65,7 @@ const plugins = [
   "aside",
   "base",
   "compaction",
+  "conversation-ui",
   "daemon",
   "files",
   "history",
@@ -85,6 +86,7 @@ const plugins = [
   "transcript",
   "ui",
   "workspaces",
+  "workspaces-ui",
 ];
 
 export const report = (

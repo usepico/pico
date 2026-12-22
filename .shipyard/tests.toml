@@ -256,7 +256,7 @@ desktop-electron = [
 # source in a bun process of its own on homes that hold them, with a local fake of Anthropic, then
 # builds the desktop app with plugins/ui/desktop/scripts/build.ts and runs it in Electron, hidden,
 # against that daemon
-sessions-electron = [
+conversation-electron = [
   "plugins/**",
   "scripts/install-plugins.ts",
   "scripts/build-plugin.ts",
@@ -326,7 +326,7 @@ install-home = ["test:all scripts/install-home.test.ts"]
 desktop-electron = [
   "test:large plugins/ui/desktop/src/app.large.test.ts plugins/ui/desktop/src/layout.large.test.ts plugins/ui/desktop/src/close.large.test.ts plugins/ui/desktop/src/focus.large.test.ts plugins/ui/desktop/src/menu.large.test.ts",
 ]
-sessions-electron = ["test:large plugins/ui/desktop/src/sessions.large.test.ts"]
+conversation-electron = ["test:large plugins/ui/desktop/src/conversation.large.test.ts"]
 desktop-install-electron = ["test:all plugins/ui/desktop/scripts/install-electron.test.ts"]
 vendor-effect = ["test:all scripts/vendor-effect.test.ts"]
 check-absence = ["test:all scripts/check-absence.test.ts"]

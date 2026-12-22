@@ -1,0 +1,154 @@
+// Compiled by `bun run typecheck` and never run.
+import * as Context from "effect/Context";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import * as Feature from "effect/ui/Feature";
+import * as Html from "effect/ui/html/Html";
+import { Daemon, Layout, UiHook, UiPlugin } from "@usepico/ui/client";
+
+class Clock extends Context.Service<Clock, { readonly now: number }>()("test/Clock") {}
+
+class Item extends Feature.Service<Item>()("acme/todo/item", {
+  props: Schema.Struct({ id: Schema.String }),
+}) {}
+
+class List extends Feature.Service<List>()("acme/todo/list", {
+  props: Schema.Struct({}),
+}) {}
+
+class Search extends Feature.Service<Search>()("acme/todo/search", {
+  props: Schema.Struct({ query: Schema.optional(Schema.String) }),
+}) {}
+
+declare const item: Layer.Layer<Item, never, Daemon>;
+declare const list: Layer.Layer<List, never, Layout>;
+declare const search: Layer.Layer<Search>;
+const needsClock = Layer.effectDiscard(Clock.useSync(() => undefined));
+
+const TodoUi = UiPlugin.api("acme/todo", {
+  features: [Item, List, Search],
+  hooks: {
+    items: UiHook.define({
+      description: "The todos a list shows.",
+      value: Schema.Array(Schema.String),
+      onFailure: "skip",
+    }),
+  },
+});
+
+export const accepted = UiPlugin.define(TodoUi, {
+  features: Layer.mergeAll(item, list, search),
+  tabs: [List, Search],
+  hooks: [TodoUi.hooks.items.on("filter", (items) => items.filter((text) => text !== ""))],
+});
+
+export const noFeatures = UiPlugin.define(UiPlugin.api("acme/notes", {}), {
+  hooks: [TodoUi.hooks.items.on("extend", (items) => [...items, "note"])],
+});
+
+class Board extends Feature.Service<Board>()("acme/board/board", {
+  props: Schema.Struct({}),
+}) {}
+
+const BoardView = Html.component({
+  name: "Board",
+  props: Board.props,
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: ($) => $.model,
+  view: (h) => h.div.children(List.render(h, { props: {}, fallback: () => h.p("…") })),
+});
+
+export const rendersAnotherPlugins = UiPlugin.define(
+  UiPlugin.api("acme/board", { features: [Board] }),
+  { features: Board.toLayer(BoardView) },
+);
+
+export const rendersAnotherPluginsUnlisted = UiPlugin.define(UiPlugin.api("acme/board", {}), {
+  features: Board.toLayer(BoardView),
+});
+
+export const missingFeature = UiPlugin.define(TodoUi, {
+  // @ts-expect-error features that leave out one of the api's Features
+  features: Layer.mergeAll(item, list),
+});
+
+export const needsMore = UiPlugin.define(TodoUi, {
+  // @effect-diagnostics missingLayerContext:off
+  // @ts-expect-error features that need a service the window does not give
+  features: Layer.mergeAll(item, list, search, needsClock),
+  // @effect-diagnostics missingLayerContext:error
+});
+
+// @ts-expect-error a handler that answers a number for a list of todos
+export const wrongValue = TodoUi.hooks.items.on("filter", (items) => items.length);
+
+export const misspelled = UiPlugin.define(TodoUi, {
+  features: Layer.mergeAll(item, list, search),
+  // @ts-expect-error hook, a key UiPlugin.define does not take
+  hook: [],
+});
+
+export const itemTab = UiPlugin.define(TodoUi, {
+  features: Layer.mergeAll(item, list, search),
+  // @ts-expect-error a tab whose props need an id, which the + menu cannot give
+  tabs: [Item],
+});
+
+export const notFeatures = UiPlugin.define(TodoUi, {
+  features: Layer.mergeAll(item, list, search),
+  // @ts-expect-error tabs that are not Features
+  tabs: ["acme/todo/list"],
+});
+
+export const opensItem = Layout.open(Item, { id: "1" }, { where: "beside" });
+// @ts-expect-error props without the id the Feature's schema needs
+export const missingId = Layout.open(Item, {});
+// @ts-expect-error a place to open that is not tab, beside, replace or space
+export const nowhere = Layout.open(Item, { id: "1" }, { where: "window" });
+
+// @ts-expect-error an api that lists a Feature named under another plugin
+export const listsAnotherPlugins = UiPlugin.api("acme/board", { features: [Item] });
+
+const OriginalItem = UiPlugin.original(Item);
+const FancyItem = Html.component({
+  name: "FancyItem",
+  props: Item.props,
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: ($) => $.model,
+  view: (h) =>
+    h.div.children(
+      h.p("fancy"),
+      OriginalItem.render(h, { props: h.props, fallback: () => h.p("…") }),
+    ),
+});
+
+export const replacesItem = UiPlugin.define(UiPlugin.api("acme/fancy", {}), {
+  replaces: Item.toLayer(FancyItem),
+});
+
+export const replacesWithOtherProps = UiPlugin.define(UiPlugin.api("acme/fancy", {}), {
+  // @ts-expect-error a replacement whose component takes other props than the Feature's
+  replaces: Item.toLayer(BoardView),
+});
+
+export const replacesNeedingMore = UiPlugin.define(UiPlugin.api("acme/fancy", {}), {
+  // @effect-diagnostics missingLayerContext:off
+  // @ts-expect-error a replacement that needs a service the window does not give
+  replaces: Layer.mergeAll(Item.toLayer(FancyItem), needsClock),
+  // @effect-diagnostics missingLayerContext:error
+});
+
+class Foo extends Feature.Service<Foo>()("acme/nested/foo", { props: Schema.Struct({}) }) {}
+class FooOriginal extends Feature.Service<FooOriginal>()("acme/nested/foo/original", {
+  props: Schema.Struct({}),
+}) {}
+// @ts-expect-error an api that lists a Feature named with the /original suffix the window keeps
+export const listsOriginal = UiPlugin.api("acme/nested", { features: [Foo, FooOriginal] });
+export const listsFoo = UiPlugin.api("acme/nested", { features: [Foo] });
+export const fooNames: "acme/nested" = listsFoo.name;

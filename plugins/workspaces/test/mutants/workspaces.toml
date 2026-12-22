@@ -565,4 +565,4 @@ id = 'workspaces: the API module reads process, which a browser lacks'
 file = 'plugins/workspaces/src/api.ts'
 find = 'absoluteProject(typeof process === "undefined" ? "" : process.platform)'
 replace = 'absoluteProject(process.platform)'
-catcher = { test = 'plugins/ui/desktop/src/sessions.large.test.ts', harness = 'vitest-large', title = "offers the session tree in the + menu and keeps it live, opens a clicked session's chat beside it or focuses the one open, and shows a sent message, the model's reply and a script's message without a reload" }
+catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness = 'vitest-large', title = "offers the session tree in the + menu and keeps it live without child sessions, opens a clicked session's conversation beside it or focuses the one open, and shows a sent message and the model's reply" }

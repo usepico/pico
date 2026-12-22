@@ -16,9 +16,10 @@ import * as Feature from "effect/ui/Feature";
 import * as Query from "effect/ui/Query";
 import * as QueryPersistence from "effect/ui/QueryPersistence";
 import { UiApi } from "@usepico/ui/api";
-import { Daemon, type Layout, type UiModule } from "@usepico/ui/client";
+import { Daemon, type Layout, type UiHook, UiPlugin } from "@usepico/ui/client";
 import { homeKeys, type Launch } from "../../launch.ts";
 import { Connection } from "./connection.ts";
+import { loadedFrom } from "./loaded.ts";
 
 // What the window reads of a Feature a plugin lists in its tabs. Feature.Any takes no Feature whose
 // props are required.
@@ -30,7 +31,9 @@ export type Plugin =
   | (Bundle & {
       readonly _tag: "Loaded";
       readonly context: Context.Context<never>;
+      readonly replaces: Context.Context<never>;
       readonly tabs: ReadonlyArray<TabFeature>;
+      readonly hooks: ReadonlyArray<UiHook.Handler>;
       // Keeps the plugin's layer open until the caller's scope closes; false once the plugin has
       // left the list, when its layer is closing.
       readonly hold: Effect.Effect<boolean, never, Scope.Scope>;
@@ -109,27 +112,21 @@ const leaseOn = (scope: Scope.Closeable) =>
     };
   });
 
-const uiModuleOf = (plugin: string, exports: unknown): UiModule | string => {
-  const exported = (name: string) =>
-    Predicate.hasProperty(exports, name) ? { value: exports[name] } : undefined;
-  const layer = exported("layer");
-  const tabs = exported("tabs");
-  const problems = [
-    layer === undefined
-      ? "does not provide an export named 'layer'"
-      : Layer.isLayer(layer.value)
-        ? undefined
-        : "exports a 'layer' that is not a Layer",
-    tabs === undefined
-      ? "does not provide an export named 'tabs'"
-      : Array.isArray(tabs.value) && tabs.value.every(Feature.isService)
-        ? undefined
-        : "exports 'tabs' that are not all Features",
-  ].filter((problem) => problem !== undefined);
-  if (problems.length > 0) return `the ui module of ${plugin} ${problems.join(" and ")}`;
-  // A Layer does not say at run time which services it needs; building it with too few fails.
-  return exports as UiModule;
+const uiPluginOf = (plugin: string, exports: unknown): UiPlugin.Defined | string => {
+  const defined = Predicate.hasProperty(exports, "default") ? exports.default : undefined;
+  if (!UiPlugin.isDefined(defined))
+    return `the ui module of ${plugin} does not provide a default export made by UiPlugin.define`;
+  if (defined.api.name !== plugin)
+    return `the ui module of ${plugin} declares its plugin as ${defined.api.name}, but ${plugin} registered it`;
+  return defined;
 };
+
+type Loaded = Extract<Plugin, { readonly _tag: "Loaded" }>;
+
+export const loadedByName = (plugins: ReadonlyArray<Plugin>): ReadonlyArray<Loaded> =>
+  plugins
+    .filter((plugin) => plugin._tag === "Loaded")
+    .toSorted((a, b) => (a.plugin < b.plugin ? -1 : a.plugin > b.plugin ? 1 : 0));
 
 // The plugins whose front-end code the window runs: the bundles pico/ui/list answers, each checked
 // against its sha256, imported, and its layer built once for every root that shows its Features.
@@ -145,15 +142,17 @@ export class Plugins extends Context.Service<
       Plugins,
       Effect.gen(function* () {
         const store = KeyValueStore.prefix(yield* KeyValueStore.KeyValueStore, homeKeys(launch));
-        const base = Context.add(
-          yield* Effect.context<Daemon | Layout>(),
-          KeyValueStore.KeyValueStore,
-          store,
+        const state = yield* SubscriptionRef.make<ReadonlyArray<Plugin> | undefined>(undefined);
+        const published = SubscriptionRef.changes(state).pipe(
+          Stream.filter(Predicate.isNotUndefined),
+        );
+        const base = Context.merge(
+          Context.add(yield* Effect.context<Daemon | Layout>(), KeyValueStore.KeyValueStore, store),
+          loadedFrom(published),
         );
         const daemon = yield* Daemon;
         const connection = yield* Connection;
         const outer = yield* Effect.scope;
-        const state = yield* SubscriptionRef.make<ReadonlyArray<Plugin> | undefined>(undefined);
         const leases = new Map<
           string,
           { readonly leave: Effect.Effect<void>; readonly close: Effect.Effect<void> }
@@ -175,12 +174,18 @@ export class Plugins extends Context.Service<
 
         const load = (bundle: Bundle, text: Effect.Effect<string, string>) =>
           Effect.gen(function* () {
-            const ui = uiModuleOf(bundle.plugin, yield* exportsOf(bundle, text));
+            const ui = uiPluginOf(bundle.plugin, yield* exportsOf(bundle, text));
             if (typeof ui === "string") return yield* Effect.fail(ui);
             const scope = yield* Scope.fork(outer, "sequential");
-            const context = yield* Layer.buildWithScope(
-              ui.layer.pipe(Layer.provide(queriesOf(bundle))),
-              scope,
+            const [context, replaces] = yield* Effect.flatMap(
+              Layer.buildWithScope(queriesOf(bundle), scope),
+              (queries) => {
+                const built = (layer: Layer.Layer<never, never, UiPlugin.Services>) =>
+                  Layer.buildWithScope(layer, scope).pipe(
+                    Effect.provideContext(Context.merge(base, queries)),
+                  );
+                return Effect.all([built(ui.features), built(ui.replaces)]);
+              },
             ).pipe(
               Effect.provideContext(base),
               Effect.catchCause((cause) =>
@@ -198,7 +203,9 @@ export class Plugins extends Context.Service<
               ...bundle,
               _tag: "Loaded",
               context,
+              replaces,
               tabs: ui.tabs,
+              hooks: ui.hooks,
               hold: lease.hold,
             } satisfies Plugin;
           }).pipe(
@@ -310,7 +317,7 @@ export class Plugins extends Context.Service<
           Effect.forkScoped,
         );
         return Plugins.of({
-          plugins: SubscriptionRef.changes(state).pipe(Stream.filter(Predicate.isNotUndefined)),
+          plugins: published,
         });
       }),
     );

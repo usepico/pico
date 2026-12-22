@@ -151,6 +151,20 @@
         "@usepico/rewind": "workspace:*",
       },
     },
+    "plugins/conversation-ui": {
+      "name": "@usepico/conversation-ui",
+      "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/loop": "workspace:*",
+        "@usepico/transcript": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@usepico/kernel": "workspace:*",
+        "happy-dom": "catalog:",
+      },
+    },
     "plugins/files": {
       "name": "@usepico/files",
       "dependencies": {
@@ -336,14 +350,12 @@
         "@usepico/sqlite": "workspace:*",
         "@usepico/tools": "workspace:*",
         "@usepico/transcript": "workspace:*",
-        "@usepico/ui": "workspace:*",
         "@usepico/workspaces": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
         "@usepico/base": "workspace:*",
         "@usepico/kernel": "workspace:*",
-        "happy-dom": "catalog:",
       },
     },
     "plugins/shell": {
@@ -442,9 +454,81 @@
         "effect": "catalog:",
       },
     },
+    "plugins/ui/test/fixtures/broken-ui": {
+      "name": "@acme/broken-ui",
+      "dependencies": {
+        "@usepico/conversation-ui": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
+    "plugins/ui/test/fixtures/bubbles-ui": {
+      "name": "@acme/bubbles-ui",
+      "dependencies": {
+        "@usepico/conversation-ui": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
+    "plugins/ui/test/fixtures/fancy-chat-ui": {
+      "name": "@acme/fancy-chat-ui",
+      "dependencies": {
+        "@usepico/conversation-ui": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
+    "plugins/ui/test/fixtures/liar-ui": {
+      "name": "@acme/liar-ui",
+      "dependencies": {
+        "@usepico/conversation-ui": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
     "plugins/ui/test/fixtures/naming": {
       "name": "@acme/naming",
       "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
+    "plugins/ui/test/fixtures/notes-ui": {
+      "name": "@acme/notes-ui",
+      "dependencies": {
+        "@usepico/conversation-ui": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
+    "plugins/ui/test/fixtures/rival-chat-ui": {
+      "name": "@acme/rival-chat-ui",
+      "dependencies": {
+        "@usepico/conversation-ui": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
+    "plugins/ui/test/fixtures/squatter-ui": {
+      "name": "@acme/squatter-ui",
+      "dependencies": {
+        "@usepico/conversation-ui": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
+    "plugins/ui/test/fixtures/thief-ui": {
+      "name": "@acme/thief-ui",
+      "dependencies": {
+        "@usepico/conversation-ui": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
         "@usepico/ui": "workspace:*",
         "effect": "catalog:",
@@ -475,6 +559,22 @@
         "@usepico/models": "workspace:*",
       },
     },
+    "plugins/workspaces-ui": {
+      "name": "@usepico/workspaces-ui",
+      "dependencies": {
+        "@usepico/conversation-ui": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/sessions": "workspace:*",
+        "@usepico/transcript": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "@usepico/workspaces": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@usepico/kernel": "workspace:*",
+        "happy-dom": "catalog:",
+      },
+    },
   },
   "overrides": {
     "@types/node": "26.6.11",
@@ -503,13 +603,29 @@
   "packages": {
     "@acme/bad-ui": ["@acme/bad-ui@workspace:plugins/ui/test/fixtures/bad-ui"],
 
+    "@acme/broken-ui": ["@acme/broken-ui@workspace:plugins/ui/test/fixtures/broken-ui"],
+
+    "@acme/bubbles-ui": ["@acme/bubbles-ui@workspace:plugins/ui/test/fixtures/bubbles-ui"],
+
+    "@acme/fancy-chat-ui": ["@acme/fancy-chat-ui@workspace:plugins/ui/test/fixtures/fancy-chat-ui"],
+
+    "@acme/liar-ui": ["@acme/liar-ui@workspace:plugins/ui/test/fixtures/liar-ui"],
+
     "@acme/naming": ["@acme/naming@workspace:plugins/ui/test/fixtures/naming"],
+
+    "@acme/notes-ui": ["@acme/notes-ui@workspace:plugins/ui/test/fixtures/notes-ui"],
 
     "@acme/plugin-board": ["@acme/plugin-board@workspace:packages/host/test/fixtures/plugin-board"],
 
     "@acme/plugin-refuse": ["@acme/plugin-refuse@workspace:packages/host/test/fixtures/plugin-refuse"],
 
     "@acme/plugin-todo": ["@acme/plugin-todo@workspace:packages/host/test/fixtures/plugin-todo"],
+
+    "@acme/rival-chat-ui": ["@acme/rival-chat-ui@workspace:plugins/ui/test/fixtures/rival-chat-ui"],
+
+    "@acme/squatter-ui": ["@acme/squatter-ui@workspace:plugins/ui/test/fixtures/squatter-ui"],
+
+    "@acme/thief-ui": ["@acme/thief-ui@workspace:plugins/ui/test/fixtures/thief-ui"],
 
     "@acme/todo": ["@acme/todo@workspace:plugins/ui/test/fixtures/todo"],
 
@@ -769,6 +885,8 @@
 
     "@usepico/compaction": ["@usepico/compaction@workspace:plugins/compaction"],
 
+    "@usepico/conversation-ui": ["@usepico/conversation-ui@workspace:plugins/conversation-ui"],
+
     "@usepico/daemon": ["@usepico/daemon@workspace:packages/daemon"],
 
     "@usepico/files": ["@usepico/files@workspace:plugins/files"],
@@ -820,6 +938,8 @@
     "@usepico/ui-desktop": ["@usepico/ui-desktop@workspace:plugins/ui/desktop"],
 
     "@usepico/workspaces": ["@usepico/workspaces@workspace:plugins/workspaces"],
+
+    "@usepico/workspaces-ui": ["@usepico/workspaces-ui@workspace:plugins/workspaces-ui"],
 
     "@vitest/mocker": ["@vitest/mocker@5.1.2", "", { "dependencies": { "@jridgewell/trace-mapping": "0.3.31", "@vitest/spy": "5.1.2", "estree-walker": "^3.0.3", "magic-string": "^1.4.5" }, "peerDependencies": { "msw": "^2.4.9 || ^3.0.0", "vite": "^6.0.0 || ^7.0.0 || ^8.0.0" }, "optionalPeers": ["msw", "vite"] }, "sha512-UGc97wUIy0Ji2+9GxzHEJiOhiwkaukgE7VYcUNnjpX3sWnwQ8XogmNXX4WyOukxYgKb8Nh2XFa7KId0ZjpmVhQ=="],
 

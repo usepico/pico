@@ -1,0 +1,98 @@
+select = ['plugins/workspaces-ui/**', '!plugins/workspaces-ui/test/mutants/**']
+
+[[mutant]]
+id = 'workspaces-ui: archived workspaces show in the tree'
+file = 'plugins/workspaces-ui/src/ui.ts'
+find = '.subscribe(WorkspacesApi.actions.watch, {})'
+replace = '.subscribe(WorkspacesApi.actions.watch, {}).pipe(Stream.zipLatestWith(daemon.subscribe(WorkspacesApi.actions.watch, { archived: true }), (open, archived) => [...open, ...archived]))'
+catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'groups each workspace that is not archived with its sessions in the order they opened there, leaves out sessions in no workspace and sessions that no longer exist, and follows each list as it changes' }
+
+[[mutant]]
+id = 'workspaces-ui: a session that no longer exists still shows in its workspace'
+file = 'plugins/workspaces-ui/src/tree.ts'
+find = 'return cwd === undefined || isChild.has(id) ? [] : [{ id, cwd }];'
+replace = 'return isChild.has(id) ? [] : [{ id, cwd: cwd ?? "" }];'
+catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'groups each workspace that is not archived with its sessions in the order they opened there, leaves out sessions in no workspace and sessions that no longer exist, and follows each list as it changes' }
+
+[[mutant]]
+id = 'workspaces-ui: a child session shows in its workspace'
+file = 'plugins/workspaces-ui/src/tree.ts'
+find = 'cwd === undefined || isChild.has(id)'
+replace = 'cwd === undefined'
+catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'shows no child session, whatever workspace it opened in and whether its parent shows' }
+
+[[mutant]]
+id = 'workspaces-ui: the tree reads no children'
+file = 'plugins/workspaces-ui/src/ui.ts'
+find = 'daemon.subscribe(SessionsApi.actions.children, {}).pipe('
+replace = 'Stream.succeed<ReadonlyArray<Pair>>([]).pipe('
+catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'shows no child session, whatever workspace it opened in and whether its parent shows' }
+
+[[mutant]]
+id = 'workspaces-ui: a child shows once the children list drops it before the other lists do'
+file = 'plugins/workspaces-ui/src/ui.ts'
+find = 'const next = new Map(held);'
+replace = 'const next = new Map<SessionId, Pair>();'
+catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'never shows a child when the children list drops it before the workspace and session lists do, as when the child is deleted' }
+
+[[mutant]]
+id = 'workspaces-ui: an empty workspace shows nothing under its name'
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = '? h.p("No sessions")'
+replace = '? null'
+catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'groups each workspace that is not archived with its sessions in the order they opened there, leaves out sessions in no workspace and sessions that no longer exist, and follows each list as it changes' }
+
+[[mutant]]
+id = "workspaces-ui: a clicked session opens in a tab of the tree's Panel"
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = '$.run(Layout.open(Conversation, { session }, { where: "beside" })),'
+replace = '$.run(Layout.open(Conversation, { session }, { where: "tab" })),'
+catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = "opens a clicked session's conversation beside the tree" }
+
+[[mutant]]
+id = 'workspaces-ui: pico/workspaces-ui offers no bundle'
+file = 'plugins/workspaces-ui/src/index.ts'
+find = '(bundles) => Effect.succeed([...bundles, { plugin: WorkspacesUiApi.name, file }]),'
+replace = '(bundles) => Effect.succeed(bundles),'
+catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness = 'vitest-large', title = "offers the session tree in the + menu and keeps it live without child sessions, opens a clicked session's conversation beside it or focuses the one open, and shows a sent message and the model's reply" }
+
+[[mutant]]
+id = 'workspaces-ui: pico/workspaces-ui stays on without pico/ui'
+file = 'plugins/workspaces-ui/src/index.ts'
+find = '  requires: [UiApi],'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness = 'vitest-large', title = "turns pico/workspaces-ui and pico/conversation-ui off once pico/ui is turned off and pico restarts, and leaves pico/sessions, the agent and its replies working" }
+
+[[mutant]]
+id = 'workspaces-ui: pico/workspaces-ui needs pico/conversation-ui'
+file = 'plugins/workspaces-ui/src/index.ts'
+find = '''import { WorkspacesUiApi } from "./api.ts";
+
+// The build writes dist/ui.js beside dist/index.js, which this module is bundled into.
+const file = AbsolutePath.make(Bun.fileURLToPath(new URL("./ui.js", import.meta.url)));
+
+export const workspacesUi = Plugin.define(WorkspacesUiApi, {
+  requires: [UiApi],'''
+replace = '''import { WorkspacesUiApi } from "./api.ts";
+import { ConversationUiApi } from "@usepico/conversation-ui/api";
+
+// The build writes dist/ui.js beside dist/index.js, which this module is bundled into.
+const file = AbsolutePath.make(Bun.fileURLToPath(new URL("./ui.js", import.meta.url)));
+
+export const workspacesUi = Plugin.define(WorkspacesUiApi, {
+  requires: [UiApi, ConversationUiApi],'''
+catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness = 'vitest-large', title = "opens a clicked session in a tab that says no plugin provides the conversation while pico/conversation-ui is off, though acme/thief-ui provides it outside its name, and the tree still works" }
+
+[[mutant]]
+id = 'workspaces-ui: the + menu offers no session tree'
+file = 'plugins/workspaces-ui/src/ui.ts'
+find = '  tabs: [SessionTree],'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness = 'vitest-large', title = "offers the session tree in the + menu and keeps it live without child sessions, opens a clicked session's conversation beside it or focuses the one open, and shows a sent message and the model's reply" }
+
+[[mutant]]
+id = 'workspaces-ui: the tree has another name'
+file = 'plugins/workspaces-ui/src/api.ts'
+find = '("pico/workspaces-ui/tree", {'
+replace = '("pico/workspaces-ui/sessions", {'
+catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness = 'vitest-large', title = "offers the session tree in the + menu and keeps it live without child sessions, opens a clicked session's conversation beside it or focuses the one open, and shows a sent message and the model's reply" }

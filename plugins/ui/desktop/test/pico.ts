@@ -9,7 +9,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import { tempDir } from "@usepico/kernel/testing";
-import { authFile, fakeAnthropic, said, serve } from "@usepico/models/testing";
+import { authFile, called, fakeAnthropic, type Reply, said, serve } from "@usepico/models/testing";
 import { connectWith } from "@usepico/server/protocol";
 import { EndpointJson, exists, readFile, writeFile } from "./daemon.ts";
 import { transport } from "./plugins.ts";
@@ -32,14 +32,52 @@ const finished = (command: ReadonlyArray<string>) =>
     return stdout;
   });
 
+// The fixtures of plugins/ui/test/fixtures that a home holds beside this checkout's plugins, each
+// off until its home's pico.toml turns it on.
+const fixtures = [
+  "bad-ui",
+  "broken-ui",
+  "bubbles-ui",
+  "fancy-chat-ui",
+  "liar-ui",
+  "notes-ui",
+  "rival-chat-ui",
+  "squatter-ui",
+  "thief-ui",
+];
+
 // The directory install-plugins installed every plugin of this checkout into, as plugins/ and
-// state/plugins.json.
+// state/plugins.json, with the fixtures built by scripts/build-plugin.ts beside them.
 export class FirstParty extends Context.Service<FirstParty, string>()("test/FirstParty") {
   static readonly layer = Layer.effect(
     FirstParty,
     Effect.gen(function* () {
       const dir = yield* tempDir;
       yield* finished([process.execPath, `${root}/scripts/install-plugins.ts`, "--home", dir]);
+      const built = yield* Effect.forEach(
+        fixtures,
+        (fixture) =>
+          Effect.map(
+            finished([
+              process.execPath,
+              `${root}/scripts/build-plugin.ts`,
+              `${root}/plugins/ui/test/fixtures/${fixture}`,
+              "--out",
+              `${dir}/plugins/@acme/${fixture}`,
+            ]),
+            (version) => [`@acme/${fixture}`, version.trim()] as const,
+          ),
+        { concurrency: "unbounded" },
+      );
+      const json = `${dir}/state/plugins.json`;
+      const Versions = Schema.fromJsonString(Schema.Record(Schema.String, Schema.String));
+      const installed = yield* Effect.orDie(Schema.decodeEffect(Versions)(yield* readFile(json)));
+      yield* writeFile(
+        json,
+        yield* Effect.orDie(
+          Schema.encodeEffect(Versions)({ ...installed, ...Object.fromEntries(built) }),
+        ),
+      );
       return dir;
     }),
   );
@@ -62,6 +100,20 @@ const textOf = (body: unknown): string => {
 
 export const replyTo = (text: string) => `Reply to: ${text}`;
 
+export const toolDone = "The command ran.";
+
+// Answers "tool: <command>" by thinking and then running the command with bash, and the bash result
+// with toolDone; any other message with replyTo.
+const scripted = (body: unknown, at: number): Reply => {
+  const text = textOf(body);
+  if (text.startsWith("tool: "))
+    return [
+      { type: "thinking", text: "I will run it.", signature: "sig" },
+      called(`toolu_${at + 1}`, "bash", { command: text.slice("tool: ".length) }),
+    ];
+  return [said(text === "" ? toolDone : replyTo(text))];
+};
+
 // A home with this checkout's plugins, whose pico/models calls the fake, and pico.toml's extra
 // tables after its own.
 export const picoHomeWith = (extraToml = "") =>
@@ -69,7 +121,7 @@ export const picoHomeWith = (extraToml = "") =>
     const plugins = yield* FirstParty;
     const dir = yield* tempDir;
     const home = `${dir}/home`;
-    const fake = fakeAnthropic((body) => [said(replyTo(textOf(body)))]);
+    const fake = fakeAnthropic(scripted);
     const base = yield* serve(fake);
     const auth = yield* authFile(`${dir}/agent.db`, "sk-ant-test-0123456789");
     yield* Effect.flatMap(FileSystem.FileSystem, (fs) =>

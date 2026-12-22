@@ -10,12 +10,14 @@ import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
+import * as Feature from "effect/ui/Feature";
 import * as Query from "effect/ui/Query";
+import * as Html from "effect/ui/html/Html";
 import { naming } from "@acme/naming";
 import * as TodoUi from "@acme/todo/ui";
 import { ui } from "@usepico/ui";
 import { UiApi } from "@usepico/ui/api";
-import { Daemon } from "@usepico/ui/client";
+import { Daemon, UiPlugin } from "@usepico/ui/client";
 import {
   Connection,
   DaemonLive,
@@ -24,6 +26,7 @@ import {
   type Plugin,
   Plugins,
 } from "@usepico/ui-desktop/front-end";
+import { planRoot } from "@usepico/ui-desktop/roots";
 import { picoHome, retryNow, serveRoutes, startServer, writeFile } from "../../../test/daemon.ts";
 
 const sha256Of = (text: string) => new Bun.CryptoHasher("sha256").update(text).digest("hex");
@@ -43,10 +46,10 @@ const bundles = (
   const events: Array<string> = [];
   const todo = (text: string) => {
     const name = text.trim().split(" ").at(-1);
-    return {
-      tabs: TodoUi.tabs,
-      layer: Layer.merge(
-        TodoUi.layer,
+    return uiModule(
+      "acme/todo",
+      Layer.merge(
+        TodoUi.default.features,
         Layer.effectDiscard(
           Effect.acquireRelease(
             Effect.sync(() => {
@@ -59,11 +62,12 @@ const bundles = (
           ),
         ),
       ),
-    };
+      TodoUi.default.tabs,
+    );
   };
   const modules: Readonly<Record<string, unknown>> = {
     ...Object.fromEntries(todoTexts.map((text) => [text, todo(text)])),
-    [notesText]: { layer: Layer.empty, tabs: [] },
+    [notesText]: uiModule("acme/notes", Layer.empty),
     ...others,
   };
   return {
@@ -76,6 +80,19 @@ const bundles = (
       }),
   };
 };
+
+// A ui module as the build of a plugin's ./ui entry exports it. The window gives each plugin's layer
+// a Query cache of its own, which UiPlugin.Services leaves out.
+const uiModule = (
+  plugin: string,
+  features: Layer.Layer<never, never, UiPlugin.Services | Query.Cache>,
+  tabs: UiPlugin.Implementation<UiPlugin.Api>["tabs"] = [],
+) => ({
+  default: UiPlugin.define(UiPlugin.api(plugin, {}), {
+    features: features as Layer.Layer<never, never, UiPlugin.Services>,
+    tabs,
+  }),
+});
 
 const withUi = { name: "@usepico/ui", definition: ui };
 
@@ -158,25 +175,25 @@ class NewReview extends Query.Service<NewReview>()("acme/todo/review", {
   staleTime: "1 hour",
 }) {}
 
-const reviewOld = {
-  tabs: [],
-  layer: Layer.effect(
+const reviewOld = uiModule(
+  "acme/todo",
+  Layer.effect(
     Review,
     Effect.map(Effect.context<OldReview | Query.Cache>(), (context) =>
       OldReview.get({}).pipe(Effect.provideContext(context)),
     ),
   ).pipe(Layer.provide(OldReview.toLayer(Effect.succeed(() => Effect.succeed("old version"))))),
-};
+);
 
-const reviewNew = {
-  tabs: [],
-  layer: Layer.effect(
+const reviewNew = uiModule(
+  "acme/todo",
+  Layer.effect(
     Review,
     Effect.map(Effect.context<NewReview | Query.Cache>(), (context) =>
       NewReview.get({}).pipe(Effect.provideContext(context)),
     ),
   ).pipe(Layer.provide(NewReview.toLayer(Effect.succeed(() => Effect.succeed(42))))),
-};
+);
 
 const reviewOf = (plugin: Plugin | undefined) =>
   plugin?._tag === "Loaded"
@@ -409,15 +426,15 @@ describe("the plugins the window runs", () => {
         let attempts = 0;
         const served = bundles([], {
           [notesText]: { tabs: [] },
-          [textA]: {
-            tabs: [],
-            layer: Layer.effectDiscard(
+          [textA]: uiModule(
+            "acme/todo",
+            Layer.effectDiscard(
               Effect.suspend(() => {
                 attempts += 1;
                 return attempts < 4 ? Effect.fail(`attempt ${attempts}`) : Effect.void;
               }),
-            ),
-          },
+            ).pipe(Layer.orDie),
+          ),
         });
         const servedPlugins = [
           withUi,
@@ -453,7 +470,7 @@ describe("the plugins the window runs", () => {
         expect(problems(plugins).toSorted()).toStrictEqual([
           "Loaded",
           `no module ${badText}`,
-          "the ui module of acme/notes does not provide an export named 'layer'",
+          "the ui module of acme/notes does not provide a default export made by UiPlugin.define",
         ]);
         expect(served.imported.toSorted()).toStrictEqual([badText, notesText, textA].toSorted());
       }).pipe(Effect.scoped),
@@ -572,20 +589,56 @@ describe("the plugins the window runs", () => {
     30_000,
   );
 
-  it.effect("names a plugin whose ui module does not export a layer and Features as tabs", () =>
-    Effect.gen(function* () {
-      const { home, serverDir } = yield* picoHome;
-      yield* writeFile(`${home}/todo.js`, textA);
-      const served = bundles([], { [textA]: { tabs: ["acme/todo/list"] } });
-      yield* startServer(home, serverDir, [withUi, naming("todo", `${home}/todo.js`)]);
-      const { until } = yield* pluginsWith(serverDir, yield* deviceStore, served.importBundle);
-      expect(yield* until((plugins) => plugins.length === 1)).toMatchObject([
-        {
-          _tag: "Broken",
-          problem:
-            "the ui module of acme/todo does not provide an export named 'layer' and exports 'tabs' that are not all Features",
-        },
-      ]);
-    }).pipe(Effect.scoped),
+  it.effect(
+    "names a plugin whose ui module has no default export made by UiPlugin.define, and one whose UiPlugin is another plugin's",
+    () =>
+      Effect.gen(function* () {
+        const { home, serverDir } = yield* picoHome;
+        yield* writeFile(`${home}/todo.js`, textA);
+        yield* writeFile(`${home}/notes.js`, notesText);
+        const served = bundles([], {
+          [textA]: { default: { layer: Layer.empty, tabs: [] } },
+          [notesText]: uiModule("acme/todo", Layer.empty),
+        });
+        yield* startServer(home, serverDir, [
+          withUi,
+          naming("todo", `${home}/todo.js`),
+          naming("notes", `${home}/notes.js`),
+        ]);
+        const { until } = yield* pluginsWith(serverDir, yield* deviceStore, served.importBundle);
+        expect(problems(yield* until((plugins) => plugins.length === 2))).toStrictEqual([
+          "the ui module of acme/notes declares its plugin as acme/todo, but acme/notes registered it",
+          "the ui module of acme/todo does not provide a default export made by UiPlugin.define",
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "lets a tab show a Feature that a plugin's layer provides though its UiPlugin.api lists none",
+    () =>
+      Effect.gen(function* () {
+        class Hello extends Feature.Service<Hello>()("acme/notes/hello", {
+          props: Schema.Struct({}),
+        }) {}
+        const hello = Hello.toLayer(
+          Html.component({
+            name: "Hello",
+            props: Schema.Struct({}),
+            model: Schema.Struct({}),
+            message: Schema.Never,
+          }).make({ init: () => ({}), update: ($) => $.model, view: (h) => h.p("hello") }),
+        );
+        const { home, serverDir } = yield* picoHome;
+        yield* writeFile(`${home}/notes.js`, notesText);
+        const served = bundles([], { [notesText]: uiModule("acme/notes", hello) });
+        yield* startServer(home, serverDir, [withUi, naming("notes", `${home}/notes.js`)]);
+        const { until } = yield* pluginsWith(serverDir, yield* deviceStore, served.importBundle);
+        const plan = yield* planRoot(yield* until(loaded("acme/notes", sha256Of(notesText))), {
+          feature: "acme/notes/hello",
+          props: {},
+        });
+        expect(plan._tag === "Show" ? plan.feature : plan.text).toBe("acme/notes/hello");
+      }).pipe(Effect.scoped),
+    30_000,
   );
 });

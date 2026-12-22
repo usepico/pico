@@ -52,7 +52,7 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
         expect(yield* texts(window.page.getByRole("menuitem"))).toStrictEqual(["acme/todo/list"]);
         yield* waitFor(
           window.page.getByText(
-            "the ui module of acme/bad-ui does not provide an export named 'layer' and exports 'tabs' that are not all Features",
+            "the ui module of acme/bad-ui does not provide a default export made by UiPlugin.define",
           ),
         );
         yield* promise(() => window.page.getByRole("menuitem", { name: "acme/todo/list" }).click());

@@ -19,7 +19,7 @@ export { DaemonLive } from "./daemon.ts";
 export { LayoutLive, type OpenRequest } from "./layout.ts";
 export { homeKeys, launchIn, layoutWritten } from "../../launch.ts";
 export { LayoutStore, type Saved } from "./layout-store.ts";
-export { type Plugin, Plugins } from "./plugins.ts";
+export { type Plugin, Plugins, sharedFeatures } from "./plugins.ts";
 
 const stateOf = (link: Link): ConnectionState =>
   link._tag === "Connected" ? { _tag: "Connected", port: link.port } : link;

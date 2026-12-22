@@ -7,6 +7,7 @@ const BadUiApi = Plugin.api("acme/bad-ui", {});
 const bundle = AbsolutePath.make(Bun.fileURLToPath(new URL("./ui.js", import.meta.url)));
 
 export default Plugin.define(BadUiApi, {
+  defaultEnabled: false,
   setup: () =>
     Hooks.on(
       UiApi.hooks.bundles,

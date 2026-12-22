@@ -3,7 +3,7 @@ import * as Context from "effect/Context";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Feature from "effect/ui/Feature";
-import { Daemon, Layout, type UiModule } from "@usepico/ui/client";
+import { Daemon, Layout, UiHook, UiPlugin } from "@usepico/ui/client";
 
 class Clock extends Context.Service<Clock, { readonly now: number }>()("test/Clock") {}
 
@@ -19,21 +19,64 @@ class Search extends Feature.Service<Search>()("acme/todo/search", {
   props: Schema.Struct({ query: Schema.optional(Schema.String) }),
 }) {}
 
-const needsDaemon = Layer.effectDiscard(Daemon.useSync(() => undefined));
-const needsLayout = Layer.effectDiscard(Layout.useSync(() => undefined));
+declare const item: Layer.Layer<Item, never, Daemon>;
+declare const list: Layer.Layer<List, never, Layout>;
+declare const search: Layer.Layer<Search>;
 const needsClock = Layer.effectDiscard(Clock.useSync(() => undefined));
 
-export const accepted: UiModule = { layer: Layer.mergeAll(needsDaemon, needsLayout), tabs: [] };
-// @effect-diagnostics missingLayerContext:off
-// @ts-expect-error a layer that needs a service besides Daemon and Layout
-export const needsMore: UiModule = { layer: needsClock, tabs: [] };
-// @effect-diagnostics missingLayerContext:error
-// @ts-expect-error tabs that are not Features
-export const notFeatures: UiModule = { layer: Layer.empty, tabs: ["acme/todo/list"] };
+const TodoUi = UiPlugin.api("acme/todo", {
+  features: [Item, List, Search],
+  hooks: {
+    items: UiHook.define({
+      description: "The todos a list shows.",
+      value: Schema.Array(Schema.String),
+      onFailure: "skip",
+    }),
+  },
+});
 
-export const menuTabs: UiModule = { layer: Layer.empty, tabs: [List, Search] };
-// @ts-expect-error a tab whose props need an id, which the + menu cannot give
-export const itemTab: UiModule = { layer: Layer.empty, tabs: [Item] };
+export const accepted = UiPlugin.define(TodoUi, {
+  features: Layer.mergeAll(item, list, search),
+  tabs: [List, Search],
+  hooks: [TodoUi.hooks.items.on("filter", (items) => items.filter((text) => text !== ""))],
+});
+
+export const noFeatures = UiPlugin.define(UiPlugin.api("acme/notes", {}), {
+  hooks: [TodoUi.hooks.items.on("extend", (items) => [...items, "note"])],
+});
+
+export const missingFeature = UiPlugin.define(TodoUi, {
+  // @ts-expect-error features that leave out one of the api's Features
+  features: Layer.mergeAll(item, list),
+});
+
+export const needsMore = UiPlugin.define(TodoUi, {
+  // @effect-diagnostics missingLayerContext:off
+  // @ts-expect-error features that need a service the window does not give
+  features: Layer.mergeAll(item, list, search, needsClock),
+  // @effect-diagnostics missingLayerContext:error
+});
+
+// @ts-expect-error a handler that answers a number for a list of todos
+export const wrongValue = TodoUi.hooks.items.on("filter", (items) => items.length);
+
+export const misspelled = UiPlugin.define(TodoUi, {
+  features: Layer.mergeAll(item, list, search),
+  // @ts-expect-error hook, a key UiPlugin.define does not take
+  hook: [],
+});
+
+export const itemTab = UiPlugin.define(TodoUi, {
+  features: Layer.mergeAll(item, list, search),
+  // @ts-expect-error a tab whose props need an id, which the + menu cannot give
+  tabs: [Item],
+});
+
+export const notFeatures = UiPlugin.define(TodoUi, {
+  features: Layer.mergeAll(item, list, search),
+  // @ts-expect-error tabs that are not Features
+  tabs: ["acme/todo/list"],
+});
 
 export const opensItem = Layout.open(Item, { id: "1" }, { where: "beside" });
 // @ts-expect-error props without the id the Feature's schema needs

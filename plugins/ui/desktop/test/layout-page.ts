@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import * as Predicate from "effect/Predicate";
+import { UiPlugin } from "@usepico/ui/client";
 import { homeKeys, launchIn } from "@usepico/ui-desktop/front-end";
 import { deviceDb, importInPage, launchWindow } from "@usepico/ui-desktop/window";
 
@@ -25,23 +26,26 @@ const layers = { builds: 0, todoListsAtClose: new Array<number>() };
 let delay: number | "forever" = 0;
 
 const counted = (exports: unknown) =>
-  Predicate.hasProperty(exports, "layer") && Layer.isLayer(exports.layer)
+  Predicate.hasProperty(exports, "default") && UiPlugin.isDefined(exports.default)
     ? {
         ...exports,
-        // Built after the plugin's own layer, so it is the first to close.
-        layer: Layer.effectDiscard(
-          Effect.acquireRelease(
-            Effect.sync(() => {
-              layers.builds += 1;
-            }),
-            () =>
+        default: {
+          ...exports.default,
+          // Built after the plugin's own layer, so it is the first to close.
+          features: Layer.effectDiscard(
+            Effect.acquireRelease(
               Effect.sync(() => {
-                layers.todoListsAtClose.push(
-                  document.querySelectorAll('section[aria-label="Todos"]').length,
-                );
+                layers.builds += 1;
               }),
-          ),
-        ).pipe(Layer.provideMerge(exports.layer)),
+              () =>
+                Effect.sync(() => {
+                  layers.todoListsAtClose.push(
+                    document.querySelectorAll('section[aria-label="Todos"]').length,
+                  );
+                }),
+            ),
+          ).pipe(Layer.provideMerge(exports.default.features)),
+        },
       }
     : exports;
 

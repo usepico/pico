@@ -7,7 +7,7 @@ import * as Command from "effect/ui/Command";
 import * as Query from "effect/ui/Query";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
-import { Daemon, type DaemonFailed, Layout } from "@usepico/ui/client";
+import { Daemon, type DaemonFailed, Layout, UiPlugin } from "@usepico/ui/client";
 import { Todo, TodoApi } from "./api.ts";
 import { TodoEdit, TodoItem, TodoList } from "./features.ts";
 
@@ -158,10 +158,13 @@ const Edit = Html.component({
     ),
 });
 
-export const layer = Layer.mergeAll(
-  TodoList.toLayer(List),
-  TodoItem.toLayer(Item),
-  TodoEdit.toLayer(Edit),
-).pipe(Layer.provideMerge(Layer.mergeAll(todos, addTodo)));
+const TodoUi = UiPlugin.api("acme/todo", { features: [TodoList, TodoItem, TodoEdit] });
 
-export const tabs = [TodoList];
+export default UiPlugin.define(TodoUi, {
+  features: Layer.mergeAll(
+    TodoList.toLayer(List),
+    TodoItem.toLayer(Item),
+    TodoEdit.toLayer(Edit),
+  ).pipe(Layer.provideMerge(Layer.mergeAll(todos, addTodo))),
+  tabs: [TodoList],
+});

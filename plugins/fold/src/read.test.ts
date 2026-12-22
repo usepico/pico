@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { type ActionFailed, Actions } from "@usepico/kernel-api";
-import { Version } from "@usepico/memory/api";
+import { Version } from "@usepico/fold/api";
 import {
   create,
   forget,

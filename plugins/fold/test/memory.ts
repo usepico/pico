@@ -1,14 +1,14 @@
-// Runs pico/memory on a real kernel with the real pico/transcript, pico/loop and pico/tools, beside a
+// Runs pico/fold on a real kernel with the real pico/transcript, pico/loop and pico/tools, beside a
 // pico/models double whose requests wait until the test answers them.
 import * as Effect from "effect/Effect";
 import type * as Schema from "effect/Schema";
+import { fold } from "@usepico/fold";
+import { FoldApi } from "@usepico/fold/api";
 import { type KernelOptions, type Mounted, type Script, withKernel } from "@usepico/kernel/testing";
 import { Actions } from "@usepico/kernel-api";
 import { loop } from "@usepico/loop";
 import { InputId, LoopApi } from "@usepico/loop/api";
 import { runEnds, until } from "@usepico/loop/testing";
-import { memory } from "@usepico/memory";
-import { MemoryApi } from "@usepico/memory/api";
 import type { Message } from "@usepico/models/api";
 import {
   answer,
@@ -35,15 +35,15 @@ export interface Session {
 export interface Options extends Pick<KernelOptions, "dir" | "handlers"> {
   // More plugins in the kernel, each under its own data directory name.
   readonly plugins?: ReadonlyArray<Mounted>;
-  // false runs the kernel without pico/memory.
-  readonly memory?: boolean;
+  // false runs the kernel without pico/fold.
+  readonly fold?: boolean;
 }
 
 // Runs script on a kernel in a temp directory, or dir, once every plugin is up, with the handlers
 // that handlers registers as test/ui.
 export const withMemory = <A>(
   script: (session: Session) => Script<A>,
-  { plugins = [], memory: on = true, ...options }: Options = {},
+  { plugins = [], fold: on = true, ...options }: Options = {},
 ) =>
   Effect.gen(function* () {
     const models = yield* scriptedModels;
@@ -53,7 +53,7 @@ export const withMemory = <A>(
         ["models", models.definition],
         ["loop", loop],
         ["tools", tools],
-        ...(on ? [["memory", memory] as const] : []),
+        ...(on ? [["fold", fold] as const] : []),
         ...plugins,
       ],
       script({ answer: (output) => Effect.map(answer(models, output), ({ input }) => input) }),
@@ -104,7 +104,7 @@ export const versionIn = (messages: ReadonlyArray<Message>) => {
 export const noticeIn = (messages: ReadonlyArray<Message>) => {
   const last = messages.at(-1);
   const part = last?.role === "user" ? last.parts.at(-1) : undefined;
-  const prefix = "[from pico/memory]\n";
+  const prefix = "[from pico/fold]\n";
   return part?.type === "text" && part.text.startsWith(prefix)
     ? part.text.slice(prefix.length)
     : undefined;
@@ -115,9 +115,9 @@ export const render = (session: SessionId = S1) =>
     "messages" in rendered ? Effect.succeed(rendered) : Effect.die("render answered NoSession"),
   );
 
-export const { write, forget, read } = MemoryApi.actions;
+export const { write, forget, read } = FoldApi.actions;
 
-// The system part pico/memory adds to every request.
+// The system part about memory that pico/fold adds to every request.
 export const rule = [
   "# Memory",
   "Memory entries outlast runs and come back in a <memory> notice at the end of every request: one line per entry, newest first, with its key, #version, the run that wrote it and its summary, and [body] when memory_read has more. The notice holds at most 8 KB and leaves out the oldest entries that do not fit. Keep there what later runs will need that your replies leave out. Writing a key that holds an entry replaces the entry; forget an entry once it is wrong or no longer matters.",

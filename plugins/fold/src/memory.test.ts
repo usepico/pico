@@ -22,6 +22,7 @@ import {
   withMemory,
   write,
 } from "../test/memory.ts";
+import { rule as endedRunsRule } from "../test/prune.ts";
 
 // Writes an acme-hidden entry to S1 and answers its seq.
 const writeHidden = Effect.gen(function* () {
@@ -71,7 +72,9 @@ describe("the memory notice", () => {
           notice("status/daemon #2 (this run): daemon on def"),
           undefined,
         ]);
-        expect(requests.map(({ system }) => system)).toStrictEqual(requests.map(() => [rule]));
+        expect(requests.map(({ system }) => system)).toStrictEqual(
+          requests.map(() => [endedRunsRule, rule]),
+        );
         expect(requests[0]?.tools?.map(({ name }) => name)).toEqual(
           expect.arrayContaining(["memory_write", "memory_forget", "memory_read"]),
         );
@@ -136,7 +139,7 @@ describe("the memory notice", () => {
     "shows a version whose anchor a filter request handler drops, as one that drops ended runs' replies does",
     () =>
       Effect.gen(function* () {
-        // acme/drop sorts before pico/memory, so its filter handler runs first.
+        // acme/drop sorts before pico/fold, so its filter handler runs first.
         const dropping = Plugin.define(Plugin.api("acme/drop", {}), {
           setup: () =>
             Hooks.on(
@@ -203,13 +206,13 @@ describe("the memory notice", () => {
         expect(value.entries.at(-1)).toMatchObject({
           seq: value.hidden + 1,
           kind: "input",
-          data: { from: "pico/memory" },
+          data: { from: "pico/fold" },
         });
       }).pipe(Effect.scoped),
   );
 });
 
-// acme/early sorts before pico/memory, so its extend handler runs first. Its init handler hides the
+// acme/early sorts before pico/fold, so its extend handler runs first. Its init handler hides the
 // session's acme-hidden entries, and its extend handler appends an input at the seq at picks.
 const early = (at: (request: typeof LoopApi.hooks.request.value.Type) => number) =>
   Plugin.define(Plugin.api("acme/early", {}), {

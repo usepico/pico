@@ -36,7 +36,7 @@ const Body = Schema.String.annotate({
 
 const Written = Schema.Struct({ version: Version });
 
-export const MemoryApi = Plugin.api("pico/memory", {
+export const FoldApi = Plugin.api("pico/fold", {
   actions: {
     write: Action.command({
       description:

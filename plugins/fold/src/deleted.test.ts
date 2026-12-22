@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import { Actions, Decision, Hooks, KernelApi, Plugin } from "@usepico/kernel-api";
 import { tempDir } from "@usepico/kernel/testing";
 import { LoopApi } from "@usepico/loop/api";
-import { MemoryApi } from "@usepico/memory/api";
+import { FoldApi } from "@usepico/fold/api";
 import { Sqlite } from "@usepico/sqlite";
 import { SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { create, noticeIn, read, render, S1, S2, withMemory, write } from "../test/memory.ts";
@@ -13,7 +13,7 @@ const S3 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TV");
 // The sessions whose memory versions the store in dir holds.
 const sessionsIn = (dir: string) =>
   Effect.scoped(
-    Effect.flatMap(Sqlite.open(`${dir}/memory/memory.db`, {}), (sql) =>
+    Effect.flatMap(Sqlite.open(`${dir}/fold/memory.db`, {}), (sql) =>
       Effect.orDie(
         Effect.map(
           sql<{
@@ -63,7 +63,7 @@ describe("a deleted session", () => {
   );
 
   it.effect(
-    "deleted while pico/memory was off has its memory versions removed when pico/memory starts again; another session keeps its own",
+    "deleted while pico/fold was off has its memory versions removed when pico/fold starts again; another session keeps its own",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
@@ -86,7 +86,7 @@ describe("a deleted session", () => {
               yield* Actions.call(LoopApi.actions.archive, { session: S1, archived: true });
               return yield* Actions.call(LoopApi.actions.delete, { session: S1 });
             }),
-          { dir, memory: false },
+          { dir, fold: false },
         );
         const value = yield* withMemory(
           () =>
@@ -129,7 +129,7 @@ const listBlocked = Plugin.define(Plugin.api("acme/no-list", {}), {
 // Before the first call of pico/transcript/list, writes a memory version of S3 and deletes S3
 // through pico/transcript, which runs no deleted hook.
 const writesBeforeList = Plugin.define(Plugin.api("acme/before-list", {}), {
-  requires: [MemoryApi, TranscriptApi],
+  requires: [FoldApi, TranscriptApi],
   setup: () =>
     Effect.gen(function* () {
       let fired = false;
@@ -139,7 +139,7 @@ const writesBeforeList = Plugin.define(Plugin.api("acme/before-list", {}), {
           Effect.gen(function* () {
             if (fired || value.call.action !== TranscriptApi.actions.list.name) return value;
             fired = true;
-            yield* Actions.call(MemoryApi.actions.write, {
+            yield* Actions.call(FoldApi.actions.write, {
               session: S3,
               key: "status/daemon",
               summary: "written during the sweep",
@@ -152,7 +152,7 @@ const writesBeforeList = Plugin.define(Plugin.api("acme/before-list", {}), {
     }),
 });
 
-// Writes a version of S1, then deletes S1 while pico/memory is off, and creates it again when recreate.
+// Writes a version of S1, then deletes S1 while pico/fold is off, and creates it again when recreate.
 const deletedWhileOff = (dir: string, recreate = false) =>
   Effect.gen(function* () {
     const written = yield* withMemory(
@@ -174,7 +174,7 @@ const deletedWhileOff = (dir: string, recreate = false) =>
           yield* Actions.call(LoopApi.actions.delete, { session: S1 });
           if (recreate) yield* create(S1);
         }),
-      { dir, memory: false },
+      { dir, fold: false },
     );
     return written;
   });
@@ -184,7 +184,7 @@ const failureOf = <A, E extends { readonly message: string }, R>(call: Effect.Ef
     result._tag === "Failure" ? result.failure.message : "read",
   );
 
-describe("a version of a session deleted while pico/memory was off", () => {
+describe("a version of a session deleted while pico/fold was off", () => {
   it.effect("reads as not found when the start-up sweep fails", () =>
     Effect.gen(function* () {
       const dir = yield* tempDir;

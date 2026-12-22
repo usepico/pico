@@ -3,17 +3,19 @@ import { ActionFailed, Actions, Hooks, KernelApi, Paths, Plugin } from "@usepico
 import { InputId, LoopApi, type LoopEntry } from "@usepico/loop/api";
 import { type ToolGroup, ToolsApi } from "@usepico/tools/api";
 import { Seq, type SessionId, TranscriptApi } from "@usepico/transcript/api";
-import { MemoryApi } from "./api.ts";
+import { FoldApi } from "./api.ts";
+import { endedRunsRule } from "./ended-runs.ts";
 import { forgetDeleted } from "./forget.ts";
 import { noticeText } from "./notice.ts";
-import { rule } from "./rule.ts";
+import { memoryRule } from "./memory-rule.ts";
+import { pruned } from "./pruned.ts";
 import { type NewVersion, openStore } from "./store.ts";
 import { newUlid } from "./ulid.ts";
 
 const tool = (name: "write" | "forget" | "read") =>
   ({
     tool: `memory_${name}`,
-    action: MemoryApi.actions[name].name,
+    action: FoldApi.actions[name].name,
     mode: "eager",
     context: ["session"],
   }) as const;
@@ -24,7 +26,7 @@ const memoryGroup: ToolGroup = {
   tools: [tool("write"), tool("forget"), tool("read")],
 };
 
-export const memory = Plugin.define(MemoryApi, {
+export const fold = Plugin.define(FoldApi, {
   requires: [TranscriptApi, ToolsApi],
   setup: () =>
     Effect.gen(function* () {
@@ -54,16 +56,35 @@ export const memory = Plugin.define(MemoryApi, {
                       seq: Seq.make(request.last + 1),
                       kind: "input",
                       key: InputId.make(yield* newUlid),
-                      data: { from: MemoryApi.name, notice: true, text },
+                      data: { from: FoldApi.name, notice: true, text },
                     },
                   ];
             return {
               ...request,
-              system: [...request.system, { priority: 600, text: rule }],
+              system: [...request.system, { priority: 600, text: memoryRule }],
               entries: [...request.entries, ...notice],
             };
           }),
         { stage: "extend" },
+      );
+      yield* Hooks.on(
+        LoopApi.hooks.request,
+        (request) =>
+          Effect.succeed({
+            ...request,
+            system: [...request.system, { priority: 500, text: endedRunsRule }],
+          }),
+        { stage: "extend" },
+      );
+      yield* Hooks.on(
+        LoopApi.hooks.request,
+        (request) =>
+          Effect.succeed(
+            request.system.some(({ text }) => text === endedRunsRule)
+              ? { ...request, entries: pruned(request.entries) }
+              : request,
+          ),
+        { stage: "filter" },
       );
       yield* Hooks.on(
         LoopApi.hooks.deleted,
@@ -102,4 +123,4 @@ export const memory = Plugin.define(MemoryApi, {
     }),
 });
 
-export default memory;
+export default fold;

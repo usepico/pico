@@ -15,6 +15,7 @@ import { dirname, isAbsolute, join, normalize, relative, resolve } from "node:pa
 import { parseArgs } from "node:util";
 import { parse } from "@babel/parser";
 import { traverseFast } from "@babel/types";
+import * as Result from "effect/Result";
 import {
   digestOf,
   loadRecorder,
@@ -24,6 +25,7 @@ import {
   sourcesOf,
   unchangedSince,
 } from "./bundle-inputs.ts";
+import { compileModuleCss, cssFile, importLine, moduleCssFile, plainCssProblem } from "./ui-css.ts";
 
 // Every import of effect or @usepico/kernel-api, including kernel-api's own imports of effect, resolves
 // from the plugin's directory, so the bundle holds one copy of each.
@@ -42,7 +44,7 @@ const shownFrom = (dir: string) => (file: string) =>
 
 const located = (show: (file: string) => string, message: unknown) =>
   message instanceof BuildMessage || message instanceof ResolveMessage
-    ? `${message.position === null ? "" : `${show(message.position.file)}:${message.position.line}:${message.position.column}: `}${message.message}`
+    ? `${message.position === null || message.position.line === 0 ? "" : `${show(message.position.file)}:${message.position.line}:${message.position.column}: `}${message.message}`
     : String(message);
 
 // Bun's browser build replaces a module built into Node with an empty object or a polyfill, and leaves
@@ -83,6 +85,7 @@ const outsideTheBundle = (
 
 const entry = "dist/index.js";
 const uiEntry = "dist/ui.js";
+const stylesheetExport = "pico/ui/stylesheet";
 
 interface Added {
   readonly path: string;
@@ -122,6 +125,51 @@ const addedFiles = async (dir: string, pico: unknown): Promise<ReadonlyArray<Add
     .toSorted((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 };
 
+// A ./ui export may import CSS Modules: each is checked, its classes scoped to the plugin, and its
+// CSS kept in sheets by its real path. A plain .css import fails the build.
+const moduleCss = (
+  name: string,
+  show: (file: string) => string,
+  sheets: Map<string, string>,
+): Bun.BunPlugin => ({
+  name: "module-css",
+  setup(build) {
+    build.onResolve({ filter: cssFile }, async ({ path, importer }) => {
+      if (moduleCssFile.test(path)) return undefined;
+      const line = importLine(await Bun.file(importer).text(), path);
+      throw new Error(plainCssProblem(path, `${show(importer)}:${line}`));
+    });
+    build.onLoad({ filter: cssFile }, async ({ path }) => {
+      const compiled = compileModuleCss(name, show(path), await Bun.file(path).text());
+      if (Result.isFailure(compiled)) throw new Error(compiled.failure.join("\n  "));
+      sheets.set(realpathSync(path), compiled.success.code);
+      return {
+        contents: `export default ${JSON.stringify(compiled.success.classes)};`,
+        loader: "js",
+      };
+    });
+  },
+});
+
+// The bundle's CSS, in the order bun placed the modules that import it, as a string the module
+// exports under stylesheetExport for the window to insert.
+const withStylesheet = (
+  code: string,
+  sheets: ReadonlyMap<string, string>,
+  outputs: Bun.BuildMetafile["outputs"],
+) => {
+  const css = Object.values(outputs)
+    .flatMap(({ inputs }) => Object.keys(inputs))
+    .flatMap((input) => {
+      const sheet = existsSync(input) ? sheets.get(realpathSync(input)) : undefined;
+      return sheet === undefined ? [] : [sheet];
+    })
+    .join("");
+  if (css === "") return code;
+  const local = `stylesheet_${createHash("sha256").update(css).digest("hex").slice(0, 16)}`;
+  return `${code}\nconst ${local} = ${JSON.stringify(css)};\nexport { ${local} as ${JSON.stringify(stylesheetExport)} };\n`;
+};
+
 const bundled = async (
   { name, dir }: { readonly name: string; readonly dir: string },
   main: string,
@@ -133,12 +181,17 @@ const bundled = async (
     new Error(
       `bundling ${relative(dir, main)} of ${name} failed:\n${messages.map((message) => `  ${message}`).join("\n")}`,
     );
+  const sheets = new Map<string, string>();
   const build = await Bun.build({
     entrypoints: [main],
     target,
     format: "esm",
     metafile: true,
-    plugins: [oneCopyFrom(dir), ...plugins],
+    plugins: [
+      oneCopyFrom(dir),
+      ...plugins,
+      ...(target === "browser" ? [moduleCss(name, show, sheets)] : []),
+    ],
   }).catch((error: unknown) => {
     throw error instanceof AggregateError
       ? failed(error.errors.map((message) => located(show, message)))
@@ -147,11 +200,11 @@ const bundled = async (
   const [bundle, ...rest] = build.outputs;
   if (bundle === undefined || rest.length > 0)
     throw new Error(`bundling ${dir} made ${build.outputs.length} files, not one`);
-  if (target === "browser") {
-    const outside = outsideTheBundle(show, await bundle.text(), build.metafile?.inputs ?? {});
-    if (outside.length > 0) throw failed(outside);
-  }
-  return new Uint8Array(await bundle.arrayBuffer());
+  if (target === "bun") return new Uint8Array(await bundle.arrayBuffer());
+  const code = await bundle.text();
+  const outside = outsideTheBundle(show, code, build.metafile?.inputs ?? {});
+  if (outside.length > 0) throw failed(outside);
+  return new TextEncoder().encode(withStylesheet(code, sheets, build.metafile?.outputs ?? {}));
 };
 
 // What package.json asks the build for: the entry to bundle, the front-end entry its ./ui export

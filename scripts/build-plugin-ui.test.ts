@@ -211,3 +211,91 @@ describe("buildPlugin with a ./ui export", () => {
     expect(readdirSync(dir)).toEqual([]);
   }, 60_000);
 });
+
+describe("buildPlugin with CSS Modules in its ./ui export", () => {
+  const styled = (css: Record<string, string>, imports = Object.keys(css)) =>
+    withUi({
+      "src/title.ts": [
+        ...imports.map((file, at) => `import s${at} from "./${file.slice("src/".length)}";`),
+        `export const title = JSON.stringify([${imports.map((_, at) => `s${at}`).join(", ")}]);`,
+        "",
+      ].join("\n"),
+      ...css,
+    });
+
+  const stylesheetOf = async (dir: string) => {
+    const module = await import(join(dir, "dist", "ui.js"));
+    return { classes: JSON.parse(module.title), css: module["pico/ui/stylesheet"] };
+  };
+
+  it("bundles the classes scoped to the package into dist/ui.js, alone in dist, and exports the CSS of every module in import order as pico/ui/stylesheet", async () => {
+    const built = await buildPlugin(
+      styled({
+        "src/b.module.css": ".row:hover { background: var(--muted); }",
+        "src/a.module.css": ".row { color: var(--destructive); }",
+      }),
+      out(),
+    );
+    expect(readdirSync(join(built.dir, "dist")).toSorted()).toEqual(["index.js", "ui.js"]);
+    const { classes, css } = await stylesheetOf(built.dir);
+    const [b, a] = classes.map(({ row }: { readonly row: string }) => row);
+    expect(b).toMatch(/^acme_plugin-ui__[0-9a-f]{16}_row$/u);
+    expect(a).toMatch(/^acme_plugin-ui__[0-9a-f]{16}_row$/u);
+    expect(a).not.toBe(b);
+    expect(css).toBe(`.${b}:hover{background:var(--muted)}.${a}{color:var(--destructive)}`);
+  }, 60_000);
+
+  it("exports no stylesheet from a ./ui export that imports no CSS", async () => {
+    const built = await buildPlugin(withUi(), out());
+    expect(Object.keys(await import(join(built.dir, "dist", "ui.js")))).not.toContain(
+      "pico/ui/stylesheet",
+    );
+  }, 60_000);
+
+  it("builds a new version when a CSS module of the ./ui export changes", async () => {
+    const dir = out();
+    const pkg = styled({ "src/a.module.css": ".row { color: var(--primary); }" });
+    const first = await buildPlugin(pkg, dir);
+    writeFileSync(join(pkg, "src", "a.module.css"), ".row { color: var(--destructive); }");
+    const changed = await buildPlugin(pkg, dir);
+    expect(changed.version).not.toBe(first.version);
+    expect((await stylesheetOf(changed.dir)).css).toContain("var(--destructive)");
+  }, 60_000);
+
+  it.each([
+    ["div { color: var(--foreground) }", `src/a.module.css:1:1: the selector "div" has no class`],
+    [
+      "@import url(a.css);\n.a { color: var(--foreground) }",
+      "src/a.module.css:1:1: @import is not allowed in plugin CSS",
+    ],
+    ["@layer x {}", "src/a.module.css:1:1: @layer is not allowed in plugin CSS"],
+    [".a { color: #ff0000 }", "src/a.module.css:1:1: the color #ff0000 is a literal"],
+    [".a { color: red }", "src/a.module.css:1:1: the color #ff0000 is a literal"],
+    [
+      ".a { background: url(x.png) }",
+      "src/a.module.css:1:18: url(x.png): a UI bundle ships no assets",
+    ],
+  ])(
+    "refuses a CSS module holding %s, naming the package, the file and the rule, and writes no version",
+    async (source, refusal) => {
+      const dir = out();
+      await expect(buildPlugin(styled({ "src/a.module.css": source }), dir)).rejects.toThrow(
+        `bundling src/ui.ts of @acme/plugin-ui failed:\n  ${refusal}`,
+      );
+      expect(readdirSync(dir)).toEqual([]);
+    },
+    60_000,
+  );
+
+  it("refuses a ./ui export that imports plain CSS, naming the package and the importing line, and writes no version", async () => {
+    const dir = out();
+    const pkg = withUi({
+      "src/title.ts": 'export const title = "Todo";\nimport "./x.css";\n',
+      "src/x.css": ".a { color: var(--foreground) }",
+    });
+    await expect(buildPlugin(pkg, dir)).rejects.toThrow(
+      "bundling src/ui.ts of @acme/plugin-ui failed:\n  src/title.ts:2 imports ./x.css, which is plain CSS and would style all of pico; a UI may import only CSS Modules, so name it *.module.css",
+    );
+    expect(readdirSync(dir)).toEqual([]);
+  }, 60_000);
+});

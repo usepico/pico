@@ -2,8 +2,8 @@ import { describe, expect, it } from "@effect/vitest";
 import { InputId, type LoopEntry } from "@usepico/loop/api";
 import { PluginName } from "@usepico/kernel-api";
 import { Seq } from "@usepico/transcript/api";
-import { Version as VersionId } from "@usepico/memory/api";
-import { noticeText, type Version } from "@usepico/memory/notice";
+import { Version as VersionId } from "@usepico/fold/api";
+import { noticeText, type Version } from "@usepico/fold/notice";
 
 const written = (
   id: number,

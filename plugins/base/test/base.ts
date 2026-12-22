@@ -12,6 +12,7 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import { base } from "@usepico/base";
 import { files } from "@usepico/files";
+import { fold } from "@usepico/fold";
 import { instructions } from "@usepico/instructions";
 import { jobs } from "@usepico/jobs";
 import * as Kernel from "@usepico/kernel";
@@ -37,9 +38,7 @@ import {
   systemIn,
   toolNamesIn,
 } from "@usepico/models/testing";
-import { memory } from "@usepico/memory";
 import { profiles } from "@usepico/profiles";
-import { prune } from "@usepico/prune";
 import { rewind } from "@usepico/rewind";
 import { server } from "@usepico/server";
 import { sessions as sessionsPlugin } from "@usepico/sessions";
@@ -227,8 +226,7 @@ export const requestsOf = <A>(
       { definition: tools, name: "tools", settings: {} },
       { definition: skills, name: "skills", settings: {} },
       { definition: instructions, name: "instructions", settings: {} },
-      { definition: prune, name: "prune", settings: {} },
-      { definition: memory, name: "memory", settings: {} },
+      { definition: fold, name: "fold", settings: {} },
       { definition: rewind, name: "rewind", settings: {} },
       { definition: files, name: "files", settings: {} },
       { definition: jobs, name: "jobs", settings: {} },

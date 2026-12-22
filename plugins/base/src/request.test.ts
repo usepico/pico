@@ -26,9 +26,9 @@ describe("the system part pico/base adds to each request", () => {
           [
             { priority: 150, text: notesPart },
             { priority: 100, text: baseText + environment(workingDirectory(P), platform) },
-            { priority: 400, text: instructionsPart },
             { priority: 600, text: memoryRule },
             { priority: 500, text: pruneRule },
+            { priority: 400, text: instructionsPart },
             { priority: 200, text: skillsPart },
             { priority: 300, text: deferredPart },
           ],

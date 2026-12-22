@@ -10,6 +10,7 @@ import {
   fable,
   input,
   interrupt,
+  memoryRule,
   notify,
   readAll,
   replyWith,
@@ -41,7 +42,7 @@ const spy = (stage: "extend" | "final", into: Array<ReadonlyArray<LoopEntry>>) =
 const rows = (entries: ReadonlyArray<{ readonly seq: number; readonly kind: string }> = []) =>
   entries.map(({ seq, kind }) => `${seq} ${kind}`);
 
-describe("pico/prune", () => {
+describe("pico/fold", () => {
   it.effect(
     "keeps the inputs, foreign entries and last text reply of each run up to the last that ended Done, at their seqs, and every entry after it, so a run of calls alone leaves its input and a run before any Done stays whole with its calls and native data; drops entries in filter and writes none",
     () =>
@@ -112,7 +113,7 @@ describe("pico/prune", () => {
           [...folded, ...r3, user("U4")],
           [...folded, said("b"), user("U4"), said("c3"), user("U5")],
         ]);
-        expect(seen.map(({ system }) => system)).toStrictEqual(seen.map(() => [rule]));
+        expect(seen.map(({ system }) => system)).toStrictEqual(seen.map(() => [rule, memoryRule]));
         expect(rows(value)).toStrictEqual([
           "1 model",
           "2 input",
@@ -202,7 +203,7 @@ describe("pico/prune", () => {
     "drops no entry of a request whose system parts lack its rule, so the model gets the whole history",
     () =>
       Effect.gen(function* () {
-        // acme/drop sorts before pico/prune, so its filter handler runs first.
+        // acme/drop sorts before pico/fold, so its filter handler runs first.
         const dropping = Plugin.define(Plugin.api("acme/drop", {}), {
           setup: () =>
             Hooks.on(
@@ -228,7 +229,7 @@ describe("pico/prune", () => {
             }),
           { plugins: [["drop", dropping]] },
         );
-        expect(seen.at(-1)?.system).toStrictEqual([]);
+        expect(seen.at(-1)?.system).toStrictEqual([memoryRule]);
         expect(seen.at(-1)?.messages).toStrictEqual([
           user("U1"),
           assistant([call("c1")]),

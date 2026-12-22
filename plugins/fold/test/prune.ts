@@ -1,7 +1,9 @@
-// Runs pico/prune on a real kernel with the real pico/transcript and pico/loop, beside a pico/models
-// double whose requests wait until the test answers them, and a test plugin that answers tool calls.
+// Runs pico/fold on a real kernel with the real pico/transcript, pico/loop and pico/tools, beside a
+// pico/models double whose requests wait until the test answers them, and a test plugin that answers
+// tool calls.
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
+import { fold } from "@usepico/fold";
 import { type Mounted, type Script, withKernel } from "@usepico/kernel/testing";
 import { Hooks } from "@usepico/kernel-api";
 import { loop } from "@usepico/loop";
@@ -18,11 +20,12 @@ import {
   reply,
   scriptedModels,
 } from "@usepico/models/testing";
-import { prune } from "@usepico/prune";
+import { tools } from "@usepico/tools";
 import { transcript } from "@usepico/transcript";
 import { SessionId } from "@usepico/transcript/api";
 
 export { readAll } from "@usepico/loop/testing";
+export { rule as memoryRule } from "./memory.ts";
 export { fable, replyWith, text, user } from "@usepico/models/testing";
 
 export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
@@ -79,7 +82,7 @@ export interface Session {
 }
 
 export interface Options {
-  // More handlers test/ui registers, which sorts after pico/prune.
+  // More handlers test/ui registers, which sorts after pico/fold.
   readonly more?: () => Effect.Effect<void, never, Hooks>;
   // More plugins in the kernel, each under its own data directory name.
   readonly plugins?: ReadonlyArray<Mounted>;
@@ -112,7 +115,8 @@ export const withSession = <A>(script: (session: Session) => Script<A>, options:
         ["transcript", transcript],
         ["models", models.definition],
         ["loop", loop],
-        ["prune", prune],
+        ["tools", tools],
+        ["fold", fold],
         ...(options.plugins ?? []),
       ],
       script(session),
@@ -124,7 +128,7 @@ export const withSession = <A>(script: (session: Session) => Script<A>, options:
 
 export const { create, send, notify, interrupt } = LoopApi.actions;
 
-// The system part pico/prune adds to every request.
+// The system part about ended runs that pico/fold adds to every request.
 export const rule = [
   "# Ended runs",
   "A run starts at a user message and ends at your last reply to it. When a run completes, later requests keep only the user messages and the last reply of that run and every run before it; its tool calls and their results are gone. Write each last reply so the next run can rely on it, or keep what that run needs somewhere that lasts.",

@@ -54,6 +54,7 @@ const todoFrom = (
       replaces: Context.empty(),
       tabs: TodoUi.default.tabs,
       hooks: [],
+      stylesheet: "",
       hold,
     }),
   );
@@ -90,6 +91,7 @@ const pluginFrom = (
       replaces: replaces as Context.Context<never>,
       tabs: [],
       hooks: [],
+      stylesheet: "",
       hold: Effect.succeed(true),
     }),
   );
@@ -151,6 +153,7 @@ const frame = Effect.map(Layer.build(frameLayer), (context): Plugin => ({
   replaces: Context.empty(),
   tabs: [],
   hooks: [],
+  stylesheet: "",
   hold: Effect.succeed(true),
 }));
 

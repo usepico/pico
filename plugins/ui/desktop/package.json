@@ -13,6 +13,7 @@
     "./open": "./src/page/layout/open.ts",
     "./roots": "./src/page/roots.ts",
     "./routes": "./src/main/routes.ts",
+    "./theme": "./src/page/theme.ts",
     "./view": "./src/page/view/shell.ts",
     "./window": "./src/page/window.ts"
   },

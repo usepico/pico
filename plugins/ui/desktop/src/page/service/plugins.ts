@@ -34,6 +34,7 @@ export type Plugin =
       readonly replaces: Context.Context<never>;
       readonly tabs: ReadonlyArray<TabFeature>;
       readonly hooks: ReadonlyArray<UiHook.Handler>;
+      readonly stylesheet: string;
       // Keeps the plugin's layer open until the caller's scope closes; false once the plugin has
       // left the list, when its layer is closing.
       readonly hold: Effect.Effect<boolean, never, Scope.Scope>;
@@ -112,6 +113,13 @@ const leaseOn = (scope: Scope.Closeable) =>
     };
   });
 
+// scripts/build-plugin.ts exports the CSS of the CSS Modules a ./ui imports under this name.
+const stylesheetOf = (exports: unknown) =>
+  Predicate.hasProperty(exports, "pico/ui/stylesheet") &&
+  typeof exports["pico/ui/stylesheet"] === "string"
+    ? exports["pico/ui/stylesheet"]
+    : "";
+
 const uiPluginOf = (plugin: string, exports: unknown): UiPlugin.Defined | string => {
   const defined = Predicate.hasProperty(exports, "default") ? exports.default : undefined;
   if (!UiPlugin.isDefined(defined))
@@ -174,7 +182,8 @@ export class Plugins extends Context.Service<
 
         const load = (bundle: Bundle, text: Effect.Effect<string, string>) =>
           Effect.gen(function* () {
-            const ui = uiPluginOf(bundle.plugin, yield* exportsOf(bundle, text));
+            const exports = yield* exportsOf(bundle, text);
+            const ui = uiPluginOf(bundle.plugin, exports);
             if (typeof ui === "string") return yield* Effect.fail(ui);
             const scope = yield* Scope.fork(outer, "sequential");
             const [context, replaces] = yield* Effect.flatMap(
@@ -206,6 +215,7 @@ export class Plugins extends Context.Service<
               replaces,
               tabs: ui.tabs,
               hooks: ui.hooks,
+              stylesheet: stylesheetOf(exports),
               hold: lease.hold,
             } satisfies Plugin;
           }).pipe(

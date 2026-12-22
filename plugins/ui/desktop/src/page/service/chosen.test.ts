@@ -22,6 +22,7 @@ const plugin = (
     replaces: built("replaces", replaces),
     tabs: [],
     hooks: [],
+    stylesheet: "",
     hold: Effect.succeed(true),
   };
 };

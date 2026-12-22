@@ -68,7 +68,7 @@ export const makeMenu = (parent: HTMLElement) => {
     );
     menu.replaceChildren(
       ...notices,
-      ...(items.length > 0 ? items : [element("p", "pico-menu-problem", "Nothing to open")]),
+      ...(items.length > 0 ? items : [element("p", "pico-menu-empty", "Nothing to open")]),
     );
     place();
     if (focused !== null)

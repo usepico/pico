@@ -389,3 +389,10 @@ file = 'plugins/conversation-ui/src/ui/row-views.ts'
 find = '      ? textLine(h, row)'
 replace = '      ? h.p.class(styles.fallback).children(textOf(row))'
 catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'shows a row whose data its RowView cannot read as the same line, in the same style, as a row no plugin draws' }
+
+[[mutant]]
+id = 'conversation-ui: a row as one line of text has no class'
+file = 'plugins/conversation-ui/src/ui/row-list.ts'
+find = '  h.p.class(styles.fallback).children(textOf(row));'
+replace = '  h.p.children(textOf(row));'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'shows a row whose data its RowView cannot read as the same line, in the same style, as a row no plugin draws' }

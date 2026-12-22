@@ -1,8 +1,13 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
-import { type Message, type ModelRef, type Tool, ToolCallId, ToolName } from "@usepico/models/api";
-import { anthropicEvents, type Block } from "@usepico/models/testing";
+import {
+  type Message,
+  type ModelRef,
+  type ReplyPart,
+  ToolCallId,
+  ToolName,
+} from "@usepico/models/api";
+import { anthropicEvents } from "@usepico/models/testing";
 import {
   devin,
   fakeModel,
@@ -11,39 +16,25 @@ import {
   status,
   stream,
 } from "../test/fake-model.ts";
-import {
-  authFile,
-  copilotKey,
-  type ReplyOutput,
-  request,
-  startModels,
-  tempDir,
-  user,
-} from "../test/models.ts";
+import { authFile, copilotKey, request, startModels, tempDir, user } from "../test/models.ts";
 import { recordingProxy } from "../test/recording-proxy.ts";
+import {
+  afterCall,
+  ollama,
+  reply1,
+  resultNames,
+  sent,
+  shared,
+  sharedResult,
+  signedCall,
+  started,
+  toolNames,
+  tools,
+} from "../test/provider.ts";
 
 const opusRef: ModelRef = { provider: "github-copilot", model: "claude-opus-5.5", effort: "high" };
 const lunaRef: ModelRef = { provider: "github-copilot", model: "gpt-6-luna" };
 const sonnetRef: ModelRef = { provider: "github-copilot", model: "claude-sonnet-5.5" };
-
-const started = Effect.gen(function* () {
-  const fake = yield* fakeModel;
-  const dir = yield* tempDir;
-  const file = yield* authFile(dir, { "github-copilot": copilotKey });
-  const models = yield* startModels({ authFile: file }, { fakeUrl: fake.url });
-  return { fake, models };
-});
-
-const signedCall: ReadonlyArray<Block> = [
-  { type: "thinking", text: "plan", signature: "sig-1" },
-  { type: "text", text: "Echoing." },
-  { type: "call", id: "call_1", name: "test_echo", input: { value: 1 } },
-];
-
-const tools: ReadonlyArray<Tool> = [
-  { name: ToolName.make("test_echo"), description: "Answer the input.", input: { type: "object" } },
-  { name: ToolName.make("test_later"), description: "Not called here.", input: { type: "object" } },
-];
 
 const textOf = (body: unknown) => JSON.stringify(body);
 
@@ -60,74 +51,6 @@ const withEnv = (name: string, value: string) =>
         else Bun.env[name] = before;
       }),
   );
-
-const reply1 = (result: ReplyOutput) => {
-  if (result._tag !== "Reply") throw new Error(`expected a reply, got ${JSON.stringify(result)}`);
-  return result;
-};
-
-const sent = (body: unknown): unknown => {
-  if (typeof body !== "object" || body === null) return undefined;
-  return "messages" in body ? body.messages : "input" in body ? body.input : undefined;
-};
-
-const toolNames = (body: unknown): unknown =>
-  typeof body === "object" && body !== null && "tools" in body && Array.isArray(body.tools)
-    ? body.tools.map((tool: { readonly name: string }) => tool.name)
-    : undefined;
-
-// The first reply, its call's result, and the turn after them, as core's Context holds them.
-const afterCall = (ref: ModelRef, first: ReplyOutput, edit = (m: Message) => m) => {
-  const { content, native } = reply1(first);
-  const assistant: Message = {
-    role: "assistant",
-    model: ref,
-    parts: content,
-    ...(native === undefined ? {} : { native }),
-  };
-  const result: Message = {
-    role: "result",
-    call: ToolCallId.make("call_1"),
-    failed: false,
-    parts: [{ type: "text", text: "1" }],
-  };
-  return [user("Echo 1."), edit(assistant), result];
-};
-
-const ollama: ModelRef = { provider: "ollama-cloud", model: "beam" };
-
-const shared = (name: string) =>
-  ({ type: "call", id: ToolCallId.make("call_0"), name: ToolName.make(name), input: {} }) as const;
-
-const sharedResult = (text: string): Message => ({
-  role: "result",
-  call: ToolCallId.make("call_0"),
-  failed: false,
-  parts: [{ type: "text", text }],
-});
-
-const toolResultNames = (body: unknown) =>
-  Schema.decodeUnknownSync(
-    Schema.Array(
-      Schema.Struct({ role: Schema.String, tool_name: Schema.optionalKey(Schema.String) }),
-    ),
-  )(sent(body))
-    .filter(({ role }) => role === "tool")
-    .map(({ tool_name }) => tool_name);
-
-// Ollama's request names the tool of each result, which Anthropic's and OpenAI's do not.
-const resultNames = (messages: ReadonlyArray<Message>) =>
-  Effect.gen(function* () {
-    const fake = yield* fakeModel;
-    const file = yield* authFile(yield* tempDir, {
-      "github-copilot": copilotKey,
-      "ollama-cloud": "ollama-key-1",
-    });
-    const models = yield* startModels({ authFile: file }, { fakeUrl: fake.url });
-    fake.answer([status(400, {}, '{"error":"stop here"}')]);
-    yield* models.reply(request(ollama, [user("Go."), ...messages]));
-    return toolResultNames(fake.seen[0]?.body);
-  });
 
 describe("the pico/models provider", () => {
   it.effect.each([
@@ -309,6 +232,72 @@ describe("the pico/models provider", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "replays the parts of a reply a plugin edited as edited, and the rest with their signatures",
+    () =>
+      Effect.gen(function* () {
+        const { fake, models } = yield* started;
+        const editing = (edit: (part: ReplyPart) => ReplyPart) => (message: Message) =>
+          message.role === "assistant" ? { ...message, parts: message.parts.map(edit) } : message;
+        const newInput = editing((p) => (p.type === "call" ? { ...p, input: { value: 2 } } : p));
+        const thinkingCall = signedCall.filter(({ type }) => type !== "text");
+        fake.answer([reply(signedCall), reply(signedCall), reply(thinkingCall), reply([])]);
+        const opus = yield* models.reply(request(opusRef, [user("Echo 1.")], tools));
+        const luna = yield* models.reply(request(lunaRef, [user("Echo 1.")], tools));
+        const opusCall = yield* models.reply(request(opusRef, [user("Echo 1.")], tools));
+        const said = editing((p) => (p.type === "call" ? p : { ...p, text: `${p.text}, edited` }));
+        yield* models.reply(request(opusRef, afterCall(opusRef, opus, said), tools));
+        // pi-ai names an unsigned message after its place in the conversation, here not the fake's msg_1.
+        yield* models.reply(request(lunaRef, [user("Hi."), ...afterCall(lunaRef, luna, newInput)]));
+        const ok: Message = {
+          role: "assistant",
+          model: opusRef,
+          parts: [{ type: "text", text: "Ok." }],
+        };
+        yield* models.reply(
+          request(opusRef, [...afterCall(opusRef, opusCall, newInput), ok, user("Again.")]),
+        );
+        expect(sent(fake.seen[3]?.body)).toMatchObject([
+          { role: "user" },
+          {
+            role: "assistant",
+            content: [{ type: "text", text: "Echoing., edited" }, { type: "tool_use" }],
+          },
+          { role: "user" },
+        ]);
+        expect(sent(fake.seen[4]?.body)).toMatchObject([
+          { role: "developer" },
+          { role: "user" },
+          { role: "user" },
+          { type: "reasoning", encrypted_content: "sig-1" },
+          { type: "message", id: "msg_1", content: [{ type: "output_text", text: "Echoing." }] },
+          { type: "function_call", call_id: "call_1", arguments: '{"value":2}' },
+          { type: "function_call_output" },
+        ]);
+        expect(textOf(fake.seen[5]?.body)).toContain('"signature":"sig-1"');
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("sends a user's image to the model", () =>
+    Effect.gen(function* () {
+      const { fake, models } = yield* started;
+      fake.answer([reply([{ type: "text", text: "A cat." }])]);
+      const data = new TextEncoder().encode("png-bytes");
+      const image: Message = {
+        role: "user",
+        parts: [
+          { type: "text", text: "What is this?" },
+          { type: "image", mime: "image/png", data },
+        ],
+      };
+      expect(yield* models.reply(request(opusRef, [image]))).toMatchObject({ _tag: "Reply" });
+      const source = { type: "base64", media_type: "image/png", data: "cG5nLWJ5dGVz" };
+      expect(sent(fake.seen[0]?.body)).toMatchObject([
+        { content: [{}, { type: "image", source }] },
+      ]);
+    }).pipe(Effect.scoped),
+  );
+
   it.effect.each([
     [
       "a block that lacks the fields pi-ai reads",
@@ -455,11 +444,13 @@ describe("the pico/models provider", () => {
 
   const jsonOf = (value: unknown) => JSON.stringify(value);
   const slashesEscaped = (value: unknown) => JSON.stringify(value).replaceAll("/", "\\/");
+  const textAfter = (value: unknown) => JSON.stringify(value).replace(/"\}\}$/u, ' again"}}');
   it.effect.each([
     ["anthropic-messages", "JSON-escaped", opusRef, jsonOf],
     ["openai-responses", "JSON-escaped", lunaRef, jsonOf],
     ["anthropic-messages", "JSON-escaped with its slashes escaped", opusRef, slashesEscaped],
     ["openai-responses", "JSON-escaped with its slashes escaped", lunaRef, slashesEscaped],
+    ["anthropic-messages", "JSON-escaped, with text after it", opusRef, textAfter],
   ] as const)("%s: keeps a key out of a failure that echoes it %s", ([, , ref, encode]) =>
     Effect.gen(function* () {
       const fake = yield* fakeModel;
@@ -515,6 +506,10 @@ describe("the pico/models provider", () => {
       const result = yield* models.reply(request(opusRef, [user("Hi.")]));
       expect(result._tag === "Error" && result.error.message).toContain("refused ***");
       expect(textOf(result)).not.toContain(access);
+      const bare = `{"error":{"type":"invalid_request_error","message":"refused ${access}"}}`;
+      fake.answer([status(400, {}, bare)]);
+      const echoed = yield* models.reply(request(opusRef, [user("Hi.")]));
+      expect(echoed._tag === "Error" && echoed.error.message).toContain('"refused ***"');
     }).pipe(Effect.scoped),
   );
 
@@ -546,6 +541,12 @@ describe("the pico/models provider", () => {
       ]);
       expect(result._tag === "Error" && result.error.message).toContain("bad jwt ***");
       expect(textOf(result)).not.toContain("eyJ");
+      const key = '{"code":"invalid_argument","message":"for key devin-key-0123456789"}';
+      fake.answer([devin(jwt, status(400, {}, key))]);
+      const echoed = yield* models.reply(
+        request({ provider: "devin", model: "swe-1-6" }, [user("Hi.")]),
+      );
+      expect(echoed._tag === "Error" && echoed.error.message).toMatch(/for key \*\*\*$/u);
     }).pipe(Effect.scoped),
   );
 

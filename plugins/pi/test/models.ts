@@ -79,6 +79,7 @@ export const startModels = (
     readonly fakeUrl?: string;
     readonly dir?: string;
     readonly homedir?: string;
+    readonly beside?: Kernel.Enabled["definition"];
   } = {},
 ): Effect.Effect<Started, unknown, Scope.Scope> =>
   Effect.gen(function* () {
@@ -128,6 +129,9 @@ export const startModels = (
           { definition: models, settings: {}, paths: paths(`${dir}-models`) },
           { definition, settings, paths: paths(dir) },
           { definition: caller, settings: {}, paths: paths(`${dir}-caller`) },
+          ...(options.beside === undefined
+            ? []
+            : [{ definition: options.beside, settings: {}, paths: paths(`${dir}-beside`) }]),
         ],
       }),
     );

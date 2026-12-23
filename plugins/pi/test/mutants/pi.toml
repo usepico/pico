@@ -539,6 +539,13 @@ replace = '{ stage: "extend" },'
 catcher = { test = 'plugins/pi/src/load.test.ts', title = "is waited for by a reply that asks for pi's providers, however slow, rather than losing them" }
 
 [[mutant]]
+id = 'pi: the providers registered before pico/pi are dropped'
+file = 'plugins/pi/src/index.ts'
+find = '[...registered, ...providers]'
+replace = '[...registered.slice(0, 0), ...providers]'
+catcher = { test = 'plugins/pi/src/reply.test.ts', title = 'leave a provider another plugin registered before them in place, and both answer' }
+
+[[mutant]]
 id = 'pi: a model pico/pi does not support is registered'
 file = 'plugins/pi/src/catalog.ts'
 find = '      .filter((model) => unsupportedBecause(model) === undefined)'

@@ -4,8 +4,9 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Result from "effect/Result";
 import * as TestClock from "effect/testing/TestClock";
-import type { ActionFailed } from "@usepico/kernel-api";
-import { type ModelRef, ToolName } from "@usepico/models/api";
+import { Action, type ActionFailed, Hooks, Plugin } from "@usepico/kernel-api";
+import { type ModelRef, ModelsApi, ToolName } from "@usepico/models/api";
+import { replyWith } from "@usepico/models/testing";
 import { fakeModel, hang, reply } from "../test/fake-model.ts";
 import { authFile, startModels, tempDir, user } from "../test/models.ts";
 
@@ -53,7 +54,61 @@ const addTodo = {
   input: { type: "object", properties: { title: { type: "string" } } },
 };
 
+// Inside a stage a hook's handlers run by plugin name, so acme/llm registers before pico/pi.
+const AcmeApi = Plugin.api("acme/llm", {
+  actions: {
+    reply: Action.command({
+      description: "Send one request to Acme.",
+      input: ModelsApi.actions.reply.input,
+      output: ModelsApi.actions.reply.output,
+    }),
+  },
+});
+const fromAcme = replyWith([{ type: "text", text: "From Acme." }]);
+const acme = Plugin.define(AcmeApi, {
+  requires: [ModelsApi],
+  setup: () =>
+    Effect.as(
+      Hooks.on(
+        ModelsApi.hooks.providers,
+        (registered) =>
+          Effect.succeed([
+            ...registered,
+            {
+              provider: "acme",
+              reply: AcmeApi.actions.reply.name,
+              models: [{ model: "tiny", name: "Tiny", contextWindow: 1000, efforts: [] }],
+            },
+          ]),
+        { stage: "extend" },
+      ),
+      { reply: { run: () => Effect.succeed(fromAcme) } },
+    ),
+});
+
 describe("the providers pico/pi registers", () => {
+  it.effect(
+    "leave a provider another plugin registered before them in place, and both answer",
+    () =>
+      Effect.gen(function* () {
+        const fake = yield* fakeModel;
+        const file = yield* authFile(yield* tempDir, { openai: "sk-test-0123456789" });
+        const models = yield* startModels({ authFile: file }, { fakeUrl: fake.url, beside: acme });
+        fake.answer([reply([{ type: "text", text: "Hello." }])]);
+        const tiny: ModelRef = { provider: "acme", model: "tiny" };
+        expect(yield* outcome(models.check(tiny))).toStrictEqual({ contextWindow: 1000 });
+        expect(yield* outcome(models.check(gpt5))).toStrictEqual({ contextWindow: 400000 });
+        const ask = (model: ModelRef) => outcome(models.reply({ model, messages: [user("Hi.")] }));
+        expect(yield* ask(tiny)).toStrictEqual(fromAcme);
+        expect(fake.seen).toEqual([]);
+        expect(yield* ask(gpt5)).toMatchObject({
+          _tag: "Reply",
+          content: [{ type: "text", text: "Hello." }],
+        });
+        expect(fake.seen).toHaveLength(1);
+      }).pipe(Effect.scoped),
+  );
+
   it.effect(
     "answer through pico/pi/reply, and list each chat model with the name, context window and efforts pi-catalog has for it, and no other model",
     () =>

@@ -72,7 +72,7 @@ catcher = { test = 'plugins/models/src/providers.test.ts', title = 'is refused b
 [[mutant]]
 id = 'models: a shared provider is never warned of'
 file = 'plugins/models/src/index.ts'
-find = '          yield* Effect.logWarning(sharedText(name, registered));'
+find = '        yield* Effect.logWarning(sharedText(name, registered));'
 replace = ''
 catcher = { test = 'plugins/models/src/providers.test.ts', title = 'is refused by check and reply, naming both reply actions, with one warning, and other providers still answer' }
 
@@ -96,8 +96,13 @@ catcher = { test = 'plugins/models/src/providers.test.ts', title = 'has as long 
 [[mutant]]
 id = "models: check gives up on a slow provider after the kernel's 5 seconds"
 file = 'plugins/models/src/api.ts'
-find = '      timeout: Duration.minutes(1),'
-replace = ''
+find = '''
+      timeout: Duration.minutes(1),
+      input: Schema.Struct({ model: ModelRef }),
+'''
+replace = '''
+      input: Schema.Struct({ model: ModelRef }),
+'''
 catcher = { test = 'plugins/models/src/providers.test.ts', title = 'is waited for by check for most of a minute when its handler allows itself that' }
 
 [[mutant]]

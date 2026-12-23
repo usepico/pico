@@ -3,7 +3,7 @@ import * as Schema from "effect/Schema";
 import { ActionFailed, Hooks, Kernel, KernelApi, Plugin } from "@usepico/kernel-api";
 import { ModelsApi } from "./api.ts";
 import type { ModelRef } from "./model.ts";
-import { sharedText, targetOf } from "./target.ts";
+import { listedOf, sharedText, targetOf } from "./target.ts";
 
 const { input, output, timeout } = ModelsApi.actions.reply;
 const encodeInput = Schema.encodeEffect(input);
@@ -13,17 +13,21 @@ export const models = Plugin.define(ModelsApi, {
   requires: [KernelApi],
   setup: () => {
     const warned = new Set<string>();
+    const collected = Effect.gen(function* () {
+      const providers = Map.groupBy(
+        yield* Hooks.run(ModelsApi.hooks.providers, []),
+        ({ provider }) => provider,
+      );
+      for (const [name, registered] of providers) {
+        if (registered.length === 1 || warned.has(name)) continue;
+        warned.add(name);
+        yield* Effect.logWarning(sharedText(name, registered));
+      }
+      return providers;
+    });
     const target = (ref: ModelRef) =>
       Effect.gen(function* () {
-        const providers = Map.groupBy(
-          yield* Hooks.run(ModelsApi.hooks.providers, []),
-          ({ provider }) => provider,
-        );
-        for (const [name, registered] of providers) {
-          if (registered.length === 1 || warned.has(name)) continue;
-          warned.add(name);
-          yield* Effect.logWarning(sharedText(name, registered));
-        }
+        const providers = yield* collected;
         return yield* Effect.mapError(
           Effect.fromResult(targetOf(providers.get(ref.provider) ?? [], ref)),
           (refusal) => ActionFailed.failed(refusal),
@@ -32,6 +36,9 @@ export const models = Plugin.define(ModelsApi, {
     return Effect.succeed({
       check: {
         run: ({ model }) => Effect.map(target(model), ({ contextWindow }) => ({ contextWindow })),
+      },
+      list: {
+        run: () => Effect.map(collected, (providers) => [...providers.values()].flatMap(listedOf)),
       },
       reply: {
         run: (request) =>

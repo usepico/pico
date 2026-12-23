@@ -56,6 +56,7 @@ export const scriptedModels = Effect.sync(() => {
     setup: () =>
       Effect.succeed({
         check: { run: () => Effect.succeed({ contextWindow: null }) },
+        list: { run: () => Effect.succeed([]) },
         reply: {
           run: (input: ReplyInput) =>
             Effect.gen(function* () {

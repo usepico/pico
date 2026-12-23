@@ -1,0 +1,141 @@
+select = ['plugins/models/src/**', 'packages/kernel/src/**', 'packages/kernel-api/src/**']
+
+[[mutant]]
+id = "models: list answers a shared provider's models"
+file = 'plugins/models/src/target.ts'
+find = '''
+  registered.length === 1
+'''
+replace = '''
+  registered.length > 0
+'''
+catcher = { test = 'plugins/models/src/list.test.ts', title = 'leaves out a provider two plugins register, with one warning naming both reply actions: alone' }
+
+[[mutant]]
+id = "models: list gives up on a slow provider after the kernel's 5 seconds"
+file = 'plugins/models/src/api.ts'
+find = '''
+      timeout: Duration.minutes(1),
+      output: Schema.Array(ListedModel),
+'''
+replace = '''
+      output: Schema.Array(ListedModel),
+'''
+catcher = { test = 'plugins/models/src/list.test.ts', title = 'waits most of a minute for a provider whose handler allows itself that' }
+
+[[mutant]]
+id = "models: list answers a model's id as its name"
+file = 'plugins/models/src/target.ts'
+find = '({ ...model, provider })'
+replace = '({ ...model, provider, name: model.model })'
+catcher = { test = 'plugins/models/src/list.test.ts', title = 'answers every model of every provider in the order the providers are registered, with no request sent: acme before beta' }
+
+[[mutant]]
+id = 'models: list answers no efforts'
+file = 'plugins/models/src/target.ts'
+find = '({ ...model, provider })'
+replace = '({ ...model, provider, efforts: [] })'
+catcher = { test = 'plugins/models/src/list.test.ts', title = 'answers every model of every provider in the order the providers are registered, with no request sent: acme before beta' }
+
+[[mutant]]
+id = 'models: list answers no context window'
+file = 'plugins/models/src/target.ts'
+find = '({ ...model, provider })'
+replace = '({ ...model, provider, contextWindow: null })'
+catcher = { test = 'plugins/models/src/list.test.ts', title = 'answers every model of every provider in the order the providers are registered, with no request sent: acme before beta' }
+
+[[mutant]]
+id = 'models: a listed model has no name field'
+file = 'plugins/models/src/provider.ts'
+find = '''
+  provider: Provider.fields.provider,
+  ...Model.fields,
+'''
+replace = '''
+  provider: Provider.fields.provider,
+  model: Model.fields.model,
+  contextWindow: Model.fields.contextWindow,
+  efforts: Model.fields.efforts,
+'''
+catcher = { test = 'plugins/models/src/list.test.ts', title = 'answers every model of every provider in the order the providers are registered, with no request sent: acme before beta' }
+
+[[mutant]]
+id = 'models: a listed model has no efforts field'
+file = 'plugins/models/src/provider.ts'
+find = '''
+  provider: Provider.fields.provider,
+  ...Model.fields,
+'''
+replace = '''
+  provider: Provider.fields.provider,
+  model: Model.fields.model,
+  name: Model.fields.name,
+  contextWindow: Model.fields.contextWindow,
+'''
+catcher = { test = 'plugins/models/src/list.test.ts', title = 'answers every model of every provider in the order the providers are registered, with no request sent: acme before beta' }
+
+[[mutant]]
+id = 'models: a listed model has no context window field'
+file = 'plugins/models/src/provider.ts'
+find = '''
+  provider: Provider.fields.provider,
+  ...Model.fields,
+'''
+replace = '''
+  provider: Provider.fields.provider,
+  model: Model.fields.model,
+  name: Model.fields.name,
+  efforts: Model.fields.efforts,
+'''
+catcher = { test = 'plugins/models/src/list.test.ts', title = 'answers every model of every provider in the order the providers are registered, with no request sent: acme before beta' }
+
+[[mutant]]
+id = 'models: list answers the first model of each provider'
+file = 'plugins/models/src/target.ts'
+find = 'models.map((model)'
+replace = 'models.slice(0, 1).map((model)'
+catcher = { test = 'plugins/models/src/list.test.ts', title = 'answers every model of every provider in the order the providers are registered, with no request sent: acme before beta' }
+
+[[mutant]]
+id = "models: list answers the first provider's models"
+file = 'plugins/models/src/index.ts'
+find = '[...providers.values()].flatMap(listedOf)'
+replace = '[...providers.values()].slice(0, 1).flatMap(listedOf)'
+catcher = { test = 'plugins/models/src/list.test.ts', title = 'answers every model of every provider in the order the providers are registered, with no request sent: acme before beta' }
+
+[[mutant]]
+id = 'models: list answers the last registered provider first'
+file = 'plugins/models/src/index.ts'
+find = '[...providers.values()].flatMap(listedOf)'
+replace = '[...providers.values()].toReversed().flatMap(listedOf)'
+catcher = { test = 'plugins/models/src/list.test.ts', title = 'answers every model of every provider in the order the providers are registered, with no request sent: acme before beta' }
+
+[[mutant]]
+id = 'models: list orders the providers by name'
+file = 'plugins/models/src/index.ts'
+find = '[...providers.values()].flatMap(listedOf)'
+replace = '[...providers.keys()].toSorted().flatMap((name) => listedOf(providers.get(name) ?? []))'
+catcher = { test = 'plugins/models/src/list.test.ts', title = 'answers every model of every provider in the order the providers are registered, with no request sent: beta before acme' }
+
+[[mutant]]
+id = 'models: a handler that fails to list its provider fails list'
+file = 'plugins/models/src/api.ts'
+find = 'onFailure: "skip"'
+replace = 'onFailure: "fail"'
+catcher = { test = 'plugins/models/src/list.test.ts', title = 'leaves out the provider of a handler that fails, and answers the models of one registered before it' }
+
+[[mutant]]
+id = 'models: list keeps the providers of the first call'
+file = 'plugins/models/src/index.ts'
+find = '''
+    const collected = Effect.gen(function* () {
+      const providers = Map.groupBy(
+        yield* Hooks.run(ModelsApi.hooks.providers, []),
+'''
+replace = '''
+    let first;
+    const collected = Effect.gen(function* () {
+      const providers = Map.groupBy(
+        (first ??= yield* Hooks.run(ModelsApi.hooks.providers, [])),
+'''
+catcher = { test = 'plugins/models/src/list.test.ts', title = 'asks the plugins again on each call, so a handler that fails once empties one answer' }

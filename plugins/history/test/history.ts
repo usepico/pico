@@ -99,6 +99,7 @@ const models = Plugin.define(ModelsApi, {
   setup: () =>
     Effect.succeed({
       check: { run: () => Effect.succeed({ contextWindow: null }) },
+      list: { run: () => Effect.succeed([]) },
       reply: {
         run: ({ messages }: typeof ModelsApi.actions.reply.input.Type) => {
           const last = messages.at(-1);

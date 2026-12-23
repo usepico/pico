@@ -1,9 +1,11 @@
 // Builds the desktop app once into a temporary directory and opens it in Electron, hidden, with a
-// fresh or given user data directory, through Playwright's Electron driver. Electron runs
-// test-main.js, which replaces shell.openExternal before the app's main module starts.
+// fresh or given user data directory, through Playwright's Electron driver. Electron runs the app
+// from test-app, whose package.json is the app's own with a main module that replaces
+// shell.openExternal and then imports the app's main module.
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 import electronPath from "electron";
 import { _electron, type ElectronApplication, type Page } from "playwright";
 import { tempDir } from "@usepico/kernel/testing";
@@ -12,19 +14,26 @@ import { build } from "@usepico/ui-desktop/build";
 // Outside Electron, the electron package's main export is the path of its binary.
 const binary: unknown = electronPath;
 
-const testMain = "test-main.js";
+const testApp = "test-app";
+
+const PackageJson = Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown));
 
 const buildApp = async (dir: string) => {
   await build(dir);
   const entry = await Bun.build({
     entrypoints: [`${import.meta.dirname}/electron-main.ts`],
-    outdir: dir,
+    outdir: `${dir}/${testApp}`,
     target: "node",
     format: "esm",
     external: ["electron"],
-    naming: testMain,
+    naming: "main.js",
   });
   if (!entry.success) throw new AggregateError(entry.logs, "the test entry build failed");
+  const app = Schema.decodeUnknownSync(PackageJson)(await Bun.file(`${dir}/package.json`).text());
+  await Bun.write(
+    `${dir}/${testApp}/package.json`,
+    `${JSON.stringify({ ...app, main: "main.js" })}\n`,
+  );
 };
 
 export interface Window {
@@ -54,7 +63,7 @@ export const openApp = (
         if (typeof binary !== "string") throw new Error("the electron package names no binary");
         return _electron.launch({
           executablePath: binary,
-          args: [`${dir}/${testMain}`, `--user-data-dir=${userData}`, "--background", ...args],
+          args: [`${dir}/${testApp}`, `--user-data-dir=${userData}`, "--background", ...args],
           env,
         });
       }),

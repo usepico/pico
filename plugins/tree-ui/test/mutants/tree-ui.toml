@@ -1,0 +1,52 @@
+select = ['plugins/tree-ui/**', '!plugins/tree-ui/test/mutants/**']
+
+[[mutant]]
+id = 'tree-ui: a task list draws as a tree'
+file = 'plugins/tree-ui/src/tree.ts'
+find = 'label === "" || task.test(label)'
+replace = 'label === ""'
+catcher = { test = 'plugins/tree-ui/src/tree.test.ts', title = 'draws no tree from a task list' }
+
+[[mutant]]
+id = 'tree-ui: list items do not nest'
+file = 'plugins/tree-ui/src/tree.ts'
+find = '''task.test(label)) return undefined;
+    lines.push({ column: match[1]?.length ?? 0, label });'''
+replace = '''task.test(label)) return undefined;
+    lines.push({ column: 0, label });'''
+catcher = { test = 'plugins/tree-ui/src/tree.test.ts', title = 'draws a nested list three levels deep' }
+
+[[mutant]]
+id = "tree-ui: the tree command's summary line is a root"
+file = 'plugins/tree-ui/src/tree.ts'
+find = '(drawn && summary.test(trimmed))'
+replace = 'false'
+catcher = { test = 'plugins/tree-ui/src/tree.test.ts', title = 'draws tree command output with a root, no-break spaces and the summary line' }
+
+[[mutant]]
+id = 'tree-ui: a fence of any language that draws a tree is claimed'
+file = 'plugins/tree-ui/src/ui.ts'
+find = 'code?.lang === "tree" && treeOf(code.text) !== undefined'
+replace = 'code !== undefined && treeOf(code.text) !== undefined'
+catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "draws a tree fence as a tree whose branch collapses on a click, also inside a list item, leaves a list in another fence a code block, and draws the tree fences as code blocks once pico/tree-ui is off and pico restarts" }
+
+[[mutant]]
+id = 'tree-ui: a branch opens once and stays open'
+file = 'plugins/tree-ui/src/ui/tree.ts'
+find = 'toggled.includes(path) ? toggled.filter((each) => each !== path) : [...toggled, path],'
+replace = '[...toggled, path],'
+catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "draws a tree fence as a tree whose branch collapses on a click, also inside a list item, leaves a list in another fence a code block, and draws the tree fences as code blocks once pico/tree-ui is off and pico restarts" }
+
+[[mutant]]
+id = 'tree-ui: the daemon offers no bundle'
+file = 'plugins/tree-ui/src/index.ts'
+find = '(bundles) => Effect.succeed([...bundles, { plugin: TreeUiApi.name, file }]),'
+replace = '(bundles) => Effect.succeed(bundles),'
+catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "draws a tree fence as a tree whose branch collapses on a click, also inside a list item, leaves a list in another fence a code block, and draws the tree fences as code blocks once pico/tree-ui is off and pico restarts" }
+
+[[mutant]]
+id = 'tree-ui: tree-ui stays on while markdown-ui is off'
+file = 'plugins/tree-ui/src/index.ts'
+find = 'requires: [UiApi, MarkdownUiApi],'
+replace = 'requires: [UiApi],'
+catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "shows replies as plain text while pico/markdown-ui is off, with pico/tree-ui and pico/mermaid-ui off as they require it and the tree, the conversation and sending still working" }

@@ -1,0 +1,49 @@
+.diagram {
+  --pele-bg: var(--card);
+  --pele-fg: var(--card-foreground);
+  --pele-muted: var(--muted-foreground);
+  --pele-line: var(--muted-foreground);
+  --pele-surface: var(--muted);
+  --pele-surface-alt: var(--background);
+  --pele-border: var(--border);
+  --pele-accent: var(--primary);
+  --pele-error: var(--destructive);
+  --pele-critical: var(--destructive);
+  --pele-font: var(--font-sans);
+  --pele-font-mono: var(--font-mono);
+  --pele-radius: calc(var(--radius) - 2px);
+  --pele-series-1: var(--chart-1);
+  --pele-series-2: var(--chart-2);
+  --pele-series-3: var(--chart-3);
+  --pele-series-4: var(--chart-4);
+  --pele-series-5: var(--chart-5);
+  --pele-series-6: var(--syntax-function);
+  --pele-series-7: var(--syntax-string);
+  --pele-series-8: var(--syntax-type);
+  display: flex;
+  justify-content: center;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) - 2px);
+  background: var(--card);
+  overflow-x: auto;
+}
+
+.notDrawn {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.failure {
+  margin: 0;
+  color: var(--destructive);
+  font-size: 12px;
+}
+
+.fallback {
+  margin: 0;
+  color: var(--muted-foreground);
+  font: 12px/1.45 var(--font-mono);
+  white-space: pre-wrap;
+}

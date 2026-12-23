@@ -1,0 +1,70 @@
+.tree {
+  margin: 0;
+  padding: 6px 4px;
+  border-radius: calc(var(--radius) - 2px);
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--card-foreground);
+  list-style: none;
+  font-size: 0.95em;
+  line-height: 1.5;
+}
+
+.children {
+  margin: 0 0 0 11px;
+  padding-left: 6px;
+  border-left: 1px solid var(--border);
+  list-style: none;
+}
+
+.branch {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  width: 100%;
+  padding: 1px 6px;
+  border: 0;
+  border-radius: calc(var(--radius) - 4px);
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.branch::before {
+  content: "";
+  flex: none;
+  border-block: 4px solid transparent;
+  border-left: 5px solid var(--muted-foreground);
+  transition: rotate 120ms ease-out;
+}
+
+.branch[aria-expanded="true"]::before {
+  rotate: 90deg;
+}
+
+.branch:hover {
+  background: var(--muted);
+}
+
+.branch:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.leaf {
+  display: block;
+  padding: 1px 6px 1px 17px;
+}
+
+.fallback {
+  margin: 0;
+  color: var(--muted-foreground);
+  font: 12px/1.45 var(--font-mono);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .branch::before {
+    transition: none;
+  }
+}

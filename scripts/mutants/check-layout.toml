@@ -205,6 +205,24 @@ replace = "into the package's test/ helpers or a shared testing entry."
 catcher = { test = 'scripts/line-caps.test.ts', title = 'fails a test file over 600 code lines with the steps to shrink it' }
 
 [[mutant]]
+id = 'line caps: the source steps do not say where the split files go'
+file = 'scripts/line-caps.ts'
+find = '''
+2. Put files that serve one larger concept in a directory named for it, with their tests.
+'''
+replace = ''
+catcher = { test = 'scripts/line-caps.test.ts', title = 'fails a source file over 300 code lines with the steps to split it by concept' }
+
+[[mutant]]
+id = 'line caps: the source steps do not say to keep a small helper with its caller'
+file = 'scripts/line-caps.ts'
+find = '''
+3. Keep a small helper with its only caller while that file is under the limit.
+'''
+replace = ''
+catcher = { test = 'scripts/line-caps.test.ts', title = 'fails a source file over 300 code lines with the steps to split it by concept' }
+
+[[mutant]]
 id = 'never fields: a field typed never passes'
 file = 'scripts/check-layout.ts'
 find = '      ...neverFieldProblems(path, text, ast),'

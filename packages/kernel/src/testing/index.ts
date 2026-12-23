@@ -16,7 +16,7 @@ import {
   type Uses,
 } from "@usepico/kernel-api";
 import { layer } from "../layer.ts";
-import type { Definition } from "../plugin.ts";
+import type { Definition } from "../boot/plugin.ts";
 
 export type Mounted = readonly [name: string, definition: Definition, settings?: unknown];
 

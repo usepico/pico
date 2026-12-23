@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect";
 import type * as FiberSet from "effect/FiberSet";
 import type * as Schema from "effect/Schema";
 import { type Call, Decision, KernelApi } from "@usepico/kernel-api";
-import { type Failure, failure } from "./failure.ts";
+import { type Failure, failure } from "../failure.ts";
 import type { Registration } from "./hook-registry.ts";
 import { checkedBy } from "./hooks.ts";
 import { type Broken, causeOf, runHook, why } from "./run-hook.ts";

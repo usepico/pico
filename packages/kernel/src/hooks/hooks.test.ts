@@ -20,10 +20,10 @@ import {
   Plugin,
   type Uses,
 } from "@usepico/kernel-api";
-import { settle, untilSleeps } from "../test/boot.ts";
-import { chain, ChainApi, probe } from "../test/chain.ts";
-import { DriverApi, drive, forkOnStart } from "../test/drive.ts";
-import { entry, type Lines } from "../test/plugins.ts";
+import { settle, untilSleeps } from "../../test/boot.ts";
+import { chain, ChainApi, probe } from "../../test/chain.ts";
+import { DriverApi, drive, forkOnStart } from "../../test/drive.ts";
+import { entry, type Lines } from "../../test/plugins.ts";
 
 const HostApi = Plugin.api("test/host", {
   actions: {

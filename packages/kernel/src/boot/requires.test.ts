@@ -1,8 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { KernelApi, Plugin, PluginName } from "@usepico/kernel-api";
-import { booted, off, on, statusesIn, statusesOf } from "../test/boot.ts";
-import { entry, type Lines, requiring, traced } from "../test/plugins.ts";
+import { booted, off, on, statusesIn, statusesOf } from "../../test/boot.ts";
+import { entry, type Lines, requiring, traced } from "../../test/plugins.ts";
 
 const A = Plugin.api("test/a", {});
 const B = Plugin.api("test/b", {});

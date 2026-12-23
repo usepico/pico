@@ -14,7 +14,7 @@ import {
   type OnFailure,
   type PluginName,
 } from "@usepico/kernel-api";
-import { issueOf } from "./failure.ts";
+import { issueOf } from "../failure.ts";
 import type { HookRegistry, Registration } from "./hook-registry.ts";
 import { type Broken, causeOf, runHook, why } from "./run-hook.ts";
 

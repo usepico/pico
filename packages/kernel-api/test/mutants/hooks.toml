@@ -88,7 +88,7 @@ find = '''
 replace = '''
     {
       stage: "filter",'''
-catcher = { test = 'packages/kernel/src/hook-order.test.ts', title = 'is init, extend, filter, final, and by plugin name inside a stage' }
+catcher = { test = 'packages/kernel/src/hooks/hook-order.test.ts', title = 'is init, extend, filter, final, and by plugin name inside a stage' }
 
 [[mutant.also]]
 find = '''

@@ -2,7 +2,7 @@ select = ['packages/kernel/**', '!packages/kernel/test/mutants/**']
 
 [[mutant]]
 id = 'kernel: the started hook never runs'
-file = 'packages/kernel/src/boot.ts'
+file = 'packages/kernel/src/boot/boot.ts'
 find = '''
     yield* runHook(
       {
@@ -16,39 +16,39 @@ find = '''
     );
 '''
 replace = ''
-catcher = { test = 'packages/kernel/src/started.test.ts', title = 'runs once after every setup returned' }
+catcher = { test = 'packages/kernel/src/boot/started.test.ts', title = 'runs once after every setup returned' }
 
 [[mutant]]
 id = 'kernel: hook handlers run in setup order'
-file = 'packages/kernel/src/hook-registry.ts'
+file = 'packages/kernel/src/hooks/hook-registry.ts'
 find = '            hookOrder(kept.filter((registration) => registration.hook === hook)),'
 replace = '            kept.filter((registration) => registration.hook === hook),'
-catcher = { test = 'packages/kernel/src/hook-order.test.ts', title = 'is init, extend, filter, final, and by plugin name inside a stage' }
+catcher = { test = 'packages/kernel/src/hooks/hook-order.test.ts', title = 'is init, extend, filter, final, and by plugin name inside a stage' }
 
 [[mutant]]
 id = "kernel: a handler's stage does not order it"
-file = 'packages/kernel/src/hook-order.ts'
+file = 'packages/kernel/src/hooks/hook-order.ts'
 find = '  Stage.order.findIndex(({ stage }) => stage === options.stage);'
 replace = '  0;'
-catcher = { test = 'packages/kernel/src/hook-order.test.ts', title = 'is init, extend, filter, final, and by plugin name inside a stage' }
+catcher = { test = 'packages/kernel/src/hooks/hook-order.test.ts', title = 'is init, extend, filter, final, and by plugin name inside a stage' }
 
 [[mutant]]
 id = 'kernel: stages run last to first'
-file = 'packages/kernel/src/hook-order.ts'
+file = 'packages/kernel/src/hooks/hook-order.ts'
 find = '  Stage.order.findIndex(({ stage }) => stage === options.stage);'
 replace = '  -Stage.order.findIndex(({ stage }) => stage === options.stage);'
-catcher = { test = 'packages/kernel/src/hook-order.test.ts', title = 'is init, extend, filter, final, and by plugin name inside a stage' }
+catcher = { test = 'packages/kernel/src/hooks/hook-order.test.ts', title = 'is init, extend, filter, final, and by plugin name inside a stage' }
 
 [[mutant]]
 id = 'kernel: hook handlers run by plugin name in reverse inside a stage'
-file = 'packages/kernel/src/hook-order.ts'
+file = 'packages/kernel/src/hooks/hook-order.ts'
 find = '        : a.owner < b.owner'
 replace = '        : a.owner > b.owner'
-catcher = { test = 'packages/kernel/src/hook-order.test.ts', title = 'is init, extend, filter, final, and by plugin name inside a stage' }
+catcher = { test = 'packages/kernel/src/hooks/hook-order.test.ts', title = 'is init, extend, filter, final, and by plugin name inside a stage' }
 
 [[mutant]]
 id = 'kernel: a plugin name does not order handlers inside a stage'
-file = 'packages/kernel/src/hook-order.ts'
+file = 'packages/kernel/src/hooks/hook-order.ts'
 find = '''
       : a.owner === b.owner
         ? 0
@@ -59,82 +59,82 @@ find = '''
 replace = '''
       : 0,
 '''
-catcher = { test = 'packages/kernel/src/hook-order.test.ts', title = 'is init, extend, filter, final, and by plugin name inside a stage' }
+catcher = { test = 'packages/kernel/src/hooks/hook-order.test.ts', title = 'is init, extend, filter, final, and by plugin name inside a stage' }
 
 [[mutant]]
 id = "kernel: one plugin's handlers in one stage run against their registration order"
-file = 'packages/kernel/src/hook-order.ts'
+file = 'packages/kernel/src/hooks/hook-order.ts'
 find = '  handlers.toSorted((a, b) =>'
 replace = '  handlers.toReversed().toSorted((a, b) =>'
-catcher = { test = 'packages/kernel/src/hook-order.test.ts', title = 'is init, extend, filter, final, and by plugin name inside a stage' }
+catcher = { test = 'packages/kernel/src/hooks/hook-order.test.ts', title = 'is init, extend, filter, final, and by plugin name inside a stage' }
 
 [[mutant]]
 id = 'kernel: boot orders no hook handlers'
-file = 'packages/kernel/src/boot.ts'
+file = 'packages/kernel/src/boot/boot.ts'
 find = '''
     yield* registry.order(on);
 '''
 replace = ''
-catcher = { test = 'packages/kernel/src/started.test.ts', title = 'runs once after every setup returned' }
+catcher = { test = 'packages/kernel/src/boot/started.test.ts', title = 'runs once after every setup returned' }
 
 [[mutant]]
 id = 'kernel: the handlers of a plugin that is off take part in the order'
-file = 'packages/kernel/src/hook-registry.ts'
+file = 'packages/kernel/src/hooks/hook-registry.ts'
 find = '        const kept = registered.filter(({ owner }) => on(owner));'
 replace = '        const kept = registered;'
-catcher = { test = 'packages/kernel/src/setup.test.ts', title = 'that fails turns its plugin off and closes its scope at once' }
+catcher = { test = 'packages/kernel/src/boot/setup.test.ts', title = 'that fails turns its plugin off and closes its scope at once' }
 
 [[mutant]]
 id = "kernel: a handler's options are dropped"
-file = 'packages/kernel/src/hooks.ts'
+file = 'packages/kernel/src/hooks/hooks.ts'
 find = '          options,'
 replace = '          options: { stage: "extend" },'
-catcher = { test = 'packages/kernel/src/hook-order.test.ts', title = 'is init, extend, filter, final, and by plugin name inside a stage' }
+catcher = { test = 'packages/kernel/src/hooks/hook-order.test.ts', title = 'is init, extend, filter, final, and by plugin name inside a stage' }
 
 [[mutant]]
 id = 'kernel: a hook handler has 11 seconds by default'
-file = 'packages/kernel/src/hook-timeout.ts'
+file = 'packages/kernel/src/hooks/hook-timeout.ts'
 find = 'Duration.seconds(10)'
 replace = 'Duration.seconds(11)'
-catcher = { test = 'packages/kernel/src/started.test.ts', title = 'skips a handler that fails, throws, or runs past its timeout' }
+catcher = { test = 'packages/kernel/src/boot/started.test.ts', title = 'skips a handler that fails, throws, or runs past its timeout' }
 
 [[mutant]]
 id = "kernel: a hook handler's own timeout is ignored"
-file = 'packages/kernel/src/run-hook.ts'
+file = 'packages/kernel/src/hooks/run-hook.ts'
 find = 'registration.options.timeout ?? hookTimeout'
 replace = 'hookTimeout'
-catcher = { test = 'packages/kernel/src/started.test.ts', title = 'skips a handler that fails, throws, or runs past its timeout' }
+catcher = { test = 'packages/kernel/src/boot/started.test.ts', title = 'skips a handler that fails, throws, or runs past its timeout' }
 
 [[mutant]]
 id = 'kernel: a failing hook handler fails the boot'
-file = 'packages/kernel/src/run-hook.ts'
+file = 'packages/kernel/src/hooks/run-hook.ts'
 find = '      if (Exit.isFailure(exit)) return { _tag: "Failed", cause: exit.cause } as const;'
 replace = '      if (Exit.isFailure(exit)) return yield* Effect.failCause(exit.cause);'
-catcher = { test = 'packages/kernel/src/started.test.ts', title = 'skips a handler that fails, throws, or runs past its timeout' }
+catcher = { test = 'packages/kernel/src/boot/started.test.ts', title = 'skips a handler that fails, throws, or runs past its timeout' }
 
 [[mutant]]
 id = 'kernel: boot waits for a started handler past its timeout to end'
-file = 'packages/kernel/src/run-hook.ts'
+file = 'packages/kernel/src/hooks/run-hook.ts'
 find = '''
         fiber.interruptUnsafe();
         return { _tag: "TimedOut"'''
 replace = '''
         yield* Fiber.interrupt(fiber);
         return { _tag: "TimedOut"'''
-catcher = { test = 'packages/kernel/src/started.test.ts', title = 'goes on past a handler that ignores interruption once its timeout ends' }
+catcher = { test = 'packages/kernel/src/boot/started.test.ts', title = 'goes on past a handler that ignores interruption once its timeout ends' }
 
 [[mutant]]
 id = 'kernel: a started handler past its timeout is not interrupted'
-file = 'packages/kernel/src/run-hook.ts'
+file = 'packages/kernel/src/hooks/run-hook.ts'
 find = '''
         fiber.interruptUnsafe();
         return { _tag: "TimedOut"'''
 replace = '        return { _tag: "TimedOut"'
-catcher = { test = 'packages/kernel/src/started.test.ts', title = 'skips a handler that fails, throws, or runs past its timeout' }
+catcher = { test = 'packages/kernel/src/boot/started.test.ts', title = 'skips a handler that fails, throws, or runs past its timeout' }
 
 [[mutant]]
 id = 'kernel: shutdown does not wait for a started handler past its timeout'
-file = 'packages/kernel/src/run-hook.ts'
+file = 'packages/kernel/src/hooks/run-hook.ts'
 find = '''
       const fiber = yield* FiberSet.run(
         lingering,
@@ -142,68 +142,68 @@ find = '''
 replace = '''
       const fiber = yield* Effect.forkDetach(
 '''
-catcher = { test = 'packages/kernel/src/started.test.ts', title = 'goes on past a handler that ignores interruption once its timeout ends' }
+catcher = { test = 'packages/kernel/src/boot/started.test.ts', title = 'goes on past a handler that ignores interruption once its timeout ends' }
 
 [[mutant]]
 id = 'kernel: an interrupted boot leaves the running started handler running'
-file = 'packages/kernel/src/run-hook.ts'
+file = 'packages/kernel/src/hooks/run-hook.ts'
 find = '''
         Effect.onInterrupt(() => Effect.sync(() => fiber.interruptUnsafe())),
 '''
 replace = ''
-catcher = { test = 'packages/kernel/src/started.test.ts', title = 'stops the running handler and runs no later one when the boot is interrupted' }
+catcher = { test = 'packages/kernel/src/boot/started.test.ts', title = 'stops the running handler and runs no later one when the boot is interrupted' }
 
 [[mutant]]
 id = 'kernel: a boot interrupted as a started handler starts leaves it running'
-file = 'packages/kernel/src/run-hook.ts'
+file = 'packages/kernel/src/hooks/run-hook.ts'
 find = '  Effect.uninterruptibleMask((restore) =>'
 replace = '  Effect.interruptibleMask((restore) =>'
-catcher = { test = 'packages/kernel/src/started.test.ts', title = 'stops the running handler and runs no later one when the boot is interrupted' }
+catcher = { test = 'packages/kernel/src/boot/started.test.ts', title = 'stops the running handler and runs no later one when the boot is interrupted' }
 
 [[mutant]]
 id = "kernel: a hook handler runs with the kernel's services"
-file = 'packages/kernel/src/run-hook.ts'
+file = 'packages/kernel/src/hooks/run-hook.ts'
 find = '''
           withOwnServices(registration.services(under)),
 '''
 replace = '''
           Effect.provide(registration.services(under)),
 '''
-catcher = { test = 'packages/kernel/src/setup.test.ts', title = 'gets the settings and the paths the host handed over' }
+catcher = { test = 'packages/kernel/src/boot/setup.test.ts', title = 'gets the settings and the paths the host handed over' }
 
 [[mutant]]
 id = 'kernel: Hooks.on works after setup'
-file = 'packages/kernel/src/hook-registry.ts'
+file = 'packages/kernel/src/hooks/hook-registry.ts'
 find = '        if (!open.has(registration.owner))'
 replace = '        if (false)'
-catcher = { test = 'packages/kernel/src/started.test.ts', title = 'is a defect when a plugin registers a handler outside its setup' }
+catcher = { test = 'packages/kernel/src/boot/started.test.ts', title = 'is a defect when a plugin registers a handler outside its setup' }
 
 [[mutant]]
 id = 'kernel: a setup cannot register hook handlers'
-file = 'packages/kernel/src/boot.ts'
+file = 'packages/kernel/src/boot/boot.ts'
 find = '''
       yield* registry.open(plugin.name);
 '''
 replace = ''
-catcher = { test = 'packages/kernel/src/started.test.ts', title = 'runs once after every setup returned' }
+catcher = { test = 'packages/kernel/src/boot/started.test.ts', title = 'runs once after every setup returned' }
 
 [[mutant]]
 id = 'kernel: registration stays open after setup'
-file = 'packages/kernel/src/boot.ts'
+file = 'packages/kernel/src/boot/boot.ts'
 find = '            registry.close(plugin.name),'
 replace = '            Effect.void,'
-catcher = { test = 'packages/kernel/src/started.test.ts', title = 'is a defect when a plugin registers a handler outside its setup' }
+catcher = { test = 'packages/kernel/src/boot/started.test.ts', title = 'is a defect when a plugin registers a handler outside its setup' }
 
 [[mutant]]
 id = "kernel: Hooks.run on a pico/kernel hook reads as another plugin's hook"
-file = 'packages/kernel/src/hooks.ts'
+file = 'packages/kernel/src/hooks/hooks.ts'
 find = '''
     hook.plugin === KernelApi.name
 '''
 replace = '''
     false
 '''
-catcher = { test = 'packages/kernel/src/started.test.ts', title = 'is a defect when a plugin registers a handler outside its setup' }
+catcher = { test = 'packages/kernel/src/boot/started.test.ts', title = 'is a defect when a plugin registers a handler outside its setup' }
 
 [[mutant]]
 id = 'kernel: a failing pico/kernel/started handler fails the boot [the kernel API says fail]'
@@ -214,4 +214,4 @@ find = '''
 replace = '''
       value: Schema.Void,
       onFailure: "fail",'''
-catcher = { test = 'packages/kernel/src/started.test.ts', title = 'skips a handler that fails, throws, or runs past its timeout' }
+catcher = { test = 'packages/kernel/src/boot/started.test.ts', title = 'skips a handler that fails, throws, or runs past its timeout' }

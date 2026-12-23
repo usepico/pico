@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { AnyAction } from "@usepico/kernel-api";
-import { issueOf } from "./failure.ts";
+import { issueOf } from "../failure.ts";
 
 const isJson = Schema.is(Schema.Json);
 

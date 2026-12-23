@@ -2,49 +2,49 @@ select = ['packages/kernel/**', '!packages/kernel/test/mutants/**']
 
 [[mutant]]
 id = 'kernel: an interrupted caller does not wait for the handler to end'
-file = 'packages/kernel/src/call-registry.ts'
+file = 'packages/kernel/src/calls/call-registry.ts'
 find = '              return Effect.andThen(Fiber.interrupt(fiber), Fiber.await(fiber));'
 replace = '              return Effect.andThen(Effect.sync(() => fiber.interruptUnsafe()), Effect.succeed(Exit.interrupt()));'
-catcher = { test = 'packages/kernel/src/run-call.test.ts', title = 'ends only once the handler has ended' }
+catcher = { test = 'packages/kernel/src/calls/run-call.test.ts', title = 'ends only once the handler has ended' }
 
 [[mutant.also]]
-file = 'packages/kernel/src/call-registry.ts'
+file = 'packages/kernel/src/calls/call-registry.ts'
 find = 'import type * as Exit from "effect/Exit";'
 replace = 'import * as Exit from "effect/Exit";'
 
 [[mutant]]
 id = 'kernel: a call 17 deep runs'
-file = 'packages/kernel/src/call-registry.ts'
+file = 'packages/kernel/src/calls/call-registry.ts'
 find = '        if (chain.length + 1 > depthLimit)'
 replace = '        if (chain.length > depthLimit)'
-catcher = { test = 'packages/kernel/src/call-registry.test.ts', title = 'runs a chain 16 calls deep, and concludes the 17th call invalid' }
+catcher = { test = 'packages/kernel/src/calls/call-registry.test.ts', title = 'runs a chain 16 calls deep, and concludes the 17th call invalid' }
 
 [[mutant]]
 id = 'kernel: a call 16 deep is invalid'
-file = 'packages/kernel/src/call-registry.ts'
+file = 'packages/kernel/src/calls/call-registry.ts'
 find = '        if (chain.length + 1 > depthLimit)'
 replace = '        if (chain.length + 1 >= depthLimit)'
-catcher = { test = 'packages/kernel/src/call-registry.test.ts', title = 'runs a chain 16 calls deep, and concludes the 17th call invalid' }
+catcher = { test = 'packages/kernel/src/calls/call-registry.test.ts', title = 'runs a chain 16 calls deep, and concludes the 17th call invalid' }
 
 [[mutant]]
 id = "kernel: a child's chain leaves out its parent's chain"
-file = 'packages/kernel/src/call-registry.ts'
+file = 'packages/kernel/src/calls/call-registry.ts'
 find = '''
                 ...parent.call.chain,
 '''
 replace = ''
-catcher = { test = 'packages/kernel/src/call-registry.test.ts', title = 'runs a chain 16 calls deep, and concludes the 17th call invalid' }
+catcher = { test = 'packages/kernel/src/calls/call-registry.test.ts', title = 'runs a chain 16 calls deep, and concludes the 17th call invalid' }
 
 [[mutant]]
 id = "kernel: a child's id does not count"
-file = 'packages/kernel/src/call-registry.ts'
+file = 'packages/kernel/src/calls/call-registry.ts'
 find = '${parent.call.id}/${++parent.born}'
 replace = '${parent.call.id}/${parent.born + 1}'
-catcher = { test = 'packages/kernel/src/call-registry.test.ts', title = "gives a call the caller's id, or else a root the kernel's next one" }
+catcher = { test = 'packages/kernel/src/calls/call-registry.test.ts', title = "gives a call the caller's id, or else a root the kernel's next one" }
 
 [[mutant]]
 id = "kernel: a root ignores the caller's id"
-file = 'packages/kernel/src/call-registry.ts'
+file = 'packages/kernel/src/calls/call-registry.ts'
 find = '''
           request.id ??
           (parent === undefined
@@ -54,11 +54,11 @@ replace = '''
             ? request.id
             : parent === undefined
 '''
-catcher = { test = 'packages/kernel/src/call-registry.test.ts', title = "gives a call the caller's id, or else a root the kernel's next one" }
+catcher = { test = 'packages/kernel/src/calls/call-registry.test.ts', title = "gives a call the caller's id, or else a root the kernel's next one" }
 
 [[mutant]]
 id = "kernel: a child ignores the caller's id"
-file = 'packages/kernel/src/call-registry.ts'
+file = 'packages/kernel/src/calls/call-registry.ts'
 find = '''
           request.id ??
           (parent === undefined
@@ -68,26 +68,26 @@ replace = '''
             ? request.id
             : parent === undefined
 '''
-catcher = { test = 'packages/kernel/src/call-registry.test.ts', title = "gives a call the caller's id, or else a root the kernel's next one" }
+catcher = { test = 'packages/kernel/src/calls/call-registry.test.ts', title = "gives a call the caller's id, or else a root the kernel's next one" }
 
 [[mutant]]
 id = 'kernel: a call may take an id a running call holds'
-file = 'packages/kernel/src/call-registry.ts'
+file = 'packages/kernel/src/calls/call-registry.ts'
 find = '        if (request.id !== undefined && live.has(request.id))'
 replace = '        if (false)'
-catcher = { test = 'packages/kernel/src/call-registry.test.ts', title = "concludes invalid a call under another plugin's call" }
+catcher = { test = 'packages/kernel/src/calls/call-registry.test.ts', title = "concludes invalid a call under another plugin's call" }
 
 [[mutant]]
 id = "kernel: a caller's id is free until the handler starts"
-file = 'packages/kernel/src/call-registry.ts'
+file = 'packages/kernel/src/calls/call-registry.ts'
 find = '''
         live.set(id, entry);
 '''
 replace = ''
-catcher = { test = 'packages/kernel/src/call-registry.test.ts', title = "holds a caller's id from the moment it admits the call" }
+catcher = { test = 'packages/kernel/src/calls/call-registry.test.ts', title = "holds a caller's id from the moment it admits the call" }
 
 [[mutant.also]]
-file = 'packages/kernel/src/call-registry.ts'
+file = 'packages/kernel/src/calls/call-registry.ts'
 find = '''
         entry.fiber = fiber;
 '''
@@ -98,119 +98,119 @@ replace = '''
 
 [[mutant]]
 id = 'kernel: a call under an ended call whose id a later call took joins the later call'
-file = 'packages/kernel/src/call-registry.ts'
+file = 'packages/kernel/src/calls/call-registry.ts'
 find = '    if (parent?.call !== under)'
 replace = '    if (parent === undefined || parent.call.action !== under.action)'
-catcher = { test = 'packages/kernel/src/call-registry.test.ts', title = 'concludes invalid a call under an ended call whose id a later call took' }
+catcher = { test = 'packages/kernel/src/calls/call-registry.test.ts', title = 'concludes invalid a call under an ended call whose id a later call took' }
 
 [[mutant]]
 id = 'kernel: a child may take an id a running call holds'
-file = 'packages/kernel/src/call-registry.ts'
+file = 'packages/kernel/src/calls/call-registry.ts'
 find = '        if (request.id !== undefined && live.has(request.id))'
 replace = '        if (request.id !== undefined && parent === undefined && live.has(request.id))'
-catcher = { test = 'packages/kernel/src/call-registry.test.ts', title = "concludes invalid a call under another plugin's call" }
+catcher = { test = 'packages/kernel/src/calls/call-registry.test.ts', title = "concludes invalid a call under another plugin's call" }
 
 [[mutant]]
 id = 'kernel: a call in admission is never told it was stopped'
-file = 'packages/kernel/src/call-registry.ts'
+file = 'packages/kernel/src/calls/call-registry.ts'
 find = '''
     Deferred.doneUnsafe(entry.signal, Effect.succeed(entry.stopped));
 '''
 replace = ''
-catcher = { test = 'packages/kernel/src/call-registry.test.ts', title = 'ends as interrupted a child whose input still decodes when its parent ends' }
+catcher = { test = 'packages/kernel/src/calls/call-registry.test.ts', title = 'ends as interrupted a child whose input still decodes when its parent ends' }
 
 [[mutant]]
 id = "kernel: a call under a copy of a running call's Call is told that call has ended"
-file = 'packages/kernel/src/call-registry.ts'
+file = 'packages/kernel/src/calls/call-registry.ts'
 find = '    if (!handed.has(under))'
 replace = '    if (false)'
-catcher = { test = 'packages/kernel/src/call-registry.test.ts', title = "concludes invalid a call under a copy of a running call's Call" }
+catcher = { test = 'packages/kernel/src/calls/call-registry.test.ts', title = "concludes invalid a call under a copy of a running call's Call" }
 
 [[mutant]]
 id = "kernel: a call may run under another plugin's call"
-file = 'packages/kernel/src/call-registry.ts'
+file = 'packages/kernel/src/calls/call-registry.ts'
 find = '    if (request.under !== undefined && parent.plugin !== by)'
 replace = '    if (false)'
-catcher = { test = 'packages/kernel/src/call-registry.test.ts', title = "concludes invalid a call under another plugin's call" }
+catcher = { test = 'packages/kernel/src/calls/call-registry.test.ts', title = "concludes invalid a call under another plugin's call" }
 
 [[mutant]]
 id = 'kernel: a call that ended stays in the registry'
-file = 'packages/kernel/src/call-registry.ts'
+file = 'packages/kernel/src/calls/call-registry.ts'
 find = '''
     if (live.get(entry.call.id) === entry) live.delete(entry.call.id);
 '''
 replace = ''
-catcher = { test = 'packages/kernel/src/call-registry.test.ts', title = 'joins a call made with under from another fiber' }
+catcher = { test = 'packages/kernel/src/calls/call-registry.test.ts', title = 'joins a call made with under from another fiber' }
 
 [[mutant]]
 id = "kernel: a parent's end leaves its children running"
-file = 'packages/kernel/src/call-registry.ts'
+file = 'packages/kernel/src/calls/call-registry.ts'
 find = '''
     for (const child of entry.children) stopUnsafe(child, "parent");
 '''
 replace = ''
-catcher = { test = 'packages/kernel/src/call-registry.test.ts', title = 'ends as interrupted every child of a call that returns' }
+catcher = { test = 'packages/kernel/src/calls/call-registry.test.ts', title = 'ends as interrupted every child of a call that returns' }
 
 [[mutant]]
 id = 'kernel: a child is not attached to its parent'
-file = 'packages/kernel/src/call-registry.ts'
+file = 'packages/kernel/src/calls/call-registry.ts'
 find = '''
         parent?.children.add(entry);
 '''
 replace = ''
-catcher = { test = 'packages/kernel/src/call-registry.test.ts', title = 'ends as interrupted every child of a call that returns' }
+catcher = { test = 'packages/kernel/src/calls/call-registry.test.ts', title = 'ends as interrupted every child of a call that returns' }
 
 [[mutant]]
 id = 'kernel: shutdown interrupts no call'
-file = 'packages/kernel/src/call-registry.ts'
+file = 'packages/kernel/src/calls/call-registry.ts'
 find = '''
       for (const entry of live.values()) stopUnsafe(entry, "shutdown");
 '''
 replace = ''
-catcher = { test = 'packages/kernel/src/call-registry.test.ts', title = 'interrupts every call whose handler has not ended before it closes plugin scopes' }
+catcher = { test = 'packages/kernel/src/calls/call-registry.test.ts', title = 'interrupts every call whose handler has not ended before it closes plugin scopes' }
 
 [[mutant]]
 id = 'kernel: shutdown waits 2 seconds for the calls it interrupted'
-file = 'packages/kernel/src/call-registry.ts'
+file = 'packages/kernel/src/calls/call-registry.ts'
 find = 'const shutdownWait = Duration.seconds(1);'
 replace = 'const shutdownWait = Duration.seconds(2);'
-catcher = { test = 'packages/kernel/src/call-registry.test.ts', title = 'gives a handler that ignores the interruption 1 second' }
+catcher = { test = 'packages/kernel/src/calls/call-registry.test.ts', title = 'gives a handler that ignores the interruption 1 second' }
 
 [[mutant]]
 id = 'kernel: shutdown leaves subscriptions running'
-file = 'packages/kernel/src/call-registry.ts'
+file = 'packages/kernel/src/calls/call-registry.ts'
 find = '''
       if (live.size === 0) return Effect.void;
 '''
 replace = '''
       return Effect.void;
 '''
-catcher = { test = 'packages/kernel/src/subscription.test.ts', title = "ends its handler's stream at shutdown before plugin scopes close" }
+catcher = { test = 'packages/kernel/src/calls/subscription.test.ts', title = "ends its handler's stream at shutdown before plugin scopes close" }
 
 [[mutant]]
 id = 'kernel: a call made by a call that shutdown stopped first reads caller, not shutdown'
-file = 'packages/kernel/src/call-registry.ts'
+file = 'packages/kernel/src/calls/call-registry.ts'
 find = '      for (const entry of live.values()) entry.stopped ??= "shutdown";'
 replace = ''
-catcher = { test = 'packages/kernel/src/call-stop.test.ts', title = 'a handler and the call it made both read shutdown when the kernel shuts down, and undefined while they run' }
+catcher = { test = 'packages/kernel/src/calls/call-stop.test.ts', title = 'a handler and the call it made both read shutdown when the kernel shuts down, and undefined while they run' }
 
 [[mutant]]
 id = 'kernel: a handler cannot read why its call was stopped'
-file = 'packages/kernel/src/admission.ts'
+file = 'packages/kernel/src/calls/admission.ts'
 find = '    CallStop.context(() => live.stopped),'
 replace = '    CallStop.context(() => undefined),'
-catcher = { test = 'packages/kernel/src/call-stop.test.ts', title = 'a handler reads timeout when its call runs past its timeout' }
+catcher = { test = 'packages/kernel/src/calls/call-stop.test.ts', title = 'a handler reads timeout when its call runs past its timeout' }
 
 [[mutant]]
 id = 'kernel: a call handler runs without the reason its call was stopped'
-file = 'packages/kernel/src/run-call.ts'
+file = 'packages/kernel/src/calls/run-call.ts'
 find = '    }).pipe(withOwnServices(handlerServices(admission)));'
 replace = '    }).pipe(withOwnServices(registered.services(call)));'
-catcher = { test = 'packages/kernel/src/call-stop.test.ts', title = 'a handler reads timeout when its call runs past its timeout' }
+catcher = { test = 'packages/kernel/src/calls/call-stop.test.ts', title = 'a handler reads timeout when its call runs past its timeout' }
 
 [[mutant]]
 id = "kernel: a stream's setup runs without the reason its subscription was stopped"
-file = 'packages/kernel/src/subscription.ts'
+file = 'packages/kernel/src/calls/subscription.ts'
 find = '      withOwnServices(handlerServices(admission)),'
 replace = '      withOwnServices(registered.services(admission.call)),'
-catcher = { test = 'packages/kernel/src/call-stop.test.ts', title = "a stream's setup reads shutdown when the kernel shuts down" }
+catcher = { test = 'packages/kernel/src/calls/call-stop.test.ts', title = "a stream's setup reads shutdown when the kernel shuts down" }

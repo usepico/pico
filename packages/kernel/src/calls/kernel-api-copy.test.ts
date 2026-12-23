@@ -8,11 +8,11 @@ import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import { ActionFailed, Kernel, KernelApi, Plugin } from "@usepico/kernel-api";
-import { DriverApi, drive, forkOnStart } from "../test/drive.ts";
-import { errors } from "../test/errors.ts";
-import { type Definition, entry, type Lines } from "../test/plugins.ts";
+import { DriverApi, drive, forkOnStart } from "../../test/drive.ts";
+import { errors } from "../../test/errors.ts";
+import { type Definition, entry, type Lines } from "../../test/plugins.ts";
 
-type Copied = typeof import("../test/copied.ts");
+type Copied = typeof import("../../test/copied.ts");
 
 // The plugin bundled with its own copies of kernel-api and effect, as a plugin on disk is.
 const bundled = Effect.gen(function* () {
@@ -20,7 +20,7 @@ const bundled = Effect.gen(function* () {
   const outdir = yield* fs.makeTempDirectoryScoped();
   const build = yield* Effect.promise(() =>
     Bun.build({
-      entrypoints: [`${import.meta.dirname}/../test/copied.ts`],
+      entrypoints: [`${import.meta.dirname}/../../test/copied.ts`],
       target: "bun",
       format: "esm",
       outdir,

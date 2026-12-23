@@ -9,7 +9,7 @@ import * as Result from "effect/Result";
 import type { Call, OnFailure } from "@usepico/kernel-api";
 import type { Registration } from "./hook-registry.ts";
 import { hookTimeout } from "./hook-timeout.ts";
-import { withOwnServices } from "./own-services.ts";
+import { withOwnServices } from "../own-services.ts";
 
 export type Ran<A> =
   | { readonly _tag: "Returned"; readonly value: A }

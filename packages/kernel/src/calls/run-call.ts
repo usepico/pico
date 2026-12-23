@@ -9,10 +9,10 @@ import type { Outcome, StopReason } from "@usepico/kernel-api";
 import { failedMessage } from "./action-failed.ts";
 import { type Admission, handlerServices } from "./admission.ts";
 import type { CallRegistry, Running } from "./call-registry.ts";
-import { failure } from "./failure.ts";
+import { failure } from "../failure.ts";
 import { isolated } from "./isolated.ts";
 import { encodeOutput } from "./output-encoding.ts";
-import { withOwnServices } from "./own-services.ts";
+import { withOwnServices } from "../own-services.ts";
 
 export const defaultTimeout = Duration.seconds(5);
 

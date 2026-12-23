@@ -23,7 +23,9 @@ Do not raise the limit or add a disable comment.`;
 
 const sourceSteps = `Split it in its own commit:
 1. Split the file by concept, one concept per file, and name each file for its concept.
-2. Never split it by length into numbered parts.
+2. Put files that serve one larger concept in a directory named for it, with their tests.
+3. Keep a small helper with its only caller while that file is under the limit.
+4. Never split it by length into numbered parts.
 Do not raise the limit or add a disable comment.`;
 
 export const lineCapProblem = (path: string, lines: number, test: boolean): string | undefined => {

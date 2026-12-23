@@ -17,9 +17,9 @@ import {
 import { failedMessage } from "./action-failed.ts";
 import { type Admission, handlerServices } from "./admission.ts";
 import type { CallRegistry } from "./call-registry.ts";
-import { type Failure, failure } from "./failure.ts";
+import { type Failure, failure } from "../failure.ts";
 import { encodeOutput } from "./output-encoding.ts";
-import { withOwnServices } from "./own-services.ts";
+import { withOwnServices } from "../own-services.ts";
 import { defaultTimeout, unexpected } from "./run-call.ts";
 
 type Setup = Effect.Effect<

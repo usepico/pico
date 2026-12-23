@@ -55,7 +55,9 @@ it("fails a source file over 300 code lines with the steps to split it by concep
     `scripts/check-deps.ts has 301 lines; a source file may have 300 (blank and comment lines not counted).
 Split it in its own commit:
 1. Split the file by concept, one concept per file, and name each file for its concept.
-2. Never split it by length into numbered parts.
+2. Put files that serve one larger concept in a directory named for it, with their tests.
+3. Keep a small helper with its only caller while that file is under the limit.
+4. Never split it by length into numbered parts.
 Do not raise the limit or add a disable comment.`,
   ]);
 });

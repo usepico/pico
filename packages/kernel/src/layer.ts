@@ -1,11 +1,11 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { type ActionTable, actionTable } from "./action-table.ts";
-import { boot } from "./boot.ts";
-import { ignoreBootSteps, type OnBootStep } from "./boot-step.ts";
-import type { Enabled } from "./plugin.ts";
-import { type PluginStatuses, pluginStatuses } from "./plugin-statuses.ts";
+import { type ActionTable, actionTable } from "./calls/action-table.ts";
+import { boot } from "./boot/boot.ts";
+import { ignoreBootSteps, type OnBootStep } from "./boot/boot-step.ts";
+import type { Enabled } from "./boot/plugin.ts";
+import { type PluginStatuses, pluginStatuses } from "./boot/plugin-statuses.ts";
 
 export const layer = (options: {
   readonly plugins: ReadonlyArray<Enabled>;

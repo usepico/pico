@@ -22,9 +22,9 @@ import {
   Plugin,
   PluginName,
 } from "@usepico/kernel-api";
-import { booted, off, on, settle, statusesIn, statusesOf, untilSleeps } from "../test/boot.ts";
-import { entry, type Lines, requiring, traced } from "../test/plugins.ts";
-import { warnings } from "../test/warnings.ts";
+import { booted, off, on, settle, statusesIn, statusesOf, untilSleeps } from "../../test/boot.ts";
+import { entry, type Lines, requiring, traced } from "../../test/plugins.ts";
+import { warnings } from "../../test/warnings.ts";
 
 const A = Plugin.api("test/a", {});
 const B = Plugin.api("test/b", {});

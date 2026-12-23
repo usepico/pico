@@ -6,6 +6,6 @@ Owns: the Feature `pico/composer-ui/composer` and the term composer, the message
 
 Rules for other plugins:
 
-- `Composer` sends to the session itself. Code that renders it passes only the session, and a plugin that replaces it calls `pico/loop/send`.
+- `Composer` sends to the session itself. Code that renders it passes only the session, and a replacement that lets the user send a message calls `pico/loop/send`.
 - Code that shows the composer gives `Composer.render` a `fallback` that says the message field is missing, for when `pico/composer-ui` is off.
 - A daemon plugin whose UI plugin replaces the composer requires `ComposerUiApi`.

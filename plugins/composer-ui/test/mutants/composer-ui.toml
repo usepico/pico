@@ -80,7 +80,7 @@ id = 'composer-ui: pico/composer-ui stays on without pico/ui'
 file = 'plugins/composer-ui/src/index.ts'
 find = '  requires: [UiApi],'
 replace = ''
-catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness = 'vitest-large', title = "turns pico/workspaces-ui and pico/conversation-ui off once pico/ui is turned off and pico restarts, and leaves pico/sessions, the agent and its replies working" }
+catcher = { test = 'plugins/composer-ui/src/requires.test.ts', title = 'is on beside pico/ui, and off without it' }
 
 [[mutant]]
 id = 'composer-ui: the composer is named outside pico/composer-ui/composer'

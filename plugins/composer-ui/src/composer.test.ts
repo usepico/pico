@@ -13,7 +13,7 @@ import { daemonDouble, show } from "../test/composer.ts";
 
 const s1 = sessionId(1);
 
-describe("the composer", () => {
+describe("the conversation", () => {
   it.effect(
     "sends the message on Enter or Send and clears the field, keeps Shift+Enter and Enter during a composition as typing, and sends no blank message",
     () =>
@@ -52,6 +52,31 @@ describe("the composer", () => {
         yield* settled(() => daemon.sent.length === 2);
         expect(daemon.sent.map(({ text }) => text)).toStrictEqual(["hello", "second"]);
         expect(new Set(daemon.sent.map(({ id }) => id)).size).toBe(2);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "sends the message to its session with a ULID when the user clicks Send, and clears the field",
+    () =>
+      Effect.gen(function* () {
+        const session = sessionId(2);
+        const daemon = yield* daemonDouble;
+        const { element } = yield* show(daemon, session);
+        yield* settled(() => messageField(element) !== null);
+        const field = messageField(element);
+        if (field === null) throw new Error("no message field");
+        typeInto(field, "by button");
+        yield* settled(() => field.value === "by button");
+        click(element, 'button[type="submit"]');
+        yield* settled(() => daemon.sent.length > 0 && field.value === "");
+        expect(daemon.sent).toStrictEqual([
+          {
+            session,
+            id: expect.stringMatching(/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/u),
+            text: "by button",
+          },
+        ]);
+        expect(field.value).toBe("");
       }).pipe(Effect.scoped),
   );
 

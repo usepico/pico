@@ -633,7 +633,6 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             expect.stringMatching(/^@usepico\/ui +pico\/ui +on$/u),
             expect.stringMatching(/^@usepico\/workspaces-ui +pico\/workspaces-ui +on$/u),
             expect.stringMatching(/^@usepico\/conversation-ui +pico\/conversation-ui +on$/u),
-            expect.stringMatching(/^@usepico\/composer-ui +pico\/composer-ui +on$/u),
           ]),
         );
         yield* first.stop;
@@ -646,7 +645,6 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             expect.stringMatching(/^@usepico\/ui .* off +disabled in pico\.toml$/u),
             expect.stringMatching(/^@usepico\/workspaces-ui .* off .*pico\/ui/u),
             expect.stringMatching(/^@usepico\/conversation-ui .* off .*pico\/ui/u),
-            expect.stringMatching(/^@usepico\/composer-ui .* off .*pico\/ui/u),
             expect.stringMatching(/^@usepico\/sessions +pico\/sessions +on$/u),
             expect.stringMatching(/^@usepico\/workspaces +pico\/workspaces +on$/u),
             expect.stringMatching(/^@usepico\/loop +pico\/loop +on$/u),

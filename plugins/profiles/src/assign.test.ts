@@ -5,7 +5,7 @@ import * as Fiber from "effect/Fiber";
 import { Hooks, Plugin } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { ProfilesApi } from "@usepico/profiles/api";
-import { called, said, toolNamesIn } from "@usepico/models/testing";
+import { called, said, toolNamesIn } from "@usepico/pi/testing";
 import {
   appending,
   assign,

@@ -59,7 +59,7 @@ describe("pico-runtime daemon", () => {
   );
 
   it.live(
-    "boots a home with this checkout's plugins installed: reports each on, a client finds pico/server through the home's data dir, and creating a session loads pi-natives from pico/models' own version directory, writing no addon into the home and nothing under ~/.omp",
+    "boots a home with this checkout's plugins installed: reports each on, a client finds pico/server through the home's data dir, and creating a session loads pi-natives from pico/pi's own version directory, writing no addon into the home and nothing under ~/.omp",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
@@ -235,7 +235,7 @@ describe("pico-runtime daemon", () => {
         yield* writeFile(
           `${home}/user/pico.toml`,
           [
-            '[plugins."@usepico/models"]',
+            '[plugins."@usepico/pi"]',
             "authFile = 3",
             '[plugins."@usepico/profiles".profiles."team/worker"]',
             'deny = ["pico/shell/*"]',
@@ -247,21 +247,11 @@ describe("pico-runtime daemon", () => {
           [`pico/${plugin}`, `off  ${reason}`] as const;
         expect(daemon.stdout().split("\n")).toEqual(
           report({
-            aside: off("aside", "it requires pico/loop and pico/models, which are not on"),
-            compaction: off(
-              "compaction",
-              "it requires pico/loop and pico/models, which are not on",
-            ),
-            jobs: off("jobs", "it requires pico/loop, which is not on"),
-            loop: off("loop", "it requires pico/models, which is not on"),
-            models: off("models", "bad settings: authFile: Expected string"),
+            pi: off("pi", "bad settings: authFile: Expected string"),
             profiles: off(
               "profiles",
               "bad settings: profiles.team/worker: Expected a profile name that is not empty and has no /",
             ),
-            repl: off("repl", "it requires pico/loop, which is not on"),
-            sessions: off("sessions", "it requires pico/loop and pico/jobs, which are not on"),
-            shell: off("shell", "it requires pico/jobs, which is not on"),
           }),
         );
         const client = yield* clientOf(home);

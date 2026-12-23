@@ -1,5 +1,10 @@
 # @usepico/models
 
-Sends one request to a model through pi-ai, with credentials from omp's `agent.db`, and checks a model against pi-catalog.
+Checks a model against the providers plugins register, and sends each request to it through its provider's action.
 
-Owns: the setting `authFile`, the path of that `agent.db`, and the terms model ref, message, reply and usage.
+Owns: the hook `pico/models/providers`, and the terms provider, model ref, effort, message, reply and usage.
+
+Rules for other plugins:
+
+- A plugin that adds models registers them with the `providers` hook and answers their requests with an action of its own. `pico/models` checks each model and effort against the hook's value before it calls that action.
+- Other plugins send requests with `pico/models/reply`, not with a provider's action, which leaves the model and effort unchecked.

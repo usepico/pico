@@ -9,7 +9,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import { tempDir } from "@usepico/kernel/testing";
-import { authFile, called, fakeAnthropic, type Reply, said, serve } from "@usepico/models/testing";
+import { authFile, called, fakeAnthropic, type Reply, said, serve } from "@usepico/pi/testing";
 import { connectWith } from "@usepico/server/protocol";
 import { EndpointJson, exists, readFile, writeFile } from "./daemon.ts";
 import { transport } from "./plugins.ts";
@@ -129,7 +129,7 @@ const scripted = (body: unknown, at: number): Reply => {
   return [said(text === "" ? toolDone : replyTo(text))];
 };
 
-// A home with this checkout's plugins, whose pico/models calls the fake, and pico.toml's extra
+// A home with this checkout's plugins, whose pico/pi calls the fake, and pico.toml's extra
 // tables after its own.
 export const picoHomeWith = (extraToml = "") =>
   Effect.gen(function* () {
@@ -147,7 +147,7 @@ export const picoHomeWith = (extraToml = "") =>
     ).pipe(Effect.provide(BunFileSystem.layer), Effect.orDie);
     yield* writeFile(
       `${home}/user/pico.toml`,
-      `[plugins."@usepico/models"]\nauthFile = "${auth}"\n${extraToml}`,
+      `[plugins."@usepico/pi"]\nauthFile = "${auth}"\n${extraToml}`,
     );
     yield* writeFile(
       `${home}/state/plugins.json`,

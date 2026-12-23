@@ -579,14 +579,14 @@ id = 'files: pi-natives deletes old addons in the directory it inherits'
 file = 'plugins/files/src/natives.ts'
 find = 'Bun.env.PI_NATIVES_DIR = Bun.fileURLToPath(new URL("../native", import.meta.url));'
 replace = ''
-catcher = { test = 'plugins/files/src/own-process.test.ts', title = 'reads a file with pi-natives deleting nothing under HOME, its XDG directory or the PI_NATIVES_DIR it inherits, as pico/models sets while it loads pi, and leaves its environment as it was' }
+catcher = { test = 'plugins/files/src/own-process.test.ts', title = 'reads a file with pi-natives deleting nothing under HOME, its XDG directory or the PI_NATIVES_DIR it inherits, as pico/pi sets while it loads pi, and leaves its environment as it was' }
 
 [[mutant]]
 id = 'files: loading pi-natives leaves PI_NATIVES_DIR changed'
 file = 'plugins/files/src/natives.ts'
 find = '      if (Bun.env[name] !== value) Bun.env[name] = value;'
 replace = '      if (Bun.env[name] === undefined) Bun.env[name] = value;'
-catcher = { test = 'plugins/files/src/own-process.test.ts', title = 'reads a file with pi-natives deleting nothing under HOME, its XDG directory or the PI_NATIVES_DIR it inherits, as pico/models sets while it loads pi, and leaves its environment as it was' }
+catcher = { test = 'plugins/files/src/own-process.test.ts', title = 'reads a file with pi-natives deleting nothing under HOME, its XDG directory or the PI_NATIVES_DIR it inherits, as pico/pi sets while it loads pi, and leaves its environment as it was' }
 
 [[mutant]]
 id = 'files: the edit text is not what pi-natives answers'

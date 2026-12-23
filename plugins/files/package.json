@@ -17,6 +17,7 @@
     "@usepico/kernel": "workspace:*",
     "@usepico/loop": "workspace:*",
     "@usepico/models": "workspace:*",
+    "@usepico/pi": "workspace:*",
     "@usepico/transcript": "workspace:*"
   },
   "pico": {

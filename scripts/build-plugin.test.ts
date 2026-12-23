@@ -441,11 +441,11 @@ describe("buildPlugin", () => {
     60_000,
   );
 
-  it("builds pico/models with this platform's pi-natives addon at native/, beside dist/ where its bundle loads pi-natives from, under one version however often it builds", async () => {
+  it("builds pico/pi with this platform's pi-natives addon at native/, beside dist/ where its bundle loads pi-natives from, under one version however often it builds", async () => {
     const dir = out();
-    const built = await buildPlugin(join(repo, "plugins", "models"), dir);
+    const built = await buildPlugin(join(repo, "plugins", "pi"), dir);
     for (const _ of [1, 2])
-      expect(await buildPlugin(join(repo, "plugins", "models"), dir)).toEqual(built);
+      expect(await buildPlugin(join(repo, "plugins", "pi"), dir)).toEqual(built);
     const addon = `pi_natives.${process.platform}-${process.arch}.node`;
     expect(readdirSync(built.dir).toSorted()).toEqual(["dist", "native", "package.json"]);
     expect(readdirSync(join(built.dir, "native"))).toEqual([addon]);

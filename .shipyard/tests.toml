@@ -51,8 +51,9 @@ mutants = ["catchwire.toml"]
 catchwire-copy = ["catchwire.toml"]
 # runs the lint script with each lint: check replaced by a stub
 lint-script = ["package.json", "bun.lock"]
-# runs pico/models on a kernel in a bun process of its own, with the packages it loads
-models-process = [
+# runs pico/models and pico/pi on a kernel in a bun process of its own, with the packages they load
+pi-process = [
+  "plugins/pi/**",
   "plugins/models/**",
   "packages/kernel/src/**",
   "packages/kernel-api/src/**",
@@ -82,13 +83,14 @@ shell-process = [
   "packages/ulid/src/**",
   "bun.lock",
 ]
-# runs pico/repl on a kernel with pico/transcript, pico/models, pico/loop and pico/tools, whose cells
-# run in Bun processes of their own and call the tools of a plugin the tests define
+# runs pico/repl on a kernel with pico/transcript, pico/models, pico/pi, pico/loop and pico/tools, whose
+# cells run in Bun processes of their own and call the tools of a plugin the tests define
 repl-process = [
   "plugins/repl/**",
   "plugins/tools/**",
   "plugins/loop/**",
   "plugins/models/**",
+  "plugins/pi/**",
   "plugins/transcript/**",
   "packages/kernel/src/**",
   "packages/kernel-api/src/**",
@@ -328,7 +330,7 @@ mutants = [
 ]
 catchwire-copy = ["test:all scripts/catchwire-copy.test.ts"]
 lint-script = ["test:all scripts/lint-script.test.ts"]
-models-process = ["test:all plugins/models/src/own-process.test.ts"]
+pi-process = ["test:all plugins/pi/src/own-process.test.ts"]
 files-process = ["test:all plugins/files/src/own-process.test.ts"]
 shell-process = [
   "test:all plugins/shell/src/run.test.ts plugins/shell/src/loop.test.ts plugins/shell/src/restart.test.ts plugins/shell/src/handoff.test.ts plugins/shell/src/wrapper.test.ts",

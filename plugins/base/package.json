@@ -19,6 +19,7 @@
     "@usepico/jobs": "workspace:*",
     "@usepico/kernel": "workspace:*",
     "@usepico/models": "workspace:*",
+    "@usepico/pi": "workspace:*",
     "@usepico/profiles": "workspace:*",
     "@usepico/rewind": "workspace:*",
     "@usepico/server": "workspace:*",

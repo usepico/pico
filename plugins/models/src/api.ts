@@ -1,14 +1,16 @@
 import * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
-import { Action, Plugin } from "@usepico/kernel-api";
+import { Action, Hook, Plugin } from "@usepico/kernel-api";
 import { Message } from "./message.ts";
 import { ModelRef } from "./model.ts";
+import { Provider } from "./provider.ts";
 import { Reply, ReplyError } from "./reply.ts";
 import { Tool } from "./tool.ts";
 
 export { CallPart, callsOf, Part, ReplyPart, textOf, ToolCallId } from "./content.ts";
 export { assistantMessage, Message } from "./message.ts";
 export { addUsage, ModelError, ModelRef, Usage } from "./model.ts";
+export { Provider } from "./provider.ts";
 export { Reply, ReplyError } from "./reply.ts";
 export { Tool, ToolName } from "./tool.ts";
 
@@ -16,17 +18,19 @@ export const ModelsApi = Plugin.api("pico/models", {
   actions: {
     check: Action.query({
       description:
-        "Check that pico/models can call a model, without sending a request. Fails, with a message naming why, when pi-catalog lacks the model, pico/models does not support it, or the model does not list the effort.",
+        "Check that a plugin that is on provides a model, without sending a request. Fails, with a message naming why, when no plugin registers the provider, or more than one does, when the provider does not list the model, and when the model does not list the effort.",
+      timeout: Duration.minutes(1),
       input: Schema.Struct({ model: ModelRef }),
       output: Schema.Struct({
         contextWindow: Schema.NullOr(Schema.Finite).annotate({
-          description: "Tokens one request may hold, as pi-catalog lists it; null when it does not",
+          description:
+            "Tokens one request may hold, as its provider lists it; null when it does not",
         }),
       }),
     }),
     reply: Action.command({
       description:
-        "Send one request to a model and answer its reply. A model pico/models/check refuses fails the call before any request, with check's message. messages is the conversation so far: user messages, the model's earlier replies with their native, and tool results. cacheKey reaches the provider as its prompt cache key. Answers Error with Transient when a later try may succeed, with after, the milliseconds to wait first when the provider named a wait; Overflow when the messages exceed the model's context window; and Rejected otherwise. It never retries.",
+        "Send one request to a model and answer its reply. A model pico/models/check refuses fails the call before any request, with check's message. messages is the conversation so far: user messages, the model's earlier replies with their native, and tool results. cacheKey reaches the provider as its prompt cache key. Answers Error with Transient when a later try may succeed, with after, the milliseconds to wait first when the provider named a wait; Overflow when the messages exceed the model's context window; and Rejected otherwise. Fails with the provider action's message when that action fails. It never retries.",
       timeout: Duration.minutes(10),
       input: Schema.Struct({
         model: ModelRef,
@@ -36,6 +40,14 @@ export const ModelsApi = Plugin.api("pico/models", {
         cacheKey: Schema.optionalKey(Schema.String),
       }),
       output: Schema.Union([Reply, ReplyError]),
+    }),
+  },
+  hooks: {
+    providers: Hook.define({
+      description:
+        "Runs for each check and reply to collect the providers whose models pico/models calls, so a plugin that is off registers none; the list starts empty. Extend handlers append their own providers. reply names the action that answers for a provider's models: declare it with the input and output of pico/models/reply, and send at most one request per call. pico/models/reply calls it with the input it got, once the provider lists the model and its effort, and waits up to 10 minutes for it, whatever timeout the action declares. A provider registered more than once is called by none of its reply actions. A handler that fails, or runs past its timeout, 10 seconds unless it sets one, leaves its providers out of that check or reply, which then fails, so a handler that waits for a slow load sets a longer one.",
+      value: Schema.Array(Provider),
+      onFailure: "skip",
     }),
   },
 });

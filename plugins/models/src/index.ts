@@ -1,70 +1,55 @@
-import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
-import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
-import * as FileSystem from "effect/FileSystem";
-import * as Scope from "effect/Scope";
-import { ActionFailed, Hooks, KernelApi, Paths, Plugin } from "@usepico/kernel-api";
+import * as Schema from "effect/Schema";
+import { ActionFailed, Hooks, Kernel, KernelApi, Plugin } from "@usepico/kernel-api";
 import { ModelsApi } from "./api.ts";
-import { ownDir } from "./copy-dir.ts";
-import { inCatalog } from "./in-catalog.ts";
-import { pi } from "./pi.ts";
-import type { Fetch } from "./retry-guard.ts";
-import { Settings } from "./settings.ts";
+import type { ModelRef } from "./model.ts";
+import { sharedText, targetOf } from "./target.ts";
 
-export interface ModelsOptions {
-  readonly fetch?: Fetch;
-  readonly beforeLoad?: Effect.Effect<void>;
-}
+const { input, output, timeout } = ModelsApi.actions.reply;
+const encodeInput = Schema.encodeEffect(input);
+const decodeOutput = Schema.decodeUnknownEffect(output);
 
-export const modelsPlugin = (options: ModelsOptions = {}) =>
-  Plugin.define(ModelsApi, {
-    settings: Settings,
-    setup: (settings) =>
+export const models = Plugin.define(ModelsApi, {
+  requires: [KernelApi],
+  setup: () => {
+    const warned = new Set<string>();
+    const target = (ref: ModelRef) =>
       Effect.gen(function* () {
-        const dir = yield* Paths.data;
-        const scope = yield* Scope.Scope;
-        const homedir = yield* Paths.homedir;
-        const file = settings.authFile ?? `${homedir}/.omp/agent/agent.db`;
-        const copies = `${dir}/credentials`;
-        yield* Effect.flatMap(FileSystem.FileSystem, (fs) => ownDir(fs, copies)).pipe(
-          Effect.provide(BunFileSystem.layer),
+        const providers = Map.groupBy(
+          yield* Hooks.run(ModelsApi.hooks.providers, []),
+          ({ provider }) => provider,
         );
-        const loaded = Effect.gen(function* () {
-          yield* options.beforeLoad ?? Effect.void;
-          const { credentials, keepPiFilesOut, modelCaller } = yield* pi;
-          yield* keepPiFilesOut(homedir);
-          return modelCaller(yield* credentials(file, copies), options.fetch);
-        }).pipe(
-          Effect.provide(BunFileSystem.layer),
-          Effect.provideService(Scope.Scope, scope),
-          Effect.mapError((error) => ActionFailed.failed(error.message)),
+        for (const [name, registered] of providers) {
+          if (registered.length === 1 || warned.has(name)) continue;
+          warned.add(name);
+          yield* Effect.logWarning(sharedText(name, registered));
+        }
+        return yield* Effect.mapError(
+          Effect.fromResult(targetOf(providers.get(ref.provider) ?? [], ref)),
+          (refusal) => ActionFailed.failed(refusal),
         );
-        const ready = yield* Deferred.make<Effect.Success<typeof loaded>, ActionFailed>();
-        const load = yield* Effect.cached(Effect.forkIn(Deferred.into(loaded, ready), scope));
-        // Importing pi-ai holds the thread for seconds, which would run past the setup deadline of
-        // the plugin set up next. Started comes after every setup; a call made earlier starts it.
-        yield* Hooks.on(KernelApi.hooks.started, () => Effect.asVoid(load), { stage: "extend" });
-        return {
-          check: {
-            run: ({ model }) =>
-              Effect.map(inCatalog(model), ({ contextWindow }) => ({ contextWindow })),
-          },
-          reply: {
-            run: ({ model, system, tools, messages, cacheKey }) =>
-              Effect.gen(function* () {
-                const target = yield* inCatalog(model);
-                yield* load;
-                const call = yield* Deferred.await(ready);
-                return yield* call(
-                  target,
-                  model,
-                  { system: system ?? [], tools: tools ?? [], messages },
-                  cacheKey,
-                );
-              }),
-          },
-        };
-      }),
-  });
+      });
+    return Effect.succeed({
+      check: {
+        run: ({ model }) => Effect.map(target(model), ({ contextWindow }) => ({ contextWindow })),
+      },
+      reply: {
+        run: (request) =>
+          Effect.gen(function* () {
+            const { reply } = yield* target(request.model);
+            const outcome = yield* Kernel.call(reply, yield* Effect.orDie(encodeInput(request)), {
+              timeout,
+            });
+            if (outcome._tag === "Failure") return yield* ActionFailed.failed(outcome.message);
+            return yield* Effect.mapError(decodeOutput(outcome.output), ({ message }) =>
+              ActionFailed.failed(
+                `${reply} answered an output that does not match the output of pico/models/reply: ${message.replaceAll(/\s*\n\s*/gu, " ")}`,
+              ),
+            );
+          }),
+      },
+    });
+  },
+});
 
-export default modelsPlugin();
+export default models;

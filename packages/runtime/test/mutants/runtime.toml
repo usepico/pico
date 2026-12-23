@@ -51,7 +51,7 @@ find = '''
     Effect.provideService(Logger.LogToStderr, true),
 '''
 replace = ''
-catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "boots a home with this checkout's plugins installed: reports each on, a client finds pico/server through the home's data dir, and creating a session loads pi-natives from pico/models' own version directory, writing no addon into the home and nothing under ~/.omp" }
+catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "boots a home with this checkout's plugins installed: reports each on, a client finds pico/server through the home's data dir, and creating a session loads pi-natives from pico/pi's own version directory, writing no addon into the home and nothing under ~/.omp" }
 
 [[mutant]]
 id = 'runtime: a failure is reported twice on stderr'

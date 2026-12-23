@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { called, said } from "@usepico/models/testing";
+import { called, said } from "@usepico/pi/testing";
 import { notesPart, requestsOf, runIn, systemsOf } from "../test/base.ts";
 import {
   baseText,

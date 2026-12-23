@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as TestClock from "effect/testing/TestClock";
 import { ActionName, Actions, Decision, Hooks, KernelApi, Plugin } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
-import { called, resultsIn, said, systemIn } from "@usepico/models/testing";
+import { called, resultsIn, said, systemIn } from "@usepico/pi/testing";
 import {
   ask,
   KitApi,

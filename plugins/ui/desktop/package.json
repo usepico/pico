@@ -33,7 +33,7 @@
     "@acme/todo": "workspace:*",
     "@effect/platform-bun": "catalog:",
     "@usepico/kernel": "workspace:*",
-    "@usepico/models": "workspace:*",
+    "@usepico/pi": "workspace:*",
     "electron": "catalog:",
     "happy-dom": "catalog:",
     "playwright": "catalog:"

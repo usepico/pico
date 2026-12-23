@@ -1,6 +1,6 @@
-// Runs pico/tools on a real kernel with the real pico/transcript, pico/models, whose requests a
-// fetch double of Anthropic's endpoint answers, and pico/loop, beside test plugins whose actions
-// the tools run, and a test plugin that calls the loop's actions.
+// Runs pico/tools on a real kernel with the real pico/transcript, pico/models and pico/pi, whose
+// requests a fetch double of Anthropic's endpoint answers, and pico/loop, beside test plugins whose
+// actions the tools run, and a test plugin that calls the loop's actions.
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -11,7 +11,9 @@ import { type Script, tempDir, withKernel as boot } from "@usepico/kernel/testin
 import { ActionFailed, Action, Actions, Hooks, Plugin } from "@usepico/kernel-api";
 import { loop } from "@usepico/loop";
 import { InputId, LoopApi } from "@usepico/loop/api";
-import { anthropicModels, fable, fakeAnthropic, type Reply } from "@usepico/models/testing";
+import { models } from "@usepico/models";
+import { fable } from "@usepico/models/testing";
+import { anthropicPi, fakeAnthropic, type Reply } from "@usepico/pi/testing";
 import { tools } from "@usepico/tools";
 import { type ToolGroup, ToolsApi } from "@usepico/tools/api";
 import { transcript } from "@usepico/transcript";
@@ -250,11 +252,12 @@ export const withKernel = <A>(
   Effect.gen(function* () {
     const fake = fakeAnthropic(replies);
     const root = yield* tempDir;
-    const models = yield* anthropicModels(fake, root);
+    const pi = yield* anthropicPi(fake, root);
     const result = yield* boot(
       [
         ["transcript", transcript],
-        ["models", models.definition, models.settings],
+        ["models", models],
+        ["pi", pi.definition, pi.settings],
         ["loop", loop],
         ["tools", tools],
         ...plugins.map((definition, at) => [`plugin-${at}`, definition] as const),

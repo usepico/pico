@@ -6,8 +6,8 @@ import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import { AuthStorage } from "@oh-my-pi/pi-ai/auth-storage";
-import { fakeModel, reply, status } from "../test/fake-model.ts";
-import { authFile, request, copilotKey, startModels, tempDir, user } from "../test/models.ts";
+import { fakeModel, reply, status } from "../../test/fake-model.ts";
+import { authFile, request, copilotKey, startModels, tempDir, user } from "../../test/models.ts";
 
 const opusRef = { provider: "github-copilot", model: "claude-opus-5.5", effort: "high" };
 

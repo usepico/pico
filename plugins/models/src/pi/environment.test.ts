@@ -10,7 +10,7 @@ import * as Kernel from "@usepico/kernel";
 import { Actions, Hooks, KernelApi, Plugin, type Uses } from "@usepico/kernel-api";
 import { modelsPlugin } from "@usepico/models";
 import { ModelsApi } from "@usepico/models/api";
-import { treeOf } from "../test/tree.ts";
+import { treeOf } from "../../test/tree.ts";
 
 const CallerApi = Plugin.api("test/caller", {});
 
@@ -105,10 +105,10 @@ describe("pico/models", () => {
 
         // pi-ai is loaded now, so the test's own imports of it change nothing more.
         const { fakeModel, redirectTo, reply } = yield* Effect.promise(
-          () => import("../test/fake-model.ts"),
+          () => import("../../test/fake-model.ts"),
         );
         const { authFile: writeLogins, copilotKey } = yield* Effect.promise(
-          () => import("../test/models.ts"),
+          () => import("../../test/models.ts"),
         );
         yield* writeLogins(logins, { "github-copilot": copilotKey, "openai-codex": "key-1" });
         const fake = yield* fakeModel;

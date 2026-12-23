@@ -1,6 +1,6 @@
 import * as Effect from "effect/Effect";
 import { ActionFailed, Invalid } from "@usepico/kernel-api";
-import type { ModelRef } from "./model.ts";
+import type { ModelRef } from "../model.ts";
 import { pi } from "./pi.ts";
 
 export const inCatalog = (ref: ModelRef) =>

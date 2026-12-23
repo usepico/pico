@@ -5,11 +5,11 @@ import type {
   Tool as PiTool,
 } from "@oh-my-pi/pi-ai/types";
 import { type CatalogModel, catalogModel } from "./catalog.ts";
-import type { Part } from "./content.ts";
-import type { Message } from "./message.ts";
-import type { ModelRef } from "./model.ts";
+import type { Part } from "../content.ts";
+import type { Message } from "../message.ts";
+import type { ModelRef } from "../model.ts";
 import { assistantOf } from "./native.ts";
-import type { Tool } from "./tool.ts";
+import type { Tool } from "../tool.ts";
 
 export interface ModelRequest {
   readonly system: ReadonlyArray<string>;

@@ -5,10 +5,10 @@ import * as FileSystem from "effect/FileSystem";
 import * as Scope from "effect/Scope";
 import { ActionFailed, Hooks, KernelApi, Paths, Plugin } from "@usepico/kernel-api";
 import { ModelsApi } from "./api.ts";
-import { ownDir } from "./copy-dir.ts";
-import { inCatalog } from "./in-catalog.ts";
-import { pi } from "./pi.ts";
-import type { Fetch } from "./retry-guard.ts";
+import { ownDir } from "./pi/copy-dir.ts";
+import { inCatalog } from "./pi/in-catalog.ts";
+import { pi } from "./pi/pi.ts";
+import type { Fetch } from "./pi/retry-guard.ts";
 import { Settings } from "./settings.ts";
 
 export interface ModelsOptions {

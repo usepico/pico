@@ -4,7 +4,7 @@ import { isBuiltinApi } from "@oh-my-pi/pi-ai/api-registry";
 import { streamSimple } from "@oh-my-pi/pi-ai/stream";
 import { getBundledModels, getBundledProviders } from "@oh-my-pi/pi-catalog/models";
 import type { Api, Model } from "@oh-my-pi/pi-catalog/types";
-import { startModels, tempDir } from "../test/models.ts";
+import { startModels, tempDir } from "../../test/models.ts";
 
 const catalog = getBundledProviders().flatMap((provider) => getBundledModels(provider));
 

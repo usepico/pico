@@ -4,13 +4,13 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
-import { fakeModel, reply, status } from "../test/fake-model.ts";
-import { authFile, copilotKey } from "../test/models.ts";
-import { recordingProxy } from "../test/recording-proxy.ts";
-import { treeOf } from "../test/tree.ts";
+import { fakeModel, reply, status } from "../../test/fake-model.ts";
+import { authFile, copilotKey } from "../../test/models.ts";
+import { recordingProxy } from "../../test/recording-proxy.ts";
+import { treeOf } from "../../test/tree.ts";
 
-const script = new URL("../test/own-process.ts", import.meta.url).pathname;
-const slowLoad = new URL("../test/slow-load.ts", import.meta.url).pathname;
+const script = new URL("../../test/own-process.ts", import.meta.url).pathname;
+const slowLoad = new URL("../../test/slow-load.ts", import.meta.url).pathname;
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
 

@@ -2,12 +2,12 @@ import * as Equal from "effect/Equal";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { AssistantMessage } from "@oh-my-pi/pi-ai/types";
-import { type ReplyPart, ToolCallId } from "./content.ts";
+import { type ReplyPart, ToolCallId } from "../content.ts";
 import type { CatalogModel } from "./catalog.ts";
-import type { Message } from "./message.ts";
-import type { ModelRef } from "./model.ts";
-import type { Reply } from "./reply.ts";
-import { ToolName } from "./tool.ts";
+import type { Message } from "../message.ts";
+import type { ModelRef } from "../model.ts";
+import type { Reply } from "../reply.ts";
+import { ToolName } from "../tool.ts";
 
 type Block = AssistantMessage["content"][number];
 type ReplyParts = Extract<Message, { readonly role: "assistant" }>["parts"];

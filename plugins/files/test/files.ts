@@ -24,7 +24,7 @@ export { runEnds, toolResults, until } from "@usepico/loop/testing";
 
 export { tempDir } from "@usepico/kernel/testing";
 
-const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
+export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 const I1 = InputId.make("01KDVDNAZ9GMVY4WD7SY5WWXHK");
 
 const readAny = (input: typeof FilesApi.actions.read.input.Type) =>

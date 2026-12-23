@@ -13,7 +13,7 @@ interface Size {
 
 const factor = (source: number, shown: number) => String(Number((source / shown).toPrecision(3)));
 
-export const imageText = (format: string, shown: Size, source: Size | undefined) => {
+const imageText = (format: string, shown: Size, source: Size | undefined) => {
   if (source === undefined) return `${format} image, ${shown.width}x${shown.height}`;
   const x = factor(source.width, shown.width);
   const y = factor(source.height, shown.height);

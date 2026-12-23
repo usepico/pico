@@ -210,6 +210,34 @@ describe("a provider a plugin registers", () => {
   );
 });
 
+describe("a provider whose handler does not list it", () => {
+  const timeout = Duration.seconds(20);
+  const calls = [check(tiny), check(one), reply(ask(one))] as const;
+  const eachTimesOut = Effect.replicateEffect(
+    Effect.andThen(untilSleeping(Duration.toMillis(timeout)), TestClock.adjust(timeout)),
+    calls.length,
+  );
+  it.effect.each([
+    ["fails", Effect.fail(ActionFailed.failed("acme cannot read its list")), Effect.void],
+    ["runs past its timeout", Effect.never, eachTimesOut],
+  ] as const)(
+    "is not found when the handler %s, and other providers still answer",
+    ([, beforeListing, elapse]) =>
+      Effect.gen(function* () {
+        const broken = acmePlugin([acme], { beforeListing, timeout });
+        const healthy = betaPlugin([beta]);
+        const fiber = yield* Effect.forkChild(withModels([broken, healthy], Effect.all(calls)));
+        yield* elapse;
+        expect(yield* Fiber.join(fiber)).toStrictEqual([
+          { failed: "provider acme not found: no plugin that is on registers it" },
+          { contextWindow: 2000 },
+          answered,
+        ]);
+        expect(healthy.requests).toStrictEqual([ask(one)]);
+      }).pipe(Effect.scoped),
+  );
+});
+
 describe("a provider two plugins register", () => {
   it.effect(
     "is refused by check and reply, naming both reply actions, with one warning, and other providers still answer",

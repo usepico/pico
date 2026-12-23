@@ -28,7 +28,7 @@ export const answered = replyWith([{ type: "text", text: "from acme" }]);
 
 interface Behavior {
   readonly run?: (input: ReplyInput) => Effect.Effect<ReplyOutput, ActionFailed>;
-  readonly beforeListing?: Effect.Effect<void>;
+  readonly beforeListing?: Effect.Effect<void, ActionFailed>;
   readonly timeout?: Duration.Duration;
 }
 

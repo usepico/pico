@@ -120,3 +120,10 @@ file = 'plugins/models/src/provider.ts'
 find = 'contextWindow: Schema.NullOr(Schema.Finite).annotate({'
 replace = 'contextWindow: Schema.Finite.annotate({'
 catcher = { test = 'plugins/models/src/providers.test.ts', title = 'has its models checked against what it lists, with no request sent' }
+
+[[mutant]]
+id = 'models: a handler that fails to list its provider fails every check and reply'
+file = 'plugins/models/src/api.ts'
+find = 'onFailure: "skip"'
+replace = 'onFailure: "fail"'
+catcher = { test = 'plugins/models/src/providers.test.ts', title = 'is not found when the handler fails, and other providers still answer' }

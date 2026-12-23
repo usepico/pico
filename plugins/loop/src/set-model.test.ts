@@ -270,6 +270,51 @@ describe("set-model", () => {
         });
       }).pipe(Effect.scoped),
   );
+
+  it.effect(
+    "when another set-model changes the model between its read and its write, reads the session again: writes its own model after the other's, or answers Unchanged when both set the same one",
+    () =>
+      Effect.gen(function* () {
+        const overtakenBy = (other: ModelRef) =>
+          Effect.gen(function* () {
+            const writing = yield* Deferred.make<void>();
+            const release = yield* Deferred.make<void>();
+            const holdFirstWrite = onActionCall((value) =>
+              value.call.action === TranscriptApi.actions.write.name &&
+              value.call.chain.some(({ action }) => action === setModel.name)
+                ? Effect.flatMap(Deferred.succeed(writing, undefined), (first) =>
+                    first ? Effect.as(Deferred.await(release), value) : Effect.succeed(value),
+                  )
+                : Effect.succeed(value),
+            );
+            return yield* asUi(
+              yield* scriptedModels,
+              Effect.gen(function* () {
+                yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+                const held = yield* Effect.forkChild(switchTo(gpt5));
+                yield* Deferred.await(writing);
+                const overtaking = yield* switchTo(other);
+                yield* Deferred.succeed(release, undefined);
+                const answers = [overtaking, yield* Fiber.join(held)];
+                const entries = (yield* readAll(S1)).slice(1);
+                return { answers, seqs: entries.map(({ seq }) => seq), entries: shown(entries) };
+              }),
+              { more: () => holdFirstWrite },
+            );
+          });
+        const different = yield* overtakenBy(gpt5High);
+        expect(different.entries).toStrictEqual([switched(gpt5High), switched(gpt5)]);
+        expect(different.answers).toStrictEqual(
+          different.seqs.map((seq) => ({ _tag: "Set", seq })),
+        );
+        const same = yield* overtakenBy(gpt5);
+        expect(same.entries).toStrictEqual([switched(gpt5)]);
+        expect(same.answers).toStrictEqual([
+          { _tag: "Set", seq: same.seqs[0] },
+          { _tag: "Unchanged" },
+        ]);
+      }).pipe(Effect.scoped),
+  );
 });
 
 describe("set-model during a run", () => {
@@ -361,6 +406,58 @@ describe("set-model during a run", () => {
           { kind: "run-end", key: null, data: { _tag: "Done" } },
         ]);
         expect(requestsTo(models.seen)).toStrictEqual([fable, gpt5]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "when the reply to a request already sent asks for a tool, the tool's result goes to the new model in the same run, and the request is neither cancelled nor repeated",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* watchedModels;
+        const seen = yield* asUi(
+          models,
+          Effect.gen(function* () {
+            yield* started;
+            const sent = yield* nextRequest(models);
+            yield* switchTo(gpt5);
+            yield* settle;
+            const requestsAfterSet = models.seen.length;
+            yield* reply(sent, calls("lpstat", {}));
+            yield* answer(models, { ...text("打印机好了"), model: gpt5 });
+            return { requestsAfterSet, entries: yield* until(S1, runEnds(1)) };
+          }),
+          {
+            more: () =>
+              Hooks.on(
+                LoopApi.hooks["tool-call"],
+                (value) => Effect.succeed({ ...value, result: { failed: false, text: "idle" } }),
+                { stage: "extend" },
+              ),
+          },
+        );
+        expect(seen.requestsAfterSet).toBe(1);
+        expect(kinds(seen.entries).slice(2)).toStrictEqual([
+          "run-start",
+          "model",
+          "model-result",
+          "tool-result",
+          "model-result",
+          "run-end",
+        ]);
+        expect(requestsTo(models.seen)).toStrictEqual([fable, gpt5]);
+        expect(models.seen[1]?.messages.slice(1)).toStrictEqual([
+          {
+            role: "assistant",
+            model: fable,
+            parts: [{ type: "call", id: "call_1", name: "lpstat", input: {} }],
+          },
+          {
+            role: "result",
+            call: "call_1",
+            failed: false,
+            parts: [{ type: "text", text: "idle" }],
+          },
+        ]);
       }).pipe(Effect.scoped),
   );
 

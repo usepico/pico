@@ -1716,3 +1716,50 @@ file = 'plugins/loop/src/api.ts'
 find = 'output: Schema.Union([Set, Unchanged, NoSession]),'
 replace = 'output: Schema.Union([Set, Unchanged]),'
 catcher = { test = 'plugins/loop/src/set-model.test.ts', title = 'answers NoSession and writes nothing for a session that does not exist, and for one whose create has not written its model yet, which then keeps the model create writes' }
+
+[[mutant]]
+id = 'loop: set-model answers NoSession when another write comes first'
+file = 'plugins/loop/src/index.ts'
+find = '''
+                if (answer._tag === "Conflict") continue;
+                if (answer._tag === "Duplicate")
+                  return yield* Effect.die(
+                    "the transcript took a keyless model entry as a duplicate",
+'''
+replace = '''
+                if (answer._tag === "Conflict") return { _tag: "NoSession" } as const;
+                if (answer._tag === "Duplicate")
+                  return yield* Effect.die(
+                    "the transcript took a keyless model entry as a duplicate",
+'''
+catcher = { test = 'plugins/loop/src/set-model.test.ts', title = "when another set-model changes the model between its read and its write, reads the session again: writes its own model after the other's, or answers Unchanged when both set the same one" }
+
+[[mutant]]
+id = 'loop: set-model compares with the model it read before another write came first'
+file = 'plugins/loop/src/index.ts'
+find = '''
+              while (true) {
+                const { state, last } = yield* stateOf(session);
+                const current = yield* sessionModel(session);
+'''
+replace = '''
+              const current = yield* sessionModel(session);
+              while (true) {
+                const { state, last } = yield* stateOf(session);
+'''
+catcher = { test = 'plugins/loop/src/set-model.test.ts', title = "when another set-model changes the model between its read and its write, reads the session again: writes its own model after the other's, or answers Unchanged when both set the same one" }
+
+[[mutant]]
+id = "loop: a tool's result goes to the model that called the tool"
+file = 'plugins/loop/src/fold.ts'
+find = '''
+    case "model-result":
+      return inRun(at, (run) => ({
+'''
+replace = '''
+    case "model-result":
+      if (entry.data._tag === "Reply" && callsOf(entry.data.content).length > 0)
+        at.model = entry.data.model;
+      return inRun(at, (run) => ({
+'''
+catcher = { test = 'plugins/loop/src/set-model.test.ts', title = "when the reply to a request already sent asks for a tool, the tool's result goes to the new model in the same run, and the request is neither cancelled nor repeated" }

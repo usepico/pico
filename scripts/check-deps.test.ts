@@ -89,6 +89,7 @@ describe("layer table", () => {
           'import "@usepico/kernel-api";\nimport "@usepico/sqlite";\nimport "@usepico/chat/api";\nimport "./api.ts";\nimport "@usepico/title";\nimport "@usepico/fts/words";\nimport "@usepico/time-text";\nimport "@usepico/ulid";\n',
         "packages/kernel-api/src/index.ts":
           'import * as Effect from "effect/Effect";\nimport "node:fs";\nimport "./context.ts";\n',
+        "packages/relay-service/src/room.ts": 'import "@usepico/relay-channel/route";\n',
       }),
     ).toEqual([]);
   });
@@ -100,6 +101,8 @@ describe("layer table", () => {
     ["fts", "packages/fts/src/words.ts", "@usepico/sqlite"],
     ["time-text", "packages/time-text/src/index.ts", "@usepico/kernel-api"],
     ["ulid", "packages/ulid/src/index.ts", "@usepico/kernel-api"],
+    ["relay-channel", "packages/relay-channel/src/channel.ts", "@usepico/relay-service"],
+    ["relay-service", "packages/relay-service/src/worker.ts", "@usepico/kernel-api"],
     ["a plugin", "plugins/title/src/index.ts", "@usepico/kernel"],
   ])("fails %s importing %s", (_, file, specifier) => {
     expect(check({ [file]: `import "${specifier}";\n` })).toEqual([layer(file, 1, specifier)]);

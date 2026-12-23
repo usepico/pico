@@ -25,6 +25,8 @@ type LayerName =
   | "fts"
   | "time-text"
   | "ulid"
+  | "relay-channel"
+  | "relay-service"
   | "desktop"
   | "plugin"
   | "host"
@@ -47,6 +49,8 @@ const layers: Readonly<Record<LayerName, Layer>> = {
   fts: { dir: "packages/fts", imports: [] },
   "time-text": { dir: "packages/time-text", imports: [] },
   ulid: { dir: "packages/ulid", imports: [] },
+  "relay-channel": { dir: "packages/relay-channel", imports: [] },
+  "relay-service": { dir: "packages/relay-service", imports: ["relay-channel"] },
   // The desktop app, a client of pico/server rather than a plugin. It comes before plugin, whose
   // plugins/* would read it as plugins/ui.
   desktop: {

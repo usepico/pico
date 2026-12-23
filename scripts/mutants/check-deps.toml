@@ -28,6 +28,20 @@ replace = '"kernel-api": { dir: "packages/kernel-api", imports: ["kernel"] }'
 catcher = { test = 'scripts/check-deps.test.ts', title = 'fails kernel-api importing any other pico package' }
 
 [[mutant]]
+id = 'layer table: relay-channel imports relay-service'
+file = 'scripts/check-deps.ts'
+find = '"relay-channel": { dir: "packages/relay-channel", imports: [] }'
+replace = '"relay-channel": { dir: "packages/relay-channel", imports: ["relay-service"] }'
+catcher = { test = 'scripts/check-deps.test.ts', title = 'fails relay-channel importing @usepico/relay-service' }
+
+[[mutant]]
+id = 'layer table: relay-service may not import relay-channel'
+file = 'scripts/check-deps.ts'
+find = '"relay-service": { dir: "packages/relay-service", imports: ["relay-channel"] }'
+replace = '"relay-service": { dir: "packages/relay-service", imports: [] }'
+catcher = { test = 'scripts/check-deps.test.ts', title = 'passes every import direction the layer table allows' }
+
+[[mutant]]
 id = 'layer table: require calls'
 file = 'scripts/imports/module-reaches.ts'
 find = 'if (isLoader(node.callee) && node.arguments[0] !== undefined)'

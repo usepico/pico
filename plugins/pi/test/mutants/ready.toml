@@ -93,7 +93,9 @@ file = 'plugins/pi/src/credentials.ts'
 find = '''
       credential.type === "api_key" ||
 '''
-replace = ''
+replace = '''
+      credential.type !== "api_key" &&
+'''
 catcher = { test = 'plugins/pi/src/ready.test.ts', title = 'is listed as ready exactly when a reply sends it a request: an expired login beside an API key' }
 
 [[mutant]]
@@ -120,12 +122,8 @@ catcher = { test = 'plugins/pi/src/ready.test.ts', title = 'sends no request, an
 [[mutant]]
 id = "pi: list takes a provider's keys out of turn"
 file = 'plugins/pi/src/credentials.ts'
-find = '''
-      credential.type === "api_key" ||
-'''
-replace = '''
-      (credential.type === "api_key" && (await storage.keys.get(provider)) !== undefined) ||
-'''
+find = 'try: () => readyIn(snapshot)'
+replace = 'try: async () => ((await snapshot.storage.keys.get("anthropic")), readyIn(snapshot))'
 catcher = { test = 'plugins/pi/src/ready.test.ts', title = "leaves the turn of a provider's keys to its replies" }
 
 [[mutant]]

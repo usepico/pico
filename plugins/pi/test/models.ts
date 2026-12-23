@@ -1,5 +1,6 @@
 // Runs pico/models and pico/pi on a real kernel beside a test plugin that calls their actions.
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
+import { vi } from "@effect/vitest";
 import type * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -31,11 +32,10 @@ import {
 import { type PiOptions, piPlugin } from "@usepico/pi";
 import { PiApi } from "@usepico/pi/api";
 import { SessionId } from "@usepico/transcript/api";
-import { pi } from "../src/pi.ts";
 import { redirectTo } from "./fake-model.ts";
 
-// Loading pi-ai takes seconds on a busy machine, which would count against the first test's timeout.
-await Effect.runPromise(pi);
+// The first test of a file waits for pico/pi to load pi-ai, which takes seconds on a busy machine.
+vi.setConfig({ testTimeout: 60_000 });
 
 export { tempDir } from "@usepico/kernel/testing";
 

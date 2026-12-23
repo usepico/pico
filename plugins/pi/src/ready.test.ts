@@ -325,18 +325,14 @@ describe("pico/models/list with ready", () => {
     Effect.gen(function* () {
       const fake = yield* fakeModel;
       fake.answer([reply([{ type: "text", text: "Hello." }])]);
-      const file = yield* authFile(yield* tempDir, { anthropic: ["stored-key-1", "stored-key-2"] });
+      const keys = ["stored-key-1", "stored-key-2", "stored-key-3"];
+      const file = yield* authFile(yield* tempDir, { anthropic: keys });
       const models = yield* startModels({ authFile: file }, { fakeUrl: fake.url });
-      for (let turn = 0; turn < 4; turn++) {
+      for (let turn = 0; turn < 6; turn++) {
         yield* models.list({ ready: true });
         yield* models.reply(ask(fable));
       }
-      expect(fake.seen.map(({ headers }) => headers.get("x-api-key"))).toEqual([
-        "stored-key-1",
-        "stored-key-2",
-        "stored-key-1",
-        "stored-key-2",
-      ]);
+      expect(fake.seen.map(({ headers }) => headers.get("x-api-key"))).toEqual([...keys, ...keys]);
     }).pipe(Effect.scoped),
   );
 });

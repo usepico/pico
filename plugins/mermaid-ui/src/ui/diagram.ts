@@ -35,28 +35,38 @@ export const notDrawnLine = (error: unknown): string => {
   return `${prefix}: ${detail}`;
 };
 
+const Message = UiSchema.TaggedEnum({ Failed: { text: Schema.String, line: Schema.String } });
+
+// Draws the text, and each text the view gives it later, into the node; reports a text pele could
+// not draw.
 const DrawDiagram = Mount.makeStream(
   "DrawDiagram",
   { args: { text: Schema.String } },
-  (node: Parameters<typeof mount>[0], { text }) =>
-    Stream.callback<string>((failures) =>
-      Effect.asVoid(
-        Effect.acquireRelease(
-          Effect.sync(() =>
-            mount(node, text, {
-              links: false,
-              images: false,
-              sanitize,
-              onError: (error) => Queue.offerUnsafe(failures, notDrawnLine(error)),
-            }),
-          ),
+  (node: Parameters<typeof mount>[0], { text }, changes) =>
+    Stream.callback<typeof Message.Type>((failures) =>
+      Effect.gen(function* () {
+        let drawn = text;
+        const options = {
+          links: false,
+          images: false,
+          sanitize,
+          onError: (error: unknown) =>
+            Queue.offerUnsafe(failures, Message.Failed({ text: drawn, line: notDrawnLine(error) })),
+        };
+        const diagram = yield* Effect.acquireRelease(
+          Effect.sync(() => mount(node, text, options)),
           (diagram) => Effect.sync(() => diagram.destroy()),
-        ),
-      ),
+        );
+        yield* Stream.runForEach(changes, (args) =>
+          Effect.sync(() => {
+            if (args.text === drawn) return;
+            drawn = args.text;
+            diagram.update(drawn, options);
+          }),
+        );
+      }),
     ),
 );
-
-const Message = UiSchema.TaggedEnum({ Failed: { text: Schema.String, line: Schema.String } });
 
 const codeOf = Schema.decodeUnknownOption(BlockData.code);
 
@@ -80,11 +90,7 @@ export const DiagramView = Html.component({
         .key("diagram")
         .class(styles.diagram)
         .attr("aria-label", "Diagram")
-        .onMount(
-          DrawDiagram({ text: code.text }).pipe(
-            Mount.map((line) => Message.Failed({ text: code.text, line })),
-          ),
-        );
+        .onMount(DrawDiagram({ text: code.text }));
     const asCode: Block = { ...block, type: blockTypes.code as Block["type"] };
     return h.div
       .key("not drawn")

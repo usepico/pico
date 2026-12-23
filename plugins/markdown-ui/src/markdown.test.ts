@@ -7,7 +7,7 @@ import { ActionName } from "@usepico/kernel-api";
 import { type Block, BlockView, MarkdownUi } from "@usepico/markdown-ui/api";
 import { UiPlugin } from "@usepico/ui/client";
 import type { Window } from "happy-dom";
-import { settled, show, shownAs } from "../test/markdown.ts";
+import { settled, show, shownAs } from "@usepico/markdown-ui/testing";
 
 // The test environment's happy-dom window, which the root tsconfig's types leave out.
 const dom = globalThis as unknown as Window;

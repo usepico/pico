@@ -410,6 +410,50 @@ describe("set-model during a run", () => {
   );
 
   it.effect(
+    "leaves a request whose request handlers still run on the model they were given; the next request goes to the new model",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        const preparing = yield* Deferred.make<void>();
+        const release = yield* Deferred.make<void>();
+        const given: Array<ModelRef> = [];
+        const seen = yield* asUi(
+          models,
+          Effect.gen(function* () {
+            yield* started;
+            yield* Deferred.await(preparing);
+            const set = yield* switchTo(gpt5);
+            const requestsAtSet = models.seen.length;
+            yield* Deferred.succeed(release, undefined);
+            yield* answer(models, text("先看一下电源"));
+            yield* until(S1, runEnds(1));
+            yield* Actions.call(send, { session: S1, id: I2, text: "电源没问题" });
+            yield* answer(models, { ...text("查墨盒"), model: gpt5 });
+            yield* until(S1, runEnds(2));
+            return { set: set._tag, requestsAtSet };
+          }),
+          {
+            more: () =>
+              Hooks.on(
+                LoopApi.hooks.request,
+                (value) =>
+                  Effect.gen(function* () {
+                    given.push(value.model);
+                    yield* Deferred.succeed(preparing, undefined);
+                    yield* Deferred.await(release);
+                    return value;
+                  }),
+                { stage: "extend" },
+              ),
+          },
+        );
+        expect(seen).toStrictEqual({ set: "Set", requestsAtSet: 0 });
+        expect(given).toStrictEqual([fable, gpt5]);
+        expect(requestsTo(models.seen)).toStrictEqual([fable, gpt5]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
     "when the reply to a request already sent asks for a tool, the tool's result goes to the new model in the same run, and the request is neither cancelled nor repeated",
     () =>
       Effect.gen(function* () {

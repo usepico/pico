@@ -1763,3 +1763,14 @@ replace = '''
       return inRun(at, (run) => ({
 '''
 catcher = { test = 'plugins/loop/src/set-model.test.ts', title = "when the reply to a request already sent asks for a tool, the tool's result goes to the new model in the same run, and the request is neither cancelled nor repeated" }
+
+[[mutant]]
+id = 'loop: a request goes to a model set while its request handlers ran'
+file = 'plugins/loop/src/run.ts'
+find = 'const request = yield* renderRequest(session, cwd, model, entries.slice(), seen);'
+replace = '''
+const rendered = yield* renderRequest(session, cwd, model, entries.slice(), seen);
+      yield* sync;
+      const request = { ...rendered, model: folded.model ?? model };
+'''
+catcher = { test = 'plugins/loop/src/set-model.test.ts', title = 'leaves a request whose request handlers still run on the model they were given; the next request goes to the new model' }

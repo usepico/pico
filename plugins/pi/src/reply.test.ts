@@ -76,6 +76,7 @@ const acme = Plugin.define(AcmeApi, {
             ...registered,
             {
               provider: "acme",
+              ready: true,
               reply: AcmeApi.actions.reply.name,
               models: [{ model: "tiny", name: "Tiny", contextWindow: 1000, efforts: [] }],
             },

@@ -40,19 +40,19 @@ export const copilotKey = "tid=fake;exp=9999999999;proxy-ep=proxy.individual.git
 // Writes credentials the way omp does, so a test can stand in for omp's agent.db.
 export const authFile = (
   dir: string,
-  credentials: Readonly<Record<string, string | OAuthCredential | ReadonlyArray<string>>>,
+  credentials: Readonly<
+    Record<string, string | OAuthCredential | ReadonlyArray<string | OAuthCredential>>
+  >,
 ) =>
   Effect.promise(async () => {
     const file = `${dir}/agent.db`;
     const auth = await AuthStorage.create(file, { copilotBillingProbe: false });
-    for (const [provider, credential] of Object.entries(credentials))
+    for (const [provider, stored] of Object.entries(credentials))
       await auth.credentials.set(
         provider,
-        typeof credential === "string"
-          ? { type: "api_key", key: credential }
-          : "type" in credential
-            ? credential
-            : credential.map((key) => ({ type: "api_key" as const, key })),
+        (typeof stored === "string" || "type" in stored ? [stored] : stored).map((credential) =>
+          typeof credential === "string" ? { type: "api_key", key: credential } : credential,
+        ),
       );
     auth.close();
     return file;
@@ -67,6 +67,9 @@ export interface Started {
     model: ModelRef,
   ) => Effect.Effect<(typeof ModelsApi.actions.check.output)["Type"], ActionFailed>;
   readonly reply: (input: ReplyInput) => Effect.Effect<ReplyOutput, ActionFailed>;
+  readonly list: (
+    input: (typeof ModelsApi.actions.list.input)["Type"],
+  ) => Effect.Effect<(typeof ModelsApi.actions.list.output)["Type"], ActionFailed>;
   // The providers pico/models collects for a call.
   readonly providers: Effect.Effect<ReadonlyArray<Provider>>;
   readonly piReply: (input: ReplyInput) => Effect.Effect<ReplyOutput, ActionFailed>;
@@ -153,6 +156,8 @@ export const startModels = (
       Actions.call(ModelsApi.actions.check, { model }).pipe(Effect.provideContext(context));
     return {
       check,
+      list: (input) =>
+        Actions.call(ModelsApi.actions.list, input).pipe(Effect.provideContext(context)),
       providers: Effect.map(
         Effect.result(check({ provider: "none", model: "none" })),
         () => collected,

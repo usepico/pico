@@ -39,12 +39,16 @@ export const piPlugin = (options: PiOptions = {}) =>
           Effect.gen(function* () {
             const { credentials, keepPiFilesOut, modelCaller } = yield* imported;
             yield* keepPiFilesOut(homedir);
-            return modelCaller(yield* credentials(file, copies), options.fetch);
+            const logins = yield* credentials(file, copies);
+            return { ready: logins.ready, call: modelCaller(logins, options.fetch) };
           }).pipe(
             Effect.provide(BunFileSystem.layer),
             Effect.provideService(Scope.Scope, scope),
             Effect.mapError((error) => ActionFailed.failed(error.message)),
           ),
+        );
+        const readyProviders = Effect.flatMap(loaded, ({ ready }) => ready).pipe(
+          Effect.orElseSucceed((): ReadonlySet<string> => new Set()),
         );
         // Importing pi-ai holds the thread for seconds, which would run past the setup deadline of
         // the plugin set up next. Started comes after every setup; a call made earlier starts it.
@@ -55,7 +59,15 @@ export const piPlugin = (options: PiOptions = {}) =>
         );
         yield* Hooks.on(
           ModelsApi.hooks.providers,
-          (registered) => Effect.map(imported, ({ providers }) => [...registered, ...providers]),
+          (registered) =>
+            Effect.gen(function* () {
+              const { providers } = yield* imported;
+              const ready = yield* readyProviders;
+              return [
+                ...registered,
+                ...providers.map((each) => ({ ...each, ready: ready.has(each.provider) })),
+              ];
+            }),
           { stage: "extend", timeout: ModelsApi.actions.reply.timeout },
         );
         return {
@@ -63,7 +75,7 @@ export const piPlugin = (options: PiOptions = {}) =>
             run: ({ model, system, tools, messages, cacheKey }) =>
               Effect.gen(function* () {
                 const target = yield* inCatalog(model);
-                const call = yield* loaded;
+                const { call } = yield* loaded;
                 return yield* call(
                   target,
                   model,

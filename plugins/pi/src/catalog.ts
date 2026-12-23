@@ -23,7 +23,7 @@ export const catalogModel = (ref: ModelRef): CatalogModel | string => {
   return unsupported === undefined ? found : `pico/pi does not support ${name}: ${unsupported}`;
 };
 
-export const providers: ReadonlyArray<Provider> = getBundledProviders()
+export const providers: ReadonlyArray<Omit<Provider, "ready">> = getBundledProviders()
   .map((provider) => ({
     provider,
     reply: PiApi.actions.reply.name,

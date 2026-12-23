@@ -1,0 +1,140 @@
+select = ['plugins/pi/**', '!plugins/pi/test/mutants/**', 'plugins/models/src/**']
+
+[[mutant]]
+id = 'pi: every provider is ready'
+file = 'plugins/pi/src/index.ts'
+find = 'ready.has(each.provider)'
+replace = 'true'
+catcher = { test = 'plugins/pi/src/ready.test.ts', title = "answers the models list answers for the one provider with a login, and no other provider's" }
+
+[[mutant]]
+id = 'pi: a provider that is not ready is dropped'
+file = 'plugins/pi/src/index.ts'
+find = '...providers.map((each)'
+replace = '...providers.filter(({ provider }) => ready.has(provider)).map((each)'
+catcher = { test = 'plugins/pi/src/ready.test.ts', title = 'answers no model when agent.db is missing, while list answers all and a reply still says what to do' }
+
+[[mutant]]
+id = "pi: a credentials layer that fails to start drops pico/pi's providers"
+file = 'plugins/pi/src/index.ts'
+find = '''
+        const readyProviders = Effect.flatMap(loaded, ({ ready }) => ready).pipe(
+          Effect.orElseSucceed((): ReadonlySet<string> => new Set()),
+        );
+'''
+replace = '''
+        const readyProviders = Effect.flatMap(loaded, ({ ready }) => ready);
+'''
+catcher = { test = 'plugins/pi/src/load.test.ts', title = 'fails every call with its message when it fails, and lists no provider as ready' }
+
+[[mutant]]
+id = 'pi: ready stays what the first call found'
+file = 'plugins/pi/src/index.ts'
+find = '''
+        const readyProviders = Effect.flatMap(loaded, ({ ready }) => ready).pipe(
+          Effect.orElseSucceed((): ReadonlySet<string> => new Set()),
+        );
+'''
+replace = '''
+        const readyProviders = yield* Effect.cached(
+          Effect.flatMap(loaded, ({ ready }) => ready).pipe(
+            Effect.orElseSucceed((): ReadonlySet<string> => new Set()),
+          ),
+        );
+'''
+catcher = { test = 'plugins/pi/src/ready.test.ts', title = 'follows a key omp adds and removes while pico runs' }
+
+[[mutant]]
+id = 'pi: ready stays the same while agent.db does'
+file = 'plugins/pi/src/credentials.ts'
+find = 'try: () => readyIn(snapshot)'
+replace = 'try: () => (snapshot.ready ??= readyIn(snapshot))'
+catcher = { test = 'plugins/pi/src/ready.test.ts', title = 'drops a provider once its login expires, though agent.db stays the same' }
+
+[[mutant]]
+id = 'pi: an expired login is ready'
+file = 'plugins/pi/src/credentials.ts'
+find = '''
+          () => false,
+'''
+replace = '''
+          () => true,
+'''
+catcher = { test = 'plugins/pi/src/ready.test.ts', title = 'is listed as ready exactly when a reply sends it a request: an expired login' }
+
+[[mutant]]
+id = 'pi: a login pi-ai keeps past its stored expiry is not ready'
+file = 'plugins/pi/src/credentials.ts'
+find = '(await getOAuthApiKey(provider, { [provider]: credential }).then('
+replace = '(await Promise.resolve(credential.expires > Date.now() || Promise.reject()).then('
+catcher = { test = 'plugins/pi/src/ready.test.ts', title = 'is listed as ready exactly when a reply sends it a request: a login of a provider whose logins outlive their stored expiry' }
+
+[[mutant]]
+id = 'pi: a login inside its renewal window is not ready'
+file = 'plugins/pi/src/credentials.ts'
+find = '(await getOAuthApiKey(provider, { [provider]: credential }).then('
+replace = '(await getOAuthApiKey(provider, { [provider]: { ...credential, expires: credential.expires - 60_000 } }).then('
+catcher = { test = 'plugins/pi/src/ready.test.ts', title = 'is listed as ready exactly when a reply sends it a request: a login that expires in 30 seconds' }
+
+[[mutant]]
+id = 'pi: a login its organization refuses is ready'
+file = 'plugins/pi/src/credentials.ts'
+find = '''
+      (!refused.has(id) &&
+'''
+replace = '''
+      (true &&
+'''
+catcher = { test = 'plugins/pi/src/ready.test.ts', title = 'is listed as ready exactly when a reply sends it a request: a login its organization refuses' }
+
+[[mutant]]
+id = 'pi: an API key does not make a provider ready'
+file = 'plugins/pi/src/credentials.ts'
+find = '''
+      credential.type === "api_key" ||
+'''
+replace = ''
+catcher = { test = 'plugins/pi/src/ready.test.ts', title = 'is listed as ready exactly when a reply sends it a request: an expired login beside an API key' }
+
+[[mutant]]
+id = 'pi: a sealed login is ready'
+file = 'plugins/pi/src/credentials.ts'
+find = 'try: () => readyIn(snapshot)'
+replace = 'try: async () => new Set([...(await readyIn(snapshot)), ...["github-copilot"].filter(snapshot.sealed)])'
+catcher = { test = 'plugins/pi/src/ready.test.ts', title = 'is listed as ready exactly when a reply sends it a request: a sealed login' }
+
+[[mutant]]
+id = 'pi: a key in the environment makes a provider ready'
+file = 'plugins/pi/src/credentials.ts'
+find = 'try: () => readyIn(snapshot)'
+replace = 'try: async () => new Set([...(await readyIn(snapshot)), ...((await snapshot.storage.keys.peek("anthropic")) === undefined ? [] : ["anthropic"])])'
+catcher = { test = 'plugins/pi/src/ready.test.ts', title = 'is listed as ready exactly when a reply sends it a request: no credential, while the environment holds a key' }
+
+[[mutant]]
+id = 'pi: list renews an expired login'
+file = 'plugins/pi/src/credentials.ts'
+find = '(await getOAuthApiKey(provider, { [provider]: credential }).then('
+replace = '(await (await import("@oh-my-pi/pi-ai/registry/oauth")).refreshOAuthToken(provider, credential).then('
+catcher = { test = 'plugins/pi/src/ready.test.ts', title = 'sends no request, and renews no expired login' }
+
+[[mutant]]
+id = "pi: list takes a provider's keys out of turn"
+file = 'plugins/pi/src/credentials.ts'
+find = '''
+      credential.type === "api_key" ||
+'''
+replace = '''
+      (credential.type === "api_key" && (await storage.keys.get(provider)) !== undefined) ||
+'''
+catcher = { test = 'plugins/pi/src/ready.test.ts', title = "leaves the turn of a provider's keys to its replies" }
+
+[[mutant]]
+id = "pi: list changes the times of omp's agent.db"
+file = 'plugins/pi/src/credentials.ts'
+find = '''
+        const bytes = yield* consistentBytes(fs, file);
+'''
+replace = '''
+        const bytes = yield* Effect.tap(consistentBytes(fs, file), () => fs.chmod(file, 0o600));
+'''
+catcher = { test = 'plugins/pi/src/ready.test.ts', title = 'leaves agent.db, its WAL and its shared memory with the same bytes and times' }

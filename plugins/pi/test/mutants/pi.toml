@@ -541,8 +541,8 @@ catcher = { test = 'plugins/pi/src/load.test.ts', title = "is waited for by a re
 [[mutant]]
 id = 'pi: the providers registered before pico/pi are dropped'
 file = 'plugins/pi/src/index.ts'
-find = '[...registered, ...providers]'
-replace = '[...registered.slice(0, 0), ...providers]'
+find = '                ...registered,'
+replace = '                ...registered.slice(0, 0),'
 catcher = { test = 'plugins/pi/src/reply.test.ts', title = 'leave a provider another plugin registered before them in place, and both answer' }
 
 [[mutant]]

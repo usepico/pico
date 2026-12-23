@@ -402,7 +402,7 @@ id = "conversation-ui: a reply shows its markdown as text"
 file = 'plugins/conversation-ui/src/ui/row-views.ts'
 find = '        model.markdown === true'
 replace = '        false'
-catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "draws a reply's heading, list, table and ts code block with no # or | of its markdown left, and colors const with --syntax-keyword in the light and then the dark appearance" }
+catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "draws a reply's heading, list, table in its columns' alignment and ts code block with no # or | of its markdown left, and colors const with --syntax-keyword in the light and then the dark appearance" }
 
 [[mutant]]
 id = "conversation-ui: a reply shows nothing while markdown-ui is off"

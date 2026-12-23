@@ -5,7 +5,7 @@ import { tempDir } from "@usepico/kernel/testing";
 import { Theme } from "@usepico/ui/client";
 import { makeDirectory, readFile, writeFile } from "../test/daemon.ts";
 import { BuiltApp, envWith, openApp, type Window } from "../test/electron.ts";
-import { openFromMenu, panels, promise, settled } from "../test/layout-window.ts";
+import { openFromMenu, panels, promise, settled, texts } from "../test/layout-window.ts";
 import { FirstParty, picoHomeWith, replyTo, saying, scriptOn, startDaemon } from "../test/pico.ts";
 
 const model = { provider: "anthropic", model: "claude-fable-5" };
@@ -18,7 +18,7 @@ let inputs = 0;
 const inputId = () => `01KDVDNAZ9GMVY4WD7SY5WY${String(++inputs).padStart(3, "0")}`;
 
 const plan =
-  "# Plan\n\n- a\n- b\n\n| x | y |\n|---|---|\n| 1 | 2 |\n\n```ts\nconst n: number = 1\n```";
+  "# Plan\n\n- a\n- b\n\n| x | y |\n|---|--:|\n| 1 | 2 |\n\n```ts\nconst n: number = 1\n```";
 
 const fences = [
   "Here:",
@@ -105,6 +105,16 @@ const openS1 = (window: Window) =>
     );
   });
 
+// The notices the + menu shows above its Features.
+const menuNotices = (window: Window) =>
+  Effect.gen(function* () {
+    yield* promise(() => window.page.getByRole("button", { name: "Open a tab" }).first().click());
+    yield* promise(() => window.page.getByRole("menuitem", { name: tree }).waitFor());
+    const notices = yield* texts(window.page.locator(".pico-menu-notice"));
+    yield* promise(() => window.page.keyboard.press("Escape"));
+    return notices;
+  });
+
 const statusOf = ({ page }: Window) =>
   promise(() => page.locator("#root").getByRole("status").innerText());
 
@@ -150,7 +160,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   timeout: "3 minutes",
 })("pico/markdown-ui in the desktop window", (it) => {
   it.effect(
-    "draws a reply's heading, list, table and ts code block with no # or | of its markdown left, and colors const with --syntax-keyword in the light and then the dark appearance",
+    "draws a reply's heading, list, table in its columns' alignment and ts code block with no # or | of its markdown left, and colors const with --syntax-keyword in the light and then the dark appearance",
     () =>
       Effect.gen(function* () {
         const { home, send } = yield* demoHome();
@@ -181,6 +191,20 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         ).toStrictEqual([
           ["x", "y"],
           ["1", "2"],
+        ]);
+        expect(
+          yield* promise(() =>
+            reply
+              .locator("table tr")
+              .evaluateAll((rows) =>
+                rows.map((row) =>
+                  [...row.children].map((cell) => getComputedStyle(cell).textAlign),
+                ),
+              ),
+          ),
+        ).toStrictEqual([
+          ["left", "right"],
+          ["left", "right"],
         ]);
         expect(yield* promise(() => reply.locator("pre code").innerText())).toBe(
           "const n: number = 1",
@@ -280,7 +304,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
-    "skips the blocks hook handlers of acme/squatter-md-ui and acme/broken-md-ui with a warning naming each, and draws the rest of the reply",
+    "skips the blocks hook handlers of acme/squatter-md-ui and acme/broken-md-ui with a warning naming each, draws the rest of the reply, and leaves out the code block view acme/squatter-md-ui provides outside its name, saying so in the + menu",
     () =>
       Effect.gen(function* () {
         const toml = [
@@ -298,6 +322,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(yield* promise(() => reply.locator("h1").allInnerTexts())).toStrictEqual(["Plan"]);
         expect(yield* promise(() => reply.locator("table tr").count())).toBe(2);
         expect(yield* promise(() => reply.innerText())).not.toContain("not from the model");
+        expect(yield* promise(() => reply.locator("pre code").innerText())).toBe(
+          "const n: number = 1",
+        );
+        expect(yield* promise(() => window.page.getByText("Stolen code").count())).toBe(0);
+        expect(yield* menuNotices(window)).toStrictEqual([
+          "acme/squatter-md-ui provides pico/markdown-ui/code/block-view, which is outside acme/squatter-md-ui/, so the window leaves it out; to replace another plugin's Feature, name it in replaces",
+        ]);
         const warnings = (plugin: string) =>
           // Each level of the reply runs the hook, and warns, once.
           [
@@ -368,26 +399,42 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* shown(window, "Alice", '[aria-label="Diagram"] svg >> nth=1');
         expect(yield* promise(() => reply.locator('[aria-label="Diagram"] > svg').count())).toBe(2);
         expect(yield* promise(() => reply.locator("pre").count())).toBe(0);
-        const node = '[aria-label="Diagram"] .pele-node rect';
-        const svg = reply.locator('[aria-label="Diagram"] > svg').first();
+        const svgs = reply.locator('[aria-label="Diagram"] > svg');
+        const svg = svgs.first();
         // pele's colors follow the tokens with the SVG it drew first, not a new one.
         yield* promise(() =>
           svg.evaluate((element) => {
             element.setAttribute("data-drawn", "first");
           }),
         );
+        // Each diagram's text, node fill and outline, and edge colors.
+        const colors = promise(() =>
+          svgs.evaluateAll((all) =>
+            all.map((each) => {
+              const style = (selector: string) => {
+                const element = each.querySelector(selector);
+                return element === null ? null : getComputedStyle(element);
+              };
+              return {
+                text: getComputedStyle(each).color,
+                fill: style(".pele-node rect")?.fill,
+                outline: style(".pele-node rect")?.stroke,
+                edge: style(".pele-edge path")?.stroke,
+              };
+            }),
+          ),
+        );
         for (const scheme of ["light", "dark"] as const) {
           yield* appearance(window, scheme);
-          yield* settled(
-            computedIn(window, "Alice", node, "fill"),
-            (fill) => fill === rgbOf(defaults["muted"]?.[scheme] ?? ""),
-          );
-          expect(yield* computedIn(window, "Alice", node, "stroke")).toBe(
-            rgbOf(defaults["border"]?.[scheme] ?? ""),
-          );
-          expect(yield* computedIn(window, "Alice", '[aria-label="Diagram"] svg', "color")).toBe(
-            rgbOf(defaults["card-foreground"]?.[scheme] ?? ""),
-          );
+          const token = (name: string) => rgbOf(defaults[name]?.[scheme] ?? "");
+          const themed = {
+            text: token("card-foreground"),
+            fill: token("muted"),
+            outline: token("border"),
+            edge: token("muted-foreground"),
+          };
+          yield* settled(colors, (both) => both.length === 2 && both[1]?.fill === themed.fill);
+          expect(yield* colors).toStrictEqual([themed, themed]);
         }
         expect(yield* promise(() => svg.getAttribute("data-drawn"))).toBe("first");
 
@@ -408,10 +455,19 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           (count) => count === 2,
         );
         expect(yield* promise(() => reply.locator("svg").count())).toBe(0);
-        expect(yield* promise(() => reply.locator("pre code").first().innerText())).toBe(
-          "flowchart TD\n  A[Start] --> B[Done]",
-        );
-        expect(yield* promise(() => reply.locator("pre code span").count())).toBeGreaterThan(0);
+        // Each fence as its text and whether highlights colored some of it.
+        expect(
+          yield* promise(() =>
+            reply
+              .locator("pre code")
+              .evaluateAll((codes) =>
+                codes.map((code) => [code.textContent, code.querySelector("span") !== null]),
+              ),
+          ),
+        ).toStrictEqual([
+          ["flowchart TD\n  A[Start] --> B[Done]", true],
+          ["sequenceDiagram\n  Alice->>Bob: Hi", true],
+        ]);
       }).pipe(Effect.scoped),
     180_000,
   );

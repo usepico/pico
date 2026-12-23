@@ -75,15 +75,15 @@ h3.heading {
   font-weight: 600;
 }
 
-.left {
+.table .left {
   text-align: left;
 }
 
-.center {
+.table .center {
   text-align: center;
 }
 
-.right {
+.table .right {
   text-align: right;
 }
 

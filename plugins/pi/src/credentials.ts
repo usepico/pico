@@ -82,10 +82,12 @@ const memoryCopy = (fs: FileSystem.FileSystem, { db, wal }: Bytes, dir: string) 
     yield* ownDir(fs, dir);
     const copy = `${dir}/agent.db`;
     yield* fs.writeFile(copy, db, { mode: 0o600 });
-    if (Option.isSome(wal)) yield* fs.writeFile(`${copy}-wal`, wal.value, { mode: 0o600 });
+    // A read-only connection opens a WAL database only when its -wal file exists.
+    const walBytes = Option.getOrElse(wal, () => new Uint8Array());
+    yield* fs.writeFile(`${copy}-wal`, walBytes, { mode: 0o600 });
     const bytes = yield* Effect.try({
       try: () => {
-        const opened = new Database(copy);
+        const opened = new Database(copy, { readonly: true });
         try {
           // serialize() reports a file that is not SQLite as "Out of memory"; a query names it.
           opened.query("SELECT count(*) FROM sqlite_schema").get();

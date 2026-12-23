@@ -117,6 +117,22 @@ describe("omp's agent.db", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect("serves a reply when omp closed it and left no WAL beside it", () =>
+    Effect.gen(function* () {
+      const fake = yield* fakeModel;
+      fake.answer([reply([{ type: "text", text: "Hello." }])]);
+      const file = yield* authFile(yield* tempDir, { "github-copilot": copilotKey });
+      yield* Effect.promise(async () => {
+        const omp = new Database(file);
+        omp.run("PRAGMA wal_checkpoint(TRUNCATE)");
+        omp.close();
+        for (const suffix of ["-wal", "-shm"]) await Bun.file(`${file}${suffix}`).delete();
+      });
+      const models = yield* startModels({ authFile: file }, { fakeUrl: fake.url });
+      expect(yield* models.reply(request(opusRef, [user("Hi.")]))).toMatchObject({ _tag: "Reply" });
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("fails a call on an expired login before any request, and renews nothing", () =>
     Effect.gen(function* () {
       const fake = yield* fakeModel;

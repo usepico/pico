@@ -353,7 +353,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
-    "shows a fence of a language highlights does not know as plain mono text, and keeps the window where it is when a link is clicked",
+    "shows a fence of a language highlights does not know as plain mono text, and keeps the window where it is and opens none when a link is clicked, middle clicked or clicked with the command key",
     () =>
       Effect.gen(function* () {
         const { home, send } = yield* demoHome();
@@ -377,6 +377,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(yield* promise(() => link.getAttribute("title"))).toBe("https://example.com");
         const url = window.page.url();
         yield* promise(() => link.click());
+        yield* promise(() => link.click({ button: "middle" }));
+        yield* promise(() => link.click({ modifiers: ["ControlOrMeta"] }));
         yield* Effect.sleep("500 millis");
         expect(window.page.url()).toBe(url);
         expect(window.app.windows()).toHaveLength(1);

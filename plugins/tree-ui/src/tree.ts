@@ -21,6 +21,13 @@ const nested = (lines: ReadonlyArray<{ readonly column: number; readonly label: 
   return roots;
 };
 
+// The column an indent reaches, a tab moving to the next column of four as in CommonMark.
+const columnOf = (indent: string) => {
+  let column = 0;
+  for (const char of indent) column = char === "\t" ? column + 4 - (column % 4) : column + 1;
+  return column;
+};
+
 const item = /^(\s*)(?:[-*+]|\d+[.)])\s+(.*)$/u;
 const task = /^\[[ xX]\]\s/u;
 
@@ -32,7 +39,7 @@ const listTree = (text: string): ReadonlyArray<Node> | undefined => {
     const match = item.exec(line.trimEnd());
     const label = match?.[2];
     if (match === null || label === undefined || label === "" || task.test(label)) return undefined;
-    lines.push({ column: match[1]?.length ?? 0, label });
+    lines.push({ column: columnOf(match[1] ?? ""), label });
   }
   return lines.length === 0 ? undefined : nested(lines);
 };
@@ -57,7 +64,7 @@ const drawnTree = (text: string): ReadonlyArray<Node> | undefined => {
     const label = match?.[2]?.trimStart();
     if (match !== null) {
       if (label === undefined || label === "") return undefined;
-      lines.push({ column: match[1]?.length ?? 0, label });
+      lines.push({ column: columnOf(match[1] ?? ""), label });
       drawn = true;
     } else if (guide.test(trimmed)) continue;
     else if (root.test(trimmed)) lines.push({ column: -1, label: trimmed });

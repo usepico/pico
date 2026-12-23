@@ -11,7 +11,7 @@ catcher = { test = 'plugins/tree-ui/src/tree.test.ts', title = 'draws no tree fr
 id = 'tree-ui: list items do not nest'
 file = 'plugins/tree-ui/src/tree.ts'
 find = '''task.test(label)) return undefined;
-    lines.push({ column: match[1]?.length ?? 0, label });'''
+    lines.push({ column: columnOf(match[1] ?? ""), label });'''
 replace = '''task.test(label)) return undefined;
     lines.push({ column: 0, label });'''
 catcher = { test = 'plugins/tree-ui/src/tree.test.ts', title = 'draws a nested list three levels deep' }
@@ -78,3 +78,10 @@ file = 'plugins/tree-ui/src/tree.ts'
 find = '  const empty = summarized && lines.length === 1 && emptySummary.test(last);'
 replace = '  const empty = summarized && lines.length === 1;'
 catcher = { test = 'plugins/tree-ui/src/tree.test.ts', title = 'draws no tree from a root and the summary of a directory that is not empty' }
+
+[[mutant]]
+id = 'tree-ui: a tab indents one column'
+file = 'plugins/tree-ui/src/tree.ts'
+find = 'column = char === "\t" ? column + 4 - (column % 4) : column + 1;'
+replace = 'column = column + 1;'
+catcher = { test = 'plugins/tree-ui/src/tree.test.ts', title = 'draws a list indented with a tab and with spaces, a tab reaching the next column of four' }

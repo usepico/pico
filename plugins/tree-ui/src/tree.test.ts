@@ -57,6 +57,16 @@ const trees: ReadonlyArray<readonly [string, string, ReadonlyArray<Node>]> = [
     ["1. one", "", "2. two", "   * inner", "   + other"].join("\n"),
     [node("one"), node("two", node("inner"), node("other"))],
   ],
+  [
+    "a list indented with a tab and with spaces, a tab reaching the next column of four",
+    ["- root", "\t- child", "  - sibling"].join("\n"),
+    [node("root", node("child"), node("sibling"))],
+  ],
+  [
+    "box drawing indented with a tab and with spaces, a tab reaching the next column of four",
+    ["root", "├── a", "│\t├── b", "│   └── c"].join("\n"),
+    [node("root", node("a", node("b"), node("c")))],
+  ],
 ];
 
 const notTrees: ReadonlyArray<readonly [string, string]> = [

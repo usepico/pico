@@ -353,7 +353,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
-    "shows a fence of a language highlights does not know as plain mono text, and keeps the window where it is and opens none when a link is clicked, middle clicked or clicked with the command key",
+    "shows a fence of a language highlights does not know as plain mono text, keeps the window where it is and opens none when a link is clicked, middle clicked or clicked with the command key, and scrolls a long line of code in a task item inside its code block",
     () =>
       Effect.gen(function* () {
         const { home, send } = yield* demoHome();
@@ -383,6 +383,19 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(window.page.url()).toBe(url);
         expect(window.app.windows()).toHaveLength(1);
         yield* promise(() => reply.waitFor());
+
+        yield* send(`- [ ] Ship\n\n  \`\`\`ts\n  const long = "${"x".repeat(400)}"\n  \`\`\``);
+        yield* shown(window, "Ship", "li pre code");
+        const widths = yield* promise(() =>
+          replyShowing(window, "Ship").evaluate((row) => {
+            const pre = row.querySelector("li pre");
+            return {
+              rowFits: row.scrollWidth <= row.clientWidth,
+              codeScrolls: pre !== null && pre.scrollWidth > pre.clientWidth,
+            };
+          }),
+        );
+        expect(widths).toStrictEqual({ rowFits: true, codeScrolls: true });
         expect(messages.filter((message) => /error/iu.test(message))).toStrictEqual([]);
       }).pipe(Effect.scoped),
     180_000,

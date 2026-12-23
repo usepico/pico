@@ -174,3 +174,13 @@ file = 'plugins/markdown-ui/src/parse.ts'
 find = '{ kind: "text", text: plain(inlines(known.tokens)) || known.href },'
 replace = '{ kind: "text", text: known.text || known.href },'
 catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = "labels an image's link with the plain text of its alt, its entities decoded and its escapes and formatting gone" }
+
+[[mutant]]
+id = 'markdown-ui: a task item grows as wide as its longest code line'
+file = 'plugins/markdown-ui/src/ui/markdown.module.css'
+find = '''  gap: 8px;
+  min-width: 0;
+}'''
+replace = '''  gap: 8px;
+}'''
+catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "shows a fence of a language highlights does not know as plain mono text, keeps the window where it is and opens none when a link is clicked, middle clicked or clicked with the command key, and scrolls a long line of code in a task item inside its code block" }

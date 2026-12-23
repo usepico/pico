@@ -39,6 +39,11 @@ const trees: ReadonlyArray<readonly [string, string, ReadonlyArray<Node>]> = [
     [node("pkg", node("a", node("b", node("c"))), node("d"))],
   ],
   [
+    "tree command output of an empty directory, its root and the summary line",
+    [".", "", "0 directories, 0 files"].join("\n"),
+    [node(".")],
+  ],
+  [
     "a nested list three levels deep",
     ["- Daemon", "  - parse", "    - lex", "- Clients"].join("\n"),
     [node("Daemon", node("parse", node("lex"))), node("Clients")],

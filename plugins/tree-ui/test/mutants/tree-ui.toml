@@ -19,8 +19,8 @@ catcher = { test = 'plugins/tree-ui/src/tree.test.ts', title = 'draws a nested l
 [[mutant]]
 id = "tree-ui: the tree command's summary line is a root"
 file = 'plugins/tree-ui/src/tree.ts'
-find = '(drawn && summary.test(trimmed))'
-replace = 'false'
+find = '    else if (lines.length > 0 && summary.test(trimmed)) summarized = true;'
+replace = ''
 catcher = { test = 'plugins/tree-ui/src/tree.test.ts', title = 'draws tree command output with a root, no-break spaces and the summary line' }
 
 [[mutant]]
@@ -57,3 +57,10 @@ file = 'plugins/tree-ui/src/api.ts'
 find = 'export const TreeUiApi = Plugin.api("pico/tree-ui", {});'
 replace = 'export const TreeUiApi = Plugin.api("pico/tree-ui-x", {});'
 catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "draws a tree fence as a tree whose branch collapses on a click, also inside a list item, leaves a list in another fence a code block, and draws the tree fences as code blocks once pico/tree-ui is off and pico restarts" }
+
+[[mutant]]
+id = 'tree-ui: an empty directory draws no tree'
+file = 'plugins/tree-ui/src/tree.ts'
+find = '  return drawn || summarized ? nested(lines) : undefined;'
+replace = '  return drawn ? nested(lines) : undefined;'
+catcher = { test = 'plugins/tree-ui/src/tree.test.ts', title = 'draws tree command output of an empty directory, its root and the summary line' }

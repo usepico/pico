@@ -42,10 +42,12 @@ const root = /^[^\s│├└|`]/u;
 const guide = /^[│|\s]*$/u;
 const summary = /^(?:\d+ director(?:y|ies)(?:, \d+ files?)?|\d+ files?)$/u;
 
-// The output of the tree command, in box drawing or ASCII; a line of neither makes it no tree.
+// The output of the tree command, in box drawing or ASCII, or only its root and summary line when
+// the root is empty; a line of neither makes it no tree.
 const drawnTree = (text: string): ReadonlyArray<Node> | undefined => {
   const lines: Array<{ readonly column: number; readonly label: string }> = [];
   let drawn = false;
+  let summarized = false;
   for (const line of text.split("\n")) {
     const trimmed = line.trimEnd();
     const match = connector.exec(trimmed);
@@ -54,11 +56,12 @@ const drawnTree = (text: string): ReadonlyArray<Node> | undefined => {
       if (label === undefined || label === "") return undefined;
       lines.push({ column: match[1]?.length ?? 0, label });
       drawn = true;
-    } else if (guide.test(trimmed) || (drawn && summary.test(trimmed))) continue;
+    } else if (guide.test(trimmed)) continue;
+    else if (lines.length > 0 && summary.test(trimmed)) summarized = true;
     else if (root.test(trimmed)) lines.push({ column: -1, label: trimmed });
     else return undefined;
   }
-  return drawn ? nested(lines) : undefined;
+  return drawn || summarized ? nested(lines) : undefined;
 };
 
 export const treeOf = (text: string): ReadonlyArray<Node> | undefined =>

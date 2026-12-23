@@ -79,6 +79,7 @@ shell-process = [
   "plugins/transcript/**",
   "packages/kernel/src/**",
   "packages/kernel-api/src/**",
+  "packages/ulid/src/**",
   "bun.lock",
 ]
 # runs pico/repl on a kernel with pico/transcript, pico/models, pico/loop and pico/tools, whose cells
@@ -109,6 +110,7 @@ system-order-process = [
   "plugins/loop/**",
   "packages/kernel/src/**",
   "packages/kernel-api/src/**",
+  "packages/ulid/src/**",
   "bun.lock",
 ]
 # installs this checkout's plugins with scripts/install-plugins.ts, then runs packages/runtime's main from
@@ -125,6 +127,7 @@ runtime-process = [
   "packages/sqlite/src/**",
   "packages/fts/src/**",
   "packages/time-text/src/**",
+  "packages/ulid/src/**",
   "plugins/**",
   "bun.lock",
 ]
@@ -144,6 +147,7 @@ lifecycle-process = [
   "packages/sqlite/src/**",
   "packages/fts/src/**",
   "packages/time-text/src/**",
+  "packages/ulid/src/**",
   "packages/launcher/**",
   "Cargo.toml",
   "Cargo.lock",
@@ -166,6 +170,7 @@ shell-lifecycle = [
   "packages/sqlite/src/**",
   "packages/fts/src/**",
   "packages/time-text/src/**",
+  "packages/ulid/src/**",
   "packages/launcher/**",
   "Cargo.toml",
   "Cargo.lock",
@@ -206,6 +211,7 @@ install-home = [
   "packages/sqlite/src/**",
   "packages/fts/src/**",
   "packages/time-text/src/**",
+  "packages/ulid/src/**",
   "packages/launcher/**",
   "plugins/**",
   "Cargo.toml",
@@ -249,6 +255,7 @@ runtime-build = [
   "packages/sqlite/src/**",
   "packages/fts/src/**",
   "packages/time-text/src/**",
+  "packages/ulid/src/**",
   "plugins/**",
   "bun.lock",
 ]
@@ -284,6 +291,7 @@ conversation-electron = [
   "packages/sqlite/src/**",
   "packages/fts/src/**",
   "packages/time-text/src/**",
+  "packages/ulid/src/**",
   "vitest.large.config.ts",
   "bun.lock",
 ]

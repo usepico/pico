@@ -263,13 +263,6 @@ replace = '  child TEXT NOT NULL REFERENCES children (child),'
 catcher = { test = 'plugins/sessions/src/spawn.test.ts', title = "answers at once with the child's id and a running job, the child works on the prompt with the parent's model and the sub-agent part, and its final reply reaches the parent as one notice that opens a run" }
 
 [[mutant]]
-id = 'sessions: an id is one character too long'
-file = 'plugins/sessions/src/ulid.ts'
-find = 'for (let at = 0; at < 10; at++) {'
-replace = 'for (let at = 0; at < 11; at++) {'
-catcher = { test = 'plugins/sessions/src/spawn.test.ts', title = "answers at once with the child's id and a running job, the child works on the prompt with the parent's model and the sub-agent part, and its final reply reaches the parent as one notice that opens a run" }
-
-[[mutant]]
 id = 'sessions: cancel looks up and interrupts outside the child lock'
 file = 'plugins/sessions/src/index.ts'
 find = '              yield* locked(open.child)('
@@ -702,8 +695,8 @@ replace = 'Effect.map(rowOf(child, gone), (row) => row !== null)),'
 catcher = { test = 'plugins/sessions/src/deleted.test.ts', title = 'forgets its parent, so a new session with its id is no child of that parent' }
 
 [[mutant]]
-id = 'sessions: ids keep only the low bits of their time'
-file = 'plugins/sessions/src/ulid.ts'
-find = '    time = Math.floor(time / 32);'
-replace = '    time = Math.floor(time * 32);'
+id = "sessions: a child's id does not carry its spawn time"
+file = 'plugins/sessions/src/index.ts'
+find = 'SessionId.make(yield* newUlid)'
+replace = 'SessionId.make("01KDVDNB2B3W6KX8M3RXZ0Q4QA")'
 catcher = { test = 'plugins/sessions/src/spawn.test.ts', title = "answers at once with the child's id and a running job, the child works on the prompt with the parent's model and the sub-agent part, and its final reply reaches the parent as one notice that opens a run" }

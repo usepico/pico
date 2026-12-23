@@ -1,0 +1,43 @@
+select = ['packages/ulid/**', '!packages/ulid/test/mutants/**']
+
+[[mutant]]
+id = 'ulid: an id is written in RFC 4648 base32hex, not in Crockford base32'
+file = 'packages/ulid/src/index.ts'
+find = 'const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";'
+replace = 'const alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUV";'
+catcher = { test = 'packages/ulid/src/ulid.test.ts', title = "starts with its creation time" }
+
+[[mutant]]
+id = 'ulid: an id keeps only the low 32 bits of its time'
+file = 'packages/ulid/src/index.ts'
+find = 'time = Math.floor(time / 32);'
+replace = 'time >>= 5;'
+catcher = { test = 'packages/ulid/src/ulid.test.ts', title = "starts with its creation time" }
+
+[[mutant]]
+id = 'ulid: the lowest digit of the time comes first'
+file = 'packages/ulid/src/index.ts'
+find = 'head = alphabet[time % 32] + head;'
+replace = 'head += alphabet[time % 32];'
+catcher = { test = 'packages/ulid/src/ulid.test.ts', title = "sorts as a string after every ULID of an earlier millisecond" }
+
+[[mutant]]
+id = 'ulid: an id is one character short'
+file = 'packages/ulid/src/index.ts'
+find = 'at < 16'
+replace = 'at < 15'
+catcher = { test = 'packages/ulid/src/ulid.test.ts', title = "starts with its creation time" }
+
+[[mutant]]
+id = 'ulid: ids of one millisecond are the same'
+file = 'packages/ulid/src/index.ts'
+find = 'alphabet[yield* Random.nextIntBetween(0, 31)]'
+replace = 'alphabet[at]'
+catcher = { test = 'packages/ulid/src/ulid.test.ts', title = "ends with 16 random characters drawn from all of Crockford's base32" }
+
+[[mutant]]
+id = 'ulid: the random characters leave out Z'
+file = 'packages/ulid/src/index.ts'
+find = 'Random.nextIntBetween(0, 31)'
+replace = 'Random.nextIntBetween(0, 30)'
+catcher = { test = 'packages/ulid/src/ulid.test.ts', title = "ends with 16 random characters drawn from all of Crockford's base32" }

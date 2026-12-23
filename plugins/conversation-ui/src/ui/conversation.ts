@@ -9,11 +9,11 @@ import * as Html from "effect/ui/html/Html";
 import { InputId, LoopApi } from "@usepico/loop/api";
 import { type Entry, SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { Daemon, type DaemonFailed } from "@usepico/ui/client";
+import { newUlid } from "@usepico/ulid";
 import { Conversation, ConversationUi, Row } from "../api.ts";
 import { seedRows, withEntries } from "../rows.ts";
 import styles from "./conversation.module.css";
 import { RowListView } from "./row-list.ts";
-import { newUlid } from "./ulid.ts";
 
 export class Rows extends Query.StreamService<Rows>()("pico/conversation-ui/Rows", {
   args: { session: SessionId },

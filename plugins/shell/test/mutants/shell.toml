@@ -109,10 +109,10 @@ replace = 'export const foregroundWait = Duration.seconds(10);'
 catcher = { test = 'plugins/shell/src/loop.test.ts', title = 'a command still running after 30 seconds returns Running with its job' }
 
 [[mutant]]
-id = 'shell: command ids are not ULIDs'
-file = 'plugins/shell/src/ulid.ts'
-find = 'const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";'
-replace = 'const alphabet = "0123456789abcdefghjkmnpqrstvwxyz";'
+id = 'shell: a command id is not a ULID'
+file = 'plugins/shell/src/index.ts'
+find = 'JobId.make(yield* newUlid)'
+replace = 'JobId.make("command-1", { disableChecks: true })'
 catcher = { test = 'plugins/shell/src/run.test.ts', title = 'a command answers Done with its exit code' }
 
 [[mutant]]

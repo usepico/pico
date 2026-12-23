@@ -6,10 +6,10 @@ import { ActionFailed, Hooks, Paths, Plugin } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { SessionsApi } from "@usepico/sessions/api";
 import { type ExposedTool, type ToolGroup, ToolsApi } from "@usepico/tools/api";
+import { newUlid } from "@usepico/ulid";
 import { WorkspaceId, WorkspacesApi } from "./api.ts";
 import { groupDescription, workspacePart } from "./model-text.ts";
 import { openStore } from "./store.ts";
-import { newUlid } from "./ulid.ts";
 
 const Settings = Schema.Struct({ tools: Schema.optionalKey(Schema.Boolean) });
 

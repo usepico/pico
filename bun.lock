@@ -107,6 +107,12 @@
         "effect": "catalog:",
       },
     },
+    "packages/ulid": {
+      "name": "@usepico/ulid",
+      "dependencies": {
+        "effect": "catalog:",
+      },
+    },
     "plugins/aside": {
       "name": "@usepico/aside",
       "dependencies": {
@@ -114,6 +120,7 @@
         "@usepico/loop": "workspace:*",
         "@usepico/models": "workspace:*",
         "@usepico/transcript": "workspace:*",
+        "@usepico/ulid": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
@@ -168,6 +175,7 @@
         "@usepico/markdown-ui": "workspace:*",
         "@usepico/transcript": "workspace:*",
         "@usepico/ui": "workspace:*",
+        "@usepico/ulid": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
@@ -201,6 +209,7 @@
         "@usepico/time-text": "workspace:*",
         "@usepico/tools": "workspace:*",
         "@usepico/transcript": "workspace:*",
+        "@usepico/ulid": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
@@ -382,6 +391,7 @@
         "@usepico/sqlite": "workspace:*",
         "@usepico/tools": "workspace:*",
         "@usepico/transcript": "workspace:*",
+        "@usepico/ulid": "workspace:*",
         "@usepico/workspaces": "workspace:*",
         "effect": "catalog:",
       },
@@ -398,6 +408,7 @@
         "@usepico/kernel-api": "workspace:*",
         "@usepico/tools": "workspace:*",
         "@usepico/transcript": "workspace:*",
+        "@usepico/ulid": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
@@ -681,6 +692,7 @@
         "@usepico/sqlite": "workspace:*",
         "@usepico/tools": "workspace:*",
         "@usepico/transcript": "workspace:*",
+        "@usepico/ulid": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
@@ -1106,6 +1118,8 @@
     "@usepico/ui": ["@usepico/ui@workspace:plugins/ui"],
 
     "@usepico/ui-desktop": ["@usepico/ui-desktop@workspace:plugins/ui/desktop"],
+
+    "@usepico/ulid": ["@usepico/ulid@workspace:packages/ulid"],
 
     "@usepico/workspaces": ["@usepico/workspaces@workspace:plugins/workspaces"],
 

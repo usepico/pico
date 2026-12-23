@@ -20,7 +20,7 @@ export interface Skipped {
   readonly message: string;
 }
 
-const rankOf = ({ stage }: Placed) => Stage.order.findIndex((each) => each.stage === stage);
+const rankOf = ({ stage }: Placed) => Stage.order.indexOf(stage);
 
 const inOrder = (handlers: ReadonlyArray<Placed>) =>
   handlers.toSorted((a, b) =>

@@ -58,3 +58,10 @@ file = 'plugins/mermaid-ui/src/ui/diagram.ts'
 find = '            diagram.update(drawn, options);'
 replace = ''
 catcher = { test = 'plugins/mermaid-ui/src/diagram.test.ts', title = "draws the diagram again when its fence's text changes, shows the code block and why once it does not parse, and draws it once it parses again" }
+
+[[mutant]]
+id = 'mermaid-ui: a diagram keeps watching its node after it is gone'
+file = 'plugins/mermaid-ui/src/ui/diagram.ts'
+find = '(diagram) => Effect.sync(() => diagram.destroy()),'
+replace = '() => Effect.void,'
+catcher = { test = 'plugins/mermaid-ui/src/diagram.test.ts', title = "stops watching the diagram's node once the fence is gone" }

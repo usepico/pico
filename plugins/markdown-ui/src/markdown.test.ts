@@ -6,7 +6,7 @@ import * as Html from "effect/ui/html/Html";
 import { ActionName } from "@usepico/kernel-api";
 import { type Block, BlockView, MarkdownUi } from "@usepico/markdown-ui/api";
 import { UiPlugin } from "@usepico/ui/client";
-import type { Window } from "happy-dom";
+import type { HTMLInputElement, Window } from "happy-dom";
 import { settled, show, shownAs } from "@usepico/markdown-ui/testing";
 
 // The test environment's happy-dom window, which the root tsconfig's types leave out.
@@ -109,6 +109,22 @@ describe("Markdown", () => {
       const element = yield* show("# Kept\n\ntext", [squatterUi]);
       yield* settled(() => element.querySelectorAll("h1, p").length === 2);
       expect(shownAs(element, "h1, h2, p")).toStrictEqual(["h1: Kept", "p: text"]);
+    }),
+  );
+
+  it.effect("shows a task item's checkbox checked or not, and disabled either way", () =>
+    Effect.gen(function* () {
+      const element = yield* show("- [x] shipped\n- [ ] drafted");
+      yield* settled(() => element.querySelector("ul")?.textContent === "shippeddrafted");
+      expect(
+        [...element.querySelectorAll("li")].map((item) => {
+          const box = item.querySelector("input") as HTMLInputElement | null;
+          return [item.textContent, box?.checked, box?.disabled];
+        }),
+      ).toStrictEqual([
+        ["shipped", true, true],
+        ["drafted", false, true],
+      ]);
     }),
   );
 

@@ -25,6 +25,33 @@ const laidOut = Effect.acquireRelease(
   (restore) => Effect.sync(restore),
 );
 
+// Each ResizeObserver the window makes that still observes; pele watches the diagram's node with one.
+const observing = Effect.acquireRelease(
+  Effect.sync(() => {
+    const view = dom.document.defaultView ?? dom;
+    const own = Object.getOwnPropertyDescriptor(view, "ResizeObserver");
+    const live = new Set<object>();
+    class Recording {
+      observe() {
+        live.add(this);
+      }
+      unobserve() {}
+      disconnect() {
+        live.delete(this);
+      }
+    }
+    Object.defineProperty(view, "ResizeObserver", { configurable: true, value: Recording });
+    return {
+      live,
+      restore: () =>
+        own === undefined
+          ? Reflect.deleteProperty(view, "ResizeObserver")
+          : Object.defineProperty(view, "ResizeObserver", own),
+    };
+  }),
+  ({ restore }) => Effect.sync(restore),
+);
+
 describe("DiagramView", () => {
   it.effect(
     "draws the diagram again when its fence's text changes, shows the code block and why once it does not parse, and draws it once it parses again",
@@ -34,9 +61,11 @@ describe("DiagramView", () => {
         const { element, change } = yield* showChanging(flowchart("Before", "First"), [mermaidUi]);
         const diagram = () => element.querySelector('[aria-label="Diagram"]')?.textContent ?? "";
         yield* settled(() => diagram().includes("First"));
+        expect(diagram()).toContain("First");
         change(flowchart("After", "Second"));
         yield* settled(() => element.querySelector("p")?.textContent === "After");
         yield* settled(() => diagram().includes("Second"));
+        expect(diagram()).toContain("Second");
         expect(diagram()).not.toContain("First");
 
         change("After\n\n```mermaid\nflowchart TD\n  A[Broken -->\n```");
@@ -49,7 +78,22 @@ describe("DiagramView", () => {
 
         change(flowchart("After", "Third"));
         yield* settled(() => diagram().includes("Third"));
+        expect(diagram()).toContain("Third");
         expect(element.querySelector('[role="alert"], pre')).toBeNull();
       }),
+  );
+
+  it.effect("stops watching the diagram's node once the fence is gone", () =>
+    Effect.gen(function* () {
+      yield* laidOut;
+      const { live } = yield* observing;
+      const { element, change } = yield* showChanging(flowchart("Before", "First"), [mermaidUi]);
+      yield* settled(() => element.querySelector("svg") !== null);
+      expect(live.size).toBeGreaterThan(0);
+
+      change("No diagram");
+      yield* settled(() => element.querySelector("svg") === null && live.size === 0);
+      expect([element.querySelector("svg"), live.size]).toStrictEqual([null, 0]);
+    }),
   );
 });

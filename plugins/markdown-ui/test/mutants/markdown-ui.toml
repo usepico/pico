@@ -29,6 +29,20 @@ replace = 'checked: null,'
 catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = "keeps the blocks of a list item and a blockquote as levels of their own, with tasks checked or not and an ordered list's start" }
 
 [[mutant]]
+id = 'markdown-ui: a task checkbox ignores whether the task is done'
+file = 'plugins/markdown-ui/src/ui/blocks.ts'
+find = '.checked(item.checked),'
+replace = '.checked(false),'
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "shows a task item's checkbox checked or not, and disabled either way" }
+
+[[mutant]]
+id = 'markdown-ui: a task checkbox can be ticked'
+file = 'plugins/markdown-ui/src/ui/blocks.ts'
+find = '.attr("disabled", "")'
+replace = ''
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "shows a task item's checkbox checked or not, and disabled either way" }
+
+[[mutant]]
 id = 'markdown-ui: a link to a file shows as text'
 file = 'plugins/markdown-ui/src/parse.ts'
 find = 'const unsafe = /^(?!(?:https?|mailto):)[a-z][a-z\d+.-]*:/iu;'

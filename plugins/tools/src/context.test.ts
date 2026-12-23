@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import type { ToolGroup } from "@usepico/tools/api";
-import { called, resultsIn, said, toolSchemasIn } from "@usepico/models/testing";
+import { called, resultsIn, said, toolSchemasIn } from "@usepico/pi/testing";
 import {
   ask,
   EchoApi,

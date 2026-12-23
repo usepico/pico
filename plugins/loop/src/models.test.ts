@@ -3,8 +3,7 @@ import * as Effect from "effect/Effect";
 import { Actions } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { TranscriptApi } from "@usepico/transcript/api";
-import { modelsPlugin } from "@usepico/models";
-import { fakeAnthropic } from "@usepico/models/testing";
+import { models } from "@usepico/models";
 import { asUi, fable, readAll, S1, S2, S9, scriptedModels, shown, tempDir } from "../test/loop.ts";
 
 describe("with the real pico/models", () => {
@@ -13,12 +12,8 @@ describe("with the real pico/models", () => {
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
-        const models = {
-          definition: modelsPlugin({ fetch: fakeAnthropic([]).fetch }),
-          settings: { authFile: `${dir}/missing/agent.db` },
-        };
         const seen = yield* asUi(
-          models,
+          { definition: models, settings: {} },
           Effect.gen(function* () {
             const refused = yield* Effect.result(
               Actions.call(LoopApi.actions.create, {
@@ -37,7 +32,7 @@ describe("with the real pico/models", () => {
         expect(seen).toStrictEqual({
           reason: expect.objectContaining({
             _tag: "Failed",
-            message: "the model catalog has no provider nope",
+            message: "provider nope not found: no plugin that is on registers it",
           }),
           session: null,
         });
@@ -54,12 +49,8 @@ describe("with the real pico/models", () => {
           Actions.call(LoopApi.actions.create, { id: S1, cwd: "/tmp/w", model: fable }),
           { dir },
         );
-        const models = {
-          definition: modelsPlugin({ fetch: fakeAnthropic([]).fetch }),
-          settings: { authFile: `${dir}/missing/agent.db` },
-        };
         const seen = yield* asUi(
-          models,
+          { definition: models, settings: {} },
           Effect.gen(function* () {
             const refused = (session: typeof S1) =>
               Effect.map(
@@ -82,8 +73,8 @@ describe("with the real pico/models", () => {
           { dir },
         );
         expect(seen).toStrictEqual({
-          known: "the model catalog has no provider nope",
-          unknown: "the model catalog has no provider nope",
+          known: "provider nope not found: no plugin that is on registers it",
+          unknown: "provider nope not found: no plugin that is on registers it",
           model: { model: fable },
           entries: [{ kind: "model", key: "model", data: { model: fable } }],
         });

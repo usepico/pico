@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { systemIn } from "@usepico/models/testing";
+import { systemIn } from "@usepico/pi/testing";
 import {
   deferredPart,
   makeDir,

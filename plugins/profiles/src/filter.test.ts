@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { Hooks, Plugin } from "@usepico/kernel-api";
 import { type ToolGroup, ToolsApi } from "@usepico/tools/api";
-import { called, said, systemIn, toolNamesIn } from "@usepico/models/testing";
+import { called, said, systemIn, toolNamesIn } from "@usepico/pi/testing";
 import {
   assign,
   tempDir,

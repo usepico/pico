@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { Decision, Hooks, KernelApi } from "@usepico/kernel-api";
 import { ToolsApi } from "@usepico/tools/api";
-import { called, said, toolSchemasIn } from "@usepico/models/testing";
+import { called, said, toolSchemasIn } from "@usepico/pi/testing";
 import {
   ask,
   cell,

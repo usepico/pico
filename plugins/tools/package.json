@@ -15,6 +15,7 @@
     "effect": "catalog:"
   },
   "devDependencies": {
-    "@usepico/kernel": "workspace:*"
+    "@usepico/kernel": "workspace:*",
+    "@usepico/pi": "workspace:*"
   }
 }

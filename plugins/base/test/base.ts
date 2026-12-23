@@ -1,7 +1,8 @@
-// Runs pico/base on a real kernel with every other first-party plugin but pico/shell, whose import of
-// Bun.spawn would make every test that imports this file medium; a medium test passes pico/shell in.
-// pico/models's requests go to a fetch double of Anthropic's endpoint. Beside them run a test plugin that adds a system part and exposes a deferred tool, a test
-// plugin that keeps the request it sees, and a test plugin that calls the loop's actions.
+// Runs pico/base on a real kernel with every other first-party plugin but pico/shell, whose import
+// of Bun.spawn would make every test that imports this file medium; a medium test passes pico/shell
+// in. pico/pi's requests go to a fetch double of Anthropic's endpoint. Beside them run a test
+// plugin that adds a system part and exposes a deferred tool, a test plugin that keeps the request
+// it sees, and a test plugin that calls the loop's actions.
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
@@ -29,15 +30,16 @@ import {
 import { loop } from "@usepico/loop";
 import { InputId, LoopApi } from "@usepico/loop/api";
 import { runEnds, until } from "@usepico/loop/testing";
+import { models } from "@usepico/models";
+import { fable } from "@usepico/models/testing";
 import {
-  anthropicModels,
-  fable,
+  anthropicPi,
   fakeAnthropic,
   type Reply,
   said,
   systemIn,
   toolNamesIn,
-} from "@usepico/models/testing";
+} from "@usepico/pi/testing";
 import { profiles } from "@usepico/profiles";
 import { rewind } from "@usepico/rewind";
 import { server } from "@usepico/server";
@@ -218,10 +220,11 @@ export const requestsOf = <A>(
         }),
     });
     const { data, user, homedir } = paths;
-    const models = yield* anthropicModels(fake, data);
+    const pi = yield* anthropicPi(fake, data);
     const enabled = [
       { definition: transcript, name: "transcript", settings: {} },
-      { ...models, name: "models" },
+      { definition: models, name: "models", settings: {} },
+      { ...pi, name: "pi" },
       { definition: loop, name: "loop", settings: {} },
       { definition: tools, name: "tools", settings: {} },
       { definition: skills, name: "skills", settings: {} },

@@ -1,0 +1,129 @@
+select = ['plugins/models/src/**', 'packages/kernel/src/**', 'packages/kernel-api/src/**']
+
+[[mutant]]
+id = 'models: a provider no plugin registers fails with an unexpected error'
+file = 'plugins/models/src/target.ts'
+find = '''
+  if (only === undefined)
+    return Result.fail(`provider ${provider} not found: no plugin that is on registers it`);
+'''
+replace = '  if (only === undefined) throw new Error("no provider");'
+catcher = { test = 'plugins/models/src/providers.test.ts', title = 'has its models checked against what it lists, with no request sent' }
+
+[[mutant]]
+id = 'models: a provider no plugin registers reads as a missing model'
+file = 'plugins/models/src/target.ts'
+find = '    return Result.fail(`provider ${provider} not found: no plugin that is on registers it`);'
+replace = '    return Result.fail(`model ${provider}/${model} not found: the provider ${provider} does not list it`);'
+catcher = { test = 'plugins/models/src/providers.test.ts', title = 'has its models checked against what it lists, with no request sent' }
+
+[[mutant]]
+id = 'models: a model its provider does not list passes'
+file = 'plugins/models/src/target.ts'
+find = '''
+  if (found === undefined)
+    return Result.fail(`model ${name} not found: the provider ${provider} does not list it`);
+'''
+replace = '  if (found === undefined) return Result.succeed({ reply: only.reply, contextWindow: null });'
+catcher = { test = 'plugins/models/src/providers.test.ts', title = 'has its models checked against what it lists, with no request sent' }
+
+[[mutant]]
+id = 'models: any effort passes'
+file = 'plugins/models/src/target.ts'
+find = '!found.efforts.includes(effort)'
+replace = 'found.efforts.includes("none")'
+catcher = { test = 'plugins/models/src/providers.test.ts', title = 'has its models checked against what it lists, with no request sent' }
+
+[[mutant]]
+id = 'models: an effort of a model that takes none names no supported effort'
+file = 'plugins/models/src/target.ts'
+find = '      found.efforts.length === 0'
+replace = '      found.efforts.length < 0'
+catcher = { test = 'plugins/models/src/providers.test.ts', title = 'has its models checked against what it lists, with no request sent' }
+
+[[mutant]]
+id = 'models: check answers no context window'
+file = 'plugins/models/src/target.ts'
+find = 'contextWindow: found.contextWindow'
+replace = 'contextWindow: null'
+catcher = { test = 'plugins/models/src/providers.test.ts', title = 'has its models checked against what it lists, with no request sent' }
+
+[[mutant]]
+id = 'models: reply sends a request for a model check refuses'
+file = 'plugins/models/src/index.ts'
+find = '            const { reply } = yield* target(request.model);'
+replace = '            const { reply } = yield* target({ provider: "acme", model: "tiny" });'
+catcher = { test = 'plugins/models/src/providers.test.ts', title = "gets no request for a model check refuses, and reply fails with check's message" }
+
+[[mutant]]
+id = 'models: the first of two plugins that register a provider answers for it'
+file = 'plugins/models/src/target.ts'
+find = '  if (another !== undefined) return Result.fail(sharedText(provider, registered));'
+replace = '  if (another === null) return Result.fail(sharedText(provider, registered));'
+catcher = { test = 'plugins/models/src/providers.test.ts', title = 'is refused by check and reply, naming both reply actions, with one warning, and other providers still answer' }
+
+[[mutant]]
+id = 'models: a shared provider is warned of on every call'
+file = 'plugins/models/src/index.ts'
+find = 'registered.length === 1 || warned.has(name)'
+replace = 'registered.length === 1'
+catcher = { test = 'plugins/models/src/providers.test.ts', title = 'is refused by check and reply, naming both reply actions, with one warning, and other providers still answer' }
+
+[[mutant]]
+id = 'models: a shared provider is never warned of'
+file = 'plugins/models/src/index.ts'
+find = '          yield* Effect.logWarning(sharedText(name, registered));'
+replace = ''
+catcher = { test = 'plugins/models/src/providers.test.ts', title = 'is refused by check and reply, naming both reply actions, with one warning, and other providers still answer' }
+
+[[mutant]]
+id = "models: the provider's action gets the model alone"
+file = 'plugins/models/src/index.ts'
+find = 'yield* Effect.orDie(encodeInput(request))'
+replace = 'yield* Effect.orDie(encodeInput({ model: request.model, messages: [] }))'
+catcher = { test = 'plugins/models/src/providers.test.ts', title = "gets one request with every field the caller gave, and its action's answer is the caller's: a reply" }
+
+[[mutant]]
+id = "models: the provider's action has the kernel's 5 seconds to answer"
+file = 'plugins/models/src/index.ts'
+find = '''
+              timeout,
+            });
+'''
+replace = '            });'
+catcher = { test = 'plugins/models/src/providers.test.ts', title = 'has as long as pico/models/reply to answer, though its action declares no timeout' }
+
+[[mutant]]
+id = "models: check gives up on a slow provider after the kernel's 5 seconds"
+file = 'plugins/models/src/api.ts'
+find = '      timeout: Duration.minutes(1),'
+replace = ''
+catcher = { test = 'plugins/models/src/providers.test.ts', title = 'is waited for by check for most of a minute when its handler allows itself that' }
+
+[[mutant]]
+id = "models: a failure of the provider's action reads as an unexpected error"
+file = 'plugins/models/src/index.ts'
+find = 'yield* ActionFailed.failed(outcome.message);'
+replace = 'yield* Effect.die(outcome.message);'
+catcher = { test = 'plugins/models/src/providers.test.ts', title = 'fails reply with the message its action fails with, or that no plugin defines it' }
+
+[[mutant]]
+id = 'models: an action that answers no reply is a defect'
+file = 'plugins/models/src/index.ts'
+find = 'return yield* Effect.mapError(decodeOutput(outcome.output), ({ message }) =>'
+replace = 'return yield* Effect.mapError(Effect.orDie(decodeOutput(outcome.output)), ({ message }: Error) =>'
+catcher = { test = 'plugins/models/src/providers.test.ts', title = 'fails reply, naming its action, when the action answers something else' }
+
+[[mutant]]
+id = 'models: a provider that lists an unknown context window is left out'
+file = 'plugins/models/src/provider.ts'
+find = 'contextWindow: Schema.NullOr(Schema.Finite).annotate({'
+replace = 'contextWindow: Schema.Finite.annotate({'
+catcher = { test = 'plugins/models/src/providers.test.ts', title = 'has its models checked against what it lists, with no request sent' }
+
+[[mutant]]
+id = 'models: a handler that fails to list its provider fails every check and reply'
+file = 'plugins/models/src/api.ts'
+find = 'onFailure: "skip"'
+replace = 'onFailure: "fail"'
+catcher = { test = 'plugins/models/src/providers.test.ts', title = 'is not found when the handler fails, and other providers still answer' }

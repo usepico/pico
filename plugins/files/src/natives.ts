@@ -3,7 +3,7 @@ import type * as PiNatives from "@oh-my-pi/pi-natives";
 // pi-natives loads its addon as its module evaluates, and deletes the older versions it finds in
 // PI_NATIVES_DIR, ~/.omp/natives by default; pico/files points it at the addon's own directory. The
 // load is synchronous, so no other plugin's load can run while the variable is set, and it puts the
-// environment back as it found it, even while pico/models loads pi with its own directory set.
+// environment back as it found it, even while pico/pi loads pi with its own directory set.
 const load = (): typeof PiNatives => {
   const before: Readonly<Record<string, string | undefined>> = { ...Bun.env };
   Bun.env.PI_NATIVES_DIR = Bun.fileURLToPath(new URL("../native", import.meta.url));

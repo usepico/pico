@@ -8,17 +8,10 @@
     "./testing": "./src/testing/index.ts"
   },
   "dependencies": {
-    "@effect/platform-bun": "catalog:",
-    "@oh-my-pi/pi-ai": "catalog:",
-    "@oh-my-pi/pi-catalog": "catalog:",
-    "@oh-my-pi/pi-utils": "catalog:",
     "@usepico/kernel-api": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {
     "@usepico/kernel": "workspace:*"
-  },
-  "pico": {
-    "files": "./build/files.ts"
   }
 }

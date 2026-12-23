@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 import * as Host from "@usepico/host";
-import { authFile, fakeAnthropic, runCommands, serve } from "@usepico/models/testing";
+import { authFile, fakeAnthropic, runCommands, serve } from "@usepico/pi/testing";
 import { withFirstParty } from "../../test/first-party.ts";
 import { builtInto, leftRunning, pico } from "../../test/lifecycle-process.ts";
 import { clientOf, created, finished, tempDir, writeFile } from "../../test/runtime-process.ts";
@@ -89,7 +89,7 @@ describe("pico/shell on a compiled runtime under pico start, restart and stop", 
           const auth = yield* authFile(`${root}/auth/agent.db`, "sk-ant-test-0123456789");
           yield* writeFile(
             `${home}/user/pico.toml`,
-            `[plugins."@usepico/models"]\nauthFile = "${auth}"\n`,
+            `[plugins."@usepico/pi"]\nauthFile = "${auth}"\n`,
           );
           const env = { ANTHROPIC_BASE_URL: yield* serve(fakeAnthropic(runCommands)) };
           const lifecycle = (command: string) =>

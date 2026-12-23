@@ -2,7 +2,7 @@ select = [
   'scripts/build-plugin.ts',
   'scripts/bundle/bundle-inputs.ts',
   'packages/host/test/fixtures/**',
-  'plugins/models/build/**',
+  'plugins/pi/build/**',
 ]
 
 [[mutant]]
@@ -59,18 +59,18 @@ replace = ''
 catcher = { test = 'scripts/build-plugin.test.ts', title = 'refuses a file listed at ../x.txt, a path outside the version directory, and writes no version' }
 
 [[mutant]]
-id = "build-plugin: pico/models' addon lands in the bundle's directory"
-file = 'plugins/models/build/files.ts'
+id = "build-plugin: pico/pi's addon lands in the bundle's directory"
+file = 'plugins/pi/build/files.ts'
 find = 'return { [`native/${addon}`]: `${leaf}${addon}` };'
 replace = 'return { [`dist/${addon}`]: `${leaf}${addon}` };'
-catcher = { test = 'scripts/build-plugin.test.ts', title = "builds pico/models with this platform's pi-natives addon at native/, beside dist/ where its bundle loads pi-natives from, under one version however often it builds" }
+catcher = { test = 'scripts/build-plugin.test.ts', title = "builds pico/pi with this platform's pi-natives addon at native/, beside dist/ where its bundle loads pi-natives from, under one version however often it builds" }
 
 [[mutant]]
-id = "build-plugin: pico/models' addon path loses the separator after its package's directory"
-file = 'plugins/models/build/files.ts'
+id = "build-plugin: pico/pi's addon path loses the separator after its package's directory"
+file = 'plugins/pi/build/files.ts'
 find = '  Bun.resolveSync(`${name}/${manifest}`, from).slice(0, -manifest.length);'
 replace = '  Bun.resolveSync(`${name}/${manifest}`, from).slice(0, -manifest.length - 1);'
-catcher = { test = 'scripts/build-plugin.test.ts', title = "builds pico/models with this platform's pi-natives addon at native/, beside dist/ where its bundle loads pi-natives from, under one version however often it builds" }
+catcher = { test = 'scripts/build-plugin.test.ts', title = "builds pico/pi with this platform's pi-natives addon at native/, beside dist/ where its bundle loads pi-natives from, under one version however often it builds" }
 
 [[mutant]]
 id = 'build-plugin: the version ignores the tsconfig.json bun compiles the sources with'

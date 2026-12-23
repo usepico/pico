@@ -5,7 +5,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { everyCase, everyCaseReport, servesEveryCase } from "../test/disk-plugins.ts";
-import { authFile, fakeAnthropic, said, serve } from "@usepico/models/testing";
+import { authFile, fakeAnthropic, said, serve } from "@usepico/pi/testing";
 import {
   clientOf,
   created,
@@ -259,7 +259,7 @@ describe("the compiled pico-runtime", () => {
         const auth = yield* authFile(`${root}/auth/agent.db`, "sk-ant-test-0123456789");
         yield* writeFile(
           `${home}/user/pico.toml`,
-          `[plugins."@usepico/models"]\nauthFile = "${auth}"\n\n[plugins."@usepico/base"]\ncwd = false\n`,
+          `[plugins."@usepico/pi"]\nauthFile = "${auth}"\n\n[plugins."@usepico/base"]\ncwd = false\n`,
         );
         const provider = fakeAnthropic(() => [said("Hello from the fake model.")]);
         const skill = `${root}/.agents/skills/greet/SKILL.md`;

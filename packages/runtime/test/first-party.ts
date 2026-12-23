@@ -76,6 +76,7 @@ const plugins = [
   "markdown-ui",
   "mermaid-ui",
   "models",
+  "pi",
   "profiles",
   "repl",
   "rewind",

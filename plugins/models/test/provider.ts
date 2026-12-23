@@ -1,102 +1,106 @@
-// Fixtures the pico/models provider tests share.
+// Runs the real pico/models on a real kernel beside plugins that register providers of their own.
+import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import { type Message, type ModelRef, type Tool, ToolCallId, ToolName } from "@usepico/models/api";
-import type { Block } from "@usepico/models/testing";
-import { fakeModel, status } from "./fake-model.ts";
-import {
-  authFile,
-  copilotKey,
-  type ReplyOutput,
-  request,
-  startModels,
-  tempDir,
-  user,
-} from "./models.ts";
+import { type Script, withKernel } from "@usepico/kernel/testing";
+import { Action, type ActionFailed, ActionName, Actions, Hooks, Plugin } from "@usepico/kernel-api";
+import { models } from "@usepico/models";
+import { type ModelRef, ModelsApi, type Provider } from "@usepico/models/api";
+import { replyWith } from "@usepico/models/testing";
 
-export const started = Effect.gen(function* () {
-  const fake = yield* fakeModel;
-  const dir = yield* tempDir;
-  const file = yield* authFile(dir, { "github-copilot": copilotKey });
-  const models = yield* startModels({ authFile: file }, { fakeUrl: fake.url });
-  return { fake, models };
+const { input, output } = ModelsApi.actions.reply;
+export type ReplyInput = typeof input.Type;
+export type ReplyOutput = typeof output.Type;
+
+export const tiny: ModelRef = { provider: "acme", model: "tiny" };
+
+export const acme: Provider = {
+  provider: "acme",
+  reply: ActionName.make("acme/llm/reply"),
+  models: [
+    { model: "tiny", name: "Tiny", contextWindow: 1000, efforts: [] },
+    { model: "deep", name: "Deep", contextWindow: null, efforts: ["low", "high"] },
+  ],
+};
+
+export const answered = replyWith([{ type: "text", text: "from acme" }]);
+
+interface Behavior {
+  readonly run?: (input: ReplyInput) => Effect.Effect<ReplyOutput, ActionFailed>;
+  readonly beforeListing?: Effect.Effect<void, ActionFailed>;
+  readonly timeout?: Duration.Duration;
+}
+
+const actions = {
+  reply: Action.command({ description: "Send one request to a model.", input, output }),
+  garble: Action.command({ description: "Garble a reply.", input, output: Schema.Json }),
+};
+const AcmeApi = Plugin.api("acme/llm", { actions });
+const BetaApi = Plugin.api("beta/llm", { actions });
+
+// Registers providers and keeps each request the reply action gets. The garble action answers a
+// request with something that is no reply.
+const registering = (
+  providers: ReadonlyArray<Provider>,
+  { run = () => Effect.succeed(answered), beforeListing = Effect.void, timeout }: Behavior = {},
+) => {
+  const requests: Array<ReplyInput> = [];
+  const setup = () =>
+    Effect.as(
+      Hooks.on(
+        ModelsApi.hooks.providers,
+        (registered) => Effect.as(beforeListing, [...registered, ...providers]),
+        { stage: "extend", ...(timeout === undefined ? {} : { timeout }) },
+      ),
+      {
+        reply: {
+          run: (request: ReplyInput) =>
+            Effect.suspend(() => {
+              requests.push(request);
+              return run(request);
+            }),
+        },
+        garble: { run: () => Effect.succeed({ _tag: "Reply" }) },
+      },
+    );
+  return { requests, spec: { requires: [ModelsApi], setup } as const };
+};
+
+export const acmePlugin = (providers: ReadonlyArray<Provider>, behavior?: Behavior) => {
+  const { requests, spec } = registering(providers, behavior);
+  return { definition: Plugin.define(AcmeApi, spec), requests };
+};
+
+export const betaPlugin = (providers: ReadonlyArray<Provider>) => {
+  const { requests, spec } = registering(providers);
+  return { definition: Plugin.define(BetaApi, spec), requests };
+};
+
+export const withModels = <A>(
+  plugins: ReadonlyArray<ReturnType<typeof acmePlugin | typeof betaPlugin>>,
+  script: Script<A>,
+) =>
+  withKernel(
+    [
+      ["models", models],
+      ...plugins.map(({ definition }, at) => [`plugin-${at}`, definition] as const),
+    ],
+    script,
+  );
+
+// The answer, or the message the call failed with.
+const outcome = <A, R>(call: Effect.Effect<A, ActionFailed, R>) =>
+  Effect.map(Effect.result(call), (result) =>
+    Result.isFailure(result) ? { failed: result.failure.message } : result.success,
+  );
+
+export const check = (model: ModelRef) => outcome(Actions.call(ModelsApi.actions.check, { model }));
+
+export const reply = (request: ReplyInput) =>
+  outcome(Actions.call(ModelsApi.actions.reply, request));
+
+export const ask = (model: ModelRef): ReplyInput => ({
+  model,
+  messages: [{ role: "user", parts: [{ type: "text", text: "Hi." }] }],
 });
-
-export const signedCall: ReadonlyArray<Block> = [
-  { type: "thinking", text: "plan", signature: "sig-1" },
-  { type: "text", text: "Echoing." },
-  { type: "call", id: "call_1", name: "test_echo", input: { value: 1 } },
-];
-
-export const tools: ReadonlyArray<Tool> = [
-  { name: ToolName.make("test_echo"), description: "Answer the input.", input: { type: "object" } },
-  { name: ToolName.make("test_later"), description: "Not called here.", input: { type: "object" } },
-];
-
-export const reply1 = (result: ReplyOutput) => {
-  if (result._tag !== "Reply") throw new Error(`expected a reply, got ${JSON.stringify(result)}`);
-  return result;
-};
-
-export const sent = (body: unknown): unknown => {
-  if (typeof body !== "object" || body === null) return undefined;
-  return "messages" in body ? body.messages : "input" in body ? body.input : undefined;
-};
-
-export const toolNames = (body: unknown): unknown =>
-  typeof body === "object" && body !== null && "tools" in body && Array.isArray(body.tools)
-    ? body.tools.map((tool: { readonly name: string }) => tool.name)
-    : undefined;
-
-// The first reply, its call's result, and the turn after them, as core's Context holds them.
-export const afterCall = (ref: ModelRef, first: ReplyOutput, edit = (m: Message) => m) => {
-  const { content, native } = reply1(first);
-  const assistant: Message = {
-    role: "assistant",
-    model: ref,
-    parts: content,
-    ...(native === undefined ? {} : { native }),
-  };
-  const result: Message = {
-    role: "result",
-    call: ToolCallId.make("call_1"),
-    failed: false,
-    parts: [{ type: "text", text: "1" }],
-  };
-  return [user("Echo 1."), edit(assistant), result];
-};
-
-export const ollama: ModelRef = { provider: "ollama-cloud", model: "beam" };
-
-export const shared = (name: string) =>
-  ({ type: "call", id: ToolCallId.make("call_0"), name: ToolName.make(name), input: {} }) as const;
-
-export const sharedResult = (text: string): Message => ({
-  role: "result",
-  call: ToolCallId.make("call_0"),
-  failed: false,
-  parts: [{ type: "text", text }],
-});
-
-export const toolResultNames = (body: unknown) =>
-  Schema.decodeUnknownSync(
-    Schema.Array(
-      Schema.Struct({ role: Schema.String, tool_name: Schema.optionalKey(Schema.String) }),
-    ),
-  )(sent(body))
-    .filter(({ role }) => role === "tool")
-    .map(({ tool_name }) => tool_name);
-
-// Ollama's request names the tool of each result, which Anthropic's and OpenAI's do not.
-export const resultNames = (messages: ReadonlyArray<Message>) =>
-  Effect.gen(function* () {
-    const fake = yield* fakeModel;
-    const file = yield* authFile(yield* tempDir, {
-      "github-copilot": copilotKey,
-      "ollama-cloud": "ollama-key-1",
-    });
-    const models = yield* startModels({ authFile: file }, { fakeUrl: fake.url });
-    fake.answer([status(400, {}, '{"error":"stop here"}')]);
-    yield* models.reply(request(ollama, [user("Go."), ...messages]));
-    return toolResultNames(fake.seen[0]?.body);
-  });

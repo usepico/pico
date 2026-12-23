@@ -1,6 +1,6 @@
-// Runs pico/files on a real kernel with the real pico/transcript, pico/models, whose requests a
-// fetch double of Anthropic's endpoint answers, pico/loop and pico/tools, with a home directory
-// the test gives, and a test plugin that calls the loop's and pico/files' actions.
+// Runs pico/files on a real kernel with the real pico/transcript, pico/models and pico/pi, whose
+// requests a fetch double of Anthropic's endpoint answers, pico/loop and pico/tools, with a home
+// directory the test gives, and a test plugin that calls the loop's and pico/files' actions.
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -12,7 +12,9 @@ import { FilesApi } from "@usepico/files/api";
 import { loop } from "@usepico/loop";
 import { InputId, LoopApi } from "@usepico/loop/api";
 import { runEnds, until } from "@usepico/loop/testing";
-import { anthropicModels, fable, fakeAnthropic, type Reply } from "@usepico/models/testing";
+import { models } from "@usepico/models";
+import { fable } from "@usepico/models/testing";
+import { anthropicPi, fakeAnthropic, type Reply } from "@usepico/pi/testing";
 import { tools } from "@usepico/tools";
 import { transcript } from "@usepico/transcript";
 import { SessionId } from "@usepico/transcript/api";
@@ -92,11 +94,12 @@ export const withFiles = <A>(dir: string, script: Script<A>, replies: ReadonlyAr
   Effect.gen(function* () {
     const fake = fakeAnthropic(replies);
     const data = `${dir}/data`;
-    const models = yield* anthropicModels(fake, data);
+    const pi = yield* anthropicPi(fake, data);
     const result = yield* withKernel(
       [
         ["transcript", transcript],
-        ["models", models.definition, models.settings],
+        ["models", models],
+        ["pi", pi.definition, pi.settings],
         ["loop", loop],
         ["tools", tools],
         ["files", files],

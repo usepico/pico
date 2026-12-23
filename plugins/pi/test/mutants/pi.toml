@@ -1,0 +1,590 @@
+select = [
+  'plugins/pi/**',
+  'plugins/models/src/**',
+  'packages/kernel/src/**',
+  'packages/kernel-api/src/**',
+  '!plugins/pi/test/mutants/**',
+]
+
+[[mutant]]
+id = "pi: reply's refusal of a model loses the catalog's reason"
+file = 'plugins/pi/src/index.ts'
+find = '                const target = yield* inCatalog(model);'
+replace = '                const target = yield* Effect.orDie(inCatalog(model));'
+catcher = { test = 'plugins/pi/src/unsupported.test.ts', title = 'refuse cursor/claude-4-sonnet, naming why' }
+
+[[mutant]]
+id = "pi: a model's effort is not sent"
+file = 'plugins/pi/src/call-model.ts'
+find = '''
+          ...(reasoning === undefined ? {} : { reasoning }),
+'''
+replace = ''
+catcher = { test = 'plugins/pi/src/reply.test.ts', title = "sends a model's effort as its reasoning effort, and none without one" }
+
+[[mutant]]
+id = 'pi: cacheKey does not reach the provider'
+file = 'plugins/pi/src/call-model.ts'
+find = '''
+          ...(cacheKey === undefined ? {} : { sessionId: cacheKey }),
+          ...(reasoning'''
+replace = '          ...(reasoning'
+catcher = { test = 'plugins/pi/src/reply.test.ts', title = 'sends cacheKey as the OpenAI prompt cache key, and without it the key pi-ai makes up for each request' }
+
+[[mutant]]
+id = 'pi: only the first tool is sent'
+file = 'plugins/pi/src/request.ts'
+find = '  tools: request.tools.map(toolOf),'
+replace = '  tools: request.tools.slice(0, 1).map(toolOf),'
+catcher = { test = 'plugins/pi/src/provider.test.ts', title = 'answers a anthropic-messages reply with its parts, the 4 usage numbers and native, offering every tool given' }
+
+[[mutant]]
+id = 'pi: a result names the first call with its id'
+file = 'plugins/pi/src/request.ts'
+find = 'for (const [id, called] of own) names.set(id, called);'
+replace = 'for (const [id, called] of own) if (!names.has(id)) names.set(id, called);'
+catcher = { test = 'plugins/pi/src/provider.test.ts', title = "names each result's tool after the latest call with its id" }
+
+[[mutant]]
+id = 'pi: the results of calls that share an id all name the last call'
+file = 'plugins/pi/src/request.ts'
+find = '(called !== undefined && called.length > 1 ? called.shift() : called?.[0])'
+replace = 'called?.at(-1)'
+catcher = { test = 'plugins/pi/src/provider.test.ts', title = 'names the results of calls that share an id after each call in order' }
+
+[[mutant]]
+id = 'pi: settings take roles'
+file = 'plugins/pi/src/settings.ts'
+find = 'Schema.Struct({ authFile: Schema.optionalKey(Schema.String) })'
+replace = 'Schema.Struct({ authFile: Schema.optionalKey(Schema.String), roles: Schema.optionalKey(Schema.Unknown) })'
+catcher = { test = 'plugins/pi/src/settings.test.ts', title = 'take authFile alone, and refuse roles' }
+
+[[mutant]]
+id = "pi: omp's agent.db is looked for outside its agent directory"
+file = 'plugins/pi/src/index.ts'
+find = '/.omp/agent/agent.db`'
+replace = '/.omp/agent.db`'
+catcher = { test = 'plugins/pi/src/settings.test.ts', title = "read omp's agent.db under the homedir, not under HOME, when authFile is not set, and authFile when it is" }
+
+[[mutant]]
+id = "pi: omp's agent.db is looked for under HOME"
+file = 'plugins/pi/src/index.ts'
+find = '`${homedir}/.omp/agent/agent.db`'
+replace = '`${Bun.env.HOME}/.omp/agent/agent.db`'
+catcher = { test = 'plugins/pi/src/settings.test.ts', title = "read omp's agent.db under the homedir, not under HOME, when authFile is not set, and authFile when it is" }
+
+[[mutant]]
+id = "pi: setup leaves a copy of omp's logins a crash left"
+file = 'plugins/pi/src/index.ts'
+find = '        yield* Effect.flatMap(FileSystem.FileSystem, (fs) => ownDir(fs, copies)).pipe('
+replace = '        yield* Effect.flatMap(FileSystem.FileSystem, () => Effect.void).pipe('
+catcher = { test = 'plugins/pi/src/credentials.test.ts', title = "leave no copy of omp's logins in pico's data dir, also one a crash left there" }
+
+[[mutant]]
+id = 'pi: a reply keeps no native'
+file = 'plugins/pi/src/native.ts'
+find = '''
+  native: nativeOf(message),
+'''
+replace = ''
+catcher = { test = 'plugins/pi/src/provider.test.ts', title = 'answers a anthropic-messages reply with its parts, the 4 usage numbers and native, offering every tool given' }
+
+[[mutant]]
+id = 'pi: cache writes are dropped'
+file = 'plugins/pi/src/native.ts'
+find = '    cacheWrite: message.usage.cacheWrite,'
+replace = '    cacheWrite: 0,'
+catcher = { test = 'plugins/pi/src/provider.test.ts', title = 'answers a anthropic-messages reply with its parts, the 4 usage numbers and native, offering every tool given' }
+
+[[mutant]]
+id = 'pi: a reply cut by the output limit reads as ended'
+file = 'plugins/pi/src/native.ts'
+find = '  stop: message.stopReason === "length" ? "length" : "end",'
+replace = '  stop: "end",'
+catcher = { test = 'plugins/pi/src/provider.test.ts', title = 'answers a reply the output limit cut with stop length' }
+
+[[mutant]]
+id = 'pi: a call to a tool no tool can be named answers a reply'
+file = 'plugins/pi/src/native.ts'
+find = '''
+    if (!isToolName(block.name))
+'''
+replace = '''
+    if (false)
+'''
+catcher = { test = 'plugins/pi/src/reply.test.ts', title = 'answers a reply whose call has a tool name no tool can have as Rejected, naming the call, and sends it once' }
+
+[[mutant]]
+id = 'pi: a call without an id answers a reply'
+file = 'plugins/pi/src/native.ts'
+find = '    if (!isToolCallId(block.id)) return'
+replace = '    if (false) return'
+catcher = { test = 'plugins/pi/src/reply.test.ts', title = 'answers a reply whose call has no call id as Rejected, naming the call, and sends it once' }
+
+[[mutant]]
+id = 'pi: a reply with a call no caller can run is rejected without naming it'
+file = 'plugins/pi/src/call-model.ts'
+find = '''
+          ? rejected(content)
+'''
+replace = '''
+          ? rejected("")
+'''
+catcher = { test = 'plugins/pi/src/reply.test.ts', title = 'answers a reply whose call has a tool name no tool can have as Rejected, naming the call, and sends it once' }
+
+[[mutant]]
+id = 'pi: a native call no tool can be named replays its signatures'
+file = 'plugins/pi/src/native.ts'
+find = '''
+    name: ToolName,
+'''
+replace = '''
+    name: Schema.String,
+'''
+catcher = { test = 'plugins/pi/src/provider.test.ts', title = 'replays a reply whose native holds a call no tool can have from its parts alone' }
+
+[[mutant]]
+id = 'pi: a native call without an id replays its signatures'
+file = 'plugins/pi/src/native.ts'
+find = '''
+    id: ToolCallId,
+'''
+replace = '''
+    id: Schema.String,
+'''
+catcher = { test = 'plugins/pi/src/provider.test.ts', title = 'replays a reply whose native holds a call without an id from its parts alone' }
+
+[[mutant]]
+id = "pi: a call's input that is not an object replays as {}"
+file = 'plugins/pi/src/native.ts'
+find = 'const toolArguments = (input: Schema.Json) => input as Record<string, unknown>;'
+replace = 'const toolArguments = (_input: Schema.Json) => ({});'
+catcher = { test = 'plugins/pi/src/provider.test.ts', title = "replays a call's input as it was given, though the input is not an object" }
+
+[[mutant]]
+id = 'pi: a native call whose input is not an object drops the native'
+file = 'plugins/pi/src/native.ts'
+find = '''
+    arguments: Schema.Json,
+'''
+replace = '''
+    arguments: Schema.Record(Schema.String, Schema.Json),
+'''
+catcher = { test = 'plugins/pi/src/provider.test.ts', title = "replays its own reply with signed thinking whole, though a call's input is not an object" }
+
+[[mutant]]
+id = 'pi: replay drops native'
+file = 'plugins/pi/src/native.ts'
+find = '  if (Option.isNone(native)) return plain;'
+replace = '  return plain;'
+catcher = { test = 'plugins/pi/src/provider.test.ts', title = 'replays a reply to the model that wrote it with its signed thinking' }
+
+[[mutant]]
+id = 'pi: an edited reply replays its native whole'
+file = 'plugins/pi/src/native.ts'
+find = '  return Equal.equals(partsOf(signed.content), message.parts)'
+replace = '  return true'
+catcher = { test = 'plugins/pi/src/provider.test.ts', title = 'replays a reply a plugin edited, or another model wrote, without its signatures' }
+
+[[mutant]]
+id = "pi: another model's reply replays with its native"
+file = 'plugins/pi/src/native.ts'
+find = '  const native = sameModel ? decodeNative(message.native) : Option.none();'
+replace = '  const native = decodeNative(message.native);'
+catcher = { test = 'plugins/pi/src/provider.test.ts', title = 'replays a reply a plugin edited, or another model wrote, without its signatures' }
+
+[[mutant]]
+id = 'pi: a tool call in native replays without its fields'
+file = 'plugins/pi/src/native.ts'
+find = '''
+    arguments: Schema.Json,
+'''
+replace = ''
+catcher = { test = 'plugins/pi/src/provider.test.ts', title = 'replays a reply whose native holds a block that lacks the fields pi-ai reads from its parts alone' }
+
+[[mutant]]
+id = "pi: missing credentials get pi-ai's message"
+file = 'plugins/pi/src/call-model.ts'
+find = '''
+        refusal === undefined
+'''
+replace = '''
+        refusal === undefined || Math.random() < 2
+'''
+catcher = { test = 'plugins/pi/src/credentials.test.ts', title = 'fail a call naming the file and the provider when the file holds no credentials for it' }
+
+[[mutant]]
+id = 'pi: an echoed key reaches the caller'
+file = 'plugins/pi/src/call-model.ts'
+find = '      .reduce((text, secret) => text.replaceAll(secret, "***"), error.message)'
+replace = '      .reduce((text) => text, error.message)'
+catcher = { test = 'plugins/pi/src/provider.test.ts', title = "anthropic-messages: keeps the key it sent out of a failure that echoes it, and drops pi-ai's local file lines" }
+
+[[mutant]]
+id = 'pi: a login token pi-ai sends reaches the caller'
+file = 'plugins/pi/src/call-model.ts'
+find = '''
+        ...guard.secrets(),
+'''
+replace = ''
+catcher = { test = 'plugins/pi/src/provider.test.ts', title = 'keeps the login token pi-ai sends out of a failure that echoes it' }
+
+[[mutant]]
+id = 'pi: a token pi-ai sent in the request body reaches the caller'
+file = 'plugins/pi/src/call-model.ts'
+find = '      .replace(jwt, "***"),'
+replace = '      ,'
+catcher = { test = 'plugins/pi/src/provider.test.ts', title = 'keeps a token pi-ai fetched and sent in the request body out of a failure' }
+
+[[mutant]]
+id = 'pi: a key the provider echoes JSON-escaped reaches the caller'
+file = 'plugins/pi/src/call-model.ts'
+find = '  return [secret, escaped, escaped.replaceAll'
+replace = '  return [secret, escaped.replaceAll'
+catcher = { test = 'plugins/pi/src/provider.test.ts', title = 'anthropic-messages: keeps a key out of a failure that echoes it JSON-escaped' }
+
+[[mutant]]
+id = 'pi: a key the provider echoes with its slashes escaped reaches the caller'
+file = 'plugins/pi/src/call-model.ts'
+find = '  return [secret, escaped, escaped.replaceAll("/", "\\/")];'
+replace = '  return [secret, escaped];'
+catcher = { test = 'plugins/pi/src/provider.test.ts', title = 'anthropic-messages: keeps a key out of a failure that echoes it JSON-escaped with its slashes escaped' }
+
+[[mutant]]
+id = 'pi: a login the provider refused loses the status it answered'
+file = 'plugins/pi/src/call-model.ts'
+find = 'observed._tag === "Rejected" && observed.status !== undefined'
+replace = 'observed._tag === "Rejected" && observed.status === -1'
+catcher = { test = 'plugins/pi/src/credentials.test.ts', title = "fails a call whose login the provider refuses, and leaves the next call's failure its own" }
+
+[[mutant]]
+id = 'pi: an unsupported model reads as supported'
+file = 'plugins/pi/src/catalog.ts'
+find = '  return unsupported === undefined ? found :'
+replace = '  return Math.random() < 2 ? found :'
+catcher = { test = 'plugins/pi/src/unsupported.test.ts', title = 'refuse cursor/claude-4-sonnet, naming why' }
+
+[[mutant]]
+id = 'pi: a Cursor model is supported'
+file = 'plugins/pi/src/unsupported.ts'
+find = '''
+  "cursor-agent": unwatched("Cursor", "HTTP/2 connection"),
+'''
+replace = ''
+catcher = { test = 'plugins/pi/src/unsupported.test.ts', title = 'refuse cursor/claude-4-sonnet, naming why' }
+
+[[mutant]]
+id = 'pi: a GitLab Duo agent model is supported'
+file = 'plugins/pi/src/unsupported.ts'
+find = '''
+  "gitlab-duo-agent": unwatched("GitLab Duo", "WebSocket"),
+'''
+replace = ''
+catcher = { test = 'plugins/pi/src/unsupported.test.ts', title = 'refuse gitlab-duo-agent/claude_sonnet_4_6_vertex, naming why' }
+
+[[mutant]]
+id = 'pi: an Antigravity CLI model is supported'
+file = 'plugins/pi/src/unsupported.ts'
+find = '''
+  "antigravity-acp":
+'''
+replace = '''
+  "antigravity-acp-off":
+'''
+catcher = { test = 'plugins/pi/src/unsupported.test.ts', title = 'refuse antigravity-cli/claude-opus-5-5, naming why' }
+
+[[mutant]]
+id = 'pi: a model pi-ai cannot chat with is supported'
+file = 'plugins/pi/src/unsupported.ts'
+find = '  if (!isBuiltinApi(api)) return'
+replace = '  if (Math.random() > 2) return'
+catcher = { test = 'plugins/pi/src/unsupported.test.ts', title = 'refuse openai/text-embedding-3-large, naming why' }
+
+[[mutant]]
+id = "pi: a google-vertex model signed with Google's credentials is supported"
+file = 'plugins/pi/src/unsupported.ts'
+find = '''
+  if (provider === "google-vertex" && api !== "google-vertex") return ambientGoogle;
+'''
+replace = ''
+catcher = { test = 'plugins/pi/src/unsupported.test.ts', title = 'refuse google-vertex/claude-fable-5@default, naming why' }
+
+[[mutant]]
+id = "pi: omp's .env files stay in the process environment"
+file = 'plugins/pi/src/pi.ts'
+find = '''
+    for (const name of Object.keys(Bun.env)) if (!Object.hasOwn(before, name)) delete Bun.env[name];
+'''
+replace = ''
+catcher = { test = 'plugins/pi/src/environment.test.ts', title = "leaves the process environment as it was, though omp's .env files set variables, and writes no file under omp's directory or the working directory, while it loads and sends" }
+
+[[mutant]]
+id = "pi: child processes inherit pico's PI_CONFIG_DIR"
+file = 'plugins/pi/src/pi-files.ts'
+find = '''
+      if (value === undefined) delete Bun.env[name];
+'''
+replace = '''
+      if (value === undefined) void 0;
+'''
+catcher = { test = 'plugins/pi/src/environment.test.ts', title = "leaves the process environment as it was, though omp's .env files set variables, and writes no file under omp's directory or the working directory, while it loads and sends" }
+
+[[mutant]]
+id = "pi: pi-ai writes omp's install id"
+file = 'plugins/pi/src/pi-files.ts'
+find = '''
+    getInstallId();
+'''
+replace = ''
+catcher = { test = 'plugins/pi/src/environment.test.ts', title = "leaves the process environment as it was, though omp's .env files set variables, and writes no file under omp's directory or the working directory, while it loads and sends" }
+
+[[mutant]]
+id = "pi: pi-ai writes under omp's directories and asks npm for Codex's version"
+file = 'plugins/pi/src/index.ts'
+find = '''
+          yield* keepPiFilesOut(homedir);
+'''
+replace = ''
+catcher = { test = 'plugins/pi/src/environment.test.ts', title = "leaves the process environment as it was, though omp's .env files set variables, and writes no file under omp's directory or the working directory, while it loads and sends" }
+
+[[mutant]]
+id = "pi: pi-ai's own files land under ~/.omp"
+file = 'plugins/pi/src/pi-files.ts'
+find = '''
+    setAgentDir(`${nowhere}/agent`);
+'''
+replace = ''
+catcher = { test = 'plugins/pi/src/own-process.test.ts', title = 'writes no file under HOME, its XDG directories or the working directory, contacts nothing but the model endpoint, and leaves its environment as it was, while it loads and sends' }
+
+[[mutant]]
+id = "pi: pi-ai looks up Codex's version on npm"
+file = 'plugins/pi/src/pi-files.ts'
+find = '''
+    Bun.env.NODE_ENV = "test";
+'''
+replace = ''
+catcher = { test = 'plugins/pi/src/own-process.test.ts', title = 'writes no file under HOME, its XDG directories or the working directory, contacts nothing but the model endpoint, and leaves its environment as it was, while it loads and sends' }
+
+[[mutant]]
+id = "pi: pi-ai's files follow $XDG_STATE_HOME into omp's directory"
+file = 'plugins/pi/src/pi-files.ts'
+find = '''
+    for (const name of ["XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"]) delete Bun.env[name];
+'''
+replace = ''
+catcher = { test = 'plugins/pi/src/own-process.test.ts', title = 'writes no file under HOME, its XDG directories or the working directory, contacts nothing but the model endpoint, and leaves its environment as it was, while it loads and sends' }
+
+[[mutant]]
+id = 'pi: a tool reaches pi-ai strict, so OpenAI makes its optional fields required'
+file = 'plugins/pi/src/request.ts'
+find = '''
+  strict: false,
+'''
+replace = ''
+catcher = { test = 'plugins/pi/src/reply.test.ts', title = 'sends every tool to OpenAI with strict false, so an optional field stays optional and a free-form one stays free-form' }
+
+[[mutant]]
+id = 'pi: setup starts loading pi-ai'
+file = 'plugins/pi/src/index.ts'
+find = '''
+        yield* Hooks.on(
+          KernelApi.hooks.started,
+          () => Effect.asVoid(Effect.forkIn(loaded, scope)),
+          { stage: "extend" },
+        );
+'''
+replace = '        yield* Effect.forkIn(loaded, scope);'
+catcher = { test = 'plugins/pi/src/own-process.test.ts', title = "loads pi-ai after the boot, so a load that holds the thread past a setup's deadline leaves the plugin set up next on, and starts it without any call" }
+
+[[mutant]]
+id = 'pi: the boot waits for pi-ai to load'
+file = 'plugins/pi/src/index.ts'
+find = '() => Effect.asVoid(Effect.forkIn(loaded, scope)),'
+replace = '() => Effect.asVoid(Effect.orDie(loaded)),'
+catcher = { test = 'plugins/pi/src/load.test.ts', title = 'starts after the boot, without any call' }
+
+[[mutant]]
+id = 'pi: every call and the boot start their own pi-ai load'
+file = 'plugins/pi/src/index.ts'
+find = 'Effect.map(Effect.cached(Effect.forkIn(effect, scope)), Effect.flatMap(Fiber.join));'
+replace = 'Effect.succeed(Effect.flatMap(Effect.forkIn(effect, scope), Fiber.join));'
+catcher = { test = 'plugins/pi/src/load.test.ts', title = 'runs once for the boot and every call made while it runs' }
+
+[[mutant]]
+id = "pi: pi-natives prunes omp's own natives directory"
+file = 'plugins/pi/src/pi.ts'
+find = '''
+  Bun.env.PI_NATIVES_DIR = Bun.fileURLToPath(new URL("../native", import.meta.url));
+'''
+replace = ''
+catcher = { test = 'plugins/pi/src/own-process.test.ts', title = 'writes no file under HOME, its XDG directories or the working directory, contacts nothing but the model endpoint, and leaves its environment as it was, while it loads and sends' }
+
+[[mutant]]
+id = 'pi: the catalog takes a model it lacks'
+file = 'plugins/pi/src/in-catalog.ts'
+find = 'return typeof found === "string"'
+replace = 'return typeof found === "string" && found === ""'
+catcher = { test = 'plugins/pi/src/unsupported.test.ts', title = 'are told from one pi-catalog lacks, which pico/pi/reply refuses by name' }
+
+[[mutant]]
+id = "pi: omp's install id is looked up under HOME, not the homedir"
+file = 'plugins/pi/src/index.ts'
+find = 'yield* keepPiFilesOut(homedir);'
+replace = 'yield* keepPiFilesOut(Bun.env.HOME ?? homedir);'
+catcher = { test = 'plugins/pi/src/own-process.test.ts', title = "sends the install id omp left under the homedir pico hands it, not the one omp left under HOME" }
+
+[[mutant]]
+id = "pi: pi-ai's files go under PI_CONFIG_DIR taken relative to the homedir, not to os.homedir()"
+file = 'plugins/pi/src/pi-files.ts'
+find = 'Bun.env.PI_CONFIG_DIR = configDirAt(nowhere);'
+replace = 'Bun.env.PI_CONFIG_DIR = relativeTo(home, nowhere);'
+catcher = { test = 'plugins/pi/src/own-process.test.ts', title = "sends an install id of its own, not the one omp left under HOME, when the homedir pico hands it has none, and writes nothing under HOME" }
+
+[[mutant]]
+id = "pi: omp's install id is read with PI_CONFIG_DIR taken relative to the homedir, not to os.homedir()"
+file = 'plugins/pi/src/pi-files.ts'
+find = 'configDirAt((yield* ompInstallId(omp)) ? omp : nowhere)'
+replace = 'relativeTo(home, (yield* ompInstallId(omp)) ? omp : nowhere)'
+catcher = { test = 'plugins/pi/src/own-process.test.ts', title = "sends the install id omp left under the homedir pico hands it, not the one omp left under HOME" }
+
+[[mutant]]
+id = "pi: omp's install id under the homedir is never read"
+file = 'plugins/pi/src/pi-files.ts'
+find = '(yield* ompInstallId(omp)) ? omp : nowhere'
+replace = 'nowhere'
+catcher = { test = 'plugins/pi/src/own-process.test.ts', title = "sends the install id omp left under the homedir pico hands it, and writes none under HOME, when HOME has none" }
+
+[[mutant]]
+id = "pi: an empty PI_CONFIG_DIR sends pi-utils to ~/.omp"
+file = 'plugins/pi/src/pi-files.ts'
+find = 'relativeTo(expandTilde("~"), dir) || ".";'
+replace = 'relativeTo(expandTilde("~"), dir);'
+catcher = { test = 'plugins/pi/src/own-process.test.ts', title = "sends the install id omp left in HOME itself when PI_CONFIG_DIR is / and HOME is the homedir, and writes none of its own" }
+
+[[mutant]]
+id = 'pi: pico reads no login omp still holds in its WAL'
+file = 'plugins/pi/src/credentials.ts'
+find = '    const walOf = Effect.flatMap(fs.exists(`${file}-wal`), (exists) =>'
+replace = '    const walOf = Effect.flatMap(fs.exists(``), (exists) =>'
+catcher = { test = 'plugins/pi/src/credentials.test.ts', title = 'reaches the next call when omp logs in after pico started' }
+
+[[mutant]]
+id = 'pi: an edited reply replays its thinking without its signature'
+file = 'plugins/pi/src/native.ts'
+find = '      ? block.type === "thinking" && block.thinking === part.text'
+replace = '      ? false'
+catcher = { test = 'plugins/pi/src/provider.test.ts', title = 'replays the parts of a reply a plugin edited as edited, and the rest with their signatures' }
+
+[[mutant]]
+id = 'pi: pi-ai sends a request again after a 408'
+file = 'plugins/pi/src/retry-guard.ts'
+find = '  status === 408 || status === 409 || status === 429 || status >= 500;'
+replace = '  status === 409 || status === 429 || status >= 500;'
+catcher = { test = 'plugins/pi/src/retry-guard.test.ts', title = 'anthropic-messages: a 408 ends the call after one request' }
+
+[[mutant]]
+id = 'pi: a usage limit with one key answers that omp holds no credentials'
+file = 'plugins/pi/src/credentials.ts'
+find = '      else if (context.error === undefined) refusal = sealed(provider) ? "Sealed" : "NoCredentials";'
+replace = '      else if (true) refusal = sealed(provider) ? "Sealed" : "NoCredentials";'
+catcher = { test = 'plugins/pi/src/credentials.test.ts', title = 'stays byte for byte as it was through a reply, a usage limit, a refused key and a 503' }
+
+[[mutant]]
+id = 'pi: a JSON-escaped key with text after it shows in a failure'
+file = 'plugins/pi/src/call-model.ts'
+find = 'JSON.stringify(secret).slice(1, -1);'
+replace = 'JSON.stringify(secret).slice(1);'
+catcher = { test = 'plugins/pi/src/provider.test.ts', title = 'anthropic-messages: keeps a key out of a failure that echoes it JSON-escaped, with text after it' }
+
+[[mutant]]
+id = 'pi: pi-utils rewrites an install-id file with text before its id'
+file = 'plugins/pi/src/pi-files.ts'
+find = 'const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;'
+replace = 'const uuid = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;'
+catcher = { test = 'plugins/pi/src/own-process.test.ts', title = "sends an install id of its own, and leaves omp's file as it was, when the install-id omp left under the homedir holds two ids run together" }
+
+[[mutant]]
+id = "pi: pi-ai's loop guard cuts a reply whose thinking repeats"
+file = 'plugins/pi/src/call-model.ts'
+find = '          loopGuard: { enabled: false },'
+replace = '          loopGuard: { enabled: true },'
+catcher = { test = 'plugins/pi/src/retry-guard.test.ts', title = 'openai-responses: answers a reply whose thinking repeats one sentence, after one request' }
+
+[[mutant]]
+id = 'pi: an overloaded error after the reply began is rejected'
+file = 'plugins/pi/src/model-error.ts'
+find = '      (status === undefined || AIError.isTransientStatus(status)));'
+replace = '      (status !== undefined && AIError.isTransientStatus(status)));'
+catcher = { test = 'plugins/pi/src/retry-guard.test.ts', title = 'anthropic-messages: an overloaded error after the reply began is transient, and a 400 pi-ai counts as transient is rejected, after one request each' }
+
+[[mutant]]
+id = 'pi: a stored key pi-ai sends in a request body shows in a failure'
+file = 'plugins/pi/src/credentials.ts'
+find = '    sent.add(key.apiKey);'
+replace = ''
+catcher = { test = 'plugins/pi/src/provider.test.ts', title = 'keeps a token pi-ai fetched and sent in the request body out of a failure' }
+
+[[mutant]]
+id = 'pi: a login token echoed without its scheme shows in a failure'
+file = 'plugins/pi/src/retry-guard.ts'
+find = '      for (const secret of [value, value.replace(scheme, "")])'
+replace = '      for (const secret of [value])'
+catcher = { test = 'plugins/pi/src/provider.test.ts', title = 'keeps the login token pi-ai sends out of a failure that echoes it' }
+
+[[mutant]]
+id = "pi: a slow load loses pico/pi's providers after the hook's default timeout"
+file = 'plugins/pi/src/index.ts'
+find = '{ stage: "extend", timeout: ModelsApi.actions.reply.timeout },'
+replace = '{ stage: "extend" },'
+catcher = { test = 'plugins/pi/src/load.test.ts', title = "is waited for by a reply that asks for pi's providers, however slow, rather than losing them" }
+
+[[mutant]]
+id = 'pi: the providers registered before pico/pi are dropped'
+file = 'plugins/pi/src/index.ts'
+find = '[...registered, ...providers]'
+replace = '[...registered.slice(0, 0), ...providers]'
+catcher = { test = 'plugins/pi/src/reply.test.ts', title = 'leave a provider another plugin registered before them in place, and both answer' }
+
+[[mutant]]
+id = 'pi: a model pico/pi does not support is registered'
+file = 'plugins/pi/src/catalog.ts'
+find = '      .filter((model) => unsupportedBecause(model) === undefined)'
+replace = ''
+catcher = { test = 'plugins/pi/src/reply.test.ts', title = 'answer through pico/pi/reply, and list each chat model with the name, context window and efforts pi-catalog has for it, and no other model' }
+
+[[mutant]]
+id = 'pi: a provider with no supported model is registered'
+file = 'plugins/pi/src/catalog.ts'
+find = '  .filter(({ models }) => models.length > 0);'
+replace = '  .slice();'
+catcher = { test = 'plugins/pi/src/reply.test.ts', title = 'answer through pico/pi/reply, and list each chat model with the name, context window and efforts pi-catalog has for it, and no other model' }
+
+[[mutant]]
+id = 'pi: a model is registered under its id for a name'
+file = 'plugins/pi/src/catalog.ts'
+find = '        name: model.name,'
+replace = '        name: model.id,'
+catcher = { test = 'plugins/pi/src/reply.test.ts', title = 'answer through pico/pi/reply, and list each chat model with the name, context window and efforts pi-catalog has for it, and no other model' }
+
+[[mutant]]
+id = 'pi: a model is registered without its context window'
+file = 'plugins/pi/src/catalog.ts'
+find = '        contextWindow: model.contextWindow,'
+replace = '        contextWindow: null,'
+catcher = { test = 'plugins/pi/src/reply.test.ts', title = 'answer through pico/pi/reply, and list each chat model with the name, context window and efforts pi-catalog has for it, and no other model' }
+
+[[mutant]]
+id = 'pi: a model is registered without its efforts'
+file = 'plugins/pi/src/catalog.ts'
+find = '        efforts: getSupportedEfforts(model),'
+replace = '        efforts: [],'
+catcher = { test = 'plugins/pi/src/reply.test.ts', title = 'answer through pico/pi/reply, and list each chat model with the name, context window and efforts pi-catalog has for it, and no other model' }
+
+[[mutant]]
+id = "pi: a direct call of pico/pi/reply has the kernel's 5 seconds"
+file = 'plugins/pi/src/api.ts'
+find = '''
+      timeout,
+'''
+replace = ''
+catcher = { test = 'plugins/pi/src/reply.test.ts', title = 'may take 10 minutes too when a plugin calls pico/pi/reply itself' }

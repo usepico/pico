@@ -1,11 +1,13 @@
+import type * as DateTime from "effect/DateTime";
+import { localTime } from "@usepico/time-text";
 import type { SessionId } from "@usepico/transcript/api";
-import { type Hit, type ReadMessage, shownLength } from "./api.ts";
+import { type Hit, shownLength } from "./api.ts";
+import type { Message } from "./store.ts";
 
-// at is ISO 8601 in the daemon's local time zone, so its first 16 characters are the local minute.
-const heading = (message: Omit<ReadMessage, "text">) =>
+const heading = (message: Omit<Message, "session" | "text">, zone: DateTime.TimeZone) =>
   [
     `#${message.seq}`,
-    message.at.slice(0, 16).replace("T", " "),
+    localTime(message.at, zone),
     message.role,
     ...(message.from === undefined ? [] : [`from ${message.from}`]),
   ].join(" ");
@@ -13,12 +15,13 @@ const heading = (message: Omit<ReadMessage, "text">) =>
 const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`;
 
 export interface SearchShown {
-  readonly hits: ReadonlyArray<Hit>;
+  readonly matched: ReadonlyArray<{ readonly message: Message; readonly hit: Hit }>;
   readonly total: number;
   readonly offset: number;
   readonly order: "relevance" | "newest";
   readonly own: SessionId | undefined;
   readonly indexing: boolean;
+  readonly zone: DateTime.TimeZone;
 }
 
 const stillIndexing = {
@@ -32,12 +35,12 @@ const firstLine = (
   note: string | undefined,
 ) => [sentence, ...(note === undefined ? [] : [note]), ...others].join(" ");
 
-export const searchText = ({ hits, total, offset, order, own, indexing }: SearchShown) => {
+export const searchText = ({ matched, total, offset, order, own, indexing, zone }: SearchShown) => {
   const note = indexing ? stillIndexing.search : undefined;
   if (total === 0) return firstLine(["No match."], note);
-  if (hits.length === 0)
+  if (matched.length === 0)
     return firstLine([`No match after the first ${offset}; there are ${total}.`], note);
-  const next = offset + hits.length;
+  const next = offset + matched.length;
   const first = firstLine(
     [
       `Matches ${offset + 1}-${next} of ${total}, ${order === "relevance" ? "best" : "newest"} first.`,
@@ -48,9 +51,9 @@ export const searchText = ({ hits, total, offset, order, own, indexing }: Search
   );
   return [
     first,
-    ...hits.map(
-      (hit) =>
-        `${hit.session} ${heading(hit)}${hit.session === own ? " (this session)" : ""}\n${hit.snippet}`,
+    ...matched.map(
+      ({ message, hit }) =>
+        `${hit.session} ${heading(message, zone)}${hit.session === own ? " (this session)" : ""}\n${hit.snippet}`,
     ),
   ].join("\n\n");
 };
@@ -67,10 +70,11 @@ export type ReadShown =
   | { readonly _tag: "Page"; readonly order: "asc" | "desc" };
 
 export const readText = (
-  messages: ReadonlyArray<ReadMessage>,
+  messages: ReadonlyArray<Message>,
   more: boolean,
   how: ReadShown,
   indexing: boolean,
+  zone: DateTime.TimeZone,
 ) => {
   const note = indexing ? stillIndexing.read : undefined;
   const last = messages.at(-1);
@@ -94,7 +98,8 @@ export const readText = (
           ],
     note,
   );
-  return [first, ...messages.map((message) => `${heading(message)}\n${shown(message.text)}`)].join(
-    "\n\n",
-  );
+  return [
+    first,
+    ...messages.map((message) => `${heading(message, zone)}\n${shown(message.text)}`),
+  ].join("\n\n");
 };

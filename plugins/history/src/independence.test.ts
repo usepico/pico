@@ -13,6 +13,7 @@ const allowedPackages = [
   "@usepico/kernel-api",
   "@usepico/loop/api",
   "@usepico/sqlite",
+  "@usepico/time-text",
   "@usepico/tools/api",
   "@usepico/transcript/api",
 ];

@@ -68,18 +68,20 @@ export const search =
       );
       while (yield* forgetHits) found = yield* find;
       const { rows, total } = found;
-      const hits = rows.map((message) => hitOf(message, terms, zone));
+      const matched = rows.map((message) => ({ message, hit: hitOf(message, terms, zone) }));
+      const hits = matched.map(({ hit }) => hit);
       return {
         hits,
         more: offset + hits.length < total,
         total,
         text: searchText({
-          hits,
+          matched,
           total,
           offset,
           order,
           own: input.session,
           indexing: !(yield* Ref.get(caughtUp)),
+          zone,
         }),
       };
     });

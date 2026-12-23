@@ -11,6 +11,7 @@
     "@usepico/kernel-api": "workspace:*",
     "@usepico/loop": "workspace:*",
     "@usepico/sqlite": "workspace:*",
+    "@usepico/time-text": "workspace:*",
     "@usepico/tools": "workspace:*",
     "@usepico/transcript": "workspace:*",
     "effect": "catalog:"

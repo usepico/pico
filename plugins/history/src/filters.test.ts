@@ -103,6 +103,42 @@ describe("pico/history/search filters", () => {
   );
 
   it.effect(
+    "takes the time a match's heading shows as since and keeps that match, though the heading leaves out its milliseconds",
+    () =>
+      withHistory(
+        Effect.gen(function* () {
+          yield* create(S1);
+          const [before, shown] = yield* writeAt(S1, [
+            ["2026-12-18T01:14:04.900Z", user("wren early")],
+            ["2026-12-18T01:14:05.250Z", user("wren shown")],
+          ]);
+          yield* indexed(S1, shown);
+          const found = yield* search({ query: "shown" });
+          const heading = found.text.split("\n")[2] ?? "";
+          const time = heading.split(" ")[2] ?? "";
+          expect(time).toBe("2026-12-18T09:14:05+08:00");
+          expect(yield* newest({})).toEqual([shown, before]);
+          expect(yield* newest({ since: time })).toEqual([shown]);
+        }),
+      ),
+  );
+
+  it.effect(
+    "search and read headings show the second of a message's own instant in a time zone whose offset then had seconds",
+    () =>
+      withHistory(
+        Effect.gen(function* () {
+          yield* create(S1);
+          const [seq] = yield* writeAt(S1, [["1900-01-01T00:00:00.250Z", user("wren of 1900")]]);
+          yield* indexed(S1, seq);
+          const shown = `#${seq} 1900-01-01T08:05:43+08:06 user from pico/server`;
+          expect((yield* search({ query: "wren" })).text.split("\n")[2]).toBe(`${S1} ${shown}`);
+          expect((yield* read({ session: S1 })).text.split("\n")[2]).toBe(shown);
+        }),
+      ),
+  );
+
+  it.effect(
     "search answers the best match first and 8 matches, read 20 messages, unless limit says otherwise, and search says how many match, as its text shows",
     () =>
       withHistory(

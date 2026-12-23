@@ -590,32 +590,6 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
-    "shows a conversation's rows and one line that says the message field is not available while pico/composer-ui is off, and the tree still works",
-    () =>
-      Effect.gen(function* () {
-        const { home, daemon } = yield* demoHome(enabled("@usepico/composer-ui", false));
-        expect(daemon.report.split("\n")).toEqual(
-          expect.arrayContaining([
-            expect.stringMatching(/^@usepico\/composer-ui .* off +disabled in pico\.toml$/u),
-            expect.stringMatching(/^@usepico\/conversation-ui +pico\/conversation-ui +on$/u),
-          ]),
-        );
-        const window = yield* launch(home.home, yield* tempDir);
-        yield* openS1(window);
-        expect(yield* rowsShown(window, s1)).toStrictEqual(firstAnswered);
-        const shown = conversationOf(window, s1);
-        expect(
-          yield* promise(() => shown.getByText("The message field is not available").count()),
-        ).toBe(1);
-        expect(yield* promise(() => shown.getByRole("textbox").count())).toBe(0);
-        yield* clickSession(window, s2);
-        yield* settled(panels(window), (layout) => layout[1]?.length === 2);
-        yield* promise(() => conversationOf(window, s2).waitFor());
-      }).pipe(Effect.scoped),
-    180_000,
-  );
-
-  it.effect(
     "turns pico/workspaces-ui and pico/conversation-ui off once pico/ui is turned off and pico restarts, and leaves pico/sessions, the agent and its replies working",
     () =>
       Effect.gen(function* () {

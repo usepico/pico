@@ -25,7 +25,7 @@ describe("a new ULID", () => {
         [1469918176385, 1469918176415, 1469918176416, 1469918177385],
         newUlidAt,
       );
-      expect(ids.toSorted()).toStrictEqual(ids);
+      expect([...new Set(ids)].toSorted()).toStrictEqual(ids);
     }),
   );
 

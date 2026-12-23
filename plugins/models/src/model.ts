@@ -14,7 +14,7 @@ export const Usage = Schema.Struct({
   cacheWrite: Schema.Finite,
 }).annotate({
   description:
-    "Token counts. input excludes cached tokens: cacheRead counts those read from the provider's cache and cacheWrite those written to it, and the three add up to the tokens the request sent. output is the whole output, thinking included.",
+    "Token counts. input excludes cached tokens: cacheRead counts those read from the provider's cache and cacheWrite those written to it, and the three add up to the tokens the request sent. output is the whole output, thinking included. A count the provider did not report is 0.",
 });
 export type Usage = typeof Usage.Type;
 

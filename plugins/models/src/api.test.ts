@@ -81,7 +81,10 @@ describe("Usage", () => {
   it("says in its JSON Schema how its 4 numbers count a request's tokens", () => {
     const { description } = Schema.toJsonSchemaDocument(Usage).schema;
     expect(description).toMatch(/input excludes cached tokens/u);
-    expect(description).toMatch(/cacheRead.*cacheWrite.*add up to the tokens the request sent/u);
+    expect(description).toMatch(/cacheRead counts those read from the provider's cache/u);
+    expect(description).toMatch(/cacheWrite those written to it/u);
+    expect(description).toMatch(/the three add up to the tokens the request sent/u);
     expect(description).toMatch(/output is the whole output, thinking included/u);
+    expect(description).toMatch(/A count the provider did not report is 0/u);
   });
 });

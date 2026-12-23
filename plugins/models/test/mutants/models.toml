@@ -707,10 +707,24 @@ file = 'plugins/models/src/model.ts'
 find = '''
 }).annotate({
   description:
-    "Token counts. input excludes cached tokens: cacheRead counts those read from the provider's cache and cacheWrite those written to it, and the three add up to the tokens the request sent. output is the whole output, thinking included.",
+    "Token counts. input excludes cached tokens: cacheRead counts those read from the provider's cache and cacheWrite those written to it, and the three add up to the tokens the request sent. output is the whole output, thinking included. A count the provider did not report is 0.",
 });
 '''
 replace = '''
 });
 '''
+catcher = { test = 'plugins/models/src/api.test.ts', title = "says in its JSON Schema how its 4 numbers count a request's tokens" }
+
+[[mutant]]
+id = 'models: Usage swaps what cacheRead and cacheWrite count'
+file = 'plugins/models/src/model.ts'
+find = "cacheRead counts those read from the provider's cache and cacheWrite those written to it"
+replace = "cacheWrite counts those read from the provider's cache and cacheRead those written to it"
+catcher = { test = 'plugins/models/src/api.test.ts', title = "says in its JSON Schema how its 4 numbers count a request's tokens" }
+
+[[mutant]]
+id = 'models: Usage does not say what an unreported count is'
+file = 'plugins/models/src/model.ts'
+find = ' A count the provider did not report is 0.'
+replace = ''
 catcher = { test = 'plugins/models/src/api.test.ts', title = "says in its JSON Schema how its 4 numbers count a request's tokens" }

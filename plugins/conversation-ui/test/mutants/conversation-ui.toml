@@ -396,3 +396,17 @@ file = 'plugins/conversation-ui/src/ui/row-list.ts'
 find = '  h.p.class(styles.fallback).children(textOf(row));'
 replace = '  h.p.children(textOf(row));'
 catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'shows a row whose data its RowView cannot read as the same line, in the same style, as a row no plugin draws' }
+
+[[mutant]]
+id = "conversation-ui: a reply shows its markdown as text"
+file = 'plugins/conversation-ui/src/ui/row-views.ts'
+find = '        model.markdown === true'
+replace = '        false'
+catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "draws a reply's heading, list, table in its columns' alignment and ts code block with no # or | of its markdown left, and colors const with --syntax-keyword in the light and then the dark appearance" }
+
+[[mutant]]
+id = "conversation-ui: a reply shows nothing while markdown-ui is off"
+file = 'plugins/conversation-ui/src/ui/row-views.ts'
+find = '          : model.markdown === false && plain(),'
+replace = '          : null,'
+catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "shows replies as plain text while pico/markdown-ui is off, with pico/tree-ui and pico/mermaid-ui off as they require it and the tree, the conversation and sending still working" }

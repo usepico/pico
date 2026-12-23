@@ -1,0 +1,24 @@
+{
+  "name": "@usepico/markdown-ui",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts",
+    "./parse": "./src/parse.ts",
+    "./testing": "./src/testing/index.ts",
+    "./ui": "./src/ui.ts"
+  },
+  "dependencies": {
+    "@pierre/highlights": "catalog:",
+    "@usepico/kernel-api": "workspace:*",
+    "@usepico/ui": "workspace:*",
+    "effect": "catalog:",
+    "entities": "catalog:",
+    "marked": "catalog:"
+  },
+  "devDependencies": {
+    "@usepico/kernel": "workspace:*",
+    "happy-dom": "catalog:"
+  }
+}

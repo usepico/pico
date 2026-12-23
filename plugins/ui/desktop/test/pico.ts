@@ -37,6 +37,7 @@ const finished = (command: ReadonlyArray<string>) =>
 const fixtures = [
   "bad-ui",
   "bare-ui",
+  "broken-md-ui",
   "broken-ui",
   "bubbles-ui",
   "fancy-chat-ui",
@@ -44,6 +45,7 @@ const fixtures = [
   "notes-ui",
   "rival-chat-ui",
   "solarized-ui",
+  "squatter-md-ui",
   "squatter-ui",
   "swatch-a-ui",
   "swatch-b-ui",
@@ -107,8 +109,13 @@ export const replyTo = (text: string) => `Reply to: ${text}`;
 
 export const toolDone = "The command ran.";
 
+const sayPrefix = "say: ";
+
+// The message the fake answers with text, word for word.
+export const saying = (text: string) => `${sayPrefix}${text}`;
+
 // Answers "tool: <command>" by thinking and then running the command with bash, and the bash result
-// with toolDone; any other message with replyTo.
+// with toolDone; "say: <text>" with the text; any other message with replyTo.
 const scripted = (body: unknown, at: number): Reply => {
   const text = textOf(body);
   if (text.startsWith("tool: "))
@@ -116,6 +123,7 @@ const scripted = (body: unknown, at: number): Reply => {
       { type: "thinking", text: "I will run it.", signature: "sig" },
       called(`toolu_${at + 1}`, "bash", { command: text.slice("tool: ".length) }),
     ];
+  if (text.startsWith(sayPrefix)) return [said(text.slice(sayPrefix.length))];
   return [said(text === "" ? toolDone : replyTo(text))];
 };
 

@@ -1,0 +1,19 @@
+select = ['plugins/markdown-ui/src/api.ts', 'plugins/markdown-ui/test/types/**']
+
+[[mutant]]
+id = 'markdown-ui types: every BlockView is one Feature to the type checker'
+file = 'plugins/markdown-ui/src/api.ts'
+find = 'Feature.Service<BlockViewOf<T>>()'
+replace = 'Feature.Service<BlockViewOf<string>>()'
+catcher = { test = 'plugins/markdown-ui/test/types/blocks.type-test.ts', harness = 'typecheck', lines = [
+  '  // @ts-expect-error a BlockView of another type than the api names',
+] }
+
+[[mutant]]
+id = 'markdown-ui types: a BlockView takes any props'
+file = 'plugins/markdown-ui/src/api.ts'
+find = '    props: Schema.Struct({ block: Block }),'
+replace = '    props: Schema.Any,'
+catcher = { test = 'plugins/markdown-ui/test/types/blocks.type-test.ts', harness = 'typecheck', lines = [
+  '// @ts-expect-error a BlockView whose props are not { block }',
+] }

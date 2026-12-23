@@ -1,10 +1,14 @@
 import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
+import * as Feature from "effect/ui/Feature";
 import * as Subscription from "effect/ui/Subscription";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
+import { Markdown } from "@usepico/markdown-ui/api";
+import { UiPlugin } from "@usepico/ui/client";
 import { Row, RowView, rowTypes } from "../api.ts";
 import { workedLabel } from "../duration.ts";
 import { textOf } from "../rows.ts";
@@ -62,7 +66,6 @@ const messageView =
   };
 
 const userView = messageView("User", styles.user, styles.bubble);
-const agentView = messageView("Agent", undefined, styles.assistant);
 
 const User = Html.component({
   name: "UserRow",
@@ -75,15 +78,40 @@ const User = Html.component({
   view: (h) => userView(h, h.props.row),
 });
 
+const ProvidedMessage = UiSchema.TaggedEnum({ Provided: { markdown: Schema.Boolean } });
+
+const markdownName = Markdown[Feature.TypeId].name;
+
+// Feature.render fails the row when no plugin provides Markdown, as while pico/markdown-ui is off,
+// so the reply then shows as plain text.
+const markdownHere = Stream.fromEffect(
+  Effect.map(UiPlugin.provided, (features) =>
+    ProvidedMessage.Provided({ markdown: features.has(markdownName) }),
+  ),
+);
+
 const Assistant = Html.component({
   name: "AssistantRow",
   props: RowProps,
-  model: Schema.Struct({}),
-  message: Schema.Never,
+  model: Schema.Struct({ markdown: Schema.NullOr(Schema.Boolean) }),
+  message: ProvidedMessage,
 }).make({
-  init: () => ({}),
-  update: ($) => $.model,
-  view: (h) => agentView(h, h.props.row),
+  init: () => ({ markdown: null }),
+  update: { Provided: ($, { markdown }) => $.evolve({ markdown: () => markdown }) },
+  subscriptions: () => [Subscription.make("provided", markdownHere)],
+  view: (h, model) => {
+    const data = textData(h.props.row);
+    if (data === undefined) return textLine(h, h.props.row);
+    const plain = () => h.p.class(styles.assistant).children(data.text);
+    return h.div
+      .attr("aria-label", "Agent")
+      .children(
+        h.strong.class(styles.hidden).children("Agent"),
+        model.markdown === true
+          ? Markdown.render(h, { key: "markdown", props: { text: data.text }, fallback: plain })
+          : model.markdown === false && plain(),
+      );
+  },
 });
 
 const ToggleMessage = UiSchema.TaggedEnum({ Toggled: {} });

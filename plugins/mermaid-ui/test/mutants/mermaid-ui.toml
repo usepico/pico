@@ -1,0 +1,67 @@
+select = ['plugins/mermaid-ui/**', '!plugins/mermaid-ui/test/mutants/**']
+
+[[mutant]]
+id = 'mermaid-ui: no fence is claimed'
+file = 'plugins/mermaid-ui/src/ui.ts'
+find = '?.lang.toLowerCase() === "mermaid"'
+replace = '?.lang.toLowerCase() === "mermaid-not"'
+catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "draws a flowchart and a sequence fence as SVG diagrams in the theme's colors, light and then dark without drawing them again, a broken fence as its code block and why, and both as highlighted code blocks once pico/mermaid-ui is off and pico restarts" }
+
+[[mutant]]
+id = 'mermaid-ui: a broken fence keeps its empty diagram'
+file = 'plugins/mermaid-ui/src/ui/diagram.ts'
+find = '    if (failed?.text !== code.text)'
+replace = '    if (true)'
+catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "draws a flowchart and a sequence fence as SVG diagrams in the theme's colors, light and then dark without drawing them again, a broken fence as its code block and why, and both as highlighted code blocks once pico/mermaid-ui is off and pico restarts" }
+
+[[mutant]]
+id = "mermaid-ui: a broken fence says pele's own words"
+file = 'plugins/mermaid-ui/src/ui/diagram.ts'
+find = '? ["Diagram not drawn", error.message.replace(error.snippet, "")]'
+replace = '? ["Error", error.message]'
+catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "draws a flowchart and a sequence fence as SVG diagrams in the theme's colors, light and then dark without drawing them again, a broken fence as its code block and why, and both as highlighted code blocks once pico/mermaid-ui is off and pico restarts" }
+
+[[mutant]]
+id = 'mermaid-ui: diagrams keep their links and images'
+file = 'plugins/mermaid-ui/src/ui/diagram.ts'
+find = '''          links: false,
+          images: false,
+          sanitize,'''
+replace = '''          links: true,
+          images: true,'''
+catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "leaves no img or link in a diagram whose label holds an img tag and whose node has a click directive, and runs none of it" }
+
+[[mutant]]
+id = 'mermaid-ui: diagram nodes keep a color of their own'
+file = 'plugins/mermaid-ui/src/ui/diagram.module.css'
+find = '  --pele-surface: var(--muted);'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "draws a flowchart and a sequence fence as SVG diagrams in the theme's colors, light and then dark without drawing them again, a broken fence as its code block and why, and both as highlighted code blocks once pico/mermaid-ui is off and pico restarts" }
+
+[[mutant]]
+id = 'mermaid-ui: mermaid-ui stays on while markdown-ui is off'
+file = 'plugins/mermaid-ui/src/index.ts'
+find = 'requires: [UiApi, MarkdownUiApi],'
+replace = 'requires: [UiApi],'
+catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "shows replies as plain text while pico/markdown-ui is off, with pico/tree-ui and pico/mermaid-ui off as they require it and the tree, the conversation and sending still working" }
+
+[[mutant]]
+id = 'mermaid-ui: the daemon offers the bundle under another name than its UI plugin'
+file = 'plugins/mermaid-ui/src/api.ts'
+find = 'export const MermaidUiApi = Plugin.api("pico/mermaid-ui", {});'
+replace = 'export const MermaidUiApi = Plugin.api("pico/mermaid-ui-x", {});'
+catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "draws a flowchart and a sequence fence as SVG diagrams in the theme's colors, light and then dark without drawing them again, a broken fence as its code block and why, and both as highlighted code blocks once pico/mermaid-ui is off and pico restarts" }
+
+[[mutant]]
+id = 'mermaid-ui: a diagram keeps the text it was first drawn from'
+file = 'plugins/mermaid-ui/src/ui/diagram.ts'
+find = '            diagram.update(drawn, options);'
+replace = ''
+catcher = { test = 'plugins/mermaid-ui/src/diagram.test.ts', title = "draws the diagram again when its fence's text changes, shows the code block and why once it does not parse, and draws it once it parses again" }
+
+[[mutant]]
+id = 'mermaid-ui: a diagram keeps watching its node after it is gone'
+file = 'plugins/mermaid-ui/src/ui/diagram.ts'
+find = '(diagram) => Effect.sync(() => diagram.destroy()),'
+replace = '() => Effect.void,'
+catcher = { test = 'plugins/mermaid-ui/src/diagram.test.ts', title = "stops watching the diagram's node once the fence is gone" }

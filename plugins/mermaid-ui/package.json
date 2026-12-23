@@ -1,0 +1,22 @@
+{
+  "name": "@usepico/mermaid-ui",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts",
+    "./ui": "./src/ui.ts"
+  },
+  "dependencies": {
+    "@usepico/kernel-api": "workspace:*",
+    "@usepico/markdown-ui": "workspace:*",
+    "@usepico/ui": "workspace:*",
+    "dompurify": "catalog:",
+    "effect": "catalog:",
+    "pele": "catalog:"
+  },
+  "devDependencies": {
+    "@usepico/kernel": "workspace:*",
+    "happy-dom": "catalog:"
+  }
+}

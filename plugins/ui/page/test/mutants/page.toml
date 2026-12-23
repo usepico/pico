@@ -61,7 +61,7 @@ id = 'page transport: abandoning leaves the websocket opening'
 file = 'plugins/ui/page/src/service/loopback.ts'
 find = 'abandon: Effect.sync(() => opened?.close())'
 replace = 'abandon: Effect.void'
-catcher = { test = 'plugins/ui/desktop/src/page/service/connection.test.ts', title = 'gives up opening a websocket to a stopped pico/server within a second of server.json naming another' }
+catcher = { test = 'plugins/ui/desktop/src/page/service/connection.test.ts', title = 'gives up opening a websocket to a stopped pico/server within a second of its server.json going away' }
 
 [[mutant]]
 id = 'page transport: unanswered pings go unnoticed while the socket stays open'

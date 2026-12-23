@@ -1,0 +1,120 @@
+select = ['plugins/markdown-ui/**', '!plugins/markdown-ui/test/mutants/**']
+
+[[mutant]]
+id = 'markdown-ui: a code block takes the whole info string as its lang'
+file = 'plugins/markdown-ui/src/parse.ts'
+find = 'lang: known.lang?.match(/^\S+/u)?.[0] ?? "",'
+replace = 'lang: known.lang ?? "",'
+catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = "turns each top-level block into a block of markdown-ui's type, keyed by its index in the level" }
+
+[[mutant]]
+id = 'markdown-ui: a fence that names no language gets a lang of its own'
+file = 'plugins/markdown-ui/src/parse.ts'
+find = 'lang: known.lang?.match(/^\S+/u)?.[0] ?? "",'
+replace = 'lang: known.lang?.match(/^\S+/u)?.[0] ?? "text",'
+catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = 'gives a fence that names no language the lang ""' }
+
+[[mutant]]
+id = 'markdown-ui: every block of a level has one key'
+file = 'plugins/markdown-ui/src/parse.ts'
+find = 'key: String(index),'
+replace = 'key: "0",'
+catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = "turns each top-level block into a block of markdown-ui's type, keyed by its index in the level" }
+
+[[mutant]]
+id = 'markdown-ui: a task item shows as a plain item'
+file = 'plugins/markdown-ui/src/parse.ts'
+find = 'checked: item.task ? item.checked === true : null,'
+replace = 'checked: null,'
+catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = "keeps the blocks of a list item and a blockquote as levels of their own, with tasks checked or not and an ordered list's start" }
+
+[[mutant]]
+id = 'markdown-ui: a link to a file shows as a link'
+file = 'plugins/markdown-ui/src/parse.ts'
+find = 'return linkable.test(target)'
+replace = 'return target !== ""'
+catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = "parses strong, em, del, code spans, line breaks and web links inline, and keeps other link targets as text" }
+
+[[mutant]]
+id = 'markdown-ui: each update lexes the text again'
+file = 'plugins/markdown-ui/src/memo.ts'
+find = '    if (known.has(key)) {'
+replace = '    if (false) {'
+catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = "answers the blocks it parsed before for a text among the last 500 it parsed, and parses a text again once 500 others came after it" }
+
+[[mutant]]
+id = 'markdown-ui: the parse cache grows without bound'
+file = 'plugins/markdown-ui/src/memo.ts'
+find = '    if (known.size > kept) known.delete(known.keys().next().value as string);'
+replace = ''
+catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = "answers the blocks it parsed before for a text among the last 500 it parsed, and parses a text again once 500 others came after it" }
+
+[[mutant]]
+id = "markdown-ui: a handler may add a block of another plugin's type"
+file = 'plugins/markdown-ui/src/api.ts'
+find = 'return count <= 0 && !block.type.startsWith(`${plugin}/`);'
+replace = 'return false;'
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "skips a handler that adds a block of markdown-ui's type and draws the rest" }
+
+[[mutant]]
+id = 'markdown-ui: an undrawn fence shows as one line'
+file = 'plugins/markdown-ui/src/ui/level.ts'
+find = '  if (code === undefined)'
+replace = '  if (true)'
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = 'shows a block of a type no plugin draws as a code block while its data holds a lang and a text, else as one line of its type and data' }
+
+[[mutant]]
+id = 'markdown-ui: a nested level skips the blocks hook'
+file = 'plugins/markdown-ui/src/ui/blocks.ts'
+find = '  LevelView(h, { key, props: { blocks } });'
+replace = '  LevelView(h, { key, props: { blocks: blocks.map((block) => ({ ...block, key: `nested ${block.key}` })) } });'
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = 'runs the blocks hook on each level, so a fence in a list item or a blockquote is claimed too' }
+
+[[mutant]]
+id = 'markdown-ui: a link click follows the link'
+file = 'plugins/markdown-ui/src/ui/blocks.ts'
+find = '.on("click", () => Message.ClickedLink(), { preventDefault: true })'
+replace = '.on("click", () => Message.ClickedLink())'
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "shows a link's target as its title and cancels the click that would follow it" }
+
+[[mutant]]
+id = 'markdown-ui: highlighted runs lose their syntax token'
+file = 'plugins/markdown-ui/src/highlight.ts'
+find = 'runs.push([token.content, kind === undefined ? undefined : syntaxOf.get(kind)]);'
+replace = 'runs.push([token.content, undefined]);'
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = 'colors a fence of a language highlights knows and shows one it does not know as its text' }
+
+[[mutant]]
+id = 'markdown-ui: keywords take the string color'
+file = 'plugins/markdown-ui/src/highlight.ts'
+find = '  ["keyword", "keyword"],'
+replace = '  ["keyword", "string"],'
+catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "draws a reply's heading, list, table and ts code block with no # or | of its markdown left, and colors const with --syntax-keyword in the light and then the dark appearance" }
+
+[[mutant]]
+id = 'markdown-ui: highlighted runs show uncolored'
+file = 'plugins/markdown-ui/src/ui/code.ts'
+find = 'syntax === undefined ? text : h.span.class(syntaxClass[syntax]).children(text),'
+replace = 'syntax === undefined ? text : h.span.children(text),'
+catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "draws a reply's heading, list, table and ts code block with no # or | of its markdown left, and colors const with --syntax-keyword in the light and then the dark appearance" }
+
+[[mutant]]
+id = 'markdown-ui: markdown shows no blocks'
+file = 'plugins/markdown-ui/src/ui/markdown.ts'
+find = 'props: { blocks: parsed(h.props.text) }'
+replace = 'props: { blocks: parsed("") }'
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "skips a handler that adds a block of markdown-ui's type and draws the rest" }
+
+[[mutant]]
+id = 'markdown-ui: paragraphs have no view'
+file = 'plugins/markdown-ui/src/ui.ts'
+find = '...blockViews'
+replace = '...blockViews.slice(1)'
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "skips a handler that adds a block of markdown-ui's type and draws the rest" }
+
+[[mutant]]
+id = 'markdown-ui: the daemon offers no bundle'
+file = 'plugins/markdown-ui/src/index.ts'
+find = '(bundles) => Effect.succeed([...bundles, { plugin: MarkdownUiApi.name, file }]),'
+replace = '(bundles) => Effect.succeed(bundles),'
+catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "draws a reply's heading, list, table and ts code block with no # or | of its markdown left, and colors const with --syntax-keyword in the light and then the dark appearance" }

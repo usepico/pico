@@ -12,6 +12,7 @@
   "dependencies": {
     "@usepico/kernel-api": "workspace:*",
     "@usepico/loop": "workspace:*",
+    "@usepico/markdown-ui": "workspace:*",
     "@usepico/transcript": "workspace:*",
     "@usepico/ui": "workspace:*",
     "effect": "catalog:"

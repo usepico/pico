@@ -1,0 +1,156 @@
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import * as UiSchema from "effect/ui/UiSchema";
+import type * as View from "effect/ui/View";
+import * as Html from "effect/ui/html/Html";
+import {
+  type Block,
+  BlockData,
+  type BlockName,
+  BlockView,
+  blockTypes,
+  type Inline,
+} from "../api.ts";
+import { codeElement } from "./code.ts";
+import { LevelView } from "./level.ts";
+import styles from "./markdown.module.css";
+
+const Message = UiSchema.TaggedEnum({ ClickedLink: {} });
+type Message = typeof Message.Type;
+type H = Html.H<Message>;
+
+// A link only shows its target: the window must not leave pico, and opening the system browser is
+// not something a UI plugin can ask for.
+const inlines = (
+  h: H,
+  list: ReadonlyArray<Inline>,
+): ReadonlyArray<View.Content<Message> | string> =>
+  list.map((each) => {
+    switch (each.kind) {
+      case "text":
+        return each.text;
+      case "strong":
+        return h.strong.children(...inlines(h, each.children));
+      case "em":
+        return h.em.children(...inlines(h, each.children));
+      case "del":
+        return h.del.children(...inlines(h, each.children));
+      case "code":
+        return h.code.class(styles.inlineCode).children(each.text);
+      case "link":
+        return h.a
+          .class(styles.link)
+          .attr("href", each.href)
+          .attr("title", each.href)
+          .on("click", () => Message.ClickedLink(), { preventDefault: true })
+          .children(...inlines(h, each.children));
+      case "break":
+        return h.br;
+    }
+  });
+
+const alignClass = {
+  left: styles.left,
+  center: styles.center,
+  right: styles.right,
+  none: undefined,
+} as const;
+
+const level = (h: H, blocks: ReadonlyArray<Block>, key: string) =>
+  LevelView(h, { key, props: { blocks } });
+
+// What a block view needs: the blocks hook and the BlockViews of the nested level it draws.
+type Needs = View.Requirements<ReturnType<typeof level>>;
+
+const views: {
+  readonly [N in BlockName]: (
+    h: H,
+    data: (typeof BlockData)[N]["Type"],
+  ) => View.Content<Message, Needs>;
+} = {
+  paragraph: (h, { children }) => h.p.class(styles.paragraph).children(...inlines(h, children)),
+  heading: (h, { level, children }) =>
+    h[`h${level}`].class(styles.heading).children(...inlines(h, children)),
+  list: (h, { ordered, start, items }) =>
+    (ordered ? h.ol.attr("start", String(start ?? 1)) : h.ul).class(styles.list).children(
+      items.map((item, index) =>
+        h.li
+          .key(String(index))
+          .class(item.checked !== null && styles.task)
+          .children(
+            item.checked !== null &&
+              h.input
+                .attr("type", "checkbox")
+                .attr("disabled", "")
+                .attr("aria-label", item.checked ? "Done" : "Not done")
+                .checked(item.checked),
+            level(h, item.children, `item ${index}`),
+          ),
+      ),
+    ),
+  blockquote: (h, { children }) =>
+    h.blockquote.class(styles.quote).children(level(h, children, "children")),
+  table: (h, { align, header, rows }) => {
+    const cell = (tag: "th" | "td", content: ReadonlyArray<Inline>, column: number) =>
+      h[tag]
+        .key(String(column))
+        .class(alignClass[align[column] ?? "none"])
+        .children(...inlines(h, content));
+    return h.div
+      .class(styles.tableBox)
+      .children(
+        h.table
+          .class(styles.table)
+          .children(
+            h.thead.children(
+              h.tr.children(header.map((content, column) => cell("th", content, column))),
+            ),
+            h.tbody.children(
+              rows.map((row, index) =>
+                h.tr
+                  .key(String(index))
+                  .children(row.map((content, column) => cell("td", content, column))),
+              ),
+            ),
+          ),
+      );
+  },
+  rule: (h) => h.hr.class(styles.rule),
+  "html-as-text": (h, { text }) => h.p.class(styles.htmlText).children(text),
+  code: (h, code) => codeElement(h, code),
+};
+
+const viewOf = <N extends BlockName>(name: N) => {
+  const decode = Schema.decodeUnknownOption(BlockData[name]);
+  const draw = views[name];
+  return BlockView(blockTypes[name]).toLayer(
+    Html.component({
+      name: `MarkdownBlock-${name}`,
+      props: BlockView(blockTypes[name]).props,
+      model: Schema.Struct({}),
+      message: Message,
+    }).make({
+      init: () => ({}),
+      update: { ClickedLink: ($) => $.model },
+      view: (h) => {
+        const data = Option.getOrUndefined(decode(h.props.block.data));
+        return data === undefined
+          ? h.p
+              .class(styles.fallback)
+              .children(`${h.props.block.type}: ${JSON.stringify(h.props.block.data)}`)
+          : draw(h, data);
+      },
+    }),
+  );
+};
+
+export const blockViews = [
+  viewOf("paragraph"),
+  viewOf("heading"),
+  viewOf("list"),
+  viewOf("blockquote"),
+  viewOf("table"),
+  viewOf("rule"),
+  viewOf("html-as-text"),
+  viewOf("code"),
+] as const;

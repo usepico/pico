@@ -1,0 +1,26 @@
+{
+  "$schema": "./node_modules/knip/schema.json",
+  "include": ["files", "exports", "types"],
+  "workspaces": {
+    ".": { "entry": ["vitest.large.config.ts"] },
+    "packages/*": { "entry": ["test/types/*.type-test.ts"] },
+    "packages/host": {
+      "entry": [
+        "test/types/*.type-test.ts",
+        "test/fixtures/plugin-{audit,boom,getter,hang,hang-too,hijack,impostor,not-plugin,quiet,void-setup}/src/index.ts",
+        "test/fixtures/throws-unprintable.ts"
+      ]
+    },
+    "packages/kernel": { "entry": ["demo/{boot,call}.ts", "test/copied.ts"] },
+    "packages/runtime": {
+      "entry": ["src/main.ts", "test/{daemon-fails-to-load,demo,demo-disk-plugins,demo-shell}.ts"]
+    },
+    "plugins/*": { "entry": ["test/types/*.type-test.ts"] },
+    "plugins/files": { "entry": ["build/files.ts"] },
+    "plugins/pi": { "entry": ["build/files.ts"] },
+    "plugins/repl": { "entry": ["build/files.ts"] },
+    "plugins/ui/desktop": {
+      "entry": ["src/main/main.ts", "src/page/{page,worker}.ts", "test/electron-main.ts"]
+    }
+  }
+}

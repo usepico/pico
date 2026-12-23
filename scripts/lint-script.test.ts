@@ -73,6 +73,7 @@ it("runs every lint: check in order and passes when none fails", () => {
     ["lint:deps", "bun scripts/check-deps.ts"],
     ["lint:tiers", "bun scripts/check-test-tiers.ts"],
     ["lint:layout", "bun scripts/check-layout.ts"],
+    ["lint:exports", "knip"],
     ["lint:mutants", "catchwire check"],
   ]);
   expect(lint([])).toStrictEqual({ passed: true, ran: checks, said: [], failed: [] });

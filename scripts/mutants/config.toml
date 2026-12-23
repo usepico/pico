@@ -2,6 +2,7 @@ select = [
   '.oxfmtrc.json',
   '.oxlintrc.json',
   '.shipyard/tests.toml',
+  'knip.json',
   'package.json',
   'scripts/tiers/test-declaration.ts',
   'tsconfig.base.json',
@@ -146,22 +147,22 @@ catcher = { test = 'scripts/lint-script.test.ts', title = 'fails naming a failin
 [[mutant]]
 id = 'lint: passes when a check fails'
 file = 'package.json'
-find = 'lint:layout lint:mutants",'
-replace = 'lint:layout lint:mutants || true",'
+find = 'lint:layout lint:exports lint:mutants",'
+replace = 'lint:layout lint:exports lint:mutants || true",'
 catcher = { test = 'scripts/lint-script.test.ts', title = 'fails naming a failing check, and still runs the checks after it' }
 
 [[mutant]]
 id = 'lint: names no failed check'
 file = 'package.json'
-find = '"bun run --sequential --no-exit-on-error lint:oxlint lint:deps lint:tiers lint:layout lint:mutants"'
-replace = '"s=0; for check in lint:oxlint lint:deps lint:tiers lint:layout lint:mutants; do bun run --silent $check || s=1; done; exit $s"'
+find = '"bun run --sequential --no-exit-on-error lint:oxlint lint:deps lint:tiers lint:layout lint:exports lint:mutants"'
+replace = '"s=0; for check in lint:oxlint lint:deps lint:tiers lint:layout lint:exports lint:mutants; do bun run --silent $check || s=1; done; exit $s"'
 catcher = { test = 'scripts/lint-script.test.ts', title = 'runs and names each of two failing checks in different positions' }
 
 [[mutant]]
 id = 'lint: fails when every check passes'
 file = 'package.json'
-find = 'lint:layout lint:mutants",'
-replace = 'lint:layout lint:mutants && false",'
+find = 'lint:layout lint:exports lint:mutants",'
+replace = 'lint:layout lint:exports lint:mutants && false",'
 catcher = { test = 'scripts/lint-script.test.ts', title = 'runs every lint: check in order and passes when none fails' }
 
 [[mutant]]
@@ -321,3 +322,73 @@ file = 'scripts/check-deps.ts'
 find = ' || specifier === uiClient)'
 replace = ')'
 catcher = { test = 'scripts/desktop-deps.test.ts', title = "passes a plugin of its own that imports Daemon from @usepico/ui/client, and still fails one that imports another entry of pico/ui" }
+
+[[mutant]]
+id = 'unused exports: values pass'
+file = 'knip.json'
+find = '"include": ["files", "exports", "types"],'
+replace = '"include": ["files", "types"],'
+catcher = { test = 'scripts/knip-rules.test.ts', title = 'fails naming each value and type that no other file uses' }
+
+[[mutant]]
+id = 'unused exports: types pass'
+file = 'knip.json'
+find = '"include": ["files", "exports", "types"],'
+replace = '"include": ["files", "exports"],'
+catcher = { test = 'scripts/knip-rules.test.ts', title = 'fails naming each value and type that no other file uses' }
+
+[[mutant]]
+id = 'unused exports: exports of published files fail'
+file = 'knip.json'
+find = '"include": ["files", "exports", "types"],'
+replace = '"includeEntryExports": true, "include": ["files", "exports", "types"],'
+catcher = { test = 'scripts/knip-rules.test.ts', title = 'fails naming each value and type that no other file uses' }
+
+[[mutant]]
+id = 'unused exports: orphan files pass'
+file = 'knip.json'
+find = '"include": ["files", "exports", "types"],'
+replace = '"include": ["exports", "types"],'
+catcher = { test = 'scripts/knip-rules.test.ts', title = 'fails naming each source file that no entry reaches, and passes a type test' }
+
+[[mutant]]
+id = 'unused exports: every file of a package is an entry'
+file = 'knip.json'
+find = '"packages/*": { "entry": ["test/types/*.type-test.ts"] }'
+replace = '"packages/*": { "entry": ["**/*.ts"] }'
+catcher = { test = 'scripts/knip-rules.test.ts', title = 'fails naming each source file that no entry reaches, and passes a type test' }
+
+[[mutant]]
+id = 'unused exports: every file of a plugin is an entry'
+file = 'knip.json'
+find = '"plugins/*": { "entry": ["test/types/*.type-test.ts"] }'
+replace = '"plugins/*": { "entry": ["**/*.ts"] }'
+catcher = { test = 'scripts/knip-rules.test.ts', title = 'fails naming each source file that no entry reaches, and passes a type test' }
+
+[[mutant]]
+id = 'unused exports: the type tests of a package fail'
+file = 'knip.json'
+find = '"packages/*": { "entry": ["test/types/*.type-test.ts"] }'
+replace = '"packages/*": { "entry": [] }'
+catcher = { test = 'scripts/knip-rules.test.ts', title = 'fails naming each source file that no entry reaches, and passes a type test' }
+
+[[mutant]]
+id = 'unused exports: the type tests of a plugin fail'
+file = 'knip.json'
+find = '"plugins/*": { "entry": ["test/types/*.type-test.ts"] }'
+replace = '"plugins/*": { "entry": [] }'
+catcher = { test = 'scripts/knip-rules.test.ts', title = 'fails naming each source file that no entry reaches, and passes a type test' }
+
+[[mutant]]
+id = 'unused exports: a second name for an export fails'
+file = 'knip.json'
+find = '"include": ["files", "exports", "types"],'
+replace = '"include": ["files", "exports", "types", "duplicates"],'
+catcher = { test = 'scripts/knip-rules.test.ts', title = 'passes a plugin exported by name and as default' }
+
+[[mutant]]
+id = 'unused exports: an unused or unlisted dependency fails'
+file = 'knip.json'
+find = '"include": ["files", "exports", "types"],'
+replace = '"include": ["files", "exports", "types", "dependencies", "unlisted"],'
+catcher = { test = 'scripts/knip-rules.test.ts', title = 'passes a plugin exported by name and as default' }

@@ -31,7 +31,11 @@ import {
 import { type PiOptions, piPlugin } from "@usepico/pi";
 import { PiApi } from "@usepico/pi/api";
 import { SessionId } from "@usepico/transcript/api";
+import { pi } from "../src/pi.ts";
 import { redirectTo } from "./fake-model.ts";
+
+// Loading pi-ai takes seconds on a busy machine, which would count against the first test's timeout.
+await Effect.runPromise(pi);
 
 export { tempDir } from "@usepico/kernel/testing";
 

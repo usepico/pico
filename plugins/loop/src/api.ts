@@ -128,7 +128,7 @@ export const LoopApi = Plugin.api("pico/loop", {
     }),
     "tool-call": Hook.define({
       description:
-        "Runs for each tool call of a model reply, one at a time in the reply's order, before the next model request. The value is the session, its cwd as the request hook gets it, the call, and result, which starts as null. The handler that runs the call sets result: text, what the model reads; failed; action, the action it called, also when the call failed; and output, the action's JSON output on success without the field text came from, left out when text is the whole output. A handler leaves a result already set unchanged. A call still without a result after the last handler fails, as no plugin ran it. Interrupting the run interrupts the handler.",
+        "Runs for each tool call of a model reply, one at a time in the reply's order, before the next model request. The value is the session, its cwd as the request hook gets it, the call, and result, which starts as null. The handler that runs the call sets result: text, what the model reads; failed; action, the action it called, also when the call failed; and output, the action's JSON output on success without the field text came from, left out when text is the whole output. An extend handler leaves a result already set unchanged; a filter handler may change it, and changes output too when what it changes in text is also there. A call still without a result after the last handler fails, as no plugin ran it. Interrupting the run interrupts the handler.",
       value: Schema.Struct({
         session: SessionId,
         cwd: Schema.String,

@@ -19,7 +19,7 @@ id = 'tools: renamed tools are numbered in the order the groups come in'
 file = 'plugins/tools/src/registry.ts'
 find = 'for (const each of tools.filter((one) => !keeps(one)).toSorted(byAction)) {'
 replace = 'for (const each of tools.filter((one) => !keeps(one))) {'
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context and text' }
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context and outputField' }
 
 [[mutant]]
 id = 'tools: a number makes a cut name longer than 64 characters'
@@ -147,8 +147,8 @@ catcher = { test = 'plugins/tools/src/tool-call.test.ts', title = 'renames clash
 [[mutant]]
 id = 'tools: a group may hold only eager tools'
 file = 'plugins/tools/src/api.ts'
-find = 'mode: Schema.Literals(["eager", "deferred"]),'
-replace = 'mode: Schema.Literals(["eager"]),'
+find = 'mode: Schema.Literals(["eager", "deferred"])'
+replace = 'mode: Schema.Literals(["eager"])'
 catcher = { test = 'plugins/tools/src/request.test.ts', title = "adds each eager tool with its action's description and input schema, and tool_search, tool_run and a part listing the groups of deferred tools, after what an earlier handler added" }
 
 [[mutant]]
@@ -166,14 +166,14 @@ find = '''
   byText(groupKey(a.group), groupKey(b.group));'''
 replace = '''
   byText(settings(a), settings(b));'''
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context and text' }
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context and outputField' }
 
 [[mutant]]
 id = 'tools: same-name groups that tie on their smallest action are numbered in the order they come in'
 file = 'plugins/tools/src/registry.ts'
 find = '([, a], [, b]) => byText(a.action, b.action) || byText(groupKey(a.group), groupKey(b.group)),'
 replace = '([, a], [, b]) => byText(a.action, b.action),'
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context and text' }
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context and outputField' }
 
 [[mutant]]
 id = 'tools: a group that comes in twice is one group'
@@ -190,8 +190,8 @@ find = '''
     group,
     description,
     tools
-      .map(({ tool, action, mode, context = [], text = null }) =>
-        JSON.stringify([action, tool, mode, context, text]),
+      .map(({ tool, action, mode, context = [], outputField = null }) =>
+        JSON.stringify([action, tool, mode, context, outputField]),
       )
       .toSorted(byText),
   ]);'''
@@ -200,12 +200,12 @@ replace = '''
     group,
     description,
     ...tools
-      .map(({ tool, action, mode, context = [], text = null }) =>
-        JSON.stringify([action, tool, mode, context, text]),
+      .map(({ tool, action, mode, context = [], outputField = null }) =>
+        JSON.stringify([action, tool, mode, context, outputField]),
       )
       .toSorted(byText),
   ].join("\n");'''
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context and text' }
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context and outputField' }
 
 [[mutant]]
 id = 'tools: same-name groups are numbered by the smallest action of their tools that stay'
@@ -242,7 +242,7 @@ find = '''
       ]);'''
 replace = '''
     : input;'''
-catcher = { test = 'plugins/tools/src/context.test.ts', title = "fills cwd and session into the action's input, shows the model a schema without them, and stores the action and its output without the text field" }
+catcher = { test = 'plugins/tools/src/context.test.ts', title = "fills cwd and session into the action's input, shows the model a schema without them, and stores the action and its output without the outputField" }
 
 [[mutant]]
 id = "tools: the cwd and session the model gives win over the session's"
@@ -281,21 +281,21 @@ id = "tools: a context field the action's input lacks is ignored without a warni
 file = 'plugins/tools/src/registry.ts'
 find = 'if (!filled.includes(field))'
 replace = 'if (false)'
-catcher = { test = 'plugins/tools/src/context.test.ts', title = "ignores a context field the action's input lacks, and a text field that its output lacks or holds as a non-string, or a string output, with a warning each, logged once" }
+catcher = { test = 'plugins/tools/src/context.test.ts', title = "ignores a context field the action's input lacks, and an outputField that its output lacks or holds as a non-string, or a string output, with a warning each, logged once" }
 
 [[mutant]]
-id = "tools: a declared text field is not what the model reads"
+id = "tools: a declared outputField is not what the model reads"
 file = 'plugins/tools/src/answer.ts'
-find = 'if (tool.text === undefined) return Effect.succeed(shown(output));'
+find = 'if (tool.outputField === undefined) return Effect.succeed(shown(output));'
 replace = 'return Effect.succeed(shown(output));'
-catcher = { test = 'plugins/tools/src/context.test.ts', title = "fills cwd and session into the action's input, shows the model a schema without them, and stores the action and its output without the text field" }
+catcher = { test = 'plugins/tools/src/context.test.ts', title = "fills cwd and session into the action's input, shows the model a schema without them, and stores the action and its output without the outputField" }
 
 [[mutant]]
-id = "tools: the stored output keeps the text field"
+id = "tools: the stored output keeps the outputField"
 file = 'plugins/tools/src/model-text.ts'
 find = 'return typeof text === "string" ? { text, output: rest } : undefined;'
 replace = 'return typeof text === "string" ? { text, output } : undefined;'
-catcher = { test = 'plugins/tools/src/context.test.ts', title = "fills cwd and session into the action's input, shows the model a schema without them, and stores the action and its output without the text field" }
+catcher = { test = 'plugins/tools/src/context.test.ts', title = "fills cwd and session into the action's input, shows the model a schema without them, and stores the action and its output without the outputField" }
 
 [[mutant]]
 id = "tools: a string output is stored as the output too"
@@ -305,7 +305,7 @@ replace = 'typeof output === "string" ? { text: output, output } : { text: JSON.
 catcher = { test = 'plugins/tools/src/tool-call.test.ts', title = 'answers the calls of one reply in their order and writes a tool-result for each before the next request' }
 
 [[mutant]]
-id = "tools: an output without the text field is answered without a warning"
+id = "tools: an output without the outputField is answered without a warning"
 file = 'plugins/tools/src/answer.ts'
 find = '''
     ? Effect.as(
@@ -313,7 +313,7 @@ find = '''
 replace = '''
     ? Effect.as(
         ((_: string) => Effect.void)('''
-catcher = { test = 'plugins/tools/src/context.test.ts', title = "ignores a context field the action's input lacks, and a text field that its output lacks or holds as a non-string, or a string output, with a warning each, logged once" }
+catcher = { test = 'plugins/tools/src/context.test.ts', title = "ignores a context field the action's input lacks, and an outputField that its output lacks or holds as a non-string, or a string output, with a warning each, logged once" }
 
 [[mutant]]
 id = "tools: a successful answer names no action"
@@ -340,52 +340,56 @@ id = "tools: an output of null counts as an object"
 file = 'plugins/tools/src/json-object.ts'
 find = 'typeof value === "object" && value !== null && !Array.isArray(value);'
 replace = 'typeof value === "object" && !Array.isArray(value);'
-catcher = { test = 'plugins/tools/src/context.test.ts', title = "ignores a context field the action's input lacks, and a text field that its output lacks or holds as a non-string, or a string output, with a warning each, logged once" }
+catcher = { test = 'plugins/tools/src/context.test.ts', title = "ignores a context field the action's input lacks, and an outputField that its output lacks or holds as a non-string, or a string output, with a warning each, logged once" }
 
 [[mutant]]
 id = "tools: expose takes no context field session"
 file = 'plugins/tools/src/api.ts'
-find = 'context: Schema.optionalKey(Schema.Array(Schema.Literals(["cwd", "session"]))),'
-replace = 'context: Schema.optionalKey(Schema.Array(Schema.Literals(["cwd"]))),'
-catcher = { test = 'plugins/tools/src/context.test.ts', title = "fills cwd and session into the action's input, shows the model a schema without them, and stores the action and its output without the text field" }
+find = 'Schema.Array(Schema.Literals(["cwd", "session"]))'
+replace = 'Schema.Array(Schema.Literals(["cwd"]))'
+catcher = { test = 'plugins/tools/src/context.test.ts', title = "fills cwd and session into the action's input, shows the model a schema without them, and stores the action and its output without the outputField" }
 
 [[mutant]]
-id = "tools: expose drops a tool's text field"
+id = "tools: expose takes no outputField"
 file = 'plugins/tools/src/api.ts'
-find = '  text: Schema.optionalKey(Schema.String),'
-replace = ''
-catcher = { test = 'plugins/tools/src/context.test.ts', harness = 'typecheck', lines = [
-  '              { tool: "bare_text", action: EchoApi.actions.bare.name, mode: "eager", text: "text" },',
+find = '''
+  outputField: Schema.optionalKey(
+    Schema.String'''
+replace = '''
+  outputField: Schema.optionalKey(
+    Schema.Never'''
+catcher = { test = 'plugins/tools/src/run.test.ts', harness = 'typecheck', lines = [
+  '      outputField: "text",',
 ] }
 
 [[mutant]]
-id = 'tools: renamed tools that differ only in context or text are numbered in the order they come in'
+id = 'tools: renamed tools that differ only in context or outputField are numbered in the order they come in'
 file = 'plugins/tools/src/registry.ts'
 find = '''
   byText(settings(a), settings(b)) ||'''
 replace = ''
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context and text' }
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context and outputField' }
 
 [[mutant]]
-id = 'tools: same-name groups that differ only in their tools context or text are numbered in the order they come in'
+id = 'tools: same-name groups that differ only in their tools context or outputField are numbered in the order they come in'
 file = 'plugins/tools/src/registry.ts'
-find = 'JSON.stringify([action, tool, mode, context, text]),'
+find = 'JSON.stringify([action, tool, mode, context, outputField]),'
 replace = 'JSON.stringify([action, tool, mode]),'
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context and text' }
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context and outputField' }
 
 [[mutant]]
-id = 'tools: a declared text field that holds a non-string is the text the model reads'
+id = 'tools: a declared outputField that holds a non-string is the text the model reads'
 file = 'plugins/tools/src/model-text.ts'
 find = 'return typeof text === "string" ? { text, output: rest } : undefined;'
 replace = 'return text !== undefined ? { text: String(text), output: rest } : undefined;'
-catcher = { test = 'plugins/tools/src/context.test.ts', title = "ignores a context field the action's input lacks, and a text field that its output lacks or holds as a non-string, or a string output, with a warning each, logged once" }
+catcher = { test = 'plugins/tools/src/context.test.ts', title = "ignores a context field the action's input lacks, and an outputField that its output lacks or holds as a non-string, or a string output, with a warning each, logged once" }
 
 [[mutant]]
 id = "tools: a tool that declares no context gets the context fields its action's input has"
 file = 'plugins/tools/src/registry.ts'
 find = 'const filled = context.filter((field) => Object.hasOwn(fields, field));'
 replace = 'const filled = (["cwd", "session"] as const).filter((field) => Object.hasOwn(fields, field));'
-catcher = { test = 'plugins/tools/src/context.test.ts', title = "fills cwd and session into the action's input, shows the model a schema without them, and stores the action and its output without the text field" }
+catcher = { test = 'plugins/tools/src/context.test.ts', title = "fills cwd and session into the action's input, shows the model a schema without them, and stores the action and its output without the outputField" }
 
 [[mutant]]
 id = 'tools: the deferred tools list goes before the skills list'
@@ -413,28 +417,28 @@ id = 'tools: run fills no context fields'
 file = 'plugins/tools/src/run.ts'
 find = 'Kernel.call(tool.action, withContext(tool, input, where))'
 replace = 'Kernel.call(tool.action, input)'
-catcher = { test = 'plugins/tools/src/run.test.ts', title = "answers the output of an eager or a deferred tool's action as it is, text field included, with the tool's context fields filled from session and cwd" }
+catcher = { test = 'plugins/tools/src/run.test.ts', title = "answers the output of an eager or a deferred tool's action as it is, outputField included, with the tool's context fields filled from session and cwd" }
 
 [[mutant]]
 id = 'tools: run answers a renamed tool as unknown'
 file = 'plugins/tools/src/run.ts'
 find = 'now === undefined ? unknownText(name, closest(known, name)) : renamedToolText(name, now),'
 replace = 'unknownText(name, closest(known, name)),'
-catcher = { test = 'plugins/tools/src/run.test.ts', title = "answers the output of an eager or a deferred tool's action as it is, text field included, with the tool's context fields filled from session and cwd" }
+catcher = { test = 'plugins/tools/src/run.test.ts', title = "answers the output of an eager or a deferred tool's action as it is, outputField included, with the tool's context fields filled from session and cwd" }
 
 [[mutant]]
 id = 'tools: run names the new tools of a renamed one with their actions'
 file = 'plugins/tools/src/model-text.ts'
 find = '`${name} was renamed: ${tools.map(({ tool }) => tool).join(", ")}`;'
 replace = '`${name} was renamed: ${tools.map(({ tool, action }) => `${tool} (${action})`).join(", ")}`;'
-catcher = { test = 'plugins/tools/src/run.test.ts', title = "answers the output of an eager or a deferred tool's action as it is, text field included, with the tool's context fields filled from session and cwd" }
+catcher = { test = 'plugins/tools/src/run.test.ts', title = "answers the output of an eager or a deferred tool's action as it is, outputField included, with the tool's context fields filled from session and cwd" }
 
 [[mutant]]
 id = "tools: run's failure names the action"
 file = 'plugins/tools/src/model-text.ts'
 find = '`${tool} ${code}: ${message.replaceAll(action, tool)}`;'
 replace = '`${tool} ${code}: ${message}`;'
-catcher = { test = 'plugins/tools/src/run.test.ts', title = "answers the output of an eager or a deferred tool's action as it is, text field included, with the tool's context fields filled from session and cwd" }
+catcher = { test = 'plugins/tools/src/run.test.ts', title = "answers the output of an eager or a deferred tool's action as it is, outputField included, with the tool's context fields filled from session and cwd" }
 
 [[mutant]]
 id = "tools: search answers only tool_search's first 5"
@@ -455,7 +459,7 @@ id = "tools: run fills an empty cwd"
 file = 'plugins/tools/src/index.ts'
 find = 'runByName(registry, name, input, { session, cwd }),'
 replace = 'runByName(registry, name, input, { session, cwd: "" }),'
-catcher = { test = 'plugins/tools/src/run.test.ts', title = "answers the output of an eager or a deferred tool's action as it is, text field included, with the tool's context fields filled from session and cwd" }
+catcher = { test = 'plugins/tools/src/run.test.ts', title = "answers the output of an eager or a deferred tool's action as it is, outputField included, with the tool's context fields filled from session and cwd" }
 
 [[mutant]]
 id = "tools: run gets an action's default 5 seconds"
@@ -504,7 +508,7 @@ id = 'tools: run fills the context fields into an input that is not an object'
 file = 'plugins/tools/src/answer.ts'
 find = '!isJsonObject(input)'
 replace = 'false'
-catcher = { test = 'plugins/tools/src/run.test.ts', title = "answers the output of an eager or a deferred tool's action as it is, text field included, with the tool's context fields filled from session and cwd" }
+catcher = { test = 'plugins/tools/src/run.test.ts', title = "answers the output of an eager or a deferred tool's action as it is, outputField included, with the tool's context fields filled from session and cwd" }
 
 [[mutant]]
 id = "tools: a tool's input copy drops an own __proto__ key"

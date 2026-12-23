@@ -26,7 +26,12 @@ const tool = (name: "write" | "invalidate" | "read" | "search") =>
 const ledgerGroup: ToolGroup = {
   group: "ledger",
   description: "Write, invalidate, search and read ledger entries, which outlast runs.",
-  tools: [tool("write"), tool("invalidate"), { ...tool("search"), text: "text" }, tool("read")],
+  tools: [
+    tool("write"),
+    tool("invalidate"),
+    { ...tool("search"), outputField: "text" },
+    tool("read"),
+  ],
 };
 
 export const fold = Plugin.define(FoldApi, {

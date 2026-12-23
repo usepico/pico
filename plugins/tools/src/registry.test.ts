@@ -253,7 +253,7 @@ describe("the registry", () => {
     });
   });
 
-  it("gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context and text", () => {
+  it("gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context and outputField", () => {
     const mixed = [
       group("files", [
         ["read", "other/fs/read"],
@@ -290,8 +290,8 @@ describe("the registry", () => {
       files([{ ...plain, context: ["cwd"] }]),
       files([plain]),
       files([
-        { ...plain, text: "text" },
-        { ...plain, text: "body" },
+        { ...plain, outputField: "text" },
+        { ...plain, outputField: "body" },
       ]),
     ];
     const withCwd = [
@@ -338,7 +338,9 @@ describe("the registry", () => {
     ]);
     expect(
       registryOf(settings, withCwd)
-        .registry.tools.map(({ context, text = null }) => JSON.stringify([context, text]))
+        .registry.tools.map(({ context, outputField = null }) =>
+          JSON.stringify([context, outputField]),
+        )
         .toSorted(),
     ).toStrictEqual(['[["cwd"],null]', '[[],"body"]', '[[],"text"]', "[[],null]"]);
   });

@@ -32,7 +32,7 @@ const tool = (name: string, action: "list" | "wait" | "cancel"): ExposedTool => 
   action: JobsApi.actions[action].name,
   mode: "eager",
   context: ["session"],
-  text: "text",
+  outputField: "text",
 });
 
 const jobsGroup: ToolGroup = {

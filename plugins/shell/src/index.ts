@@ -39,7 +39,7 @@ const shellGroup: ToolGroup = {
       action: ShellApi.actions.run.name,
       mode: "eager",
       context: ["cwd", "session"],
-      text: "text",
+      outputField: "text",
     },
   ],
 };

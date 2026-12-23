@@ -367,14 +367,14 @@ catcher = { test = 'plugins/fold/src/search.test.ts', title = 'matches every wor
 [[mutant]]
 id = 'ledger: the model gets the search output as JSON'
 file = 'plugins/fold/src/index.ts'
-find = '{ ...tool("search"), text: "text" }'
+find = '{ ...tool("search"), outputField: "text" }'
 replace = 'tool("search")'
 catcher = { test = 'plugins/fold/src/search.test.ts', title = 'is an eager tool that answers the model with its text' }
 
 [[mutant]]
 id = 'ledger: no search tool'
 file = 'plugins/fold/src/index.ts'
-find = '{ ...tool("search"), text: "text" }, '
+find = '    { ...tool("search"), outputField: "text" },'
 replace = ''
 catcher = { test = 'plugins/fold/src/ledger.test.ts', title = 'ends every request after a write with each key' }
 

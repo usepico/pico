@@ -315,10 +315,10 @@ replace = ''
 catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness = 'vitest-large', title = "turns pico/workspaces-ui and pico/conversation-ui off once pico/ui is turned off and pico restarts, and leaves pico/sessions, the agent and its replies working" }
 
 [[mutant]]
-id = 'conversation-ui: an input id is one character short'
-file = 'plugins/conversation-ui/src/ui/ulid.ts'
-find = 'for (let at = 0; at < 16; at++)'
-replace = 'for (let at = 0; at < 15; at++)'
+id = 'conversation-ui: every message is sent with the same input id'
+file = 'plugins/conversation-ui/src/ui/conversation.ts'
+find = 'InputId.make(id), text'
+replace = 'InputId.make("01KDVDNB2B3W6KX8M3RXZ0Q4QA"), text'
 catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'sends the message on Enter or Send and clears the field, keeps Shift+Enter and Enter during a composition as typing, and sends no blank message' }
 
 [[mutant]]

@@ -85,10 +85,10 @@ replace = 'decode: (paths): ReadonlyArray<string> => [...new Set(paths.toReverse
 catcher = { test = 'plugins/workspaces/src/create-list.test.ts', title = 'answer a new ULID per created workspace and store names trimmed' }
 
 [[mutant]]
-id = 'workspaces: ids have 27 characters, so they are no ULIDs'
-file = 'plugins/workspaces/src/ulid.ts'
-find = 'for (let at = 0; at < 10; at++) {'
-replace = 'for (let at = 0; at < 11; at++) {'
+id = 'workspaces: every new workspace gets the same id'
+file = 'plugins/workspaces/src/index.ts'
+find = 'WorkspaceId.make(yield* newUlid)'
+replace = 'WorkspaceId.make("01KDVDNB2B3W6KX8M3RXZ0Q4QA")'
 catcher = { test = 'plugins/workspaces/src/create-list.test.ts', title = 'answer a new ULID per created workspace and store names trimmed' }
 
 [[mutant]]

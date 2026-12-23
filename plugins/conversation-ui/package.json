@@ -15,6 +15,7 @@
     "@usepico/markdown-ui": "workspace:*",
     "@usepico/transcript": "workspace:*",
     "@usepico/ui": "workspace:*",
+    "@usepico/ulid": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

@@ -15,6 +15,7 @@
     "@usepico/kernel-api": "workspace:*",
     "@usepico/tools": "workspace:*",
     "@usepico/transcript": "workspace:*",
+    "@usepico/ulid": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

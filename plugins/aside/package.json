@@ -11,6 +11,7 @@
     "@usepico/loop": "workspace:*",
     "@usepico/models": "workspace:*",
     "@usepico/transcript": "workspace:*",
+    "@usepico/ulid": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

@@ -17,6 +17,7 @@
     "@usepico/sqlite": "workspace:*",
     "@usepico/tools": "workspace:*",
     "@usepico/transcript": "workspace:*",
+    "@usepico/ulid": "workspace:*",
     "@usepico/workspaces": "workspace:*",
     "effect": "catalog:"
   },

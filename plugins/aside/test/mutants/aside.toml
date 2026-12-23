@@ -121,11 +121,11 @@ replace = 'const Answered = Schema.TaggedStruct("Answered", { answer: Schema.Str
 catcher = { test = 'plugins/aside/src/ask.test.ts', title = "sends the request pico/loop/render answers with one user message holding the question appended, and model, system, tools and cacheKey as rendered, then answers Answered with a new thread and the reply's text, and writes one aside entry with the question, the answer, render's through and the reply's usage" }
 
 [[mutant]]
-id = 'aside: a new thread id is not a ULID'
-file = 'plugins/aside/src/ulid.ts'
-find = 'head = alphabet[time % 32] + head;'
-replace = 'head = "u" + head;'
-catcher = { test = 'plugins/aside/src/ask.test.ts', title = "sends the request pico/loop/render answers with one user message holding the question appended, and model, system, tools and cacheKey as rendered, then answers Answered with a new thread and the reply's text, and writes one aside entry with the question, the answer, render's through and the reply's usage" }
+id = 'aside: every new thread gets the same id'
+file = 'plugins/aside/src/index.ts'
+find = 'ThreadId.make(yield* newUlid)'
+replace = 'ThreadId.make("01KDVDNB2B3W6KX8M3RXZ0Q4QA")'
+catcher = { test = 'plugins/aside/src/ask.test.ts', title = "sends a follow-up with the current render, the thread's earlier exchanges in order, then the question, and leaves out other threads, and starts a new thread without reading the session's earlier asides" }
 
 [[mutant]]
 id = 'aside: a thread takes any string'

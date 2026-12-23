@@ -155,6 +155,9 @@ const keywordColor = (window: Window, text: string) =>
       .evaluate((span) => getComputedStyle(span).color),
   );
 
+const windowCount = ({ app }: Window) =>
+  promise(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length));
+
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   excludeTestServices: true,
   timeout: "3 minutes",
@@ -353,14 +356,14 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
-    "shows a fence of a language highlights does not know as plain mono text, keeps the window where it is and opens none when a link is clicked, middle clicked or clicked with the command key, and scrolls a long line of code in a task item inside its code block",
+    "shows a fence of a language highlights does not know as plain mono text, and scrolls a long line of code in a task item inside its code block",
     () =>
       Effect.gen(function* () {
         const { home, send } = yield* demoHome();
         const window = yield* launch(home.home);
         const messages = yield* consoleOf(window);
         yield* openS1(window);
-        yield* send("```nonsense-lang\nfoo bar = 1\n```\n\nSee [x](https://example.com).");
+        yield* send("```nonsense-lang\nfoo bar = 1\n```\n\nSee below.");
         const reply = replyShowing(window, "See");
         yield* shown(window, "See", "pre code");
         expect(yield* promise(() => reply.locator("pre code").innerText())).toBe("foo bar = 1");
@@ -372,17 +375,6 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             ),
           ),
         );
-
-        const link = reply.locator("a", { hasText: "x" });
-        expect(yield* promise(() => link.getAttribute("title"))).toBe("https://example.com");
-        const url = window.page.url();
-        yield* promise(() => link.click());
-        yield* promise(() => link.click({ button: "middle" }));
-        yield* promise(() => link.click({ modifiers: ["ControlOrMeta"] }));
-        yield* Effect.sleep("500 millis");
-        expect(window.page.url()).toBe(url);
-        expect(window.app.windows()).toHaveLength(1);
-        yield* promise(() => reply.waitFor());
 
         yield* send(`- [ ] Ship\n\n  \`\`\`ts\n  const long = "${"x".repeat(400)}"\n  \`\`\``);
         yield* shown(window, "Ship", "li pre code");
@@ -397,6 +389,119 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         );
         expect(widths).toStrictEqual({ rowFits: true, codeScrolls: true });
         expect(messages.filter((message) => /error/iu.test(message))).toStrictEqual([]);
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
+    "opens a web or mail link once in the system's app on a click, a middle click and a click with the command key, without leaving the page or opening a window; shows any other link's target and opens nothing for it; lets the page's window.open reach only a web URL; and draws links in --primary, light and dark",
+    () =>
+      Effect.gen(function* () {
+        const { home, send } = yield* demoHome();
+        const window = yield* launch(home.home);
+        const dialogs: Array<string> = [];
+        window.page.on("dialog", (dialog) => {
+          dialogs.push(dialog.message());
+          void dialog.dismiss();
+        });
+        yield* appearance(window, "light");
+        yield* openS1(window);
+        const inert = [
+          "./docs/x.md",
+          "src/app.ts:12",
+          "file:///etc/hosts",
+          "javascript:alert(1)",
+          "data:text/html,hi",
+        ];
+        yield* send(
+          [
+            "Links: [docs](https://example.com/a?b=1) [mail](mailto:a@example.com)",
+            ...inert.map((target, index) => `[inert${index}](${target})`),
+          ].join(" "),
+        );
+        const reply = replyShowing(window, "Links:");
+        yield* shown(window, "Links:", "a >> nth=6");
+        const url = window.page.url();
+        const stillHere = Effect.gen(function* () {
+          expect(window.page.url()).toBe(url);
+          expect(yield* windowCount(window)).toBe(1);
+          expect(yield* promise(() => reply.isVisible())).toBe(true);
+        });
+        const openedBy = (act: Effect.Effect<void>) =>
+          Effect.gen(function* () {
+            yield* act;
+            yield* Effect.sleep("500 millis");
+            const urls = yield* window.opened;
+            yield* stillHere;
+            return urls;
+          });
+
+        const docs = reply.getByText("docs", { exact: true });
+        for (const click of [
+          () => docs.click(),
+          () => docs.click({ modifiers: ["ControlOrMeta"] }),
+          () => docs.click({ button: "middle" }),
+        ])
+          expect(yield* openedBy(promise(click))).toStrictEqual(["https://example.com/a?b=1"]);
+        expect(
+          yield* openedBy(promise(() => reply.getByText("mail", { exact: true }).click())),
+        ).toStrictEqual(["mailto:a@example.com"]);
+
+        const links = reply.locator("a");
+        expect(
+          yield* promise(() =>
+            links.evaluateAll((all) =>
+              all.map((link) => [
+                link.textContent,
+                link.getAttribute("href"),
+                link.getAttribute("title"),
+              ]),
+            ),
+          ),
+        ).toStrictEqual([
+          ["docs", "https://example.com/a?b=1", "https://example.com/a?b=1"],
+          ["mail", "mailto:a@example.com", "mailto:a@example.com"],
+          ...inert.map((target, index) => [`inert${index}`, null, target]),
+        ]);
+        for (const index of inert.keys()) {
+          const link = reply.getByText(`inert${index}`, { exact: true });
+          yield* promise(() => link.hover());
+          expect(yield* promise(() => link.evaluate((each) => getComputedStyle(each).cursor))).toBe(
+            "default",
+          );
+          expect(
+            yield* openedBy(
+              promise(async () => {
+                await link.click();
+                await link.click({ modifiers: ["ControlOrMeta"] });
+                await link.click({ button: "middle" });
+              }),
+            ),
+          ).toStrictEqual([]);
+        }
+        expect(yield* promise(() => docs.evaluate((each) => getComputedStyle(each).cursor))).toBe(
+          "pointer",
+        );
+        expect(dialogs).toStrictEqual([]);
+
+        const openFromPage = (target: string) =>
+          promise(() =>
+            window.page.evaluate((each) => globalThis.open(each) === null, target),
+          ).pipe(Effect.asVoid);
+        expect(yield* openedBy(openFromPage("file:///etc/hosts"))).toStrictEqual([]);
+        expect(yield* openedBy(openFromPage("app://pico/x"))).toStrictEqual([]);
+        expect(yield* openedBy(openFromPage("https://example.com/z"))).toStrictEqual([
+          "https://example.com/z",
+        ]);
+
+        const linkColors = promise(() =>
+          links.evaluateAll((all) => [...new Set(all.map((link) => getComputedStyle(link).color))]),
+        );
+        for (const scheme of ["light", "dark"] as const) {
+          yield* appearance(window, scheme);
+          const primary = rgbOf(defaults.primary?.[scheme] ?? "");
+          yield* settled(linkColors, (colors) => colors.length === 1 && colors[0] === primary);
+        }
       }).pipe(Effect.scoped),
     180_000,
   );
@@ -524,6 +629,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         ).toStrictEqual([]);
         yield* promise(() => diagram.locator(".pele-node").first().click());
         yield* Effect.sleep("500 millis");
+        expect(yield* window.opened).toStrictEqual([]);
         expect(
           yield* promise(() =>
             window.page.evaluate(() => (globalThis as unknown as { alerted: number }).alerted),

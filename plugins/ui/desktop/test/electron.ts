@@ -1,5 +1,6 @@
 // Builds the desktop app once into a temporary directory and opens it in Electron, hidden, with a
-// fresh or given user data directory, through Playwright's Electron driver.
+// fresh or given user data directory and shell.openExternal replaced, through Playwright's Electron
+// driver.
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -14,6 +15,8 @@ const binary: unknown = electronPath;
 export interface Window {
   readonly app: ElectronApplication;
   readonly page: Page;
+  // The URLs the app passed to shell.openExternal since the last read; it opens none of them.
+  readonly opened: Effect.Effect<ReadonlyArray<string>>;
 }
 
 // The window stays open until the scope closes or the test calls quit, which quits the app the way
@@ -42,8 +45,20 @@ export const openApp = (
       }),
       (app) => Effect.promise(() => app.close()),
     );
+    yield* Effect.promise(() =>
+      app.evaluate(({ shell }) => {
+        const opened: Array<string> = [];
+        const record = (url: string) => Promise.resolve(void opened.push(url));
+        shell.openExternal = record;
+        if (shell.openExternal !== record) throw new Error("shell.openExternal was not replaced");
+        Object.assign(globalThis, { opened });
+      }),
+    );
+    const opened = Effect.promise(() =>
+      app.evaluate(() => (globalThis as unknown as { opened: Array<string> }).opened.splice(0)),
+    );
     const page = yield* Effect.promise(() => app.firstWindow());
-    return { app, page } satisfies Window;
+    return { app, page, opened } satisfies Window;
   });
 
 export const quit = ({ app }: Window) => Effect.promise(() => app.close());

@@ -14,6 +14,7 @@ export interface ElectronParts {
     readonly quit: () => void;
   };
   readonly protocol: Pick<Electron.Protocol, "registerSchemesAsPrivileged" | "handle">;
+  readonly openExternal: (url: string) => Promise<void>;
   readonly openWindow: (options: Electron.BrowserWindowConstructorOptions) => AppWindow;
 }
 
@@ -23,7 +24,9 @@ interface AppWindow {
       event: "will-navigate",
       listener: (event: { readonly preventDefault: () => void }) => void,
     ) => void;
-    readonly setWindowOpenHandler: (handler: () => { readonly action: "deny" }) => void;
+    readonly setWindowOpenHandler: (
+      handler: (details: { readonly url: string }) => { readonly action: "deny" },
+    ) => void;
     readonly executeJavaScript: (code: string) => Promise<unknown>;
   };
   readonly on: (
@@ -66,8 +69,23 @@ const closeOnceLayoutWritten = (window: AppWindow) => {
   });
 };
 
+const external = new Set(["http:", "https:", "mailto:"]);
+
+// The window never opens a window of its own: a web or mail URL opens in the system's app for it,
+// and any other URL nowhere.
+const openOutside =
+  (openExternal: ElectronParts["openExternal"]) =>
+  ({ url }: { readonly url: string }) => {
+    const parsed = URL.parse(url);
+    if (parsed !== null && external.has(parsed.protocol))
+      openExternal(parsed.href).catch((error: unknown) =>
+        console.error(`could not open '${parsed.href}': ${String(error)}`),
+      );
+    return { action: "deny" } as const;
+  };
+
 export const start = (
-  { app, protocol, openWindow }: ElectronParts,
+  { app, protocol, openExternal, openWindow }: ElectronParts,
   { argv, env, dir, platform }: Process,
 ) => {
   // A standard, secure scheme gives the page an origin of its own, which OPFS and module workers
@@ -96,7 +114,7 @@ export const start = (
       },
     });
     window.webContents.on("will-navigate", (event) => event.preventDefault());
-    window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    window.webContents.setWindowOpenHandler(openOutside(openExternal));
     closeOnceLayoutWritten(window);
     return window.loadURL(pageUrl(launch));
   });

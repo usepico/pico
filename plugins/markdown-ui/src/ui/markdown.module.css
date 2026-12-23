@@ -122,6 +122,10 @@ h3.heading {
   cursor: default;
 }
 
+.web {
+  cursor: pointer;
+}
+
 .code {
   position: relative;
   margin: 0;

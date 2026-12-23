@@ -6,11 +6,6 @@ import { memo } from "./memo.ts";
 
 const marked = new Marked({ gfm: true, breaks: true });
 
-// A target with a scheme other than these could run code or leave the window, so it stays text.
-// Browsers drop control characters and spaces in a URL before they read its scheme.
-const unsafe = /^(?!(?:https?|mailto):)[a-z][a-z\d+.-]*:/iu;
-const schemeOf = (target: string) => target.replace(/[\p{Cc} ]/gu, "");
-
 const merge = (inlines: ReadonlyArray<Inline>): ReadonlyArray<Inline> =>
   inlines.reduce<Array<Inline>>((merged, inline) => {
     const last = merged.at(-1);
@@ -40,12 +35,9 @@ const plain = (list: ReadonlyArray<Inline>): string =>
     .map((each) => ("text" in each ? each.text : "children" in each ? plain(each.children) : " "))
     .join("");
 
-const linkTo = (href: string, children: ReadonlyArray<Inline>): ReadonlyArray<Inline> => {
-  const target = decode(href);
-  return unsafe.test(schemeOf(target))
-    ? children
-    : [{ kind: "link", href: target, children: unlink(children) }];
-};
+const linkTo = (href: string, children: ReadonlyArray<Inline>): ReadonlyArray<Inline> => [
+  { kind: "link", href: decode(href), children: unlink(children) },
+];
 
 const inline = (token: Token): ReadonlyArray<Inline> => {
   const known = token as MarkedToken;

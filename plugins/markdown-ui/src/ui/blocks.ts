@@ -16,8 +16,13 @@ import styles from "./markdown.module.css";
 
 type H = Html.H<never>;
 
-// A link only shows its target as its title and has no href, so no click, middle click or key
-// follows it: the window must not leave pico, and a UI plugin cannot ask for the system browser.
+const web = new Set(["http:", "https:", "mailto:"]);
+
+const webHref = (target: string) => {
+  const url = URL.parse(target);
+  return url !== null && web.has(url.protocol) ? url.href : undefined;
+};
+
 const inlines = (h: H, list: ReadonlyArray<Inline>): ReadonlyArray<View.Content<never> | string> =>
   list.map((each) => {
     switch (each.kind) {
@@ -31,11 +36,17 @@ const inlines = (h: H, list: ReadonlyArray<Inline>): ReadonlyArray<View.Content<
         return h.del.children(...inlines(h, each.children));
       case "code":
         return h.code.class(styles.inlineCode).children(each.text);
-      case "link":
-        return h.a
-          .class(styles.link)
-          .attr("title", each.href)
-          .children(...inlines(h, each.children));
+      case "link": {
+        const href = webHref(each.href);
+        const link = h.a
+          .class(styles.link, href !== undefined && styles.web)
+          .attr("title", each.href);
+        return (
+          href === undefined
+            ? link
+            : link.attr("href", href).attr("target", "_blank").attr("rel", "noopener noreferrer")
+        ).children(...inlines(h, each.children));
+      }
       case "break":
         return h.br;
     }

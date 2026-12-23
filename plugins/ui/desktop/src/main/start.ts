@@ -71,8 +71,6 @@ const closeOnceLayoutWritten = (window: AppWindow) => {
 
 const external = new Set(["http:", "https:", "mailto:"]);
 
-// The window never opens a window of its own: a web or mail URL opens in the system's app for it,
-// and any other URL nowhere.
 const openOutside =
   (openExternal: ElectronParts["openExternal"]) =>
   ({ url }: { readonly url: string }) => {

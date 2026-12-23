@@ -22,7 +22,7 @@ import { failedFor } from "../failure.ts";
 import { runCall, unexpected } from "./run-call.ts";
 import { subscription } from "./subscription.ts";
 
-export interface CallOptions {
+interface CallOptions {
   readonly id?: CallId | undefined;
   readonly under?: Call | undefined;
   readonly timeout?: Duration.Duration | undefined;

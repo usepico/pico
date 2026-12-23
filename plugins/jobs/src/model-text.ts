@@ -11,7 +11,7 @@ const work = (job: Job) => `${job.owner} "${job.title}"`;
 export const noticeText = (job: Job, report: string) =>
   `job ${job.id} ${job.state}: ${work(job)}\n${report}`;
 
-export const jobLine = (job: Job, now: number) =>
+const jobLine = (job: Job, now: number) =>
   [
     job.id,
     job.state,

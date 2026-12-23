@@ -23,9 +23,9 @@ import { loadedFrom } from "./loaded.ts";
 
 // What the window reads of a Feature a plugin lists in its tabs. Feature.Any takes no Feature whose
 // props are required.
-export type TabFeature = Pick<Feature.Any, typeof Feature.TypeId | "props">;
+type TabFeature = Pick<Feature.Any, typeof Feature.TypeId | "props">;
 
-export type Bundle = (typeof UiApi.actions.list.output.Type)[number];
+type Bundle = (typeof UiApi.actions.list.output.Type)[number];
 
 export type Plugin =
   | (Bundle & {

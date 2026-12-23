@@ -81,8 +81,8 @@ catcher = { test = 'plugins/aside/src/ask.test.ts', title = "sends a follow-up w
 [[mutant]]
 id = 'aside: a follow-up holds 21 exchanges'
 file = 'plugins/aside/src/thread.ts'
-find = 'export const exchangeCap = 20;'
-replace = 'export const exchangeCap = 21;'
+find = 'const exchangeCap = 20;'
+replace = 'const exchangeCap = 21;'
 catcher = { test = 'plugins/aside/src/ask.test.ts', title = "sends only the thread's newest 20 exchanges" }
 
 [[mutant]]

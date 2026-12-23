@@ -21,8 +21,8 @@ catcher = { test = 'scripts/layout/line-caps.test.ts', title = 'passes files at 
 [[mutant]]
 id = 'line caps: a test file may have 601'
 file = 'scripts/layout/line-caps.ts'
-find = 'export const caps = { source: 300, test: 600 } as const;'
-replace = 'export const caps = { source: 300, test: 601 } as const;'
+find = 'const caps = { source: 300, test: 600 } as const;'
+replace = 'const caps = { source: 300, test: 601 } as const;'
 catcher = { test = 'scripts/layout/line-caps.test.ts', title = 'fails a test file over 600 code lines with the steps to shrink it' }
 
 [[mutant]]

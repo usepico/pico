@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Action, Kernel, KernelApi, Outcome, Plugin } from "@usepico/kernel-api";
 
-export const DispatchApi = Plugin.api("acme/dispatch", {
+const DispatchApi = Plugin.api("acme/dispatch", {
   actions: {
     call: Action.command({
       description:

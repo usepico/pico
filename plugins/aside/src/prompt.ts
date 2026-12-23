@@ -15,7 +15,7 @@ export const askText = (question: string) =>
     question,
   ].join("\n");
 
-export const refusalText =
+const refusalText =
   "Tools are not available in an aside, so this call did not run. Answer in text from the conversation above.";
 
 export const shareText = (note: string | undefined) =>

@@ -9,7 +9,7 @@ interface Slot {
   stopped: DropReason | undefined;
 }
 
-export interface Started<A, E> {
+interface Started<A, E> {
   readonly fiber: Fiber.Fiber<A, E>;
   readonly stopped: () => DropReason | undefined;
 }

@@ -10,10 +10,7 @@ export type Installed = ReadonlyMap<string, string>;
 
 const example = 'such as {"@acme/plugin-todo": "3f2a91c0d4e1"}';
 
-export const parsedPluginsJson = (
-  file: string,
-  text: string,
-): Result.Result<Installed, BadConfig> => {
+const parsedPluginsJson = (file: string, text: string): Result.Result<Installed, BadConfig> => {
   const bad = (message: string) => Result.fail(new BadConfig({ file, message }));
   const json = parsedJson(text);
   if (Result.isFailure(json)) return bad(json.failure);

@@ -134,7 +134,7 @@ export const writeText = (path: string, text: string) =>
     yield* fs.writeFileString(path, text);
   }).pipe(Effect.provide(BunFileSystem.layer), Effect.orDie);
 
-export const makeDir = (path: string) =>
+const makeDir = (path: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     yield* fs.makeDirectory(path, { recursive: true });

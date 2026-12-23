@@ -130,26 +130,25 @@ catcher = { test = 'plugins/compaction/src/auto.test.ts', title = "starts a summ
 [[mutant]]
 id = 'compaction: the tokens sent leave out cacheRead'
 file = 'plugins/compaction/src/trigger.ts'
-find = '  input + cacheRead + cacheWrite;'
-replace = '  input + cacheWrite;'
+find = '=> input + cacheRead + cacheWrite;'
+replace = '=> input + cacheWrite;'
 catcher = { test = 'plugins/compaction/src/auto.test.ts', title = "starts a summary beside the run: the run's next request goes out unchanged" }
 
 [[mutant]]
 id = 'compaction: the tokens sent leave out cacheWrite'
 file = 'plugins/compaction/src/trigger.ts'
-find = '  input + cacheRead + cacheWrite;'
-replace = '  input + cacheRead;'
+find = '=> input + cacheRead + cacheWrite;'
+replace = '=> input + cacheRead;'
 catcher = { test = 'plugins/compaction/src/auto.test.ts', title = "starts a summary beside the run: the run's next request goes out unchanged" }
 
 [[mutant]]
 id = "compaction: the tokens sent count the reply's output"
 file = 'plugins/compaction/src/trigger.ts'
 find = '''
-export const sentTokens = ({ input, cacheRead, cacheWrite }: Usage) =>
-  input + cacheRead + cacheWrite;
+const sentTokens = ({ input, cacheRead, cacheWrite }: Usage) => input + cacheRead + cacheWrite;
 '''
 replace = '''
-export const sentTokens = ({ input, output, cacheRead, cacheWrite }: Usage) =>
+const sentTokens = ({ input, output, cacheRead, cacheWrite }: Usage) =>
   input + output + cacheRead + cacheWrite;
 '''
 catcher = { test = 'plugins/compaction/src/auto.test.ts', title = 'starts no summary and writes no compaction entry' }

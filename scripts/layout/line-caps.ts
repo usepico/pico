@@ -1,7 +1,7 @@
 import type { ParseResult } from "@babel/parser";
 import type { File } from "@babel/types";
 
-export const caps = { source: 300, test: 600 } as const;
+const caps = { source: 300, test: 600 } as const;
 
 export const withoutComments = (text: string, ast: ParseResult<File>): string => {
   const chars = text.split("");

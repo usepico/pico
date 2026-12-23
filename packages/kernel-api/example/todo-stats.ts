@@ -3,7 +3,7 @@ import * as Schema from "effect/Schema";
 import { Action, Actions, Plugin } from "@usepico/kernel-api";
 import { TodoApi } from "./todo-api.ts";
 
-export const TodoStatsApi = Plugin.api("acme/todo-stats", {
+const TodoStatsApi = Plugin.api("acme/todo-stats", {
   actions: {
     count: Action.query({
       description: "Count the todos.",

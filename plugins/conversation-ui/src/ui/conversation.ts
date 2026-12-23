@@ -15,13 +15,13 @@ import { seedRows, withEntries } from "../rows.ts";
 import styles from "./conversation.module.css";
 import { RowListView } from "./row-list.ts";
 
-export class Rows extends Query.StreamService<Rows>()("pico/conversation-ui/Rows", {
+class Rows extends Query.StreamService<Rows>()("pico/conversation-ui/Rows", {
   args: { session: SessionId },
   success: Schema.Array(Row),
   error: Schema.String,
 }) {}
 
-export class Send extends Command.Service<Send>()("pico/conversation-ui/Send", {
+class Send extends Command.Service<Send>()("pico/conversation-ui/Send", {
   args: { session: SessionId, id: InputId, text: Schema.String },
   success: Schema.Void,
   error: Schema.String,

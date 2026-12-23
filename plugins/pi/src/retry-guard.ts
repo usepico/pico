@@ -4,7 +4,7 @@ import { getRetryAfterMsFromHeaders } from "@oh-my-pi/pi-ai/utils/retry-after";
 
 export type Fetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 
-export interface TransientFailure {
+interface TransientFailure {
   readonly message: string;
   readonly status?: number;
   readonly after?: number;
@@ -23,7 +23,7 @@ export interface RetryGuard {
 // before the guard can refuse; the guard keeps the wait for the caller instead.
 const waitHeaders = ["retry-after", "retry-after-ms", "x-ratelimit-reset", "x-ratelimit-reset-ms"];
 
-export const transientStatus = (status: number): boolean =>
+const transientStatus = (status: number): boolean =>
   status === 408 || status === 409 || status === 429 || status >= 500;
 
 // The header names pi-ai redacts in its request dumps (utils/http-inspector.ts).

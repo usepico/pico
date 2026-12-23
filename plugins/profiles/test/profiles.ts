@@ -34,14 +34,14 @@ const inputs = {
 
 type Turn = keyof typeof inputs;
 
-export const NotesApi = Plugin.api("acme/notes", {
+const NotesApi = Plugin.api("acme/notes", {
   actions: {
     read: Action.query({ description: "Read the notes.", output: Schema.String }),
     write: Action.command({ description: "Write a note.", output: Schema.String }),
   },
 });
 
-export const ShellApi = Plugin.api("acme/shell", {
+const ShellApi = Plugin.api("acme/shell", {
   actions: {
     run: Action.command({ description: "Run a command.", output: Schema.String }),
     history: Action.query({ description: "List the commands that ran.", output: Schema.String }),

@@ -23,7 +23,7 @@ import { SessionId } from "@usepico/transcript/api";
 
 export { tempDir, warningsInto } from "@usepico/kernel/testing";
 
-export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
+const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 export const I1 = InputId.make("01KDVDNAZ9GMVY4WD7SY5WWXHK");
 export const I2 = InputId.make("01KDVDNAZFKHP1DQ6EJXHTHPZS");
 export const I3 = InputId.make("01KDVDNB0QZ7A1J8M5R3T9W2XC");
@@ -131,7 +131,7 @@ export const withInstructions = <A>(
   });
 
 // Waits, without polling, until S1 has `count` ended runs.
-export const untilRuns = (count: number) => Effect.asVoid(until(S1, runEnds(count)));
+const untilRuns = (count: number) => Effect.asVoid(until(S1, runEnds(count)));
 
 export const create = (cwd: string) =>
   Actions.call(LoopApi.actions.create, { id: S1, cwd, model: fable });

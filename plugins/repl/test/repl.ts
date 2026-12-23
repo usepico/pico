@@ -23,12 +23,12 @@ import { transcript } from "@usepico/transcript";
 import { SessionId } from "@usepico/transcript/api";
 
 export { tempDir } from "@usepico/kernel/testing";
-export { readAll, runEnds, toolResults, until } from "@usepico/loop/testing";
+export { runEnds, toolResults, until } from "@usepico/loop/testing";
 export { fable } from "@usepico/models/testing";
 
 export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 export const S2 = SessionId.make("01KDVDNA00Y5ZJ9J6DJ1N2CK3M");
-export const I1 = InputId.make("01KDVDNAZ9GMVY4WD7SY5WWXHK");
+const I1 = InputId.make("01KDVDNAZ9GMVY4WD7SY5WWXHK");
 
 export const ProbeApi = Plugin.api("acme/probe", {
   actions: {

@@ -28,7 +28,7 @@ export const decodeManifest = Schema.decodeUnknownSync(Schema.fromJsonString(Man
 const isTargetList = (target: ExportTarget): target is ReadonlyArray<ExportTarget> =>
   Array.isArray(target);
 
-export const targetFiles = (target: ExportTarget): ReadonlyArray<string> =>
+const targetFiles = (target: ExportTarget): ReadonlyArray<string> =>
   target === null
     ? []
     : typeof target === "string"
@@ -38,9 +38,7 @@ export const targetFiles = (target: ExportTarget): ReadonlyArray<string> =>
         : Object.values(target).flatMap(targetFiles);
 
 // "exports" is one target for ".", or a map whose keys all start with "." from subpath to target.
-export const exportEntries = (
-  exports: ExportTarget,
-): ReadonlyArray<readonly [string, ExportTarget]> => {
+const exportEntries = (exports: ExportTarget): ReadonlyArray<readonly [string, ExportTarget]> => {
   if (exports === null || typeof exports === "string" || isTargetList(exports))
     return [[".", exports]];
   const keys = Object.keys(exports);

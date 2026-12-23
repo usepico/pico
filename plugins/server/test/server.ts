@@ -23,7 +23,7 @@ import { Action, ActionFailed, Decision, Hooks, KernelApi, Plugin } from "@usepi
 import server from "@usepico/server";
 import { type Endpoint, readEndpoint, ServerRpcs } from "@usepico/server/client";
 
-export const ProbeApi = Plugin.api("test/probe", {
+const ProbeApi = Plugin.api("test/probe", {
   actions: {
     echo: Action.query({
       description: "Answers the text it gets.",
@@ -49,7 +49,7 @@ export const ProbeApi = Plugin.api("test/probe", {
 });
 
 // What the probe's handlers saw: gates the test opens, and deferreds the handlers complete.
-export const probeState = Effect.gen(function* () {
+const probeState = Effect.gen(function* () {
   return {
     gate: yield* Deferred.make<void>(),
     published: yield* PubSub.unbounded<string>(),
@@ -62,7 +62,7 @@ export const probeState = Effect.gen(function* () {
 });
 export type ProbeState = Effect.Success<typeof probeState>;
 
-export const probe = (state: ProbeState) =>
+const probe = (state: ProbeState) =>
   Plugin.define(ProbeApi, {
     requires: [KernelApi],
     setup: () =>

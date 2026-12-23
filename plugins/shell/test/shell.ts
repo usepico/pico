@@ -20,11 +20,10 @@ import { transcript } from "@usepico/transcript";
 import { type Entry, SessionId } from "@usepico/transcript/api";
 
 export { tempDir } from "@usepico/kernel/testing";
-export { readAll, runEnds, toolResults, until } from "@usepico/loop/testing";
+export { runEnds, toolResults, until } from "@usepico/loop/testing";
 export {
   answer,
   calls,
-  fable,
   nextRequest,
   reply,
   scriptedModels,
@@ -34,7 +33,7 @@ export {
 
 export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 export const S2 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TS");
-export const I1 = InputId.make("01KDVDNAZ9GMVY4WD7SY5WWXHK");
+const I1 = InputId.make("01KDVDNAZ9GMVY4WD7SY5WWXHK");
 export const I2 = InputId.make("01KDVDNAZFKHP1DQ6EJXHTHPZS");
 
 type Definition = Kernel.Enabled["definition"];

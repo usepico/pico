@@ -16,7 +16,7 @@ export interface PicoToml {
 export const isTable = (value: unknown): value is Table =>
   Predicate.isObject(value) && !Predicate.isDate(value);
 
-export const parsedToml = (file: string, text: string): Result.Result<PicoToml, BadConfig> => {
+const parsedToml = (file: string, text: string): Result.Result<PicoToml, BadConfig> => {
   const bad = (message: string) => Result.fail(new BadConfig({ file, message }));
   const parsed = Toml.parse(text);
   if (Result.isFailure(parsed)) return bad(parsed.failure.message);

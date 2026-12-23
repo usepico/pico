@@ -9,7 +9,7 @@ export class Restart extends Schema.TaggedError<Restart, { readonly brand: uniqu
 
 const Restarting = Schema.TaggedStruct("Restarting", {});
 
-export const DaemonApi = Plugin.api("pico/daemon", {
+const DaemonApi = Plugin.api("pico/daemon", {
   actions: {
     restart: Action.command({
       description:

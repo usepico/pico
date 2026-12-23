@@ -1,7 +1,7 @@
 import { codeToTokens, isSupportedLanguage } from "@pierre/highlights";
 import { cssVariables } from "@pierre/highlights/themes";
 
-export type Syntax =
+type Syntax =
   | "keyword"
   | "string"
   | "comment"

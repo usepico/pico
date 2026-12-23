@@ -23,7 +23,7 @@ const bit = (archived: boolean) => (archived ? 1 : 0);
 
 const columns = "id, name, projects, archived";
 
-export interface Change {
+interface Change {
   readonly name?: string;
   readonly projects?: ReadonlyArray<string>;
   readonly archived?: boolean;
@@ -105,8 +105,6 @@ const store = (sql: SqlClient.SqlClient, changed: WakeUps) => {
       ),
   };
 };
-
-export type Store = ReturnType<typeof store>;
 
 export const openStore = (dir: string) =>
   Effect.gen(function* () {

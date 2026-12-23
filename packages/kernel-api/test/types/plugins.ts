@@ -65,7 +65,7 @@ export const recordsEntries = Effect.map(Ref.make<ReadonlyArray<Schema.Json>>([]
     ),
 }));
 
-export const warnOnFailure = (name: string) => (outcome: Outcome) =>
+const warnOnFailure = (name: string) => (outcome: Outcome) =>
   outcome._tag === "Failure"
     ? Effect.logWarning(`${name} ended ${outcome.code}: ${outcome.message}`)
     : Effect.void;

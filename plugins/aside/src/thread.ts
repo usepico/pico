@@ -7,7 +7,7 @@ import type { ThreadId } from "./thread-id.ts";
 
 const decode = Schema.decodeUnknownEffect(AsideEntry);
 
-export const exchangeCap = 20;
+const exchangeCap = 20;
 
 export const exchangesOf = (session: SessionId, thread: ThreadId) =>
   Effect.gen(function* () {

@@ -20,7 +20,7 @@ import type { Element as DomElement, Window } from "happy-dom";
 type Pair = { readonly parent: SessionId; readonly child: SessionId };
 type Listed = { readonly id: SessionId; readonly cwd: string };
 
-export type Opened = Parameters<typeof Layout.make>[0];
+type Opened = Parameters<typeof Layout.make>[0];
 export const sessionId = (n: number) => SessionId.make(`01KDVDNA006WS0A7AS7VS1T4T${n}`);
 
 export const workspace = (n: number, name: string, archived = false) =>

@@ -5,7 +5,7 @@ import * as Schema from "effect/Schema";
 import { keepLast } from "./model-text.ts";
 import { FromKernel, type Message, type ToKernel } from "./protocol.ts";
 
-export interface Printed {
+interface Printed {
   readonly text: string;
   readonly cut: number;
 }

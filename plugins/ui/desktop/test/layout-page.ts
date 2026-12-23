@@ -10,7 +10,7 @@ import { UiPlugin } from "@usepico/ui/client";
 import { homeKeys, launchIn } from "@usepico/ui-desktop/front-end";
 import { deviceDb, importInPage, launchWindow } from "@usepico/ui-desktop/window";
 
-export interface Layers {
+interface Layers {
   readonly builds: number;
   readonly todoListsAtClose: ReadonlyArray<number>;
 }

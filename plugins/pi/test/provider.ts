@@ -78,7 +78,7 @@ export const sharedResult = (text: string): Message => ({
   parts: [{ type: "text", text }],
 });
 
-export const toolResultNames = (body: unknown) =>
+const toolResultNames = (body: unknown) =>
   Schema.decodeUnknownSync(
     Schema.Array(
       Schema.Struct({ role: Schema.String, tool_name: Schema.optionalKey(Schema.String) }),

@@ -33,7 +33,7 @@ const pidPattern = /^[1-9]\d*$/u;
 const noSession = "_";
 const liveDir = "live";
 
-export const commandDir = (root: string, session: SessionId | undefined, id: JobId) =>
+const commandDir = (root: string, session: SessionId | undefined, id: JobId) =>
   `${root}/${session ?? noSession}/${id}`;
 
 export const outPath = (dir: string) => `${dir}/out`;

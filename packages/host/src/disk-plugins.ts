@@ -8,7 +8,7 @@ import { switchedOff, type Unloaded } from "./plan.ts";
 import { imported } from "./plugin-module.ts";
 import type { Installed } from "./plugins-json.ts";
 
-export interface DiskPlugins {
+interface DiskPlugins {
   readonly loaded: ReadonlyArray<HostPlugin>;
   readonly unloaded: ReadonlyArray<Unloaded>;
 }

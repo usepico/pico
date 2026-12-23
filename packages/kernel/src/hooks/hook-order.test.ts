@@ -12,8 +12,8 @@ import {
   Plugin,
   type Stage,
 } from "@usepico/kernel-api";
-import { DriverApi, drive, forkOnStart } from "../test/drive.ts";
-import { type Definition, entry } from "../test/plugins.ts";
+import { DriverApi, drive, forkOnStart } from "../../test/drive.ts";
+import { type Definition, entry } from "../../test/plugins.ts";
 
 const ListApi = Plugin.api("acme/list", {
   actions: {

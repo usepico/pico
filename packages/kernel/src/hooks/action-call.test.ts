@@ -16,8 +16,8 @@ import {
   KernelApi,
   Plugin,
 } from "@usepico/kernel-api";
-import { settle } from "../test/boot.ts";
-import { DriverApi } from "../test/drive.ts";
+import { settle } from "../../test/boot.ts";
+import { DriverApi } from "../../test/drive.ts";
 import {
   type Checked,
   driven,
@@ -28,9 +28,9 @@ import {
   probe,
   ProbeApi,
   textOf,
-} from "../test/guard.ts";
-import { entry, type Lines } from "../test/plugins.ts";
-import { work, WorkApi } from "../test/work.ts";
+} from "../../test/guard.ts";
+import { entry, type Lines } from "../../test/plugins.ts";
+import { work, WorkApi } from "../../test/work.ts";
 
 const note = ProbeApi.actions.note.name;
 const success = (output: unknown) => ({ _tag: "Success", output });

@@ -1,10 +1,10 @@
-export { ActionTable } from "./action-table.ts";
-export type { BootStep } from "./boot-step.ts";
-export type { Enabled } from "./plugin.ts";
+export { ActionTable } from "./calls/action-table.ts";
+export type { BootStep } from "./boot/boot-step.ts";
+export type { Enabled } from "./boot/plugin.ts";
 export { layer } from "./layer.ts";
 export {
   type OffReason,
   offMessage,
   type PluginStatus,
   PluginStatuses,
-} from "./plugin-statuses.ts";
+} from "./boot/plugin-statuses.ts";

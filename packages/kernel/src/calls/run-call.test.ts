@@ -16,12 +16,12 @@ import {
   Outcome,
   Plugin,
 } from "@usepico/kernel-api";
-import { settle, untilSleeps } from "../test/boot.ts";
-import { chain, ChainApi, probe } from "../test/chain.ts";
-import { DriverApi, drive, forkOnStart, outcomeOf } from "../test/drive.ts";
-import { gate, gated } from "../test/gate.ts";
-import { entry, type Lines } from "../test/plugins.ts";
-import { work, WorkApi } from "../test/work.ts";
+import { settle, untilSleeps } from "../../test/boot.ts";
+import { chain, ChainApi, probe } from "../../test/chain.ts";
+import { DriverApi, drive, forkOnStart, outcomeOf } from "../../test/drive.ts";
+import { gate, gated } from "../../test/gate.ts";
+import { entry, type Lines } from "../../test/plugins.ts";
+import { work, WorkApi } from "../../test/work.ts";
 
 const interrupting = (step: "decode" | "encode") =>
   Schema.String.pipe(

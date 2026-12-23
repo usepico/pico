@@ -6,7 +6,7 @@ import * as Stream from "effect/Stream";
 import { Actions, type AnyAction, type CallOptions, type PluginName } from "@usepico/kernel-api";
 import type { Caller } from "./caller.ts";
 import type { Dispatch } from "./dispatch.ts";
-import { failedFor, issueOf } from "./failure.ts";
+import { failedFor, issueOf } from "../failure.ts";
 import { isolated } from "./isolated.ts";
 
 const { invalid } = failedFor;

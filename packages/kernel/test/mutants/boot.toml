@@ -2,166 +2,166 @@ select = ['packages/kernel/**', '!packages/kernel/test/mutants/**']
 
 [[mutant]]
 id = 'kernel: setups run in the order the plugins were handed in'
-file = 'packages/kernel/src/setup-order.ts'
+file = 'packages/kernel/src/boot/setup-order.ts'
 find = '  const left = plugins.filter((plugin) => !off.has(plugin)).toSorted(byName);'
 replace = '  const left = plugins.filter((plugin) => !off.has(plugin));'
-catcher = { test = 'packages/kernel/src/requires.test.ts', title = 'sets plugins up one at a time, each after the plugins it requires' }
+catcher = { test = 'packages/kernel/src/boot/requires.test.ts', title = 'sets plugins up one at a time, each after the plugins it requires' }
 
 [[mutant]]
 id = 'kernel: a setup runs before the setups of the plugins it requires'
-file = 'packages/kernel/src/setup-order.ts'
+file = 'packages/kernel/src/boot/setup-order.ts'
 find = '  return { order: topoSort(left, required).order, off };'
 replace = '  return { order: topoSort(left, () => []).order, off };'
-catcher = { test = 'packages/kernel/src/requires.test.ts', title = 'sets plugins up one at a time, each after the plugins it requires' }
+catcher = { test = 'packages/kernel/src/boot/requires.test.ts', title = 'sets plugins up one at a time, each after the plugins it requires' }
 
 [[mutant]]
 id = 'kernel: plugin scopes do not close at shutdown'
-file = 'packages/kernel/src/boot.ts'
+file = 'packages/kernel/src/boot/boot.ts'
 find = 'Effect.forEach(opened.toReversed(), (each) => cleanup(each, exit), { discard: true }),'
 replace = 'Effect.void,'
-catcher = { test = 'packages/kernel/src/requires.test.ts', title = 'sets plugins up one at a time, each after the plugins it requires' }
+catcher = { test = 'packages/kernel/src/boot/requires.test.ts', title = 'sets plugins up one at a time, each after the plugins it requires' }
 
 [[mutant]]
 id = 'kernel: shutdown closes plugins in setup order'
-file = 'packages/kernel/src/boot.ts'
+file = 'packages/kernel/src/boot/boot.ts'
 find = 'Effect.forEach(opened.toReversed(),'
 replace = 'Effect.forEach(opened,'
-catcher = { test = 'packages/kernel/src/requires.test.ts', title = 'sets plugins up one at a time, each after the plugins it requires' }
+catcher = { test = 'packages/kernel/src/boot/requires.test.ts', title = 'sets plugins up one at a time, each after the plugins it requires' }
 
 [[mutant]]
 id = 'kernel: only one plugin on a requires cycle is turned off'
-file = 'packages/kernel/src/setup-order.ts'
+file = 'packages/kernel/src/boot/setup-order.ts'
 find = '''
     if (cycle !== undefined)
 '''
 replace = '''
     if (cycle !== undefined && ![...off.values()].some(({ _tag }) => _tag === "RequiresCycle"))
 '''
-catcher = { test = 'packages/kernel/src/requires.test.ts', title = 'turns off before any setup every plugin on it, then the plugins that require them' }
+catcher = { test = 'packages/kernel/src/boot/requires.test.ts', title = 'turns off before any setup every plugin on it, then the plugins that require them' }
 
 [[mutant]]
 id = 'kernel: a plugin that requires itself is not on a cycle'
-file = 'packages/kernel/src/topo-sort.ts'
+file = 'packages/kernel/src/boot/topo-sort.ts'
 find = '        if (node === start) return path;'
 replace = '        if (node === start && path.length > 0) return path;'
-catcher = { test = 'packages/kernel/src/requires.test.ts', title = 'turns off before any setup every plugin on it, then the plugins that require them' }
+catcher = { test = 'packages/kernel/src/boot/requires.test.ts', title = 'turns off before any setup every plugin on it, then the plugins that require them' }
 
 [[mutant]]
 id = 'kernel: a requires cycle is a defect'
-file = 'packages/kernel/src/boot.ts'
+file = 'packages/kernel/src/boot/boot.ts'
 find = '    for (const [plugin, reason] of early) yield* off(plugin, reason);'
 replace = '''
     for (const [plugin, reason] of early)
       yield* reason._tag === "RequiresCycle" ? Effect.die("a requires cycle") : off(plugin, reason);'''
-catcher = { test = 'packages/kernel/src/requires.test.ts', title = 'turns off before any setup every plugin on it, then the plugins that require them' }
+catcher = { test = 'packages/kernel/src/boot/requires.test.ts', title = 'turns off before any setup every plugin on it, then the plugins that require them' }
 
 [[mutant]]
 id = 'kernel: a plugin that requires one on a requires cycle still sets up'
-file = 'packages/kernel/src/boot.ts'
+file = 'packages/kernel/src/boot/boot.ts'
 find = '''
       if (yield* offForRequires(plugin)) continue;
 '''
 replace = '''
       yield* offForRequires(plugin);
 '''
-catcher = { test = 'packages/kernel/src/requires.test.ts', title = 'turns off before any setup every plugin on it, then the plugins that require them' }
+catcher = { test = 'packages/kernel/src/boot/requires.test.ts', title = 'turns off before any setup every plugin on it, then the plugins that require them' }
 
 [[mutant]]
 id = 'kernel: a plugin that leads into a cycle is on it'
-file = 'packages/kernel/src/topo-sort.ts'
+file = 'packages/kernel/src/boot/topo-sort.ts'
 find = 'nodes.filter((other) => reaches(node, other) && reaches(other, node))'
 replace = 'nodes.filter((other) => reaches(other, node))'
-catcher = { test = 'packages/kernel/src/requires.test.ts', title = 'turns off a plugin that leads into a cycle with Requires, not RequiresCycle' }
+catcher = { test = 'packages/kernel/src/boot/requires.test.ts', title = 'turns off a plugin that leads into a cycle with Requires, not RequiresCycle' }
 
 [[mutant]]
 id = 'kernel: a cycle reason follows the order requires lists the plugins in'
-file = 'packages/kernel/src/setup-order.ts'
+file = 'packages/kernel/src/boot/setup-order.ts'
 find = 'left.filter((other) => plugin.requires.includes(other.name));'
 replace = 'plugin.requires.flatMap((name) => left.filter((other) => other.name === name));'
-catcher = { test = 'packages/kernel/src/requires.test.ts', title = 'names the shortest cycle through each plugin, the first by plugin name' }
+catcher = { test = 'packages/kernel/src/boot/requires.test.ts', title = 'names the shortest cycle through each plugin, the first by plugin name' }
 
 [[mutant]]
 id = 'kernel: a cycle reason names the first cycle a deep search meets'
-file = 'packages/kernel/src/topo-sort.ts'
+file = 'packages/kernel/src/boot/topo-sort.ts'
 find = '          next.push([...path, node]);'
 replace = '          next.unshift([...path, node]);'
-catcher = { test = 'packages/kernel/src/requires.test.ts', title = 'names the shortest cycle through each plugin, the first by plugin name' }
+catcher = { test = 'packages/kernel/src/boot/requires.test.ts', title = 'names the shortest cycle through each plugin, the first by plugin name' }
 
 [[mutant]]
 id = 'kernel: a plugin that requires one that is off still sets up'
-file = 'packages/kernel/src/boot.ts'
+file = 'packages/kernel/src/boot/boot.ts'
 find = '''
       if (yield* offForRequires(plugin)) continue;
 '''
 replace = '''
       yield* offForRequires(plugin);
 '''
-catcher = { test = 'packages/kernel/src/requires.test.ts', title = 'turns off a plugin that requires one that is off or was not handed in' }
+catcher = { test = 'packages/kernel/src/boot/requires.test.ts', title = 'turns off a plugin that requires one that is off or was not handed in' }
 
 [[mutant]]
 id = 'kernel: requiring pico/kernel is a missing plugin'
-file = 'packages/kernel/src/boot.ts'
+file = 'packages/kernel/src/boot/boot.ts'
 find = 'const on = (name: PluginName) => name === KernelApi.name || isOn(byName.get(name));'
 replace = 'const on = (name: PluginName) => isOn(byName.get(name));'
-catcher = { test = 'packages/kernel/src/requires.test.ts', title = 'turns off a plugin that requires one that is off or was not handed in' }
+catcher = { test = 'packages/kernel/src/boot/requires.test.ts', title = 'turns off a plugin that requires one that is off or was not handed in' }
 
 [[mutant]]
 id = 'kernel: a plugin named pico/kernel stays on'
-file = 'packages/kernel/src/setup-order.ts'
+file = 'packages/kernel/src/boot/setup-order.ts'
 find = '      .filter(({ name }) => name === KernelApi.name || (counts.get(name) ?? 0) > 1)'
 replace = '      .filter(({ name }) => (counts.get(name) ?? 0) > 1)'
-catcher = { test = 'packages/kernel/src/requires.test.ts', title = 'turns off every plugin that shares its name with another' }
+catcher = { test = 'packages/kernel/src/boot/requires.test.ts', title = 'turns off every plugin that shares its name with another' }
 
 [[mutant]]
 id = 'kernel: two plugins with one name stay on'
-file = 'packages/kernel/src/setup-order.ts'
+file = 'packages/kernel/src/boot/setup-order.ts'
 find = '(counts.get(name) ?? 0) > 1)'
 replace = '(counts.get(name) ?? 0) > 2)'
-catcher = { test = 'packages/kernel/src/requires.test.ts', title = 'turns off every plugin that shares its name with another' }
+catcher = { test = 'packages/kernel/src/boot/requires.test.ts', title = 'turns off every plugin that shares its name with another' }
 
 [[mutant]]
 id = 'kernel: the status table is in the order statuses were decided'
-file = 'packages/kernel/src/boot.ts'
+file = 'packages/kernel/src/boot/boot.ts'
 find = '''
       .toSorted(([a], [b]) => a.index - b.index)
 '''
 replace = ''
-catcher = { test = 'packages/kernel/src/requires.test.ts', title = 'turns off every plugin that shares its name with another' }
+catcher = { test = 'packages/kernel/src/boot/requires.test.ts', title = 'turns off every plugin that shares its name with another' }
 
 [[mutant]]
 id = "kernel: a plugin's requires are not read"
-file = 'packages/kernel/src/plugin.ts'
+file = 'packages/kernel/src/boot/plugin.ts'
 find = '  requires: entry.definition.requires.map(({ name }) => name),'
 replace = '  requires: [],'
-catcher = { test = 'packages/kernel/src/requires.test.ts', title = 'turns off a plugin that requires one that is off or was not handed in' }
+catcher = { test = 'packages/kernel/src/boot/requires.test.ts', title = 'turns off a plugin that requires one that is off or was not handed in' }
 
 [[mutant]]
 id = "kernel: the host's paths are ignored"
-file = 'packages/kernel/src/boot.ts'
+file = 'packages/kernel/src/boot/boot.ts'
 find = '      const paths = pathsOf(plugin.entry.paths);'
 replace = '      const paths = pathsOf({ data: `/data/${plugin.name}`, user: "/user", homedir: "/home" });'
-catcher = { test = 'packages/kernel/src/setup.test.ts', title = 'gets the settings and the paths the host handed over' }
+catcher = { test = 'packages/kernel/src/boot/setup.test.ts', title = 'gets the settings and the paths the host handed over' }
 
 [[mutant]]
 id = 'kernel: Paths are empty'
-file = 'packages/kernel/src/paths.ts'
+file = 'packages/kernel/src/boot/paths.ts'
 find = 'Paths.of(given)'
 replace = 'Paths.of({ data: "", user: "", homedir: "" })'
-catcher = { test = 'packages/kernel/src/setup.test.ts', title = 'gets the settings and the paths the host handed over' }
+catcher = { test = 'packages/kernel/src/boot/setup.test.ts', title = 'gets the settings and the paths the host handed over' }
 
 [[mutant]]
 id = "kernel: a setup sees the caller's services"
-file = 'packages/kernel/src/boot.ts'
+file = 'packages/kernel/src/boot/boot.ts'
 find = 'plugin.setup.pipe(Scope.provide(scope), withOwnServices(services))'
 replace = 'plugin.setup.pipe(Scope.provide(scope), Effect.provide(services))'
-catcher = { test = 'packages/kernel/src/setup.test.ts', title = 'gets the settings and the paths the host handed over' }
+catcher = { test = 'packages/kernel/src/boot/setup.test.ts', title = 'gets the settings and the paths the host handed over' }
 
 [[mutant]]
 id = 'kernel: plugin code sees every service of the caller'
 file = 'packages/kernel/src/own-services.ts'
 find = 'Context.merge(runtimeReferences(ambient), own)'
 replace = 'Context.merge(ambient, own)'
-catcher = { test = 'packages/kernel/src/setup.test.ts', title = "runs, with its finalizers and started handlers, without the caller's services" }
+catcher = { test = 'packages/kernel/src/boot/setup.test.ts', title = "runs, with its finalizers and started handlers, without the caller's services" }
 
 [[mutant]]
 id = 'kernel: plugin code runs on the default clock'
@@ -170,7 +170,7 @@ find = '''
   Clock.Clock,
 '''
 replace = ''
-catcher = { test = 'packages/kernel/src/setup.test.ts', title = "runs, with its finalizers and started handlers, without the caller's services" }
+catcher = { test = 'packages/kernel/src/boot/setup.test.ts', title = "runs, with its finalizers and started handlers, without the caller's services" }
 
 [[mutant]]
 id = 'kernel: plugin code logs to the default loggers'
@@ -179,146 +179,146 @@ find = '''
   References.CurrentLoggers,
 '''
 replace = ''
-catcher = { test = 'packages/kernel/src/setup.test.ts', title = "runs, with its finalizers and started handlers, without the caller's services" }
+catcher = { test = 'packages/kernel/src/boot/setup.test.ts', title = "runs, with its finalizers and started handlers, without the caller's services" }
 
 [[mutant]]
 id = "kernel: a plugin's scope closes with the caller's services"
-file = 'packages/kernel/src/boot.ts'
+file = 'packages/kernel/src/boot/boot.ts'
 find = '''
         withOwnServices(opened.services),
 '''
 replace = ''
-catcher = { test = 'packages/kernel/src/setup.test.ts', title = "runs, with its finalizers and started handlers, without the caller's services" }
+catcher = { test = 'packages/kernel/src/boot/setup.test.ts', title = "runs, with its finalizers and started handlers, without the caller's services" }
 
 [[mutant]]
 id = "kernel: a setup gets other settings than the host's"
-file = 'packages/kernel/src/plugin.ts'
+file = 'packages/kernel/src/boot/plugin.ts'
 find = 'entry.definition.setup(entry.settings as never)'
 replace = 'entry.definition.setup(structuredClone(entry.settings) as never)'
-catcher = { test = 'packages/kernel/src/setup.test.ts', title = 'gets the settings and the paths the host handed over' }
+catcher = { test = 'packages/kernel/src/boot/setup.test.ts', title = 'gets the settings and the paths the host handed over' }
 
 [[mutant]]
 id = "kernel: a failed setup's scope closes at shutdown"
-file = 'packages/kernel/src/boot.ts'
+file = 'packages/kernel/src/boot/boot.ts'
 find = '        yield* stop(own, exit, { _tag: "SetupFailed", message: messageOf(exit.cause) });'
 replace = '        yield* off(plugin, { _tag: "SetupFailed", message: messageOf(exit.cause) });'
-catcher = { test = 'packages/kernel/src/setup.test.ts', title = 'that fails turns its plugin off and closes its scope at once' }
+catcher = { test = 'packages/kernel/src/boot/setup.test.ts', title = 'that fails turns its plugin off and closes its scope at once' }
 
 [[mutant]]
 id = 'kernel: a setup has 2 seconds'
-file = 'packages/kernel/src/boot.ts'
+file = 'packages/kernel/src/boot/boot.ts'
 find = 'const setupTimeout = Duration.seconds(1);'
 replace = 'const setupTimeout = Duration.seconds(2);'
-catcher = { test = 'packages/kernel/src/setup.test.ts', title = 'that ends, on or failed, logs once at Info how long it took' }
+catcher = { test = 'packages/kernel/src/boot/setup.test.ts', title = 'that ends, on or failed, logs once at Info how long it took' }
 
 [[mutant]]
 id = 'kernel: a setup past its deadline is not interrupted'
-file = 'packages/kernel/src/boot.ts'
+file = 'packages/kernel/src/boot/boot.ts'
 find = '            Effect.sync(() => fiber.interruptUnsafe()),'
 replace = '            Effect.void,'
-catcher = { test = 'packages/kernel/src/setup.test.ts', title = 'that runs past 1 second is interrupted' }
+catcher = { test = 'packages/kernel/src/boot/setup.test.ts', title = 'that runs past 1 second is interrupted' }
 
 [[mutant]]
 id = 'kernel: a setup that fails after its deadline is not logged'
-file = 'packages/kernel/src/boot.ts'
+file = 'packages/kernel/src/boot/boot.ts'
 find = '            Exit.isFailure(late) && !Cause.hasInterruptsOnly(late.cause)'
 replace = '            false'
-catcher = { test = 'packages/kernel/src/setup.test.ts', title = 'that runs past 1 second turns its plugin off and closes its scope' }
+catcher = { test = 'packages/kernel/src/boot/setup.test.ts', title = 'that runs past 1 second turns its plugin off and closes its scope' }
 
 [[mutant]]
 id = 'kernel: shutdown does not wait for setups and scopes boot gave up on'
-file = 'packages/kernel/src/boot.ts'
+file = 'packages/kernel/src/boot/boot.ts'
 find = '''
     yield* Effect.addFinalizer(() => FiberSet.awaitEmpty(lingering));
 '''
 replace = ''
-catcher = { test = 'packages/kernel/src/setup.test.ts', title = 'that runs past 1 second turns its plugin off and closes its scope' }
+catcher = { test = 'packages/kernel/src/boot/setup.test.ts', title = 'that runs past 1 second turns its plugin off and closes its scope' }
 
 [[mutant]]
 id = 'kernel: setup handlers are not registered'
-file = 'packages/kernel/src/boot.ts'
+file = 'packages/kernel/src/boot/boot.ts'
 find = '        actions.set(action.name, { action, handler, services: owner.services });'
 replace = '        void action;'
-catcher = { test = 'packages/kernel/src/setup.test.ts', title = "go into the action table under each action's name" }
+catcher = { test = 'packages/kernel/src/boot/setup.test.ts', title = "go into the action table under each action's name" }
 
 [[mutant]]
 id = "kernel: a handler's timeout is not registered"
-file = 'packages/kernel/src/action-table.ts'
+file = 'packages/kernel/src/calls/action-table.ts'
 find = '[action, handlers[key] as Handler]'
 replace = '[action, { run: handlers[key]?.run } as Handler]'
-catcher = { test = 'packages/kernel/src/setup.test.ts', title = "go into the action table under each action's name" }
+catcher = { test = 'packages/kernel/src/boot/setup.test.ts', title = "go into the action table under each action's name" }
 
 [[mutant]]
 id = 'kernel: no boot step for a setup'
-file = 'packages/kernel/src/boot.ts'
+file = 'packages/kernel/src/boot/boot.ts'
 find = '''
       yield* onBootStep({ _tag: "SetUp", plugin: plugin.name });
 '''
 replace = ''
-catcher = { test = 'packages/kernel/src/requires.test.ts', title = 'sets plugins up one at a time, each after the plugins it requires' }
+catcher = { test = 'packages/kernel/src/boot/requires.test.ts', title = 'sets plugins up one at a time, each after the plugins it requires' }
 
 [[mutant]]
 id = 'kernel: no boot step for the started hook'
-file = 'packages/kernel/src/boot.ts'
+file = 'packages/kernel/src/boot/boot.ts'
 find = '''
     yield* onBootStep({ _tag: "Started" });
 '''
 replace = ''
-catcher = { test = 'packages/kernel/src/requires.test.ts', title = 'sets plugins up one at a time, each after the plugins it requires' }
+catcher = { test = 'packages/kernel/src/boot/requires.test.ts', title = 'sets plugins up one at a time, each after the plugins it requires' }
 
 [[mutant]]
 id = 'kernel: the layer ignores onBootStep'
 file = 'packages/kernel/src/layer.ts'
 find = 'options.onBootStep ?? ignoreBootSteps'
 replace = 'ignoreBootSteps'
-catcher = { test = 'packages/kernel/src/requires.test.ts', title = 'sets plugins up one at a time, each after the plugins it requires' }
+catcher = { test = 'packages/kernel/src/boot/requires.test.ts', title = 'sets plugins up one at a time, each after the plugins it requires' }
 
 [[mutant]]
 id = 'kernel: without onBootStep the boot fails'
-file = 'packages/kernel/src/boot-step.ts'
+file = 'packages/kernel/src/boot/boot-step.ts'
 find = 'export const ignoreBootSteps: OnBootStep = () => Effect.void;'
 replace = 'export const ignoreBootSteps: OnBootStep = () => Effect.die("a boot step");'
-catcher = { test = 'packages/kernel/src/requires.test.ts', title = 'turns off a plugin that requires one that is off or was not handed in' }
+catcher = { test = 'packages/kernel/src/boot/requires.test.ts', title = 'turns off a plugin that requires one that is off or was not handed in' }
 
 [[mutant]]
 id = "kernel: a duplicate name reads like another plugin's"
-file = 'packages/kernel/src/plugin-statuses.ts'
+file = 'packages/kernel/src/boot/plugin-statuses.ts'
 find = '''
       return reason.name === KernelApi.name
 '''
 replace = '''
       return false
 '''
-catcher = { test = 'packages/kernel/src/plugin-statuses.test.ts', title = 'says why a plugin is off, naming the plugins involved' }
+catcher = { test = 'packages/kernel/src/boot/plugin-statuses.test.ts', title = 'says why a plugin is off, naming the plugins involved' }
 
 [[mutant]]
 id = 'kernel: Requires names only its first plugin'
-file = 'packages/kernel/src/plugin-statuses.ts'
+file = 'packages/kernel/src/boot/plugin-statuses.ts'
 find = '      return `it requires ${reason.plugins.join(" and ")}, which'
 replace = '      return `it requires ${reason.plugins[0]}, which'
-catcher = { test = 'packages/kernel/src/plugin-statuses.test.ts', title = 'says why a plugin is off, naming the plugins involved' }
+catcher = { test = 'packages/kernel/src/boot/plugin-statuses.test.ts', title = 'says why a plugin is off, naming the plugins involved' }
 
 [[mutant]]
 id = 'kernel: a setup logs no setup time'
-file = 'packages/kernel/src/boot.ts'
+file = 'packages/kernel/src/boot/boot.ts'
 find = '''
       yield* Effect.logInfo(
         `${plugin.name} set up in ${(yield* Clock.currentTimeMillis) - since} ms`,
       ).pipe(Effect.annotateLogs({ plugin: plugin.name }));
 '''
 replace = ''
-catcher = { test = 'packages/kernel/src/setup.test.ts', title = 'that ends, on or failed, logs once at Info how long it took, naming its plugin; a setup past its deadline or a plugin turned off before its setup logs no time' }
+catcher = { test = 'packages/kernel/src/boot/setup.test.ts', title = 'that ends, on or failed, logs once at Info how long it took, naming its plugin; a setup past its deadline or a plugin turned off before its setup logs no time' }
 
 [[mutant]]
 id = 'kernel: a setup time counts from the end of the setup'
-file = 'packages/kernel/src/boot.ts'
+file = 'packages/kernel/src/boot/boot.ts'
 find = '(yield* Clock.currentTimeMillis) - since} ms`'
 replace = '(yield* Clock.currentTimeMillis) - (yield* Clock.currentTimeMillis)} ms`'
-catcher = { test = 'packages/kernel/src/setup.test.ts', title = 'that ends, on or failed, logs once at Info how long it took, naming its plugin; a setup past its deadline or a plugin turned off before its setup logs no time' }
+catcher = { test = 'packages/kernel/src/boot/setup.test.ts', title = 'that ends, on or failed, logs once at Info how long it took, naming its plugin; a setup past its deadline or a plugin turned off before its setup logs no time' }
 
 [[mutant]]
 id = 'kernel: a setup time names no plugin'
-file = 'packages/kernel/src/boot.ts'
+file = 'packages/kernel/src/boot/boot.ts'
 find = '''
         `${plugin.name} set up in ${(yield* Clock.currentTimeMillis) - since} ms`,
       ).pipe(Effect.annotateLogs({ plugin: plugin.name }));
@@ -327,11 +327,11 @@ replace = '''
         `${plugin.name} set up in ${(yield* Clock.currentTimeMillis) - since} ms`,
       );
 '''
-catcher = { test = 'packages/kernel/src/setup.test.ts', title = 'that ends, on or failed, logs once at Info how long it took, naming its plugin; a setup past its deadline or a plugin turned off before its setup logs no time' }
+catcher = { test = 'packages/kernel/src/boot/setup.test.ts', title = 'that ends, on or failed, logs once at Info how long it took, naming its plugin; a setup past its deadline or a plugin turned off before its setup logs no time' }
 
 [[mutant]]
 id = 'kernel: a setup past its deadline logs a setup time'
-file = 'packages/kernel/src/boot.ts'
+file = 'packages/kernel/src/boot/boot.ts'
 find = '''
       if (Option.isNone(ended)) {
 '''
@@ -339,4 +339,4 @@ replace = '''
       if (Option.isNone(ended)) {
         yield* Effect.logInfo(`${plugin.name} set up in ${(yield* Clock.currentTimeMillis) - since} ms`);
 '''
-catcher = { test = 'packages/kernel/src/setup.test.ts', title = 'that ends, on or failed, logs once at Info how long it took, naming its plugin; a setup past its deadline or a plugin turned off before its setup logs no time' }
+catcher = { test = 'packages/kernel/src/boot/setup.test.ts', title = 'that ends, on or failed, logs once at Info how long it took, naming its plugin; a setup past its deadline or a plugin turned off before its setup logs no time' }

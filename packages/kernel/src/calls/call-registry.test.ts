@@ -8,12 +8,12 @@ import * as SchemaTransformation from "effect/SchemaTransformation";
 import * as Scope from "effect/Scope";
 import * as TestClock from "effect/testing/TestClock";
 import { Action, CallId, Kernel, KernelApi, type Outcome, Plugin } from "@usepico/kernel-api";
-import { booted, settle } from "../test/boot.ts";
-import { chain, ChainApi, probe } from "../test/chain.ts";
-import { DriverApi, drive, forkOnStart, outcomeOf } from "../test/drive.ts";
-import { gate, gated, gatedInHandler, stubbornlyGated } from "../test/gate.ts";
-import { entry, type Lines } from "../test/plugins.ts";
-import { work, WorkApi } from "../test/work.ts";
+import { booted, settle } from "../../test/boot.ts";
+import { chain, ChainApi, probe } from "../../test/chain.ts";
+import { DriverApi, drive, forkOnStart, outcomeOf } from "../../test/drive.ts";
+import { gate, gated, gatedInHandler, stubbornlyGated } from "../../test/gate.ts";
+import { entry, type Lines } from "../../test/plugins.ts";
+import { work, WorkApi } from "../../test/work.ts";
 
 const success = (output: unknown) => ({ _tag: "Success", output });
 const invalid = (message: string) => ({ _tag: "Failure", code: "invalid", message });

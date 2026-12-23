@@ -8,8 +8,8 @@ import * as Scope from "effect/Scope";
 import * as TestClock from "effect/testing/TestClock";
 import type { Enabled } from "@usepico/kernel";
 import { CallId, Kernel, KernelApi, type Outcome, Plugin } from "@usepico/kernel-api";
-import { booted, settle } from "../test/boot.ts";
-import { DriverApi, forkOnStart, outcomeOf } from "../test/drive.ts";
+import { booted, settle } from "../../test/boot.ts";
+import { DriverApi, forkOnStart, outcomeOf } from "../../test/drive.ts";
 import {
   type Checked,
   driven,
@@ -20,8 +20,8 @@ import {
   probe,
   ProbeApi,
   textOf,
-} from "../test/guard.ts";
-import { entry, type Lines } from "../test/plugins.ts";
+} from "../../test/guard.ts";
+import { entry, type Lines } from "../../test/plugins.ts";
 
 const note = ProbeApi.actions.note.name;
 const success = (output: unknown) => ({ _tag: "Success", output });

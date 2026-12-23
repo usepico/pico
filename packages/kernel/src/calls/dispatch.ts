@@ -18,7 +18,7 @@ import { admit, type CheckCall } from "./admission.ts";
 import type { CallRegistry } from "./call-registry.ts";
 import type { Caller } from "./caller.ts";
 import { catalogOf } from "./catalog.ts";
-import { failedFor } from "./failure.ts";
+import { failedFor } from "../failure.ts";
 import { runCall, unexpected } from "./run-call.ts";
 import { subscription } from "./subscription.ts";
 

@@ -9,9 +9,9 @@ import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { Action, CallStop, Kernel, KernelApi, Plugin, type Uses } from "@usepico/kernel-api";
-import { booted, settle } from "../test/boot.ts";
-import { DriverApi, forkOnStart } from "../test/drive.ts";
-import { entry, type Lines } from "../test/plugins.ts";
+import { booted, settle } from "../../test/boot.ts";
+import { DriverApi, forkOnStart } from "../../test/drive.ts";
+import { entry, type Lines } from "../../test/plugins.ts";
 
 const NestApi = Plugin.api("test/nest", {
   actions: {

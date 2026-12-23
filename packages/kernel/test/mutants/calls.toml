@@ -2,122 +2,122 @@ select = ['packages/kernel/**', '!packages/kernel/test/mutants/**']
 
 [[mutant]]
 id = 'kernel: a call is interruptible while it concludes'
-file = 'packages/kernel/src/dispatch.ts'
+file = 'packages/kernel/src/calls/dispatch.ts'
 find = '''
   call: (caller, name, input, options = {}) =>
     Effect.uninterruptible('''
 replace = '''
   call: (caller, name, input, options = {}) =>
     Effect.interruptible('''
-catcher = { test = 'packages/kernel/src/run-call.test.ts', title = 'ends only once the handler has ended' }
+catcher = { test = 'packages/kernel/src/calls/run-call.test.ts', title = 'ends only once the handler has ended' }
 
 [[mutant]]
 id = 'kernel: a call by name dies on a defect outside the handler'
-file = 'packages/kernel/src/dispatch.ts'
+file = 'packages/kernel/src/calls/dispatch.ts'
 find = '''
         Effect.catchDefect((defect) => unexpected(name, Cause.die(defect))),
 '''
 replace = ''
-catcher = { test = 'packages/kernel/src/kernel.test.ts', title = 'returns every outcome as a value' }
+catcher = { test = 'packages/kernel/src/calls/kernel.test.ts', title = 'returns every outcome as a value' }
 
 [[mutant]]
 id = 'kernel: a subscription rejected at admission ends empty'
-file = 'packages/kernel/src/dispatch.ts'
+file = 'packages/kernel/src/calls/dispatch.ts'
 find = '          failed.code === "interrupted"'
 replace = '          true'
-catcher = { test = 'packages/kernel/src/subscription.test.ts', title = 'fails with Invalid for an action that does not stream' }
+catcher = { test = 'packages/kernel/src/calls/subscription.test.ts', title = 'fails with Invalid for an action that does not stream' }
 
 [[mutant]]
 id = 'kernel: the catalog lists nothing'
-file = 'packages/kernel/src/dispatch.ts'
+file = 'packages/kernel/src/calls/dispatch.ts'
 find = '  catalog: Effect.sync(() => catalogOf(actions.values())),'
 replace = '  catalog: Effect.sync(() => catalogOf([])),'
-catcher = { test = 'packages/kernel/src/kernel.test.ts', title = 'lists every action of every plugin that is on, by name' }
+catcher = { test = 'packages/kernel/src/calls/kernel.test.ts', title = 'lists every action of every plugin that is on, by name' }
 
 [[mutant]]
 id = 'kernel: the kernel waits for the handler without letting the caller interrupt it'
-file = 'packages/kernel/src/run-call.ts'
+file = 'packages/kernel/src/calls/run-call.ts'
 find = '      Effect.interruptible(Effect.timeoutOption(Fiber.await(running.fiber), limit)),'
 replace = '      Effect.timeoutOption(Fiber.await(running.fiber), limit),'
-catcher = { test = 'packages/kernel/src/run-call.test.ts', title = 'gets the interrupted outcome inside its own uninterruptible region' }
+catcher = { test = 'packages/kernel/src/calls/run-call.test.ts', title = 'gets the interrupted outcome inside its own uninterruptible region' }
 
 [[mutant]]
 id = "kernel: the spec's timeout beats the caller's"
-file = 'packages/kernel/src/run-call.ts'
+file = 'packages/kernel/src/calls/run-call.ts'
 find = 'timeout ?? handler.timeout?.(input) ?? action.timeout ?? defaultTimeout;'
 replace = 'handler.timeout?.(input) ?? action.timeout ?? timeout ?? defaultTimeout;'
-catcher = { test = 'packages/kernel/src/run-call.test.ts', title = "is the caller's timeout when the caller sets one, before the spec's" }
+catcher = { test = 'packages/kernel/src/calls/run-call.test.ts', title = "is the caller's timeout when the caller sets one, before the spec's" }
 
 [[mutant]]
 id = "kernel: the handler's timeout beats the caller's"
-file = 'packages/kernel/src/run-call.ts'
+file = 'packages/kernel/src/calls/run-call.ts'
 find = 'timeout ?? handler.timeout?.(input) ?? action.timeout ?? defaultTimeout;'
 replace = 'handler.timeout?.(input) ?? timeout ?? action.timeout ?? defaultTimeout;'
-catcher = { test = 'packages/kernel/src/run-call.test.ts', title = "is the caller's timeout when the caller sets one, before the spec's" }
+catcher = { test = 'packages/kernel/src/calls/run-call.test.ts', title = "is the caller's timeout when the caller sets one, before the spec's" }
 
 [[mutant]]
 id = "kernel: the handler's timeout is ignored"
-file = 'packages/kernel/src/run-call.ts'
+file = 'packages/kernel/src/calls/run-call.ts'
 find = 'timeout ?? handler.timeout?.(input) ?? action.timeout ?? defaultTimeout;'
 replace = 'timeout ?? action.timeout ?? defaultTimeout;'
-catcher = { test = 'packages/kernel/src/run-call.test.ts', title = "is the caller's timeout when the caller sets one, before the spec's" }
+catcher = { test = 'packages/kernel/src/calls/run-call.test.ts', title = "is the caller's timeout when the caller sets one, before the spec's" }
 
 [[mutant]]
 id = "kernel: the spec's timeout is ignored"
-file = 'packages/kernel/src/run-call.ts'
+file = 'packages/kernel/src/calls/run-call.ts'
 find = 'timeout ?? handler.timeout?.(input) ?? action.timeout ?? defaultTimeout;'
 replace = 'timeout ?? handler.timeout?.(input) ?? defaultTimeout;'
-catcher = { test = 'packages/kernel/src/run-call.test.ts', title = "is the caller's timeout when the caller sets one, before the spec's" }
+catcher = { test = 'packages/kernel/src/calls/run-call.test.ts', title = "is the caller's timeout when the caller sets one, before the spec's" }
 
 [[mutant]]
 id = 'kernel: the default timeout is 10 minutes'
-file = 'packages/kernel/src/run-call.ts'
+file = 'packages/kernel/src/calls/run-call.ts'
 find = 'export const defaultTimeout = Duration.seconds(5);'
 replace = 'export const defaultTimeout = Duration.minutes(10);'
-catcher = { test = 'packages/kernel/src/run-call.test.ts', title = "is the caller's timeout when the caller sets one, before the spec's" }
+catcher = { test = 'packages/kernel/src/calls/run-call.test.ts', title = "is the caller's timeout when the caller sets one, before the spec's" }
 
 [[mutant]]
 id = "kernel: a handler's failure message is lost"
-file = 'packages/kernel/src/run-call.ts'
+file = 'packages/kernel/src/calls/run-call.ts'
 find = '  if (Option.isSome(failed)) return Effect.succeed(failure("failed", failed.value));'
 replace = '  if (Option.isSome(failed)) return Effect.succeed(failure("failed", "failed"));'
-catcher = { test = 'packages/kernel/src/kernel.test.ts', title = 'returns every outcome as a value' }
+catcher = { test = 'packages/kernel/src/calls/kernel.test.ts', title = 'returns every outcome as a value' }
 
 [[mutant]]
 id = 'kernel: an output is returned without encoding'
-file = 'packages/kernel/src/run-call.ts'
+file = 'packages/kernel/src/calls/run-call.ts'
 find = '    return encodeOutput(action, exit.value).pipe('
 replace = '    return Effect.succeed(exit.value).pipe('
-catcher = { test = 'packages/kernel/src/kernel.test.ts', title = 'returns every outcome as a value' }
+catcher = { test = 'packages/kernel/src/calls/kernel.test.ts', title = 'returns every outcome as a value' }
 
 [[mutant]]
 id = 'kernel: a timed-out call reads as interrupted'
-file = 'packages/kernel/src/run-call.ts'
+file = 'packages/kernel/src/calls/run-call.ts'
 find = '    stopped === "timeout"'
 replace = '    stopped === "never"'
-catcher = { test = 'packages/kernel/src/run-call.test.ts', title = "is the caller's timeout when the caller sets one, before the spec's" }
+catcher = { test = 'packages/kernel/src/calls/run-call.test.ts', title = "is the caller's timeout when the caller sets one, before the spec's" }
 
 [[mutant]]
 id = "kernel: a child interrupted by its parent's end does not say so"
-file = 'packages/kernel/src/run-call.ts'
+file = 'packages/kernel/src/calls/run-call.ts'
 find = '    stopped === "parent"'
 replace = '    stopped === "never"'
-catcher = { test = 'packages/kernel/src/call-registry.test.ts', title = 'ends as interrupted every child of a call that returns' }
+catcher = { test = 'packages/kernel/src/calls/call-registry.test.ts', title = 'ends as interrupted every child of a call that returns' }
 
 [[mutant]]
 id = "kernel: an input that does not decode keeps its call's id"
-file = 'packages/kernel/src/admission.ts'
+file = 'packages/kernel/src/calls/admission.ts'
 find = '''
           registry.abandon(admitted.success),
 '''
 replace = '''
           Effect.void,
 '''
-catcher = { test = 'packages/kernel/src/call-registry.test.ts', title = "holds a caller's id from the moment it admits the call" }
+catcher = { test = 'packages/kernel/src/calls/call-registry.test.ts', title = "holds a caller's id from the moment it admits the call" }
 
 [[mutant]]
 id = "kernel: a call that fails before its handler starts keeps its call's id"
-file = 'packages/kernel/src/dispatch.ts'
+file = 'packages/kernel/src/calls/dispatch.ts'
 find = '''
           Effect.onError(runCall(registry, admission, options.timeout), () =>
             registry.abandon(admission),
@@ -126,206 +126,206 @@ find = '''
 replace = '''
           runCall(registry, admission, options.timeout),
 '''
-catcher = { test = 'packages/kernel/src/kernel.test.ts', title = 'returns every outcome as a value' }
+catcher = { test = 'packages/kernel/src/calls/kernel.test.ts', title = 'returns every outcome as a value' }
 
 [[mutant]]
 id = 'kernel: a call waits for its input to decode after its parent ended'
-file = 'packages/kernel/src/admission.ts'
+file = 'packages/kernel/src/calls/admission.ts'
 find = 'Effect.interruptible(Effect.raceFirst(joined, stopped))'
 replace = 'Effect.interruptible(joined)'
-catcher = { test = 'packages/kernel/src/call-registry.test.ts', title = 'ends as interrupted a child whose input still decodes when its parent ends' }
+catcher = { test = 'packages/kernel/src/calls/call-registry.test.ts', title = 'ends as interrupted a child whose input still decodes when its parent ends' }
 
 [[mutant]]
 id = 'kernel: a call shutdown stops while its input decodes blames its parent'
-file = 'packages/kernel/src/admission.ts'
+file = 'packages/kernel/src/calls/admission.ts'
 find = '    stop === "parent"'
 replace = '    true'
-catcher = { test = 'packages/kernel/src/call-registry.test.ts', title = 'ends as interrupted a call whose input still decodes' }
+catcher = { test = 'packages/kernel/src/calls/call-registry.test.ts', title = 'ends as interrupted a call whose input still decodes' }
 
 [[mutant]]
 id = 'kernel: the decoding of a call that ended runs on'
-file = 'packages/kernel/src/admission.ts'
+file = 'packages/kernel/src/calls/admission.ts'
 find = '''
           Effect.sync(() => checking.interruptUnsafe()),
 '''
 replace = '''
           Effect.void,
 '''
-catcher = { test = 'packages/kernel/src/subscription.test.ts', title = 'ends when the subscriber drops it while its input decodes' }
+catcher = { test = 'packages/kernel/src/calls/subscription.test.ts', title = 'ends when the subscriber drops it while its input decodes' }
 
 [[mutant]]
 id = 'kernel: a subscriber cannot drop a subscription while its input decodes'
-file = 'packages/kernel/src/admission.ts'
+file = 'packages/kernel/src/calls/admission.ts'
 find = 'Effect.interruptible(Effect.raceFirst(joined, stopped))'
 replace = 'Effect.raceFirst(joined, stopped)'
-catcher = { test = 'packages/kernel/src/subscription.test.ts', title = 'ends when the subscriber drops it while its input decodes' }
+catcher = { test = 'packages/kernel/src/calls/subscription.test.ts', title = 'ends when the subscriber drops it while its input decodes' }
 
 [[mutant]]
 id = "kernel: a caller's interruption waits for the decoding"
-file = 'packages/kernel/src/admission.ts'
+file = 'packages/kernel/src/calls/admission.ts'
 find = 'Effect.interruptible(Effect.raceFirst(joined, stopped))'
 replace = 'Effect.raceFirst(joined, stopped)'
-catcher = { test = 'packages/kernel/src/run-call.test.ts', title = 'concludes interrupted at once, without running the action or waiting for the decoding' }
+catcher = { test = 'packages/kernel/src/calls/run-call.test.ts', title = 'concludes interrupted at once, without running the action or waiting for the decoding' }
 
 [[mutant]]
 id = 'kernel: shutdown has no step 1'
-file = 'packages/kernel/src/boot.ts'
+file = 'packages/kernel/src/boot/boot.ts'
 find = '''
     yield* Effect.addFinalizer(() => calls.shutdown);
 '''
 replace = ''
-catcher = { test = 'packages/kernel/src/call-registry.test.ts', title = 'interrupts every call whose handler has not ended before it closes plugin scopes' }
+catcher = { test = 'packages/kernel/src/calls/call-registry.test.ts', title = 'interrupts every call whose handler has not ended before it closes plugin scopes' }
 
 [[mutant]]
 id = 'kernel: a call made during shutdown runs'
-file = 'packages/kernel/src/admission.ts'
+file = 'packages/kernel/src/calls/admission.ts'
 find = '    if (!registry.isOpen())'
 replace = '    if (false)'
-catcher = { test = 'packages/kernel/src/call-registry.test.ts', title = 'gives a handler that ignores the interruption 1 second' }
+catcher = { test = 'packages/kernel/src/calls/call-registry.test.ts', title = 'gives a handler that ignores the interruption 1 second' }
 
 [[mutant]]
 id = 'kernel: a stream query can be called and a query subscribed to'
-file = 'packages/kernel/src/admission.ts'
+file = 'packages/kernel/src/calls/admission.ts'
 find = '    if (action.stream !== (mode === "subscribe"))'
 replace = '    if (false)'
-catcher = { test = 'packages/kernel/src/kernel.test.ts', title = 'returns every outcome as a value' }
+catcher = { test = 'packages/kernel/src/calls/kernel.test.ts', title = 'returns every outcome as a value' }
 
 [[mutant]]
 id = 'kernel: an input with excess fields decodes'
-file = 'packages/kernel/src/admission.ts'
+file = 'packages/kernel/src/calls/admission.ts'
 find = '{ onExcessProperty: "error" }'
 replace = '{ onExcessProperty: "ignore" }'
-catcher = { test = 'packages/kernel/src/kernel.test.ts', title = 'returns every outcome as a value' }
+catcher = { test = 'packages/kernel/src/calls/kernel.test.ts', title = 'returns every outcome as a value' }
 
 [[mutant]]
 id = 'kernel: a schema issue keeps its line breaks'
 file = 'packages/kernel/src/failure.ts'
 find = '  error.message.replaceAll(/\s*\n\s*/gu, " ");'
 replace = '  error.message;'
-catcher = { test = 'packages/kernel/src/kernel.test.ts', title = 'returns every outcome as a value' }
+catcher = { test = 'packages/kernel/src/calls/kernel.test.ts', title = 'returns every outcome as a value' }
 
 [[mutant]]
 id = 'kernel: Actions.call skips the requires check'
-file = 'packages/kernel/src/actions.ts'
+file = 'packages/kernel/src/calls/actions.ts'
 find = '    action.plugin === caller.plugin || requires.includes(action.plugin)'
 replace = '    true'
-catcher = { test = 'packages/kernel/src/actions.test.ts', title = "fails as a defect when the caller's requires" }
+catcher = { test = 'packages/kernel/src/calls/actions.test.ts', title = "fails as a defect when the caller's requires" }
 
 [[mutant]]
 id = 'kernel: Actions.call fails on an interrupted outcome'
-file = 'packages/kernel/src/actions.ts'
+file = 'packages/kernel/src/calls/actions.ts'
 find = '''
       if (outcome.code === "interrupted") return yield* Effect.interrupt;
 '''
 replace = ''
-catcher = { test = 'packages/kernel/src/actions.test.ts', title = 'returns the decoded output, fails with the reason of a failure outcome' }
+catcher = { test = 'packages/kernel/src/calls/actions.test.ts', title = 'returns the decoded output, fails with the reason of a failure outcome' }
 
 [[mutant]]
 id = 'kernel: Actions.call turns a timeout into Failed'
 file = 'packages/kernel/src/failure.ts'
 find = '  timeout: (message: string) => new ActionFailed({ reason: new Timeout({ message }) }),'
 replace = '  timeout: (message: string) => ActionFailed.failed(message),'
-catcher = { test = 'packages/kernel/src/actions.test.ts', title = 'returns the decoded output, fails with the reason of a failure outcome' }
+catcher = { test = 'packages/kernel/src/calls/actions.test.ts', title = 'returns the decoded output, fails with the reason of a failure outcome' }
 
 [[mutant]]
 id = 'kernel: Actions.call can be interrupted while it encodes or decodes'
-file = 'packages/kernel/src/actions.ts'
+file = 'packages/kernel/src/calls/actions.ts'
 find = '''
     Effect.uninterruptible(
       Effect.gen(function* () {'''
 replace = '''
     Effect.interruptible(
       Effect.gen(function* () {'''
-catcher = { test = 'packages/kernel/src/actions.test.ts', title = 'lets an interruption that comes while it encodes the input' }
+catcher = { test = 'packages/kernel/src/calls/actions.test.ts', title = 'lets an interruption that comes while it encodes the input' }
 
 [[mutant]]
 id = 'kernel: Actions.call can be interrupted while it encodes the input'
-file = 'packages/kernel/src/actions.ts'
+file = 'packages/kernel/src/calls/actions.ts'
 find = 'yield* isolated(encoded(action, input))'
 replace = 'yield* encoded(action, input)'
-catcher = { test = 'packages/kernel/src/actions.test.ts', title = 'lets an interruption that comes while it encodes the input' }
+catcher = { test = 'packages/kernel/src/calls/actions.test.ts', title = 'lets an interruption that comes while it encodes the input' }
 
 [[mutant]]
 id = 'kernel: Actions.call can be interrupted while it decodes the output'
-file = 'packages/kernel/src/actions.ts'
+file = 'packages/kernel/src/calls/actions.ts'
 find = 'return yield* isolated(decoded(action, outcome.output));'
 replace = 'return yield* decoded(action, outcome.output);'
-catcher = { test = 'packages/kernel/src/actions.test.ts', title = 'lets an interruption that comes while it encodes the input' }
+catcher = { test = 'packages/kernel/src/calls/actions.test.ts', title = 'lets an interruption that comes while it encodes the input' }
 
 [[mutant]]
 id = 'kernel: Actions.call fails with Failed for an output it cannot decode'
-file = 'packages/kernel/src/actions.ts'
+file = 'packages/kernel/src/calls/actions.ts'
 find = 'invalid(`invalid output from ${action.name}: ${issueOf(error)}`)'
 replace = 'ActionFailed.failed(`invalid output from ${action.name}: ${issueOf(error)}`)'
-catcher = { test = 'packages/kernel/src/actions.test.ts', title = 'returns the decoded output, fails with the reason of a failure outcome' }
+catcher = { test = 'packages/kernel/src/calls/actions.test.ts', title = 'returns the decoded output, fails with the reason of a failure outcome' }
 
 [[mutant]]
 id = 'kernel: Actions.find finds a plugin that is off'
-file = 'packages/kernel/src/actions.ts'
+file = 'packages/kernel/src/calls/actions.ts'
 find = '          dispatch.isOn(action.plugin)'
 replace = '          true'
-catcher = { test = 'packages/kernel/src/actions.test.ts', title = 'returns None while the plugin is off' }
+catcher = { test = 'packages/kernel/src/calls/actions.test.ts', title = 'returns None while the plugin is off' }
 
 [[mutant]]
 id = 'kernel: Actions.subscribe passes items on undecoded'
-file = 'packages/kernel/src/actions.ts'
+file = 'packages/kernel/src/calls/actions.ts'
 find = '          return Stream.mapEffect(items, (item) => decoded(action, item));'
 replace = '          return items;'
-catcher = { test = 'packages/kernel/src/subscription.test.ts', title = "streams the handler's items encoded with the output schema" }
+catcher = { test = 'packages/kernel/src/calls/subscription.test.ts', title = "streams the handler's items encoded with the output schema" }
 
 [[mutant]]
 id = 'kernel: every plugin gets Kernel'
-file = 'packages/kernel/src/caller.ts'
+file = 'packages/kernel/src/calls/caller.ts'
 find = '  return plugin.requires.includes(KernelApi.name)'
 replace = '  return true'
-catcher = { test = 'packages/kernel/src/setup.test.ts', title = 'gets the settings and the paths the host handed over' }
+catcher = { test = 'packages/kernel/src/boot/setup.test.ts', title = 'gets the settings and the paths the host handed over' }
 
 [[mutant]]
 id = "kernel: Kernel.call drops the caller's options"
-file = 'packages/kernel/src/kernel.ts'
+file = 'packages/kernel/src/calls/kernel.ts'
 find = '      call: (name, input, options) => dispatch.call(caller, name, input, options),'
 replace = '      call: (name, input) => dispatch.call(caller, name, input),'
-catcher = { test = 'packages/kernel/src/call-registry.test.ts', title = "gives a call the caller's id, or else a root the kernel's next one" }
+catcher = { test = 'packages/kernel/src/calls/call-registry.test.ts', title = "gives a call the caller's id, or else a root the kernel's next one" }
 
 [[mutant]]
 id = 'kernel: the catalog keeps the order the plugins were handed in'
-file = 'packages/kernel/src/catalog.ts'
+file = 'packages/kernel/src/calls/catalog.ts'
 find = '    .toSorted((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));'
 replace = ';'
-catcher = { test = 'packages/kernel/src/kernel.test.ts', title = 'lists every action of every plugin that is on, by name' }
+catcher = { test = 'packages/kernel/src/calls/kernel.test.ts', title = 'lists every action of every plugin that is on, by name' }
 
 [[mutant]]
 id = "kernel: shutdown during a subscription's admission fails subscribe"
-file = 'packages/kernel/src/dispatch.ts'
+file = 'packages/kernel/src/calls/dispatch.ts'
 find = '''
             ? Effect.succeed(Stream.empty)
 '''
 replace = '''
             ? Effect.fail(failedFor.failed(failed.message))
 '''
-catcher = { test = 'packages/kernel/src/subscription.test.ts', title = 'returns an empty stream when shutdown starts while its input decodes' }
+catcher = { test = 'packages/kernel/src/calls/subscription.test.ts', title = 'returns an empty stream when shutdown starts while its input decodes' }
 
 [[mutant]]
 id = "kernel: a setup's own failure past the timeout gives Timeout"
-file = 'packages/kernel/src/subscription.ts'
+file = 'packages/kernel/src/calls/subscription.ts'
 find = '''
   if (Cause.hasInterruptsOnly(cause))
     return stopped === "timeout"'''
 replace = '''
   if (stopped === "timeout" || Cause.hasInterruptsOnly(cause))
     return stopped === "timeout"'''
-catcher = { test = 'packages/kernel/src/subscription.test.ts', title = "past the timeout, fails with the setup's own failure when the setup ends with one" }
+catcher = { test = 'packages/kernel/src/calls/subscription.test.ts', title = "past the timeout, fails with the setup's own failure when the setup ends with one" }
 
 [[mutant]]
 id = 'kernel: a subscription rejected at admission fails its stream, not subscribe'
-file = 'packages/kernel/src/dispatch.ts'
+file = 'packages/kernel/src/calls/dispatch.ts'
 find = '            : Effect.fail(failedFor[failed.code](failed.message)),'
 replace = '            : Effect.succeed(Stream.fail(failedFor[failed.code](failed.message))),'
-catcher = { test = 'packages/kernel/src/subscription.test.ts', title = 'fails with Invalid for an input that does not decode, and with Denied' }
+catcher = { test = 'packages/kernel/src/calls/subscription.test.ts', title = 'fails with Invalid for an input that does not decode, and with Denied' }
 
 [[mutant]]
 id = "kernel: subscribe returns before the handler's setup finishes"
-file = 'packages/kernel/src/subscription.ts'
+file = 'packages/kernel/src/calls/subscription.ts'
 find = '''
       const stream = yield* setupOf(admission);
       yield* Deferred.succeed(ready, Exit.void);
@@ -334,94 +334,94 @@ replace = '''
       yield* Deferred.succeed(ready, Exit.void);
       const stream = yield* setupOf(admission);
 '''
-catcher = { test = 'packages/kernel/src/subscription.test.ts', title = "returns once the handler's setup finished" }
+catcher = { test = 'packages/kernel/src/calls/subscription.test.ts', title = "returns once the handler's setup finished" }
 
 [[mutant]]
 id = "kernel: a setup's scope closes when the setup ends"
-file = 'packages/kernel/src/subscription.ts'
+file = 'packages/kernel/src/calls/subscription.ts'
 find = '''
       const stream = yield* setupOf(admission);
 '''
 replace = '''
       const stream = yield* Effect.scoped(setupOf(admission));
 '''
-catcher = { test = 'packages/kernel/src/subscription.test.ts', title = "keeps the setup's resources and the call's id until the subscriber's scope closes" }
+catcher = { test = 'packages/kernel/src/calls/subscription.test.ts', title = "keeps the setup's resources and the call's id until the subscriber's scope closes" }
 
 [[mutant]]
 id = 'kernel: a setup has no time limit'
-file = 'packages/kernel/src/subscription.ts'
+file = 'packages/kernel/src/calls/subscription.ts'
 find = 'Effect.timeoutOption(Deferred.await(ready), defaultTimeout)'
 replace = 'Effect.timeoutOption(Deferred.await(ready), Duration.infinity)'
-catcher = { test = 'packages/kernel/src/subscription.test.ts', title = "fails with Timeout once the setup has run for the kernel's default of 5 seconds" }
+catcher = { test = 'packages/kernel/src/calls/subscription.test.ts', title = "fails with Timeout once the setup has run for the kernel's default of 5 seconds" }
 
 [[mutant]]
 id = 'kernel: a setup that times out makes an empty stream'
-file = 'packages/kernel/src/subscription.ts'
+file = 'packages/kernel/src/calls/subscription.ts'
 find = '    return stopped === "timeout"'
 replace = '    return stopped === "never"'
-catcher = { test = 'packages/kernel/src/subscription.test.ts', title = "fails with Timeout once the setup has run for the kernel's default of 5 seconds" }
+catcher = { test = 'packages/kernel/src/calls/subscription.test.ts', title = "fails with Timeout once the setup has run for the kernel's default of 5 seconds" }
 
 [[mutant]]
 id = 'kernel: a subscriber cannot drop a subscription while its setup runs'
-file = 'packages/kernel/src/subscription.ts'
+file = 'packages/kernel/src/calls/subscription.ts'
 find = '      Effect.interruptible(Effect.timeoutOption(Deferred.await(ready), defaultTimeout)),'
 replace = '      Effect.timeoutOption(Deferred.await(ready), defaultTimeout),'
-catcher = { test = 'packages/kernel/src/subscription.test.ts', title = 'stops the call when the subscriber is interrupted while the setup runs' }
+catcher = { test = 'packages/kernel/src/calls/subscription.test.ts', title = 'stops the call when the subscriber is interrupted while the setup runs' }
 
 [[mutant]]
 id = "kernel: a setup's failure loses its message"
-file = 'packages/kernel/src/subscription.ts'
+file = 'packages/kernel/src/calls/subscription.ts'
 find = '  if (Option.isSome(failed)) return Effect.fail(failure("failed", failed.value));'
 replace = '  if (Option.isSome(failed)) return Effect.fail(failure("failed", "failed"));'
-catcher = { test = 'packages/kernel/src/subscription.test.ts', title = 'fails with Failed, and returns no stream, when the setup fails' }
+catcher = { test = 'packages/kernel/src/calls/subscription.test.ts', title = 'fails with Failed, and returns no stream, when the setup fails' }
 
 [[mutant]]
 id = 'kernel: a setup that dies makes an empty stream'
-file = 'packages/kernel/src/subscription.ts'
+file = 'packages/kernel/src/calls/subscription.ts'
 find = '  return Effect.flatMap(unexpected(name, cause), Effect.fail);'
 replace = '  return Effect.succeed(Stream.empty);'
-catcher = { test = 'packages/kernel/src/subscription.test.ts', title = 'fails with Failed, and returns no stream, when the setup fails' }
+catcher = { test = 'packages/kernel/src/calls/subscription.test.ts', title = 'fails with Failed, and returns no stream, when the setup fails' }
 
 [[mutant]]
 id = 'kernel: a setup that yields no stream counts as one'
-file = 'packages/kernel/src/subscription.ts'
+file = 'packages/kernel/src/calls/subscription.ts'
 find = '(Stream.isStream(stream) ? Effect.succeed(stream) : noStream())'
 replace = 'Effect.succeed(stream)'
-catcher = { test = 'packages/kernel/src/subscription.test.ts', title = 'fails with Failed, and returns no stream, when the setup fails' }
+catcher = { test = 'packages/kernel/src/calls/subscription.test.ts', title = 'fails with Failed, and returns no stream, when the setup fails' }
 
 [[mutant]]
 id = 'kernel: a handler that returns a stream runs it as its setup'
-file = 'packages/kernel/src/subscription.ts'
+file = 'packages/kernel/src/calls/subscription.ts'
 find = 'Effect.isEffect(result) ? (result as Setup) : noStream()'
 replace = 'result as Setup'
-catcher = { test = 'packages/kernel/src/subscription.test.ts', title = 'fails with Failed, and returns no stream, when the setup fails' }
+catcher = { test = 'packages/kernel/src/calls/subscription.test.ts', title = 'fails with Failed, and returns no stream, when the setup fails' }
 
 [[mutant]]
 id = 'kernel: shutdown during a setup fails the subscription'
-file = 'packages/kernel/src/subscription.ts'
+file = 'packages/kernel/src/calls/subscription.ts'
 find = '      : Effect.succeed(Stream.empty);'
 replace = '      : Effect.fail(failure("failed", "stopped"));'
-catcher = { test = 'packages/kernel/src/subscription.test.ts', title = 'returns an empty stream when shutdown stops the setup' }
+catcher = { test = 'packages/kernel/src/calls/subscription.test.ts', title = 'returns an empty stream when shutdown stops the setup' }
 
 [[mutant]]
 id = 'kernel: a subscription does not end with its call'
-file = 'packages/kernel/src/subscription.ts'
+file = 'packages/kernel/src/calls/subscription.ts'
 find = '''
       Queue.endUnsafe(queue);
 '''
 replace = ''
-catcher = { test = 'packages/kernel/src/subscription.test.ts', title = 'ends when the call it was made under ends' }
+catcher = { test = 'packages/kernel/src/calls/subscription.test.ts', title = 'ends when the call it was made under ends' }
 
 [[mutant]]
 id = 'kernel: a subscription streams items unencoded'
-file = 'packages/kernel/src/subscription.ts'
+file = 'packages/kernel/src/calls/subscription.ts'
 find = '      Effect.mapError(encodeOutput(action, item), (problem) =>'
 replace = '      Effect.mapError(Effect.succeed(item), (problem) =>'
-catcher = { test = 'packages/kernel/src/subscription.test.ts', title = "streams the handler's items encoded with the output schema" }
+catcher = { test = 'packages/kernel/src/calls/subscription.test.ts', title = "streams the handler's items encoded with the output schema" }
 
 [[mutant]]
 id = "kernel: a subscriber interrupted by a parent's end while the stream waits on it"
-file = 'packages/kernel/src/subscription.ts'
+file = 'packages/kernel/src/calls/subscription.ts'
 find = '''
       yield* Stream.runForEach(itemsOf(action, stream), (item) => Queue.offer(queue, item)).pipe(
         Effect.catch((error) => Queue.fail(queue, error)),
@@ -430,29 +430,29 @@ find = '''
 replace = '''
       yield* Stream.runIntoQueue(itemsOf(action, stream), queue);
 '''
-catcher = { test = 'packages/kernel/src/subscription.test.ts', title = 'ends when the call it was made under ends' }
+catcher = { test = 'packages/kernel/src/calls/subscription.test.ts', title = 'ends when the call it was made under ends' }
 
 [[mutant]]
 id = 'kernel: a failed stream ends without an error'
-file = 'packages/kernel/src/subscription.ts'
+file = 'packages/kernel/src/calls/subscription.ts'
 find = '''
         Effect.catch((error) => Queue.fail(queue, error)),
 '''
 replace = '''
         Effect.ignore,
 '''
-catcher = { test = 'packages/kernel/src/subscription.test.ts', title = 'fails with Invalid for an action that does not stream' }
+catcher = { test = 'packages/kernel/src/calls/subscription.test.ts', title = 'fails with Invalid for an action that does not stream' }
 
 [[mutant]]
 id = 'kernel: an item that does not encode is a defect'
-file = 'packages/kernel/src/subscription.ts'
+file = 'packages/kernel/src/calls/subscription.ts'
 find = '      Effect.mapError(encodeOutput(action, item), (problem) =>'
 replace = '      Effect.mapError(Effect.orDie(encodeOutput(action, item)), (problem) =>'
-catcher = { test = 'packages/kernel/src/subscription.test.ts', title = 'fails with Invalid for an action that does not stream' }
+catcher = { test = 'packages/kernel/src/calls/subscription.test.ts', title = 'fails with Invalid for an action that does not stream' }
 
 [[mutant]]
 id = 'kernel: a stream that dies ends without an error'
-file = 'packages/kernel/src/subscription.ts'
+file = 'packages/kernel/src/calls/subscription.ts'
 find = '''
   return Stream.fromEffect(
     Effect.flatMap(unexpected(name, cause),'''
@@ -460,126 +460,126 @@ replace = '''
   return Stream.empty;
   void Stream.fromEffect(
     Effect.flatMap(unexpected(name, cause),'''
-catcher = { test = 'packages/kernel/src/subscription.test.ts', title = 'fails with Invalid for an action that does not stream' }
+catcher = { test = 'packages/kernel/src/calls/subscription.test.ts', title = 'fails with Invalid for an action that does not stream' }
 
 [[mutant]]
 id = "kernel: a setup's finalizer that dies after the stream ends goes unseen"
-file = 'packages/kernel/src/subscription.ts'
+file = 'packages/kernel/src/calls/subscription.ts'
 find = '''
           started && !Cause.hasInterruptsOnly(cause)
 '''
 replace = '''
           started && Cause.hasInterruptsOnly(cause)
 '''
-catcher = { test = 'packages/kernel/src/subscription.test.ts', title = 'fails with Invalid for an action that does not stream' }
+catcher = { test = 'packages/kernel/src/calls/subscription.test.ts', title = 'fails with Invalid for an action that does not stream' }
 
 [[mutant]]
 id = 'kernel: a failed stream loses its message'
-file = 'packages/kernel/src/subscription.ts'
+file = 'packages/kernel/src/calls/subscription.ts'
 find = '  if (Option.isSome(failed)) return Stream.fail(ActionFailed.failed(failed.value));'
 replace = '  if (Option.isSome(failed)) return Stream.fail(ActionFailed.failed("failed"));'
-catcher = { test = 'packages/kernel/src/subscription.test.ts', title = 'fails with Invalid for an action that does not stream' }
+catcher = { test = 'packages/kernel/src/calls/subscription.test.ts', title = 'fails with Invalid for an action that does not stream' }
 
 [[mutant]]
 id = 'kernel: action handlers get no Actions or Kernel'
-file = 'packages/kernel/src/boot.ts'
+file = 'packages/kernel/src/boot/boot.ts'
 find = '        actions.set(action.name, { action, handler, services: owner.services });'
 replace = '        actions.set(action.name, { action, handler, services: () => services });'
-catcher = { test = 'packages/kernel/src/call-registry.test.ts', title = 'runs a chain 16 calls deep, and concludes the 17th call invalid' }
+catcher = { test = 'packages/kernel/src/calls/call-registry.test.ts', title = 'runs a chain 16 calls deep, and concludes the 17th call invalid' }
 
 [[mutant]]
 id = 'kernel: hook handlers get no Actions or Kernel'
-file = 'packages/kernel/src/hooks.ts'
+file = 'packages/kernel/src/hooks/hooks.ts'
 find = '          services: owner.services,'
 replace = '          services: (current) => Context.pick(Hooks)(owner.services(current)),'
-catcher = { test = 'packages/kernel/src/setup.test.ts', title = 'gets the settings and the paths the host handed over' }
+catcher = { test = 'packages/kernel/src/boot/setup.test.ts', title = 'gets the settings and the paths the host handed over' }
 
 [[mutant]]
 id = "kernel: hook handlers run without their plugin's services"
-file = 'packages/kernel/src/hooks.ts'
+file = 'packages/kernel/src/hooks/hooks.ts'
 find = '          services: owner.services,'
 replace = '          services: () => Context.empty(),'
-catcher = { test = 'packages/kernel/src/setup.test.ts', title = 'gets the settings and the paths the host handed over' }
+catcher = { test = 'packages/kernel/src/boot/setup.test.ts', title = 'gets the settings and the paths the host handed over' }
 
 [[mutant]]
 id = 'kernel: no hook handler is registered'
-file = 'packages/kernel/src/hook-registry.ts'
+file = 'packages/kernel/src/hooks/hook-registry.ts'
 find = '''
         registered.push(registration);
 '''
 replace = ''
-catcher = { test = 'packages/kernel/src/started.test.ts', title = 'runs once after every setup returned' }
+catcher = { test = 'packages/kernel/src/boot/started.test.ts', title = 'runs once after every setup returned' }
 
 [[mutant]]
 id = "kernel: a setup's first action gets no handler"
-file = 'packages/kernel/src/action-table.ts'
+file = 'packages/kernel/src/calls/action-table.ts'
 find = '  return Object.entries(actions).map('
 replace = '  return Object.entries(actions).slice(1).map('
-catcher = { test = 'packages/kernel/src/kernel.test.ts', title = 'returns every outcome as a value' }
+catcher = { test = 'packages/kernel/src/calls/kernel.test.ts', title = 'returns every outcome as a value' }
 
 [[mutant]]
 id = 'kernel: an output JSON cannot represent is a success'
-file = 'packages/kernel/src/output-encoding.ts'
+file = 'packages/kernel/src/calls/output-encoding.ts'
 find = '    Effect.filterOrFail(isJson, '
 replace = '    Effect.filterOrFail(() => true, '
-catcher = { test = 'packages/kernel/src/kernel.test.ts', title = 'returns every outcome as a value' }
+catcher = { test = 'packages/kernel/src/calls/kernel.test.ts', title = 'returns every outcome as a value' }
 
 [[mutant]]
 id = "kernel: an output encoding that opens an interruptible region lets the caller's interruption into the conclusion"
-file = 'packages/kernel/src/run-call.ts'
+file = 'packages/kernel/src/calls/run-call.ts'
 find = '    return yield* isolated(conclude(admission, running, exit, limit));'
 replace = '    return yield* conclude(admission, running, exit, limit);'
-catcher = { test = 'packages/kernel/src/run-call.test.ts', title = "gets the handler's outcome inside its own uninterruptible region, even when" }
+catcher = { test = 'packages/kernel/src/calls/run-call.test.ts', title = "gets the handler's outcome inside its own uninterruptible region, even when" }
 
 [[mutant]]
 id = "kernel: code run apart from the caller runs in the caller's fiber"
-file = 'packages/kernel/src/isolated.ts'
+file = 'packages/kernel/src/calls/isolated.ts'
 find = '  Effect.flatMap(Effect.forkDetach(effect), Fiber.join);'
 replace = '  Effect.flatMap(Effect.void, () => effect);'
-catcher = { test = 'packages/kernel/src/run-call.test.ts', title = "gets the handler's outcome inside its own uninterruptible region, even when" }
+catcher = { test = 'packages/kernel/src/calls/run-call.test.ts', title = "gets the handler's outcome inside its own uninterruptible region, even when" }
 
 [[mutant]]
 id = 'kernel: a subscription whose input decoding dies dies'
-file = 'packages/kernel/src/dispatch.ts'
+file = 'packages/kernel/src/calls/dispatch.ts'
 find = '''
         Effect.catchDefect((defect) =>
           Effect.flatMap(unexpected(name, Cause.die(defect)), Effect.fail),
         ),
 '''
 replace = ''
-catcher = { test = 'packages/kernel/src/subscription.test.ts', title = 'fails with Invalid for an action that does not stream' }
+catcher = { test = 'packages/kernel/src/calls/subscription.test.ts', title = 'fails with Invalid for an action that does not stream' }
 
 [[mutant]]
 id = 'kernel: an input decoding that interrupts itself interrupts the caller'
-file = 'packages/kernel/src/admission.ts'
+file = 'packages/kernel/src/calls/admission.ts'
 find = 'Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause) ? balked : exit,'
 replace = 'exit,'
-catcher = { test = 'packages/kernel/src/run-call.test.ts', title = "concludes interrupted, as a value, when the input's decoding or the output's" }
+catcher = { test = 'packages/kernel/src/calls/run-call.test.ts', title = "concludes interrupted, as a value, when the input's decoding or the output's" }
 
 [[mutant]]
 id = 'kernel: an output encoding that interrupts itself interrupts the caller'
-file = 'packages/kernel/src/run-call.ts'
+file = 'packages/kernel/src/calls/run-call.ts'
 find = '      Effect.catchCauseIf(Cause.hasInterruptsOnly, () =>'
 replace = '      Effect.catchCauseIf(() => false, () =>'
-catcher = { test = 'packages/kernel/src/run-call.test.ts', title = "concludes interrupted, as a value, when the input's decoding or the output's" }
+catcher = { test = 'packages/kernel/src/calls/run-call.test.ts', title = "concludes interrupted, as a value, when the input's decoding or the output's" }
 
 [[mutant]]
 id = "kernel: a handler's own result after the kernel stopped it is dropped"
-file = 'packages/kernel/src/run-call.ts'
+file = 'packages/kernel/src/calls/run-call.ts'
 find = '        : yield* running.stop(Exit.isSuccess(waited) ? "timeout" : "caller");'
 replace = '        : yield* Effect.as(running.stop(Exit.isSuccess(waited) ? "timeout" : "caller"), Exit.interrupt());'
-catcher = { test = 'packages/kernel/src/run-call.test.ts', title = 'gives that result as the outcome, past its timeout and once its caller is interrupted' }
+catcher = { test = 'packages/kernel/src/calls/run-call.test.ts', title = 'gives that result as the outcome, past its timeout and once its caller is interrupted' }
 
 [[mutant]]
 id = "kernel: only the kernel's own ActionFailed class is an expected failure"
-file = 'packages/kernel/src/action-failed.ts'
+file = 'packages/kernel/src/calls/action-failed.ts'
 find = '  Option.map(decoded(error), ({ reason }) => reason.message);'
 replace = '  error instanceof ActionFailed ? Option.some(error.message) : Option.none();'
-catcher = { test = 'packages/kernel/src/kernel-api-copy.test.ts', title = 'fails a call or a stream with the message of its own ActionFailed, and any other failure, even one tagged ActionFailed, is unexpected' }
+catcher = { test = 'packages/kernel/src/calls/kernel-api-copy.test.ts', title = 'fails a call or a stream with the message of its own ActionFailed, and any other failure, even one tagged ActionFailed, is unexpected' }
 
 [[mutant]]
 id = "kernel: any class named ActionFailed is an expected failure, whatever its reason"
-file = 'packages/kernel/src/action-failed.ts'
+file = 'packages/kernel/src/calls/action-failed.ts'
 find = '  Option.map(decoded(error), ({ reason }) => reason.message);'
 replace = '  Schema.is(ActionFailed)(error) ? Option.some(String(error.message)) : Option.none();'
-catcher = { test = 'packages/kernel/src/kernel-api-copy.test.ts', title = 'fails a call or a stream with the message of its own ActionFailed, and any other failure, even one tagged ActionFailed, is unexpected' }
+catcher = { test = 'packages/kernel/src/calls/kernel-api-copy.test.ts', title = 'fails a call or a stream with the message of its own ActionFailed, and any other failure, even one tagged ActionFailed, is unexpected' }

@@ -15,19 +15,19 @@ import {
   type Paths,
   type PluginName,
 } from "@usepico/kernel-api";
-import { handlersOf, type Registered } from "./action-table.ts";
+import { handlersOf, type Registered } from "../calls/action-table.ts";
 import type { OnBootStep } from "./boot-step.ts";
-import { checkCall } from "./action-call.ts";
-import { callRegistry } from "./call-registry.ts";
-import { callerServices } from "./caller.ts";
-import { dispatcher } from "./dispatch.ts";
-import { hookRegistry } from "./hook-registry.ts";
-import { type HookOwner, hooksFor } from "./hooks.ts";
-import { withOwnServices } from "./own-services.ts";
+import { checkCall } from "../hooks/action-call.ts";
+import { callRegistry } from "../calls/call-registry.ts";
+import { callerServices } from "../calls/caller.ts";
+import { dispatcher } from "../calls/dispatch.ts";
+import { hookRegistry } from "../hooks/hook-registry.ts";
+import { type HookOwner, hooksFor } from "../hooks/hooks.ts";
+import { withOwnServices } from "../own-services.ts";
 import { pathsOf } from "./paths.ts";
 import { type Enabled, enter, type Plugin } from "./plugin.ts";
 import { type OffReason, offMessage, type PluginStatus } from "./plugin-statuses.ts";
-import { runHook } from "./run-hook.ts";
+import { runHook } from "../hooks/run-hook.ts";
 import { setupOrder } from "./setup-order.ts";
 
 const setupTimeout = Duration.seconds(1);

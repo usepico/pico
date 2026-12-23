@@ -11,10 +11,10 @@ import {
   type Outcome,
   Plugin,
 } from "@usepico/kernel-api";
-import { DriverApi, drive, forkOnStart } from "../test/drive.ts";
-import { errors } from "../test/errors.ts";
-import { entry, type Lines, requiring } from "../test/plugins.ts";
-import { work, WorkApi } from "../test/work.ts";
+import { DriverApi, drive, forkOnStart } from "../../test/drive.ts";
+import { errors } from "../../test/errors.ts";
+import { entry, type Lines, requiring } from "../../test/plugins.ts";
+import { work, WorkApi } from "../../test/work.ts";
 
 const Missing = Plugin.api("test/missing", {});
 

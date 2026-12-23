@@ -19,16 +19,16 @@ import {
   Plugin,
   type Uses,
 } from "@usepico/kernel-api";
-import { booted, settle } from "../test/boot.ts";
-import { chain, ChainApi, following, probe } from "../test/chain.ts";
-import { DriverApi, drive, forkOnStart } from "../test/drive.ts";
-import { gate, gated } from "../test/gate.ts";
-import { Broken, broken } from "../test/broken.ts";
-import { errors } from "../test/errors.ts";
-import { type Feed, feed, FeedApi, feedProbe } from "../test/feed.ts";
-import { GuardA, onActionCall, textOf } from "../test/guard.ts";
-import { entry, type Lines } from "../test/plugins.ts";
-import { work, WorkApi } from "../test/work.ts";
+import { booted, settle } from "../../test/boot.ts";
+import { chain, ChainApi, following, probe } from "../../test/chain.ts";
+import { DriverApi, drive, forkOnStart } from "../../test/drive.ts";
+import { gate, gated } from "../../test/gate.ts";
+import { Broken, broken } from "../../test/broken.ts";
+import { errors } from "../../test/errors.ts";
+import { type Feed, feed, FeedApi, feedProbe } from "../../test/feed.ts";
+import { GuardA, onActionCall, textOf } from "../../test/guard.ts";
+import { entry, type Lines } from "../../test/plugins.ts";
+import { work, WorkApi } from "../../test/work.ts";
 
 const collected = <A, R>(stream: Stream.Stream<A, ActionFailed, R>) =>
   Effect.map(Effect.exit(Stream.runCollect(stream)), (exit) =>

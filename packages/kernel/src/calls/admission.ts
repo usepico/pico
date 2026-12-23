@@ -9,7 +9,7 @@ import { ActionName, type Call, type CallId, CallStop, type StopReason } from "@
 import type { Registered } from "./action-table.ts";
 import type { Admitted, CallRegistry } from "./call-registry.ts";
 import type { Caller } from "./caller.ts";
-import { type Failure, failure, issueOf } from "./failure.ts";
+import { type Failure, failure, issueOf } from "../failure.ts";
 import { jsonForm } from "./json-form.ts";
 
 export type CheckCall = (

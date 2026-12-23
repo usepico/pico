@@ -317,4 +317,4 @@ id = 'kernel-api: CallStop.reason reads nothing the kernel provides'
 file = 'packages/kernel-api/src/call-stop.ts'
 find = '  reason: Read.useSync((read) => read()),'
 replace = '  reason: Read.useSync(() => undefined),'
-catcher = { test = 'packages/kernel/src/call-stop.test.ts', title = 'a handler reads timeout when its call runs past its timeout' }
+catcher = { test = 'packages/kernel/src/calls/call-stop.test.ts', title = 'a handler reads timeout when its call runs past its timeout' }

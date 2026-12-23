@@ -69,9 +69,16 @@ export const LoopApi = Plugin.api("pico/loop", {
     }),
     model: Action.query({
       description:
-        "Answer the model a session's runs call, as pico/loop/create or the newest pico/loop/set-model stored it.",
+        "Answer the model a session's runs call, as pico/loop/create or the newest pico/loop/set-model stored it. To also get each later change, use watch-model.",
       input: Schema.Struct({ session: SessionId }),
       output: Schema.Union([SessionModel, NoSession]),
+    }),
+    "watch-model": Action.query({
+      description:
+        "Stream the model that model answers for the session, to show it and keep it right when something else changes it; to read it once, use model. The first item is the current model; after each pico/loop/set-model that changes it, the next item is the new model. A switch to the model the session has already sends nothing. A reader that falls behind still gets every model, in the order they were set. Fails when no session has this id or the session has no model. Ends when the session is deleted, also when a new session then takes its id; models the stream has not sent by then are skipped.",
+      stream: true,
+      input: Schema.Struct({ session: SessionId }),
+      output: SessionModel,
     }),
     "set-model": Action.command({
       description:

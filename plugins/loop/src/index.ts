@@ -28,7 +28,7 @@ import {
   stateOf,
 } from "./run-marks.ts";
 import { sessionGates } from "./session-gate.ts";
-import { answerModel, sessionModel } from "./session-model.ts";
+import { answerModel, sessionModel, watchModel } from "./session-model.ts";
 
 export const loop = Plugin.define(LoopApi, {
   requires: [TranscriptApi, ModelsApi],
@@ -171,6 +171,7 @@ export const loop = Plugin.define(LoopApi, {
             deliver(session, id, { from: call.by, text, notice: true }, "notice"),
         },
         model: { run: answerModel },
+        "watch-model": { run: watchModel },
         "set-model": {
           run: ({ session, model }) =>
             Effect.gen(function* () {

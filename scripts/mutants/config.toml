@@ -262,8 +262,10 @@ catcher = { test = 'scripts/oxlint-rules.test.ts', title = 'lets a desktop view 
 [[mutant]]
 id = 'desktop main: Node built-ins are banned'
 file = '.oxlintrc.json'
-find = '"files": ["plugins/ui/desktop/scripts/**", "plugins/ui/desktop/src/main/**"]'
-replace = '"files": ["plugins/ui/desktop/scripts/**"]'
+find = '''
+        "plugins/ui/desktop/src/main/**",
+'''
+replace = ''
 catcher = { test = 'scripts/oxlint-rules.test.ts', title = "lets the desktop app's Electron main process and build scripts use Node built-ins, and not its window" }
 
 [[mutant]]
@@ -318,8 +320,8 @@ catcher = { test = 'scripts/desktop-deps.test.ts', title = "fails a plugin's ./u
 [[mutant]]
 id = "ui rule: the window's service files are open to a view"
 file = 'scripts/imports/ui-reaches.ts'
-find = ' || targets.some(bannedFile)'
-replace = ''
+find = 'targets.some(bannedFile)'
+replace = 'false'
 catcher = { test = 'scripts/desktop-deps.test.ts', title = "fails a plugin's ./ui entry or a view of the window that reaches the device database, the socket or the window's services through a module of its own" }
 
 [[mutant]]
@@ -455,3 +457,73 @@ file = 'knip.json'
 find = '"include": ["files", "exports", "types"],'
 replace = '"include": ["files", "exports", "types", "dependencies", "unlisted"],'
 catcher = { test = 'scripts/knip-rules.test.ts', title = 'passes a plugin exported by name and as default' }
+
+id = 'ui rule: the shared front end is open to a view and a ./ui entry'
+file = 'scripts/imports/ui-reaches.ts'
+find = '@usepico\/ui-page|'
+replace = ''
+catcher = { test = 'scripts/desktop-deps.test.ts', title = "lets a view of the desktop app or the shared front end import the shared queries and no other entry of @usepico/ui-page, and a plugin's ./ui entry import none" }
+
+[[mutant]]
+id = 'ui rule: a view may not import the shared queries'
+file = 'scripts/imports/ui-reaches.ts'
+find = 'found.specifier === shellQueries'
+replace = 'false'
+catcher = { test = 'scripts/desktop-deps.test.ts', title = "lets a view of the desktop app or the shared front end import the shared queries and no other entry of @usepico/ui-page, and a plugin's ./ui entry import none" }
+
+[[mutant]]
+id = "ui rule: a plugin's ./ui entry imports the shared queries"
+file = 'scripts/imports/ui-reaches.ts'
+find = 'isView(entry) && found.specifier'
+replace = 'found.specifier'
+catcher = { test = 'scripts/desktop-deps.test.ts', title = "lets a view of the desktop app or the shared front end import the shared queries and no other entry of @usepico/ui-page, and a plugin's ./ui entry import none" }
+
+[[mutant]]
+id = "ui rule: the shared front end's views and services are not checked"
+file = 'scripts/imports/ui-reaches.ts'
+find = '"plugins/ui/page/src/", '
+replace = ''
+catcher = { test = 'scripts/desktop-deps.test.ts', title = "lets a view of the desktop app or the shared front end import the shared queries and no other entry of @usepico/ui-page, and a plugin's ./ui entry import none" }
+
+[[mutant]]
+id = 'shared view: imports anything'
+file = '.oxlintrc.json'
+find = '"plugins/ui/page/src/view/**", '
+replace = ''
+catcher = { test = 'scripts/oxlint-rules.test.ts', title = 'lets a view of the shared front end or the desktop app import @usepico/ui-page/api and no other entry of it' }
+
+[[mutant]]
+id = 'view: may not import the shared queries'
+file = '.oxlintrc.json'
+find = '''
+                  "!../api.ts",
+                  "!@usepico/ui-page/api"'''
+replace = '''
+                  "!../api.ts"'''
+catcher = { test = 'scripts/oxlint-rules.test.ts', title = 'lets a view of the shared front end or the desktop app import @usepico/ui-page/api and no other entry of it' }
+
+[[mutant]]
+id = 'view: imports any entry of the shared front end'
+file = '.oxlintrc.json'
+find = '"!@usepico/ui-page/api"'
+replace = '"!@usepico/ui-page/*"'
+catcher = { test = 'scripts/oxlint-rules.test.ts', title = 'lets a view of the shared front end or the desktop app import @usepico/ui-page/api and no other entry of it' }
+
+[[mutant]]
+id = 'plugin ui: imports the shared front end'
+file = '.oxlintrc.json'
+find = '''
+                  "@usepico/ui-page",
+                  "@usepico/ui-page/*",'''
+replace = ''
+catcher = { test = 'scripts/oxlint-rules.test.ts', title = "keeps a plugin's front-end code off the shared front end" }
+
+[[mutant]]
+id = 'shared front end build scripts: Node built-ins are banned'
+file = '.oxlintrc.json'
+find = '''
+        "plugins/ui/desktop/src/main/**",
+        "plugins/ui/page/scripts/**"'''
+replace = '''
+        "plugins/ui/desktop/src/main/**"'''
+catcher = { test = 'scripts/oxlint-rules.test.ts', title = "lets the shared front end's build scripts use Node built-ins, and not its page" }

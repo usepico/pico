@@ -1,0 +1,15 @@
+# @usepico/ui-page
+
+The front end that pico's apps share: it connects to pico, loads the front-end code of its plugins, keeps data on the device and shows a plugin's Features, inside the shell an app builds around it.
+
+Owns: the term shell, the part of an app that lays out tabs and says where pico is; the term source, what a shell gives the front end to find pico with; the query `ConnectionStatus`; the device database (SQLite in OPFS); a tab's content and identity; and the colors and plugin stylesheets on the page.
+
+Rules for shells:
+
+- A shell says where to connect and under which key prefix its data lives. This package knows no server.json, home directory or app URL.
+- The front end asks the source again each second while it is not connected or is still connecting, so a source answers at once with where pico is now, or with a reason a person can read.
+- A shell uses a different key prefix for each pico it can connect to: everything kept for one, such as its last plugin list, bundles and plugin answers, is under that prefix.
+- A shell serves the files `@usepico/ui-page/build` makes beside its page. One page per origin can have the device database open.
+- Only this package uses @effect/sql-sqlite-wasm and @effect/wa-sqlite, and it never imports an app.
+- Views, here and in a shell, reach pico/server and the device database only through queries and commands, those of `@usepico/ui-page/api` among them. The front-end service under `src/service/` is the only code here that opens the connection or the database.
+- The page imports a plugin's bundle only after its text matches the sha256 pico/ui/list gave, and runs the stored list only when it starts without pico/server.

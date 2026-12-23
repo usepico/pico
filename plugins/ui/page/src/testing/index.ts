@@ -67,6 +67,12 @@ export const readFile = (path: string) =>
 
 export const EndpointJson = Schema.fromJsonString(Endpoint);
 
+export const makeDirectory = (path: string) =>
+  Effect.flatMap(FileSystem.FileSystem, (fs) => fs.makeDirectory(path, { recursive: true })).pipe(
+    Effect.provide(BunFileSystem.layer),
+    Effect.orDie,
+  );
+
 export const writeFile = (path: string, text: string) =>
   Effect.flatMap(FileSystem.FileSystem, (fs) => fs.writeFileString(path, text)).pipe(
     Effect.provide(BunFileSystem.layer),

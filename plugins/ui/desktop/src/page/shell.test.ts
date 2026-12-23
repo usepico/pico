@@ -43,6 +43,18 @@ describe("Shell", () => {
     }),
   );
 
+  it.effect("names no port for a connection that is on none", () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(Shell, {});
+      s.keepPending("probe")
+        .loaded("connection", { _tag: "Connected" })
+        .expect(status)
+        .toHaveText("Connected")
+        .expect(Locator.text("pico/server on port", { exact: false }))
+        .toBeAbsent();
+    }),
+  );
+
   it.effect(
     "shows the stored probe or why it cannot be read, and why writing a new one failed",
     () =>

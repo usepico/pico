@@ -26,6 +26,8 @@ const underTest = (path: string, pkg: Owned | undefined): boolean =>
 
 const testingDir = (pkg: Owned): string => `${pkg.root}/src/testing`;
 
+export const isTesting = (path: string, pkg: Owned): boolean => inside(path, testingDir(pkg));
+
 export const isHelper = (path: string, pkg: Owned | undefined): boolean =>
   underTest(path, pkg) && (sourceFile.test(path) || cssModule.test(path)) && !testFile.test(path);
 
@@ -93,15 +95,13 @@ export const packageCodeProblem = <P extends Owned>(
   file: string,
   specifier: string,
 ): string | undefined => {
+  const own = packages.packageOfPath(file);
+  const testing = own !== undefined && isTesting(file, own);
   for (const resolved of reachedFiles(packages, file, specifier)) {
     const target = packages.packageOfPath(resolved);
     if (underTest(resolved, target))
       return `${resolved} is under a package's test/ (${testImportRule})`;
-    if (
-      target !== undefined &&
-      inside(resolved, testingDir(target)) &&
-      !inside(file, testingDir(target))
-    )
+    if (target !== undefined && isTesting(resolved, target) && !testing)
       return `${resolved} is under ${testingDir(target)}/, which only test code imports (${testImportRule})`;
   }
   return undefined;

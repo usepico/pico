@@ -2,15 +2,16 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { apiReaches } from "./imports/api-reaches.ts";
-import { desktopOnlyReaches } from "./imports/desktop-only.ts";
 import { pluginReaches } from "./imports/plugin-reaches.ts";
 import { type Reach, reaches } from "./imports/module-reaches.ts";
 import { uiReaches } from "./imports/ui-reaches.ts";
 import { picoName, publishedIn } from "./imports/package-exports.ts";
 import { packageName, packageNames, scope } from "./imports/package-names.ts";
+import { ownedPackageReaches } from "./imports/package-owners.ts";
 import {
   exportedTestFiles,
   isHelper,
+  isTesting,
   packageCodeProblem,
   type Packages,
   sourceFile,
@@ -27,6 +28,7 @@ type LayerName =
   | "ulid"
   | "relay-channel"
   | "relay-service"
+  | "page"
   | "desktop"
   | "plugin"
   | "host"
@@ -37,8 +39,8 @@ interface Layer {
   readonly dir: string;
   readonly imports: ReadonlyArray<LayerName>;
   readonly testImports?: ReadonlyArray<LayerName>;
-  // The entries of plugins this layer's code imports: each plugin's /api entry when unset, or any
-  // entry a plugin exports.
+  // The entries of plugins and of the page layer this layer's code imports: each plugin's /api entry
+  // when unset, or any entry they export.
   readonly pluginEntries?: "exported";
 }
 
@@ -51,11 +53,17 @@ const layers: Readonly<Record<LayerName, Layer>> = {
   ulid: { dir: "packages/ulid", imports: [] },
   "relay-channel": { dir: "packages/relay-channel", imports: [] },
   "relay-service": { dir: "packages/relay-service", imports: ["relay-channel"] },
-  // The desktop app, a client of pico/server rather than a plugin. It comes before plugin, whose
-  // plugins/* would read it as plugins/ui.
+  // The front end that apps share, and the desktop app, clients of pico/server rather than plugins.
+  // They come before plugin, whose plugins/* would read them as plugins/ui.
+  page: {
+    dir: "plugins/ui/page",
+    imports: ["plugin"],
+    testImports: ["kernel"],
+    pluginEntries: "exported",
+  },
   desktop: {
     dir: "plugins/ui/desktop",
-    imports: ["plugin"],
+    imports: ["page", "plugin"],
     testImports: ["kernel"],
     pluginEntries: "exported",
   },
@@ -89,7 +97,7 @@ export type Violation =
         | "pluginReach"
         | "apiReach"
         | "uiReach"
-        | "desktopImport";
+        | "ownedImport";
       readonly file: string;
       readonly line: number;
       readonly specifier: string;
@@ -101,7 +109,7 @@ export type Violation =
         | "noPackage"
         | "exportedTestFile"
         | "packageName"
-        | "desktopDependency";
+        | "ownedDependency";
       readonly file: string;
       readonly message: string;
     };
@@ -216,7 +224,7 @@ export const checkDeps = (givenRoot: string, files: ReadonlyArray<string>): Viol
     const { imports, testImports = [], pluginEntries } = layers[own.layer];
     if (!imports.includes(target.layer) && !(testCode && testImports.includes(target.layer)))
       return `it is layer ${target.layer}, and ${describeImports(own.layer)} (${layerRule})`;
-    if (target.layer !== "plugin") return undefined;
+    if (target.layer !== "plugin" && target.layer !== "page") return undefined;
     if (pluginEntries !== "exported") {
       const tests = testCode ? [`${target.name}/api`, target.name] : [];
       if (testCode && own.layer === "plugin" && specifier === `${target.name}/testing`)
@@ -260,7 +268,9 @@ export const checkDeps = (givenRoot: string, files: ReadonlyArray<string>): Viol
     }
     for (const reach of reaches(readFileSync(join(root, file), "utf8"), file.endsWith(".tsx"))) {
       const layerWhy =
-        own !== undefined ? layerProblem(file, own, reach.specifier, testCode) : undefined;
+        own !== undefined
+          ? layerProblem(file, own, reach.specifier, testCode || isTesting(file, own))
+          : undefined;
       if (layerWhy !== undefined) report("layer", file, reach, layerWhy);
       const why = testCode
         ? testImportProblem(packages, file, own, reach.specifier)
@@ -277,7 +287,7 @@ export const checkDeps = (givenRoot: string, files: ReadonlyArray<string>): Viol
     ...apiReaches(root, files),
     ...uiReaches(root, files),
     ...packageNames(root, files),
-    ...desktopOnlyReaches(root, files),
+    ...ownedPackageReaches(root, files),
   ];
 };
 

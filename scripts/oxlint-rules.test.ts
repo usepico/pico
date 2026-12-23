@@ -165,6 +165,24 @@ export const joined = join;
   ]);
 }, 30_000);
 
+it("lets a view of the shared front end or the desktop app import @usepico/ui-page/api and no other entry of it", () => {
+  const imports = `import { ConnectionStatus } from "@usepico/ui-page/api";
+import { FrontEnd } from "@usepico/ui-page/front-end";
+import { loopback } from "../service/loopback.ts";
+export const all = [ConnectionStatus, FrontEnd, loopback];
+`;
+  const views = [
+    "plugins/ui/desktop/src/page/view/shell.ts",
+    "plugins/ui/page/src/view/problem.ts",
+  ];
+  expect(lint(Object.fromEntries(views.map((view) => [view, imports])))).toEqual(
+    views.flatMap((view) => [
+      `${view}:2 @usepico/ui-page/front-end eslint(no-restricted-imports)`,
+      `${view}:3 ../service/loopback.ts eslint(no-restricted-imports)`,
+    ]),
+  );
+}, 30_000);
+
 it("lets a desktop view import only effect namespaces, effect/ui, effect/reactivity, the views beside it and the queries and commands in page/api.ts", () => {
   expect(
     lint({
@@ -225,6 +243,21 @@ it("lets the desktop app's Electron main process and build scripts use Node buil
       "plugins/ui/desktop/src/page/page.ts": `import { join } from "node:path";\nexport const joined = join;\n`,
     }),
   ).toEqual(["plugins/ui/desktop/src/page/page.ts:1 import(no-nodejs-modules)"]);
+}, 30_000);
+
+it("lets the shared front end's build scripts use Node built-ins, and not its page", () => {
+  const joined = `import { join } from "node:path";\nexport const joined = join;\n`;
+  expect(
+    lint({ "plugins/ui/page/scripts/build.ts": joined, "plugins/ui/page/src/roots.ts": joined }),
+  ).toEqual(["plugins/ui/page/src/roots.ts:1 import(no-nodejs-modules)"]);
+}, 30_000);
+
+it("keeps a plugin's front-end code off the shared front end", () => {
+  expect(
+    lint({
+      "plugins/todo/src/ui.ts": `import { ConnectionStatus } from "@usepico/ui-page/api";\nexport const all = [ConnectionStatus];\n`,
+    }),
+  ).toEqual(["plugins/todo/src/ui.ts:1 @usepico/ui-page/api eslint(no-restricted-imports)"]);
 }, 30_000);
 
 it("keeps a plugin's front-end code off the connection, the device database and the window's own code, and leaves the plugin's other code alone", () => {

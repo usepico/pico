@@ -96,12 +96,6 @@ export const serveRoutes = (launch: Launch) =>
     (routes) => `http://127.0.0.1:${routes.port}`,
   );
 
-export const makeDirectory = (path: string) =>
-  Effect.flatMap(FileSystem.FileSystem, (fs) => fs.makeDirectory(path, { recursive: true })).pipe(
-    Effect.provide(BunFileSystem.layer),
-    Effect.orDie,
-  );
-
 export const chmod = (path: string, mode: number) =>
   Effect.flatMap(FileSystem.FileSystem, (fs) => fs.chmod(path, mode)).pipe(
     Effect.provide(BunFileSystem.layer),

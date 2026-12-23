@@ -311,6 +311,12 @@ describe("READMEs", () => {
     ]);
   });
 
+  it("asks the front end apps share in plugins/ui/page for a README.md of its own", () => {
+    expect(checkAsIs({ "plugins/ui/page/src/roots.ts": "export const a = 1;\n" })).toEqual([
+      `plugins/ui/page has no README.md; write plugins/ui/page/README.md in at most 20 lines: ${format}.`,
+    ]);
+  });
+
   it("passes a README.md of 20 lines, and files outside a directory under packages/ or plugins/", () => {
     expect(
       checkAsIs({

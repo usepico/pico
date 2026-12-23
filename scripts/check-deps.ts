@@ -24,6 +24,7 @@ type LayerName =
   | "sqlite"
   | "fts"
   | "time-text"
+  | "ulid"
   | "desktop"
   | "plugin"
   | "host"
@@ -45,6 +46,7 @@ const layers: Readonly<Record<LayerName, Layer>> = {
   sqlite: { dir: "packages/sqlite", imports: [] },
   fts: { dir: "packages/fts", imports: [] },
   "time-text": { dir: "packages/time-text", imports: [] },
+  ulid: { dir: "packages/ulid", imports: [] },
   // The desktop app, a client of pico/server rather than a plugin. It comes before plugin, whose
   // plugins/* would read it as plugins/ui.
   desktop: {
@@ -55,7 +57,7 @@ const layers: Readonly<Record<LayerName, Layer>> = {
   },
   plugin: {
     dir: "plugins/*",
-    imports: ["kernel-api", "sqlite", "fts", "time-text", "plugin"],
+    imports: ["kernel-api", "sqlite", "fts", "time-text", "ulid", "plugin"],
     testImports: ["kernel"],
   },
   host: {

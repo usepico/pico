@@ -107,6 +107,12 @@
         "effect": "catalog:",
       },
     },
+    "packages/ulid": {
+      "name": "@usepico/ulid",
+      "dependencies": {
+        "effect": "catalog:",
+      },
+    },
     "plugins/aside": {
       "name": "@usepico/aside",
       "dependencies": {
@@ -1106,6 +1112,8 @@
     "@usepico/ui": ["@usepico/ui@workspace:plugins/ui"],
 
     "@usepico/ui-desktop": ["@usepico/ui-desktop@workspace:plugins/ui/desktop"],
+
+    "@usepico/ulid": ["@usepico/ulid@workspace:packages/ulid"],
 
     "@usepico/workspaces": ["@usepico/workspaces@workspace:plugins/workspaces"],
 

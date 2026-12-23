@@ -1,4 +1,10 @@
-select = ['packages/relay-channel/src/route.ts', 'packages/relay-channel/src/route.test.ts', 'packages/relay-service/src/**', 'packages/relay-service/test/**', '!packages/relay-service/test/mutants/**']
+select = [
+  'packages/relay-channel/src/route.ts',
+  'packages/relay-channel/src/route.test.ts',
+  'packages/relay-service/src/**',
+  'packages/relay-service/test/**',
+  '!packages/relay-service/test/mutants/**',
+]
 
 [[mutant]]
 id = 'route: a server id is the plain hash of its secret'

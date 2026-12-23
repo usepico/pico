@@ -70,9 +70,12 @@ const receiveHandshake = (link: Link, noise: NoiseHandshake) =>
   );
 
 const takeAuth = <S extends Schema.Codec<unknown, string>>(channel: SealedSocket, schema: S) =>
-  channel
-    .takeText(maxAuthBytes)
-    .pipe(Effect.flatMap(Schema.decodeEffect(schema)), Effect.mapError(failed));
+  Effect.flatMap(Effect.mapError(channel.takeText(maxAuthBytes), failed), (text) =>
+    // A schema error quotes the text, and with it a credential.
+    Schema.decodeEffect(schema)(text).pipe(
+      Effect.mapError(() => new HandshakeFailed({ detail: "the auth message is malformed" })),
+    ),
+  );
 
 export interface ConnectOptions {
   readonly relay: string;

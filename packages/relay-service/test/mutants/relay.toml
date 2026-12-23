@@ -1,4 +1,8 @@
-select = ['packages/relay-service/**', '!packages/relay-service/test/mutants/**', 'packages/relay-channel/src/**']
+select = [
+  'packages/relay-service/**',
+  '!packages/relay-service/test/mutants/**',
+  'packages/relay-channel/src/**',
+]
 
 [[mutant]]
 id = 'relay: a server end needs no route secret'
@@ -184,7 +188,7 @@ id = 'relay in Bun: messages a client is slow to read are dropped'
 file = 'packages/relay-service/src/local.ts'
 find = 'backpressureLimit: 0,'
 replace = ''
-catcher = { test = 'packages/relay-service/src/local.test.ts', title = 'messages of 60 MiB sent faster than a client reads them all arrive' }
+catcher = { test = 'packages/relay-service/src/local.test.ts', title = '60 MiB that a client is slow to read wait for it' }
 
 [[mutant]]
 id = 'relay in Bun: every server shares one room'

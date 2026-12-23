@@ -52,11 +52,16 @@ class PipeSocket extends EventTarget {
 export interface PipeOptions {
   // What the relay forwards for the nth message an end sends, counting from 0.
   readonly alter?: (from: End, data: Data, index: number) => ReadonlyArray<Data>;
+  // Delivers each message before the send returns, in place of a microtask later.
+  readonly atOnce?: boolean;
 }
 
 // An in-memory relay between one client and one server, in place of the network. It opens both
 // websockets once both ends have dialed, and forwards each message in a microtask of its own.
-export const pipeRelay = ({ alter = (_from, data) => [data] }: PipeOptions = {}) => {
+export const pipeRelay = ({
+  alter = (_from, data) => [data],
+  atOnce = false,
+}: PipeOptions = {}) => {
   const sockets: Partial<Record<End, PipeSocket>> = {};
   const seen: Record<End, Array<Data>> = { client: [], server: [] };
   const headers: Array<unknown> = [];
@@ -75,8 +80,9 @@ export const pipeRelay = ({ alter = (_from, data) => [data] }: PipeOptions = {})
         seen[role].push(data);
         for (const each of forwarded) {
           const deliver = () => sockets[other]?.receive(each);
-          if (held === undefined) queueMicrotask(deliver);
-          else held.push(deliver);
+          if (held !== undefined) held.push(deliver);
+          else if (atOnce) deliver();
+          else queueMicrotask(deliver);
         }
       },
       () =>
@@ -87,8 +93,8 @@ export const pipeRelay = ({ alter = (_from, data) => [data] }: PipeOptions = {})
     sockets[role] = socket;
     if (sockets.client !== undefined && sockets.server !== undefined)
       queueMicrotask(() => {
-        sockets.client?.open();
         sockets.server?.open();
+        sockets.client?.open();
       });
     return socket;
   };

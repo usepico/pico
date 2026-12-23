@@ -32,7 +32,7 @@ id = 'layer table: relay-channel imports relay-service'
 file = 'scripts/check-deps.ts'
 find = '"relay-channel": { dir: "packages/relay-channel", imports: [] }'
 replace = '"relay-channel": { dir: "packages/relay-channel", imports: ["relay-service"] }'
-catcher = { test = 'scripts/check-deps.test.ts', title = 'fails relay-channel importing @usepico/relay-service' }
+catcher = { test = 'scripts/check-deps.test.ts', title = 'fails relay-channel importing packages/relay-channel/src/channel.ts' }
 
 [[mutant]]
 id = 'layer table: relay-service may not import relay-channel'

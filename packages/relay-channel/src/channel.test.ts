@@ -6,10 +6,20 @@ import * as Scope from "effect/Scope";
 import * as Socket from "effect/socket/Socket";
 import * as TestClock from "effect/testing/TestClock";
 import { incompressible } from "../test/bytes.ts";
-import { client, flipByte, io, joined, keyPair, resume, server, through } from "../test/ends.ts";
+import {
+  client,
+  flipByte,
+  io,
+  joined,
+  keyPair,
+  resume,
+  route,
+  server,
+  through,
+} from "../test/ends.ts";
 import { pipeRelay } from "../test/pipe-relay.ts";
 import { type AuthFrame, generateNoiseKeyPair, serverIdOf } from "./index.ts";
-import { createNoiseInitiator } from "./noise/index.ts";
+import { createNoiseInitiator, createNoiseResponder, type TransportKeys } from "./noise/index.ts";
 import { encodeProtectedRecord } from "./protected-records.ts";
 import { ConnectionId, relayUrl } from "./route.ts";
 
@@ -67,17 +77,30 @@ describe("a client and a server end", () => {
     }).pipe(through(pipeRelay())),
   );
 
-  it.effect("a message that arrives together with the auth reply is not lost", () => {
-    const relay = pipeRelay();
+  it.effect("messages that arrive together with the auth reply are not lost", () => {
+    const relay = pipeRelay({ atOnce: true });
+    const serverId = serverIdOf(route.routeSecret);
+    const daemon = relay.construct(
+      relayUrl(route.relay, serverId, { role: "server", connectionId: ConnectionId.make("phone") }),
+    );
+    const noise = createNoiseResponder({
+      localStatic: keyPair,
+      prologue: text(`usepico-relay:${serverId}`),
+    });
+    let keys: TransportKeys | undefined;
+    daemon.addEventListener("message", ({ data }) => {
+      if (keys !== undefined) {
+        for (const each of ['{"_tag":"Accepted"}', "one", "two"])
+          daemon.send(encodeProtectedRecord("text", text(each), keys.send));
+        return;
+      }
+      assert(data instanceof Uint8Array);
+      noise.readMessage(data);
+      daemon.send(noise.writeMessage(new Uint8Array(0)));
+      keys = noise.split();
+    });
     return Effect.gen(function* () {
-      const connecting = yield* Effect.forkScoped(client());
-      const accepted = yield* server;
-      relay.hold();
-      const { write } = yield* io(yield* accepted.admit({ _tag: "Accepted" }));
-      yield* write("one");
-      yield* write("two");
-      relay.release();
-      const { pull } = yield* io((yield* Fiber.join(connecting)).socket);
+      const { pull } = yield* io((yield* client()).socket);
       assert.deepStrictEqual([...(yield* pull)], ["one", "two"]);
     }).pipe(through(relay));
   });
@@ -321,7 +344,7 @@ describe("accept", () => {
       },
     },
     {
-      what: "a small auth record that inflates past 4096 bytes",
+      what: "an auth record that inflates too far",
       client: { auth: (seal) => seal("text", authJson("a".repeat(100_000))) },
     },
     { what: "a binary auth frame", client: { auth: (seal) => seal("binary", authJson("phone")) } },
@@ -336,14 +359,15 @@ describe("accept", () => {
       },
     },
     {
-      what: "an auth frame that is neither Pair nor Resume",
-      client: { auth: (seal) => seal("text", text('{"_tag":"Admin"}')) },
+      what: "an auth frame of an unknown kind",
+      client: { auth: (seal) => seal("text", text('{"_tag":"Admin","token":"the-credential"}')) },
     },
   ])("fails with HandshakeFailed on $what", ({ client }) =>
     Effect.gen(function* () {
       const accepted = yield* byHand(client);
       assert(accepted._tag === "Failure");
       assert.strictEqual(accepted.failure._tag, "HandshakeFailed");
+      assert.notInclude(accepted.failure.message, "the-credential");
     }),
   );
 });

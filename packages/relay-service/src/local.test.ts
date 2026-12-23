@@ -1,5 +1,6 @@
 import { assert, it } from "@effect/vitest";
 import * as BunSocket from "@effect/platform-bun/BunSocket";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
@@ -292,18 +293,55 @@ it.effect("one server data socket closing leaves the clients of other connection
   }),
 );
 
-it.effect("messages of 60 MiB sent faster than a client reads them all arrive", () =>
+it.effect("60 MiB that a client is slow to read wait for it", () =>
   Effect.gen(function* () {
-    const { url } = yield* Local.serve();
-    const phone = yield* client(url, "phone");
-    const data = yield* server(url, "phone");
-    const sizes = [20, 20, 20].map((mebibytes) => mebibytes * 1024 * 1024);
-    yield* Effect.forEach(sizes, (size) => data.send(new Uint8Array(size)));
-    const received = yield* Effect.replicateEffect(phone.next, sizes.length);
-    assert.deepStrictEqual(
-      received.map((frame) => frame.length),
-      sizes,
+    const relayed = yield* Queue.unbounded<Frame>();
+    const { url } = yield* Local.serve({ observe: ({ data }) => Queue.offerUnsafe(relayed, data) });
+    const { host, hostname, port, pathname, search } = new URL(
+      relayUrl(url, mac, { role: "client", connectionId: id("phone") }),
     );
+    const upgraded = yield* Deferred.make<void>();
+    const drained = yield* Deferred.make<void>();
+    const sent = 3 * 20 * 1024 * 1024;
+    let received = 0;
+    const phone = yield* Effect.acquireRelease(
+      Effect.promise(() =>
+        Bun.connect({
+          hostname,
+          port: Number(port),
+          socket: {
+            open: (socket) => {
+              socket.write(
+                [
+                  `GET ${pathname}${search} HTTP/1.1`,
+                  `Host: ${host}`,
+                  "Upgrade: websocket",
+                  "Connection: Upgrade",
+                  "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==",
+                  "Sec-WebSocket-Version: 13",
+                  "\r\n",
+                ].join("\r\n"),
+              );
+            },
+            data: (socket, chunk) => {
+              if (received === 0) {
+                socket.pause();
+                Deferred.doneUnsafe(upgraded, Effect.void);
+              }
+              received += chunk.length;
+              if (received >= sent) Deferred.doneUnsafe(drained, Effect.void);
+            },
+          },
+        }),
+      ),
+      (socket) => Effect.sync(() => socket.end()),
+    );
+    yield* Deferred.await(upgraded);
+    const data = yield* server(url, "phone");
+    yield* Effect.replicateEffect(data.send(new Uint8Array(sent / 3)), 3);
+    yield* Queue.takeN(relayed, 3);
+    phone.resume();
+    yield* Deferred.await(drained);
   }),
 );
 

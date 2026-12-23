@@ -107,7 +107,7 @@ id = 'channel: messages that arrive with the auth reply are dropped'
 file = 'packages/relay-channel/src/link.ts'
 find = 'queued = rest;'
 replace = 'queued = [];'
-catcher = { test = 'packages/relay-channel/src/channel.test.ts', title = 'a message that arrives together with the auth reply is not lost' }
+catcher = { test = 'packages/relay-channel/src/channel.test.ts', title = 'messages that arrive together with the auth reply are not lost' }
 
 [[mutant]]
 id = 'connect: a websocket has as long to open as the handshake has'
@@ -186,7 +186,7 @@ id = 'accept: an auth record may inflate to 64 MiB'
 file = 'packages/relay-channel/src/protected-records.ts'
 find = 'inflate(assembly.frame, maxBytes)'
 replace = 'inflate(assembly.frame, MAX_FRAME_BYTES)'
-catcher = { test = 'packages/relay-channel/src/channel.test.ts', title = 'fails with HandshakeFailed on a small auth record that inflates past 4096 bytes' }
+catcher = { test = 'packages/relay-channel/src/channel.test.ts', title = 'fails with HandshakeFailed on an auth record that inflates too far' }
 
 [[mutant]]
 id = 'connect: a rejected client is connected'
@@ -210,14 +210,22 @@ replace = 'dial(url)'
 catcher = { test = 'packages/relay-channel/src/channel.test.ts', title = 'sends the route secret in the Authorization header, and never in the URL' }
 
 [[mutant]]
-id = '''connect: the server end's handshake is not checked'''
+id = 'accept: a malformed auth message is quoted in the failure'
 file = 'packages/relay-channel/src/channel.ts'
-find = '''
-      noise.readMessage(message);
-'''
-replace = '''
-      try {
-        noise.readMessage(message);
-      } catch {}
-'''
-catcher = { test = 'packages/relay-channel/src/channel.test.ts', title = '''fails with HandshakeFailed when the relay alters the server's handshake''' }
+find = 'new HandshakeFailed({ detail: "the auth message is malformed" })'
+replace = 'new HandshakeFailed({ detail: text })'
+catcher = { test = 'packages/relay-channel/src/channel.test.ts', title = 'fails with HandshakeFailed on an auth frame of an unknown kind' }
+
+[[mutant]]
+id = 'accept: a client cannot be told it was revoked'
+file = 'packages/relay-channel/src/auth.ts'
+find = '["expired", "unknown", "revoked"]'
+replace = '["expired", "unknown"]'
+catcher = { test = 'packages/relay-channel/src/channel.test.ts', title = '''fails with AuthRejected and the server's reason, revoked, and both ends hang up''' }
+
+[[mutant]]
+id = 'connect: an unreachable relay gives no reason'
+file = 'packages/relay-channel/src/connect-error.ts'
+find = '`cannot reach the relay: ${this.detail}`'
+replace = '"cannot reach the relay"'
+catcher = { test = 'packages/relay-channel/src/channel.test.ts', title = 'fails with RelayUnreachable when the runtime refuses to dial the address' }

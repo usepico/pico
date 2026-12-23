@@ -1,4 +1,10 @@
-select = ['packages/relay-channel/src/protected-records.ts', 'packages/relay-channel/src/protected-records.test.ts', 'packages/relay-channel/test/bytes.ts', 'packages/relay-channel/src/noise/**', 'packages/relay-channel/src/route.ts']
+select = [
+  'packages/relay-channel/src/protected-records.ts',
+  'packages/relay-channel/src/protected-records.test.ts',
+  'packages/relay-channel/test/bytes.ts',
+  'packages/relay-channel/src/noise/**',
+  'packages/relay-channel/src/route.ts',
+]
 
 [[mutant]]
 id = 'records: a frame the other end cannot inflate is sent'

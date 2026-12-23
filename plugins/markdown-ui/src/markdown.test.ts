@@ -6,11 +6,8 @@ import * as Html from "effect/ui/html/Html";
 import { ActionName } from "@usepico/kernel-api";
 import { type Block, BlockView, MarkdownUi } from "@usepico/markdown-ui/api";
 import { UiPlugin } from "@usepico/ui/client";
-import type { Element, HTMLInputElement, Window } from "happy-dom";
+import type { Element, HTMLInputElement } from "happy-dom";
 import { settled, show, shownAs } from "@usepico/markdown-ui/testing";
-
-// The test environment's happy-dom window, which the root tsconfig's types leave out.
-const dom = globalThis as unknown as Window;
 
 const chartType = ActionName.make("acme/chart-ui/chart");
 const Chart = BlockView("acme/chart-ui/chart");

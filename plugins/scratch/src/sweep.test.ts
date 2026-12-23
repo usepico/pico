@@ -1,0 +1,256 @@
+import { describe, expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
+import type * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as TestClock from "effect/testing/TestClock";
+import { readAll } from "@usepico/loop/testing";
+import type { SessionId } from "@usepico/transcript/api";
+import {
+  archive,
+  asUi,
+  chmod,
+  days,
+  exists,
+  hours,
+  macrotasks,
+  namesIn,
+  nextRequest,
+  opened,
+  put,
+  S1,
+  S2,
+  scratchOf,
+  scriptedModels,
+  send,
+  swept,
+  tempDir,
+  warningsInto,
+} from "../test/scratch.ts";
+
+const filled = (dir: string, session: SessionId) =>
+  Effect.andThen(opened(session), put(`${scratchOf(dir, session)}/file`));
+
+const kept = (dir: string, session: SessionId) => exists(`${scratchOf(dir, session)}/file`);
+
+describe("the hourly sweep of the scratch directories", () => {
+  it.effect(
+    "removes the directory of a session archived for 3 days, keeps one archived for less, and leaves the sessions and their entries",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const seen = yield* asUi(
+          dir,
+          yield* scriptedModels,
+          Effect.gen(function* () {
+            yield* swept;
+            yield* filled(dir, S1);
+            yield* filled(dir, S2);
+            yield* TestClock.adjust("59 minutes");
+            yield* archive(S1);
+            yield* TestClock.adjust("1 minute");
+            yield* hours(1);
+            yield* archive(S2);
+            const entries = yield* readAll(S1);
+            const both = Effect.all([kept(dir, S1), kept(dir, S2)]);
+            yield* hours(70);
+            const at71hours = yield* both;
+            yield* hours(1);
+            const at72hours = yield* both;
+            yield* hours(1);
+            return {
+              at71hours,
+              at72hours,
+              after: yield* namesIn(`${dir}/scratch`),
+              sameEntries: (yield* readAll(S1)).length === entries.length,
+            };
+          }),
+        );
+        expect(seen).toStrictEqual({
+          at71hours: [true, true],
+          at72hours: [false, true],
+          after: [],
+          sameEntries: true,
+        });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("counts the 3 days from the archiving, also when pico restarts in between", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      const models = yield* scriptedModels;
+      yield* asUi(
+        dir,
+        models,
+        Effect.gen(function* () {
+          yield* filled(dir, S1);
+          yield* filled(dir, S2);
+          yield* archive(S1);
+          yield* TestClock.adjust("2 hours");
+          yield* archive(S2);
+        }),
+      );
+      const restartedAfter = (time: Duration.Input) =>
+        Effect.andThen(
+          TestClock.adjust(time),
+          asUi(dir, models, Effect.andThen(swept, Effect.all([kept(dir, S1), kept(dir, S2)]))),
+        );
+      expect(yield* restartedAfter("22 hours")).toStrictEqual([true, true]);
+      expect(yield* restartedAfter("1 day")).toStrictEqual([true, true]);
+      expect(yield* restartedAfter("23 hours")).toStrictEqual([true, true]);
+      expect(yield* restartedAfter("61 minutes")).toStrictEqual([false, true]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "keeps the files of a session unarchived in time, however old, and counts 3 days again from its next archiving",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const seen = yield* asUi(
+          dir,
+          yield* scriptedModels,
+          Effect.gen(function* () {
+            yield* filled(dir, S1);
+            yield* filled(dir, S2);
+            yield* archive(S1);
+            yield* days(2);
+            yield* archive(S1, false);
+            yield* days(8);
+            const active = yield* kept(dir, S1);
+            yield* archive(S1);
+            yield* days(2);
+            const archivedAgain = yield* kept(dir, S1);
+            yield* days(1);
+            return { active, archivedAgain, left: yield* namesIn(`${dir}/scratch`) };
+          }),
+        );
+        expect(seen).toStrictEqual({ active: true, archivedAgain: true, left: [S2] });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "removes the directory of a session that no longer exists and what an interrupted remove left, and touches no other name",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const left = yield* asUi(
+          dir,
+          yield* scriptedModels,
+          Effect.gen(function* () {
+            yield* swept;
+            yield* filled(dir, S1);
+            yield* put(`${scratchOf(dir, S2)}/file`);
+            yield* put(`${scratchOf(dir, S1)}.removing-01KDVDNB2B3W6KX8M3RXZ0Q4QT/file`);
+            yield* put(`${dir}/scratch/notes/file`);
+            yield* put(`${dir}/scratch/notes.removing-01KDVDNB2B3W6KX8M3RXZ0Q4QT/file`);
+            yield* hours(1);
+            return yield* namesIn(`${dir}/scratch`);
+          }),
+        );
+        expect(left).toStrictEqual([S1, "notes", "notes.removing-01KDVDNB2B3W6KX8M3RXZ0Q4QT"]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "keeps a directory whose session it cannot look up and says so, goes on with the others, and removes it once the lookup works",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const lines: Array<string> = [];
+        let broken = true;
+        const seen = yield* asUi(
+          dir,
+          yield* scriptedModels,
+          Effect.gen(function* () {
+            yield* swept;
+            yield* put(`${scratchOf(dir, S1)}/file`);
+            yield* put(`${scratchOf(dir, S2)}/file`);
+            yield* hours(1);
+            const names = yield* namesIn(`${dir}/scratch`);
+            broken = false;
+            yield* hours(1);
+            return { names, after: yield* namesIn(`${dir}/scratch`) };
+          }),
+          { failing: (session) => broken && session === S1 },
+        ).pipe(Effect.provide(warningsInto(lines)));
+        expect(seen).toStrictEqual({ names: [S1], after: [] });
+        expect(lines.filter((line) => line.startsWith("pico/scratch"))).toHaveLength(1);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("sweeps again after a sweep that could not list the directories", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      const lines: Array<string> = [];
+      const left = yield* asUi(
+        dir,
+        yield* scriptedModels,
+        Effect.gen(function* () {
+          yield* swept;
+          yield* put(`${scratchOf(dir, S1)}/file`);
+          yield* chmod(`${dir}/scratch`, 0);
+          yield* hours(1);
+          yield* chmod(`${dir}/scratch`, 0o700);
+          yield* hours(1);
+          return yield* namesIn(`${dir}/scratch`);
+        }),
+      ).pipe(Effect.provide(warningsInto(lines)));
+      expect(left).toStrictEqual([]);
+      expect(lines.filter((line) => line.startsWith("pico/scratch"))).toHaveLength(1);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "leaves the new directory of a session unarchived while the sweep decides on it, which is empty when the model gets the request",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const models = yield* scriptedModels;
+        const looking = yield* Deferred.make<void>();
+        const lookedUp = yield* Deferred.make<void>();
+        const requesting = yield* Deferred.make<void>();
+        let holding = false;
+        const seen = yield* asUi(
+          dir,
+          models,
+          Effect.gen(function* () {
+            yield* opened(S1);
+            yield* Effect.forEach(
+              Array.from({ length: 600 }, (_, at) => `${scratchOf(dir, S1)}/${at}/file`),
+              (path) => put(path),
+              { concurrency: 32, discard: true },
+            );
+            yield* archive(S1);
+            yield* hours(71);
+            holding = true;
+            yield* TestClock.adjust("1 hour");
+            yield* Deferred.await(looking);
+            const sending = yield* Effect.forkScoped(send(S1));
+            yield* Deferred.await(requesting);
+            yield* macrotasks;
+            yield* Deferred.succeed(lookedUp, undefined);
+            yield* nextRequest(models);
+            const empty = yield* namesIn(scratchOf(dir, S1));
+            yield* put(`${scratchOf(dir, S1)}/new`);
+            yield* Fiber.join(sending);
+            yield* swept;
+            return {
+              empty,
+              left: yield* namesIn(`${dir}/scratch`),
+              files: yield* namesIn(scratchOf(dir, S1)),
+            };
+          }),
+          {
+            afterRead: Effect.suspend(() =>
+              holding
+                ? Effect.andThen(Deferred.succeed(looking, undefined), Deferred.await(lookedUp))
+                : Effect.void,
+            ),
+            beforeRequest: Effect.suspend(() => Deferred.succeed(requesting, undefined)),
+          },
+        );
+        expect(seen).toStrictEqual({ empty: [], left: [S1], files: ["new"] });
+      }).pipe(Effect.scoped),
+  );
+});

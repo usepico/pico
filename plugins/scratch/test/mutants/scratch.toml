@@ -1,0 +1,200 @@
+select = ['plugins/scratch/**', '!plugins/scratch/test/mutants/**']
+
+[[mutant]]
+id = 'scratch: the part comes before the parts sessions share'
+file = 'plugins/scratch/src/index.ts'
+find = 'priority: 700'
+replace = 'priority: 50'
+catcher = { test = 'plugins/base/src/order.test.ts', title = "go in priority order: pico/base's 100" }
+
+[[mutant]]
+id = "scratch: the part leaves out the directory's path"
+file = 'plugins/scratch/src/scratch-part.ts'
+find = '''
+    directory,
+'''
+replace = ''
+catcher = { test = 'plugins/scratch/src/request.test.ts', title = "names the session's own directory, which exists when the model gets the request" }
+
+[[mutant]]
+id = 'scratch: the request does not make the directory'
+file = 'plugins/scratch/src/directories.ts'
+find = 'naming.withPermit(fs.makeDirectory(directoryOf(session), { recursive: true }))'
+replace = 'Effect.void'
+catcher = { test = 'plugins/scratch/src/request.test.ts', title = "names the session's own directory, which exists when the model gets the request" }
+
+[[mutant]]
+id = 'scratch: every session gets the same directory'
+file = 'plugins/scratch/src/directories.ts'
+find = 'const directoryOf = (session: SessionId) => `${data}/${session}`;'
+replace = 'const directoryOf = (_: SessionId) => `${data}/01KDVDNA006WS0A7AS7VS1T4TR`;'
+catcher = { test = 'plugins/scratch/src/request.test.ts', title = "names the session's own directory, which exists when the model gets the request" }
+
+[[mutant]]
+id = "scratch: a deleted session's directory stays"
+file = 'plugins/scratch/src/index.ts'
+find = 'Effect.as(directories.remove(deleted.session), deleted)'
+replace = 'Effect.succeed(deleted)'
+catcher = { test = 'plugins/scratch/src/deleted.test.ts', title = "answers Deleted once the session's scratch directory is gone" }
+
+[[mutant]]
+id = "scratch: a delete removes every session's directory"
+file = 'plugins/scratch/src/directories.ts'
+find = '            if (entry.session === session) yield* removeMoved(entry);'
+replace = '            yield* removeMoved(entry);'
+catcher = { test = 'plugins/scratch/src/deleted.test.ts', title = "answers Deleted once the session's scratch directory is gone" }
+
+[[mutant]]
+id = 'scratch: a remove goes through symlinks'
+file = 'plugins/scratch/src/remove-tree.ts'
+find = 'type === "Directory" ?'
+replace = 'type === "Directory" || type === "SymbolicLink" ?'
+catcher = { test = 'plugins/scratch/src/deleted.test.ts', title = "answers Deleted once the session's scratch directory is gone" }
+
+[[mutant]]
+id = "scratch: a delete fails when the session's directory is gone"
+file = 'plugins/scratch/src/directories.ts'
+find = '      ).pipe(Effect.catchReason("PlatformError", "NotFound", () => Effect.void));'
+replace = '      );'
+catcher = { test = 'plugins/scratch/src/deleted.test.ts', title = "answers Deleted when the directory, or the one of every session, is already gone" }
+
+[[mutant]]
+id = "scratch: a delete fails when the plugin's data directory is gone"
+file = 'plugins/scratch/src/directories.ts'
+find = '''
+      Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed([])),
+'''
+replace = ''
+catcher = { test = 'plugins/scratch/src/deleted.test.ts', title = "answers Deleted when the directory, or the one of every session, is already gone" }
+
+[[mutant]]
+id = 'scratch: a remove leaves permissions as they are'
+file = 'plugins/scratch/src/remove-tree.ts'
+find = '''
+    yield* fs.chmod(directory, 0o700);
+'''
+replace = ''
+catcher = { test = 'plugins/scratch/src/deleted.test.ts', title = "removes directories their owner may not write, read or enter" }
+
+[[mutant]]
+id = 'scratch: a delete has the default hook timeout'
+file = 'plugins/scratch/src/index.ts'
+find = '{ stage: "extend", timeout: Duration.minutes(2) }'
+replace = '{ stage: "extend" }'
+catcher = { test = 'plugins/scratch/src/deleted.test.ts', title = "fails and keeps the session when the remove takes longer than 2 minutes, no sooner" }
+
+[[mutant]]
+id = 'scratch: two removes of one directory run at a time'
+file = 'plugins/scratch/src/directories.ts'
+find = 'removal.withPermit(removeTree(fs, `${data}/${name}`, type))'
+replace = 'removeTree(fs, `${data}/${name}`, type)'
+catcher = { test = 'plugins/scratch/src/deleted.test.ts', title = "answers Deleted while the hourly sweep removes the same directory" }
+
+[[mutant]]
+id = "scratch: an archived session's directory goes after 2 days"
+file = 'plugins/scratch/src/session-over.ts'
+find = 'Duration.days(3)'
+replace = 'Duration.days(2)'
+catcher = { test = 'plugins/scratch/src/sweep.test.ts', title = "removes the directory of a session archived for 3 days, keeps one archived for less" }
+
+[[mutant]]
+id = "scratch: an archived session's directory goes only after more than 3 days"
+file = 'plugins/scratch/src/session-over.ts'
+find = '>= keptAfterArchive'
+replace = '> keptAfterArchive'
+catcher = { test = 'plugins/scratch/src/sweep.test.ts', title = "removes the directory of a session archived for 3 days, keeps one archived for less" }
+
+[[mutant]]
+id = 'scratch: the sweep runs only when pico starts'
+file = 'plugins/scratch/src/index.ts'
+find = 'Effect.repeat(directories.sweep, Schedule.spaced(Duration.hours(1)))'
+replace = 'directories.sweep'
+catcher = { test = 'plugins/scratch/src/sweep.test.ts', title = "removes the directory of a session archived for 3 days, keeps one archived for less" }
+
+[[mutant]]
+id = 'scratch: the first sweep waits an hour'
+file = 'plugins/scratch/src/index.ts'
+find = 'Effect.repeat(directories.sweep, Schedule.spaced(Duration.hours(1)))'
+replace = 'Effect.delay(Effect.repeat(directories.sweep, Schedule.spaced(Duration.hours(1))), Duration.minutes(1))'
+catcher = { test = 'plugins/scratch/src/sweep.test.ts', title = "counts the 3 days from the archiving, also when pico restarts in between" }
+
+[[mutant]]
+id = 'scratch: the oldest archiving decides'
+file = 'plugins/scratch/src/session-over.ts'
+find = 'order: "desc"'
+replace = 'order: "asc"'
+catcher = { test = 'plugins/scratch/src/sweep.test.ts', title = "keeps the files of a session unarchived in time, however old" }
+
+[[mutant]]
+id = "scratch: an unarchived session's directory goes"
+file = 'plugins/scratch/src/session-over.ts'
+find = 'return archived && (yield*'
+replace = 'return (yield*'
+catcher = { test = 'plugins/scratch/src/sweep.test.ts', title = "keeps the files of a session unarchived in time, however old" }
+
+[[mutant]]
+id = 'scratch: a session never archived is over'
+file = 'plugins/scratch/src/session-over.ts'
+find = 'if (newest === undefined) return false;'
+replace = 'if (newest === undefined) return true;'
+catcher = { test = 'plugins/scratch/src/sweep.test.ts', title = "keeps the files of a session unarchived in time, however old" }
+
+[[mutant]]
+id = 'scratch: a session that no longer exists keeps its directory'
+file = 'plugins/scratch/src/session-over.ts'
+find = '=== null) return true;'
+replace = '=== null) return false;'
+catcher = { test = 'plugins/scratch/src/sweep.test.ts', title = "removes the directory of a session that no longer exists and what an interrupted remove left" }
+
+[[mutant]]
+id = 'scratch: what an interrupted remove left stays'
+file = 'plugins/scratch/src/directories.ts'
+find = '            if (entry.movedAway)'
+replace = '            if (!entry.movedAway)'
+catcher = { test = 'plugins/scratch/src/sweep.test.ts', title = "removes the directory of a session that no longer exists and what an interrupted remove left" }
+
+[[mutant]]
+id = "scratch: the sweep takes every name for a session's"
+file = 'plugins/scratch/src/directories.ts'
+find = 'return isSession(session) ?'
+replace = 'return session !== undefined ?'
+catcher = { test = 'plugins/scratch/src/sweep.test.ts', title = "removes the directory of a session that no longer exists and what an interrupted remove left" }
+
+[[mutant]]
+id = 'scratch: a session it cannot look up is over'
+file = 'plugins/scratch/src/directories.ts'
+find = 'Effect.flatMap(isOver(session), (over) =>'
+replace = 'Effect.flatMap(Effect.orElseSucceed(isOver(session), () => true), (over) =>'
+catcher = { test = 'plugins/scratch/src/sweep.test.ts', title = "keeps a directory whose session it cannot look up and says so" }
+
+[[mutant]]
+id = 'scratch: a failed lookup ends the sweep'
+file = 'plugins/scratch/src/directories.ts'
+find = '''
+              yield* orNextSweep(
+                naming'''
+replace = '''
+              yield* Effect.asVoid(
+                naming'''
+catcher = { test = 'plugins/scratch/src/sweep.test.ts', title = "keeps a directory whose session it cannot look up and says so" }
+
+[[mutant]]
+id = 'scratch: a failed listing ends the sweeps'
+file = 'plugins/scratch/src/directories.ts'
+find = '      sweep: orNextSweep('
+replace = '      sweep: Effect.asVoid('
+catcher = { test = 'plugins/scratch/src/sweep.test.ts', title = "sweeps again after a sweep that could not list the directories" }
+
+[[mutant]]
+id = 'scratch: a request makes its directory while the sweep decides'
+file = 'plugins/scratch/src/directories.ts'
+find = 'naming.withPermit(fs.makeDirectory(directoryOf(session), { recursive: true }))'
+replace = 'fs.makeDirectory(directoryOf(session), { recursive: true })'
+catcher = { test = 'plugins/scratch/src/sweep.test.ts', title = "leaves the new directory of a session unarchived while the sweep decides on it" }
+
+[[mutant]]
+id = 'scratch: the sweep removes a directory where it is'
+file = 'plugins/scratch/src/directories.ts'
+find = 'over ? moveAway(session) : Effect.void'
+replace = 'over ? removeTree(fs, directoryOf(session), "Directory") : Effect.void'
+catcher = { test = 'plugins/scratch/src/sweep.test.ts', title = "leaves the new directory of a session unarchived while the sweep decides on it" }

@@ -82,6 +82,7 @@ const plugins = [
   "profiles",
   "repl",
   "rewind",
+  "scratch",
   "server",
   "sessions",
   "shell",

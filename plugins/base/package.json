@@ -23,6 +23,7 @@
     "@usepico/pi": "workspace:*",
     "@usepico/profiles": "workspace:*",
     "@usepico/rewind": "workspace:*",
+    "@usepico/scratch": "workspace:*",
     "@usepico/server": "workspace:*",
     "@usepico/sessions": "workspace:*",
     "@usepico/shell": "workspace:*",

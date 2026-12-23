@@ -173,6 +173,7 @@
         "@usepico/pi": "workspace:*",
         "@usepico/profiles": "workspace:*",
         "@usepico/rewind": "workspace:*",
+        "@usepico/scratch": "workspace:*",
         "@usepico/server": "workspace:*",
         "@usepico/sessions": "workspace:*",
         "@usepico/shell": "workspace:*",
@@ -448,6 +449,24 @@
       "devDependencies": {
         "@usepico/kernel": "workspace:*",
         "@usepico/models": "workspace:*",
+        "@usepico/tools": "workspace:*",
+      },
+    },
+    "plugins/scratch": {
+      "name": "@usepico/scratch",
+      "dependencies": {
+        "@effect/platform-bun": "catalog:",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/loop": "workspace:*",
+        "@usepico/transcript": "workspace:*",
+        "@usepico/ulid": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@usepico/jobs": "workspace:*",
+        "@usepico/kernel": "workspace:*",
+        "@usepico/models": "workspace:*",
+        "@usepico/sessions": "workspace:*",
         "@usepico/tools": "workspace:*",
       },
     },
@@ -1443,6 +1462,8 @@
     "@usepico/rewind": ["@usepico/rewind@workspace:plugins/rewind"],
 
     "@usepico/runtime": ["@usepico/runtime@workspace:packages/runtime"],
+
+    "@usepico/scratch": ["@usepico/scratch@workspace:plugins/scratch"],
 
     "@usepico/server": ["@usepico/server@workspace:plugins/server"],
 

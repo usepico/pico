@@ -11,6 +11,7 @@ import {
   places,
   platform,
   pruneRule,
+  scratchPart,
   skillsPart,
   workingDirectory,
 } from "../test/parts.ts";
@@ -29,6 +30,7 @@ describe("the system part pico/base adds to each request", () => {
             { priority: 600, text: ledgerRule },
             { priority: 500, text: pruneRule },
             { priority: 400, text: instructionsPart },
+            { priority: 700, text: scratchPart },
             { priority: 200, text: skillsPart },
             { priority: 300, text: deferredPart },
           ],
@@ -60,6 +62,7 @@ describe("the system part pico/base adds to each request", () => {
         instructionsPart,
         pruneRule,
         ledgerRule,
+        scratchPart,
       ]);
     }).pipe(Effect.scoped),
   );

@@ -180,3 +180,10 @@ file = 'plugins/models/src/api.ts'
 find = 'Schema.Literal(true)'
 replace = 'Schema.Boolean'
 catcher = { test = 'plugins/models/src/list.test.ts', title = 'refuses ready false, which could mean two things' }
+
+[[mutant]]
+id = 'models: a provider need not say whether it is ready'
+file = 'plugins/models/src/provider.ts'
+find = 'ready: Schema.Boolean.annotate({'
+replace = 'ready: Schema.optionalKey(Schema.Boolean).annotate({'
+catcher = { test = 'plugins/models/src/list.test.ts', title = 'leaves out the providers of a handler that does not say whether one is ready' }

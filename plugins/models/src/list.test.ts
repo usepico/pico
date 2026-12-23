@@ -101,6 +101,18 @@ describe("pico/models/list", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect("leaves out the providers of a handler that does not say whether one is ready", () =>
+    Effect.gen(function* () {
+      const { ready: _, ...unmarked } = acme;
+      // A plugin on disk is JavaScript, which no compiler checked.
+      const plugins = [acmePlugin([unmarked as typeof acme]), betaPlugin([beta])];
+      expect(yield* withModels(plugins, Effect.all([list, listReady]))).toStrictEqual([
+        betaListed,
+        betaListed,
+      ]);
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("refuses ready false, which could mean two things", () =>
     Effect.gen(function* () {
       const asked = Kernel.call(ModelsApi.actions.list.name, { ready: false });

@@ -1,6 +1,5 @@
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import * as UiSchema from "effect/ui/UiSchema";
 import type * as View from "effect/ui/View";
 import * as Html from "effect/ui/html/Html";
 import {
@@ -15,16 +14,11 @@ import { codeElement } from "./code.ts";
 import { LevelView } from "./level.ts";
 import styles from "./markdown.module.css";
 
-const Message = UiSchema.TaggedEnum({ ClickedLink: {} });
-type Message = typeof Message.Type;
-type H = Html.H<Message>;
+type H = Html.H<never>;
 
-// A link only shows its target: the window must not leave pico, and opening the system browser is
-// not something a UI plugin can ask for.
-const inlines = (
-  h: H,
-  list: ReadonlyArray<Inline>,
-): ReadonlyArray<View.Content<Message> | string> =>
+// A link only shows its target as its title and has no href, so no click, middle click or key
+// follows it: the window must not leave pico, and a UI plugin cannot ask for the system browser.
+const inlines = (h: H, list: ReadonlyArray<Inline>): ReadonlyArray<View.Content<never> | string> =>
   list.map((each) => {
     switch (each.kind) {
       case "text":
@@ -40,9 +34,7 @@ const inlines = (
       case "link":
         return h.a
           .class(styles.link)
-          .attr("href", each.href)
           .attr("title", each.href)
-          .on("click", () => Message.ClickedLink(), { preventDefault: true })
           .children(...inlines(h, each.children));
       case "break":
         return h.br;
@@ -66,7 +58,7 @@ const views: {
   readonly [N in BlockName]: (
     h: H,
     data: (typeof BlockData)[N]["Type"],
-  ) => View.Content<Message, Needs>;
+  ) => View.Content<never, Needs>;
 } = {
   paragraph: (h, { children }) => h.p.class(styles.paragraph).children(...inlines(h, children)),
   heading: (h, { level, children }) =>
@@ -128,10 +120,10 @@ const viewOf = <N extends BlockName>(name: N) => {
       name: `MarkdownBlock-${name}`,
       props: BlockView(blockTypes[name]).props,
       model: Schema.Struct({}),
-      message: Message,
+      message: Schema.Never,
     }).make({
       init: () => ({}),
-      update: { ClickedLink: ($) => $.model },
+      update: ($) => $.model,
       view: (h) => {
         const data = Option.getOrUndefined(decode(h.props.block.data));
         return data === undefined

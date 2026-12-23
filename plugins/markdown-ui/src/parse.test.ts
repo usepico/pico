@@ -117,6 +117,16 @@ describe("parse", () => {
     ).toStrictEqual([paragraph("0", text("a b c d"))]);
   });
 
+  it("labels an image's link with the plain text of its alt, its entities decoded and its escapes and formatting gone", () => {
+    expect(parse("![*hello* &copy; \\*x\\* `y`](https://example.com/p.png)")).toStrictEqual([
+      paragraph("0", {
+        kind: "link",
+        href: "https://example.com/p.png",
+        children: [text("hello \u00a9 *x* y")],
+      }),
+    ]);
+  });
+
   it("keeps the blank lines that end a fence", () => {
     expect(parse("```\nfoo\n\n\n```")).toStrictEqual([
       block("0", "code", { lang: "", text: "foo\n\n" }),

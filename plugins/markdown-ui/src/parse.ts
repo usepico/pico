@@ -34,6 +34,12 @@ const unlink = (inlines: ReadonlyArray<Inline>): ReadonlyArray<Inline> =>
     ),
   );
 
+// An image's alt text is plain text, so its label keeps the text of its inline formatting only.
+const plain = (list: ReadonlyArray<Inline>): string =>
+  list
+    .map((each) => ("text" in each ? each.text : "children" in each ? plain(each.children) : " "))
+    .join("");
+
 const linkTo = (href: string, children: ReadonlyArray<Inline>): ReadonlyArray<Inline> => {
   const target = decode(href);
   return unsafe.test(schemeOf(target))
@@ -63,7 +69,9 @@ const inline = (token: Token): ReadonlyArray<Inline> => {
     case "link":
       return linkTo(known.href, inlines(known.tokens));
     case "image":
-      return linkTo(known.href, [{ kind: "text", text: known.text || known.href }]);
+      return linkTo(known.href, [
+        { kind: "text", text: plain(inlines(known.tokens)) || known.href },
+      ]);
     case "checkbox":
       return [];
     default:

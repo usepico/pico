@@ -19,8 +19,8 @@ catcher = { test = 'plugins/tree-ui/src/tree.test.ts', title = 'draws a nested l
 [[mutant]]
 id = "tree-ui: the tree command's summary line is a root"
 file = 'plugins/tree-ui/src/tree.ts'
-find = '    else if (lines.length > 0 && summary.test(trimmed)) summarized = true;'
-replace = ''
+find = '  const summarized = all.length > 1 && summary.test(last);'
+replace = '  const summarized = false;'
 catcher = { test = 'plugins/tree-ui/src/tree.test.ts', title = 'draws tree command output with a root, no-break spaces and the summary line' }
 
 [[mutant]]
@@ -61,6 +61,20 @@ catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'v
 [[mutant]]
 id = 'tree-ui: an empty directory draws no tree'
 file = 'plugins/tree-ui/src/tree.ts'
-find = '  return drawn || summarized ? nested(lines) : undefined;'
+find = '  return drawn || empty ? nested(lines) : undefined;'
 replace = '  return drawn ? nested(lines) : undefined;'
 catcher = { test = 'plugins/tree-ui/src/tree.test.ts', title = 'draws tree command output of an empty directory, its root and the summary line' }
+
+[[mutant]]
+id = 'tree-ui: roots without branches above an empty summary draw as a tree'
+file = 'plugins/tree-ui/src/tree.ts'
+find = '  const empty = summarized && lines.length === 1 && emptySummary.test(last);'
+replace = '  const empty = summarized && emptySummary.test(last);'
+catcher = { test = 'plugins/tree-ui/src/tree.test.ts', title = 'draws no tree from two roots and the summary of an empty directory' }
+
+[[mutant]]
+id = 'tree-ui: a root above any summary draws as a tree'
+file = 'plugins/tree-ui/src/tree.ts'
+find = '  const empty = summarized && lines.length === 1 && emptySummary.test(last);'
+replace = '  const empty = summarized && lines.length === 1;'
+catcher = { test = 'plugins/tree-ui/src/tree.test.ts', title = 'draws no tree from a root and the summary of a directory that is not empty' }

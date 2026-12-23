@@ -373,7 +373,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           ),
         );
 
-        const link = reply.getByRole("link", { name: "x" });
+        const link = reply.locator("a", { hasText: "x" });
         expect(yield* promise(() => link.getAttribute("title"))).toBe("https://example.com");
         const url = window.page.url();
         yield* promise(() => link.click());

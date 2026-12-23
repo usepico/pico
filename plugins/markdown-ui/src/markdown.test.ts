@@ -130,15 +130,23 @@ describe("Markdown", () => {
       }),
   );
 
-  it.effect("shows a link's target as its title and cancels the click that would follow it", () =>
-    Effect.gen(function* () {
-      const element = yield* show("See [x](https://example.com).");
-      yield* settled(() => element.querySelector("a") !== null);
-      const link = element.querySelector("a");
-      expect(link?.getAttribute("title")).toBe("https://example.com");
-      const click = new dom.MouseEvent("click", { bubbles: true, cancelable: true });
-      link?.dispatchEvent(click);
-      expect(click.defaultPrevented).toBe(true);
-    }),
+  it.effect(
+    "shows a link's target as its title and gives it no href, so neither a click nor a middle click leaves the page",
+    () =>
+      Effect.gen(function* () {
+        const element = yield* show("See [x](https://example.com).");
+        yield* settled(() => element.querySelector("a") !== null);
+        const link = element.querySelector("a");
+        const url = dom.location.href;
+        link?.dispatchEvent(new dom.MouseEvent("click", { bubbles: true, cancelable: true }));
+        link?.dispatchEvent(
+          new dom.MouseEvent("auxclick", { bubbles: true, cancelable: true, button: 1 }),
+        );
+        expect([
+          link?.getAttribute("title"),
+          link?.hasAttribute("href"),
+          dom.location.href,
+        ]).toStrictEqual(["https://example.com", false, url]);
+      }),
   );
 });

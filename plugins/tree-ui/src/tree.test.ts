@@ -1,7 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
 import { type Node, treeOf } from "@usepico/tree-ui/tree";
 
-const node = (label: string, ...children: ReadonlyArray<Node>): Node => ({ label, children });
+const node = (label: string, ...children: ReadonlyArray<Node>): Node => ({
+  label,
+  children,
+});
 
 const trees: ReadonlyArray<readonly [string, string, ReadonlyArray<Node>]> = [
   [
@@ -43,6 +46,7 @@ const trees: ReadonlyArray<readonly [string, string, ReadonlyArray<Node>]> = [
     [".", "", "0 directories, 0 files"].join("\n"),
     [node(".")],
   ],
+  ["tree -d output of an empty directory", [".", "", "0 directories"].join("\n"), [node(".")]],
   [
     "a nested list three levels deep",
     ["- Daemon", "  - parse", "    - lex", "- Clients"].join("\n"),
@@ -62,6 +66,9 @@ const notTrees: ReadonlyArray<readonly [string, string]> = [
   ["box drawing with a stray indented line", "root\n├── a\n   stray\n└── b"],
   ["box drawing with an empty branch name", "root\n├── \n└── b"],
   ["roots without any branch", "a\nb"],
+  ["prose with a line like the summary before its end", "release notes\n0 files\nnot tree output"],
+  ["two roots and the summary of an empty directory", "a\nb\n\n0 directories, 0 files"],
+  ["a root and the summary of a directory that is not empty", "notes\n\n3 directories, 2 files"],
   ["nothing", ""],
 ];
 

@@ -99,11 +99,11 @@ replace = '() => Stream.succeed(Message.Ran({ blocks: [...props.blocks] }))'
 catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = 'runs the blocks hook on each level, so a fence in a list item or a blockquote is claimed too' }
 
 [[mutant]]
-id = 'markdown-ui: a link click follows the link'
+id = 'markdown-ui: a link keeps its href'
 file = 'plugins/markdown-ui/src/ui/blocks.ts'
-find = '.on("click", () => Message.ClickedLink(), { preventDefault: true })'
-replace = '.on("click", () => Message.ClickedLink())'
-catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "shows a link's target as its title and cancels the click that would follow it" }
+find = '          .attr("title", each.href)'
+replace = '          .attr("title", each.href).attr("href", each.href)'
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "shows a link's target as its title and gives it no href, so neither a click nor a middle click leaves the page" }
 
 [[mutant]]
 id = 'markdown-ui: highlighted runs lose their syntax token'
@@ -153,3 +153,10 @@ file = 'plugins/markdown-ui/src/ui/markdown.module.css'
 find = '.table .right {'
 replace = '.right {'
 catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "draws a reply's heading, list, table in its columns' alignment and ts code block with no # or | of its markdown left, and colors const with --syntax-keyword in the light and then the dark appearance" }
+
+[[mutant]]
+id = "markdown-ui: an image's label is its alt as written"
+file = 'plugins/markdown-ui/src/parse.ts'
+find = '{ kind: "text", text: plain(inlines(known.tokens)) || known.href },'
+replace = '{ kind: "text", text: known.text || known.href },'
+catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = "labels an image's link with the plain text of its alt, its entities decoded and its escapes and formatting gone" }

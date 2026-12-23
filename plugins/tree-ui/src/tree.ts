@@ -41,14 +41,17 @@ const connector = /^([│|\s]*?)(?:[├└]─+|[|`]--)\s(.*)$/u;
 const root = /^[^\s│├└|`]/u;
 const guide = /^[│|\s]*$/u;
 const summary = /^(?:\d+ director(?:y|ies)(?:, \d+ files?)?|\d+ files?)$/u;
+const emptySummary = /^0 directories(?:, 0 files)?$/u;
 
-// The output of the tree command, in box drawing or ASCII, or only its root and summary line when
-// the root is empty; a line of neither makes it no tree.
+// The output of the tree command, in box drawing or ASCII, with or without its summary as the last
+// line; a root with no branches is a tree only as the output for an empty directory.
 const drawnTree = (text: string): ReadonlyArray<Node> | undefined => {
+  const all = text.trimEnd().split("\n");
+  const last = all.at(-1) ?? "";
+  const summarized = all.length > 1 && summary.test(last);
   const lines: Array<{ readonly column: number; readonly label: string }> = [];
   let drawn = false;
-  let summarized = false;
-  for (const line of text.split("\n")) {
+  for (const line of summarized ? all.slice(0, -1) : all) {
     const trimmed = line.trimEnd();
     const match = connector.exec(trimmed);
     const label = match?.[2]?.trimStart();
@@ -57,11 +60,11 @@ const drawnTree = (text: string): ReadonlyArray<Node> | undefined => {
       lines.push({ column: match[1]?.length ?? 0, label });
       drawn = true;
     } else if (guide.test(trimmed)) continue;
-    else if (lines.length > 0 && summary.test(trimmed)) summarized = true;
     else if (root.test(trimmed)) lines.push({ column: -1, label: trimmed });
     else return undefined;
   }
-  return drawn || summarized ? nested(lines) : undefined;
+  const empty = summarized && lines.length === 1 && emptySummary.test(last);
+  return drawn || empty ? nested(lines) : undefined;
 };
 
 export const treeOf = (text: string): ReadonlyArray<Node> | undefined =>

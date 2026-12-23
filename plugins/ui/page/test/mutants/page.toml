@@ -57,11 +57,30 @@ replace = '''Effect.raceFirst(Effect.never as Effect.Effect<{ readonly moved: Ta
 catcher = { test = 'plugins/ui/desktop/src/page/service/connection.test.ts', title = 'gives up opening a websocket to a stopped pico/server within a second of server.json naming another' }
 
 [[mutant]]
-id = 'page transport: abandoning leaves the websocket opening'
+id = 'page loopback: an interrupted open waits out its timeout'
 file = 'plugins/ui/page/src/service/loopback.ts'
-find = 'abandon: Effect.sync(() => opened?.close())'
-replace = 'abandon: Effect.void'
-catcher = { test = 'plugins/ui/desktop/src/page/service/connection.test.ts', title = 'gives up opening a websocket to a stopped pico/server within a second of its server.json going away' }
+find = '''
+    const opening = yield* Effect.forkScoped(connectWith(browserTransport(closed), endpoint));
+    return { client: yield* Fiber.join(opening), closed: Deferred.await(closed) };'''
+replace = '''
+    const client = yield* connectWith(browserTransport(closed), endpoint);
+    return { client, closed: Deferred.await(closed) };'''
+catcher = { test = 'plugins/ui/page/src/service/front-end.test.ts', title = 'closes the websocket it is still opening to a pico that never answers, and connects to the one its source names next' }
+
+[[mutant]]
+id = 'page connection: a target given up stays open until the next connection ends'
+file = 'plugins/ui/page/src/service/connection.ts'
+find = '''
+            Effect.scoped,
+            Effect.flatMap((ended) =>
+              typeof ended === "string" ? Effect.succeed(ended) : attempt(ended.moved),
+            ),'''
+replace = '''
+            Effect.flatMap((ended) =>
+              typeof ended === "string" ? Effect.succeed(ended) : attempt(ended.moved),
+            ),
+            Effect.scoped,'''
+catcher = { test = 'plugins/ui/page/src/service/front-end.test.ts', title = 'closes the websocket it is still opening to a pico that never answers, and connects to the one its source names next' }
 
 [[mutant]]
 id = 'page transport: unanswered pings go unnoticed while the socket stays open'

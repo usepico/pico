@@ -20,7 +20,8 @@ interface Opened {
 }
 
 // A pico to connect to. Targets with the same id name the same pico, and port is the loopback port
-// it is on, if it is on one. Interrupting open has to end it at once.
+// it is on, if it is on one. open ends at once when interrupted, and closing its scope closes the
+// connection, open or still opening.
 export interface Target {
   readonly id: string;
   readonly port?: number | undefined;
@@ -57,14 +58,19 @@ export class Connection extends Context.Service<
             const opened = yield* target.open.pipe(
               Effect.raceFirst(Effect.map(movedFrom(target), (moved) => ({ moved }))),
             );
-            if ("moved" in opened) return yield* attempt(opened.moved);
+            if ("moved" in opened) return opened;
             yield* SubscriptionRef.set(state, {
               _tag: "Connected",
               port: target.port,
               client: opened.client,
             });
             return new Disconnected({ detail: yield* opened.closed }).message;
-          }).pipe(Effect.scoped);
+          }).pipe(
+            Effect.scoped,
+            Effect.flatMap((ended) =>
+              typeof ended === "string" ? Effect.succeed(ended) : attempt(ended.moved),
+            ),
+          );
         // Started at once, so a source that already knows it has no pico says so before any view
         // reads the state.
         yield* source.pipe(

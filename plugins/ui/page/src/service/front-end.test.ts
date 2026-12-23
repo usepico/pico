@@ -6,6 +6,7 @@ import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 import { naming } from "@acme/naming";
 import { ui } from "@usepico/ui";
 import { UiPlugin } from "@usepico/ui/client";
@@ -73,6 +74,27 @@ const frontEnd = (
     };
   });
 
+// A port that takes a connection and never answers it, as a stopped pico/server's does.
+const silentPort = Effect.gen(function* () {
+  const opened = Promise.withResolvers<void>();
+  const closed = Promise.withResolvers<void>();
+  const listener = yield* Effect.acquireRelease(
+    Effect.sync(() =>
+      Bun.listen({
+        hostname: "127.0.0.1",
+        port: 0,
+        socket: { open: () => opened.resolve(), data: () => {}, close: () => closed.resolve() },
+      }),
+    ),
+    (listening) => Effect.sync(() => listening.stop(true)),
+  );
+  return {
+    port: listener.port,
+    opened: Effect.promise(() => opened.promise),
+    closed: Effect.promise(() => closed.promise),
+  };
+});
+
 const unreachable: ConnectionSource = Effect.fail({ message: "pico is out of reach" });
 
 describe("the front end a shell gives a source of connections", () => {
@@ -119,6 +141,28 @@ describe("the front end a shell gives a source of connections", () => {
         expect(yield* next).toStrictEqual({ _tag: "Connected", port });
       }).pipe(Effect.scoped),
     30_000,
+  );
+
+  it.effect(
+    "closes the websocket it is still opening to a pico that never answers, and connects to the one its source names next",
+    () =>
+      Effect.gen(function* () {
+        const { port, token } = yield* servingNotes;
+        const silent = yield* silentPort;
+        let source: ConnectionSource = Effect.succeed(loopback({ port: silent.port, token }));
+        const { next } = yield* frontEnd(
+          Effect.suspend(() => source),
+          "a/",
+          yield* deviceStore,
+        );
+        expect(yield* next).toStrictEqual({ _tag: "Connecting" });
+        yield* silent.opened;
+        source = Effect.succeed(loopback({ port, token }));
+        yield* TestClock.adjust("1 second");
+        expect(yield* next).toStrictEqual({ _tag: "Connected", port });
+        yield* silent.closed;
+      }).pipe(Effect.scoped),
+    5_000,
   );
 
   it.effect(

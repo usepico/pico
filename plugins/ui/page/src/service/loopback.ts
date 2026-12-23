@@ -11,57 +11,51 @@ import type { Target } from "./connection.ts";
 // with plain HTTP: pico/server sends no CORS headers. So an unopened socket has no finer reason.
 // closed learns when the connection ends, which the RPC client does not report while no call is
 // open: from the socket's close event with its code, or else from the RPC client's disconnect hook,
-// which also runs when pings go unanswered while the socket stays open. abandon closes the socket,
-// which ends an open that would otherwise wait out its timeout even when interrupted.
-const browserTransport = (closed: Deferred.Deferred<string>) => {
-  let opened: WebSocket | undefined;
-  const transport: Transport = {
-    socket: (url, openTimeout) =>
-      Layer.merge(
-        Layer.effect(
-          Socket.Socket,
-          Socket.fromWebSocket(
-            Effect.acquireRelease(
-              Effect.sync(() => {
-                const socket = new WebSocket(url);
-                socket.addEventListener("close", (event) =>
-                  Deferred.doneUnsafe(
-                    closed,
-                    Effect.succeed(`the connection closed with code ${event.code}`),
-                  ),
-                );
-                opened = socket;
-                return socket;
-              }),
-              (socket) => Effect.sync(() => socket.close()),
-            ),
-            { openTimeout, disableReconnects: true },
+// which also runs when pings go unanswered while the socket stays open.
+const browserTransport = (closed: Deferred.Deferred<string>): Transport => ({
+  socket: (url, openTimeout) =>
+    Layer.merge(
+      Layer.effect(
+        Socket.Socket,
+        Socket.fromWebSocket(
+          Effect.acquireRelease(
+            Effect.sync(() => {
+              const socket = new WebSocket(url);
+              socket.addEventListener("close", (event) =>
+                Deferred.doneUnsafe(
+                  closed,
+                  Effect.succeed(`the connection closed with code ${event.code}`),
+                ),
+              );
+              return socket;
+            }),
+            (socket) => Effect.sync(() => socket.close()),
           ),
+          { openTimeout, disableReconnects: true },
         ),
-        Layer.succeed(RpcClient.ConnectionHooks, {
-          onConnect: Effect.void,
-          onDisconnect: Deferred.succeed(closed, "it stopped answering"),
-        }),
       ),
-    unopened: (endpoint) =>
-      Effect.succeed({
-        _tag: "Other",
-        port: endpoint.port,
-        detail: "the websocket did not open",
+      Layer.succeed(RpcClient.ConnectionHooks, {
+        onConnect: Effect.void,
+        onDisconnect: Deferred.succeed(closed, "it stopped answering"),
       }),
-  };
-  return { transport, abandon: Effect.sync(() => opened?.close()) };
-};
+    ),
+  unopened: (endpoint) =>
+    Effect.succeed({
+      _tag: "Other",
+      port: endpoint.port,
+      detail: "the websocket did not open",
+    }),
+});
 
-// The pico/server at endpoint on this machine's loopback, over a browser websocket.
+// The pico/server at endpoint on this machine's loopback, over a browser websocket. connectWith waits
+// out its open timeout even when interrupted, unless its socket closes, so it runs in a fiber of the
+// scope: an interrupted open ends at once, and closing the scope closes the socket.
 export const loopback = (endpoint: Endpoint): Target => ({
   id: `${endpoint.port} ${endpoint.token}`,
   port: endpoint.port,
   open: Effect.gen(function* () {
     const closed = yield* Deferred.make<string>();
-    const { transport, abandon } = browserTransport(closed);
-    const opening = yield* Effect.forkScoped(connectWith(transport, endpoint));
-    const client = yield* Effect.onInterrupt(Fiber.join(opening), () => abandon);
-    return { client, closed: Deferred.await(closed) };
+    const opening = yield* Effect.forkScoped(connectWith(browserTransport(closed), endpoint));
+    return { client: yield* Fiber.join(opening), closed: Deferred.await(closed) };
   }),
 });

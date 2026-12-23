@@ -141,6 +141,12 @@ const demoHome = (extraToml = "") =>
     return { home, daemon, script, demo, project };
   });
 
+// The rows of s1 in a demoHome.
+const firstAnswered = [
+  { type: user, text: "User first" },
+  { type: assistant, text: `Agent ${replyTo("first")}` },
+];
+
 // Opens the tree from the + menu and s1's conversation beside it.
 const openS1 = (window: Window) =>
   Effect.gen(function* () {
@@ -565,6 +571,50 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
+    "shows the component acme/read-only-ui replaces the composer with, given the conversation's session, in place of the message field and under the same rows, and says so in the + menu",
+    () =>
+      Effect.gen(function* () {
+        const { home } = yield* demoHome(enabled("@acme/read-only-ui", true));
+        const window = yield* launch(home.home, yield* tempDir);
+        expect(yield* menuNotices(window)).toStrictEqual([
+          "acme/read-only-ui replaces pico/composer-ui/composer",
+        ]);
+        yield* openS1(window);
+        const shown = conversationOf(window, s1);
+        yield* promise(() => shown.getByText(`Session ${s1} is read-only`).waitFor());
+        expect(yield* promise(() => shown.getByRole("textbox").count())).toBe(0);
+        expect(yield* rowsShown(window, s1)).toStrictEqual(firstAnswered);
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
+    "shows a conversation's rows and one line that says the message field is not available while pico/composer-ui is off, and the tree still works",
+    () =>
+      Effect.gen(function* () {
+        const { home, daemon } = yield* demoHome(enabled("@usepico/composer-ui", false));
+        expect(daemon.report.split("\n")).toEqual(
+          expect.arrayContaining([
+            expect.stringMatching(/^@usepico\/composer-ui .* off +disabled in pico\.toml$/u),
+            expect.stringMatching(/^@usepico\/conversation-ui +pico\/conversation-ui +on$/u),
+          ]),
+        );
+        const window = yield* launch(home.home, yield* tempDir);
+        yield* openS1(window);
+        expect(yield* rowsShown(window, s1)).toStrictEqual(firstAnswered);
+        const shown = conversationOf(window, s1);
+        expect(
+          yield* promise(() => shown.getByText("The message field is not available").count()),
+        ).toBe(1);
+        expect(yield* promise(() => shown.getByRole("textbox").count())).toBe(0);
+        yield* clickSession(window, s2);
+        yield* settled(panels(window), (layout) => layout[1]?.length === 2);
+        yield* promise(() => conversationOf(window, s2).waitFor());
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
     "turns pico/workspaces-ui and pico/conversation-ui off once pico/ui is turned off and pico restarts, and leaves pico/sessions, the agent and its replies working",
     () =>
       Effect.gen(function* () {
@@ -582,6 +632,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             expect.stringMatching(/^@usepico\/ui +pico\/ui +on$/u),
             expect.stringMatching(/^@usepico\/workspaces-ui +pico\/workspaces-ui +on$/u),
             expect.stringMatching(/^@usepico\/conversation-ui +pico\/conversation-ui +on$/u),
+            expect.stringMatching(/^@usepico\/composer-ui +pico\/composer-ui +on$/u),
           ]),
         );
         yield* first.stop;
@@ -594,6 +645,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             expect.stringMatching(/^@usepico\/ui .* off +disabled in pico\.toml$/u),
             expect.stringMatching(/^@usepico\/workspaces-ui .* off .*pico\/ui/u),
             expect.stringMatching(/^@usepico\/conversation-ui .* off .*pico\/ui/u),
+            expect.stringMatching(/^@usepico\/composer-ui .* off .*pico\/ui/u),
             expect.stringMatching(/^@usepico\/sessions +pico\/sessions +on$/u),
             expect.stringMatching(/^@usepico\/workspaces +pico\/workspaces +on$/u),
             expect.stringMatching(/^@usepico\/loop +pico\/loop +on$/u),

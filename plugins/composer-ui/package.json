@@ -1,0 +1,23 @@
+{
+  "name": "@usepico/composer-ui",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts",
+    "./testing": "./src/testing/index.ts",
+    "./ui": "./src/ui.ts"
+  },
+  "dependencies": {
+    "@usepico/kernel-api": "workspace:*",
+    "@usepico/loop": "workspace:*",
+    "@usepico/transcript": "workspace:*",
+    "@usepico/ui": "workspace:*",
+    "@usepico/ulid": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@usepico/kernel": "workspace:*",
+    "happy-dom": "catalog:"
+  }
+}

@@ -65,6 +65,7 @@ const plugins = [
   "aside",
   "base",
   "compaction",
+  "composer-ui",
   "conversation-ui",
   "daemon",
   "files",

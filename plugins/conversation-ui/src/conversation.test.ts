@@ -4,22 +4,18 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Html from "effect/ui/html/Html";
 import { ActionName } from "@usepico/kernel-api";
+import { Composer } from "@usepico/composer-ui/api";
 import { ConversationUi, type Row, RowView } from "@usepico/conversation-ui/api";
 import { UiPlugin } from "@usepico/ui/client";
 import {
   click,
-  clickText,
-  daemonDouble,
-  entry,
-  listRenders,
   messageField,
   pressEnter,
-  rowsOf,
   sessionId,
   settled,
-  show,
   typeInto,
-} from "../test/conversation.ts";
+} from "@usepico/composer-ui/testing";
+import { clickText, daemonDouble, entry, listRenders, rowsOf, show } from "../test/conversation.ts";
 
 const s1 = sessionId(1);
 const model = { provider: "anthropic", model: "claude-fable-5" };
@@ -319,91 +315,6 @@ describe("the conversation", () => {
   );
 
   it.effect(
-    "sends the message on Enter or Send and clears the field, keeps Shift+Enter and Enter during a composition as typing, and sends no blank message",
-    () =>
-      Effect.gen(function* () {
-        const daemon = yield* daemonDouble;
-        const { element } = yield* show(daemon, s1);
-        yield* settled(() => messageField(element) !== null);
-        const field = messageField(element);
-        if (field === null) throw new Error("no message field");
-
-        typeInto(field, "hello");
-        yield* settled(() => field.value === "hello");
-        expect(pressEnter(field, { shiftKey: true })).toBe(false);
-        expect(pressEnter(field, { isComposing: true })).toBe(false);
-        expect(pressEnter(field, { keyCode: 229 })).toBe(false);
-        yield* settled(() => daemon.sent.length > 0);
-        expect(daemon.sent).toStrictEqual([]);
-
-        expect(pressEnter(field, {})).toBe(true);
-        yield* settled(() => daemon.sent.length === 1);
-        expect(daemon.sent).toStrictEqual([
-          {
-            session: s1,
-            id: expect.stringMatching(/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/u),
-            text: "hello",
-          },
-        ]);
-        yield* settled(() => field.value === "");
-        expect(field.value).toBe("");
-
-        typeInto(field, "   ");
-        pressEnter(field, {});
-        typeInto(field, "second");
-        yield* settled(() => field.value === "second");
-        click(element, 'button[type="submit"]');
-        yield* settled(() => daemon.sent.length === 2);
-        expect(daemon.sent.map(({ text }) => text)).toStrictEqual(["hello", "second"]);
-        expect(new Set(daemon.sent.map(({ id }) => id)).size).toBe(2);
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "keeps each message it could not send apart from the field with the reason, and Retry sends it again with the same id while Discard drops it",
-    () =>
-      Effect.gen(function* () {
-        const daemon = yield* daemonDouble;
-        yield* daemon.answerNext({ _tag: "NoSession" });
-        yield* daemon.answerNext({ _tag: "Offline", reason: "pico/server stopped" });
-        const { element } = yield* show(daemon, s1);
-        yield* settled(() => messageField(element) !== null);
-        const field = messageField(element);
-        if (field === null) throw new Error("no message field");
-        const unsent = () =>
-          [...element.querySelectorAll('[aria-label="Unsent message"]')].map((each) =>
-            [...each.querySelectorAll("p")].map((part) => part.textContent),
-          );
-
-        typeInto(field, "first draft");
-        pressEnter(field, {});
-        typeInto(field, "second draft");
-        yield* settled(() => unsent().length === 1);
-        expect(unsent()).toStrictEqual([[`Sending failed: no session ${s1}`, "first draft"]]);
-        expect(field.value).toBe("second draft");
-
-        pressEnter(field, {});
-        yield* settled(() => unsent().length === 2);
-        expect(unsent()).toStrictEqual([
-          [`Sending failed: no session ${s1}`, "first draft"],
-          ["Sending failed: pico/server stopped", "second draft"],
-        ]);
-        expect(field.value).toBe("");
-
-        click(element, '[aria-label="Unsent message"] button');
-        yield* settled(() => daemon.sent.length === 3);
-        expect(daemon.sent[2]).toStrictEqual(daemon.sent[0]);
-        yield* settled(() => unsent().length === 1);
-        expect(unsent()).toStrictEqual([["Sending failed: pico/server stopped", "second draft"]]);
-
-        click(element, '[aria-label="Unsent message"] button:last-of-type');
-        yield* settled(() => unsent().length === 0);
-        expect(unsent()).toStrictEqual([]);
-        expect(daemon.sent).toHaveLength(3);
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
     "clears a retried message that the daemon recorded before the failure, which shows once",
     () =>
       Effect.gen(function* () {
@@ -436,6 +347,40 @@ describe("the conversation", () => {
         expect(daemon.sent[1]).toStrictEqual(first);
         expect(unsent()).toBe(0);
         expect(rowsOf(element)).toStrictEqual(["pico/conversation-ui/user: User while offline"]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("gives the composer the session it shows, so a message goes to that session", () =>
+    Effect.gen(function* () {
+      const daemon = yield* daemonDouble;
+      const { element } = yield* show(daemon, sessionId(2));
+      yield* settled(() => messageField(element) !== null);
+      const field = messageField(element);
+      if (field === null) throw new Error("no message field");
+      typeInto(field, "hello");
+      pressEnter(field, {});
+      yield* settled(() => daemon.sent.length === 1);
+      expect(daemon.sent.map(({ session, text }) => [session, text])).toStrictEqual([
+        [sessionId(2), "hello"],
+      ]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "shows the rows and one line that says the message field is not available while no plugin provides the composer",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* daemonDouble;
+        yield* daemon.follow([said("hi")]);
+        const { element } = yield* show(daemon, s1, [], [Composer]);
+        yield* settled(() => rowsOf(element).length === 1);
+        expect(rowsOf(element)).toStrictEqual(["pico/conversation-ui/user: User hi"]);
+        expect(
+          [...element.querySelectorAll("section > :not([aria-label='Conversation'])")].map(
+            (each) => each.textContent,
+          ),
+        ).toStrictEqual(["The message field is not available"]);
+        expect(messageField(element)).toBeNull();
       }).pipe(Effect.scoped),
   );
 });

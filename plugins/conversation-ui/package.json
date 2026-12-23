@@ -10,12 +10,12 @@
     "./ui": "./src/ui.ts"
   },
   "dependencies": {
+    "@usepico/composer-ui": "workspace:*",
     "@usepico/kernel-api": "workspace:*",
     "@usepico/loop": "workspace:*",
     "@usepico/markdown-ui": "workspace:*",
     "@usepico/transcript": "workspace:*",
     "@usepico/ui": "workspace:*",
-    "@usepico/ulid": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

@@ -1,0 +1,80 @@
+// Drives pico/composer-ui's message field in a happy-dom element, over a double of pico/loop/send
+// that records each call and gives the answers a test queues.
+import * as Effect from "effect/Effect";
+import * as TestClock from "effect/testing/TestClock";
+import { SessionId } from "@usepico/transcript/api";
+import type { DaemonFailed } from "@usepico/ui/client";
+import type { Element as DomElement, HTMLTextAreaElement, Window } from "happy-dom";
+
+export { default as composerUi } from "@usepico/composer-ui/ui";
+
+export type SendInput = { readonly session: string; readonly id: string; readonly text: string };
+export type SendAnswer =
+  | { readonly _tag: "Sent"; readonly seq: number }
+  | { readonly _tag: "Duplicate"; readonly seq: number }
+  | { readonly _tag: "NoSession" }
+  | DaemonFailed;
+
+export const sessionId = (n: number) => SessionId.make(`01KDVDNA006WS0A7AS7VS1T4T${n}`);
+
+// call stands in for Daemon's; it answers Sent when no answer is queued.
+export const sendDouble = () => {
+  const sent: Array<SendInput> = [];
+  const answers: Array<SendAnswer> = [];
+  return {
+    sent,
+    answerNext: (answer: SendAnswer) => Effect.sync(() => void answers.push(answer)),
+    call: ((action: { readonly name: string }, input: SendInput) => {
+      if (action.name !== "pico/loop/send")
+        return Effect.die(`the double answers no ${action.name}`);
+      sent.push(input);
+      const answer = answers.shift() ?? { _tag: "Sent", seq: 1 };
+      return "message" in answer || "reason" in answer
+        ? Effect.fail(answer)
+        : Effect.succeed(answer);
+    }) as never,
+  };
+};
+
+// The test environment's happy-dom window, which the root tsconfig's types leave out.
+const dom = globalThis as unknown as Window;
+
+// Lets the window's fibers run, and the test clock move 5 ms, until check holds, or a thousand times.
+export const settled = (check: () => boolean) =>
+  Effect.andThen(Effect.yieldNow, TestClock.adjust("5 millis")).pipe(
+    Effect.repeat({ until: check, times: 1_000 }),
+  );
+
+export const click = (element: DomElement, selector: string) => {
+  const button = element.querySelector(selector);
+  if (button === null) throw new Error(`nothing matches ${selector}`);
+  (button as unknown as { click: () => void }).click();
+};
+
+export const messageField = (element: DomElement) =>
+  element.querySelector("textarea") as HTMLTextAreaElement | null;
+
+export const typeInto = (field: HTMLTextAreaElement, text: string) => {
+  field.value = text;
+  field.dispatchEvent(new dom.Event("input", { bubbles: true }));
+};
+
+// Presses Enter in the field with the given details, and answers whether the page cancelled the
+// browser's own handling, which would insert a new line.
+export const pressEnter = (
+  field: HTMLTextAreaElement,
+  details: {
+    readonly shiftKey?: boolean;
+    readonly isComposing?: boolean;
+    readonly keyCode?: number;
+  },
+) => {
+  const event = new dom.KeyboardEvent("keydown", {
+    key: "Enter",
+    bubbles: true,
+    cancelable: true,
+    ...details,
+  });
+  field.dispatchEvent(event);
+  return event.defaultPrevented;
+};

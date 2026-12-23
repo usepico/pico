@@ -344,6 +344,8 @@ catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "
 [[mutant]]
 id = 'conversation-ui: a replacement of the composer does not reach the conversation'
 file = 'plugins/conversation-ui/src/ui/conversation.ts'
-find = '        Composer.render(h, {'
-replace = '        UiPlugin.original(Composer).render(h, {'
+find = 'import { Composer } from "@usepico/composer-ui/api";'
+replace = '''import { Composer as Replaceable } from "@usepico/composer-ui/api";
+import { UiPlugin } from "@usepico/ui/client";
+const Composer = UiPlugin.original(Replaceable);'''
 catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness = 'vitest-large', title = "shows the component acme/read-only-ui replaces the composer with, given the conversation's session, in place of the message field and under the same rows, and says so in the + menu" }

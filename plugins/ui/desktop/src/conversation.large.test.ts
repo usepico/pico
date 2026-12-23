@@ -581,8 +581,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         ]);
         yield* openS1(window);
         const shown = conversationOf(window, s1);
-        yield* promise(() => shown.getByText(`Session ${s1} is read-only`).waitFor());
         expect(yield* promise(() => shown.getByRole("textbox").count())).toBe(0);
+        const note = shown.getByText(`Session ${s1} is read-only`);
+        expect(yield* promise(() => note.count())).toBe(1);
         expect(yield* rowsShown(window, s1)).toStrictEqual(firstAnswered);
       }).pipe(Effect.scoped),
     180_000,

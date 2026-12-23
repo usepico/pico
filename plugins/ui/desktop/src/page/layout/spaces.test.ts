@@ -14,14 +14,9 @@ import * as Query from "effect/ui/Query";
 import * as Html from "effect/ui/html/Html";
 import * as TodoUi from "@acme/todo/ui";
 import { Daemon, Layout, UiPlugin } from "@usepico/ui/client";
-import {
-  LayoutLive,
-  LayoutStore,
-  type OpenRequest,
-  type Plugin,
-  Plugins,
-} from "@usepico/ui-desktop/front-end";
+import { LayoutStore } from "@usepico/ui-desktop/front-end";
 import { showLayout } from "@usepico/ui-desktop/layout";
+import { LayoutLive, type OpenRequest, type Plugin, Plugins } from "@usepico/ui-page/front-end";
 
 const home = { _tag: "Home", serverDir: "/home/a/server" } as const;
 const layoutKey = `${home.serverDir}/pico/ui/layout`;

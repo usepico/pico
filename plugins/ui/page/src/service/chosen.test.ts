@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import { chooseFeatures, type Plugin } from "@usepico/ui-desktop/front-end";
+import { chooseFeatures, type Plugin } from "@usepico/ui-page/front-end";
 
 // A loaded plugin whose features layer built own and whose replaces layer built replaces, each
 // Feature's implementation naming the plugin and the field it came from.

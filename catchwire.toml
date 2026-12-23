@@ -1,6 +1,6 @@
 catalogs = [
   "{packages,plugins}/*/test/mutants/*.toml",
-  "plugins/ui/desktop/test/mutants/*.toml",
+  "plugins/ui/{desktop,page}/test/mutants/*.toml",
   "scripts/mutants/*.toml",
 ]
 
@@ -77,7 +77,7 @@ esac
 [changed]
 source = [
   "{packages,plugins}/*/src/**/*.{ts,tsx}",
-  "plugins/ui/desktop/src/**/*.{ts,tsx}",
+  "plugins/ui/{desktop,page}/src/**/*.{ts,tsx}",
   "scripts/**/*.{ts,tsx}",
   "packages/*/src/**/*.rs",
 ]

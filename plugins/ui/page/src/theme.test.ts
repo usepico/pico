@@ -6,8 +6,8 @@ import * as Exit from "effect/Exit";
 import * as Scope from "effect/Scope";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { Theme } from "@usepico/ui/client";
-import { type Plugin, Plugins } from "@usepico/ui-desktop/front-end";
-import { showTheme, writeTokens } from "@usepico/ui-desktop/theme";
+import { type Plugin, Plugins } from "@usepico/ui-page/front-end";
+import { showTheme, writeTokens } from "@usepico/ui-page/theme";
 
 type Tokens = typeof Theme.defaults;
 

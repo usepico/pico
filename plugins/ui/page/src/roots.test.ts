@@ -12,8 +12,8 @@ import * as Query from "effect/ui/Query";
 import * as Html from "effect/ui/html/Html";
 import * as TodoUi from "@acme/todo/ui";
 import { Daemon, UiPlugin } from "@usepico/ui/client";
-import { LayoutLive, type OpenRequest, type Plugin } from "@usepico/ui-desktop/front-end";
-import { makeTabRoots, planRoot } from "@usepico/ui-desktop/roots";
+import { LayoutLive, type OpenRequest, type Plugin } from "@usepico/ui-page/front-end";
+import { makeTabRoots, planRoot } from "@usepico/ui-page/roots";
 
 const sha = (digit: string) => digit.repeat(64);
 

@@ -8,7 +8,8 @@ import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import * as Predicate from "effect/Predicate";
 import { UiPlugin } from "@usepico/ui/client";
 import { homeKeys, launchIn } from "@usepico/ui-desktop/front-end";
-import { deviceDb, importInPage, launchWindow } from "@usepico/ui-desktop/window";
+import { launchWindow } from "@usepico/ui-desktop/window";
+import { deviceDb, importInPage } from "@usepico/ui-page/browser";
 
 interface Layers {
   readonly builds: number;

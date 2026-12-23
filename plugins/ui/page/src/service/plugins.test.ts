@@ -2,7 +2,6 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
@@ -25,9 +24,10 @@ import {
   type OpenRequest,
   type Plugin,
   Plugins,
-} from "@usepico/ui-desktop/front-end";
-import { planRoot } from "@usepico/ui-desktop/roots";
-import { picoHome, retryNow, serveRoutes, startServer, writeFile } from "../../../test/daemon.ts";
+} from "@usepico/ui-page/front-end";
+import { planRoot } from "@usepico/ui-page/roots";
+import { picoHome, startServer, writeFile } from "@usepico/ui-page/testing";
+import { retryNow, serverFileIn } from "../../test/source.ts";
 
 const sha256Of = (text: string) => new Bun.CryptoHasher("sha256").update(text).digest("hex");
 
@@ -98,26 +98,21 @@ const withUi = { name: "@usepico/ui", definition: ui };
 
 type DaemonShape = Context.Service.Shape<typeof Daemon>;
 
-// The window's Plugins over serverDir's pico/server, or none, with store as its device store, and
-// with the window's Daemon changed by daemon when given.
+// The window's Plugins over serverDir's pico/server, with store as its device store, its keys under
+// serverDir, and with the window's Daemon changed by daemon when given.
 const pluginsWith = (
-  serverDir: string | undefined,
+  serverDir: string,
   store: Context.Context<KeyValueStore.KeyValueStore>,
   importBundle: (text: string) => Effect.Effect<unknown, string>,
   daemon: (real: DaemonShape) => DaemonShape = (real) => real,
 ) =>
   Effect.gen(function* () {
-    const launch =
-      serverDir === undefined
-        ? ({ _tag: "NoHome", problem: "no home in this test" } as const)
-        : ({ _tag: "Home", serverDir } as const);
     const context = yield* Layer.build(
-      Plugins.layer(importBundle, launch).pipe(
+      Plugins.layer(importBundle, `${serverDir}/`).pipe(
         Layer.provide(Layer.effect(Daemon, Daemon.useSync(daemon)).pipe(Layer.provide(DaemonLive))),
         Layer.provide(Layer.unwrap(Effect.map(Queue.unbounded<OpenRequest>(), LayoutLive))),
-        Layer.provideMerge(Connection.layer(launch, yield* serveRoutes(launch))),
+        Layer.provideMerge(Connection.layer(serverFileIn(serverDir))),
         Layer.provide(Layer.succeedContext(store)),
-        Layer.provide(FetchHttpClient.layer),
       ),
     );
     const { plugins } = Context.get(context, Plugins);

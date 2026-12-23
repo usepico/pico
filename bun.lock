@@ -629,15 +629,13 @@
     "plugins/ui/desktop": {
       "name": "@usepico/ui-desktop",
       "dependencies": {
-        "@effect/sql-sqlite-wasm": "catalog:",
-        "@effect/wa-sqlite": "catalog:",
         "@usepico/server": "workspace:*",
         "@usepico/ui": "workspace:*",
+        "@usepico/ui-page": "workspace:*",
         "dockview": "catalog:",
         "effect": "catalog:",
       },
       "devDependencies": {
-        "@acme/naming": "workspace:*",
         "@acme/todo": "workspace:*",
         "@effect/platform-bun": "catalog:",
         "@usepico/conversation-ui": "workspace:*",
@@ -647,6 +645,23 @@
         "electron": "catalog:",
         "happy-dom": "catalog:",
         "playwright": "catalog:",
+      },
+    },
+    "plugins/ui/page": {
+      "name": "@usepico/ui-page",
+      "dependencies": {
+        "@effect/sql-sqlite-wasm": "catalog:",
+        "@effect/wa-sqlite": "catalog:",
+        "@usepico/server": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@acme/naming": "workspace:*",
+        "@acme/todo": "workspace:*",
+        "@effect/platform-bun": "catalog:",
+        "@usepico/kernel": "workspace:*",
+        "happy-dom": "catalog:",
       },
     },
     "plugins/ui/test/fixtures/bad-ui": {
@@ -1530,6 +1545,8 @@
     "@usepico/ui": ["@usepico/ui@workspace:plugins/ui"],
 
     "@usepico/ui-desktop": ["@usepico/ui-desktop@workspace:plugins/ui/desktop"],
+
+    "@usepico/ui-page": ["@usepico/ui-page@workspace:plugins/ui/page"],
 
     "@usepico/ulid": ["@usepico/ulid@workspace:packages/ulid"],
 

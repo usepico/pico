@@ -5,7 +5,7 @@ import { Layout } from "@usepico/ui/client";
 
 // The tab a root shows, provided where the root mounts, so a Layout.open from its component knows
 // which tab asked. Null outside a tab.
-export const CallerTab = Context.Reference<string | null>("pico/ui-desktop/CallerTab", {
+export const CallerTab = Context.Reference<string | null>("pico/ui-page/CallerTab", {
   defaultValue: () => null,
 });
 

@@ -1,8 +1,7 @@
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Feature from "effect/ui/Feature";
-import { chooseFeatures } from "../service/chosen.ts";
-import type { Plugin } from "../service/plugins.ts";
+import { chooseFeatures, type Plugin } from "@usepico/ui-page/front-end";
 import { element } from "./element.ts";
 
 // The + menu of a Panel: what the window says about the Features it chose, then each Feature a plugin

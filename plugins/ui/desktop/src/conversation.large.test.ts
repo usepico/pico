@@ -4,7 +4,8 @@ import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
 import { BuiltApp, envWith, openApp, quit, type Window } from "../test/electron.ts";
 import { openFromMenu, panels, promise, settled, texts } from "../test/layout-window.ts";
-import { makeDirectory, readFile, writeFile } from "../test/daemon.ts";
+import { readFile, writeFile } from "@usepico/ui-page/testing";
+import { makeDirectory } from "../test/daemon.ts";
 import {
   FirstParty,
   picoHomeWith,

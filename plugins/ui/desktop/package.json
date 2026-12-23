@@ -11,9 +11,7 @@
     "./layout": "./src/page/layout/spaces.ts",
     "./main": "./src/main/start.ts",
     "./open": "./src/page/layout/open.ts",
-    "./roots": "./src/page/roots.ts",
     "./routes": "./src/main/routes.ts",
-    "./theme": "./src/page/theme.ts",
     "./view": "./src/page/view/shell.ts",
     "./window": "./src/page/window.ts"
   },
@@ -21,15 +19,13 @@
     "postinstall": "bun scripts/install-electron.ts"
   },
   "dependencies": {
-    "@effect/sql-sqlite-wasm": "catalog:",
-    "@effect/wa-sqlite": "catalog:",
     "@usepico/server": "workspace:*",
     "@usepico/ui": "workspace:*",
+    "@usepico/ui-page": "workspace:*",
     "dockview": "catalog:",
     "effect": "catalog:"
   },
   "devDependencies": {
-    "@acme/naming": "workspace:*",
     "@acme/todo": "workspace:*",
     "@effect/platform-bun": "catalog:",
     "@usepico/conversation-ui": "workspace:*",

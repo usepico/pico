@@ -1,36 +1,17 @@
 import * as Effect from "effect/Effect";
-import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import type * as Queue from "effect/Queue";
 import * as Random from "effect/Random";
-import * as Stream from "effect/Stream";
-import * as Query from "effect/ui/Query";
-import type { Launch } from "../../launch.ts";
-import { type ConnectionState, ConnectionStatus, Probe, probeKey, WriteProbe } from "../api.ts";
-import { Connection, type Link } from "./connection.ts";
-import { DaemonLive } from "./daemon.ts";
-import { LayoutLive, type OpenRequest } from "./layout.ts";
+import * as Page from "@usepico/ui-page/front-end";
+import { homeKeys, type Launch } from "../../launch.ts";
+import { Probe, probeKey, WriteProbe } from "../api.ts";
 import { LayoutStore } from "./layout-store.ts";
-import { type ImportBundle, Plugins } from "./plugins.ts";
+import { fromServerJson } from "./server-file.ts";
 
-export { Connection } from "./connection.ts";
-export { DaemonLive } from "./daemon.ts";
-export { LayoutLive, type OpenRequest } from "./layout.ts";
 export { homeKeys, launchIn, layoutWritten } from "../../launch.ts";
 export { LayoutStore, type Saved } from "./layout-store.ts";
-export { chooseFeatures } from "./chosen.ts";
-export { type Plugin, Plugins } from "./plugins.ts";
-
-const stateOf = (link: Link): ConnectionState =>
-  link._tag === "Connected" ? { _tag: "Connected", port: link.port } : link;
-
-const connectionStatus = ConnectionStatus.toLayer(
-  Effect.gen(function* () {
-    const connection = yield* Connection;
-    return () => Stream.map(connection.links, stateOf);
-  }),
-);
+export { fromServerJson } from "./server-file.ts";
 
 const probe = Probe.toLayer(
   Effect.gen(function* () {
@@ -64,18 +45,17 @@ export const FrontEnd = ({
   readonly launch: Launch;
   readonly origin: string;
   readonly store: Layer.Layer<KeyValueStore.KeyValueStore, unknown>;
-  readonly importBundle: ImportBundle;
-  readonly requests: Queue.Enqueue<OpenRequest>;
+  readonly importBundle: Page.ImportBundle;
+  readonly requests: Queue.Enqueue<Page.OpenRequest>;
 }) =>
-  Layer.mergeAll(
-    connectionStatus,
-    probe,
-    writeProbe,
-    LayoutStore.layer(launch),
-    Plugins.layer(importBundle, launch).pipe(Layer.provide(LayoutLive(requests))),
-  ).pipe(
-    Layer.provideMerge(Layer.mergeAll(Query.layer(), DaemonLive)),
-    Layer.provideMerge(Connection.layer(launch, origin)),
+  Layer.mergeAll(probe, writeProbe, LayoutStore.layer(launch)).pipe(
+    Layer.provideMerge(
+      Page.FrontEnd({
+        source: fromServerJson(launch, origin),
+        keyPrefix: homeKeys(launch),
+        importBundle,
+        requests,
+      }),
+    ),
     Layer.provide(store),
-    Layer.provide(FetchHttpClient.layer),
   );

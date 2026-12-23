@@ -1,9 +1,11 @@
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
 import * as PlatformError from "effect/PlatformError";
 import { type Endpoint, type NotRunning, readServerFile } from "@usepico/server/protocol";
-import { serverJsonRoute } from "../../launch.ts";
+import { type ConnectionSource, loopback } from "@usepico/ui-page/front-end";
+import { type Launch, serverJsonRoute } from "../../launch.ts";
 
 const failed = (path: string, tag: PlatformError.SystemErrorTag, code?: string) =>
   PlatformError.systemError({
@@ -33,7 +35,7 @@ const routeFiles = (client: HttpClient.HttpClient, origin: string) =>
       ),
   });
 
-export const readEndpoint = (
+const readEndpoint = (
   serverDir: string,
   origin: string,
 ): Effect.Effect<Endpoint, NotRunning, HttpClient.HttpClient> =>
@@ -42,3 +44,11 @@ export const readEndpoint = (
       Effect.provideService(FileSystem.FileSystem, routeFiles(client, origin)),
     ),
   );
+
+export const fromServerJson = (launch: Launch, origin: string): ConnectionSource =>
+  launch._tag === "NoHome"
+    ? Effect.fail({ message: launch.problem })
+    : readEndpoint(launch.serverDir, origin).pipe(
+        Effect.map(loopback),
+        Effect.provide(FetchHttpClient.layer),
+      );

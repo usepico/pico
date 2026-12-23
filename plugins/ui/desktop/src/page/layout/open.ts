@@ -1,19 +1,4 @@
-import type { Tab } from "../service/layout-store.ts";
-import type { OpenRequest } from "../service/layout.ts";
-
-const canonical = (value: unknown): unknown =>
-  Array.isArray(value)
-    ? value.map(canonical)
-    : typeof value === "object" && value !== null
-      ? Object.fromEntries(
-          Object.entries(value)
-            .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-            .map(([key, item]) => [key, canonical(item)]),
-        )
-      : value;
-
-// Two tabs are the same tab when they show the same Feature with the same props.
-export const identityOf = (tab: Tab) => JSON.stringify([tab.feature, canonical(tab.props)]);
+import type { OpenRequest } from "@usepico/ui-page/front-end";
 
 export interface PanelState {
   readonly id: string;

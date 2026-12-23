@@ -1,0 +1,29 @@
+{
+  "name": "@usepico/ui-page",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./api": "./src/api.ts",
+    "./browser": "./src/browser.ts",
+    "./build": "./scripts/build.ts",
+    "./front-end": "./src/service/front-end.ts",
+    "./roots": "./src/roots.ts",
+    "./tab": "./src/tab.ts",
+    "./testing": "./src/testing/index.ts",
+    "./theme": "./src/theme.ts"
+  },
+  "dependencies": {
+    "@effect/sql-sqlite-wasm": "catalog:",
+    "@effect/wa-sqlite": "catalog:",
+    "@usepico/server": "workspace:*",
+    "@usepico/ui": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@acme/naming": "workspace:*",
+    "@acme/todo": "workspace:*",
+    "@effect/platform-bun": "catalog:",
+    "@usepico/kernel": "workspace:*",
+    "happy-dom": "catalog:"
+  }
+}

@@ -31,15 +31,18 @@ const cacheDir = () => {
   return dir;
 };
 
+const inputs = ["Cargo.{toml,lock}", "rust-toolchain*", ".cargo/config*", "packages/launcher/**"];
+
 const sourcesOf = (checkout: string): Sources =>
-  ["Cargo.toml", "Cargo.lock", ...new Bun.Glob("packages/launcher/**/*").scanSync(checkout)]
+  inputs
+    .flatMap((input) => [...new Bun.Glob(input).scanSync({ cwd: checkout, dot: true })])
     .toSorted()
     .map((path) => ({ path, bytes: readFileSync(`${checkout}/${path}`) }));
 
-const keyOf = (sources: Sources, cache: string) => {
+const keyOf = (sources: Sources, dir: string) => {
   const hash = new Bun.CryptoHasher("sha256");
   for (const { path, bytes } of sources) hash.update(`${path}\0${bytes.length}\0`).update(bytes);
-  hash.update(Bun.spawnSync(["rustc", "-vV"], { cwd: cache }).stdout);
+  hash.update(Bun.spawnSync(["rustc", "-vV"], { cwd: dir }).stdout);
   for (const [name, value] of Object.entries(Bun.env).toSorted(([a], [b]) => (a < b ? -1 : 1)))
     if (/^(CARGO|RUST)/u.test(name)) hash.update(`${name}=${value}\0`);
   return hash.digest("hex");
@@ -79,36 +82,29 @@ const cargoBuild = (dir: string) => {
   return { pico, launcher };
 };
 
-const compile = (sources: Sources, cache: string, binaries: Built) => {
+export const builtFrom = (checkout: string): Built => {
+  const cache = cacheDir();
+  const sources = sourcesOf(checkout);
   const dir = mkdtempSync(`${cache}/build-`);
   try {
     for (const { path, bytes } of sources) {
       mkdirSync(dirname(`${dir}/${path}`), { recursive: true });
       writeFileSync(`${dir}/${path}`, bytes);
     }
-    const made = cargoBuild(dir);
-    renameSync(made.pico, binaries.pico);
-    renameSync(made.launcher, binaries.launcher);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-};
-
-export const builtFrom = (checkout: string): Built => {
-  const cache = cacheDir();
-  const sources = sourcesOf(checkout);
-  const entry = `${cache}/${keyOf(sources, cache)}`;
-  mkdirSync(entry, { recursive: true });
-  const binaries = { pico: `${entry}/pico`, launcher: `${entry}/pico-launcher` };
-  const lock = new Database(`${entry}/lock.sqlite`);
-  try {
+    const entry = `${cache}/${keyOf(sources, dir)}`;
+    mkdirSync(entry, { recursive: true });
+    const binaries = { pico: `${entry}/pico`, launcher: `${entry}/pico-launcher` };
+    using lock = new Database(`${entry}/lock.sqlite`);
     lock.run("PRAGMA busy_timeout = 600000");
     lock.run("BEGIN EXCLUSIVE");
     // Cargo replaces both binaries even when it finds them fresh, so a hit never runs it.
-    if (!existsSync(binaries.pico) || !existsSync(binaries.launcher))
-      compile(sources, cache, binaries);
+    if (!existsSync(binaries.pico) || !existsSync(binaries.launcher)) {
+      const made = cargoBuild(dir);
+      renameSync(made.pico, binaries.pico);
+      renameSync(made.launcher, binaries.launcher);
+    }
     return binaries;
   } finally {
-    lock.close();
+    rmSync(dir, { recursive: true, force: true });
   }
 };

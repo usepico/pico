@@ -3,17 +3,19 @@ import * as Effect from "effect/Effect";
 import { entries, fileText, finished, removed, tempDir, writeFile } from "./runtime-process.ts";
 import type { Built } from "./rust-binaries.ts";
 
-// Stands in for cargo: each binary it builds holds the source it was built from, as it is once
-// <root>/during-build has run.
 const cargo = (root: string) => `#!/bin/sh
 echo build >> "${root}/cargo-calls"
 . "${root}/during-build"
 if grep -q broken packages/launcher/src/main.rs; then echo "error: broken source" >&2; exit 101; fi
 mkdir -p target/debug
 for name in pico pico-launcher; do
-  cp packages/launcher/src/main.rs "target/debug/$name"
+  cat packages/launcher/src/main.rs packages/launcher/src/.part.rs .cargo/config.toml rust-toolchain.toml > "target/debug/$name" 2>/dev/null
   echo "{\\"target\\":{\\"name\\":\\"$name\\"},\\"executable\\":\\"$PWD/target/debug/$name\\"}"
 done
+`;
+
+const rustc = (root: string) => `#!/bin/sh
+cat "${root}/rustc/$(cat rust-toolchain.toml 2>/dev/null || echo default)"
 `;
 
 const request = `
@@ -26,8 +28,8 @@ const answer = (stdout: string) => JSON.parse(stdout) as Built;
 const withFakeCargo = Effect.gen(function* () {
   const root = yield* tempDir;
   yield* writeFile(`${root}/bin/cargo`, cargo(root));
-  yield* writeFile(`${root}/bin/rustc`, `#!/bin/sh\ncat "${root}/rustc-version"\n`);
-  yield* writeFile(`${root}/rustc-version`, "rustc 1.0.0");
+  yield* writeFile(`${root}/bin/rustc`, rustc(root));
+  yield* writeFile(`${root}/rustc/default`, "rustc 1.0.0");
   yield* writeFile(`${root}/cargo-calls`, "");
   yield* writeFile(`${root}/during-build`, "");
   yield* writeFile(`${root}/tmp/.keep`, "");
@@ -82,9 +84,43 @@ describe("the pico and pico-launcher that tests share", () => {
         expect(yield* binaries("two")).toEqual(first);
         expect(yield* builds).toBe(2);
 
-        yield* writeFile(`${root}/rustc-version`, "rustc 1.0.1");
+        yield* writeFile(`${root}/rustc/default`, "rustc 1.0.1");
         yield* binaries("one");
         expect(yield* builds).toBe(3);
+      }).pipe(Effect.scoped),
+    60_000,
+  );
+
+  it.live(
+    "are built with the checkout's hidden Rust files, Cargo config and toolchain, and again when one of them changes",
+    () =>
+      Effect.gen(function* () {
+        const { root, checkout, binaries, builds } = yield* withFakeCargo;
+        yield* checkout("one", "v1 ");
+        yield* writeFile(`${root}/rustc/pinned`, "rustc 1.0.0");
+        yield* binaries("one");
+        const add = (path: string, text: string) =>
+          Effect.andThen(
+            writeFile(`${root}/one/${path}`, text),
+            Effect.flatMap(binaries("one"), contents),
+          );
+        expect(yield* add("packages/launcher/src/.part.rs", "part ")).toEqual([
+          "v1 part ",
+          "v1 part ",
+        ]);
+        expect(yield* add(".cargo/config.toml", "config ")).toEqual([
+          "v1 part config ",
+          "v1 part config ",
+        ]);
+        expect(yield* add("rust-toolchain.toml", "pinned")).toEqual([
+          "v1 part config pinned",
+          "v1 part config pinned",
+        ]);
+        expect(yield* builds).toBe(4);
+
+        yield* writeFile(`${root}/rustc/pinned`, "rustc 1.0.1");
+        yield* binaries("one");
+        expect(yield* builds).toBe(5);
       }).pipe(Effect.scoped),
     60_000,
   );

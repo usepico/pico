@@ -942,16 +942,16 @@ catcher = { test = 'plugins/loop/src/foreign-entries.test.ts', title = 'turns in
 
 [[mutant]]
 id = 'loop: model reads the newest entry of any kind'
-file = 'plugins/loop/src/run-marks.ts'
+file = 'plugins/loop/src/session-model.ts'
 find = '''
-      where: kinds(["model"]),
+      where: { _tag: "In", field: "kind", values: ["model"] },
 '''
 replace = ''
 catcher = { test = 'plugins/loop/src/create.test.ts', title = "answers Created and writes the model entry, then Exists without changing the model, and writes the model entry for a session that exists without one; model answers each session's model, also once runs wrote entries" }
 
 [[mutant]]
 id = 'loop: model answers a session without a model entry with no answer'
-file = 'plugins/loop/src/index.ts'
+file = 'plugins/loop/src/session-model.ts'
 find = '(found) => found ?? ({ _tag: "NoSession" } as const)'
 replace = '(found) => found ?? Effect.runSync(Effect.die("no model"))'
 catcher = { test = 'plugins/loop/src/render.test.ts', title = 'answers NoSession, as model does, for an unknown session and for one pico/loop did not create, and runs no request handler' }
@@ -1545,13 +1545,13 @@ catcher = { test = 'plugins/loop/src/set-model.test.ts', title = "answers Set wi
 
 [[mutant]]
 id = "loop: model answers the session's first model"
-file = 'plugins/loop/src/run-marks.ts'
+file = 'plugins/loop/src/session-model.ts'
 find = '''
-      where: kinds(["model"]),
+      where: { _tag: "In", field: "kind", values: ["model"] },
       order: "desc",
 '''
 replace = '''
-      where: kinds(["model"]),
+      where: { _tag: "In", field: "kind", values: ["model"] },
       order: "asc",
 '''
 catcher = { test = 'plugins/loop/src/set-model.test.ts', title = "answers Set with the new entry's seq and starts no run; model answers the new model, the next send's one request goes to it with the earlier conversation, and create with the session's id leaves it" }

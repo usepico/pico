@@ -11,6 +11,13 @@ replace = '  if (only === undefined) throw new Error("no provider");'
 catcher = { test = 'plugins/models/src/providers.test.ts', title = 'has its models checked against what it lists, with no request sent' }
 
 [[mutant]]
+id = 'models: a provider no plugin registers reads as a missing model'
+file = 'plugins/models/src/target.ts'
+find = '    return Result.fail(`provider ${provider} not found: no plugin that is on registers it`);'
+replace = '    return Result.fail(`model ${provider}/${model} not found: the provider ${provider} does not list it`);'
+catcher = { test = 'plugins/models/src/providers.test.ts', title = 'has its models checked against what it lists, with no request sent' }
+
+[[mutant]]
 id = 'models: a model its provider does not list passes'
 file = 'plugins/models/src/target.ts'
 find = '''

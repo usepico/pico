@@ -5,27 +5,22 @@ import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
 import { untilSleeping, warningsInto } from "@usepico/kernel/testing";
 import { ActionFailed, ActionName } from "@usepico/kernel-api";
-import { ModelsApi, type Provider, ToolCallId, ToolName } from "@usepico/models/api";
+import { ModelsApi, ToolCallId, ToolName } from "@usepico/models/api";
 import {
   acme,
   acmePlugin,
   answered,
   ask,
+  beta,
   betaPlugin,
   check,
+  one,
   reply,
   type ReplyInput,
   type ReplyOutput,
   tiny,
   withModels,
 } from "../test/provider.ts";
-
-const beta: Provider = {
-  provider: "beta",
-  reply: ActionName.make("beta/llm/reply"),
-  models: [{ model: "one", name: "One", contextWindow: 2000, efforts: [] }],
-};
-const one = { provider: "beta", model: "one" };
 
 const refusals = [
   [
@@ -44,9 +39,10 @@ const refusals = [
 ] as const;
 
 describe("pico/models' API", () => {
-  it("has two actions, pico/models/check and pico/models/reply", () => {
+  it("has three actions, pico/models/check, pico/models/list and pico/models/reply", () => {
     expect(Object.values(ModelsApi.actions).map(({ name }) => name)).toEqual([
       "pico/models/check",
+      "pico/models/list",
       "pico/models/reply",
     ]);
   });

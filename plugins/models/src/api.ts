@@ -3,7 +3,7 @@ import * as Schema from "effect/Schema";
 import { Action, Hook, Plugin } from "@usepico/kernel-api";
 import { Message } from "./message.ts";
 import { ModelRef } from "./model.ts";
-import { Provider } from "./provider.ts";
+import { ListedModel, Provider } from "./provider.ts";
 import { Reply, ReplyError } from "./reply.ts";
 import { Tool } from "./tool.ts";
 
@@ -28,6 +28,12 @@ export const ModelsApi = Plugin.api("pico/models", {
         }),
       }),
     }),
+    list: Action.query({
+      description:
+        "List every model pico/models/check accepts, with the efforts it accepts for each, in the order plugins register the providers. A request to a listed model can still answer Rejected, as when its provider has no credentials.",
+      timeout: Duration.minutes(1),
+      output: Schema.Array(ListedModel),
+    }),
     reply: Action.command({
       description:
         "Send one request to a model and answer its reply. A model pico/models/check refuses fails the call before any request, with check's message. messages is the conversation so far: user messages, the model's earlier replies with their native, and tool results. cacheKey reaches the provider as its prompt cache key. Answers Error with Transient when a later try may succeed, with after, the milliseconds to wait first when the provider named a wait; Overflow when the messages exceed the model's context window; and Rejected otherwise. Fails with the provider action's message when that action fails. It never retries.",
@@ -45,7 +51,7 @@ export const ModelsApi = Plugin.api("pico/models", {
   hooks: {
     providers: Hook.define({
       description:
-        "Runs for each check and reply to collect the providers whose models pico/models calls, so a plugin that is off registers none; the list starts empty. Extend handlers append their own providers. reply names the action that answers for a provider's models: declare it with the input and output of pico/models/reply, and send at most one request per call. pico/models/reply calls it with the input it got, once the provider lists the model and its effort, and waits up to 10 minutes for it, whatever timeout the action declares. A provider registered more than once is called by none of its reply actions. A handler that fails, or runs past its timeout, 10 seconds unless it sets one, leaves its providers out of that check or reply, which then fails, so a handler that waits for a slow load sets a longer one.",
+        "Runs for each check, list and reply to collect the providers whose models pico/models lists and calls, so a plugin that is off registers none; the value starts as an empty array. Extend handlers append their own providers. reply names the action that answers for a provider's models: declare it with the input and output of pico/models/reply, and send at most one request per call. pico/models/reply calls it with the input it got, once the provider lists the model and its effort, and waits up to 10 minutes for it, whatever timeout the action declares. A provider registered more than once is left out of pico/models/list, and none of its reply actions is called. A handler that fails, or runs past its timeout, 10 seconds unless it sets one, leaves its providers out of that call: a check of or a reply from their models fails, and list answers without them. A handler that waits for a slow load sets a longer one.",
       value: Schema.Array(Provider),
       onFailure: "skip",
     }),

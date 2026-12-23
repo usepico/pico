@@ -1,7 +1,7 @@
 import * as Result from "effect/Result";
 import type { ActionName } from "@usepico/kernel-api";
 import type { ModelRef } from "./model.ts";
-import type { Provider } from "./provider.ts";
+import type { ListedModel, Provider } from "./provider.ts";
 
 interface Target {
   readonly reply: ActionName;
@@ -10,6 +10,11 @@ interface Target {
 
 export const sharedText = (name: string, registered: ReadonlyArray<Provider>) =>
   `the provider ${name} is registered ${registered.length} times, by ${registered.map(({ reply }) => reply).join(" and ")}, so pico/models calls none of them; turn off all but one of these plugins`;
+
+export const listedOf = (registered: ReadonlyArray<Provider>): ReadonlyArray<ListedModel> =>
+  registered.length === 1
+    ? registered.flatMap(({ provider, models }) => models.map((model) => ({ ...model, provider })))
+    : [];
 
 export const targetOf = (
   registered: ReadonlyArray<Provider>,

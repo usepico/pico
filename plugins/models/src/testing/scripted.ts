@@ -31,6 +31,7 @@ export const scriptedModels = Effect.gen(function* () {
     setup: () =>
       Effect.succeed({
         check: { run: () => Effect.succeed({ contextWindow: null }) },
+        list: { run: () => Effect.succeed([]) },
         reply: {
           run: (input: ReplyInput) =>
             Effect.gen(function* () {

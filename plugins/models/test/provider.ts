@@ -24,6 +24,14 @@ export const acme: Provider = {
   ],
 };
 
+export const one: ModelRef = { provider: "beta", model: "one" };
+
+export const beta: Provider = {
+  provider: "beta",
+  reply: ActionName.make("beta/llm/reply"),
+  models: [{ model: "one", name: "One", contextWindow: 2000, efforts: [] }],
+};
+
 export const answered = replyWith([{ type: "text", text: "from acme" }]);
 
 interface Behavior {
@@ -72,8 +80,8 @@ export const acmePlugin = (providers: ReadonlyArray<Provider>, behavior?: Behavi
   return { definition: Plugin.define(AcmeApi, spec), requests };
 };
 
-export const betaPlugin = (providers: ReadonlyArray<Provider>) => {
-  const { requests, spec } = registering(providers);
+export const betaPlugin = (providers: ReadonlyArray<Provider>, behavior?: Behavior) => {
+  const { requests, spec } = registering(providers, behavior);
   return { definition: Plugin.define(BetaApi, spec), requests };
 };
 
@@ -96,6 +104,8 @@ const outcome = <A, R>(call: Effect.Effect<A, ActionFailed, R>) =>
   );
 
 export const check = (model: ModelRef) => outcome(Actions.call(ModelsApi.actions.check, { model }));
+
+export const list = outcome(Actions.call(ModelsApi.actions.list, {}));
 
 export const reply = (request: ReplyInput) =>
   outcome(Actions.call(ModelsApi.actions.reply, request));

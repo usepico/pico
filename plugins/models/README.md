@@ -1,6 +1,6 @@
 # @usepico/models
 
-Checks a model against the providers plugins register, and sends each request to it through its provider's action.
+Lists the models of the providers plugins register, checks a model against them, and sends each request to it through its provider's action.
 
 Owns: the hook `pico/models/providers`, and the terms provider, model ref, effort, message, reply and usage.
 

@@ -43,7 +43,6 @@ const nodes = (
     }),
   );
 
-// The tree of a tree block, each branch opened or closed by a click on its label.
 export const TreeView = Html.component({
   name: "TreeBlock",
   props: BlockView(treeType).props,

@@ -24,7 +24,6 @@ const syntaxClass = {
   punctuation: styles.punctuation,
 } as const;
 
-// A code block, its text colored by the syntax tokens when highlights knows its language.
 export const codeElement = <M>(h: Html.H<M>, code: Code) => {
   const runs = highlighted(`${code.lang}\0${code.text}`);
   return h.pre

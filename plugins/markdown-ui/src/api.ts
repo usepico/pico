@@ -30,7 +30,6 @@ export const Inline = Schema.Union([
   Schema.Struct({ kind: Schema.tag("break") }),
 ]);
 
-// The data of each block type pico/markdown-ui parses markdown into.
 export const BlockData = {
   paragraph: Schema.Struct({ children: Inlines }),
   heading: Schema.Struct({ level: Schema.Literals([1, 2, 3, 4, 5, 6]), children: Inlines }),
@@ -49,7 +48,6 @@ export const BlockData = {
   }),
   rule: Schema.Struct({}),
   "html-as-text": Schema.Struct({ text: Schema.String }),
-  // lang is the first word of the fence's info string, or "" when it names none.
   code: Schema.Struct({ lang: Schema.String, text: Schema.String }),
 } as const;
 

@@ -1,6 +1,6 @@
-import { codeToTokens, isSupportedLanguage, type Theme } from "@pierre/highlights";
+import { codeToTokens, isSupportedLanguage } from "@pierre/highlights";
+import { cssVariables } from "@pierre/highlights/themes";
 
-// The syntax token a run's color names, by the first part of its highlights kind.
 export type Syntax =
   | "keyword"
   | "string"
@@ -11,7 +11,6 @@ export type Syntax =
   | "variable"
   | "punctuation";
 
-// One run of a code block's text, with the syntax token it takes its color from, if any.
 export type Run = readonly [text: string, syntax: Syntax | undefined];
 
 const syntaxOf = new Map<string, Syntax>([
@@ -31,15 +30,6 @@ const syntaxOf = new Map<string, Syntax>([
   ["operator", "punctuation"],
 ]);
 
-// @pierre/highlights' cssVariables theme, which gives each run's color as var(--hls-<kind>); its
-// themes module, which holds it, also holds every other theme.
-const cssVariables: Theme = {
-  name: "CSS Variables",
-  appearance: "dark",
-  cssVariables: true,
-  style: {},
-};
-
 const variable = /^var\(--hls-([a-z]+)/u;
 
 const aliases: Readonly<Record<string, string>> = {
@@ -51,8 +41,6 @@ const aliases: Readonly<Record<string, string>> = {
 const maxLength = 100_000;
 const maxLines = 3_000;
 
-// The text as runs with their syntax tokens, or undefined when the language is not one highlights
-// knows or the text is too long to highlight.
 export const highlight = (lang: string, text: string): ReadonlyArray<Run> | undefined => {
   const name = aliases[lang.toLowerCase()] ?? lang.toLowerCase();
   if (name === "ansi" || !isSupportedLanguage(name)) return undefined;

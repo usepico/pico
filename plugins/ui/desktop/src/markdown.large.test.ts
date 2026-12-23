@@ -236,11 +236,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* restartWith(window, home, daemon, "@usepico/tree-ui", false);
         yield* settled(
           promise(() => reply.locator("pre code").count()),
-          (count) => count === 2,
+          (count) => count === 3,
         );
         expect(yield* promise(() => reply.locator("pre code").allInnerTexts())).toStrictEqual([
           "- src\n  - a.ts\n  - b.ts",
           "- lib\n  - c.ts",
+          "- d.ts",
         ]);
         expect(yield* promise(() => trees.count())).toBe(0);
       }).pipe(Effect.scoped),
@@ -355,7 +356,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
-    "draws a flowchart and a sequence fence as SVG diagrams in the theme's colors, light and dark, a broken fence as its code block and why, and both as highlighted code blocks once pico/mermaid-ui is off and pico restarts",
+    "draws a flowchart and a sequence fence as SVG diagrams in the theme's colors, light and then dark without drawing them again, a broken fence as its code block and why, and both as highlighted code blocks once pico/mermaid-ui is off and pico restarts",
     () =>
       Effect.gen(function* () {
         const { home, daemon, send } = yield* demoHome();
@@ -368,6 +369,13 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(yield* promise(() => reply.locator('[aria-label="Diagram"] > svg').count())).toBe(2);
         expect(yield* promise(() => reply.locator("pre").count())).toBe(0);
         const node = '[aria-label="Diagram"] .pele-node rect';
+        const svg = reply.locator('[aria-label="Diagram"] > svg').first();
+        // pele's colors follow the tokens with the SVG it drew first, not a new one.
+        yield* promise(() =>
+          svg.evaluate((element) => {
+            element.setAttribute("data-drawn", "first");
+          }),
+        );
         for (const scheme of ["light", "dark"] as const) {
           yield* appearance(window, scheme);
           yield* settled(
@@ -381,6 +389,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             rgbOf(defaults["card-foreground"]?.[scheme] ?? ""),
           );
         }
+        expect(yield* promise(() => svg.getAttribute("data-drawn"))).toBe("first");
 
         yield* send("Broken:\n\n```mermaid\nflowchart TD\n  A[Start -->\n```");
         const broken = replyShowing(window, "Broken:");

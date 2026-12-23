@@ -1,4 +1,3 @@
-// compute, remembered for the last kept arguments it was called with.
 export const memo = <A>(kept: number, compute: (key: string) => A) => {
   const known = new Map<string, A>();
   return (key: string): A => {

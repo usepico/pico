@@ -61,6 +61,5 @@ const drawnTree = (text: string): ReadonlyArray<Node> | undefined => {
   return drawn ? nested(lines) : undefined;
 };
 
-// The tree a tree fence's body draws, or undefined when it is neither form.
 export const treeOf = (text: string): ReadonlyArray<Node> | undefined =>
   listTree(text) ?? drawnTree(text);

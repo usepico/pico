@@ -46,7 +46,6 @@ const ran = (blocks: ReadonlyArray<Block>) =>
     Effect.map(MarkdownUi.hooks.blocks.runner, (run) => run(Stream.succeed(blocks))),
   ).pipe(Stream.map((shown) => Message.Ran({ blocks: [...shown] })));
 
-// One level of blocks, run through the blocks hook, each drawn by the BlockView of its type.
 // Feature.render fails the level when no plugin provides the view, so a block whose view nobody
 // provides shows as undrawn instead.
 export const LevelView = Html.component({

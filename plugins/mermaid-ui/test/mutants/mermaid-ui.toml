@@ -5,21 +5,21 @@ id = 'mermaid-ui: no fence is claimed'
 file = 'plugins/mermaid-ui/src/ui.ts'
 find = '?.lang.toLowerCase() === "mermaid"'
 replace = '?.lang.toLowerCase() === "mermaid-not"'
-catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "draws a flowchart and a sequence fence as SVG diagrams in the theme's colors, light and dark, a broken fence as its code block and why, and both as highlighted code blocks once pico/mermaid-ui is off and pico restarts" }
+catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "draws a flowchart and a sequence fence as SVG diagrams in the theme's colors, light and then dark without drawing them again, a broken fence as its code block and why, and both as highlighted code blocks once pico/mermaid-ui is off and pico restarts" }
 
 [[mutant]]
 id = 'mermaid-ui: a broken fence keeps its empty diagram'
 file = 'plugins/mermaid-ui/src/ui/diagram.ts'
 find = '    if (failed?.text !== code.text)'
 replace = '    if (true)'
-catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "draws a flowchart and a sequence fence as SVG diagrams in the theme's colors, light and dark, a broken fence as its code block and why, and both as highlighted code blocks once pico/mermaid-ui is off and pico restarts" }
+catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "draws a flowchart and a sequence fence as SVG diagrams in the theme's colors, light and then dark without drawing them again, a broken fence as its code block and why, and both as highlighted code blocks once pico/mermaid-ui is off and pico restarts" }
 
 [[mutant]]
 id = "mermaid-ui: a broken fence says pele's own words"
 file = 'plugins/mermaid-ui/src/ui/diagram.ts'
 find = '? ["Diagram not drawn", error.message.replace(error.snippet, "")]'
 replace = '? ["Error", error.message]'
-catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "draws a flowchart and a sequence fence as SVG diagrams in the theme's colors, light and dark, a broken fence as its code block and why, and both as highlighted code blocks once pico/mermaid-ui is off and pico restarts" }
+catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "draws a flowchart and a sequence fence as SVG diagrams in the theme's colors, light and then dark without drawing them again, a broken fence as its code block and why, and both as highlighted code blocks once pico/mermaid-ui is off and pico restarts" }
 
 [[mutant]]
 id = 'mermaid-ui: diagrams keep their links and images'
@@ -36,7 +36,7 @@ id = 'mermaid-ui: diagram nodes keep a color of their own'
 file = 'plugins/mermaid-ui/src/ui/diagram.module.css'
 find = '  --pele-surface: var(--muted);'
 replace = ''
-catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "draws a flowchart and a sequence fence as SVG diagrams in the theme's colors, light and dark, a broken fence as its code block and why, and both as highlighted code blocks once pico/mermaid-ui is off and pico restarts" }
+catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "draws a flowchart and a sequence fence as SVG diagrams in the theme's colors, light and then dark without drawing them again, a broken fence as its code block and why, and both as highlighted code blocks once pico/mermaid-ui is off and pico restarts" }
 
 [[mutant]]
 id = 'mermaid-ui: mermaid-ui stays on while markdown-ui is off'
@@ -50,4 +50,4 @@ id = 'mermaid-ui: the daemon offers the bundle under another name than its UI pl
 file = 'plugins/mermaid-ui/src/api.ts'
 find = 'export const MermaidUiApi = Plugin.api("pico/mermaid-ui", {});'
 replace = 'export const MermaidUiApi = Plugin.api("pico/mermaid-ui-x", {});'
-catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "draws a flowchart and a sequence fence as SVG diagrams in the theme's colors, light and dark, a broken fence as its code block and why, and both as highlighted code blocks once pico/mermaid-ui is off and pico restarts" }
+catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "draws a flowchart and a sequence fence as SVG diagrams in the theme's colors, light and then dark without drawing them again, a broken fence as its code block and why, and both as highlighted code blocks once pico/mermaid-ui is off and pico restarts" }

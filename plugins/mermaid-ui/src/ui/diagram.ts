@@ -35,7 +35,6 @@ export const notDrawnLine = (error: unknown): string => {
   return `${prefix}: ${detail}`;
 };
 
-// Draws the diagram into the element while it lives, and reports why it could not, if it could not.
 const DrawDiagram = Mount.makeStream(
   "DrawDiagram",
   { args: { text: Schema.String } },
@@ -61,8 +60,6 @@ const Message = UiSchema.TaggedEnum({ Failed: { text: Schema.String, line: Schem
 
 const codeOf = Schema.decodeUnknownOption(BlockData.code);
 
-// A diagram block's mermaid drawn as SVG, or, when pele cannot draw it, the fence as markdown-ui's
-// code block with the reason below it.
 export const DiagramView = Html.component({
   name: "DiagramBlock",
   props: BlockView(diagramType).props,

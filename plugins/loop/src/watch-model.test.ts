@@ -282,6 +282,28 @@ describe("watch-model", () => {
   );
 
   it.effect(
+    "ends for a reader that is behind when the session is deleted, after the oldest models set before the delete at most and none of a new session with its id",
+    () =>
+      Effect.gen(function* () {
+        const later = ["1", "2", "3", "4", "5", "6"].map((effort) => ({ ...gpt5, effort }));
+        const items = yield* asUi(
+          yield* scriptedModels,
+          Effect.gen(function* () {
+            yield* createOn(S1, fable);
+            const behind = yield* watching;
+            for (const to of later) yield* switchTo(to);
+            yield* Actions.call(archive, { session: S1, archived: true });
+            yield* Actions.call(remove, { session: S1 });
+            yield* createOn(S1, gpt5High);
+            return yield* Stream.runCollect(behind);
+          }),
+        );
+        const set = [fable, ...later].map((each) => ({ model: each }));
+        expect(items).toStrictEqual(set.slice(0, items.length));
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
     "stops following the session once its reader is gone, also one that left changes unread",
     () =>
       Effect.gen(function* () {

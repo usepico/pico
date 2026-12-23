@@ -1,13 +1,13 @@
 select = [
   'scripts/check-deps.ts',
   'scripts/check-test-tiers.ts',
-  'scripts/module-reaches.ts',
-  'scripts/package-exports.ts',
-  'scripts/process-starts.ts',
-  'scripts/real-clock.ts',
-  'scripts/test-declaration.ts',
-  'scripts/test-import-rules.ts',
-  'scripts/tier-source.ts',
+  'scripts/imports/module-reaches.ts',
+  'scripts/imports/package-exports.ts',
+  'scripts/tiers/process-starts.ts',
+  'scripts/tiers/real-clock.ts',
+  'scripts/tiers/test-declaration.ts',
+  'scripts/imports/test-import-rules.ts',
+  'scripts/tiers/tier-source.ts',
 ]
 
 [[mutant]]
@@ -140,7 +140,7 @@ catcher = { test = 'scripts/check-test-tiers.test.ts', title = 'reports each @us
 
 [[mutant]]
 id = "tier rules: a package import reaches no file of the package it names"
-file = 'scripts/test-import-rules.ts'
+file = 'scripts/imports/test-import-rules.ts'
 find = 'const named = name === undefined ? undefined : packages.packageNamed(name);'
 replace = 'const named = undefined;'
-catcher = { test = 'scripts/test-import-rules.test.ts', title = 'fails production code anywhere that reaches a file under src/testing/ by an exports entry or by path' }
+catcher = { test = 'scripts/imports/test-import-rules.test.ts', title = 'fails production code anywhere that reaches a file under src/testing/ by an exports entry or by path' }

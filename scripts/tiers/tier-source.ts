@@ -2,7 +2,7 @@ import { parse } from "@babel/parser";
 import { type Statement, traverse } from "@babel/types";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { picoName } from "./package-exports.ts";
+import { picoName } from "../imports/package-exports.ts";
 
 // The transpiler rewrites these globals where code uses them and leaves strings and comments alone.
 // It applies the longer keys first, so the plain Bun marker is left only where code reads Bun itself.

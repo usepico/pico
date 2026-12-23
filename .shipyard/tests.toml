@@ -118,7 +118,7 @@ system-order-process = [
 runtime-process = [
   "scripts/install-plugins.ts",
   "scripts/build-plugin.ts",
-  "scripts/bundle-inputs.ts",
+  "scripts/bundle/bundle-inputs.ts",
   "packages/runtime/**",
   "packages/daemon/**",
   "packages/host/src/**",
@@ -137,7 +137,7 @@ runtime-process = [
 lifecycle-process = [
   "scripts/install-plugins.ts",
   "scripts/build-plugin.ts",
-  "scripts/bundle-inputs.ts",
+  "scripts/bundle/bundle-inputs.ts",
   "plugins/**",
   "packages/runtime/**",
   "packages/daemon/**",
@@ -159,7 +159,7 @@ lifecycle-process = [
 shell-lifecycle = [
   "scripts/install-plugins.ts",
   "scripts/build-plugin.ts",
-  "scripts/bundle-inputs.ts",
+  "scripts/bundle/bundle-inputs.ts",
   "scripts/build-runtime.ts",
   "plugins/**",
   "packages/runtime/**",
@@ -200,7 +200,7 @@ update-process = [
 install-home = [
   "scripts/install-plugins.ts",
   "scripts/build-plugin.ts",
-  "scripts/bundle-inputs.ts",
+  "scripts/bundle/bundle-inputs.ts",
   "scripts/install-home.ts",
   "scripts/build-runtime.ts",
   "packages/runtime/**",
@@ -223,7 +223,7 @@ install-home = [
 # on homes that install them, with the daemon and packages it loads
 disk-plugins-process = [
   "scripts/build-plugin.ts",
-  "scripts/bundle-inputs.ts",
+  "scripts/bundle/bundle-inputs.ts",
   "packages/host/test/fixtures/**",
   "packages/runtime/**",
   "packages/daemon/**",
@@ -243,7 +243,7 @@ disk-plugins-process = [
 runtime-build = [
   "scripts/install-plugins.ts",
   "scripts/build-plugin.ts",
-  "scripts/bundle-inputs.ts",
+  "scripts/bundle/bundle-inputs.ts",
   "scripts/build-runtime.ts",
   "packages/host/test/fixtures/**",
   "packages/kernel-api/package.json",
@@ -267,7 +267,7 @@ desktop-electron = [
   "plugins/ui/**",
   "plugins/server/**",
   "scripts/build-plugin.ts",
-  "scripts/bundle-inputs.ts",
+  "scripts/bundle/bundle-inputs.ts",
   "packages/kernel/src/**",
   "packages/kernel-api/src/**",
   "vitest.large.config.ts",
@@ -282,7 +282,7 @@ conversation-electron = [
   "plugins/**",
   "scripts/install-plugins.ts",
   "scripts/build-plugin.ts",
-  "scripts/bundle-inputs.ts",
+  "scripts/bundle/bundle-inputs.ts",
   "packages/runtime/**",
   "packages/daemon/**",
   "packages/host/src/**",

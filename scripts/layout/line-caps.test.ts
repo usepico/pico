@@ -2,8 +2,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, expect, it } from "vitest";
-import { checkLayout } from "./check-layout.ts";
-import { withReadmes } from "./test/readmes.ts";
+import { checkLayout } from "../check-layout.ts";
+import { withReadmes } from "../test/readmes.ts";
 
 const roots: string[] = [];
 

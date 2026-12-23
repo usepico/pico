@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { Violation } from "./check-deps.ts";
+import type { Violation } from "../check-deps.ts";
 import { decodeManifest } from "./package-exports.ts";
 
 export const scope = "@usepico/";

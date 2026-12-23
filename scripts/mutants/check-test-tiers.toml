@@ -2,16 +2,16 @@ select = [
   'scripts/check-deps.ts',
   'scripts/check-test-tiers.test.ts',
   'scripts/check-test-tiers.ts',
-  'scripts/module-reaches.ts',
-  'scripts/package-exports.ts',
-  'scripts/process-starts.test.ts',
-  'scripts/process-starts.ts',
-  'scripts/real-clock.test.ts',
-  'scripts/real-clock.ts',
-  'scripts/test-declaration.test.ts',
-  'scripts/test-declaration.ts',
-  'scripts/test-import-rules.ts',
-  'scripts/tier-source.ts',
+  'scripts/imports/module-reaches.ts',
+  'scripts/imports/package-exports.ts',
+  'scripts/tiers/process-starts.test.ts',
+  'scripts/tiers/process-starts.ts',
+  'scripts/tiers/real-clock.test.ts',
+  'scripts/tiers/real-clock.ts',
+  'scripts/tiers/test-declaration.test.ts',
+  'scripts/tiers/test-declaration.ts',
+  'scripts/imports/test-import-rules.ts',
+  'scripts/tiers/tier-source.ts',
 ]
 
 [[mutant]]
@@ -26,120 +26,120 @@ id = 'tier rules: large naming'
 file = 'scripts/check-test-tiers.ts'
 find = 'if (browser !== undefined && !largeFile.test(test)) {'
 replace = 'if (browser !== undefined && false) {'
-catcher = { test = 'scripts/process-starts.test.ts', title = 'fails a test that imports the browser plugin and is not named .large.test.ts' }
+catcher = { test = 'scripts/tiers/process-starts.test.ts', title = 'fails a test that imports the browser plugin and is not named .large.test.ts' }
 
 [[mutant]]
 id = 'tier rules: Playwright and Puppeteer imports'
-file = 'scripts/process-starts.ts'
+file = 'scripts/tiers/process-starts.ts'
 find = '/^(?:@playwright\/test|playwright(?:-core)?|puppeteer(?:-core)?|electron)(?:\/|$)/u,'
 replace = '/^(?:playwright(?:-core)?|electron)$/u,'
-catcher = { test = 'scripts/process-starts.test.ts', title = 'fails a test that drives a browser through @playwright/test and is not named .large.test.ts' }
+catcher = { test = 'scripts/tiers/process-starts.test.ts', title = 'fails a test that drives a browser through @playwright/test and is not named .large.test.ts' }
 
 [[mutant]]
 id = 'real-time ban: Effect runners'
-file = 'scripts/real-clock.ts'
+file = 'scripts/tiers/real-clock.ts'
 find = '"runPromise",'
 replace = ''
-catcher = { test = 'scripts/real-clock.test.ts', title = 'fails a small test that uses Effect.runPromise and Effect.sleep' }
+catcher = { test = 'scripts/tiers/real-clock.test.ts', title = 'fails a small test that uses Effect.runPromise and Effect.sleep' }
 
 [[mutant]]
 id = 'real-time ban: a runner needs a wait'
-file = 'scripts/real-clock.ts'
+file = 'scripts/tiers/real-clock.ts'
 find = 'const wait = firstSignal(sources, (source) => effectUse(source).wait);'
 replace = 'const wait = firstSignal(sources, (source) => effectUse(source).wait ?? effectUse(source).runner);'
-catcher = { test = 'scripts/real-clock.test.ts', title = 'fails a small test that runs an Effect whose helper under a test/ dir sleeps' }
+catcher = { test = 'scripts/tiers/real-clock.test.ts', title = 'fails a small test that runs an Effect whose helper under a test/ dir sleeps' }
 
 [[mutant]]
 id = 'real-time ban: Effect.sleep counts as a wait'
-file = 'scripts/real-clock.ts'
+file = 'scripts/tiers/real-clock.ts'
 find = '"delay", "sleep", "timeout"'
 replace = '"delay", "timeout"'
-catcher = { test = 'scripts/real-clock.test.ts', title = 'fails a small test that uses Effect.runPromise and Effect.sleep' }
+catcher = { test = 'scripts/tiers/real-clock.test.ts', title = 'fails a small test that uses Effect.runPromise and Effect.sleep' }
 
 [[mutant]]
 id = 'real-time ban: Schedule.spaced counts as a wait'
-file = 'scripts/real-clock.ts'
+file = 'scripts/tiers/real-clock.ts'
 find = '"spaced",'
 replace = ''
-catcher = { test = 'scripts/real-clock.test.ts', title = 'fails a small test that uses Effect.runPromise and Schedule.spaced' }
+catcher = { test = 'scripts/tiers/real-clock.test.ts', title = 'fails a small test that uses Effect.runPromise and Schedule.spaced' }
 
 [[mutant]]
 id = 'real-time ban: a wait in an it.effect body runs on TestClock'
-file = 'scripts/real-clock.ts'
+file = 'scripts/tiers/real-clock.ts'
 find = 'if (onTestClock(path)) return false;'
 replace = ''
-catcher = { test = 'scripts/real-clock.test.ts', title = 'pairs a runner only with a wait outside the it.effect bodies, which run on TestClock' }
+catcher = { test = 'scripts/tiers/real-clock.test.ts', title = 'pairs a runner only with a wait outside the it.effect bodies, which run on TestClock' }
 
 [[mutant]]
 id = "real-time ban: a layer block's it parameter"
-file = 'scripts/real-clock.ts'
+file = 'scripts/tiers/real-clock.ts'
 find = '|| root === "it"'
 replace = ''
-catcher = { test = 'scripts/real-clock.test.ts', title = 'pairs a runner only with a wait outside the it.effect bodies, which run on TestClock' }
+catcher = { test = 'scripts/tiers/real-clock.test.ts', title = 'pairs a runner only with a wait outside the it.effect bodies, which run on TestClock' }
 
 [[mutant]]
 id = 'real-time ban: a runner inside it.effect still runs on the real clock'
-file = 'scripts/real-clock.ts'
+file = 'scripts/tiers/real-clock.ts'
 find = 'if (runnerNames.has(path.at(-1) ?? "")) return true;'
 replace = ''
-catcher = { test = 'scripts/real-clock.test.ts', title = 'fails a small test that uses E.runFork and E.sleep' }
+catcher = { test = 'scripts/tiers/real-clock.test.ts', title = 'fails a small test that uses E.runFork and E.sleep' }
 
 [[mutant]]
 id = 'real-time ban: named imports count where they are used'
-file = 'scripts/real-clock.ts'
+file = 'scripts/tiers/real-clock.ts'
 find = 'if (module !== "@effect/vitest") named.set(local, { module, name: imported });'
 replace = 'if (module !== "@effect/vitest") void local;'
-catcher = { test = 'scripts/real-clock.test.ts', title = 'fails a small test that uses runPromiseExit from effect/Effect and sleep from effect/Effect' }
+catcher = { test = 'scripts/tiers/real-clock.test.ts', title = 'fails a small test that uses runPromiseExit from effect/Effect and sleep from effect/Effect' }
 
 [[mutant]]
 id = 'real-time ban: a type parameter named like a wait counts as a wait'
-file = 'scripts/real-clock.ts'
+file = 'scripts/tiers/real-clock.ts'
 find = '''
   "TSTypeParameter",
 '''
 replace = ''
-catcher = { test = 'scripts/real-clock.test.ts', title = 'real-time words in strings, comments and type names' }
+catcher = { test = 'scripts/tiers/real-clock.test.ts', title = 'real-time words in strings, comments and type names' }
 
 [[mutant]]
 id = "real-time ban: a mapped type's key named like a wait counts as a wait"
-file = 'scripts/real-clock.ts'
+file = 'scripts/tiers/real-clock.ts'
 find = '''
   "TSMappedType",
 '''
 replace = ''
-catcher = { test = 'scripts/real-clock.test.ts', title = 'real-time words in strings, comments and type names' }
+catcher = { test = 'scripts/tiers/real-clock.test.ts', title = 'real-time words in strings, comments and type names' }
 
 [[mutant]]
 id = "real-time ban: an interface that extends a wait's name counts as a wait"
-file = 'scripts/real-clock.ts'
+file = 'scripts/tiers/real-clock.ts'
 find = '''
   "TSInterfaceHeritage",
 '''
 replace = ''
-catcher = { test = 'scripts/real-clock.test.ts', title = 'real-time words in strings, comments and type names' }
+catcher = { test = 'scripts/tiers/real-clock.test.ts', title = 'real-time words in strings, comments and type names' }
 
 [[mutant]]
 id = "real-time ban: a class that implements a wait's name counts as a wait"
-file = 'scripts/real-clock.ts'
+file = 'scripts/tiers/real-clock.ts'
 find = '''
   "TSClassImplements",
 '''
 replace = ''
-catcher = { test = 'scripts/real-clock.test.ts', title = 'real-time words in strings, comments and type names' }
+catcher = { test = 'scripts/tiers/real-clock.test.ts', title = 'real-time words in strings, comments and type names' }
 
 [[mutant]]
 id = 'declaration: a medium test may belong to two components'
-file = 'scripts/test-declaration.ts'
+file = 'scripts/tiers/test-declaration.ts'
 find = 'if (components.length > 1)'
 replace = 'if (components.length > 2)'
-catcher = { test = 'scripts/test-declaration.test.ts', title = 'fails a declaration that names a missing or large test, selects one from two components' }
+catcher = { test = 'scripts/tiers/test-declaration.test.ts', title = 'fails a declaration that names a missing or large test, selects one from two components' }
 
 [[mutant]]
 id = 'declaration problems go unreported'
 file = 'scripts/check-test-tiers.ts'
 find = 'const problems = [...declared];'
 replace = 'const problems: string[] = [];'
-catcher = { test = 'scripts/test-declaration.test.ts', title = 'fails a declaration that names a missing or large test, selects one from two components' }
+catcher = { test = 'scripts/tiers/test-declaration.test.ts', title = 'fails a declaration that names a missing or large test, selects one from two components' }
 
 [[mutant]]
 id = 'tier rules: repo modules a test loads'
@@ -160,35 +160,35 @@ id = "tier rules: a test's own code keeps every import"
 file = 'scripts/check-test-tiers.ts'
 find = 'const source = read(path, "test");'
 replace = 'const source = read(path, "module");'
-catcher = { test = 'scripts/process-starts.test.ts', title = 'fails an unregistered test that imports node:child_process' }
+catcher = { test = 'scripts/tiers/process-starts.test.ts', title = 'fails an unregistered test that imports node:child_process' }
 
 [[mutant]]
 id = 'tier rules: a launch reads the text of its arguments'
-file = 'scripts/process-starts.ts'
+file = 'scripts/tiers/process-starts.ts'
 find = 'const first = callText(source.codeWithLiterals, open);'
 replace = 'const first = callText(source.code, open);'
-catcher = { test = 'scripts/process-starts.test.ts', title = 'fails a test that launches a browser through Bun.spawn, registered as medium or not' }
+catcher = { test = 'scripts/tiers/process-starts.test.ts', title = 'fails a test that launches a browser through Bun.spawn, registered as medium or not' }
 
 [[mutant]]
 id = 'tier rules: a firefox launch is only a process start'
-file = 'scripts/process-starts.ts'
+file = 'scripts/tiers/process-starts.ts'
 find = '|firefox|'
 replace = '|'
-catcher = { test = 'scripts/process-starts.test.ts', title = 'fails a test that launches a browser through a plain firefox command' }
+catcher = { test = 'scripts/tiers/process-starts.test.ts', title = 'fails a test that launches a browser through a plain firefox command' }
 
 [[mutant]]
 id = 'tier rules: a Safari launch is only a process start'
-file = 'scripts/process-starts.ts'
+file = 'scripts/tiers/process-starts.ts'
 find = '|safari|'
 replace = '|'
-catcher = { test = 'scripts/process-starts.test.ts', title = 'fails a test that launches a browser through Safari opened by name' }
+catcher = { test = 'scripts/tiers/process-starts.test.ts', title = 'fails a test that launches a browser through Safari opened by name' }
 
 [[mutant]]
 id = 'tier rules: chromium in a cache path or a Windows name is only a process start'
-file = 'scripts/process-starts.ts'
+file = 'scripts/tiers/process-starts.ts'
 find = '|chromium|'
 replace = '|chromium(?![\w/.-])|'
-catcher = { test = 'scripts/process-starts.test.ts', title = "fails a test that launches a browser through Playwright's" }
+catcher = { test = 'scripts/tiers/process-starts.test.ts', title = "fails a test that launches a browser through Playwright's" }
 
 [[mutant]]
 id = 'tier rules: JSON reads as code'
@@ -252,11 +252,11 @@ id = 'tier rules: the real-clock message cites a document'
 file = 'scripts/check-test-tiers.ts'
 find = 'from @effect/vitest.`'
 replace = 'from @effect/vitest. See the test rules.`'
-catcher = { test = 'scripts/real-clock.test.ts', title = 'fails a small test whose helper under a test/ dir sleeps' }
+catcher = { test = 'scripts/tiers/real-clock.test.ts', title = 'fails a small test whose helper under a test/ dir sleeps' }
 
 [[mutant]]
 id = "tier rules: the browser plugin is still known by its prefixed name"
-file = 'scripts/process-starts.ts'
+file = 'scripts/tiers/process-starts.ts'
 find = '/^@usepico\/browser(?:\/|$)/u,'
 replace = '/^@usepico\/plugin-browser(?:\/|$)/u,'
 catcher = { test = 'scripts/check-test-tiers.test.ts', title = 'follows relative imports into helpers under a test/ dir and into repo modules' }

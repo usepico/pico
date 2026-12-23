@@ -1,6 +1,6 @@
 select = [
   'scripts/build-plugin.ts',
-  'scripts/bundle-inputs.ts',
+  'scripts/bundle/bundle-inputs.ts',
   'packages/host/test/fixtures/**',
   'plugins/models/build/**',
 ]
@@ -74,7 +74,7 @@ catcher = { test = 'scripts/build-plugin.test.ts', title = "builds pico/models w
 
 [[mutant]]
 id = 'build-plugin: the version ignores the tsconfig.json bun compiles the sources with'
-file = 'scripts/bundle-inputs.ts'
+file = 'scripts/bundle/bundle-inputs.ts'
 find = '''
     ...real.flatMap(configsOf),
 '''
@@ -83,14 +83,14 @@ catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds a new version
 
 [[mutant]]
 id = 'build-plugin: the version ignores the configs a tsconfig.json extends'
-file = 'scripts/bundle-inputs.ts'
+file = 'scripts/bundle/bundle-inputs.ts'
 find = '      if (file !== undefined && !configs.includes(file)) configs.push(file);'
 replace = ''
 catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds a new version when the tsconfig.json bun compiles the sources with changes, or a config it extends does' }
 
 [[mutant]]
 id = 'build-plugin: the version ignores the package.json of each package it bundles'
-file = 'scripts/bundle-inputs.ts'
+file = 'scripts/bundle/bundle-inputs.ts'
 find = '''
     ...real.flatMap(packageOf),
 '''
@@ -99,14 +99,14 @@ catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds a new version
 
 [[mutant]]
 id = "build-plugin: an extends that names a package ignores its package.json's tsconfig field"
-file = 'scripts/bundle-inputs.ts'
+file = 'scripts/bundle/bundle-inputs.ts'
 find = 'return join(root, typeof tsconfig === "string" ? tsconfig : "tsconfig.json");'
 replace = 'return join(root, "tsconfig.json");'
 catcher = { test = 'scripts/build-plugin.test.ts', title = "follows an extends that names a package to the config its package.json's tsconfig field names, though its main is JavaScript, and names the version by that config" }
 
 [[mutant]]
 id = 'build-plugin: an extends that names nothing it finds fails the build'
-file = 'scripts/bundle-inputs.ts'
+file = 'scripts/bundle/bundle-inputs.ts'
 find = '    if (dirname(dir) === dir) return undefined;'
 replace = '    if (dirname(dir) === dir) throw new Error(`no package ${pkg} above ${from}`);'
 catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds when an extends names nothing it finds, and names the version by that name' }
@@ -140,7 +140,7 @@ catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds again from th
 
 [[mutant]]
 id = "build-plugin: the version leaves out the plugin's package.json when no source sits under it"
-file = 'scripts/bundle-inputs.ts'
+file = 'scripts/bundle/bundle-inputs.ts'
 find = '''
     join(realpathSync(dir), "package.json"),
 '''
@@ -149,14 +149,14 @@ catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds again when pa
 
 [[mutant]]
 id = 'build-plugin: an entry that is a link names the module it links to, so switching it to another module the build reads keeps the version'
-file = 'scripts/bundle-inputs.ts'
+file = 'scripts/bundle/bundle-inputs.ts'
 find = '  existsSync(dirname(file)) ? join(realpathSync(dirname(file)), basename(file)) : resolve(file);'
 replace = '  existsSync(file) ? realpathSync(file) : resolve(file);'
 catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds a new version when the entry is a link that switches to another module the build already reads' }
 
 [[mutant]]
 id = "build-plugin: a file the build loaded whose directory is gone after it fails the build"
-file = 'scripts/bundle-inputs.ts'
+file = 'scripts/bundle/bundle-inputs.ts'
 find = '  existsSync(dirname(file)) ? join(realpathSync(dirname(file)), basename(file)) : resolve(file);'
 replace = '  join(realpathSync(dirname(file)), basename(file));'
 catcher = { test = 'scripts/build-plugin.test.ts', title = "builds the entry's new import when files() of pico.files switches to it and deletes the old one with its directory" }
@@ -170,14 +170,14 @@ catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds a new version
 
 [[mutant]]
 id = 'build-plugin: a file the build loaded is compared with what it held before the build began, though the walk does not reach it'
-file = 'scripts/bundle-inputs.ts'
+file = 'scripts/bundle/bundle-inputs.ts'
 find = '(before.get(file) ?? loaded.get(file)) === content'
 replace = 'before.get(file) === content'
 catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds a new version when a module the entry requires through a require export condition changes' }
 
 [[mutant]]
 id = 'build-plugin: a file the build loaded that is gone after it fails the build'
-file = 'scripts/bundle-inputs.ts'
+file = 'scripts/bundle/bundle-inputs.ts'
 find = '  existsSync(file) ? createHash("sha256").update(readFileSync(file)).digest("hex") : "gone";'
 replace = '  createHash("sha256").update(readFileSync(file)).digest("hex");'
 catcher = { test = 'scripts/build-plugin.test.ts', title = "builds the entry's new import when files() of pico.files switches to it and deletes the old one with its directory" }
@@ -288,35 +288,35 @@ catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'refuses a ./ui ex
 
 [[mutant]]
 id = 'build-plugin: a ./ui may import plain CSS'
-file = 'scripts/ui-css-bundle.ts'
+file = 'scripts/bundle/ui-css-bundle.ts'
 find = '      throw new Error(plainCssProblem(path, `${show(importer)}:${line}`));'
 replace = '      return undefined;'
 catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'refuses a ./ui export that imports plain CSS, naming the package and the line of the import, not of an earlier string that names the same file, and writes no version' }
 
 [[mutant]]
 id = 'build-plugin: a plain CSS import is placed at the first text that names its file'
-file = 'scripts/ui-css-bundle.ts'
+file = 'scripts/bundle/ui-css-bundle.ts'
 find = 'return line ?? 1;'
 replace = 'return source.slice(0, source.indexOf(`"${specifier}"`)).split("\n").length;'
 catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'refuses a ./ui export that imports plain CSS, naming the package and the line of the import, not of an earlier string that names the same file, and writes no version' }
 
 [[mutant]]
 id = 'build-plugin: a CSS Module that breaks a rule builds'
-file = 'scripts/ui-css-bundle.ts'
+file = 'scripts/bundle/ui-css-bundle.ts'
 find = 'if (Result.isFailure(compiled)) throw new Error(compiled.failure.join("\n  "));'
 replace = 'if (Result.isFailure(compiled)) return undefined;'
 catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'refuses a CSS module holding .a { color: red }, naming the package, the file and the rule, and writes no version' }
 
 [[mutant]]
 id = "build-plugin: the bundle leaves out its CSS"
-file = 'scripts/ui-css-bundle.ts'
+file = 'scripts/bundle/ui-css-bundle.ts'
 find = '  if (css === "") return code;'
 replace = '  return code;'
 catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'bundles the classes scoped to the package into dist/ui.js, alone in dist, and exports the CSS of every module in import order as pico/ui/stylesheet' }
 
 [[mutant]]
 id = "build-plugin: the CSS is not in import order"
-file = 'scripts/ui-css-bundle.ts'
+file = 'scripts/bundle/ui-css-bundle.ts'
 find = '.flatMap(({ inputs }) => Object.keys(inputs))'
 replace = '.flatMap(({ inputs }) => Object.keys(inputs).toReversed())'
 catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'bundles the classes scoped to the package into dist/ui.js, alone in dist, and exports the CSS of every module in import order as pico/ui/stylesheet' }

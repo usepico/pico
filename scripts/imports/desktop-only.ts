@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as Schema from "effect/Schema";
-import type { Violation } from "./check-deps.ts";
+import type { Violation } from "../check-deps.ts";
 import { reaches } from "./module-reaches.ts";
 import { sourceFile } from "./test-import-rules.ts";
 

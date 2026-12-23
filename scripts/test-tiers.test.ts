@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import * as Schema from "effect/Schema";
 import { afterEach, expect, it } from "vitest";
-import { readDeclaration } from "./test-declaration.ts";
+import { readDeclaration } from "./tiers/test-declaration.ts";
 
 const repo = join(import.meta.dirname, "..");
 const testFile = /\.test\.tsx?$/u;

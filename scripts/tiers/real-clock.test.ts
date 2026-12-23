@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, expect, it } from "vitest";
-import { checkTestTiers } from "./check-test-tiers.ts";
+import { checkTestTiers } from "../check-test-tiers.ts";
 import { type Declaration } from "./test-declaration.ts";
 
 const roots: string[] = [];

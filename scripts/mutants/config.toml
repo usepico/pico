@@ -3,7 +3,7 @@ select = [
   '.oxlintrc.json',
   '.shipyard/tests.toml',
   'package.json',
-  'scripts/test-declaration.ts',
+  'scripts/tiers/test-declaration.ts',
   'tsconfig.base.json',
   'tsconfig.json',
   'vitest.config.ts',
@@ -280,14 +280,14 @@ catcher = { test = 'scripts/oxlint-rules.test.ts', title = "keeps a plugin's fro
 
 [[mutant]]
 id = "ui rule: a module a ./ui entry imports is not checked in turn"
-file = 'scripts/ui-reaches.ts'
+file = 'scripts/imports/ui-reaches.ts'
 find = 'queue.push({ file: next, via: [...via, next] });'
 replace = 'void next;'
 catcher = { test = 'scripts/desktop-deps.test.ts', title = "fails a plugin's ./ui entry or a view of the window that reaches the device database, the socket or the window's services through a module of its own" }
 
 [[mutant]]
 id = "ui rule: the window's views are not checked"
-file = 'scripts/ui-reaches.ts'
+file = 'scripts/imports/ui-reaches.ts'
 find = '''    ...files.filter(isView),
 '''
 replace = ''
@@ -295,14 +295,14 @@ catcher = { test = 'scripts/desktop-deps.test.ts', title = "fails a plugin's ./u
 
 [[mutant]]
 id = "ui rule: the window's service files are open to a view"
-file = 'scripts/ui-reaches.ts'
+file = 'scripts/imports/ui-reaches.ts'
 find = ' || targets.some(bannedFile)'
 replace = ''
 catcher = { test = 'scripts/desktop-deps.test.ts', title = "fails a plugin's ./ui entry or a view of the window that reaches the device database, the socket or the window's services through a module of its own" }
 
 [[mutant]]
 id = "ui rule: a package.json imports alias passes unchecked"
-file = 'scripts/ui-reaches.ts'
+file = 'scripts/imports/ui-reaches.ts'
 find = 'found.specifier.startsWith("#")'
 replace = 'found.specifier.startsWith("#never#")'
 catcher = { test = 'scripts/desktop-deps.test.ts', title = "fails a plugin's ./ui entry or a view of the window that reaches a package.json imports alias, which the rule does not follow" }

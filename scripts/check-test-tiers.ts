@@ -2,9 +2,9 @@ import { spawnSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { dirname, extname, join, relative } from "node:path";
 import { workspacePackages } from "./check-deps.ts";
-import { picoName } from "./package-exports.ts";
-import { browserUse, spawnUse } from "./process-starts.ts";
-import { effectWait, realTimeUse } from "./real-clock.ts";
+import { picoName } from "./imports/package-exports.ts";
+import { browserUse, spawnUse } from "./tiers/process-starts.ts";
+import { effectWait, realTimeUse } from "./tiers/real-clock.ts";
 import {
   checkDeclaration,
   type Declaration,
@@ -13,7 +13,7 @@ import {
   readDeclaration,
   suiteCommand,
   testFile,
-} from "./test-declaration.ts";
+} from "./tiers/test-declaration.ts";
 import {
   describeSignal,
   firstSignal,
@@ -21,7 +21,7 @@ import {
   type Signal,
   type Source,
   sourceReader,
-} from "./tier-source.ts";
+} from "./tiers/tier-source.ts";
 
 const helperDir = /(?:^|\/)test\//u;
 const codeFile = /\.[cm]?[jt]sx?$/u;

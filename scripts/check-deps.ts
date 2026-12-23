@@ -1,13 +1,13 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
-import { apiReaches } from "./api-reaches.ts";
-import { desktopOnlyReaches } from "./desktop-only.ts";
-import { pluginReaches } from "./plugin-reaches.ts";
-import { type Reach, reaches } from "./module-reaches.ts";
-import { uiReaches } from "./ui-reaches.ts";
-import { picoName, publishedIn } from "./package-exports.ts";
-import { packageName, packageNames, scope } from "./package-names.ts";
+import { apiReaches } from "./imports/api-reaches.ts";
+import { desktopOnlyReaches } from "./imports/desktop-only.ts";
+import { pluginReaches } from "./imports/plugin-reaches.ts";
+import { type Reach, reaches } from "./imports/module-reaches.ts";
+import { uiReaches } from "./imports/ui-reaches.ts";
+import { picoName, publishedIn } from "./imports/package-exports.ts";
+import { packageName, packageNames, scope } from "./imports/package-names.ts";
 import {
   exportedTestFiles,
   isHelper,
@@ -16,7 +16,7 @@ import {
   sourceFile,
   testFile,
   testImportProblem,
-} from "./test-import-rules.ts";
+} from "./imports/test-import-rules.ts";
 
 type LayerName =
   | "kernel-api"

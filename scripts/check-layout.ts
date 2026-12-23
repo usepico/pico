@@ -4,10 +4,10 @@ import { dirname, join } from "node:path";
 import { parse } from "@babel/parser";
 import { type File, type Node, type TSPropertySignature, traverseFast } from "@babel/types";
 import { packageOfPath } from "./check-deps.ts";
-import { codeLines, lineCapProblem, withoutComments } from "./line-caps.ts";
-import { reachesIn } from "./module-reaches.ts";
-import { decodeManifest, type ExportTarget, importResolver } from "./package-exports.ts";
-import { type Parsed, serviceProblems } from "./service-files.ts";
+import { codeLines, lineCapProblem, withoutComments } from "./layout/line-caps.ts";
+import { reachesIn } from "./imports/module-reaches.ts";
+import { decodeManifest, type ExportTarget, importResolver } from "./imports/package-exports.ts";
+import { type Parsed, serviceProblems } from "./layout/service-files.ts";
 
 const ownedImports: ReadonlyArray<{
   readonly module: string;

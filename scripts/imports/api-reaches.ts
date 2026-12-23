@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { Violation } from "./check-deps.ts";
+import type { Violation } from "../check-deps.ts";
 import { reaches } from "./module-reaches.ts";
 import { importTargets, publishedIn } from "./package-exports.ts";
 import { packageName } from "./package-names.ts";

@@ -1,122 +1,126 @@
-select = ['scripts/check-deps.ts', 'scripts/module-reaches.ts', 'scripts/package-exports.ts']
+select = [
+  'scripts/check-deps.ts',
+  'scripts/imports/module-reaches.ts',
+  'scripts/imports/package-exports.ts',
+]
 
 [[mutant]]
 id = 'test-import rule'
-file = 'scripts/test-import-rules.ts'
+file = 'scripts/imports/test-import-rules.ts'
 find = 'if (own !== undefined && packages.publishedBy(own.root).files.has(resolved)) return undefined;'
 replace = 'return undefined;'
-catcher = { test = 'scripts/test-import-rules.test.ts', title = 'fails a test that imports a file its package does not export' }
+catcher = { test = 'scripts/imports/test-import-rules.test.ts', title = 'fails a test that imports a file its package does not export' }
 
 [[mutant]]
 id = 'the rule before helpers: a test imports no helper'
-file = 'scripts/test-import-rules.ts'
+file = 'scripts/imports/test-import-rules.ts'
 find = '''
   if (isHelper(resolved, own)) return undefined;
 '''
 replace = ''
-catcher = { test = 'scripts/test-import-rules.test.ts', title = "lets a test import its own package's helpers" }
+catcher = { test = 'scripts/imports/test-import-rules.test.ts', title = "lets a test import its own package's helpers" }
 
 [[mutant]]
 id = 'a test may import any file of its own package'
-file = 'scripts/test-import-rules.ts'
+file = 'scripts/imports/test-import-rules.ts'
 find = '''
   if (isHelper(resolved, own)) return undefined;
 '''
 replace = '''
   if (own !== undefined && inside(resolved, own.root)) return undefined;
 '''
-catcher = { test = 'scripts/test-import-rules.test.ts', title = 'still fails a test that imports a src file its package does not export' }
+catcher = { test = 'scripts/imports/test-import-rules.test.ts', title = 'still fails a test that imports a src file its package does not export' }
 
 [[mutant]]
 id = 'package code may import a helper'
-file = 'scripts/test-import-rules.ts'
+file = 'scripts/imports/test-import-rules.ts'
 find = '''
   if (underTest(resolved, target))
 '''
 replace = '''
   if (false)
 '''
-catcher = { test = 'scripts/test-import-rules.test.ts', title = 'fails package code that imports a helper' }
+catcher = { test = 'scripts/imports/test-import-rules.test.ts', title = 'fails package code that imports a helper' }
 
 [[mutant]]
 id = "a test may import any package's helper"
-file = 'scripts/test-import-rules.ts'
+file = 'scripts/imports/test-import-rules.ts'
 find = '''
   if (isHelper(resolved, own)) return undefined;
 '''
 replace = '''
   if (isHelper(resolved, packages.packageOfPath(resolved))) return undefined;
 '''
-catcher = { test = 'scripts/test-import-rules.test.ts', title = "fails a test that imports another package's helper" }
+catcher = { test = 'scripts/imports/test-import-rules.test.ts', title = "fails a test that imports another package's helper" }
 
 [[mutant]]
 id = 'exports may hold a helper'
-file = 'scripts/test-import-rules.ts'
+file = 'scripts/imports/test-import-rules.ts'
 find = '''
     if (underTest(target, own))
 '''
 replace = '''
     if (false)
 '''
-catcher = { test = 'scripts/test-import-rules.test.ts', title = 'fails a helper that its package exports' }
+catcher = { test = 'scripts/imports/test-import-rules.test.ts', title = 'fails a helper that its package exports' }
 
 [[mutant]]
 id = 'the exports check goes back to helpers only'
-file = 'scripts/test-import-rules.ts'
+file = 'scripts/imports/test-import-rules.ts'
 find = '''
     if (underTest(target, own))
 '''
 replace = '''
     if (isHelper(target, own))
 '''
-catcher = { test = 'scripts/test-import-rules.test.ts', title = "fails every exports target under its package's test/, a helper or not" }
+catcher = { test = 'scripts/imports/test-import-rules.test.ts', title = "fails every exports target under its package's test/, a helper or not" }
 
 [[mutant]]
 id = 'helper classification ignores the extension'
-file = 'scripts/test-import-rules.ts'
+file = 'scripts/imports/test-import-rules.ts'
 find = '''
   underTest(path, pkg) && (sourceFile.test(path) || cssModule.test(path)) && !testFile.test(path);
 '''
 replace = '''
   underTest(path, pkg) && !testFile.test(path);
 '''
-catcher = { test = 'scripts/test-import-rules.test.ts', title = "fails a test that imports a JavaScript file under its package's test/" }
+catcher = { test = 'scripts/imports/test-import-rules.test.ts', title = "fails a test that imports a JavaScript file under its package's test/" }
 
 [[mutant]]
 id = 'package code may import a file under test/ that is not a helper'
-file = 'scripts/test-import-rules.ts'
+file = 'scripts/imports/test-import-rules.ts'
 find = '''
   if (underTest(resolved, target))
 '''
 replace = '''
   if (isHelper(resolved, target))
 '''
-catcher = { test = 'scripts/test-import-rules.test.ts', title = "fails package code that imports any file under a package's test/" }
+catcher = { test = 'scripts/imports/test-import-rules.test.ts', title = "fails package code that imports any file under a package's test/" }
 
 [[mutant]]
 id = 'test-import rule: package code may import a file under src/testing/'
-file = 'scripts/test-import-rules.ts'
+file = 'scripts/imports/test-import-rules.ts'
 find = 'inside(resolved, testingDir(target)) &&'
 replace = 'false &&'
-catcher = { test = 'scripts/test-import-rules.test.ts', title = 'fails production code anywhere that reaches a file under src/testing/ by an exports entry or by path' }
+catcher = { test = 'scripts/imports/test-import-rules.test.ts', title = 'fails production code anywhere that reaches a file under src/testing/ by an exports entry or by path' }
 
 [[mutant]]
 id = 'test-import rule: files under src/testing/ may not import each other'
-file = 'scripts/test-import-rules.ts'
+file = 'scripts/imports/test-import-rules.ts'
 find = '!inside(file, testingDir(target))'
 replace = 'true'
-catcher = { test = 'scripts/test-import-rules.test.ts', title = 'fails production code anywhere that reaches a file under src/testing/ by an exports entry or by path' }
+catcher = { test = 'scripts/imports/test-import-rules.test.ts', title = 'fails production code anywhere that reaches a file under src/testing/ by an exports entry or by path' }
 
 [[mutant]]
 id = "test-import rule: an exports entry's target goes unchecked"
-file = 'scripts/test-import-rules.ts'
+file = 'scripts/imports/test-import-rules.ts'
 find = 'return packages.publishedBy(named.root).entries.get(`.${specifier.slice(name.length)}`) ?? [];'
 replace = 'return [];'
-catcher = { test = 'scripts/test-import-rules.test.ts', title = 'fails production code that reaches src/testing/ through another exports entry' }
+catcher = { test = 'scripts/imports/test-import-rules.test.ts', title = 'fails production code that reaches src/testing/ through another exports entry' }
 
 [[mutant]]
 id = "test-import rule: a test may not import its own package's .md file"
-file = 'scripts/test-import-rules.ts'
+file = 'scripts/imports/test-import-rules.ts'
 find = '''
   if (
     own !== undefined &&
@@ -128,11 +132,11 @@ find = '''
 '''
 replace = '''
 '''
-catcher = { test = 'scripts/test-import-rules.test.ts', title = "lets a test and a helper import a .md file of their own package by path" }
+catcher = { test = 'scripts/imports/test-import-rules.test.ts', title = "lets a test and a helper import a .md file of their own package by path" }
 
 [[mutant]]
 id = "test-import rule: a test may import any package's .md file"
-file = 'scripts/test-import-rules.ts'
+file = 'scripts/imports/test-import-rules.ts'
 find = '''
     own !== undefined &&
     textFile.test(resolved) &&
@@ -142,18 +146,18 @@ find = '''
 replace = '''
     textFile.test(resolved)
 '''
-catcher = { test = 'scripts/test-import-rules.test.ts', title = "lets a test and a helper import a .md file of their own package by path" }
+catcher = { test = 'scripts/imports/test-import-rules.test.ts', title = "lets a test and a helper import a .md file of their own package by path" }
 
 [[mutant]]
 id = "test-import rule: a test may import a .md file anywhere in its own package"
-file = 'scripts/test-import-rules.ts'
+file = 'scripts/imports/test-import-rules.ts'
 find = 'inside(resolved, `${own.root}/src`)'
 replace = 'inside(resolved, own.root)'
-catcher = { test = 'scripts/test-import-rules.test.ts', title = "fails a test that imports a .md file under its own package's test/, where a fixture package of its own may hold it" }
+catcher = { test = 'scripts/imports/test-import-rules.test.ts', title = "fails a test that imports a .md file under its own package's test/, where a fixture package of its own may hold it" }
 
 [[mutant]]
 id = "test-import rule: a test may import a .md file of a package nested under its own src/"
-file = 'scripts/test-import-rules.ts'
+file = 'scripts/imports/test-import-rules.ts'
 find = '''
     inside(resolved, `${own.root}/src`) &&
     packages.manifestDir(resolved) === own.root
@@ -161,18 +165,18 @@ find = '''
 replace = '''
     inside(resolved, `${own.root}/src`)
 '''
-catcher = { test = 'scripts/test-import-rules.test.ts', title = "fails a test that imports a .md file of a package nested under its own package's src/" }
+catcher = { test = 'scripts/imports/test-import-rules.test.ts', title = "fails a test that imports a .md file of a package nested under its own package's src/" }
 
 [[mutant]]
 id = "test-import rule: a .md file belongs to the nearest package.json above the repo root"
 file = 'scripts/check-deps.ts'
 find = 'if (existsSync(join(root, dir, "package.json"))) return dir;'
 replace = 'if (existsSync(join(root, dir, "package.json"))) return undefined;'
-catcher = { test = 'scripts/test-import-rules.test.ts', title = "lets a test and a helper import a .md file of their own package by path, and fails a test that imports another package's" }
+catcher = { test = 'scripts/imports/test-import-rules.test.ts', title = "lets a test and a helper import a .md file of their own package by path, and fails a test that imports another package's" }
 
 [[mutant]]
 id = 'test-import-rules: a helper may not import a CSS Module under its test/'
-file = 'scripts/test-import-rules.ts'
+file = 'scripts/imports/test-import-rules.ts'
 find = '(sourceFile.test(path) || cssModule.test(path))'
 replace = 'sourceFile.test(path)'
-catcher = { test = 'scripts/test-import-rules.test.ts', title = "lets a helper import a CSS Module under its package's test/, as a fixture's ./ui does" }
+catcher = { test = 'scripts/imports/test-import-rules.test.ts', title = "lets a helper import a CSS Module under its package's test/, as a fixture's ./ui does" }

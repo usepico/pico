@@ -2,42 +2,42 @@ select = [
   'scripts/check-layout.test.ts',
   'scripts/check-layout.ts',
   'scripts/check-deps.ts',
-  'scripts/lexical-scope.ts',
-  'scripts/line-caps.test.ts',
-  'scripts/line-caps.ts',
-  'scripts/module-reaches.ts',
-  'scripts/package-exports.ts',
-  'scripts/service-files.ts',
+  'scripts/layout/lexical-scope.ts',
+  'scripts/layout/line-caps.test.ts',
+  'scripts/layout/line-caps.ts',
+  'scripts/imports/module-reaches.ts',
+  'scripts/imports/package-exports.ts',
+  'scripts/layout/service-files.ts',
   'scripts/test/readmes.ts',
 ]
 
 [[mutant]]
 id = 'line caps: comments count as code'
-file = 'scripts/line-caps.ts'
+file = 'scripts/layout/line-caps.ts'
 find = 'for (const { start, end } of ast.comments ?? [])'
 replace = 'for (const { start, end } of [])'
-catcher = { test = 'scripts/line-caps.test.ts', title = 'passes files at their cap however many blank and comment lines they hold' }
+catcher = { test = 'scripts/layout/line-caps.test.ts', title = 'passes files at their cap however many blank and comment lines they hold' }
 
 [[mutant]]
 id = 'line caps: a test file may have 601'
-file = 'scripts/line-caps.ts'
+file = 'scripts/layout/line-caps.ts'
 find = 'export const caps = { source: 300, test: 600 } as const;'
 replace = 'export const caps = { source: 300, test: 601 } as const;'
-catcher = { test = 'scripts/line-caps.test.ts', title = 'fails a test file over 600 code lines with the steps to shrink it' }
+catcher = { test = 'scripts/layout/line-caps.test.ts', title = 'fails a test file over 600 code lines with the steps to shrink it' }
 
 [[mutant]]
 id = 'line caps: a source file gets the test cap'
-file = 'scripts/line-caps.ts'
+file = 'scripts/layout/line-caps.ts'
 find = 'const cap = test ? caps.test : caps.source;'
 replace = 'const cap = caps.test;'
-catcher = { test = 'scripts/line-caps.test.ts', title = 'fails a source file over 300 code lines with the steps to split it by concept' }
+catcher = { test = 'scripts/layout/line-caps.test.ts', title = 'fails a source file over 300 code lines with the steps to split it by concept' }
 
 [[mutant]]
 id = 'line caps: a test/ helper gets the source cap'
 file = 'scripts/check-layout.ts'
 find = ' || /(?:^|\/)test\//u.test(path);'
 replace = ';'
-catcher = { test = 'scripts/line-caps.test.ts', title = 'counts a test/ helper as test code' }
+catcher = { test = 'scripts/layout/line-caps.test.ts', title = 'counts a test/ helper as test code' }
 
 [[mutant]]
 id = 'schema SQL: allowed anywhere'
@@ -97,7 +97,7 @@ catcher = { test = 'scripts/check-layout.test.ts', title = 'passes owners, type-
 
 [[mutant]]
 id = 'package.json: an imports field passes'
-file = 'scripts/package-exports.ts'
+file = 'scripts/imports/package-exports.ts'
 find = '''
   imports: Schema.optional(Schema.Unknown),
 '''
@@ -129,14 +129,14 @@ catcher = { test = 'scripts/check-layout.test.ts', title = 'passes schema SQL un
 
 [[mutant]]
 id = 'owned imports: a type specifier in export from counts as a value'
-file = 'scripts/module-reaches.ts'
+file = 'scripts/imports/module-reaches.ts'
 find = '(specifier.type === "ExportSpecifier" && specifier.exportKind === "type")'
 replace = 'false'
 catcher = { test = 'scripts/check-layout.test.ts', title = 'passes owners, type-only imports and test code' }
 
 [[mutant]]
 id = 'owned imports: a template specifier in import() goes unseen'
-file = 'scripts/module-reaches.ts'
+file = 'scripts/imports/module-reaches.ts'
 find = '? (node.quasis[0]?.value.cooked ?? undefined)'
 replace = '? undefined'
 catcher = { test = 'scripts/check-layout.test.ts', title = 'fails a value import of an owned module outside its owners' }
@@ -199,28 +199,28 @@ catcher = { test = 'scripts/check-layout.test.ts', title = 'passes those names f
 
 [[mutant]]
 id = 'line caps: the test steps name a testing entry'
-file = 'scripts/line-caps.ts'
+file = 'scripts/layout/line-caps.ts'
 find = "into the package's test/ helpers."
 replace = "into the package's test/ helpers or a shared testing entry."
-catcher = { test = 'scripts/line-caps.test.ts', title = 'fails a test file over 600 code lines with the steps to shrink it' }
+catcher = { test = 'scripts/layout/line-caps.test.ts', title = 'fails a test file over 600 code lines with the steps to shrink it' }
 
 [[mutant]]
 id = 'line caps: the source steps do not say where the split files go'
-file = 'scripts/line-caps.ts'
+file = 'scripts/layout/line-caps.ts'
 find = '''
 2. Put files that serve one larger concept in a directory named for it, with their tests.
 '''
 replace = ''
-catcher = { test = 'scripts/line-caps.test.ts', title = 'fails a source file over 300 code lines with the steps to split it by concept' }
+catcher = { test = 'scripts/layout/line-caps.test.ts', title = 'fails a source file over 300 code lines with the steps to split it by concept' }
 
 [[mutant]]
 id = 'line caps: the source steps do not say to keep a small helper with its caller'
-file = 'scripts/line-caps.ts'
+file = 'scripts/layout/line-caps.ts'
 find = '''
 3. Keep a small helper with its only caller while that file is under the limit.
 '''
 replace = ''
-catcher = { test = 'scripts/line-caps.test.ts', title = 'fails a source file over 300 code lines with the steps to split it by concept' }
+catcher = { test = 'scripts/layout/line-caps.test.ts', title = 'fails a source file over 300 code lines with the steps to split it by concept' }
 
 [[mutant]]
 id = 'never fields: a field typed never passes'
@@ -315,7 +315,7 @@ catcher = { test = 'scripts/check-layout.test.ts', title = 'fails a package.json
 
 [[mutant]]
 id = 'package versions: decoding a package.json drops its version field'
-file = 'scripts/package-exports.ts'
+file = 'scripts/imports/package-exports.ts'
 find = '''
   version: Schema.optional(Schema.Unknown),
 '''

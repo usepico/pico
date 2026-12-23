@@ -23,8 +23,8 @@ import {
   snapshotOf,
   sourcesOf,
   unchangedSince,
-} from "./bundle-inputs.ts";
-import { moduleCss, withStylesheet } from "./ui-css-bundle.ts";
+} from "./bundle/bundle-inputs.ts";
+import { moduleCss, withStylesheet } from "./bundle/ui-css-bundle.ts";
 
 // Every import of effect or @usepico/kernel-api, including kernel-api's own imports of effect, resolves
 // from the plugin's directory, so the bundle holds one copy of each.

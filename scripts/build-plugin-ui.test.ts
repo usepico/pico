@@ -308,11 +308,13 @@ describe("buildPlugin with CSS Modules in its ./ui export", () => {
     readonly modules?: (to: string) => void;
   } = {}) => {
     const root = join(out(), ...Array.from({ length: depth }, (_, at) => `level-${at}`));
-    mkdirSync(join(root, "scripts"), { recursive: true });
-    for (const file of readdirSync(join(repo, "scripts")).filter((name) => name.endsWith(".ts")))
-      copyFileSync(join(repo, "scripts", file), join(root, "scripts", file));
+    for (const dir of ["scripts", "scripts/bundle"]) {
+      mkdirSync(join(root, dir), { recursive: true });
+      for (const file of readdirSync(join(repo, dir)).filter((name) => name.endsWith(".ts")))
+        copyFileSync(join(repo, dir, file), join(root, dir, file));
+    }
     modules(join(root, "node_modules"));
-    appendFileSync(join(root, "scripts", "ui-css.ts"), change);
+    appendFileSync(join(root, "scripts", "bundle", "ui-css.ts"), change);
     return join(root, "scripts", "build-plugin.ts");
   };
 

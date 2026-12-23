@@ -278,26 +278,6 @@ describe("the pico/pi provider", () => {
       }).pipe(Effect.scoped),
   );
 
-  it.effect("sends a user's image to the model", () =>
-    Effect.gen(function* () {
-      const { fake, models } = yield* started;
-      fake.answer([reply([{ type: "text", text: "A cat." }])]);
-      const data = new TextEncoder().encode("png-bytes");
-      const image: Message = {
-        role: "user",
-        parts: [
-          { type: "text", text: "What is this?" },
-          { type: "image", mime: "image/png", data },
-        ],
-      };
-      expect(yield* models.reply(request(opusRef, [image]))).toMatchObject({ _tag: "Reply" });
-      const source = { type: "base64", media_type: "image/png", data: "cG5nLWJ5dGVz" };
-      expect(sent(fake.seen[0]?.body)).toMatchObject([
-        { content: [{}, { type: "image", source }] },
-      ]);
-    }).pipe(Effect.scoped),
-  );
-
   it.effect.each([
     [
       "a block that lacks the fields pi-ai reads",

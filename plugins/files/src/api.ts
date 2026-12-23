@@ -1,5 +1,6 @@
 import * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
+import { ImageRef } from "@usepico/images/api";
 import { Action, Plugin } from "@usepico/kernel-api";
 import { editGrammarText, editText } from "./edit-text.ts";
 import { outputLimit, readLimit } from "./limits.ts";
@@ -29,17 +30,31 @@ export const FilesApi = Plugin.api("pico/files", {
   actions: {
     read: Action.query({
       description: [
-        "Read a text file. Lines show as `N:text` under a `[path#TAG]` header; `edit` takes both.",
+        "Read a text file or an image. Text lines show as `N:text` under a `[path#TAG]` header; `edit` takes both.",
         `One call shows at most ${readLimit} lines and ${outputLimit} characters; continue with \`offset\` and \`limit\`.`,
+        "A PNG, JPEG, GIF or WebP image comes back as an image.",
       ].join(" "),
       timeout,
       input: Schema.Struct({
         path: FilePath,
         offset: Schema.optionalKey(PositiveInt.annotate({ description: "First line to show" })),
         limit: Schema.optionalKey(PositiveInt.annotate({ description: "Number of lines to show" })),
-        ...Where,
+        cwd: Where.cwd,
+        session: Schema.optionalKey(
+          Schema.String.annotate({
+            description:
+              "The session whose reads this call checks and records, and which keeps an image it reads; without one an image fails",
+          }),
+        ),
       }),
-      output: Schema.Struct({ path: Schema.String, tag: Schema.String, text: Schema.String }),
+      output: Schema.Union([
+        Schema.Struct({ path: Schema.String, tag: Schema.String, text: Schema.String }),
+        Schema.Struct({
+          path: Schema.String,
+          text: Schema.String,
+          images: Schema.Array(ImageRef),
+        }),
+      ]),
     }),
     edit: Action.command({
       description: editText,

@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect";
 import * as Semaphore from "effect/Semaphore";
+import { ImagesApi } from "@usepico/images/api";
 import { Hooks, Paths, Plugin } from "@usepico/kernel-api";
 import { type ToolGroup, ToolsApi } from "@usepico/tools/api";
 import { FilesApi } from "./api.ts";
@@ -21,11 +22,11 @@ const tool = (name: "read" | "edit" | "write") =>
 const filesGroup: ToolGroup = {
   group: "files",
   description: "Read, edit and write files.",
-  tools: [tool("read"), tool("edit"), tool("write")],
+  tools: [{ ...tool("read"), imagesField: "images" }, tool("edit"), tool("write")],
 };
 
 export const files = Plugin.define(FilesApi, {
-  requires: [ToolsApi],
+  requires: [ToolsApi, ImagesApi],
   setup: () =>
     Effect.gen(function* () {
       const home = yield* Paths.homedir;
@@ -46,7 +47,7 @@ export const files = Plugin.define(FilesApi, {
             Effect.gen(function* () {
               const place = yield* placeOf(home, cwd);
               const { store } = yield* readsOf(session);
-              return yield* read(place, store, input);
+              return yield* read(place, store, session, input);
             }).pipe(Effect.scoped),
         },
         edit: {

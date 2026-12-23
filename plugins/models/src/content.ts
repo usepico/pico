@@ -1,4 +1,5 @@
 import * as Schema from "effect/Schema";
+import { ImageRef } from "@usepico/images/api";
 import { ToolName } from "./tool.ts";
 
 export const ToolCallId = Schema.NonEmptyString.pipe(Schema.brand("ToolCallId"));
@@ -16,11 +17,7 @@ export const CallPart = Schema.Struct({
 });
 export type CallPart = typeof CallPart.Type;
 
-const Image = Schema.Struct({
-  type: Schema.Literal("image"),
-  mime: Schema.String,
-  data: Schema.Uint8ArrayFromBase64,
-});
+const Image = Schema.Struct({ type: Schema.Literal("image"), ...ImageRef.fields });
 
 export const Part = Schema.Union([Text, Image]);
 export type Part = typeof Part.Type;

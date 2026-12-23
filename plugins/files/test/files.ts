@@ -9,6 +9,7 @@ import { type Script, withKernel } from "@usepico/kernel/testing";
 import { type ActionFailed, Actions } from "@usepico/kernel-api";
 import { files } from "@usepico/files";
 import { FilesApi } from "@usepico/files/api";
+import { images } from "@usepico/images";
 import { loop } from "@usepico/loop";
 import { InputId, LoopApi } from "@usepico/loop/api";
 import { runEnds, until } from "@usepico/loop/testing";
@@ -19,15 +20,27 @@ import { tools } from "@usepico/tools";
 import { transcript } from "@usepico/transcript";
 import { SessionId } from "@usepico/transcript/api";
 
-export { toolResults } from "@usepico/loop/testing";
+export { runEnds, toolResults, until } from "@usepico/loop/testing";
 
 export { tempDir } from "@usepico/kernel/testing";
 
 const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 const I1 = InputId.make("01KDVDNAZ9GMVY4WD7SY5WWXHK");
 
-export const read = (input: typeof FilesApi.actions.read.input.Type) =>
+const readAny = (input: typeof FilesApi.actions.read.input.Type) =>
   Actions.call(FilesApi.actions.read, input);
+
+// Reads a text file; an image fails the test.
+export const read = (input: typeof FilesApi.actions.read.input.Type) =>
+  Effect.flatMap(readAny(input), (output) =>
+    "tag" in output ? Effect.succeed(output) : Effect.die(new Error(`${input.path} is an image`)),
+  );
+
+// Reads an image; a text file fails the test.
+export const readImage = (input: typeof FilesApi.actions.read.input.Type) =>
+  Effect.flatMap(readAny(input), (output) =>
+    "images" in output ? Effect.succeed(output) : Effect.die(new Error(`${input.path} is text`)),
+  );
 
 export const edit = (input: typeof FilesApi.actions.edit.input.Type) =>
   Actions.call(FilesApi.actions.edit, input);
@@ -44,6 +57,12 @@ export const writeText = (path: string, text: string) =>
 
 export const writeBytes = (path: string, bytes: Uint8Array) =>
   Effect.flatMap(FileSystem.FileSystem, (fs) => fs.writeFile(path, bytes)).pipe(
+    Effect.provide(BunFileSystem.layer),
+    Effect.orDie,
+  );
+
+export const removeFile = (path: string) =>
+  Effect.flatMap(FileSystem.FileSystem, (fs) => fs.remove(path)).pipe(
     Effect.provide(BunFileSystem.layer),
     Effect.orDie,
   );
@@ -98,6 +117,7 @@ export const withFiles = <A>(dir: string, script: Script<A>, replies: ReadonlyAr
     const result = yield* withKernel(
       [
         ["transcript", transcript],
+        ["images", images],
         ["models", models],
         ["pi", pi.definition, pi.settings],
         ["loop", loop],
@@ -110,13 +130,15 @@ export const withFiles = <A>(dir: string, script: Script<A>, replies: ReadonlyAr
     return { result, bodies: fake.bodies };
   });
 
-// Creates S1 in cwd, sends it one input, and waits until its run ends.
+// Creates S1 in cwd and sends it one input.
+export const ask = (text: string, cwd: string) =>
+  Effect.andThen(
+    Actions.call(LoopApi.actions.create, { id: S1, cwd, model: fable }),
+    Actions.call(LoopApi.actions.send, { session: S1, id: I1, text }),
+  );
+
 export const askAndWait = (text: string, cwd: string) =>
-  Effect.gen(function* () {
-    yield* Actions.call(LoopApi.actions.create, { id: S1, cwd, model: fable });
-    yield* Actions.call(LoopApi.actions.send, { session: S1, id: I1, text });
-    return yield* until(S1, runEnds(1));
-  });
+  Effect.andThen(ask(text, cwd), until(S1, runEnds(1)));
 
 // The message an action call failed with; a call that succeeds fails the test.
 export const failureOf = <A, R>(effect: Effect.Effect<A, ActionFailed, R>) =>

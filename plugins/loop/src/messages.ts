@@ -1,3 +1,4 @@
+import type { ImageRef } from "@usepico/images/api";
 import {
   assistantMessage,
   callsOf,
@@ -43,11 +44,16 @@ const unanswered = (parts: ReadonlyArray<ReplyPart>): Unanswered => {
 const spoken = ({ from, text, notice }: typeof Input.Type) =>
   notice ? `[from ${from}]\n${text}` : text;
 
-const resultMessage = (call: ToolCallId, failed: boolean, text: string): Message => ({
+const resultMessage = (
+  call: ToolCallId,
+  failed: boolean,
+  text: string,
+  images: ReadonlyArray<ImageRef>,
+): Message => ({
   role: "result",
   call,
   failed,
-  parts: [{ type: "text", text }],
+  parts: [{ type: "text", text }, ...images.map((image) => ({ type: "image" as const, ...image }))],
 });
 
 const ascending = (said: ReadonlyArray<Said>) =>
@@ -121,8 +127,12 @@ export const messagesOf = (entries: ReadonlyArray<LoopEntry>): ReadonlyArray<Mes
 
   // A result goes after its call's reply and that reply's earlier results, so inputs that arrived
   // during the run stay after them.
-  const answer = (call: ToolCallId, failed: boolean, text: string) =>
-    (replyOf.get(call) ?? unmatched).push(resultMessage(call, failed, text));
+  const answer = (
+    call: ToolCallId,
+    failed: boolean,
+    text: string,
+    images: ReadonlyArray<ImageRef> = [],
+  ) => (replyOf.get(call) ?? unmatched).push(resultMessage(call, failed, text, images));
 
   // Calls left without a tool-result are answered in the request only, so the model reads why.
   const interrupted = (open: Unanswered, text: string) => {
@@ -143,7 +153,7 @@ export const messagesOf = (entries: ReadonlyArray<LoopEntry>): ReadonlyArray<Mes
         if (run !== undefined && entry.data._tag === "Reply") run = unanswered(entry.data.content);
         break;
       case "tool-result": {
-        answer(entry.data.call, entry.data.failed, entry.data.text);
+        answer(entry.data.call, entry.data.failed, entry.data.text, entry.data.images);
         const call = run?.byId.get(entry.data.call)?.pop();
         if (call !== undefined) call.answered = true;
         break;

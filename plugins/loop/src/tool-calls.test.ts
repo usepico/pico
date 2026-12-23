@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import { ActionName, Actions, Hooks } from "@usepico/kernel-api";
+import { ImageHash } from "@usepico/images/api";
 import { LoopApi } from "@usepico/loop/api";
 import { type Reply, type Tool, ToolCallId, ToolName } from "@usepico/models/api";
 import {
@@ -72,6 +73,57 @@ const answering = (seen: Array<ToolCall>) =>
       };
     }),
   );
+
+describe("a tool result with images", () => {
+  it.effect("is written with them, and the request and a render send them after its text", () =>
+    Effect.gen(function* () {
+      const models = yield* scriptedModels;
+      const shot = {
+        session: S1,
+        hash: ImageHash.make("0f".repeat(32)),
+        mime: "image/png",
+        width: 40,
+        height: 30,
+      } as const;
+      const seen = yield* asUi(
+        models,
+        Effect.gen(function* () {
+          yield* started;
+          yield* answer(models, replyWith([callOf("call_1", "camera")]));
+          const second = yield* answer(models, text("打印机好了"));
+          const entries = yield* until(S1, runEnds(1));
+          const rendered = yield* Actions.call(LoopApi.actions.render, { session: S1 });
+          return { second: second.input, entries, rendered };
+        }),
+        {
+          more: onToolCall((value) =>
+            Effect.succeed({
+              ...value,
+              result: { failed: false, text: "PNG image, 40x30", images: [shot] },
+            }),
+          ),
+        },
+      );
+      expect(seen.entries.find(({ kind }) => kind === "tool-result")?.data).toStrictEqual({
+        call: "call_1",
+        failed: false,
+        text: "PNG image, 40x30",
+        images: [shot],
+      });
+      const sent = {
+        role: "result",
+        call: "call_1",
+        failed: false,
+        parts: [
+          { type: "text", text: "PNG image, 40x30" },
+          { type: "image", ...shot },
+        ],
+      };
+      expect(seen.second.messages.at(-1)).toStrictEqual(sent);
+      expect(seen.rendered).toMatchObject({ messages: [{}, {}, sent, {}] });
+    }).pipe(Effect.scoped),
+  );
+});
 
 describe("a Reply with tool calls", () => {
   const lpstat = callOf("call_1", "lpstat", { printer: "hp" });

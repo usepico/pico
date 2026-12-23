@@ -15,6 +15,7 @@
   },
   "devDependencies": {
     "@effect/platform-bun": "catalog:",
+    "@usepico/images": "workspace:*",
     "@usepico/kernel": "workspace:*",
     "@usepico/models": "workspace:*",
     "@usepico/pi": "workspace:*"

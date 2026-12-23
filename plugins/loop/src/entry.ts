@@ -1,4 +1,5 @@
 import * as Schema from "effect/Schema";
+import { ImageRef } from "@usepico/images/api";
 import { ActionName, PluginName } from "@usepico/kernel-api";
 import { ModelRef, Reply, ReplyError, ToolCallId } from "@usepico/models/api";
 import { Entry, Seq } from "@usepico/transcript/api";
@@ -25,6 +26,7 @@ export const Answer = Schema.Struct({
   text: Schema.String,
   action: Schema.optionalKey(ActionName),
   output: Schema.optionalKey(Schema.Json),
+  images: Schema.optionalKey(Schema.Array(ImageRef)),
 });
 
 export const ToolResult = Schema.Struct({ call: ToolCallId, ...Answer.fields });

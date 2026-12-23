@@ -19,7 +19,7 @@ id = 'tools: renamed tools are numbered in the order the groups come in'
 file = 'plugins/tools/src/registry.ts'
 find = 'for (const each of tools.filter((one) => !keeps(one)).toSorted(byAction)) {'
 replace = 'for (const each of tools.filter((one) => !keeps(one))) {'
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context and outputField' }
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context, outputField and imagesField' }
 
 [[mutant]]
 id = 'tools: a number makes a cut name longer than 64 characters'
@@ -166,14 +166,14 @@ find = '''
   byText(groupKey(a.group), groupKey(b.group));'''
 replace = '''
   byText(settings(a), settings(b));'''
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context and outputField' }
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context, outputField and imagesField' }
 
 [[mutant]]
 id = 'tools: same-name groups that tie on their smallest action are numbered in the order they come in'
 file = 'plugins/tools/src/registry.ts'
 find = '([, a], [, b]) => byText(a.action, b.action) || byText(groupKey(a.group), groupKey(b.group)),'
 replace = '([, a], [, b]) => byText(a.action, b.action),'
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context and outputField' }
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context, outputField and imagesField' }
 
 [[mutant]]
 id = 'tools: a group that comes in twice is one group'
@@ -190,8 +190,8 @@ find = '''
     group,
     description,
     tools
-      .map(({ tool, action, mode, context = [], outputField = null }) =>
-        JSON.stringify([action, tool, mode, context, outputField]),
+      .map(({ tool, action, mode, context = [], outputField = null, imagesField = null }) =>
+        JSON.stringify([action, tool, mode, context, outputField, imagesField]),
       )
       .toSorted(byText),
   ]);'''
@@ -200,12 +200,12 @@ replace = '''
     group,
     description,
     ...tools
-      .map(({ tool, action, mode, context = [], outputField = null }) =>
-        JSON.stringify([action, tool, mode, context, outputField]),
+      .map(({ tool, action, mode, context = [], outputField = null, imagesField = null }) =>
+        JSON.stringify([action, tool, mode, context, outputField, imagesField]),
       )
       .toSorted(byText),
   ].join("\n");'''
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context and outputField' }
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context, outputField and imagesField' }
 
 [[mutant]]
 id = 'tools: same-name groups are numbered by the smallest action of their tools that stay'
@@ -308,11 +308,11 @@ catcher = { test = 'plugins/tools/src/tool-call.test.ts', title = 'answers the c
 id = "tools: an output without the outputField is answered without a warning"
 file = 'plugins/tools/src/answer.ts'
 find = '''
-    ? Effect.as(
-        warn('''
+        warn(
+          `the tool ${tool.tool} of ${tool.action} answered no string field'''
 replace = '''
-    ? Effect.as(
-        ((_: string) => Effect.void)('''
+        ((_: string) => Effect.void)(
+          `the tool ${tool.tool} of ${tool.action} answered no string field'''
 catcher = { test = 'plugins/tools/src/context.test.ts', title = "ignores a context field the action's input lacks, and an outputField that its output lacks or holds as a non-string, or a string output, with a warning each, logged once" }
 
 [[mutant]]
@@ -368,14 +368,14 @@ file = 'plugins/tools/src/registry.ts'
 find = '''
   byText(settings(a), settings(b)) ||'''
 replace = ''
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context and outputField' }
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context, outputField and imagesField' }
 
 [[mutant]]
 id = 'tools: same-name groups that differ only in their tools context or outputField are numbered in the order they come in'
 file = 'plugins/tools/src/registry.ts'
-find = 'JSON.stringify([action, tool, mode, context, outputField]),'
+find = 'JSON.stringify([action, tool, mode, context, outputField, imagesField]),'
 replace = 'JSON.stringify([action, tool, mode]),'
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context and outputField' }
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context, outputField and imagesField' }
 
 [[mutant]]
 id = 'tools: a declared outputField that holds a non-string is the text the model reads'
@@ -553,3 +553,62 @@ file = 'plugins/tools/src/api.ts'
 find = 'timeout: Duration.hours(1),'
 replace = 'timeout: Duration.minutes(30),'
 catcher = { test = 'plugins/tools/src/run.test.ts', title = "waits for a tool that runs past an action's default 5 seconds" }
+
+[[mutant]]
+id = 'tools: the images of an output stay out of the result'
+file = 'plugins/tools/src/answer.ts'
+find = '({ ...seen, ...images })'
+replace = '(images, seen)'
+catcher = { test = 'plugins/tools/src/images.test.ts', title = 'shows the model the images its output refers to after the text, called directly or through tool_run, and stores the references beside the output without the field' }
+
+[[mutant]]
+id = 'tools: the stored output keeps the images field'
+file = 'plugins/tools/src/model-text.ts'
+find = '{ images, rest };'
+replace = '{ images, rest: output };'
+catcher = { test = 'plugins/tools/src/images.test.ts', title = 'shows the model the images its output refers to after the text, called directly or through tool_run, and stores the references beside the output without the field' }
+
+[[mutant]]
+id = 'tools: an output without the images field gets a warning'
+file = 'plugins/tools/src/model-text.ts'
+find = 'if (!isJsonObject(output) || !Object.hasOwn(output, field)) return { rest: output };'
+replace = 'if (!isJsonObject(output)) return { rest: output };'
+catcher = { test = 'plugins/tools/src/images.test.ts', title = 'answers a call whose field holds no references without images, and logs one warning' }
+
+[[mutant]]
+id = 'tools: an images field without references is dropped without a warning'
+file = 'plugins/tools/src/answer.ts'
+find = '''
+        warn(
+          `the tool ${tool.tool} of ${tool.action} answered no image'''
+replace = '''
+        ((_: string) => Effect.void)(
+          `the tool ${tool.tool} of ${tool.action} answered no image'''
+catcher = { test = 'plugins/tools/src/images.test.ts', title = 'answers a call whose field holds no references without images, and logs one warning' }
+
+[[mutant]]
+id = 'tools: renamed tools that differ only in imagesField are numbered in the order they come in'
+file = 'plugins/tools/src/registry.ts'
+find = 'JSON.stringify([context, outputField ?? null, imagesField ?? null]);'
+replace = 'JSON.stringify([context, outputField ?? null, imagesField === undefined ? null : ""]);'
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context, outputField and imagesField' }
+
+[[mutant]]
+id = 'tools: same-name groups that differ only in imagesField are numbered in the order they come in'
+file = 'plugins/tools/src/registry.ts'
+find = 'JSON.stringify([action, tool, mode, context, outputField, imagesField]),'
+replace = 'JSON.stringify([action, tool, mode, context, outputField]),'
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context, outputField and imagesField' }
+
+[[mutant]]
+id = "tools: expose takes no imagesField"
+file = 'plugins/tools/src/api.ts'
+find = '''
+  imagesField: Schema.optionalKey(
+    Schema.String'''
+replace = '''
+  imagesField: Schema.optionalKey(
+    Schema.Never'''
+catcher = { test = 'plugins/tools/src/images.test.ts', harness = 'typecheck', lines = [
+  '  imagesField: "photos",',
+] }

@@ -297,10 +297,16 @@ export const fakeModel = Effect.acquireRelease(
       hostname: "127.0.0.1",
       port: 0,
       async fetch(request) {
-        const body: unknown = await request
-          .clone()
-          .json()
-          .catch(() => undefined);
+        const raw = new Uint8Array(await request.clone().arrayBuffer());
+        // pi-ai compresses a large body, with zstd for GitHub Copilot.
+        const encoding = request.headers.get("content-encoding");
+        const bytes =
+          encoding === "gzip"
+            ? Bun.gunzipSync(raw)
+            : encoding === "zstd"
+              ? Bun.zstdDecompressSync(raw)
+              : raw;
+        const body: unknown = await new Response(bytes).json().catch(() => undefined);
         seen.push({ path: new URL(request.url).pathname, headers: request.headers, body });
         request.signal.addEventListener("abort", () => onClose());
         onReceive();

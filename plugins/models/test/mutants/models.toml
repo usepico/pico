@@ -67,11 +67,11 @@ replace = 'contextWindow: Schema.Finite.annotate({'
 catcher = { test = 'plugins/pi/src/reply.test.ts', title = 'answers the context window pi-catalog lists for a catalog model pico/pi supports, with or without an effort it lists, and null when the catalog lists none' }
 
 [[mutant]]
-id = "models: a user's image is refused as invalid input"
+id = "models: an image part is refused as invalid input"
 file = 'plugins/models/src/content.ts'
-find = '  type: Schema.Literal("image"),'
-replace = '  type: Schema.Literal(""),'
-catcher = { test = 'plugins/pi/src/provider.test.ts', title = "sends a user's image to the model" }
+find = 'type: Schema.Literal("image")'
+replace = 'type: Schema.Literal("")'
+catcher = { test = 'plugins/pi/src/images.test.ts', title = 'reaches the model as the image it refers to, beside the text of its message' }
 
 [[mutant]]
 id = 'models: reply times out after 1 minute'

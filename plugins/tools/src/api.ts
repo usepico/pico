@@ -22,6 +22,12 @@ export const ExposedTool = Schema.Struct({
         "Name of a string field of the action's output. The model reads that field's value as the tool's result, and the stored output keeps the other fields. Without outputField, the model reads a string output as it is and any other output as JSON.",
     }),
   ),
+  imagesField: Schema.optionalKey(
+    Schema.String.annotate({
+      description:
+        "Name of a field of the action's output that lists references pico/images/add answered. The model sees those images after the tool's text, and the stored output keeps the other fields. An output without the field shows no image.",
+    }),
+  ),
 });
 export type ExposedTool = typeof ExposedTool.Type;
 

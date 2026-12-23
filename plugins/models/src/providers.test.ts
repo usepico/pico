@@ -5,7 +5,9 @@ import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
 import { untilSleeping, warningsInto } from "@usepico/kernel/testing";
 import { ActionFailed, ActionName } from "@usepico/kernel-api";
+import { ImageHash } from "@usepico/images/api";
 import { ModelsApi, ToolCallId, ToolName } from "@usepico/models/api";
+import { SessionId } from "@usepico/transcript/api";
 import {
   acme,
   acmePlugin,
@@ -119,7 +121,14 @@ describe("a provider a plugin registers", () => {
               role: "user",
               parts: [
                 { type: "text", text: "Echo this." },
-                { type: "image", mime: "image/png", data: new Uint8Array([1, 2, 3]) },
+                {
+                  type: "image",
+                  session: SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR"),
+                  hash: ImageHash.make("0f".repeat(32)),
+                  mime: "image/png",
+                  width: 40,
+                  height: 30,
+                },
               ],
             },
             {

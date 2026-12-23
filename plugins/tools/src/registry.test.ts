@@ -253,7 +253,7 @@ describe("the registry", () => {
     });
   });
 
-  it("gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context and outputField", () => {
+  it("gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context, outputField and imagesField", () => {
     const mixed = [
       group("files", [
         ["read", "other/fs/read"],
@@ -276,7 +276,10 @@ describe("the registry", () => {
       group("todo", [list, ["add", "acme/todo/add"]]),
     ];
     const lookalike = [
-      { ...group("todo", [list]), description: 'D\n["acme/todo/list","list","deferred",[],null]' },
+      {
+        ...group("todo", [list]),
+        description: 'D\n["acme/todo/list","list","deferred",[],null,null]',
+      },
       { ...group("todo", [list, list]), description: "D" },
     ];
     const read = ActionName.make("acme/fs/read");
@@ -293,6 +296,11 @@ describe("the registry", () => {
         { ...plain, outputField: "text" },
         { ...plain, outputField: "body" },
       ]),
+      files([
+        { ...plain, imagesField: "images" },
+        { ...plain, imagesField: "photos" },
+      ]),
+      files([{ ...plain, imagesField: "images" }]),
     ];
     const withCwd = [
       {
@@ -333,15 +341,23 @@ describe("the registry", () => {
       ],
       [
         ["todo_1", "D"],
-        ["todo_2", 'D\n["acme/todo/list","list","deferred",[],null]'],
+        ["todo_2", 'D\n["acme/todo/list","list","deferred",[],null,null]'],
       ],
     ]);
     expect(
       registryOf(settings, withCwd)
-        .registry.tools.map(({ context, outputField = null }) =>
-          JSON.stringify([context, outputField]),
+        .registry.tools.map(({ context, outputField = null, imagesField = null }) =>
+          JSON.stringify([context, outputField, imagesField]),
         )
         .toSorted(),
-    ).toStrictEqual(['[["cwd"],null]', '[[],"body"]', '[[],"text"]', "[[],null]"]);
+    ).toStrictEqual([
+      '[["cwd"],null,null]',
+      '[[],"body",null]',
+      '[[],"text",null]',
+      '[[],null,"images"]',
+      '[[],null,"images"]',
+      '[[],null,"photos"]',
+      "[[],null,null]",
+    ]);
   });
 });

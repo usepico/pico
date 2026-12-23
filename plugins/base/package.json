@@ -15,6 +15,7 @@
     "@effect/platform-bun": "catalog:",
     "@usepico/files": "workspace:*",
     "@usepico/fold": "workspace:*",
+    "@usepico/images": "workspace:*",
     "@usepico/instructions": "workspace:*",
     "@usepico/jobs": "workspace:*",
     "@usepico/kernel": "workspace:*",

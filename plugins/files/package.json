@@ -9,16 +9,17 @@
   "dependencies": {
     "@effect/platform-bun": "catalog:",
     "@oh-my-pi/pi-natives": "catalog:",
+    "@usepico/images": "workspace:*",
     "@usepico/kernel-api": "workspace:*",
     "@usepico/tools": "workspace:*",
+    "@usepico/transcript": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {
     "@usepico/kernel": "workspace:*",
     "@usepico/loop": "workspace:*",
     "@usepico/models": "workspace:*",
-    "@usepico/pi": "workspace:*",
-    "@usepico/transcript": "workspace:*"
+    "@usepico/pi": "workspace:*"
   },
   "pico": {
     "files": "./build/files.ts"

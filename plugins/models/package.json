@@ -8,10 +8,12 @@
     "./testing": "./src/testing/index.ts"
   },
   "dependencies": {
+    "@usepico/images": "workspace:*",
     "@usepico/kernel-api": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {
-    "@usepico/kernel": "workspace:*"
+    "@usepico/kernel": "workspace:*",
+    "@usepico/transcript": "workspace:*"
   }
 }

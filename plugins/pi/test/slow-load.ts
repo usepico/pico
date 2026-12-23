@@ -11,6 +11,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Kernel from "@usepico/kernel";
 import { Plugin } from "@usepico/kernel-api";
+import { images } from "@usepico/images";
 import { models } from "@usepico/models";
 import { piPlugin } from "@usepico/pi";
 import { PiApi } from "@usepico/pi/api";
@@ -38,6 +39,11 @@ const main = Effect.gen(function* () {
   const context = yield* Layer.build(
     Kernel.layer({
       plugins: [
+        {
+          definition: images,
+          settings: {},
+          paths: { data: `${data}/images`, user: `${data}/user`, homedir: `${data}/home` },
+        },
         {
           definition: models,
           settings: {},

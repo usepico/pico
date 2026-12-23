@@ -27,6 +27,7 @@ import {
   Plugin,
   type Uses,
 } from "@usepico/kernel-api";
+import { images } from "@usepico/images";
 import { loop } from "@usepico/loop";
 import { InputId, LoopApi } from "@usepico/loop/api";
 import { runEnds, until } from "@usepico/loop/testing";
@@ -223,6 +224,7 @@ export const requestsOf = <A>(
     const pi = yield* anthropicPi(fake, data);
     const enabled = [
       { definition: transcript, name: "transcript", settings: {} },
+      { definition: images, name: "images", settings: {} },
       { definition: models, name: "models", settings: {} },
       { ...pi, name: "pi" },
       { definition: loop, name: "loop", settings: {} },

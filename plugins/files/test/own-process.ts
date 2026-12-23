@@ -10,6 +10,7 @@ import * as Kernel from "@usepico/kernel";
 import { Actions, Hooks, KernelApi, Plugin, type Uses } from "@usepico/kernel-api";
 import { files } from "@usepico/files";
 import { FilesApi } from "@usepico/files/api";
+import { images } from "@usepico/images";
 import { tools } from "@usepico/tools";
 
 const before = { ...Bun.env };
@@ -42,6 +43,7 @@ const main = Effect.gen(function* () {
     Kernel.layer({
       plugins: [
         { definition: tools, settings: {}, paths: pathsIn(data, "tools") },
+        { definition: images, settings: {}, paths: pathsIn(data, "images") },
         { definition: files, settings: {}, paths: pathsIn(data, "files") },
         { definition: caller, settings: {}, paths: pathsIn(data, "caller") },
       ],

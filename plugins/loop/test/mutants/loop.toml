@@ -431,15 +431,15 @@ catcher = { test = 'plugins/loop/src/tool-calls.test.ts', title = 'answers its c
 [[mutant]]
 id = "loop: a reply's later result goes before its earlier ones"
 file = 'plugins/loop/src/messages.ts'
-find = '(replyOf.get(call) ?? unmatched).push(resultMessage(call, failed, text));'
-replace = '(replyOf.get(call) ?? unmatched).splice(1, 0, resultMessage(call, failed, text));'
+find = '(replyOf.get(call) ?? unmatched).push(resultMessage(call, failed, text, images));'
+replace = '(replyOf.get(call) ?? unmatched).splice(1, 0, resultMessage(call, failed, text, images));'
 catcher = { test = 'plugins/loop/src/tool-calls.test.ts', title = 'answers its calls one at a time in order through the tool-call hook, writes a tool-result for each, then sends the next request with the results after the reply' }
 
 [[mutant]]
 id = 'loop: a result goes after the inputs sent during the run'
 file = 'plugins/loop/src/messages.ts'
-find = '(replyOf.get(call) ?? unmatched).push(resultMessage(call, failed, text));'
-replace = 'wait({ seq: Number.MAX_SAFE_INTEGER as Seq, message: resultMessage(call, failed, text) });'
+find = '(replyOf.get(call) ?? unmatched).push(resultMessage(call, failed, text, images));'
+replace = 'wait({ seq: Number.MAX_SAFE_INTEGER as Seq, message: resultMessage(call, failed, text, images) });'
 catcher = { test = 'plugins/loop/src/tool-calls.test.ts', title = 'puts the results after the reply and before inputs sent during the request and the call' }
 
 [[mutant]]
@@ -1774,3 +1774,28 @@ const rendered = yield* renderRequest(session, cwd, model, entries.slice(), seen
       const request = { ...rendered, model: folded.model ?? model };
 '''
 catcher = { test = 'plugins/loop/src/set-model.test.ts', title = 'leaves a request whose request handlers still run on the model they were given; the next request goes to the new model' }
+
+[[mutant]]
+id = 'loop: a tool result is written without its images'
+file = 'plugins/loop/src/run.ts'
+find = '''
+          ...(images === undefined ? {} : { images }),
+'''
+replace = ''
+catcher = { test = 'plugins/loop/src/tool-calls.test.ts', title = 'is written with them, and the request and a render send them after its text' }
+
+[[mutant]]
+id = 'loop: a result message leaves out the images'
+file = 'plugins/loop/src/messages.ts'
+find = 'entry.data.text, entry.data.images);'
+replace = 'entry.data.text);'
+catcher = { test = 'plugins/loop/src/tool-calls.test.ts', title = 'is written with them, and the request and a render send them after its text' }
+
+[[mutant]]
+id = 'loop: a tool-result entry has no images'
+file = 'plugins/loop/src/entry.ts'
+find = '''
+  images: Schema.optionalKey(Schema.Array(ImageRef)),
+'''
+replace = ''
+catcher = { test = 'plugins/loop/src/tool-calls.test.ts', title = 'is written with them, and the request and a render send them after its text' }

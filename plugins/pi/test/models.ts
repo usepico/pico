@@ -18,6 +18,8 @@ import {
   Plugin,
   type Uses,
 } from "@usepico/kernel-api";
+import { images } from "@usepico/images";
+import { type ImageRef, ImagesApi } from "@usepico/images/api";
 import { models } from "@usepico/models";
 import {
   type Message,
@@ -28,6 +30,7 @@ import {
 } from "@usepico/models/api";
 import { type PiOptions, piPlugin } from "@usepico/pi";
 import { PiApi } from "@usepico/pi/api";
+import { SessionId } from "@usepico/transcript/api";
 import { redirectTo } from "./fake-model.ts";
 
 export { tempDir } from "@usepico/kernel/testing";
@@ -67,9 +70,18 @@ export interface Started {
   // The providers pico/models collects for a call.
   readonly providers: Effect.Effect<ReadonlyArray<Provider>>;
   readonly piReply: (input: ReplyInput) => Effect.Effect<ReplyOutput, ActionFailed>;
+  // Adds an image to pico/images and answers its reference as an image part.
+  readonly keep: (
+    data: Uint8Array,
+  ) => Effect.Effect<ImageRef & { readonly type: "image" }, ActionFailed>;
 }
 
-type Caller = Actions | Uses<typeof ModelsApi.name | typeof PiApi.name>;
+type Caller = Actions | Uses<typeof ModelsApi.name | typeof PiApi.name | typeof ImagesApi.name>;
+
+export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
+
+// The folder pico/images keeps S1's images in, for a pico/models whose data is under dir.
+export const imagesIn = (dir: string) => `${dir}-images/${S1}`;
 
 const CallerApi = Plugin.api("test/caller", {});
 
@@ -105,7 +117,7 @@ export const startModels = (
     const ready = yield* Deferred.make<Context.Context<Caller>>();
     let collected: ReadonlyArray<Provider> = [];
     const caller = Plugin.define(CallerApi, {
-      requires: [ModelsApi, PiApi, KernelApi],
+      requires: [ModelsApi, PiApi, ImagesApi, KernelApi],
       setup: () =>
         Effect.andThen(
           Hooks.on(
@@ -126,6 +138,7 @@ export const startModels = (
     yield* Layer.build(
       Kernel.layer({
         plugins: [
+          { definition: images, settings: {}, paths: paths(`${dir}-images`) },
           { definition: models, settings: {}, paths: paths(`${dir}-models`) },
           { definition, settings, paths: paths(dir) },
           { definition: caller, settings: {}, paths: paths(`${dir}-caller`) },
@@ -148,6 +161,11 @@ export const startModels = (
         Actions.call(ModelsApi.actions.reply, input).pipe(Effect.provideContext(context)),
       piReply: (input) =>
         Actions.call(PiApi.actions.reply, input).pipe(Effect.provideContext(context)),
+      keep: (data) =>
+        Actions.call(ImagesApi.actions.add, { session: S1, data }).pipe(
+          Effect.map(({ source: _source, ...ref }) => ({ type: "image" as const, ...ref })),
+          Effect.provideContext(context),
+        ),
     };
   });
 

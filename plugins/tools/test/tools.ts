@@ -9,6 +9,7 @@ import * as Stream from "effect/Stream";
 import type * as Kernel from "@usepico/kernel";
 import { type Script, tempDir, withKernel as boot } from "@usepico/kernel/testing";
 import { ActionFailed, Action, Actions, Hooks, Plugin } from "@usepico/kernel-api";
+import { images } from "@usepico/images";
 import { loop } from "@usepico/loop";
 import { InputId, LoopApi } from "@usepico/loop/api";
 import { models } from "@usepico/models";
@@ -256,6 +257,7 @@ export const withKernel = <A>(
     const result = yield* boot(
       [
         ["transcript", transcript],
+        ["images", images],
         ["models", models],
         ["pi", pi.definition, pi.settings],
         ["loop", loop],

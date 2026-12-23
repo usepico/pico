@@ -12,12 +12,14 @@
     "@oh-my-pi/pi-ai": "catalog:",
     "@oh-my-pi/pi-catalog": "catalog:",
     "@oh-my-pi/pi-utils": "catalog:",
+    "@usepico/images": "workspace:*",
     "@usepico/kernel-api": "workspace:*",
     "@usepico/models": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {
-    "@usepico/kernel": "workspace:*"
+    "@usepico/kernel": "workspace:*",
+    "@usepico/transcript": "workspace:*"
   },
   "pico": {
     "files": "./build/files.ts"

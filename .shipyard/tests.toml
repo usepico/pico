@@ -211,27 +211,19 @@ update-process = [
 rust-binaries = ["packages/runtime/test/{rust-binaries,runtime-process}.ts", "bun.lock"]
 # runs scripts/install-home.ts, which builds pico and pico-launcher with cargo, this checkout's plugins
 # with scripts/install-plugins.ts and pico-runtime with scripts/build-runtime.ts, then starts pico from
-# the home it installed
+# the home it installed. The code it installs, plugins/** and the other packages/**, and bun.lock are
+# left out because they change in almost every PR: packages/runtime/src/compiled.test.ts boots that code
+# in every PR, and the ci group runs the installs every night.
 install-home = [
-  "scripts/install-plugins.ts",
-  "scripts/build-plugin.ts",
-  "scripts/bundle/bundle-inputs.ts",
+  "scripts/install-home.large.test.ts",
   "scripts/install-home.ts",
   "scripts/build-runtime.ts",
-  "packages/runtime/**",
-  "packages/daemon/**",
-  "packages/host/src/**",
-  "packages/kernel/src/**",
-  "packages/kernel-api/src/**",
-  "packages/sqlite/src/**",
-  "packages/fts/src/**",
-  "packages/time-text/src/**",
-  "packages/ulid/src/**",
+  "scripts/install-plugins.ts",
+  "scripts/build-plugin.ts",
+  "scripts/bundle/**",
   "packages/launcher/**",
-  "plugins/**",
   "Cargo.toml",
   "Cargo.lock",
-  "bun.lock",
 ]
 # builds the plugin fixtures and this checkout's pico/server and pico/transcript with
 # scripts/build-plugin.ts in bun processes of their own, then runs packages/runtime's main from source
@@ -364,7 +356,10 @@ update-process = [
   "test:all packages/runtime/src/update/update.test.ts packages/runtime/src/update/plugins.test.ts",
 ]
 rust-binaries = ["test:all packages/runtime/test/rust-binaries.test.ts"]
-install-home = ["test:all scripts/install-home.test.ts"]
+install-home = [
+  "test:all scripts/install-home.test.ts",
+  "test:large scripts/install-home.large.test.ts",
+]
 desktop-electron = [
   "test:large plugins/ui/desktop/src/app.large.test.ts plugins/ui/desktop/src/layout.large.test.ts plugins/ui/desktop/src/close.large.test.ts plugins/ui/desktop/src/focus.large.test.ts plugins/ui/desktop/src/menu.large.test.ts plugins/ui/desktop/src/fallback.large.test.ts",
 ]

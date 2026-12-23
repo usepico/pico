@@ -41,8 +41,6 @@ const authReply = Schema.fromJsonString(AuthReply);
 const failed = (error: unknown) => new HandshakeFailed({ detail: describe(error) });
 const attempt = <A>(step: () => A) => Effect.try({ try: step, catch: failed });
 
-// Runs the handshake in a scope of its own, so a connection that fails or runs out of time closes at
-// once, not when the caller's scope does.
 const withinDeadline = <A, E, R>(
   handshake: (scope: Scope.Closeable) => Effect.Effect<A, E, R>,
 ): Effect.Effect<A, E | HandshakeTimeout, Exclude<R, Scope.Scope> | Scope.Scope> =>

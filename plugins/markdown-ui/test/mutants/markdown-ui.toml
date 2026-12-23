@@ -29,11 +29,39 @@ replace = 'checked: null,'
 catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = "keeps the blocks of a list item and a blockquote as levels of their own, with tasks checked or not and an ordered list's start" }
 
 [[mutant]]
-id = 'markdown-ui: a link to a file shows as a link'
+id = 'markdown-ui: a link to a file shows as text'
 file = 'plugins/markdown-ui/src/parse.ts'
-find = 'return linkable.test(target)'
-replace = 'return target !== ""'
-catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = "parses strong, em, del, code spans, line breaks and web links inline, and keeps other link targets as text" }
+find = 'const unsafe = /^(?!(?:https?|mailto):)[a-z][a-z\d+.-]*:/iu;'
+replace = 'const unsafe = /^(?!(?:https?|mailto):)/iu;'
+catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = "parses strong, em, del, code spans, line breaks and links inline, keeping a code span's text as written and decoding entities in the rest" }
+
+[[mutant]]
+id = 'markdown-ui: a javascript link shows as a link'
+file = 'plugins/markdown-ui/src/parse.ts'
+find = '  return unsafe.test(schemeOf(target))'
+replace = '  return unsafe.test(target)'
+catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = "keeps a link whose target names a scheme that could run code or open another program as its text" }
+
+[[mutant]]
+id = "markdown-ui: a code span's entities are decoded"
+file = 'plugins/markdown-ui/src/parse.ts'
+find = '      return [{ kind: "code", text: known.text }];'
+replace = '      return [{ kind: "code", text: decode(known.text) }];'
+catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = "parses strong, em, del, code spans, line breaks and links inline, keeping a code span's text as written and decoding entities in the rest" }
+
+[[mutant]]
+id = 'markdown-ui: only a few named entities are decoded'
+file = 'plugins/markdown-ui/src/parse.ts'
+find = 'import { decodeHTMLStrict as decode } from "entities/decode";'
+replace = 'const decode = (text: string) => text.replace(/&amp;/gu, "&");'
+catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = "parses strong, em, del, code spans, line breaks and links inline, keeping a code span's text as written and decoding entities in the rest" }
+
+[[mutant]]
+id = 'markdown-ui: a fence loses its last blank lines'
+file = 'plugins/markdown-ui/src/parse.ts'
+find = '            text: known.text,'
+replace = '            text: known.text.replace(/\n+$/u, ""),'
+catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = "keeps the blank lines that end a fence" }
 
 [[mutant]]
 id = 'markdown-ui: each update lexes the text again'
@@ -89,14 +117,14 @@ id = 'markdown-ui: keywords take the string color'
 file = 'plugins/markdown-ui/src/highlight.ts'
 find = '  ["keyword", "keyword"],'
 replace = '  ["keyword", "string"],'
-catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "draws a reply's heading, list, table and ts code block with no # or | of its markdown left, and colors const with --syntax-keyword in the light and then the dark appearance" }
+catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "draws a reply's heading, list, table in its columns' alignment and ts code block with no # or | of its markdown left, and colors const with --syntax-keyword in the light and then the dark appearance" }
 
 [[mutant]]
 id = 'markdown-ui: highlighted runs show uncolored'
 file = 'plugins/markdown-ui/src/ui/code.ts'
 find = 'syntax === undefined ? text : h.span.class(syntaxClass[syntax]).children(text),'
 replace = 'syntax === undefined ? text : h.span.children(text),'
-catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "draws a reply's heading, list, table and ts code block with no # or | of its markdown left, and colors const with --syntax-keyword in the light and then the dark appearance" }
+catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "draws a reply's heading, list, table in its columns' alignment and ts code block with no # or | of its markdown left, and colors const with --syntax-keyword in the light and then the dark appearance" }
 
 [[mutant]]
 id = 'markdown-ui: markdown shows no blocks'
@@ -117,4 +145,11 @@ id = 'markdown-ui: the daemon offers no bundle'
 file = 'plugins/markdown-ui/src/index.ts'
 find = '(bundles) => Effect.succeed([...bundles, { plugin: MarkdownUiApi.name, file }]),'
 replace = '(bundles) => Effect.succeed(bundles),'
-catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "draws a reply's heading, list, table and ts code block with no # or | of its markdown left, and colors const with --syntax-keyword in the light and then the dark appearance" }
+catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "draws a reply's heading, list, table in its columns' alignment and ts code block with no # or | of its markdown left, and colors const with --syntax-keyword in the light and then the dark appearance" }
+
+[[mutant]]
+id = "markdown-ui: a table column ignores its alignment"
+file = 'plugins/markdown-ui/src/ui/markdown.module.css'
+find = '.table .right {'
+replace = '.right {'
+catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "draws a reply's heading, list, table in its columns' alignment and ts code block with no # or | of its markdown left, and colors const with --syntax-keyword in the light and then the dark appearance" }

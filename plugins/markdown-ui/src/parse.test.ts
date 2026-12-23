@@ -78,10 +78,10 @@ describe("parse", () => {
     ]);
   });
 
-  it("parses strong, em, del, code spans, line breaks and web links inline, and keeps other link targets as text", () => {
+  it("parses strong, em, del, code spans, line breaks and links inline, keeping a code span's text as written and decoding entities in the rest", () => {
     expect(
       parse(
-        "**b** *i* ~~d~~ `a < b` &amp;\nnext [web](https://example.com) [mail](mailto:a@b.c) [file](./x.md) ![pic](https://example.com/p.png)",
+        "**b** *i* ~~d~~ `a < b &amp; c` &amp; &copy; &#x41;\\&lt;\nnext [web](https://example.com) [mail](mailto:a@b.c) [file](./x.md) [part](#x) ![pic](https://example.com/p.png)",
       ),
     ).toStrictEqual([
       paragraph(
@@ -92,16 +92,34 @@ describe("parse", () => {
         text(" "),
         { kind: "del", children: [text("d")] },
         text(" "),
-        { kind: "code", text: "a < b" },
-        text(" &"),
+        { kind: "code", text: "a < b &amp; c" },
+        text(" & \u00a9 A&lt;"),
         { kind: "break" },
         text("next "),
         { kind: "link", href: "https://example.com", children: [text("web")] },
         text(" "),
         { kind: "link", href: "mailto:a@b.c", children: [text("mail")] },
-        text(" file "),
+        text(" "),
+        { kind: "link", href: "./x.md", children: [text("file")] },
+        text(" "),
+        { kind: "link", href: "#x", children: [text("part")] },
+        text(" "),
         { kind: "link", href: "https://example.com/p.png", children: [text("pic")] },
       ),
+    ]);
+  });
+
+  it("keeps a link whose target names a scheme that could run code or open another program as its text", () => {
+    expect(
+      parse(
+        "[a](javascript:alert(1)) [b](java&#x09;script:alert(1)) [c](data:text/html,x) [d](file:///etc/hosts)",
+      ),
+    ).toStrictEqual([paragraph("0", text("a b c d"))]);
+  });
+
+  it("keeps the blank lines that end a fence", () => {
+    expect(parse("```\nfoo\n\n\n```")).toStrictEqual([
+      block("0", "code", { lang: "", text: "foo\n\n" }),
     ]);
   });
 

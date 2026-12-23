@@ -1,3 +1,4 @@
+import { decodeHTMLStrict as decode } from "entities/decode";
 import { Marked, type MarkedToken, type Token, type Tokens } from "marked";
 import { ActionName } from "@usepico/kernel-api";
 import { type Block, type BlockName, blockTypes, type Inline } from "./api.ts";
@@ -5,19 +6,10 @@ import { memo } from "./memo.ts";
 
 const marked = new Marked({ gfm: true, breaks: true });
 
-const entities: Readonly<Record<string, string>> = {
-  amp: "&",
-  lt: "<",
-  gt: ">",
-  quot: '"',
-  apos: "'",
-  nbsp: "\u00a0",
-};
-
-const decode = (text: string) =>
-  text.replace(/&(amp|lt|gt|quot|apos|nbsp);/gu, (whole, name: string) => entities[name] ?? whole);
-
-const linkable = /^(?:https?:|mailto:)/iu;
+// A target with a scheme other than these could run code or leave the window, so it stays text.
+// Browsers drop control characters and spaces in a URL before they read its scheme.
+const unsafe = /^(?!(?:https?|mailto):)[a-z][a-z\d+.-]*:/iu;
+const schemeOf = (target: string) => target.replace(/[\p{Cc} ]/gu, "");
 
 const merge = (inlines: ReadonlyArray<Inline>): ReadonlyArray<Inline> =>
   inlines.reduce<Array<Inline>>((merged, inline) => {
@@ -44,9 +36,9 @@ const unlink = (inlines: ReadonlyArray<Inline>): ReadonlyArray<Inline> =>
 
 const linkTo = (href: string, children: ReadonlyArray<Inline>): ReadonlyArray<Inline> => {
   const target = decode(href);
-  return linkable.test(target)
-    ? [{ kind: "link", href: target, children: unlink(children) }]
-    : children;
+  return unsafe.test(schemeOf(target))
+    ? children
+    : [{ kind: "link", href: target, children: unlink(children) }];
 };
 
 const inline = (token: Token): ReadonlyArray<Inline> => {
@@ -57,10 +49,11 @@ const inline = (token: Token): ReadonlyArray<Inline> => {
         ? [{ kind: "text", text: decode(known.text) }]
         : inlines(known.tokens);
     case "escape":
-    case "html":
       return [{ kind: "text", text: decode(known.text) }];
+    case "html":
+      return [{ kind: "text", text: known.text }];
     case "codespan":
-      return [{ kind: "code", text: decode(known.text) }];
+      return [{ kind: "code", text: known.text }];
     case "strong":
     case "em":
     case "del":
@@ -114,7 +107,7 @@ const block = (token: Token): ReadonlyArray<Parsed> => {
           name: "code",
           data: {
             lang: known.lang?.match(/^\S+/u)?.[0] ?? "",
-            text: known.text.replace(/\n+$/u, ""),
+            text: known.text,
           },
         },
       ];

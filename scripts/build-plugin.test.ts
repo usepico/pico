@@ -1,5 +1,6 @@
 import {
   chmodSync,
+  existsSync,
   readdirSync,
   readFileSync,
   rmSync,
@@ -441,14 +442,33 @@ describe("buildPlugin", () => {
     60_000,
   );
 
-  it("builds pico/pi with this platform's pi-natives addon at native/, beside dist/ where its bundle loads pi-natives from, under one version however often it builds", async () => {
+  it("builds pico/pi with this platform's pi-natives addon at native/, beside dist/ where its bundle loads pi-natives from", async () => {
     const dir = out();
     const built = await buildPlugin(join(repo, "plugins", "pi"), dir);
-    for (const _ of [1, 2])
-      expect(await buildPlugin(join(repo, "plugins", "pi"), dir)).toEqual(built);
     const addon = `pi_natives.${process.platform}-${process.arch}.node`;
     expect(readdirSync(built.dir).toSorted()).toEqual(["dist", "native", "package.json"]);
     expect(readdirSync(join(built.dir, "native"))).toEqual([addon]);
     expect(statSync(join(built.dir, "native", addon)).size).toBeGreaterThan(1024 * 1024);
   }, 60_000);
+
+  it("builds each plugin of this checkout whose package.json names a pico.files hook under one version however often it builds", async () => {
+    const hooked = readdirSync(join(repo, "plugins"))
+      .map((name) => join(repo, "plugins", name))
+      .filter((dir) => {
+        const manifest = join(dir, "package.json");
+        return (
+          existsSync(manifest) &&
+          JSON.parse(readFileSync(manifest, "utf8")).pico?.files !== undefined
+        );
+      });
+    expect(hooked).not.toEqual([]);
+    for (const plugin of hooked) {
+      const dir = out();
+      const { version } = await buildPlugin(plugin, dir);
+      expect({ plugin, version: (await buildPlugin(plugin, dir)).version }).toEqual({
+        plugin,
+        version,
+      });
+    }
+  }, 120_000);
 });

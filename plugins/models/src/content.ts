@@ -27,3 +27,9 @@ export type Part = typeof Part.Type;
 
 export const ReplyPart = Schema.Union([Text, Thinking, CallPart]);
 export type ReplyPart = typeof ReplyPart.Type;
+
+export const callsOf = (parts: ReadonlyArray<ReplyPart>): ReadonlyArray<CallPart> =>
+  parts.filter((part) => part.type === "call");
+
+export const textOf = (parts: ReadonlyArray<ReplyPart>): string =>
+  parts.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n");

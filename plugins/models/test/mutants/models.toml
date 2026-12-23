@@ -646,3 +646,71 @@ file = 'plugins/models/src/retry-guard.ts'
 find = '      for (const secret of [value, value.replace(scheme, "")])'
 replace = '      for (const secret of [value])'
 catcher = { test = 'plugins/models/src/provider.test.ts', title = 'keeps the login token pi-ai sends out of a failure that echoes it' }
+
+[[mutant]]
+id = 'models: textOf keeps thinking'
+file = 'plugins/models/src/content.ts'
+find = 'part.type === "text" ? [part.text]'
+replace = 'part.type !== "call" ? [part.text]'
+catcher = { test = 'plugins/models/src/api.test.ts', title = 'joins the text parts with a newline and leaves out thinking and calls' }
+
+[[mutant]]
+id = 'models: textOf joins the parts without a newline'
+file = 'plugins/models/src/content.ts'
+find = '.join("\n")'
+replace = '.join("")'
+catcher = { test = 'plugins/models/src/api.test.ts', title = 'joins the text parts with a newline and leaves out thinking and calls' }
+
+[[mutant]]
+id = 'models: callsOf keeps thinking'
+file = 'plugins/models/src/content.ts'
+find = 'part.type === "call"'
+replace = 'part.type !== "text"'
+catcher = { test = 'plugins/models/src/api.test.ts', title = 'answers the call parts only' }
+
+[[mutant]]
+id = "models: assistantMessage drops the reply's native"
+file = 'plugins/models/src/message.ts'
+find = '  ...(reply.native === undefined ? {} : { native: reply.native }),'
+replace = ''
+catcher = { test = 'plugins/models/src/api.test.ts', title = "answers the reply's model, parts and native, and nothing else of it" }
+
+[[mutant]]
+id = "models: assistantMessage keeps the reply's other fields"
+file = 'plugins/models/src/message.ts'
+find = '''
+  role: "assistant",
+'''
+replace = '''
+  ...reply,
+  role: "assistant",
+'''
+catcher = { test = 'plugins/models/src/api.test.ts', title = "answers the reply's model, parts and native, and nothing else of it" }
+
+[[mutant]]
+id = 'models: assistantMessage answers a native key for a reply without one'
+file = 'plugins/models/src/message.ts'
+find = '  ...(reply.native === undefined ? {} : { native: reply.native }),'
+replace = '  native: reply.native,'
+catcher = { test = 'plugins/models/src/api.test.ts', title = 'answers no native key for a reply without native' }
+
+[[mutant]]
+id = 'models: addUsage adds cache writes as cache reads'
+file = 'plugins/models/src/model.ts'
+find = 'cacheWrite: a.cacheWrite + b.cacheWrite,'
+replace = 'cacheWrite: a.cacheRead + b.cacheWrite,'
+catcher = { test = 'plugins/models/src/api.test.ts', title = 'adds each of the 4 numbers to its own' }
+
+[[mutant]]
+id = 'models: Usage does not say what its numbers count'
+file = 'plugins/models/src/model.ts'
+find = '''
+}).annotate({
+  description:
+    "Token counts. input excludes cached tokens: cacheRead counts those read from the provider's cache and cacheWrite those written to it, and the three add up to the tokens the request sent. output is the whole output, thinking included.",
+});
+'''
+replace = '''
+});
+'''
+catcher = { test = 'plugins/models/src/api.test.ts', title = "says in its JSON Schema how its 4 numbers count a request's tokens" }

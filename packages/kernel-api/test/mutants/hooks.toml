@@ -81,20 +81,6 @@ catcher = { test = 'packages/kernel-api/src/plugin.test.ts', title = 'binds each
 [[mutant]]
 id = 'kernel-api: (stage) filter runs before extend'
 file = 'packages/kernel-api/src/hooks.ts'
-find = '''
-    { stage: "extend", rule: "Only appends to the value and keeps what is already there." },
-    {
-      stage: "filter",'''
-replace = '''
-    {
-      stage: "filter",'''
+find = '"extend", "filter"'
+replace = '"filter", "extend"'
 catcher = { test = 'packages/kernel/src/hooks/hook-order.test.ts', title = 'is init, extend, filter, final, and by plugin name inside a stage' }
-
-[[mutant.also]]
-find = '''
-    {
-      stage: "final",'''
-replace = '''
-    { stage: "extend", rule: "Only appends to the value and keeps what is already there." },
-    {
-      stage: "final",'''

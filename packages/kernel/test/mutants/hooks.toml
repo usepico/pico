@@ -28,15 +28,15 @@ catcher = { test = 'packages/kernel/src/hooks/hook-order.test.ts', title = 'is i
 [[mutant]]
 id = "kernel: a handler's stage does not order it"
 file = 'packages/kernel/src/hooks/hook-order.ts'
-find = '  Stage.order.findIndex(({ stage }) => stage === options.stage);'
-replace = '  0;'
+find = 'Stage.order.indexOf(options.stage);'
+replace = '0;'
 catcher = { test = 'packages/kernel/src/hooks/hook-order.test.ts', title = 'is init, extend, filter, final, and by plugin name inside a stage' }
 
 [[mutant]]
 id = 'kernel: stages run last to first'
 file = 'packages/kernel/src/hooks/hook-order.ts'
-find = '  Stage.order.findIndex(({ stage }) => stage === options.stage);'
-replace = '  -Stage.order.findIndex(({ stage }) => stage === options.stage);'
+find = 'Stage.order.indexOf(options.stage);'
+replace = '-Stage.order.indexOf(options.stage);'
 catcher = { test = 'packages/kernel/src/hooks/hook-order.test.ts', title = 'is init, extend, filter, final, and by plugin name inside a stage' }
 
 [[mutant]]

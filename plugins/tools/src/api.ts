@@ -13,7 +13,7 @@ export const ExposedTool = Schema.Struct({
   context: Schema.optionalKey(
     Schema.Array(Schema.Literals(["cwd", "session"])).annotate({
       description:
-        "Input fields pico/tools fills from the tool call, replacing any value the model gave. The schema the model sees leaves them out.",
+        "Input fields pico/tools fills from the tool call, replacing any value the model gave. The action declares each one as an input field of that name, and a caller that runs the action directly fills it itself. The schema the model sees leaves them out.",
     }),
   ),
   outputField: Schema.optionalKey(
@@ -74,7 +74,7 @@ export const ToolsApi = Plugin.api("pico/tools", {
   hooks: {
     expose: Hook.define({
       description:
-        "Runs for each model request and tool call of a session, and each run, search and pico/loop/render, to collect the tools the session's model may call, as groups; groups starts empty. Extend handlers append groups of their own tools; filter handlers may drop groups, or tools from a group. A tool name that another tool has, that is not valid, or that is tool_search or tool_run is renamed after its action, and a repeated group name gets a number.",
+        "Runs for each model request and tool call of a session, and each run, search and pico/loop/render, to collect the tools the session's model may call, as groups; groups starts empty. A tool takes its description and input schema from its action, so describe the action for the model that calls it. Extend handlers append groups of their own tools; filter handlers may drop groups, or tools from a group. A tool name that another tool has, that is not valid, or that is tool_search or tool_run is renamed after its action, and a repeated group name gets a number.",
       value: Schema.Struct({
         session: SessionId,
         cwd: Schema.String,

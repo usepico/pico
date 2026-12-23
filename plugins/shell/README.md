@@ -2,4 +2,4 @@
 
 Runs shell commands for a session's model; a command still running after a short wait becomes a job whose report arrives as a notice.
 
-Owns: the command directories `<session>/<job id>/` in its data directory, with `meta.json` and the output in `out`, and `live/<job id>` for each unsettled command of a session, which it takes back after a restart.
+Owns: the `shell` tool group, and each command's directory in its data directory, `<session>/<command id>/` or, without a session, `_/<command id>/`: `pid` holds its wrapper's process id, `out` its whole output, and `exit` how it ended, once that is recorded.

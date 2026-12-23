@@ -33,12 +33,15 @@ export const JobsApi = Plugin.api("pico/jobs", {
   actions: {
     start: Action.command({
       description:
-        "Record a job: work your plugin runs in the background for a session, such as a long command. id is a ULID you choose; starting an id again records nothing and answers Duplicate with that job, so starting it again after a restart is safe. cancel names the action pico/jobs calls to cancel the job. Fails when cancel is not an action of your plugin.",
+        "Record a job: work your plugin runs in the background for a session, such as a long command. id is a ULID you choose; starting an id again records nothing and answers Duplicate with that job, so starting it again after a restart is safe. Fails when cancel is not an action of your plugin.",
       input: Schema.Struct({
         id: JobId,
         session: SessionId,
         title: Schema.String,
-        cancel: ActionName,
+        cancel: ActionName.annotate({
+          description:
+            "The action pico/jobs calls with { job }, the job's id, when the model cancels the job and when the job's session is archived. It stops the work and finishes the job as cancelled; a job whose work ended before the cancel reached it keeps the state it ended in.",
+        }),
       }),
       output: Schema.Union([Started, Duplicate]),
     }),

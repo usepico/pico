@@ -417,7 +417,7 @@ catcher = { test = 'packages/kernel-api/test/types/handlers.type-test.ts', harne
 [[mutant]]
 id = 'kernel-api: (stage) a stage may be any string [Stage widens]'
 file = 'packages/kernel-api/src/hooks.ts'
-find = 'export type Stage = (typeof Stage.order)[number]["stage"];'
+find = 'export type Stage = (typeof Stage.order)[number];'
 replace = 'export type Stage = string;'
 catcher = { test = 'packages/kernel-api/test/types/handlers.type-test.ts', harness = 'typecheck', lines = [
   '  // @ts-expect-error handler options: a stage that is not one of the four',

@@ -6,8 +6,7 @@ Owns: the Features `pico/markdown-ui/markdown` and `pico/markdown-ui/<type>/bloc
 
 Rules for other plugins:
 
-- A UI plugin that draws a kind of fence turns those code blocks into blocks of its own type in a blocks hook handler and provides that type's BlockView; a block of a type nobody draws shows as a code block or one line of text.
+- A UI plugin that draws a kind of fence turns those code blocks into blocks of its own type in a blocks hook handler and provides that type's BlockView.
 - To change how a block looks, replace that type's BlockView; to add, drop or retype blocks, add a blocks hook handler.
-- A block type is `<plugin>/<name>`, named for the plugin that adds it.
 - Code that shows markdown gives `Markdown.render` a `fallback` that shows the text as it is, for when `pico/markdown-ui` is off.
 - A daemon plugin whose UI plugin hooks into the blocks requires `MarkdownUiApi`.

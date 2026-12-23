@@ -8,25 +8,9 @@ import type { Kernel } from "./kernel.ts";
 import { HookName, type Invalid, type kernelName, PluginName } from "./names.ts";
 import type { Uses } from "./uses.ts";
 
-export const Stage = {
-  order: [
-    {
-      stage: "init",
-      rule: "Runs first and decides what the value is made of, so it may add, remove or change anything. Init handlers do not rely on each other's results.",
-    },
-    { stage: "extend", rule: "Only appends to the value and keeps what is already there." },
-    {
-      stage: "filter",
-      rule: "Only removes from the value or changes what is already there, whole items or parts of them, and sees all that init and extend handlers produced. Filter handlers run in no promised order, so a handler's result must not depend on what another filter handler removed or changed.",
-    },
-    {
-      stage: "final",
-      rule: "Sees the value every earlier stage produced, and returns it unchanged, or fails. It may start work in the background, but does not wait for it.",
-    },
-  ],
-} as const;
+export const Stage = { order: ["init", "extend", "filter", "final"] } as const;
 
-export type Stage = (typeof Stage.order)[number]["stage"];
+export type Stage = (typeof Stage.order)[number];
 
 export interface HandlerOptions {
   readonly stage: Stage;

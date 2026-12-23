@@ -5,8 +5,7 @@ export interface Placed {
   readonly options: HandlerOptions;
 }
 
-const rankOf = ({ options }: Placed) =>
-  Stage.order.findIndex(({ stage }) => stage === options.stage);
+const rankOf = ({ options }: Placed) => Stage.order.indexOf(options.stage);
 
 export const hookOrder = <H extends Placed>(handlers: ReadonlyArray<H>): ReadonlyArray<H> =>
   handlers.toSorted((a, b) =>

@@ -1,8 +1,8 @@
 # @usepico/ui-desktop
 
-The pico desktop app: an Electron window that connects to a running pico daemon through pico/server and keeps its own data in a device database.
+Shows pico in a desktop window, an Electron app that connects to a running pico daemon through pico/server and keeps its own data in a device database.
 
-Owns: the window's front-end service, its device database (SQLite in OPFS), the `app://pico` pages, the layout of Spaces, Panels and tabs, and the roots that show plugins' Features in tabs.
+Owns: the window with its Spaces, Panels and tabs, its device database (SQLite in OPFS), and `bun run desktop`.
 
 Rules:
 
@@ -12,4 +12,4 @@ Rules:
 - The layout lives only in the device database, as one row; pico/server never sees it.
 - The window imports a plugin's bundle only after its text matches the sha256 pico/ui/list gave. It keeps each home's last list, bundles and plugin answers in the device database under that home's keys, and runs the stored list only when it starts without pico/server.
 
-Run it with `bun run desktop`. It finds the pico home the way the `pico` command does: `--home <dir>`, then `PICO_HOME`, then `~/.pico-next`.
+`bun run desktop` finds the pico home the way the `pico` command does: `--home <dir>`, then `PICO_HOME`, then `~/.pico-next`.

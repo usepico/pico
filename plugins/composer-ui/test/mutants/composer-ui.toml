@@ -88,3 +88,10 @@ file = 'plugins/composer-ui/src/api.ts'
 find = '"pico/composer-ui/composer"'
 replace = '"pico/composer-ui/message"'
 catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness = 'vitest-large', title = "shows the component acme/read-only-ui replaces the composer with, given the conversation's session, in place of the message field and under the same rows, and says so in the + menu" }
+
+[[mutant]]
+id = 'composer-ui: the plugin provides no composer'
+file = 'plugins/composer-ui/src/ui.ts'
+find = 'Composer.toLayer(ComposerView).pipe(Layer.provide(send))'
+replace = 'Layer.empty'
+catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = 'sends the message on Enter or Send and clears the field, keeps Shift+Enter and Enter during a composition as typing, and sends no blank message' }

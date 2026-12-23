@@ -366,6 +366,20 @@ replace = '"plugins/*": { "entry": ["**/*.ts"] }'
 catcher = { test = 'scripts/knip-rules.test.ts', title = 'fails naming each source file that no entry reaches, and passes a type test' }
 
 [[mutant]]
+id = 'unused exports: a src/cli.ts file that nothing in a package runs passes'
+file = 'knip.json'
+find = '"packages/*": { "entry": [] }'
+replace = '"packages/*": {}'
+catcher = { test = 'scripts/knip-rules.test.ts', title = 'fails naming each source file that no entry reaches, and passes a type test' }
+
+[[mutant]]
+id = 'unused exports: a src/cli.ts file that nothing in a plugin runs passes'
+file = 'knip.json'
+find = '"plugins/*": { "entry": [] }'
+replace = '"plugins/*": {}'
+catcher = { test = 'scripts/knip-rules.test.ts', title = 'fails naming each source file that no entry reaches, and passes a type test' }
+
+[[mutant]]
 id = 'unused exports: type tests fail'
 file = 'knip.json'
 find = '"typescript": { "entry": ["test/types/*.type-test.ts"] },'

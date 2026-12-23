@@ -84,8 +84,10 @@ export const forTest = [limit];
 it("fails naming each source file that no entry reaches, and passes a type test", () => {
   expect(
     lint({
+      "packages/clock/src/cli.ts": `console.log("nothing runs this");\n`,
       "packages/clock/src/orphan.ts": `export const orphan = 1;\n`,
       "packages/clock/test/types/clock.type-test.ts": `import { now } from "../../src/index.ts";\nnow();\n`,
+      "plugins/todo/src/cli.ts": `console.log("nothing runs this");\n`,
       "plugins/todo/src/orphan.ts": `import "./helper.ts";\n`,
       "plugins/todo/src/helper.ts": `console.log("only the orphan imports this");\n`,
       "plugins/todo/test/types/todo.type-test.ts": `import { todo } from "../../src/index.ts";\ntodo.at(0);\n`,
@@ -93,7 +95,9 @@ it("fails naming each source file that no entry reaches, and passes a type test"
   ).toEqual({
     exitCode: 1,
     problems: [
+      "packages/clock/src/cli.ts",
       "packages/clock/src/orphan.ts",
+      "plugins/todo/src/cli.ts",
       "plugins/todo/src/helper.ts",
       "plugins/todo/src/orphan.ts",
     ],

@@ -1,6 +1,6 @@
 // Builds the desktop app once into a temporary directory and opens it in Electron, hidden, with a
-// fresh or given user data directory and shell.openExternal replaced, through Playwright's Electron
-// driver.
+// fresh or given user data directory, through Playwright's Electron driver. Electron runs
+// test-main.js, which replaces shell.openExternal before the app's main module starts.
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -11,6 +11,21 @@ import { build } from "@usepico/ui-desktop/build";
 
 // Outside Electron, the electron package's main export is the path of its binary.
 const binary: unknown = electronPath;
+
+const testMain = "test-main.js";
+
+const buildApp = async (dir: string) => {
+  await build(dir);
+  const entry = await Bun.build({
+    entrypoints: [`${import.meta.dirname}/electron-main.ts`],
+    outdir: dir,
+    target: "node",
+    format: "esm",
+    external: ["electron"],
+    naming: testMain,
+  });
+  if (!entry.success) throw new AggregateError(entry.logs, "the test entry build failed");
+};
 
 export interface Window {
   readonly app: ElectronApplication;
@@ -39,20 +54,11 @@ export const openApp = (
         if (typeof binary !== "string") throw new Error("the electron package names no binary");
         return _electron.launch({
           executablePath: binary,
-          args: [dir, `--user-data-dir=${userData}`, "--background", ...args],
+          args: [`${dir}/${testMain}`, `--user-data-dir=${userData}`, "--background", ...args],
           env,
         });
       }),
       (app) => Effect.promise(() => app.close()),
-    );
-    yield* Effect.promise(() =>
-      app.evaluate(({ shell }) => {
-        const opened: Array<string> = [];
-        const record = (url: string) => Promise.resolve(void opened.push(url));
-        shell.openExternal = record;
-        if (shell.openExternal !== record) throw new Error("shell.openExternal was not replaced");
-        Object.assign(globalThis, { opened });
-      }),
     );
     const opened = Effect.promise(() =>
       app.evaluate(() => (globalThis as unknown as { opened: Array<string> }).opened.splice(0)),
@@ -83,7 +89,7 @@ export class BuiltApp extends Context.Service<BuiltApp, string>()("test/BuiltApp
     BuiltApp,
     Effect.gen(function* () {
       const dir = yield* tempDir;
-      yield* Effect.promise(() => build(dir));
+      yield* Effect.promise(() => buildApp(dir));
       const home = yield* tempDir;
       yield* openApp(dir, {
         userData: yield* tempDir,
@@ -103,7 +109,7 @@ export class BuiltTestApp extends Context.Service<BuiltTestApp, string>()("test/
     Effect.gen(function* () {
       const dir = yield* tempDir;
       yield* Effect.promise(async () => {
-        await build(dir);
+        await buildApp(dir);
         const page = await Bun.build({
           entrypoints: [`${import.meta.dirname}/layout-page.ts`],
           outdir: dir,

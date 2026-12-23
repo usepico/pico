@@ -70,13 +70,22 @@ the tests need.
 
 ## Plugin READMEs
 
+Before you design a change or use another plugin, list what exists:
+
+```sh
+awk 'FNR==1||FNR==3' packages/*/README.md plugins/*/README.md plugins/ui/desktop/README.md
+```
+
+Then read the README of each plugin you will call or hook into.
+
 A plugin's README is its gist for an agent deciding whether and how to use the plugin, read before
 `api.ts`. At most 20 lines:
 
     # @usepico/<dir>
     <one sentence: what it does>
 
-    Owns: <tables, entry kinds, settings and terms>.
+    Owns: <what others meet: terms, entry kinds, settings, tool groups, hooks, Features, and files that
+    other code or the user reads; leave internal tables out>.
 
     Rules for other plugins:
     - <a rule spanning several actions or hooks, or binding plugins that call none of them>

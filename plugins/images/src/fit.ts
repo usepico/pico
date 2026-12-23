@@ -58,7 +58,9 @@ const isIntact = (png: Uint8Array) => {
 const webpFlags = { animation: 0x02, alpha: 0x10 };
 
 const hasFlag = (data: Uint8Array, flag: number) =>
-  ascii(data, 8, 16) === "WEBPVP8X" && ((data[20] ?? 0) & flag) !== 0;
+  ascii(data, 0, 4) === "RIFF" &&
+  ascii(data, 8, 16) === "WEBPVP8X" &&
+  ((data[20] ?? 0) & flag) !== 0;
 
 const scaled = ({ width, height }: Size, scale: number): Size => ({
   width: Math.max(1, Math.round(width * scale)),
@@ -116,7 +118,7 @@ export const fitted = (data: Uint8Array): Effect.Effect<Fitted, ActionFailed> =>
   Effect.gen(function* () {
     if (data.length > sourceLimit)
       return yield* refused(`is larger than ${sourceLimit / 1024 / 1024} MiB`);
-    if (ascii(data, 12, 16) === "CgBI")
+    if (isPng(data) && ascii(data, 12, 16) === "CgBI")
       return yield* refused("is an Apple CgBI PNG, which model providers reject");
     if (hasFlag(data, webpFlags.animation))
       return yield* refused(

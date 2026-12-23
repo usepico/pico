@@ -152,11 +152,27 @@ catcher = { test = 'plugins/images/src/add.test.ts', title = 'keeps a JPEG over 
 id = 'images: a CgBI PNG is only called broken'
 file = 'plugins/images/src/fit.ts'
 find = '''
-    if (ascii(data, 12, 16) === "CgBI")
+    if (isPng(data) && ascii(data, 12, 16) === "CgBI")
       return yield* refused("is an Apple CgBI PNG, which model providers reject");
 '''
 replace = ''
 catcher = { test = 'plugins/images/src/add.test.ts', title = 'refuses a broken image, an animated WebP, an Apple CgBI PNG, one over 20 MiB and one with too many pixels, and keeps nothing' }
+
+[[mutant]]
+id = 'images: a GIF that holds CgBI is called a CgBI PNG'
+file = 'plugins/images/src/fit.ts'
+find = 'if (isPng(data) && ascii(data, 12, 16) === "CgBI")'
+replace = 'if (ascii(data, 12, 16) === "CgBI")'
+catcher = { test = 'plugins/images/src/add.test.ts', title = 'takes a GIF and a JPEG that hold the marks of a CgBI PNG and an animated WebP' }
+
+[[mutant]]
+id = 'images: a JPEG that holds the mark of a WebP is called an animated WebP'
+file = 'plugins/images/src/fit.ts'
+find = '''
+  ascii(data, 0, 4) === "RIFF" &&
+'''
+replace = ''
+catcher = { test = 'plugins/images/src/add.test.ts', title = 'takes a GIF and a JPEG that hold the marks of a CgBI PNG and an animated WebP' }
 
 [[mutant]]
 id = 'images: an image over 20 MiB is taken'

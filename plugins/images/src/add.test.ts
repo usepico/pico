@@ -238,6 +238,26 @@ describe("pico/images/add", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect("takes a GIF and a JPEG that hold the marks of a CgBI PNG and an animated WebP", () =>
+    Effect.gen(function* () {
+      const marked = gif.slice();
+      marked.set(new TextEncoder().encode("CgBI"), 12);
+      expect((yield* added(marked)).answer).toMatchObject({ width: 16, height: 8 });
+      const jpeg = yield* drawn(quarters(64, 48), "jpeg");
+      const comment = new TextEncoder().encode("  WEBPVP8X    \u0002");
+      const commented = new Uint8Array([
+        ...jpeg.subarray(0, 2),
+        0xff,
+        0xfe,
+        0,
+        comment.length + 2,
+        ...comment,
+        ...jpeg.subarray(2),
+      ]);
+      expect((yield* added(commented)).answer).toMatchObject({ width: 64, height: 48 });
+    }).pipe(Effect.scoped),
+  );
+
   it.effect(
     "refuses a broken image, an animated WebP, an Apple CgBI PNG, one over 20 MiB and one with too many pixels, and keeps nothing",
     () =>

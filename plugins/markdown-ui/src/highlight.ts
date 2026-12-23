@@ -38,13 +38,9 @@ const aliases: Readonly<Record<string, string>> = {
   python3: "python",
 };
 
-const maxLength = 100_000;
-const maxLines = 3_000;
-
 export const highlight = (lang: string, text: string): ReadonlyArray<Run> | undefined => {
   const name = aliases[lang.toLowerCase()] ?? lang.toLowerCase();
   if (name === "ansi" || !isSupportedLanguage(name)) return undefined;
-  if (text.length > maxLength || text.split("\n").length > maxLines) return undefined;
   const runs: Array<Run> = [];
   let at = 0;
   for (const token of codeToTokens(text, { lang: name, theme: cssVariables }).tokens.flat()) {

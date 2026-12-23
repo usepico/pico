@@ -2,7 +2,7 @@
 
 Shows pico in a desktop window, an Electron app that connects to a running pico daemon through pico/server and keeps its own data in a device database.
 
-Owns: the window with its Spaces, Panels and tabs, and `bun run desktop`.
+Owns: the window with its Spaces, Panels and tabs, its device database (SQLite in OPFS), and `bun run desktop`.
 
 Rules:
 

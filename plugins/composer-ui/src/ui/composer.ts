@@ -91,7 +91,7 @@ export const ComposerView = Html.component({
     Discarded: ($, { id }) => $.evolve({ unsent: (list) => list.filter((each) => each.id !== id) }),
   },
   view: (h, model) =>
-    h.div.children(
+    h.div.class(styles.root).children(
       ...model.unsent.map(({ id, text, reason }) =>
         h.div
           .key(id)

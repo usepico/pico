@@ -1,3 +1,7 @@
+.root {
+  margin-bottom: 4px;
+}
+
 .alert {
   margin: 0;
   color: var(--destructive);
@@ -26,7 +30,6 @@
   display: flex;
   align-items: flex-end;
   gap: 8px;
-  margin: 0 0 4px;
   padding: 8px 8px 8px 10px;
   border: 1px solid var(--border);
   border-radius: var(--radius);

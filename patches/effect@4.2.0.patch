@@ -1,0 +1,39 @@
+diff --git a/dist/ui/View.js b/dist/ui/View.js
+index 7433713198877f8f7b5b8503719d61e8636fc59d..46029fe86b0ecbbc1ca3eab3910d28d0974fe8bf 100644
+--- a/dist/ui/View.js
++++ b/dist/ui/View.js
+@@ -36,6 +36,7 @@
+  */
+ import { dev } from "#ui/dev";
+ import * as Pipeable from "../Pipeable.js";
++import * as Predicate from "../Predicate.js";
+ import * as commandKey from "./internal/commandKey.js";
+ /**
+  * The attributes whose value is a space-separated list, which a part adds
+@@ -123,7 +124,7 @@ const pushChild = (out, input) => {
+  * @category guards
+  * @since 4.2.0
+  */
+-export const isElementBuilder = u => u instanceof ElementBuilder;
++export const isElementBuilder = u => Predicate.hasProperty(u, "elementAttrs");
+ /**
+  * Turns view content into a node: an element builder becomes its element,
+  * with the children it holds, and a node is returned as it is.
+@@ -132,7 +133,7 @@ export const isElementBuilder = u => u instanceof ElementBuilder;
+  * @category constructors
+  * @since 4.2.0
+  */
+-export const toNode = content => content instanceof ElementBuilder ? buildWith(content, noChildren) : content;
++export const toNode = content => isElementBuilder(content) ? buildWith(content, noChildren) : content;
+ /**
+  * Builds the element node a builder describes: the children it holds, then
+  * the given ones, normalised as `children` does.
+@@ -212,6 +213,8 @@ const forwardTo = (builder, hooks, content) => {
+   finished.elementKey = undefined;
+   const hook = hooks[hooks.length - 1];
+   finished[partForwardLayer] = hook[partForwardLayer];
++  // A hook from another copy of effect holds the layer under that copy's symbol, which its methods read.
++  for (const key of Object.getOwnPropertySymbols(hook)) finished[key] = hook[key];
+   const out = toNode(hook(finished));
+   if (out._tag !== "Element") {
+     throw new Error(`forward: the <${builder.tag}> was built into a ${out._tag}, and its hook has to return an element`);

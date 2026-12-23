@@ -84,5 +84,8 @@
   },
   "overrides": {
     "@types/node": "26.6.11"
+  },
+  "patchedDependencies": {
+    "effect@4.2.0": "patches/effect@4.2.0.patch"
   }
 }

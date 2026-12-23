@@ -44,16 +44,25 @@ const built = (fixture: string, name: string) =>
 
 export class Fixtures extends Context.Service<
   Fixtures,
-  { readonly ui: Beside; readonly todo: Beside; readonly badUi: Beside }
+  {
+    readonly ui: Beside;
+    readonly todo: Beside;
+    readonly badUi: Beside;
+    readonly fallbackUi: Beside;
+  }
 >()("test/Fixtures") {
   static readonly layer = Layer.effect(
     Fixtures,
     Effect.gen(function* () {
-      const [todo, badUi] = yield* Effect.all(
-        [built("todo", "@acme/todo"), built("bad-ui", "@acme/bad-ui")],
+      const [todo, badUi, fallbackUi] = yield* Effect.all(
+        [
+          built("todo", "@acme/todo"),
+          built("bad-ui", "@acme/bad-ui"),
+          built("fallback-ui", "@acme/fallback-ui"),
+        ],
         { concurrency: "unbounded" },
       );
-      return { ui: { name: "@usepico/ui", definition: ui }, todo, badUi };
+      return { ui: { name: "@usepico/ui", definition: ui }, todo, badUi, fallbackUi };
     }),
   );
 }

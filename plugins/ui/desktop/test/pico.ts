@@ -40,6 +40,8 @@ const fixtures = [
   "broken-md-ui",
   "broken-ui",
   "bubbles-ui",
+  "crashing-md-ui",
+  "crashing-row-ui",
   "fancy-chat-ui",
   "liar-ui",
   "notes-ui",

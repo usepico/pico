@@ -1,0 +1,15 @@
+select = ['patches/**']
+
+[[mutant]]
+id = "effect patch: an element another copy of effect built is not recognized"
+file = 'node_modules/effect/dist/ui/View.js'
+find = 'content => isElementBuilder(content) ?'
+replace = 'content => content instanceof ElementBuilder ?'
+catcher = { test = 'plugins/ui/desktop/src/fallback.large.test.ts', harness = 'vitest-large', title = "shows the element it returns, and keeps it up to date, when the implementation throws in its init or its view, and runs both click handlers of a button a part decorated" }
+
+[[mutant]]
+id = "effect patch: a part's forward hook from another copy of effect replaces the consumer's handler"
+file = 'node_modules/effect/dist/ui/View.js'
+find = 'of Object.getOwnPropertySymbols(hook)) '
+replace = 'of []) '
+catcher = { test = 'plugins/ui/desktop/src/fallback.large.test.ts', harness = 'vitest-large', title = "shows the element it returns, and keeps it up to date, when the implementation throws in its init or its view, and runs both click handlers of a button a part decorated" }

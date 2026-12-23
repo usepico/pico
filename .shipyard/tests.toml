@@ -256,6 +256,7 @@ runtime-build = [
 # against pico/server, pico/ui and the plugin fixtures of plugins/ui/test/fixtures, which
 # scripts/build-plugin.ts builds in a bun process of its own, on a kernel in the test process
 desktop-electron = [
+  "patches/**",
   "plugins/ui/**",
   "plugins/server/**",
   "scripts/build-plugin.ts",
@@ -270,6 +271,7 @@ desktop-electron = [
 # builds the desktop app with plugins/ui/desktop/scripts/build.ts and runs it in Electron, hidden,
 # against that daemon
 conversation-electron = [
+  "patches/**",
   "plugins/**",
   "scripts/install-plugins.ts",
   "scripts/build-plugin.ts",
@@ -339,10 +341,10 @@ update-process = [
 ]
 install-home = ["test:all scripts/install-home.test.ts"]
 desktop-electron = [
-  "test:large plugins/ui/desktop/src/app.large.test.ts plugins/ui/desktop/src/layout.large.test.ts plugins/ui/desktop/src/close.large.test.ts plugins/ui/desktop/src/focus.large.test.ts plugins/ui/desktop/src/menu.large.test.ts",
+  "test:large plugins/ui/desktop/src/app.large.test.ts plugins/ui/desktop/src/layout.large.test.ts plugins/ui/desktop/src/close.large.test.ts plugins/ui/desktop/src/focus.large.test.ts plugins/ui/desktop/src/menu.large.test.ts plugins/ui/desktop/src/fallback.large.test.ts",
 ]
 conversation-electron = [
-  "test:large plugins/ui/desktop/src/conversation.large.test.ts plugins/ui/desktop/src/theme.large.test.ts plugins/ui/desktop/src/markdown.large.test.ts",
+  "test:large plugins/ui/desktop/src/conversation.large.test.ts plugins/ui/desktop/src/theme.large.test.ts plugins/ui/desktop/src/markdown.large.test.ts plugins/ui/desktop/src/conversation-crash.large.test.ts",
 ]
 desktop-install-electron = ["test:all plugins/ui/desktop/scripts/install-electron.test.ts"]
 vendor-effect = ["test:all scripts/vendor-effect.test.ts"]

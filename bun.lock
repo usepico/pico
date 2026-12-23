@@ -534,6 +534,32 @@
         "effect": "catalog:",
       },
     },
+    "plugins/ui/test/fixtures/crashing-md-ui": {
+      "name": "@acme/crashing-md-ui",
+      "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/markdown-ui": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
+    "plugins/ui/test/fixtures/crashing-row-ui": {
+      "name": "@acme/crashing-row-ui",
+      "dependencies": {
+        "@usepico/conversation-ui": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
+    "plugins/ui/test/fixtures/fallback-ui": {
+      "name": "@acme/fallback-ui",
+      "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
     "plugins/ui/test/fixtures/fancy-chat-ui": {
       "name": "@acme/fancy-chat-ui",
       "dependencies": {
@@ -679,6 +705,9 @@
       },
     },
   },
+  "patchedDependencies": {
+    "effect@4.2.0": "patches/effect@4.2.0.patch",
+  },
   "overrides": {
     "@types/node": "26.6.11",
   },
@@ -719,6 +748,12 @@
     "@acme/broken-ui": ["@acme/broken-ui@workspace:plugins/ui/test/fixtures/broken-ui"],
 
     "@acme/bubbles-ui": ["@acme/bubbles-ui@workspace:plugins/ui/test/fixtures/bubbles-ui"],
+
+    "@acme/crashing-md-ui": ["@acme/crashing-md-ui@workspace:plugins/ui/test/fixtures/crashing-md-ui"],
+
+    "@acme/crashing-row-ui": ["@acme/crashing-row-ui@workspace:plugins/ui/test/fixtures/crashing-row-ui"],
+
+    "@acme/fallback-ui": ["@acme/fallback-ui@workspace:plugins/ui/test/fixtures/fallback-ui"],
 
     "@acme/fancy-chat-ui": ["@acme/fancy-chat-ui@workspace:plugins/ui/test/fixtures/fancy-chat-ui"],
 

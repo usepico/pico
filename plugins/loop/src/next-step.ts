@@ -1,6 +1,7 @@
+import type { CallPart } from "@usepico/models/api";
 import type * as Duration from "effect/Duration";
 import type { RunEnd } from "./entry.ts";
-import type { CallPart, OpenRun } from "./fold.ts";
+import type { OpenRun } from "./fold.ts";
 import { retryDelay, stallCap, stalledError } from "./retry.ts";
 
 export type NextStep =

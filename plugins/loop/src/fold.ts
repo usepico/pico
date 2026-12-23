@@ -1,8 +1,6 @@
-import type { Message, ModelRef, ReplyPart, ToolCallId } from "@usepico/models/api";
+import { type CallPart, callsOf, type ModelRef, type ToolCallId } from "@usepico/models/api";
 import type { Seq } from "@usepico/transcript/api";
 import { isForeign, type LoopEntry, type ModelResult } from "./entry.ts";
-
-export type CallPart = Extract<ReplyPart, { readonly type: "call" }>;
 
 export interface OpenRun {
   readonly start: Seq;
@@ -25,9 +23,6 @@ export const nothingFolded: Folded = {
   newestInput: undefined,
   run: undefined,
 };
-
-export const callsOf = (parts: ReadonlyArray<Message["parts"][number]>): ReadonlyArray<CallPart> =>
-  parts.filter((part): part is CallPart => part.type === "call");
 
 const inRun = (folded: Folded, step: (run: OpenRun) => OpenRun): Folded =>
   folded.run === undefined ? folded : { ...folded, run: step(folded.run) };

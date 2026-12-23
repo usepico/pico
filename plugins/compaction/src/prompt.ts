@@ -1,6 +1,4 @@
-import type { Message, Reply, ReplyPart, Usage } from "@usepico/models/api";
-
-type CallPart = Extract<ReplyPart, { readonly type: "call" }>;
+import { assistantMessage, callsOf, type Message, type Reply } from "@usepico/models/api";
 
 export const summarizeText = [
   "Write a summary of the conversation above for another model, which will continue the work from your summary alone: the messages above will be replaced by it. Tools are not available here, so answer in text.",
@@ -48,30 +46,12 @@ export const userMessage = (text: string): Message => ({
   parts: [{ type: "text", text }],
 });
 
-export const callsOf = (reply: Reply): ReadonlyArray<CallPart> =>
-  reply.content.filter((part): part is CallPart => part.type === "call");
-
 export const refused = (reply: Reply): ReadonlyArray<Message> => [
-  {
-    role: "assistant",
-    model: reply.model,
-    parts: reply.content,
-    ...(reply.native === undefined ? {} : { native: reply.native }),
-  },
-  ...callsOf(reply).map(({ id }): Message => ({
+  assistantMessage(reply),
+  ...callsOf(reply.content).map(({ id }): Message => ({
     role: "result",
     call: id,
     failed: true,
     parts: [{ type: "text", text: refusalText }],
   })),
 ];
-
-export const textOf = (reply: Reply) =>
-  reply.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n");
-
-export const added = (a: Usage, b: Usage): Usage => ({
-  input: a.input + b.input,
-  output: a.output + b.output,
-  cacheRead: a.cacheRead + b.cacheRead,
-  cacheWrite: a.cacheWrite + b.cacheWrite,
-});

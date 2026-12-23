@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 import { Part, ReplyPart, ToolCallId } from "./content.ts";
 import { ModelRef } from "./model.ts";
+import type { Reply } from "./reply.ts";
 
 export const Message = Schema.Union([
   Schema.Struct({ role: Schema.Literal("user"), parts: Schema.Array(Part) }),
@@ -18,3 +19,10 @@ export const Message = Schema.Union([
   }),
 ]);
 export type Message = typeof Message.Type;
+
+export const assistantMessage = (reply: Reply): Message => ({
+  role: "assistant",
+  model: reply.model,
+  parts: reply.content,
+  ...(reply.native === undefined ? {} : { native: reply.native }),
+});

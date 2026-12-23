@@ -12,8 +12,18 @@ export const Usage = Schema.Struct({
   output: Schema.Finite,
   cacheRead: Schema.Finite,
   cacheWrite: Schema.Finite,
+}).annotate({
+  description:
+    "Token counts. input excludes cached tokens: cacheRead counts those read from the provider's cache and cacheWrite those written to it, and the three add up to the tokens the request sent. output is the whole output, thinking included. A count the provider did not report is 0.",
 });
 export type Usage = typeof Usage.Type;
+
+export const addUsage = (a: Usage, b: Usage): Usage => ({
+  input: a.input + b.input,
+  output: a.output + b.output,
+  cacheRead: a.cacheRead + b.cacheRead,
+  cacheWrite: a.cacheWrite + b.cacheWrite,
+});
 
 export const ModelError = Schema.Union([
   Schema.TaggedStruct("Transient", {

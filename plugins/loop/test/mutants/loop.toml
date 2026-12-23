@@ -1447,8 +1447,8 @@ catcher = { test = 'plugins/loop/src/render.test.ts', title = "while a tool call
 [[mutant]]
 id = "loop: the next request drops a reply's native data"
 file = 'plugins/loop/src/messages.ts'
-find = '...(result.native === undefined ? {} : { native: result.native }),'
-replace = ''
+find = 'const slot = [assistantMessage(result)];'
+replace = 'const slot: Array<Message> = [{ role: "assistant", model: result.model, parts: result.content }];'
 catcher = { test = 'plugins/loop/src/send.test.ts', title = "an input sent during a run joins it, and the run's end starts the next run, whose request has the input after the reply" }
 
 [[mutant]]

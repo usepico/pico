@@ -6,9 +6,9 @@ import { ModelRef } from "./model.ts";
 import { Reply, ReplyError } from "./reply.ts";
 import { Tool } from "./tool.ts";
 
-export { Part, ReplyPart, ToolCallId } from "./content.ts";
-export { Message } from "./message.ts";
-export { ModelError, ModelRef, Usage } from "./model.ts";
+export { CallPart, callsOf, Part, ReplyPart, textOf, ToolCallId } from "./content.ts";
+export { assistantMessage, Message } from "./message.ts";
+export { addUsage, ModelError, ModelRef, Usage } from "./model.ts";
 export { Reply, ReplyError } from "./reply.ts";
 export { Tool, ToolName } from "./tool.ts";
 

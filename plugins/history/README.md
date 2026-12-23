@@ -2,7 +2,7 @@
 
 Indexes what users sent and the text the assistant wrote in every session, and lets the model and other plugins search and read it.
 
-Owns: the `messages` and `words` tables in `index-1.db`, and the `history` tool group.
+Owns: the `history` tool group.
 
 Rules for other plugins:
 

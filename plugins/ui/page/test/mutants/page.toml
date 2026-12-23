@@ -534,6 +534,13 @@ replace = 'Layer.succeed(Plugins, Plugins.of({ plugins: Stream.make([]) })),'
 catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = "opens on one Space holding one empty Panel, lists in a Panel's + menu the Features a plugin offers that need no props and why a plugin offers none, and focuses a tab opened twice" }
 
 [[mutant]]
+id = "page api: the connection status is one answer, not the connection's states as they change"
+file = 'plugins/ui/page/src/api.ts'
+find = 'Query.StreamService<ConnectionStatus>()('
+replace = 'Query.Service<ConnectionStatus>()('
+catcher = { test = 'plugins/ui/desktop/src/page/shell.test.ts', title = 'shows the connection state with its reason, and writes a new probe to the device store and shows it' }
+
+[[mutant]]
 id = 'page connection: a source that has no pico is asked only after the first view reads Connecting'
 file = 'plugins/ui/page/src/service/connection.ts'
 find = 'Effect.forkScoped({ startImmediately: true })'

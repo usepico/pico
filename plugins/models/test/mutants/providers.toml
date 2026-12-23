@@ -132,3 +132,10 @@ file = 'plugins/models/src/api.ts'
 find = 'onFailure: "skip"'
 replace = 'onFailure: "fail"'
 catcher = { test = 'plugins/models/src/providers.test.ts', title = 'is not found when the handler fails, and other providers still answer' }
+
+[[mutant]]
+id = 'models: check and reply refuse a provider that is not ready'
+file = 'plugins/models/src/index.ts'
+find = 'providers.get(ref.provider) ?? []'
+replace = '(providers.get(ref.provider) ?? []).filter(({ ready }) => ready)'
+catcher = { test = 'plugins/models/src/providers.test.ts', title = 'is checked and gets its requests though it is not ready' }

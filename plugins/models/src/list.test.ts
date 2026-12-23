@@ -4,7 +4,8 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
 import { untilSleeping, warningsInto } from "@usepico/kernel/testing";
-import { ActionFailed, ActionName } from "@usepico/kernel-api";
+import { ActionFailed, ActionName, Kernel } from "@usepico/kernel-api";
+import { ModelsApi } from "@usepico/models/api";
 import {
   acme,
   acmePlugin,
@@ -12,6 +13,7 @@ import {
   betaPlugin,
   check,
   list,
+  listReady,
   one,
   tiny,
   withModels,
@@ -86,6 +88,44 @@ describe("pico/models/list", () => {
         });
         const answers = yield* withModels([plugin], Effect.all([list, list, list]));
         expect(answers).toStrictEqual([acmeListed, [], acmeListed]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("answers only the models of ready providers when ready is true", () =>
+    Effect.gen(function* () {
+      const plugins = [acmePlugin([acme]), betaPlugin([{ ...beta, ready: false }])];
+      expect(yield* withModels(plugins, Effect.all([list, listReady]))).toStrictEqual([
+        [...acmeListed, ...betaListed],
+        acmeListed,
+      ]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("refuses ready false, which could mean two things", () =>
+    Effect.gen(function* () {
+      const asked = Kernel.call(ModelsApi.actions.list.name, { ready: false });
+      expect(yield* withModels([acmePlugin([acme])], asked)).toMatchObject({
+        _tag: "Failure",
+        code: "invalid",
+      });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect.each([
+    ["the first", true, false],
+    ["the second", false, true],
+  ] as const)(
+    "leaves out a provider two plugins register when only %s is ready, with ready true as without it",
+    ([, first, second]) =>
+      Effect.gen(function* () {
+        const plugins = [
+          acmePlugin([{ ...acme, ready: first }]),
+          betaPlugin([{ ...acme, ready: second, reply: ActionName.make("beta/llm/reply") }, beta]),
+        ];
+        expect(yield* withModels(plugins, Effect.all([list, listReady]))).toStrictEqual([
+          betaListed,
+          betaListed,
+        ]);
       }).pipe(Effect.scoped),
   );
 

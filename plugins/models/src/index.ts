@@ -38,7 +38,10 @@ export const models = Plugin.define(ModelsApi, {
         run: ({ model }) => Effect.map(target(model), ({ contextWindow }) => ({ contextWindow })),
       },
       list: {
-        run: () => Effect.map(collected, (providers) => [...providers.values()].flatMap(listedOf)),
+        run: ({ ready = false }) =>
+          Effect.map(collected, (providers) =>
+            [...providers.values()].flatMap((registered) => listedOf(registered, ready)),
+          ),
       },
       reply: {
         run: (request) =>

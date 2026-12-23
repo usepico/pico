@@ -16,10 +16,12 @@ id = "models: list gives up on a slow provider after the kernel's 5 seconds"
 file = 'plugins/models/src/api.ts'
 find = '''
       timeout: Duration.minutes(1),
-      output: Schema.Array(ListedModel),
+      input: Schema.Struct({
+        ready: Schema.optionalKey(Schema.Literal(true)).annotate({
 '''
 replace = '''
-      output: Schema.Array(ListedModel),
+      input: Schema.Struct({
+        ready: Schema.optionalKey(Schema.Literal(true)).annotate({
 '''
 catcher = { test = 'plugins/models/src/list.test.ts', title = 'waits most of a minute for a provider whose handler allows itself that' }
 
@@ -99,22 +101,22 @@ catcher = { test = 'plugins/models/src/list.test.ts', title = 'answers every mod
 [[mutant]]
 id = "models: list answers the first provider's models"
 file = 'plugins/models/src/index.ts'
-find = '[...providers.values()].flatMap(listedOf)'
-replace = '[...providers.values()].slice(0, 1).flatMap(listedOf)'
+find = '[...providers.values()].flatMap('
+replace = '[...providers.values()].slice(0, 1).flatMap('
 catcher = { test = 'plugins/models/src/list.test.ts', title = 'answers every model of every provider in the order the providers are registered, with no request sent: acme before beta' }
 
 [[mutant]]
 id = 'models: list answers the last registered provider first'
 file = 'plugins/models/src/index.ts'
-find = '[...providers.values()].flatMap(listedOf)'
-replace = '[...providers.values()].toReversed().flatMap(listedOf)'
+find = '[...providers.values()].flatMap('
+replace = '[...providers.values()].toReversed().flatMap('
 catcher = { test = 'plugins/models/src/list.test.ts', title = 'answers every model of every provider in the order the providers are registered, with no request sent: acme before beta' }
 
 [[mutant]]
 id = 'models: list orders the providers by name'
 file = 'plugins/models/src/index.ts'
-find = '[...providers.values()].flatMap(listedOf)'
-replace = '[...providers.keys()].toSorted().flatMap((name) => listedOf(providers.get(name) ?? []))'
+find = '[...providers.values()].flatMap('
+replace = '[...providers.keys()].toSorted().map((name) => providers.get(name) ?? []).flatMap('
 catcher = { test = 'plugins/models/src/list.test.ts', title = 'answers every model of every provider in the order the providers are registered, with no request sent: beta before acme' }
 
 [[mutant]]
@@ -139,3 +141,42 @@ replace = '''
         (first ??= yield* Hooks.run(ModelsApi.hooks.providers, [])),
 '''
 catcher = { test = 'plugins/models/src/list.test.ts', title = 'asks the plugins again on each call, so a handler that fails once empties one answer' }
+
+[[mutant]]
+id = 'models: list ignores ready'
+file = 'plugins/models/src/index.ts'
+find = 'listedOf(registered, ready)'
+replace = 'listedOf(registered, false)'
+catcher = { test = 'plugins/models/src/list.test.ts', title = 'answers only the models of ready providers when ready is true' }
+
+[[mutant]]
+id = 'models: list with ready answers only the providers that are not ready'
+file = 'plugins/models/src/target.ts'
+find = 'ready || !readyOnly'
+replace = '!ready || !readyOnly'
+catcher = { test = 'plugins/models/src/list.test.ts', title = 'answers only the models of ready providers when ready is true' }
+
+[[mutant]]
+id = 'models: list without ready leaves out a provider that is not ready'
+file = 'plugins/models/src/target.ts'
+find = 'ready || !readyOnly'
+replace = 'ready'
+catcher = { test = 'plugins/models/src/list.test.ts', title = 'answers only the models of ready providers when ready is true' }
+
+[[mutant]]
+id = "models: list with ready answers a shared provider's models when one registration is ready"
+file = 'plugins/models/src/target.ts'
+find = '''
+  registered.length === 1
+'''
+replace = '''
+  registered.filter(({ ready }) => ready || !readyOnly).length === 1
+'''
+catcher = { test = 'plugins/models/src/list.test.ts', title = 'leaves out a provider two plugins register when only the first is ready, with ready true as without it' }
+
+[[mutant]]
+id = 'models: list takes ready false'
+file = 'plugins/models/src/api.ts'
+find = 'Schema.Literal(true)'
+replace = 'Schema.Boolean'
+catcher = { test = 'plugins/models/src/list.test.ts', title = 'refuses ready false, which could mean two things' }

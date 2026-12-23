@@ -11,9 +11,14 @@ interface Target {
 export const sharedText = (name: string, registered: ReadonlyArray<Provider>) =>
   `the provider ${name} is registered ${registered.length} times, by ${registered.map(({ reply }) => reply).join(" and ")}, so pico/models calls none of them; turn off all but one of these plugins`;
 
-export const listedOf = (registered: ReadonlyArray<Provider>): ReadonlyArray<ListedModel> =>
+export const listedOf = (
+  registered: ReadonlyArray<Provider>,
+  readyOnly: boolean,
+): ReadonlyArray<ListedModel> =>
   registered.length === 1
-    ? registered.flatMap(({ provider, models }) => models.map((model) => ({ ...model, provider })))
+    ? registered
+        .filter(({ ready }) => ready || !readyOnly)
+        .flatMap(({ provider, models }) => models.map((model) => ({ ...model, provider })))
     : [];
 
 export const targetOf = (

@@ -205,6 +205,15 @@ describe("a provider a plugin registers", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect("is checked and gets its requests though it is not ready", () =>
+    Effect.gen(function* () {
+      const plugin = acmePlugin([{ ...acme, ready: false }]);
+      const seen = yield* withModels([plugin], Effect.all([check(tiny), reply(ask(tiny))]));
+      expect(seen).toStrictEqual([{ contextWindow: 1000 }, answered]);
+      expect(plugin.requests).toStrictEqual([ask(tiny)]);
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("fails reply, naming its action, when the action answers something else", () =>
     Effect.gen(function* () {
       const plugin = acmePlugin([{ ...acme, reply: ActionName.make("acme/llm/garble") }]);

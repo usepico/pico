@@ -80,6 +80,7 @@ export const search =
           order,
           own: input.session,
           indexing: !(yield* Ref.get(caughtUp)),
+          zone,
         }),
       };
     });

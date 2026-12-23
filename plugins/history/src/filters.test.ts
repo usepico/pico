@@ -103,6 +103,27 @@ describe("pico/history/search filters", () => {
   );
 
   it.effect(
+    "takes the time a match's heading shows as since and keeps that match, though the heading leaves out its milliseconds",
+    () =>
+      withHistory(
+        Effect.gen(function* () {
+          yield* create(S1);
+          const [before, shown] = yield* writeAt(S1, [
+            ["2026-12-18T01:14:04.900Z", user("wren early")],
+            ["2026-12-18T01:14:05.250Z", user("wren shown")],
+          ]);
+          yield* indexed(S1, shown);
+          const found = yield* search({ query: "shown" });
+          const heading = found.text.split("\n")[2] ?? "";
+          const time = heading.split(" ")[2] ?? "";
+          expect(time).toBe("2026-12-18T09:14:05+08:00");
+          expect(yield* newest({})).toEqual([shown, before]);
+          expect(yield* newest({ since: time })).toEqual([shown]);
+        }),
+      ),
+  );
+
+  it.effect(
     "search answers the best match first and 8 matches, read 20 messages, unless limit says otherwise, and search says how many match, as its text shows",
     () =>
       withHistory(

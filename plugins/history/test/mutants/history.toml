@@ -766,3 +766,23 @@ file = 'plugins/history/src/messages.ts'
 find = '    if (entry.kind === "model-result")'
 replace = '    if (entry.kind !== "input")'
 catcher = { test = 'plugins/history/src/kinds.test.ts', title = "finds a word in a user input, and not in a tool result, tool call arguments, thinking, a notice, an input it cannot read, a failed reply or an entry of another kind" }
+
+[[mutant]]
+id = 'history: a heading shows the time with milliseconds'
+file = 'plugins/history/src/model-text.ts'
+find = 'localTime(Date.parse(message.at), zone),'
+replace = 'message.at,'
+catcher = { test = 'plugins/history/src/tools.test.ts', title = "a model that calls history_search and history_read through pico/loop reads each match's session, seq, local time, role and sender with its own marked, and messages cut at 2000 characters, and the transcript keeps their output whole" }
+
+[[mutant]]
+id = 'history: search text shows its times in UTC'
+file = 'plugins/history/src/search.ts'
+find = '''
+          zone,
+        }),
+'''
+replace = '''
+          zone: DateTime.zoneMakeOffset(0),
+        }),
+'''
+catcher = { test = 'plugins/history/src/tools.test.ts', title = "a model that calls history_search and history_read through pico/loop reads each match's session, seq, local time, role and sender with its own marked, and messages cut at 2000 characters, and the transcript keeps their output whole" }

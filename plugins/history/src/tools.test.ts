@@ -28,7 +28,7 @@ afterAll(() => {
   vi.unstubAllEnvs();
 });
 
-const at = "2026-12-18T09:14:00+08:00";
+const at = "2026-12-18T01:14:05Z";
 
 const Described = Schema.Struct({
   properties: Schema.Record(
@@ -109,7 +109,7 @@ describe("pico/history's tools", () => {
             session: S1,
             where: { _tag: "In", field: "kind", values: ["tool-result"] },
           });
-          const shownAt = "2026-12-18T09:14:00.000+08:00";
+          const shownAt = "2026-12-18T09:14:05.000+08:00";
           expect(entries.map(({ data }) => data)).toEqual([
             {
               call: "call-1",
@@ -118,10 +118,10 @@ describe("pico/history's tools", () => {
               text: [
                 "Matches 1-2 of 2, newest first. history_read {session, around: seq} shows a match in its conversation.",
                 "",
-                `${S2} #${other} 2026-12-18 09:14 assistant`,
+                `${S2} #${other} 2026-12-18T09:14:05+08:00 assistant`,
                 "The osprey nests on the old pier.",
                 "",
-                `${S1} #${mine} 2026-12-18 09:14 user from pico/server (this session)`,
+                `${S1} #${mine} 2026-12-18T09:14:05+08:00 user from pico/server (this session)`,
                 "where does the osprey nest",
               ].join("\n"),
               output: {
@@ -155,13 +155,13 @@ describe("pico/history's tools", () => {
               text: [
                 `3 messages around #${other}.`,
                 "",
-                `#${question} 2026-12-18 09:14 user from pico/server`,
+                `#${question} 2026-12-18T09:14:05+08:00 user from pico/server`,
                 "show me the whole log",
                 "",
-                `#${other} 2026-12-18 09:14 assistant`,
+                `#${other} 2026-12-18T09:14:05+08:00 assistant`,
                 "The osprey nests on the old pier.",
                 "",
-                `#${cut} 2026-12-18 09:14 assistant`,
+                `#${cut} 2026-12-18T09:14:05+08:00 assistant`,
                 "a".repeat(1999),
                 "[502 more characters not shown]",
               ].join("\n"),

@@ -1,11 +1,12 @@
+import type * as DateTime from "effect/DateTime";
+import { localTime } from "@usepico/time-text";
 import type { SessionId } from "@usepico/transcript/api";
 import { type Hit, type ReadMessage, shownLength } from "./api.ts";
 
-// at is ISO 8601 in the daemon's local time zone, so its first 16 characters are the local minute.
-const heading = (message: Omit<ReadMessage, "text">) =>
+const heading = (message: Omit<ReadMessage, "text">, zone: DateTime.TimeZone) =>
   [
     `#${message.seq}`,
-    message.at.slice(0, 16).replace("T", " "),
+    localTime(Date.parse(message.at), zone),
     message.role,
     ...(message.from === undefined ? [] : [`from ${message.from}`]),
   ].join(" ");
@@ -19,6 +20,7 @@ export interface SearchShown {
   readonly order: "relevance" | "newest";
   readonly own: SessionId | undefined;
   readonly indexing: boolean;
+  readonly zone: DateTime.TimeZone;
 }
 
 const stillIndexing = {
@@ -32,7 +34,7 @@ const firstLine = (
   note: string | undefined,
 ) => [sentence, ...(note === undefined ? [] : [note]), ...others].join(" ");
 
-export const searchText = ({ hits, total, offset, order, own, indexing }: SearchShown) => {
+export const searchText = ({ hits, total, offset, order, own, indexing, zone }: SearchShown) => {
   const note = indexing ? stillIndexing.search : undefined;
   if (total === 0) return firstLine(["No match."], note);
   if (hits.length === 0)
@@ -50,7 +52,7 @@ export const searchText = ({ hits, total, offset, order, own, indexing }: Search
     first,
     ...hits.map(
       (hit) =>
-        `${hit.session} ${heading(hit)}${hit.session === own ? " (this session)" : ""}\n${hit.snippet}`,
+        `${hit.session} ${heading(hit, zone)}${hit.session === own ? " (this session)" : ""}\n${hit.snippet}`,
     ),
   ].join("\n\n");
 };
@@ -71,6 +73,7 @@ export const readText = (
   more: boolean,
   how: ReadShown,
   indexing: boolean,
+  zone: DateTime.TimeZone,
 ) => {
   const note = indexing ? stillIndexing.read : undefined;
   const last = messages.at(-1);
@@ -94,7 +97,8 @@ export const readText = (
           ],
     note,
   );
-  return [first, ...messages.map((message) => `${heading(message)}\n${shown(message.text)}`)].join(
-    "\n\n",
-  );
+  return [
+    first,
+    ...messages.map((message) => `${heading(message, zone)}\n${shown(message.text)}`),
+  ].join("\n\n");
 };

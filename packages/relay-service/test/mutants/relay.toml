@@ -1,0 +1,224 @@
+select = ['packages/relay-service/**', '!packages/relay-service/test/mutants/**', 'packages/relay-channel/src/**']
+
+[[mutant]]
+id = 'relay: a server end needs no route secret'
+file = 'packages/relay-service/src/room.ts'
+find = 'if (Option.isNone(secret)) return reject(401, "Missing route secret");'
+replace = 'if (Option.isNone(secret)) return { serverId: serverId.value, peer: { role: "control" } };'
+catcher = { test = 'packages/relay-service/src/contract.test.ts', title = 'refuses a server end without its route secret, and keeps the registered one' }
+
+[[mutant]]
+id = 'relay: any route secret registers any server id'
+file = 'packages/relay-service/src/room.ts'
+find = 'if (serverIdOf(secret.value) !== serverId.value) return reject(403, "Wrong route secret");'
+replace = ''
+catcher = { test = 'packages/relay-service/src/contract.test.ts', title = 'refuses a server end without its route secret, and keeps the registered one' }
+
+[[mutant]]
+id = 'relay: a second client joins a connection id in use'
+file = 'packages/relay-service/src/room.ts'
+find = 'peer.role === "client" && host.sockets(clientTag(peer.connectionId)).length > 0'
+replace = 'false'
+catcher = { test = 'packages/relay-service/src/contract.test.ts', title = 'refuses a second client on a connection id in use, and keeps the first' }
+
+[[mutant]]
+id = 'relay in Bun: a second client is not refused'
+file = 'packages/relay-service/src/local.ts'
+find = 'if (refused !== undefined) return refused;'
+replace = ''
+catcher = { test = 'packages/relay-service/src/contract.test.ts', title = 'refuses a second client on a connection id in use, and keeps the first' }
+
+[[mutant]]
+id = 'relay: 201 messages may wait'
+file = 'packages/relay-service/src/room.ts'
+find = 'pendingFrameLimit = 200'
+replace = 'pendingFrameLimit = 201'
+catcher = { test = 'packages/relay-service/src/contract.test.ts', title = 'closes with 1009 a client that sends too much before the server end arrives' }
+
+[[mutant]]
+id = 'relay: only 199 messages may wait'
+file = 'packages/relay-service/src/room.ts'
+find = 'pendingFrameLimit = 200'
+replace = 'pendingFrameLimit = 199'
+catcher = { test = 'packages/relay-service/src/local.test.ts', title = 'client frames sent before the server data socket arrive in order' }
+
+[[mutant]]
+id = 'relay: 128 KiB may wait for one client'
+file = 'packages/relay-service/src/room.ts'
+find = 'pendingConnectionBytes = 64 *'
+replace = 'pendingConnectionBytes = 128 *'
+catcher = { test = 'packages/relay-service/src/contract.test.ts', title = 'closes with 1009 a client that sends too much before the server end arrives' }
+
+[[mutant]]
+id = 'relay: 2 MiB may wait in one room'
+file = 'packages/relay-service/src/room.ts'
+find = 'pendingRoomBytes = 1024 * 1024'
+replace = 'pendingRoomBytes = 2 * 1024 * 1024'
+catcher = { test = 'packages/relay-service/src/local.test.ts', title = '''the room buffers at most 1 MiB across clients and frees a closed client's share''' }
+
+[[mutant]]
+id = '''relay: a closed client's waiting messages keep counting'''
+file = 'packages/relay-service/src/room.ts'
+find = '''
+      case "client":
+        takePending(peer.connectionId);
+'''
+replace = '''
+      case "client":
+'''
+catcher = { test = 'packages/relay-service/src/local.test.ts', title = '''the room buffers at most 1 MiB across clients and frees a closed client's share''' }
+
+[[mutant]]
+id = 'relay: waiting text counts in UTF-16 units'
+file = 'packages/relay-service/src/room.ts'
+find = 'utf8Length(frame)'
+replace = 'frame.length'
+catcher = { test = 'packages/relay-service/src/local.test.ts', title = '''a client's pending text is limited by its UTF-8 size''' }
+
+[[mutant]]
+id = 'relay: waiting text counts a surrogate pair as three bytes'
+file = 'packages/relay-service/src/room.ts'
+find = 'pair ? 4 : 3'
+replace = '3'
+catcher = { test = 'packages/relay-service/src/local.test.ts', title = '''a client's pending text counts characters outside the BMP as four bytes''' }
+
+[[mutant]]
+id = 'relay: waiting messages are never delivered'
+file = 'packages/relay-service/src/room.ts'
+find = 'for (const frame of frames) host.send(socket, frame);'
+replace = ''
+catcher = { test = 'packages/relay-service/src/local.test.ts', title = 'client frames sent before the server data socket arrive in order' }
+
+[[mutant]]
+id = 'relay: a second control connection joins the first'
+file = 'packages/relay-service/src/room.ts'
+find = '''
+        host.accept(socket, [controlTag], peer);
+        for (const replaced of previous) host.close(replaced, 1008, "Replaced by new connection");'''
+replace = '        host.accept(socket, [controlTag], peer);'
+catcher = { test = 'packages/relay-service/src/contract.test.ts', title = 'a second control connection replaces the first, which closes with 1008' }
+
+[[mutant]]
+id = 'relay: a second data connection joins the first'
+file = 'packages/relay-service/src/room.ts'
+find = '''
+        host.accept(socket, ["server", serverTag(peer.connectionId)], peer);
+        for (const replaced of previous) host.close(replaced, 1008, "Replaced by new connection");'''
+replace = '        host.accept(socket, ["server", serverTag(peer.connectionId)], peer);'
+catcher = { test = 'packages/relay-service/src/local.test.ts', title = 'a new server data socket replaces the previous one with 1008' }
+
+[[mutant]]
+id = 'relay: replacing a data connection closes its client'
+file = 'packages/relay-service/src/room.ts'
+find = 'if (host.sockets(serverTag(peer.connectionId)).some((other) => other !== socket)) return;'
+replace = ''
+catcher = { test = 'packages/relay-service/src/local.test.ts', title = 'a new server data socket replaces the previous one with 1008' }
+
+[[mutant]]
+id = 'relay: a client outlives its server end'
+file = 'packages/relay-service/src/room.ts'
+find = 'host.close(client, 1012, "Server disconnected");'
+replace = ''
+catcher = { test = 'packages/relay-service/src/contract.test.ts', title = 'closes a client with 1012 when its server end goes away' }
+
+[[mutant]]
+id = 'relay: a server end outlives its client'
+file = 'packages/relay-service/src/room.ts'
+find = 'host.close(server, 1001, "Client disconnected");'
+replace = ''
+catcher = { test = 'packages/relay-service/src/contract.test.ts', title = 'answers a client that hangs up, and closes its server end with 1001' }
+
+[[mutant]]
+id = 'relay: the control connection does not hear of a client that left'
+file = 'packages/relay-service/src/room.ts'
+find = 'notifyControl({ type: "disconnected", connectionId: peer.connectionId });'
+replace = ''
+catcher = { test = 'packages/relay-service/src/local.test.ts', title = 'the control socket learns live connections on sync and as clients come and go' }
+
+[[mutant]]
+id = 'relay: the control connection does not hear of a new client'
+file = 'packages/relay-service/src/room.ts'
+find = 'notifyControl({ type: "connected", connectionId });'
+replace = ''
+catcher = { test = 'packages/relay-service/src/local.test.ts', title = 'the control socket learns live connections on sync and as clients come and go' }
+
+[[mutant]]
+id = 'relay: an unserved client is never announced again'
+file = 'packages/relay-service/src/room.ts'
+find = '''
+          notifyControl({ type: "sync", connectionIds: connectionIds() });
+'''
+replace = ''
+catcher = { test = 'packages/relay-service/src/local.test.ts', title = 'a client nobody serves nudges the control with sync after 10s and resets it 5s later' }
+
+[[mutant]]
+id = 'relay: a control connection that ignores a client stays'
+file = 'packages/relay-service/src/room.ts'
+find = 'host.close(control, 1011, "Control unresponsive");'
+replace = ''
+catcher = { test = 'packages/relay-service/src/local.test.ts', title = 'a client nobody serves nudges the control with sync after 10s and resets it 5s later' }
+
+[[mutant]]
+id = 'relay: a served client still causes a nudge'
+file = 'packages/relay-service/src/room.ts'
+find = 'if (host.sockets(serverTag(connectionId)).length > 0) return;'
+replace = ''
+catcher = { test = 'packages/relay-service/src/local.test.ts', title = 'a client served in time causes no nudge' }
+
+[[mutant]]
+id = 'relay: a client whose handshake a restart lost keeps waiting'
+file = 'packages/relay-service/src/room.ts'
+find = 'host.close(socket, 1012, "Relay restarted before the server connected");'
+replace = ''
+catcher = { test = 'packages/relay-service/src/local.test.ts', title = 'a room rebuilt over surviving sockets closes clients still awaiting a server with 1012' }
+
+[[mutant]]
+id = 'relay in Bun: a message of 16 MiB is too large'
+file = 'packages/relay-service/src/local.ts'
+find = 'maxPayloadLength: maxMessageBytes,'
+replace = ''
+catcher = { test = 'packages/relay-service/src/contract.test.ts', title = 'forwards a message of 32 MiB, and closes with 1009 on a larger one' }
+
+[[mutant]]
+id = 'relay in Bun: messages a client is slow to read are dropped'
+file = 'packages/relay-service/src/local.ts'
+find = 'backpressureLimit: 0,'
+replace = ''
+catcher = { test = 'packages/relay-service/src/local.test.ts', title = 'messages of 60 MiB sent faster than a client reads them all arrive' }
+
+[[mutant]]
+id = 'relay in Bun: every server shares one room'
+file = 'packages/relay-service/src/local.ts'
+find = 'const existing = rooms.get(serverId);'
+replace = 'const existing = [...rooms.values()][0];'
+catcher = { test = 'packages/relay-service/src/contract.test.ts', title = 'keeps two servers apart, even for clients with the same connection id' }
+
+[[mutant]]
+id = 'relay in Bun: nothing is observed'
+file = 'packages/relay-service/src/local.ts'
+find = 'options.observe?.({ role: peer.role, connectionId: peer.connectionId, data });'
+replace = ''
+catcher = { test = 'packages/relay-service/src/local.test.ts', title = 'text and binary frames cross verbatim in both directions and are observed' }
+
+[[mutant]]
+id = 'relay in workerd: every server shares one room'
+file = 'packages/relay-service/src/worker.ts'
+find = 'env.RELAY.idFromName(target.serverId)'
+replace = 'env.RELAY.idFromName("relay")'
+catcher = { test = 'packages/relay-service/src/wrangler.test.ts', title = 'keeps two servers apart, even for clients with the same connection id' }
+
+[[mutant]]
+id = 'relay in workerd: a second client is not refused'
+file = 'packages/relay-service/src/worker.ts'
+find = 'if (refused !== undefined) return refused;'
+replace = ''
+catcher = { test = 'packages/relay-service/src/wrangler.test.ts', title = 'refuses a second client on a connection id in use, and keeps the first' }
+
+[[mutant]]
+id = '''relay in workerd: a client's close is never answered'''
+file = 'packages/relay-service/src/worker.ts'
+find = '''
+    close(socket, 1000, "");
+'''
+replace = ''
+catcher = { test = 'packages/relay-service/src/wrangler.test.ts', title = 'answers a client that hangs up, and closes its server end with 1001' }

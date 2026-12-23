@@ -58,4 +58,29 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
       }).pipe(Effect.scoped),
     120_000,
   );
+
+  it.effect(
+    "shows, given a Failure that names the Feature on each render, when no plugin provides the Feature: rendered, as UiPlugin.original, bound as a child, inside another missing Feature's fallback, and below a Layer that has not built or failed to",
+    () =>
+      Effect.gen(function* () {
+        const { tab, texts } = yield* fallbacksOf("acme/fallback-ui/missing");
+        const outer = "nothing provides feature/acme/absent-ui/outer";
+        const inner = "nothing provides feature/acme/absent-ui/inner";
+        const drawnIn = (turn: number) => [
+          `absent: ${outer}, turn ${turn}`,
+          `original: ${outer}/original, turn ${turn}`,
+          `bound: ${outer}, turn ${turn}`,
+          `outer: ${outer}, inner: ${inner}, turn ${turn}shown ${turn}`,
+          `waiting: Initial, inner: ${inner}, turn ${turn}bound: Initial, turn ${turn}`,
+          `failed: no layer, inner: ${inner}, turn ${turn}bound: no layer, turn ${turn}`,
+        ];
+        yield* settled(texts, (shown) => shown.length === 6);
+        expect(yield* texts).toStrictEqual(drawnIn(0));
+
+        yield* click(tab, "Next");
+        yield* settled(texts, (shown) => shown[0] !== drawnIn(0)[0]);
+        expect(yield* texts).toStrictEqual(drawnIn(1));
+      }).pipe(Effect.scoped),
+    120_000,
+  );
 });

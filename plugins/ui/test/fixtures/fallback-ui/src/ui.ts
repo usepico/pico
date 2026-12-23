@@ -1,7 +1,9 @@
 import * as Cause from "effect/Cause";
+import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
+import * as Component from "effect/ui/Component";
 import * as Feature from "effect/ui/Feature";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
@@ -10,8 +12,20 @@ import { UiPlugin } from "@usepico/ui/client";
 const props = Schema.Struct({ turn: Schema.Int });
 const still = { model: Schema.Struct({}), message: Schema.Never };
 
+// No plugin provides these two.
+class Absent extends Feature.Service<Absent>()("acme/absent-ui/outer", { props }) {}
+class AlsoAbsent extends Feature.Service<AlsoAbsent>()("acme/absent-ui/inner", { props }) {}
+const AbsentOriginal = UiPlugin.original(Absent);
+
+class Shown extends Feature.Service<Shown>()("acme/fallback-ui/shown", { props }) {}
 class NoInit extends Feature.Service<NoInit>()("acme/fallback-ui/no-init", { props }) {}
 class NoView extends Feature.Service<NoView>()("acme/fallback-ui/no-view", { props }) {}
+
+const shown = Html.component({ name: "Shown", props, ...still }).make({
+  init: () => ({}),
+  update: ($) => $.model,
+  view: (h) => h.p(`shown ${h.props.turn}`),
+});
 
 const noInit = Html.component({ name: "NoInit", props, ...still }).make({
   init: () => {
@@ -92,11 +106,83 @@ const failing = Html.component({
     ),
 });
 
-const FallbackUi = UiPlugin.api("acme/fallback-ui", { features: [NoInit, NoView, Failing] });
+const UnreadyMessage = UiSchema.TaggedEnum({ FailedLayer: {} });
 
-const rendered = [NoInit.toLayer(noInit), NoView.toLayer(noView)] as const;
+// A component below a Layer that is not ready. It draws only fallbacks, and a Feature inside one is
+// looked up in the context above that Layer, while a bound child waits for the Layer.
+const unready = (name: string, layer: Layer.Layer<never, string>) =>
+  Component.provide(
+    Html.component({
+      name,
+      props,
+      model: Schema.Struct({}),
+      message: UnreadyMessage,
+      children: ({ props }) => ({ bound: Component.child(AlsoAbsent, { key: "bound", props }) }),
+    }).make({
+      init: () => ({}),
+      update: ($) => $.model,
+      view: (h) =>
+        Absent.render(h, {
+          props: h.props,
+          fallback: (result) =>
+            h.div(
+              `${name}: ${why(result)}, `,
+              AlsoAbsent.render(h, {
+                props: h.props,
+                fallback: said(h, "inner", h.props.turn),
+              }),
+              h.children.bound({ fallback: said(h, "bound", h.props.turn) }),
+            ),
+        }),
+    }),
+    layer,
+    { onFailure: () => UnreadyMessage.FailedLayer() },
+  );
+
+const Waiting = unready("waiting", Layer.effectDiscard(Effect.never));
+const Failed = unready("failed", Layer.effectDiscard(Effect.fail("no layer")));
+
+class Missing extends Feature.Service<Missing>()("acme/fallback-ui/missing", {
+  props: Schema.Struct({}),
+}) {}
+
+const missing = Html.component({
+  name: "Missing",
+  props: Missing.props,
+  model: Schema.Struct({ turn: Schema.Int }),
+  message: PageMessage,
+  children: ({ model }) => ({ bound: Component.child(Absent, { key: "bound", props: model }) }),
+}).make({
+  init: () => ({ turn: 0 }),
+  update: ($) => $.evolve({ turn: (turn) => turn + 1 }),
+  view: (h, { turn }) =>
+    h.section.children(
+      h.button.on("click", PageMessage.ClickedNext()).children("Next"),
+      Absent.render(h, { key: "a", props: { turn }, fallback: said(h, "absent", turn) }),
+      AbsentOriginal.render(h, { props: { turn }, fallback: said(h, "original", turn) }),
+      h.children.bound({ fallback: said(h, "bound", turn) }),
+      Absent.render(h, {
+        key: "b",
+        props: { turn },
+        fallback: (result) =>
+          h.div(
+            `outer: ${why(result)}, `,
+            AlsoAbsent.render(h, { props: { turn }, fallback: said(h, "inner", turn) }),
+            Shown.render(h, { props: { turn }, fallback: said(h, "shown", turn) }),
+          ),
+      }),
+      Waiting(h, { props: { turn } }),
+      Failed(h, { props: { turn } }),
+    ),
+});
+
+const FallbackUi = UiPlugin.api("acme/fallback-ui", {
+  features: [Shown, NoInit, NoView, Failing, Missing],
+});
+
+const rendered = [Shown.toLayer(shown), NoInit.toLayer(noInit), NoView.toLayer(noView)] as const;
 
 export default UiPlugin.define(FallbackUi, {
-  features: Layer.mergeAll(Failing.toLayer(failing), ...rendered),
-  tabs: [Failing],
+  features: Layer.mergeAll(Failing.toLayer(failing), Missing.toLayer(missing), ...rendered),
+  tabs: [Failing, Missing],
 });

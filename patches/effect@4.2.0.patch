@@ -37,3 +37,102 @@ index 7433713198877f8f7b5b8503719d61e8636fc59d..46029fe86b0ecbbc1ca3eab3910d28d0
    const out = toNode(hook(finished));
    if (out._tag !== "Element") {
      throw new Error(`forward: the <${builder.tag}> was built into a ${out._tag}, and its hook has to return an element`);
+diff --git a/dist/ui/internal/boundRun.js b/dist/ui/internal/boundRun.js
+index 1929a2de4592f5395c7ec5304cfd38da9252468c..65c836e34ab11740f3eaaf02dbb429f2e4a79f76 100644
+--- a/dist/ui/internal/boundRun.js
++++ b/dist/ui/internal/boundRun.js
+@@ -238,9 +238,8 @@ const start = (owner, state, entry) => {
+       return;
+     }
+     const found = Context.getOrUndefined(ctx, component);
+-    if (found === undefined) {
+-      throw new Error(owner.path + ": nothing provides " + component.key);
+-    }
++    // A placement shows its fallback, with the cause from `Kernel.causeOf`.
++    if (found === undefined) return;
+     component = found.component;
+     env = {
+       ctx: Context.merge(ctx, found.context),
+diff --git a/dist/ui/internal/kernel.js b/dist/ui/internal/kernel.js
+index 9c2ce431c3c970a043ce6efdf1e04ce267e50308..85dd3fd1814f07841b889a5cea0ab6c8864a92df 100644
+--- a/dist/ui/internal/kernel.js
++++ b/dist/ui/internal/kernel.js
+@@ -657,12 +657,26 @@ const placersOf = record => {
+   return out;
+ };
+ /**
+- * Why `view`'s child can't be shown yet: its lazy load's failure, or
+- * `owner`'s missing Layer.
++ * Why `view`'s child can't be shown yet: its lazy load's failure, a feature
++ * nothing provides, or `owner`'s missing Layer.
+  *
+  * @internal
+  */
+-export const causeOf = (owner, view) => view.component["~cause"]?.() ?? owner.env.cause;
++export const causeOf = (owner, view) => view.component["~cause"]?.() ?? missing(owner, view.bound === undefined ? envFor(owner) : owner.env, view.component) ?? owner.env.cause;
++// The env a child `owner`'s view declares starts from. In a fallback it is the nearest one that is ready, as `owner`'s own isn't.
++const envFor = owner => {
++  let env = owner.env;
++  if (owner === fallen) {
++    while (env.ctx === undefined && env.parent !== undefined) {
++      env = env.parent;
++    }
++  }
++  return env;
++};
++const missing = (owner, { ctx }, component) => {
++  if (ctx === undefined || !(FeatureId in component) || Context.getOrUndefined(ctx, component) !== undefined) return undefined;
++  return Cause.die(new Error(owner.path + ": nothing provides " + component.key));
++};
+ /**
+  * Shows `view`'s fallback in place of a child that can't be shown yet.
+  *
+@@ -825,12 +839,7 @@ export const mountChild = (owner, rec, parent) => {
+     return view.bound.mount(owner, rec, parent);
+   }
+   let component = view.component;
+-  let env = owner.env;
+-  if (owner === fallen) {
+-    while (env.ctx === undefined && env.parent !== undefined) {
+-      env = env.parent;
+-    }
+-  }
++  let env = envFor(owner);
+   const at = slot;
+   let held;
+   const loaded = component["~load"] === undefined ? component : component["~load"](owner, rec, at);
+@@ -847,14 +856,15 @@ export const mountChild = (owner, rec, parent) => {
+     } else {
+       const found = Context.getOrUndefined(ctx, component);
+       if (found === undefined) {
+-        throw new Error(owner.path + ": nothing provides " + component.key);
++        held = showFallback(owner, view, missing(owner, env, component), parent);
++      } else {
++        component = found.component;
++        env = {
++          ctx: Context.merge(ctx, found.context),
++          cause: undefined,
++          waiting: []
++        };
+       }
+-      component = found.component;
+-      env = {
+-        ctx: Context.merge(ctx, found.context),
+-        cause: undefined,
+-        waiting: []
+-      };
+     }
+   } else if (loaded === null || owner.tree.host.hold?.(owner, rec, at, component)) {
+     held = create(owner, heldText);
+@@ -1102,7 +1112,10 @@ export const patchChild = (inst, old, view) => {
+   if (shown !== undefined) {
+     // The host settles a held child with the latest view.
+     if (shown[0].v === heldText) return old;
+-    shown[0] = child === inst ? inFallback(inst, () => patch(inst, shown[0], fallbackOf(inst, view, causeOf(inst, view)))) : patch(inst, shown[0], fallbackOf(inst, view, child.failure));
++    // Read before `inFallback`, which changes the env `causeOf` looks in.
++    const cause = child === inst ? causeOf(inst, view) : child.failure;
++    const next = () => patch(inst, shown[0], fallbackOf(inst, view, cause));
++    shown[0] = child === inst ? inFallback(inst, next) : next();
+     return old;
+   }
+   const changed = applyProps(child, view.props);

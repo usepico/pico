@@ -12,6 +12,7 @@ import {
   exists,
   hours,
   macrotasks,
+  manyFiles,
   modeOf,
   namesIn,
   opened,
@@ -23,16 +24,11 @@ import {
   S2,
   scratchOf,
   scriptedModels,
+  swept,
   symlink,
   tempDir,
+  warningsInto,
 } from "../test/scratch.ts";
-
-const manyFiles = (path: string) =>
-  Effect.forEach(
-    Array.from({ length: 1500 }, (_, at) => `${path}/${at % 30}/${at}/file`),
-    (file) => put(file),
-    { concurrency: 32, discard: true },
-  );
 
 const untilMovedAway = (dir: string) =>
   Effect.repeat(namesIn(`${dir}/scratch`), {
@@ -186,24 +182,29 @@ describe("deleting a session", () => {
       }).pipe(Effect.scoped),
   );
 
-  it.effect("answers Deleted while the hourly sweep removes the same directory", () =>
-    Effect.gen(function* () {
-      const dir = yield* tempDir;
-      const seen = yield* asUi(
-        dir,
-        yield* scriptedModels,
-        Effect.gen(function* () {
-          yield* opened(S1);
-          yield* manyFiles(scratchOf(dir, S1));
-          yield* archive(S1);
-          yield* hours(71);
-          yield* TestClock.adjust("1 hour");
-          yield* untilMovedAway(dir);
-          const { _tag } = yield* remove(S1);
-          return { _tag, left: yield* namesIn(`${dir}/scratch`) };
-        }),
-      );
-      expect(seen).toStrictEqual({ _tag: "Deleted", left: [] });
-    }).pipe(Effect.scoped),
+  it.effect(
+    "answers Deleted while the hourly sweep removes the same directory, and neither fails",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const lines: Array<string> = [];
+        const seen = yield* asUi(
+          dir,
+          yield* scriptedModels,
+          Effect.gen(function* () {
+            yield* opened(S1);
+            yield* manyFiles(scratchOf(dir, S1));
+            yield* archive(S1);
+            yield* hours(71);
+            yield* TestClock.adjust("1 hour");
+            yield* untilMovedAway(dir);
+            const { _tag } = yield* remove(S1);
+            yield* swept;
+            return { _tag, left: yield* namesIn(`${dir}/scratch`) };
+          }),
+        ).pipe(Effect.provide(warningsInto(lines)));
+        expect(lines).toStrictEqual([]);
+        expect(seen).toStrictEqual({ _tag: "Deleted", left: [] });
+      }).pipe(Effect.scoped),
   );
 });

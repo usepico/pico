@@ -14,6 +14,7 @@ import {
   exists,
   hours,
   macrotasks,
+  manyFiles,
   namesIn,
   nextRequest,
   opened,
@@ -202,7 +203,7 @@ describe("the hourly sweep of the scratch directories", () => {
   );
 
   it.effect(
-    "leaves the new directory of a session unarchived while the sweep decides on it, which is empty when the model gets the request",
+    "leaves the new directory of a session unarchived while the sweep decides on it, which is empty when the model gets the request, before the old one is gone",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
@@ -216,11 +217,7 @@ describe("the hourly sweep of the scratch directories", () => {
           models,
           Effect.gen(function* () {
             yield* opened(S1);
-            yield* Effect.forEach(
-              Array.from({ length: 600 }, (_, at) => `${scratchOf(dir, S1)}/${at}/file`),
-              (path) => put(path),
-              { concurrency: 32, discard: true },
-            );
+            yield* manyFiles(scratchOf(dir, S1));
             yield* archive(S1);
             yield* hours(71);
             holding = true;
@@ -232,11 +229,13 @@ describe("the hourly sweep of the scratch directories", () => {
             yield* Deferred.succeed(lookedUp, undefined);
             yield* nextRequest(models);
             const empty = yield* namesIn(scratchOf(dir, S1));
+            const stillRemoving = (yield* namesIn(`${dir}/scratch`)).length === 2;
             yield* put(`${scratchOf(dir, S1)}/new`);
             yield* Fiber.join(sending);
             yield* swept;
             return {
               empty,
+              stillRemoving,
               left: yield* namesIn(`${dir}/scratch`),
               files: yield* namesIn(scratchOf(dir, S1)),
             };
@@ -250,7 +249,7 @@ describe("the hourly sweep of the scratch directories", () => {
             beforeRequest: Effect.suspend(() => Deferred.succeed(requesting, undefined)),
           },
         );
-        expect(seen).toStrictEqual({ empty: [], left: [S1], files: ["new"] });
+        expect(seen).toStrictEqual({ empty: [], stillRemoving: true, left: [S1], files: ["new"] });
       }).pipe(Effect.scoped),
   );
 });

@@ -164,3 +164,11 @@ export const macrotasks = Effect.repeat(
   Effect.promise(() => new Promise((resolve) => setImmediate(resolve))),
   { times: 50 },
 );
+
+// Fills a directory with so many files that a test acts while pico/scratch still removes them.
+export const manyFiles = (path: string) =>
+  Effect.forEach(
+    Array.from({ length: 1500 }, (_, at) => `${path}/${at % 30}/${at}/file`),
+    (file) => put(file),
+    { concurrency: 32, discard: true },
+  );

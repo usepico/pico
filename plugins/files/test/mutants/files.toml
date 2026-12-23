@@ -17,7 +17,7 @@ catcher = { test = 'plugins/files/src/loop.test.ts', title = 'shows the model re
 [[mutant]]
 id = 'files: the stored output keeps the text'
 file = 'plugins/files/src/index.ts'
-find = 'text: "text",'
+find = 'outputField: "text",'
 replace = ''
 catcher = { test = 'plugins/files/src/loop.test.ts', title = "reads a file relative to the session's cwd, shows the model the numbered text, and stores the action and the output without the text, also for a REM that deletes the file the session read" }
 

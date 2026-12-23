@@ -46,12 +46,12 @@ export const withContext = (
       ]);
 
 const succeeded = (tool: RegisteredTool, output: Schema.Json, warn: Warn) => {
-  if (tool.text === undefined) return Effect.succeed(shown(output));
-  const picked = shownBy(tool.text, output);
+  if (tool.outputField === undefined) return Effect.succeed(shown(output));
+  const picked = shownBy(tool.outputField, output);
   return picked === undefined
     ? Effect.as(
         warn(
-          `the tool ${tool.tool} of ${tool.action} answered no string field ${tool.text}: the model reads its whole output`,
+          `the tool ${tool.tool} of ${tool.action} answered no string field ${tool.outputField}: the model reads its whole output`,
         ),
         shown(output),
       )

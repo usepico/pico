@@ -23,7 +23,7 @@ const echoGroup = (mode: "eager" | "deferred"): ToolGroup => ({
       action: EchoApi.actions.echo.name,
       mode,
       context: ["cwd", "session"],
-      text: "text",
+      outputField: "text",
     },
   ],
 });
@@ -37,9 +37,9 @@ const pathOnly = {
 const pathOnlyText =
   '{"type":"object","properties":{"path":{"type":"string"}},"required":["path"],"additionalProperties":false}';
 
-describe("a tool with context and text", () => {
+describe("a tool with context and outputField", () => {
   it.effect(
-    "fills cwd and session into the action's input, shows the model a schema without them, and stores the action and its output without the text field, and fills nothing into a tool on the same action that declares no context, and shows the model its cwd and session",
+    "fills cwd and session into the action's input, shows the model a schema without them, and stores the action and its output without the outputField, and fills nothing into a tool on the same action that declares no context, and shows the model its cwd and session",
     () =>
       Effect.gen(function* () {
         const echo = echoPlugin([
@@ -149,7 +149,7 @@ describe("a tool with context and text", () => {
   );
 
   it.effect(
-    "ignores a context field the action's input lacks, and a text field that its output lacks or holds as a non-string, or a string output, with a warning each, logged once",
+    "ignores a context field the action's input lacks, and an outputField that its output lacks or holds as a non-string, or a string output, with a warning each, logged once",
     () =>
       Effect.gen(function* () {
         const warnings: Array<string> = [];
@@ -164,20 +164,30 @@ describe("a tool with context and text", () => {
                 mode: "eager",
                 context: ["cwd"],
               },
-              { tool: "bare_text", action: EchoApi.actions.bare.name, mode: "eager", text: "text" },
+              {
+                tool: "bare_text",
+                action: EchoApi.actions.bare.name,
+                mode: "eager",
+                outputField: "text",
+              },
               {
                 tool: "nothing_text",
                 action: EchoApi.actions.nothing.name,
                 mode: "eager",
-                text: "text",
+                outputField: "text",
               },
               {
                 tool: "count_text",
                 action: EchoApi.actions.count.name,
                 mode: "eager",
-                text: "text",
+                outputField: "text",
               },
-              { tool: "hi_text", action: EchoApi.actions.hi.name, mode: "eager", text: "text" },
+              {
+                tool: "hi_text",
+                action: EchoApi.actions.hi.name,
+                mode: "eager",
+                outputField: "text",
+              },
             ],
           },
         ]);

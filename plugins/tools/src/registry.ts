@@ -14,7 +14,7 @@ export interface RegisteredTool {
   readonly description: string;
   readonly input: Tool["input"];
   readonly context: ReadonlyArray<ContextField>;
-  readonly text?: string;
+  readonly outputField?: string;
 }
 
 export interface RegisteredGroup {
@@ -43,7 +43,7 @@ interface Callable {
   readonly description: string;
   readonly input: Tool["input"];
   readonly context: ReadonlyArray<ContextField>;
-  readonly text: string | undefined;
+  readonly outputField: string | undefined;
 }
 
 const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -53,13 +53,14 @@ const groupKey = ({ group, description, tools }: ToolGroup) =>
     group,
     description,
     tools
-      .map(({ tool, action, mode, context = [], text = null }) =>
-        JSON.stringify([action, tool, mode, context, text]),
+      .map(({ tool, action, mode, context = [], outputField = null }) =>
+        JSON.stringify([action, tool, mode, context, outputField]),
       )
       .toSorted(byText),
   ]);
 
-const settings = ({ context, text }: Callable) => JSON.stringify([context, text ?? null]);
+const settings = ({ context, outputField }: Callable) =>
+  JSON.stringify([context, outputField ?? null]);
 
 const byAction = (a: Callable, b: Callable) =>
   byText(a.action, b.action) ||
@@ -98,7 +99,7 @@ const callable = (groups: ReadonlyArray<ToolGroup>, catalog: ReadonlyArray<Catal
   const warnings: Array<string> = [];
   const tools: Array<Callable> = [];
   for (const [at, group] of groups.entries())
-    for (const { tool, action, mode, context = [], text } of group.tools) {
+    for (const { tool, action, mode, context = [], outputField } of group.tools) {
       const entry = actions.get(action);
       const left = `the tool ${tool} of the group ${group.group} is left out`;
       if (entry === undefined) warnings.push(`${left}: no plugin defines its action ${action}`);
@@ -123,7 +124,7 @@ const callable = (groups: ReadonlyArray<ToolGroup>, catalog: ReadonlyArray<Catal
           description: entry.description,
           input: without(input, filled),
           context: filled,
-          text,
+          outputField,
         });
       }
     }
@@ -220,7 +221,7 @@ export const registryOf = (
         description: each.description,
         input: each.input,
         context: each.context,
-        ...(each.text === undefined ? {} : { text: each.text }),
+        ...(each.outputField === undefined ? {} : { outputField: each.outputField }),
       },
     ]),
   );

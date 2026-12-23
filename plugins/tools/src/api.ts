@@ -6,15 +6,31 @@ import { SessionId } from "@usepico/transcript/api";
 export const ExposedTool = Schema.Struct({
   tool: Schema.String,
   action: ActionName,
-  mode: Schema.Literals(["eager", "deferred"]),
-  context: Schema.optionalKey(Schema.Array(Schema.Literals(["cwd", "session"]))),
-  text: Schema.optionalKey(Schema.String),
+  mode: Schema.Literals(["eager", "deferred"]).annotate({
+    description:
+      "eager: the model gets the tool in every request. deferred: the system prompt names the tool under its group; the model finds it with tool_search and calls it with tool_run.",
+  }),
+  context: Schema.optionalKey(
+    Schema.Array(Schema.Literals(["cwd", "session"])).annotate({
+      description:
+        "Input fields pico/tools fills from the tool call, replacing any value the model gave. The schema the model sees leaves them out.",
+    }),
+  ),
+  outputField: Schema.optionalKey(
+    Schema.String.annotate({
+      description:
+        "Name of a string field of the action's output. The model reads that field's value as the tool's result, and the stored output keeps the other fields. Without outputField, the model reads a string output as it is and any other output as JSON.",
+    }),
+  ),
 });
 export type ExposedTool = typeof ExposedTool.Type;
 
 export const ToolGroup = Schema.Struct({
   group: Schema.String,
-  description: Schema.String,
+  description: Schema.String.annotate({
+    description:
+      "What the group's tools do, in one line. The model reads it in the system prompt beside the names of the group's deferred tools; it does not see it for eager tools.",
+  }),
   tools: Schema.Array(ExposedTool),
 });
 export type ToolGroup = typeof ToolGroup.Type;
@@ -47,7 +63,7 @@ export const ToolsApi = Plugin.api("pico/tools", {
     }),
     search: Action.query({
       description:
-        "Search a session's tools, the ones run takes, by words. Answers every match, best first, each with its name, description and input JSON Schema without context fields; a tool named exactly the query comes first. tool_search ranks the same way and answers the first 5.",
+        "Search a session's tools, the ones run takes, by words. Answers every match, best first, each with its name, description and input JSON Schema without context fields; a tool named exactly the query comes first. tool_search covers only the deferred ones and answers the first 5.",
       input: Schema.Struct({
         ...Where,
         query: Schema.String,
@@ -58,7 +74,7 @@ export const ToolsApi = Plugin.api("pico/tools", {
   hooks: {
     expose: Hook.define({
       description:
-        "Runs for each model request and tool call of a session, and each run and search, to collect the tools the session's model may call, as groups; groups starts empty. The model gets each eager tool in every request; it sees a deferred tool's name under its group in the system prompt and calls it through tool_search and tool_run. context lists the input fields pico/tools fills from the tool call, cwd and session, replacing any value the model gave and leaving them out of the schema the model sees. text names a string field of the action's output that the model reads, which pico/loop then leaves out of the stored output; without text, a string output is the text and any other output is read as JSON. Extend handlers append groups of their own tools; filter handlers may drop groups, or tools from a group. A tool name that another tool has, that is not valid, or that is tool_search or tool_run is renamed after its action, and a repeated group name gets a number.",
+        "Runs for each model request and tool call of a session, and each run, search and pico/loop/render, to collect the tools the session's model may call, as groups; groups starts empty. Extend handlers append groups of their own tools; filter handlers may drop groups, or tools from a group. A tool name that another tool has, that is not valid, or that is tool_search or tool_run is renamed after its action, and a repeated group name gets a number.",
       value: Schema.Struct({
         session: SessionId,
         cwd: Schema.String,

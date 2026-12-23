@@ -7,7 +7,7 @@ const tool = (name: string, action: "spawn" | "send"): ExposedTool => ({
   action: SessionsApi.actions[action].name,
   mode: "eager",
   context: ["session"],
-  text: "text",
+  outputField: "text",
 });
 
 export const sessionsGroup: ToolGroup = {

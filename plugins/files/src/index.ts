@@ -15,7 +15,7 @@ const tool = (name: "read" | "edit" | "write") =>
     action: FilesApi.actions[name].name,
     mode: "eager",
     context: ["cwd", "session"],
-    text: "text",
+    outputField: "text",
   }) as const;
 
 const filesGroup: ToolGroup = {

@@ -32,7 +32,7 @@ const echoGroup: ToolGroup = {
       action: EchoApi.actions.echo.name,
       mode: "eager",
       context: ["cwd", "session"],
-      text: "text",
+      outputField: "text",
     },
     { tool: "say", action: EchoApi.actions.hi.name, mode: "eager" },
     { tool: "say", action: EchoApi.actions.count.name, mode: "eager" },
@@ -93,7 +93,7 @@ const kernelWith = <A>(script: Parameters<typeof withKernel<A>>[2]) =>
 
 describe("pico/tools/run", () => {
   it.effect(
-    "answers the output of an eager or a deferred tool's action as it is, text field included, with the tool's context fields filled from session and cwd; fails on a name no tool has with the closest names, on a tool the expose hook hides from the session as on such a name, and on a renamed tool with its new names, naming no action; and fails when the action fails, with the tool, the code and the message, the action named as the tool: invalid input, a failure of the action, and a call the action-call hook blocks",
+    "answers the output of an eager or a deferred tool's action as it is, outputField included, with the tool's context fields filled from session and cwd; fails on a name no tool has with the closest names, on a tool the expose hook hides from the session as on such a name, and on a renamed tool with its new names, naming no action; and fails when the action fails, with the tool, the code and the message, the action named as the tool: invalid input, a failure of the action, and a call the action-call hook blocks",
     () =>
       Effect.gen(function* () {
         const { result, inputs } = yield* kernelWith(

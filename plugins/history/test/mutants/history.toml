@@ -458,8 +458,12 @@ catcher = { test = 'plugins/history/src/tools.test.ts', title = "history_search 
 [[mutant]]
 id = 'history: history_read is eager'
 file = 'plugins/history/src/index.ts'
-find = '{ tool: "history_read", action: HistoryApi.actions.read.name, mode: "deferred", text: "text" },'
-replace = '{ tool: "history_read", action: HistoryApi.actions.read.name, mode: "eager", text: "text" },'
+find = '''
+      action: HistoryApi.actions.read.name,
+      mode: "deferred",'''
+replace = '''
+      action: HistoryApi.actions.read.name,
+      mode: "eager",'''
 catcher = { test = 'plugins/history/src/tools.test.ts', title = "history_search and history_read are deferred tools of the history group that describe their defaults and filters, and the model fills no session into history_search" }
 
 [[mutant]]
@@ -476,8 +480,11 @@ catcher = { test = 'plugins/history/src/tools.test.ts', title = "history_search 
 [[mutant]]
 id = 'history: the model reads the tools output as JSON'
 file = 'plugins/history/src/index.ts'
-find = '{ tool: "history_read", action: HistoryApi.actions.read.name, mode: "deferred", text: "text" },'
-replace = '{ tool: "history_read", action: HistoryApi.actions.read.name, mode: "deferred" },'
+find = '''
+      mode: "deferred",
+      outputField: "text",'''
+replace = '''
+      mode: "deferred",'''
 catcher = { test = 'plugins/history/src/tools.test.ts', title = "a model that calls history_search and history_read through pico/loop reads each match's session, seq, local time, role and sender with its own marked, and messages cut at 2000 characters, and the transcript keeps their output whole" }
 
 [[mutant]]

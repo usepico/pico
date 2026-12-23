@@ -1,0 +1,292 @@
+import { expect, layer } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { tempDir } from "@usepico/kernel/testing";
+import { Theme } from "@usepico/ui/client";
+import { makeDirectory, readFile, writeFile } from "../test/daemon.ts";
+import { BuiltApp, envWith, openApp, type Window } from "../test/electron.ts";
+import { openFromMenu, panels, promise, settled, tabIn } from "../test/layout-window.ts";
+import { FirstParty, picoHomeWith, replyTo, scriptOn, startDaemon } from "../test/pico.ts";
+
+const model = { provider: "anthropic", model: "claude-fable-5" };
+const s1 = "01KDVDNA006WS0A7AS7VS1T4S1";
+const tree = "pico/workspaces-ui/tree";
+
+const enabled = (name: string, on: boolean) => `[plugins."${name}"]\nenabled = ${on}\n`;
+
+// A home whose workspace demo holds s1, with one message the model answered, and pico.toml's extra
+// tables.
+const demoHome = (extraToml = "") =>
+  Effect.gen(function* () {
+    const home = yield* picoHomeWith(extraToml);
+    const daemon = yield* startDaemon(home);
+    const script = yield* scriptOn(home.home);
+    const project = `${home.dir}/demo`;
+    yield* makeDirectory(project);
+    const { id } = (yield* script("pico/workspaces/create", {
+      name: "demo",
+      projects: [project],
+    })) as { readonly id: string };
+    yield* script("pico/loop/create", { id: s1, cwd: project, model });
+    yield* script("pico/workspaces/open", { workspace: id, session: s1 });
+    yield* script("pico/loop/send", {
+      session: s1,
+      id: "01KDVDNAZ9GMVY4WD7SY5WX001",
+      text: "first",
+    });
+    return { home, daemon };
+  });
+
+const launch = (home: string) =>
+  Effect.gen(function* () {
+    return yield* openApp(yield* BuiltApp, {
+      userData: yield* tempDir,
+      args: ["--home", home],
+      env: envWith(yield* tempDir),
+    });
+  });
+
+// Playwright emulates a light appearance until told not to, which would hide the system's.
+const appearance = ({ app, page }: Window, scheme: "light" | "dark") =>
+  promise(async () => {
+    await page.emulateMedia({ colorScheme: null });
+    await app.evaluate(({ nativeTheme }, source) => {
+      nativeTheme.themeSource = source;
+    }, scheme);
+  });
+
+// How getComputedStyle answers a color given as #rrggbb.
+const rgbOf = (hex: string) =>
+  `rgb(${[1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16)).join(", ")})`;
+
+const token = ({ page }: Window, name: string) =>
+  promise(() =>
+    page.evaluate(
+      (property) => getComputedStyle(document.documentElement).getPropertyValue(property),
+      `--${name}`,
+    ),
+  );
+
+const tokenIs = (window: Window, name: string, value: string) =>
+  settled(token(window, name), (shown) => shown === value);
+
+const computed = (window: Window, selector: string, property: string) =>
+  promise(() =>
+    window.page
+      .locator(selector)
+      .first()
+      .evaluate((element, name) => getComputedStyle(element).getPropertyValue(name), property),
+  );
+
+const consoleOf = ({ page }: Window) =>
+  Effect.sync(() => {
+    const messages: Array<string> = [];
+    page.on("console", (message) => messages.push(message.text()));
+    return messages;
+  });
+
+const statusOf = ({ page }: Window) =>
+  promise(() => page.locator("#root").getByRole("status").innerText());
+
+// Opens the tree from the + menu and s1's conversation beside it.
+const openS1 = (window: Window) =>
+  Effect.gen(function* () {
+    yield* settled(panels(window), (shown) => shown.length === 1);
+    yield* openFromMenu(window, 0, tree);
+    const nav = window.page.locator('nav[aria-label="Sessions"]');
+    yield* promise(() => nav.getByRole("button", { name: s1 }).click());
+    yield* promise(() =>
+      window.page
+        .locator(`section[aria-label="Session ${s1}"]`)
+        .getByText(replyTo("first"))
+        .waitFor({ timeout: 5_000 }),
+    );
+  });
+
+const defaults = Theme.defaults;
+
+layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
+  excludeTestServices: true,
+  timeout: "3 minutes",
+})("the theme and the plugins' stylesheets in the desktop window", (it) => {
+  it.effect(
+    "follows the system appearance with pico/ui's default tokens, on the page, the user's message and the session tree",
+    () =>
+      Effect.gen(function* () {
+        const { home } = yield* demoHome();
+        const window = yield* launch(home.home);
+        yield* appearance(window, "light");
+        yield* openS1(window);
+        const bubble = `[aria-label="User"] > p`;
+        const session = `nav[aria-label="Sessions"] button`;
+
+        for (const scheme of ["light", "dark"] as const) {
+          yield* appearance(window, scheme);
+          yield* tokenIs(window, "background", rgbOf(defaults["background"]?.[scheme] ?? ""));
+          expect(yield* computed(window, "body", "background-color")).toBe(
+            rgbOf(defaults["background"]?.[scheme] ?? ""),
+          );
+          expect(yield* token(window, "card")).toBe(rgbOf(defaults["card"]?.[scheme] ?? ""));
+          expect(yield* computed(window, bubble, "background-color")).toBe(
+            rgbOf(defaults["card"]?.[scheme] ?? ""),
+          );
+          yield* promise(() => window.page.locator(session).first().hover());
+          expect(yield* computed(window, session, "background-color")).toBe(
+            rgbOf(defaults["muted"]?.[scheme] ?? ""),
+          );
+          yield* promise(() => window.page.mouse.move(0, 0));
+        }
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
+    "applies the card color and the token of acme/solarized-ui, skips the handler of acme/token-thief-ui that adds --glow with a warning naming it, and brings back the default card once acme/solarized-ui is off and pico restarts",
+    () =>
+      Effect.gen(function* () {
+        const toml = [
+          enabled("@acme/solarized-ui", true),
+          enabled("@acme/token-thief-ui", true),
+        ].join("");
+        const { home, daemon } = yield* demoHome(toml);
+        const window = yield* launch(home.home);
+        const messages = yield* consoleOf(window);
+        yield* appearance(window, "light");
+        yield* openS1(window);
+        yield* tokenIs(window, "card", rgbOf("#eee8d5"));
+        expect(yield* computed(window, `[aria-label="User"] > p`, "background-color")).toBe(
+          rgbOf("#eee8d5"),
+        );
+        expect(yield* token(window, "acme-solarized-ui-glow")).toBe("light-dark(#b58900, #cb4b16)");
+        expect(yield* token(window, "glow")).toBe("");
+        expect(
+          messages.filter((message) => message.includes("the pico/ui/theme handler of")),
+        ).toStrictEqual([
+          expect.stringContaining(
+            "the pico/ui/theme handler of acme/token-thief-ui failed; the hook goes on without it: it added the token --glow, which is outside --acme-token-thief-ui-",
+          ),
+        ]);
+        yield* appearance(window, "dark");
+        yield* tokenIs(window, "card", rgbOf("#073642"));
+
+        yield* daemon.stop;
+        yield* settled(statusOf(window), (status) => status === "Disconnected");
+        const file = `${home.home}/user/pico.toml`;
+        yield* writeFile(
+          file,
+          (yield* readFile(file)).replace(
+            enabled("@acme/solarized-ui", true),
+            enabled("@acme/solarized-ui", false),
+          ),
+        );
+        yield* startDaemon(home);
+        yield* settled(statusOf(window), (status) => status === "Connected");
+        yield* settled(
+          token(window, "card"),
+          (card) => card === rgbOf(defaults["card"]?.dark ?? ""),
+        );
+        expect(yield* token(window, "acme-solarized-ui-glow")).toBe("");
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
+    "keeps pico/ui's default of a token that acme/bare-ui's handler leaves out, in the dark appearance as in the light",
+    () =>
+      Effect.gen(function* () {
+        const { home } = yield* demoHome(enabled("@acme/bare-ui", true));
+        const window = yield* launch(home.home);
+        yield* appearance(window, "dark");
+        yield* tokenIs(window, "acme-bare-ui-ran", "yes");
+        expect(yield* token(window, "card")).toBe(rgbOf(defaults["card"]?.dark ?? ""));
+        yield* appearance(window, "light");
+        yield* tokenIs(window, "card", rgbOf(defaults["card"]?.light ?? ""));
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
+    "puts each plugin's CSS in a <style> named for it, with its classes scoped so that the .title of acme/swatch-a-ui and of acme/swatch-b-ui each keep their own color, and applies :hover",
+    () =>
+      Effect.gen(function* () {
+        const toml = [enabled("@acme/swatch-a-ui", true), enabled("@acme/swatch-b-ui", true)].join(
+          "",
+        );
+        const { home } = yield* demoHome(toml);
+        const window = yield* launch(home.home);
+        yield* appearance(window, "light");
+        yield* settled(panels(window), (shown) => shown.length === 1);
+        yield* openFromMenu(window, 0, "acme/swatch-a-ui/swatch");
+        yield* openFromMenu(window, 0, "acme/swatch-b-ui/swatch");
+        yield* settled(panels(window), (shown) => shown[0]?.length === 2);
+        expect(
+          yield* promise(() =>
+            window.page.evaluate(() =>
+              [...document.head.querySelectorAll('style[data-plugin^="acme/"]')].map((style) =>
+                style.getAttribute("data-plugin"),
+              ),
+            ),
+          ),
+        ).toStrictEqual(["acme/swatch-a-ui", "acme/swatch-b-ui"]);
+
+        const a = '[aria-label="Swatch A"]';
+        const b = '[aria-label="Swatch B"]';
+        const classOf = (selector: string) =>
+          promise(() => window.page.locator(selector).first().getAttribute("class"));
+        expect(yield* classOf(a)).toMatch(/^acme_swatch-a-ui__[0-9a-f]{16}_row$/u);
+        expect(yield* classOf(`${a} > p`)).not.toBe(yield* classOf(`${b} > p`));
+        expect(yield* computed(window, `${a} > p`, "color")).toBe(
+          rgbOf(defaults["primary"]?.light ?? ""),
+        );
+        expect(yield* computed(window, `${b} > p`, "color")).toBe(
+          rgbOf(defaults["destructive"]?.light ?? ""),
+        );
+
+        yield* promise(() => tabIn(window, 0, "acme/swatch-a-ui/swatch").click());
+        expect(yield* computed(window, a, "background-color")).toBe("rgba(0, 0, 0, 0)");
+        yield* promise(() => window.page.locator(a).hover());
+        expect(yield* computed(window, a, "background-color")).toBe(
+          rgbOf(defaults["muted"]?.light ?? ""),
+        );
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
+    "shows what the + menu says about a replaced Feature in the muted color and why a plugin is broken in the destructive one",
+    () =>
+      Effect.gen(function* () {
+        const toml = [enabled("@acme/bubbles-ui", true), enabled("@acme/bad-ui", true)].join("");
+        const { home } = yield* demoHome(toml);
+        const window = yield* launch(home.home);
+        yield* appearance(window, "light");
+        yield* settled(panels(window), (shown) => shown.length === 1);
+        yield* promise(() => window.page.getByRole("button", { name: "Open a tab" }).click());
+        yield* promise(() => window.page.getByRole("menuitem", { name: tree }).waitFor());
+        expect(yield* computed(window, ".pico-menu-notice", "color")).toBe(
+          rgbOf(defaults["muted-foreground"]?.light ?? ""),
+        );
+        expect(yield* computed(window, ".pico-menu-problem", "color")).toBe(
+          rgbOf(defaults["destructive"]?.light ?? ""),
+        );
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
+    "says in the muted color that the + menu has nothing to open",
+    () =>
+      Effect.gen(function* () {
+        const { home } = yield* demoHome(enabled("@usepico/workspaces-ui", false));
+        const window = yield* launch(home.home);
+        yield* appearance(window, "light");
+        yield* settled(panels(window), (shown) => shown.length === 1);
+        yield* promise(() => window.page.getByRole("button", { name: "Open a tab" }).click());
+        yield* promise(() => window.page.getByText("Nothing to open").waitFor());
+        expect(yield* computed(window, ".pico-menu-empty", "color")).toBe(
+          rgbOf(defaults["muted-foreground"]?.light ?? ""),
+        );
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+});

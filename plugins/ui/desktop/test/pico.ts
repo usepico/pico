@@ -36,14 +36,19 @@ const finished = (command: ReadonlyArray<string>) =>
 // off until its home's pico.toml turns it on.
 const fixtures = [
   "bad-ui",
+  "bare-ui",
   "broken-ui",
   "bubbles-ui",
   "fancy-chat-ui",
   "liar-ui",
   "notes-ui",
   "rival-chat-ui",
+  "solarized-ui",
   "squatter-ui",
+  "swatch-a-ui",
+  "swatch-b-ui",
   "thief-ui",
+  "token-thief-ui",
 ];
 
 // The directory install-plugins installed every plugin of this checkout into, as plugins/ and

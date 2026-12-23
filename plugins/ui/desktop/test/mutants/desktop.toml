@@ -1023,3 +1023,73 @@ find = '''              Option.flatMap(
               ),'''
 replace = '''              Option.flatMap(Schema.decodeUnknownOption(feature.props)({}), (props) => Option.some<unknown>(props)),'''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "opens from a Panel's + menu, opened before the plugins arrive, a Feature with the props its schema decodes from none, as the tab Layout.open opens with those props, and offers no Feature whose props need a field" }
+
+[[mutant]]
+id = 'desktop theme: a token whose light and dark values differ is written as its light value'
+file = 'plugins/ui/desktop/src/page/theme.ts'
+find = 'light === dark ? light : `light-dark(${light}, ${dark})`'
+replace = 'light'
+catcher = { test = 'plugins/ui/desktop/src/page/theme.test.ts', title = 'writes each token on the root as a custom property, as light-dark() of its values when they differ, and removes a token it wrote before that is gone' }
+
+[[mutant]]
+id = 'desktop theme: a token the theme no longer has stays on the root'
+file = 'plugins/ui/desktop/src/page/theme.ts'
+find = '  for (const name of written) if (!names.has(name)) root.style.removeProperty(name);'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/theme.test.ts', title = 'writes each token on the root as a custom property, as light-dark() of its values when they differ, and removes a token it wrote before that is gone' }
+
+[[mutant]]
+id = "desktop theme: a plugin's <style> does not name its plugin"
+file = 'plugins/ui/desktop/src/page/theme.ts'
+find = 'style.dataset["plugin"] = plugin;'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/theme.test.ts', title = "writes the theme hook's value with the loaded plugins' handlers and puts each loaded plugin's stylesheet in a <style> named for it, again each time the plugins change" }
+
+[[mutant]]
+id = "desktop theme: pico/ui's color tokens are not registered as colors"
+file = 'plugins/ui/desktop/src/page/window.ts'
+find = '  registerColors();'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/theme.large.test.ts', harness = 'vitest-large', title = "follows the system appearance with pico/ui's default tokens, on the page, the user's message and the session tree" }
+
+[[mutant]]
+id = 'desktop theme: the window never runs the theme hook'
+file = 'plugins/ui/desktop/src/page/window.ts'
+find = '          Layer.effectDiscard(showTheme(document.documentElement, written)),'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/theme.large.test.ts', harness = 'vitest-large', title = "applies the card color and the token of acme/solarized-ui, skips the handler of acme/token-thief-ui that adds --glow with a warning naming it, and brings back the default card once acme/solarized-ui is off and pico restarts" }
+
+[[mutant]]
+id = "desktop theme: a default token the theme leaves out falls to its registered light value"
+file = 'plugins/ui/desktop/src/page/theme.ts'
+find = 'written = writeTokens(root, { ...Theme.defaults, ...tokens }, written);'
+replace = 'written = writeTokens(root, tokens, written);'
+catcher = { test = 'plugins/ui/desktop/src/theme.large.test.ts', harness = 'vitest-large', title = "keeps pico/ui's default of a token that acme/bare-ui's handler leaves out, in the dark appearance as in the light" }
+
+[[mutant]]
+id = "desktop plugins: a bundle's stylesheet is dropped"
+file = 'plugins/ui/desktop/src/page/service/plugins.ts'
+find = 'stylesheet: stylesheetOf(exports),'
+replace = 'stylesheet: "",'
+catcher = { test = 'plugins/ui/desktop/src/theme.large.test.ts', harness = 'vitest-large', title = "puts each plugin's CSS in a <style> named for it, with its classes scoped so that the .title of acme/swatch-a-ui and of acme/swatch-b-ui each keep their own color, and applies :hover" }
+
+[[mutant]]
+id = 'desktop shell: the page background is not the background token'
+file = 'plugins/ui/desktop/scripts/build.ts'
+find = 'background: var(--background); color: var(--foreground); display: flex;'
+replace = 'background: var(--card); color: var(--foreground); display: flex;'
+catcher = { test = 'plugins/ui/desktop/src/theme.large.test.ts', harness = 'vitest-large', title = "follows the system appearance with pico/ui's default tokens, on the page, the user's message and the session tree" }
+
+[[mutant]]
+id = "desktop menu: a broken plugin's problem looks like a notice"
+file = 'plugins/ui/desktop/scripts/build.ts'
+find = '.pico-menu-problem { color: var(--destructive); }'
+replace = '.pico-menu-problem { color: var(--muted-foreground); }'
+catcher = { test = 'plugins/ui/desktop/src/theme.large.test.ts', harness = 'vitest-large', title = "shows what the + menu says about a replaced Feature in the muted color and why a plugin is broken in the destructive one" }
+
+[[mutant]]
+id = 'desktop menu: an empty menu says so as a problem'
+file = 'plugins/ui/desktop/src/page/layout/menu.ts'
+find = 'element("p", "pico-menu-empty", "Nothing to open")'
+replace = 'element("p", "pico-menu-problem", "Nothing to open")'
+catcher = { test = 'plugins/ui/desktop/src/theme.large.test.ts', harness = 'vitest-large', title = 'says in the muted color that the + menu has nothing to open' }

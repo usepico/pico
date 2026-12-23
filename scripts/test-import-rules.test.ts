@@ -235,6 +235,18 @@ describe("test helpers", () => {
     ).toEqual([]);
   });
 
+  it("lets a helper import a CSS Module under its package's test/, as a fixture's ./ui does", () => {
+    expect(
+      check({
+        ...packages,
+        "packages/kernel/test/fixtures/swatch/src/swatch.module.css":
+          ".row { color: var(--primary) }\n",
+        "packages/kernel/test/fixtures/swatch/src/ui.ts":
+          'import styles from "./swatch.module.css";\nexport const row = styles.row;\n',
+      }),
+    ).toEqual([]);
+  });
+
   it("still fails a test that imports a src file its package does not export", () => {
     const file = "packages/kernel/src/contract.test.ts";
     expect(

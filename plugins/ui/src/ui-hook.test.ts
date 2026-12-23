@@ -115,6 +115,49 @@ describe("a UI hook's runner", () => {
       }),
   );
 
+  it.effect(
+    "gives each handler its own copy of the value, so a change in place stays when the handler returns it, leaves no trace when the handler is skipped and never reaches the caller's value",
+    () =>
+      Effect.gen(function* () {
+        const pushing = placed(
+          "acme/b",
+          items.on("filter", (value) => {
+            (value as Array<string>).push("pushed");
+            return value;
+          }),
+        );
+        const pushingThenThrowing = placed(
+          "acme/c",
+          items.on("filter", (value) => {
+            (value as Array<string>).push("thrown");
+            throw new Error("the disk is full");
+          }),
+        );
+        const start = ["start"];
+        const { given, warnings } = yield* run(
+          [start],
+          [
+            appending("acme/a", "filter", "a"),
+            pushing,
+            pushingThenThrowing,
+            appending("acme/d", "filter", "d"),
+          ],
+          [pushing],
+          [],
+        );
+        expect(given).toStrictEqual([
+          ["start", "a", "pushed", "d"],
+          ["start", "pushed"],
+          ["start"],
+        ]);
+        expect(warnings).toStrictEqual([
+          "the acme/list/items handler of acme/c failed; the hook goes on without it: it threw Error: the disk is full",
+        ]);
+        start.push("later");
+        expect(start).toStrictEqual(["start", "later"]);
+      }),
+  );
+
   it.effect("runs the hook again with the handlers of the plugins loaded after a change", () =>
     Effect.gen(function* () {
       const { given } = yield* run(

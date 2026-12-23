@@ -12,6 +12,7 @@
         "@types/bun": "catalog:",
         "@usepico/catchwire": "https://github.com/usepico/catchwire/releases/download/v0.1.5/usepico-catchwire-0.1.5.tgz",
         "effect": "catalog:",
+        "lightningcss": "catalog:",
         "oxfmt": "0.81.0",
         "oxlint": "1.96.0",
         "oxlint-tsgolint": "7.0.2009",
@@ -440,6 +441,14 @@
         "effect": "catalog:",
       },
     },
+    "plugins/ui/test/fixtures/bare-ui": {
+      "name": "@acme/bare-ui",
+      "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
     "plugins/ui/test/fixtures/broken-ui": {
       "name": "@acme/broken-ui",
       "dependencies": {
@@ -502,10 +511,34 @@
         "effect": "catalog:",
       },
     },
+    "plugins/ui/test/fixtures/solarized-ui": {
+      "name": "@acme/solarized-ui",
+      "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
     "plugins/ui/test/fixtures/squatter-ui": {
       "name": "@acme/squatter-ui",
       "dependencies": {
         "@usepico/conversation-ui": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
+    "plugins/ui/test/fixtures/swatch-a-ui": {
+      "name": "@acme/swatch-a-ui",
+      "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
+    "plugins/ui/test/fixtures/swatch-b-ui": {
+      "name": "@acme/swatch-b-ui",
+      "dependencies": {
         "@usepico/kernel-api": "workspace:*",
         "@usepico/ui": "workspace:*",
         "effect": "catalog:",
@@ -522,6 +555,14 @@
     },
     "plugins/ui/test/fixtures/todo": {
       "name": "@acme/todo",
+      "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
+    "plugins/ui/test/fixtures/token-thief-ui": {
+      "name": "@acme/token-thief-ui",
       "dependencies": {
         "@usepico/kernel-api": "workspace:*",
         "@usepico/ui": "workspace:*",
@@ -581,6 +622,7 @@
     "effect": "4.2.0",
     "electron": "45.8.2",
     "happy-dom": "21.0.4",
+    "lightningcss": "1.33.0",
     "playwright": "1.65.1",
     "typescript": "7.0.2",
     "vite": "8.4.1",
@@ -588,6 +630,8 @@
   },
   "packages": {
     "@acme/bad-ui": ["@acme/bad-ui@workspace:plugins/ui/test/fixtures/bad-ui"],
+
+    "@acme/bare-ui": ["@acme/bare-ui@workspace:plugins/ui/test/fixtures/bare-ui"],
 
     "@acme/broken-ui": ["@acme/broken-ui@workspace:plugins/ui/test/fixtures/broken-ui"],
 
@@ -609,11 +653,19 @@
 
     "@acme/rival-chat-ui": ["@acme/rival-chat-ui@workspace:plugins/ui/test/fixtures/rival-chat-ui"],
 
+    "@acme/solarized-ui": ["@acme/solarized-ui@workspace:plugins/ui/test/fixtures/solarized-ui"],
+
     "@acme/squatter-ui": ["@acme/squatter-ui@workspace:plugins/ui/test/fixtures/squatter-ui"],
+
+    "@acme/swatch-a-ui": ["@acme/swatch-a-ui@workspace:plugins/ui/test/fixtures/swatch-a-ui"],
+
+    "@acme/swatch-b-ui": ["@acme/swatch-b-ui@workspace:plugins/ui/test/fixtures/swatch-b-ui"],
 
     "@acme/thief-ui": ["@acme/thief-ui@workspace:plugins/ui/test/fixtures/thief-ui"],
 
     "@acme/todo": ["@acme/todo@workspace:plugins/ui/test/fixtures/todo"],
+
+    "@acme/token-thief-ui": ["@acme/token-thief-ui@workspace:plugins/ui/test/fixtures/token-thief-ui"],
 
     "@babel/helper-string-parser": ["@babel/helper-string-parser@8.1.5", "", {}, "sha512-Bum324sUteUXxK0d5sAEyeuXxevfBamn+SmZL6PCD9dn7qq7kjItMBIPl4Eh2lrg/Geuzncz/VSb4gAh5EmDVA=="],
 

@@ -117,7 +117,7 @@ id = 'ui client: Daemon has another service key than the window provides'
 file = 'plugins/ui/src/daemon.ts'
 find = '>()("pico/ui/Daemon") {}'
 replace = '>()("pico/ui/Client") {}'
-catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon, Layout, UiHook and UiPlugin as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon, Layout, Theme, UiHook and UiPlugin as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
 
 [[mutant]]
 id = 'ui client: the client entry exports a second value'
@@ -125,14 +125,14 @@ file = 'plugins/ui/src/client.ts'
 find = 'export * as UiPlugin from "./ui-plugin.ts";'
 replace = '''export * as UiPlugin from "./ui-plugin.ts";
 export const version = 1;'''
-catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon, Layout, UiHook and UiPlugin as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon, Layout, Theme, UiHook and UiPlugin as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
 
 [[mutant]]
 id = 'ui client: Layout has another service key than the window provides'
 file = 'plugins/ui/src/layout.ts'
 find = '>()("pico/ui/Layout", {'
 replace = '>()("pico/ui/Opener", {'
-catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon, Layout, UiHook and UiPlugin as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon, Layout, Theme, UiHook and UiPlugin as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
 
 [[mutant]]
 id = 'ui client: Layout.open sends props as their type, not encoded'
@@ -210,7 +210,7 @@ id = 'ui client: Loaded has another service key than the window provides'
 file = 'plugins/ui/src/loaded.ts'
 find = '>()("pico/ui/Loaded") {}'
 replace = '>()("pico/ui/Plugins") {}'
-catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon, Layout, UiHook and UiPlugin as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon, Layout, Theme, UiHook and UiPlugin as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
 
 [[mutant]]
 id = "ui client: UiPlugin.define drops a plugin's replaces"
@@ -225,3 +225,38 @@ file = 'plugins/ui/src/ui-plugin.ts'
 find = '`${feature[Feature.TypeId].name}/original`'
 replace = '`${feature[Feature.TypeId].name}/originals`'
 catcher = { test = 'plugins/ui/desktop/src/page/roots.test.ts', title = "shows the one replacement of a Feature, in a tab and inside another plugin's Feature, with the owner's implementation where it shows the original, and the owner's while two plugins replace it or one provides it outside its name" }
+
+[[mutant]]
+id = 'ui theme: a handler may add a token outside its own name'
+file = 'plugins/ui/src/theme.ts'
+find = '!Object.hasOwn(input, name) && !name.startsWith(prefix)'
+replace = 'false'
+catcher = { test = 'plugins/ui/src/theme.test.ts', title = 'skips a handler that adds a token outside its own name with a warning naming the plugin, and keeps the changes of the others' }
+
+[[mutant]]
+id = 'ui theme: a token name is not checked'
+file = 'plugins/ui/src/theme.ts'
+find = '.check(Schema.isPropertyNames(TokenName))'
+replace = ''
+catcher = { test = 'plugins/ui/src/theme.test.ts', title = 'skips a handler that names a token with its leading --' }
+
+[[mutant]]
+id = 'ui theme: muted text on a card falls under 4.5:1 in light'
+file = 'plugins/ui/src/theme.ts'
+find = '"muted-foreground": { light: "#6b6b74"'
+replace = '"muted-foreground": { light: "#71717a"'
+catcher = { test = 'plugins/ui/src/theme.test.ts', title = 'keeps --muted-foreground on --card at a contrast of 4.5:1 or more in light' }
+
+[[mutant]]
+id = "ui hooks: a handler changes the value the check compares with and the caller's value in place"
+file = 'plugins/ui/src/run-hook.ts'
+find = 'handler.run(structuredClone(input))'
+replace = 'handler.run(input)'
+catcher = { test = 'plugins/ui/src/ui-hook.test.ts', title = "gives each handler its own copy of the value, so a change in place stays when the handler returns it, leaves no trace when the handler is skipped and never reaches the caller's value" }
+
+[[mutant]]
+id = 'ui theme: a token name holds only lowercase words joined by -'
+file = 'plugins/ui/src/theme.ts'
+find = '/^(?!--)[-\w\u{80}-\u{10FFFF}]+$/u'
+replace = '/^[a-z0-9]+(?:-[a-z0-9]+)*$/u'
+catcher = { test = 'plugins/ui/src/theme.test.ts', title = 'lets a plugin add a token under its own name with any characters a custom property name may hold' }

@@ -362,3 +362,37 @@ file = 'plugins/conversation-ui/src/api.ts'
 find = 'Feature.Service<RowViewOf<T>>()(`${type}/row-view`, {'
 replace = 'Feature.Service<RowViewOf<T>>()(`pico/conversation-ui/row/${type}`, {'
 catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "draws the rows another UI plugin's rows handler makes with that plugin's RowView, skips the handlers that throw or add a row of conversation-ui's type, and shows those rows as lines again once the plugin leaves" }
+
+[[mutant]]
+id = "conversation-ui: the user's message is not a bubble"
+file = 'plugins/conversation-ui/src/ui/row-views.ts'
+find = 'messageView("User", styles.user, styles.bubble)'
+replace = 'messageView("User", styles.user, styles.assistant)'
+catcher = { test = 'plugins/ui/desktop/src/theme.large.test.ts', harness = 'vitest-large', title = "follows the system appearance with pico/ui's default tokens, on the page, the user's message and the session tree" }
+
+[[mutant]]
+id = "conversation-ui: the user's bubble is not on the card color"
+file = 'plugins/conversation-ui/src/ui/row-views.module.css'
+find = '''
+  border-radius: var(--radius);
+  background: var(--card);
+'''
+replace = '''
+  border-radius: var(--radius);
+  background: var(--muted);
+'''
+catcher = { test = 'plugins/ui/desktop/src/theme.large.test.ts', harness = 'vitest-large', title = "applies the card color and the token of acme/solarized-ui, skips the handler of acme/token-thief-ui that adds --glow with a warning naming it, and brings back the default card once acme/solarized-ui is off and pico restarts" }
+
+[[mutant]]
+id = "conversation-ui: a row its view cannot read takes another class than a row no plugin draws"
+file = 'plugins/conversation-ui/src/ui/row-views.ts'
+find = '      ? textLine(h, row)'
+replace = '      ? h.p.class(styles.fallback).children(textOf(row))'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'shows a row whose data its RowView cannot read as the same line, in the same style, as a row no plugin draws' }
+
+[[mutant]]
+id = 'conversation-ui: a row as one line of text has no class'
+file = 'plugins/conversation-ui/src/ui/row-list.ts'
+find = '  h.p.class(styles.fallback).children(textOf(row));'
+replace = '  h.p.children(textOf(row));'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'shows a row whose data its RowView cannot read as the same line, in the same style, as a row no plugin draws' }

@@ -1,8 +1,19 @@
-import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import {
+  appendFileSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, join, relative } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildPlugin } from "./build-plugin.ts";
-import { out, roots, tempPackage } from "./test/plugin-package.ts";
+import { out, repo, roots, tempPackage } from "./test/plugin-package.ts";
 
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
@@ -207,6 +218,152 @@ describe("buildPlugin with a ./ui export", () => {
     });
     await expect(buildPlugin(pkg, dir)).rejects.toThrow(
       `${pkg}/package.json exports a "./ui" entry that is not a path`,
+    );
+    expect(readdirSync(dir)).toEqual([]);
+  }, 60_000);
+});
+
+describe("buildPlugin with CSS Modules in its ./ui export", () => {
+  const styled = (css: Record<string, string>, imports = Object.keys(css)) =>
+    withUi({
+      "src/title.ts": [
+        ...imports.map((file, at) => `import s${at} from "./${file.slice("src/".length)}";`),
+        `export const title = JSON.stringify([${imports.map((_, at) => `s${at}`).join(", ")}]);`,
+        "",
+      ].join("\n"),
+      ...css,
+    });
+
+  const stylesheetOf = async (dir: string) => {
+    const module = await import(join(dir, "dist", "ui.js"));
+    return { classes: JSON.parse(module.title), css: module["pico/ui/stylesheet"] };
+  };
+
+  it("bundles the classes scoped to the package into dist/ui.js, alone in dist, and exports the CSS of every module in import order as pico/ui/stylesheet", async () => {
+    const built = await buildPlugin(
+      styled({
+        "src/b.module.css": ".row:hover { background: var(--muted); }",
+        "src/a.module.css": ".row { color: var(--destructive); }",
+      }),
+      out(),
+    );
+    expect(readdirSync(join(built.dir, "dist")).toSorted()).toEqual(["index.js", "ui.js"]);
+    const { classes, css } = await stylesheetOf(built.dir);
+    const [b, a] = classes.map(({ row }: { readonly row: string }) => row);
+    expect(b).toMatch(/^acme_plugin-ui__[0-9a-f]{16}_row$/u);
+    expect(a).toMatch(/^acme_plugin-ui__[0-9a-f]{16}_row$/u);
+    expect(a).not.toBe(b);
+    expect(css).toBe(`.${b}:hover{background:var(--muted)}.${a}{color:var(--destructive)}`);
+  }, 60_000);
+
+  it("exports no stylesheet from a ./ui export that imports no CSS", async () => {
+    const built = await buildPlugin(withUi(), out());
+    expect(Object.keys(await import(join(built.dir, "dist", "ui.js")))).not.toContain(
+      "pico/ui/stylesheet",
+    );
+  }, 60_000);
+
+  it("builds a new version when a CSS module of the ./ui export changes", async () => {
+    const dir = out();
+    const pkg = styled({ "src/a.module.css": ".row { color: var(--primary); }" });
+    const first = await buildPlugin(pkg, dir);
+    writeFileSync(join(pkg, "src", "a.module.css"), ".row { color: var(--destructive); }");
+    const changed = await buildPlugin(pkg, dir);
+    expect(changed.version).not.toBe(first.version);
+    expect((await stylesheetOf(changed.dir)).css).toContain("var(--destructive)");
+  }, 60_000);
+
+  // This repo's node_modules, with lightningcss copied and its version set to version.
+  const withLightningcss = (version: string) => (to: string) => {
+    const real = realpathSync(join(repo, "node_modules", "lightningcss"));
+    mkdirSync(to);
+    for (const from of [dirname(real), join(repo, "node_modules")])
+      for (const name of readdirSync(from))
+        if (name !== "lightningcss" && !existsSync(join(to, name)))
+          symlinkSync(join(from, name), join(to, name));
+    for (const each of readdirSync(real, { recursive: true, withFileTypes: true })) {
+      const at = join(to, "lightningcss", relative(real, join(each.parentPath, each.name)));
+      if (each.isDirectory()) mkdirSync(at, { recursive: true });
+      else {
+        mkdirSync(dirname(at), { recursive: true });
+        copyFileSync(join(each.parentPath, each.name), at);
+      }
+    }
+    const manifest = join(to, "lightningcss", "package.json");
+    writeFileSync(
+      manifest,
+      JSON.stringify({ ...JSON.parse(readFileSync(manifest, "utf8")), version }),
+    );
+  };
+
+  // A copy of these scripts, depth directories down, whose CSS compiler ends with change and whose
+  // node_modules is this repo's or the one modules makes.
+  const builderCopy = ({
+    change = "",
+    depth = 0,
+    modules = (to: string) => symlinkSync(join(repo, "node_modules"), to),
+  }: {
+    readonly change?: string;
+    readonly depth?: number;
+    readonly modules?: (to: string) => void;
+  } = {}) => {
+    const root = join(out(), ...Array.from({ length: depth }, (_, at) => `level-${at}`));
+    mkdirSync(join(root, "scripts"), { recursive: true });
+    for (const file of readdirSync(join(repo, "scripts")).filter((name) => name.endsWith(".ts")))
+      copyFileSync(join(repo, "scripts", file), join(root, "scripts", file));
+    modules(join(root, "node_modules"));
+    appendFileSync(join(root, "scripts", "ui-css.ts"), change);
+    return join(root, "scripts", "build-plugin.ts");
+  };
+
+  it("builds the same version from copies of the same scripts at any depth, and a new one when the CSS compiler or the version of lightningcss changes", async () => {
+    const pkg = styled({ "src/a.module.css": ".row { color: var(--primary); }" });
+    const versionBy = async (builder: string): Promise<string> =>
+      (await import(builder))
+        .buildPlugin(pkg, out())
+        .then(({ version }: { version: string }) => version);
+    const first = await versionBy(builderCopy());
+    expect(await versionBy(builderCopy({ depth: 3 }))).toBe(first);
+    expect(await versionBy(builderCopy({ modules: withLightningcss("1.33.0") }))).toBe(first);
+    expect(await versionBy(builderCopy({ change: "\nexport const another = 1;\n" }))).not.toBe(
+      first,
+    );
+    expect(await versionBy(builderCopy({ modules: withLightningcss("1.33.1") }))).not.toBe(first);
+  }, 60_000);
+
+  it.each([
+    ["div { color: var(--foreground) }", `src/a.module.css:1:1: the selector "div" has no class`],
+    [
+      "@import url(a.css);\n.a { color: var(--foreground) }",
+      "src/a.module.css:1:1: @import is not allowed in plugin CSS",
+    ],
+    ["@layer x {}", "src/a.module.css:1:1: @layer is not allowed in plugin CSS"],
+    [".a { color: #ff0000 }", "src/a.module.css:1:1: the color #ff0000 is a literal"],
+    [".a { color: red }", "src/a.module.css:1:1: the color #ff0000 is a literal"],
+    [
+      ".a { background: url(x.png) }",
+      "src/a.module.css:1:18: url(x.png): a UI bundle ships no assets",
+    ],
+  ])(
+    "refuses a CSS module holding %s, naming the package, the file and the rule, and writes no version",
+    async (source, refusal) => {
+      const dir = out();
+      await expect(buildPlugin(styled({ "src/a.module.css": source }), dir)).rejects.toThrow(
+        `bundling src/ui.ts of @acme/plugin-ui failed:\n  ${refusal}`,
+      );
+      expect(readdirSync(dir)).toEqual([]);
+    },
+    60_000,
+  );
+
+  it("refuses a ./ui export that imports plain CSS, naming the package and the line of the import, not of an earlier string that names the same file, and writes no version", async () => {
+    const dir = out();
+    const pkg = withUi({
+      "src/title.ts": 'export const title = "./x.css";\nimport "./x.css";\n',
+      "src/x.css": ".a { color: var(--foreground) }",
+    });
+    await expect(buildPlugin(pkg, dir)).rejects.toThrow(
+      "bundling src/ui.ts of @acme/plugin-ui failed:\n  src/title.ts:2 imports ./x.css, which is plain CSS and would style all of pico; a UI may import only CSS Modules, so name it *.module.css",
     );
     expect(readdirSync(dir)).toEqual([]);
   }, 60_000);

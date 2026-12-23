@@ -51,6 +51,7 @@ const todo = Effect.map(
     replaces: Context.empty(),
     tabs: TodoUi.default.tabs,
     hooks: [],
+    stylesheet: "",
     hold: Effect.succeed(true),
   }),
 );
@@ -87,6 +88,7 @@ const greeting = Effect.map(Layer.build(Greeting.toLayer(Hello)), (context): Plu
   replaces: Context.empty(),
   tabs: [Greeting, Letter],
   hooks: [],
+  stylesheet: "",
   hold: Effect.succeed(true),
 }));
 

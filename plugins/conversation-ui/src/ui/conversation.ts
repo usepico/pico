@@ -11,6 +11,7 @@ import { type Entry, SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { Daemon, type DaemonFailed } from "@usepico/ui/client";
 import { Conversation, ConversationUi, Row } from "../api.ts";
 import { seedRows, withEntries } from "../rows.ts";
+import styles from "./conversation.module.css";
 import { RowListView } from "./row-list.ts";
 import { newUlid } from "./ulid.ts";
 
@@ -128,23 +129,18 @@ export const ConversationView = Html.component({
   },
   view: (h, model) =>
     h.section
+      .class(styles.conversation)
       .attr("aria-label", `Session ${h.props.session}`)
-      .style({ display: "flex", flexDirection: "column", height: "100%" })
       .children(
         h.div
+          .class(styles.scroller)
           .attr("aria-label", "Conversation")
-          .style({
-            flex: "1",
-            overflowY: "auto",
-            display: "flex",
-            flexDirection: "column-reverse",
-            padding: "0.5rem",
-          })
           .children(
             AsyncResult.match(h.queries.rows, {
-              onInitial: () => h.p("Loading…"),
+              onInitial: () => h.p.class(styles.status).children("Loading…"),
               onFailure: ({ cause }) =>
                 h.p
+                  .class(styles.alert)
                   .attr("role", "alert")
                   .children(`The conversation could not be loaded: ${String(cause)}`),
               onSuccess: ({ value }) => RowListView(h, { key: "rows", props: { rows: value } }),
@@ -153,30 +149,32 @@ export const ConversationView = Html.component({
         ...model.unsent.map(({ id, text, reason }) =>
           h.div
             .key(id)
+            .class(styles.unsent)
             .attr("aria-label", "Unsent message")
-            .style({ padding: "0 0.5rem" })
             .children(
-              h.p.attr("role", "alert").children(`Sending failed: ${reason}`),
-              h.p.style({ whiteSpace: "pre-wrap", margin: "0.25rem 0" }).children(text),
+              h.p.class(styles.alert).attr("role", "alert").children(`Sending failed: ${reason}`),
+              h.p.class(styles.unsentText).children(text),
               h.button
+                .class(styles.secondary)
                 .attr("type", "button")
                 .on("click", ConversationMessage.Retried({ id }))
                 .children("Retry"),
-              " ",
               h.button
+                .class(styles.secondary)
                 .attr("type", "button")
                 .on("click", ConversationMessage.Discarded({ id }))
                 .children("Discard"),
             ),
         ),
         h.form
+          .class(styles.composer)
           .on("submit", ConversationMessage.Submitted())
-          .style({ display: "flex", gap: "0.5rem", padding: "0.5rem" })
           .children(
             h.textarea
+              .class(styles.field)
               .attr("aria-label", "Message")
-              .attr("rows", "3")
-              .style({ flex: "1" })
+              .attr("placeholder", "Message")
+              .attr("rows", "2")
               .value(model.draft)
               .on("input", ({ value }) => ConversationMessage.Typed({ text: value }))
               .on(
@@ -187,7 +185,7 @@ export const ConversationView = Html.component({
                     : undefined,
                 { preventDefault: true },
               ),
-            h.button.attr("type", "submit").children("Send"),
+            h.button.class(styles.send).attr("type", "submit").children("Send"),
           ),
       ),
 });

@@ -8,8 +8,8 @@ select = [
 [[mutant]]
 id = "build-plugin: kernel-api's imports of effect resolve from kernel-api's own directory"
 file = 'scripts/build-plugin.ts'
-find = '    plugins: [oneCopyFrom(dir), ...plugins],'
-replace = '    plugins: [...plugins],'
+find = '      oneCopyFrom(dir),'
+replace = ''
 catcher = { test = 'scripts/build-plugin.test.ts', title = "bundles plugin-todo into <out>/<version>/ with the one effect copy its own directory resolves, also for kernel-api's imports of effect, beside a package.json naming its entry" }
 
 [[mutant]]
@@ -227,7 +227,7 @@ catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'refuses a ./ui ex
 [[mutant]]
 id = "build-plugin: bun's messages leave out where in the source they point"
 file = 'scripts/build-plugin.ts'
-find = '${message.position === null ? "" : `${show(message.position.file)}:${message.position.line}:${message.position.column}: `}'
+find = '${message.position === null || message.position.line === 0 ? "" : `${show(message.position.file)}:${message.position.line}:${message.position.column}: `}'
 replace = ''
 catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'refuses a ./ui export that imports bun:sqlite, naming the package, the importing file and the module, and writes no version' }
 
@@ -285,3 +285,66 @@ replace = '''
       ?.slice(3);
 '''
 catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'refuses a ./ui export that imports a module it names at run time, after a string and a kept comment holding lines that start with //, naming the package, the importing file and the module, and writes no version' }
+
+[[mutant]]
+id = 'build-plugin: a ./ui may import plain CSS'
+file = 'scripts/ui-css-bundle.ts'
+find = '      throw new Error(plainCssProblem(path, `${show(importer)}:${line}`));'
+replace = '      return undefined;'
+catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'refuses a ./ui export that imports plain CSS, naming the package and the line of the import, not of an earlier string that names the same file, and writes no version' }
+
+[[mutant]]
+id = 'build-plugin: a plain CSS import is placed at the first text that names its file'
+file = 'scripts/ui-css-bundle.ts'
+find = 'return line ?? 1;'
+replace = 'return source.slice(0, source.indexOf(`"${specifier}"`)).split("\n").length;'
+catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'refuses a ./ui export that imports plain CSS, naming the package and the line of the import, not of an earlier string that names the same file, and writes no version' }
+
+[[mutant]]
+id = 'build-plugin: a CSS Module that breaks a rule builds'
+file = 'scripts/ui-css-bundle.ts'
+find = 'if (Result.isFailure(compiled)) throw new Error(compiled.failure.join("\n  "));'
+replace = 'if (Result.isFailure(compiled)) return undefined;'
+catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'refuses a CSS module holding .a { color: red }, naming the package, the file and the rule, and writes no version' }
+
+[[mutant]]
+id = "build-plugin: the bundle leaves out its CSS"
+file = 'scripts/ui-css-bundle.ts'
+find = '  if (css === "") return code;'
+replace = '  return code;'
+catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'bundles the classes scoped to the package into dist/ui.js, alone in dist, and exports the CSS of every module in import order as pico/ui/stylesheet' }
+
+[[mutant]]
+id = "build-plugin: the CSS is not in import order"
+file = 'scripts/ui-css-bundle.ts'
+find = '.flatMap(({ inputs }) => Object.keys(inputs))'
+replace = '.flatMap(({ inputs }) => Object.keys(inputs).toReversed())'
+catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'bundles the classes scoped to the package into dist/ui.js, alone in dist, and exports the CSS of every module in import order as pico/ui/stylesheet' }
+
+[[mutant]]
+id = 'build-plugin: the version names this script alone of the code that builds'
+file = 'scripts/build-plugin.ts'
+find = '    .update(builderDigest())'
+replace = '    .update(readFileSync(import.meta.filename))'
+catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'builds the same version from copies of the same scripts at any depth, and a new one when the CSS compiler or the version of lightningcss changes' }
+
+[[mutant]]
+id = 'build-plugin: the version names a package the build imports by the path to its files'
+file = 'scripts/build-plugin.ts'
+find = '        ? packageOf(file)'
+replace = '        ? relative(root, file)'
+catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'builds the same version from copies of the same scripts at any depth, and a new one when the CSS compiler or the version of lightningcss changes' }
+
+[[mutant]]
+id = 'build-plugin: the version names a package the build imports by its name alone'
+file = 'scripts/build-plugin.ts'
+find = 'return `${name}@${version}`;'
+replace = 'return name;'
+catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'builds the same version from copies of the same scripts at any depth, and a new one when the CSS compiler or the version of lightningcss changes' }
+
+[[mutant]]
+id = 'build-plugin: the version names a module of this checkout the build imports by its path alone'
+file = 'scripts/build-plugin.ts'
+find = ': `${relative(root, file)}\0${createHash("sha256").update(readFileSync(file)).digest("hex")}`;'
+replace = ': relative(root, file);'
+catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'builds the same version from copies of the same scripts at any depth, and a new one when the CSS compiler or the version of lightningcss changes' }

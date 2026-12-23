@@ -65,7 +65,7 @@ const whyNot = <A>(
 ): string | { readonly value: A } => {
   let returned: unknown;
   try {
-    returned = handler.run(input);
+    returned = handler.run(structuredClone(input));
   } catch (error) {
     return `it threw ${String(error)}`;
   }

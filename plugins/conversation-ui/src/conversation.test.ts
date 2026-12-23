@@ -232,6 +232,35 @@ describe("the conversation", () => {
   );
 
   it.effect(
+    "shows a row whose data its RowView cannot read as the same line, in the same style, as a row no plugin draws",
+    () =>
+      Effect.gen(function* () {
+        const garblerUi = UiPlugin.define(UiPlugin.api("acme/garbler-ui", {}), {
+          hooks: [
+            ConversationUi.hooks.rows.on("filter", (rows) =>
+              rows.map((row): Row =>
+                row.type === "pico/conversation-ui/user" ? { ...row, data: { words: 1 } } : row,
+              ),
+            ),
+          ],
+        });
+        const daemon = yield* daemonDouble;
+        yield* daemon.follow([said("hi"), entry(s1, "rewind", { input: 1 })]);
+        const { element } = yield* show(daemon, s1, [garblerUi]);
+        yield* settled(() => rowsOf(element)[0]?.endsWith('{"words":1}') === true);
+        expect(rowsOf(element)).toStrictEqual([
+          'pico/conversation-ui/user: pico/conversation-ui/user: {"words":1}',
+          'pico/conversation-ui/entry: rewind: {"input":1}',
+        ]);
+        const [garbled, unknown] = [
+          ...element.querySelectorAll('[aria-label="Conversation"] > ol > li > p'),
+        ].map((line) => line.className);
+        expect(unknown).not.toBe("");
+        expect(garbled).toBe(unknown);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
     "shows a row as a line while the RowView that draws it is missing from the context the conversation mounted with, though its plugin's rows handler already runs",
     () =>
       Effect.gen(function* () {

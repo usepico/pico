@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { isBuiltin } from "node:module";
-import { dirname, isAbsolute, join, normalize, relative, resolve } from "node:path";
+import { dirname, isAbsolute, join, normalize, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { parse } from "@babel/parser";
 import { traverseFast } from "@babel/types";
@@ -24,6 +24,7 @@ import {
   sourcesOf,
   unchangedSince,
 } from "./bundle-inputs.ts";
+import { moduleCss, withStylesheet } from "./ui-css-bundle.ts";
 
 // Every import of effect or @usepico/kernel-api, including kernel-api's own imports of effect, resolves
 // from the plugin's directory, so the bundle holds one copy of each.
@@ -42,7 +43,7 @@ const shownFrom = (dir: string) => (file: string) =>
 
 const located = (show: (file: string) => string, message: unknown) =>
   message instanceof BuildMessage || message instanceof ResolveMessage
-    ? `${message.position === null ? "" : `${show(message.position.file)}:${message.position.line}:${message.position.column}: `}${message.message}`
+    ? `${message.position === null || message.position.line === 0 ? "" : `${show(message.position.file)}:${message.position.line}:${message.position.column}: `}${message.message}`
     : String(message);
 
 // Bun's browser build replaces a module built into Node with an empty object or a polyfill, and leaves
@@ -133,12 +134,17 @@ const bundled = async (
     new Error(
       `bundling ${relative(dir, main)} of ${name} failed:\n${messages.map((message) => `  ${message}`).join("\n")}`,
     );
+  const sheets = new Map<string, string>();
   const build = await Bun.build({
     entrypoints: [main],
     target,
     format: "esm",
     metafile: true,
-    plugins: [oneCopyFrom(dir), ...plugins],
+    plugins: [
+      oneCopyFrom(dir),
+      ...plugins,
+      ...(target === "browser" ? [moduleCss(name, show, sheets)] : []),
+    ],
   }).catch((error: unknown) => {
     throw error instanceof AggregateError
       ? failed(error.errors.map((message) => located(show, message)))
@@ -147,11 +153,11 @@ const bundled = async (
   const [bundle, ...rest] = build.outputs;
   if (bundle === undefined || rest.length > 0)
     throw new Error(`bundling ${dir} made ${build.outputs.length} files, not one`);
-  if (target === "browser") {
-    const outside = outsideTheBundle(show, await bundle.text(), build.metafile?.inputs ?? {});
-    if (outside.length > 0) throw failed(outside);
-  }
-  return new Uint8Array(await bundle.arrayBuffer());
+  if (target === "bun") return new Uint8Array(await bundle.arrayBuffer());
+  const code = await bundle.text();
+  const outside = outsideTheBundle(show, code, build.metafile?.inputs ?? {});
+  if (outside.length > 0) throw failed(outside);
+  return new TextEncoder().encode(withStylesheet(code, sheets, build.metafile?.outputs ?? {}));
 };
 
 // What package.json asks the build for: the entry to bundle, the front-end entry its ./ui export
@@ -204,18 +210,45 @@ const builtStable = async (dir: string) => {
   throw new Error(`${dir} changed each time it was built; build it again`);
 };
 
+// The package a file under node_modules belongs to, by name and version, which also name the files
+// it loads at run time, such as lightningcss's native binding.
+const packageOf = (file: string): string => {
+  for (let dir = dirname(file); ; dir = dirname(dir)) {
+    const json = join(dir, "package.json");
+    const { name, version } = existsSync(json) ? manifest(json) : {};
+    if (typeof name === "string" && typeof version === "string") return `${name}@${version}`;
+    if (dirname(dir) === dir) throw new Error(`${file} is in no package with a name and version`);
+  }
+};
+
+// This script and every module it imports: those of this checkout by path from its root and content,
+// and the packages under node_modules by name and version, so a copy anywhere gives the same digest.
+const builderDigest = () => {
+  const root = realpathSync(join(import.meta.dirname, ".."));
+  const identities = new Set(
+    sourcesOf(import.meta.filename, root).map((each) => {
+      const file = realpathSync(each);
+      return file.includes(`${sep}node_modules${sep}`)
+        ? packageOf(file)
+        : `${relative(root, file)}\0${createHash("sha256").update(readFileSync(file)).digest("hex")}`;
+    }),
+  );
+  return createHash("sha256")
+    .update([...identities].toSorted().join("\0\0"))
+    .digest("hex");
+};
+
 export const buildPlugin = async (
   packageDir: string,
   out: string,
 ): Promise<{ readonly version: string; readonly dir: string }> => {
   const dir = resolve(packageDir);
   const { pkg, code, uiCode, added, inputs } = await builtStable(dir);
-  // The version names what the bundle is built from: bun, this script, the sources, the package.json
-  // files and configs bun compiles them with, and the files beside it with their modes.
+  // The version names what the bundle is built from: bun, the code that builds it, the sources, the
+  // package.json files and configs bun compiles them with, and the files beside it with their modes.
   const hash = createHash("sha256")
     .update(`${Bun.version}\0`)
-    .update(readFileSync(import.meta.filename))
-    .update(readFileSync(new URL("bundle-inputs.ts", import.meta.url)))
+    .update(builderDigest())
     .update(pkg)
     .update(inputs);
   for (const { path, from } of added)

@@ -75,7 +75,7 @@ catcher = { test = 'scripts/test-import-rules.test.ts', title = "fails every exp
 id = 'helper classification ignores the extension'
 file = 'scripts/test-import-rules.ts'
 find = '''
-  underTest(path, pkg) && sourceFile.test(path) && !testFile.test(path);
+  underTest(path, pkg) && (sourceFile.test(path) || cssModule.test(path)) && !testFile.test(path);
 '''
 replace = '''
   underTest(path, pkg) && !testFile.test(path);
@@ -169,3 +169,10 @@ file = 'scripts/check-deps.ts'
 find = 'if (existsSync(join(root, dir, "package.json"))) return dir;'
 replace = 'if (existsSync(join(root, dir, "package.json"))) return undefined;'
 catcher = { test = 'scripts/test-import-rules.test.ts', title = "lets a test and a helper import a .md file of their own package by path, and fails a test that imports another package's" }
+
+[[mutant]]
+id = 'test-import-rules: a helper may not import a CSS Module under its test/'
+file = 'scripts/test-import-rules.ts'
+find = '(sourceFile.test(path) || cssModule.test(path))'
+replace = 'sourceFile.test(path)'
+catcher = { test = 'scripts/test-import-rules.test.ts', title = "lets a helper import a CSS Module under its package's test/, as a fixture's ./ui does" }

@@ -64,10 +64,10 @@ replace = '  if (true)'
 catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = 'shows a block of a type no plugin draws as a code block while its data holds a lang and a text, else as one line of its type and data' }
 
 [[mutant]]
-id = 'markdown-ui: a nested level skips the blocks hook'
-file = 'plugins/markdown-ui/src/ui/blocks.ts'
-find = '  LevelView(h, { key, props: { blocks } });'
-replace = '  LevelView(h, { key, props: { blocks: blocks.map((block) => ({ ...block, key: `nested ${block.key}` })) } });'
+id = 'markdown-ui: a level shows its blocks without running the blocks hook'
+file = 'plugins/markdown-ui/src/ui/level.ts'
+find = '() => ran(props.blocks)'
+replace = '() => Stream.succeed(Message.Ran({ blocks: [...props.blocks] }))'
 catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = 'runs the blocks hook on each level, so a fence in a list item or a blockquote is claimed too' }
 
 [[mutant]]

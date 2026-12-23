@@ -1,5 +1,4 @@
 import type * as Context from "effect/Context";
-import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Predicate from "effect/Predicate";
 import * as Feature from "effect/ui/Feature";
@@ -121,18 +120,3 @@ export const original = <Self, Props, Events, const Key extends `feature/${strin
   });
 
 export const isDefined = (u: unknown): u is Defined => Predicate.hasProperty(u, TypeId);
-
-const featureKey = "feature/";
-
-// The names of the Features in the context it runs in. Feature.render fails its caller when nothing
-// provides the Feature, and a component's subscription runs in the context its Feature.render
-// reads, so a component that renders Features no plugin may provide checks there first.
-export const provided: Effect.Effect<ReadonlySet<string>> = Effect.map(
-  Effect.context<never>(),
-  (context) =>
-    new Set(
-      Array.from(context.mapUnsafe.keys(), (key) =>
-        key.startsWith(featureKey) ? key.slice(featureKey.length) : undefined,
-      ).filter(Predicate.isNotUndefined),
-    ),
-);

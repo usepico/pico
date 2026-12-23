@@ -92,6 +92,20 @@ replace = '  if (true)'
 catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = 'shows a block of a type no plugin draws as a code block while its data holds a lang and a text, else as one line of its type and data' }
 
 [[mutant]]
+id = "markdown-ui: code shows nothing when no plugin provides the code block's view"
+file = 'plugins/markdown-ui/src/ui/level.ts'
+find = 'fallback: () => codeElement(h, code)'
+replace = 'fallback: () => null'
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "shows a code block, and a block no plugin draws whose data holds a lang and a text, as the text of the code when no plugin provides the code block's view" }
+
+[[mutant]]
+id = 'markdown-ui: a block no plugin draws shows nothing'
+file = 'plugins/markdown-ui/src/ui/level.ts'
+find = 'fallback: () => undrawn(h, block, key)'
+replace = 'fallback: () => null'
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = 'shows a block of a type no plugin draws as a code block while its data holds a lang and a text, else as one line of its type and data' }
+
+[[mutant]]
 id = 'markdown-ui: a level shows its blocks without running the blocks hook'
 file = 'plugins/markdown-ui/src/ui/level.ts'
 find = '() => ran(props.blocks)'

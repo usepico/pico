@@ -1,0 +1,64 @@
+select = ['patches/**']
+
+[[mutant]]
+id = "effect patch: an element another copy of effect built is not recognized"
+file = 'node_modules/effect/dist/ui/View.js'
+find = 'content => isElementBuilder(content) ?'
+replace = 'content => content instanceof ElementBuilder ?'
+catcher = { test = 'plugins/ui/desktop/src/fallback.large.test.ts', harness = 'vitest-large', title = "shows the element it returns, and keeps it up to date, when the implementation throws in its init or its view, and runs both click handlers of a button a part decorated" }
+
+[[mutant]]
+id = "effect patch: a conversation whose row view throws fails in a tab that has the rows when it mounts"
+file = 'node_modules/effect/dist/ui/View.js'
+find = 'content => isElementBuilder(content) ?'
+replace = 'content => content instanceof ElementBuilder ?'
+catcher = { test = 'plugins/ui/desktop/src/conversation-crash.large.test.ts', harness = 'vitest-large', title = "shows a row whose view throws and a row no plugin draws as one line of text each, and the replies as plain text while the replacement of Markdown does not start, with every other row drawn, also in a second tab of the conversation" }
+
+[[mutant]]
+id = "effect patch: a part's forward hook from another copy of effect replaces the consumer's handler"
+file = 'node_modules/effect/dist/ui/View.js'
+find = 'of Object.getOwnPropertySymbols(hook)) '
+replace = 'of []) '
+catcher = { test = 'plugins/ui/desktop/src/fallback.large.test.ts', harness = 'vitest-large', title = "shows the element it returns, and keeps it up to date, when the implementation throws in its init or its view, and runs both click handlers of a button a part decorated" }
+
+[[mutant]]
+id = "effect patch: a missing Feature throws"
+file = 'node_modules/effect/dist/ui/internal/kernel.js'
+find = 'held = showFallback(owner, view, missing(owner, env, component), parent);'
+replace = 'throw new Error(owner.path + ": nothing provides " + component.key);'
+catcher = { test = 'plugins/ui/desktop/src/fallback.large.test.ts', harness = 'vitest-large', title = "shows, given a Failure that names the Feature on each render, when no plugin provides the Feature: rendered, as UiPlugin.original, bound as a child, inside another missing Feature's fallback, and below a Layer that has not built or failed to" }
+
+[[mutant]]
+id = "effect patch: a missing Feature's fallback gets Initial when its parent renders again"
+file = 'node_modules/effect/dist/ui/internal/kernel.js'
+find = 'missing(owner, view.bound === undefined ? envFor(owner) : owner.env, view.component) ?? '
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/fallback.large.test.ts', harness = 'vitest-large', title = "shows, given a Failure that names the Feature on each render, when no plugin provides the Feature: rendered, as UiPlugin.original, bound as a child, inside another missing Feature's fallback, and below a Layer that has not built or failed to" }
+
+[[mutant]]
+id = "effect patch: a missing Feature in a fallback is looked up below the Layer that is not ready"
+file = 'node_modules/effect/dist/ui/internal/kernel.js'
+find = 'view.bound === undefined ? envFor(owner) : owner.env'
+replace = 'owner.env'
+catcher = { test = 'plugins/ui/desktop/src/fallback.large.test.ts', harness = 'vitest-large', title = "shows, given a Failure that names the Feature on each render, when no plugin provides the Feature: rendered, as UiPlugin.original, bound as a child, inside another missing Feature's fallback, and below a Layer that has not built or failed to" }
+
+[[mutant]]
+id = "effect patch: a Feature that waits for a Layer turns missing when its parent renders again"
+file = 'node_modules/effect/dist/ui/internal/kernel.js'
+find = 'fallbackOf(inst, view, cause)'
+replace = 'fallbackOf(inst, view, child === inst ? causeOf(inst, view) : cause)'
+catcher = { test = 'plugins/ui/desktop/src/fallback.large.test.ts', harness = 'vitest-large', title = "shows, given a Failure that names the Feature on each render, when no plugin provides the Feature: rendered, as UiPlugin.original, bound as a child, inside another missing Feature's fallback, and below a Layer that has not built or failed to" }
+
+[[mutant]]
+id = "effect patch: a missing Feature bound as a child throws"
+file = 'node_modules/effect/dist/ui/internal/boundRun.js'
+find = 'if (found === undefined) return;'
+replace = 'if (found === undefined) throw new Error(owner.path + ": nothing provides " + component.key);'
+catcher = { test = 'plugins/ui/desktop/src/fallback.large.test.ts', harness = 'vitest-large', title = "shows, given a Failure that names the Feature on each render, when no plugin provides the Feature: rendered, as UiPlugin.original, bound as a child, inside another missing Feature's fallback, and below a Layer that has not built or failed to" }
+
+[[mutant]]
+id = "effect patch: a child bound below a Layer that is not ready is looked up above it"
+file = 'node_modules/effect/dist/ui/internal/kernel.js'
+find = 'view.bound === undefined ? envFor(owner) : owner.env'
+replace = 'envFor(owner)'
+catcher = { test = 'plugins/ui/desktop/src/fallback.large.test.ts', harness = 'vitest-large', title = "shows, given a Failure that names the Feature on each render, when no plugin provides the Feature: rendered, as UiPlugin.original, bound as a child, inside another missing Feature's fallback, and below a Layer that has not built or failed to" }

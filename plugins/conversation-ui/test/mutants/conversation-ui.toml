@@ -168,32 +168,18 @@ replace = ''
 catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the user's messages and the replies, folds the work between them into one row that opens to its steps and each step to its detail with the whole tool result, and shows entries no plugin draws as one line" }
 
 [[mutant]]
-id = 'conversation-ui: a row whose view nobody provides still renders that view'
-file = 'plugins/conversation-ui/src/ui/row-list.ts'
-find = 'provided.includes(viewName(row.type))'
-replace = 'true'
-catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "draws the rows another UI plugin's rows handler makes with that plugin's RowView, skips the handlers that throw or add a row of conversation-ui's type, and shows those rows as lines again once the plugin leaves" }
-
-[[mutant]]
 id = "conversation-ui: no row is drawn by its view"
 file = 'plugins/conversation-ui/src/ui/row-list.ts'
-find = 'provided.includes(viewName(row.type))'
-replace = 'false'
+find = 'RowView(row.type).render('
+replace = 'RowView("acme/none/none").render('
 catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "draws the rows another UI plugin's rows handler makes with that plugin's RowView, skips the handlers that throw or add a row of conversation-ui's type, and shows those rows as lines again once the plugin leaves" }
 
 [[mutant]]
-id = "conversation-ui: a row is drawn by its view though the list's context lacks it"
+id = "conversation-ui: a row whose view no plugin provides shows nothing"
 file = 'plugins/conversation-ui/src/ui/row-list.ts'
-find = 'provided.includes(viewName(row.type))'
-replace = 'row.type !== "pico/conversation-ui/entry"'
+find = 'fallback: () => textLine(h, row)'
+replace = 'fallback: () => null'
 catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows a row as a line while the RowView that draws it is missing from the context the conversation mounted with, though its plugin's rows handler already runs" }
-
-[[mutant]]
-id = "ui client: provided names no Feature of the context it runs in"
-file = 'plugins/ui/src/ui-plugin.ts'
-find = 'key.startsWith(featureKey) ? key.slice(featureKey.length) : undefined,'
-replace = 'undefined,'
-catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "draws the rows another UI plugin's rows handler makes with that plugin's RowView, skips the handlers that throw or add a row of conversation-ui's type, and shows those rows as lines again once the plugin leaves" }
 
 [[mutant]]
 id = 'conversation-ui: open work does not count up'
@@ -400,13 +386,13 @@ catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = '
 [[mutant]]
 id = "conversation-ui: a reply shows its markdown as text"
 file = 'plugins/conversation-ui/src/ui/row-views.ts'
-find = '        model.markdown === true'
-replace = '        false'
+find = '      Markdown.render(h, {'
+replace = '      RowView("acme/none/none").render(h, {'
 catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "draws a reply's heading, list, table in its columns' alignment and ts code block with no # or | of its markdown left, and colors const with --syntax-keyword in the light and then the dark appearance" }
 
 [[mutant]]
 id = "conversation-ui: a reply shows nothing while markdown-ui is off"
 file = 'plugins/conversation-ui/src/ui/row-views.ts'
-find = '          : model.markdown === false && plain(),'
-replace = '          : null,'
+find = '        fallback: () => h.p.class(styles.assistant).children(data.text),'
+replace = '        fallback: () => null,'
 catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "shows replies as plain text while pico/markdown-ui is off, with pico/tree-ui and pico/mermaid-ui off as they require it and the tree, the conversation and sending still working" }

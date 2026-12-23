@@ -248,7 +248,7 @@ id = 'compaction: a tool call in the summary is not refused'
 file = 'plugins/compaction/src/compact.ts'
 find = '''
     const last =
-      callsOf(first).length === 0
+      callsOf(first.content).length === 0
         ? first
         : yield* reply(rendered, [...messages, ...refused(first)]);
 '''
@@ -267,7 +267,7 @@ catcher = { test = 'plugins/compaction/src/auto.test.ts', title = 'with a tool c
 [[mutant]]
 id = "compaction: the usage leaves out the refused call's"
 file = 'plugins/compaction/src/compact.ts'
-find = 'return { summary, usage: last === first ? first.usage : added(first.usage, last.usage) };'
+find = 'return { summary, usage: last === first ? first.usage : addUsage(first.usage, last.usage) };'
 replace = 'return { summary, usage: last.usage };'
 catcher = { test = 'plugins/compaction/src/auto.test.ts', title = 'with a tool call runs no tool' }
 

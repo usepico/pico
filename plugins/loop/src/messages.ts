@@ -1,7 +1,12 @@
-import type { Message, ReplyPart, ToolCallId } from "@usepico/models/api";
+import {
+  assistantMessage,
+  callsOf,
+  type Message,
+  type ReplyPart,
+  type ToolCallId,
+} from "@usepico/models/api";
 import type { Seq } from "@usepico/transcript/api";
 import { type Input, isForeign, type LoopEntry, type ModelResult } from "./entry.ts";
-import { callsOf } from "./fold.ts";
 
 interface Said {
   readonly seq: Seq;
@@ -109,14 +114,7 @@ export const messagesOf = (entries: ReadonlyArray<LoopEntry>): ReadonlyArray<Mes
       next = 0;
       waitingAscending = ascending(later);
     }
-    const slot: Array<Message> = [
-      {
-        role: "assistant",
-        model: result.model,
-        parts: result.content,
-        ...(result.native === undefined ? {} : { native: result.native }),
-      },
-    ];
+    const slot = [assistantMessage(result)];
     body.push(slot);
     for (const { id } of callsOf(result.content)) replyOf.set(id, slot);
   };

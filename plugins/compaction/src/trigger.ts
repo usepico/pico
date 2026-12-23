@@ -6,8 +6,6 @@ import { newestMarker } from "./entry.ts";
 const threshold = 0.75;
 const backOffStep = 0.1;
 
-// pi-ai reports input without the cached tokens for every provider, with cacheRead and
-// cacheWrite beside it, so the three add up to the tokens the request sent.
 export const sentTokens = ({ input, cacheRead, cacheWrite }: Usage) =>
   input + cacheRead + cacheWrite;
 

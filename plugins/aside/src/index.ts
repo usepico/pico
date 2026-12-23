@@ -1,21 +1,12 @@
 import * as Effect from "effect/Effect";
 import { ActionFailed, Actions, Hooks, Plugin } from "@usepico/kernel-api";
 import { InputId, LoopApi } from "@usepico/loop/api";
-import { type Message, ModelsApi } from "@usepico/models/api";
+import { addUsage, callsOf, type Message, ModelsApi, textOf } from "@usepico/models/api";
 import { type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { newUlid } from "@usepico/ulid";
 import { AsideApi } from "./api.ts";
 import { type AsideEntry, asideKind } from "./entry.ts";
-import {
-  added,
-  askText,
-  callsOf,
-  exchangeMessages,
-  refused,
-  shareText,
-  textOf,
-  userMessage,
-} from "./prompt.ts";
+import { askText, exchangeMessages, refused, shareText, userMessage } from "./prompt.ts";
 import { exchangesOf } from "./thread.ts";
 import { ThreadId } from "./thread-id.ts";
 import { sessionWork } from "./session-work.ts";
@@ -49,9 +40,10 @@ const converse = (
       userMessage(last),
     ];
     const first = yield* reply(rendered, messages);
-    if (callsOf(first).length === 0) return { text: textOf(first), usage: first.usage };
+    if (callsOf(first.content).length === 0)
+      return { text: textOf(first.content), usage: first.usage };
     const second = yield* reply(rendered, [...messages, ...refused(first)]);
-    return { text: textOf(second), usage: added(first.usage, second.usage) };
+    return { text: textOf(second.content), usage: addUsage(first.usage, second.usage) };
   });
 
 const write = (session: SessionId, aside: AsideEntry) =>

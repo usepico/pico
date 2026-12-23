@@ -150,8 +150,8 @@ catcher = { test = 'plugins/aside/src/ask.test.ts', title = "runs no tool the as
 [[mutant]]
 id = 'aside: a reply that calls tools is the answer'
 file = 'plugins/aside/src/index.ts'
-find = 'if (callsOf(first).length === 0) return'
-replace = 'if (true) return'
+find = 'if (callsOf(first.content).length === 0)'
+replace = 'if (true)'
 catcher = { test = 'plugins/aside/src/ask.test.ts', title = "runs no tool the aside's reply calls: it answers each call with a failed result, asks once more, and stores only the question and the final answer, which is empty when that reply calls tools too" }
 
 [[mutant]]
@@ -164,29 +164,22 @@ catcher = { test = 'plugins/aside/src/ask.test.ts', title = "runs no tool the as
 [[mutant]]
 id = 'aside: the retry leaves out the calls it refuses'
 file = 'plugins/aside/src/prompt.ts'
-find = 'parts: reply.content,'
-replace = 'parts: reply.content.filter(({ type }) => type !== "call"),'
+find = 'assistantMessage(reply),'
+replace = 'assistantMessage({ ...reply, content: reply.content.filter(({ type }) => type !== "call") }),'
 catcher = { test = 'plugins/aside/src/ask.test.ts', title = "runs no tool the aside's reply calls: it answers each call with a failed result, asks once more, and stores only the question and the final answer, which is empty when that reply calls tools too" }
 
 [[mutant]]
 id = 'aside: the stored usage is the last reply only'
 file = 'plugins/aside/src/index.ts'
-find = 'usage: added(first.usage, second.usage)'
+find = 'usage: addUsage(first.usage, second.usage)'
 replace = 'usage: second.usage'
-catcher = { test = 'plugins/aside/src/ask.test.ts', title = "runs no tool the aside's reply calls: it answers each call with a failed result, asks once more, and stores only the question and the final answer, which is empty when that reply calls tools too" }
-
-[[mutant]]
-id = 'aside: usage adds cache writes as cache reads'
-file = 'plugins/aside/src/prompt.ts'
-find = 'cacheWrite: a.cacheWrite + b.cacheWrite,'
-replace = 'cacheWrite: a.cacheRead + b.cacheWrite,'
 catcher = { test = 'plugins/aside/src/ask.test.ts', title = "runs no tool the aside's reply calls: it answers each call with a failed result, asks once more, and stores only the question and the final answer, which is empty when that reply calls tools too" }
 
 [[mutant]]
 id = 'aside: the answer keeps the first reply when the second calls tools too'
 file = 'plugins/aside/src/index.ts'
-find = 'return { text: textOf(second), usage: added(first.usage, second.usage) };'
-replace = 'return { text: textOf(first) + textOf(second), usage: added(first.usage, second.usage) };'
+find = 'return { text: textOf(second.content), usage: addUsage(first.usage, second.usage) };'
+replace = 'return { text: textOf(first.content) + textOf(second.content), usage: addUsage(first.usage, second.usage) };'
 catcher = { test = 'plugins/aside/src/ask.test.ts', title = "runs no tool the aside's reply calls: it answers each call with a failed result, asks once more, and stores only the question and the final answer, which is empty when that reply calls tools too" }
 
 [[mutant]]

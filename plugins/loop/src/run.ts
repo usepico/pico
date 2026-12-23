@@ -2,17 +2,11 @@ import * as Cause from "effect/Cause";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import { Actions, Hooks } from "@usepico/kernel-api";
-import { ModelsApi } from "@usepico/models/api";
+import { type CallPart, ModelsApi } from "@usepico/models/api";
 import { type Seq, TranscriptApi } from "@usepico/transcript/api";
 import { LoopApi } from "./api.ts";
 import { type LoopEntry, newEntry, type RunEnd } from "./entry.ts";
-import {
-  type CallPart,
-  type Folded,
-  hasWaitingInput,
-  nothingFolded,
-  type OpenRun,
-} from "./fold.ts";
+import { type Folded, hasWaitingInput, nothingFolded, type OpenRun } from "./fold.ts";
 import { nextStep } from "./next-step.ts";
 import { renderRequest } from "./render.ts";
 import { endOpenRun, hasWaitingInputAfter } from "./run-marks.ts";

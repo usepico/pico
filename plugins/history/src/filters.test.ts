@@ -124,6 +124,21 @@ describe("pico/history/search filters", () => {
   );
 
   it.effect(
+    "search and read headings show the second of a message's own instant in a time zone whose offset then had seconds",
+    () =>
+      withHistory(
+        Effect.gen(function* () {
+          yield* create(S1);
+          const [seq] = yield* writeAt(S1, [["1900-01-01T00:00:00.250Z", user("wren of 1900")]]);
+          yield* indexed(S1, seq);
+          const shown = `#${seq} 1900-01-01T08:05:43+08:06 user from pico/server`;
+          expect((yield* search({ query: "wren" })).text.split("\n")[2]).toBe(`${S1} ${shown}`);
+          expect((yield* read({ session: S1 })).text.split("\n")[2]).toBe(shown);
+        }),
+      ),
+  );
+
+  it.effect(
     "search answers the best match first and 8 matches, read 20 messages, unless limit says otherwise, and search says how many match, as its text shows",
     () =>
       withHistory(

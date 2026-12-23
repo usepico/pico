@@ -87,5 +87,5 @@ export const read =
         text: message.text,
       }));
       const indexing = !(yield* Ref.get(caughtUp));
-      return { messages: shown, more, text: readText(shown, more, how, indexing, zone) };
+      return { messages: shown, more, text: readText(messages, more, how, indexing, zone) };
     });

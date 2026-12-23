@@ -66,8 +66,9 @@ id = 'loop: create takes a model pico/models/check refuses'
 file = 'plugins/loop/src/index.ts'
 find = '''
               yield* Actions.call(ModelsApi.actions.check, { model });
-'''
-replace = ''
+              const created = '''
+replace = '''
+              const created = '''
 catcher = { test = 'plugins/loop/src/models.test.ts', title = 'create refuses, naming why and creating no session, a model pico/models/check refuses' }
 
 [[mutant]]
@@ -153,9 +154,9 @@ catcher = { test = 'plugins/loop/src/send.test.ts', title = "an input sent durin
 
 [[mutant]]
 id = 'loop: a session without a model calls the model anyway'
-file = 'plugins/loop/src/next-step.ts'
-find = 'if (model === undefined) return failed("session has no model");'
-replace = 'if (model === undefined) return { _tag: "Call", model: { provider: "anthropic", model: "claude-fable-5" }, after: undefined };'
+file = 'plugins/loop/src/run.ts'
+find = 'const { last: seen, model } = folded;'
+replace = 'const { last: seen, model = { provider: "anthropic", model: "claude-fable-5" } } = folded;'
 catcher = { test = 'plugins/loop/src/retry.test.ts', title = 'a run of a session that has no model ends Failed without a request' }
 
 [[mutant]]
@@ -508,8 +509,8 @@ catcher = { test = 'plugins/loop/src/tool-calls.test.ts', title = 'answers each 
 [[mutant]]
 id = "loop: the request hook gets no cwd"
 file = 'plugins/loop/src/run.ts'
-find = 'renderRequest(session, cwd, step.model, entries.slice(), seen)'
-replace = 'renderRequest(session, "", step.model, entries.slice(), seen)'
+find = 'renderRequest(session, cwd, model, entries.slice(), seen)'
+replace = 'renderRequest(session, "", model, entries.slice(), seen)'
 catcher = { test = 'plugins/loop/src/tool-calls.test.ts', title = "carry the session's working directory as cwd on every request and call of a run, and of the run a restart resumes" }
 
 [[mutant]]
@@ -772,15 +773,15 @@ catcher = { test = 'plugins/loop/src/await-input.test.ts', title = 'answers Arri
 [[mutant]]
 id = 'loop: the request hook gets no entries'
 file = 'plugins/loop/src/run.ts'
-find = 'renderRequest(session, cwd, step.model, entries.slice(), seen)'
-replace = 'renderRequest(session, cwd, step.model, [], seen)'
+find = 'renderRequest(session, cwd, model, entries.slice(), seen)'
+replace = 'renderRequest(session, cwd, model, [], seen)'
 catcher = { test = 'plugins/loop/src/request.test.ts', title = "are the session's loop entries in the transcript, in seq order, last is the newest one's seq, and the value has no messages" }
 
 [[mutant]]
 id = "loop: the request hook gets the run's own entries array, which grows after the request"
 file = 'plugins/loop/src/run.ts'
-find = 'renderRequest(session, cwd, step.model, entries.slice(), seen)'
-replace = 'renderRequest(session, cwd, step.model, entries, seen)'
+find = 'renderRequest(session, cwd, model, entries.slice(), seen)'
+replace = 'renderRequest(session, cwd, model, entries, seen)'
 catcher = { test = 'plugins/loop/src/request.test.ts', title = "are the session's loop entries in the transcript, in seq order, last is the newest one's seq, and the value has no messages" }
 
 [[mutant]]
@@ -941,21 +942,18 @@ catcher = { test = 'plugins/loop/src/foreign-entries.test.ts', title = 'turns in
 
 [[mutant]]
 id = 'loop: model reads the newest entry of any kind'
-file = 'plugins/loop/src/index.ts'
+file = 'plugins/loop/src/run-marks.ts'
 find = '''
-                where: { _tag: "In", field: "kind", values: ["model"] },
-                order: "desc",
+      where: kinds(["model"]),
 '''
-replace = '''
-                order: "desc",
-'''
+replace = ''
 catcher = { test = 'plugins/loop/src/create.test.ts', title = "answers Created and writes the model entry, then Exists without changing the model, and writes the model entry for a session that exists without one; model answers each session's model, also once runs wrote entries" }
 
 [[mutant]]
 id = 'loop: model answers a session without a model entry with no answer'
 file = 'plugins/loop/src/index.ts'
-find = 'if (entry === undefined) return { _tag: "NoSession" } as const;'
-replace = 'if (entry === undefined) return yield* Effect.die("no model");'
+find = '(found) => found ?? ({ _tag: "NoSession" } as const)'
+replace = '(found) => found ?? Effect.runSync(Effect.die("no model"))'
 catcher = { test = 'plugins/loop/src/render.test.ts', title = 'answers NoSession, as model does, for an unknown session and for one pico/loop did not create, and runs no request handler' }
 
 [[mutant]]
@@ -1537,3 +1535,184 @@ file = 'plugins/loop/src/run-fibers.ts'
 find = 'if (newest !== undefined && newest.start >= run.start) return;'
 replace = 'if (newest !== undefined && newest.start > run.start) return;'
 catcher = { test = 'plugins/loop/src/sessions.test.ts', title = 'run at once, and each run ends on its own' }
+
+[[mutant]]
+id = "loop: set-model writes create's key, which the session already holds"
+file = 'plugins/loop/src/entry.ts'
+find = '({ kind: "model", data: { model } }) as const'
+replace = '({ kind: "model", key: "model", data: { model } }) as const'
+catcher = { test = 'plugins/loop/src/set-model.test.ts', title = "answers Set with the new entry's seq and starts no run; model answers the new model, the next send's one request goes to it with the earlier conversation, and create with the session's id leaves it" }
+
+[[mutant]]
+id = "loop: model answers the session's first model"
+file = 'plugins/loop/src/run-marks.ts'
+find = '''
+      where: kinds(["model"]),
+      order: "desc",
+'''
+replace = '''
+      where: kinds(["model"]),
+      order: "asc",
+'''
+catcher = { test = 'plugins/loop/src/set-model.test.ts', title = "answers Set with the new entry's seq and starts no run; model answers the new model, the next send's one request goes to it with the earlier conversation, and create with the session's id leaves it" }
+
+[[mutant]]
+id = "loop: a run calls the session's first model"
+file = 'plugins/loop/src/fold.ts'
+find = 'return { ...at, model: entry.data.model };'
+replace = 'return { ...at, model: at.model ?? entry.data.model };'
+catcher = { test = 'plugins/loop/src/set-model.test.ts', title = "answers Set with the new entry's seq and starts no run; model answers the new model, the next send's one request goes to it with the earlier conversation, and create with the session's id leaves it" }
+
+[[mutant]]
+id = 'loop: set-model starts a run'
+file = 'plugins/loop/src/index.ts'
+find = 'entries: [newEntry.switchedModel(model)],'
+replace = 'entries: [newEntry.switchedModel(model), newEntry.runStart],'
+catcher = { test = 'plugins/loop/src/set-model.test.ts', title = "answers Set with the new entry's seq and starts no run; model answers the new model, the next send's one request goes to it with the earlier conversation, and create with the session's id leaves it" }
+
+[[mutant]]
+id = 'loop: set-model writes the model the session already has'
+file = 'plugins/loop/src/index.ts'
+find = 'if (Equal.equals(current.model, model)) return { _tag: "Unchanged" } as const;'
+replace = ''
+catcher = { test = 'plugins/loop/src/set-model.test.ts', title = 'answers Unchanged and writes nothing for the model the session has; the same model with another effort, or without one, is a change' }
+
+[[mutant]]
+id = 'loop: set-model takes another effort for the same model'
+file = 'plugins/loop/src/index.ts'
+find = 'if (Equal.equals(current.model, model))'
+replace = 'if (current.model.provider === model.provider && current.model.model === model.model)'
+catcher = { test = 'plugins/loop/src/set-model.test.ts', title = 'answers Unchanged and writes nothing for the model the session has; the same model with another effort, or without one, is a change' }
+
+[[mutant]]
+id = 'loop: set-model writes a model for a session that has none'
+file = 'plugins/loop/src/index.ts'
+find = '''
+                if (state._tag === "Deleting" || current === undefined)
+                  return { _tag: "NoSession" } as const;
+                if (Equal.equals(current.model, model))'''
+replace = '''
+                if (state._tag === "Deleting") return { _tag: "NoSession" } as const;
+                if (Equal.equals(current?.model, model))'''
+catcher = { test = 'plugins/loop/src/set-model.test.ts', title = 'answers NoSession and writes nothing for a session that does not exist, and for one whose create has not written its model yet, which then keeps the model create writes' }
+
+[[mutant]]
+id = 'loop: set-model unarchives the session'
+file = 'plugins/loop/src/index.ts'
+find = 'entries: [newEntry.switchedModel(model)],'
+replace = 'entries: [newEntry.switchedModel(model), newEntry.archive(false)],'
+catcher = { test = 'plugins/loop/src/set-model.test.ts', title = "changes an archived session's model, which stays archived and starts no run" }
+
+[[mutant]]
+id = "loop: set-model waits for the session's archived handlers"
+file = 'plugins/loop/src/index.ts'
+find = 'const current = yield* sessionModel(session);'
+replace = 'const current = yield* gates.alone(session, sessionModel(session));'
+catcher = { test = 'plugins/loop/src/set-model.test.ts', title = 'answers while an archived handler of the session still runs' }
+
+[[mutant]]
+id = 'loop: set-model changes the model of a session whose delete has started'
+file = 'plugins/loop/src/index.ts'
+find = 'if (state._tag === "Deleting" || current === undefined)'
+replace = 'if (current === undefined)'
+catcher = { test = 'plugins/loop/src/set-model.test.ts', title = 'answers NoSession and writes nothing once a delete of the session has started, also when the delete starts after set-model read the session' }
+
+[[mutant]]
+id = 'loop: set-model writes without expect'
+file = 'plugins/loop/src/index.ts'
+find = '''
+                  entries: [newEntry.switchedModel(model)],
+                  expect: { last },
+'''
+replace = '''
+                  entries: [newEntry.switchedModel(model)],
+'''
+catcher = { test = 'plugins/loop/src/set-model.test.ts', title = 'answers NoSession and writes nothing once a delete of the session has started, also when the delete starts after set-model read the session' }
+
+[[mutant]]
+id = 'loop: set-model cancels the request already sent'
+file = 'plugins/loop/src/index.ts'
+find = 'return { _tag: "Set", seq } as const;'
+replace = 'yield* fibers.stop(session, seq); return { _tag: "Set", seq } as const;'
+catcher = { test = 'plugins/loop/src/set-model.test.ts', title = 'neither cancels nor repeats a request already sent: its reply is written and ends the run, and the next run calls the new model' }
+
+[[mutant]]
+id = 'loop: a retry goes to the model the session had before the wait'
+file = 'plugins/loop/src/run.ts'
+find = '''
+      if (step.after !== undefined) {
+        yield* Effect.sleep(step.after);
+        yield* sync;
+      }
+      const { last: seen, model } = folded;
+'''
+replace = '''
+      const { model } = folded;
+      if (step.after !== undefined) {
+        yield* Effect.sleep(step.after);
+        yield* sync;
+      }
+      const { last: seen } = folded;
+'''
+catcher = { test = 'plugins/loop/src/set-model.test.ts', title = 'while the run waits to retry, sends the retry to the new model when the wait ends, and the attempts before it still count: the next wait is 4 s' }
+
+[[mutant]]
+id = 'loop: set-model resets the count of attempts without progress'
+file = 'plugins/loop/src/fold.ts'
+find = 'return { ...at, model: entry.data.model };'
+replace = 'return inRun({ ...at, model: entry.data.model }, (run) => ({ ...run, stalls: 0 }));'
+catcher = { test = 'plugins/loop/src/set-model.test.ts', title = 'while the run waits to retry, sends the retry to the new model when the wait ends, and the attempts before it still count: the next wait is 4 s' }
+
+[[mutant]]
+id = 'loop: an open run keeps the model it started with'
+file = 'plugins/loop/src/run.ts'
+find = '''
+      const { last: seen, model } = folded;
+'''
+replace = '''
+      const { last: seen } = folded;
+      const first = entries.find((entry) => entry.kind === "model");
+      const model = first?.kind === "model" ? first.data.model : undefined;
+'''
+catcher = { test = 'plugins/loop/src/set-model.test.ts', title = "answers while a tool runs, and the tool's result goes to the new model in the same run" }
+
+[[mutant]]
+id = 'loop: set-model takes a model pico/models/check refuses'
+file = 'plugins/loop/src/index.ts'
+find = '''
+              yield* Actions.call(ModelsApi.actions.check, { model });
+              while (true) {
+'''
+replace = '''
+              while (true) {
+'''
+catcher = { test = 'plugins/loop/src/models.test.ts', title = "set-model fails with check's message for a model pico/models/check refuses, also when the session does not exist, and the session keeps its model" }
+
+[[mutant]]
+id = 'loop: set-model looks the session up before it checks the model'
+file = 'plugins/loop/src/index.ts'
+find = '''
+              yield* Actions.call(ModelsApi.actions.check, { model });
+              while (true) {
+'''
+replace = '''
+              if ((yield* sessionModel(session)) === undefined)
+                return { _tag: "NoSession" } as const;
+              yield* Actions.call(ModelsApi.actions.check, { model });
+              while (true) {
+'''
+catcher = { test = 'plugins/loop/src/models.test.ts', title = "set-model fails with check's message for a model pico/models/check refuses, also when the session does not exist, and the session keeps its model" }
+
+[[mutant]]
+id = 'loop: set-model cannot answer Unchanged'
+file = 'plugins/loop/src/api.ts'
+find = 'output: Schema.Union([Set, Unchanged, NoSession]),'
+replace = 'output: Schema.Union([Set, NoSession]),'
+catcher = { test = 'plugins/loop/src/set-model.test.ts', title = 'answers Unchanged and writes nothing for the model the session has; the same model with another effort, or without one, is a change' }
+
+[[mutant]]
+id = 'loop: set-model cannot answer NoSession'
+file = 'plugins/loop/src/api.ts'
+find = 'output: Schema.Union([Set, Unchanged, NoSession]),'
+replace = 'output: Schema.Union([Set, Unchanged]),'
+catcher = { test = 'plugins/loop/src/set-model.test.ts', title = 'answers NoSession and writes nothing for a session that does not exist, and for one whose create has not written its model yet, which then keeps the model create writes' }

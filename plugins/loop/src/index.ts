@@ -1,10 +1,10 @@
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
-import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import { Actions, Hooks, KernelApi, Plugin } from "@usepico/kernel-api";
 import { ModelsApi } from "@usepico/models/api";
@@ -13,7 +13,7 @@ import { LoopApi } from "./api.ts";
 import { archivedRuns } from "./archived-runs.ts";
 import { deletion, refusal } from "./deletion.ts";
 import { deliveryOf, entriesOf, type Sender } from "./delivery.ts";
-import { type Input, newEntry, SessionModel } from "./entry.ts";
+import { type Input, newEntry } from "./entry.ts";
 import type { InputId } from "./input-id.ts";
 import { recovery } from "./recover.ts";
 import { renderSession } from "./render.ts";
@@ -25,11 +25,10 @@ import {
   newestArchiveSeq,
   openRunOf,
   seenBy,
+  sessionModel,
   stateOf,
 } from "./run-marks.ts";
 import { sessionGates } from "./session-gate.ts";
-
-const decodeModel = Schema.decodeUnknownEffect(SessionModel);
 
 export const loop = Plugin.define(LoopApi, {
   requires: [TranscriptApi, ModelsApi],
@@ -173,17 +172,34 @@ export const loop = Plugin.define(LoopApi, {
         },
         model: {
           run: ({ session }) =>
+            Effect.map(sessionModel(session), (found) => found ?? ({ _tag: "NoSession" } as const)),
+        },
+        "set-model": {
+          run: ({ session, model }) =>
             Effect.gen(function* () {
-              const {
-                entries: [entry],
-              } = yield* Actions.call(TranscriptApi.actions.read, {
-                session,
-                where: { _tag: "In", field: "kind", values: ["model"] },
-                order: "desc",
-                limit: 1,
-              });
-              if (entry === undefined) return { _tag: "NoSession" } as const;
-              return yield* Effect.orDie(decodeModel(entry.data));
+              yield* Actions.call(ModelsApi.actions.check, { model });
+              while (true) {
+                const { state, last } = yield* stateOf(session);
+                const current = yield* sessionModel(session);
+                if (state._tag === "Deleting" || current === undefined)
+                  return { _tag: "NoSession" } as const;
+                if (Equal.equals(current.model, model)) return { _tag: "Unchanged" } as const;
+                const answer = yield* Actions.call(TranscriptApi.actions.write, {
+                  session,
+                  entries: [newEntry.switchedModel(model)],
+                  expect: { last },
+                });
+                if (answer._tag === "NoSession") return answer;
+                if (answer._tag === "Conflict") continue;
+                if (answer._tag === "Duplicate")
+                  return yield* Effect.die(
+                    "the transcript took a keyless model entry as a duplicate",
+                  );
+                const [seq] = answer.seqs;
+                if (seq === undefined)
+                  return yield* Effect.die("the transcript wrote no model entry");
+                return { _tag: "Set", seq } as const;
+              }
             }),
         },
         render: { run: ({ session }) => renderSession(session) },

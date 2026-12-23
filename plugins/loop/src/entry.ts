@@ -86,6 +86,7 @@ export const isForeign = (entry: LoopEntry): entry is ForeignEntry => !isOwnKind
 
 export const newEntry = {
   model: (model: ModelRef) => ({ kind: "model", key: "model", data: { model } }) as const,
+  switchedModel: (model: ModelRef) => ({ kind: "model", data: { model } }) as const,
   input: (id: InputId, input: typeof Input.Type) =>
     ({ kind: "input", key: id, data: input }) as const,
   runStart: { kind: "run-start", data: {} },

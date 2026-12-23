@@ -34,6 +34,7 @@ const Deleted = Schema.TaggedStruct("Deleted", {});
 const NotFound = Schema.TaggedStruct("NotFound", {});
 const Held = Schema.TaggedStruct("Held", { seq: Seq });
 const Archived = Schema.TaggedStruct("Archived", { seq: Seq });
+const Set = Schema.TaggedStruct("Set", { seq: Seq });
 const Unchanged = Schema.TaggedStruct("Unchanged", {});
 const NotArchived = Schema.TaggedStruct("NotArchived", {});
 const Rendered = Schema.Struct({
@@ -49,7 +50,7 @@ export const LoopApi = Plugin.api("pico/loop", {
   actions: {
     create: Action.command({
       description:
-        "Create a session with an id you choose, its working directory, and the model its runs call. A model pico/models/check refuses fails the call with check's message and creates nothing. Answers Exists when a session has this id already; that session keeps its model.",
+        "Create a session with an id you choose, its working directory, and the model its runs call, which pico/loop/set-model can change. A model pico/models/check refuses fails the call with check's message and creates nothing. Answers Exists when a session has this id already; that session keeps its model.",
       input: Schema.Struct({ id: SessionId, cwd: Schema.String, model: ModelRef }),
       output: Schema.Union([Created, Exists]),
     }),
@@ -67,9 +68,16 @@ export const LoopApi = Plugin.api("pico/loop", {
       output: Schema.Union([Sent, Held, Duplicate, NoSession]),
     }),
     model: Action.query({
-      description: "Answer the model a session's runs call, as pico/loop/create stored it.",
+      description:
+        "Answer the model a session's runs call, as pico/loop/create or the newest pico/loop/set-model stored it.",
       input: Schema.Struct({ session: SessionId }),
       output: Schema.Union([SessionModel, NoSession]),
+    }),
+    "set-model": Action.command({
+      description:
+        "Change the model a session's runs call. It takes effect at the next model request, also in an open run, and that request carries the conversation so far; a request already under way keeps its model, and its reply stays. A run waiting to retry waits as long as before and counts its earlier attempts, then sends the retry to the new model. model replaces the old one whole: an effort left out is not kept. Starts no run and leaves an archived session archived. A model pico/models/check refuses fails the call with check's message and changes nothing. Answers Set with the seq of the entry that stores the model; Unchanged, writing nothing, when the session has this model with this effort already; and NoSession when the session does not exist, has no model, or a delete of it has started, also one that failed.",
+      input: Schema.Struct({ session: SessionId, model: ModelRef }),
+      output: Schema.Union([Set, Unchanged, NoSession]),
     }),
     render: Action.query({
       description:

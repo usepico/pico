@@ -1,5 +1,6 @@
 // Boots pico/server on a real kernel in temporary data dirs, beside a test plugin whose actions
 // show what each client request reached, and reaches it with the client library.
+import * as net from "node:net";
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as BunHttpServer from "@effect/platform-bun/BunHttpServer";
 import * as Deferred from "effect/Deferred";
@@ -16,12 +17,14 @@ import * as RpcServer from "effect/rpc/RpcServer";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
+import * as Socket from "effect/socket/Socket";
 import * as Stream from "effect/Stream";
 import * as Kernel from "@usepico/kernel";
 import { tempDir } from "@usepico/kernel/testing";
 import { Action, ActionFailed, Decision, Hooks, KernelApi, Plugin } from "@usepico/kernel-api";
 import server from "@usepico/server";
 import { type Endpoint, readEndpoint, ServerRpcs } from "@usepico/server/client";
+import { connectWith, unopened } from "@usepico/server/protocol";
 
 const ProbeApi = Plugin.api("test/probe", {
   actions: {
@@ -242,4 +245,52 @@ export const occupy = (port: number) =>
   Effect.gen(function* () {
     const http = yield* BunHttpServer.make({ hostname: "127.0.0.1", port });
     yield* http.serve(Effect.succeed(HttpServerResponse.text("another listener")));
+  });
+
+// A client that offers permessage-deflate or no extension, over a TCP proxy that keeps what the
+// server sent: the head of its answer to the upgrade, and the bytes of the whole connection.
+export const watchedClient = (endpoint: Endpoint, perMessageDeflate: boolean) =>
+  Effect.gen(function* () {
+    const received: Array<Buffer> = [];
+    const proxy = yield* Effect.acquireRelease(
+      Effect.callback<net.Server>((resume) => {
+        const listener = net.createServer((client) => {
+          const upstream = net.connect(endpoint.port, "127.0.0.1");
+          upstream.on("data", (chunk: Buffer) => received.push(chunk));
+          upstream.on("error", () => client.destroy());
+          client.on("error", () => upstream.destroy());
+          client.pipe(upstream);
+          upstream.pipe(client);
+        });
+        listener.listen(0, "127.0.0.1", () => resume(Effect.succeed(listener)));
+      }),
+      (listener) => Effect.sync(() => listener.close()),
+    );
+    const address = proxy.address();
+    if (address === null || typeof address === "string") return yield* Effect.die("not TCP");
+    const client = yield* connectWith(
+      {
+        socket: (url, openTimeout) =>
+          Layer.effect(
+            Socket.Socket,
+            Socket.fromWebSocket(
+              Effect.acquireRelease(
+                Effect.sync(() => new WebSocket(url, { perMessageDeflate })),
+                (socket) => Effect.sync(() => socket.terminate()),
+              ),
+              { openTimeout, disableReconnects: true },
+            ),
+          ),
+        unopened,
+      },
+      { ...endpoint, port: address.port },
+    );
+    return {
+      client,
+      wire: Effect.sync(() => {
+        const bytes = Buffer.concat(received);
+        const head = bytes.toString("latin1", 0, bytes.indexOf("\r\n\r\n"));
+        return { head, size: bytes.length };
+      }),
+    };
   });

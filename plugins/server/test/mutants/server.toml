@@ -403,3 +403,10 @@ file = 'plugins/server/src/index.ts'
 find = 'const serving = serve(dataDir).pipe('
 replace = 'const serving = serve(`${dataDir}/missing`).pipe('
 catcher = { test = 'plugins/server/src/restart.test.ts', title = 'listens on the port and token it used last time, which it keeps in last-endpoint.json for its owner only' }
+
+[[mutant]]
+id = 'server: a client that offers permessage-deflate gets its answers uncompressed'
+file = 'plugins/server/src/serve.ts'
+find = '    websocket: { perMessageDeflate: true },'
+replace = ''
+catcher = { test = 'plugins/server/src/serve.test.ts', title = 'compresses a long answer to a client that offers permessage-deflate' }

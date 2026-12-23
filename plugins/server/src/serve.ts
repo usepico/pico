@@ -47,7 +47,12 @@ const route = (
   }).pipe(Effect.interruptible);
 
 const listenOn = (port: number) =>
-  BunHttpServer.make({ hostname: "127.0.0.1", port, disablePreemptiveShutdown: true });
+  BunHttpServer.make({
+    hostname: "127.0.0.1",
+    port,
+    disablePreemptiveShutdown: true,
+    websocket: { perMessageDeflate: true },
+  });
 
 const isInUse = Schema.is(Schema.Struct({ code: Schema.Literal("EADDRINUSE") }));
 

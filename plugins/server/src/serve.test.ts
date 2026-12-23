@@ -15,6 +15,7 @@ import {
   modeOf,
   refused,
   statusOf,
+  watchedClient,
   withProbe,
   writeFile,
 } from "../test/server.ts";
@@ -87,6 +88,30 @@ describe("pico/server", () => {
           code: "timeout",
           message: expect.any(String),
         });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "compresses a long answer to a client that offers permessage-deflate, and sends it uncompressed to one that does not",
+    () =>
+      Effect.gen(function* () {
+        const { endpoint } = yield* withProbe;
+        const echo = { text: "a line of tool output\n".repeat(50_000) };
+        const answered = (perMessageDeflate: boolean) =>
+          Effect.gen(function* () {
+            const { client, wire } = yield* watchedClient(endpoint, perMessageDeflate);
+            expect(yield* client.call("test/probe/echo", echo)).toStrictEqual({
+              _tag: "Success",
+              output: echo,
+            });
+            return yield* wire;
+          });
+        const deflated = yield* answered(true);
+        const plain = yield* answered(false);
+        expect(deflated.head).toMatch(/^sec-websocket-extensions: permessage-deflate/imu);
+        expect(plain.head).not.toMatch(/^sec-websocket-extensions:/imu);
+        expect(plain.size).toBeGreaterThan(echo.text.length);
+        expect(deflated.size).toBeLessThan(0.4 * plain.size);
       }).pipe(Effect.scoped),
   );
 });

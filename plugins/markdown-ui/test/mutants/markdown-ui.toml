@@ -196,6 +196,15 @@ replace = '''.web {
 catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "opens a web or mail link once in the system's app on a click, a middle click and a click with the command key, without leaving the page or opening a window; shows any other link's target and opens nothing for it; lets the page's window.open reach only a web URL; and draws links in --primary, light and dark" }
 
 [[mutant]]
+id = 'markdown-ui: a link takes the text color instead of the primary one'
+file = 'plugins/markdown-ui/src/ui/markdown.module.css'
+find = '''.link {
+  color: var(--primary);'''
+replace = '''.link {
+  color: var(--foreground);'''
+catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "opens a web or mail link once in the system's app on a click, a middle click and a click with the command key, without leaving the page or opening a window; shows any other link's target and opens nothing for it; lets the page's window.open reach only a web URL; and draws links in --primary, light and dark" }
+
+[[mutant]]
 id = 'markdown-ui: a link to a javascript or data URL is dropped from the parse'
 file = 'plugins/markdown-ui/src/parse.ts'
 find = '''  { kind: "link", href: decode(href), children: unlink(children) },

@@ -1,7 +1,8 @@
 // Builds the desktop app once into a temporary directory and opens it in Electron, hidden, with a
 // fresh or given user data directory, through Playwright's Electron driver. Electron runs the app
 // from test-app, whose package.json is the app's own with a main module that replaces
-// shell.openExternal and then imports the app's main module.
+// shell.openExternal, counts the windows created while it was still the real one, and then imports
+// the app's main module.
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -35,6 +36,11 @@ const buildApp = async (dir: string) => {
     `${JSON.stringify({ ...app, main: "main.js" })}\n`,
   );
 };
+
+// What test/electron-main.ts leaves on the main process's globalThis.
+interface Harness {
+  readonly harness: { readonly opened: Array<string>; readonly unguardedWindows: number };
+}
 
 export interface Window {
   readonly app: ElectronApplication;
@@ -70,9 +76,16 @@ export const openApp = (
       (app) => Effect.promise(() => app.close()),
     );
     const opened = Effect.promise(() =>
-      app.evaluate(() => (globalThis as unknown as { opened: Array<string> }).opened.splice(0)),
+      app.evaluate(() => (globalThis as unknown as Harness).harness.opened.splice(0)),
     );
     const page = yield* Effect.promise(() => app.firstWindow());
+    const unguarded = yield* Effect.promise(() =>
+      app.evaluate(() => (globalThis as unknown as Harness).harness.unguardedWindows),
+    );
+    if (unguarded > 0)
+      return yield* Effect.die(
+        new Error(`${unguarded} window(s) opened before shell.openExternal was replaced`),
+      );
     return { app, page, opened } satisfies Window;
   });
 

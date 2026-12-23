@@ -494,13 +494,25 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           "https://example.com/z",
         ]);
 
-        const linkColors = promise(() =>
-          links.evaluateAll((all) => [...new Set(all.map((link) => getComputedStyle(link).color))]),
+        const primaryAndLinkColors = promise(() =>
+          links.evaluateAll((all) => {
+            const primary = document.createElement("span");
+            primary.style.color = "var(--primary)";
+            all[0]?.after(primary);
+            const colors = [primary, ...all].map((each) => getComputedStyle(each).color);
+            primary.remove();
+            return colors;
+          }),
         );
+        const primaries: Array<string> = [];
         for (const scheme of ["light", "dark"] as const) {
           yield* appearance(window, scheme);
-          const primary = rgbOf(defaults.primary?.[scheme] ?? "");
-          yield* settled(linkColors, (colors) => colors.length === 1 && colors[0] === primary);
+          yield* settled(primaryAndLinkColors, ([primary, ...colors]) => {
+            if (primary === undefined || primaries.includes(primary)) return false;
+            if (colors.some((color) => color !== primary)) return false;
+            primaries.push(primary);
+            return true;
+          });
         }
       }).pipe(Effect.scoped),
     180_000,

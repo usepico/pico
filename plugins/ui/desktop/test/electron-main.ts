@@ -1,17 +1,19 @@
-import { shell } from "electron";
+import { app, shell } from "electron";
 import * as Schema from "effect/Schema";
 
-const opened: Array<string> = [];
-const record = (url: string) => Promise.resolve(void opened.push(url));
+const harness = { opened: new Array<string>(), unguardedWindows: 0 };
+const record = (url: string) => Promise.resolve(void harness.opened.push(url));
+app.on("browser-window-created", () => {
+  if (shell.openExternal !== record) harness.unguardedWindows += 1;
+});
 shell.openExternal = record;
-if (shell.openExternal !== record) throw new Error("shell.openExternal was not replaced");
-Object.assign(globalThis, { opened });
+Object.assign(globalThis, { harness });
 
-const app = new URL("../", import.meta.url);
-const packageJson: { readonly default: unknown } = await import(new URL("package.json", app).href, {
+const root = new URL("../", import.meta.url);
+const packageJson: { readonly default: unknown } = await import(new URL("package.json", root).href, {
   with: { type: "json" },
 });
 const { main } = Schema.decodeUnknownSync(Schema.Struct({ main: Schema.String }))(
   packageJson.default,
 );
-await import(new URL(main, app).href);
+await import(new URL(main, root).href);

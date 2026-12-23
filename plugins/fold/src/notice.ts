@@ -1,4 +1,6 @@
+import type * as DateTime from "effect/DateTime";
 import type { LoopEntry } from "@usepico/loop/api";
+import { localTime } from "@usepico/time-text";
 import type { Seq } from "@usepico/transcript/api";
 import type { Version as VersionId } from "./api.ts";
 import { utf8Length } from "./utf8.ts";
@@ -11,17 +13,24 @@ export type Version =
       readonly id: VersionId;
       readonly key: string;
       readonly anchor: Seq;
+      readonly at: number;
       readonly summary: string;
       readonly body: boolean;
     }
-  | { readonly _tag: "Struck"; readonly id: VersionId; readonly key: string; readonly anchor: Seq };
+  | {
+      readonly _tag: "Invalidated";
+      readonly id: VersionId;
+      readonly key: string;
+      readonly anchor: Seq;
+    };
 
-type Written = Extract<Version, { readonly _tag: "Written" }>;
+export type Written = Extract<Version, { readonly _tag: "Written" }>;
 
-const visible = (
+export const shownOf = (
   versions: ReadonlyArray<Version>,
-  seqs: ReadonlySet<number>,
+  entries: ReadonlyArray<LoopEntry>,
 ): ReadonlyArray<Written> => {
+  const seqs = new Set<number>(entries.map(({ seq }) => seq));
   const newest = new Map<string, Version>();
   for (const version of versions) {
     if (!seqs.has(version.anchor)) continue;
@@ -33,25 +42,20 @@ const visible = (
     .toSorted((a, b) => b.id - a.id);
 };
 
-const runLabel = (runs: number) =>
-  runs === 0 ? "this run" : runs === 1 ? "1 run ago" : `${runs} runs ago`;
-
-const lineOf = (version: Written, runs: number) =>
-  `${version.key} #${version.id} (${runLabel(runs)}): ${version.summary}${version.body ? " [body]" : ""}`;
+export const lineOf = (version: Pick<Written, "key" | "id" | "summary" | "body">, label: string) =>
+  `${version.key} #${version.id} (${label}): ${version.summary}${version.body ? " [body]" : ""}`;
 
 const open = "<ledger>";
 const close = "</ledger>";
 
 export const noticeText = (
-  versions: ReadonlyArray<Version>,
-  entries: ReadonlyArray<LoopEntry>,
+  shown: ReadonlyArray<Written>,
+  zone: DateTime.TimeZone,
 ): string | undefined => {
-  const starts = entries.filter(({ kind }) => kind === "run-start").map(({ seq }) => seq);
-  const shown = visible(versions, new Set(entries.map(({ seq }) => seq)));
   const lines: Array<string> = [];
   let size = utf8Length(open) + 1 + utf8Length(close);
   for (const version of shown) {
-    const line = lineOf(version, starts.filter((seq) => seq > version.anchor).length);
+    const line = lineOf(version, localTime(version.at, zone));
     size += utf8Length(line) + 1;
     if (size > noticeCap) break;
     lines.push(line);

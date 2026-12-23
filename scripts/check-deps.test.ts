@@ -86,7 +86,7 @@ describe("layer table", () => {
         "packages/sqlite/src/db.ts":
           'import * as Effect from "effect/Effect";\nimport "./migrate.ts";\n',
         "plugins/title/src/index.ts":
-          'import "@usepico/kernel-api";\nimport "@usepico/sqlite";\nimport "@usepico/chat/api";\nimport "./api.ts";\nimport "@usepico/title";\n',
+          'import "@usepico/kernel-api";\nimport "@usepico/sqlite";\nimport "@usepico/chat/api";\nimport "./api.ts";\nimport "@usepico/title";\nimport "@usepico/fts/words";\nimport "@usepico/time-text";\n',
         "packages/kernel-api/src/index.ts":
           'import * as Effect from "effect/Effect";\nimport "node:fs";\nimport "./context.ts";\n',
       }),
@@ -97,9 +97,24 @@ describe("layer table", () => {
     ["kernel-api", "packages/kernel-api/src/index.ts", "@usepico/sqlite"],
     ["kernel", "packages/kernel/src/boot.ts", "@usepico/title/api"],
     ["sqlite", "packages/sqlite/src/db.ts", "@usepico/title/api"],
+    ["fts", "packages/fts/src/words.ts", "@usepico/sqlite"],
+    ["time-text", "packages/time-text/src/index.ts", "@usepico/kernel-api"],
     ["a plugin", "plugins/title/src/index.ts", "@usepico/kernel"],
   ])("fails %s importing %s", (_, file, specifier) => {
     expect(check({ [file]: `import "${specifier}";\n` })).toEqual([layer(file, 1, specifier)]);
+  });
+
+  it("fails fts and time-text importing a plugin's /api entry", () => {
+    expect(
+      check({
+        "plugins/title/package.json": { name: "@usepico/title" },
+        "packages/fts/src/words.ts": 'import "@usepico/title/api";\n',
+        "packages/time-text/src/index.ts": 'import "@usepico/title/api";\n',
+      }),
+    ).toEqual([
+      layer("packages/fts/src/words.ts", 1, "@usepico/title/api"),
+      layer("packages/time-text/src/index.ts", 1, "@usepico/title/api"),
+    ]);
   });
 
   it("fails sqlite importing any pico package, kernel and kernel-api among them", () => {

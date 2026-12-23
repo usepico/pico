@@ -3,8 +3,19 @@ import * as Effect from "effect/Effect";
 import { Hooks, Plugin } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { ToolCallId, ToolName } from "@usepico/models/api";
-import { calling, create, rule, runsEnded, send, text, withLedger } from "../test/ledger.ts";
+import {
+  calling,
+  create,
+  inShanghai,
+  rule,
+  runsEnded,
+  send,
+  text,
+  withLedger,
+} from "../test/ledger.ts";
 import { assistant, rule as endedRunsRule, result, said, user } from "../test/prune.ts";
+
+inShanghai();
 
 describe("pico/fold", () => {
   it.effect(
@@ -29,7 +40,7 @@ describe("pico/fold", () => {
           said("noted"),
           user("U2"),
           user(
-            "[from pico/fold]\n<ledger>\nstatus/daemon #1 (1 run ago): daemon on abc\n</ledger>",
+            "[from pico/fold]\n<ledger>\nstatus/daemon #1 (1970-01-01T08:00:00+08:00): daemon on abc\n</ledger>",
           ),
         ]);
         expect(request.system).toStrictEqual([endedRunsRule, rule]);
@@ -82,7 +93,7 @@ describe("pico/fold", () => {
           said("noted"),
           user("U2"),
           user(
-            "[from pico/fold]\n<ledger>\nstatus/daemon #1 (1 run ago): daemon on abc\n</ledger>",
+            "[from pico/fold]\n<ledger>\nstatus/daemon #1 (1970-01-01T08:00:00+08:00): daemon on abc\n</ledger>",
           ),
         ]);
         expect(request.system).toStrictEqual([rule]);

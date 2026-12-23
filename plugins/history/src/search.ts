@@ -1,13 +1,13 @@
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
+import { matchQuery, spansOf, type Term, termsOf } from "@usepico/fts/words";
 import { type Hit, type HistoryApi, searchLimit } from "./api.ts";
 import { forgetDeleted, forgetReplaced } from "./forget.ts";
 import { searchText } from "./model-text.ts";
 import { snippetOf } from "./snippet.ts";
 import type { Filter, Message, Store } from "./store.ts";
 import { isoAt, millisOf } from "./time.ts";
-import { matchQuery, spansOf, type Term, termsOf } from "./words.ts";
 
 type FilterInput = Omit<Filter, "since" | "until"> & {
   readonly since?: string;

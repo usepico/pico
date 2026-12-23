@@ -1,0 +1,22 @@
+select = ['packages/time-text/**', '!packages/time-text/test/mutants/**']
+
+[[mutant]]
+id = 'time-text: the time keeps its milliseconds'
+file = 'packages/time-text/src/index.ts'
+find = '`${iso.slice(0, 19)}${iso.slice(23)}`'
+replace = 'iso'
+catcher = { test = 'plugins/fold/src/notice.test.ts', title = 'shows, of the versions anchored at a seq the request holds' }
+
+[[mutant]]
+id = 'time-text: the time leaves out its UTC offset'
+file = 'packages/time-text/src/index.ts'
+find = '`${iso.slice(0, 19)}${iso.slice(23)}`'
+replace = 'iso.slice(0, 19)'
+catcher = { test = 'plugins/fold/src/notice.test.ts', title = 'shows, of the versions anchored at a seq the request holds' }
+
+[[mutant]]
+id = 'time-text: the time is in UTC'
+file = 'packages/time-text/src/index.ts'
+find = 'DateTime.makeZonedUnsafe(at, { timeZone: zone })'
+replace = 'DateTime.makeZonedUnsafe(at, { timeZone: DateTime.zoneMakeOffset(0) })'
+catcher = { test = 'plugins/fold/src/notice.test.ts', title = 'shows, of the versions anchored at a seq the request holds' }

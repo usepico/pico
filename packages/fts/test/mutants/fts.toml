@@ -1,0 +1,145 @@
+select = ['packages/fts/**', '!packages/fts/test/mutants/**']
+
+[[mutant]]
+id = 'fts: CJK characters reach the index unspaced'
+file = 'packages/fts/src/words.ts'
+find = '    .join(" ");'
+replace = '    .join("");'
+catcher = { test = 'plugins/history/src/words.test.ts', title = "answers for one-, two- and five-character Chinese and a mixed query exactly the messages a LIKE scan finds, Latin words as word prefixes, takes quotes, *, -, AND, NEAR and parentheses as no operator, and answers each hit's snippet with the spans of the words found in it" }
+
+[[mutant]]
+id = 'fts: a Latin word matches only whole words'
+file = 'packages/fts/src/words.ts'
+find = 'prefix: !(tokens.at(-1)?.exact ?? true),'
+replace = 'prefix: false,'
+catcher = { test = 'plugins/history/src/words.test.ts', title = "answers for one-, two- and five-character Chinese and a mixed query exactly the messages a LIKE scan finds, Latin words as word prefixes, takes quotes, *, -, AND, NEAR and parentheses as no operator, and answers each hit's snippet with the spans of the words found in it" }
+
+[[mutant]]
+id = 'fts: a message matches when it holds any word'
+file = 'packages/fts/src/words.ts'
+find = 'terms.map(quoted).join(" AND ")'
+replace = 'terms.map(quoted).join(" OR ")'
+catcher = { test = 'plugins/history/src/words.test.ts', title = "answers for one-, two- and five-character Chinese and a mixed query exactly the messages a LIKE scan finds, Latin words as word prefixes, takes quotes, *, -, AND, NEAR and parentheses as no operator, and answers each hit's snippet with the spans of the words found in it" }
+
+[[mutant]]
+id = 'fts: a term of symbols alone stays in the query'
+file = 'packages/fts/src/words.ts'
+find = '''
+    .filter((tokens) => tokens.length > 0)
+'''
+replace = ''
+catcher = { test = 'plugins/history/src/words.test.ts', title = "answers for one-, two- and five-character Chinese and a mixed query exactly the messages a LIKE scan finds, Latin words as word prefixes, takes quotes, *, -, AND, NEAR and parentheses as no operator, and answers each hit's snippet with the spans of the words found in it" }
+
+[[mutant]]
+id = 'fts: the query reaches FTS5 unquoted'
+file = 'packages/fts/src/words.ts'
+find = 'const quoted = (term: Term) => `"${term.words.join(" ")}"${term.prefix ? "*" : ""}`;'
+replace = 'const quoted = (term: Term) => `${term.words.join(" ")}${term.prefix ? "*" : ""}`;'
+catcher = { test = 'plugins/history/src/words.test.ts', title = "answers for one-, two- and five-character Chinese and a mixed query exactly the messages a LIKE scan finds, Latin words as word prefixes, takes quotes, *, -, AND, NEAR and parentheses as no operator, and answers each hit's snippet with the spans of the words found in it" }
+
+[[mutant]]
+id = 'fts: a span ends where the query word ends, not the token'
+file = 'packages/fts/src/words.ts'
+find = 'return first === undefined || last === undefined ? [] : [[first.start, last.end] as const];'
+replace = 'return first === undefined || last === undefined ? [] : [[first.start, first.start + term.folded.join(" ").length] as const];'
+catcher = { test = 'plugins/history/src/words.test.ts', title = "answers for one-, two- and five-character Chinese and a mixed query exactly the messages a LIKE scan finds, Latin words as word prefixes, takes quotes, *, -, AND, NEAR and parentheses as no operator, and answers each hit's snippet with the spans of the words found in it" }
+
+[[mutant]]
+id = 'fts: highlights match a Latin word only whole'
+file = 'packages/fts/src/words.ts'
+find = 'return prefix && i === folded.length - 1 ? token.startsWith(word) : token === word;'
+replace = 'return token === word;'
+catcher = { test = 'plugins/history/src/snippet.test.ts', title = "is a short text whole with each run of whitespace as one space, or 160 characters of the window with the most different words of the query, cut on whole words and marked …, and marks the words found as unicode61 matches them" }
+
+[[mutant]]
+id = 'fts: highlights keep case'
+file = 'packages/fts/src/words.ts'
+find = '  const lower = char.toLowerCase();'
+replace = '  const lower = char;'
+catcher = { test = 'plugins/history/src/snippet.test.ts', title = "is a short text whole with each run of whitespace as one space, or 160 characters of the window with the most different words of the query, cut on whole words and marked …, and marks the words found as unicode61 matches them" }
+
+[[mutant]]
+id = 'fts: highlights keep accents'
+file = 'packages/fts/src/words.ts'
+find = '''
+    ? base
+'''
+replace = '''
+    ? lower
+'''
+catcher = { test = 'plugins/history/src/snippet.test.ts', title = "is a short text whole with each run of whitespace as one space, or 160 characters of the window with the most different words of the query, cut on whole words and marked …, and marks the words found as unicode61 matches them" }
+
+[[mutant]]
+id = 'fts: CJK characters parted by a space or a symbol match as neighbours'
+file = 'packages/fts/src/words.ts'
+find = 'if (previous !== undefined && previous.end < token.start && (previous.exact || token.exact))'
+replace = 'if (false)'
+catcher = { test = 'plugins/history/src/words.test.ts', title = "answers for one-, two- and five-character Chinese and a mixed query exactly the messages a LIKE scan finds, Latin words as word prefixes, takes quotes, *, -, AND, NEAR and parentheses as no operator, and answers each hit's snippet with the spans of the words found in it" }
+
+[[mutant]]
+id = 'fts: a Latin word and a CJK character parted by a space match as neighbours'
+file = 'packages/fts/src/words.ts'
+find = '(previous.exact || token.exact)'
+replace = '(previous.exact && token.exact)'
+catcher = { test = 'plugins/history/src/words.test.ts', title = "answers for one-, two- and five-character Chinese and a mixed query exactly the messages a LIKE scan finds, Latin words as word prefixes, takes quotes, *, -, AND, NEAR and parentheses as no operator, and answers each hit's snippet with the spans of the words found in it" }
+
+[[mutant]]
+id = 'fts: a mark after a CJK character reaches the index as unicode61 drops it'
+file = 'packages/fts/src/words.ts'
+find = '''
+  if (match.groups?.["mark"] !== undefined)
+    return { start, end, text: markToken(text), exact: true };
+'''
+replace = ''
+catcher = { test = 'plugins/history/src/words.test.ts', title = "answers for one-, two- and five-character Chinese and a mixed query exactly the messages a LIKE scan finds, Latin words as word prefixes, takes quotes, *, -, AND, NEAR and parentheses as no operator, and answers each hit's snippet with the spans of the words found in it" }
+
+[[mutant]]
+id = 'fts: highlights fold the diacritics of every script'
+file = 'packages/fts/src/words.ts'
+find = '''
+  if (!/\p{Script=Latin}/u.test(char)) return lower;
+'''
+replace = ''
+catcher = { test = 'plugins/history/src/snippet.test.ts', title = "is a short text whole with each run of whitespace as one space, or 160 characters of the window with the most different words of the query, cut on whole words and marked …, and marks the words found as unicode61 matches them" }
+
+[[mutant]]
+id = 'fts: highlights keep the combining diacritics unicode61 drops'
+file = 'packages/fts/src/words.ts'
+find = 'exact ? text : Array.from(text, foldChar).join("").replace(droppedMarks, "");'
+replace = 'exact ? text : Array.from(text, foldChar).join("");'
+catcher = { test = 'plugins/history/src/snippet.test.ts', title = "is a short text whole with each run of whitespace as one space, or 160 characters of the window with the most different words of the query, cut on whole words and marked …, and marks the words found as unicode61 matches them" }
+
+[[mutant]]
+id = 'fts: a mark after a letter stays in its word'
+file = 'packages/fts/src/words.ts'
+find = '(?:${letter}(?:${letter}|[${droppedClass}])*)'
+replace = '(?:${letter}(?:${letter}|\\p{M})*)'
+catcher = { test = 'plugins/history/src/words.test.ts', title = "answers for one-, two- and five-character Chinese and a mixed query exactly the messages a LIKE scan finds, Latin words as word prefixes, takes quotes, *, -, AND, NEAR and parentheses as no operator, and answers each hit's snippet with the spans of the words found in it" }
+
+[[mutant]]
+id = 'fts: a Hangul tone mark is a CJK character'
+file = 'packages/fts/src/words.ts'
+find = '(?<cjk>(?!\\p{M})[${cjkClass}])'
+replace = '(?<cjk>[${cjkClass}])'
+catcher = { test = 'plugins/history/src/words.test.ts', title = "answers for one-, two- and five-character Chinese and a mixed query exactly the messages a LIKE scan finds, Latin words as word prefixes, takes quotes, *, -, AND, NEAR and parentheses as no operator, and answers each hit's snippet with the spans of the words found in it" }
+
+[[mutant]]
+id = 'fts: highlights keep a final sigma'
+file = 'packages/fts/src/words.ts'
+find = 'if (lower === "ς") return "σ";'
+replace = ''
+catcher = { test = 'plugins/history/src/snippet.test.ts', title = "is a short text whole with each run of whitespace as one space, or 160 characters of the window with the most different words of the query, cut on whole words and marked …, and marks the words found as unicode61 matches them" }
+
+[[mutant]]
+id = 'fts: a gap token parts Latin words too'
+file = 'packages/fts/src/words.ts'
+find = 'previous.end < token.start && (previous.exact || token.exact)'
+replace = 'previous.end < token.start'
+catcher = { test = 'plugins/history/src/words.test.ts', title = "answers for one-, two- and five-character Chinese and a mixed query exactly the messages a LIKE scan finds, Latin words as word prefixes, takes quotes, *, -, AND, NEAR and parentheses as no operator, and answers each hit's snippet with the spans of the words found in it" }
+
+[[mutant]]
+id = 'fts: a joined term highlights where any of its words stands'
+file = 'packages/fts/src/words.ts'
+find = 'folded.every((word, i) => {'
+replace = 'folded.some((word, i) => {'
+catcher = { test = 'plugins/history/src/snippet.test.ts', title = "is a short text whole with each run of whitespace as one space, or 160 characters of the window with the most different words of the query, cut on whole words and marked …, and marks the words found as unicode61 matches them" }

@@ -1,4 +1,4 @@
-import type { Span } from "./words.ts";
+import type { Span } from "@usepico/fts/words";
 
 export const snippetLength = 160;
 const lead = 40;

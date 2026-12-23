@@ -1,3 +1,5 @@
+import * as Clock from "effect/Clock";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import { ActionFailed, Actions, Hooks, KernelApi, Paths, Plugin } from "@usepico/kernel-api";
 import { InputId, LoopApi, type LoopEntry } from "@usepico/loop/api";
@@ -6,13 +8,14 @@ import { Seq, type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { FoldApi } from "./api.ts";
 import { endedRunsRule } from "./ended-runs.ts";
 import { forgetDeleted } from "./forget.ts";
-import { noticeText } from "./notice.ts";
+import { noticeText, shownOf } from "./notice.ts";
 import { ledgerRule } from "./ledger-rule.ts";
 import { pruned } from "./pruned.ts";
+import { search } from "./search.ts";
 import { type NewVersion, openStore } from "./store.ts";
 import { newUlid } from "./ulid.ts";
 
-const tool = (name: "write" | "strike" | "read") =>
+const tool = (name: "write" | "invalidate" | "read" | "search") =>
   ({
     tool: `ledger_${name}`,
     action: FoldApi.actions[name].name,
@@ -22,8 +25,8 @@ const tool = (name: "write" | "strike" | "read") =>
 
 const ledgerGroup: ToolGroup = {
   group: "ledger",
-  description: "Write, strike and read ledger entries, which outlast runs.",
-  tools: [tool("write"), tool("strike"), tool("read")],
+  description: "Write, invalidate, search and read ledger entries, which outlast runs.",
+  tools: [tool("write"), tool("invalidate"), { ...tool("search"), text: "text" }, tool("read")],
 };
 
 export const fold = Plugin.define(FoldApi, {
@@ -36,7 +39,8 @@ export const fold = Plugin.define(FoldApi, {
         Effect.gen(function* () {
           const { last } = yield* Actions.call(TranscriptApi.actions.read, { session, limit: 1 });
           if (last === null) return yield* ActionFailed.failed(`no session has the id ${session}`);
-          return { version: yield* store.add(session, last, version) };
+          const at = yield* Clock.currentTimeMillis;
+          return { version: yield* store.add(session, last, at, version) };
         });
       yield* Hooks.on(
         ToolsApi.hooks.expose,
@@ -47,7 +51,9 @@ export const fold = Plugin.define(FoldApi, {
         LoopApi.hooks.request,
         (request) =>
           Effect.gen(function* () {
-            const text = noticeText(yield* store.of(request.session), request.entries);
+            const shown = shownOf(yield* store.of(request.session), request.entries);
+            yield* store.show(request.session, request.last, shown);
+            const text = noticeText(shown, yield* Effect.sync(DateTime.zoneMakeLocal));
             const notice: ReadonlyArray<LoopEntry> =
               text === undefined
                 ? []
@@ -101,22 +107,32 @@ export const fold = Plugin.define(FoldApi, {
               ...(body === undefined ? {} : { body }),
             }),
         },
-        strike: { run: ({ session, key }) => add(session, { _tag: "Struck", key }) },
+        invalidate: { run: ({ session, key }) => add(session, { _tag: "Invalidated", key }) },
+        search: { run: search(store) },
         read: {
           run: ({ session, version }) =>
             Effect.gen(function* () {
-              const found = yield* store.at(session, version);
-              const {
-                entries: [first],
-              } = yield* Actions.call(TranscriptApi.actions.read, { session, limit: 1 });
+              const found = yield* store.at(version);
+              const first =
+                found === undefined
+                  ? undefined
+                  : (yield* Actions.call(TranscriptApi.actions.read, {
+                      session: found.session,
+                      limit: 1,
+                    })).entries[0];
               if (found === undefined || found.anchor < (first?.seq ?? Number.POSITIVE_INFINITY))
-                return yield* ActionFailed.failed(`this session has no ledger version ${version}`);
-              if (found.struck === 1)
+                return yield* ActionFailed.failed(`no ledger version ${version}`);
+              if (found.invalidated === 1)
                 return yield* ActionFailed.failed(
-                  `ledger version ${version} struck ${found.key} and holds no text`,
+                  `ledger version ${version} invalidated ${found.key} and holds no text`,
                 );
               const { key, summary, body } = found;
-              return { key, summary, ...(body === null ? {} : { body }) };
+              return {
+                key,
+                summary,
+                ...(body === null ? {} : { body }),
+                ...(found.session === session ? {} : { session: found.session }),
+              };
             }),
         },
       };

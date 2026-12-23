@@ -8,7 +8,7 @@ replace = 'held.id > version.id'
 catcher = { test = 'plugins/fold/src/notice.test.ts', title = 'shows, of the versions anchored at a seq the request holds' }
 
 [[mutant]]
-id = 'ledger: a strike leaves the version before it shown'
+id = 'ledger: an invalidation leaves the version before it shown'
 file = 'plugins/fold/src/notice.ts'
 find = 'if (held === undefined || held.id < version.id) newest.set(version.key, version);'
 replace = '''
@@ -33,31 +33,10 @@ replace = '(a, b) => a.id - b.id'
 catcher = { test = 'plugins/fold/src/notice.test.ts', title = 'shows, of the versions anchored at a seq the request holds' }
 
 [[mutant]]
-id = 'ledger: the label counts the run-starts before the anchor'
-file = 'plugins/fold/src/notice.ts'
-find = 'seq > version.anchor'
-replace = 'seq < version.anchor'
-catcher = { test = 'plugins/fold/src/ledger.test.ts', title = 'ends every request after a write with each key' }
-
-[[mutant]]
-id = 'ledger: the current run is labeled 0 runs ago'
-file = 'plugins/fold/src/notice.ts'
-find = 'runs === 0 ? "this run" : '
-replace = ''
-catcher = { test = 'plugins/fold/src/ledger.test.ts', title = 'ends every request after a write with each key' }
-
-[[mutant]]
-id = 'ledger: one run ago reads 1 runs ago'
-file = 'plugins/fold/src/notice.ts'
-find = 'runs === 1 ? "1 run ago" : '
-replace = ''
-catcher = { test = 'plugins/fold/src/ledger.test.ts', title = 'ends every request after a write with each key' }
-
-[[mutant]]
 id = 'ledger: the notice sees no version as having a body'
 file = 'plugins/fold/src/store.ts'
-find = 'body IS NOT NULL AS has_body'
-replace = '0 AS has_body'
+find = 'summary, body IS NOT NULL AS has_body, invalidated'
+replace = 'summary, 0 AS has_body, invalidated'
 catcher = { test = 'plugins/fold/src/read.test.ts', title = 'refuse as invalid a body over 8192 bytes in UTF-8' }
 
 [[mutant]]
@@ -126,8 +105,8 @@ catcher = { test = 'plugins/fold/src/read.test.ts', title = 'refuse as invalid a
 [[mutant]]
 id = "ledger: the anchor is the session's first entry"
 file = 'plugins/fold/src/index.ts'
-find = 'store.add(session, last, version)'
-replace = 'store.add(session, Seq.make(1), version)'
+find = 'store.add(session, last, at, version)'
+replace = 'store.add(session, Seq.make(1), at, version)'
 catcher = { test = 'plugins/fold/src/ledger.test.ts', title = 'shows the version written before a span of entries that an init request handler hides' }
 
 [[mutant]]
@@ -167,20 +146,13 @@ replace = 'mode: "deferred",'
 catcher = { test = 'plugins/fold/src/ledger.test.ts', title = 'ends every request after a write with each key' }
 
 [[mutant]]
-id = 'ledger: a version of another session is read'
-file = 'plugins/fold/src/store.ts'
-find = 'WHERE session = ${session} AND id = ${id}'
-replace = 'WHERE id = ${id}'
-catcher = { test = 'plugins/fold/src/read.test.ts', title = 'read a version without a body as its key and summary' }
-
-[[mutant]]
-id = 'ledger: a strike reads as an empty entry'
+id = 'ledger: an invalidation reads as an empty entry'
 file = 'plugins/fold/src/index.ts'
 find = '''
-              if (found.struck === 1)
+              if (found.invalidated === 1)
 '''
 replace = '''
-              if (found.struck === 1 && found.key === "")
+              if (found.invalidated === 1 && found.key === "")
 '''
 catcher = { test = 'plugins/fold/src/read.test.ts', title = 'read a version without a body as its key and summary' }
 
@@ -194,12 +166,12 @@ catcher = { test = 'plugins/fold/src/deleted.test.ts', title = 'has its ledger v
 [[mutant]]
 id = "ledger: a deleted session takes every session's versions"
 file = 'plugins/fold/src/store.ts'
-find = 'DELETE FROM ledger_versions WHERE session = ${session}'
-replace = 'DELETE FROM ledger_versions'
+find = 'drop: (session: SessionId) => remove(sql`session = ${session}`, sql`session = ${session}`),'
+replace = 'drop: (session: SessionId) => remove(sql`1`, sql`1`),'
 catcher = { test = 'plugins/fold/src/deleted.test.ts', title = 'has its ledger versions removed' }
 
 [[mutant]]
-id = 'ledger: a strike cannot be stored'
+id = 'ledger: an invalidation cannot be stored'
 file = 'plugins/fold/src/migrations/0001-versions.ts'
 find = '  summary TEXT,'
 replace = '  summary TEXT NOT NULL,'
@@ -208,8 +180,8 @@ catcher = { test = 'plugins/fold/src/ledger.test.ts', title = "ends every reques
 [[mutant]]
 id = 'ledger: the rule leaves out that a write replaces the entry'
 file = 'plugins/fold/src/ledger-rule.ts'
-find = ' Writing a key that holds an entry replaces the entry; strike an entry'
-replace = ' Strike an entry'
+find = ' Writing a key that holds an entry replaces the entry; invalidate an entry'
+replace = ' Invalidate an entry'
 catcher = { test = 'plugins/fold/src/ledger.test.ts', title = "ends every request after a write with each key" }
 
 [[mutant]]
@@ -306,8 +278,8 @@ catcher = { test = 'plugins/fold/src/deleted.test.ts', title = 'reads as not fou
 [[mutant]]
 id = 'ledger: the start-up sweep drops versions written after it began'
 file = 'plugins/fold/src/store.ts'
-find = 'WHERE id <= ${through} AND session NOT IN'
-replace = 'WHERE session NOT IN'
+find = 'sql`id <= ${through ?? 0} AND session NOT IN'
+replace = 'sql`session NOT IN'
 catcher = { test = 'plugins/fold/src/deleted.test.ts', title = 'keeps the versions written after it began' }
 
 [[mutant]]
@@ -323,3 +295,328 @@ file = 'plugins/fold/src/store.ts'
 find = '`${dir}/ledger.db`'
 replace = '`${dir}/notes.db`'
 catcher = { test = 'plugins/fold/src/deleted.test.ts', title = 'has its ledger versions removed' }
+
+[[mutant]]
+id = 'ledger: search puts the newest first'
+file = 'plugins/fold/src/store.ts'
+find = 'ORDER BY bm25(ledger_words), v.id DESC'
+replace = 'ORDER BY v.id DESC'
+catcher = { test = 'plugins/fold/src/search.test.ts', title = 'puts the version that holds the words more often first' }
+
+[[mutant]]
+id = 'ledger: search counts only the page'
+file = 'plugins/fold/src/store.ts'
+find = 'SELECT count(*) AS total'
+replace = 'SELECT 1 AS total'
+catcher = { test = 'plugins/fold/src/search.test.ts', title = 'puts the version that holds the words more often first' }
+
+[[mutant]]
+id = 'ledger: search finds versions of deleted sessions'
+file = 'plugins/fold/src/search.ts'
+find = '(each) => forgetReplaced(store, each)'
+replace = '() => Effect.void'
+catcher = { test = 'plugins/fold/src/deleted.test.ts', title = 'finds none of its versions when the start-up sweep fails' }
+
+[[mutant]]
+id = 'ledger: search drops every version of a session anchored before through'
+file = 'plugins/fold/src/store.ts'
+find = 'sql`anchor < ${before}`'
+replace = 'sql.literal("1")'
+catcher = { test = 'plugins/fold/src/deleted.test.ts', title = 'finds only the versions of a session created since under the same id' }
+
+[[mutant]]
+id = 'ledger: a drop leaves the words of the versions in the index'
+file = 'plugins/fold/src/store.ts'
+find = 'sql`DELETE FROM ledger_words WHERE rowid IN (SELECT id FROM ledger_versions WHERE ${where})`,'
+replace = 'sql`SELECT 1`,'
+catcher = { test = 'plugins/fold/src/deleted.test.ts', title = 'is no longer found by ledger_search' }
+
+[[mutant]]
+id = 'ledger: the start-up sweep leaves the words of the versions it drops in the index'
+file = 'plugins/fold/src/store.ts'
+find = '''
+      remove(
+        sql`id <= ${through ?? 0} AND session NOT IN ${sql.in(live)}`,
+        sql`session NOT IN ${sql.in(live)}`,
+      ),'''
+replace = '''
+      Effect.orDie(sql`DELETE FROM ledger_versions WHERE id <= ${through ?? 0} AND session NOT IN ${sql.in(live)}`),'''
+catcher = { test = 'plugins/fold/src/deleted.test.ts', title = 'deleted while pico/fold was off has its ledger versions removed when pico/fold starts again' }
+
+[[mutant]]
+id = 'ledger: search answers 9 by default'
+file = 'plugins/fold/src/api.ts'
+find = 'export const searchLimit = { default: 8,'
+replace = 'export const searchLimit = { default: 9,'
+catcher = { test = 'plugins/fold/src/search.test.ts', title = 'answers 8 matches unless limit says otherwise' }
+
+[[mutant]]
+id = 'ledger: a version is written at the epoch'
+file = 'plugins/fold/src/index.ts'
+find = 'const at = yield* Clock.currentTimeMillis;'
+replace = 'const at = 0;'
+catcher = { test = 'plugins/fold/src/search.test.ts', title = "finds each key's entry that the notice of the session's latest request shows" }
+
+[[mutant]]
+id = 'ledger: the index holds the text unsplit'
+file = 'plugins/fold/src/store.ts'
+find = '${indexedText(version.summary)}'
+replace = '${version.summary}'
+catcher = { test = 'plugins/fold/src/search.test.ts', title = 'matches every word of the query' }
+
+[[mutant]]
+id = 'ledger: the model gets the search output as JSON'
+file = 'plugins/fold/src/index.ts'
+find = '{ ...tool("search"), text: "text" }'
+replace = 'tool("search")'
+catcher = { test = 'plugins/fold/src/search.test.ts', title = 'is an eager tool that answers the model with its text' }
+
+[[mutant]]
+id = 'ledger: no search tool'
+file = 'plugins/fold/src/index.ts'
+find = '{ ...tool("search"), text: "text" }, '
+replace = ''
+catcher = { test = 'plugins/fold/src/ledger.test.ts', title = 'ends every request after a write with each key' }
+
+[[mutant]]
+id = "ledger: a version of another session is read against the reader's session"
+file = 'plugins/fold/src/index.ts'
+find = '''
+session: found.session,
+                      limit: 1,'''
+replace = '''
+session,
+                      limit: 1,'''
+catcher = { test = 'plugins/fold/src/read.test.ts', title = 'read a version without a body as its key and summary, a version of a session created before' }
+
+[[mutant]]
+id = "ledger: a version of the reader's session names it"
+file = 'plugins/fold/src/index.ts'
+find = '...(found.session === session ? {} : { session: found.session }),'
+replace = 'session: found.session,'
+catcher = { test = 'plugins/fold/src/read.test.ts', title = 'read a version without a body as its key and summary, a version of a session created before' }
+
+[[mutant]]
+id = 'ledger: the rule leaves out ledger_search'
+file = 'plugins/fold/src/ledger-rule.ts'
+find = " ledger_search searches every session's entries as of that session's latest request, including those its notice left out."
+replace = ''
+catcher = { test = 'plugins/fold/src/ledger.test.ts', title = 'ends every request after a write with each key' }
+
+[[mutant]]
+id = 'ledger: search drops every version of a session that a matched version belongs to'
+file = 'plugins/fold/src/forget.ts'
+find = 'yield* store.dropBefore(session, through, entries[0]?.seq);'
+replace = 'yield* store.dropBefore(session, through, undefined);'
+catcher = { test = 'plugins/fold/src/deleted.test.ts', title = 'finds only the versions of a session created since under the same id' }
+
+[[mutant]]
+id = 'ledger: search leaves out the body mark'
+file = 'plugins/fold/src/search.ts'
+find = 'summary: found.summary, body: found.has_body === 1 }'
+replace = 'summary: found.summary, body: false }'
+catcher = { test = 'plugins/fold/src/search.test.ts', title = 'shows an entry of the asking session in the line its ledger notice shows' }
+
+[[mutant]]
+id = 'ledger: search parts the session and the time with a dot'
+file = 'plugins/fold/src/search.ts'
+find = '`session ${found.session}, ${localTime'
+replace = '`session ${found.session} · ${localTime'
+catcher = { test = 'plugins/fold/src/search.test.ts', title = 'shows an entry of the asking session in the line its ledger notice shows' }
+
+[[mutant]]
+id = 'ledger: a line puts its label after the summary'
+file = 'plugins/fold/src/notice.ts'
+find = '(${label}): ${version.summary}'
+replace = '${version.summary} (${label}):'
+catcher = { test = 'plugins/fold/src/search.test.ts', title = 'shows an entry of the asking session in the line its ledger notice shows' }
+
+[[mutant]]
+id = 'ledger: search sees no entry as having a body'
+file = 'plugins/fold/src/store.ts'
+find = 'v.body IS NOT NULL AS has_body'
+replace = '0 AS has_body'
+catcher = { test = 'plugins/fold/src/search.test.ts', title = 'shows an entry of the asking session in the line its ledger notice shows' }
+
+[[mutant]]
+id = 'ledger: search names the session of its own entries and not of the others'
+file = 'plugins/fold/src/search.ts'
+find = "found.session === session\n            ? localTime"
+replace = "found.session !== session\n            ? localTime"
+catcher = { test = 'plugins/fold/src/search.test.ts', title = 'shows an entry of the asking session in the line its ledger notice shows' }
+
+[[mutant]]
+id = 'ledger: search answers the write time at the epoch'
+file = 'plugins/fold/src/search.ts'
+find = 'DateTime.makeUnsafe(found.at)'
+replace = 'DateTime.makeUnsafe(0)'
+catcher = { test = 'plugins/fold/src/search.test.ts', title = "finds each key's entry that the notice of the session's latest request shows" }
+
+[[mutant]]
+id = 'ledger: the notice leaves out the time'
+file = 'plugins/fold/src/notice.ts'
+find = 'lineOf(version, localTime(version.at, zone))'
+replace = 'lineOf(version, "")'
+catcher = { test = 'plugins/fold/src/notice.test.ts', title = 'shows, of the versions anchored at a seq the request holds' }
+
+[[mutant]]
+id = 'ledger: the notice shows the time in UTC'
+file = 'plugins/fold/src/index.ts'
+find = 'noticeText(shown, yield* Effect.sync(DateTime.zoneMakeLocal))'
+replace = 'noticeText(shown, DateTime.zoneMakeOffset(0))'
+catcher = { test = 'plugins/fold/src/fold.test.ts', title = 'drops the ledger_write call of an ended run' }
+
+[[mutant]]
+id = 'ledger: the notice shows every version written at the epoch'
+file = 'plugins/fold/src/store.ts'
+find = 'SELECT id, key, anchor, at, summary'
+replace = 'SELECT id, key, anchor, 0 AS at, summary'
+catcher = { test = 'plugins/fold/src/search.test.ts', title = 'shows an entry of the asking session in the line its ledger notice shows' }
+
+[[mutant]]
+id = 'ledger: search leaves out the time of an entry of another session'
+file = 'plugins/fold/src/search.ts'
+find = '`session ${found.session}, ${localTime(found.at, zone)}`'
+replace = '`session ${found.session}`'
+catcher = { test = 'plugins/fold/src/search.test.ts', title = 'shows an entry of the asking session in the line its ledger notice shows' }
+
+[[mutant]]
+id = 'ledger: search shows the time in UTC'
+file = 'plugins/fold/src/search.ts'
+find = 'const zone = yield* Effect.sync(DateTime.zoneMakeLocal);'
+replace = 'const zone = DateTime.zoneMakeOffset(0);'
+catcher = { test = 'plugins/fold/src/search.test.ts', title = 'shows an entry of the asking session in the line its ledger notice shows' }
+
+[[mutant]]
+id = 'ledger: search finds versions no request showed'
+file = 'plugins/fold/src/store.ts'
+find = """
+              JOIN ledger_shown s ON s.version = ledger_words.rowid
+              JOIN ledger_versions v ON v.id = s.version
+              WHERE ledger_words MATCH ${match}
+              ORDER BY"""
+replace = """
+              LEFT JOIN ledger_shown s ON s.version = ledger_words.rowid
+              JOIN ledger_versions v ON v.id = ledger_words.rowid
+              WHERE ledger_words MATCH ${match}
+              ORDER BY"""
+catcher = { test = 'plugins/fold/src/search.test.ts', title = "finds in another session the entry that session's latest request showed after its rewind" }
+
+[[mutant]]
+id = 'ledger: search counts versions no request showed'
+file = 'plugins/fold/src/store.ts'
+find = 'FROM ledger_words JOIN ledger_shown s ON s.version = ledger_words.rowid'
+replace = 'FROM ledger_words'
+catcher = { test = 'plugins/fold/src/search.test.ts', title = "finds in another session the entry that session's latest request showed after its rewind" }
+
+[[mutant]]
+id = 'ledger: requests leave the search to the entries of the first request'
+file = 'plugins/fold/src/index.ts'
+find = 'yield* store.show(request.session, request.last, shown);'
+replace = 'if (shown.length > 0) yield* store.show(request.session, request.last, shown);'
+catcher = { test = 'plugins/fold/src/search.test.ts', title = "finds each key's entry that the notice of the session's latest request shows" }
+
+[[mutant]]
+id = 'ledger: no request records what its notice shows'
+file = 'plugins/fold/src/index.ts'
+find = 'yield* store.show(request.session, request.last, shown);'
+replace = 'yield* Effect.void;'
+catcher = { test = 'plugins/fold/src/search.test.ts', title = "finds each key's entry that the notice of the session's latest request shows" }
+
+[[mutant]]
+id = "ledger: a request keeps what the session's previous request showed"
+file = 'plugins/fold/src/store.ts'
+find = 'yield* sql`DELETE FROM ledger_shown WHERE version IN (SELECT id FROM ledger_versions WHERE session = ${session})`;'
+replace = 'yield* sql`SELECT 1`;'
+catcher = { test = 'plugins/fold/src/search.test.ts', title = "finds each key's entry that the notice of the session's latest request shows" }
+
+[[mutant]]
+id = "ledger: a request forgets what every session's requests showed"
+file = 'plugins/fold/src/store.ts'
+find = 'yield* sql`DELETE FROM ledger_shown WHERE version IN (SELECT id FROM ledger_versions WHERE session = ${session})`;'
+replace = 'yield* sql`DELETE FROM ledger_shown`;'
+catcher = { test = 'plugins/fold/src/search.test.ts', title = 'finds the current entries of another session' }
+
+[[mutant]]
+id = 'ledger: a dropped version keeps what a request showed of it'
+file = 'plugins/fold/src/migrations/0001-versions.ts'
+find = 'REFERENCES ledger_versions (id) ON DELETE CASCADE'
+replace = 'REFERENCES ledger_versions (id)'
+catcher = { test = 'plugins/fold/src/deleted.test.ts', title = 'is no longer found by ledger_search' }
+
+[[mutant]]
+id = 'ledger: a render that began before a newer request replaces what that request showed'
+file = 'plugins/fold/src/store.ts'
+find = 'WHERE excluded.last >= ledger_views.last'
+replace = 'WHERE 1'
+catcher = { test = 'plugins/fold/src/search.test.ts', title = 'keeps what the newest request showed when a render that began before the rewind ends after that request' }
+
+[[mutant]]
+id = 'ledger: a request at the same seq as the last one keeps what that one showed'
+file = 'plugins/fold/src/store.ts'
+find = 'WHERE excluded.last >= ledger_views.last'
+replace = 'WHERE excluded.last > ledger_views.last'
+catcher = { test = 'plugins/fold/src/search.test.ts', title = "finds each key's entry that the notice of the session's latest request shows" }
+
+[[mutant]]
+id = "ledger: a deleted session keeps the seq of its latest request's view"
+file = 'plugins/fold/src/store.ts'
+find = 'drop: (session: SessionId) => remove(sql`session = ${session}`, sql`session = ${session}`),'
+replace = 'drop: (session: SessionId) => remove(sql`session = ${session}`),'
+catcher = { test = 'plugins/fold/src/deleted.test.ts', title = 'is no longer found by ledger_search' }
+
+[[mutant]]
+id = "ledger: the start-up sweep keeps the seq of a deleted session's latest request's view"
+file = 'plugins/fold/src/store.ts'
+find = 'sql`session NOT IN ${sql.in(live)}`,'
+replace = 'undefined,'
+catcher = { test = 'plugins/fold/src/deleted.test.ts', title = 'deleted while pico/fold was off has its ledger versions removed when pico/fold starts again' }
+
+[[mutant]]
+id = 'ledger: search finds only the entries the notice holds within 8 KB'
+file = 'plugins/fold/src/index.ts'
+find = 'yield* store.show(request.session, request.last, shown);'
+replace = 'yield* store.show(request.session, request.last, shown.slice(0, 7));'
+catcher = { test = 'plugins/fold/src/search.test.ts', title = 'finds an entry that the notice leaves out to stay within 8 KB' }
+
+[[mutant]]
+id = 'ledger: a start with no version keeps the views of sessions deleted while pico/fold was off'
+file = 'plugins/fold/src/forget.ts'
+find = 'const through = yield* store.newest();'
+replace = "const through = yield* store.newest();\n    if (through === undefined) return;"
+catcher = { test = 'plugins/fold/src/deleted.test.ts', title = 'deleted while pico/fold was off with no ledger version has the view of its latest request removed when pico/fold starts again' }
+
+[[mutant]]
+id = 'ledger: search takes a limit of 0'
+file = 'plugins/fold/src/api.ts'
+find = 'between(1, searchLimit.max)'
+replace = 'between(0, searchLimit.max)'
+catcher = { test = 'plugins/fold/src/search.test.ts', title = 'refuses as invalid a limit below 1 or above 50' }
+
+[[mutant]]
+id = 'ledger: search takes a limit of 51'
+file = 'plugins/fold/src/api.ts'
+find = 'between(1, searchLimit.max)'
+replace = 'between(1, searchLimit.max + 1)'
+catcher = { test = 'plugins/fold/src/search.test.ts', title = 'refuses as invalid a limit below 1 or above 50' }
+
+[[mutant]]
+id = 'ledger: search refuses a limit of 50'
+file = 'plugins/fold/src/api.ts'
+find = 'between(1, searchLimit.max)'
+replace = 'between(1, searchLimit.max - 1)'
+catcher = { test = 'plugins/fold/src/search.test.ts', title = 'refuses as invalid a limit below 1 or above 50' }
+
+[[mutant]]
+id = 'ledger: search takes a negative offset'
+file = 'plugins/fold/src/api.ts'
+find = 'offset: Schema.optionalKey(between(0, Number.MAX_SAFE_INTEGER))'
+replace = 'offset: Schema.optionalKey(between(-1, Number.MAX_SAFE_INTEGER))'
+catcher = { test = 'plugins/fold/src/search.test.ts', title = 'refuses as invalid a limit below 1 or above 50' }
+
+[[mutant]]
+id = 'ledger: search takes a limit or offset that is not a whole number'
+file = 'plugins/fold/src/api.ts'
+find = 'Schema.Int.check(Schema.isBetween({ minimum, maximum }))'
+replace = 'Schema.Number.check(Schema.isBetween({ minimum, maximum }))'
+catcher = { test = 'plugins/fold/src/search.test.ts', title = 'refuses as invalid a limit below 1 or above 50' }

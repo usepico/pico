@@ -354,30 +354,58 @@ catcher = { test = 'scripts/knip-rules.test.ts', title = 'fails naming each sour
 [[mutant]]
 id = 'unused exports: every file of a package is an entry'
 file = 'knip.json'
-find = '"packages/*": { "entry": ["test/types/*.type-test.ts"] }'
+find = '"packages/*": { "entry": [] }'
 replace = '"packages/*": { "entry": ["**/*.ts"] }'
 catcher = { test = 'scripts/knip-rules.test.ts', title = 'fails naming each source file that no entry reaches, and passes a type test' }
 
 [[mutant]]
 id = 'unused exports: every file of a plugin is an entry'
 file = 'knip.json'
-find = '"plugins/*": { "entry": ["test/types/*.type-test.ts"] }'
+find = '"plugins/*": { "entry": [] }'
 replace = '"plugins/*": { "entry": ["**/*.ts"] }'
 catcher = { test = 'scripts/knip-rules.test.ts', title = 'fails naming each source file that no entry reaches, and passes a type test' }
 
 [[mutant]]
-id = 'unused exports: the type tests of a package fail'
+id = 'unused exports: type tests fail'
 file = 'knip.json'
-find = '"packages/*": { "entry": ["test/types/*.type-test.ts"] }'
-replace = '"packages/*": { "entry": [] }'
+find = '"typescript": { "entry": ["test/types/*.type-test.ts"] },'
+replace = '"typescript": {},'
 catcher = { test = 'scripts/knip-rules.test.ts', title = 'fails naming each source file that no entry reaches, and passes a type test' }
 
 [[mutant]]
-id = 'unused exports: the type tests of a plugin fail'
+id = 'unused exports: the type tests of a package with its own entries fail'
 file = 'knip.json'
-find = '"plugins/*": { "entry": ["test/types/*.type-test.ts"] }'
-replace = '"plugins/*": { "entry": [] }'
-catcher = { test = 'scripts/knip-rules.test.ts', title = 'fails naming each source file that no entry reaches, and passes a type test' }
+find = '"plugins/files": { "entry": ["build/files.ts"] },'
+replace = '"plugins/files": { "entry": ["build/files.ts"], "typescript": {} },'
+catcher = { test = 'scripts/knip-rules.test.ts', title = 'passes a type test, and a file only it imports, in a package that knip.json gives entries of its own' }
+
+[[mutant]]
+id = 'unused exports: a .spec.ts file, which vitest never runs, passes'
+file = 'knip.json'
+find = '"vitest": { "config": [], "entry": ["**/*.test.{ts,tsx}"] },'
+replace = '"vitest": { "config": [], "entry": ["**/*.{test,spec}.{ts,tsx}"] },'
+catcher = { test = 'scripts/knip-rules.test.ts', title = 'fails naming a file that looks like a test or a server and that nothing runs' }
+
+[[mutant]]
+id = 'unused exports: the bench files vitest looks for by default pass'
+file = 'knip.json'
+find = '"vitest": { "config": [], "entry": ["**/*.test.{ts,tsx}"] },'
+replace = '"vitest": { "entry": ["**/*.test.{ts,tsx}"] },'
+catcher = { test = 'scripts/knip-rules.test.ts', title = 'fails naming a file that looks like a test or a server and that nothing runs' }
+
+[[mutant]]
+id = 'unused exports: a test file fails'
+file = 'knip.json'
+find = '"vitest": { "config": [], "entry": ["**/*.test.{ts,tsx}"] },'
+replace = '"vitest": { "config": [], "entry": [] },'
+catcher = { test = 'scripts/knip-rules.test.ts', title = 'fails naming a file that looks like a test or a server and that nothing runs' }
+
+[[mutant]]
+id = 'unused exports: a server.js file passes'
+file = 'knip.json'
+find = '"node": false,'
+replace = '"node": true,'
+catcher = { test = 'scripts/knip-rules.test.ts', title = 'fails naming a file that looks like a test or a server and that nothing runs' }
 
 [[mutant]]
 id = 'unused exports: a second name for an export fails'

@@ -27,6 +27,7 @@ const Report = Schema.fromJsonString(
 
 const packages = {
   "package.json": `{ "workspaces": ["packages/*", "plugins/*"], "devDependencies": { "vitest": "*" } }`,
+  "vitest.config.ts": `export default { test: { include: ["**/*.test.{ts,tsx}"] } };\n`,
   "packages/clock/package.json": `{ "name": "@usepico/clock", "exports": { ".": "./src/index.ts" } }`,
   "packages/clock/src/index.ts": `export const now = () => 0;\n`,
   "plugins/todo/package.json": `{ "name": "@usepico/todo", "exports": { ".": "./src/index.ts", "./api": "./src/api.ts" } }`,
@@ -97,6 +98,36 @@ it("fails naming each source file that no entry reaches, and passes a type test"
       "plugins/todo/src/orphan.ts",
     ],
   });
+}, 30_000);
+
+it("fails naming a file that looks like a test or a server and that nothing runs", () => {
+  expect(
+    lint({
+      "plugins/todo/server.js": `console.log("nothing starts this");\n`,
+      "plugins/todo/src/store.spec.ts": `import { first } from "./store.ts";\nfirst.at(0);\n`,
+      "plugins/todo/src/store.test.ts": `import { first } from "./store.ts";\nfirst.at(0);\n`,
+      "scripts/store.bench.ts": `console.log("vitest bench never runs");\n`,
+    }),
+  ).toEqual({
+    exitCode: 1,
+    problems: [
+      "plugins/todo/server.js",
+      "plugins/todo/src/store.spec.ts",
+      "scripts/store.bench.ts",
+    ],
+  });
+}, 30_000);
+
+it("passes a type test, and a file only it imports, in a package that knip.json gives entries of its own", () => {
+  expect(
+    lint({
+      "plugins/files/package.json": `{ "name": "@usepico/files", "exports": { ".": "./src/index.ts" } }`,
+      "plugins/files/src/index.ts": `export const files = [];\n`,
+      "plugins/files/build/files.ts": `console.log("the build runs this");\n`,
+      "plugins/files/src/shape.ts": `export type Shape = string;\n`,
+      "plugins/files/test/types/files.type-test.ts": `import type { Shape } from "../../src/shape.ts";\nconst shape: Shape = "a";\nshape.at(0);\n`,
+    }),
+  ).toEqual({ exitCode: 0, problems: [] });
 }, 30_000);
 
 it("passes a plugin exported by name and as default, a dependency nothing imports and an import no package.json lists", () => {

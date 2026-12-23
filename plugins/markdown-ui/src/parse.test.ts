@@ -109,12 +109,30 @@ describe("parse", () => {
     ]);
   });
 
-  it("keeps a link whose target names a scheme that could run code or open another program as its text", () => {
+  it("keeps a link to a target of any scheme as a link to its decoded target, for the view to decide what it opens", () => {
+    const link = (href: string, label: string) => ({
+      kind: "link",
+      href,
+      children: [text(label)],
+    });
     expect(
       parse(
-        "[a](javascript:alert(1)) [b](java&#x09;script:alert(1)) [c](data:text/html,x) [d](file:///etc/hosts)",
+        "[a](javascript:alert(1)) [b](java&#x09;script:alert(1)) [c](data:text/html,x) [d](file:///etc/hosts) [e](src/app.ts:12)",
       ),
-    ).toStrictEqual([paragraph("0", text("a b c d"))]);
+    ).toStrictEqual([
+      paragraph(
+        "0",
+        link("javascript:alert(1)", "a"),
+        text(" "),
+        link("java\tscript:alert(1)", "b"),
+        text(" "),
+        link("data:text/html,x", "c"),
+        text(" "),
+        link("file:///etc/hosts", "d"),
+        text(" "),
+        link("src/app.ts:12", "e"),
+      ),
+    ]);
   });
 
   it("labels an image's link with the plain text of its alt, its entities decoded and its escapes and formatting gone", () => {

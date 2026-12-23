@@ -221,6 +221,27 @@ replace = 'env: {},'
 catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = "with neither --home nor PICO_HOME, connects to the pico/server of .pico-next in the user's home directory" }
 
 [[mutant]]
+id = 'desktop main: every URL the window would open in a new window goes to the system'
+file = 'plugins/ui/desktop/src/main/start.ts'
+find = 'if (parsed !== null && external.has(parsed.protocol))'
+replace = 'if (parsed !== null)'
+catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = "opens an http, https or mailto URL the window would open in a new window with the system's app for it, any other URL nowhere, and never a window" }
+
+[[mutant]]
+id = 'desktop main: the system gets the URL as the page wrote it'
+file = 'plugins/ui/desktop/src/main/start.ts'
+find = '      openExternal(parsed.href).catch('
+replace = '      openExternal(url).catch('
+catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = "opens an http, https or mailto URL the window would open in a new window with the system's app for it, any other URL nowhere, and never a window" }
+
+[[mutant]]
+id = 'desktop main: web links open nowhere'
+file = 'plugins/ui/desktop/src/main/main.ts'
+find = 'openExternal: (url) => shell.openExternal(url),'
+replace = 'openExternal: () => Promise.resolve(),'
+catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "opens a web or mail link once in the system's app on a click, a middle click and a click with the command key, without leaving the page or opening a window; shows any other link's target and opens nothing for it; lets the page's window.open reach only a web URL; and draws links in --primary, light and dark" }
+
+[[mutant]]
 id = 'desktop install: a dist whose binary exists counts as installed'
 file = 'plugins/ui/desktop/scripts/install-electron.ts'
 find = 'return run.exitCode === 0;'

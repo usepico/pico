@@ -7,6 +7,9 @@ import { type ElectronParts, start } from "@usepico/ui-desktop/main";
 const fakeElectron = (switches: ReadonlyArray<string>) => {
   const events: Array<string> = [];
   const windows: Array<Electron.BrowserWindowConstructorOptions> = [];
+  const opened: Array<string> = [];
+  const openHandlers: Array<(details: { readonly url: string }) => { readonly action: "deny" }> =
+    [];
   const parts: ElectronParts = {
     app: {
       commandLine: { hasSwitch: (name) => switches.includes(name) },
@@ -16,12 +19,13 @@ const fakeElectron = (switches: ReadonlyArray<string>) => {
       quit: () => {},
     },
     protocol: { registerSchemesAsPrivileged: () => {}, handle: () => {} },
+    openExternal: (url) => Promise.resolve(void opened.push(url)),
     openWindow: (options) => {
       windows.push(options);
       return {
         webContents: {
           on: () => {},
-          setWindowOpenHandler: () => {},
+          setWindowOpenHandler: (handler) => void openHandlers.push(handler),
           executeJavaScript: () => Promise.resolve(),
         },
         on: () => {},
@@ -30,7 +34,7 @@ const fakeElectron = (switches: ReadonlyArray<string>) => {
       };
     },
   };
-  return { parts, events, windows };
+  return { parts, events, windows, opened, openHandlers };
 };
 
 const launched = async (switches: ReadonlyArray<string>, platform: NodeJS.Platform) => {
@@ -50,5 +54,32 @@ describe("the desktop app's main process", () => {
       show: [false],
     });
     expect(await launched([], "darwin")).toStrictEqual({ events: ["ready"], show: [true] });
+  });
+
+  it("opens an http, https or mailto URL the window would open in a new window with the system's app for it, any other URL nowhere, and never a window", async () => {
+    const electron = fakeElectron([]);
+    await start(electron.parts, {
+      argv: [],
+      env: { PICO_HOME: "/homes/a" },
+      dir: "/app",
+      platform: "darwin",
+    });
+    const urls = [
+      "https://example.com/a?b=1",
+      "HTTP://Example.com",
+      "mailto:a@example.com",
+      "file:///etc/hosts",
+      "javascript:alert(1)",
+      "data:text/html,hi",
+      "app://pico/x",
+      "./docs/x.md",
+      "ssh://example.com",
+    ];
+    const actions = urls.flatMap((url) => electron.openHandlers.map((handler) => handler({ url })));
+    expect({ windows: electron.windows.length, actions, opened: electron.opened }).toStrictEqual({
+      windows: 1,
+      actions: urls.map(() => ({ action: "deny" })),
+      opened: ["https://example.com/a?b=1", "http://example.com/", "mailto:a@example.com"],
+    });
   });
 });

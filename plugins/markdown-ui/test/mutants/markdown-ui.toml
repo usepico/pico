@@ -43,20 +43,6 @@ replace = ''
 catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "shows a task item's checkbox checked or not, and disabled either way" }
 
 [[mutant]]
-id = 'markdown-ui: a link to a file shows as text'
-file = 'plugins/markdown-ui/src/parse.ts'
-find = 'const unsafe = /^(?!(?:https?|mailto):)[a-z][a-z\d+.-]*:/iu;'
-replace = 'const unsafe = /^(?!(?:https?|mailto):)/iu;'
-catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = "parses strong, em, del, code spans, line breaks and links inline, keeping a code span's text as written and decoding entities in the rest" }
-
-[[mutant]]
-id = 'markdown-ui: a javascript link shows as a link'
-file = 'plugins/markdown-ui/src/parse.ts'
-find = '  return unsafe.test(schemeOf(target))'
-replace = '  return unsafe.test(target)'
-catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = "keeps a link whose target names a scheme that could run code or open another program as its text" }
-
-[[mutant]]
 id = "markdown-ui: a code span's entities are decoded"
 file = 'plugins/markdown-ui/src/parse.ts'
 find = '      return [{ kind: "code", text: known.text }];'
@@ -111,13 +97,6 @@ file = 'plugins/markdown-ui/src/ui/level.ts'
 find = '() => ran(props.blocks)'
 replace = '() => Stream.succeed(Message.Ran({ blocks: [...props.blocks] }))'
 catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = 'runs the blocks hook on each level, so a fence in a list item or a blockquote is claimed too' }
-
-[[mutant]]
-id = 'markdown-ui: a link keeps its href'
-file = 'plugins/markdown-ui/src/ui/blocks.ts'
-find = '          .attr("title", each.href)'
-replace = '          .attr("title", each.href).attr("href", each.href)'
-catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "shows a link's target as its title and gives it no href, so neither a click nor a middle click leaves the page" }
 
 [[mutant]]
 id = 'markdown-ui: highlighted runs lose their syntax token'
@@ -183,4 +162,53 @@ find = '''  gap: 8px;
 }'''
 replace = '''  gap: 8px;
 }'''
-catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "shows a fence of a language highlights does not know as plain mono text, keeps the window where it is and opens none when a link is clicked, middle clicked or clicked with the command key, and scrolls a long line of code in a task item inside its code block" }
+catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "shows a fence of a language highlights does not know as plain mono text, and scrolls a long line of code in a task item inside its code block" }
+
+[[mutant]]
+id = 'markdown-ui: a file link gets an href'
+file = 'plugins/markdown-ui/src/ui/blocks.ts'
+find = 'const web = new Set(["http:", "https:", "mailto:"]);'
+replace = 'const web = new Set(["http:", "https:", "mailto:", "file:"]);'
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "gives a link to an http, https or mailto URL that URL as its href, opening in a new window that the desktop app hands to the system, and leaves every other link without an href; each shows its target as its title" }
+
+[[mutant]]
+id = 'markdown-ui: a web link gets its target as written for its href'
+file = 'plugins/markdown-ui/src/ui/blocks.ts'
+find = 'link.attr("href", href)'
+replace = 'link.attr("href", each.href)'
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "gives a link to an http, https or mailto URL that URL as its href, opening in a new window that the desktop app hands to the system, and leaves every other link without an href; each shows its target as its title" }
+
+[[mutant]]
+id = 'markdown-ui: a web link opens in the window itself'
+file = 'plugins/markdown-ui/src/ui/blocks.ts'
+find = '.attr("target", "_blank")'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "opens a web or mail link once in the system's app on a click, a middle click and a click with the command key, without leaving the page or opening a window; shows any other link's target and opens nothing for it; lets the page's window.open reach only a web URL; and draws links in --primary, light and dark" }
+
+[[mutant]]
+id = 'markdown-ui: a web link shows the default cursor'
+file = 'plugins/markdown-ui/src/ui/markdown.module.css'
+find = '''.web {
+  cursor: pointer;
+}'''
+replace = '''.web {
+}'''
+catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "opens a web or mail link once in the system's app on a click, a middle click and a click with the command key, without leaving the page or opening a window; shows any other link's target and opens nothing for it; lets the page's window.open reach only a web URL; and draws links in --primary, light and dark" }
+
+[[mutant]]
+id = 'markdown-ui: a link takes the text color instead of the primary one'
+file = 'plugins/markdown-ui/src/ui/markdown.module.css'
+find = '''.link {
+  color: var(--primary);'''
+replace = '''.link {
+  color: var(--foreground);'''
+catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "opens a web or mail link once in the system's app on a click, a middle click and a click with the command key, without leaving the page or opening a window; shows any other link's target and opens nothing for it; lets the page's window.open reach only a web URL; and draws links in --primary, light and dark" }
+
+[[mutant]]
+id = 'markdown-ui: a link to a javascript or data URL is dropped from the parse'
+file = 'plugins/markdown-ui/src/parse.ts'
+find = '''  { kind: "link", href: decode(href), children: unlink(children) },
+];'''
+replace = '''  { kind: "link", href: decode(href), children: unlink(children) },
+].filter(() => !/^(javascript|data):/u.test(href));'''
+catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = "keeps a link to a target of any scheme as a link to its decoded target, for the view to decide what it opens" }

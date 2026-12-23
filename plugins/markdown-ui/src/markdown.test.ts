@@ -6,11 +6,8 @@ import * as Html from "effect/ui/html/Html";
 import { ActionName } from "@usepico/kernel-api";
 import { type Block, BlockView, MarkdownUi } from "@usepico/markdown-ui/api";
 import { UiPlugin } from "@usepico/ui/client";
-import type { HTMLInputElement, Window } from "happy-dom";
+import type { Element, HTMLInputElement } from "happy-dom";
 import { settled, show, shownAs } from "@usepico/markdown-ui/testing";
-
-// The test environment's happy-dom window, which the root tsconfig's types leave out.
-const dom = globalThis as unknown as Window;
 
 const chartType = ActionName.make("acme/chart-ui/chart");
 const Chart = BlockView("acme/chart-ui/chart");
@@ -147,22 +144,43 @@ describe("Markdown", () => {
   );
 
   it.effect(
-    "shows a link's target as its title and gives it no href, so neither a click nor a middle click leaves the page",
+    "gives a link to an http, https or mailto URL that URL as its href, opening in a new window that the desktop app hands to the system, and leaves every other link without an href; each shows its target as its title",
     () =>
       Effect.gen(function* () {
-        const element = yield* show("See [x](https://example.com).");
-        yield* settled(() => element.querySelector("a") !== null);
-        const link = element.querySelector("a");
-        const url = dom.location.href;
-        link?.dispatchEvent(new dom.MouseEvent("click", { bubbles: true, cancelable: true }));
-        link?.dispatchEvent(
-          new dom.MouseEvent("auxclick", { bubbles: true, cancelable: true, button: 1 }),
+        const element = yield* show(
+          [
+            "[w](https://example.com/a?b=1)",
+            "[u](HTTP://Example.com)",
+            "[m](mailto:a@example.com)",
+            "[r](./docs/x.md)",
+            "[p](src/app.ts:12)",
+            "[f](file:///etc/hosts)",
+            "[j](javascript:alert(1))",
+            "[t](java&#x09;script:alert(1))",
+            "[d](data:text/html,hi)",
+            "[a](app://pico/x)",
+          ].join(" "),
         );
-        expect([
-          link?.getAttribute("title"),
-          link?.hasAttribute("href"),
-          dom.location.href,
-        ]).toStrictEqual(["https://example.com", false, url]);
+        yield* settled(() => element.querySelectorAll("a").length === 10);
+        const attributes = (link: Element) =>
+          ["href", "target", "rel", "title"].map((name) => link.getAttribute(name));
+        expect([...element.querySelectorAll("a")].map(attributes)).toStrictEqual([
+          [
+            "https://example.com/a?b=1",
+            "_blank",
+            "noopener noreferrer",
+            "https://example.com/a?b=1",
+          ],
+          ["http://example.com/", "_blank", "noopener noreferrer", "HTTP://Example.com"],
+          ["mailto:a@example.com", "_blank", "noopener noreferrer", "mailto:a@example.com"],
+          [null, null, null, "./docs/x.md"],
+          [null, null, null, "src/app.ts:12"],
+          [null, null, null, "file:///etc/hosts"],
+          [null, null, null, "javascript:alert(1)"],
+          [null, null, null, "java\tscript:alert(1)"],
+          [null, null, null, "data:text/html,hi"],
+          [null, null, null, "app://pico/x"],
+        ]);
       }),
   );
 });

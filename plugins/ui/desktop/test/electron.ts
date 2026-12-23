@@ -1,8 +1,12 @@
 // Builds the desktop app once into a temporary directory and opens it in Electron, hidden, with a
-// fresh or given user data directory, through Playwright's Electron driver.
+// fresh or given user data directory, through Playwright's Electron driver. Electron runs the app
+// from test-app, whose package.json is the app's own with a main module that replaces
+// shell.openExternal, counts the windows created while it was still the real one, and then imports
+// the app's main module.
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 import electronPath from "electron";
 import { _electron, type ElectronApplication, type Page } from "playwright";
 import { tempDir } from "@usepico/kernel/testing";
@@ -11,9 +15,38 @@ import { build } from "@usepico/ui-desktop/build";
 // Outside Electron, the electron package's main export is the path of its binary.
 const binary: unknown = electronPath;
 
+const testApp = "test-app";
+
+const PackageJson = Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown));
+
+const buildApp = async (dir: string) => {
+  await build(dir);
+  const entry = await Bun.build({
+    entrypoints: [`${import.meta.dirname}/electron-main.ts`],
+    outdir: `${dir}/${testApp}`,
+    target: "node",
+    format: "esm",
+    external: ["electron"],
+    naming: "main.js",
+  });
+  if (!entry.success) throw new AggregateError(entry.logs, "the test entry build failed");
+  const app = Schema.decodeUnknownSync(PackageJson)(await Bun.file(`${dir}/package.json`).text());
+  await Bun.write(
+    `${dir}/${testApp}/package.json`,
+    `${JSON.stringify({ ...app, main: "main.js" })}\n`,
+  );
+};
+
+// What test/electron-main.ts leaves on the main process's globalThis.
+interface Harness {
+  readonly harness: { readonly opened: Array<string>; readonly unguardedWindows: number };
+}
+
 export interface Window {
   readonly app: ElectronApplication;
   readonly page: Page;
+  // The URLs the app passed to shell.openExternal since the last read; it opens none of them.
+  readonly opened: Effect.Effect<ReadonlyArray<string>>;
 }
 
 // The window stays open until the scope closes or the test calls quit, which quits the app the way
@@ -36,14 +69,24 @@ export const openApp = (
         if (typeof binary !== "string") throw new Error("the electron package names no binary");
         return _electron.launch({
           executablePath: binary,
-          args: [dir, `--user-data-dir=${userData}`, "--background", ...args],
+          args: [`${dir}/${testApp}`, `--user-data-dir=${userData}`, "--background", ...args],
           env,
         });
       }),
       (app) => Effect.promise(() => app.close()),
     );
+    const opened = Effect.promise(() =>
+      app.evaluate(() => (globalThis as unknown as Harness).harness.opened.splice(0)),
+    );
     const page = yield* Effect.promise(() => app.firstWindow());
-    return { app, page } satisfies Window;
+    const unguarded = yield* Effect.promise(() =>
+      app.evaluate(() => (globalThis as unknown as Harness).harness.unguardedWindows),
+    );
+    if (unguarded > 0)
+      return yield* Effect.die(
+        new Error(`${unguarded} window(s) opened before shell.openExternal was replaced`),
+      );
+    return { app, page, opened } satisfies Window;
   });
 
 export const quit = ({ app }: Window) => Effect.promise(() => app.close());
@@ -68,7 +111,7 @@ export class BuiltApp extends Context.Service<BuiltApp, string>()("test/BuiltApp
     BuiltApp,
     Effect.gen(function* () {
       const dir = yield* tempDir;
-      yield* Effect.promise(() => build(dir));
+      yield* Effect.promise(() => buildApp(dir));
       const home = yield* tempDir;
       yield* openApp(dir, {
         userData: yield* tempDir,
@@ -88,7 +131,7 @@ export class BuiltTestApp extends Context.Service<BuiltTestApp, string>()("test/
     Effect.gen(function* () {
       const dir = yield* tempDir;
       yield* Effect.promise(async () => {
-        await build(dir);
+        await buildApp(dir);
         const page = await Bun.build({
           entrypoints: [`${import.meta.dirname}/layout-page.ts`],
           outdir: dir,

@@ -103,7 +103,7 @@ export const driveRun = (run: Run, next: (run: Run) => Effect.Effect<void>) => {
     }
     while (true) {
       const open = yield* sync;
-      const step = nextStep(folded.model, open);
+      const step = nextStep(open);
       if (step._tag === "End") return step.end;
       if (step._tag === "Answer") {
         yield* answerCall(cwd, step.call);
@@ -113,9 +113,11 @@ export const driveRun = (run: Run, next: (run: Run) => Effect.Effect<void>) => {
         yield* Effect.sleep(step.after);
         yield* sync;
       }
-      const seen = folded.last;
+      const { last: seen, model } = folded;
       if (seen === null) return yield* new RunClosed();
-      const request = yield* renderRequest(session, cwd, step.model, entries.slice(), seen);
+      if (model === undefined)
+        return { _tag: "Failed", error: "session has no model" } satisfies RunEnd;
+      const request = yield* renderRequest(session, cwd, model, entries.slice(), seen);
       const answer = yield* Effect.result(Actions.call(ModelsApi.actions.reply, request));
       if (answer._tag === "Failure")
         return { _tag: "Failed", error: answer.failure.message } satisfies RunEnd;

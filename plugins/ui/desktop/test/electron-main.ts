@@ -10,9 +10,12 @@ shell.openExternal = record;
 Object.assign(globalThis, { harness });
 
 const root = new URL("../", import.meta.url);
-const packageJson: { readonly default: unknown } = await import(new URL("package.json", root).href, {
-  with: { type: "json" },
-});
+const packageJson: { readonly default: unknown } = await import(
+  new URL("package.json", root).href,
+  {
+    with: { type: "json" },
+  }
+);
 const { main } = Schema.decodeUnknownSync(Schema.Struct({ main: Schema.String }))(
   packageJson.default,
 );

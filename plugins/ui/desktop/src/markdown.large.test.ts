@@ -507,11 +507,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const primaries: Array<string> = [];
         for (const scheme of ["light", "dark"] as const) {
           yield* appearance(window, scheme);
-          yield* settled(primaryAndLinkColors, ([primary, ...colors]) => {
-            if (primary === undefined || primaries.includes(primary)) return false;
-            if (colors.some((color) => color !== primary)) return false;
-            primaries.push(primary);
-            return true;
+          yield* settled(primaryAndLinkColors, ([primary = "", ...colors]) => {
+            const done = !primaries.includes(primary) && colors.every((color) => color === primary);
+            if (done) primaries.push(primary);
+            return done;
           });
         }
       }).pipe(Effect.scoped),

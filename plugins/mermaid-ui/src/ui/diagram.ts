@@ -22,7 +22,7 @@ const sanitize = (svg: string) =>
     RETURN_DOM_FRAGMENT: true,
   });
 
-export const notDrawnLine = (error: unknown): string => {
+const notDrawnLine = (error: unknown): string => {
   const [prefix, message] =
     error instanceof PeleError
       ? ["Diagram not drawn", error.message.replace(error.snippet, "")]

@@ -11,7 +11,7 @@ import { makeToken } from "./token.ts";
 // home keeps the endpoint its clients know. server.json, by contrast, exists only while it runs.
 const lastEndpointIn = (dataDir: string) => `${dataDir}/last-endpoint.json`;
 
-export interface Reuse {
+interface Reuse {
   readonly token: string;
   readonly port: number | undefined;
 }

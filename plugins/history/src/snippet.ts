@@ -1,6 +1,6 @@
 import type { Span } from "@usepico/fts/words";
 
-export const snippetLength = 160;
+const snippetLength = 160;
 const lead = 40;
 const snap = 15;
 

@@ -9,7 +9,7 @@ import type { KernelProcess } from "./kernel-process.ts";
 import { callLimit, type Ended, keepLast } from "./model-text.ts";
 import type { Reply, Request } from "./protocol.ts";
 
-export interface Output {
+interface Output {
   readonly output: string;
   readonly cut: number;
   readonly ended: Ended;

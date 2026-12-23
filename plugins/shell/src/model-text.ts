@@ -26,7 +26,7 @@ export const cwdText = {
   unstarted: (cwd: string, message: string) => `could not start ${shellName} in ${cwd}: ${message}`,
 };
 
-export const endLine = (ending: Ending) => {
+const endLine = (ending: Ending) => {
   switch (ending._tag) {
     case "Exited":
       return `[exit code ${ending.code}]`;

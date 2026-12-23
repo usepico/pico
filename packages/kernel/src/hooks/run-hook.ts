@@ -11,7 +11,7 @@ import type { Registration } from "./hook-registry.ts";
 import { hookTimeout } from "./hook-timeout.ts";
 import { withOwnServices } from "../own-services.ts";
 
-export type Ran<A> =
+type Ran<A> =
   | { readonly _tag: "Returned"; readonly value: A }
   | { readonly _tag: "Failed"; readonly cause: Cause.Cause<unknown> }
   | { readonly _tag: "TimedOut"; readonly after: Duration.Duration }
@@ -34,7 +34,7 @@ export interface Broken {
 
 type BrokenBy<F extends OnFailure> = F extends "fail" ? Broken : never;
 
-export const runHandler = <A>(
+const runHandler = <A>(
   { lingering, under, check }: HookRun<A>,
   registration: Registration,
   value: unknown,

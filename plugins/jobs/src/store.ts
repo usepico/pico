@@ -89,7 +89,5 @@ const store = (sql: SqlClient.SqlClient) => ({
     ),
 });
 
-export type Store = ReturnType<typeof store>;
-
 export const openStore = (dir: string) =>
   Effect.map(Sqlite.open(`${dir}/jobs.db`, { "0001_jobs": jobsTable }), store);

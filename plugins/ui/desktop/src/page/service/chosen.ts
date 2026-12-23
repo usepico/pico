@@ -3,7 +3,7 @@ import { loadedByName, type Plugin } from "./plugins.ts";
 
 type Loaded = Extract<Plugin, { readonly _tag: "Loaded" }>;
 
-export interface Provider {
+interface Provider {
   readonly plugin: Loaded;
   readonly implementation: unknown;
 }

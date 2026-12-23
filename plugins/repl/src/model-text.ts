@@ -1,4 +1,4 @@
-export const outputLimit = 30_000;
+const outputLimit = 30_000;
 
 export const keepLast = (text: string): { readonly kept: string; readonly cut: number } => {
   const from = Math.max(0, text.length - outputLimit);

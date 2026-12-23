@@ -20,7 +20,7 @@ export interface Replacer {
   readonly retry: string;
 }
 
-export const byWrite: Replacer = {
+const byWrite: Replacer = {
   name: "`write`",
   retry: "then write again, or change part of it with `edit`",
 };

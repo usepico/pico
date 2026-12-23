@@ -34,7 +34,7 @@ const alreadyAt = (version: string, status: LauncherStatus) => {
     : `${version} is already current, but ${staged} is staged, so pico runs ${staged} when it next starts`;
 };
 
-export const installed = (target: Target, built: Built) =>
+const installed = (target: Target, built: Built) =>
   Effect.gen(function* () {
     const status = yield* launcherStatus(target);
     const old = status.running ?? status.current ?? "none";

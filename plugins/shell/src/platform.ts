@@ -37,7 +37,7 @@ export const spawn = (dir: string, cwd: string, timeout: number, command: string
 const errorCode = (error: unknown) =>
   error instanceof Error && "code" in error ? error.code : undefined;
 
-export const exists = (pid: number) => {
+const exists = (pid: number) => {
   try {
     process.kill(pid, 0);
     return true;

@@ -19,8 +19,8 @@ const Call = Rpc.make("Call", {
   success: Outcome,
 }).annotate(Rpc.ParseOptions, { onExcessProperty: "error" });
 
-export const Ready = Schema.TaggedStruct("Ready", {});
-export const Item = Schema.TaggedStruct("Item", { value: Schema.Json });
+const Ready = Schema.TaggedStruct("Ready", {});
+const Item = Schema.TaggedStruct("Item", { value: Schema.Json });
 
 const Subscribe = Rpc.make("Subscribe", {
   payload: { action: Schema.String, input: Schema.Json },

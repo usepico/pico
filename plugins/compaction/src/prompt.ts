@@ -38,7 +38,7 @@ export const summaryText = (summary: string) =>
     "</summary>",
   ].join("\n");
 
-export const refusalText =
+const refusalText =
   "Tools are not available while you write the summary, so this call did not run. Write the summary in text from the conversation above.";
 
 export const userMessage = (text: string): Message => ({

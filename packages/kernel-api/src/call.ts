@@ -21,10 +21,9 @@ export const CallSchema: Schema.Codec<Call, unknown> = Schema.Struct({
   chain: Schema.Array(FrameSchema),
 });
 
-export class Failed extends Schema.TaggedError<Failed, { readonly brand: unique symbol }>()(
-  "Failed",
-  { message: Schema.String },
-) {}
+class Failed extends Schema.TaggedError<Failed, { readonly brand: unique symbol }>()("Failed", {
+  message: Schema.String,
+}) {}
 
 export class Invalid extends Schema.TaggedError<Invalid, { readonly brand: unique symbol }>()(
   "Invalid",

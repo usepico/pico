@@ -6,8 +6,7 @@ import { newestMarker } from "./entry.ts";
 const threshold = 0.75;
 const backOffStep = 0.1;
 
-export const sentTokens = ({ input, cacheRead, cacheWrite }: Usage) =>
-  input + cacheRead + cacheWrite;
+const sentTokens = ({ input, cacheRead, cacheWrite }: Usage) => input + cacheRead + cacheWrite;
 
 export interface Trigger {
   readonly used: number;

@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 
-export const kebab = "[a-z0-9]+(?:-[a-z0-9]+)*";
+const kebab = "[a-z0-9]+(?:-[a-z0-9]+)*";
 
 export const Kebab = Schema.String.check(
   Schema.isPattern(new RegExp(`^${kebab}$`), { expected: "a name in lowercase kebab" }),

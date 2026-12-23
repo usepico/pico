@@ -18,7 +18,6 @@ import { loop } from "@usepico/loop";
 import { InputId, LoopApi } from "@usepico/loop/api";
 import { readAll as readSession, runEnds, until } from "@usepico/loop/testing";
 import {
-  type Message,
   ModelsApi,
   type Reply,
   type ReplyPart,
@@ -40,21 +39,21 @@ import { rewind } from "@usepico/rewind";
 import { transcript } from "@usepico/transcript";
 import { type Entry, type Seq, SessionId, TranscriptApi } from "@usepico/transcript/api";
 
-export { fable, type HeldRequest, type ReplyInput } from "@usepico/models/testing";
+export { type HeldRequest, type ReplyInput } from "@usepico/models/testing";
 
 export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 export const S9 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4T9");
 
-export const window = 200_000;
+const window = 200_000;
 
-export const system = "You help with printers.";
-export const lpstat = {
+const system = "You help with printers.";
+const lpstat = {
   name: ToolName.make("lpstat"),
   description: "Show the printer queue.",
   input: { type: "object", properties: {} },
 };
 
-export const call = (id: string) =>
+const call = (id: string) =>
   ({ type: "call", id: ToolCallId.make(id), name: lpstat.name, input: {} }) as const;
 
 // Usage whose input, cacheRead and cacheWrite add up to the share of the window given, a tenth,
@@ -83,11 +82,6 @@ export const failure = (message: string): ReplyOutput => ({
   _tag: "Error",
   model: fable,
   error: { _tag: "Rejected", message },
-});
-
-export const user = (said: string): Message => ({
-  role: "user",
-  parts: [{ type: "text", text: said }],
 });
 
 export const readAll = (session: SessionId = S1) => readSession(session);

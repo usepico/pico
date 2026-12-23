@@ -4,14 +4,14 @@ const Out = Schema.Struct({ type: Schema.tag("out"), text: Schema.String });
 
 const Beat = Schema.Struct({ type: Schema.tag("beat") });
 
-export const CallRequest = Schema.Struct({
+const CallRequest = Schema.Struct({
   type: Schema.tag("call"),
   id: Schema.Int,
   name: Schema.String,
   input: Schema.Json,
 });
 
-export const SearchRequest = Schema.Struct({
+const SearchRequest = Schema.Struct({
   type: Schema.tag("search"),
   id: Schema.Int,
   query: Schema.String,

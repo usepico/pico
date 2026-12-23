@@ -39,7 +39,7 @@ export const S2 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TS");
 export const S3 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TT");
 
 // The epoch millis of an ISO 8601 date-time with an offset.
-export const millis = (iso: string) => DateTime.toEpochMillis(DateTime.makeUnsafe(iso));
+const millis = (iso: string) => DateTime.toEpochMillis(DateTime.makeUnsafe(iso));
 
 type NewEntry = (typeof TranscriptApi.actions.write.input.Type)["entries"][number];
 

@@ -5,7 +5,7 @@ import type { Seq, SessionId } from "@usepico/transcript/api";
 import { indexedText } from "@usepico/fts/words";
 import indexTables from "./migrations/0001-index.ts";
 
-export type Role = "user" | "assistant";
+type Role = "user" | "assistant";
 
 export interface Message {
   readonly seq: Seq;
@@ -23,12 +23,12 @@ export interface Filter {
   readonly until?: number;
 }
 
-export interface Scope extends Filter {
+interface Scope extends Filter {
   readonly sessions?: ReadonlyArray<string>;
   readonly exceptSessions?: ReadonlyArray<string>;
 }
 
-export interface Page {
+interface Page {
   readonly after?: Seq;
   readonly before?: Seq;
   readonly order: "asc" | "desc";

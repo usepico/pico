@@ -2,7 +2,7 @@ import * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
 import { Action, Hook, Plugin } from "@usepico/kernel-api";
 
-export const Todo = Schema.Struct({ title: Schema.String });
+const Todo = Schema.Struct({ title: Schema.String });
 
 export const TodoApi = Plugin.api("acme/todo", {
   actions: {

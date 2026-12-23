@@ -13,7 +13,7 @@ import {
   type StopReason,
 } from "@usepico/kernel-api";
 
-export const depthLimit = 16;
+const depthLimit = 16;
 const shutdownWait = Duration.seconds(1);
 
 interface Live {
@@ -38,7 +38,7 @@ export interface Running<A, E> {
   readonly stop: (reason: StopReason) => Effect.Effect<Exit.Exit<A, E>>;
 }
 
-export interface Request {
+interface Request {
   readonly by: PluginName;
   readonly action: ActionName;
   readonly plugin: PluginName;

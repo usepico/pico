@@ -40,6 +40,8 @@ test-tiers = [
 ]
 # runs oxlint with .oxlintrc.json
 oxlint-rules = [".oxlintrc.json", "bun.lock"]
+# runs knip with knip.json
+knip-rules = ["knip.json", "bun.lock"]
 # runs oxfmt with .oxfmtrc.json
 oxfmt-rules = [".oxfmtrc.json", "bun.lock"]
 # runs effect-tsgo with tsconfig.base.json and tsconfig.json
@@ -320,6 +322,7 @@ rust = ["packages/launcher/**", "Cargo.toml", "Cargo.lock"]
 ]
 test-tiers = ["test:all scripts/test-tiers.test.ts"]
 oxlint-rules = ["test:all scripts/oxlint-rules.test.ts"]
+knip-rules = ["test:all scripts/knip-rules.test.ts"]
 oxfmt-rules = ["test:all scripts/oxfmt-rules.test.ts"]
 typecheck-rules = ["test:all scripts/typecheck-rules.test.ts"]
 mutants = [

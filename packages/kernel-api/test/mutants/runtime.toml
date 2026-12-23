@@ -69,15 +69,15 @@ catcher = { test = 'packages/kernel-api/src/plugin.test.ts', title = 'rejects a 
 [[mutant]]
 id = 'kernel-api: a key may hold an underscore'
 file = 'packages/kernel-api/src/names.ts'
-find = 'export const kebab = "[a-z0-9]+(?:-[a-z0-9]+)*";'
-replace = 'export const kebab = "[a-z0-9_]+(?:-[a-z0-9]+)*";'
+find = 'const kebab = "[a-z0-9]+(?:-[a-z0-9]+)*";'
+replace = 'const kebab = "[a-z0-9_]+(?:-[a-z0-9]+)*";'
 catcher = { test = 'packages/kernel-api/src/plugin.test.ts', title = 'rejects a name or a key' }
 
 [[mutant]]
 id = 'kernel-api: a key may hold a slash'
 file = 'packages/kernel-api/src/names.ts'
-find = 'export const kebab = "[a-z0-9]+(?:-[a-z0-9]+)*";'
-replace = 'export const kebab = "[a-z0-9/]+(?:-[a-z0-9]+)*";'
+find = 'const kebab = "[a-z0-9]+(?:-[a-z0-9]+)*";'
+replace = 'const kebab = "[a-z0-9/]+(?:-[a-z0-9]+)*";'
 catcher = { test = 'packages/kernel-api/src/plugin.test.ts', title = 'rejects a name or a key' }
 
 [[mutant]]

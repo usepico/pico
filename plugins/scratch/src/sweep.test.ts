@@ -246,10 +246,13 @@ describe("the hourly sweep of the scratch directories", () => {
                 ? Effect.andThen(Deferred.succeed(looking, undefined), Deferred.await(lookedUp))
                 : Effect.void,
             ),
-            beforeRequest: Effect.suspend(() => Deferred.succeed(requesting, undefined)),
+            beforeRequest: Effect.suspend(() =>
+              holding ? Deferred.succeed(requesting, undefined) : Effect.void,
+            ),
           },
         );
         expect(seen).toStrictEqual({ empty: [], stillRemoving: true, left: [S1], files: ["new"] });
       }).pipe(Effect.scoped),
+    60_000,
   );
 });

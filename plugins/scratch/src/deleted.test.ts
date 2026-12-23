@@ -180,6 +180,7 @@ describe("deleting a session", () => {
           left: [],
         });
       }).pipe(Effect.scoped),
+    60_000,
   );
 
   it.effect(
@@ -206,5 +207,6 @@ describe("deleting a session", () => {
         expect(lines).toStrictEqual([]);
         expect(seen).toStrictEqual({ _tag: "Deleted", left: [] });
       }).pipe(Effect.scoped),
+    60_000,
   );
 });

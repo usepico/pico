@@ -33,9 +33,13 @@ const Root = Html.component({
 // The test environment's happy-dom window, which the root tsconfig's types leave out.
 const dom = globalThis as unknown as Window;
 
-// Shows the text with markdown-ui and the other UI plugins loaded, and answers the element and a
-// function that shows another text in its place.
-export const showChanging = (text: string, others: ReadonlyArray<UiPlugin.Defined> = []) =>
+// Shows the text with markdown-ui and the other UI plugins loaded, but for the Features in without,
+// and answers the element and a function that shows another text in its place.
+export const showChanging = (
+  text: string,
+  others: ReadonlyArray<UiPlugin.Defined> = [],
+  without: ReadonlyArray<{ readonly key: string }> = [],
+) =>
   Effect.gen(function* () {
     const all = [markdownUi, ...others];
     // markdown-ui opens no tab.
@@ -51,18 +55,21 @@ export const showChanging = (text: string, others: ReadonlyArray<UiPlugin.Define
       (merged, each) => Context.merge(merged, each),
       Context.empty() as Context.Context<Markdown>,
     );
+    const given = Context.makeUnsafe<Markdown>(
+      new Map([...context.mapUnsafe].filter(([key]) => without.every((each) => each.key !== key))),
+    );
     const element = dom.document.createElement("div");
     dom.document.body.append(element);
     yield* Effect.addFinalizer(() => Effect.sync(() => element.remove()));
     const root = yield* BrowserHost.mountEffect(Root, { text }, element as never, {
       head: false,
-    }).pipe(Effect.provideContext(context));
+    }).pipe(Effect.provideContext(given));
     return { element, change: (text: string) => root.setProps({ text }) };
   });
 
-// Shows the text with markdown-ui and the other UI plugins loaded, and answers the element.
-export const show = (text: string, others: ReadonlyArray<UiPlugin.Defined> = []) =>
-  Effect.map(showChanging(text, others), ({ element }) => element);
+// Shows the text as showChanging does, and answers the element.
+export const show = (...args: Parameters<typeof showChanging>) =>
+  Effect.map(showChanging(...args), ({ element }) => element);
 
 // Lets the window's fibers run, and the test clock move 5 ms, until check holds, or a thousand times.
 export const settled = (check: () => boolean) =>

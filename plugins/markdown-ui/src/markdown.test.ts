@@ -101,6 +101,20 @@ describe("Markdown", () => {
       }),
   );
 
+  it.effect(
+    "shows a code block, and a block no plugin draws whose data holds a lang and a text, as the text of the code when no plugin provides the code block's view",
+    () =>
+      Effect.gen(function* () {
+        const element = yield* show(
+          "```plot\nx = 1\n```\n\n```ts\ny = 2\n```\n\nafter",
+          [undrawnUi],
+          [BlockView("pico/markdown-ui/code")],
+        );
+        yield* settled(() => element.querySelectorAll("pre, p").length === 3);
+        expect(shownAs(element, "pre, p")).toStrictEqual(["pre: x = 1", "pre: y = 2", "p: after"]);
+      }),
+  );
+
   it.effect("skips a handler that adds a block of markdown-ui's type and draws the rest", () =>
     Effect.gen(function* () {
       const element = yield* show("# Kept\n\ntext", [squatterUi]);

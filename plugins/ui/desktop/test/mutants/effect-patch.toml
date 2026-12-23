@@ -8,6 +8,13 @@ replace = 'content => content instanceof ElementBuilder ?'
 catcher = { test = 'plugins/ui/desktop/src/fallback.large.test.ts', harness = 'vitest-large', title = "shows the element it returns, and keeps it up to date, when the implementation throws in its init or its view, and runs both click handlers of a button a part decorated" }
 
 [[mutant]]
+id = "effect patch: a conversation whose row view throws fails in a tab that has the rows when it mounts"
+file = 'node_modules/effect/dist/ui/View.js'
+find = 'content => isElementBuilder(content) ?'
+replace = 'content => content instanceof ElementBuilder ?'
+catcher = { test = 'plugins/ui/desktop/src/conversation-crash.large.test.ts', harness = 'vitest-large', title = "shows a row whose view throws and a row no plugin draws as one line of text each, and the replies as plain text while the replacement of Markdown does not start, with every other row drawn, also in a second tab of the conversation" }
+
+[[mutant]]
 id = "effect patch: a part's forward hook from another copy of effect replaces the consumer's handler"
 file = 'node_modules/effect/dist/ui/View.js'
 find = 'of Object.getOwnPropertySymbols(hook)) '

@@ -394,7 +394,7 @@ find = '''
         );
 '''
 replace = '        yield* Effect.forkIn(loaded, scope);'
-catcher = { test = 'plugins/pi/src/load.test.ts', title = 'starts after the boot, without any call' }
+catcher = { test = 'plugins/pi/src/own-process.test.ts', title = "loads pi-ai after the boot, so a load that holds the thread past a setup's deadline leaves the plugin set up next on, and starts it without any call" }
 
 [[mutant]]
 id = 'pi: the boot waits for pi-ai to load'

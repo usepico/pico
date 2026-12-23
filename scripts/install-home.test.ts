@@ -159,7 +159,7 @@ describe("install:home", () => {
     writeFileSync(join(bin, `.install-${dead}-pico`), "half a binary");
     mkdirSync(join(home, "cache", "build", String(dead)));
     writeFileSync(join(home, "cache", "build", String(dead), "pico-runtime"), "half a build");
-    const other = spawnSync("sh", ["-c", "sleep 60 >/dev/null 2>&1 & echo $!"], {
+    const other = spawnSync("sh", ["-c", "sleep 900 >/dev/null 2>&1 & echo $!"], {
       encoding: "utf8",
     });
     const live = Number(other.stdout.trim());

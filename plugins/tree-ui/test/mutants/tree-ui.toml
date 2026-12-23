@@ -50,3 +50,10 @@ file = 'plugins/tree-ui/src/index.ts'
 find = 'requires: [UiApi, MarkdownUiApi],'
 replace = 'requires: [UiApi],'
 catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "shows replies as plain text while pico/markdown-ui is off, with pico/tree-ui and pico/mermaid-ui off as they require it and the tree, the conversation and sending still working" }
+
+[[mutant]]
+id = 'tree-ui: the daemon offers the bundle under another name than its UI plugin'
+file = 'plugins/tree-ui/src/api.ts'
+find = 'export const TreeUiApi = Plugin.api("pico/tree-ui", {});'
+replace = 'export const TreeUiApi = Plugin.api("pico/tree-ui-x", {});'
+catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "draws a tree fence as a tree whose branch collapses on a click, also inside a list item, leaves a list in another fence a code block, and draws the tree fences as code blocks once pico/tree-ui is off and pico restarts" }

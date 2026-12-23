@@ -44,3 +44,10 @@ file = 'plugins/mermaid-ui/src/index.ts'
 find = 'requires: [UiApi, MarkdownUiApi],'
 replace = 'requires: [UiApi],'
 catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "shows replies as plain text while pico/markdown-ui is off, with pico/tree-ui and pico/mermaid-ui off as they require it and the tree, the conversation and sending still working" }
+
+[[mutant]]
+id = 'mermaid-ui: the daemon offers the bundle under another name than its UI plugin'
+file = 'plugins/mermaid-ui/src/api.ts'
+find = 'export const MermaidUiApi = Plugin.api("pico/mermaid-ui", {});'
+replace = 'export const MermaidUiApi = Plugin.api("pico/mermaid-ui-x", {});'
+catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "draws a flowchart and a sequence fence as SVG diagrams in the theme's colors, light and dark, a broken fence as its code block and why, and both as highlighted code blocks once pico/mermaid-ui is off and pico restarts" }

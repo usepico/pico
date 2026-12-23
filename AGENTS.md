@@ -157,7 +157,7 @@ Reviewers also check for:
 - Use conventional commit titles in plain language: `fix(web): new chats no longer spike CPU`.
 - State the problem in a sentence or two, then how it was fixed.
 - UI changes need before/after images; motion or timing needs a short video.
-- A PR lands in `main` as one squashed commit, and only after the user approves it.
+- A PR lands in `main` as one squashed commit.
 
 ## Private data
 

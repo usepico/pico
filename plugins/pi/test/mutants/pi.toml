@@ -572,3 +572,12 @@ file = 'plugins/pi/src/catalog.ts'
 find = '        efforts: getSupportedEfforts(model),'
 replace = '        efforts: [],'
 catcher = { test = 'plugins/pi/src/reply.test.ts', title = 'answer through pico/pi/reply, and list each chat model with the name, context window and efforts pi-catalog has for it, and no other model' }
+
+[[mutant]]
+id = "pi: a direct call of pico/pi/reply has the kernel's 5 seconds"
+file = 'plugins/pi/src/api.ts'
+find = '''
+      timeout,
+'''
+replace = ''
+catcher = { test = 'plugins/pi/src/reply.test.ts', title = 'may take 10 minutes too when a plugin calls pico/pi/reply itself' }

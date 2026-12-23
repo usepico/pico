@@ -106,3 +106,10 @@ file = 'plugins/models/src/index.ts'
 find = 'return yield* Effect.mapError(decodeOutput(outcome.output), ({ message }) =>'
 replace = 'return yield* Effect.mapError(Effect.orDie(decodeOutput(outcome.output)), ({ message }: Error) =>'
 catcher = { test = 'plugins/models/src/providers.test.ts', title = 'fails reply, naming its action, when the action answers something else' }
+
+[[mutant]]
+id = 'models: a provider that lists an unknown context window is left out'
+file = 'plugins/models/src/provider.ts'
+find = 'contextWindow: Schema.NullOr(Schema.Finite).annotate({'
+replace = 'contextWindow: Schema.Finite.annotate({'
+catcher = { test = 'plugins/models/src/providers.test.ts', title = 'has its models checked against what it lists, with no request sent' }

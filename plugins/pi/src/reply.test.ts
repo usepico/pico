@@ -234,6 +234,20 @@ describe("pico/models/reply", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect("may take 10 minutes too when a plugin calls pico/pi/reply itself", () =>
+    Effect.gen(function* () {
+      const { fake, models } = yield* started;
+      fake.answer([hang]);
+      const call = outcome(models.piReply({ model: gpt5, messages: [user("Hi.")] }));
+      const fiber = yield* Effect.forkChild(call);
+      yield* Effect.promise(() => fake.received);
+      yield* TestClock.adjust(Duration.millis(10 * 60_000 - 1));
+      expect(fiber.pollUnsafe()).toBeUndefined();
+      yield* TestClock.adjust(Duration.millis(1));
+      expect(yield* Fiber.join(fiber)).toMatchObject({ _tag: "Timeout" });
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("sends a model's effort as its reasoning effort, and none without one", () =>
     Effect.gen(function* () {
       const { fake, models } = yield* started;

@@ -59,14 +59,14 @@ replace = ''
 catcher = { test = 'scripts/build-plugin.test.ts', title = 'refuses a file listed at ../x.txt, a path outside the version directory, and writes no version' }
 
 [[mutant]]
-id = "build-plugin: pico/pi' addon lands in the bundle's directory"
+id = "build-plugin: pico/pi's addon lands in the bundle's directory"
 file = 'plugins/pi/build/files.ts'
 find = 'return { [`native/${addon}`]: `${leaf}${addon}` };'
 replace = 'return { [`dist/${addon}`]: `${leaf}${addon}` };'
 catcher = { test = 'scripts/build-plugin.test.ts', title = "builds pico/pi with this platform's pi-natives addon at native/, beside dist/ where its bundle loads pi-natives from, under one version however often it builds" }
 
 [[mutant]]
-id = "build-plugin: pico/pi' addon path loses the separator after its package's directory"
+id = "build-plugin: pico/pi's addon path loses the separator after its package's directory"
 file = 'plugins/pi/build/files.ts'
 find = '  Bun.resolveSync(`${name}/${manifest}`, from).slice(0, -manifest.length);'
 replace = '  Bun.resolveSync(`${name}/${manifest}`, from).slice(0, -manifest.length - 1);'

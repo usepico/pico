@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { builtInto, homeWith, launchLog, processesOf } from "../../test/lifecycle-process.ts";
+import { built, homeWith, launchLog, processesOf } from "../../test/lifecycle-process.ts";
 import {
   agedHours,
   entries,
@@ -16,8 +16,6 @@ const untilFile = (path: string) =>
   Effect.gen(function* () {
     while (!(yield* exists(path))) yield* Effect.sleep("20 millis");
   });
-
-const built = builtInto("update-test");
 
 const isAlive = (pid: number) => {
   try {

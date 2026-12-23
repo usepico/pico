@@ -1,10 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { builtInto, launchLog, processesOf } from "../../test/lifecycle-process.ts";
+import { built, launchLog, processesOf } from "../../test/lifecycle-process.ts";
 import { fileText, writeFile } from "../../test/runtime-process.ts";
 import { updating, willBuild } from "../../test/update-process.ts";
-
-const built = builtInto("update-plugins-test");
 
 const lines = (text: string) => text.split("\n").filter((line) => line !== "");
 

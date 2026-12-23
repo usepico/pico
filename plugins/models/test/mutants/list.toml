@@ -123,3 +123,19 @@ file = 'plugins/models/src/api.ts'
 find = 'onFailure: "skip"'
 replace = 'onFailure: "fail"'
 catcher = { test = 'plugins/models/src/list.test.ts', title = 'leaves out the provider of a handler that fails, and answers the models of one registered before it' }
+
+[[mutant]]
+id = 'models: list keeps the providers of the first call'
+file = 'plugins/models/src/index.ts'
+find = '''
+    const collected = Effect.gen(function* () {
+      const providers = Map.groupBy(
+        yield* Hooks.run(ModelsApi.hooks.providers, []),
+'''
+replace = '''
+    let first;
+    const collected = Effect.gen(function* () {
+      const providers = Map.groupBy(
+        (first ??= yield* Hooks.run(ModelsApi.hooks.providers, [])),
+'''
+catcher = { test = 'plugins/models/src/list.test.ts', title = 'asks the plugins again on each call, so a handler that fails once empties one answer' }

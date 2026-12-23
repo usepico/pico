@@ -73,6 +73,22 @@ describe("pico/models/list", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "asks the plugins again on each call, so a handler that fails once empties one answer",
+    () =>
+      Effect.gen(function* () {
+        let calls = 0;
+        const plugin = acmePlugin([acme], {
+          beforeListing: Effect.suspend(() => {
+            calls += 1;
+            return calls === 2 ? broken.beforeListing : Effect.void;
+          }),
+        });
+        const answers = yield* withModels([plugin], Effect.all([list, list, list]));
+        expect(answers).toStrictEqual([acmeListed, [], acmeListed]);
+      }).pipe(Effect.scoped),
+  );
+
   const failed =
     "the provider acme is registered 2 times, by acme/llm/reply and beta/llm/reply, so pico/models calls none of them; turn off all but one of these plugins";
   it.effect.each([

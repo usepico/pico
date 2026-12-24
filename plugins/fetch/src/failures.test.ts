@@ -34,21 +34,26 @@ describe("a read of a URL that fails", { timeout: 30_000 }, () => {
         const dir = yield* tempDir;
         let broken = true;
         let cancelled = 0;
-        const endless = (status: number) => () =>
-          new Response(
+        const oversized = (status: number) => () => {
+          let megabytes = 0;
+          return new Response(
             new ReadableStream({
-              pull: (controller) => controller.enqueue(new Uint8Array(1024 * 1024)),
+              pull: (controller) => {
+                if (megabytes++ === 64) controller.close();
+                else controller.enqueue(new Uint8Array(1024 * 1024));
+              },
               cancel: () => {
                 cancelled++;
               },
             }),
             { status },
           );
+        };
         const { at, requests } = yield* site({
           "/500": () => new Response(broken ? "secret" : "well", { status: broken ? 500 : 200 }),
           "/large": typed("text/plain", new Uint8Array(10 * 1024 * 1024 + 1)),
-          "/endless": endless(200),
-          "/endless-503": endless(503),
+          "/oversized": oversized(200),
+          "/oversized-503": oversized(503),
           "/loop": redirect("/loop"),
           "/to-404": redirect("/404"),
           "/to-file": redirect("file:///etc/hosts"),
@@ -60,8 +65,8 @@ describe("a read of a URL that fails", { timeout: 30_000 }, () => {
           "404",
           "500",
           "large",
-          "endless",
-          "endless-503",
+          "oversized",
+          "oversized-503",
           "to-404",
           "to-file",
           "to-ftp",
@@ -94,8 +99,8 @@ describe("a read of a URL that fails", { timeout: 30_000 }, () => {
           `${at}/404 cannot be read: it answered HTTP 404.`,
           `${at}/500 cannot be read: it answered HTTP 500.`,
           `${at}/large cannot be read: ${large}`,
-          `${at}/endless cannot be read: ${large}`,
-          `${at}/endless-503 cannot be read: it answered HTTP 503.`,
+          `${at}/oversized cannot be read: ${large}`,
+          `${at}/oversized-503 cannot be read: it answered HTTP 503.`,
           `${at}/to-404 cannot be read: it redirected to ${at}/404, which answered HTTP 404.`,
           `${at}/to-file cannot be read: it redirected to file:///etc/hosts, which is not an http or https URL.`,
           `${at}/to-ftp cannot be read: it redirected to ftp://127.0.0.1/x, which is not an http or https URL.`,

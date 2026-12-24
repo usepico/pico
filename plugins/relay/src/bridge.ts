@@ -10,12 +10,13 @@ const pass = (from: Socket.Socket, to: Socket.Socket) =>
 
 // Passes frames between a phone and pico/server at url until either ends or a frame cannot be passed
 // on: a call whose answer was dropped would wait forever. Bun's WebSocket uses no proxy from the
-// environment, unlike its fetch, so the ticket in url stays on this machine.
+// environment, unlike its fetch, so the ticket in url stays on this machine. The channel to the phone
+// compresses frames itself, so pico/server is offered no compression.
 export const bridge = (phone: Socket.Socket, url: string) =>
   Effect.gen(function* () {
     const server = yield* Socket.fromWebSocket(
       Effect.acquireRelease(
-        Effect.sync(() => new WebSocket(url)),
+        Effect.sync(() => new WebSocket(url, { perMessageDeflate: false })),
         (ws) => Effect.sync(() => ws.terminate()),
       ),
       { disableReconnects: true },

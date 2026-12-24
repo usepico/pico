@@ -3,12 +3,13 @@ import * as SchemaTransformation from "effect/SchemaTransformation";
 
 const loopback = /^(?:localhost|127\.\d+\.\d+\.\d+|\[::1\])$/u;
 
+// Checked on the text, because URL drops an empty query or fragment and resolves a path such as /a/..
+const bare = /^wss?:\/\/[^\s\\/?#@]+\/?$/iu;
+
 const originOf = (text: string): string | undefined => {
-  if (!URL.canParse(text)) return undefined;
-  const { protocol, host, hostname, pathname, search, hash, username, password } = new URL(text);
-  const safe = protocol === "wss:" || (protocol === "ws:" && loopback.test(hostname));
-  const bare = pathname === "/" && [search, hash, username, password].every((part) => part === "");
-  return safe && bare ? `${protocol}//${host}` : undefined;
+  if (!bare.test(text) || !URL.canParse(text)) return undefined;
+  const { protocol, host, hostname } = new URL(text);
+  return protocol === "wss:" || loopback.test(hostname) ? `${protocol}//${host}` : undefined;
 };
 
 // Over ws:// the daemon's route secret would cross the network in the clear.

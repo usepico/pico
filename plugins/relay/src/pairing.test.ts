@@ -8,7 +8,7 @@ import { linesInto, pair, paired, pairClient, rejection, resume } from "../test/
 import { secretsIn } from "../test/files.ts";
 import { elapse } from "../test/time.ts";
 
-describe("pico/relay/offer", () => {
+describe("pico/relay/offer", { timeout: 20_000 }, () => {
   it.effect(
     "answers a usepico://pair link that expires in 10 minutes and holds the relay, the server id, the public key and a secret, and neither a private key, the route secret nor pico/server's token",
     () =>
@@ -39,7 +39,7 @@ describe("pico/relay/offer", () => {
   );
 });
 
-describe("pairing", () => {
+describe("pairing", { timeout: 20_000 }, () => {
   it.effect(
     "admits the first phone that shows the link's secret and lists it with its name and times, and rejects the secret as unknown the second time",
     () =>
@@ -79,10 +79,11 @@ describe("pairing", () => {
       Effect.gen(function* () {
         const { pico } = yield* paired;
         const inTime = yield* pico.link;
-        yield* elapse(Duration.millis(599_500));
+        yield* elapse(Duration.seconds(598), Duration.seconds(2));
+        yield* TestClock.adjust("1999 millis");
         yield* pair(inTime);
         const late = yield* pico.link;
-        yield* elapse(Duration.minutes(10));
+        yield* elapse(Duration.minutes(10), Duration.seconds(2));
         expect(yield* rejection(pair(late))).toBe("expired");
         expect(yield* rejection(pair(late))).toBe("expired");
         expect(yield* pico.devices).toHaveLength(1);

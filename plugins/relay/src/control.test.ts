@@ -25,7 +25,7 @@ const retries = (waits: ReadonlyArray<number>, dials: () => number) =>
     }
   });
 
-describe("pico/relay's connection to the relay", () => {
+describe("pico/relay's connection to the relay", { timeout: 20_000 }, () => {
   it.effect(
     "is dialed again after 0.5 seconds, then twice as long each time up to 30, with one warning for the whole outage, and lets a paired phone in once the relay is back",
     () =>

@@ -88,10 +88,12 @@ export const openDevices = (dir: string) =>
       // finish, and waits for no more than that connection to let go of its sockets.
       revoke: (id) =>
         Effect.uninterruptible(
-          Effect.andThen(
-            store.remove(id),
-            Effect.suspend(() => Fiber.interruptAll(live.get(id) ?? [])),
-          ),
+          Effect.gen(function* () {
+            const removed = yield* store.remove(id);
+            yield* Fiber.interruptAll(live.get(id) ?? []);
+            // The phone may have made the link, and is sent no other now that it is cut off.
+            if (removed) offered = undefined;
+          }),
         ),
       authenticate: (auth) =>
         auth._tag === "Pair"

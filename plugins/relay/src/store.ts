@@ -29,7 +29,12 @@ const store = (sql: SqlClient.SqlClient) => ({
       Effect.orDie(sql`SELECT id FROM devices WHERE id = ${id}`),
       (rows) => rows.length > 0,
     ),
-  remove: (id: DeviceId) => Effect.orDie(sql`DELETE FROM devices WHERE id = ${id}`),
+  // Answers whether a device had this id.
+  remove: (id: DeviceId) =>
+    Effect.map(
+      Effect.orDie(sql`DELETE FROM devices WHERE id = ${id} RETURNING id`),
+      (rows) => rows.length > 0,
+    ),
 });
 
 export const openStore = (dir: string) =>

@@ -18,6 +18,7 @@ export const relayProxy = (relay: string) =>
     let refused = 0;
     let down = false;
     let quiet: Array<() => void> = [];
+    let held: Array<() => void> | undefined;
     const server = net.createServer((near) => {
       near.on("error", () => {});
       if (down) {
@@ -37,20 +38,25 @@ export const relayProxy = (relay: string) =>
       near.once("data", (head) => {
         const target = new URL(head.toString("latin1").split(" ")[1] ?? "", relay).searchParams;
         const connectionId = target.get("connectionId") ?? undefined;
+        const role =
+          target.get("role") === "client"
+            ? "client"
+            : connectionId === undefined
+              ? "control"
+              : "server";
         links.push({
-          role:
-            target.get("role") === "client"
-              ? "client"
-              : connectionId === undefined
-                ? "control"
-                : "server",
+          role,
           connectionId,
           open: () => sockets.has(near),
           drop: Effect.sync(end),
         });
-        far.write(head);
-        near.pipe(far);
-        far.pipe(near);
+        const forward = () => {
+          far.write(head);
+          near.pipe(far);
+          far.pipe(near);
+        };
+        if (held !== undefined && role === "server") held.push(forward);
+        else forward();
         quiet.push(() => {
           near.unpipe(far);
           far.unpipe(near);
@@ -84,6 +90,14 @@ export const relayProxy = (relay: string) =>
       }),
       comeBack: Effect.sync(() => {
         down = false;
+      }),
+      // Leaves each new connection of pico's for a phone unanswered until they are let through.
+      holdServer: Effect.sync(() => {
+        held = [];
+      }),
+      letServerThrough: Effect.sync(() => {
+        for (const forward of held ?? []) forward();
+        held = undefined;
       }),
       // Carries nothing more on the connections there are, and leaves them open.
       silence: Effect.sync(() => {

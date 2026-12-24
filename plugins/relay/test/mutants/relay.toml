@@ -40,8 +40,8 @@ catcher = { test = 'plugins/relay/src/pairing.test.ts', title = "answers a usepi
 [[mutant]]
 id = 'relay: a ws:// relay may be anywhere'
 file = 'plugins/relay/src/relay-url.ts'
-find = '(protocol === "ws:" && loopback.test(hostname))'
-replace = 'protocol === "ws:"'
+find = 'protocol === "wss:" || loopback.test(hostname)'
+replace = 'true'
 catcher = { test = 'plugins/relay/src/settings.test.ts', title = 'rejects ws://192.168.1.2:8787 without quoting it' }
 
 [[mutant]]
@@ -54,7 +54,7 @@ catcher = { test = 'plugins/relay/src/settings.test.ts', title = 'rejects ws://1
 [[mutant]]
 id = 'relay: ws:// is taken for no relay'
 file = 'plugins/relay/src/relay-url.ts'
-find = 'protocol === "wss:" || (protocol === "ws:" && loopback.test(hostname))'
+find = 'protocol === "wss:" || loopback.test(hostname)'
 replace = 'protocol === "wss:"'
 catcher = { test = 'plugins/relay/src/settings.test.ts', title = 'takes ws://127.0.0.1:8787 as ws://127.0.0.1:8787' }
 
@@ -68,30 +68,44 @@ catcher = { test = 'plugins/relay/src/settings.test.ts', title = 'takes ws://127
 [[mutant]]
 id = 'relay: any scheme is taken'
 file = 'plugins/relay/src/relay-url.ts'
-find = 'const safe = protocol === "wss:" ||'
-replace = 'const safe = protocol === "wss:" || protocol === "https:" ||'
-catcher = { test = 'plugins/relay/src/settings.test.ts', title = 'rejects https://relay.example without quoting it' }
+find = '/^wss?:'
+replace = '/^[a-z]+:'
+catcher = { test = 'plugins/relay/src/settings.test.ts', title = 'rejects http://127.0.0.1:8787 without quoting it' }
 
 [[mutant]]
 id = 'relay: a path in the url is dropped without a word'
 file = 'plugins/relay/src/relay-url.ts'
-find = 'pathname === "/" && '
-replace = ''
+find = '@]+\/?$/iu'
+replace = '@]+(?:\/[^?#]*)?$/iu'
 catcher = { test = 'plugins/relay/src/settings.test.ts', title = 'rejects wss://relay.example/path without quoting it' }
 
 [[mutant]]
 id = 'relay: a password in the url is dropped without a word'
 file = 'plugins/relay/src/relay-url.ts'
-find = '[search, hash, username, password]'
-replace = '[search, hash]'
+find = '[^\s\\/?#@]+'
+replace = '[^\s\\/?#]+'
 catcher = { test = 'plugins/relay/src/settings.test.ts', title = 'rejects wss://user:hunter2@relay.example without quoting it' }
 
 [[mutant]]
 id = 'relay: a query in the url is dropped without a word'
 file = 'plugins/relay/src/relay-url.ts'
-find = '[search, hash, username, password]'
-replace = '[hash, username, password]'
+find = '[^\s\\/?#@]+'
+replace = '[^\s\\/#@]+'
 catcher = { test = 'plugins/relay/src/settings.test.ts', title = 'rejects wss://relay.example?a=b without quoting it' }
+
+[[mutant]]
+id = 'relay: a path that resolves to none is dropped without a word'
+file = 'plugins/relay/src/relay-url.ts'
+find = 'if (!bare.test(text) || !URL.canParse(text)) return undefined;'
+replace = 'if (!URL.canParse(text) || !bare.test(new URL(text).href)) return undefined;'
+catcher = { test = 'plugins/relay/src/settings.test.ts', title = 'rejects wss://relay.example/hidden/.. without quoting it' }
+
+[[mutant]]
+id = 'relay: an empty fragment is dropped without a word'
+file = 'plugins/relay/src/relay-url.ts'
+find = '[^\s\\/?#@]+'
+replace = '[^\s\\/?@]+'
+catcher = { test = 'plugins/relay/src/settings.test.ts', title = 'rejects wss://relay.example# without quoting it' }
 
 [[mutant]]
 id = 'relay: a trailing slash stays in the url'
@@ -191,8 +205,8 @@ catcher = { test = 'plugins/relay/src/devices.test.ts', title = "is rejected as 
 [[mutant]]
 id = 'relay: revoke leaves the phone paired'
 file = 'plugins/relay/src/store.ts'
-find = 'sql`DELETE FROM devices WHERE id = ${id}`'
-replace = 'sql`SELECT id FROM devices WHERE id = ${id}`'
+find = 'DELETE FROM devices WHERE id = ${id} RETURNING id'
+replace = 'SELECT id FROM devices WHERE id = ${id}'
 catcher = { test = 'plugins/relay/src/devices.test.ts', title = "ends each of the phone's connections and leaves another phone's open, rejects the phone as revoked from then on, and does nothing the second time" }
 
 [[mutant]]
@@ -201,6 +215,22 @@ file = 'plugins/relay/src/devices.ts'
 find = 'Fiber.interruptAll(live.get(id) ?? [])'
 replace = 'Effect.void'
 catcher = { test = 'plugins/relay/src/devices.test.ts', title = "ends each of the phone's connections and leaves another phone's open, rejects the phone as revoked from then on, and does nothing the second time" }
+
+[[mutant]]
+id = 'relay: revoke leaves the link the phone made'
+file = 'plugins/relay/src/devices.ts'
+find = '''
+            if (removed) offered = undefined;
+'''
+replace = ''
+catcher = { test = 'plugins/relay/src/devices.test.ts', title = 'voids the link that is not used yet, which the phone may have made, and leaves a later one when it does nothing' }
+
+[[mutant]]
+id = 'relay: revoke of an id that is not paired voids the link'
+file = 'plugins/relay/src/devices.ts'
+find = 'if (removed) offered = undefined;'
+replace = 'offered = undefined;'
+catcher = { test = 'plugins/relay/src/devices.test.ts', title = 'voids the link that is not used yet, which the phone may have made, and leaves a later one when it does nothing' }
 
 [[mutant]]
 id = 'relay: revoke ends one connection of a phone'
@@ -406,8 +436,40 @@ catcher = { test = 'plugins/relay/src/handshakes.test.ts', title = 'hold 32 conn
 id = 'relay: the newest phone is ended at the cap, not the oldest'
 file = 'plugins/relay/src/connections.ts'
 find = 'const [oldest] = handshakes;'
-replace = 'const oldest = [...handshakes].at(-1);'
+replace = 'const oldest = [...handshakes].at(-2);'
 catcher = { test = 'plugins/relay/src/handshakes.test.ts', title = 'hold 32 connections at most, the oldest making room for the newest, while a paired phone keeps working and another gets in' }
+
+[[mutant]]
+id = "relay: a phone is ended for a newer one before the relay has seen pico's connection for it"
+file = 'plugins/relay/src/connections.ts'
+find = '''
+            yield* Effect.raceFirst(Deferred.await(opened), Fiber.join(fiber));
+'''
+replace = ''
+catcher = { test = 'plugins/relay/src/handshakes.test.ts', title = 'never cost pico its connection to the relay when 100 come at the same moment, so a paired phone gets in' }
+
+[[mutant]]
+id = 'relay: a sync that names many phones gets the first 32 of them dialed'
+file = 'plugins/relay/src/control.ts'
+find = '"sync" ? message.connectionIds :'
+replace = '"sync" ? message.connectionIds.slice(0, 32) :'
+catcher = { test = 'plugins/relay/src/handshakes.test.ts', title = 'never cost pico its connection to the relay when 100 come while it is lost, so a paired phone gets in' }
+
+[[mutant]]
+id = 'relay: any number of phones is dialed at once'
+file = 'plugins/relay/src/connections.ts'
+find = 'const maxDials = 16;'
+replace = 'const maxDials = 160;'
+catcher = { test = 'plugins/relay/src/handshakes.test.ts', title = 'are dialed 16 at a time' }
+
+[[mutant]]
+id = 'relay: a phone whose credential is being checked is not counted as a handshake'
+file = 'plugins/relay/src/connections.ts'
+find = 'const verdict = yield* devices.authenticate(auth);'
+replace = '''
+handshakes.delete(connectionId);
+        const verdict = yield* devices.authenticate(auth);'''
+catcher = { test = 'plugins/relay/src/handshakes.test.ts', title = 'and phones whose credential is still being checked share the 32 connections' }
 
 [[mutant]]
 id = 'relay: an admitted phone counts as a handshake'
@@ -445,6 +507,13 @@ file = 'plugins/relay/src/bridge.ts'
 find = 'Effect.flatMap(pull, writeAll)'
 replace = 'Effect.flatMap(pull, ([first]) => writeAll([first]))'
 catcher = { test = 'plugins/relay/src/calls.test.ts', title = 'gets only its own answers while another phone calls too' }
+
+[[mutant]]
+id = 'relay: frames are compressed on the way between pico/server and pico/relay'
+file = 'plugins/relay/src/bridge.ts'
+find = 'new WebSocket(url, { perMessageDeflate: false })'
+replace = 'new WebSocket(url)'
+catcher = { test = 'plugins/relay/src/calls.test.ts', title = 'is connected to pico/server without an offer of compression' }
 
 [[mutant]]
 id = 'relay: nothing reaches the phone'

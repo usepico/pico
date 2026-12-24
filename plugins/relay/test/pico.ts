@@ -46,12 +46,12 @@ const makeDesk = Effect.gen(function* () {
   return { definition, run };
 });
 
-export const boot = (root: string, url: string | undefined) =>
+export const boot = (root: string, url: string | undefined, picoServer = server) =>
   Effect.gen(function* () {
     const desk = yield* makeDesk;
     const probe = yield* makeProbe;
     const plugins = [
-      { dir: "server", definition: server, settings: {} },
+      { dir: "server", definition: picoServer, settings: {} },
       { dir: "relay", definition: relay, settings: url === undefined ? {} : { url } },
       { dir: "probe", definition: probe.definition, settings: {} },
       { dir: "desk", definition: desk.definition, settings: {} },

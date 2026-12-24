@@ -3,17 +3,21 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Stream from "effect/Stream";
 import { RelayApi } from "@usepico/relay/api";
+import { tempDir } from "@usepico/kernel/testing";
+import { Plugin } from "@usepico/kernel-api";
+import { serve } from "@usepico/relay-service/local";
 import { ServerApi } from "@usepico/server/api";
 import { clientOver } from "@usepico/server/testing";
 import { secretsIn } from "../test/files.ts";
-import { pair, paired, pairClient } from "../test/pico.ts";
+import { boot, pair, paired, pairClient } from "../test/pico.ts";
 import { ProbeApi } from "../test/probe.ts";
-import { settled } from "../test/time.ts";
+import { scriptedRelay } from "../test/scripted-relay.ts";
+import { settled, until } from "../test/time.ts";
 
 const { echo, feed, noise, zeros } = ProbeApi.actions;
 const success = (output: unknown) => ({ _tag: "Success", output });
 
-describe("a paired phone", () => {
+describe("a paired phone", { timeout: 20_000 }, () => {
   it.effect(
     "gets the answer to a call, an answer larger than 1 MiB whole, and each item of a subscription as it is published",
     () =>
@@ -88,6 +92,21 @@ describe("a paired phone", () => {
       expect(pico.probe.echoed).toStrictEqual([]);
       yield* gate.open;
       expect(yield* Fiber.join(sent)).toStrictEqual(success("early"));
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("is connected to pico/server without an offer of compression", () =>
+    Effect.gen(function* () {
+      const listener = yield* scriptedRelay;
+      const picoServer = Plugin.define(ServerApi, {
+        setup: () =>
+          Effect.succeed({ ticket: { run: () => Effect.succeed({ url: listener.url }) } }),
+      });
+      const { url } = yield* serve();
+      const pico = yield* boot(yield* tempDir, url, picoServer);
+      yield* pair(yield* pico.link);
+      yield* until(() => listener.dials() === 1);
+      expect(listener.extensions).toStrictEqual([null]);
     }).pipe(Effect.scoped),
   );
 

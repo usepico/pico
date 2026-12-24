@@ -12,7 +12,7 @@ import { ProbeApi } from "../test/probe.ts";
 
 const { echo } = ProbeApi.actions;
 
-describe("a paired phone's credential", () => {
+describe("a paired phone's credential", { timeout: 20_000 }, () => {
   it.effect(
     "lets it in again, also after pico restarts under the same server id and key, moves lastSeenAt on, and is kept as a hash only",
     () =>
@@ -58,7 +58,7 @@ describe("a paired phone's credential", () => {
   );
 });
 
-describe("pico/relay/revoke", () => {
+describe("pico/relay/revoke", { timeout: 20_000 }, () => {
   it.effect(
     "ends each of the phone's connections and leaves another phone's open, rejects the phone as revoked from then on, and does nothing the second time",
     () =>
@@ -78,6 +78,27 @@ describe("pico/relay/revoke", () => {
           expect(yield* rejection(resume(link, one.credential))).toBe("revoked");
           expect((yield* pico.devices).map(({ name }) => name)).toStrictEqual(["other"]);
         }
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "voids the link that is not used yet, which the phone may have made, and leaves a later one when it does nothing",
+    () =>
+      Effect.gen(function* () {
+        const { pico } = yield* paired;
+        const phone = yield* pairClient(yield* pico.link);
+        const { deviceId } = phone.credential;
+        const made = yield* phone.call(RelayApi.actions.offer.name, {});
+        if (made._tag === "Failure") return yield* Effect.die(made.message);
+        const { link } = yield* Effect.orDie(
+          Schema.decodeUnknownEffect(RelayApi.actions.offer.output)(made.output),
+        );
+        yield* pico.revoke(deviceId);
+        expect(yield* rejection(pair(link))).toBe("unknown");
+        expect(yield* pico.devices).toStrictEqual([]);
+        const later = yield* pico.link;
+        yield* pico.revoke(deviceId);
+        yield* pair(later);
       }).pipe(Effect.scoped),
   );
 

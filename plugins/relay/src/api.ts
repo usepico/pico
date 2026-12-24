@@ -35,7 +35,7 @@ export const RelayApi = Plugin.api("pico/relay", {
     }),
     revoke: Action.command({
       description:
-        "Unpair a phone and end its connections; it needs a new link to pair again. Revoking an id that is not paired changes nothing.",
+        "Unpair a phone, end its connections, and void the latest link if no phone has used it, because the revoked phone may have made it. The phone needs a new link to pair again. Revoking an id that is not paired changes nothing.",
       input: Schema.Struct({ id: DeviceId }),
       output: Schema.Null,
     }),

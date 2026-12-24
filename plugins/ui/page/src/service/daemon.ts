@@ -26,16 +26,17 @@ const decoded = <A extends AnyAction>(action: A, output: unknown) =>
   ) as Effect.Effect<A["output"]["Type"], DaemonFailed>;
 
 // The answers of one subscription for each connection to pico/server, whose input is read when that
-// connection starts. A subscription that fails starts again on the next connection.
+// connection starts; none starts without one. A subscription that fails starts again on the next
+// connection.
 export const subscribeEachLink = <A extends Parameters<Shape["subscribe"]>[0]>(
   { links }: Context.Service.Shape<typeof Connection>,
   action: A,
-  input: Effect.Effect<Schema.Json, DaemonFailed>,
+  input: Stream.Stream<Schema.Json, DaemonFailed>,
 ): Stream.Stream<Exit.Exit<A["output"]["Type"], DaemonFailed>> =>
   Stream.switchMap(links, (link) =>
     link._tag !== "Connected"
       ? Stream.empty
-      : Stream.fromEffect(input).pipe(
+      : input.pipe(
           Stream.flatMap((json) => Stream.unwrap(link.client.subscribe(action.name, json))),
           Stream.catchTags({
             Disconnected: () => Stream.empty,
@@ -78,7 +79,7 @@ export const DaemonLive = Layer.effect(
       subscribe: (action, input) =>
         Stream.unwrap(
           Effect.map(encoded(action, input), (json) =>
-            subscribeEachLink(connection, action, Effect.succeed(json)).pipe(
+            subscribeEachLink(connection, action, Stream.succeed(json)).pipe(
               Stream.mapEffect((answer) => answer),
             ),
           ),

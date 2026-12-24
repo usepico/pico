@@ -2,6 +2,8 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
+import * as Latch from "effect/Latch";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -425,7 +427,68 @@ describe("a device database that fails", () => {
   );
 
   it.effect(
-    "to remove a deleted session shows it as deleted all the same, and removes it on the next connection",
+    "with later arrays already on their way leaves no hole in what the window shows",
+    () =>
+      Effect.gen(function* () {
+        const pico = yield* makePico;
+        yield* pico.start;
+        yield* pico.create(s1);
+        const more = Array.from({ length: 3_499 }, (_, n) => note(n));
+        yield* pico.write(s1, note("first"), ...more);
+        const database = yield* Layer.build(deviceDbAt());
+        const sql = Context.get(database, SqlClient.SqlClient);
+        const window = yield* openWindow(pico, Layer.succeedContext(database));
+        yield* window.gates.outline.close;
+        const one = yield* window.read(window.entries.of(s1));
+        yield* until("the first array", () => window.received("outline").length === 1);
+        yield* sql.unsafe(`
+          CREATE TRIGGER once BEFORE INSERT ON device_entries WHEN NEW.seq = 1500
+          BEGIN SELECT RAISE(ABORT, 'the disk is full'); END
+        `);
+        // Every array waits for the database while this transaction has it.
+        const busy = yield* Latch.make();
+        const using = yield* Effect.forkChild(sql.withTransaction(busy.await));
+        yield* quiet;
+        yield* window.gates.outline.open;
+        yield* until("the arrays", () => window.received("outline").length === 4);
+        yield* quiet;
+        yield* busy.open;
+        yield* Fiber.join(using);
+        yield* until("the last entry", () => seqsOf(one.seen.at(-1))?.at(-1) === 3_500);
+        yield* quiet;
+        const later = yield* window.read(window.entries.of(s1));
+        yield* until("a later reader", () => later.seen.length > 0);
+        for (const { seen } of [one, later]) expect(seqsOf(seen.at(-1))).toStrictEqual(upTo(3_500));
+      }).pipe(Effect.scoped),
+    30_000,
+  );
+
+  it.effect(
+    "to be read as the window starts still loses the sessions deleted meanwhile, on the first connection after it can be read",
+    () =>
+      Effect.gen(function* () {
+        const { pico, server, file } = yield* seenBefore;
+        yield* pico.remove(s1);
+        const database = yield* Layer.build(deviceDbAt(file));
+        const sql = Context.get(database, SqlClient.SqlClient);
+        yield* sql`ALTER TABLE device_sessions RENAME TO away`;
+        yield* sql`CREATE VIEW device_sessions AS SELECT 1 AS broken`;
+        const window = yield* openWindow(pico, Layer.succeedContext(database));
+        yield* window.linked("Connected");
+        yield* quiet;
+        yield* sql`DROP VIEW device_sessions`;
+        yield* sql`ALTER TABLE away RENAME TO device_sessions`;
+        yield* server.stop;
+        yield* window.reconnect(pico.start);
+        yield* until("gone", () => window.received("gone").length > 0);
+        yield* quiet;
+        expect(yield* sql`SELECT session FROM device_sessions`).toStrictEqual([{ session: s2 }]);
+      }).pipe(Effect.scoped),
+    30_000,
+  );
+
+  it.effect(
+    "to remove a deleted session shows it as deleted all the same, also when it is opened again, and removes it on the next connection",
     () =>
       Effect.gen(function* () {
         const pico = yield* makePico;
@@ -447,13 +510,17 @@ describe("a device database that fails", () => {
         yield* pico.remove(s1);
         yield* until("the end", () => one.ended.length > 0);
         expect(one.ended).toStrictEqual(isDeleted);
+        const again = yield* window.read(window.entries.of(s1));
+        yield* until("the end again", () => again.ended.length > 0);
+        expect(again.ended).toStrictEqual(isDeleted);
         yield* quiet;
         expect(yield* sessions).toStrictEqual([s1]);
 
         yield* sql`DROP TRIGGER locked`;
+        const before = window.received("gone").length;
         yield* server.stop;
         yield* window.reconnect(pico.start);
-        yield* until("gone again", () => window.received("gone").length > 1);
+        yield* until("gone again", () => window.received("gone").length > before);
         yield* quiet;
         expect(yield* sessions).toStrictEqual([]);
       }).pipe(Effect.scoped),

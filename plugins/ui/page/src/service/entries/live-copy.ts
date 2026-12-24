@@ -118,6 +118,15 @@ export const openLiveCopy = (session: SessionId, table: DeviceEntries, turn: Tur
         return Option.some(null);
       });
 
+    // Arrays of an outline that was started over may still be on their way. They come after the one
+    // that was not stored, so they would leave a hole.
+    const fromOutline = <E, R>(restart: number, effect: Effect.Effect<void, E, R>) =>
+      turn(
+        Effect.suspend(() =>
+          restart === SubscriptionRef.getUnsafe(restarts) ? effect : Effect.void,
+        ),
+      );
+
     return {
       session,
       // Changes each time the outline has to start again after the newest entry held.
@@ -127,8 +136,9 @@ export const openLiveCopy = (session: SessionId, table: DeviceEntries, turn: Tur
         problem = null;
         return newest() ?? none;
       }),
-      add: (entries: ReadonlyArray<Entry>) =>
-        turn(
+      add: (restart: number, entries: ReadonlyArray<Entry>) =>
+        fromOutline(
+          restart,
           Effect.gen(function* () {
             if (state._tag === "Deleted") return;
             if (state._tag === "Disk") {
@@ -155,8 +165,9 @@ export const openLiveCopy = (session: SessionId, table: DeviceEntries, turn: Tur
           }
           return answer.value;
         }).pipe(Effect.scoped),
-      fail: (message: string) =>
-        turn(
+      fail: (restart: number, message: string) =>
+        fromOutline(
+          restart,
           Effect.suspend(() => {
             problem = message;
             return PubSub.publish(changes, Change.Failed({ message }));

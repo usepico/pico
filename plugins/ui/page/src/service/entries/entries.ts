@@ -88,22 +88,25 @@ export const EntriesLive = (pico: string) =>
         lock.withPermits(1)(Effect.uninterruptible(effect));
 
       const open = new Set<LiveCopy>();
-      const known = new Set(
-        yield* table.sessions.pipe(
-          Effect.catch((error) =>
-            Effect.as(Effect.logWarning("the stored conversations could not be read", error), []),
-          ),
-        ),
-      );
+      const known = new Set<SessionId>();
       const grown = yield* SubscriptionRef.make(0);
+      const held = table.sessions.pipe(
+        Effect.catch((error) =>
+          Effect.as(Effect.logWarning("the stored conversations could not be read", error), []),
+        ),
+        Effect.map((stored) => {
+          for (const session of stored) known.add(session);
+          return [...known];
+        }),
+      );
 
       const lost = (sessions: ReadonlyArray<SessionId>) =>
         turn(
           Effect.gen(function* () {
             for (const copy of open) if (sessions.includes(copy.session)) yield* copy.deleted;
+            for (const session of sessions) known.delete(session);
             yield* table.forget(sessions).pipe(
-              Effect.andThen(Effect.sync(() => sessions.forEach((each) => known.delete(each)))),
-              // They stay known, so the next connection answers them again.
+              // Their rows stay, so pico/server is asked about them again.
               Effect.catch((error) =>
                 Effect.logWarning("deleted sessions could not be removed from this device", error),
               ),
@@ -113,13 +116,13 @@ export const EntriesLive = (pico: string) =>
 
       yield* SubscriptionRef.changes(grown).pipe(
         Stream.switchMap(() =>
-          known.size === 0
-            ? Stream.empty
-            : subscribeEachLink(
-                connection,
-                gone,
-                Effect.suspend(() => encoded(gone, { sessions: [...known] })),
-              ),
+          subscribeEachLink(
+            connection,
+            gone,
+            Stream.flatMap(Stream.fromEffect(held), (sessions) =>
+              sessions.length === 0 ? Stream.empty : Stream.fromEffect(encoded(gone, { sessions })),
+            ),
+          ),
         ),
         Stream.runForEach(
           Exit.match({
@@ -145,18 +148,23 @@ export const EntriesLive = (pico: string) =>
               known.add(session);
               yield* SubscriptionRef.update(grown, (count) => count + 1);
             }
-            const input = Effect.flatMap(copy.start, (after) =>
-              encoded(outline, { session, after }),
+            const input = Stream.fromEffect(
+              Effect.flatMap(copy.start, (after) => encoded(outline, { session, after })),
             );
             yield* copy.restarts.pipe(
-              Stream.switchMap(() => subscribeEachLink(connection, outline, input)),
-              Stream.runForEach((answer) =>
+              Stream.switchMap((restart) =>
+                Stream.map(subscribeEachLink(connection, outline, input), (answer) => ({
+                  restart,
+                  answer,
+                })),
+              ),
+              Stream.runForEach(({ restart, answer }) =>
                 Effect.matchEffect(answer, {
-                  onSuccess: copy.add,
+                  onSuccess: (entries) => copy.add(restart, entries),
                   onFailure: (failed) =>
                     Effect.andThen(
                       Effect.logWarning(`${outline.name} failed: ${messageOf(failed)}`),
-                      copy.fail(messageOf(failed)),
+                      copy.fail(restart, messageOf(failed)),
                     ),
                 }),
               ),

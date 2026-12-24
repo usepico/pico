@@ -771,11 +771,26 @@ replace = 'encoded(outline, { session })'
 catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = 'are all there, with their keys, in a window that starts without pico/server, in full where they were loaded and as the outline sent them elsewhere, and only the new ones cross the connection once it is back' }
 
 [[mutant]]
-id = 'page entries: only the sessions on show are asked about'
+id = 'page entries: only the sessions opened in this window are asked about'
 file = 'plugins/ui/page/src/service/entries/entries.ts'
-find = 'encoded(gone, { sessions: [...known] })'
-replace = 'encoded(gone, { sessions: [...open].map(({ session }) => session) })'
+find = 'for (const session of stored) known.add(session);'
+replace = 'void stored;'
 catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = 'leaves the device when it was deleted while the window was closed and pico/server restarted, and no other session does' }
+
+[[mutant]]
+id = 'page entries: the stored sessions are read once, as the window starts'
+file = 'plugins/ui/page/src/service/entries/entries.ts'
+find = 'const held = table.sessions.pipe('
+replace = """const first = yield* Effect.orElseSucceed(table.sessions, () => []);
+      const held = Effect.succeed(first).pipe("""
+catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = 'to be read as the window starts still loses the sessions deleted meanwhile, on the first connection after it can be read' }
+
+[[mutant]]
+id = 'page entries: arrays of an outline that was started over leave a hole'
+file = 'plugins/ui/page/src/service/entries/live-copy.ts'
+find = 'restart === SubscriptionRef.getUnsafe(restarts) ? effect'
+replace = 'restart >= 0 ? effect'
+catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = 'with later arrays already on their way leaves no hole in what the window shows' }
 
 [[mutant]]
 id = 'page entries: a session opened after the connect is not asked about'
@@ -794,13 +809,11 @@ replace = 'void copy;'
 catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = 'ends its readers as deleted, and leaves the device, when it goes while the window is connected, also when it was opened after the window connected, and when it was gone before it was opened' }
 
 [[mutant]]
-id = 'page entries: a deleted session the database kept is not asked about again'
+id = 'page entries: a deleted session the database kept shows when it is opened again'
 file = 'plugins/ui/page/src/service/entries/entries.ts'
-find = '            yield* table.forget(sessions).pipe('
-replace = '''
-            for (const each of sessions) known.delete(each);
-            yield* table.forget(sessions).pipe('''
-catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = 'to remove a deleted session shows it as deleted all the same, and removes it on the next connection' }
+find = 'for (const session of sessions) known.delete(session);'
+replace = ''
+catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = 'to remove a deleted session shows it as deleted all the same, also when it is opened again, and removes it on the next connection' }
 
 [[mutant]]
 id = 'page entries: entries of another kind come as the newest of this one'

@@ -1,0 +1,86 @@
+.root {
+  margin-bottom: 4px;
+}
+
+.alert {
+  margin: 0;
+  color: var(--destructive);
+}
+
+.unsent {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px;
+  padding: 6px 10px;
+  border: 1px solid color-mix(in oklab, var(--destructive) 40%, transparent);
+  border-radius: var(--radius);
+  background: color-mix(in oklab, var(--destructive) 8%, transparent);
+}
+
+.unsentText {
+  flex-basis: 100%;
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.composer {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 8px 8px 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--background);
+}
+
+.composer:focus-within {
+  border-color: var(--ring);
+}
+
+.field {
+  flex: 1;
+  min-height: 2.6em;
+  padding: 0;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--foreground);
+}
+
+.field::placeholder {
+  color: var(--muted-foreground);
+}
+
+.send,
+.secondary {
+  padding: 3px 12px;
+  border: 1px solid transparent;
+  border-radius: calc(var(--radius) - 2px);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.send {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.send:hover {
+  background: color-mix(in oklab, var(--primary) 88%, var(--foreground));
+}
+
+.secondary {
+  border-color: var(--border);
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+}
+
+.send:focus-visible,
+.secondary:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}

@@ -9,24 +9,15 @@ import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import * as TestClock from "effect/testing/TestClock";
 import * as Query from "effect/ui/Query";
 import * as BrowserHost from "effect/ui/html/BrowserHost";
 import * as Html from "effect/ui/html/Html";
+import { composerUi, sendDouble } from "@usepico/composer-ui/testing";
 import { Conversation } from "@usepico/conversation-ui/api";
 import conversationUi from "@usepico/conversation-ui/ui";
 import { Entry, SessionId } from "@usepico/transcript/api";
-import { Daemon, type DaemonFailed, Layout, UiPlugin } from "@usepico/ui/client";
-import type { Element as DomElement, HTMLTextAreaElement, Window } from "happy-dom";
-
-export type SendInput = { readonly session: string; readonly id: string; readonly text: string };
-export type SendAnswer =
-  | { readonly _tag: "Sent"; readonly seq: number }
-  | { readonly _tag: "Duplicate"; readonly seq: number }
-  | { readonly _tag: "NoSession" }
-  | DaemonFailed;
-
-export const sessionId = (n: number) => SessionId.make(`01KDVDNA006WS0A7AS7VS1T4T${n}`);
+import { Daemon, Layout, UiPlugin } from "@usepico/ui/client";
+import type { Element as DomElement, Window } from "happy-dom";
 
 let seq = 0;
 export const entry = (
@@ -61,18 +52,9 @@ const contributionsOf = (plugins: ReadonlyArray<UiPlugin.Defined>): UiPlugin.Con
 
 export const daemonDouble = Effect.gen(function* () {
   const follow = yield* Queue.unbounded<Entry>();
-  const sent: Array<SendInput> = [];
-  const answers: Array<SendAnswer> = [];
+  const { call, ...sends } = sendDouble();
   const daemon = Daemon.of({
-    call: ((action: { readonly name: string }, input: SendInput) => {
-      if (action.name !== "pico/loop/send")
-        return Effect.die(`the double answers no ${action.name}`);
-      sent.push(input);
-      const answer = answers.shift() ?? { _tag: "Sent", seq: 1 };
-      return "message" in answer || "reason" in answer
-        ? Effect.fail(answer)
-        : Effect.succeed(answer);
-    }) as never,
+    call,
     subscribe: ((action: { readonly name: string }) =>
       action.name === "pico/transcript/follow"
         ? // The window's connection delivers a replay one entry at a time, about 2 ms apart.
@@ -81,25 +63,25 @@ export const daemonDouble = Effect.gen(function* () {
   });
   return {
     daemon,
-    sent,
+    ...sends,
     follow: (entries: ReadonlyArray<Entry>) => Queue.offerAll(follow, entries),
-    answerNext: (answer: SendAnswer) => Effect.sync(() => void answers.push(answer)),
   };
 });
 
 // The test environment's happy-dom window, which the root tsconfig's types leave out.
 const dom = globalThis as unknown as Window;
 
-// Shows the session's Conversation with conversation-ui and the other UI plugins loaded, and answers
-// the element and a way to load another set of UI plugins' hook handlers, as the window does when
-// plugins change before it mounts the tab again.
+// Shows the session's Conversation with conversation-ui, composer-ui and the other UI plugins loaded,
+// but for the Features in without, and answers the element and a way to load another set of UI plugins'
+// hook handlers, as the window does when plugins change before it mounts the tab again.
 export const show = (
   double: Effect.Success<typeof daemonDouble>,
   session: SessionId,
   others: ReadonlyArray<UiPlugin.Defined> = [],
+  without: ReadonlyArray<{ readonly key: string }> = [],
 ) =>
   Effect.gen(function* () {
-    const all = [conversationUi, ...others];
+    const all = [conversationUi, composerUi, ...others];
     const loaded = yield* SubscriptionRef.make(contributionsOf(all));
     const services = Layer.mergeAll(
       Query.layer(),
@@ -115,11 +97,14 @@ export const show = (
       (merged, each) => Context.merge(merged, each),
       Context.empty() as Context.Context<Conversation>,
     );
+    const given = Context.makeUnsafe<Conversation>(
+      new Map([...context.mapUnsafe].filter(([key]) => without.every((each) => each.key !== key))),
+    );
     const element = dom.document.createElement("div");
     dom.document.body.append(element);
     yield* Effect.addFinalizer(() => Effect.sync(() => element.remove()));
     yield* BrowserHost.mountEffect(Root, { session }, element as never, { head: false }).pipe(
-      Effect.provideContext(context),
+      Effect.provideContext(given),
     );
     return {
       element,
@@ -127,12 +112,6 @@ export const show = (
         SubscriptionRef.set(loaded, contributionsOf([conversationUi, ...plugins])),
     };
   });
-
-// Lets the window's fibers run, and the test clock move 5 ms, until check holds, or a thousand times.
-export const settled = (check: () => boolean) =>
-  Effect.andThen(Effect.yieldNow, TestClock.adjust("5 millis")).pipe(
-    Effect.repeat({ until: check, times: 1_000 }),
-  );
 
 // The texts of the element's innermost elements, one space apart.
 const textsOf = (element: DomElement): string =>
@@ -146,44 +125,10 @@ export const rowsOf = (element: DomElement) =>
     (row) => `${row.getAttribute("data-type")}: ${textsOf(row)}`,
   );
 
-export const click = (element: DomElement, selector: string) => {
-  const button = element.querySelector(selector);
-  if (button === null) throw new Error(`nothing matches ${selector}`);
-  (button as unknown as { click: () => void }).click();
-};
-
 export const clickText = (element: DomElement, text: string) => {
   const button = [...element.querySelectorAll("button")].find((each) => each.textContent === text);
   if (button === undefined) throw new Error(`no button says ${text}`);
   (button as unknown as { click: () => void }).click();
-};
-
-export const messageField = (element: DomElement) =>
-  element.querySelector("textarea") as HTMLTextAreaElement | null;
-
-export const typeInto = (field: HTMLTextAreaElement, text: string) => {
-  field.value = text;
-  field.dispatchEvent(new dom.Event("input", { bubbles: true }));
-};
-
-// Presses Enter in the field with the given details, and answers whether the page cancelled the
-// browser's own handling, which would insert a new line.
-export const pressEnter = (
-  field: HTMLTextAreaElement,
-  details: {
-    readonly shiftKey?: boolean;
-    readonly isComposing?: boolean;
-    readonly keyCode?: number;
-  },
-) => {
-  const event = new dom.KeyboardEvent("keydown", {
-    key: "Enter",
-    bubbles: true,
-    cancelable: true,
-    ...details,
-  });
-  field.dispatchEvent(event);
-  return event.defaultPrevented;
 };
 
 // Counts the times the page changes the rows of a list in the element, from now until the scope

@@ -169,15 +169,30 @@
         "@usepico/rewind": "workspace:*",
       },
     },
+    "plugins/composer-ui": {
+      "name": "@usepico/composer-ui",
+      "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/loop": "workspace:*",
+        "@usepico/transcript": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "@usepico/ulid": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@usepico/kernel": "workspace:*",
+        "happy-dom": "catalog:",
+      },
+    },
     "plugins/conversation-ui": {
       "name": "@usepico/conversation-ui",
       "dependencies": {
+        "@usepico/composer-ui": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
         "@usepico/loop": "workspace:*",
         "@usepico/markdown-ui": "workspace:*",
         "@usepico/transcript": "workspace:*",
         "@usepico/ui": "workspace:*",
-        "@usepico/ulid": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
@@ -625,6 +640,15 @@
         "effect": "catalog:",
       },
     },
+    "plugins/ui/test/fixtures/read-only-ui": {
+      "name": "@acme/read-only-ui",
+      "dependencies": {
+        "@usepico/composer-ui": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
     "plugins/ui/test/fixtures/rival-chat-ui": {
       "name": "@acme/rival-chat-ui",
       "dependencies": {
@@ -799,6 +823,8 @@
     "@acme/plugin-refuse": ["@acme/plugin-refuse@workspace:packages/host/test/fixtures/plugin-refuse"],
 
     "@acme/plugin-todo": ["@acme/plugin-todo@workspace:packages/host/test/fixtures/plugin-todo"],
+
+    "@acme/read-only-ui": ["@acme/read-only-ui@workspace:plugins/ui/test/fixtures/read-only-ui"],
 
     "@acme/rival-chat-ui": ["@acme/rival-chat-ui@workspace:plugins/ui/test/fixtures/rival-chat-ui"],
 
@@ -1165,6 +1191,8 @@
     "@usepico/catchwire": ["@usepico/catchwire@https://github.com/usepico/catchwire/releases/download/v0.1.5/usepico-catchwire-0.1.5.tgz", { "bin": { "catchwire": "bin/catchwire.js", "catchwire-command": "bin/catchwire-command.js" } }, "sha512-EWkpkTdUGt+CHJbirw2L5RzcHoMdrXY8fRvS85I+VXmzR6I87G/z0zc31L5MUGWUgG5AUiJWj5UqsMwxpcvZpg=="],
 
     "@usepico/compaction": ["@usepico/compaction@workspace:plugins/compaction"],
+
+    "@usepico/composer-ui": ["@usepico/composer-ui@workspace:plugins/composer-ui"],
 
     "@usepico/conversation-ui": ["@usepico/conversation-ui@workspace:plugins/conversation-ui"],
 

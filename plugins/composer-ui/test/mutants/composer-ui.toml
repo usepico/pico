@@ -1,0 +1,97 @@
+[[mutant]]
+id = 'composer-ui: a retry the daemon answers Duplicate stays unsent'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'sent._tag === "NoSession" ? Effect.fail(`no session ${input.session}`) : Effect.void,'
+replace = 'sent._tag !== "Sent" ? Effect.fail(`no session ${input.session}`) : Effect.void,'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'clears a retried message that the daemon recorded before the failure, which shows once' }
+
+[[mutant]]
+id = 'composer-ui: sending to a session that does not exist looks sent'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'sent._tag === "NoSession" ? Effect.fail(`no session ${input.session}`) : Effect.void,'
+replace = 'Effect.void,'
+catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = 'keeps each message it could not send apart from the field with the reason, and Retry sends it again with the same id while Discard drops it' }
+
+[[mutant]]
+id = 'composer-ui: Shift+Enter sends'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'key === "Enter" && !shift && !composing'
+replace = 'key === "Enter" && !composing'
+catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = 'sends the message on Enter or Send and clears the field, keeps Shift+Enter and Enter during a composition as typing, and sends no blank message' }
+
+[[mutant]]
+id = 'composer-ui: Enter that ends a composition sends'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'key === "Enter" && !shift && !composing'
+replace = 'key === "Enter" && !shift'
+catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = 'sends the message on Enter or Send and clears the field, keeps Shift+Enter and Enter during a composition as typing, and sends no blank message' }
+
+[[mutant]]
+id = 'composer-ui: a blank message is sent'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'if (text.trim() === "") return $.model;'
+replace = 'if (text === "") return $.model;'
+catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = 'sends the message on Enter or Send and clears the field, keeps Shift+Enter and Enter during a composition as typing, and sends no blank message' }
+
+[[mutant]]
+id = 'composer-ui: the field keeps a sent message'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'return $.evolve({ draft: "" }).run(NewInputId.make({ text }));'
+replace = 'return $.run(NewInputId.make({ text }));'
+catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = 'sends the message on Enter or Send and clears the field, keeps Shift+Enter and Enter during a composition as typing, and sends no blank message' }
+
+[[mutant]]
+id = 'composer-ui: a message that could not be sent is lost'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'unsent: (list) => [...list.filter(({ id }) => id !== unsent.id), unsent],'
+replace = 'unsent: (list) => list,'
+catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = 'keeps each message it could not send apart from the field with the reason, and Retry sends it again with the same id while Discard drops it' }
+
+[[mutant]]
+id = 'composer-ui: Retry sends the message with a new id'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'sendOf($.props.session, id, unsent.text),'
+replace = 'NewInputId.make({ text: unsent.text }),'
+catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = 'keeps each message it could not send apart from the field with the reason, and Retry sends it again with the same id while Discard drops it' }
+
+[[mutant]]
+id = 'composer-ui: Discard keeps the unsent message'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = '$.evolve({ unsent: (list) => list.filter((each) => each.id !== id) }),'
+replace = '$.model,'
+catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = 'keeps each message it could not send apart from the field with the reason, and Retry sends it again with the same id while Discard drops it' }
+
+[[mutant]]
+id = 'composer-ui: every message is sent with the same input id'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'InputId.make(id), text'
+replace = 'InputId.make("01KDVDNB2B3W6KX8M3RXZ0Q4QA"), text'
+catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = 'sends the message on Enter or Send and clears the field, keeps Shift+Enter and Enter during a composition as typing, and sends no blank message' }
+
+[[mutant]]
+id = 'composer-ui: pico/composer-ui offers no bundle'
+file = 'plugins/composer-ui/src/index.ts'
+find = '(bundles) => Effect.succeed([...bundles, { plugin: ComposerUiApi.name, file }]),'
+replace = '(bundles) => Effect.succeed(bundles),'
+catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness = 'vitest-large', title = "offers the session tree in the + menu and keeps it live without child sessions, opens a clicked session's conversation beside it or focuses the one open, and shows a sent message and the model's reply" }
+
+[[mutant]]
+id = 'composer-ui: pico/composer-ui stays on without pico/ui'
+file = 'plugins/composer-ui/src/index.ts'
+find = '  requires: [UiApi],'
+replace = ''
+catcher = { test = 'plugins/composer-ui/src/requires.test.ts', title = 'is on beside pico/ui, and off without it' }
+
+[[mutant]]
+id = 'composer-ui: the composer is named outside pico/composer-ui/composer'
+file = 'plugins/composer-ui/src/api.ts'
+find = '"pico/composer-ui/composer"'
+replace = '"pico/composer-ui/message"'
+catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness = 'vitest-large', title = "shows the component acme/read-only-ui replaces the composer with, given the conversation's session, in place of the message field and under the same rows, and says so in the + menu" }
+
+[[mutant]]
+id = 'composer-ui: the plugin provides no composer'
+file = 'plugins/composer-ui/src/ui.ts'
+find = 'Composer.toLayer(ComposerView).pipe(Layer.provide(send))'
+replace = 'Layer.empty'
+catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = 'sends the message on Enter or Send and clears the field, keeps Shift+Enter and Enter during a composition as typing, and sends no blank message' }

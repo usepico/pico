@@ -45,6 +45,7 @@ const fixtures = [
   "fancy-chat-ui",
   "liar-ui",
   "notes-ui",
+  "read-only-ui",
   "rival-chat-ui",
   "solarized-ui",
   "squatter-md-ui",

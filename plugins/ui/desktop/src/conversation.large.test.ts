@@ -141,6 +141,12 @@ const demoHome = (extraToml = "") =>
     return { home, daemon, script, demo, project };
   });
 
+// The rows of s1 in a demoHome.
+const firstAnswered = [
+  { type: user, text: "User first" },
+  { type: assistant, text: `Agent ${replyTo("first")}` },
+];
+
 // Opens the tree from the + menu and s1's conversation beside it.
 const openS1 = (window: Window) =>
   Effect.gen(function* () {
@@ -560,6 +566,25 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           window.page.getByText(`no plugin provides ${conversation}`).waitFor({ timeout: 5_000 }),
         );
         expect(yield* promise(() => window.page.getByText("Stolen conversation").count())).toBe(0);
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
+    "shows the component acme/read-only-ui replaces the composer with, given the conversation's session, in place of the message field and under the same rows, and says so in the + menu",
+    () =>
+      Effect.gen(function* () {
+        const { home } = yield* demoHome(enabled("@acme/read-only-ui", true));
+        const window = yield* launch(home.home, yield* tempDir);
+        expect(yield* menuNotices(window)).toStrictEqual([
+          "acme/read-only-ui replaces pico/composer-ui/composer",
+        ]);
+        yield* openS1(window);
+        const shown = conversationOf(window, s1);
+        expect(yield* promise(() => shown.getByRole("textbox").count())).toBe(0);
+        const note = shown.getByText(`Session ${s1} is read-only`);
+        expect(yield* promise(() => note.count())).toBe(1);
+        expect(yield* rowsShown(window, s1)).toStrictEqual(firstAnswered);
       }).pipe(Effect.scoped),
     180_000,
   );

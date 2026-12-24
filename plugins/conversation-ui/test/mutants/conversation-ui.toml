@@ -238,69 +238,6 @@ replace = 'Stream.map((entry) => [entry]),'
 catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'shows a transcript that arrives one entry at a time in a few renders' }
 
 [[mutant]]
-id = 'conversation-ui: a retry the daemon answers Duplicate stays unsent'
-file = 'plugins/conversation-ui/src/ui/conversation.ts'
-find = 'sent._tag === "NoSession" ? Effect.fail(`no session ${input.session}`) : Effect.void,'
-replace = 'sent._tag !== "Sent" ? Effect.fail(`no session ${input.session}`) : Effect.void,'
-catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'clears a retried message that the daemon recorded before the failure, which shows once' }
-
-[[mutant]]
-id = 'conversation-ui: sending to a session that does not exist looks sent'
-file = 'plugins/conversation-ui/src/ui/conversation.ts'
-find = 'sent._tag === "NoSession" ? Effect.fail(`no session ${input.session}`) : Effect.void,'
-replace = 'Effect.void,'
-catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'keeps each message it could not send apart from the field with the reason, and Retry sends it again with the same id while Discard drops it' }
-
-[[mutant]]
-id = 'conversation-ui: Shift+Enter sends'
-file = 'plugins/conversation-ui/src/ui/conversation.ts'
-find = 'key === "Enter" && !shift && !composing'
-replace = 'key === "Enter" && !composing'
-catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'sends the message on Enter or Send and clears the field, keeps Shift+Enter and Enter during a composition as typing, and sends no blank message' }
-
-[[mutant]]
-id = 'conversation-ui: Enter that ends a composition sends'
-file = 'plugins/conversation-ui/src/ui/conversation.ts'
-find = 'key === "Enter" && !shift && !composing'
-replace = 'key === "Enter" && !shift'
-catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'sends the message on Enter or Send and clears the field, keeps Shift+Enter and Enter during a composition as typing, and sends no blank message' }
-
-[[mutant]]
-id = 'conversation-ui: a blank message is sent'
-file = 'plugins/conversation-ui/src/ui/conversation.ts'
-find = 'if (text.trim() === "") return $.model;'
-replace = 'if (text === "") return $.model;'
-catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'sends the message on Enter or Send and clears the field, keeps Shift+Enter and Enter during a composition as typing, and sends no blank message' }
-
-[[mutant]]
-id = 'conversation-ui: the field keeps a sent message'
-file = 'plugins/conversation-ui/src/ui/conversation.ts'
-find = 'return $.evolve({ draft: "" }).run(NewInputId.make({ text }));'
-replace = 'return $.run(NewInputId.make({ text }));'
-catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'sends the message on Enter or Send and clears the field, keeps Shift+Enter and Enter during a composition as typing, and sends no blank message' }
-
-[[mutant]]
-id = 'conversation-ui: a message that could not be sent is lost'
-file = 'plugins/conversation-ui/src/ui/conversation.ts'
-find = 'unsent: (list) => [...list.filter(({ id }) => id !== unsent.id), unsent],'
-replace = 'unsent: (list) => list,'
-catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'keeps each message it could not send apart from the field with the reason, and Retry sends it again with the same id while Discard drops it' }
-
-[[mutant]]
-id = 'conversation-ui: Retry sends the message with a new id'
-file = 'plugins/conversation-ui/src/ui/conversation.ts'
-find = 'sendOf($.props.session, id, unsent.text),'
-replace = 'NewInputId.make({ text: unsent.text }),'
-catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'keeps each message it could not send apart from the field with the reason, and Retry sends it again with the same id while Discard drops it' }
-
-[[mutant]]
-id = 'conversation-ui: Discard keeps the unsent message'
-file = 'plugins/conversation-ui/src/ui/conversation.ts'
-find = '$.evolve({ unsent: (list) => list.filter((each) => each.id !== id) }),'
-replace = '$.model,'
-catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'keeps each message it could not send apart from the field with the reason, and Retry sends it again with the same id while Discard drops it' }
-
-[[mutant]]
 id = 'conversation-ui: pico/conversation-ui offers no bundle'
 file = 'plugins/conversation-ui/src/index.ts'
 find = '(bundles) => Effect.succeed([...bundles, { plugin: ConversationUiApi.name, file }]),'
@@ -313,13 +250,6 @@ file = 'plugins/conversation-ui/src/index.ts'
 find = '  requires: [UiApi],'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness = 'vitest-large', title = "turns pico/workspaces-ui and pico/conversation-ui off once pico/ui is turned off and pico restarts, and leaves pico/sessions, the agent and its replies working" }
-
-[[mutant]]
-id = 'conversation-ui: every message is sent with the same input id'
-file = 'plugins/conversation-ui/src/ui/conversation.ts'
-find = 'InputId.make(id), text'
-replace = 'InputId.make("01KDVDNB2B3W6KX8M3RXZ0Q4QA"), text'
-catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'sends the message on Enter or Send and clears the field, keeps Shift+Enter and Enter during a composition as typing, and sends no blank message' }
 
 [[mutant]]
 id = "conversation-ui: the rows hook's check lets a handler copy another plugin's row it keeps"
@@ -396,3 +326,26 @@ file = 'plugins/conversation-ui/src/ui/row-views.ts'
 find = '        fallback: () => h.p.class(styles.assistant).children(data.text),'
 replace = '        fallback: () => null,'
 catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "shows replies as plain text while pico/markdown-ui is off, with pico/tree-ui and pico/mermaid-ui off as they require it and the tree, the conversation and sending still working" }
+
+[[mutant]]
+id = 'conversation-ui: the composer gets another session than the rows'
+file = 'plugins/conversation-ui/src/ui/conversation.ts'
+find = '          props: { session: h.props.session },'
+replace = '          props: { session: SessionId.make("01KDVDNA006WS0A7AS7VS1T4T9") },'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "gives the composer the session it shows, so a message goes to that session" }
+
+[[mutant]]
+id = 'conversation-ui: nothing says that the message field is missing while no plugin provides the composer'
+file = 'plugins/conversation-ui/src/ui/conversation.ts'
+find = '          fallback: () => h.p.class(styles.status).children("The message field is not available"),'
+replace = '          fallback: () => null,'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the rows and one line that says the message field is not available while no plugin provides the composer" }
+
+[[mutant]]
+id = 'conversation-ui: a replacement of the composer does not reach the conversation'
+file = 'plugins/conversation-ui/src/ui/conversation.ts'
+find = 'import { Composer } from "@usepico/composer-ui/api";'
+replace = '''import { Composer as Replaceable } from "@usepico/composer-ui/api";
+import { UiPlugin } from "@usepico/ui/client";
+const Composer = UiPlugin.original(Replaceable);'''
+catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness = 'vitest-large', title = "shows the component acme/read-only-ui replaces the composer with, given the conversation's session, in place of the message field and under the same rows, and says so in the + menu" }

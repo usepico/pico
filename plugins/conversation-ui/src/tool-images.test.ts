@@ -46,9 +46,9 @@ const looked = (images?: ReadonlyArray<Schema.Json>) => [
 const withImages = (double: Effect.Success<typeof daemonDouble>) => {
   const read: Array<string> = [];
   const call = ((action: { readonly name: string }, input: { readonly hash: string }) =>
-    Effect.suspend(() => {
+    Effect.suspend((): Effect.Effect<unknown, unknown> => {
       if (action.name !== "pico/images/read")
-        return Effect.die(`the double answers no ${action.name}`);
+        return double.daemon.call(action as never, input as never);
       read.push(input.hash.charAt(0));
       return Effect.succeed({ mime: "image/png", data: new Uint8Array([1]) });
     })) as never;
@@ -58,7 +58,7 @@ const withImages = (double: Effect.Success<typeof daemonDouble>) => {
 const opened = (images?: ReadonlyArray<Schema.Json>) =>
   Effect.gen(function* () {
     const { read, double } = withImages(yield* daemonDouble);
-    yield* double.follow(looked(images));
+    yield* double.commit(looked(images));
     const { element } = yield* show(double, s1, [imagesUi]);
     yield* settled(() => element.textContent?.includes("Worked for") === true);
     clickText(element, "Worked for 2s");
@@ -97,5 +97,26 @@ it.effect("shows a tool result without images as its text, action and output alo
     const { read, detail } = yield* opened();
     expect(detail).toStrictEqual(["Input", "Result", "Action", "Output"]);
     expect(read).toStrictEqual([]);
+  }),
+);
+
+it.effect("shows the images of a row that was opened before its result's content came", () =>
+  Effect.gen(function* () {
+    const { read, double } = withImages(yield* daemonDouble);
+    yield* double.answering.close;
+    yield* double.commit(looked([imageOf("a")]));
+    const { element } = yield* show(double, s1, [imagesUi]);
+    yield* settled(() => element.textContent?.includes("Worked for") === true);
+    clickText(element, "Worked for 2s");
+    yield* settled(() => element.textContent?.includes("look") === true);
+    clickText(element, "look");
+    const result = () => element.querySelector('[aria-label="Result"]')?.textContent;
+    yield* settled(() => result() !== undefined);
+    expect([result(), read, element.querySelector("img")]).toStrictEqual(["Loading…", [], null]);
+
+    yield* double.answering.open;
+    yield* settled(() => element.querySelector("img") !== null);
+    expect([result(), read]).toStrictEqual(["three images", ["a"]]);
+    expect(element.querySelector("img")?.getAttribute("alt")).toBe("Image from look");
   }),
 );

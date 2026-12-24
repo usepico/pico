@@ -563,3 +563,10 @@ file = 'plugins/conversation-ui/src/ui/row-views.ts'
 find = '() => h.p.class(styles.action).children("The image is not available")'
 replace = '() => null'
 catcher = { test = 'plugins/ui/desktop/src/images.large.test.ts', harness = 'vitest-large', title = "waits for pico when the row is opened while it is away and shows the picture once it is back, says when the image's file is gone, and shows the result's text and one line in the picture's place once pico/images-ui is off" }
+
+[[mutant]]
+id = 'conversation-ui: a row opened before its images came is not drawn'
+file = 'plugins/conversation-ui/src/ui/row-views.ts'
+find = '      images: Schema.optionalKey(Schema.Array(ImageRef)),'
+replace = '      images: Schema.Array(ImageRef),'
+catcher = { test = 'plugins/conversation-ui/src/tool-images.test.ts', title = "shows the images of a row that was opened before its result's content came" }

@@ -5,7 +5,7 @@ import { AuthStorage, type OAuthCredential } from "@oh-my-pi/pi-ai/auth-storage"
 import { authPolicyFor } from "@oh-my-pi/pi-catalog/compat/auth";
 import type { ModelRef } from "@usepico/models/api";
 import { fakeModel, reply, status } from "../test/fake-model.ts";
-import { authFile, copilotKey, startModels, tempDir, user } from "../test/models.ts";
+import { authFile, copilotKey, heldOpen, startModels, tempDir, user } from "../test/models.ts";
 
 const opus: ModelRef = { provider: "github-copilot", model: "claude-opus-5.5" };
 const fable: ModelRef = { provider: "anthropic", model: "claude-fable-5" };
@@ -329,6 +329,7 @@ describe("pico/models/list with ready", () => {
         anthropic: login(1),
         "github-copilot": copilotKey,
       });
+      yield* heldOpen(file);
       const before = yield* filesOf(file);
       const models = yield* startModels({ authFile: file });
       for (const input of [{}, { ready: true }] as const) yield* models.list(input);

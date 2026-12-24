@@ -116,35 +116,32 @@ export const openedSource = Effect.fnUntraced(function* <A, E, R>(
   open: (path: string) => Effect.Effect<A, E, R>,
 ) {
   const key = keyOf(place, request);
-  const last = asks.get(key);
-  const continued =
-    (request.offset ?? 1) > 1 &&
-    last?.copy !== undefined &&
-    (yield* kindOf(last.copy.copy)) === "file"
-      ? last
-      : undefined;
-  const asked = continued ?? {};
-  if (continued === undefined) {
-    asks.delete(key);
-    asks.set(key, asked);
-  }
-  return yield* Effect.gen(function* () {
-    const source = continued?.copy ?? (yield* askedOf(place, session, request));
-    if (source._tag === "Images") return source;
-    const file = source._tag === "Copy" ? source.copy : source.path;
-    const opened = yield* open(file);
-    if (source._tag === "Copy") {
-      asked.copy = source;
-      const [oldest] = asks.keys();
-      if (asks.size > copyLimit && oldest !== undefined) asks.delete(oldest);
-    }
-    return { ...source, file, opened };
-  }).pipe(
-    Effect.onExit((exit) =>
+  return yield* Effect.acquireUseRelease(
+    Effect.sync(() => {
+      const mine: Asked = (request.offset ?? 1) > 1 ? { ...asks.get(key) } : {};
+      asks.delete(key);
+      asks.set(key, mine);
+      return mine;
+    }),
+    (mine) =>
+      Effect.gen(function* () {
+        const { copy } = mine;
+        const last = copy !== undefined && (yield* kindOf(copy.copy)) === "file" ? copy : undefined;
+        const source = last ?? (yield* askedOf(place, session, request));
+        if (source._tag === "Images") return source;
+        const file = source._tag === "Copy" ? source.copy : source.path;
+        const opened = yield* open(file);
+        if (source._tag === "Copy") {
+          mine.copy = source;
+          const [oldest] = asks.keys();
+          if (asks.size > copyLimit && oldest !== undefined) asks.delete(oldest);
+        }
+        return { ...source, file, opened };
+      }),
+    (mine, exit) =>
       Effect.sync(() => {
         const kept = Exit.isSuccess(exit) && exit.value._tag === "Copy";
-        if (!kept && asks.get(key) === asked) asks.delete(key);
+        if (!kept && asks.get(key) === mine) asks.delete(key);
       }),
-    ),
   );
 });

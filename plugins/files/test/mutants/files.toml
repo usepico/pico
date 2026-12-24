@@ -663,21 +663,21 @@ catcher = { test = 'plugins/files/src/readers.test.ts', title = 'follows 5 path 
 [[mutant]]
 id = 'files: a later page asks the readers again'
 file = 'plugins/files/src/source.ts'
-find = '(request.offset ?? 1) > 1 &&'
-replace = 'false &&'
+find = '(request.offset ?? 1) > 1 ?'
+replace = 'false ?'
 catcher = { test = 'plugins/files/src/copies.test.ts', title = 'pages under the name the model gave, with the copy named only for a search, and a later page continues in the same copy without asking the reader' }
 
 [[mutant]]
 id = 'files: a read from the top continues in the last copy'
 file = 'plugins/files/src/source.ts'
-find = '(request.offset ?? 1) > 1 &&'
-replace = ''
+find = '(request.offset ?? 1) > 1 ?'
+replace = 'true ?'
 catcher = { test = 'plugins/files/src/copies.test.ts', title = 'pages under the name the model gave, with the copy named only for a search, and a later page continues in the same copy without asking the reader' }
 
 [[mutant]]
 id = 'files: a later page continues in a copy that is gone'
 file = 'plugins/files/src/source.ts'
-find = '(yield* kindOf(last.copy.copy)) === "file"'
+find = '(yield* kindOf(copy.copy)) === "file"'
 replace = 'true'
 catcher = { test = 'plugins/files/src/copies.test.ts', title = 'is converted again for a later page when its copy is gone, when another session or a call without one asks, and when raw or the working directory differs' }
 
@@ -698,8 +698,13 @@ catcher = { test = 'plugins/files/src/copies.test.ts', title = 'is converted aga
 [[mutant]]
 id = 'files: a read that asks the readers keeps the last copy'
 file = 'plugins/files/src/source.ts'
-find = 'if (!kept && asks.get(key) === asked) asks.delete(key);'
-replace = 'if (!kept && last !== undefined) asks.set(key, last);'
+find = '''
+      asks.delete(key);
+      asks.set(key, mine);
+'''
+replace = '''
+      if (!asks.has(key)) asks.set(key, mine);
+'''
 catcher = { test = 'plugins/files/src/copies.test.ts', title = 'leaves no copy behind for a later page once the file is read as it is, and records nothing that lets write replace the copy' }
 
 [[mutant]]
@@ -906,13 +911,34 @@ catcher = { test = 'plugins/files/src/copies.test.ts', title = 'is converted aga
 [[mutant]]
 id = 'files: a copy that can no longer be read is continued in'
 file = 'plugins/files/src/source.ts'
-find = 'if (!kept && asks.get(key) === asked)'
-replace = 'if (!kept && continued === undefined && asks.get(key) === asked)'
+find = 'if (!kept && asks.get(key) === mine)'
+replace = 'if (!kept && mine.copy === undefined && asks.get(key) === mine)'
 catcher = { test = 'plugins/files/src/copies.test.ts', title = 'is converted again for a later page after a copy that could not be read, and continues in the copy an offset past the end was read from' }
 
 [[mutant]]
 id = 'files: an older read that ends last takes over the later pages'
 file = 'plugins/files/src/source.ts'
-find = 'asked.copy = source;'
-replace = 'asked.copy = source; asks.set(key, asked);'
+find = 'mine.copy = source;'
+replace = 'mine.copy = source; asks.set(key, mine);'
 catcher = { test = 'plugins/files/src/copies.test.ts', title = 'continues a later page from the read that started last, not from an older one that ended after it' }
+
+[[mutant]]
+id = 'files: a page that fails forgets the copy of a newer page'
+file = 'plugins/files/src/source.ts'
+find = 'if (!kept && asks.get(key) === mine)'
+replace = 'if (!kept)'
+catcher = { test = 'plugins/files/src/copies.test.ts', title = 'continues a later page in the copy a newer page was read from, when an older page read at the same time fails after it' }
+
+[[mutant]]
+id = 'files: pages read at the same time share one memory of the copy'
+file = 'plugins/files/src/source.ts'
+find = '{ ...asks.get(key) }'
+replace = '(asks.get(key) ?? {})'
+catcher = { test = 'plugins/files/src/copies.test.ts', title = 'continues a later page in the copy a newer page was read from, when an older page read at the same time fails after it' }
+
+[[mutant]]
+id = 'files: an interrupted page keeps its copy'
+file = 'plugins/files/src/source.ts'
+find = 'if (!kept && asks.get(key) === mine)'
+replace = 'if (!kept && !Exit.hasInterrupts(exit) && asks.get(key) === mine)'
+catcher = { test = 'plugins/files/src/copies.test.ts', title = 'is converted again for a later page after a later page was interrupted' }

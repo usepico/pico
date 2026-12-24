@@ -17,6 +17,7 @@ export const tiny: ModelRef = { provider: "acme", model: "tiny" };
 
 export const acme: Provider = {
   provider: "acme",
+  ready: true,
   reply: ActionName.make("acme/llm/reply"),
   models: [
     { model: "tiny", name: "Tiny", contextWindow: 1000, efforts: [] },
@@ -28,6 +29,7 @@ export const one: ModelRef = { provider: "beta", model: "one" };
 
 export const beta: Provider = {
   provider: "beta",
+  ready: true,
   reply: ActionName.make("beta/llm/reply"),
   models: [{ model: "one", name: "One", contextWindow: 2000, efforts: [] }],
 };
@@ -106,6 +108,8 @@ const outcome = <A, R>(call: Effect.Effect<A, ActionFailed, R>) =>
 export const check = (model: ModelRef) => outcome(Actions.call(ModelsApi.actions.check, { model }));
 
 export const list = outcome(Actions.call(ModelsApi.actions.list, {}));
+
+export const listReady = outcome(Actions.call(ModelsApi.actions.list, { ready: true }));
 
 export const reply = (request: ReplyInput) =>
   outcome(Actions.call(ModelsApi.actions.reply, request));

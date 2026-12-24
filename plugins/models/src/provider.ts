@@ -14,6 +14,10 @@ const Model = Schema.Struct({
 
 export const Provider = Schema.Struct({
   provider: Schema.String,
+  ready: Schema.Boolean.annotate({
+    description:
+      "Whether the provider has the credential a reply needs, true when it needs none. Work it out on each run, without a network request. It does not promise that the account may use each model.",
+  }),
   reply: ActionName,
   models: Schema.Array(Model),
 });

@@ -77,7 +77,11 @@ const boot = (beforeLoad: Effect.Effect<void>, scope: Scope.Scope) =>
       Effect.flatMap(Deferred.await(caller), (services) =>
         Actions.call(ModelsApi.actions.reply, input).pipe(Effect.provideContext(services)),
       );
-    return { fake, dir, call };
+    const list = (input: { readonly ready?: true }) =>
+      Effect.flatMap(Deferred.await(caller), (services) =>
+        Actions.call(ModelsApi.actions.list, input).pipe(Effect.provideContext(services)),
+      );
+    return { fake, dir, call, list };
   });
 
 // A load that tells when it starts, then waits for open.
@@ -193,10 +197,10 @@ describe("pico/pi's pi-ai load", () => {
       }).pipe(Effect.scoped),
   );
 
-  it.effect("fails every call with its message when it fails", () =>
+  it.effect("fails every call with its message when it fails, and lists no provider as ready", () =>
     Effect.gen(function* () {
       const { loading, open, beforeLoad } = yield* gated;
-      const { dir, call } = yield* boot(beforeLoad, yield* Effect.scope);
+      const { dir, call, list } = yield* boot(beforeLoad, yield* Effect.scope);
       yield* Deferred.await(loading);
       const fs = yield* FileSystem.FileSystem;
       const copies = `${dir}/pi/credentials`;
@@ -205,6 +209,8 @@ describe("pico/pi's pi-ai load", () => {
       yield* Effect.addFinalizer(() => Effect.orDie(fs.chmod(`${dir}/pi`, 0o700)));
       const refused = yield* Effect.flip(fs.makeDirectory(copies));
       yield* Deferred.succeed(open, undefined);
+      expect(yield* list({ ready: true })).toEqual([]);
+      expect(yield* list({})).toContainEqual(expect.objectContaining(gpt5));
       const answers = yield* Effect.forEach(["Hi.", "Hi again."], (text) =>
         Effect.result(call({ model: gpt5, messages: [user(text)] })),
       );

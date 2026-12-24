@@ -5,8 +5,14 @@ import * as Option from "effect/Option";
 import type * as PlatformError from "effect/PlatformError";
 import type * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
+import { providerTypeKey } from "@oh-my-pi/pi-ai/auth/blocks";
 import type { ApiKeyResolution, ApiKeyResolver, ResolvedApiKey } from "@oh-my-pi/pi-ai/auth-retry";
-import { AuthStorage, SqliteAuthCredentialStore } from "@oh-my-pi/pi-ai/auth-storage";
+import {
+  AuthStorage,
+  OAUTH_ORG_POLICY_BLOCK_SCOPE,
+  SqliteAuthCredentialStore,
+} from "@oh-my-pi/pi-ai/auth-storage";
+import { getOAuthApiKey } from "@oh-my-pi/pi-ai/registry/oauth";
 import packageJson from "../package.json" with { type: "json" };
 import { clear, ownDir } from "./copy-dir.ts";
 
@@ -22,6 +28,7 @@ export interface Key {
 
 export interface Credentials {
   readonly file: string;
+  readonly ready: Effect.Effect<ReadonlySet<string>, string>;
   readonly key: (
     provider: string,
     options: { readonly sessionId?: string; readonly modelId: string },
@@ -76,10 +83,12 @@ const memoryCopy = (fs: FileSystem.FileSystem, { db, wal }: Bytes, dir: string) 
     yield* ownDir(fs, dir);
     const copy = `${dir}/agent.db`;
     yield* fs.writeFile(copy, db, { mode: 0o600 });
-    if (Option.isSome(wal)) yield* fs.writeFile(`${copy}-wal`, wal.value, { mode: 0o600 });
+    // A read-only connection opens a WAL database only when its -wal file exists.
+    const walBytes = Option.getOrElse(wal, () => new Uint8Array());
+    yield* fs.writeFile(`${copy}-wal`, walBytes, { mode: 0o600 });
     const bytes = yield* Effect.try({
       try: () => {
-        const opened = new Database(copy);
+        const opened = new Database(copy, { readonly: true });
         try {
           // serialize() reports a file that is not SQLite as "Out of memory"; a query names it.
           opened.query("SELECT count(*) FROM sqlite_schema").get();
@@ -166,6 +175,39 @@ const keyOf = (
   return { apiKey, refusal: () => refusal, sent: () => [...sent] };
 };
 
+// pi-ai's resolver renews an expired login and rotates among keys as it answers, so this reads the
+// rows the resolver picks from. getOAuthApiKey builds the resolver's key for a login, sends nothing,
+// and refuses an expired login.
+const readyIn = async ({ storage }: Snapshot): Promise<ReadonlySet<string>> => {
+  const rows = storage.credentials.list();
+  const refusals = storage.blocks
+    .list(rows.map(({ id }) => id))
+    .filter(({ blockScope }) => blockScope === OAUTH_ORG_POLICY_BLOCK_SCOPE);
+  const nonempty = { oauth: new Map<string, boolean>(), api_key: new Map<string, boolean>() };
+  for (const { id, provider, credential } of rows) {
+    const refused = refusals.some(
+      ({ credentialId, providerKey }) =>
+        credentialId === id && providerKey === providerTypeKey(provider, "oauth"),
+    );
+    if (credential.type === "oauth" && refused) continue;
+    const key =
+      credential.type === "api_key"
+        ? credential.key
+        : await getOAuthApiKey(provider, { [provider]: credential }).then(
+            (found) => found?.apiKey,
+            () => undefined,
+          );
+    if (key === undefined) continue;
+    const found = nonempty[credential.type];
+    found.set(provider, found.get(provider) === true || key !== "");
+  }
+  // pi-ai sends a provider's API key only when no login of it gives a key, not even an empty one.
+  const answers = new Map([...nonempty.api_key, ...nonempty.oauth]);
+  return new Set([...answers.keys()].filter((provider) => answers.get(provider)));
+};
+
+const missing = "the file does not exist";
+
 export const credentials = (
   file: string,
   dir: string,
@@ -182,34 +224,25 @@ export const credentials = (
       if (!snapshot.latest && snapshot.users === 0) snapshot.storage.close();
     };
 
-    const take = (provider: string) =>
-      lock.withPermits(1)(
-        Effect.gen(function* () {
-          if (!(yield* fs.exists(file)))
-            return yield* Effect.fail(
-              `the file does not exist; log in to ${provider} with omp, or set authFile in ${settingsHint}`,
-            );
-          const bytes = yield* consistentBytes(fs, file);
-          const digest = digestOf(bytes);
-          if (latest?.digest !== digest) {
-            const copy = yield* memoryCopy(fs, bytes, dir);
-            const made = yield* Effect.tryPromise({ try: () => opened(copy), catch: reason });
-            const replaced = latest;
-            latest = { digest, ...made, users: 0, latest: true };
-            if (replaced !== undefined) {
-              replaced.latest = false;
-              retire(replaced);
-            }
+    const take = lock.withPermits(1)(
+      Effect.gen(function* () {
+        if (!(yield* fs.exists(file))) return yield* Effect.fail(missing);
+        const bytes = yield* consistentBytes(fs, file);
+        const digest = digestOf(bytes);
+        if (latest?.digest !== digest) {
+          const copy = yield* memoryCopy(fs, bytes, dir);
+          const made = yield* Effect.tryPromise({ try: () => opened(copy), catch: reason });
+          const replaced = latest;
+          latest = { digest, ...made, users: 0, latest: true };
+          if (replaced !== undefined) {
+            replaced.latest = false;
+            retire(replaced);
           }
-          latest.users++;
-          return latest;
-        }).pipe(
-          Effect.mapError(
-            (error) =>
-              `cannot read the credentials for ${provider} from ${file}: ${typeof error === "string" ? error : error.message}`,
-          ),
-        ),
-      );
+        }
+        latest.users++;
+        return latest;
+      }).pipe(Effect.mapError((error) => (typeof error === "string" ? error : error.message))),
+    );
 
     const give = (snapshot: Snapshot) =>
       Effect.sync(() => {
@@ -219,9 +252,18 @@ export const credentials = (
 
     return {
       file,
+      ready: Effect.acquireUseRelease(
+        take,
+        (snapshot) => Effect.tryPromise({ try: () => readyIn(snapshot), catch: reason }),
+        give,
+      ),
       key: (provider, options) =>
-        Effect.map(Effect.acquireRelease(take(provider), give), (snapshot) =>
-          keyOf(snapshot, provider, options),
+        Effect.acquireRelease(take, give).pipe(
+          Effect.map((snapshot) => keyOf(snapshot, provider, options)),
+          Effect.mapError(
+            (error) =>
+              `cannot read the credentials for ${provider} from ${file}: ${error}${error === missing ? `; log in to ${provider} with omp, or set authFile in ${settingsHint}` : ""}`,
+          ),
         ),
     };
   });

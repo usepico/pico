@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 import { ActionFailed, Invalid } from "@usepico/kernel-api";
 import type { ModelRef } from "@usepico/models/api";
-import { pi } from "./pi.ts";
+import { pi } from "../pi.ts";
 
 export const inCatalog = (ref: ModelRef) =>
   Effect.flatMap(pi, ({ catalogModel }) => {

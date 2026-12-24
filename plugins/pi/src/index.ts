@@ -8,9 +8,9 @@ import { ActionFailed, Hooks, KernelApi, Paths, Plugin } from "@usepico/kernel-a
 import { ModelsApi } from "@usepico/models/api";
 import { PiApi } from "./api.ts";
 import { ownDir } from "./copy-dir.ts";
-import { inCatalog } from "./in-catalog.ts";
+import { inCatalog } from "./catalog/in-catalog.ts";
 import { pi } from "./pi.ts";
-import type { Fetch } from "./retry-guard.ts";
+import type { Fetch } from "./model-call/retry-guard.ts";
 import { Settings } from "./settings.ts";
 
 export interface PiOptions {

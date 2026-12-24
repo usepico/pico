@@ -15,9 +15,9 @@ import {
   reply,
   status,
   stream,
-} from "../test/fake-model.ts";
-import { authFile, copilotKey, request, startModels, tempDir, user } from "../test/models.ts";
-import { recordingProxy } from "../test/recording-proxy.ts";
+} from "../../test/fake-model.ts";
+import { authFile, copilotKey, request, startModels, tempDir, user } from "../../test/models.ts";
+import { recordingProxy } from "../../test/recording-proxy.ts";
 import {
   afterCall,
   ollama,
@@ -30,7 +30,7 @@ import {
   started,
   toolNames,
   tools,
-} from "../test/provider.ts";
+} from "../../test/provider.ts";
 
 const opusRef: ModelRef = { provider: "github-copilot", model: "claude-opus-5.5", effort: "high" };
 const lunaRef: ModelRef = { provider: "github-copilot", model: "gpt-6-luna" };

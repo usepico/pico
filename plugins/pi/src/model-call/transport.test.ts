@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import { streamSimple } from "@oh-my-pi/pi-ai/stream";
 import { getBundledModel } from "@oh-my-pi/pi-catalog/models";
 import type { ModelRef } from "@usepico/models/api";
-import { authFile, request, copilotKey, startModels, tempDir, user } from "../test/models.ts";
+import { authFile, request, copilotKey, startModels, tempDir, user } from "../../test/models.ts";
 
 const cacheKey = "01KDVDNA006WS0A7AS7VS1T4TR";
 

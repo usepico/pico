@@ -2,7 +2,7 @@ import { withInferenceUserAgent } from "@oh-my-pi/pi-ai/providers/inference-head
 import { getProxyForProvider, withProxyInit } from "@oh-my-pi/pi-ai/utils/proxy";
 import { transportFetch } from "@oh-my-pi/pi-ai/utils/transport-fetch";
 import { resolveExtraCa, withExtraCaInit } from "@oh-my-pi/pi-utils";
-import type { CatalogModel } from "./catalog.ts";
+import type { CatalogModel } from "../catalog/catalog.ts";
 import type { Fetch } from "./retry-guard.ts";
 
 const coworkFetch: Fetch = async (input, init) =>

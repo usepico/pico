@@ -22,8 +22,8 @@ import {
   reply,
   status,
   stream,
-} from "../test/fake-model.ts";
-import { authFile, request, copilotKey, startModels, tempDir, user } from "../test/models.ts";
+} from "../../test/fake-model.ts";
+import { authFile, request, copilotKey, startModels, tempDir, user } from "../../test/models.ts";
 
 const opusRef: ModelRef = { provider: "github-copilot", model: "claude-opus-5.5", effort: "high" };
 const lunaRef: ModelRef = { provider: "github-copilot", model: "gpt-6-luna" };

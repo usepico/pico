@@ -10,8 +10,8 @@ const load = async () => {
   Bun.env.PI_NATIVES_DIR = Bun.fileURLToPath(new URL("../native", import.meta.url));
   try {
     const [catalog, call, credentials, files] = await Promise.all([
-      import("./catalog.ts"),
-      import("./call-model.ts"),
+      import("./catalog/catalog.ts"),
+      import("./model-call/call-model.ts"),
       import("./credentials.ts"),
       import("./pi-files.ts"),
     ]);

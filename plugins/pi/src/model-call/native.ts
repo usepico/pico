@@ -10,7 +10,7 @@ import {
   ToolCallId,
   ToolName,
 } from "@usepico/models/api";
-import type { CatalogModel } from "./catalog.ts";
+import type { CatalogModel } from "../catalog/catalog.ts";
 
 type Block = AssistantMessage["content"][number];
 type ReplyParts = Extract<Message, { readonly role: "assistant" }>["parts"];

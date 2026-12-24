@@ -8,19 +8,18 @@ const turndown = new TurndownService({
   bulletListMarker: "-",
 }).remove(["script", "style", "noscript", "template"]);
 
-const structure = /<!doctype[^>]*>|<\/?(?:html|head|body)(?:\s[^>]*)?>/giu;
-
-// linkedom adds none of the html, head and body tags that HTML lets a page leave out, and then finds
-// no text in it.
+// linkedom keeps the html, head and body tags where the source has them, and answers an empty body
+// when they are not where the standard puts them, so every page gets the three anew.
 const parsed = (source: string) => {
   const { document } = parseHTML(source);
-  if (document.querySelector("html > body") !== null) return document;
-  const whole = parseHTML(
-    `<html><head></head><body>${source.replace(structure, "")}</body></html>`,
-  ).document;
-  const title = whole.querySelector("body > title");
-  if (title !== null) whole.head.append(title);
-  return whole;
+  for (const tag of document.querySelectorAll("html, head, body")) {
+    while (tag.firstChild !== null) tag.before(tag.firstChild);
+    tag.remove();
+  }
+  const { document: page } = parseHTML("<html><head></head><body></body></html>");
+  for (const node of document.childNodes) if (node !== document.doctype) page.body.append(node);
+  for (const title of page.querySelectorAll("title:not(svg *)")) page.head.append(title);
+  return page;
 };
 
 const resolved = (href: string, base: string) => URL.parse(href, base)?.href ?? href;

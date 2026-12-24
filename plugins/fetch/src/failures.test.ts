@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
 import {
+  S2,
   converters,
   failureOf,
   html,
@@ -161,7 +162,7 @@ describe("a read of a URL that fails", { timeout: 30_000 }, () => {
   );
 
   it.effect(
-    "names the 20 seconds a conversion took too long, kills its converter, and other reads go on meanwhile",
+    "names the 20 seconds a conversion took too long, kills its converter, and another session reads meanwhile",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
@@ -174,7 +175,7 @@ describe("a read of a URL that fails", { timeout: 30_000 }, () => {
           Effect.gen(function* () {
             const reading = yield* Effect.forkChild(failureOf(textOf(`${at}/nested`)));
             yield* until(converters(`${at}/nested`), (pids) => pids.length > 0);
-            const other = yield* shownText(`${at}/page`);
+            const other = yield* shownText(`${at}/page`, { session: S2 });
             yield* TestClock.adjust(Duration.seconds(20));
             const failure = yield* Fiber.join(reading);
             return { other, failure, left: yield* converters(at) };
@@ -207,8 +208,10 @@ describe("a read of a URL that fails", { timeout: 30_000 }, () => {
           for (const pid of pids) process.kill(pid, "SIGSEGV");
           return {
             killed: yield* Fiber.join(reading),
-            others: yield* Effect.forEach(["quotes", "to-quotes", "deep.json", "to-json"], (path) =>
-              failureOf(textOf(`${at}/${path}`)),
+            others: yield* Effect.forEach(
+              ["quotes", "to-quotes", "deep.json", "to-json"],
+              (path) => failureOf(textOf(`${at}/${path}`)),
+              { concurrency: "unbounded" },
             ),
             files: yield* kept(dir),
             raw: yield* textOf(`${at}/nested`, { raw: true }),

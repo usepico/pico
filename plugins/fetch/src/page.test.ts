@@ -197,31 +197,64 @@ describe("read of a web page", { timeout: 30_000 }, () => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect("reads the text of a page that leaves out the html, head and body tags", () =>
-    Effect.gen(function* () {
-      const { at } = yield* site({
-        "/implied": html("<!doctype html>\n<title>Short</title>\n<h2>Head</h2><p>one<p>two"),
-        "/no-body": html("<html><head><title>Short</title></head><p>one</p><p>two</p></html>"),
-        "/no-html": html("<body class='x'><p>one</p><p>two</p></body>"),
-        "/text": html("only text"),
-        "/empty": html(""),
-      });
-      const { result } = yield* withFetch(
-        yield* tempDir,
-        Effect.forEach(
-          ["implied", "no-body", "no-html", "text", "empty"],
-          (path) => shownText(`${at}/${path}`),
-          { concurrency: "unbounded" },
-        ),
-      );
-      expect(result).toStrictEqual([
-        "# Short\n\n## Head\n\none\n\ntwo",
-        "# Short\n\none\n\ntwo",
-        "one\n\ntwo",
-        "only text",
-        "",
-      ]);
-    }).pipe(Effect.scoped),
+  it.effect(
+    "reads all the text of a page whose html, head and body tags are left out, open, repeated or closed early",
+    () =>
+      Effect.gen(function* () {
+        const two = "<p>one</p><p>two</p>";
+        const meta = '<meta charset="utf-8">';
+        const title = "<title>Short</title>";
+        const pages = {
+          "no head": [`<html>${meta}<body>${two}</body></html>`, "one\n\ntwo"],
+          "no head, a title": [`<html>${title}<body>${two}</body></html>`, "# Short\n\none\n\ntwo"],
+          "no head, in capitals": [
+            `<HTML LANG="en"><META CHARSET="utf-8"><BODY>${two}</BODY></HTML>`,
+            "one\n\ntwo",
+          ],
+          "no body": [`<html><head>${title}</head>${two}</html>`, "# Short\n\none\n\ntwo"],
+          "no html": [`<body data-x="1>0">${two}</body>`, "one\n\ntwo"],
+          "none of the three": [
+            `<!doctype html>\n${title}\n<h2>Head</h2><p>one<p>two`,
+            "# Short\n\n## Head\n\none\n\ntwo",
+          ],
+          "text alone": ["only text", "only text"],
+          "text in an open head": ["<html><head><p>one</p><body><p>two</p>", "one\n\ntwo"],
+          "text before the body": ["<html><p>one</p><body><p>two</p></body></html>", "one\n\ntwo"],
+          "text after the body": ["<html><body><p>one</p></body><p>two</p></html>", "one\n\ntwo"],
+          "text after the end": [
+            "<html><head></head><body><p>one</p></body></html><p>two</p>",
+            "one\n\ntwo",
+          ],
+          "a second body": [
+            "<html><head></head><body><p>one</p></body><body><p>two</p></body></html>",
+            "one\n\ntwo",
+          ],
+          "a second page": [
+            `<html><head>${title}</head><body><p>one</p></body></html><html><head><title>Other</title></head><body><p>two</p></body></html>`,
+            "# Short\n\none\n\ntwo",
+          ],
+          nothing: ["", ""],
+        } as const;
+        const xhtml = `<?xml version="1.0"?>\n<html xmlns="http://www.w3.org/1999/xhtml">${title}<body>${two}</body></html>`;
+        const { at } = yield* site({
+          ...Object.fromEntries(
+            Object.entries(pages).map(([name, [source]]) => [`/${encodeURI(name)}`, html(source)]),
+          ),
+          "/xhtml": typed("application/xhtml+xml", xhtml),
+        });
+        const { result } = yield* withFetch(
+          yield* tempDir,
+          Effect.forEach(
+            [...Object.keys(pages), "xhtml"],
+            (name) => Effect.map(shownText(`${at}/${encodeURI(name)}`), (text) => [name, text]),
+            { concurrency: 4 },
+          ),
+        );
+        expect(result).toStrictEqual([
+          ...Object.entries(pages).map(([name, [, text]]) => [name, text]),
+          ["xhtml", "# Short\n\none\n\ntwo"],
+        ]);
+      }).pipe(Effect.scoped),
   );
 
   it.effect(

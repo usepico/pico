@@ -151,8 +151,9 @@ export const until = <A, E, R>(effect: Effect.Effect<A, E, R>, done: (value: A) 
     }
   });
 
-// Starts a kernel whose data is under dir/data, with the model endpoint answering `replies` and
-// with the plugins in `more`, and without pico/fetch when `off` is true, runs script once every plugin is up, and stops the kernel after it.
+// Starts a kernel whose data is under dir/data, with the model endpoint answering `replies`, with the
+// plugins in `more`, and without pico/fetch when `off` is true. Runs script once every plugin is up,
+// and stops the kernel after it.
 export const withFetch = <A>(
   dir: string,
   script: Script<A>,

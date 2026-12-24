@@ -40,7 +40,7 @@ id = 'fetch: a conversion gets a minute'
 file = 'plugins/fetch/src/limits.ts'
 find = 'seconds: 20,'
 replace = 'seconds: 30,'
-catcher = { test = 'plugins/fetch/src/failures.test.ts', title = 'names the 20 seconds a conversion took too long, kills its converter, and other reads go on meanwhile' }
+catcher = { test = 'plugins/fetch/src/failures.test.ts', title = 'names the 20 seconds a conversion took too long, kills its converter, and another session reads meanwhile' }
 
 [[mutant]]
 id = 'fetch: a redirect is followed to a file URL'
@@ -327,20 +327,34 @@ replace = ''
 catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'shows its title, headings, absolute links and code blocks as markdown under the URL, without its scripts and styles, and its HTML as sent when raw is true' }
 
 [[mutant]]
-id = 'fetch: a page without a body tag has no text'
+id = 'fetch: a page is converted as linkedom parsed it'
 file = 'plugins/fetch/src/converter/html.ts'
-find = 'if (document.querySelector("html > body") !== null) return document;'
-replace = 'return document;'
-catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'reads the text of a page that leaves out the html, head and body tags' }
+find = '''
+  const { document } = parseHTML(source);
+'''
+replace = '''
+  const { document } = parseHTML(source);
+  if (document.querySelector("html > body") !== null) return document;
+'''
+catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'reads all the text of a page whose html, head and body tags are left out, open, repeated or closed early' }
+
+[[mutant]]
+id = 'fetch: what the html, head and body tags of a page hold goes with them'
+file = 'plugins/fetch/src/converter/html.ts'
+find = '''
+    while (tag.firstChild !== null) tag.before(tag.firstChild);
+'''
+replace = ''
+catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'reads all the text of a page whose html, head and body tags are left out, open, repeated or closed early' }
 
 [[mutant]]
 id = 'fetch: a title outside the head is lost'
 file = 'plugins/fetch/src/converter/html.ts'
 find = '''
-  if (title !== null) whole.head.append(title);
+  for (const title of page.querySelectorAll("title:not(svg *)")) page.head.append(title);
 '''
 replace = ''
-catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'reads the text of a page that leaves out the html, head and body tags' }
+catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'reads all the text of a page whose html, head and body tags are left out, open, repeated or closed early' }
 
 [[mutant]]
 id = 'fetch: a page of scripts does not say so'

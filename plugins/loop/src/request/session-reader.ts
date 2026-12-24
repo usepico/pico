@@ -3,7 +3,7 @@ import * as Schema from "effect/Schema";
 import * as SchemaIssue from "effect/SchemaIssue";
 import { Actions } from "@usepico/kernel-api";
 import { type Entry, type SessionId, TranscriptApi } from "@usepico/transcript/api";
-import { ForeignEntry, isOwnKind, type LoopEntry, OwnEntry } from "./entry.ts";
+import { ForeignEntry, isOwnKind, type LoopEntry, OwnEntry } from "../entry.ts";
 import { fold, type Folded } from "./fold.ts";
 
 const decodeOwn = Schema.decodeUnknownEffect(OwnEntry);

@@ -4,14 +4,14 @@ import * as Effect from "effect/Effect";
 import { Actions, Hooks } from "@usepico/kernel-api";
 import { type CallPart, ModelsApi } from "@usepico/models/api";
 import { type Seq, TranscriptApi } from "@usepico/transcript/api";
-import { LoopApi } from "./api.ts";
-import { type LoopEntry, newEntry, type RunEnd } from "./entry.ts";
-import { type Folded, hasWaitingInput, nothingFolded, type OpenRun } from "./fold.ts";
+import { LoopApi } from "../api.ts";
+import { type LoopEntry, newEntry, type RunEnd } from "../entry.ts";
+import { type Folded, hasWaitingInput, nothingFolded, type OpenRun } from "../request/fold.ts";
 import { nextStep } from "./next-step.ts";
-import { renderRequest } from "./render.ts";
+import { renderRequest } from "../request/render.ts";
 import { endOpenRun, hasWaitingInputAfter } from "./run-marks.ts";
 import type { Run } from "./run-fibers.ts";
-import { catchUp } from "./session-reader.ts";
+import { catchUp } from "../request/session-reader.ts";
 
 class RunClosed extends Data.TaggedError("RunClosed") {}
 

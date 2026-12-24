@@ -32,7 +32,7 @@ import {
   until,
   untilSleeping,
   user,
-} from "../test/loop.ts";
+} from "../../test/loop.ts";
 
 const { create, send } = LoopApi.actions;
 describe("a restart on the same data dir", () => {

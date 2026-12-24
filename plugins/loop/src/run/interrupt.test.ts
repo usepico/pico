@@ -28,7 +28,7 @@ import {
   until,
   user,
   watchedModels,
-} from "../test/loop.ts";
+} from "../../test/loop.ts";
 
 const { archive, send, interrupt } = LoopApi.actions;
 const remove = LoopApi.actions.delete;

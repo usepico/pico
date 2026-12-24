@@ -1,6 +1,6 @@
 import { type CallPart, callsOf, type ModelRef, type ToolCallId } from "@usepico/models/api";
 import type { Seq } from "@usepico/transcript/api";
-import { isForeign, type LoopEntry, type ModelResult } from "./entry.ts";
+import { isForeign, type LoopEntry, type ModelResult } from "../entry.ts";
 
 export interface OpenRun {
   readonly start: Seq;

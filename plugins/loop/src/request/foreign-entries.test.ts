@@ -19,7 +19,7 @@ import {
   text,
   until,
   user,
-} from "../test/loop.ts";
+} from "../../test/loop.ts";
 
 const { create, send } = LoopApi.actions;
 

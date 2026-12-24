@@ -25,7 +25,7 @@ import {
   text,
   until,
   user,
-} from "../test/loop.ts";
+} from "../../test/loop.ts";
 
 const { create, interrupt, render, send } = LoopApi.actions;
 const toolCall = LoopApi.hooks["tool-call"];

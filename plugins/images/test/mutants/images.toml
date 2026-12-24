@@ -353,3 +353,102 @@ file = 'plugins/images/src/read-file.ts'
 find = 'if ((yield* fs.stat(path)).type !== "File") return undefined;'
 replace = ''
 catcher = { test = 'plugins/files/src/fifo.test.ts', title = 'is refused by pico/files/read and is no image to pico/images/read-file, though a PNG waits in it' }
+
+[[mutant]]
+id = "images: a reply's images are not copied"
+file = 'plugins/images/src/index.ts'
+find = 'copyReplyImages(yield* Paths.homedir, (path, session) => readFile(fs, add, path, session)),'
+replace = '(reply) => Effect.succeed(reply),'
+catcher = { test = 'plugins/images/src/reply-images.test.ts', title = "are copied as the reply is written, once per path in the reply's order, so its references read the picture after the file is overwritten or gone, until the session is deleted" }
+
+[[mutant]]
+id = "images: a reply's images come in the order they were copied"
+file = 'plugins/images/src/reply-images.ts'
+find = 'const images = [...paths].flatMap((path) => {'
+replace = 'const images = [...copies.keys()].toReversed().flatMap((path) => {'
+catcher = { test = 'plugins/images/src/reply-images.test.ts', title = "are copied as the reply is written, once per path in the reply's order, so its references read the picture after the file is overwritten or gone, until the session is deleted" }
+
+[[mutant]]
+id = 'images: ~ in a reply is a folder of the cwd'
+file = 'plugins/images/src/reply-images.ts'
+find = 'if (path.startsWith("~/")) return `${homedir}/${path.slice(2)}`;'
+replace = ''
+catcher = { test = 'plugins/images/src/reply-images.test.ts', title = "are found from the session's cwd, the home folder, a path with a space and a percent-encoded one, and a file whose name holds a percent sign goes before its decoded name" }
+
+[[mutant]]
+id = 'images: a relative path in a reply starts at the root'
+file = 'plugins/images/src/reply-images.ts'
+find = '`${reply.cwd}/${path}`'
+replace = '`/${path}`'
+catcher = { test = 'plugins/images/src/reply-images.test.ts', title = "are found from the session's cwd, the home folder, a path with a space and a percent-encoded one, and a file whose name holds a percent sign goes before its decoded name" }
+
+[[mutant]]
+id = 'images: a percent-encoded path in a reply is not decoded'
+file = 'plugins/images/src/reply-images.ts'
+find = 'new Set([located(path), located(percentDecoded(path))])'
+replace = 'new Set([located(path)])'
+catcher = { test = 'plugins/images/src/reply-images.test.ts', title = "are found from the session's cwd, the home folder, a path with a space and a percent-encoded one, and a file whose name holds a percent sign goes before its decoded name" }
+
+[[mutant]]
+id = 'images: a percent-encoded path in a reply is decoded first'
+file = 'plugins/images/src/reply-images.ts'
+find = 'new Set([located(path), located(percentDecoded(path))])'
+replace = 'new Set([located(percentDecoded(path)), located(path)])'
+catcher = { test = 'plugins/images/src/reply-images.test.ts', title = "are found from the session's cwd, the home folder, a path with a space and a percent-encoded one, and a file whose name holds a percent sign goes before its decoded name" }
+
+[[mutant]]
+id = 'images: a stray percent sign costs a reply its images'
+file = 'plugins/images/src/reply-images.ts'
+find = '''
+  try {
+    return decodeURIComponent(destination);
+  } catch {
+    return destination;
+  }'''
+replace = '  return decodeURIComponent(destination);'
+catcher = { test = 'plugins/images/src/reply-images.test.ts', title = "are found from the session's cwd, the home folder, a path with a space and a percent-encoded one, and a file whose name holds a percent sign goes before its decoded name" }
+
+[[mutant]]
+id = 'images: an image that cannot be kept costs a reply its other images'
+file = 'plugins/images/src/reply-images.ts'
+find = '''
+          Effect.catchCause(copy(path), (cause) =>
+            Effect.logWarning(`the image ${path} of a reply stays a link`, cause),
+          ),'''
+replace = '          copy(path),'
+catcher = { test = 'plugins/images/src/reply-images.test.ts', title = 'leave out what is no image file, a file over 20 MiB, a device and every destination with a scheme, and keep the ones beside them' }
+
+[[mutant]]
+id = 'images: a destination with a scheme is a path'
+file = 'plugins/images/src/reply-images.ts'
+find = '[...paths].filter((path) => !hasScheme(path)),'
+replace = '[...paths],'
+catcher = { test = 'plugins/images/src/reply-images.test.ts', title = 'leave out what is no image file, a file over 20 MiB, a device and every destination with a scheme, and keep the ones beside them' }
+
+[[mutant]]
+id = 'images: a reply waits until each of its images is copied'
+file = 'plugins/images/src/reply-images.ts'
+find = '.pipe(Effect.timeoutOption(budget));'
+replace = ';'
+catcher = { test = 'plugins/images/src/reply-images.test.ts', title = 'that are copied within 5 seconds stay when another one is not' }
+
+[[mutant]]
+id = 'images: an image in the alt text of another is copied'
+file = 'plugins/images/src/destinations.ts'
+find = 'if (!inAlt.has(token)) found'
+replace = 'found'
+catcher = { test = 'plugins/images/src/destinations.test.ts', title = 'finds the images pico/markdown-ui shows for a text, and no other' }
+
+[[mutant]]
+id = 'images: a destination keeps its entities'
+file = 'plugins/images/src/destinations.ts'
+find = 'decodeHTMLStrict(known.href)'
+replace = 'known.href'
+catcher = { test = 'plugins/images/src/destinations.test.ts', title = 'finds the images pico/markdown-ui shows for a text, and no other' }
+
+[[mutant]]
+id = "images: a single line break in a table or a list is read by other rules than the window's"
+file = 'plugins/images/src/destinations.ts'
+find = 'gfm: true, breaks: true'
+replace = 'gfm: false'
+catcher = { test = 'plugins/images/src/destinations.test.ts', title = 'finds the images pico/markdown-ui shows for a text, and no other' }

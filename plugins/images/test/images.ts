@@ -4,13 +4,15 @@ import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Formatter from "effect/Formatter";
+import type * as Schema from "effect/Schema";
 import { type Script, withKernel } from "@usepico/kernel/testing";
 import { type ActionFailed, Actions } from "@usepico/kernel-api";
 import { images } from "@usepico/images";
 import { ImagesApi } from "@usepico/images/api";
 import { loop } from "@usepico/loop";
-import { LoopApi } from "@usepico/loop/api";
-import { fable, scriptedModels } from "@usepico/models/testing";
+import { InputId, LoopApi } from "@usepico/loop/api";
+import { runEnds, until } from "@usepico/loop/testing";
+import { answer, fable, type ScriptedModels, scriptedModels, text } from "@usepico/models/testing";
 import { transcript } from "@usepico/transcript";
 import { SessionId } from "@usepico/transcript/api";
 
@@ -27,7 +29,10 @@ export const read = (input: typeof ImagesApi.actions.read.input.Type) =>
 
 // Starts a kernel whose data is under dir, runs script once every plugin is up, and stops the kernel
 // when the script ends.
-export const withImages = <A>(dir: string, script: Script<A>) =>
+export const withImages = <A>(dir: string, script: Script<A>) => withReplies(dir, () => script);
+
+// withImages, with the models whose replies the script gives. The home folder is dir/home.
+export const withReplies = <A>(dir: string, script: (models: ScriptedModels) => Script<A>) =>
   Effect.gen(function* () {
     const models = yield* scriptedModels;
     return yield* withKernel(
@@ -37,7 +42,7 @@ export const withImages = <A>(dir: string, script: Script<A>) =>
         ["loop", loop],
         ["images", images],
       ],
-      script,
+      script(models),
       { dir },
     );
   });
@@ -89,4 +94,23 @@ export const failureOf = <A, R>(effect: Effect.Effect<A, ActionFailed, R>) =>
     onFailure: ({ message }) => Effect.succeed(message),
     onSuccess: (output) =>
       Effect.die(new Error(`expected a failure, got ${Formatter.format(output)}`)),
+  });
+
+export const makeFolder = (path: string) =>
+  inFiles((fs) => fs.makeDirectory(path, { recursive: true }));
+
+export const link = (target: string, path: string) => inFiles((fs) => fs.symlink(target, path));
+
+// The session's run whose reply is said, and the model-result it stores.
+export const replied = (models: ScriptedModels, cwd: string, said: string) =>
+  Effect.gen(function* () {
+    yield* Actions.call(LoopApi.actions.create, { id: S1, cwd, model: fable });
+    const id = InputId.make("01KDVDNAZ9GMVY4WD7SY5WWXHK");
+    yield* Actions.call(LoopApi.actions.send, { session: S1, id, text: "show me" });
+    yield* answer(models, text(said));
+    const entries = yield* until(S1, runEnds(1));
+    return entries.find(({ kind }) => kind === "model-result")?.data as {
+      readonly content: Schema.Json;
+      readonly images?: ReadonlyArray<{ readonly path: string; readonly hash: string }>;
+    };
   });

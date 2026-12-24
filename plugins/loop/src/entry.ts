@@ -53,6 +53,7 @@ export const RunEnd = Schema.Union([
   Schema.TaggedStruct("Failed", { error: Schema.String }),
 ]);
 export type RunEnd = typeof RunEnd.Type;
+export const interrupted = { _tag: "Interrupted" } as const satisfies RunEnd;
 
 export const Archive = Schema.Struct({
   archived: Schema.Boolean,

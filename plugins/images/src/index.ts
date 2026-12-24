@@ -9,6 +9,7 @@ import type { SessionId } from "@usepico/transcript/api";
 import { ImageHash, type ImageRef, ImagesApi } from "./api.ts";
 import { fitted } from "./fit.ts";
 import { readFile } from "./read-file.ts";
+import { copyReplyImages } from "./reply-images.ts";
 
 const hashOf = (data: Uint8Array) =>
   ImageHash.make(new Bun.CryptoHasher("sha256").update(data).digest("hex"));
@@ -78,6 +79,11 @@ export const images = Plugin.define(ImagesApi, {
               read: ImagesApi.actions["read-file"].name,
             },
           ]),
+        { stage: "extend" },
+      );
+      yield* Hooks.on(
+        LoopApi.hooks.reply,
+        copyReplyImages(yield* Paths.homedir, (path, session) => readFile(fs, add, path, session)),
         { stage: "extend" },
       );
       return {

@@ -129,6 +129,24 @@ const pngOf = (chunks: ReadonlyArray<Chunk>) =>
     ]),
   );
 
+// A black PNG of side x side grey pixels, which takes little time to make at any size.
+export const black = (side: number) => {
+  const header = new Uint8Array(13);
+  const view = new DataView(header.buffer);
+  view.setUint32(0, side);
+  view.setUint32(4, side);
+  header[8] = 8;
+  const pixels = Bun.deflateSync(new Uint8Array((side + 1) * side), {
+    level: 1,
+    windowBits: 15,
+  });
+  return pngOf([
+    { type: "IHDR", data: header },
+    { type: "IDAT", data: pixels },
+    { type: "IEND", data: new Uint8Array() },
+  ]);
+};
+
 // The PNG with a wrong checksum at the end of its compressed pixels, inside a chunk whose CRC is right.
 export const misinflated = (png: Uint8Array) =>
   pngOf(

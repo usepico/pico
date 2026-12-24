@@ -3,6 +3,7 @@ import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
 import * as Scope from "effect/Scope";
 import type { Seq, SessionId } from "@usepico/transcript/api";
+import { type HeldReplies, heldReplies } from "./held-replies.ts";
 
 export interface Run {
   readonly session: SessionId;
@@ -22,13 +23,14 @@ type Wake =
   | { readonly _tag: "Find"; readonly session: SessionId };
 
 export const runFibers = <R, F>(
-  drive: (run: Run, offer: Offer) => Effect.Effect<void, never, R>,
+  drive: (run: Run, offer: Offer, held: HeldReplies) => Effect.Effect<void, never, R>,
   openRunOf: (session: SessionId) => Effect.Effect<Seq | undefined, never, F>,
 ) =>
   Effect.gen(function* () {
     const scope = yield* Scope.Scope;
     const queue = yield* Queue.unbounded<Wake>();
     const driving = new Map<SessionId, ReadonlyArray<Driving>>();
+    const held = heldReplies();
 
     const offer: Offer = (run) => Effect.asVoid(Queue.offer(queue, { _tag: "Run", run }));
 
@@ -50,7 +52,7 @@ export const runFibers = <R, F>(
           if (newest !== undefined && newest.start >= run.start) return;
           const older = Fiber.interruptAll(live.map(({ fiber }) => fiber));
           const fiber = yield* Effect.forkIn(
-            Effect.ensuring(Effect.andThen(older, drive(run, offer)), forget(run)),
+            Effect.ensuring(Effect.andThen(older, drive(run, offer, held)), forget(run)),
             scope,
           );
           driving.set(run.session, [...live, { start: run.start, fiber }]);
@@ -81,5 +83,6 @@ export const runFibers = <R, F>(
       start,
       supervise: Effect.forever(Effect.flatMap(Queue.take(queue), wake)),
       stop,
+      held,
     };
   });

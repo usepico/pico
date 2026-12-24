@@ -91,10 +91,10 @@ export const hasWaitingInputAfter = (session: SessionId, start: Seq) =>
 export const endOpenRun = <E = never, R = never>(
   session: SessionId,
   end: RunEnd,
+  held: HeldReplies,
   options: {
     readonly only?: Seq;
     readonly waiting?: (start: Seq) => Effect.Effect<boolean, E, R>;
-    readonly held?: HeldReplies;
   } = {},
 ) =>
   Effect.gen(function* () {
@@ -103,18 +103,14 @@ export const endOpenRun = <E = never, R = never>(
       if (open.start === undefined || (options.only !== undefined && open.start !== options.only))
         return { _tag: "NoOpenRun", last: open.last } as const;
       const waiting = options.waiting === undefined ? false : yield* options.waiting(open.start);
-      const held =
-        options.held === undefined
-          ? ([] as const)
-          : yield* options.held.unwritten(session, open.start);
-      const ending = [...held, newEntry.runEnd(end)] as const;
+      const ending = yield* held.ending(session, open.start, end);
       const answer = yield* Actions.call(TranscriptApi.actions.write, {
         session,
         entries: waiting ? [...ending, newEntry.runStart] : ending,
         expect: { last: open.last },
       });
       if (answer._tag === "Conflict") continue;
-      const [seq, next] = answer._tag === "Written" ? answer.seqs.slice(held.length) : [];
+      const [seq, next] = answer._tag === "Written" ? answer.seqs.slice(ending.length - 1) : [];
       return seq === undefined
         ? ({ _tag: "NoOpenRun", last: open.last } as const)
         : ({ _tag: "Ended", start: open.start, seq, next } as const);

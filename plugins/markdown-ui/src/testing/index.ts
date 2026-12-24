@@ -14,6 +14,7 @@ import type { Element as DomElement, Window } from "happy-dom";
 import { noDaemon } from "./daemon.ts";
 import { loadedOf } from "./loaded.ts";
 
+export { parse } from "@usepico/markdown-ui/parse";
 export { markdownUi };
 
 const Root = Html.component({

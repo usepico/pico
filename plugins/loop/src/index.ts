@@ -13,9 +13,8 @@ import { LoopApi } from "./api.ts";
 import { archivedRuns } from "./archived-runs.ts";
 import { deletion, refusal } from "./deletion.ts";
 import { deliveryOf, entriesOf, type Sender } from "./delivery.ts";
-import { type Input, newEntry } from "./entry.ts";
+import { type Input, interrupted, newEntry } from "./entry.ts";
 import type { InputId } from "./input-id.ts";
-import { heldReplies } from "./run/held-replies.ts";
 import { recovery } from "./run/recover.ts";
 import { renderSession } from "./request/render.ts";
 import { driveRun } from "./run/run.ts";
@@ -36,8 +35,7 @@ export const loop = Plugin.define(LoopApi, {
   setup: () =>
     Effect.gen(function* () {
       const scope = yield* Scope.Scope;
-      const held = heldReplies();
-      const fibers = yield* runFibers(driveRun(held), (session) =>
+      const fibers = yield* runFibers(driveRun, (session) =>
         openRunOf(session).pipe(
           Effect.map(({ start }) => start),
           Effect.catchCause((cause) =>
@@ -231,7 +229,7 @@ export const loop = Plugin.define(LoopApi, {
         interrupt: {
           run: ({ session }) =>
             Effect.gen(function* () {
-              const ended = yield* endOpenRun(session, { _tag: "Interrupted" }, { held });
+              const ended = yield* endOpenRun(session, interrupted, fibers.held);
               if (ended._tag === "NoOpenRun") {
                 yield* fibers.stop(session, ended.last ?? undefined);
                 return { _tag: "Idle" } as const;
@@ -261,8 +259,7 @@ export const loop = Plugin.define(LoopApi, {
                     entries:
                       state._tag === "Open"
                         ? [
-                            ...(yield* held.unwritten(session, state.start)),
-                            newEntry.runEnd({ _tag: "Interrupted" }),
+                            ...(yield* fibers.held.ending(session, state.start, interrupted)),
                             newEntry.archive(archived, unchangedSince),
                           ]
                         : [newEntry.archive(archived, unchangedSince)],

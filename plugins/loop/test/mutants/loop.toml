@@ -94,8 +94,13 @@ catcher = { test = 'plugins/loop/src/send.test.ts', title = 'writes the input an
 [[mutant]]
 id = 'loop: a model-result keeps no seen'
 file = 'plugins/loop/src/entry.ts'
-find = 'Schema.Struct({ ...Reply.fields, seen: Seq }),'
-replace = 'Schema.Struct({ ...Reply.fields }),'
+find = '''
+    ...Reply.fields,
+    seen: Seq,
+'''
+replace = '''
+    ...Reply.fields,
+'''
 catcher = { test = 'plugins/loop/src/send.test.ts', title = "an input sent during a run joins it, and the run's end starts the next run, whose request has the input after the reply" }
 
 [[mutant]]
@@ -267,8 +272,13 @@ catcher = { test = 'plugins/loop/src/run/restart.test.ts', title = "resumes ever
 [[mutant]]
 id = 'loop: a broken run ignores waiting input when it ends'
 file = 'plugins/loop/src/run/run.ts'
-find = '{ only: run.start, waiting },'
-replace = '{ only: run.start },'
+find = '''
+        only: run.start,
+        waiting,
+'''
+replace = '''
+        only: run.start,
+'''
 catcher = { test = 'plugins/loop/src/run/retry.test.ts', title = 'ends Failed and starts the next run in the same write, which takes the input' }
 
 [[mutant]]
@@ -794,8 +804,8 @@ catcher = { test = 'plugins/loop/src/request/request.test.ts', title = 'that a h
 [[mutant]]
 id = "loop: a model-result's seen comes from the request hook's entries"
 file = 'plugins/loop/src/run/run.ts'
-find = 'yield* write(() => [newEntry.modelResult({ ...answer.success, seen })]);'
-replace = 'yield* write(() => [newEntry.modelResult({ ...answer.success, seen: request.entries.at(-1)?.seq ?? seen })]);'
+find = 'yield* keepReply(cwd, result, seen);'
+replace = 'yield* keepReply(cwd, result, request.entries.at(-1)?.seq ?? seen);'
 catcher = { test = 'plugins/loop/src/request/request.test.ts', title = 'that a handler appends leave seen to the transcript, so an input that takes an appended seq gets its own request' }
 
 [[mutant]]
@@ -1016,7 +1026,7 @@ catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'is written witho
 id = 'loop: archive leaves the open run without a run-end'
 file = 'plugins/loop/src/index.ts'
 find = '''
-                            newEntry.runEnd({ _tag: "Interrupted" }),
+                            ...(yield* fibers.held.ending(session, state.start, interrupted)),
                             newEntry.archive(archived, unchangedSince),
 '''
 replace = '''
@@ -1799,3 +1809,67 @@ find = '''
 '''
 replace = ''
 catcher = { test = 'plugins/loop/src/run/tool-calls.test.ts', title = 'is written with them, and the request and a render send them after its text' }
+
+[[mutant]]
+id = 'loop: a reply is written without the images its handlers add'
+file = 'plugins/loop/src/run/run.ts'
+find = '{ ...reply, seen, ...(images.length === 0 ? {} : { images }) }'
+replace = '{ ...reply, seen }'
+catcher = { test = 'plugins/loop/src/run/reply-hook.test.ts', title = "gets the reply's session, cwd and content with no images before the reply is written; the model-result keeps the images the last handler returns and the content as the model wrote it, and the next request carries neither the images nor a sign of them" }
+
+[[mutant]]
+id = 'loop: the reply hook gets no cwd'
+file = 'plugins/loop/src/run/run.ts'
+find = '''
+          cwd,
+          content: reply.content,
+'''
+replace = '''
+          cwd: "",
+          content: reply.content,
+'''
+catcher = { test = 'plugins/loop/src/run/reply-hook.test.ts', title = "gets the reply's session, cwd and content with no images before the reply is written; the model-result keeps the images the last handler returns and the content as the model wrote it, and the next request carries neither the images nor a sign of them" }
+
+[[mutant]]
+id = 'loop: a reply without images stores an empty list'
+file = 'plugins/loop/src/run/run.ts'
+find = '...(images.length === 0 ? {} : { images })'
+replace = 'images'
+catcher = { test = 'plugins/loop/src/run/reply-hook.test.ts', title = 'leaves the model-result without an images field when no handler adds one or a handler fails, and does not run for a model error' }
+
+[[mutant]]
+id = 'loop: a model error runs the reply hook'
+file = 'plugins/loop/src/run/run.ts'
+find = 'if (result._tag === "Reply") yield* keepReply'
+replace = '''
+if (result._tag === "Error") yield* Hooks.run(LoopApi.hooks.reply, { session, cwd, content: [], images: [] });
+      if (result._tag === "Reply") yield* keepReply'''
+catcher = { test = 'plugins/loop/src/run/reply-hook.test.ts', title = 'leaves the model-result without an images field when no handler adds one or a handler fails, and does not run for a model error' }
+
+[[mutant]]
+id = 'loop: an interrupt during the reply hook loses the reply'
+file = 'plugins/loop/src/run/held-replies.ts'
+find = 'return entries.length === 0 ?'
+replace = 'return entries.length < 0 ?'
+catcher = { test = 'plugins/loop/src/run/reply-hook.test.ts', title = 'an interrupt during it stops the handler, writes the reply without images right before the run-end, and runs none of its calls, which the next request answers as interrupted' }
+
+[[mutant]]
+id = "loop: an interrupt during the reply hook answers the reply's seq"
+file = 'plugins/loop/src/run/run-marks.ts'
+find = 'answer.seqs.slice(ending.length - 1)'
+replace = 'answer.seqs'
+catcher = { test = 'plugins/loop/src/run/reply-hook.test.ts', title = 'an interrupt during it stops the handler, writes the reply without images right before the run-end, and runs none of its calls, which the next request answers as interrupted' }
+
+[[mutant]]
+id = 'loop: an archive during the reply hook loses the reply'
+file = 'plugins/loop/src/index.ts'
+find = '...(yield* fibers.held.ending(session, state.start, interrupted)),'
+replace = 'newEntry.runEnd(interrupted),'
+catcher = { test = 'plugins/loop/src/run/reply-hook.test.ts', title = 'an archive during it stops the handler and writes the reply before the run-end, and the session can then be deleted' }
+
+[[mutant]]
+id = 'loop: a reply already written is written again by an interrupt'
+file = 'plugins/loop/src/run/held-replies.ts'
+find = 'return entries.length === 0'
+replace = 'return entries.length >= 0'
+catcher = { test = 'plugins/loop/src/run/reply-hook.test.ts', title = 'an interrupt that comes once the reply is written, but before its run knows, does not write it twice' }

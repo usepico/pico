@@ -5,6 +5,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./api": "./src/api.ts",
+    "./destinations": "./src/destinations.ts",
     "./testing": "./src/testing/index.ts"
   },
   "dependencies": {
@@ -13,10 +14,13 @@
     "@usepico/kernel-api": "workspace:*",
     "@usepico/loop": "workspace:*",
     "@usepico/transcript": "workspace:*",
-    "effect": "catalog:"
+    "effect": "catalog:",
+    "entities": "catalog:",
+    "marked": "catalog:"
   },
   "devDependencies": {
     "@usepico/kernel": "workspace:*",
+    "@usepico/markdown-ui": "workspace:*",
     "@usepico/models": "workspace:*"
   }
 }

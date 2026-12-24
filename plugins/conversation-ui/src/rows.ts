@@ -141,17 +141,11 @@ export const foldRows = (rows: ReadonlyArray<Row>): ReadonlyArray<Row> => {
     } else if (entry.kind === "model-result") {
       if (entry.data._tag === "Reply") {
         const calls = new Map<string, Array<Call>>();
-        const { content, images } = entry.data;
-        content.forEach((part, index) => {
+        const pictures = entry.data.images === undefined ? {} : { images: entry.data.images };
+        entry.data.content.forEach((part, index) => {
           const key = `${each.key}:${index}`;
           if (part.type === "text")
-            shown(
-              row(rowTypes.assistant, key, each.seqs, {
-                text: part.text,
-                ...(images !== undefined && { images }),
-              }),
-              at,
-            );
+            shown(row(rowTypes.assistant, key, each.seqs, { text: part.text, ...pictures }), at);
           else if (part.type === "thinking")
             step(at, seq, row(rowTypes.thinking, key, each.seqs, Struct.omit(part, ["type"])));
           else {

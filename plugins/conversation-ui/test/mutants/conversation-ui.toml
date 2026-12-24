@@ -775,6 +775,13 @@ catcher = { test = 'plugins/ui/desktop/src/sent-images.large.test.ts', harness =
 [[mutant]]
 id = 'conversation-ui: the line of an image that could not be loaded is as narrow as the image'
 file = 'plugins/conversation-ui/src/ui/user-row.module.css'
-find = '.image:has([role]) {'
-replace = '.image:has([data-none]) {'
-catcher = { test = 'plugins/ui/desktop/src/sent-images.large.test.ts', harness = 'vitest-large', title = 'keeps a message with an image that was attached and sent while pico is away, and sends it once by Retry when pico is back; an image whose file is gone shows and goes to the model as a line that says so' }
+find = '.image:has([role], .missing) {'
+replace = '.image:has(.missing) {'
+catcher = { test = 'plugins/ui/desktop/src/sent-images.large.test.ts', harness = 'vitest-large', title = 'keeps a message with an image that was attached and sent while pico is away, and sends it once by Retry when pico is back; an image whose file is gone shows and goes to the model as a line that says so, and shows as a line of its own once pico/images-ui is off' }
+
+[[mutant]]
+id = 'conversation-ui: the line in place of an image while pico/images-ui is off is as narrow as the image'
+file = 'plugins/conversation-ui/src/ui/user-row.module.css'
+find = '.image:has([role], .missing) {'
+replace = '.image:has([role]) {'
+catcher = { test = 'plugins/ui/desktop/src/sent-images.large.test.ts', harness = 'vitest-large', title = 'keeps a message with an image that was attached and sent while pico is away, and sends it once by Retry when pico is back; an image whose file is gone shows and goes to the model as a line that says so, and shows as a line of its own once pico/images-ui is off' }

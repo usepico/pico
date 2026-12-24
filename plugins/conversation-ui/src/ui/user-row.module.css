@@ -26,8 +26,8 @@
   max-width: min(80%, var(--image-width));
 }
 
-/* pico/images-ui says in a line of text why there is no picture. */
-.image:has([role]) {
+/* pico/images-ui says in an element with a role why there is no picture. */
+.image:has([role], .missing) {
   max-width: 80%;
 }
 

@@ -4,7 +4,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import { drawn, plain, quarters } from "@usepico/images/testing";
 import { tempDir } from "@usepico/kernel/testing";
-import { exists, makeDirectory } from "../test/daemon.ts";
+import { exists, makeDirectory, readFile, writeFile } from "../test/daemon.ts";
 import { BuiltApp, envWith, openApp, quit, type Window } from "../test/electron.ts";
 import { droppingProxy } from "../test/dropping-proxy.ts";
 import { boxOf, click, openFromMenu, panels, promise, settled } from "../test/layout-window.ts";
@@ -381,7 +381,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
-    "keeps a message with an image that was attached and sent while pico is away, and sends it once by Retry when pico is back; an image whose file is gone shows and goes to the model as a line that says so",
+    "keeps a message with an image that was attached and sent while pico is away, and sends it once by Retry when pico is back; an image whose file is gone shows and goes to the model as a line that says so, and shows as a line of its own once pico/images-ui is off",
     () =>
       Effect.gen(function* () {
         const { home, daemon, dir } = yield* project;
@@ -396,7 +396,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settled(unsent, (names) => names.length === 1);
         expect([yield* unsent, yield* attached(window)]).toStrictEqual([["dot.png"], []]);
 
-        yield* startDaemon(home);
+        const again = yield* startDaemon(home);
         yield* settled(statusOf(window), (status) => status === "Connected");
         yield* click(window.page.getByLabel("Unsent message"), "Retry");
         yield* requested(home.requests, 1);
@@ -422,6 +422,15 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(yield* jsonOf(home.requests[1]?.body)).toContain(
           "[Image not sent: the image file is missing or damaged.]",
         );
+
+        yield* again.stop;
+        const file = `${home.home}/user/pico.toml`;
+        const off = '[plugins."@usepico/images-ui"]\nenabled = false\n';
+        yield* writeFile(file, `${yield* readFile(file)}${off}`);
+        yield* startDaemon(home);
+        const unavailable = window.page.getByText("The image is not available", { exact: true });
+        yield* promise(() => unavailable.waitFor({ timeout: 10_000 }));
+        expect((yield* boxOf(unavailable)).width).toBeGreaterThan(100);
       }).pipe(Effect.scoped),
     180_000,
   );

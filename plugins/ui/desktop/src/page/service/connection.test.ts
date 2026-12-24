@@ -1,36 +1,24 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
-import type { ConnectionState } from "@usepico/ui-desktop/api";
-import { Connection } from "@usepico/ui-desktop/front-end";
-import {
-  advancing,
-  chmod,
-  EndpointJson,
-  freezableProxy,
-  picoHome,
-  readFile,
-  remove,
-  serveRoutes,
-  startServer,
-  writeFile,
-} from "../../../test/daemon.ts";
+import { fromServerJson } from "@usepico/ui-desktop/front-end";
+import type { ConnectionState } from "@usepico/ui-page/api";
+import { Connection } from "@usepico/ui-page/front-end";
+import { EndpointJson, picoHome, readFile, startServer, writeFile } from "@usepico/ui-page/testing";
+import { advancing, chmod, freezableProxy, remove, serveRoutes } from "../../../test/daemon.ts";
 
-type Launch = Parameters<typeof Connection.layer>[0];
+type Launch = Parameters<typeof fromServerJson>[0];
 
 // The connection states the view's ConnectionStatus query follows, one take at a time.
 const watch = (launch: Launch) =>
   Effect.gen(function* () {
     const origin = yield* serveRoutes(launch);
-    const context = yield* Layer.build(
-      Connection.layer(launch, origin).pipe(Layer.provide(FetchHttpClient.layer)),
-    );
+    const context = yield* Layer.build(Connection.layer(fromServerJson(launch, origin)));
     const connection = Context.get(context, Connection);
     const states = yield* Queue.unbounded<ConnectionState>();
     yield* connection.links.pipe(

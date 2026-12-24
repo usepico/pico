@@ -2,7 +2,7 @@ import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
-import { picoHome, startServer } from "../test/daemon.ts";
+import { picoHome, startServer } from "@usepico/ui-page/testing";
 import { BuiltTestApp, quit, type Window } from "../test/electron.ts";
 import type { Hooks } from "../test/layout-page.ts";
 import { launch, panels, promise, settled, spaces } from "../test/layout-window.ts";

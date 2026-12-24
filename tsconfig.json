@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.base.json",
   "include": ["**/*.ts", "**/*.tsx"],
-  "exclude": ["node_modules", "repos", "plugins/ui/desktop"]
+  "exclude": ["node_modules", "repos", "plugins/ui/page", "plugins/ui/desktop"]
 }

@@ -69,6 +69,7 @@
             "include": [
               "scripts/**/*.ts",
               "plugins/ui/desktop/scripts/**/*.ts",
+              "plugins/ui/page/scripts/**/*.ts",
               "plugins/ui/desktop/src/main/**/*.ts"
             ],
             "options": {

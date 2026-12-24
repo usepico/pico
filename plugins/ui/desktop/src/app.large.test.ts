@@ -2,7 +2,8 @@ import { expect, layer } from "@effect/vitest";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import { tempDir } from "@usepico/kernel/testing";
-import { exists, occupy, picoHome, picoHomeAt, startServer } from "../test/daemon.ts";
+import { picoHome, picoHomeAt, startServer } from "@usepico/ui-page/testing";
+import { exists, occupy } from "../test/daemon.ts";
 import { BuiltApp, envWith, openApp, quit, type Window } from "../test/electron.ts";
 
 const launch = (args: ReadonlyArray<string>, options: { readonly userData?: string } = {}) =>

@@ -9,7 +9,7 @@ import * as Stream from "effect/Stream";
 import { tempDir } from "@usepico/kernel/testing";
 import { connectWith, type Transport, unopened } from "@usepico/server/protocol";
 import { ui } from "@usepico/ui";
-import type { Beside } from "./daemon.ts";
+import type { Beside } from "@usepico/ui-page/testing";
 
 const root = `${import.meta.dirname}/../../../..`;
 const fixtures = `${import.meta.dirname}/../../test/fixtures`;

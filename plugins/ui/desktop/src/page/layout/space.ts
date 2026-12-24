@@ -8,10 +8,10 @@ import {
 } from "dockview";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import type { TabRoots } from "../roots.ts";
-import { Tab } from "../service/layout-store.ts";
+import type { TabRoots } from "@usepico/ui-page/roots";
+import { identityOf, Tab } from "@usepico/ui-page/tab";
 import { element } from "./element.ts";
-import { identityOf, type PanelState } from "./open.ts";
+import type { PanelState } from "./open.ts";
 
 // A Space is a dockview of Panels, which dockview calls groups, each holding tabs, which it calls
 // panels. A tab's dockview panel id is the tab's id and its params are the tab.

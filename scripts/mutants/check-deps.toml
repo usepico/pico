@@ -2,7 +2,7 @@ select = [
   'scripts/check-deps.test.ts',
   'scripts/check-deps.ts',
   'scripts/desktop-deps.test.ts',
-  'scripts/imports/desktop-only.ts',
+  'scripts/imports/package-owners.ts',
   'scripts/imports/plugin-reaches.ts',
   'scripts/imports/api-reaches.ts',
   'scripts/imports/module-reaches.ts',
@@ -410,15 +410,15 @@ catcher = { test = 'scripts/imports/package-names.test.ts', title = 'fails a pac
 [[mutant]]
 id = "package name rule: fixture packages deeper down are held to it too"
 file = 'scripts/imports/package-names.ts'
-find = 'const manifestFile = /^(?:(?:packages|plugins)\/[^/]+|plugins\/ui\/desktop)\/package\.json$/u;'
-replace = 'const manifestFile = /^(?:packages|plugins)\/.+\/package\.json$/u;'
+find = '/^(?:(?:packages|plugins)\/[^/]+|plugins\/ui\/(?:page|desktop))\/package\.json$/u;'
+replace = '/^(?:packages|plugins)\/.+\/package\.json$/u;'
 catcher = { test = 'scripts/imports/package-names.test.ts', title = 'passes packages named @usepico/<directory>, and leaves fixture packages deeper down to their own names' }
 
 [[mutant]]
 id = "package name rule: the desktop app's name goes unchecked"
 file = 'scripts/imports/package-names.ts'
-find = 'const manifestFile = /^(?:(?:packages|plugins)\/[^/]+|plugins\/ui\/desktop)\/package\.json$/u;'
-replace = 'const manifestFile = /^(?:packages|plugins)\/[^/]+\/package\.json$/u;'
+find = '/^(?:(?:packages|plugins)\/[^/]+|plugins\/ui\/(?:page|desktop))\/package\.json$/u;'
+replace = '/^(?:packages|plugins)\/[^/]+\/package\.json$/u;'
 catcher = { test = 'scripts/imports/package-names.test.ts', title = 'holds the desktop app in plugins/ui/desktop to @usepico/ui-desktop' }
 
 [[mutant]]
@@ -441,7 +441,7 @@ file = 'scripts/check-deps.ts'
 find = '''
   desktop: {
     dir: "plugins/ui/desktop",
-    imports: ["plugin"],
+    imports: ["page", "plugin"],
     testImports: ["kernel"],
     pluginEntries: "exported",
   },
@@ -469,30 +469,6 @@ file = 'scripts/imports/package-names.ts'
 find = '${dir.split("/").slice(1).join("-")}'
 replace = '${dir.split("/").at(-1)}'
 catcher = { test = 'scripts/desktop-deps.test.ts', title = "passes the desktop app importing any entry pico/server exports, and its tests importing the kernel, its own exports and pico/server" }
-
-[[mutant]]
-id = 'desktop-only: wa-sqlite is allowed anywhere'
-file = 'scripts/imports/desktop-only.ts'
-find = '|@effect\/wa-sqlite'
-replace = ''
-catcher = { test = 'scripts/desktop-deps.test.ts', title = 'fails a plugin, a package or a script that imports electron or the browser database, or depends on them' }
-
-[[mutant]]
-id = 'desktop-only: dependencies in package.json are not checked'
-file = 'scripts/imports/desktop-only.ts'
-find = '''
-          .filter((name) => desktopOnly.test(name))'''
-replace = '''
-          .filter(() => false)'''
-catcher = { test = 'scripts/desktop-deps.test.ts', title = 'fails a plugin, a package or a script that imports electron or the browser database, or depends on them' }
-
-[[mutant]]
-id = 'desktop-only: the desktop app is not exempt'
-file = 'scripts/imports/desktop-only.ts'
-find = '''
-    .filter((file) => !file.startsWith(desktopDir))'''
-replace = ''
-catcher = { test = 'scripts/desktop-deps.test.ts', title = 'passes the desktop app depending on and importing them' }
 
 [[mutant]]
 id = 'layer table: plugins may not import fts'
@@ -570,3 +546,116 @@ file = 'scripts/check-deps.ts'
 find = 'testImports: ["kernel", "relay-service"]'
 replace = 'testImports: ["kernel"]'
 catcher = { test = 'scripts/check-deps.test.ts', title = "passes a plugin's tests importing @usepico/relay-service, which the plugin's code may not" }
+
+[[mutant]]
+id = 'owner table: wa-sqlite is allowed anywhere'
+file = 'scripts/imports/package-owners.ts'
+find = ', "@effect/wa-sqlite"]'
+replace = ']'
+catcher = { test = 'scripts/desktop-deps.test.ts', title = 'fails a plugin, a package or a script that imports electron or the browser database, or depends on them' }
+
+[[mutant]]
+id = 'owner table: dockview is allowed anywhere'
+file = 'scripts/imports/package-owners.ts'
+find = '["electron", "dockview"]'
+replace = '["electron"]'
+catcher = { test = 'scripts/desktop-deps.test.ts', title = 'fails the desktop app using the browser database, the shared front end using electron or dockview, and a plugin using dockview' }
+
+[[mutant]]
+id = 'owner table: dependencies in package.json are not checked'
+file = 'scripts/imports/package-owners.ts'
+find = 'const problem = problemIn(file, name);'
+replace = 'const problem = problemIn("plugins/ui/desktop/", name) && undefined;'
+catcher = { test = 'scripts/desktop-deps.test.ts', title = 'fails a plugin, a package or a script that imports electron or the browser database, or depends on them' }
+
+[[mutant]]
+id = 'owner table: an owner is not exempt'
+file = 'scripts/imports/package-owners.ts'
+find = 'owner === undefined || file.startsWith(owner.dir)'
+replace = 'owner === undefined'
+catcher = { test = 'scripts/desktop-deps.test.ts', title = 'passes the shared front end depending on and importing the browser database, and the desktop app importing dockview' }
+
+[[mutant]]
+id = "owner table: the desktop app and the shared front end use each other's packages"
+file = 'scripts/imports/package-owners.ts'
+find = 'file.startsWith(owner.dir)'
+replace = 'owners.some(({ dir }) => file.startsWith(dir))'
+catcher = { test = 'scripts/desktop-deps.test.ts', title = 'fails the desktop app using the browser database, the shared front end using electron or dockview, and a plugin using dockview' }
+
+[[mutant]]
+id = 'layer table: plugins/ui/page reads as the plugin plugins/ui'
+file = 'scripts/check-deps.ts'
+find = '''  page: {
+    dir: "plugins/ui/page",
+    imports: ["plugin"],
+    testImports: ["kernel"],
+    pluginEntries: "exported",
+  },
+'''
+replace = '''  page: {
+    dir: "plugins/ui/none",
+    imports: ["plugin"],
+    testImports: ["kernel"],
+    pluginEntries: "exported",
+  },
+'''
+catcher = { test = 'scripts/desktop-deps.test.ts', title = 'passes the shared front end importing any entry pico/server exports, its tests and its src/testing/ importing the kernel, and the desktop app importing the entries it exports' }
+
+[[mutant]]
+id = 'layer table: the shared front end imports the desktop app'
+file = 'scripts/check-deps.ts'
+find = '''  page: {
+    dir: "plugins/ui/page",
+    imports: ["plugin"],
+    testImports: ["kernel"],
+    pluginEntries: "exported",
+  },
+'''
+replace = '''  page: {
+    dir: "plugins/ui/page",
+    imports: ["plugin", "desktop"],
+    testImports: ["kernel"],
+    pluginEntries: "exported",
+  },
+'''
+catcher = { test = 'scripts/desktop-deps.test.ts', title = 'fails the shared front end importing the desktop app, in code or in a test, or the kernel in code' }
+
+[[mutant]]
+id = "layer table: the shared front end's code imports the kernel"
+file = 'scripts/check-deps.ts'
+find = '''  page: {
+    dir: "plugins/ui/page",
+    imports: ["plugin"],
+    testImports: ["kernel"],
+    pluginEntries: "exported",
+  },
+'''
+replace = '''  page: {
+    dir: "plugins/ui/page",
+    imports: ["plugin", "kernel"],
+    testImports: ["kernel"],
+    pluginEntries: "exported",
+  },
+'''
+catcher = { test = 'scripts/desktop-deps.test.ts', title = 'fails the shared front end importing the desktop app, in code or in a test, or the kernel in code' }
+
+[[mutant]]
+id = 'layer table: the desktop app imports any file of the shared front end'
+file = 'scripts/check-deps.ts'
+find = ' && target.layer !== "page") return undefined;'
+replace = ') return undefined;'
+catcher = { test = 'scripts/desktop-deps.test.ts', title = 'fails the desktop app importing a file of the shared front end that it does not export, and a plugin importing any' }
+
+[[mutant]]
+id = "layer table: a package's src/testing/ may not import what its tests may"
+file = 'scripts/check-deps.ts'
+find = 'testCode || isTesting(file, own)'
+replace = 'testCode'
+catcher = { test = 'scripts/desktop-deps.test.ts', title = 'passes the shared front end importing any entry pico/server exports, its tests and its src/testing/ importing the kernel, and the desktop app importing the entries it exports' }
+
+[[mutant]]
+id = "package name rule: the shared front end's name goes unchecked"
+file = 'scripts/imports/package-names.ts'
+find = 'plugins\/ui\/(?:page|desktop)'
+replace = 'plugins\/ui\/desktop'
+catcher = { test = 'scripts/imports/package-names.test.ts', title = 'holds the front end apps share in plugins/ui/page to @usepico/ui-page' }

@@ -11,10 +11,6 @@ import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { homeKeys, type Launch, layoutWritten } from "../../launch.ts";
 
-// What a tab shows: a Feature by name, with props its implementation's schema decodes.
-export const Tab = Schema.Struct({ feature: Schema.String, props: Schema.Unknown });
-export type Tab = typeof Tab.Type;
-
 // dockview checks the rest of a layout when it loads one and throws on what it cannot use.
 const Dock = Schema.declare(
   (u): u is SerializedDockview =>

@@ -2,15 +2,15 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
-import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import todo from "@acme/todo";
 import { TodoApi } from "@acme/todo/api";
 import { Daemon } from "@usepico/ui/client";
-import { Connection, DaemonLive } from "@usepico/ui-desktop/front-end";
-import { picoHome, retryNow, serveRoutes, startServer } from "../../../test/daemon.ts";
+import { Connection, DaemonLive } from "@usepico/ui-page/front-end";
+import { picoHome, startServer } from "@usepico/ui-page/testing";
+import { retryNow, serverFileIn } from "../../test/source.ts";
 
 const withTodo = [{ name: "@acme/todo", definition: todo }];
 
@@ -20,8 +20,6 @@ type Link = Effect.Success<Context.Service.Shape<typeof Connection>["link"]>;
 // name of each action it sends over that connection in sent.
 const daemonAt = (serverDir: string) =>
   Effect.gen(function* () {
-    const launch = { _tag: "Home", serverDir } as const;
-    const origin = yield* serveRoutes(launch);
     const sent: Array<string> = [];
     const counted = (link: Link): Link =>
       link._tag === "Connected"
@@ -48,8 +46,7 @@ const daemonAt = (serverDir: string) =>
     const context = yield* Layer.build(
       DaemonLive.pipe(
         Layer.provide(counting),
-        Layer.provideMerge(Connection.layer(launch, origin)),
-        Layer.provide(FetchHttpClient.layer),
+        Layer.provideMerge(Connection.layer(serverFileIn(serverDir))),
       ),
     );
     const connection = Context.get(context, Connection);

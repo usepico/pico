@@ -25,7 +25,8 @@
     "plugins/pi": { "entry": ["build/files.ts"] },
     "plugins/repl": { "entry": ["build/files.ts"] },
     "plugins/ui/desktop": {
-      "entry": ["src/main/main.ts", "src/page/{page,worker}.ts", "test/electron-main.ts"]
-    }
+      "entry": ["src/main/main.ts", "src/page/page.ts", "test/electron-main.ts"]
+    },
+    "plugins/ui/page": { "entry": ["src/worker.ts"] }
   }
 }

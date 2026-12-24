@@ -58,13 +58,17 @@
       }
     },
     {
-      "files": ["plugins/ui/desktop/scripts/**", "plugins/ui/desktop/src/main/**"],
+      "files": [
+        "plugins/ui/desktop/scripts/**",
+        "plugins/ui/desktop/src/main/**",
+        "plugins/ui/page/scripts/**"
+      ],
       "rules": {
         "import/no-nodejs-modules": "off"
       }
     },
     {
-      "files": ["plugins/ui/desktop/src/page/view/**"],
+      "files": ["plugins/ui/page/src/view/**", "plugins/ui/desktop/src/page/view/**"],
       "rules": {
         "eslint/no-restricted-imports": [
           "error",
@@ -81,9 +85,10 @@
                   "!effect/reactivity/**",
                   "!effect/ui/**",
                   "!./*.ts",
-                  "!../api.ts"
+                  "!../api.ts",
+                  "!@usepico/ui-page/api"
                 ],
-                "message": "A view imports only effect's namespaces, effect/ui, effect/reactivity, the views beside it and the queries and commands in page/api.ts; the front-end service under page/service/ is the only code that talks to pico/server and the device database."
+                "message": "A view imports only effect's namespaces, effect/ui, effect/reactivity, the views beside it and the queries and commands in ../api.ts and @usepico/ui-page/api; the front-end service under service/ is the only code that talks to pico/server and the device database."
               }
             ]
           }
@@ -116,6 +121,8 @@
                 "group": [
                   "@usepico/server",
                   "@usepico/server/*",
+                  "@usepico/ui-page",
+                  "@usepico/ui-page/*",
                   "@usepico/ui-desktop",
                   "@usepico/ui-desktop/*",
                   "@effect/sql-sqlite-wasm",

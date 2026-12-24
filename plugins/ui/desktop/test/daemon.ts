@@ -1,17 +1,9 @@
-// Runs pico/server on a real kernel in a temporary pico home, and the main process's routes on a
-// loopback HTTP server, so the front-end service connects the way it does in the window.
+// The main process's routes on a loopback HTTP server, so the front-end service finds pico/server the way
+// it does in the window, and stand-ins for a pico/server that is stopped or gone.
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
-import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
-import * as Scope from "effect/Scope";
 import * as TestClock from "effect/testing/TestClock";
-import * as Kernel from "@usepico/kernel";
-import { tempDir } from "@usepico/kernel/testing";
-import server from "@usepico/server";
-import { Endpoint } from "@usepico/server/protocol";
 import { respond } from "@usepico/ui-desktop/routes";
 
 type Launch = Parameters<typeof respond>[1]["launch"];
@@ -24,81 +16,11 @@ export const advancing = <A, E, R>(take: Effect.Effect<A, E, R>) =>
     TestClock.adjust("1 second").pipe(Effect.andThen(Effect.yieldNow), Effect.forever),
   );
 
-// Ends the window's one-second wait before it tries pico/server again, and moves the test clock no
-// further: the connection's answer and liveness timeouts run on it too, and they fire if it moves
-// on while a real socket opens.
-export const retryNow = TestClock.testClockWith((clock) =>
-  Effect.yieldNow.pipe(
-    Effect.repeat({
-      until: () => {
-        const { timestamp, sleeps } = clock.stateUnsafe();
-        return sleeps.some(([due]) => due === timestamp + 1_000);
-      },
-    }),
-    Effect.andThen(clock.adjust("1 second")),
-  ),
-);
-
-export const picoHomeAt = (home: string) =>
-  Effect.gen(function* () {
-    const serverDir = `${home}/data/@usepico/server`;
-    const fs = yield* FileSystem.FileSystem;
-    yield* fs.makeDirectory(serverDir, { recursive: true });
-    return { home, serverDir };
-  }).pipe(Effect.provide(BunFileSystem.layer), Effect.orDie);
-
-export const picoHome = Effect.flatMap(tempDir, picoHomeAt);
-
 export const exists = (path: string) =>
   Effect.flatMap(FileSystem.FileSystem, (fs) => fs.exists(path)).pipe(
     Effect.provide(BunFileSystem.layer),
     Effect.orDie,
   );
-
-type Definition = Parameters<typeof Kernel.layer>[0]["plugins"][number]["definition"];
-
-// A plugin to run beside pico/server, with its data in the home under its package name.
-export interface Beside {
-  readonly name: string;
-  readonly definition: Definition;
-}
-
-// Starts pico/server with its data in serverDir, beside plugins, and returns the port in its
-// server.json; stop, or the end of the caller's scope, stops it the way pico stop does, which
-// removes server.json.
-export const startServer = (home: string, serverDir: string, plugins: ReadonlyArray<Beside> = []) =>
-  Effect.gen(function* () {
-    const scope = yield* Scope.make();
-    const stop = Scope.close(scope, Exit.void);
-    yield* Effect.addFinalizer(() => stop);
-    const user = { user: `${home}/user`, homedir: `${home}/user` };
-    yield* Layer.buildWithScope(
-      Kernel.layer({
-        plugins: [
-          { definition: server, settings: {}, paths: { data: serverDir, ...user } },
-          ...plugins.map(({ name, definition }) => ({
-            definition,
-            settings: {},
-            paths: { data: `${home}/data/${name}`, ...user },
-          })),
-        ],
-      }),
-      scope,
-    );
-    const endpoint = yield* readFile(`${serverDir}/server.json`).pipe(
-      Effect.flatMap(Schema.decodeUnknownEffect(EndpointJson)),
-      Effect.orDie,
-    );
-    return { ...endpoint, stop };
-  });
-
-export const readFile = (path: string) =>
-  Effect.flatMap(FileSystem.FileSystem, (fs) => fs.readFileString(path)).pipe(
-    Effect.provide(BunFileSystem.layer),
-    Effect.orDie,
-  );
-
-export const EndpointJson = Schema.fromJsonString(Endpoint);
 
 // A TCP proxy to port that, once frozen, passes no more bytes either way and keeps every connection
 // open, the way a stopped process holds its sockets.
@@ -172,18 +94,6 @@ export const serveRoutes = (launch: Launch) =>
       (routes) => Effect.promise(() => routes.stop(true)),
     ),
     (routes) => `http://127.0.0.1:${routes.port}`,
-  );
-
-export const makeDirectory = (path: string) =>
-  Effect.flatMap(FileSystem.FileSystem, (fs) => fs.makeDirectory(path, { recursive: true })).pipe(
-    Effect.provide(BunFileSystem.layer),
-    Effect.orDie,
-  );
-
-export const writeFile = (path: string, text: string) =>
-  Effect.flatMap(FileSystem.FileSystem, (fs) => fs.writeFileString(path, text)).pipe(
-    Effect.provide(BunFileSystem.layer),
-    Effect.orDie,
   );
 
 export const chmod = (path: string, mode: number) =>

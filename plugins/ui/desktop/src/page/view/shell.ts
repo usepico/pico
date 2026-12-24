@@ -4,7 +4,8 @@ import * as Schema from "effect/Schema";
 import * as Command from "effect/ui/Command";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
-import { type ConnectionState, ConnectionStatus, Probe, WriteProbe } from "../api.ts";
+import { type ConnectionState, ConnectionStatus } from "@usepico/ui-page/api";
+import { Probe, WriteProbe } from "../api.ts";
 
 const ShellMessage = UiSchema.TaggedEnum({
   ClickedWriteProbe: {},
@@ -19,7 +20,7 @@ const stateView = (h: Html.H<typeof ShellMessage.Type>, state: ConnectionState) 
     case "Connected":
       return [
         h.p.attr("role", "status").children("Connected"),
-        h.p(`pico/server on port ${state.port}`),
+        state.port !== undefined && h.p(`pico/server on port ${state.port}`),
       ];
     case "Disconnected":
       return [h.p.attr("role", "status").children("Disconnected"), h.p(state.reason)];

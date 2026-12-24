@@ -17,7 +17,6 @@ import * as Query from "effect/ui/Query";
 import * as QueryPersistence from "effect/ui/QueryPersistence";
 import { UiApi } from "@usepico/ui/api";
 import { Daemon, type Layout, type UiHook, UiPlugin } from "@usepico/ui/client";
-import { homeKeys, type Launch } from "../../launch.ts";
 import { Connection } from "./connection.ts";
 import { loadedFrom } from "./loaded.ts";
 
@@ -139,17 +138,17 @@ export const loadedByName = (plugins: ReadonlyArray<Plugin>): ReadonlyArray<Load
 // The plugins whose front-end code the window runs: the bundles pico/ui/list answers, each checked
 // against its sha256, imported, and its layer built once for every root that shows its Features.
 // The last list, each bundle's text and the plugins' persisted answers stay in the device store
-// under the home's own keys, so a window that starts while pico/server is down shows the plugins
-// it showed before for that home. The stream starts at the first list the window has.
+// under keyPrefix, so a window that starts while pico/server is down shows the plugins it showed
+// before under the same prefix. The stream starts at the first list the window has.
 export class Plugins extends Context.Service<
   Plugins,
   { readonly plugins: Stream.Stream<ReadonlyArray<Plugin>> }
->()("pico/ui-desktop/Plugins") {
-  static readonly layer = (importBundle: ImportBundle, launch: Launch) =>
+>()("pico/ui-page/Plugins") {
+  static readonly layer = (importBundle: ImportBundle, keyPrefix: string) =>
     Layer.effect(
       Plugins,
       Effect.gen(function* () {
-        const store = KeyValueStore.prefix(yield* KeyValueStore.KeyValueStore, homeKeys(launch));
+        const store = KeyValueStore.prefix(yield* KeyValueStore.KeyValueStore, keyPrefix);
         const state = yield* SubscriptionRef.make<ReadonlyArray<Plugin> | undefined>(undefined);
         const published = SubscriptionRef.changes(state).pipe(
           Stream.filter(Predicate.isNotUndefined),

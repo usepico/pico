@@ -224,7 +224,7 @@ id = "ui client: the original of a Feature is named apart from the one the windo
 file = 'plugins/ui/src/ui-plugin.ts'
 find = '`${feature[Feature.TypeId].name}/original`'
 replace = '`${feature[Feature.TypeId].name}/originals`'
-catcher = { test = 'plugins/ui/desktop/src/page/roots.test.ts', title = "shows the one replacement of a Feature, in a tab and inside another plugin's Feature, with the owner's implementation where it shows the original, and the owner's while two plugins replace it or one provides it outside its name" }
+catcher = { test = 'plugins/ui/page/src/roots.test.ts', title = "shows the one replacement of a Feature, in a tab and inside another plugin's Feature, with the owner's implementation where it shows the original, and the owner's while two plugins replace it or one provides it outside its name" }
 
 [[mutant]]
 id = 'ui theme: a handler may add a token outside its own name'

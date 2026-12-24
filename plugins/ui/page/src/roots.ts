@@ -8,9 +8,9 @@ import * as Semaphore from "effect/Semaphore";
 import * as Feature from "effect/ui/Feature";
 import * as BrowserHost from "effect/ui/html/BrowserHost";
 import { CallerTab } from "./service/layout.ts";
-import type { Tab } from "./service/layout-store.ts";
 import { chooseFeatures } from "./service/chosen.ts";
 import type { Plugin } from "./service/plugins.ts";
+import type { Tab } from "./tab.ts";
 import { FeatureRoot } from "./view/feature-root.ts";
 import { Problem } from "./view/problem.ts";
 

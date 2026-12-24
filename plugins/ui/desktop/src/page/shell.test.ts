@@ -9,8 +9,9 @@ import * as HtmlScene from "effect/ui/html/testing/HtmlScene";
 import * as Locator from "effect/ui/testing/Locator";
 import * as TestHost from "effect/ui/testing/TestHost";
 import { probeKey, WriteProbe } from "@usepico/ui-desktop/api";
-import { FrontEnd, type OpenRequest } from "@usepico/ui-desktop/front-end";
+import { FrontEnd } from "@usepico/ui-desktop/front-end";
 import { Shell } from "@usepico/ui-desktop/view";
+import type { OpenRequest } from "@usepico/ui-page/front-end";
 
 const problem = "could not find a home: pass --home <dir> or set PICO_HOME";
 
@@ -38,6 +39,18 @@ describe("Shell", () => {
         .expect(Locator.text("pico/server stopped"))
         .toExist()
         .expect(Locator.text("pico/server on port 51234"))
+        .toBeAbsent();
+    }),
+  );
+
+  it.effect("names no port for a connection that is on none", () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(Shell, {});
+      s.keepPending("probe")
+        .loaded("connection", { _tag: "Connected" })
+        .expect(status)
+        .toHaveText("Connected")
+        .expect(Locator.text("pico/server on port", { exact: false }))
         .toBeAbsent();
     }),
   );

@@ -2,6 +2,7 @@
 // process, and index.html, page.js, worker.js and wa-sqlite.wasm for the window.
 // Usage: bun plugins/ui/desktop/scripts/build.ts [--out <dir>]
 import { join } from "node:path";
+import { buildDeviceDb } from "@usepico/ui-page/build";
 
 const desktop = join(import.meta.dirname, "..");
 
@@ -109,17 +110,14 @@ export const build = async (out: string) => {
     naming: "main.js",
   });
   await built({
-    entrypoints: [join(desktop, "src/page/page.ts"), join(desktop, "src/page/worker.ts")],
+    entrypoints: [join(desktop, "src/page/page.ts")],
     outdir: out,
     target: "browser",
     format: "esm",
-    naming: "[name].js",
+    naming: "page.js",
     minify: true,
   });
-  await Bun.write(
-    join(out, "wa-sqlite.wasm"),
-    Bun.file(Bun.resolveSync("@effect/wa-sqlite/dist/wa-sqlite.wasm", desktop)),
-  );
+  await buildDeviceDb(out);
   const dockviewCss = await Bun.file(
     Bun.resolveSync("dockview/dist/styles/dockview.css", desktop),
   ).text();

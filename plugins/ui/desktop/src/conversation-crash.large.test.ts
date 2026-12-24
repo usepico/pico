@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type { Locator } from "playwright";
 import { tempDir } from "@usepico/kernel/testing";
-import { makeDirectory, readFile, writeFile } from "../test/daemon.ts";
+import { makeDirectory, readFile, writeFile } from "@usepico/ui-page/testing";
 import { BuiltApp, envWith, openApp } from "../test/electron.ts";
 import {
   click,

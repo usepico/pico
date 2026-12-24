@@ -100,15 +100,15 @@ catcher = { test = 'scripts/imports/test-import-rules.test.ts', title = "fails p
 [[mutant]]
 id = 'test-import rule: package code may import a file under src/testing/'
 file = 'scripts/imports/test-import-rules.ts'
-find = 'inside(resolved, testingDir(target)) &&'
+find = 'isTesting(resolved, target) &&'
 replace = 'false &&'
 catcher = { test = 'scripts/imports/test-import-rules.test.ts', title = 'fails production code anywhere that reaches a file under src/testing/ by an exports entry or by path' }
 
 [[mutant]]
 id = 'test-import rule: files under src/testing/ may not import each other'
 file = 'scripts/imports/test-import-rules.ts'
-find = '!inside(file, testingDir(target))'
-replace = 'true'
+find = 'isTesting(resolved, target) && !testing'
+replace = 'isTesting(resolved, target)'
 catcher = { test = 'scripts/imports/test-import-rules.test.ts', title = 'fails production code anywhere that reaches a file under src/testing/ by an exports entry or by path' }
 
 [[mutant]]
@@ -180,3 +180,10 @@ file = 'scripts/imports/test-import-rules.ts'
 find = '(sourceFile.test(path) || cssModule.test(path))'
 replace = 'sourceFile.test(path)'
 catcher = { test = 'scripts/imports/test-import-rules.test.ts', title = "lets a helper import a CSS Module under its package's test/, as a fixture's ./ui does" }
+
+[[mutant]]
+id = "test-import rule: a package's src/testing/ may not import another package's"
+file = 'scripts/imports/test-import-rules.ts'
+find = 'const testing = own !== undefined && isTesting(file, own);'
+replace = 'const testing = own !== undefined && isTesting(file, own) && !specifier.startsWith("@usepico/");'
+catcher = { test = 'scripts/desktop-deps.test.ts', title = 'passes the shared front end importing any entry pico/server exports, its tests and its src/testing/ importing the kernel, and the desktop app importing the entries it exports' }

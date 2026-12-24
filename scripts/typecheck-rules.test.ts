@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 
 const repo = join(import.meta.dirname, "..");
-const desktop = "plugins/ui/desktop";
+const apps = ["plugins/ui/page", "plugins/ui/desktop"];
 const roots: string[] = [];
 
 afterEach(() => {
@@ -17,17 +17,18 @@ afterEach(() => {
 const typecheck = (files: Record<string, string>) => {
   const root = mkdtempSync(join(tmpdir(), "typecheck-rules-"));
   roots.push(root);
-  mkdirSync(join(root, desktop), { recursive: true });
+  for (const app of apps) mkdirSync(join(root, app), { recursive: true });
   for (const config of [
     "package.json",
     "tsconfig.base.json",
     "tsconfig.json",
-    `${desktop}/tsconfig.json`,
+    ...apps.map((app) => `${app}/tsconfig.json`),
   ])
     copyFileSync(join(repo, config), join(root, config));
   symlinkSync(join(repo, "node_modules"), join(root, "node_modules"));
   // tsc fails a project that has no files.
-  const all = { [`${desktop}/src/empty.ts`]: "export {};\n", ...files };
+  const empty = Object.fromEntries(apps.map((app) => [`${app}/src/empty.ts`, "export {};\n"]));
+  const all = { ...empty, ...files };
   for (const [path, text] of Object.entries(all)) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), text);
@@ -113,6 +114,18 @@ export const some = Effect.map(Effect.succeed(1), Option.some);
 `,
     }),
   ).toEqual({ passed: false, errors: ["plugins/ui/desktop/src/some.ts:3 mapSomeToAsSome"] });
+}, 30_000);
+
+it("fails an Effect suggestion in the shared front end, which has a tsconfig of its own", () => {
+  expect(
+    typecheck({
+      "packages/kernel/src/count.ts": "export const count: number = 1;\n",
+      "plugins/ui/page/src/some.ts": `import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+export const some = Effect.map(Effect.succeed(1), Option.some);
+`,
+    }),
+  ).toEqual({ passed: false, errors: ["plugins/ui/page/src/some.ts:3 mapSomeToAsSome"] });
 }, 30_000);
 
 it("passes a flatMap whose ternary keeps its value or fails", () => {

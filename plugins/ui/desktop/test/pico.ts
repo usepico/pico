@@ -11,7 +11,8 @@ import * as Schema from "effect/Schema";
 import { tempDir } from "@usepico/kernel/testing";
 import { authFile, called, fakeAnthropic, type Reply, said, serve } from "@usepico/pi/testing";
 import { connectWith } from "@usepico/server/protocol";
-import { EndpointJson, exists, readFile, writeFile } from "./daemon.ts";
+import { EndpointJson, readFile, writeFile } from "@usepico/ui-page/testing";
+import { exists } from "./daemon.ts";
 import { transport } from "./plugins.ts";
 
 const root = `${import.meta.dirname}/../../../..`;

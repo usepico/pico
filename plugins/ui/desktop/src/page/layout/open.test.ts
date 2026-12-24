@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
-import { decide, identityOf, type PanelState } from "@usepico/ui-desktop/open";
+import { decide, type PanelState } from "@usepico/ui-desktop/open";
+import { identityOf } from "@usepico/ui-page/tab";
 
 const list = identityOf({ feature: "acme/todo/list", props: {} });
 const milk = identityOf({ feature: "acme/todo/item", props: { id: "1" } });
@@ -10,15 +11,6 @@ const right: PanelState = { id: "right", tabs: [{ id: "t-milk", identity: milk }
 const empty: PanelState = { id: "empty", tabs: [] };
 
 describe("where Layout.open puts a tab", () => {
-  it("is the same tab when the Feature and props are the same, whatever the order of the props' keys", () => {
-    expect(identityOf({ feature: "f", props: { a: 1, b: { c: 2, d: [3] } } })).toBe(
-      identityOf({ feature: "f", props: { b: { d: [3], c: 2 }, a: 1 } }),
-    );
-    expect(identityOf({ feature: "f", props: { id: "1" } })).not.toBe(
-      identityOf({ feature: "g", props: { id: "1" } }),
-    );
-  });
-
   it("focuses a tab of the current Space with the same Feature and props, whatever the place asked for, except a new Space", () => {
     for (const where of ["tab", "beside", "replace"] as const)
       expect(decide([left, right], { identity: milk, where, caller: "t-list" })).toStrictEqual({

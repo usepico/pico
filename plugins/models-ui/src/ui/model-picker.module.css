@@ -125,6 +125,23 @@
   font-weight: 600;
 }
 
+.name:has(+ .id) {
+  flex: 0 1 auto;
+}
+
+/* Right to left cuts the start of an id, as ids of models with one name mostly differ at the end. */
+.id {
+  flex: 1;
+  min-width: 32px;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  direction: rtl;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .level {
   color: var(--muted-foreground);
   font-size: 12px;

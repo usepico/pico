@@ -19,6 +19,13 @@ export const byProvider = (models: ReadonlyArray<ListedModel>) => {
   return [...groups];
 };
 
+export const namesakes = (models: ReadonlyArray<ListedModel>): ReadonlySet<ListedModel> =>
+  new Set(
+    [...Map.groupBy(models, ({ provider, name }) => `${provider}\n${name}`).values()]
+      .filter((same) => same.length > 1)
+      .flat(),
+  );
+
 // The effort a pick of the model switches to: the one set for it in the open picker, else the
 // session's. Undefined while the model takes neither.
 export const levelOf = (

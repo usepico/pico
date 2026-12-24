@@ -4,7 +4,7 @@ import * as Html from "effect/ui/html/Html";
 import * as Mount from "effect/ui/Mount";
 import type { ModelRef } from "@usepico/models/api";
 import { effortLabel, type ListedModel, sameModel } from "../ready-models.ts";
-import { byProvider, levelOf } from "./choices.ts";
+import { byProvider, levelOf, namesakes } from "./choices.ts";
 import styles from "./model-picker.module.css";
 import { PlaceAndDismiss, ShowActive } from "./mounts.ts";
 import { idOf, type List, Message, type OpenPicker } from "./open-picker.ts";
@@ -41,11 +41,12 @@ const hintOf = (asked: ListedModel | undefined, current: ModelRef) => {
 export const popup = (
   h: Html.H<typeof Message.Type>,
   chip: string,
-  { open, current, options, active }: OpenPicker,
+  { open, current, models, options, active }: OpenPicker,
   list: List,
 ) => {
   const listId = h.id("list");
   const optionId = (each: ListedModel) => h.id("option", options.indexOf(each));
+  const ambiguous = namesakes(models);
   const { asking } = open;
   const asked = asking === null ? undefined : options.find((each) => sameModel(each, asking));
   return h.div
@@ -95,16 +96,17 @@ export const popup = (
         .on("mousedown", () => undefined, { preventDefault: "always" })
         .children(
           options.length === 0 && h.p.class(styles.group).children(emptyText(list, open.query)),
-          ...byProvider(options).map(([provider, models]) =>
+          ...byProvider(options).map(([provider, group]) =>
             h.div
               .key(provider)
               .attrs({ role: "group", "aria-label": provider })
               .children(
                 h.p.class(styles.group).children(provider),
-                ...models.map((each) =>
+                ...group.map((each) =>
                   option(h, {
                     id: optionId(each),
                     listed: each,
+                    ambiguous: ambiguous.has(each),
                     level: levelOf(each, open.levels, current),
                     active: each === active,
                     chosen: sameModel(each, current),
@@ -125,18 +127,21 @@ const option = (
   {
     id,
     listed,
+    ambiguous,
     level,
     active,
     chosen,
   }: {
     readonly id: string;
     readonly listed: ListedModel;
+    readonly ambiguous: boolean;
     readonly level: string | undefined;
     readonly active: boolean;
     readonly chosen: boolean;
   },
 ) => {
   const { name, model, efforts } = listed;
+  const title = ambiguous ? `${name} ${model}` : name;
   const effortText = level === undefined ? "no effort chosen" : `${effortLabel(level)} effort`;
   return h.div
     .key(model)
@@ -144,7 +149,7 @@ const option = (
     .attrs({
       id,
       role: "option",
-      "aria-label": efforts.length === 0 ? name : `${name}, ${effortText}`,
+      "aria-label": efforts.length === 0 ? title : `${title}, ${effortText}`,
       "aria-selected": `${chosen}`,
       "data-active": active ? "" : undefined,
     })
@@ -152,6 +157,7 @@ const option = (
     .on("click", Message.Chosen({ model: idOf(listed) }))
     .children(
       h.span.class(styles.name).children(name),
+      ambiguous && h.span.class(styles.id).children(h.bdi(model)),
       active &&
         efforts.length > 0 &&
         h.span.class(styles.efforts).children(

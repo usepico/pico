@@ -323,6 +323,34 @@ replace = ''
 catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "opens on the session's model with the search focused and every ready model under its provider, and Escape closes it, keeps the model and focuses the chip" }
 
 [[mutant]]
+id = 'models-ui: two models of one provider with the same name look alike'
+file = 'plugins/models-ui/src/ui/popup.ts'
+find = 'ambiguous && h.span.class(styles.id)'
+replace = 'false && h.span.class(styles.id)'
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "tells two models of one provider with the same name apart by their ids, also while a search leaves only one of them, and shows no id elsewhere" }
+
+[[mutant]]
+id = 'models-ui: two models of one provider with the same name sound alike'
+file = 'plugins/models-ui/src/ui/popup.ts'
+find = 'ambiguous ? `${name} ${model}` : name'
+replace = 'name'
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "tells two models of one provider with the same name apart by their ids, also while a search leaves only one of them, and shows no id elsewhere" }
+
+[[mutant]]
+id = 'models-ui: a search that leaves one of two models with the same name hides its id'
+file = 'plugins/models-ui/src/ui/popup.ts'
+find = 'namesakes(models)'
+replace = 'namesakes(options)'
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "tells two models of one provider with the same name apart by their ids, also while a search leaves only one of them, and shows no id elsewhere" }
+
+[[mutant]]
+id = 'models-ui: a model shows its id beside a model of another provider with the same name'
+file = 'plugins/models-ui/src/ui/choices.ts'
+find = '`${provider}\n${name}`'
+replace = 'name'
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "tells two models of one provider with the same name apart by their ids, also while a search leaves only one of them, and shows no id elsewhere" }
+
+[[mutant]]
 id = "models-ui: an effort the model does not take is offered as the session's"
 file = 'plugins/models-ui/src/ui/choices.ts'
 find = 'effort !== undefined && efforts.includes(effort)'

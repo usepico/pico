@@ -132,6 +132,37 @@ describe("the picker", () => {
   );
 
   it.effect(
+    "tells two models of one provider with the same name apart by their ids, also while a search leaves only one of them, and shows no id elsewhere",
+    () =>
+      Effect.gen(function* () {
+        const pico = yield* ready;
+        const dated = listed("acme", "b-1-20251001", "Beta One", "low", "medium", "high");
+        const elsewhere = listed("other", "b-1", "Beta One", "low", "medium", "high");
+        yield* pico.listModels([a, b, dated, elsewhere]);
+        const window = yield* show(pico);
+        yield* window.open;
+        expect(window.lines()).toStrictEqual([
+          "acme",
+          ">* Alpha One, High effort",
+          "   Beta One b-1, High effort",
+          "   Beta One b-1-20251001, High effort",
+          "other",
+          "   Beta One, High effort",
+        ]);
+        expect(
+          ["Beta One b-1,", "Beta One b-1-20251001", "Alpha One"].map(
+            (name) => window.row(name).querySelector("bdi")?.textContent,
+          ),
+        ).toStrictEqual(["b-1", "b-1-20251001", undefined]);
+        yield* window.type("2025");
+        expect(window.lines()).toStrictEqual(["acme", ">  Beta One b-1-20251001, High effort"]);
+        yield* window.press("Enter");
+        expect(pico.asked.map(({ model }) => model.model)).toStrictEqual(["b-1-20251001"]);
+        expect(window.chip()).toBe("Beta One · High");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
     "moves through the rows with Up and Down and around the ends, changes the active row's effort with Left and Right up to the last, and switches to it on Enter",
     () =>
       Effect.gen(function* () {

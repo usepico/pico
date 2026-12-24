@@ -1,0 +1,516 @@
+select = ['plugins/models-ui/**', '!plugins/models-ui/test/mutants/**']
+
+[[mutant]]
+id = "models-ui: a model is named by another provider's model with the same id"
+file = 'plugins/models-ui/src/ready-models.ts'
+find = 'a.provider === b.provider && a.model === b.model'
+replace = 'a.model === b.model'
+catcher = { test = 'plugins/conversation-ui/src/model-switch.test.ts', title = "says the name pico/models lists for the provider's model and the effort's label, or the id and the effort as they are stored when it knows no name or label, for ten switches with one list of the ready models" }
+
+[[mutant]]
+id = 'models-ui: an effort shows as it is stored, not its label'
+file = 'plugins/models-ui/src/ready-models.ts'
+find = 'effortLabels.get(effort) ?? effort'
+replace = 'effort'
+catcher = { test = 'plugins/conversation-ui/src/model-switch.test.ts', title = "says the name pico/models lists for the provider's model and the effort's label, or the id and the effort as they are stored when it knows no name or label, for ten switches with one list of the ready models" }
+
+[[mutant]]
+id = 'models-ui: an effort without a label shows nothing'
+file = 'plugins/models-ui/src/ready-models.ts'
+find = 'effortLabels.get(effort) ?? effort'
+replace = 'effortLabels.get(effort) ?? ""'
+catcher = { test = 'plugins/conversation-ui/src/model-switch.test.ts', title = "says the name pico/models lists for the provider's model and the effort's label, or the id and the effort as they are stored when it knows no name or label, for ten switches with one list of the ready models" }
+
+[[mutant]]
+id = 'models-ui: the list asks for the models of every provider'
+file = 'plugins/models-ui/src/ready-models.ts'
+find = '{ ready: true }'
+replace = '{}'
+catcher = { test = 'plugins/conversation-ui/src/model-switch.test.ts', title = "says the name pico/models lists for the provider's model and the effort's label, or the id and the effort as they are stored when it knows no name or label, for ten switches with one list of the ready models" }
+
+[[mutant]]
+id = 'models-ui: a failed list is read again by itself'
+file = 'plugins/models-ui/src/ready-models.ts'
+find = '({ _tag }) => _tag === "Offline")'
+replace = '() => true)'
+catcher = { test = 'plugins/conversation-ui/src/model-switch.test.ts', title = "keeps the model's id when the list fails, asks no more while a switch shows, leaves the rest of the conversation as it is, and asks again when a switch shows after none did" }
+
+[[mutant]]
+id = 'models-ui: a list that failed while pico was away is not read once pico is back'
+file = 'plugins/models-ui/src/ready-models.ts'
+find = '({ _tag }) => _tag === "Offline")'
+replace = '() => false)'
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = 'says that it needs pico while pico is stopped and none is held, and lists the models within a second of pico being back' }
+
+[[mutant]]
+id = 'models-ui: a name keeps the failed list open after no view shows it'
+file = 'plugins/models-ui/src/ready-models.ts'
+find = '''
+  idleTimeToLive: Duration.zero,
+'''
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/model-switch.test.ts', title = "keeps the model's id when the list fails, asks no more while a switch shows, leaves the rest of the conversation as it is, and asks again when a switch shows after none did" }
+
+[[mutant]]
+id = 'models-ui: a model the held list leaves out keeps its id'
+file = 'plugins/models-ui/src/ready-models.ts'
+find = '''
+        yield* ReadyModels.invalidate({});
+'''
+replace = '''
+        yield* Effect.void;
+'''
+catcher = { test = 'plugins/conversation-ui/src/model-switch.test.ts', title = 'reads the list once more for a model it leaves out and not for one it holds, so a model of a provider that became ready since shows its name' }
+
+[[mutant]]
+id = 'models-ui: the list is read again for each name, also one it holds'
+file = 'plugins/models-ui/src/ready-models.ts'
+find = ' && listedIn(held.value) === undefined'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/model-switch.test.ts', title = 'reads the list once more for a model it leaves out and not for one it holds, so a model of a provider that became ready since shows its name' }
+
+[[mutant]]
+id = 'models-ui: the device keeps no list of the models'
+file = 'plugins/models-ui/src/ready-models.ts'
+find = '''
+  persist: true,
+'''
+replace = ''
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "shows the name and effort of the session's model, the same in a window opened while pico is stopped, and nothing while the device holds no model of the session" }
+
+[[mutant]]
+id = 'models-ui: the UI plugin leaves out the Feature it names'
+file = 'plugins/models-ui/src/ui.ts'
+find = '''
+{
+  features: ModelPicker.toLayer(ModelPickerView).pipe(Layer.provide(Switch.layer)),
+}'''
+replace = '{} as never'
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "shows the name and effort of the session's model, the same in a window opened while pico is stopped, and nothing while the device holds no model of the session" }
+
+[[mutant]]
+id = 'models-ui: the plugin stays on while pico/loop is off'
+file = 'plugins/models-ui/src/index.ts'
+find = 'requires: [UiApi, ModelsApi, LoopApi]'
+replace = 'requires: [UiApi, ModelsApi]'
+catcher = { test = 'plugins/models-ui/src/requires.test.ts', title = 'is on beside pico/ui, pico/models and pico/loop, and off without any of them' }
+
+[[mutant]]
+id = 'models-ui: the chip shows a model the session does not have'
+file = 'plugins/models-ui/src/ui/current-model.ts'
+find = 'entries.latest(session, "model")'
+replace = 'entries.latest(session, "models")'
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "shows the name and effort of the session's model, the same in a window opened while pico is stopped, and nothing while the device holds no model of the session" }
+
+[[mutant]]
+id = 'models-ui: the chip keeps the first model of the session'
+file = 'plugins/models-ui/src/ui/current-model.ts'
+find = 'Stream.switchMap(entries.latest(session, "model"),'
+replace = 'Stream.switchMap(Stream.take(entries.latest(session, "model"), 1),'
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = 'follows a switch another client makes in its session and none in another, also to a model of a provider that became ready since the list was read' }
+
+[[mutant]]
+id = 'models-ui: the chip has no accessible name of its own'
+file = 'plugins/models-ui/src/ui/model-picker.ts'
+find = '`Model: ${label}`'
+replace = 'label'
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "shows the name and effort of the session's model, the same in a window opened while pico is stopped, and nothing while the device holds no model of the session" }
+
+[[mutant]]
+id = 'models-ui: the picker opens without the focus in the search'
+file = 'plugins/models-ui/src/ui/model-picker.ts'
+find = '''
+                HtmlCommand.focus(Search, () => Component.noop, { preventScroll: true }),
+'''
+replace = ''
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "opens on the session's model with the search focused and every ready model under its provider, and Escape closes it, keeps the model and focuses the chip" }
+
+[[mutant]]
+id = 'models-ui: the list is not read again when the picker opens'
+file = 'plugins/models-ui/src/ui/model-picker.ts'
+find = '''
+                Reread.make(),
+'''
+replace = ''
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = 'is shown as the window holds it and read again each time the picker opens, with the active row on the same model' }
+
+[[mutant]]
+id = 'models-ui: Escape leaves the focus nowhere'
+file = 'plugins/models-ui/src/ui/model-picker.ts'
+find = 'reason === "escape-key" ? $.set({ open: null }).run(focusChip()) : $.set({ open: null })'
+replace = '$.set({ open: null })'
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "opens on the session's model with the search focused and every ready model under its provider, and Escape closes it, keeps the model and focuses the chip" }
+
+[[mutant]]
+id = 'models-ui: a click elsewhere takes the focus to the chip'
+file = 'plugins/models-ui/src/ui/model-picker.ts'
+find = 'reason === "escape-key" ? $.set({ open: null }).run(focusChip()) : $.set({ open: null })'
+replace = '$.set({ open: null }).run(focusChip())'
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = 'makes the row under the pointer active, and a click elsewhere or focus that leaves closes the picker without taking the focus back' }
+
+[[mutant]]
+id = "models-ui: the active row goes back to the session's model when a new list arrives"
+file = 'plugins/models-ui/src/ui/model-picker.ts'
+find = '''
+open: { ...open, active: idOf(active), moves: open.moves + 1 } });
+      },
+      Searched'''
+replace = '''
+open: { ...open, active: null, moves: open.moves + 1 } });
+      },
+      Searched'''
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = 'is shown as the window holds it and read again each time the picker opens, with the active row on the same model' }
+
+[[mutant]]
+id = 'models-ui: a search keeps the row that was active before it'
+file = 'plugins/models-ui/src/ui/model-picker.ts'
+find = 'active: first === undefined ? null : idOf(first),'
+replace = 'active: open.active,'
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = 'finds the models whose name or id holds every word, starts at the first of them, and says when there is none' }
+
+[[mutant]]
+id = 'models-ui: Up and Down stop at the ends'
+file = 'plugins/models-ui/src/ui/model-picker.ts'
+find = '(options.indexOf(active) + by) % options.length'
+replace = 'Math.max(0, Math.min(options.length - 1, options.indexOf(active) + by))'
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "moves through the rows with Up and Down and around the ends, changes the active row's effort with Left and Right up to the last, and switches to it on Enter" }
+
+[[mutant]]
+id = 'models-ui: the question for an effort stays when another row is active'
+file = 'plugins/models-ui/src/ui/model-picker.ts'
+find = 'open: { ...open, active: idOf(next), asking: null,'
+replace = 'open: { ...open, active: idOf(next),'
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "asks for an effort before it switches to a model that lacks the session's, and switches at once to one that takes none" }
+
+[[mutant]]
+id = 'models-ui: a pick without an effort the model takes switches at once'
+file = 'plugins/models-ui/src/ui/model-picker.ts'
+find = 'if (chosen.efforts.length > 0 && effort === undefined)'
+replace = 'if (false)'
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "asks for an effort before it switches to a model that lacks the session's, and switches at once to one that takes none" }
+
+[[mutant]]
+id = 'models-ui: a model that takes no effort is asked for one'
+file = 'plugins/models-ui/src/ui/model-picker.ts'
+find = 'if (chosen.efforts.length > 0 && effort === undefined)'
+replace = 'if (effort === undefined)'
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "asks for an effort before it switches to a model that lacks the session's, and switches at once to one that takes none" }
+
+[[mutant]]
+id = 'models-ui: a failed switch gives no reason'
+file = 'plugins/models-ui/src/ui/model-picker.ts'
+find = '`The model could not be changed: ${reason}`'
+replace = '"The model could not be changed"'
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = 'that fails keeps the model and says why until the picker opens again' }
+
+[[mutant]]
+id = 'models-ui: the reason a switch failed stays when the picker opens'
+file = 'plugins/models-ui/src/ui/model-picker.ts'
+find = '''
+              .emit(ModelPickerEvent.Reported({ problem: null }))
+'''
+replace = ''
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = 'that fails keeps the model and says why until the picker opens again' }
+
+[[mutant]]
+id = 'models-ui: the reason a switch failed stays after a later one succeeds'
+file = 'plugins/models-ui/src/ui/model-picker.ts'
+find = 'Switched: ($) => $.emit(ModelPickerEvent.Reported({ problem: null })),'
+replace = 'Switched: ($) => $.model,'
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = 'reaches pico after the one chosen before it, shows once pico stored it, and takes away the reason the one before it failed' }
+
+[[mutant]]
+id = 'models-ui: two switches reach pico at once'
+file = 'plugins/models-ui/src/ui/commands.ts'
+find = '''
+turnOf(session)
+          .withPermit(set)
+'''
+replace = '''
+set
+'''
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "reaches pico after the one chosen before it, shows once pico stored it, and takes away the reason the one before it failed" }
+
+[[mutant]]
+id = 'models-ui: a switch ends with the panel it was chosen in'
+file = 'plugins/models-ui/src/ui/commands.ts'
+find = 'Effect.forkDetach('
+replace = 'Effect.forkChild('
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "is stored also when its panel closes while pico still checks the model" }
+
+[[mutant]]
+id = 'models-ui: a switch that waits for another one ends with the panel it was chosen in'
+file = 'plugins/models-ui/src/ui/commands.ts'
+find = '''
+turnOf(session)
+          .withPermit(set)
+          .pipe(Effect.forkDetach({ startImmediately: true }), Effect.flatMap(Fiber.join));
+'''
+replace = '''
+turnOf(session).withPermit(
+          set.pipe(Effect.forkDetach({ startImmediately: true }), Effect.flatMap(Fiber.join)),
+        );
+'''
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "that waits for another one reaches pico also when its panel closes, in the order of the choices, before one made in the session's next panel and beside one in another session" }
+
+[[mutant]]
+id = 'models-ui: a switch waits for those of other sessions'
+file = 'plugins/models-ui/src/ui/commands.ts'
+find = 'turns.get(session) ??'
+replace = '[...turns.values()][0] ??'
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "that waits for another one reaches pico also when its panel closes, in the order of the choices, before one made in the session's next panel and beside one in another session" }
+
+[[mutant]]
+id = "models-ui: a switch in the session's next panel overtakes those before it"
+file = 'plugins/models-ui/src/ui.ts'
+find = '''
+import { ModelPickerView } from "./ui/model-picker.ts";
+
+export default UiPlugin.define(ModelsUi, {
+  features: ModelPicker.toLayer(ModelPickerView).pipe(Layer.provide(Switch.layer)),
+});
+'''
+replace = '''
+import { ModelPickerView } from "./ui/model-picker.ts";
+import * as Component from "effect/ui/Component";
+
+export default UiPlugin.define(ModelsUi, {
+  features: ModelPicker.toLayer(ModelPickerView.pipe(Component.provide(Switch.layer))).pipe(Layer.orDie),
+});
+'''
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "that waits for another one reaches pico also when its panel closes, in the order of the choices, before one made in the session's next panel and beside one in another session" }
+
+[[mutant]]
+id = "models-ui: a switch while pico is away gives the connection's own reason"
+file = 'plugins/models-ui/src/ui/commands.ts'
+find = '"pico is not connected"'
+replace = 'failed.reason'
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = 'that fails keeps the model and says why until the picker opens again' }
+
+[[mutant]]
+id = 'models-ui: a switch in a deleted session counts as done'
+file = 'plugins/models-ui/src/ui/commands.ts'
+find = 'answer._tag === "NoSession" ? Effect.fail(`no session ${session}`) : Effect.void'
+replace = 'Effect.void'
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = 'that fails keeps the model and says why until the picker opens again' }
+
+[[mutant]]
+id = 'models-ui: a search needs only one of its words'
+file = 'plugins/models-ui/src/ui/choices.ts'
+find = 'words.every('
+replace = 'words.some('
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = 'finds the models whose name or id holds every word, starts at the first of them, and says when there is none' }
+
+[[mutant]]
+id = 'models-ui: a search looks at the name alone'
+file = 'plugins/models-ui/src/ui/choices.ts'
+find = '`${name} ${model}`'
+replace = 'name'
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = 'finds the models whose name or id holds every word, starts at the first of them, and says when there is none' }
+
+[[mutant]]
+id = 'models-ui: a search tells capitals from small letters'
+file = 'plugins/models-ui/src/ui/choices.ts'
+find = 'query.toLowerCase()'
+replace = 'query'
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = 'finds the models whose name or id holds every word, starts at the first of them, and says when there is none' }
+
+[[mutant]]
+id = 'models-ui: models stand under no provider'
+file = 'plugins/models-ui/src/ui/popup.ts'
+find = 'h.p.class(styles.group).children(provider),'
+replace = ''
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "opens on the session's model with the search focused and every ready model under its provider, and Escape closes it, keeps the model and focuses the chip" }
+
+[[mutant]]
+id = 'models-ui: two models of one provider with the same name look alike'
+file = 'plugins/models-ui/src/ui/popup.ts'
+find = 'ambiguous && h.span.class(styles.id)'
+replace = 'false && h.span.class(styles.id)'
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "tells two models of one provider with the same name apart by their ids, also while a search leaves only one of them, and shows no id elsewhere" }
+
+[[mutant]]
+id = 'models-ui: two models of one provider with the same name sound alike'
+file = 'plugins/models-ui/src/ui/popup.ts'
+find = 'ambiguous ? `${name} ${model}` : name'
+replace = 'name'
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "tells two models of one provider with the same name apart by their ids, also while a search leaves only one of them, and shows no id elsewhere" }
+
+[[mutant]]
+id = 'models-ui: a search that leaves one of two models with the same name hides its id'
+file = 'plugins/models-ui/src/ui/popup.ts'
+find = 'namesakes(models)'
+replace = 'namesakes(options)'
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "tells two models of one provider with the same name apart by their ids, also while a search leaves only one of them, and shows no id elsewhere" }
+
+[[mutant]]
+id = 'models-ui: a model shows its id beside a model of another provider with the same name'
+file = 'plugins/models-ui/src/ui/choices.ts'
+find = '`${provider}\n${name}`'
+replace = 'name'
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "tells two models of one provider with the same name apart by their ids, also while a search leaves only one of them, and shows no id elsewhere" }
+
+[[mutant]]
+id = "models-ui: an effort the model does not take is offered as the session's"
+file = 'plugins/models-ui/src/ui/choices.ts'
+find = 'effort !== undefined && efforts.includes(effort)'
+replace = 'effort !== undefined'
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "asks for an effort before it switches to a model that lacks the session's, and switches at once to one that takes none" }
+
+[[mutant]]
+id = "models-ui: Left and Right change the session's effort, not the row's"
+file = 'plugins/models-ui/src/ui/choices.ts'
+find = 'levels.findLast((each) => sameModel(each, id))?.effort'
+replace = 'undefined'
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "moves through the rows with Up and Down and around the ends, changes the active row's effort with Left and Right up to the last, and switches to it on Enter" }
+
+[[mutant]]
+id = 'models-ui: Left and Right go around the ends'
+file = 'plugins/models-ui/src/ui/choices.ts'
+find = 'efforts[Math.max(0, Math.min(efforts.length - 1, efforts.indexOf(level) + by))]'
+replace = 'efforts.at((efforts.indexOf(level) + by) % efforts.length)'
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "moves through the rows with Up and Down and around the ends, changes the active row's effort with Left and Right up to the last, and switches to it on Enter" }
+
+[[mutant]]
+id = 'models-ui: Left starts at the lowest effort of a model without one'
+file = 'plugins/models-ui/src/ui/choices.ts'
+find = 'efforts.at(by === 1 ? 0 : -1)'
+replace = 'efforts.at(0)'
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "asks for an effort before it switches to a model that lacks the session's, and switches at once to one that takes none" }
+
+[[mutant]]
+id = "models-ui: a session's model that is not listed leaves no row active"
+file = 'plugins/models-ui/src/ui/choices.ts'
+find = 'options[Math.max(0, at)]'
+replace = 'options[at]'
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = 'shows the id of a model that is not listed, and the picker still switches from it' }
+
+[[mutant]]
+id = 'models-ui: a key of an input method reaches the picker'
+file = 'plugins/models-ui/src/ui/popup.ts'
+find = 'if (composing) return undefined;'
+replace = ''
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = 'leaves Left and Right with a modifier to the text cursor, and every key to an input method that composes text' }
+
+[[mutant]]
+id = 'models-ui: Left and Right with a modifier change the effort'
+file = 'plugins/models-ui/src/ui/popup.ts'
+find = 'if (shift || alt || meta || ctrl || !active?.efforts.length)'
+replace = 'if (!active?.efforts.length)'
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = 'leaves Left and Right with a modifier to the text cursor, and every key to an input method that composes text' }
+
+[[mutant]]
+id = 'models-ui: Left and Right are taken from a model without efforts'
+file = 'plugins/models-ui/src/ui/popup.ts'
+find = ' || !active?.efforts.length'
+replace = ''
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "moves through the rows with Up and Down and around the ends, changes the active row's effort with Left and Right up to the last, and switches to it on Enter" }
+
+[[mutant]]
+id = 'models-ui: Enter without a row sends the message'
+file = 'plugins/models-ui/src/ui/popup.ts'
+find = 'if (key === "Enter") return'
+replace = 'if (key === "Enter" && active) return'
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = 'finds the models whose name or id holds every word, starts at the first of them, and says when there is none' }
+
+[[mutant]]
+id = 'models-ui: a pick switches to the effort the row had'
+file = 'plugins/models-ui/src/ui/popup.ts'
+find = 'Message.Picked({ model: { ...idOf(listed), effort } })'
+replace = 'Message.Chosen({ model: idOf(listed) })'
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "switches only the effort on a click on another one in the session's own row" }
+
+[[mutant]]
+id = 'models-ui: the pointer makes no row active'
+file = 'plugins/models-ui/src/ui/popup.ts'
+find = '(active ? undefined : Message.Pointed({ model: idOf(listed) }))'
+replace = 'undefined'
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = 'makes the row under the pointer active, and a click elsewhere or focus that leaves closes the picker without taking the focus back' }
+
+[[mutant]]
+id = 'models-ui: the question names no effort the model lacks'
+file = 'plugins/models-ui/src/ui/popup.ts'
+find = '''
+current.effort === undefined
+    ?'''
+replace = '''
+true
+    ?'''
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "asks for an effort before it switches to a model that lacks the session's, and switches at once to one that takes none" }
+
+[[mutant]]
+id = 'models-ui: a list on its way counts as empty'
+file = 'plugins/models-ui/src/ui/popup.ts'
+find = '"Loading models…"'
+replace = '"No models available"'
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = 'says that it loads, and that no model is ready' }
+
+[[mutant]]
+id = 'models-ui: a list that waits for pico says nothing of it'
+file = 'plugins/models-ui/src/ui/popup.ts'
+find = 'failed._tag === "Offline"'
+replace = 'false'
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = 'says that it needs pico while pico is stopped and none is held, and lists the models within a second of pico being back' }
+
+[[mutant]]
+id = 'models-ui: a broken list does not say why'
+file = 'plugins/models-ui/src/ui/popup.ts'
+find = '`The models could not be loaded: ${failed.message}`'
+replace = '"The models could not be loaded"'
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = 'says why it could not be read, and is read again when the picker opens again' }
+
+[[mutant]]
+id = 'models-ui: a search without a match says that no model is ready'
+file = 'plugins/models-ui/src/ui/popup.ts'
+find = 'return "No matching models";'
+replace = 'return "No models available";'
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = 'finds the models whose name or id holds every word, starts at the first of them, and says when there is none' }
+
+[[mutant]]
+id = 'models-ui: a press on the chip closes the picker before the click opens it again'
+file = 'plugins/models-ui/src/ui/mounts.ts'
+find = 'insideSelector: byId(chip),'
+replace = 'insideSelector: "none",'
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = 'makes the row under the pointer active, and a click elsewhere or focus that leaves closes the picker without taking the focus back' }
+
+[[mutant]]
+id = 'models-ui: focus that leaves keeps the picker open'
+file = 'plugins/models-ui/src/ui/mounts.ts'
+find = '["escape-key", "outside-press", "focus-out"]'
+replace = '["escape-key", "outside-press"]'
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = 'makes the row under the pointer active, and a click elsewhere or focus that leaves closes the picker without taking the focus back' }
+
+[[mutant]]
+id = "models-ui: a search leaves the list as it was"
+file = 'plugins/models-ui/src/ui/open-picker.ts'
+find = 'matching(models, open.query)'
+replace = 'models'
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "finds the models whose name or id holds every word, starts at the first of them, and says when there is none" }
+
+[[mutant]]
+id = 'models-ui: the front end is served under another name'
+file = 'plugins/models-ui/src/api.ts'
+find = 'Plugin.api("pico/models-ui", {})'
+replace = 'Plugin.api("pico/model-ui", {})'
+catcher = { test = 'plugins/ui/desktop/src/model-picker.large.test.ts', harness = 'vitest-large', title = "stands on the message box and shows the active row, takes an image pasted while it is open, and the next message goes with that image to the model picked there" }
+
+[[mutant]]
+id = 'models-ui: a row that becomes active out of view stays there'
+file = 'plugins/models-ui/src/ui/mounts.ts'
+find = 'list.scrollTop = top - (list.clientHeight - height) / 2;'
+replace = ';'
+catcher = { test = 'plugins/ui/desktop/src/model-picker.large.test.ts', harness = 'vitest-large', title = "stands on the message box and shows the active row, takes an image pasted while it is open, and the next message goes with that image to the model picked there" }
+
+[[mutant]]
+id = 'models-ui: the picker stands on the chip, over the message field'
+file = 'plugins/models-ui/src/ui/mounts.ts'
+find = '`form:has(${byId(chip)})`'
+replace = 'byId(chip)'
+catcher = { test = 'plugins/ui/desktop/src/model-picker.large.test.ts', harness = 'vitest-large', title = "stands on the message box and shows the active row, takes an image pasted while it is open, and the next message goes with that image to the model picked there" }
+
+[[mutant]]
+id = 'models-ui: the picker is wider than a phone'
+file = 'plugins/models-ui/src/ui/model-picker.module.css'
+find = 'min(380px, calc(100vw - 24px))'
+replace = '380px'
+catcher = { test = 'plugins/ui/desktop/src/model-picker.large.test.ts', harness = 'vitest-large', title = "keeps the whole picker in a window as wide as a phone, and once pico/models-ui is off the composer sends without it" }

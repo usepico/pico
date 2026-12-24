@@ -1,0 +1,187 @@
+.root {
+  display: flex;
+  min-width: 0;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+
+.chip:hover,
+.chip[aria-expanded="true"] {
+  background: var(--muted);
+  color: var(--foreground);
+}
+
+.chip:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.chip::after {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+
+.label,
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.popup {
+  position: fixed;
+  inset: auto;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(380px, calc(100vw - 24px));
+  max-height: var(--available-height, 100vh);
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  font-size: 14px;
+  box-shadow: 0 10px 32px color-mix(in oklab, var(--foreground) 22%, transparent);
+}
+
+@media (prefers-color-scheme: dark) {
+  .popup {
+    box-shadow: 0 10px 32px var(--background);
+  }
+}
+
+.search {
+  flex: none;
+  box-sizing: border-box;
+  width: 100%;
+  height: 42px;
+  padding: 0 14px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  outline: 0;
+  background: transparent;
+}
+
+.search::placeholder {
+  color: var(--muted-foreground);
+}
+
+.list {
+  position: relative;
+  flex: 0 1 264px;
+  box-sizing: border-box;
+  min-height: 0;
+  padding: 6px;
+  overflow: auto;
+}
+
+.group {
+  margin: 0;
+  padding: 6px 8px 4px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 6px 0 8px;
+  border-radius: 6px;
+  cursor: default;
+}
+
+.active {
+  background: var(--muted);
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+}
+
+.chosen .name {
+  font-weight: 600;
+}
+
+.name:has(+ .id) {
+  flex: 0 1 auto;
+}
+
+/* Right to left cuts the start of an id, as ids of models with one name mostly differ at the end. */
+.id {
+  flex: 1;
+  min-width: 32px;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  direction: rtl;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.level {
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+
+.efforts {
+  display: flex;
+  flex: none;
+  gap: 1px;
+  padding: 2px;
+  border-radius: 6px;
+  background: var(--background);
+}
+
+.efforts button {
+  height: 26px;
+  min-width: 32px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.efforts button[aria-pressed="true"] {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.hint {
+  flex: none;
+  margin: 0;
+  padding: 8px 14px;
+  border-top: 1px solid var(--border);
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+
+.asking {
+  color: var(--popover-foreground);
+}

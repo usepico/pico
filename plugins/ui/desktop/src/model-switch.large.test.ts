@@ -39,7 +39,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   timeout: "3 minutes",
 })("a switch of the model in the desktop window", (it) => {
   it.effect(
-    "shows as one line in its place as it happens, with the model's name and effort and one list of the models, the same after pico and the window restart, and with the model's id once pico/models is off",
+    "shows as one line in its place as it happens, with the model's name and effort and one list of the models beside the model picker's own, the same after pico and the window restart, and once pico/models is off",
     () =>
       Effect.gen(function* () {
         const home = yield* picoHomeWith();
@@ -71,7 +71,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* shown(first, replyTo("first"));
         const before = ["User first", `Agent ${replyTo("first")}`];
         expect(yield* rowTexts(first)).toStrictEqual(before);
-        expect(lists()).toBe(0);
+        const chip = first.page.getByRole("button", { name: "Model: Claude Fable 5" });
+        yield* promise(() => chip.waitFor());
+        expect(lists()).toBe(1);
 
         yield* switchTo({ model: "claude-opus-5-5", effort: "high" });
         yield* shown(first, "Switched to Claude Opus 5.5 · High");
@@ -80,16 +82,15 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* switchTo({ model: "claude-sonnet-5" });
         yield* switchTo({ model: "claude-sonnet-5" });
         yield* shown(first, "Switched to Claude Sonnet 5");
-        const rowsWith = (opus: string, sonnet: string) => [
+        const named = [
           ...before,
-          `Switched to ${opus} · High`,
+          "Switched to Claude Opus 5.5 · High",
           "User second",
           `Agent ${replyTo("second")}`,
-          `Switched to ${sonnet}`,
+          "Switched to Claude Sonnet 5",
         ];
-        const named = rowsWith("Claude Opus 5.5", "Claude Sonnet 5");
         expect(yield* rowTexts(first)).toStrictEqual(named);
-        expect(lists()).toBe(1);
+        expect(lists()).toBe(2);
 
         yield* quit(first);
         yield* daemon.stop;
@@ -105,10 +106,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const again = yield* startDaemon(home);
         expect(again.report).toMatch(/^@usepico\/models .* off +disabled in pico\.toml$/mu);
         yield* promise(() => second.page.reload());
-        yield* shown(second, "Switched to claude-sonnet-5");
-        expect(yield* rowTexts(second)).toStrictEqual(
-          rowsWith("claude-opus-5-5", "claude-sonnet-5"),
-        );
+        yield* shown(second, "Switched to Claude Sonnet 5");
+        expect(yield* rowTexts(second)).toStrictEqual(named);
       }).pipe(Effect.scoped),
     180_000,
   );

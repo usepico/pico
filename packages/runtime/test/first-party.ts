@@ -81,6 +81,7 @@ const plugins = [
   "markdown-ui",
   "mermaid-ui",
   "models",
+  "models-ui",
   "pi",
   "profiles",
   "relay",

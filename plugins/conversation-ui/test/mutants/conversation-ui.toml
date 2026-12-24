@@ -564,76 +564,6 @@ replace = 'out.push(row(rowTypes.modelSwitch, each.key, each.seqs, entry.data));
 catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = 'ends the steps at a switch during a run, gives the results after it to their calls in the steps before it, and opens new steps for the work after it' }
 
 [[mutant]]
-id = "conversation-ui: a switch shows the name of another provider's model with the same id"
-file = 'plugins/conversation-ui/src/ui/model-switch.ts'
-find = 'each.provider === provider && each.model === model'
-replace = 'each.model === model'
-catcher = { test = 'plugins/conversation-ui/src/model-switch.test.ts', title = "says the name pico/models lists for the provider's model and the effort's label, or the id and the effort as they are stored when it knows no name or label, for ten switches with one list of the ready models" }
-
-[[mutant]]
-id = 'conversation-ui: a switch leaves out the effort'
-file = 'plugins/conversation-ui/src/ui/model-switch.ts'
-find = 'effort === undefined'
-replace = 'true'
-catcher = { test = 'plugins/conversation-ui/src/model-switch.test.ts', title = "says the name pico/models lists for the provider's model and the effort's label, or the id and the effort as they are stored when it knows no name or label, for ten switches with one list of the ready models" }
-
-[[mutant]]
-id = 'conversation-ui: a switch shows an effort as it is stored, not its label'
-file = 'plugins/conversation-ui/src/ui/model-switch.ts'
-find = 'effortLabels.get(effort) ?? effort'
-replace = 'effort'
-catcher = { test = 'plugins/conversation-ui/src/model-switch.test.ts', title = "says the name pico/models lists for the provider's model and the effort's label, or the id and the effort as they are stored when it knows no name or label, for ten switches with one list of the ready models" }
-
-[[mutant]]
-id = 'conversation-ui: a switch shows nothing for an effort without a label'
-file = 'plugins/conversation-ui/src/ui/model-switch.ts'
-find = 'effortLabels.get(effort) ?? effort'
-replace = 'effortLabels.get(effort) ?? ""'
-catcher = { test = 'plugins/conversation-ui/src/model-switch.test.ts', title = "says the name pico/models lists for the provider's model and the effort's label, or the id and the effort as they are stored when it knows no name or label, for ten switches with one list of the ready models" }
-
-[[mutant]]
-id = 'conversation-ui: a switch asks for the models of every provider'
-file = 'plugins/conversation-ui/src/ui/model-switch.ts'
-find = 'daemon.call(ModelsApi.actions.list, { ready: true })'
-replace = 'daemon.call(ModelsApi.actions.list, {})'
-catcher = { test = 'plugins/conversation-ui/src/model-switch.test.ts', title = "says the name pico/models lists for the provider's model and the effort's label, or the id and the effort as they are stored when it knows no name or label, for ten switches with one list of the ready models" }
-
-[[mutant]]
-id = 'conversation-ui: a switch asks for the models again while it shows'
-file = 'plugins/conversation-ui/src/ui/model-switch.ts'
-find = '  staleTime: Duration.infinity,'
-replace = '  staleTime: Duration.zero, refetchInterval: "1 second",'
-catcher = { test = 'plugins/conversation-ui/src/model-switch.test.ts', title = "says the name pico/models lists for the provider's model and the effort's label, or the id and the effort as they are stored when it knows no name or label, for ten switches with one list of the ready models" }
-
-[[mutant]]
-id = 'conversation-ui: a switch stays hidden until the models are listed'
-file = 'plugins/conversation-ui/src/ui/model-switch.ts'
-find = '    const name = listed?.name ?? model;'
-replace = '    if (AsyncResult.isInitial(h.queries.models)) return h.p(); const name = listed?.name ?? model;'
-catcher = { test = 'plugins/conversation-ui/src/model-switch.test.ts', title = "asks for no models until the first switch, shows that one as it happens with the model's id, and puts the name in its place once the list answers" }
-
-[[mutant]]
-id = 'conversation-ui: a switch asks for the models again after the list failed'
-file = 'plugins/conversation-ui/src/ui/model-switch.ts'
-find = 'while: ({ _tag }) => _tag === "Offline",'
-replace = 'while: () => true,'
-catcher = { test = 'plugins/conversation-ui/src/model-switch.test.ts', title = "keeps the model's id when the list fails, asks no more while a switch shows, leaves the rest of the conversation as it is, and asks again when a switch shows after none did" }
-
-[[mutant]]
-id = "conversation-ui: a switch keeps the model's id once pico is back"
-file = 'plugins/conversation-ui/src/ui/model-switch.ts'
-find = 'while: ({ _tag }) => _tag === "Offline",'
-replace = 'while: () => false,'
-catcher = { test = 'plugins/conversation-ui/src/model-switch.test.ts', title = "shows the model's id while pico cannot be reached, and its name within a second of pico being back" }
-
-[[mutant]]
-id = "conversation-ui: a failed list of the models counts as an empty one, so no later switch asks again"
-file = 'plugins/conversation-ui/src/ui/model-switch.ts'
-find = 'Effect.mapError((failed) => (failed._tag === "Failed" ? failed.message : failed.reason)),'
-replace = 'Effect.orElseSucceed(() => []),'
-catcher = { test = 'plugins/conversation-ui/src/model-switch.test.ts', title = "keeps the model's id when the list fails, asks no more while a switch shows, leaves the rest of the conversation as it is, and asks again when a switch shows after none did" }
-
-[[mutant]]
 id = "conversation-ui: the outline leaves out a reply's images"
 file = 'plugins/conversation-ui/src/outline.ts'
 find = '...(images !== undefined && { images })'
@@ -820,3 +750,17 @@ file = 'plugins/conversation-ui/src/ui/conversation.ts'
 find = '`The conversation could not be loaded: ${why}`'
 replace = '"The conversation could not be loaded"'
 catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'says that the session was deleted in place of its rows and the message field once it is, and that it could not be loaded, with the reason, above the message field when that failed' }
+
+[[mutant]]
+id = 'conversation-ui: a switch leaves out the effort'
+file = 'plugins/conversation-ui/src/ui/model-switch.ts'
+find = 'modelLabel(name, effort)'
+replace = 'modelLabel(name, undefined)'
+catcher = { test = 'plugins/conversation-ui/src/model-switch.test.ts', title = "says the name pico/models lists for the provider's model and the effort's label, or the id and the effort as they are stored when it knows no name or label, for ten switches with one list of the ready models" }
+
+[[mutant]]
+id = "conversation-ui: a switch shows the model's id when its name is known"
+file = 'plugins/conversation-ui/src/ui/model-switch.ts'
+find = 'Option.getOrElse(AsyncResult.value(h.queries.name), () => model)'
+replace = 'model'
+catcher = { test = 'plugins/conversation-ui/src/model-switch.test.ts', title = "says the name pico/models lists for the provider's model and the effort's label, or the id and the effort as they are stored when it knows no name or label, for ten switches with one list of the ready models" }

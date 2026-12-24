@@ -1,0 +1,265 @@
+select = ['packages/relay-channel/**', '!packages/relay-channel/test/mutants/**']
+
+[[mutant]]
+id = 'channel: a record that fails to open leaves the next one readable'
+file = 'packages/relay-channel/src/sealed-socket.ts'
+find = '''
+      ended = readError(cause);
+      link.close();
+      return Result.fail(ended);'''
+replace = '''
+      link.close();
+      return Result.fail(readError(cause));'''
+catcher = { test = 'packages/relay-channel/src/tampering.test.ts', title = 'that repeats the first record ends the channel' }
+
+[[mutant]]
+id = 'channel: a record that fails to open leaves the websocket open'
+file = 'packages/relay-channel/src/sealed-socket.ts'
+find = '''
+      link.close();
+      return Result.fail(ended);'''
+replace = '      return Result.fail(ended);'
+catcher = { test = 'packages/relay-channel/src/tampering.test.ts', title = 'that flips a byte of the second record ends the channel' }
+
+[[mutant]]
+id = 'channel: messages that arrive before an altered one in the same batch are lost'
+file = 'packages/relay-channel/src/sealed-socket.ts'
+find = 'if (Result.isSuccess(frame)) frames.push(frame.success);'
+replace = '''
+if (Result.isSuccess(frame)) frames.push(frame.success);
+        else return [""];'''
+catcher = { test = 'packages/relay-channel/src/tampering.test.ts', title = 'that flips a byte of the second record in one batch ends the channel right after the first message' }
+
+[[mutant]]
+id = 'channel: a batch goes on after a record that fails to open'
+file = 'packages/relay-channel/src/sealed-socket.ts'
+find = 'if (ended !== undefined) return Result.fail(ended);'
+replace = ''
+catcher = { test = 'packages/relay-channel/src/tampering.test.ts', title = 'that repeats the first record in one batch ends the channel right after the first message' }
+
+[[mutant]]
+id = 'channel: a text record passes through unread'
+file = 'packages/relay-channel/src/sealed-socket.ts'
+find = 'if (typeof record === "string") throw new NoiseProtocolError("expected a binary record");'
+replace = 'if (typeof record === "string") return Result.succeed(record);'
+catcher = { test = 'packages/relay-channel/src/tampering.test.ts', title = 'that turns a record into text ends the channel' }
+
+[[mutant]]
+id = 'channel: text arrives as bytes'
+file = 'packages/relay-channel/src/sealed-socket.ts'
+find = 'kind === "text" ? decoder.decode(data) : data'
+replace = 'data'
+catcher = { test = 'packages/relay-channel/src/channel.test.ts', title = 'exchange text and 1 MiB of bytes unchanged, which the relay cannot read' }
+
+[[mutant]]
+id = 'channel: text loses a leading byte order mark'
+file = 'packages/relay-channel/src/sealed-socket.ts'
+find = 'ignoreBOM: true'
+replace = 'ignoreBOM: false'
+catcher = { test = 'packages/relay-channel/src/channel.test.ts', title = 'exchange text and 1 MiB of bytes unchanged, which the relay cannot read' }
+
+[[mutant]]
+id = 'channel: text that is not UTF-8 is patched up'
+file = 'packages/relay-channel/src/sealed-socket.ts'
+find = 'fatal: true'
+replace = 'fatal: false'
+catcher = { test = 'packages/relay-channel/src/channel.test.ts', title = 'fails with HandshakeFailed on an auth frame that is not UTF-8' }
+
+[[mutant]]
+id = 'channel: a binary frame passes as an auth frame'
+file = 'packages/relay-channel/src/channel.ts'
+find = 'Schema.decodeUnknownEffect(schema)(frame)'
+replace = 'Schema.decodeUnknownEffect(schema)(typeof frame === "string" ? frame : new TextDecoder().decode(frame))'
+catcher = { test = 'packages/relay-channel/src/channel.test.ts', title = 'fails with HandshakeFailed on a binary auth frame' }
+
+[[mutant]]
+id = 'channel: a close event is not sent'
+file = 'packages/relay-channel/src/sealed-socket.ts'
+find = 'if (Socket.isCloseEvent(chunk)) link.close(chunk.code, chunk.reason);'
+replace = 'if (Socket.isCloseEvent(chunk)) return;'
+catcher = { test = 'packages/relay-channel/src/channel.test.ts', title = 'a write after the other end hung up fails' }
+
+[[mutant]]
+id = 'channel: a batch is written backwards'
+file = 'packages/relay-channel/src/sealed-socket.ts'
+find = 'Effect.forEach(chunks, write,'
+replace = 'Effect.forEach(chunks.toReversed(), write,'
+catcher = { test = 'packages/relay-channel/src/channel.test.ts', title = 'messages written as a batch arrive in their order' }
+
+[[mutant]]
+id = '''channel: closing a reader's scope leaves the connection open'''
+file = 'packages/relay-channel/src/sealed-socket.ts'
+find = '() => release'
+replace = '() => Effect.void'
+catcher = { test = 'packages/relay-channel/src/channel.test.ts', title = 'closing the scope a reader was taken in fails its waiting read and hangs up' }
+
+[[mutant]]
+id = 'channel: a reader can be taken again after its scope closed'
+file = 'packages/relay-channel/src/sealed-socket.ts'
+find = '      reader: live('
+replace = '      reader: Effect.suspend(() =>'
+catcher = { test = 'packages/relay-channel/src/channel.test.ts', title = 'closing the scope a reader was taken in fails its waiting read and hangs up' }
+
+[[mutant]]
+id = 'channel: a write on a closed websocket succeeds'
+file = 'packages/relay-channel/src/link.ts'
+find = 'if (ws.readyState !== open) throw new Error("the connection is closed");'
+replace = ''
+catcher = { test = 'packages/relay-channel/src/channel.test.ts', title = 'a write after the other end hung up fails' }
+
+[[mutant]]
+id = 'channel: messages that arrive with the auth reply are dropped'
+file = 'packages/relay-channel/src/link.ts'
+find = 'queued = rest;'
+replace = 'queued = [];'
+catcher = { test = 'packages/relay-channel/src/channel.test.ts', title = 'messages that arrive together with the auth reply are not lost' }
+
+[[mutant]]
+id = 'connect: a websocket has as long to open as the handshake has'
+file = 'packages/relay-channel/src/link.ts'
+find = 'openTimeout: "10 seconds"'
+replace = 'openTimeout: "15 seconds"'
+catcher = { test = 'packages/relay-channel/src/channel.test.ts', title = 'fails with RelayUnreachable when the websocket does not open in 10 seconds' }
+
+[[mutant]]
+id = 'connect: a connection is closed with a code browsers refuse'
+file = 'packages/relay-channel/src/link.ts'
+find = 'ws.close(1000)'
+replace = 'ws.close(1008)'
+catcher = { test = 'packages/relay-channel/src/channel.test.ts', title = 'fails with HandshakeTimeout after 15 seconds when no server end answers' }
+
+[[mutant]]
+id = 'connect: an address the runtime refuses is a crash'
+file = 'packages/relay-channel/src/link.ts'
+find = 'Effect.try({ try: () => construct(url, options), catch: unreachable })'
+replace = 'Effect.sync(() => construct(url, options))'
+catcher = { test = 'packages/relay-channel/src/channel.test.ts', title = 'fails with RelayUnreachable when the runtime refuses to dial the address' }
+
+[[mutant]]
+id = 'connect: a failed handshake does not say how the connection closed'
+file = 'packages/relay-channel/src/link.ts'
+find = 'return `the connection closed with code ${reason.message}`;'
+replace = 'return reason._tag;'
+catcher = { test = 'packages/relay-channel/src/channel.test.ts', title = 'fails with HandshakeFailed on the wrong server key, and sends no auth frame' }
+
+[[mutant]]
+id = 'connect: the handshake has 16 seconds'
+file = 'packages/relay-channel/src/channel.ts'
+find = 'Duration.seconds(15)'
+replace = 'Duration.seconds(16)'
+catcher = { test = 'packages/relay-channel/src/channel.test.ts', title = 'fails with HandshakeTimeout after 15 seconds when no server end answers' }
+
+[[mutant]]
+id = 'connect: the handshake has 14 seconds'
+file = 'packages/relay-channel/src/channel.ts'
+find = 'Duration.seconds(15)'
+replace = 'Duration.seconds(14)'
+catcher = { test = 'packages/relay-channel/src/channel.test.ts', title = 'fails with HandshakeTimeout after 15 seconds when no server end answers' }
+
+[[mutant]]
+id = '''accept: a failed handshake stays connected until the caller's scope closes'''
+file = 'packages/relay-channel/src/channel.ts'
+find = '''
+      Scope.provide(scope),
+      Effect.onError((cause) => Scope.close(scope, Exit.failCause(cause))),
+'''
+replace = '''
+      Scope.provide(scope),
+'''
+catcher = { test = 'packages/relay-channel/src/channel.test.ts', title = 'fails with HandshakeTimeout after 15 seconds of a client that says nothing' }
+
+[[mutant]]
+id = 'channel: the prologue leaves out the server id'
+file = 'packages/relay-channel/src/channel.ts'
+find = '`usepico-relay:${serverId}`'
+replace = '`usepico-relay`'
+catcher = { test = 'packages/relay-channel/src/channel.test.ts', title = 'answers a handshake with the prologue usepico-relay:<serverId>' }
+
+[[mutant]]
+id = 'noise: the handshake ignores the prologue'
+file = 'packages/relay-channel/src/noise/index.ts'
+find = 'this.symmetric.mixHash(params.prologue);'
+replace = 'this.symmetric.mixHash(new Uint8Array(0));'
+catcher = { test = 'packages/relay-channel/src/channel.test.ts', title = 'fails with HandshakeFailed on a handshake with another prologue' }
+
+[[mutant]]
+id = 'accept: an auth record may be 64 KiB'
+file = 'packages/relay-channel/src/channel.ts'
+find = 'const maxAuthBytes = 4096;'
+replace = 'const maxAuthBytes = 65_536;'
+catcher = { test = 'packages/relay-channel/src/channel.test.ts', title = 'fails with HandshakeFailed on an auth record over 4096 bytes' }
+
+[[mutant]]
+id = 'accept: an auth record may inflate to 64 MiB'
+file = 'packages/relay-channel/src/protected-records.ts'
+find = 'inflate(assembly.frame, maxBytes)'
+replace = 'inflate(assembly.frame, MAX_FRAME_BYTES)'
+catcher = { test = 'packages/relay-channel/src/channel.test.ts', title = 'fails with HandshakeFailed on an auth record that inflates too far' }
+
+[[mutant]]
+id = 'connect: a rejected client is connected'
+file = 'packages/relay-channel/src/channel.ts'
+find = 'if (reply._tag === "Rejected") return'
+replace = 'if (reply._tag !== reply._tag) return'
+catcher = { test = 'packages/relay-channel/src/channel.test.ts', title = '''fails with AuthRejected and the server's reason, revoked, and both ends hang up''' }
+
+[[mutant]]
+id = 'accept: a rejection leaves the server end connected'
+file = 'packages/relay-channel/src/channel.ts'
+find = '.pipe(Effect.ensuring(Scope.close(scope, Exit.void)))'
+replace = ''
+catcher = { test = 'packages/relay-channel/src/channel.test.ts', title = '''fails with AuthRejected and the server's reason, unknown, and both ends hang up''' }
+
+[[mutant]]
+id = 'accept: a rejection interrupted while it is sent leaves the server end connected'
+file = 'packages/relay-channel/src/channel.ts'
+find = 'Effect.ensuring(Scope.close(scope, Exit.void))'
+replace = 'Effect.andThen(Scope.close(scope, Exit.void))'
+catcher = { test = 'packages/relay-channel/src/channel.test.ts', title = 'hangs up when interrupted while it sends a rejection' }
+
+[[mutant]]
+id = 'accept: a rejection that cannot be sent leaves the server end connected'
+file = 'packages/relay-channel/src/channel.ts'
+find = 'Effect.ensuring(Scope.close(scope, Exit.void))'
+replace = 'Effect.tap(Scope.close(scope, Exit.void))'
+catcher = { test = 'packages/relay-channel/src/channel.test.ts', title = 'hangs up when a rejection cannot be sent' }
+
+[[mutant]]
+id = 'accept: an admission that cannot be sent leaves the server end connected'
+file = 'packages/relay-channel/src/channel.ts'
+find = '''
+            Effect.as(channel.socket),
+            Effect.onError((cause) => Scope.close(scope, Exit.failCause(cause))),
+'''
+replace = '''
+            Effect.as(channel.socket),
+'''
+catcher = { test = 'packages/relay-channel/src/channel.test.ts', title = 'hangs up when an admission cannot be sent' }
+
+[[mutant]]
+id = 'accept: the server end dials without its route secret'
+file = 'packages/relay-channel/src/channel.ts'
+find = 'dial(url, { headers })'
+replace = 'dial(url)'
+catcher = { test = 'packages/relay-channel/src/channel.test.ts', title = 'sends the route secret in the Authorization header, and never in the URL' }
+
+[[mutant]]
+id = 'accept: a malformed auth message is quoted in the failure'
+file = 'packages/relay-channel/src/channel.ts'
+find = 'new HandshakeFailed({ detail: "the auth message is malformed" })'
+replace = 'new HandshakeFailed({ detail: text })'
+catcher = { test = 'packages/relay-channel/src/channel.test.ts', title = 'fails with HandshakeFailed on an auth frame of an unknown kind' }
+
+[[mutant]]
+id = 'accept: a client cannot be told it was revoked'
+file = 'packages/relay-channel/src/auth.ts'
+find = '["expired", "unknown", "revoked"]'
+replace = '["expired", "unknown"]'
+catcher = { test = 'packages/relay-channel/src/channel.test.ts', title = '''fails with AuthRejected and the server's reason, revoked, and both ends hang up''' }
+
+[[mutant]]
+id = 'connect: an unreachable relay gives no reason'
+file = 'packages/relay-channel/src/connect-error.ts'
+find = '`cannot reach the relay: ${this.detail}`'
+replace = '"cannot reach the relay"'
+catcher = { test = 'packages/relay-channel/src/channel.test.ts', title = 'fails with RelayUnreachable when the runtime refuses to dial the address' }

@@ -1,0 +1,111 @@
+select = ['packages/relay-channel/src/noise/**', 'packages/relay-channel/test/noise-vectors.ts']
+
+[[mutant]]
+id = 'noise: the responder key is left out of the transcript'
+file = 'packages/relay-channel/src/noise/index.ts'
+find = 'this.symmetric.mixHash(preMessageStatic);'
+replace = ''
+catcher = { test = 'packages/relay-channel/src/noise/noise.test.ts', title = 'matches vector from https://raw.githubusercontent.com/rweather/noise-c/master/tests/vector/noise-c-basic.txt' }
+
+[[mutant]]
+id = 'noise: the ephemeral keys are not mixed'
+file = 'packages/relay-channel/src/noise/index.ts'
+find = '  ["e", "ee"],'
+replace = '  ["e"],'
+catcher = { test = 'packages/relay-channel/src/noise/noise.test.ts', title = 'matches vector from https://raw.githubusercontent.com/rweather/noise-c/master/tests/vector/noise-c-basic.txt' }
+
+[[mutant]]
+id = 'noise: both directions use one key'
+file = 'packages/relay-channel/src/noise/index.ts'
+find = '{ send: c2, receive: c1 }'
+replace = '{ send: c1, receive: c1 }'
+catcher = { test = 'packages/relay-channel/src/noise/noise.test.ts', title = 'matches vector from https://raw.githubusercontent.com/rweather/noise-c/master/tests/vector/noise-c-basic.txt' }
+
+[[mutant]]
+id = 'noise: a message out of turn passes'
+file = 'packages/relay-channel/src/noise/index.ts'
+find = 'if (writerIsInitiator !== expectedWriterIsInitiator) {'
+replace = 'if (false) {'
+catcher = { test = 'packages/relay-channel/src/noise/noise.test.ts', title = 'refuses to proceed out of turn or after completion' }
+
+[[mutant]]
+id = 'noise: the keys can be split twice'
+file = 'packages/relay-channel/src/noise/index.ts'
+find = 'if (this.finished) throw new NoiseProtocolError("handshake already split");'
+replace = ''
+catcher = { test = 'packages/relay-channel/src/noise/noise.test.ts', title = 'refuses to proceed out of turn or after completion' }
+
+[[mutant]]
+id = 'noise: the keys can be split before the handshake ends'
+file = 'packages/relay-channel/src/noise/index.ts'
+find = 'if (!this.isComplete()) throw new NoiseProtocolError("handshake incomplete");'
+replace = ''
+catcher = { test = 'packages/relay-channel/src/noise/noise.test.ts', title = 'refuses to proceed out of turn or after completion' }
+
+[[mutant]]
+id = 'noise: a failed tag spends a nonce'
+file = 'packages/relay-channel/src/noise/cipher-state.ts'
+find = '      throw new NoiseProtocolError("authentication failed");'
+replace = '''
+      this.n += 1n;
+      throw new NoiseProtocolError("authentication failed");'''
+catcher = { test = 'packages/relay-channel/src/noise/noise.test.ts', title = 'rejects a replayed, reflected, or out-of-order transport message' }
+
+[[mutant]]
+id = 'noise: the nonce never moves on reading'
+file = 'packages/relay-channel/src/noise/cipher-state.ts'
+find = '''
+    this.n += 1n;
+    return plaintext;'''
+replace = '    return plaintext;'
+catcher = { test = 'packages/relay-channel/src/noise/noise.test.ts', title = 'rejects a replayed, reflected, or out-of-order transport message' }
+
+[[mutant]]
+id = 'noise: a nonce is reused after the last one'
+file = 'packages/relay-channel/src/noise/cipher-state.ts'
+find = '''
+    this.requireNonce();
+    if (this.k === null) return plaintext;'''
+replace = '    if (this.k === null) return plaintext;'
+catcher = { test = 'packages/relay-channel/src/noise/noise.test.ts', title = 'stops at the last nonce in both directions and keeps state on a failed tag' }
+
+[[mutant]]
+id = 'noise: a reader goes past the last nonce'
+file = 'packages/relay-channel/src/noise/cipher-state.ts'
+find = '''
+    this.requireNonce();
+    if (this.k === null) return ciphertext;'''
+replace = '    if (this.k === null) return ciphertext;'
+catcher = { test = 'packages/relay-channel/src/noise/noise.test.ts', title = 'stops at the last nonce in both directions and keeps state on a failed tag' }
+
+[[mutant]]
+id = 'noise: a cleared cipher passes plaintext through'
+file = 'packages/relay-channel/src/noise/cipher-state.ts'
+find = '''
+    this.k = null;
+    this.n = MAX_NONCE;'''
+replace = '    this.k = null;'
+catcher = { test = 'packages/relay-channel/src/noise/noise.test.ts', title = 'a cleared cipher refuses to encrypt or decrypt' }
+
+[[mutant]]
+id = 'noise: the nonce fills the first eight bytes'
+file = 'packages/relay-channel/src/noise/cipher-state.ts'
+find = 'for (let i = 4; i < 12; i += 1)'
+replace = 'for (let i = 0; i < 8; i += 1)'
+catcher = { test = 'packages/relay-channel/src/noise/noise.test.ts', title = 'matches vector from https://raw.githubusercontent.com/rweather/noise-c/master/tests/vector/noise-c-basic.txt' }
+
+[[mutant]]
+id = 'noise: the transcript leaves out ciphertext'
+file = 'packages/relay-channel/src/noise/symmetric-state.ts'
+find = '''
+    const ciphertext = this.cipher.encryptWithAd(this.h, plaintext);
+    this.mixHash(ciphertext);'''
+replace = '    const ciphertext = this.cipher.encryptWithAd(this.h, plaintext);'
+catcher = { test = 'packages/relay-channel/src/noise/noise.test.ts', title = 'matches vector from https://raw.githubusercontent.com/rweather/noise-c/master/tests/vector/noise-c-basic.txt' }
+
+[[mutant]]
+id = 'noise: the second key is derived without the first'
+file = 'packages/relay-channel/src/noise/symmetric-state.ts'
+find = 'concat(output1, new Uint8Array([0x02]))'
+replace = 'new Uint8Array([0x02])'
+catcher = { test = 'packages/relay-channel/src/noise/noise.test.ts', title = 'matches vector from https://raw.githubusercontent.com/rweather/noise-c/master/tests/vector/noise-c-basic.txt' }

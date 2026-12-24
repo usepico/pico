@@ -312,6 +312,17 @@ conversation-electron = [
   "vitest.large.config.ts",
   "bun.lock",
 ]
+# runs packages/relay-service's worker in workerd under wrangler dev, and dials it with both ends of
+# packages/relay-channel
+relay-wrangler = ["packages/relay-service/**", "packages/relay-channel/**", "bun.lock"]
+# bundles the client end of packages/relay-channel and runs it in WebKit, or in Chromium where WebKit is
+# not installed, against packages/relay-service's relay in the test process
+relay-browser = [
+  "packages/relay-service/**",
+  "packages/relay-channel/**",
+  "vitest.large.config.ts",
+  "bun.lock",
+]
 # runs the desktop app's Electron installer over fake electron packages
 desktop-install-electron = ["plugins/ui/desktop/scripts/install-electron.ts"]
 # runs scripts/vendor-effect.ts in bun processes on fake checkouts
@@ -377,6 +388,8 @@ desktop-electron = [
 conversation-electron = [
   "test:large plugins/ui/desktop/src/conversation.large.test.ts plugins/ui/desktop/src/theme.large.test.ts plugins/ui/desktop/src/markdown.large.test.ts plugins/ui/desktop/src/conversation-crash.large.test.ts plugins/ui/desktop/src/conversation-content.large.test.ts",
 ]
+relay-wrangler = ["test:all packages/relay-service/src/wrangler.test.ts"]
+relay-browser = ["test:large packages/relay-service/src/browser.large.test.ts"]
 desktop-install-electron = ["test:all plugins/ui/desktop/scripts/install-electron.test.ts"]
 vendor-effect = ["test:all scripts/vendor-effect.test.ts"]
 check-absence = ["test:all scripts/check-absence.test.ts"]

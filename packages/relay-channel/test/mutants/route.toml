@@ -1,0 +1,65 @@
+select = [
+  'packages/relay-channel/src/route.ts',
+  'packages/relay-channel/src/route.test.ts',
+  'packages/relay-service/src/**',
+  'packages/relay-service/test/**',
+  '!packages/relay-service/test/mutants/**',
+]
+
+[[mutant]]
+id = 'route: a server id is the plain hash of its secret'
+file = 'packages/relay-channel/src/route.ts'
+find = 'sha256(concatBytes(serverIdDomain, routeSecret))'
+replace = 'sha256(routeSecret)'
+catcher = { test = 'packages/relay-channel/src/route.test.ts', title = 'gives a server id that is the base64url SHA-256 of usepico-relay-route: and the secret' }
+
+[[mutant]]
+id = 'route: a secret of any length passes'
+file = 'packages/relay-channel/src/route.ts'
+find = '''
+    Option.filter((secret) => secret.byteLength === routeSecretBytes),
+'''
+replace = ''
+catcher = { test = 'packages/relay-channel/src/route.test.ts', title = 'is not read from 31 bytes' }
+
+[[mutant]]
+id = 'route: a secret passes under any scheme'
+file = 'packages/relay-channel/src/route.ts'
+find = '/^Bearer ('
+replace = '/^\w+ ('
+catcher = { test = 'packages/relay-channel/src/route.test.ts', title = 'is not read from another scheme' }
+
+[[mutant]]
+id = 'route: the control dial names no server end'
+file = 'packages/relay-channel/src/route.ts'
+find = 'role: peer.role === "control" ? "server" : peer.role'
+replace = 'role: peer.role'
+catcher = { test = 'packages/relay-channel/src/route.test.ts', title = 'reaches the relay in the Authorization header of a control or data dial, not in its URL' }
+
+[[mutant]]
+id = 'route: a data dial leaves out its connection id'
+file = 'packages/relay-channel/src/route.ts'
+find = '{ connectionId: peer.connectionId }'
+replace = '{}'
+catcher = { test = 'packages/relay-channel/src/route.test.ts', title = 'reaches the relay in the Authorization header of a control or data dial, not in its URL' }
+
+[[mutant]]
+id = 'route: an id may hold any character'
+file = 'packages/relay-channel/src/route.ts'
+find = '/^[A-Za-z0-9_-]{1,64}$/u'
+replace = '/^.{1,64}$/u'
+catcher = { test = 'packages/relay-service/src/local.test.ts', title = 'health, unknown paths, bad ids and missing upgrades are answered over HTTP' }
+
+[[mutant]]
+id = 'route: an id may be longer than 64 characters'
+file = 'packages/relay-channel/src/route.ts'
+find = '{1,64}'
+replace = '{1,}'
+catcher = { test = 'packages/relay-service/src/local.test.ts', title = 'health, unknown paths, bad ids and missing upgrades are answered over HTTP' }
+
+[[mutant]]
+id = 'route: the relay takes messages of 64 MiB'
+file = 'packages/relay-channel/src/route.ts'
+find = 'maxMessageBytes = 32 *'
+replace = 'maxMessageBytes = 64 *'
+catcher = { test = 'packages/relay-channel/src/protected-records.test.ts', title = '''refuses to send a frame over 64 MiB, or one whose record is over the relay's 32 MiB, and spends no nonce on it''' }

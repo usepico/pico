@@ -1,0 +1,20 @@
+{
+  "name": "@usepico/relay-service",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    "./local": "./src/local.ts",
+    "./room": "./src/room.ts"
+  },
+  "dependencies": {
+    "@usepico/relay-channel": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/platform-bun": "catalog:",
+    "@effect/vitest": "catalog:",
+    "playwright": "catalog:",
+    "wrangler": "4.177.0"
+  }
+}

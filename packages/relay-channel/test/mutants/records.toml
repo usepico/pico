@@ -1,0 +1,112 @@
+select = [
+  'packages/relay-channel/src/protected-records.ts',
+  'packages/relay-channel/src/protected-records.test.ts',
+  'packages/relay-channel/test/bytes.ts',
+  'packages/relay-channel/src/noise/**',
+  'packages/relay-channel/src/route.ts',
+]
+
+[[mutant]]
+id = 'records: a frame the other end cannot inflate is sent'
+file = 'packages/relay-channel/src/protected-records.ts'
+find = 'if (frame.byteLength > MAX_FRAME_BYTES) throw new NoiseProtocolError("frame too large");'
+replace = ''
+catcher = { test = 'packages/relay-channel/src/protected-records.test.ts', title = 'refuses to send a frame over 64 MiB' }
+
+[[mutant]]
+id = 'records: a record the relay refuses is sent'
+file = 'packages/relay-channel/src/protected-records.ts'
+find = 'if (protectedRecordByteLength(payload.byteLength) > maxMessageBytes) {'
+replace = 'if (false) {'
+catcher = { test = 'packages/relay-channel/src/protected-records.test.ts', title = 'refuses to send a frame over 64 MiB' }
+
+[[mutant]]
+id = '''records: a record over the reader's limit is decrypted'''
+file = 'packages/relay-channel/src/protected-records.ts'
+find = 'if (record.byteLength > maxBytes) throw new NoiseProtocolError("record too large");'
+replace = ''
+catcher = { test = 'packages/relay-channel/src/protected-records.test.ts', title = '''refuses a record over the reader's limit before decrypting it, and a smaller one that inflates past it''' }
+
+[[mutant]]
+id = '''records: an inflated frame may pass the reader's limit'''
+file = 'packages/relay-channel/src/protected-records.ts'
+find = 'if (size > maxBytes)'
+replace = 'if (false)'
+catcher = { test = 'packages/relay-channel/src/protected-records.test.ts', title = 'rejects a compressed frame that inflates past the cap' }
+
+[[mutant]]
+id = 'records: a claimed length is allocated unchecked'
+file = 'packages/relay-channel/src/protected-records.ts'
+find = 'if (protectedRecordByteLength(chunk.totalLength) !== recordByteLength) {'
+replace = 'if (false) {'
+catcher = { test = 'packages/relay-channel/src/protected-records.test.ts', title = 'rejects a record whose header claims more bytes than it carries before allocating' }
+
+[[mutant]]
+id = 'records: a reserved flag passes'
+file = 'packages/relay-channel/src/protected-records.ts'
+find = 'if ((flags & ~(FLAG_FIRST | FLAG_FINAL | FLAG_COMPRESSED)) !== 0) {'
+replace = 'if (false) {'
+catcher = { test = 'packages/relay-channel/src/protected-records.test.ts', title = 'rejects reserved flags, invalid kind, changed kind, and changed total length' }
+
+[[mutant]]
+id = 'records: an unknown kind is binary'
+file = 'packages/relay-channel/src/protected-records.ts'
+find = 'if (byte === KIND_BINARY) return "binary";'
+replace = 'if (byte >= KIND_BINARY) return "binary";'
+catcher = { test = 'packages/relay-channel/src/protected-records.test.ts', title = 'rejects reserved flags, invalid kind, changed kind, and changed total length' }
+
+[[mutant]]
+id = 'records: the kind may change inside a record'
+file = 'packages/relay-channel/src/protected-records.ts'
+find = 'if (chunk.kind !== assembly.kind) {'
+replace = 'if (false) {'
+catcher = { test = 'packages/relay-channel/src/protected-records.test.ts', title = 'rejects reserved flags, invalid kind, changed kind, and changed total length' }
+
+[[mutant]]
+id = 'records: compression may change inside a record'
+file = 'packages/relay-channel/src/protected-records.ts'
+find = 'if (chunk.compressed !== assembly.compressed) {'
+replace = 'if (false) {'
+catcher = { test = 'packages/relay-channel/src/protected-records.test.ts', title = 'rejects a record whose compressed flag changes between chunks' }
+
+[[mutant]]
+id = 'records: an empty record passes as an empty frame'
+file = 'packages/relay-channel/src/protected-records.ts'
+find = 'if (assembly === null) throw new NoiseProtocolError("empty record");'
+replace = 'if (assembly === null) return { kind: "text", data: new Uint8Array(0) };'
+catcher = { test = 'packages/relay-channel/src/protected-records.test.ts', title = 'rejects zero chunks and trailing bytes' }
+
+[[mutant]]
+id = 'records: large frames are not compressed'
+file = 'packages/relay-channel/src/protected-records.ts'
+find = 'const deflated = deflateRaw(frame);'
+replace = 'const deflated = frame;'
+catcher = { test = 'packages/relay-channel/src/protected-records.test.ts', title = 'a text frame of 3145728 bytes travels compressed and round-trips' }
+
+[[mutant]]
+id = 'records: a frame deflate cannot shrink travels deflated'
+file = 'packages/relay-channel/src/protected-records.ts'
+find = 'return deflated.byteLength < frame.byteLength'
+replace = 'return deflated.byteLength > 0'
+catcher = { test = 'packages/relay-channel/src/protected-records.test.ts', title = 'a large frame travels uncompressed when deflate cannot shrink it' }
+
+[[mutant]]
+id = 'records: a corrupt compressed frame passes'
+file = 'packages/relay-channel/src/protected-records.ts'
+find = 'if (inflater.err !== 0) throw new NoiseProtocolError("invalid compressed frame");'
+replace = ''
+catcher = { test = 'packages/relay-channel/src/protected-records.test.ts', title = 'rejects corrupted and truncated compressed payloads as protocol errors' }
+
+[[mutant]]
+id = 'records: bytes after a compressed frame pass'
+file = 'packages/relay-channel/src/protected-records.ts'
+find = 'if (inflater.ended) throw new NoiseProtocolError("invalid compressed frame");'
+replace = ''
+catcher = { test = 'packages/relay-channel/src/protected-records.test.ts', title = 'rejects a compressed payload that is one byte after the end of the stream' }
+
+[[mutant]]
+id = 'records: chunks are one byte smaller'
+file = 'packages/relay-channel/src/protected-records.ts'
+find = 'MAX_CHUNK_DATA_BYTES = NOISE_MAX_MESSAGE_BYTES - NOISE_TAG_BYTES - HEADER_BYTES'
+replace = 'MAX_CHUNK_DATA_BYTES = NOISE_MAX_MESSAGE_BYTES - NOISE_TAG_BYTES'
+catcher = { test = 'packages/relay-channel/src/protected-records.test.ts', title = 'round-trips exactly one chunk' }

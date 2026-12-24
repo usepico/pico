@@ -1,0 +1,66 @@
+name: main
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# The workflow has no concurrency group: a later push must not cancel an earlier run, so that the first
+# red commit names the cause. The job names must differ from the pull request jobs, which are required
+# checks.
+jobs:
+  checks:
+    name: main checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/run-twice
+        with:
+          commands: |
+            bun run fmt:check
+            bun run lint
+            bun run typecheck
+
+  tests:
+    name: main tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          rust: true
+      - uses: ./.github/actions/run-twice
+        with:
+          commands: bun run test:all
+
+  report:
+    name: main report
+    needs: [checks, tests]
+    # A job that hits its timeout ends as cancelled, which failure() does not see.
+    if: ${{ !cancelled() && (needs.checks.result != 'success' || needs.tests.result != 'success') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    concurrency:
+      group: main-report
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: title
+        run: echo "title=main failed at ${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/report-failure
+        with:
+          label: main-failure
+          title: ${{ steps.title.outputs.title }}

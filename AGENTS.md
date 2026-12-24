@@ -127,8 +127,10 @@ bun run install:home --home /tmp/pico-dev    # builds pico, pico-launcher and pi
 
 GitHub Actions runs the tests. On a PR, the `tests` job runs the test files that import what the PR
 changes, or every fast test file when it changes `bun.lock`, a `package.json`, a tsconfig, a patch or
-a vitest config. The `slow-tests` job runs only the slow test files the PR adds or edits. The daily
-run runs every test and every mutant, and opens an issue labeled `daily-failure` when one fails.
+a vitest config. The `slow-tests` job runs only the slow test files the PR adds or edits. Each push to
+`main` runs the format, lint and type checks and every fast test, and opens an issue labeled
+`main-failure` when one fails; it blocks no PR. The daily run runs every test and every mutant, and
+opens an issue labeled `daily-failure` when one fails.
 
 A test file that takes more than 15 seconds on the PR runner, or starts a browser or Electron, is a
 slow test: name it `*.large.test.ts`. Before you push a change to what a slow test covers, run that

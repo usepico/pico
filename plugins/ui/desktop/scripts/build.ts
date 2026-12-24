@@ -13,6 +13,7 @@ const contentSecurityPolicy = [
   "worker-src 'self'",
   "connect-src 'self' ws://127.0.0.1:*",
   "style-src 'unsafe-inline'",
+  "img-src blob:",
 ].join("; ");
 
 const styles = `

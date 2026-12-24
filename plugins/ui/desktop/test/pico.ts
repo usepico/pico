@@ -117,8 +117,14 @@ const sayPrefix = "say: ";
 // The message the fake answers with text, word for word.
 export const saying = (text: string) => `${sayPrefix}${text}`;
 
-// Answers "tool: <command>" by thinking and then running the command with bash, and the bash result
-// with toolDone; "say: <text>" with the text; any other message with replyTo.
+const readPrefix = "read: ";
+
+// The message the fake answers by reading the file with read.
+export const reading = (path: string) => `${readPrefix}${path}`;
+
+// Answers "tool: <command>" by thinking and then running the command with bash, "read: <path>" by
+// reading the file, and the result of either with toolDone; "say: <text>" with the text; any other
+// message with replyTo.
 const scripted = (body: unknown, at: number): Reply => {
   const text = textOf(body);
   if (text.startsWith("tool: "))
@@ -126,6 +132,8 @@ const scripted = (body: unknown, at: number): Reply => {
       { type: "thinking", text: "I will run it.", signature: "sig" },
       called(`toolu_${at + 1}`, "bash", { command: text.slice("tool: ".length) }),
     ];
+  if (text.startsWith(readPrefix))
+    return [called(`toolu_${at + 1}`, "read", { path: text.slice(readPrefix.length) })];
   if (text.startsWith(sayPrefix)) return [said(text.slice(sayPrefix.length))];
   return [said(text === "" ? toolDone : replyTo(text))];
 };

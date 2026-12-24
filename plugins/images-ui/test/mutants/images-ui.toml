@@ -84,3 +84,11 @@ file = 'plugins/images-ui/src/index.ts'
 find = 'requires: [UiApi, ImagesApi]'
 replace = 'requires: [UiApi]'
 catcher = { test = 'plugins/images-ui/src/requires.test.ts', title = 'is on beside pico/ui and pico/images, and off without either' }
+
+[[mutant]]
+id = 'images-ui: an image is wider than the column it is in'
+file = 'plugins/images-ui/src/ui/image.module.css'
+find = '''  max-width: 100%;
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/images.large.test.ts', harness = 'vitest-large', title = 'shows the picture the model read once its row is opened, at its own size or as wide as the column, in a box that keeps its height, reads it once per opening and gives its object URL up on closing, while the page still loads no image from the web' }

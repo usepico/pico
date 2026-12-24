@@ -534,3 +534,32 @@ file = 'plugins/conversation-ui/src/ui/held-entries.ts'
 find = 'Stream.filter((now) => missingIn(now, seqs).length === 0),'
 replace = 'Stream.filter(() => false),'
 catcher = { test = 'plugins/conversation-ui/src/batch-content.test.ts', title = 'takes back that the content of a batch could not be loaded once the request of another batch that shares the entry brought it' }
+
+[[mutant]]
+id = "conversation-ui: a tool result's images are left out"
+file = 'plugins/conversation-ui/src/ui/row-views.ts'
+find = '''      images: Schema.optionalKey(Schema.Array(ImageRef)),
+'''
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/tool-images.test.ts', title = "shows the images of a tool result in the opened row, right after the result's text and in the result's order, also one that is there twice, and reads none of them while the row is closed" }
+
+[[mutant]]
+id = 'conversation-ui: an image that is twice in a result shows once'
+file = 'plugins/conversation-ui/src/ui/row-views.ts'
+find = 'key: `image ${index}`'
+replace = 'key: image.hash'
+catcher = { test = 'plugins/conversation-ui/src/tool-images.test.ts', title = "shows the images of a tool result in the opened row, right after the result's text and in the result's order, also one that is there twice, and reads none of them while the row is closed" }
+
+[[mutant]]
+id = 'conversation-ui: an image of a tool result does not name the tool'
+file = 'plugins/conversation-ui/src/ui/row-views.ts'
+find = 'alt: `Image from ${data.name}`'
+replace = 'alt: ""'
+catcher = { test = 'plugins/conversation-ui/src/tool-images.test.ts', title = "shows the images of a tool result in the opened row, right after the result's text and in the result's order, also one that is there twice, and reads none of them while the row is closed" }
+
+[[mutant]]
+id = "conversation-ui: a tool result's image shows nothing while images-ui is off"
+file = 'plugins/conversation-ui/src/ui/row-views.ts'
+find = '() => h.p.class(styles.action).children("The image is not available")'
+replace = '() => null'
+catcher = { test = 'plugins/ui/desktop/src/images.large.test.ts', harness = 'vitest-large', title = "waits for pico when the row is opened while it is away and shows the picture once it is back, says when the image's file is gone, and shows the result's text and one line in the picture's place once pico/images-ui is off" }

@@ -5,6 +5,8 @@ import * as Stream from "effect/Stream";
 import * as Subscription from "effect/ui/Subscription";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
+import { ImageRef } from "@usepico/images/api";
+import { Image } from "@usepico/images-ui/api";
 import { Markdown } from "@usepico/markdown-ui/api";
 import { Row, RowView, rowTypes } from "../api.ts";
 import { workedLabel } from "../duration.ts";
@@ -29,6 +31,7 @@ const ToolCall = Schema.Struct({
     Schema.Struct({
       failed: Schema.Boolean,
       text: Schema.optionalKey(Schema.String),
+      images: Schema.optionalKey(Schema.Array(ImageRef)),
       action: Schema.optionalKey(Schema.String),
       output: Schema.optionalKey(Schema.Json),
     }),
@@ -210,6 +213,13 @@ const ToolCallView = Html.component({
             )
             .attr("aria-label", "Result")
             .children(resultText(data.result) ?? missing),
+          data.result?.images?.map((image, index) =>
+            Image.render(h, {
+              key: `image ${index}`,
+              props: { image, alt: `Image from ${data.name}` },
+              fallback: () => h.p.class(styles.action).children("The image is not available"),
+            }),
+          ),
           data.result?.action !== undefined &&
             h.p
               .class(styles.action)

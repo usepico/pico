@@ -187,3 +187,4 @@ export const builtFrom = (checkout: string, home: string) =>
     );
     return { file, version, pluginsLoaded } satisfies Built;
   });
+// throwaway

@@ -176,6 +176,7 @@ describe("the phone's stack of pages", () => {
         phone.endSlides();
         yield* settled(() => phone.shown().length === 1);
         expect(phone.title()).toBe("Sessions");
+        expect(phone.shown()).toStrictEqual([home]);
         expect(phone.inView()).toStrictEqual([home]);
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
@@ -281,6 +282,24 @@ describe("the phone's stack of pages", () => {
         yield* settled(() => phone.shown().length === 1);
         expect(phone.shown()).toStrictEqual([home]);
         expect(phone.shown()[0]?.style.transform).toBe("");
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
+    "gives touches to the page that comes into view alone, from the start of its slide",
+    () =>
+      Effect.gen(function* () {
+        const phone = yield* show;
+        phone.button("Open a page")?.click();
+        yield* settled(() => phone.button("acme/todo/list") !== undefined);
+        phone.button("acme/todo/list")?.click();
+        const [home, page] = phone.shown();
+        expect(phone.inView()).toStrictEqual([page]);
+        phone.endSlides();
+        phone.button("Back")?.click();
+        expect(phone.inView()).toStrictEqual([home]);
+        phone.endSlides();
+        expect(phone.inView()).toStrictEqual([home]);
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 

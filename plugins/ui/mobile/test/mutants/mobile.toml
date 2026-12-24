@@ -128,7 +128,7 @@ catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "st
 id = "phone pages: a covered page takes touches"
 file = 'plugins/ui/mobile/src/page/stack/pages.ts'
 find = 'elementOf(page).inert = page !== top;'
-replace = ''
+replace = 'elementOf(page).inert = false;'
 catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "starts on the session list with the menu, pushes the page a plugin offers there, and goes back to the list, which kept its element" }
 
 [[mutant]]
@@ -405,3 +405,10 @@ file = 'plugins/ui/mobile/src/page/stack/pages.ts'
 find = 'if (event.touches.length > 1) return letGo(event);'
 replace = 'if (event.touches.length > 1) return;'
 catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "puts the page back when a second finger comes down, and stays when that one lifts" }
+
+[[mutant]]
+id = "phone pages: a page that slides off takes touches"
+file = 'plugins/ui/mobile/src/page/stack/pages.ts'
+find = 'giveTouchesToTop(before);'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "gives touches to the page that comes into view alone, from the start of its slide" }

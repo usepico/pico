@@ -60,13 +60,15 @@ export const showStack = (
         menu.show(button, (feature, props) => open({ feature, props, where: "tab", caller: null })),
     });
 
+    const giveTouchesToTop = (pages: Stack) => {
+      const top = topOf(stack);
+      for (const page of pages) elementOf(page).inert = page !== top;
+    };
+
     const settle = () => {
       leaving = undefined;
       const top = topOf(stack);
-      for (const page of stack) {
-        elementOf(page).classList.toggle("pico-covered", page !== top);
-        elementOf(page).inert = page !== top;
-      }
+      for (const page of stack) elementOf(page).classList.toggle("pico-covered", page !== top);
       run(roots.keepOnly((id) => [...stack, leaving].some((page) => page?.id === id)));
     };
 
@@ -87,6 +89,7 @@ export const showStack = (
           container.append(elementOf(page));
           run(roots.show(page.id, page.tab));
         }
+      giveTouchesToTop(before);
       store.save(next.slice(1).map(({ tab }) => tab));
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
       bar.show(next);
@@ -155,6 +158,7 @@ export const showStack = (
       yield* roots.show(page.id, page.tab);
     }
     bar.show(stack);
+    giveTouchesToTop(stack);
     settle();
 
     yield* Effect.forkScoped(

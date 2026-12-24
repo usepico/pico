@@ -38,6 +38,7 @@ export const Broken = Plugin.api("test/broken", {
       stream: true,
       output: Schema.String,
     }),
+    // @effect-diagnostics-next-line schemaNumber:off -- this action streams NaN
     nan: Action.query({ description: "Stream NaN.", stream: true, output: Schema.Number }),
     balk: Action.query({
       description: "Stream the text; decoding the text interrupts itself.",

@@ -50,7 +50,7 @@ const lint = (files: Record<string, string>) => {
     [join(repo, "node_modules", ".bin", "knip"), "--reporter", "json", "--no-config-hints"],
     { cwd: root },
   );
-  const { issues } = Schema.decodeUnknownSync(Report)(result.stdout.toString());
+  const { issues } = Schema.decodeSync(Report)(result.stdout.toString());
   return {
     exitCode: result.exitCode,
     problems: issues

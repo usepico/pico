@@ -57,7 +57,7 @@ const reason = (cause: unknown): string => (cause instanceof Error ? cause.messa
 const consistentBytes = (fs: FileSystem.FileSystem, file: string) =>
   Effect.gen(function* () {
     const walOf = Effect.flatMap(fs.exists(`${file}-wal`), (exists) =>
-      exists ? Effect.map(fs.readFile(`${file}-wal`), Option.some) : Effect.succeedNone,
+      exists ? Effect.asSome(fs.readFile(`${file}-wal`)) : Effect.succeedNone,
     );
     const salt = Option.match({
       onNone: () => "none",

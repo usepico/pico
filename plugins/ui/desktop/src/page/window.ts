@@ -27,7 +27,7 @@ const elementById = (id: string) => {
   return element;
 };
 
-export const deviceDb = () => DeviceDb(new URL("worker.js", location.href).href);
+export const deviceDb = DeviceDb(new URL("worker.js", location.href).href);
 
 // Shows pico/ui's default theme at once, then the Spaces, Panels and tabs in #layout, the shell's
 // status in #root, and the theme and stylesheets of the plugins.

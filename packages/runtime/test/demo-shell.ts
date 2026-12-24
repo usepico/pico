@@ -188,7 +188,7 @@ const main = Effect.gen(function* () {
   yield* say(`after stop, group ${stopped.pgid}:\n  ${alive(stopped.pgid).join("\n  ")}`);
   const exit = yield* until(
     Effect.flatMap(fs.exists(`${stopped.path}/exit`), (there) =>
-      there ? fs.readFileString(`${stopped.path}/exit`) : Effect.succeed(undefined),
+      there ? fs.readFileString(`${stopped.path}/exit`) : Effect.undefined,
     ),
   );
   yield* say(`while pico is stopped the command ends; exit file: ${Formatter.formatJson(exit)}`);

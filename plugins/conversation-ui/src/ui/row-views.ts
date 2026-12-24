@@ -19,8 +19,8 @@ const Text = Schema.Struct({ text: Schema.String });
 const Thought = Schema.Struct({ text: Schema.optionalKey(Schema.String) });
 const Steps = Schema.Struct({
   items: Schema.Array(Row),
-  openedAt: Schema.Number,
-  closedAt: Schema.NullOr(Schema.Number),
+  openedAt: Schema.Finite,
+  closedAt: Schema.NullOr(Schema.Finite),
 });
 const ToolCall = Schema.Struct({
   name: Schema.String,
@@ -42,7 +42,7 @@ const RunEnd = Schema.Union([
 const dataOf =
   <S extends Schema.Codec<unknown, unknown>>(schema: S) =>
   (row: Row) =>
-    Option.getOrUndefined(Schema.decodeUnknownOption(schema)(row.data)) as S["Type"] | undefined;
+    Option.getOrUndefined(Schema.decodeOption(schema)(row.data)) as S["Type"] | undefined;
 
 const textData = dataOf(Text);
 const thoughtData = dataOf(Thought);
@@ -225,7 +225,7 @@ const ToolCallView = Html.component({
   },
 });
 
-const StepsMessage = UiSchema.TaggedEnum({ Toggled: {}, Ticked: { now: Schema.Number } });
+const StepsMessage = UiSchema.TaggedEnum({ Toggled: {}, Ticked: { now: Schema.Finite } });
 
 const now = Stream.tick("1 second").pipe(
   Stream.mapEffect(() => Clock.currentTimeMillis),
@@ -235,7 +235,7 @@ const now = Stream.tick("1 second").pipe(
 const StepsView = Html.component({
   name: "StepsRow",
   props: RowProps,
-  model: Schema.Struct({ open: Schema.Boolean, now: Schema.Number }),
+  model: Schema.Struct({ open: Schema.Boolean, now: Schema.Finite }),
   message: StepsMessage,
 }).make({
   init: () => ({ open: false, now: 0 }),

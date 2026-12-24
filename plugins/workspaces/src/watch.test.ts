@@ -13,6 +13,7 @@ const itemsOf = <A>(stream: Stream.Stream<A, ActionFailed>) =>
   Effect.gen(function* () {
     const items = yield* Queue.unbounded<A>();
     yield* Effect.forkScoped(Stream.runForEach(stream, (item) => Queue.offer(items, item)));
+    // @effect-diagnostics-next-line returnEffectInGen:off -- callers run the take once per item
     return Queue.take(items);
   });
 

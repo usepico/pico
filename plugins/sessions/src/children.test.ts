@@ -33,6 +33,7 @@ const pairsOf = Effect.gen(function* () {
   const items = yield* Queue.unbounded<ReadonlyArray<Pair>>();
   const pairs = yield* Actions.subscribe(SessionsApi.actions.children, {});
   yield* Effect.forkScoped(Stream.runForEach(pairs, (item) => Queue.offer(items, item)));
+  // @effect-diagnostics-next-line returnEffectInGen:off -- callers run the take once per item
   return Queue.take(items);
 });
 

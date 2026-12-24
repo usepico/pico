@@ -163,10 +163,9 @@ describe("pico/pi's pi-ai load", () => {
       yield* Deferred.await(loading);
       fake.answer([reply([{ type: "text", text: "先看一下电源" }])]);
       const answers = yield* Effect.forkChild(
-        Effect.all(
-          ["打印机打印不了", "还是不行"].map((text) =>
-            call({ model: gpt5, messages: [user(text)] }),
-          ),
+        Effect.forEach(
+          ["打印机打印不了", "还是不行"],
+          (text) => call({ model: gpt5, messages: [user(text)] }),
           { concurrency: "unbounded" },
         ),
       );

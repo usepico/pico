@@ -72,7 +72,7 @@ export const restylesUser = UiPlugin.define(UiPlugin.api("acme/bubbles-ui", {}),
 
 const Session = Html.component({
   name: "Session",
-  props: Schema.Struct({ session: Schema.Number }),
+  props: Schema.Struct({ session: Schema.Finite }),
   model: Schema.Struct({}),
   message: Schema.Never,
 }).make({ init: () => ({}), update: ($) => $.model, view: (h) => h.p(String(h.props.session)) });

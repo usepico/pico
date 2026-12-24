@@ -55,10 +55,11 @@ launchWindow({
     KeyValueStore.KeyValueStore,
     Effect.gen(function* () {
       const store = yield* KeyValueStore.KeyValueStore;
+      const services = yield* Effect.context();
       const hooks: Hooks = {
         layers,
         setStoredLayout: (value) =>
-          Effect.runPromise(
+          Effect.runPromiseWith(services)(
             store.set(`${homeKeys(launchIn(location.search))}pico/ui/layout`, value),
           ),
         delayWrites: (millis) => {
@@ -74,5 +75,5 @@ launchWindow({
             : Effect.delay(store.set(key, value), `${delay} millis`),
       });
     }),
-  ).pipe(Layer.provide(deviceDb())),
+  ).pipe(Layer.provide(deviceDb)),
 });

@@ -92,9 +92,10 @@ export const runCell = <R>(
       });
       kernel.send({ type: "cell", cell, code });
       ended = yield* Effect.raceFirst(
-        Effect.catch(read, () =>
-          Effect.succeed<Ended>({ _tag: "Exited", ending: kernel.ending() ?? "exited" }),
-        ),
+        Effect.orElseSucceed(read, (): Ended => ({
+          _tag: "Exited",
+          ending: kernel.ending() ?? "exited",
+        })),
         Effect.as(
           computeTimer(seconds, () => inFlight, signals),
           {

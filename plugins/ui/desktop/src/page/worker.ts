@@ -9,8 +9,9 @@ declare const self: Parameters<typeof OpfsWorker.run>[0]["port"];
 Effect.runFork(
   OpfsWorker.run({ port: self, dbName: "device.db" }).pipe(
     Effect.catchCause((cause) =>
-      Effect.sync(() =>
-        self.postMessage(Schema.encodeSync(WorkerFailed)(["failed", String(Cause.squash(cause))])),
+      Schema.encodeEffect(WorkerFailed)(["failed", String(Cause.squash(cause))]).pipe(
+        Effect.map((message) => self.postMessage(message)),
+        Effect.orDie,
       ),
     ),
   ),

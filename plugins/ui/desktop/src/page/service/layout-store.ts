@@ -70,9 +70,9 @@ export class LayoutStore extends Context.Service<
           Stream.runDrain,
         );
         yield* Effect.acquireRelease(
-          Effect.sync(() =>
+          Effect.map(Effect.context(), (services) =>
             Object.assign(globalThis, {
-              [layoutWritten]: () => Effect.runPromise(offeredEnded),
+              [layoutWritten]: () => Effect.runPromiseWith(services)(offeredEnded),
             }),
           ),
           () => Effect.sync(() => Reflect.deleteProperty(globalThis, layoutWritten)),

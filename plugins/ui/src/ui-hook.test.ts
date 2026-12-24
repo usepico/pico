@@ -1,6 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
@@ -44,7 +43,7 @@ const run = (
     const [first = [], ...later] = sets;
     const loaded = yield* SubscriptionRef.make<UiPlugin.Contributions>({ handlers: first });
     const runner = yield* items.runner.pipe(
-      Effect.provide(Layer.succeed(UiPlugin.Loaded, { changes: SubscriptionRef.changes(loaded) })),
+      Effect.provideService(UiPlugin.Loaded, { changes: SubscriptionRef.changes(loaded) }),
     );
     const given = yield* runner(Stream.fromIterable(values)).pipe(
       Stream.take(values.length + later.length),

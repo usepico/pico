@@ -15,6 +15,7 @@ export const WorkApi = Plugin.api("test/work", {
     fail: Action.command({ description: "Fail.", output: Schema.String }),
     crash: Action.command({ description: "Die.", output: Schema.String }),
     odd: Action.query({ description: "Return a fraction as an integer.", output: Schema.Int }),
+    // @effect-diagnostics-next-line schemaNumber:off -- this action returns Infinity
     huge: Action.query({ description: "Return Infinity.", output: Schema.Number }),
     hold: Action.command({ description: "Run until interrupted.", output: Schema.String }),
     quit: Action.command({ description: "Interrupt itself.", output: Schema.String }),
@@ -44,7 +45,7 @@ export const WorkApi = Plugin.api("test/work", {
     ticks: Action.query({
       description: "Stream 1, 2 and 3 as strings.",
       stream: true,
-      output: Schema.NumberFromString,
+      output: Schema.FiniteFromString,
     }),
   },
 });

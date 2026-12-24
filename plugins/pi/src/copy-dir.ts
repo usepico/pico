@@ -15,7 +15,7 @@ export const clear = (fs: FileSystem.FileSystem, dir: string) =>
 export const ownDir = (fs: FileSystem.FileSystem, dir: string) =>
   Effect.gen(function* () {
     const entry = yield* fs.lstat(dir).pipe(
-      Effect.map(Option.some),
+      Effect.asSome,
       Effect.catchIf(
         (error) => error.reason._tag === "NotFound",
         () => Effect.succeedNone,

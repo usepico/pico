@@ -60,7 +60,7 @@ const todo = Effect.map(
 class Greeting extends Feature.Service<Greeting>()("acme/greet/hello", {
   props: Schema.Struct({
     name: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed("anonymous"))),
-    times: Schema.NumberFromString.pipe(Schema.withDecodingDefaultKey(Effect.succeed("1"))),
+    times: Schema.FiniteFromString.pipe(Schema.withDecodingDefaultKey(Effect.succeed("1"))),
   }),
 }) {}
 

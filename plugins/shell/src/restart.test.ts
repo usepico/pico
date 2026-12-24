@@ -264,7 +264,7 @@ describe("a daemon restart", () => {
             yield* polled(
               Effect.flatMap(commandDirs(dir), (all) =>
                 all.length === 0
-                  ? Effect.succeed(undefined)
+                  ? Effect.undefined
                   : Effect.map(groupPids(all[0]?.pgid ?? 0), (pids) =>
                       pids.length >= 3 ? true : undefined,
                     ),

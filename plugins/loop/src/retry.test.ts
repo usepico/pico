@@ -229,7 +229,7 @@ describe("a run that cannot read its session", () => {
 
 describe("a run that breaks while an input waits", () => {
   const readsAfter = Schema.is(
-    Schema.Struct({ session: Schema.Literal(S1), after: Schema.Number }),
+    Schema.Struct({ session: Schema.Literal(S1), after: Schema.Finite }),
   );
   // Blocks the loop's reads of S1 that start after a seq, `denials` of them once `armed` is set.
   const denyReads = (denials: number) => {

@@ -89,7 +89,7 @@ export const admit = (
     const checking = yield* Effect.forkDetach(
       checkCall(call, live.parent?.call, input).pipe(
         Effect.flatMap((checked) =>
-          Schema.decodeUnknownEffect(action.input)(checked, { onExcessProperty: "error" }).pipe(
+          Schema.decodeEffect(action.input)(checked, { onExcessProperty: "error" }).pipe(
             Effect.mapError((error) =>
               failure("invalid", `invalid input for ${name}: ${issueOf(error)}`),
             ),

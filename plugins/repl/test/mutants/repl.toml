@@ -98,12 +98,8 @@ catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'answers what it pr
 [[mutant]]
 id = 'repl: a cell that throws answers as one that succeeds'
 file = 'plugins/repl/src/index.ts'
-find = '''
-                  return cell.ended._tag === "Ok"
-                    ? text'''
-replace = '''
-                  return cell.ended._tag !== "TimedOut"
-                    ? text'''
+find = 'return cell.ended._tag === "Ok" ? text'
+replace = 'return cell.ended._tag !== "TimedOut" ? text'
 catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'answers what it printed and the value of its last expression, awaited when it is a promise, or the error it throws, keeping the last 30000 characters of them together, cut between whole characters, and shows the value of a trailing assignment but not of a trailing declaration' }
 
 [[mutant]]
@@ -161,6 +157,13 @@ file = 'plugins/repl/kernel/main.ts'
 find = 'const names = Object.keys(globalThis).filter((name) => !baseline.has(name));'
 replace = 'const names = Object.keys(globalThis).filter((name) => !baseline.has(name)).slice(0, 200);'
 catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'keeps its top-level names for later cells of its session only, and the first cell after reset: true lists every name the old kernel had, however many' }
+
+[[mutant]]
+id = "repl: a cell whose kernel exits does not say how it exited"
+file = 'plugins/repl/src/cell.ts'
+find = 'ending: kernel.ending() ?? "exited",'
+replace = 'ending: "exited",'
+catcher = { test = 'plugins/repl/src/cells.test.ts', title = "whose kernel exits fails at once with how it exited while a process the cell started holds the kernel's output open, and within seconds, closing its end of the output, when that process left the kernel's process group" }
 
 [[mutant]]
 id = "repl: a kernel's exit waits for the processes holding its output"

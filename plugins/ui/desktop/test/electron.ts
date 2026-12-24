@@ -30,7 +30,7 @@ const buildApp = async (dir: string) => {
     naming: "main.js",
   });
   if (!entry.success) throw new AggregateError(entry.logs, "the test entry build failed");
-  const app = Schema.decodeUnknownSync(PackageJson)(await Bun.file(`${dir}/package.json`).text());
+  const app = Schema.decodeSync(PackageJson)(await Bun.file(`${dir}/package.json`).text());
   await Bun.write(
     `${dir}/${testApp}/package.json`,
     `${JSON.stringify({ ...app, main: "main.js" })}\n`,

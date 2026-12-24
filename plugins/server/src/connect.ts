@@ -1,3 +1,4 @@
+import * as Cause from "effect/Cause";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -88,8 +89,11 @@ const disconnected = (error: RpcClientError.RpcClientError) =>
     ? Effect.die(error)
     : Effect.fail(new Disconnected({ detail: error.message }));
 
+const closed = new Disconnected({ detail: "the connection closed" });
+
 const opened = (transport: Transport, endpoint: Endpoint) =>
   Effect.gen(function* () {
+    const scope = yield* Effect.scope;
     const pingTimedOut = yield* Ref.make(false);
     const protocol = yield* Layer.build(
       RpcClient.layerProtocolSocket({
@@ -112,10 +116,17 @@ const opened = (transport: Transport, endpoint: Endpoint) =>
         orElse: () => Effect.fail(new NotRunning({ reason: noAnswer(endpoint) })),
       }),
     );
+    // When its scope closes, the RPC client interrupts requests whose callers nothing interrupted.
+    const isClosed = <E>(cause: Cause.Cause<E>) =>
+      scope.state._tag === "Closed" && Cause.hasInterruptsOnly(cause);
+    const call = (payload: Parameters<typeof rpc.Call>[0]) =>
+      rpc.Call(payload).pipe(
+        Effect.catch(disconnected),
+        Effect.catchCauseIf(isClosed, () => Effect.fail(closed)),
+      );
     const client: Client = {
       call: (action, input, { timeout } = {}) => {
-        if (timeout === undefined)
-          return rpc.Call({ action, input }).pipe(Effect.catch(disconnected));
+        if (timeout === undefined) return call({ action, input });
         const millis = Math.ceil(Duration.toMillis(timeout));
         if (!Number.isFinite(millis) || millis <= 0)
           return Effect.succeed<Outcome>({
@@ -123,9 +134,7 @@ const opened = (transport: Transport, endpoint: Endpoint) =>
             code: "invalid",
             message: `invalid timeout for ${action}: pico/server needs a finite timeout above zero, not ${Duration.format(timeout)}`,
           });
-        return rpc
-          .Call({ action, input, timeout: Duration.millis(millis) })
-          .pipe(Effect.catch(disconnected));
+        return call({ action, input, timeout: Duration.millis(millis) });
       },
       subscribe: (action, input) =>
         inChildScope(
@@ -141,12 +150,14 @@ const opened = (transport: Transport, endpoint: Endpoint) =>
                   : Effect.die("pico/server sent Ready twice"),
               ),
               Stream.catchTag("RpcClientError", (error) => Stream.fromEffect(disconnected(error))),
+              Stream.catchCauseIf(isClosed, () => Stream.fail(closed)),
             );
           }).pipe(
             Effect.catchTags({
               RpcClientError: disconnected,
               Done: () => Effect.die("pico/server ended a subscription before Ready"),
             }),
+            Effect.catchCauseIf(isClosed, () => Effect.fail(closed)),
           ),
         ),
     };

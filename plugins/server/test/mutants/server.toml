@@ -69,8 +69,8 @@ catcher = { test = 'plugins/server/src/serve.test.ts', title = "answers a Call w
 [[mutant]]
 id = 'server: the client drops the timeout of a call'
 file = 'plugins/server/src/connect.ts'
-find = '.Call({ action, input, timeout: Duration.millis(millis) })'
-replace = '.Call({ action, input })'
+find = 'call({ action, input, timeout: Duration.millis(millis) })'
+replace = 'call({ action, input })'
 catcher = { test = 'plugins/server/src/serve.test.ts', title = "answers a Call with the kernel's outcome: the output, invalid input, an unknown action, and a timeout" }
 
 [[mutant]]
@@ -164,6 +164,46 @@ catcher = { test = 'plugins/server/src/disconnect.test.ts', title = 'interrupts 
 file = 'plugins/server/src/serve.ts'
 find = 'import type * as Scope from "effect/Scope";'
 replace = 'import * as Scope from "effect/Scope";'
+
+[[mutant]]
+id = 'server: a call is interrupted when its connection closes'
+file = 'plugins/server/src/connect.ts'
+find = '''
+        Effect.catch(disconnected),
+        Effect.catchCauseIf(isClosed, () => Effect.fail(closed)),
+'''
+replace = '''
+        Effect.catch(disconnected),
+'''
+catcher = { test = 'plugins/server/src/disconnect.test.ts', title = 'ends a call that waits for its answer, and a later call, with Disconnected' }
+
+[[mutant]]
+id = 'server: a subscribe before Ready is interrupted when its connection closes'
+file = 'plugins/server/src/connect.ts'
+find = '''
+            }),
+            Effect.catchCauseIf(isClosed, () => Effect.fail(closed)),
+'''
+replace = '''
+            }),
+'''
+catcher = { test = 'plugins/server/src/disconnect.test.ts', title = 'ends a subscription that waits for Ready, and a later subscription, with Disconnected' }
+
+[[mutant]]
+id = 'server: an open subscription is interrupted when its connection closes'
+file = 'plugins/server/src/connect.ts'
+find = '''
+              Stream.catchCauseIf(isClosed, () => Stream.fail(closed)),
+'''
+replace = ''
+catcher = { test = 'plugins/server/src/disconnect.test.ts', title = 'ends an open subscription with Disconnected, after the items it got' }
+
+[[mutant]]
+id = 'server: the client takes an interrupt on an open connection for a closed connection'
+file = 'plugins/server/src/connect.ts'
+find = 'scope.state._tag === "Closed" && Cause.hasInterruptsOnly(cause)'
+replace = 'Cause.hasInterruptsOnly(cause)'
+catcher = { test = 'plugins/server/src/disconnect.test.ts', title = 'leaves a call its caller interrupts and a subscription whose scope its caller closes interrupted, and ends both on the server' }
 
 [[mutant]]
 id = 'server: a Call accepts keys the protocol does not define'

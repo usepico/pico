@@ -88,11 +88,12 @@ const row = (type: string, key: string, seqs: ReadonlyArray<Seq>, data: Schema.J
 // entries into its own rows and keeps every other row in place. An input is a user row, or stays a
 // seed row when it carries a notice from a plugin; each text part of a model result is an
 // assistant row, and its thinking and tool call parts, with each tool call's result, join the
-// steps row of the work since the last row it did not fold. A run that ended Interrupted or Failed
-// gets a run-end row; run-start, model, resume, archive, a run that ended Done and a model error
-// show nothing, as the run-end row of a failed run holds its error. A tool result answers the
-// first unanswered call with its id in the last reply that made a call with that id, as pico/loop
-// pairs them, and stays a seed row when no such call waits for it.
+// steps row of the work since the last row it did not fold. A switch of the model gets a
+// model-switch row; the model entry pico/loop/create writes is no switch, and only it has a key. A
+// run that ended Interrupted or Failed gets a run-end row; run-start, resume, archive, a run that
+// ended Done and a model error show nothing, as the run-end row of a failed run holds its error. A
+// tool result answers the first unanswered call with its id in the last reply that made a call with
+// that id, as pico/loop pairs them, and stays a seed row when no such call waits for it.
 export const foldRows = (rows: ReadonlyArray<Row>): ReadonlyArray<Row> => {
   const out: Array<Row | Steps> = [];
   let open: Steps | undefined;
@@ -135,7 +136,9 @@ export const foldRows = (rows: ReadonlyArray<Row>): ReadonlyArray<Row> => {
           : row(rowTypes.user, each.key, each.seqs, { text: entry.data.text }),
         at,
       );
-    else if (entry.kind === "model-result") {
+    else if (entry.kind === "model") {
+      if (seed.key === null) shown(row(rowTypes.modelSwitch, each.key, each.seqs, entry.data), at);
+    } else if (entry.kind === "model-result") {
       if (entry.data._tag === "Reply") {
         const calls = new Map<string, Array<Call>>();
         entry.data.content.forEach((part, index) => {

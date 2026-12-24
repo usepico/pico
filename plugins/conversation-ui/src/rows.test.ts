@@ -210,13 +210,67 @@ describe("pico/conversation-ui's init handler", () => {
     ]);
   });
 
-  it("ends the steps at a row it does not fold, so the rows stay oldest first, and lets a model entry between steps stay out of the way", () => {
+  it("gives each switch of the model a row in its place with the model and its effort, also one that changes only the effort, and none to the model the session was created with", () => {
+    const sol = { provider: "fake", model: "sol" };
+    const high = { ...sol, effort: "high" };
+    const rows = folded([
+      entry(1, 1000, "model", { model }, "model"),
+      input(2, 2000, "before"),
+      entry(3, 3000, "model", { model: sol }),
+      entry(4, 4000, "model", { model: high }),
+      input(5, 5000, "after"),
+    ]);
+    expect(rows).toStrictEqual([
+      row("2", "pico/conversation-ui/user", [2], { text: "before" }),
+      row("3", "pico/conversation-ui/model-switch", [3], { model: sol }),
+      row("4", "pico/conversation-ui/model-switch", [4], { model: high }),
+      row("5", "pico/conversation-ui/user", [5], { text: "after" }),
+    ]);
+  });
+
+  it("ends the steps at a switch during a run, gives the results after it to their calls in the steps before it, and opens new steps for the work after it", () => {
+    const call = (id: string) => ({ type: "call", id, name: "bash", input: {} });
+    const result = (seq: number, at: number, id: string) =>
+      entry(seq, at, "tool-result", { call: id, failed: false, text: `result of ${id}` });
+    const rows = folded([
+      input(1, 1000, "go"),
+      reply(2, 2000, [call("a"), call("b")]),
+      result(3, 3000, "a"),
+      entry(4, 4000, "model", { model }),
+      result(5, 5000, "b"),
+      reply(6, 6000, [call("c")]),
+      result(7, 7000, "c"),
+      reply(8, 8000, [{ type: "text", text: "Done" }]),
+    ]);
+    const answered = (id: string) => ({
+      data: { id, result: { failed: false, text: `result of ${id}` } },
+    });
+    expect(rows.map(({ key, type, seqs }) => `${key} ${type} ${seqs.join(",")}`)).toStrictEqual([
+      "1 pico/conversation-ui/user 1",
+      "2:0 pico/conversation-ui/steps 2,3,5",
+      "4 pico/conversation-ui/model-switch 4",
+      "6:0 pico/conversation-ui/steps 6,7",
+      "8:0 pico/conversation-ui/assistant 8",
+    ]);
+    expect(rows[1]?.data).toMatchObject({
+      items: [answered("a"), answered("b")],
+      openedAt: 1000,
+      closedAt: 4000,
+    });
+    expect(rows[3]?.data).toMatchObject({
+      items: [answered("c")],
+      openedAt: 5000,
+      closedAt: 8000,
+    });
+  });
+
+  it("ends the steps at a row it does not fold, so the rows stay oldest first, and lets a resume entry between steps stay out of the way", () => {
     const call = (id: string) => ({ type: "call", id, name: "bash", input: {} });
     const theirs = row("x", "acme/notes-ui/notes", [9], ["a"]);
     const seeds = seedRows([
       input(1, 1000, "go"),
       reply(2, 2000, [call("a")]),
-      entry(3, 2500, "model", { model }, "model"),
+      entry(3, 2500, "resume", {}),
       entry(4, 3000, "tool-result", { call: "a", failed: false, text: "one" }),
       entry(5, 4000, "rewind", { input: 1 }),
       reply(6, 5000, [call("b")]),

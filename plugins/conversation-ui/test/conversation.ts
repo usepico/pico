@@ -1,7 +1,7 @@
 // Shows pico/conversation-ui's Conversation in a happy-dom element the way the window does: every
 // given UI plugin's Features in the root's context and their rows hook handlers in UiPlugin.Loaded,
 // which the test can change while the root keeps its context, over a Daemon double whose transcript
-// the test fills, and whose details and pico/loop/send calls it records.
+// the test fills, and whose details, pico/models/list and pico/loop/send calls it records.
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Latch from "effect/Latch";
@@ -18,6 +18,7 @@ import { Conversation } from "@usepico/conversation-ui/api";
 import { outlined, withoutNative } from "@usepico/conversation-ui/outline";
 import { s1 } from "@usepico/conversation-ui/testing";
 import conversationUi from "@usepico/conversation-ui/ui";
+import type { ModelsApi } from "@usepico/models/api";
 import { Entry, SessionId } from "@usepico/transcript/api";
 import { Daemon, type DaemonFailed, Layout, UiPlugin } from "@usepico/ui/client";
 import type { Element as DomElement, Window } from "happy-dom";
@@ -26,6 +27,8 @@ export type DetailsInput = {
   readonly session: string;
   readonly seqs: ReadonlyArray<number>;
 };
+
+type ModelList = typeof ModelsApi.actions.list;
 
 // Above the seqs of s1Stored.
 let seq = 100;
@@ -87,6 +90,9 @@ export const daemonDouble = Effect.gen(function* () {
   const { call, ...sends } = sendDouble();
   const asked: Array<DetailsInput> = [];
   const failures: Array<DaemonFailed> = [];
+  const lists: Array<ModelList["input"]["Type"]> = [];
+  let models: ModelList["output"]["Type"] | DaemonFailed = [];
+  const listing = yield* Latch.make(true);
   const answering = yield* Latch.make(true);
   let offline = false;
   const details = (input: DetailsInput) => {
@@ -104,11 +110,21 @@ export const daemonDouble = Effect.gen(function* () {
         )
       : Effect.fail(failure);
   };
+  const list = (input: ModelList["input"]["Type"]) =>
+    Effect.suspend(() => {
+      if (!offline) lists.push(input);
+      const answer: typeof models = offline
+        ? { _tag: "Offline", reason: "pico/server stopped" }
+        : models;
+      return listing.whenOpen("_tag" in answer ? Effect.fail(answer) : Effect.succeed(answer));
+    });
   const daemon = Daemon.of({
     call: ((action: { readonly name: string }, input: never) =>
       action.name === "pico/conversation-ui/details"
         ? details(input)
-        : (call as typeof Daemon.Service.call)(action as never, input)) as never,
+        : action.name === "pico/models/list"
+          ? list(input)
+          : (call as typeof Daemon.Service.call)(action as never, input)) as never,
     subscribe: ((action: { readonly name: string }) =>
       action.name === "pico/conversation-ui/outline"
         ? Stream.fromQueue(outline)
@@ -129,6 +145,10 @@ export const daemonDouble = Effect.gen(function* () {
     failDetailsNext: (failure: DaemonFailed) => Effect.sync(() => void failures.push(failure)),
     // Details answers once the latch is open.
     answering,
+    lists,
+    listModels: (answer: typeof models) => Effect.sync(() => void (models = answer)),
+    // pico/models/list answers once the latch is open.
+    listing,
     disconnect: Effect.sync(() => {
       offline = true;
     }),

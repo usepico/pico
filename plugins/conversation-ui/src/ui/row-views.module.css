@@ -7,23 +7,6 @@
   white-space: nowrap;
 }
 
-.user {
-  display: flex;
-  justify-content: flex-end;
-}
-
-.bubble {
-  max-width: 80%;
-  margin: 0;
-  padding: 6px 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--card);
-  color: var(--card-foreground);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
 .assistant {
   margin: 0;
   white-space: pre-wrap;

@@ -133,7 +133,7 @@ export const foldRows = (rows: ReadonlyArray<Row>): ReadonlyArray<Row> => {
       shown(
         entry.data.notice === true
           ? each
-          : row(rowTypes.user, each.key, each.seqs, { text: entry.data.text }),
+          : row(rowTypes.user, each.key, each.seqs, Struct.pick(entry.data, ["text", "images"])),
         at,
       );
     else if (entry.kind === "model") {

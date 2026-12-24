@@ -4,19 +4,19 @@ import * as Effect from "effect/Effect";
 import type * as Schema from "effect/Schema";
 import { sessionId, settled } from "@usepico/composer-ui/testing";
 import { imagesUi } from "@usepico/images-ui/testing";
-import { clickText, daemonDouble, entry, show, stepsOf, withImages } from "../test/conversation.ts";
+import {
+  clickText,
+  daemonDouble,
+  entry,
+  imageOf,
+  show,
+  stepsOf,
+  withImages,
+} from "../test/conversation.ts";
 
 const s1 = sessionId(1);
 const model = { provider: "anthropic", model: "claude-fable-5" };
 const usage = { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 };
-
-const imageOf = (hash: string) => ({
-  session: s1,
-  hash: hash.repeat(64),
-  mime: "image/png",
-  width: 40,
-  height: 20,
-});
 
 // The entries of a run that called look once, with the given images in its result.
 const looked = (images?: ReadonlyArray<Schema.Json>) => [
@@ -75,7 +75,9 @@ it.effect(
   "shows the images of a tool result in the opened row, right after the result's text and in the result's order, also one that is there twice, and reads none of them while the row is closed",
   () =>
     Effect.gen(function* () {
-      const { read, readClosed, detail } = yield* opened(["b", "a", "b"].map(imageOf));
+      const { read, readClosed, detail } = yield* opened(
+        ["b", "a", "b"].map((hash) => imageOf(hash)),
+      );
       expect(readClosed).toStrictEqual([]);
       expect(read).toStrictEqual(["b", "a", "b"]);
       const image = "Image from look";

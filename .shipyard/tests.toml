@@ -387,7 +387,7 @@ desktop-electron = [
   "test:large plugins/ui/desktop/src/app.large.test.ts plugins/ui/desktop/src/layout.large.test.ts plugins/ui/desktop/src/close.large.test.ts plugins/ui/desktop/src/focus.large.test.ts plugins/ui/desktop/src/menu.large.test.ts plugins/ui/desktop/src/fallback.large.test.ts",
 ]
 conversation-electron = [
-  "test:large plugins/ui/desktop/src/conversation.large.test.ts plugins/ui/desktop/src/theme.large.test.ts plugins/ui/desktop/src/markdown.large.test.ts plugins/ui/desktop/src/conversation-crash.large.test.ts plugins/ui/desktop/src/conversation-content.large.test.ts",
+  "test:large plugins/ui/desktop/src/conversation.large.test.ts plugins/ui/desktop/src/theme.large.test.ts plugins/ui/desktop/src/markdown.large.test.ts plugins/ui/desktop/src/conversation-crash.large.test.ts plugins/ui/desktop/src/conversation-content.large.test.ts plugins/ui/desktop/src/images.large.test.ts",
 ]
 relay-wrangler = ["test:all packages/relay-service/src/wrangler.test.ts"]
 relay-browser = ["test:large packages/relay-service/src/browser.large.test.ts"]

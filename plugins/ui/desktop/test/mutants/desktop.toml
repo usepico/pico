@@ -1114,3 +1114,18 @@ file = 'plugins/ui/desktop/src/page/layout/menu.ts'
 find = 'element("p", "pico-menu-empty", "Nothing to open")'
 replace = 'element("p", "pico-menu-problem", "Nothing to open")'
 catcher = { test = 'plugins/ui/desktop/src/theme.large.test.ts', harness = 'vitest-large', title = 'says in the muted color that the + menu has nothing to open' }
+
+[[mutant]]
+id = 'desktop window: it shows no image'
+file = 'plugins/ui/desktop/scripts/build.ts'
+find = '''  "img-src blob:",
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/images.large.test.ts', harness = 'vitest-large', title = 'shows the picture the model read once its row is opened, at its own size or as wide as the column, in a box that keeps its height, reads it once per opening and gives its object URL up on closing, while the page still loads no image from the web' }
+
+[[mutant]]
+id = 'desktop window: it loads images from the web'
+file = 'plugins/ui/desktop/scripts/build.ts'
+find = '"img-src blob:"'
+replace = '"img-src blob: https:"'
+catcher = { test = 'plugins/ui/desktop/src/images.large.test.ts', harness = 'vitest-large', title = 'shows the picture the model read once its row is opened, at its own size or as wide as the column, in a box that keeps its height, reads it once per opening and gives its object URL up on closing, while the page still loads no image from the web' }

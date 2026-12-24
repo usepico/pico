@@ -2,7 +2,7 @@
 
 Shows one session's conversation in the desktop window: the user's messages and the replies, with the work between them folded into one row and each switch of the model as one line, above the message field of `pico/composer-ui`.
 
-Owns: the Features `pico/conversation-ui/conversation`, `pico/conversation-ui/row-list` and `pico/conversation-ui/<type>/row-view` for the row types it draws, the rows hook `pico/conversation-ui/rows`, the terms row and outline, a session's entries without the thinking texts, tool inputs and tool results, and the row types under `pico/conversation-ui/`.
+Owns: the Features `pico/conversation-ui/conversation`, `pico/conversation-ui/row-list` and `pico/conversation-ui/<type>/row-view` for the row types `user`, `assistant`, `steps`, `thinking`, `tool-call`, `model-switch` and `run-end`, the rows hook `pico/conversation-ui/rows`, the terms row and outline, a session's entries without the thinking texts, tool inputs and tool results, and the row types under `pico/conversation-ui/`.
 
 Rules for other plugins:
 

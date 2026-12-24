@@ -4,7 +4,9 @@ import * as Effect from "effect/Effect";
 import type { ModelRef } from "@usepico/models/api";
 import * as TestClock from "effect/testing/TestClock";
 import { settled } from "@usepico/composer-ui/testing";
+import { ConversationUi } from "@usepico/conversation-ui/api";
 import { s1 } from "@usepico/conversation-ui/testing";
+import { UiPlugin } from "@usepico/ui/client";
 import { daemonDouble, entry, idle, model, rowsOf, said, show } from "../test/conversation.ts";
 
 const listed = (provider: string, id: string, name: string) => ({
@@ -19,6 +21,15 @@ const switched = (to: ModelRef) => entry(s1, "model", { model: to });
 const sol = { provider: "fake", model: "sol" };
 const user = (text: string) => `pico/conversation-ui/user: User ${text}`;
 const line = (text: string) => `pico/conversation-ui/model-switch: ${text}`;
+
+// A UI plugin that drops the switches from the conversation while it is loaded.
+const withoutSwitches = UiPlugin.define(UiPlugin.api("acme/no-switches-ui", {}), {
+  hooks: [
+    ConversationUi.hooks.rows.on("filter", (rows) =>
+      rows.filter((row) => row.type !== "pico/conversation-ui/model-switch"),
+    ),
+  ],
+});
 
 describe("a switch of the model", () => {
   it.effect(
@@ -89,22 +100,37 @@ describe("a switch of the model", () => {
   );
 
   it.effect(
-    "keeps the model's id when the list fails, asks no more, and leaves the rest of the conversation as it is",
+    "keeps the model's id when the list fails, asks no more while a switch shows, leaves the rest of the conversation as it is, and asks again when a switch shows after none did",
     () =>
       Effect.gen(function* () {
         const daemon = yield* daemonDouble;
         yield* daemon.listModels({ _tag: "Failed", message: "no plugin has pico/models/list" });
         yield* daemon.commit([said("before"), switched(sol), said("after")]);
-        const { element } = yield* show(daemon, s1);
+        const { element, load } = yield* show(daemon, s1);
         yield* settled(() => daemon.lists.length > 0);
+        yield* daemon.listModels([listed("fake", "sol", "GPT-6.2 Sol")]);
+        yield* daemon.commit([switched({ ...sol, effort: "high" })]);
         yield* TestClock.adjust("1 minute");
         yield* idle;
         expect(rowsOf(element)).toStrictEqual([
           user("before"),
           line("Switched to sol"),
           user("after"),
+          line("Switched to sol · High"),
         ]);
         expect(daemon.lists).toHaveLength(1);
+
+        yield* load([withoutSwitches]);
+        yield* settled(() => rowsOf(element).length === 2);
+        yield* load([]);
+        yield* settled(() => rowsOf(element)[1] === line("Switched to GPT-6.2 Sol"));
+        expect(rowsOf(element)).toStrictEqual([
+          user("before"),
+          line("Switched to GPT-6.2 Sol"),
+          user("after"),
+          line("Switched to GPT-6.2 Sol · High"),
+        ]);
+        expect(daemon.lists).toHaveLength(2);
       }).pipe(Effect.scoped),
   );
 

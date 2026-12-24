@@ -663,7 +663,7 @@ id = 'conversation-ui: a switch asks for the models again after the list failed'
 file = 'plugins/conversation-ui/src/ui/model-switch.ts'
 find = 'while: ({ _tag }) => _tag === "Offline",'
 replace = 'while: () => true,'
-catcher = { test = 'plugins/conversation-ui/src/model-switch.test.ts', title = "keeps the model's id when the list fails, asks no more, and leaves the rest of the conversation as it is" }
+catcher = { test = 'plugins/conversation-ui/src/model-switch.test.ts', title = "keeps the model's id when the list fails, asks no more while a switch shows, leaves the rest of the conversation as it is, and asks again when a switch shows after none did" }
 
 [[mutant]]
 id = "conversation-ui: a switch keeps the model's id once pico is back"
@@ -671,3 +671,10 @@ file = 'plugins/conversation-ui/src/ui/model-switch.ts'
 find = 'while: ({ _tag }) => _tag === "Offline",'
 replace = 'while: () => false,'
 catcher = { test = 'plugins/conversation-ui/src/model-switch.test.ts', title = "shows the model's id while pico cannot be reached, and its name within a second of pico being back" }
+
+[[mutant]]
+id = "conversation-ui: a failed list of the models counts as an empty one, so no later switch asks again"
+file = 'plugins/conversation-ui/src/ui/model-switch.ts'
+find = 'Effect.mapError((failed) => (failed._tag === "Failed" ? failed.message : failed.reason)),'
+replace = 'Effect.orElseSucceed(() => []),'
+catcher = { test = 'plugins/conversation-ui/src/model-switch.test.ts', title = "keeps the model's id when the list fails, asks no more while a switch shows, leaves the rest of the conversation as it is, and asks again when a switch shows after none did" }

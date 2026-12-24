@@ -44,7 +44,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   timeout: "3 minutes",
 })("a switch of the model in the desktop window", (it) => {
   it.effect(
-    "shows as one line in its place as it happens, with the model's name and effort and one list of the models, and in the same place with the model's id after pico and the window restart with pico/models off",
+    "shows as one line in its place as it happens, with the model's name and effort and one list of the models, the same after pico and the window restart, and with the model's id once pico/models is off",
     () =>
       Effect.gen(function* () {
         const home = yield* picoHomeWith();
@@ -92,19 +92,24 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           `Agent ${replyTo("second")}`,
           `Switched to ${sonnet}`,
         ];
-        expect(yield* rowTexts(first)).toStrictEqual(
-          rowsWith("Claude Opus 5.5", "Claude Sonnet 5"),
-        );
+        const named = rowsWith("Claude Opus 5.5", "Claude Sonnet 5");
+        expect(yield* rowTexts(first)).toStrictEqual(named);
         expect(lists()).toBe(1);
 
         yield* quit(first);
         yield* daemon.stop;
+        const restarted = yield* startDaemon(home);
+        const second = yield* launch(home.home, userData);
+        yield* shown(second, "Switched to Claude Sonnet 5");
+        expect(yield* rowTexts(second)).toStrictEqual(named);
+
+        yield* restarted.stop;
         const file = `${home.home}/user/pico.toml`;
         const off = '[plugins."@usepico/models"]\nenabled = false\n';
         yield* writeFile(file, `${yield* readFile(file)}${off}`);
         const again = yield* startDaemon(home);
         expect(again.report).toMatch(/^@usepico\/models .* off +disabled in pico\.toml$/mu);
-        const second = yield* launch(home.home, userData);
+        yield* promise(() => second.page.reload());
         yield* shown(second, "Switched to claude-sonnet-5");
         expect(yield* rowTexts(second)).toStrictEqual(
           rowsWith("claude-opus-5-5", "claude-sonnet-5"),

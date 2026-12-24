@@ -1,0 +1,153 @@
+import * as Effect from "effect/Effect";
+import * as FiberSet from "effect/FiberSet";
+import * as Queue from "effect/Queue";
+import * as Stream from "effect/Stream";
+import { type OpenRequest, Plugins } from "@usepico/ui-page/front-end";
+import { makeMenu } from "@usepico/ui-page/menu";
+import { makeTabRoots } from "@usepico/ui-page/roots";
+import { StackStore } from "../service/stack-store.ts";
+import { makeBar } from "./bar.ts";
+import { down, goesBack, moved, none, type Point, progress, type Swipe } from "./edge-swipe.ts";
+import { makeSlide } from "./slide.ts";
+import { back, opened, type Page, restored, type Stack, start, topOf } from "./stack.ts";
+
+// The stack of pages in container under the bar, with the Layout.open requests of plugin components
+// carried out on it in order. Every change is saved to the device database, and the saved stack is
+// shown at start.
+export const showStack = (
+  { bar: header, pages: container }: { readonly bar: HTMLElement; readonly pages: HTMLElement },
+  requests: Queue.Dequeue<OpenRequest>,
+) =>
+  Effect.gen(function* () {
+    const roots = yield* makeTabRoots;
+    const store = yield* StackStore;
+    const { plugins } = yield* Plugins;
+    const run = yield* FiberSet.makeRuntime<never, unknown, never>();
+    const slide = makeSlide();
+    const menu = makeMenu(header);
+
+    // Ids are never reused, so a closed page's content cannot come back under a new page.
+    let made = 0;
+    const newId = () => {
+      made += 1;
+      return `page-${made}`;
+    };
+
+    let stack: Stack = start;
+    let swipe: Swipe = none;
+
+    const elementOf = (page: Page) => roots.elementOf(page.id);
+
+    const bar = makeBar(header, {
+      back: () => goTo(back(stack)),
+      menu: (button) =>
+        menu.show(button, (feature, props) => open({ feature, props, where: "tab", caller: null })),
+    });
+
+    const settle = () => {
+      const top = topOf(stack);
+      for (const page of stack) {
+        elementOf(page).classList.toggle("pico-covered", page !== top);
+        elementOf(page).inert = page !== top;
+      }
+      run(roots.keepOnly((id) => stack.some((page) => page.id === id)));
+    };
+
+    const swiped = () => ({ top: elementOf(topOf(stack)), under: elementOf(topOf(back(stack))) });
+
+    // Shows next. The page in view slides off when it closes and uncovers another, from where the finger
+    // left it, and a new page slides in over it.
+    const goTo = (next: Stack, from?: number) => {
+      if (swipe._tag === "Dragging") slide.clear(swiped());
+      swipe = none;
+      slide.finish();
+      const before = stack;
+      const [old, top] = [topOf(before), topOf(next)];
+      stack = next;
+      if (old === top) return;
+      for (const page of next)
+        if (!before.includes(page)) {
+          container.append(elementOf(page));
+          run(roots.show(page.id, page.tab));
+        }
+      store.save(next.slice(1).map(({ tab }) => tab));
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      bar.show(next);
+      if (next.includes(old))
+        slide.move(
+          { top: elementOf(top), under: elementOf(old) },
+          { from: 1, to: 0, ended: settle },
+        );
+      else if (before.includes(top))
+        slide.move(
+          { top: elementOf(old), under: elementOf(top) },
+          { from: from ?? 0, to: 1, ended: settle },
+        );
+      else settle();
+    };
+
+    const open = (request: OpenRequest) => goTo(opened(stack, request, newId()));
+
+    const pointOf = (event: TouchEvent): Point | undefined => {
+      const touch = event.touches[0];
+      return touch === undefined
+        ? undefined
+        : { x: touch.clientX, y: touch.clientY, at: event.timeStamp };
+    };
+    container.addEventListener(
+      "touchstart",
+      (event) => {
+        const point = pointOf(event);
+        if (point === undefined || event.touches.length !== 1 || stack.length < 2) return;
+        slide.finish();
+        swipe = down(point);
+      },
+      { passive: true },
+    );
+    container.addEventListener(
+      "touchmove",
+      (event) => {
+        const point = pointOf(event);
+        if (point === undefined) return;
+        swipe = moved(swipe, point);
+        if (swipe._tag !== "Dragging") return;
+        event.preventDefault();
+        slide.place(swiped(), progress(swipe, container.clientWidth));
+      },
+      { passive: false },
+    );
+    const lifted = (event: TouchEvent) => {
+      const ended = swipe;
+      swipe = none;
+      if (ended._tag !== "Dragging") return;
+      const width = container.clientWidth;
+      const from = progress(ended, width);
+      if (event.type === "touchend" && goesBack(ended, { width, at: event.timeStamp }))
+        goTo(back(stack), from);
+      else slide.move(swiped(), { from, to: 0, ended: settle });
+    };
+    container.addEventListener("touchend", lifted);
+    container.addEventListener("touchcancel", lifted);
+
+    stack = restored(yield* store.load, newId);
+    for (const page of stack) {
+      container.append(elementOf(page));
+      yield* roots.show(page.id, page.tab);
+    }
+    bar.show(stack);
+    settle();
+
+    yield* Effect.forkScoped(
+      Effect.forever(
+        Effect.flatMap(Queue.take(requests), (request) => Effect.sync(() => open(request))),
+      ),
+    );
+    yield* Effect.forkScoped(
+      Stream.runForEach(plugins, (list) =>
+        Effect.andThen(
+          Effect.sync(() => menu.update(list)),
+          roots.showPlugins(list),
+        ),
+      ),
+    );
+  });

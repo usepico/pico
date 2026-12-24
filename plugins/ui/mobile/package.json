@@ -1,0 +1,31 @@
+{
+  "name": "@usepico/ui-mobile",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./capacitor-env": "./scripts/capacitor-env.ts",
+    "./edge-swipe": "./src/page/stack/edge-swipe.ts",
+    "./front-end": "./src/page/service/front-end.ts",
+    "./home-mirror": "./scripts/home-mirror.ts",
+    "./page": "./src/page/page.ts",
+    "./pages": "./src/page/stack/pages.ts",
+    "./phone": "./src/page/phone.ts",
+    "./stack": "./src/page/stack/stack.ts",
+    "./stack-store": "./src/page/service/stack-store.ts",
+    "./view": "./src/page/view/status.ts"
+  },
+  "dependencies": {
+    "@capacitor/core": "catalog:",
+    "@capacitor/ios": "catalog:",
+    "@usepico/server": "workspace:*",
+    "@usepico/ui": "workspace:*",
+    "@usepico/ui-page": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@acme/todo": "workspace:*",
+    "@capacitor/cli": "catalog:",
+    "@effect/platform-bun": "catalog:",
+    "happy-dom": "catalog:"
+  }
+}

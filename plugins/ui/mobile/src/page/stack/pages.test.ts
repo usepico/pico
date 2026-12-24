@@ -1,0 +1,366 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Layer from "effect/Layer";
+import * as KeyValueStore from "effect/persistence/KeyValueStore";
+import * as Queue from "effect/Queue";
+import * as Scope from "effect/Scope";
+import * as Stream from "effect/Stream";
+import { type OpenRequest, type Plugin, Plugins } from "@usepico/ui-page/front-end";
+import { showStack } from "@usepico/ui-mobile/pages";
+import { StackStore } from "@usepico/ui-mobile/stack-store";
+import { todoOver } from "../../../test/plugins.ts";
+
+const stackKey = "/home/a/server/pico/ui/stack";
+
+const deviceStore = StackStore.layer("/home/a/server/").pipe(
+  Layer.provideMerge(KeyValueStore.layerMemory),
+);
+
+const width = 400;
+
+interface Slide {
+  readonly page: Element;
+  readonly from: string;
+  readonly to: string;
+  readonly end: () => void;
+}
+
+// The slides the pages were asked to make, each running until the test ends it.
+let slides: Array<Slide> = [];
+let reducedMotion = false;
+
+// happy-dom lays nothing out, draws no animation and has no popover.
+beforeEach(() => {
+  slides = [];
+  reducedMotion = false;
+  Element.prototype.animate = function (this: Element, frames) {
+    const [from, to] = (frames as Array<{ readonly transform: string }>).map((f) => f.transform);
+    const animation = { onfinish: null as (() => void) | null, cancel: () => {} };
+    slides.push({
+      page: this,
+      from: from ?? "",
+      to: to ?? "",
+      end: () => animation.onfinish?.(),
+    });
+    return animation as never;
+  };
+  window.matchMedia = () => ({ matches: reducedMotion }) as MediaQueryList;
+  HTMLElement.prototype.showPopover = () => {};
+  HTMLElement.prototype.hidePopover = () => {};
+  Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, value: width });
+});
+afterEach(() => {
+  Reflect.deleteProperty(HTMLElement.prototype, "clientWidth");
+});
+
+const settled = (check: () => boolean) =>
+  Effect.yieldNow.pipe(Effect.repeat({ until: check, times: 1_000 }));
+
+const list = { feature: "acme/todo/list", props: {} };
+const item = (id: string) => ({ feature: "acme/todo/item", props: { id } });
+
+// Shows the phone's stack in a fresh document until the returned close, over the device store of the
+// caller's context, with the todo fixture as its one plugin.
+const show = Effect.gen(function* () {
+  const requests = yield* Queue.unbounded<OpenRequest>();
+  const todo: Plugin = yield* todoOver(requests);
+  const scope = yield* Scope.make();
+  const bar = document.createElement("header");
+  const pages = document.createElement("main");
+  document.body.replaceChildren(bar, pages);
+  yield* showStack({ bar, pages }, requests).pipe(
+    Effect.provideService(Plugins, Plugins.of({ plugins: Stream.make([todo]) })),
+    Scope.provide(scope),
+  );
+  const shown = () => [...pages.querySelectorAll<HTMLElement>(".pico-tab")];
+  const inView = () => shown().filter((page) => !page.inert);
+  const button = (label: string) =>
+    [...document.querySelectorAll("button")].find(
+      (each) => !each.hidden && (each.getAttribute("aria-label") ?? each.textContent) === label,
+    );
+  const title = () => bar.querySelector("h1")?.textContent;
+  const endSlides = () => {
+    for (const slide of slides.splice(0)) slide.end();
+  };
+  return {
+    pages,
+    shown,
+    inView,
+    button,
+    title,
+    endSlides,
+    open: (tab: { readonly feature: string; readonly props: unknown }) =>
+      Effect.gen(function* () {
+        const before = title();
+        const count = shown().length;
+        yield* Queue.offer(requests, { ...tab, where: "tab", caller: null });
+        yield* settled(() => title() !== before || shown().length !== count);
+        endSlides();
+      }),
+    // A finger that goes through these points, 16 ms apart, and leaves the screen after the last.
+    touch: (points: ReadonlyArray<readonly [x: number, y: number]>, ending = "touchend") => {
+      const at = (type: string, [x, y]: readonly [number, number], n: number) => {
+        const touch = { clientX: x, clientY: y } as Touch;
+        const event = new TouchEvent(type, {
+          cancelable: true,
+          bubbles: true,
+          touches: type === "touchend" ? [] : [touch],
+        });
+        Object.defineProperty(event, "timeStamp", { value: n * 16 });
+        pages.dispatchEvent(event);
+        return event.defaultPrevented;
+      };
+      const taken = points.map((point, n) => at(n === 0 ? "touchstart" : "touchmove", point, n));
+      return {
+        taken,
+        places: shown().map((page) => page.style.transform),
+        lift: () => at(ending, points.at(-1) ?? [0, 0], points.length),
+      };
+    },
+    close: Scope.close(scope, Exit.void),
+  };
+});
+
+const stored = (check: (json: string) => boolean) =>
+  Effect.gen(function* () {
+    const store = yield* KeyValueStore.KeyValueStore;
+    yield* Effect.andThen(Effect.yieldNow, store.get(stackKey)).pipe(
+      Effect.repeat({ until: (json) => json !== undefined && check(json), times: 1_000 }),
+    );
+  });
+
+describe("the phone's stack of pages", () => {
+  it.effect(
+    "starts on the session list with the menu, pushes the page a plugin offers there, and goes back to the list, which kept its element",
+    () =>
+      Effect.gen(function* () {
+        const phone = yield* show;
+        expect([phone.title(), phone.button("Back")]).toStrictEqual(["Sessions", undefined]);
+        const [home] = phone.shown();
+        phone.button("Open a page")?.click();
+        yield* settled(() => phone.button("acme/todo/list") !== undefined);
+        phone.button("acme/todo/list")?.click();
+        phone.endSlides();
+        yield* settled(() => phone.pages.querySelector("input") !== null);
+        expect([phone.title(), phone.button("Open a page")]).toStrictEqual(["list", undefined]);
+        expect(phone.inView()).toStrictEqual([phone.shown()[1]]);
+
+        phone.button("Back")?.click();
+        phone.endSlides();
+        yield* settled(() => phone.shown().length === 1);
+        expect(phone.title()).toBe("Sessions");
+        expect(phone.inView()).toStrictEqual([home]);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
+    "puts a page a component opens on top of its own, and one it opens with replace in its own place, so back leaves out the replaced one",
+    () =>
+      Effect.gen(function* () {
+        const phone = yield* show;
+        yield* phone.open(list);
+        const press = (label: string) =>
+          Effect.gen(function* () {
+            yield* settled(() => phone.button(label) !== undefined);
+            const before = phone.title();
+            phone.button(label)?.click();
+            yield* settled(() => phone.title() !== before);
+            phone.endSlides();
+          });
+        yield* press("buy milk");
+        expect(phone.title()).toBe("item");
+        yield* press("Edit here");
+        expect(phone.title()).toBe("edit");
+        yield* settled(() => phone.shown().length === 3);
+        yield* press("Back");
+        expect(phone.title()).toBe("list");
+        yield* press("Back");
+        expect(phone.title()).toBe("Sessions");
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
+    "shows the same stack when it starts again, the top page in view, with why a page whose plugin is gone shows nothing",
+    () =>
+      Effect.gen(function* () {
+        const first = yield* show;
+        yield* first.open(list);
+        yield* first.open({ feature: "acme/gone/page", props: { id: "1" } });
+        yield* stored((json) => json.includes("acme/gone/page"));
+        yield* first.close;
+
+        const second = yield* show;
+        yield* settled(() => second.inView()[0]?.textContent !== "");
+        expect(second.shown().length).toBe(3);
+        expect(second.title()).toBe("page");
+        expect(second.inView().map((page) => page.textContent)).toStrictEqual([
+          "no plugin provides acme/gone/page",
+        ]);
+        second.button("Back")?.click();
+        second.endSlides();
+        expect(second.title()).toBe("list");
+        yield* second.open(item("2"));
+        yield* settled(() => second.shown().length === 3);
+        expect(new Set(second.shown().map((page) => page.dataset["tab"])).size).toBe(3);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect("starts on the session list when the stored stack cannot be read", () =>
+    Effect.gen(function* () {
+      const store = yield* KeyValueStore.KeyValueStore;
+      for (const damaged of ["{", '{"feature":"acme/todo/list"}', '[{"props":{}}]', ""]) {
+        yield* store.set(stackKey, damaged);
+        const phone = yield* show;
+        expect([phone.title(), phone.shown().length]).toStrictEqual(["Sessions", 1]);
+        yield* phone.close;
+      }
+    }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
+    "slides a new page in from the right and a closed one out to the right, and keeps the closed one until it is off the screen",
+    () =>
+      Effect.gen(function* () {
+        const phone = yield* show;
+        phone.button("Open a page")?.click();
+        yield* settled(() => phone.button("acme/todo/list") !== undefined);
+        phone.button("acme/todo/list")?.click();
+        const [home, page] = phone.shown();
+        expect(slides.map(({ page, from, to }) => ({ page, from, to }))).toStrictEqual([
+          { page, from: "translateX(100%)", to: "translateX(0%)" },
+          { page: home, from: "translateX(0%)", to: "translateX(-30%)" },
+        ]);
+        phone.endSlides();
+        phone.button("Back")?.click();
+        expect(slides.map(({ page, from, to }) => ({ page, from, to }))).toStrictEqual([
+          { page, from: "translateX(0%)", to: "translateX(100%)" },
+          { page: home, from: "translateX(-30%)", to: "translateX(0%)" },
+        ]);
+        yield* Effect.yieldNow.pipe(Effect.repeat({ times: 100 }));
+        expect(phone.shown()).toStrictEqual([home, page]);
+        phone.endSlides();
+        yield* settled(() => phone.shown().length === 1);
+        expect(phone.shown()).toStrictEqual([home]);
+        expect(phone.shown()[0]?.style.transform).toBe("");
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect("ends a slide that still runs when another page opens or closes", () =>
+    Effect.gen(function* () {
+      const phone = yield* show;
+      yield* phone.open(list);
+      phone.button("Back")?.click();
+      phone.button("Open a page")?.click();
+      yield* settled(() => phone.button("acme/todo/list") !== undefined);
+      phone.button("acme/todo/list")?.click();
+      yield* settled(() => phone.shown().length === 2);
+      const [home, page] = phone.shown();
+      expect(slides.slice(2).map((slide) => slide.page)).toStrictEqual([page, home]);
+      expect(phone.shown().map(({ style }) => style.transform)).toStrictEqual([
+        "translateX(0%)",
+        "translateX(100%)",
+      ]);
+      for (const slide of slides.splice(2)) slide.end();
+      expect(phone.shown().map(({ style }) => style.transform)).toStrictEqual(["", ""]);
+    }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect("moves no page when the phone asks for reduced motion", () =>
+    Effect.gen(function* () {
+      reducedMotion = true;
+      const phone = yield* show;
+      phone.button("Open a page")?.click();
+      yield* settled(() => phone.button("acme/todo/list") !== undefined);
+      phone.button("acme/todo/list")?.click();
+      expect(slides).toStrictEqual([]);
+      expect(phone.inView()).toStrictEqual([phone.shown()[1]]);
+    }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+});
+
+describe("a swipe from the left edge", () => {
+  it.effect(
+    "takes the page with the finger over the one below, and goes back from where the finger left it",
+    () =>
+      Effect.gen(function* () {
+        const phone = yield* show;
+        yield* phone.open(list);
+        const swipe = phone.touch([
+          [10, 300],
+          [30, 302],
+          [150, 310],
+          [330, 310],
+        ]);
+        expect(swipe.taken).toStrictEqual([false, true, true, true]);
+        expect(swipe.places).toStrictEqual(["translateX(-7.5%)", "translateX(75%)"]);
+        expect(phone.title()).toBe("list");
+        swipe.lift();
+        expect(phone.title()).toBe("Sessions");
+        expect(slides.map(({ from, to }) => [from, to])).toStrictEqual([
+          ["translateX(75%)", "translateX(100%)"],
+          ["translateX(-7.5%)", "translateX(0%)"],
+        ]);
+        phone.endSlides();
+        yield* settled(() => phone.shown().length === 1);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
+    "puts the page back when it ends early or iOS takes the touch away, and leaves a scroll and the session list alone",
+    () =>
+      Effect.gen(function* () {
+        const phone = yield* show;
+        const right = [
+          [10, 300],
+          [30, 300],
+          [330, 300],
+        ] as const;
+        expect(phone.touch(right).taken).toStrictEqual([false, false, false]);
+        yield* phone.open(list);
+        const back = [
+          ["translateX(5%)", "translateX(0%)"],
+          ["translateX(-28.5%)", "translateX(-30%)"],
+        ];
+        phone
+          .touch([
+            [10, 300],
+            [30, 300],
+            [60, 300],
+            [50, 300],
+          ])
+          .lift();
+        expect(slides.map(({ from, to }) => [from, to])).toStrictEqual(back);
+        phone.endSlides();
+        phone.touch(right, "touchcancel").lift();
+        expect(slides.map(({ to }) => to)).toStrictEqual(["translateX(0%)", "translateX(-30%)"]);
+        phone.endSlides();
+        const scroll = phone.touch([
+          [10, 300],
+          [14, 330],
+          [330, 340],
+        ]);
+        scroll.lift();
+        expect([scroll.taken, slides]).toStrictEqual([[false, false, false], []]);
+        expect(phone.title()).toBe("list");
+        expect(phone.inView()).toStrictEqual([phone.shown()[1]]);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect("ends where the page is when another page opens under the finger", () =>
+    Effect.gen(function* () {
+      const phone = yield* show;
+      yield* phone.open(list);
+      const swipe = phone.touch([
+        [10, 300],
+        [30, 300],
+        [330, 300],
+      ]);
+      yield* phone.open(item("1"));
+      swipe.lift();
+      expect(phone.title()).toBe("item");
+      expect(phone.shown().map((page) => page.style.transform)).toStrictEqual(["", "", ""]);
+    }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+});

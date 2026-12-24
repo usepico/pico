@@ -140,7 +140,7 @@ const scripted = (body: unknown, at: number): Reply => {
 };
 
 // A home with this checkout's plugins, whose pico/pi calls the fake, and pico.toml's extra
-// tables after its own.
+// tables after its own. requests holds what the fake was asked.
 export const picoHomeWith = (extraToml = "") =>
   Effect.gen(function* () {
     const plugins = yield* FirstParty;
@@ -163,7 +163,7 @@ export const picoHomeWith = (extraToml = "") =>
       `${home}/state/plugins.json`,
       yield* readFile(`${plugins}/state/plugins.json`),
     );
-    return { dir, home, env: { ANTHROPIC_BASE_URL: base, HOME: dir } };
+    return { dir, home, env: { ANTHROPIC_BASE_URL: base, HOME: dir }, requests: fake.requests };
   });
 
 const readyLine = /^pico-daemon ready$/mu;

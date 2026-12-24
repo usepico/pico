@@ -167,7 +167,7 @@ describe("deleting a session", () => {
           dir,
           yield* scriptedModels,
           // Two removes of one tree at a time do not clash every time, so one session proves little.
-          Effect.forEach([..."ABCDE"], (last) =>
+          Effect.forEach(["A", "B", "C", "D", "E"], (last) =>
             Effect.gen(function* () {
               const session = SessionId.make(`${S1.slice(0, -1)}${last}`);
               yield* opened(session);

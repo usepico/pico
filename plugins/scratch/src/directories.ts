@@ -43,7 +43,7 @@ export const scratchDirectories = (data: string) =>
       Effect.flatMap(newUlid, (id) =>
         fs.rename(directoryOf(session), `${directoryOf(session)}.removing-${id}`),
       ).pipe(Effect.catchReason("PlatformError", "NotFound", () => Effect.void));
-    // Two removes of one tree at a time fail with EPERM on macOS, and an interrupt does not stop fs.rm.
+    // An interrupt does not stop fs.rm, and of two on one tree one fails with EPERM or answers too early.
     const removeMoved = (name: string) =>
       Effect.flatMap(
         Effect.forkDetach(removal.withPermit(removeTree(fs, `${data}/${name}`))),

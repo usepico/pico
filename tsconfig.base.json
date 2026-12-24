@@ -25,6 +25,7 @@
         "namespaceImportPackages": ["effect"],
         "ignoreEffectErrorsInTscExitCode": false,
         "ignoreEffectWarningsInTscExitCode": false,
+        "ignoreEffectSuggestionsInTscExitCode": false,
         "allowedUnstableApis": [
           "@effect/platform-bun",
           "@effect/sql-sqlite-bun",
@@ -60,7 +61,8 @@
           "globalTimers": "error",
           "globalFetch": "error",
           "globalFetchInEffect": "error",
-          "cryptoRandomUUID": "error"
+          "cryptoRandomUUID": "error",
+          "flatMapConditionalToFilterOrFail": "off"
         },
         "overrides": [
           {

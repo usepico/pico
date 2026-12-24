@@ -11,7 +11,8 @@ afterEach(() => {
 });
 
 // Typechecks the given files with the repo's tsconfig and returns whether it passed and one
-// "<file>:<line> <diagnostic>" line per error, where an Effect diagnostic is named by its rule.
+// "<file>:<line> <diagnostic>" line per error or suggestion, where an Effect diagnostic is named by
+// its rule.
 const typecheck = (files: Record<string, string>) => {
   const root = mkdtempSync(join(tmpdir(), "typecheck-rules-"));
   roots.push(root);
@@ -31,7 +32,8 @@ const typecheck = (files: Record<string, string>) => {
     .toString()
     .split("\n")
     .flatMap((line) => {
-      const match = /^(.+?)\((\d+),\d+\): error (TS\d+):.*?(?: effect\((\w+)\))?$/u.exec(line);
+      const match =
+        /^(.+?)\((\d+),\d+\): (?:error|suggestion) (TS\d+):.*?(?: effect\((\w+)\))?$/u.exec(line);
       return match === null ? [] : [`${match[1]}:${match[2]} ${match[4] ?? match[3]}`];
     });
   return { passed: result.exitCode === 0, errors };
@@ -81,6 +83,28 @@ export const stamp = Effect.gen(function* () {
 });
 `,
       "scripts/tool.ts": `import * as Fs from "node:fs";\nconsole.log(Fs.existsSync("."));\n`,
+    }),
+  ).toEqual({ passed: true, errors: [] });
+}, 30_000);
+
+it("fails an Effect suggestion", () => {
+  expect(
+    typecheck({
+      "packages/kernel/src/some.ts": `import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+export const some = Effect.map(Effect.succeed(1), Option.some);
+`,
+    }),
+  ).toEqual({ passed: false, errors: ["packages/kernel/src/some.ts:3 mapSomeToAsSome"] });
+}, 30_000);
+
+it("passes a flatMap whose ternary keeps its value or fails", () => {
+  expect(
+    typecheck({
+      "packages/kernel/src/positive.ts": `import * as Effect from "effect/Effect";
+export const positive = (x: Effect.Effect<number>) =>
+  Effect.flatMap(x, (n) => (n > 0 ? Effect.succeed(n) : Effect.fail("no")));
+`,
     }),
   ).toEqual({ passed: true, errors: [] });
 }, 30_000);

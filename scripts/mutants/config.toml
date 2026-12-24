@@ -52,6 +52,20 @@ replace = '"globalDate": "off"'
 catcher = { test = 'scripts/typecheck-rules.test.ts', title = 'fails Node built-ins, console, Date, timers, fetch and JSON in Effect, and lets scripts/ use Node built-ins and console' }
 
 [[mutant]]
+id = 'typecheck: a suggestion passes'
+file = 'tsconfig.base.json'
+find = '"ignoreEffectSuggestionsInTscExitCode": false'
+replace = '"ignoreEffectSuggestionsInTscExitCode": true'
+catcher = { test = 'scripts/typecheck-rules.test.ts', title = 'fails an Effect suggestion' }
+
+[[mutant]]
+id = 'typecheck: a flatMap whose ternary keeps its value or fails is a suggestion'
+file = 'tsconfig.base.json'
+find = '"flatMapConditionalToFilterOrFail": "off"'
+replace = '"flatMapConditionalToFilterOrFail": "suggestion"'
+catcher = { test = 'scripts/typecheck-rules.test.ts', title = 'passes a flatMap whose ternary keeps its value or fails' }
+
+[[mutant]]
 id = 'barrel ban: require'
 file = '.oxlintrc.json'
 find = '"typescript/no-require-imports": "error",'

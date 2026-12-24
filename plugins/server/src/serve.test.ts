@@ -4,7 +4,9 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
+import * as PubSub from "effect/PubSub";
 import * as Scope from "effect/Scope";
+import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { tempDir } from "@usepico/kernel/testing";
 import { connect, Disconnected, type Endpoint } from "@usepico/server/client";
@@ -15,6 +17,7 @@ import {
   modeOf,
   refused,
   statusOf,
+  watchedClient,
   withProbe,
   writeFile,
 } from "../test/server.ts";
@@ -87,6 +90,39 @@ describe("pico/server", () => {
           code: "timeout",
           message: expect.any(String),
         });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "compresses a long answer and a long subscribed item to a client that offers permessage-deflate, and sends both uncompressed to one that does not",
+    () =>
+      Effect.gen(function* () {
+        const { endpoint, state } = yield* withProbe;
+        yield* Deferred.succeed(state.gate, undefined);
+        const echo = { text: "a line of tool output\n".repeat(50_000) };
+        const answered = (perMessageDeflate: boolean) =>
+          Effect.gen(function* () {
+            const { client, wire } = yield* watchedClient(endpoint, perMessageDeflate);
+            expect(yield* client.call("test/probe/echo", echo)).toStrictEqual({
+              _tag: "Success",
+              output: echo,
+            });
+            const { head, size: call } = yield* wire;
+            const items = yield* client.subscribe("test/probe/feed", { name: "a" });
+            yield* PubSub.publish(state.published, echo.text);
+            expect(yield* Stream.runCollect(Stream.take(items, 1))).toStrictEqual([
+              `a: ${echo.text}`,
+            ]);
+            return { head, call, subscribe: (yield* wire).size - call };
+          }).pipe(Effect.scoped);
+        const deflated = yield* answered(true);
+        const plain = yield* answered(false);
+        expect(deflated.head).toMatch(/^sec-websocket-extensions: permessage-deflate/imu);
+        expect(plain.head).not.toMatch(/^sec-websocket-extensions:/imu);
+        expect(plain.call).toBeGreaterThan(echo.text.length);
+        expect(deflated.call).toBeLessThan(0.4 * plain.call);
+        expect(plain.subscribe).toBeGreaterThan(echo.text.length);
+        expect(deflated.subscribe).toBeLessThan(0.4 * plain.subscribe);
       }).pipe(Effect.scoped),
   );
 });

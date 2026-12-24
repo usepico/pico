@@ -942,3 +942,10 @@ file = 'plugins/files/src/source.ts'
 find = '{ ...asks.get(key) }'
 replace = '(asks.get(key) ?? {})'
 catcher = { test = 'plugins/files/src/copies.test.ts', title = 'continues a later page in the copy a newer page was read from, when an older page read at the same time fails after it' }
+
+[[mutant]]
+id = "files: read's path takes only file paths"
+file = 'plugins/files/src/api.ts'
+find = "; or anything \\`Also reads:\\` in this tool's description lists"
+replace = ''
+catcher = { test = 'plugins/fetch/src/model.test.ts', title = 'says that it reads URLs, also where it describes a path, and sends no request before the model reads one' }

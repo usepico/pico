@@ -17,9 +17,8 @@ const Where = {
   ),
 };
 
-const FilePath = Schema.String.annotate({
-  description: "Absolute, relative to the working directory, or starting with `~/`",
-});
+const pathForms = "Absolute, relative to the working directory, or starting with `~/`";
+const FilePath = Schema.String.annotate({ description: pathForms });
 
 // isInt's JSON Schema adds the safe-integer bounds, which pi-ai appends to what the model reads.
 const PositiveInt = Schema.Number.check(
@@ -39,7 +38,9 @@ export const FilesApi = Plugin.api("pico/files", {
       ].join(" "),
       timeout,
       input: Schema.Struct({
-        path: FilePath,
+        path: Schema.String.annotate({
+          description: `${pathForms}; or anything \`Also reads:\` in this tool's description lists`,
+        }),
         offset: Schema.optionalKey(PositiveInt.annotate({ description: "First line to show" })),
         limit: Schema.optionalKey(PositiveInt.annotate({ description: "Number of lines to show" })),
         raw: Schema.optionalKey(

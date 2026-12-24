@@ -1,0 +1,354 @@
+select = ['plugins/fetch/**', '!plugins/fetch/test/mutants/**']
+
+[[mutant]]
+id = "fetch: the kernel's timeout ends a read before its own message"
+file = 'plugins/fetch/src/api.ts'
+find = 'downloadLimits.seconds + conversionLimit.seconds + 5'
+replace = 'conversionLimit.seconds'
+catcher = { test = 'plugins/fetch/src/failures.test.ts', title = 'names the 30 seconds an answer, or the rest of one, did not come in' }
+
+[[mutant]]
+id = 'fetch: a body over the limit is read to its end'
+file = 'plugins/fetch/src/bytes.ts'
+find = 'if (size > megabytes * 1024 * 1024) return over();'
+replace = ''
+catcher = { test = 'plugins/fetch/src/failures.test.ts', title = 'names the URL and the reason, keeps no file, and the next read works once the server does' }
+
+[[mutant]]
+id = 'fetch: only the last chunk of a body counts toward its limit'
+file = 'plugins/fetch/src/bytes.ts'
+find = 'size += chunk.length;'
+replace = 'size = chunk.length;'
+catcher = { test = 'plugins/fetch/src/failures.test.ts', title = 'names the URL and the reason, keeps no file, and the next read works once the server does' }
+
+[[mutant]]
+id = 'fetch: a download gets a minute'
+file = 'plugins/fetch/src/limits.ts'
+find = 'seconds: 30, megabytes'
+replace = 'seconds: 60, megabytes'
+catcher = { test = 'plugins/fetch/src/failures.test.ts', title = 'names the 30 seconds an answer, or the rest of one, did not come in' }
+
+[[mutant]]
+id = 'fetch: a server may redirect without an end'
+file = 'plugins/fetch/src/limits.ts'
+find = 'redirects: 10 }'
+replace = 'redirects: 1000 }'
+catcher = { test = 'plugins/fetch/src/failures.test.ts', title = 'names the URL and the reason, keeps no file, and the next read works once the server does' }
+
+[[mutant]]
+id = 'fetch: a conversion gets a minute'
+file = 'plugins/fetch/src/limits.ts'
+find = 'seconds: 20,'
+replace = 'seconds: 30,'
+catcher = { test = 'plugins/fetch/src/failures.test.ts', title = 'names the 20 seconds a conversion took too long, kills its converter, and other reads go on meanwhile' }
+
+[[mutant]]
+id = 'fetch: a redirect is followed to a file URL'
+file = 'plugins/fetch/src/download.ts'
+find = 'if (Result.isFailure(next) || !/^https?:$/u.test(next.success.protocol))'
+replace = 'if (Result.isFailure(next))'
+catcher = { test = 'plugins/fetch/src/failures.test.ts', title = 'names the URL and the reason, keeps no file, and the next read works once the server does' }
+
+[[mutant]]
+id = 'fetch: an error page is shown as the page'
+file = 'plugins/fetch/src/download.ts'
+find = 'if (response.status < 200 || response.status >= 300)'
+replace = 'if (response.status < 200)'
+catcher = { test = 'plugins/fetch/src/failures.test.ts', title = 'names the URL and the reason, keeps no file, and the next read works once the server does' }
+
+[[mutant]]
+id = 'fetch: a failure after a redirect does not name the URL that failed'
+file = 'plugins/fetch/src/download.ts'
+find = '`${url === start ? "it" : `it redirected to ${url.href}, which`} ${what}`'
+replace = '`it ${what}`'
+catcher = { test = 'plugins/fetch/src/failures.test.ts', title = 'names the URL and the reason, keeps no file, and the next read works once the server does' }
+
+[[mutant]]
+id = 'fetch: a query is written anew before it is sent'
+file = 'plugins/fetch/src/download.ts'
+find = 'HttpClientRequest.get(url.href, { headers })'
+replace = 'HttpClientRequest.get(url, { headers })'
+catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'follows redirects, and resolves links against the page it ends at' }
+
+[[mutant]]
+id = 'fetch: a redirect is resolved against the first URL'
+file = 'plugins/fetch/src/download.ts'
+find = 'Url.fromString(answered.location, url)'
+replace = 'Url.fromString(answered.location, start)'
+catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'follows redirects, and resolves links against the page it ends at' }
+
+[[mutant]]
+id = 'fetch: the charset of XML is ignored'
+file = 'plugins/fetch/src/content.ts'
+find = ' || mediaType.endsWith("+xml")'
+replace = ''
+catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'decodes the charset its header, its byte order mark or its meta tag names' }
+
+[[mutant]]
+id = "fetch: Bun's advice to the caller of fetch reaches the model"
+file = 'plugins/fetch/src/refused.ts'
+find = 'message.trim().split(/\.(?:\s|$)/u)[0] ?? ""'
+replace = 'message.trim()'
+catcher = { test = 'plugins/fetch/src/failures.test.ts', title = 'names what stopped a conversion, and raw=true then gives the HTML' }
+
+[[mutant]]
+id = 'fetch: a charset in the header is ignored'
+file = 'plugins/fetch/src/content.ts'
+find = '''
+    decoderOf(charset) ??
+'''
+replace = ''
+catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'decodes the charset its header, its byte order mark or its meta tag names' }
+
+[[mutant]]
+id = 'fetch: a byte order mark is ignored'
+file = 'plugins/fetch/src/content.ts'
+find = '''
+    decoderOf(bomOf(body)) ??
+'''
+replace = ''
+catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'decodes the charset its header, its byte order mark or its meta tag names' }
+
+[[mutant]]
+id = "fetch: a page's meta charset is ignored"
+file = 'plugins/fetch/src/content.ts'
+find = 'kind === "html" ? metaCharsetOf(body) : undefined'
+replace = 'undefined'
+catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'decodes the charset its header, its byte order mark or its meta tag names' }
+
+[[mutant]]
+id = 'fetch: a character that crosses two parts of a text is broken'
+file = 'plugins/fetch/src/content.ts'
+find = '{ stream: !last }'
+replace = '{ stream: false }'
+catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'decodes a large text whose characters cross the parts it is decoded in' }
+
+[[mutant]]
+id = 'fetch: JSON of a type of its own is not indented'
+file = 'plugins/fetch/src/content.ts'
+find = ' || mediaType.endsWith("+json")'
+replace = ''
+catcher = { test = 'plugins/fetch/src/files.test.ts', title = 'shows text as it is, and JSON indented without a change to its numbers, keys and strings, or as sent when raw is true' }
+
+[[mutant]]
+id = 'fetch: a type servers send for unknown files decides the ending'
+file = 'plugins/fetch/src/content.ts'
+find = 'vagueTypes.has(mediaType) ? Option.none() : '
+replace = ''
+catcher = { test = 'plugins/fetch/src/files.test.ts', title = 'keeps each file under the ending its type means, or else the one its URL has, and nothing else of the URL' }
+
+[[mutant]]
+id = 'fetch: a file has only the ending of its URL'
+file = 'plugins/fetch/src/content.ts'
+find = 'onSome: (extension) => `.${extension}`,'
+replace = 'onSome: () => /\.[a-z0-9]{1,16}$/iu.exec(pathname)?.[0] ?? "",'
+catcher = { test = 'plugins/fetch/src/files.test.ts', title = 'hands an image and a PDF to their readers, and fails naming the URL when no reader takes it' }
+
+[[mutant]]
+id = "fetch: a URL's ending may hold anything"
+file = 'plugins/fetch/src/content.ts'
+find = '/\.[a-z0-9]{1,16}$/iu'
+replace = '/\..*$/iu'
+catcher = { test = 'plugins/fetch/src/files.test.ts', title = 'keeps each file under the ending its type means, or else the one its URL has, and nothing else of the URL' }
+
+[[mutant]]
+id = 'fetch: a converter that hangs is asked to end, not killed'
+file = 'plugins/fetch/src/convert.ts'
+find = 'killSignal: "SIGKILL",'
+replace = 'killSignal: "SIGCONT",'
+catcher = { test = 'plugins/fetch/src/downloads.test.ts', title = 'are not left by a read that is interrupted, and its converter is killed' }
+
+[[mutant]]
+id = 'fetch: a converter that was killed gives an empty page'
+file = 'plugins/fetch/src/convert.ts'
+find = '''
+    if (status._tag === "Signaled")
+      return yield* refused(`the converter was killed by ${status.signal}`);
+    if (status.code !== 0)'''
+replace = '    if (status._tag === "Exited" && status.code !== 0)'
+catcher = { test = 'plugins/fetch/src/failures.test.ts', title = 'names what stopped a conversion, and raw=true then gives the HTML' }
+
+[[mutant]]
+id = 'fetch: a conversion that threw gives an empty page'
+file = 'plugins/fetch/src/convert.ts'
+find = '''
+    if (status.code !== 0) return yield* refused(firstSentence(error));
+'''
+replace = ''
+catcher = { test = 'plugins/fetch/src/failures.test.ts', title = 'names what stopped a conversion, and raw=true then gives the HTML' }
+
+[[mutant]]
+id = 'fetch: a deleted session leaves its downloads'
+file = 'plugins/fetch/src/index.ts'
+find = 'Effect.as(downloads.remove(deleted.session), deleted)'
+replace = 'Effect.succeed(deleted)'
+catcher = { test = 'plugins/fetch/src/downloads.test.ts', title = 'are one per read, go when their session is deleted, while another session keeps its own, and a session without any is deleted too' }
+
+[[mutant]]
+id = 'fetch: read does not name URLs among what it reads'
+file = 'plugins/fetch/src/index.ts'
+find = '''
+            {
+              reads: "http(s) URLs, web pages as markdown",
+              read: FetchApi.actions.read.name,
+            },
+'''
+replace = ''
+catcher = { test = 'plugins/fetch/src/model.test.ts', title = 'says that it reads URLs, also where it describes a path, and sends no request before the model reads one' }
+
+[[mutant]]
+id = 'fetch: a scheme in capitals is no URL'
+file = 'plugins/fetch/src/index.ts'
+find = '/^https?:\/\//iu'
+replace = '/^https?:\/\//u'
+catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'shows its title, headings, absolute links and code blocks as markdown under the URL, without its scripts and styles, and its HTML as sent when raw is true' }
+
+[[mutant]]
+id = 'fetch: raw=true still converts'
+file = 'plugins/fetch/src/index.ts'
+find = 'raw || kind === "text"'
+replace = 'kind === "text"'
+catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'shows its title, headings, absolute links and code blocks as markdown under the URL, without its scripts and styles, and its HTML as sent when raw is true' }
+
+[[mutant]]
+id = 'fetch: a text that is no URL is not said to be one'
+file = 'plugins/fetch/src/index.ts'
+find = '''
+              if (Result.isFailure(url))
+                return yield* ActionFailed.failed(`${path} is not a valid URL.`);
+'''
+replace = '''
+              if (Result.isFailure(url)) return null;
+'''
+catcher = { test = 'plugins/fetch/src/failures.test.ts', title = 'names the URL and the reason, keeps no file, and the next read works once the server does' }
+
+[[mutant]]
+id = 'fetch: another scheme is taken for a URL'
+file = 'plugins/fetch/src/index.ts'
+find = 'if (!/^https?:\/\//iu.test(path)) return null;'
+replace = 'if (!/^[a-z]+:\/\//iu.test(path)) return null;'
+catcher = { test = 'plugins/fetch/src/files.test.ts', title = 'leaves every other path, a local .html file among them, to pico/files' }
+
+[[mutant]]
+id = 'fetch: a session outside the ids of sessions names a folder'
+file = 'plugins/fetch/src/downloads.ts'
+find = 'isSessionId(session) ?'
+replace = 'session !== undefined ?'
+catcher = { test = 'plugins/fetch/src/downloads.test.ts', title = 'of reads without a session are shared, and those older than an hour go at the next such read' }
+
+[[mutant]]
+id = 'fetch: files of reads without a session pile up'
+file = 'plugins/fetch/src/downloads.ts'
+find = '''
+            if (folder === shared) yield* clearShared;
+'''
+replace = ''
+catcher = { test = 'plugins/fetch/src/downloads.test.ts', title = 'of reads without a session are shared, and those older than an hour go at the next such read' }
+
+[[mutant]]
+id = 'fetch: a file another read without a session just wrote is removed'
+file = 'plugins/fetch/src/downloads.ts'
+find = '''
+if (Option.exists(mtime, (written) => written.getTime() < oldest))
+'''
+replace = ''
+catcher = { test = 'plugins/fetch/src/downloads.test.ts', title = 'of reads without a session are shared, and those older than an hour go at the next such read' }
+
+[[mutant]]
+id = 'fetch: a download under way brings back the folder of a deleted session'
+file = 'plugins/fetch/src/downloads.ts'
+find = '''
+                    if (!reads.has(reading))
+                      return yield* new Refused({ why: "its session was deleted" });
+'''
+replace = ''
+catcher = { test = 'plugins/fetch/src/downloads.test.ts', title = 'stay gone when a download still under way outlives the delete, and a new session with that id keeps files again' }
+
+[[mutant]]
+id = 'fetch: indented JSON keeps the line it was sent on'
+file = 'plugins/fetch/src/converter/json.ts'
+find = 'if (!isJson(source)) return source;'
+replace = 'if (isJson(source)) return source;'
+catcher = { test = 'plugins/fetch/src/files.test.ts', title = 'shows text as it is, and JSON indented without a change to its numbers, keys and strings, or as sent when raw is true' }
+
+[[mutant]]
+id = 'fetch: indented JSON is written from its parsed value'
+file = 'plugins/fetch/src/converter/json.ts'
+find = '  const budget ='
+replace = '''
+  if (source.length < 100) return JSON.stringify(JSON.parse(source), null, 2);
+  const budget ='''
+catcher = { test = 'plugins/fetch/src/files.test.ts', title = 'shows text as it is, and JSON indented without a change to its numbers, keys and strings, or as sent when raw is true' }
+
+[[mutant]]
+id = 'fetch: a character in a JSON string is read as structure'
+file = 'plugins/fetch/src/converter/json.ts'
+find = '''
+if (escaped) escaped = false;
+      else if (character === "\\") escaped = true;
+      else if'''
+replace = 'if'
+catcher = { test = 'plugins/fetch/src/files.test.ts', title = 'shows text as it is, and JSON indented without a change to its numbers, keys and strings, or as sent when raw is true' }
+
+[[mutant]]
+id = 'fetch: a converter outlives pico'
+file = 'plugins/fetch/src/converter/main.ts'
+find = '''
+  endWith(Number(pico));
+'''
+replace = ''
+catcher = { test = 'plugins/fetch/src/converter.test.ts', title = 'ends when pico has died, though the page it converts takes minutes' }
+
+[[mutant]]
+id = 'fetch: links stay relative'
+file = 'plugins/fetch/src/converter/html.ts'
+find = 'element.setAttribute(attribute, resolved(value, base));'
+replace = 'element.setAttribute(attribute, value);'
+catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'shows its title, headings, absolute links and code blocks as markdown under the URL, without its scripts and styles, and its HTML as sent when raw is true' }
+
+[[mutant]]
+id = "fetch: a page's base address is ignored"
+file = 'plugins/fetch/src/converter/html.ts'
+find = 'document.querySelector("base[href]")?.getAttribute("href") ?? ""'
+replace = '""'
+catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'follows redirects, and resolves links against the page it ends at' }
+
+[[mutant]]
+id = 'fetch: a pre without a code element is no code block'
+file = 'plugins/fetch/src/converter/html.ts'
+find = '''
+  for (const pre of document.querySelectorAll("pre"))
+    if (pre.firstChild?.nodeName !== "CODE") pre.innerHTML = `<code>${pre.innerHTML}</code>`;
+'''
+replace = ''
+catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'shows its title, headings, absolute links and code blocks as markdown under the URL, without its scripts and styles, and its HTML as sent when raw is true' }
+
+[[mutant]]
+id = 'fetch: a page without a body tag has no text'
+file = 'plugins/fetch/src/converter/html.ts'
+find = 'if (document.querySelector("html > body") !== null) return document;'
+replace = 'return document;'
+catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'reads the text of a page that leaves out the html, head and body tags' }
+
+[[mutant]]
+id = 'fetch: a title outside the head is lost'
+file = 'plugins/fetch/src/converter/html.ts'
+find = '''
+  if (title !== null) whole.head.append(title);
+'''
+replace = ''
+catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'reads the text of a page that leaves out the html, head and body tags' }
+
+[[mutant]]
+id = 'fetch: a page of scripts does not say so'
+file = 'plugins/fetch/src/converter/html.ts'
+find = 'scripted && body.length < sparse'
+replace = 'false'
+catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'says that a page of mostly script and little text likely renders with JavaScript, and says so of no short page without scripts' }
+
+[[mutant]]
+id = 'fetch: a short page without scripts is said to need JavaScript'
+file = 'plugins/fetch/src/converter/html.ts'
+find = 'scripted && body.length < sparse'
+replace = 'body.length < sparse'
+catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'says that a page of mostly script and little text likely renders with JavaScript, and says so of no short page without scripts' }

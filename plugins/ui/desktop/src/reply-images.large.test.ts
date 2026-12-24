@@ -5,7 +5,7 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
 import { drawn, plain, quarters } from "@usepico/images/testing";
 import { tempDir } from "@usepico/kernel/testing";
-import { makeDirectory } from "../test/daemon.ts";
+import { makeDirectory } from "@usepico/ui-page/testing";
 import { BuiltApp, envWith, openApp, type Window } from "../test/electron.ts";
 import { openFromMenu, panels, promise, settled } from "../test/layout-window.ts";
 import { FirstParty, picoHomeWith, saying, scriptOn, startDaemon } from "../test/pico.ts";

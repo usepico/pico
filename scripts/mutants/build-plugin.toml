@@ -17,7 +17,7 @@ id = "build-plugin: the bundle holds the build process's NODE_ENV, so pi-ai look
 file = 'scripts/build-plugin.ts'
 find = 'target === "bun" ? { define: { "process.env.NODE_ENV": "process.env.NODE_ENV" } } : {}'
 replace = '{}'
-catcher = { test = 'packages/runtime/src/compiled.test.ts', title = "built from this checkout, on a home with this checkout's plugins, contacts nothing but the model endpoint while it boots and sends a Codex request" }
+catcher = { test = 'packages/runtime/src/daemon.test.ts', title = 'connects to nothing but the model endpoint when it sends a Codex request, which carries the version pi-catalog ships with' }
 
 [[mutant]]
 id = 'build-plugin: the ./ui bundle reads NODE_ENV from a process the browser does not have'

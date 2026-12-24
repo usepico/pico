@@ -1,12 +1,11 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
-import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { everyCase, everyCaseReport, servesEveryCase } from "../test/disk-plugins.ts";
-import { authFile, fakeAnthropic, recordingProxy, said, serve } from "@usepico/pi/testing";
+import { authFile, fakeAnthropic, said, serve } from "@usepico/pi/testing";
 import {
   clientOf,
   created,
@@ -333,53 +332,6 @@ describe("the compiled pico-runtime", () => {
             ],
           },
         ]);
-      }).pipe(Effect.scoped),
-    120_000,
-  );
-
-  it.live(
-    "built from this checkout, on a home with this checkout's plugins, contacts nothing but the model endpoint while it boots and sends a Codex request",
-    () =>
-      Effect.gen(function* () {
-        const root = yield* tempDir;
-        const runtime = yield* built(root, `${root}/build/pico-runtime`);
-        const home = `${root}/home`;
-        yield* withFirstParty(home);
-        const auth = yield* authFile(`${root}/auth/agent.db`, "key-1", "openai-codex");
-        yield* writeFile(
-          `${home}/user/pico.toml`,
-          `[plugins."@usepico/pi"]\nauthFile = "${auth}"\n`,
-        );
-        const proxy = yield* recordingProxy;
-        const proxied = `http://127.0.0.1:${proxy.port}`;
-        const daemon = yield* spawned({
-          runtime,
-          args: ["--home", home, "daemon"],
-          root,
-          env: {
-            NODE_ENV: "production",
-            HTTP_PROXY: proxied,
-            HTTPS_PROXY: proxied,
-            ALL_PROXY: proxied,
-            http_proxy: proxied,
-            https_proxy: proxied,
-            all_proxy: proxied,
-            NO_PROXY: "",
-            no_proxy: "",
-          },
-        });
-        yield* daemon.ready;
-        const client = yield* clientOf(home);
-        const answer = yield* client.call(
-          "pico/models/reply",
-          {
-            model: { provider: "openai-codex", model: "gpt-5.6-luna" },
-            messages: [{ role: "user", parts: [{ type: "text", text: "Hi." }] }],
-          },
-          { timeout: Duration.seconds(60) },
-        );
-        expect(answer).toMatchObject({ _tag: "Success", output: { _tag: "Error" } });
-        expect(new Set(proxy.lines)).toEqual(new Set(["CONNECT chatgpt.com:443 HTTP/1.1"]));
       }).pipe(Effect.scoped),
     120_000,
   );

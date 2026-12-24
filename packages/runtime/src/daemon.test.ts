@@ -20,6 +20,7 @@ import {
   writeFile,
 } from "../test/runtime-process.ts";
 import { report, withFirstParty } from "../test/first-party.ts";
+import { authFile, CODEX_CLIENT_VERSION } from "@usepico/pi/testing";
 
 // The daemon on a home with this checkout's plugins installed, unless the home has plugins already.
 const started = (root: string, home: string) =>
@@ -29,6 +30,17 @@ const started = (root: string, home: string) =>
     yield* daemon.ready;
     return daemon;
   });
+
+const recordOutgoing = new URL("../test/record-outgoing.ts", import.meta.url).pathname;
+const answerCodex = new URL("../test/answer-codex.ts", import.meta.url).pathname;
+
+const preloading = (...files: ReadonlyArray<string>) => [
+  process.execPath,
+  ...files.flatMap((file) => ["--preload", file]),
+  `${import.meta.dirname}/main.ts`,
+];
+
+const outgoingOf = (stderr: string) => [...new Set(stderr.match(/^outgoing .*$/gmu))];
 
 const failed = (root: string, args: ReadonlyArray<string>) => finished({ args, root });
 
@@ -107,13 +119,57 @@ describe("pico-runtime daemon", () => {
         yield* withFirstParty(home);
         yield* writeFile(`${home}/user/pico.toml`, toml);
         const args = ["--home", home, "daemon"];
-        const recorder = `${import.meta.dirname}/../test/record-outgoing.ts`;
-        const runtime = [process.execPath, "--preload", recorder, `${import.meta.dirname}/main.ts`];
+        const runtime = preloading(recordOutgoing);
         const daemon = yield* spawned({ args, root, runtime });
         yield* daemon.ready;
         yield* Effect.sleep("400 millis");
-        const lines = daemon.stderr().match(/^outgoing .*$/gmu);
-        expect([...new Set(lines)]).toEqual(outgoing);
+        expect(outgoingOf(daemon.stderr())).toEqual(outgoing);
+      }),
+    60_000,
+  );
+
+  it.live.each([
+    [
+      "connects to nothing but the model endpoint when it sends a Codex request, which carries the version pi-catalog ships with",
+      {},
+      CODEX_CLIENT_VERSION,
+    ],
+    [
+      "connects to nothing but the model endpoint when it sends a Codex request, which carries the user's PI_AI_CODEX_CLIENT_VERSION",
+      { PI_AI_CODEX_CLIENT_VERSION: "9.9.9" },
+      "9.9.9",
+    ],
+  ] as const)(
+    "%s",
+    ([_title, env, version]) =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const home = `${root}/home`;
+        yield* withFirstParty(home);
+        const auth = yield* authFile(`${root}/auth/agent.db`, "key-1", "openai-codex");
+        const toml = `[plugins."@usepico/pi"]\nauthFile = "${auth}"\n`;
+        yield* writeFile(`${home}/user/pico.toml`, toml);
+        const daemon = yield* spawned({
+          args: ["--home", home, "daemon"],
+          root,
+          runtime: preloading(answerCodex, recordOutgoing),
+          env: { NODE_ENV: "production", ...env },
+        });
+        yield* daemon.ready;
+        const client = yield* clientOf(home);
+        const answer = yield* client.call("pico/models/reply", {
+          model: { provider: "openai-codex", model: "gpt-5.6-luna" },
+          messages: [{ role: "user", parts: [{ type: "text", text: "Hi." }] }],
+        });
+        expect(answer).toMatchObject({ _tag: "Success", output: { _tag: "Reply" } });
+        yield* daemon.signal("SIGTERM");
+        expect(yield* daemon.exited).toBe(0);
+        expect(outgoingOf(daemon.stderr())).toEqual([
+          "outgoing fetch https://chatgpt.com/backend-api/codex/responses",
+        ]);
+        expect(daemon.stderr().match(/^codex version .*$/gmu)).toEqual([
+          `codex version ${version}`,
+        ]);
       }),
     60_000,
   );

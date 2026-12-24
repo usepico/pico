@@ -223,6 +223,7 @@
         "@usepico/loop": "workspace:*",
         "@usepico/markdown-ui": "workspace:*",
         "@usepico/models": "workspace:*",
+        "@usepico/models-ui": "workspace:*",
         "@usepico/transcript": "workspace:*",
         "@usepico/ui": "workspace:*",
         "effect": "catalog:",

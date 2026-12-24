@@ -154,4 +154,35 @@ describe("a switch of the model", () => {
         expect(daemon.lists).toHaveLength(1);
       }).pipe(Effect.scoped),
   );
+
+  it.effect(
+    "reads the list once more for a model it leaves out and not for one it holds, so a model of a provider that became ready since shows its name",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* daemonDouble;
+        const held = [listed("fake", "sol", "GPT-6.2 Sol"), listed("fake", "mini", "GPT-6.2 Mini")];
+        yield* daemon.listModels(held);
+        yield* daemon.commit([switched(sol)]);
+        const { element } = yield* show(daemon, s1);
+        yield* settled(() => rowsOf(element)[0] === line("Switched to GPT-6.2 Sol"));
+        yield* daemon.commit([switched({ provider: "fake", model: "mini" })]);
+        yield* idle;
+        expect(rowsOf(element)[1]).toBe(line("Switched to GPT-6.2 Mini"));
+        expect(daemon.lists).toHaveLength(1);
+
+        yield* daemon.listModels([...held, listed("later", "luna", "GPT-6.2 Luna")]);
+        yield* daemon.commit([switched({ provider: "later", model: "luna" })]);
+        yield* settled(() => rowsOf(element)[2] === line("Switched to GPT-6.2 Luna"));
+        yield* daemon.commit([switched({ provider: "gone", model: "terra" })]);
+        yield* TestClock.adjust("1 minute");
+        yield* idle;
+        expect(rowsOf(element)).toStrictEqual([
+          line("Switched to GPT-6.2 Sol"),
+          line("Switched to GPT-6.2 Mini"),
+          line("Switched to GPT-6.2 Luna"),
+          line("Switched to terra"),
+        ]);
+        expect(daemon.lists).toHaveLength(3);
+      }).pipe(Effect.scoped),
+  );
 });

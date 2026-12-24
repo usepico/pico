@@ -4,7 +4,7 @@ import * as Layer from "effect/Layer";
 import type { Locator } from "playwright";
 import { drawn, quarters } from "@usepico/images/testing";
 import { tempDir } from "@usepico/kernel/testing";
-import { makeDirectory, readFile, writeFile } from "../test/daemon.ts";
+import { makeDirectory, readFile, writeFile } from "@usepico/ui-page/testing";
 import { BuiltApp, envWith, openApp, type Window } from "../test/electron.ts";
 import {
   click,

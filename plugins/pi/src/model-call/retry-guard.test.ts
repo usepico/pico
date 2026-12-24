@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import { getBundledModel } from "@oh-my-pi/pi-catalog/models";
 import * as Fiber from "effect/Fiber";
+import * as TestClock from "effect/testing/TestClock";
 import type { ModelRef } from "@usepico/models/api";
 import { anthropicEvents, sse } from "@usepico/pi/testing";
 import {
@@ -90,7 +91,23 @@ const nanDetected = JSON.stringify({
   error: { type: "invalid_request_error", message: "Floating point NaN detected in generation" },
 });
 
-// Calls the model once through a seam that counts each request pi-ai sends.
+// Fails when the work outlasts forty real sleeps that begin after `start`. A machine short of CPU
+// stretches the sleeps together with the work, so load alone does not fail it.
+const endsSoonAfter = <A, E, R>(
+  start: Effect.Effect<unknown>,
+  work: Effect.Effect<A, E, R>,
+  late: string,
+) =>
+  Effect.raceFirst(
+    work,
+    start.pipe(
+      Effect.andThen(TestClock.withLive(Effect.repeat(Effect.sleep("100 millis"), { times: 39 }))),
+      Effect.andThen(Effect.sync(() => expect.fail(late))),
+    ),
+  );
+
+// Calls the model once through a seam that counts each request pi-ai sends. A call still running
+// long after its first request ended is pi-ai sleeping before retries the guard would refuse.
 const once = (
   ref: ModelRef,
   answers: ReadonlyArray<Answer>,
@@ -108,8 +125,17 @@ const once = (
       "github-copilot": copilotKey,
       [ref.provider]: ref.provider === "github-copilot" ? copilotKey : keys,
     });
-    const models = yield* startModels({ authFile: file }, { fetch: redirectTo(url, sent) });
-    const result = yield* models.reply(request(ref, [user("Hi.")]));
+    const send = redirectTo(url, sent);
+    const ended = Promise.withResolvers<void>();
+    const models = yield* startModels(
+      { authFile: file },
+      { fetch: (input, init) => send(input, init).finally(ended.resolve) },
+    );
+    const result = yield* endsSoonAfter(
+      Effect.promise(() => ended.promise),
+      models.reply(request(ref, [user("Hi.")])),
+      "the call was still running 40 sleeps of 100 ms after its first request ended",
+    );
     return { result, sent: sent.length, served: fake.seen.length };
   }).pipe(Effect.scoped);
 
@@ -451,7 +477,11 @@ describe("a provider call", () => {
       const fiber = yield* Effect.forkChild(models.reply(request(opusRef, [user("Hi.")])));
       yield* Effect.promise(() => fake.received);
       const exit = yield* Fiber.interrupt(fiber).pipe(Effect.andThen(Fiber.await(fiber)));
-      yield* Effect.promise(() => fake.closed);
+      yield* endsSoonAfter(
+        Effect.void,
+        Effect.promise(() => fake.closed),
+        "the request was still open 40 sleeps of 100 ms after the interrupt",
+      );
       expect(Exit.hasInterrupts(exit)).toBe(true);
       expect(fake.seen).toHaveLength(1);
     }).pipe(Effect.scoped),

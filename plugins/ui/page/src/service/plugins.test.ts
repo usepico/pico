@@ -3,163 +3,37 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
-import * as Queue from "effect/Queue";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
-import * as Stream from "effect/Stream";
 import * as Feature from "effect/ui/Feature";
 import * as Query from "effect/ui/Query";
 import * as Html from "effect/ui/html/Html";
 import { naming } from "@acme/naming";
-import * as TodoUi from "@acme/todo/ui";
-import { ui } from "@usepico/ui";
 import { UiApi } from "@usepico/ui/api";
-import { Daemon, UiPlugin } from "@usepico/ui/client";
-import {
-  Connection,
-  DaemonLive,
-  LayoutLive,
-  type OpenRequest,
-  type Plugin,
-  Plugins,
-} from "@usepico/ui-page/front-end";
+import type { Plugin } from "@usepico/ui-page/front-end";
 import { planRoot } from "@usepico/ui-page/roots";
 import { picoHome, startServer, writeFile } from "@usepico/ui-page/testing";
-import { retryNow, serverFileIn } from "../../test/source.ts";
-
-const sha256Of = (text: string) => new Bun.CryptoHasher("sha256").update(text).digest("hex");
-
-const notesText = "// acme/notes\n";
-const textA = "// acme/todo, bundle A\n";
-const textB = "// acme/todo, bundle B\n";
-
-// The bundles a test serves, by text: each of todoTexts is the todo fixture's ui module, which
-// records each build and close of its layer under the text's last word, and each import of a text
-// is recorded.
-const bundles = (
-  todoTexts: ReadonlyArray<string>,
-  others: Readonly<Record<string, unknown>> = {},
-) => {
-  const imported: Array<string> = [];
-  const events: Array<string> = [];
-  const todo = (text: string) => {
-    const name = text.trim().split(" ").at(-1);
-    return uiModule(
-      "acme/todo",
-      Layer.merge(
-        TodoUi.default.features,
-        Layer.effectDiscard(
-          Effect.acquireRelease(
-            Effect.sync(() => {
-              events.push(`build ${name}`);
-            }),
-            () =>
-              Effect.sync(() => {
-                events.push(`close ${name}`);
-              }),
-          ),
-        ),
-      ),
-      TodoUi.default.tabs,
-    );
-  };
-  const modules: Readonly<Record<string, unknown>> = {
-    ...Object.fromEntries(todoTexts.map((text) => [text, todo(text)])),
-    [notesText]: uiModule("acme/notes", Layer.empty),
-    ...others,
-  };
-  return {
-    imported,
-    events,
-    importBundle: (text: string) =>
-      Effect.suspend(() => {
-        imported.push(text);
-        return text in modules ? Effect.succeed(modules[text]) : Effect.fail(`no module ${text}`);
-      }),
-  };
-};
-
-// A ui module as the build of a plugin's ./ui entry exports it. The window gives each plugin's layer
-// a Query cache of its own, which UiPlugin.Services leaves out.
-const uiModule = (
-  plugin: string,
-  features: Layer.Layer<never, never, UiPlugin.Services | Query.Cache>,
-  tabs: UiPlugin.Implementation<UiPlugin.Api>["tabs"] = [],
-) => ({
-  default: UiPlugin.define(UiPlugin.api(plugin, {}), {
-    features: features as Layer.Layer<never, never, UiPlugin.Services>,
-    tabs,
-  }),
-});
-
-const withUi = { name: "@usepico/ui", definition: ui };
-
-type DaemonShape = Context.Service.Shape<typeof Daemon>;
-
-// The window's Plugins over serverDir's pico/server, with store as its device store, its keys under
-// serverDir, and with the window's Daemon changed by daemon when given.
-const pluginsWith = (
-  serverDir: string,
-  store: Context.Context<KeyValueStore.KeyValueStore>,
-  importBundle: (text: string) => Effect.Effect<unknown, string>,
-  daemon: (real: DaemonShape) => DaemonShape = (real) => real,
-) =>
-  Effect.gen(function* () {
-    const context = yield* Layer.build(
-      Plugins.layer(importBundle, `${serverDir}/`).pipe(
-        Layer.provide(Layer.effect(Daemon, Daemon.useSync(daemon)).pipe(Layer.provide(DaemonLive))),
-        Layer.provide(Layer.unwrap(Effect.map(Queue.unbounded<OpenRequest>(), LayoutLive))),
-        Layer.provideMerge(Connection.layer(serverFileIn(serverDir))),
-        Layer.provide(Layer.succeedContext(store)),
-      ),
-    );
-    const { plugins } = Context.get(context, Plugins);
-    const { links } = Context.get(context, Connection);
-    const linked = (tag: "Connected" | "Disconnected") =>
-      links.pipe(
-        Stream.filter((link) => link._tag === tag),
-        Stream.runHead,
-      );
-    return {
-      // The first list of plugins the window publishes.
-      first: plugins.pipe(Stream.runHead, Effect.map(Option.getOrThrow)),
-      // Waits for the first list of plugins that passes check.
-      until: (check: (plugins: ReadonlyArray<Plugin>) => boolean) =>
-        plugins.pipe(Stream.filter(check), Stream.runHead, Effect.map(Option.getOrThrow)),
-      // After pico/server stops, starts it with start and waits for the window to connect again.
-      reconnect: <A, E, R>(start: Effect.Effect<A, E, R>) =>
-        Effect.gen(function* () {
-          yield* linked("Disconnected");
-          yield* start;
-          yield* retryNow;
-          yield* linked("Connected");
-        }),
-    };
-  });
-
-const deviceStore = Layer.build(KeyValueStore.layerMemory);
-
-// Lets the other fibers run until check holds, or a thousand times: a plugin's layer closes after
-// the list without it is published.
-const settled = (check: () => boolean) =>
-  Effect.yieldNow.pipe(Effect.repeat({ until: check, times: 1_000 }));
-
-const loadedFrom = (plugin: string, sha256: string) => (plugins: ReadonlyArray<Plugin>) =>
-  plugins.find((p) => p.plugin === plugin && p.sha256 === sha256 && p._tag === "Loaded");
-
-const loaded = (plugin: string, sha256: string) => (plugins: ReadonlyArray<Plugin>) =>
-  loadedFrom(plugin, sha256)(plugins) !== undefined;
-
-const problems = (plugins: ReadonlyArray<Plugin>) =>
-  plugins.map((plugin) => (plugin._tag === "Broken" ? plugin.problem : plugin._tag));
+import {
+  Review,
+  bundles,
+  deviceStore,
+  loaded,
+  loadedFrom,
+  notesText,
+  pluginsWith,
+  problems,
+  reviewOf,
+  settled,
+  sha256Of,
+  textA,
+  textB,
+  uiModule,
+  withUi,
+} from "../../test/plugins.ts";
 
 // Two ui modules whose layers define a query named acme/todo/review, one answering a string and one a
-// number, each read back as a Review with the context its layer was built in, as a plugin's
-// Features read their queries.
-class Review extends Context.Service<Review, Effect.Effect<unknown>>()("test/Review") {}
-
+// number, each read back as a Review.
 class OldReview extends Query.Service<OldReview>()("acme/todo/review", {
   success: Schema.String,
   staleTime: "1 hour",
@@ -189,11 +63,6 @@ const reviewNew = uiModule(
     ),
   ).pipe(Layer.provide(NewReview.toLayer(Effect.succeed(() => Effect.succeed(42))))),
 );
-
-const reviewOf = (plugin: Plugin | undefined) =>
-  plugin?._tag === "Loaded"
-    ? Context.get(plugin.context as Context.Context<Review>, Review)
-    : Effect.die("not loaded");
 
 describe("the plugins the window runs", () => {
   it.effect(

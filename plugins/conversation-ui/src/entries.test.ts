@@ -5,7 +5,7 @@ import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { type KernelOptions, type Script, tempDir, withKernel } from "@usepico/kernel/testing";
-import { Actions, Hooks, KernelApi } from "@usepico/kernel-api";
+import { ActionFailed, Actions, Hooks, KernelApi } from "@usepico/kernel-api";
 import { conversationUi } from "@usepico/conversation-ui";
 import { ConversationUiApi } from "@usepico/conversation-ui/api";
 import { transcript } from "@usepico/transcript";
@@ -13,7 +13,7 @@ import { Seq, SessionId, TranscriptApi } from "@usepico/transcript/api";
 import ui from "@usepico/ui";
 import { s1, s1Entries } from "@usepico/conversation-ui/testing";
 
-const { details, outline } = ConversationUiApi.actions;
+const { details, gone, outline } = ConversationUiApi.actions;
 const s2 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4T2");
 
 type NewEntry = (typeof s1Entries)[number];
@@ -284,20 +284,117 @@ describe("pico/conversation-ui/outline", () => {
     },
   );
 
-  it.effect("fails as pico/transcript/follow does for a session that does not exist", () =>
+  it.effect(
+    "sends none of the entries committed up to the seq it is given when the session has not reached it yet",
+    () =>
+      withPlugins(
+        Effect.gen(function* () {
+          yield* created(s1);
+          const stored = yield* written(s1, notes(3));
+          const after = Seq.make((stored.at(-1) ?? 0) + 5);
+          const items: Array<ReadonlyArray<{ readonly seq: Seq }>> = [];
+          yield* Actions.subscribe(outline, { session: s1, after }).pipe(
+            Effect.flatMap(Stream.runForEach((item) => Effect.sync(() => items.push(item)))),
+            Effect.scoped,
+            Effect.forkChild,
+          );
+          while (items.length === 0) yield* Effect.yieldNow;
+          const later = yield* written(s1, notes(8));
+          while (seqsOf(items).at(-1) !== later.at(-1)) yield* Effect.yieldNow;
+          expect(seqsOf(items)).toStrictEqual(later.filter((seq) => seq > after));
+        }),
+      ),
+  );
+
+  it.effect(
+    "sends only the entries after the seq it is given, then those committed later, and one empty item when there are none after it",
+    () =>
+      withPlugins(
+        Effect.gen(function* () {
+          yield* created(s1);
+          const seqs = yield* written(s1, notes(5));
+          const after = seqs[2];
+          const newest = seqs[4];
+          if (after === undefined || newest === undefined) throw new Error("no fifth entry");
+          const items = yield* Queue.unbounded<ReadonlyArray<{ readonly seq: Seq }>>();
+          yield* Actions.subscribe(outline, { session: s1, after }).pipe(
+            Effect.flatMap(Stream.runForEach((item) => Queue.offer(items, item))),
+            Effect.scoped,
+            Effect.forkChild,
+          );
+          expect(seqsOf([yield* Queue.take(items)])).toStrictEqual(seqs.slice(3));
+          const later = yield* written(s1, notes(1));
+          expect(seqsOf([yield* Queue.take(items)])).toStrictEqual(later);
+
+          const upToDate = yield* Actions.subscribe(outline, {
+            session: s1,
+            after: later[0] ?? newest,
+          });
+          expect(yield* Stream.runCollect(Stream.take(upToDate, 1))).toStrictEqual([[]]);
+        }),
+      ),
+  );
+
+  it.effect("ends without an item for a session that does not exist", () =>
     withPlugins(
       Effect.gen(function* () {
-        const why = (action: typeof outline | typeof TranscriptApi.actions.follow) =>
-          Actions.subscribe(action, { session: s2 }).pipe(
-            Effect.asVoid,
-            Effect.scoped,
-            Effect.flip,
-            Effect.orDie,
-            Effect.map(({ message }) => message),
-          );
-        expect(yield* why(outline)).toBe(yield* why(TranscriptApi.actions.follow));
+        const items = yield* Actions.subscribe(outline, { session: s2 });
+        expect(yield* Stream.runCollect(items)).toStrictEqual([]);
       }),
     ),
+  );
+
+  it.effect("fails with the failure of pico/transcript/follow for a session that exists", () =>
+    withPlugins(
+      Effect.gen(function* () {
+        yield* created(s1);
+        const failed = yield* Actions.subscribe(outline, { session: s1 }).pipe(
+          Effect.asVoid,
+          Effect.flip,
+          Effect.orDie,
+        );
+        expect(failed.message).toContain("pico/transcript/follow did not run");
+      }),
+      {
+        handlers: Hooks.on(
+          KernelApi.hooks["action-call"],
+          (value) =>
+            value.call.action === TranscriptApi.actions.follow.name
+              ? Effect.fail(ActionFailed.failed("refused"))
+              : Effect.succeed(value),
+          { stage: "init" },
+        ),
+      },
+    ),
+  );
+});
+
+describe("pico/conversation-ui/gone", () => {
+  it.effect(
+    "sends the given sessions that do not exist first, then each given one as it is deleted, once, and none for the delete of a session it was not given",
+    () =>
+      withPlugins(
+        Effect.gen(function* () {
+          const [never, kept] = [
+            SessionId.make("01KDVDNA006WS0A7AS7VS1T4T3"),
+            SessionId.make("01KDVDNA006WS0A7AS7VS1T4T4"),
+          ];
+          const remove = (session: SessionId) =>
+            Actions.call(TranscriptApi.actions.delete, { session });
+          for (const id of [s1, s2, kept]) yield* created(id);
+          yield* remove(s1);
+          const arrays = yield* Queue.unbounded<ReadonlyArray<SessionId>>();
+          yield* Actions.subscribe(gone, { sessions: [s1, s2, never] }).pipe(
+            Effect.flatMap(Stream.runForEach((ids) => Queue.offer(arrays, ids))),
+            Effect.scoped,
+            Effect.forkChild,
+          );
+          expect(yield* Queue.take(arrays)).toStrictEqual([s1, never]);
+          yield* remove(kept);
+          yield* remove(s2);
+          expect(yield* Queue.take(arrays)).toStrictEqual([s2]);
+        }),
+      ),
   );
 });
 

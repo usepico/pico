@@ -4,13 +4,7 @@ import { Entry } from "@usepico/transcript/api";
 import { Row, Rows } from "@usepico/conversation-ui/api";
 import { duration, workedLabel } from "@usepico/conversation-ui/duration";
 import { outlined } from "@usepico/conversation-ui/outline";
-import {
-  foldRows,
-  seedRows,
-  textOf,
-  withDetails,
-  withEntries,
-} from "@usepico/conversation-ui/rows";
+import { foldRows, seedRows, textOf } from "@usepico/conversation-ui/rows";
 
 const session = "01KDVDNA006WS0A7AS7VS1T4T1";
 const model = { provider: "anthropic", model: "claude-fable-5" };
@@ -62,15 +56,6 @@ describe("the seed rows", () => {
         },
       },
     ]);
-  });
-
-  it("hold each entry once when the outline starts over from the first entry, and keep the content that was fetched for one", () => {
-    const work = reply(1, 0, [{ type: "thinking", text: "hmm" }]);
-    const later = [2, 3].map((seq) => entry(seq, 0, "acme-note", { seq }));
-    const held = withDetails(withEntries([], [outlined(work), ...later.slice(0, 1)]), [work]);
-    const again = withEntries(held, [outlined(work), ...later]);
-    expect(again).toStrictEqual([work, ...later]);
-    expect(withEntries(again, [outlined(work)])).toBe(again);
   });
 });
 
@@ -139,7 +124,7 @@ describe("pico/conversation-ui's init handler", () => {
         { id: "b", name: "read", result: null },
       ),
     );
-    expect(folded(withDetails(outline, entries))).toStrictEqual(
+    expect(folded(entries)).toStrictEqual(
       steps(
         { text: "" },
         {

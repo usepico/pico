@@ -10,6 +10,7 @@ import * as Html from "effect/ui/html/Html";
 import { Markdown } from "@usepico/markdown-ui/api";
 import markdownUi from "@usepico/markdown-ui/ui";
 import { Layout, type UiPlugin } from "@usepico/ui/client";
+import { noEntries } from "@usepico/ui/testing";
 import type { Element as DomElement, Window } from "happy-dom";
 import { noDaemon } from "./daemon.ts";
 import { loadedOf } from "./loaded.ts";
@@ -49,10 +50,11 @@ export const showChanging = (
 ) =>
   Effect.gen(function* () {
     const all = [markdownUi, ...others];
-    // markdown-ui opens no tab.
+    // markdown-ui opens no tab and reads no session.
     const services = Layer.mergeAll(
       loadedOf(all),
       noDaemon,
+      noEntries,
       Layout.toLayer(() => Effect.void),
     );
     const contexts = yield* Effect.forEach(all, (plugin) =>

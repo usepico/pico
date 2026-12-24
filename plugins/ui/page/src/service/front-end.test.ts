@@ -18,7 +18,7 @@ import {
   type OpenRequest,
   Plugins,
 } from "@usepico/ui-page/front-end";
-import { picoHome, startServer, writeFile } from "@usepico/ui-page/testing";
+import { deviceDbAt, picoHome, startServer, writeFile } from "@usepico/ui-page/testing";
 import { retryNow } from "../../test/source.ts";
 
 const notesText = "// acme/notes\n";
@@ -38,12 +38,12 @@ const servingNotes = Effect.gen(function* () {
   ]);
 });
 
-const deviceStore = Layer.build(KeyValueStore.layerMemory);
+const deviceStore = Layer.build(deviceDbAt());
 
 const frontEnd = (
   source: ConnectionSource,
   keyPrefix: string,
-  store: Context.Context<KeyValueStore.KeyValueStore>,
+  store: Effect.Success<typeof deviceStore>,
 ) =>
   Effect.gen(function* () {
     const context = yield* Layer.build(

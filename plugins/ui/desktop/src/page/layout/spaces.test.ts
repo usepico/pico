@@ -14,6 +14,7 @@ import * as Query from "effect/ui/Query";
 import * as Html from "effect/ui/html/Html";
 import * as TodoUi from "@acme/todo/ui";
 import { Daemon, Layout, UiPlugin } from "@usepico/ui/client";
+import { noEntries } from "@usepico/ui/testing";
 import { LayoutStore } from "@usepico/ui-desktop/front-end";
 import { showLayout } from "@usepico/ui-desktop/layout";
 import { LayoutLive, type OpenRequest, type Plugin, Plugins } from "@usepico/ui-page/front-end";
@@ -29,6 +30,7 @@ const todo = Effect.map(
         Layer.mergeAll(
           Query.layer(),
           Layer.succeed(UiPlugin.Loaded, { changes: Stream.never }),
+          noEntries,
           LayoutLive(Effect.runSync(Queue.unbounded<OpenRequest>())),
           Layer.succeed(Daemon, {
             call: () => Effect.never,

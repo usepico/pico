@@ -6,7 +6,7 @@ import * as Html from "effect/ui/html/Html";
 import { ActionName } from "@usepico/kernel-api";
 import { Composer } from "@usepico/composer-ui/api";
 import { ConversationUi, type Row, RowView } from "@usepico/conversation-ui/api";
-import { UiPlugin } from "@usepico/ui/client";
+import { EntriesFailed, UiPlugin } from "@usepico/ui/client";
 import {
   click,
   messageField,
@@ -274,6 +274,28 @@ describe("the conversation", () => {
         expect(rowsOf(element)).toStrictEqual([]);
         expect(element.textContent).not.toContain("Loading");
         expect(messageField(element)).not.toBeNull();
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "says that the session was deleted in place of its rows and the message field once it is, and that it could not be loaded, with the reason, above the message field when that failed",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* daemonDouble;
+        yield* daemon.commit([said("hi")]);
+        const deleted = yield* show(daemon, s1);
+        yield* settled(() => rowsOf(deleted.element).length === 1);
+        yield* daemon.end(EntriesFailed.Deleted());
+        yield* settled(() => messageField(deleted.element) === null);
+        expect(deleted.element.textContent).toBe("This session was deleted.");
+
+        const other = yield* daemonDouble;
+        yield* other.end(EntriesFailed.Failed({ message: "the disk is full" }));
+        const failed = yield* show(other, s1);
+        const alert = () => failed.element.querySelector('[role="alert"]')?.textContent;
+        yield* settled(() => alert() !== undefined);
+        expect(alert()).toBe("The conversation could not be loaded: the disk is full");
+        expect(messageField(failed.element)).not.toBeNull();
       }).pipe(Effect.scoped),
   );
 

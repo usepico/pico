@@ -191,38 +191,26 @@ describe("the content of a conversation's batches", () => {
       }).pipe(Effect.scoped),
   );
 
-  it.effect(
-    "says why the content of a batch could not be loaded, when the call failed or the session no longer holds the entries, and Retry asks again",
-    () =>
-      Effect.gen(function* () {
-        const daemon = yield* daemonDouble;
-        yield* daemon.commit(s1Stored);
-        const { element } = yield* show(daemon, s1);
-        yield* settled(() => rowsOf(element).length > 0);
-        const alert = () => element.querySelector('[role="alert"]')?.textContent;
-        yield* daemon.failDetailsNext({ _tag: "Failed", message: "the disk is full" });
-        clickText(element, "Worked for 3s");
-        yield* settled(() => alert() !== undefined);
-        expect(alert()).toBe("The content could not be loaded: the disk is full");
-        clickText(element, "bash");
-        yield* settled(() => blocksOf(element).length > 0);
-        expect(blocksOf(element)).toStrictEqual(["Input: Not loaded", "Result: Not loaded"]);
+  it.effect("says why the content of a batch could not be loaded, and Retry asks again", () =>
+    Effect.gen(function* () {
+      const daemon = yield* daemonDouble;
+      yield* daemon.commit(s1Stored);
+      const { element } = yield* show(daemon, s1);
+      yield* settled(() => rowsOf(element).length > 0);
+      const alert = () => element.querySelector('[role="alert"]')?.textContent;
+      yield* daemon.failLoadNext("the disk is full");
+      clickText(element, "Worked for 3s");
+      yield* settled(() => alert() !== undefined);
+      expect(alert()).toBe("The content could not be loaded: the disk is full");
+      clickText(element, "bash");
+      yield* settled(() => blocksOf(element).length > 0);
+      expect(blocksOf(element)).toStrictEqual(["Input: Not loaded", "Result: Not loaded"]);
 
-        const [fifteenth] = s1Stored.slice(14);
-        if (fifteenth === undefined) throw new Error("no entry 15");
-        yield* daemon.forget(fifteenth.seq);
-        clickText(element, "Retry");
-        yield* settled(() => alert()?.includes("holds") === true);
-        expect(alert()).toBe(
-          "The content could not be loaded: the session no longer holds these entries",
-        );
-
-        yield* daemon.commit([fifteenth]);
-        clickText(element, "Retry");
-        yield* settled(() => blocksOf(element)[1] === "Result: OUT-15");
-        expect(blocksOf(element)[1]).toBe("Result: OUT-15");
-        expect(alert()).toBeUndefined();
-      }).pipe(Effect.scoped),
+      clickText(element, "Retry");
+      yield* settled(() => blocksOf(element)[1] === "Result: OUT-15");
+      expect(blocksOf(element)[1]).toBe("Result: OUT-15");
+      expect(alert()).toBeUndefined();
+    }).pipe(Effect.scoped),
   );
 
   it.effect(
@@ -246,7 +234,7 @@ describe("the content of a conversation's batches", () => {
           ].map((button) => button as unknown as { click: () => void });
         yield* settled(() => batches().length === 2);
         const alerts = () => element.querySelectorAll('[role="alert"]').length;
-        yield* daemon.failDetailsNext({ _tag: "Failed", message: "the disk is full" });
+        yield* daemon.failLoadNext("the disk is full");
         batches()[0]?.click();
         yield* settled(() => alerts() === 1);
         expect(alerts()).toBe(1);

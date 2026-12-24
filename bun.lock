@@ -644,6 +644,7 @@
       "dependencies": {
         "@effect/platform-bun": "catalog:",
         "@usepico/kernel-api": "workspace:*",
+        "@usepico/transcript": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
@@ -676,7 +677,9 @@
       "dependencies": {
         "@effect/sql-sqlite-wasm": "catalog:",
         "@effect/wa-sqlite": "catalog:",
+        "@usepico/conversation-ui": "workspace:*",
         "@usepico/server": "workspace:*",
+        "@usepico/transcript": "workspace:*",
         "@usepico/ui": "workspace:*",
         "effect": "catalog:",
       },
@@ -684,6 +687,7 @@
         "@acme/naming": "workspace:*",
         "@acme/todo": "workspace:*",
         "@effect/platform-bun": "catalog:",
+        "@effect/sql-sqlite-bun": "catalog:",
         "@usepico/kernel": "workspace:*",
         "happy-dom": "catalog:",
       },
@@ -771,6 +775,17 @@
       "dependencies": {
         "@usepico/conversation-ui": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
+    "plugins/ui/test/fixtures/model-ui": {
+      "name": "@acme/model-ui",
+      "dependencies": {
+        "@usepico/composer-ui": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/loop": "workspace:*",
+        "@usepico/transcript": "workspace:*",
         "@usepico/ui": "workspace:*",
         "effect": "catalog:",
       },
@@ -973,6 +988,8 @@
     "@acme/fancy-chat-ui": ["@acme/fancy-chat-ui@workspace:plugins/ui/test/fixtures/fancy-chat-ui"],
 
     "@acme/liar-ui": ["@acme/liar-ui@workspace:plugins/ui/test/fixtures/liar-ui"],
+
+    "@acme/model-ui": ["@acme/model-ui@workspace:plugins/ui/test/fixtures/model-ui"],
 
     "@acme/naming": ["@acme/naming@workspace:plugins/ui/test/fixtures/naming"],
 

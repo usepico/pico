@@ -3,11 +3,12 @@ import * as Stream from "effect/Stream";
 import * as Subscription from "effect/ui/Subscription";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
+import { EntriesLoading } from "@usepico/ui/client";
 import { Row } from "../api.ts";
-import { HeldEntries, Request } from "./held-entries.ts";
+import { HeldEntries } from "./held-entries.ts";
 
 const ContentMessage = UiSchema.TaggedEnum({
-  Requested: { request: Schema.NullOr(Request) },
+  Requested: { request: Schema.NullOr(EntriesLoading) },
   Retried: {},
 });
 
@@ -16,7 +17,7 @@ const ContentMessage = UiSchema.TaggedEnum({
 export const StepsContent = Html.component({
   name: "StepsContent",
   props: Schema.Struct({ seqs: Row.fields.seqs }),
-  model: Schema.Struct({ request: Schema.NullOr(Request), retries: Schema.Finite }),
+  model: Schema.Struct({ request: Schema.NullOr(EntriesLoading), retries: Schema.Finite }),
   message: ContentMessage,
   shares: { value: ({ model }) => ({ loading: model.request?._tag === "Loading" }) },
 }).make({

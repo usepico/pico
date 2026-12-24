@@ -1,12 +1,14 @@
 // Shows pico/conversation-ui's Conversation in a happy-dom element the way the window does: every
 // given UI plugin's Features in the root's context and their rows hook handlers in UiPlugin.Loaded,
-// which the test can change while the root keeps its context, over a Daemon double whose transcript
-// the test fills, and whose details, pico/models/list and pico/loop/send calls it records.
+// which the test can change while the root keeps its context, over doubles of the window's Entries,
+// which the test fills and whose loads it records, and of Daemon, whose pico/models/list and
+// pico/loop/send calls it records.
 import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Latch from "effect/Latch";
 import * as Layer from "effect/Layer";
-import * as Queue from "effect/Queue";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
@@ -20,7 +22,15 @@ import { s1 } from "@usepico/conversation-ui/testing";
 import conversationUi from "@usepico/conversation-ui/ui";
 import type { ModelsApi } from "@usepico/models/api";
 import { Entry, SessionId } from "@usepico/transcript/api";
-import { Daemon, type DaemonFailed, Layout, UiPlugin } from "@usepico/ui/client";
+import {
+  Daemon,
+  type DaemonFailed,
+  Entries,
+  type EntriesFailed,
+  EntriesLoading,
+  Layout,
+  UiPlugin,
+} from "@usepico/ui/client";
 import type { Element as DomElement, Window } from "happy-dom";
 
 export type DetailsInput = {
@@ -97,78 +107,105 @@ const contributionsOf = (plugins: ReadonlyArray<UiPlugin.Defined>): UiPlugin.Con
 });
 
 export const daemonDouble = Effect.gen(function* () {
-  const outline = yield* Queue.unbounded<ReadonlyArray<Entry>>();
+  const held = yield* SubscriptionRef.make<ReadonlyArray<Entry> | null>(null);
+  const ended = yield* Deferred.make<never, EntriesFailed>();
+  const online = yield* SubscriptionRef.make(true);
   const stored = new Map<number, Entry>();
   const { call, ...sends } = sendDouble();
   const asked: Array<DetailsInput> = [];
-  const failures: Array<DaemonFailed> = [];
+  const failures: Array<string> = [];
   const lists: Array<ModelList["input"]["Type"]> = [];
   let models: ModelList["output"]["Type"] | DaemonFailed = [];
   const listing = yield* Latch.make(true);
   const answering = yield* Latch.make(true);
-  let offline = false;
-  const details = (input: DetailsInput) => {
-    if (offline) return Effect.fail({ _tag: "Offline", reason: "pico/server stopped" });
-    asked.push(input);
-    const failure = failures.shift();
-    return failure === undefined
-      ? answering.whenOpen(
-          Effect.sync(() =>
-            input.seqs.flatMap((seq) => {
-              const entry = stored.get(seq);
-              return entry === undefined ? [] : [withoutNative(entry)];
-            }),
-          ),
-        )
-      : Effect.fail(failure);
-  };
-  const list = (input: ModelList["input"]["Type"]) =>
+  const details = (input: DetailsInput) =>
     Effect.suspend(() => {
-      if (!offline) lists.push(input);
-      const answer: typeof models = offline
-        ? { _tag: "Offline", reason: "pico/server stopped" }
-        : models;
-      return listing.whenOpen("_tag" in answer ? Effect.fail(answer) : Effect.succeed(answer));
+      asked.push(input);
+      const message = failures.shift();
+      if (message !== undefined) return Effect.succeed(EntriesLoading.Failed({ message }));
+      return answering.whenOpen(
+        Effect.suspend(() => {
+          const full = input.seqs.flatMap((seq) => stored.get(seq) ?? []);
+          return full.length < input.seqs.length
+            ? Effect.succeed(EntriesLoading.Failed({ message: "it holds no such entry" }))
+            : SubscriptionRef.update(
+                held,
+                (now) =>
+                  now?.map((each) => {
+                    const whole = full.find(({ seq }) => seq === each.seq);
+                    return whole === undefined ? each : withoutNative(whole);
+                  }) ?? null,
+              ).pipe(Effect.as(null));
+        }),
+      );
+    });
+  const entries = Entries.of({
+    of: () =>
+      SubscriptionRef.changes(held).pipe(
+        Stream.filter(Predicate.isNotNull),
+        Stream.interruptWhen(Deferred.await(ended)),
+      ),
+    latest: () => Stream.die("the double answers no latest entry"),
+    load: (session, seqs) =>
+      SubscriptionRef.changes(online).pipe(
+        Stream.switchMap((connected) =>
+          connected
+            ? Stream.concat(
+                Stream.succeed<EntriesLoading | null>(EntriesLoading.Loading()),
+                Stream.fromEffect(details({ session, seqs })),
+              )
+            : Stream.succeed(EntriesLoading.Offline()),
+        ),
+        Stream.takeUntil((loading) => loading === null || loading._tag === "Failed"),
+      ),
+  });
+  const list = (input: ModelList["input"]["Type"]) =>
+    Effect.gen(function* () {
+      const connected = yield* SubscriptionRef.get(online);
+      if (connected) lists.push(input);
+      const answer: typeof models = connected
+        ? models
+        : { _tag: "Offline", reason: "pico/server stopped" };
+      return yield* listing.whenOpen(
+        "_tag" in answer ? Effect.fail(answer) : Effect.succeed(answer),
+      );
     });
   const daemon = Daemon.of({
     call: ((action: { readonly name: string }, input: never) =>
-      action.name === "pico/conversation-ui/details"
-        ? details(input)
-        : action.name === "pico/models/list"
-          ? list(input)
-          : (call as typeof Daemon.Service.call)(action as never, input)) as never,
+      action.name === "pico/models/list"
+        ? list(input)
+        : (call as typeof Daemon.Service.call)(action as never, input)) as never,
     subscribe: ((action: { readonly name: string }) =>
-      action.name === "pico/conversation-ui/outline"
-        ? Stream.fromQueue(outline)
-        : Stream.die(`the double answers no ${action.name}`)) as never,
+      Stream.die(`the double answers no ${action.name}`)) as never,
   });
-  const deliver = (entries: ReadonlyArray<Entry>) => Queue.offer(outline, entries.map(outlined));
   return {
     daemon,
+    entries,
     ...sends,
     asked,
-    // Commits the entries, which reach the window as one item of the outline.
-    commit: (entries: ReadonlyArray<Entry>) =>
-      Effect.suspend(() => {
-        for (const each of entries) stored.set(each.seq, each);
-        return deliver(entries);
-      }),
+    // Commits the entries, which the device then holds as the outline sends them.
+    commit: (committed: ReadonlyArray<Entry>) =>
+      Effect.andThen(
+        Effect.sync(() => {
+          for (const each of committed) stored.set(each.seq, each);
+        }),
+        SubscriptionRef.update(held, (now) => {
+          const last = now?.at(-1)?.seq ?? 0;
+          return [...(now ?? []), ...committed.filter(({ seq }) => seq > last).map(outlined)];
+        }),
+      ),
+    // Ends the session's entries, as when it is deleted.
+    end: (why: EntriesFailed) => Deferred.fail(ended, why),
     forget: (seq: number) => Effect.sync(() => stored.delete(seq)),
-    failDetailsNext: (failure: DaemonFailed) => Effect.sync(() => void failures.push(failure)),
-    // Details answers once the latch is open.
+    failLoadNext: (message: string) => Effect.sync(() => void failures.push(message)),
+    // A load is answered once the latch is open.
     answering,
     lists,
     listModels: (answer: typeof models) => Effect.sync(() => void (models = answer)),
     // pico/models/list answers once the latch is open.
     listing,
-    disconnect: Effect.sync(() => {
-      offline = true;
-    }),
-    // The outline starts over from the first entry on the new connection.
-    reconnect: Effect.suspend(() => {
-      offline = false;
-      return deliver([...stored.values()]);
-    }),
+    disconnect: SubscriptionRef.set(online, false),
+    reconnect: SubscriptionRef.set(online, true),
   };
 });
 
@@ -211,6 +248,7 @@ export const show = (
     const services = Layer.mergeAll(
       Query.layer(),
       Layer.succeed(Daemon, double.daemon),
+      Layer.succeed(Entries, double.entries),
       Layout.toLayer(() => Effect.void),
       Layer.succeed(UiPlugin.Loaded, { changes: SubscriptionRef.changes(loaded) }),
     );

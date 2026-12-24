@@ -24,9 +24,17 @@ const parsed = (source: string) => {
 
 const resolved = (href: string, base: string) => URL.parse(href, base)?.href ?? href;
 
+// HTML ignores a base address of these schemes, and one that is no URL.
+const ignoredBases = new Set(["data:", "javascript:"]);
+
+const baseOf = (document: Document, url: string) => {
+  const base = URL.parse(document.querySelector("base[href]")?.getAttribute("href") ?? "", url);
+  return base === null || ignoredBases.has(base.protocol) ? url : base.href;
+};
+
 const documentOf = (source: string, url: string) => {
   const document = parsed(source);
-  const base = resolved(document.querySelector("base[href]")?.getAttribute("href") ?? "", url);
+  const base = baseOf(document, url);
   for (const [selector, attribute] of [
     ["a[href]", "href"],
     ["img[src]", "src"],

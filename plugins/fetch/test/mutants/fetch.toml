@@ -317,6 +317,20 @@ replace = '""'
 catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'follows redirects, and resolves links against the page it ends at' }
 
 [[mutant]]
+id = 'fetch: links stay relative under a base address that is no URL'
+file = 'plugins/fetch/src/converter/html.ts'
+find = 'base === null || ignoredBases.has(base.protocol) ? url : base.href'
+replace = 'base === null ? "http://[" : ignoredBases.has(base.protocol) ? url : base.href'
+catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'resolves links against the page when HTML ignores its base address' }
+
+[[mutant]]
+id = 'fetch: a script or data address is the base of links'
+file = 'plugins/fetch/src/converter/html.ts'
+find = ' || ignoredBases.has(base.protocol)'
+replace = ''
+catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'resolves links against the page when HTML ignores its base address' }
+
+[[mutant]]
 id = 'fetch: a pre without a code element is no code block'
 file = 'plugins/fetch/src/converter/html.ts'
 find = '''

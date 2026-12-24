@@ -132,6 +132,36 @@ describe("read of a web page", { timeout: 30_000 }, () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect("resolves links against the page when HTML ignores its base address", () =>
+    Effect.gen(function* () {
+      const bases = {
+        broken: "http://[broken",
+        script: "javascript:void(0)",
+        "script-with-a-host": "javascript://other.test/",
+        data: "data:text/html,x",
+      };
+      const { at } = yield* site(
+        Object.fromEntries(
+          Object.entries(bases).map(([name, base]) => [
+            `/docs/${name}`,
+            html(
+              `<html><head><base href="${base}"></head><body><p><a href="next">next</a> <img src="/a.png" alt="a"></p></body></html>`,
+            ),
+          ]),
+        ),
+      );
+      const { result } = yield* withFetch(
+        yield* tempDir,
+        Effect.forEach(Object.keys(bases), (name) => shownText(`${at}/docs/${name}`), {
+          concurrency: "unbounded",
+        }),
+      );
+      expect(result).toStrictEqual(
+        Object.keys(bases).map(() => `[next](${at}/docs/next) ![a](${at}/a.png)`),
+      );
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("decodes the charset its header, its byte order mark or its meta tag names", () =>
     Effect.gen(function* () {
       const page = (head: string, ...text: ReadonlyArray<number>) =>

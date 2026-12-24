@@ -137,6 +137,7 @@ const shapes: ReadonlyArray<readonly [string, Shape]> = [
     { model: fable, stored: login(year2100), statement: refuse("other:oauth"), ready: true },
   ],
   ["an empty API key", { model: fable, stored: "", ready: false }],
+  ["an API key of only spaces", { model: fable, stored: "   ", ready: true }],
   ["an API key beside an empty one", { model: fable, stored: ["stored-key-1", ""], ready: true }],
   ["a login with an empty token", { model: fable, stored: emptyLogin, ready: false }],
   [

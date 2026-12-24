@@ -148,6 +148,13 @@ replace = '|| key !== "" || credential.type === "api_key")'
 catcher = { test = 'plugins/pi/src/ready.test.ts', title = 'is listed as ready exactly when a reply sends it a request: an empty API key' }
 
 [[mutant]]
+id = 'pi: an API key of only spaces is not ready'
+file = 'plugins/pi/src/credentials.ts'
+find = '|| key !== "")'
+replace = '|| key.trim() !== "")'
+catcher = { test = 'plugins/pi/src/ready.test.ts', title = 'is listed as ready exactly when a reply sends it a request: an API key of only spaces' }
+
+[[mutant]]
 id = 'pi: a login with an empty token is ready'
 file = 'plugins/pi/src/credentials.ts'
 find = '|| key !== "")'

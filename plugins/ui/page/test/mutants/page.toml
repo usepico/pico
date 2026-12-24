@@ -40,13 +40,13 @@ catcher = { test = 'plugins/ui/desktop/src/page/service/connection.test.ts', tit
 id = 'page transport: an unopened socket is blamed on a dead pico'
 file = 'plugins/ui/page/src/service/loopback.ts'
 find = '''
-      Effect.succeed({
-        _tag: "Other",
-        port: endpoint.port,
-        detail: "the websocket did not open",
-      }),'''
+    Effect.succeed({
+      _tag: "Other",
+      port: endpoint.port,
+      detail: "the websocket did not open",
+    }),'''
 replace = '''
-      Effect.succeed({ _tag: "NothingListens", port: endpoint.port }),'''
+    Effect.succeed({ _tag: "NothingListens", port: endpoint.port }),'''
 catcher = { test = 'plugins/ui/desktop/src/page/service/connection.test.ts', title = 'explains each server.json it cannot use: missing, damaged, unreadable, or naming a port where no websocket opens' }
 
 [[mutant]]

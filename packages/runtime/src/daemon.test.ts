@@ -32,6 +32,8 @@ const started = (root: string, home: string) =>
 
 const failed = (root: string, args: ReadonlyArray<string>) => finished({ args, root });
 
+const relayUrl = 'url = "ws://127.0.0.1:9"\n';
+
 const listed = { _tag: "Success", output: [] };
 
 describe("pico-runtime daemon", () => {
@@ -80,6 +82,38 @@ describe("pico-runtime daemon", () => {
             path.endsWith(".node"),
           ),
         ).toEqual([]);
+      }),
+    60_000,
+  );
+
+  it.live.each([
+    ["connects to nothing when pico.toml has no table for pico/relay", "", []],
+    [
+      "connects to nothing when pico/relay has a url and enabled = false",
+      `[plugins."@usepico/relay"]\nenabled = false\n${relayUrl}`,
+      [],
+    ],
+    [
+      "connects to the relay and nowhere else when pico/relay has a url and enabled = true",
+      `[plugins."@usepico/relay"]\nenabled = true\n${relayUrl}`,
+      [expect.stringMatching(/^outgoing websocket ws:\/\/127\.0\.0\.1:9\/ws\?/u)],
+    ],
+  ] as const)(
+    "%s",
+    ([_title, toml, outgoing]) =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const home = `${root}/home`;
+        yield* withFirstParty(home);
+        yield* writeFile(`${home}/user/pico.toml`, toml);
+        const args = ["--home", home, "daemon"];
+        const recorder = `${import.meta.dirname}/../test/record-outgoing.ts`;
+        const runtime = [process.execPath, "--preload", recorder, `${import.meta.dirname}/main.ts`];
+        const daemon = yield* spawned({ args, root, runtime });
+        yield* daemon.ready;
+        yield* Effect.sleep("400 millis");
+        const lines = daemon.stderr().match(/^outgoing .*$/gmu);
+        expect([...new Set(lines)]).toEqual(outgoing);
       }),
     60_000,
   );

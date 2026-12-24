@@ -15,7 +15,10 @@
     },
     "packages/kernel": { "entry": ["demo/{boot,call}.ts", "test/copied.ts"] },
     "packages/runtime": {
-      "entry": ["src/main.ts", "test/{daemon-fails-to-load,demo,demo-disk-plugins,demo-shell}.ts"]
+      "entry": [
+        "src/main.ts",
+        "test/{daemon-fails-to-load,demo,demo-disk-plugins,demo-shell,record-outgoing}.ts"
+      ]
     },
     "plugins/*": { "entry": [] },
     "plugins/files": { "entry": ["build/files.ts"] },

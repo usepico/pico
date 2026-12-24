@@ -1,36 +1,53 @@
 import type { EditStore } from "@oh-my-pi/pi-natives";
 import * as Effect from "effect/Effect";
 import type * as Scope from "effect/Scope";
+import { Hooks } from "@usepico/kernel-api";
+import { LoopApi } from "@usepico/loop/api";
 import { natives } from "./natives.ts";
+import type { Asked } from "./source.ts";
 
 export interface Reads {
   readonly store: EditStore;
   readonly checked: boolean;
+  readonly asks: Map<string, Asked>;
 }
+
+const newReads = (checked: boolean): Reads => ({
+  store: new (natives().EditStore)(),
+  checked,
+  asks: new Map(),
+});
 
 export const sessionReads: Effect.Effect<
   (session: string | undefined) => Effect.Effect<Reads, never, Scope.Scope>,
   never,
-  Scope.Scope
+  Hooks | Scope.Scope
 > = Effect.gen(function* () {
-  const stores = new Map<string, EditStore>();
+  const sessions = new Map<string, Reads>();
   yield* Effect.addFinalizer(() =>
     Effect.sync(() => {
-      for (const store of stores.values()) store.close();
+      for (const { store } of sessions.values()) store.close();
     }),
+  );
+  yield* Hooks.on(
+    LoopApi.hooks.deleted,
+    (deleted) =>
+      Effect.sync(() => {
+        sessions.delete(deleted.session);
+        return deleted;
+      }),
+    { stage: "extend" },
   );
   return (session) => {
     if (session === undefined)
       return Effect.acquireRelease(
-        Effect.sync(() => ({ store: new (natives().EditStore)(), checked: false })),
+        Effect.sync(() => newReads(false)),
         ({ store }) => Effect.sync(() => store.close()),
       );
     return Effect.sync(() => {
-      const found = stores.get(session);
-      if (found !== undefined) return { store: found, checked: true };
-      const store = new (natives().EditStore)();
-      stores.set(session, store);
-      return { store, checked: true };
+      const reads = sessions.get(session) ?? newReads(true);
+      sessions.set(session, reads);
+      return reads;
     });
   };
 });

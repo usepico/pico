@@ -64,7 +64,8 @@ pi-process = [
   "packages/kernel-api/src/**",
   "bun.lock",
 ]
-# runs pico/files on a kernel in a bun process of its own, with the packages it loads
+# runs pico/files on a kernel in a bun process of its own, and on a FIFO that mkfifo makes, with the
+# packages it loads
 files-process = [
   "plugins/files/**",
   "plugins/tools/**",
@@ -359,7 +360,7 @@ mutants = [
 catchwire-copy = ["test:all scripts/catchwire-copy.test.ts"]
 lint-script = ["test:all scripts/lint-script.test.ts"]
 pi-process = ["test:all plugins/pi/src/own-process.test.ts"]
-files-process = ["test:all plugins/files/src/own-process.test.ts"]
+files-process = ["test:all plugins/files/src/own-process.test.ts plugins/files/src/fifo.test.ts"]
 shell-process = [
   "test:all plugins/shell/src/run.test.ts plugins/shell/src/loop.test.ts plugins/shell/src/restart.test.ts plugins/shell/src/handoff.test.ts plugins/shell/src/wrapper.test.ts",
 ]

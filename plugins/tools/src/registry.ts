@@ -55,14 +55,22 @@ const groupKey = ({ group, description, tools }: ToolGroup) =>
     group,
     description,
     tools
-      .map(({ tool, action, mode, context = [], outputField = null, imagesField = null }) =>
-        JSON.stringify([action, tool, mode, context, outputField, imagesField]),
+      .map(
+        ({
+          tool,
+          action,
+          mode,
+          description: text = null,
+          context = [],
+          outputField = null,
+          imagesField = null,
+        }) => JSON.stringify([action, tool, mode, context, outputField, imagesField, text]),
       )
       .toSorted(byText),
   ]);
 
-const settings = ({ context, outputField, imagesField }: Callable) =>
-  JSON.stringify([context, outputField ?? null, imagesField ?? null]);
+const settings = ({ context, outputField, imagesField, description }: Callable) =>
+  JSON.stringify([context, outputField ?? null, imagesField ?? null, description]);
 
 const byAction = (a: Callable, b: Callable) =>
   byText(a.action, b.action) ||
@@ -101,7 +109,8 @@ const callable = (groups: ReadonlyArray<ToolGroup>, catalog: ReadonlyArray<Catal
   const warnings: Array<string> = [];
   const tools: Array<Callable> = [];
   for (const [at, group] of groups.entries())
-    for (const { tool, action, mode, context = [], outputField, imagesField } of group.tools) {
+    for (const each of group.tools) {
+      const { tool, action, mode, context = [], outputField, imagesField } = each;
       const entry = actions.get(action);
       const left = `the tool ${tool} of the group ${group.group} is left out`;
       if (entry === undefined) warnings.push(`${left}: no plugin defines its action ${action}`);
@@ -123,7 +132,7 @@ const callable = (groups: ReadonlyArray<ToolGroup>, catalog: ReadonlyArray<Catal
           mode,
           at,
           group,
-          description: entry.description,
+          description: each.description ?? entry.description,
           input: without(input, filled),
           context: filled,
           outputField,

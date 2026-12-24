@@ -3,8 +3,8 @@ select = ['plugins/files/**', '!plugins/files/test/mutants/**']
 [[mutant]]
 id = 'files: the expose handler adds no group'
 file = 'plugins/files/src/index.ts'
-find = 'Effect.succeed({ ...exposed, groups: [...exposed.groups, filesGroup] })'
-replace = 'Effect.succeed(exposed)'
+find = 'groups: [...exposed.groups, filesGroup(readers)],'
+replace = 'groups: exposed.groups,'
 catcher = { test = 'plugins/files/src/loop.test.ts', title = 'shows the model read, edit and write without cwd, session or a maximum line, and describes edit as one file per call that may delete that file, in its text and its grammar' }
 
 [[mutant]]
@@ -90,13 +90,6 @@ file = 'plugins/files/src/window.ts'
 find = 'if (start > all.length) return { pastEnd: all.length };'
 replace = ''
 catcher = { test = 'plugins/files/src/read.test.ts', title = 'shows the lines from offset, at most limit of them, and how to go on' }
-
-[[mutant]]
-id = 'files: an image read without a session does not say it is an image'
-file = 'plugins/files/src/read.ts'
-find = ': yield* imageFailure(input.path, image);'
-replace = ': yield* unreadable("", input.path);'
-catcher = { test = 'plugins/files/src/read.test.ts', title = 'fails on a missing file, a directory, an image, a binary file and a device, and changes no file' }
 
 [[mutant]]
 id = 'files: a directory is called a device'
@@ -192,15 +185,15 @@ catcher = { test = 'plugins/files/src/edit.test.ts', title = "changes exactly th
 [[mutant]]
 id = 'files: a call without a session checks seen lines'
 file = 'plugins/files/src/reads.ts'
-find = '({ store: new (natives().EditStore)(), checked: false })'
-replace = '({ store: new (natives().EditStore)(), checked: true })'
+find = 'newReads(false)'
+replace = 'newReads(true)'
 catcher = { test = 'plugins/files/src/write.test.ts', title = 'replaces a file only after this session read all of it, and without a session at once, and refuses to replace a file whose content changed after the session read it, also when its tag did not' }
 
 [[mutant]]
 id = 'files: sessions share what they read'
 file = 'plugins/files/src/reads.ts'
-find = 'const found = stores.get(session);'
-replace = 'const found = [...stores.values()][0];'
+find = 'const reads = sessions.get(session) ?? newReads(true);'
+replace = 'const reads = [...sessions.values()][0] ?? newReads(true);'
 catcher = { test = 'plugins/files/src/write.test.ts', title = 'replaces a file only after this session read all of it, and without a session at once, and refuses to replace a file whose content changed after the session read it, also when its tag did not' }
 
 [[mutant]]
@@ -360,8 +353,8 @@ catcher = { test = 'plugins/files/src/edit.test.ts', title = 'leaves the source 
 [[mutant]]
 id = 'files: a read that fails records its snapshot'
 file = 'plugins/files/src/read.ts'
-find = 'const { tag, text, windowed } = yield* opened(path, input.path, start, limit);'
-replace = 'const { tag, text, windowed } = yield* opened(path, input.path, start, limit); if (text !== null) store.recordSnapshot(path, text);'
+find = 'const { tag, text, windowed } = source.opened;'
+replace = 'const { tag, text, windowed } = source.opened; if (text !== null) store.recordSnapshot(file, text);'
 catcher = { test = 'plugins/files/src/edit.test.ts', title = "refuses a patch and changes no file when its tag is stale or its file changed since the session's read, it has two sections, the edit engine reads its header as another file, its path is relative without a cwd, or it names a device or a notebook" }
 
 [[mutant]]
@@ -395,7 +388,7 @@ catcher = { test = 'plugins/files/src/edit.test.ts', title = "refuses a patch an
 [[mutant]]
 id = 'files: read opens a device'
 file = 'plugins/files/src/read.ts'
-find = 'if ((yield* kindOf(path)) !== "file") return yield* unreadable(path, input.path);'
+find = 'if ((yield* kindOf(path)) !== "file") return yield* unreadable(path, given);'
 replace = ''
 catcher = { test = 'plugins/files/src/read.test.ts', title = 'fails on a missing file, a directory, an image, a binary file and a device, and changes no file' }
 
@@ -619,8 +612,10 @@ catcher = { test = 'plugins/files/src/write.test.ts', title = 'creates a file an
 [[mutant]]
 id = 'files: the expose handler drops the session and cwd'
 file = 'plugins/files/src/index.ts'
-find = '(exposed) => Effect.succeed({ ...exposed, groups: [...exposed.groups, filesGroup] }),'
-replace = '(exposed) => Effect.succeed({ groups: [...exposed.groups, filesGroup] }),'
+find = '''
+            ...exposed,
+            groups: [...exposed.groups, filesGroup(readers)],'''
+replace = '            groups: [...exposed.groups, filesGroup(readers)],'
 catcher = { test = 'plugins/files/src/loop.test.ts', title = 'shows the model read, edit and write without cwd, session or a maximum line, and describes edit as one file per call that may delete that file, in its text and its grammar' }
 
 [[mutant]]
@@ -633,64 +628,317 @@ catcher = { test = 'plugins/files/src/loop.test.ts', title = 'shows the model re
 [[mutant]]
 id = 'files: the image read shows is not named to pico/tools'
 file = 'plugins/files/src/index.ts'
-find = ', imagesField: "images"'
+find = 'imagesField: "images",'
 replace = ''
 catcher = { test = 'plugins/files/src/image.test.ts', title = 'shows the model the image beside a line with its format and size, and stores a reference to the file pico/images keeps' }
 
 [[mutant]]
-id = 'files: read always fails on an image'
-file = 'plugins/files/src/read.ts'
-find = 'isSessionId(session)'
-replace = 'false'
-catcher = { test = 'plugins/files/src/image.test.ts', title = 'shows the model the image beside a line with its format and size, and stores a reference to the file pico/images keeps' }
+id = 'files: a read follows 6 path answers'
+file = 'plugins/files/src/source.ts'
+find = 'answered.length > answerLimit'
+replace = 'answered.length > answerLimit + 1'
+catcher = { test = 'plugins/files/src/readers.test.ts', title = 'follows 5 path answers and fails on the next one, naming the path the model gave and the readers that answered, and then reads another file' }
 
 [[mutant]]
-id = 'files: a scaled image does not say so'
-file = 'plugins/files/src/image.ts'
-find = 'imageText(format, image, source)'
-replace = 'imageText(format, image, undefined)'
-catcher = { test = 'plugins/files/src/image.test.ts', title = 'names the format and size of the file, and for a scaled image the size shown and how to map coordinates back' }
+id = 'files: a read follows only 4 path answers'
+file = 'plugins/files/src/source.ts'
+find = 'answered.length > answerLimit'
+replace = 'answered.length >= answerLimit'
+catcher = { test = 'plugins/files/src/readers.test.ts', title = 'follows 5 path answers and fails on the next one, naming the path the model gave and the readers that answered, and then reads another file' }
 
 [[mutant]]
-id = 'files: one factor stands for both sides'
-file = 'plugins/files/src/image.ts'
-find = 'x === y ? `coordinates by ${x}` : `x by ${x} and y by ${y}`'
-replace = '`coordinates by ${x}`'
-catcher = { test = 'plugins/files/src/image.test.ts', title = 'names the format and size of the file, and for a scaled image the size shown and how to map coordinates back' }
+id = 'files: the limit on path answers is 6'
+file = 'plugins/files/src/limits.ts'
+find = 'export const answerLimit = 5;'
+replace = 'export const answerLimit = 6;'
+catcher = { test = 'plugins/files/src/readers.test.ts', title = 'follows 5 path answers and fails on the next one, naming the path the model gave and the readers that answered, and then reads another file' }
 
 [[mutant]]
-id = 'files: a factor has all its digits'
-file = 'plugins/files/src/image.ts'
-find = 'String(Number((source / shown).toPrecision(3)))'
-replace = 'String(source / shown)'
-catcher = { test = 'plugins/files/src/image.test.ts', title = 'names the format and size of the file, and for a scaled image the size shown and how to map coordinates back' }
+id = 'files: a reader is named once for each path it answered'
+file = 'plugins/files/src/source.ts'
+find = '[...new Set(answered)]'
+replace = 'answered'
+catcher = { test = 'plugins/files/src/readers.test.ts', title = 'follows 5 path answers and fails on the next one, naming the path the model gave and the readers that answered, and then reads another file' }
 
 [[mutant]]
-id = 'files: a refused image does not name the file'
-file = 'plugins/files/src/image.ts'
-find = '.pipe(Effect.mapError(({ message }) => brokenImage(given, message)))'
-replace = ''
-catcher = { test = 'plugins/files/src/image.test.ts', title = 'fails with the path as given and the reason when pico/images refuses it, and keeps no file' }
+id = 'files: a later page asks the readers again'
+file = 'plugins/files/src/source.ts'
+find = '(request.offset ?? 1) > 1 ?'
+replace = 'false ?'
+catcher = { test = 'plugins/files/src/copies.test.ts', title = 'pages under the name the model gave, with the copy named only for a search, and a later page continues in the same copy without asking the reader' }
 
 [[mutant]]
-id = 'files: a file over the limit of pico/images is cut and called broken'
-file = 'plugins/files/src/image.ts'
-find = 'sourceLimit + 1'
-replace = 'sourceLimit'
-catcher = { test = 'plugins/files/src/image.test.ts', title = 'fails with the path as given and the reason when pico/images refuses it, and keeps no file' }
+id = 'files: a read from the top continues in the last copy'
+file = 'plugins/files/src/source.ts'
+find = '(request.offset ?? 1) > 1 ?'
+replace = 'true ?'
+catcher = { test = 'plugins/files/src/copies.test.ts', title = 'pages under the name the model gave, with the copy named only for a search, and a later page continues in the same copy without asking the reader' }
 
 [[mutant]]
-id = 'files: read does not tell the model it shows images'
-file = 'plugins/files/src/api.ts'
+id = 'files: a later page continues in a copy that is gone'
+file = 'plugins/files/src/source.ts'
+find = '(yield* kindOf(copy.copy)) === "file"'
+replace = 'true'
+catcher = { test = 'plugins/files/src/copies.test.ts', title = 'is converted again for a later page when its copy is gone, when another session or a call without one asks, and when raw or the working directory differs' }
+
+[[mutant]]
+id = 'files: the copies of a path are shared by its raw and converted reads'
+file = 'plugins/files/src/source.ts'
+find = 'JSON.stringify([cwd, path, raw])'
+replace = 'JSON.stringify([cwd, path])'
+catcher = { test = 'plugins/files/src/copies.test.ts', title = 'is converted again for a later page when its copy is gone, when another session or a call without one asks, and when raw or the working directory differs' }
+
+[[mutant]]
+id = 'files: the copies of a path are shared by every working directory'
+file = 'plugins/files/src/source.ts'
+find = 'JSON.stringify([cwd, path, raw])'
+replace = 'JSON.stringify([path, raw])'
+catcher = { test = 'plugins/files/src/copies.test.ts', title = 'is converted again for a later page when its copy is gone, when another session or a call without one asks, and when raw or the working directory differs' }
+
+[[mutant]]
+id = 'files: a read that asks the readers keeps the last copy'
+file = 'plugins/files/src/source.ts'
 find = '''
-        "A PNG, JPEG, GIF or WebP image comes back as an image.",
+      asks.delete(key);
+      asks.set(key, mine);
+'''
+replace = '''
+      if (!asks.has(key)) asks.set(key, mine);
+'''
+catcher = { test = 'plugins/files/src/copies.test.ts', title = 'leaves no copy behind for a later page once the file is read as it is, and records nothing that lets write replace the copy' }
+
+[[mutant]]
+id = 'files: a session keeps every copy'
+file = 'plugins/files/src/source.ts'
+find = 'for (const oldest of copies.slice(0, -copyLimit)) asks.delete(oldest);'
+replace = ''
+catcher = { test = 'plugins/files/src/copies.test.ts', title = "continues in the copies of a session's last 100 conversions, and in none after the session is deleted" }
+
+[[mutant]]
+id = 'files: a read that is still running counts as a copy'
+file = 'plugins/files/src/source.ts'
+find = '.filter((each) => asks.get(each)?.copy !== undefined)'
+replace = ''
+catcher = { test = 'plugins/files/src/copies.test.ts', title = "continues in the copies of a session's last 100 conversions while another read is still running" }
+
+[[mutant]]
+id = 'files: a session keeps 99 copies'
+file = 'plugins/files/src/limits.ts'
+find = 'export const copyLimit = 100;'
+replace = 'export const copyLimit = 99;'
+catcher = { test = 'plugins/files/src/copies.test.ts', title = "continues in the copies of a session's last 100 conversions, and in none after the session is deleted" }
+
+[[mutant]]
+id = 'files: a deleted session keeps its copies'
+file = 'plugins/files/src/reads.ts'
+find = '''
+        sessions.delete(deleted.session);
 '''
 replace = ''
-catcher = { test = 'plugins/files/src/image.test.ts', title = "is announced in read's description, and pico/images adds no tool of its own" }
+catcher = { test = 'plugins/files/src/copies.test.ts', title = "continues in the copies of a session's last 100 conversions, and in none after the session is deleted" }
 
 [[mutant]]
-id = 'files: a refused image is called unreadable text'
+id = 'files: a converted copy counts as read'
+file = 'plugins/files/src/read.ts'
+find = '''
+if (source._tag === "Copy")
+      return {'''
+replace = '''
+if (source._tag === "Copy") store.recordSnapshot(file, text ?? "", [1, 2]);
+    if (source._tag === "Copy")
+      return {'''
+catcher = { test = 'plugins/files/src/copies.test.ts', title = 'leaves no copy behind for a later page once the file is read as it is, and records nothing that lets write replace the copy' }
+
+[[mutant]]
+id = 'files: a converted file shows the name of its copy'
+file = 'plugins/files/src/read.ts'
+find = '`[${input.path}]`'
+replace = '`[${file}]`'
+catcher = { test = 'plugins/files/src/copies.test.ts', title = 'pages under the name the model gave, with the copy named only for a search, and a later page continues in the same copy without asking the reader' }
+
+[[mutant]]
+id = 'files: a cut conversion does not name its copy'
+file = 'plugins/files/src/read.ts'
+find = 'const search = copy === undefined ? "" : `\n[to search all of it: ${copy}]`;'
+replace = 'const search = "";'
+catcher = { test = 'plugins/files/src/copies.test.ts', title = 'pages under the name the model gave, with the copy named only for a search, and a later page continues in the same copy without asking the reader' }
+
+[[mutant]]
+id = 'files: a cut line of a conversion does not name its copy'
+file = 'plugins/files/src/read.ts'
+find = 'continue with offset=${start + 1}` : ""}]${search}`;'
+replace = 'continue with offset=${start + 1}` : ""}]`;'
+catcher = { test = 'plugins/files/src/copies.test.ts', title = 'shows whole when it is short, and is searched in when one long line is cut' }
+
+[[mutant]]
+id = 'files: raw asks the readers about an existing file'
+file = 'plugins/files/src/source.ts'
+find = ' && !(raw && target.kind === "file")'
+replace = ''
+catcher = { test = 'plugins/files/src/readers.test.ts', title = 'reads what no reader takes as before, with a tag edit accepts, and skips the readers of an existing file when raw is true' }
+
+[[mutant]]
+id = 'files: a reader does not learn of raw'
+file = 'plugins/files/src/source.ts'
+find = '{ path: target.path, raw, ...'
+replace = '{ path: target.path, raw: false, ...'
+catcher = { test = 'plugins/files/src/readers.test.ts', title = 'asks every reader about the path another one answered, shows text and an image under the name the model gave, with and without a cwd, and asks no other reader for the file when raw is true' }
+
+[[mutant]]
+id = 'files: a path a reader answered goes to no other reader'
+file = 'plugins/files/src/source.ts'
+find = '''
+answer.path);
+  }'''
+replace = '''
+answer.path);
+    break;
+  }'''
+catcher = { test = 'plugins/files/src/readers.test.ts', title = 'asks every reader about the path another one answered, shows text and an image under the name the model gave, with and without a cwd, and asks no other reader for the file when raw is true' }
+
+[[mutant]]
+id = 'files: an image under an address stores the file it was read from'
+file = 'plugins/files/src/source.ts'
+find = 'path: named.path, text, images'
+replace = 'path: target.path, text, images'
+catcher = { test = 'plugins/files/src/readers.test.ts', title = 'asks every reader about the path another one answered, shows text and an image under the name the model gave, with and without a cwd, and asks no other reader for the file when raw is true' }
+
+[[mutant]]
+id = 'files: a reader gets the path as the model gave it'
+file = 'plugins/files/src/source.ts'
+find = 'local !== undefined && exists ? local : text'
+replace = 'text'
+catcher = { test = 'plugins/files/src/copies.test.ts', title = 'pages under the name the model gave, with the copy named only for a search, and a later page continues in the same copy without asking the reader' }
+
+[[mutant]]
+id = 'files: a reader gets a missing path made absolute'
+file = 'plugins/files/src/source.ts'
+find = 'local !== undefined && exists ? local : text'
+replace = 'local ?? text'
+catcher = { test = 'plugins/files/src/readers.test.ts', title = 'hands a reader the text it was given for a path that is missing or too long to be one, and fails as without readers when none takes it' }
+
+[[mutant]]
+id = 'files: a reader gets a device'
+file = 'plugins/files/src/source.ts'
+find = 'target.kind !== "special" && '
+replace = ''
+catcher = { test = 'plugins/files/src/readers.test.ts', title = 'hands a reader the text it was given for a path that is missing or too long to be one, and fails as without readers when none takes it' }
+
+[[mutant]]
+id = 'files: a relative path a reader answered is looked up in the working directory'
+file = 'plugins/files/src/source.ts'
+find = '{ home: place.home, cwd: undefined }'
+replace = 'place'
+catcher = { test = 'plugins/files/src/readers.test.ts', title = "fails with the reader's message, in which the name the model gave replaces the path, and says what a reader answered that is no answer or no file" }
+
+[[mutant]]
+id = "files: a reader's failure names the path the reader got"
+file = 'plugins/files/src/source.ts'
+find = 'outcome.message.replaceAll(input.path, () => given)'
+replace = 'outcome.message'
+catcher = { test = 'plugins/files/src/readers.test.ts', title = "fails with the reader's message, in which the name the model gave replaces the path, and says what a reader answered that is no answer or no file" }
+
+[[mutant]]
+id = 'files: a dollar sign in a name is read as a replacement pattern'
+file = 'plugins/files/src/source.ts'
+find = 'replaceAll(input.path, () => given)'
+replace = 'replaceAll(input.path, given)'
+catcher = { test = 'plugins/files/src/readers.test.ts', title = "fails with the reader's message, in which the name the model gave replaces the path, and says what a reader answered that is no answer or no file" }
+
+[[mutant]]
+id = "files: a reader's failure reads the file as text"
+file = 'plugins/files/src/source.ts'
+find = '''
+    if (outcome._tag === "Failure")
+'''
+replace = '''
+    if (outcome._tag === "Failure") return null;
+    if (outcome._tag === "Failure")
+'''
+catcher = { test = 'plugins/files/src/readers.test.ts', title = 'fails when a reader times out or its action does not exist' }
+
+[[mutant]]
+id = 'files: a reader may answer text without images'
+file = 'plugins/files/src/reader.ts'
+find = 'images: Schema.Array(ImageRef)'
+replace = 'images: Schema.optionalKey(Schema.Array(ImageRef))'
+catcher = { test = 'plugins/files/src/readers.test.ts', title = "fails with the reader's message, in which the name the model gave replaces the path, and says what a reader answered that is no answer or no file" }
+
+[[mutant]]
+id = 'files: a copy that is missing is called the file the model gave'
+file = 'plugins/files/src/source.ts'
+find = 'if (target.kind !== "file")'
+replace = 'if (false)'
+catcher = { test = 'plugins/files/src/readers.test.ts', title = "fails with the reader's message, in which the name the model gave replaces the path, and says what a reader answered that is no answer or no file" }
+
+[[mutant]]
+id = 'files: a relative path without a cwd is taken for the path itself'
+file = 'plugins/files/src/paths.ts'
+find = 'local === undefined ? Effect.fail(relativePathFailure(path))'
+replace = 'local === undefined ? Effect.succeed(path)'
+catcher = { test = 'plugins/files/src/read.test.ts', title = 'fails on a relative path without a cwd or with a relative cwd, reads ~/ under the homedir the kernel hands pico/files, not under HOME, with or without a cwd, and reads an absolute path wherever the cwd is' }
+
+[[mutant]]
+id = 'files: read answers no text without a tag'
+file = 'plugins/files/src/api.ts'
+find = '''
+        Schema.Struct({ path: Schema.String, text: Schema.String }),
+'''
+replace = ''
+catcher = { test = 'plugins/files/src/copies.test.ts', title = 'pages under the name the model gave, with the copy named only for a search, and a later page continues in the same copy without asking the reader' }
+
+[[mutant]]
+id = "files: read's description leaves out the readers"
+file = 'plugins/files/src/index.ts'
+find = 'filesGroup(readers)],'
+replace = 'filesGroup([])],'
+catcher = { test = 'plugins/files/src/readers.test.ts', title = "ends with what the readers read, in the order read asks them, and the model's read of a converted file stores its path without a tag" }
+
+[[mutant]]
+id = "files: read's description announces readers when there are none"
+file = 'plugins/files/src/index.ts'
+find = 'readers.length === 0'
+replace = 'false'
+catcher = { test = 'plugins/files/src/readers.test.ts', title = "is the action's own when no reader is registered, and read then shows text with a tag edit accepts and names an image as one" }
+
+[[mutant]]
+id = 'files: an image no reader takes is only called binary'
 file = 'plugins/files/src/unreadable.ts'
-find = '${shown} cannot be read as an image: ${why}.'
-replace = '${shown} cannot be read as text: ${why}.'
-catcher = { test = 'plugins/files/src/image.test.ts', title = 'fails with the path as given and the reason when pico/images refuses it, and keeps no file' }
+find = 'if (image !== undefined)'
+replace = 'if (false)'
+catcher = { test = 'plugins/files/src/readers.test.ts', title = "is the action's own when no reader is registered, and read then shows text with a tag edit accepts and names an image as one" }
+
+[[mutant]]
+id = 'files: a copy that could not be read is continued in'
+file = 'plugins/files/src/source.ts'
+find = 'const opened = yield* open(file);'
+replace = 'if (source._tag === "Copy") asks.set(key, { copy: source }); const opened = yield* open(file);'
+catcher = { test = 'plugins/files/src/copies.test.ts', title = 'is converted again for a later page after a copy that could not be read, and continues in the copy an offset past the end was read from' }
+
+[[mutant]]
+id = 'files: a copy that can no longer be read is continued in'
+file = 'plugins/files/src/source.ts'
+find = 'if (!kept && asks.get(key) === mine)'
+replace = 'if (!kept && mine.copy === undefined && asks.get(key) === mine)'
+catcher = { test = 'plugins/files/src/copies.test.ts', title = 'is converted again for a later page after a copy that could not be read, and continues in the copy an offset past the end was read from' }
+
+[[mutant]]
+id = 'files: an older read that ends last takes over the later pages'
+file = 'plugins/files/src/source.ts'
+find = 'mine.copy = source;'
+replace = 'mine.copy = source; asks.set(key, mine);'
+catcher = { test = 'plugins/files/src/copies.test.ts', title = 'continues a later page from the read that started last, not from an older one that ended after it' }
+
+[[mutant]]
+id = 'files: a page that fails forgets the copy of a newer page'
+file = 'plugins/files/src/source.ts'
+find = 'if (!kept && asks.get(key) === mine)'
+replace = 'if (!kept)'
+catcher = { test = 'plugins/files/src/copies.test.ts', title = 'continues a later page in the copy a newer page was read from, when an older page read at the same time fails after it' }
+
+[[mutant]]
+id = 'files: pages read at the same time share one memory of the copy'
+file = 'plugins/files/src/source.ts'
+find = '{ ...asks.get(key) }'
+replace = '(asks.get(key) ?? {})'
+catcher = { test = 'plugins/files/src/copies.test.ts', title = 'continues a later page in the copy a newer page was read from, when an older page read at the same time fails after it' }

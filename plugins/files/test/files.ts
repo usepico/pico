@@ -5,7 +5,7 @@ import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Formatter from "effect/Formatter";
-import { type Script, withKernel } from "@usepico/kernel/testing";
+import { type Mounted, type Script, withKernel } from "@usepico/kernel/testing";
 import { type ActionFailed, Actions } from "@usepico/kernel-api";
 import { files } from "@usepico/files";
 import { FilesApi } from "@usepico/files/api";
@@ -25,9 +25,10 @@ export { runEnds, toolResults, until } from "@usepico/loop/testing";
 export { tempDir } from "@usepico/kernel/testing";
 
 export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
+export const S2 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TS");
 const I1 = InputId.make("01KDVDNAZ9GMVY4WD7SY5WWXHK");
 
-const readAny = (input: typeof FilesApi.actions.read.input.Type) =>
+export const readAny = (input: typeof FilesApi.actions.read.input.Type) =>
   Actions.call(FilesApi.actions.read, input);
 
 // Reads a text file; an image fails the test.
@@ -107,9 +108,14 @@ export const listDir = (path: string) =>
   );
 
 // Starts a kernel whose data is under dir/data, with dir/home as the homedir, with the model endpoint
-// answering `replies`, runs script once every plugin is up, and stops the kernel when the script
-// ends.
-export const withFiles = <A>(dir: string, script: Script<A>, replies: ReadonlyArray<Reply> = []) =>
+// answering `replies`, and with the plugins in `more`, runs script once every plugin is up, and stops
+// the kernel when the script ends.
+export const withFiles = <A>(
+  dir: string,
+  script: Script<A>,
+  replies: ReadonlyArray<Reply> = [],
+  more: ReadonlyArray<Mounted> = [],
+) =>
   Effect.gen(function* () {
     const fake = fakeAnthropic(replies);
     const data = `${dir}/data`;
@@ -123,6 +129,7 @@ export const withFiles = <A>(dir: string, script: Script<A>, replies: ReadonlyAr
         ["loop", loop],
         ["tools", tools],
         ["files", files],
+        ...more,
       ],
       script,
       { dir: data, user: `${dir}/user`, homedir: `${dir}/home` },

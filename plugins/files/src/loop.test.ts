@@ -57,7 +57,7 @@ describe("the files tools through the loop", () => {
         expect(schemas.map(({ name }) => name)).toStrictEqual(["edit", "read", "write"]);
         expect(
           schemas.map(({ input }) => Object.keys(Object(Object(input).properties))),
-        ).toStrictEqual([["input"], ["path", "offset", "limit"], ["path", "content"]]);
+        ).toStrictEqual([["input"], ["path", "offset", "limit", "raw"], ["path", "content"]]);
         expect(schemas.map(({ input }) => Object(input).required)).toStrictEqual([
           ["input"],
           ["path"],

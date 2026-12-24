@@ -10,6 +10,12 @@ export const ExposedTool = Schema.Struct({
     description:
       "eager: the model gets the tool in every request. deferred: the system prompt names the tool under its group; the model finds it with tool_search and calls it with tool_run.",
   }),
+  description: Schema.optionalKey(
+    Schema.String.annotate({
+      description:
+        "What the model reads as the tool's description, in place of the action's. Give it when the text depends on more than the action, such as which plugins are on; build it again on each run of the hook.",
+    }),
+  ),
   context: Schema.optionalKey(
     Schema.Array(Schema.Literals(["cwd", "session"])).annotate({
       description:
@@ -80,7 +86,7 @@ export const ToolsApi = Plugin.api("pico/tools", {
   hooks: {
     expose: Hook.define({
       description:
-        "Runs for each model request and tool call of a session, and each run, search and pico/loop/render, to collect the tools the session's model may call, as groups; groups starts empty. A tool takes its description and input schema from its action, so describe the action for the model that calls it. Extend handlers append groups of their own tools; filter handlers may drop groups, or tools from a group. A tool name that another tool has, that is not valid, or that is tool_search or tool_run is renamed after its action, and a repeated group name gets a number.",
+        "Runs for each model request and tool call of a session, and each run, search and pico/loop/render, to collect the tools the session's model may call, as groups; groups starts empty. A tool takes its input schema from its action, and its description too unless it gives its own, so describe the action for the model that calls it. Extend handlers append groups of their own tools; filter handlers may drop groups, or tools from a group. A tool name that another tool has, that is not valid, or that is tool_search or tool_run is renamed after its action, and a repeated group name gets a number.",
       value: Schema.Struct({
         session: SessionId,
         cwd: Schema.String,

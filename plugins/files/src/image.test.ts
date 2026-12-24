@@ -250,7 +250,7 @@ describe("read on an image", () => {
       const tools = toolSchemasIn(bodies[0]);
       expect(tools.map(({ name }) => name)).toStrictEqual(["edit", "read", "write"]);
       expect(tools[1]?.description).toContain(
-        "A PNG, JPEG, GIF or WebP image comes back as an image.",
+        "Also reads: PNG, JPEG, GIF and WebP images, shown as images.",
       );
     }).pipe(Effect.scoped),
   );

@@ -133,8 +133,8 @@ export const openedSource = Effect.fnUntraced(function* <A, E, R>(
         const opened = yield* open(file);
         if (source._tag === "Copy") {
           mine.copy = source;
-          const [oldest] = asks.keys();
-          if (asks.size > copyLimit && oldest !== undefined) asks.delete(oldest);
+          const copies = [...asks.keys()].filter((each) => asks.get(each)?.copy !== undefined);
+          for (const oldest of copies.slice(0, -copyLimit)) asks.delete(oldest);
         }
         return { ...source, file, opened };
       }),

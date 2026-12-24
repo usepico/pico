@@ -710,9 +710,16 @@ catcher = { test = 'plugins/files/src/copies.test.ts', title = 'leaves no copy b
 [[mutant]]
 id = 'files: a session keeps every copy'
 file = 'plugins/files/src/source.ts'
-find = 'if (asks.size > copyLimit && oldest !== undefined) asks.delete(oldest);'
+find = 'for (const oldest of copies.slice(0, -copyLimit)) asks.delete(oldest);'
 replace = ''
 catcher = { test = 'plugins/files/src/copies.test.ts', title = "continues in the copies of a session's last 100 conversions, and in none after the session is deleted" }
+
+[[mutant]]
+id = 'files: a read that is still running counts as a copy'
+file = 'plugins/files/src/source.ts'
+find = '.filter((each) => asks.get(each)?.copy !== undefined)'
+replace = ''
+catcher = { test = 'plugins/files/src/copies.test.ts', title = "continues in the copies of a session's last 100 conversions while another read is still running" }
 
 [[mutant]]
 id = 'files: a session keeps 99 copies'

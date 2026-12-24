@@ -367,4 +367,45 @@ describe("a file a reader converts", () => {
         expect(result).toStrictEqual([false, false, true, true]);
       }).pipe(Effect.scoped),
   );
+
+  it.effect(
+    "continues in the copies of a session's last 100 conversions while another read is still running",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const copy = `${dir}/copy.md`;
+        yield* writeText(copy, "1\n2\n");
+        const started = yield* Deferred.make<void>();
+        const release = yield* Deferred.make<void>();
+        const web = reader("web", "demo: addresses", ({ path }) =>
+          Effect.gen(function* () {
+            if (path === copy) return null;
+            if (path !== "demo://slow") return { path: copy };
+            yield* Deferred.succeed(started, undefined);
+            yield* Deferred.await(release);
+            return null;
+          }),
+        );
+        const { result } = yield* withFiles(
+          dir,
+          Effect.gen(function* () {
+            for (let n = 0; n < 100; n++) yield* readAny({ path: `demo://${n}`, session: S1 });
+            const slow = yield* Effect.forkChild(
+              failureOf(readAny({ path: "demo://slow", cwd: dir, session: S1 })),
+            );
+            yield* Deferred.await(started);
+            const before = web.inputs.length;
+            yield* readAny({ path: "demo://99", session: S1, offset: 2 });
+            yield* readAny({ path: "demo://0", session: S1, offset: 2 });
+            const asked = web.inputs.length - before;
+            yield* Deferred.succeed(release, undefined);
+            yield* Fiber.join(slow);
+            return asked;
+          }),
+          [],
+          [withReaders(web)],
+        );
+        expect(result).toBe(0);
+      }).pipe(Effect.scoped),
+  );
 });

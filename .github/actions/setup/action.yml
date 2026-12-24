@@ -34,6 +34,8 @@ runs:
         # On the runner's disk, one test's large write holds up every other test's SQLite commit for seconds.
         mkdir /dev/shm/tmp
         echo "TMPDIR=/dev/shm/tmp" >> "$GITHUB_ENV"
+        # systemd-coredump keeps a Bun process that a signal crashed from exiting for 20 seconds.
+        sudo sysctl -w kernel.core_pattern='|/bin/false'
     - if: inputs.display == 'true' && runner.os == 'Linux'
       shell: bash
       run: |

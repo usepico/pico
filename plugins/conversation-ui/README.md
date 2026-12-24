@@ -2,10 +2,11 @@
 
 Shows one session's conversation in the desktop window: the user's messages and the replies, with the work between them folded into one row, above the message field of `pico/composer-ui`.
 
-Owns: the Features `pico/conversation-ui/conversation`, `pico/conversation-ui/row-list` and `pico/conversation-ui/<type>/row-view` for the row types it draws, the rows hook `pico/conversation-ui/rows`, the term row, and the row types under `pico/conversation-ui/`.
+Owns: the Features `pico/conversation-ui/conversation`, `pico/conversation-ui/row-list` and `pico/conversation-ui/<type>/row-view` for the row types it draws, the rows hook `pico/conversation-ui/rows`, the terms row and outline, a session's entries without the thinking texts, tool inputs and tool results, and the row types under `pico/conversation-ui/`.
 
 Rules for other plugins:
 
 - A UI plugin draws the rows of its own types with a RowView it provides.
 - To change how a row looks, replace that type's RowView; to add, drop or merge rows, add a rows hook handler; to change the message field, replace `Composer` of `pico/composer-ui`; replace the whole Conversation only when none of these does the job.
 - A daemon plugin whose UI plugin hooks into conversations requires `ConversationUiApi`.
+- The window holds the outline, and fetches the content of a steps row when the user opens it. A plugin that shows tool inputs or results before that writes an entry of its own from its daemon half, which reaches the rows hook whole. Only the owner's steps RowView asks for that content, as a row does not name its session, so a plugin that replaces this RowView shows the owner's inside its own through `UiPlugin.original`. One that replaces the whole Conversation has the session and calls `pico/conversation-ui/details` itself.

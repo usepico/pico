@@ -1,9 +1,11 @@
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 import { ActionName } from "@usepico/kernel-api";
 import { isForeign, LoopEntry } from "@usepico/loop/api";
 import type { Entry, Seq } from "@usepico/transcript/api";
 import { type Row, rowTypes } from "./api.ts";
+import { outlineEntry } from "./outline.ts";
 
 // The data of a seed row: the entry it stands for, less its seq, which the row's seqs hold, and its
 // session.
@@ -22,24 +24,38 @@ export const seedRows = (entries: ReadonlyArray<Entry>): ReadonlyArray<Row> =>
     data: { kind: entry.kind, key: entry.key, at: entry.at, data: entry.data },
   }));
 
-// pico/transcript/follow starts over at the first entry each time Daemon subscribes again, also in
-// the middle of a group of entries, so an entry at or below the last seq before it is one the
-// conversation holds already.
+// pico/conversation-ui/outline starts over at the first entry each time Daemon subscribes again, so an
+// entry at or below the last seq is one the conversation holds already, maybe in full.
 export const withEntries = (
   held: ReadonlyArray<Entry>,
   entries: ReadonlyArray<Entry>,
 ): ReadonlyArray<Entry> => {
-  let last = held.at(-1)?.seq ?? Number.NEGATIVE_INFINITY;
-  const fresh = entries.filter(({ seq }) => {
-    if (seq <= last) return false;
-    last = seq;
-    return true;
-  });
+  const last = held.at(-1)?.seq ?? Number.NEGATIVE_INFINITY;
+  const fresh = entries.filter(({ seq }) => seq > last);
   return fresh.length === 0 ? held : [...held, ...fresh];
+};
+
+// The conversation with the content pico/conversation-ui/details answered in place of what the
+// outline left out.
+export const withDetails = (
+  held: ReadonlyArray<Entry>,
+  details: ReadonlyArray<Entry>,
+): ReadonlyArray<Entry> => {
+  const full = new Map(details.map((entry) => [entry.seq, entry]));
+  return held.map((entry) => full.get(entry.seq) ?? entry);
 };
 
 const decodeSeed = Schema.decodeUnknownOption(SeedData);
 const decodeLoop = Schema.decodeUnknownOption(LoopEntry);
+
+// pico/loop's entry a seed row stands for, as the outline sent it or in full; undefined for another
+// plugin's entry and for data neither schema reads.
+const loopEntryOf = (seq: Seq, seed: typeof SeedData.Type) => {
+  const entry = Option.getOrElse(outlineEntry(seed), () =>
+    Option.getOrUndefined(decodeLoop({ seq, ...seed })),
+  );
+  return entry === undefined || ("seq" in entry && isForeign(entry)) ? undefined : entry;
+};
 
 type Item = {
   readonly key: string;
@@ -110,8 +126,8 @@ export const foldRows = (rows: ReadonlyArray<Row>): ReadonlyArray<Row> => {
       continue;
     }
     const at = seed.at;
-    const entry = Option.getOrUndefined(decodeLoop({ seq, ...seed }));
-    if (entry === undefined || isForeign(entry)) shown(each, at);
+    const entry = loopEntryOf(seq, seed);
+    if (entry === undefined) shown(each, at);
     else if (entry.kind === "input")
       shown(
         entry.data.notice === true
@@ -127,15 +143,13 @@ export const foldRows = (rows: ReadonlyArray<Row>): ReadonlyArray<Row> => {
           if (part.type === "text")
             shown(row(rowTypes.assistant, key, each.seqs, { text: part.text }), at);
           else if (part.type === "thinking")
-            step(at, seq, row(rowTypes.thinking, key, each.seqs, { text: part.text }));
+            step(at, seq, row(rowTypes.thinking, key, each.seqs, Struct.omit(part, ["type"])));
           else {
             const call = step(
               at,
               seq,
               row(rowTypes.toolCall, key, each.seqs, {
-                id: part.id,
-                name: part.name,
-                input: part.input,
+                ...Struct.omit(part, ["type"]),
                 result: null,
               }),
             );

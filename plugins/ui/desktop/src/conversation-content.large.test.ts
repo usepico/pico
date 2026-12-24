@@ -1,0 +1,156 @@
+import { expect, layer } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { s1, s1Entries } from "@usepico/conversation-ui/testing";
+import { tempDir } from "@usepico/kernel/testing";
+import type { Locator } from "playwright";
+import { makeDirectory } from "../test/daemon.ts";
+import { BuiltApp, envWith, openApp, type Window } from "../test/electron.ts";
+import { openFromMenu, panels, promise, settled } from "../test/layout-window.ts";
+import { FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
+
+interface Request {
+  readonly id: string;
+  readonly payload: { readonly input: unknown };
+}
+
+interface Entry {
+  readonly seq: number;
+  readonly kind: string;
+  readonly data: unknown;
+}
+
+interface Chunk {
+  readonly requestId: string;
+  readonly values: ReadonlyArray<
+    { readonly _tag: "Ready" } | { readonly _tag: "Item"; readonly value: ReadonlyArray<Entry> }
+  >;
+}
+
+// Loads the page again and collects the frames that cross its connection to pico/server since.
+const framesOf = ({ page }: Window) =>
+  promise(async () => {
+    const sent: Array<string> = [];
+    const received: Array<string> = [];
+    page.on("websocket", (socket) => {
+      socket.on("framesent", ({ payload }) => sent.push(String(payload)));
+      socket.on("framereceived", ({ payload }) => received.push(String(payload)));
+    });
+    await page.reload();
+    return { sent, received };
+  });
+
+const linesWith = (frames: ReadonlyArray<string>, text: string) =>
+  frames.flatMap((frame) => frame.split("\n")).filter((line) => line.includes(text));
+
+const requestsOf = (sent: ReadonlyArray<string>, action: string) =>
+  linesWith(sent, `"${action}"`).map((line) => JSON.parse(line) as Request);
+
+const detailsAsked = (sent: ReadonlyArray<string>) =>
+  requestsOf(sent, "pico/conversation-ui/details").map(({ payload }) => payload.input);
+
+// The entries the outlines the window subscribed to brought, in the order they came.
+const outlineOf = ({
+  sent,
+  received,
+}: {
+  readonly sent: ReadonlyArray<string>;
+  readonly received: ReadonlyArray<string>;
+}) => {
+  const asked = requestsOf(sent, "pico/conversation-ui/outline").map(({ id }) => id);
+  return linesWith(received, '"Chunk"')
+    .map((line) => JSON.parse(line) as Chunk)
+    .filter(({ requestId }) => asked.includes(requestId))
+    .flatMap(({ values }) => values)
+    .flatMap((each) => (each._tag === "Item" ? each.value : []));
+};
+
+const click = (batch: Locator, name: string | RegExp) =>
+  promise(() => batch.getByRole("button", { name }).click());
+
+const contains = (batch: Locator, label: string, text: string) =>
+  promise(() => batch.getByLabel(label).filter({ hasText: text }).waitFor({ timeout: 10_000 }));
+
+layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
+  excludeTestServices: true,
+  timeout: "3 minutes",
+})("the content of a conversation's work in the desktop window", (it) => {
+  it.effect(
+    "does not cross the connection when the conversation opens, crosses once for a batch when that batch opens, and for a batch opened while pico is down once pico is back, where the batch says until then that it waits for pico",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* picoHomeWith();
+        const daemon = yield* startDaemon(home);
+        const script = yield* scriptOn(home.home);
+        const project = `${home.dir}/demo`;
+        yield* makeDirectory(project);
+        const { id: workspace } = (yield* script("pico/workspaces/create", {
+          name: "demo",
+          projects: [project],
+        })) as { readonly id: string };
+        yield* script("pico/transcript/create", { id: s1, cwd: project });
+        yield* script("pico/transcript/write", { session: s1, entries: s1Entries });
+        yield* script("pico/workspaces/open", { workspace, session: s1 });
+        const window = yield* openApp(yield* BuiltApp, {
+          userData: yield* tempDir,
+          args: ["--home", home.home],
+          env: envWith(yield* tempDir),
+        });
+        yield* settled(panels(window), (shown) => shown.length === 1);
+        const crossed = yield* framesOf(window);
+        yield* openFromMenu(window, 0, "pico/workspaces-ui/tree");
+        yield* click(window.page.locator('nav[aria-label="Sessions"]'), s1);
+        const conversation = window.page.locator('[aria-label="Conversation"]');
+        yield* promise(() => conversation.getByText("done two").waitFor({ timeout: 5_000 }));
+        const received = crossed.received.join("");
+        expect(received).not.toMatch(/(?:THINK|INPUT|NATIVE|OUT|OUTPUT)-\d/u);
+        const outline = outlineOf(crossed);
+        expect(outline.map(({ seq }) => seq)).toStrictEqual(s1Entries.map((_, n) => n + 1));
+        expect(outline[1]?.data).toStrictEqual({ from: "pico/server", text: "fix login" });
+        expect(outline[7]?.data).toStrictEqual({
+          _tag: "Reply",
+          content: [{ type: "text", text: "done one" }],
+        });
+        expect(
+          outline.filter(({ kind }) => kind === "tool-result").map(({ data }) => data),
+        ).toStrictEqual([
+          { call: "c1", failed: false },
+          { call: "c2", failed: true },
+          { call: "c3", failed: false },
+        ]);
+        expect(detailsAsked(crossed.sent)).toStrictEqual([]);
+
+        const batches = conversation.locator('li[data-type="pico/conversation-ui/steps"]');
+        const [first, second] = [batches.nth(0), batches.nth(1)];
+        yield* click(first, /^Worked for/u);
+        yield* click(first, "bash");
+        yield* contains(first, "Input", "INPUT-4");
+        yield* contains(first, "Result", "OUT-5");
+        yield* click(first, "read");
+        yield* contains(first, "Result", "Failed: OUT-7");
+        yield* click(first, /^Worked for/u);
+        yield* click(first, /^Worked for/u);
+        yield* click(first, "bash");
+        yield* contains(first, "Result", "OUT-5");
+        expect(detailsAsked(crossed.sent)).toStrictEqual([{ session: s1, seqs: [4, 5, 6, 7] }]);
+
+        yield* daemon.stop;
+        const status = window.page.locator("#root").getByRole("status").first();
+        yield* promise(() => status.filter({ hasText: "Disconnected" }).waitFor());
+        yield* click(second, /^Worked for/u);
+        yield* click(second, "bash");
+        yield* contains(second, "Result", "Not loaded");
+        const waiting = conversation.getByText("Available when connected to pico");
+        expect(yield* promise(() => waiting.count())).toBe(1);
+        yield* contains(first, "Result", "OUT-5");
+        expect(yield* promise(() => conversation.getByText("done one").count())).toBe(1);
+
+        yield* startDaemon(home);
+        yield* contains(second, "Result", "OUT-15");
+        expect(yield* promise(() => waiting.count())).toBe(0);
+        yield* contains(first, "Result", "OUT-5");
+        expect(detailsAsked(crossed.sent)).toHaveLength(2);
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+});

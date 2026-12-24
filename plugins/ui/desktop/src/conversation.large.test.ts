@@ -277,7 +277,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
 
         yield* promise(() => fold.getByRole("button", { name: "bash" }).click());
         const input = fold.getByLabel("Input");
-        yield* promise(() => input.waitFor());
+        yield* promise(() => input.filter({ hasText: "echo" }).waitFor());
         expect(yield* promise(() => input.innerText())).toBe('{\n  "command": "echo folded"\n}');
         expect(yield* promise(() => fold.getByLabel("Result").innerText())).toContain("folded");
 

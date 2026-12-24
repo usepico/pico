@@ -9,12 +9,14 @@ import { Markdown } from "@usepico/markdown-ui/api";
 import { Row, RowView, rowTypes } from "../api.ts";
 import { workedLabel } from "../duration.ts";
 import { textOf } from "../rows.ts";
+import { HeldEntries, Request } from "./held-entries.ts";
 import { RowListView, textLine } from "./row-list.ts";
 import styles from "./row-views.module.css";
 
 const RowProps = Schema.Struct({ row: Row });
 
 const Text = Schema.Struct({ text: Schema.String });
+const Thought = Schema.Struct({ text: Schema.optionalKey(Schema.String) });
 const Steps = Schema.Struct({
   items: Schema.Array(Row),
   openedAt: Schema.Number,
@@ -22,11 +24,11 @@ const Steps = Schema.Struct({
 });
 const ToolCall = Schema.Struct({
   name: Schema.String,
-  input: Schema.Json,
+  input: Schema.optionalKey(Schema.Json),
   result: Schema.NullOr(
     Schema.Struct({
       failed: Schema.Boolean,
-      text: Schema.String,
+      text: Schema.optionalKey(Schema.String),
       action: Schema.optionalKey(Schema.String),
       output: Schema.optionalKey(Schema.Json),
     }),
@@ -43,6 +45,7 @@ const dataOf =
     Option.getOrUndefined(Schema.decodeUnknownOption(schema)(row.data)) as S["Type"] | undefined;
 
 const textData = dataOf(Text);
+const thoughtData = dataOf(Thought);
 const stepsData = dataOf(Steps);
 const toolCallData = dataOf(ToolCall);
 const runEndData = dataOf(RunEnd);
@@ -97,6 +100,43 @@ const Assistant = Html.component({
   },
 });
 
+const ContentMessage = UiSchema.TaggedEnum({
+  Requested: { request: Schema.NullOr(Request) },
+  Retried: {},
+});
+
+// Fetches the content of a steps row's entries while the row is open, also of those that join it
+// meanwhile, and tells the rows inside it whether that content is on its way.
+const StepsContent = Html.component({
+  name: "StepsContent",
+  props: Schema.Struct({ seqs: Row.fields.seqs }),
+  model: Schema.Struct({ request: Schema.NullOr(Request), retries: Schema.Number }),
+  message: ContentMessage,
+  shares: { value: ({ model }) => ({ loading: model.request?._tag === "Loading" }) },
+}).make({
+  init: () => ({ request: null, retries: 0 }),
+  update: {
+    Requested: ($, { request }) => $.evolve({ request }),
+    Retried: ($) => $.evolve({ retries: (retries) => retries + 1 }),
+  },
+  subscriptions: ({ props, model }) => [
+    Subscription.make("content", [model.retries, ...props.seqs], () =>
+      Stream.unwrap(HeldEntries.useSync((held) => held.load(props.seqs))).pipe(
+        Stream.map((request) => ContentMessage.Requested({ request })),
+      ),
+    ),
+  ],
+  parts: (p, model) => ({
+    request: model.request,
+    retry: p.part("button", (b) => b.attr("type", "button").on("click", ContentMessage.Retried())),
+  }),
+});
+
+const readsContent = { content: { owner: StepsContent, optional: true } } as const;
+
+const missingText = (content: { readonly loading: boolean } | undefined) =>
+  content?.loading === true ? "Loading…" : "Not loaded";
+
 const ToggleMessage = UiSchema.TaggedEnum({ Toggled: {} });
 
 const Thinking = Html.component({
@@ -104,11 +144,12 @@ const Thinking = Html.component({
   props: RowProps,
   model: Schema.Struct({ open: Schema.Boolean }),
   message: ToggleMessage,
+  reads: readsContent,
 }).make({
   init: () => ({ open: false }),
   update: { Toggled: ($) => $.evolve({ open: (open) => !open }) },
   view: (h, model) => {
-    const data = textData(h.props.row);
+    const data = thoughtData(h.props.row);
     if (data === undefined) return textLine(h, h.props.row);
     return h.div.children(
       h.button
@@ -117,22 +158,37 @@ const Thinking = Html.component({
         .attr("aria-expanded", model.open ? "true" : "false")
         .on("click", ToggleMessage.Toggled())
         .children("Thinking"),
-      model.open && h.p.class(styles.thought).attr("aria-label", "Thought").children(data.text),
+      model.open &&
+        h.p
+          .class(styles.thought)
+          .attr("aria-label", "Thought")
+          .children(data.text ?? missingText(h.reads.content)),
     );
   },
 });
+
+type Result = (typeof ToolCall)["Type"]["result"];
+
+const resultFailed = (result: Result) => result?.failed === true && result.text !== undefined;
+
+const resultText = (result: Result) => {
+  if (result === null) return "No result yet";
+  return resultFailed(result) ? `Failed: ${result.text}` : result.text;
+};
 
 const ToolCallView = Html.component({
   name: "ToolCallRow",
   props: RowProps,
   model: Schema.Struct({ open: Schema.Boolean }),
   message: ToggleMessage,
+  reads: readsContent,
 }).make({
   init: () => ({ open: false }),
   update: { Toggled: ($) => $.evolve({ open: (open) => !open }) },
   view: (h, model) => {
     const data = toolCallData(h.props.row);
     if (data === undefined) return textLine(h, h.props.row);
+    const missing = missingText(h.reads.content);
     return h.div.children(
       h.button
         .class(styles.toggle, styles.tool)
@@ -143,17 +199,17 @@ const ToolCallView = Html.component({
       model.open &&
         h.div.class(styles.detail).children(
           h.pre
-            .class(styles.block)
+            .class(styles.block, data.input === undefined && styles.missing)
             .attr("aria-label", "Input")
-            .children(JSON.stringify(data.input, null, 2)),
+            .children(data.input === undefined ? missing : JSON.stringify(data.input, null, 2)),
           h.pre
-            .class(styles.block, data.result?.failed === true && styles.failed)
+            .class(
+              styles.block,
+              resultFailed(data.result) && styles.failed,
+              resultText(data.result) === undefined && styles.missing,
+            )
             .attr("aria-label", "Result")
-            .children(
-              data.result === null
-                ? "No result yet"
-                : `${data.result.failed ? "Failed: " : ""}${data.result.text}`,
-            ),
+            .children(resultText(data.result) ?? missing),
           data.result?.action !== undefined &&
             h.p
               .class(styles.action)
@@ -201,9 +257,31 @@ const StepsView = Html.component({
         .on("click", StepsMessage.Toggled())
         .children(workedLabel(data, model.now)),
       model.open &&
-        h.div
-          .class(styles.steps)
-          .children(RowListView(h, { key: "steps", props: { rows: data.items } })),
+        StepsContent(h, {
+          key: "content",
+          props: { seqs: h.props.row.seqs },
+          view: ({ request, retry }) =>
+            h.div
+              .class(styles.steps)
+              .children(
+                RowListView(h, { key: "steps", props: { rows: data.items } }),
+                request?._tag === "Offline" &&
+                  h.p
+                    .class(styles.action)
+                    .attr("role", "status")
+                    .children("Available when connected to pico"),
+                request?._tag === "Failed" &&
+                  h.div
+                    .class(styles.problem)
+                    .children(
+                      h.p
+                        .class(styles.failed)
+                        .attr("role", "alert")
+                        .children(`The content could not be loaded: ${request.message}`),
+                      retry(h.button.class(styles.retry)).children("Retry"),
+                    ),
+              ),
+        }),
     );
   },
 });

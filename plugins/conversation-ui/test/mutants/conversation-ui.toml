@@ -1,18 +1,11 @@
 select = ['plugins/conversation-ui/**', '!plugins/conversation-ui/test/mutants/**']
 
 [[mutant]]
-id = 'conversation-ui: an entry shows again when follow starts over'
+id = 'conversation-ui: an entry shows again when the outline starts over'
 file = 'plugins/conversation-ui/src/rows.ts'
-find = '    if (seq <= last) return false;'
-replace = ''
-catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'shows each entry once when follow starts over in the middle of a group it delivers' }
-
-[[mutant]]
-id = 'conversation-ui: an entry shows again when follow starts over within one group'
-file = 'plugins/conversation-ui/src/rows.ts'
-find = '    last = seq;'
-replace = ''
-catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = 'hold each entry once when follow starts over from the first entry or in the middle of a group' }
+find = 'entries.filter(({ seq }) => seq > last)'
+replace = 'entries'
+catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = 'hold each entry once when the outline starts over from the first entry, and keep the content that was fetched for one' }
 
 [[mutant]]
 id = 'conversation-ui: a seed row keeps no time'
@@ -76,8 +69,8 @@ catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "shows a 
 [[mutant]]
 id = 'conversation-ui: an entry it does not fold leaves the steps before it open'
 file = 'plugins/conversation-ui/src/rows.ts'
-find = 'if (entry === undefined || isForeign(entry)) shown(each, at);'
-replace = 'if (entry === undefined || isForeign(entry)) out.push(each);'
+find = 'if (entry === undefined) shown(each, at);'
+replace = 'if (entry === undefined) out.push(each);'
 catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = 'ends the steps at a row it does not fold, so the rows stay oldest first, and lets a model entry between steps stay out of the way' }
 
 [[mutant]]
@@ -219,23 +212,16 @@ catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "
 [[mutant]]
 id = "conversation-ui: a tool call shows no result"
 file = 'plugins/conversation-ui/src/ui/row-views.ts'
-find = ': `${data.result.failed ? "Failed: " : ""}${data.result.text}`,'
-replace = ': "",'
+find = 'return resultFailed(result) ? `Failed: ${result.text}` : result.text;'
+replace = 'return "";'
 catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the user's messages and the replies, folds the work between them into one row that opens to its steps and each step to its detail with the whole tool result, and shows entries no plugin draws as one line" }
 
 [[mutant]]
 id = 'conversation-ui: a session with no entries stays loading'
-file = 'plugins/conversation-ui/src/ui/conversation.ts'
-find = '(shown) => Stream.concat(Stream.succeed<ReadonlyArray<Entry>>([]), shown),'
-replace = '(shown) => shown,'
-catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'shows no rows and the message field for a session with no entries' }
-
-[[mutant]]
-id = 'conversation-ui: the conversation renders once for each entry a replay delivers'
-file = 'plugins/conversation-ui/src/ui/conversation.ts'
-find = 'Stream.groupedWithin(1_000, "50 millis"),'
-replace = 'Stream.map((entry) => [entry]),'
-catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'shows a transcript that arrives one entry at a time in a few renders' }
+file = 'plugins/conversation-ui/src/ui/held-entries.ts'
+find = 'Stream.filter(({ items }) => items > 0)'
+replace = 'Stream.filter(({ entries }) => entries.length > 0)'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "says Loading… until the outline's first item, then shows no rows and the message field for a session with no entries" }
 
 [[mutant]]
 id = 'conversation-ui: pico/conversation-ui offers no bundle'
@@ -247,8 +233,8 @@ catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness 
 [[mutant]]
 id = 'conversation-ui: pico/conversation-ui stays on without pico/ui'
 file = 'plugins/conversation-ui/src/index.ts'
-find = '  requires: [UiApi],'
-replace = ''
+find = '  requires: [TranscriptApi, UiApi],'
+replace = '  requires: [TranscriptApi],'
 catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness = 'vitest-large', title = "turns pico/workspaces-ui and pico/conversation-ui off once pico/ui is turned off and pico restarts, and leaves pico/sessions, the agent and its replies working" }
 
 [[mutant]]
@@ -277,7 +263,7 @@ id = "conversation-ui: a RowView is named under conversation-ui, not under its r
 file = 'plugins/conversation-ui/src/api.ts'
 find = 'Feature.Service<RowViewOf<T>>()(`${type}/row-view`, {'
 replace = 'Feature.Service<RowViewOf<T>>()(`pico/conversation-ui/row/${type}`, {'
-catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "draws the rows another UI plugin's rows handler makes with that plugin's RowView, skips the handlers that throw or add a row of conversation-ui's type, and shows those rows as lines again once the plugin leaves" }
+catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness = 'vitest-large', title = "shows an entry that no plugin draws as one line with its kind and data, merges notes by acme/notes-ui into one row it draws, skips the rows hook handlers of acme/squatter-ui and acme/broken-ui with a warning each, and shows the notes as lines once acme/notes-ui is off" }
 
 [[mutant]]
 id = "conversation-ui: the user's message is not a bubble"
@@ -349,3 +335,202 @@ replace = '''import { Composer as Replaceable } from "@usepico/composer-ui/api";
 import { UiPlugin } from "@usepico/ui/client";
 const Composer = UiPlugin.original(Replaceable);'''
 catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness = 'vitest-large', title = "shows the component acme/read-only-ui replaces the composer with, given the conversation's session, in place of the message field and under the same rows, and says so in the + menu" }
+
+[[mutant]]
+id = "conversation-ui: a conversation shows as empty before the outline's first item"
+file = 'plugins/conversation-ui/src/ui/held-entries.ts'
+find = 'Stream.filter(({ items }) => items > 0)'
+replace = 'Stream.filter(() => true)'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "says Loading… until the outline's first item, then shows no rows and the message field for a session with no entries" }
+
+[[mutant]]
+id = 'conversation-ui: the outline carries the thinking texts'
+file = 'plugins/conversation-ui/src/outline.ts'
+find = 'return { type: part.type };'
+replace = 'return part;'
+catcher = { test = 'plugins/conversation-ui/src/entries.test.ts', title = 'sends each entry once in seq order without the thinking texts, tool inputs, tool results and native, and an entry of any other kind as pico/transcript/read answers it' }
+
+[[mutant]]
+id = 'conversation-ui: the outline carries the tool inputs'
+file = 'plugins/conversation-ui/src/outline.ts'
+find = 'return { type: part.type, id: part.id, name: part.name };'
+replace = 'return part;'
+catcher = { test = 'plugins/conversation-ui/src/entries.test.ts', title = 'sends each entry once in seq order without the thinking texts, tool inputs, tool results and native, and an entry of any other kind as pico/transcript/read answers it' }
+
+[[mutant]]
+id = 'conversation-ui: the outline carries the tool results'
+file = 'plugins/conversation-ui/src/outline.ts'
+find = 'return { ...entry, data: { call, failed } };'
+replace = 'return entry;'
+catcher = { test = 'plugins/conversation-ui/src/entries.test.ts', title = 'sends each entry once in seq order without the thinking texts, tool inputs, tool results and native, and an entry of any other kind as pico/transcript/read answers it' }
+
+[[mutant]]
+id = 'conversation-ui: the outline shortens data the schemas reject'
+file = 'plugins/conversation-ui/src/outline.ts'
+find = 'if (own?.kind === "tool-result") {'
+replace = 'if (entry.kind === "tool-result" && own === undefined) return { ...entry, data: {} }; if (own?.kind === "tool-result") {'
+catcher = { test = 'plugins/conversation-ui/src/entries.test.ts', title = 'sends a model error and data the schemas of pico/loop reject as they are in the transcript' }
+
+[[mutant]]
+id = 'conversation-ui: a stored session goes out in items of ten'
+file = 'plugins/conversation-ui/src/entries.ts'
+find = 'const itemSize = 1_000;'
+replace = 'const itemSize = 10;'
+catcher = { test = 'plugins/conversation-ui/src/entries.test.ts', title = 'sends a long session in few items, each entry once also when entries are committed meanwhile, and one empty item for a session with no entries' }
+
+[[mutant]]
+id = 'conversation-ui: an entry committed while the stored ones go out is sent twice'
+file = 'plugins/conversation-ui/src/entries.ts'
+find = 'before: Seq.make(last + 1), '
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/entries.test.ts', title = 'sends a long session in few items, each entry once also when entries are committed meanwhile, and one empty item for a session with no entries' }
+
+[[mutant]]
+id = 'conversation-ui: a session with no entries sends no item'
+file = 'plugins/conversation-ui/src/entries.ts'
+find = 'return [[entries.map(outlined)], more'
+replace = 'return [entries.length === 0 ? [] : [entries.map(outlined)], more'
+catcher = { test = 'plugins/conversation-ui/src/entries.test.ts', title = 'sends a long session in few items, each entry once also when entries are committed meanwhile, and one empty item for a session with no entries' }
+
+[[mutant]]
+id = 'conversation-ui: each entry committed later is an item of its own'
+file = 'plugins/conversation-ui/src/entries.ts'
+find = 'Stream.buffer({ capacity: itemSize }), Stream.chunks'
+replace = 'Stream.map((entry) => [entry])'
+catcher = { test = 'plugins/conversation-ui/src/entries.test.ts', title = 'sends an entry committed later on the same subscription, those committed while an item was on its way together, and ends when the session is deleted' }
+
+[[mutant]]
+id = 'conversation-ui: details answers native'
+file = 'plugins/conversation-ui/src/outline.ts'
+find = '? { ...entry, data: Struct.omit(entry.data, ["native"]) }'
+replace = '? entry'
+catcher = { test = 'plugins/conversation-ui/src/entries.test.ts', title = 'answers exactly the entries asked for, in seq order and in full but for native, and leaves out a seq of another session' }
+
+[[mutant]]
+id = 'conversation-ui: details answers the entries between those asked for'
+file = 'plugins/conversation-ui/src/entries.ts'
+find = 'entries.filter(({ seq }) => wanted.has(seq))'
+replace = 'entries'
+catcher = { test = 'plugins/conversation-ui/src/entries.test.ts', title = 'answers exactly the entries asked for, in seq order and in full but for native, and leaves out a seq of another session' }
+
+[[mutant]]
+id = 'conversation-ui: an entry in full is folded as if its content had not crossed'
+file = 'plugins/conversation-ui/src/outline.ts'
+find = '{ onExcessProperty: "error" }'
+replace = '{}'
+catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "folds the outline's entries into the same rows, where the text, input and result that did not cross are absent, while an empty text that was fetched is there" }
+
+[[mutant]]
+id = 'conversation-ui: fetched content is dropped'
+file = 'plugins/conversation-ui/src/rows.ts'
+find = 'full.get(entry.seq) ?? entry'
+replace = 'entry'
+catcher = { test = 'plugins/conversation-ui/src/batch-content.test.ts', title = "leaves the rows a rewind does not hide when another plugin's handler hides those before it, and gives that handler a batch's content once the batch is open" }
+
+[[mutant]]
+id = 'conversation-ui: a batch opened again fetches its content again'
+file = 'plugins/conversation-ui/src/ui/held-entries.ts'
+find = ' && isOutlined(entry)'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/batch-content.test.ts', title = 'fetches the content of a batch when it opens, of that batch only and once, and says Loading… in a row opened before the content is there' }
+
+[[mutant]]
+id = 'conversation-ui: a row opened before its content is there does not say it is loading'
+file = 'plugins/conversation-ui/src/ui/row-views.ts'
+find = 'content?.loading === true ? "Loading…" : "Not loaded"'
+replace = '"Not loaded"'
+catcher = { test = 'plugins/conversation-ui/src/batch-content.test.ts', title = 'fetches the content of a batch when it opens, of that batch only and once, and says Loading… in a row opened before the content is there' }
+
+[[mutant]]
+id = 'conversation-ui: a row says Loading… while pico/server is down'
+file = 'plugins/conversation-ui/src/ui/row-views.ts'
+find = 'content?.loading === true ? "Loading…" : "Not loaded"'
+replace = '"Loading…"'
+catcher = { test = 'plugins/conversation-ui/src/batch-content.test.ts', title = 'keeps the conversation and says once in a batch opened while pico/server is down that its content waits for it, then loads the content once it is back, and keeps what it had fetched' }
+
+[[mutant]]
+id = 'conversation-ui: a result that joins an open batch is not fetched'
+file = 'plugins/conversation-ui/src/ui/row-views.ts'
+find = '[model.retries, ...props.seqs]'
+replace = '[model.retries]'
+catcher = { test = 'plugins/conversation-ui/src/batch-content.test.ts', title = 'fetches a tool result that arrives while its batch is open, and nothing for a batch that is closed' }
+
+[[mutant]]
+id = 'conversation-ui: a result that arrives while the content of its call loads is fetched in place of that content'
+file = 'plugins/conversation-ui/src/ui/row-views.ts'
+find = 'held.load(props.seqs)'
+replace = 'held.load(model.request?._tag === "Loading" ? props.seqs.slice(-1) : props.seqs)'
+catcher = { test = 'plugins/conversation-ui/src/batch-content.test.ts', title = "shows the content of a call and of its result when the result arrives while the call's content is still loading" }
+
+[[mutant]]
+id = 'conversation-ui: content a batch waited for stays away once pico/server is back'
+file = 'plugins/conversation-ui/src/ui/held-entries.ts'
+find = 'Stream.flatMap(reconnected, () => fill(held, seqs)),'
+replace = 'Stream.empty,'
+catcher = { test = 'plugins/conversation-ui/src/batch-content.test.ts', title = 'keeps the conversation and says once in a batch opened while pico/server is down that its content waits for it, then loads the content once it is back, and keeps what it had fetched' }
+
+[[mutant]]
+id = 'conversation-ui: a batch opened while pico/server is down does not say it waits'
+file = 'plugins/conversation-ui/src/ui/row-views.ts'
+find = 'request?._tag === "Offline" &&'
+replace = 'false &&'
+catcher = { test = 'plugins/conversation-ui/src/batch-content.test.ts', title = 'keeps the conversation and says once in a batch opened while pico/server is down that its content waits for it, then loads the content once it is back, and keeps what it had fetched' }
+
+[[mutant]]
+id = 'conversation-ui: a batch whose content could not be loaded does not say why'
+file = 'plugins/conversation-ui/src/ui/row-views.ts'
+find = '`The content could not be loaded: ${request.message}`'
+replace = '"The content could not be loaded"'
+catcher = { test = 'plugins/conversation-ui/src/batch-content.test.ts', title = 'says why the content of a batch could not be loaded, when the call failed or the session no longer holds the entries, and Retry asks again' }
+
+[[mutant]]
+id = 'conversation-ui: entries the session no longer holds load forever'
+file = 'plugins/conversation-ui/src/ui/held-entries.ts'
+find = 'details.length < missing.length'
+replace = 'false'
+catcher = { test = 'plugins/conversation-ui/src/batch-content.test.ts', title = 'says why the content of a batch could not be loaded, when the call failed or the session no longer holds the entries, and Retry asks again' }
+
+[[mutant]]
+id = 'conversation-ui: Retry does not ask for the content again'
+file = 'plugins/conversation-ui/src/ui/row-views.ts'
+find = 'retries: (retries) => retries + 1'
+replace = 'retries: (retries) => retries'
+catcher = { test = 'plugins/conversation-ui/src/batch-content.test.ts', title = 'says why the content of a batch could not be loaded, when the call failed or the session no longer holds the entries, and Retry asks again' }
+
+[[mutant]]
+id = 'conversation-ui: details runs for a request that names no seq'
+file = 'plugins/conversation-ui/src/api.ts'
+find = 'seqs: Schema.NonEmptyArray(Seq)'
+replace = 'seqs: Schema.Array(Seq)'
+catcher = { test = 'plugins/conversation-ui/src/entries.test.ts', title = 'refuses a request that names no seq as invalid input' }
+
+[[mutant]]
+id = 'conversation-ui: a session that is replaced while its outline starts is sent with the entries of the old one'
+file = 'plugins/conversation-ui/src/entries.ts'
+find = '''
+    const last = (yield* read({ session, limit: 1 })).last ?? Seq.make(0);
+    const committed = yield* Actions.subscribe(TranscriptApi.actions.follow, {
+      session,
+      after: last,
+    });
+    const stored = Stream.paginate(Seq.make(0), (after) =>
+      Effect.map(
+        read({ session, after, before: Seq.make(last + 1), limit: itemSize }),'''
+replace = '''
+    const first = yield* read({ session, limit: itemSize });
+    const last = first.last ?? Seq.make(0);
+    const committed = yield* Actions.subscribe(TranscriptApi.actions.follow, {
+      session,
+      after: last,
+    });
+    const stored = Stream.paginate(Seq.make(0), (after) =>
+      Effect.map(
+        after === 0 ? Effect.succeed(first) : read({ session, after, before: Seq.make(last + 1), limit: itemSize }),'''
+catcher = { test = 'plugins/conversation-ui/src/entries.test.ts', title = 'sends the entries of the new session alone when the session is deleted and created again while the outline starts' }
+
+[[mutant]]
+id = 'conversation-ui: a batch still says its content could not be loaded once another batch brought it'
+file = 'plugins/conversation-ui/src/ui/held-entries.ts'
+find = 'Stream.filter((now) => missingIn(now, seqs).length === 0),'
+replace = 'Stream.filter(() => false),'
+catcher = { test = 'plugins/conversation-ui/src/batch-content.test.ts', title = 'takes back that the content of a batch could not be loaded once the request of another batch that shares the entry brought it' }

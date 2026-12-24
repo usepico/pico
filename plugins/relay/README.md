@@ -7,5 +7,5 @@ Owns: the setting `url`, the relay's address, with no default; the pairing link 
 Rules for other plugins:
 
 - It is off unless `[plugins."@usepico/relay"]` has `enabled = true`, and it connects to nothing until `url` is set too.
-- A paired phone can call every action, as a client on this machine can, and so run commands and read files. No action answers the token in `server.json`. An answer that must not leave this machine does not belong in an action.
+- A paired phone can call every action, as a client on this machine can, and so run commands and read files until it is revoked. Neither pico/relay nor pico/server hands it the token in `server.json`, but it can read that file like any other. An answer that must not leave this machine does not belong in an action.
 - Losing `identity.json` unpairs every phone.

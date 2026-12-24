@@ -1,0 +1,84 @@
+name: pull request
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# These jobs are required checks, and GitHub counts a skipped required job as passed: give no job an
+# `if`, and the trigger no path filter. HEAD is the merge of the PR into its base, so HEAD^1 is the
+# commit to compare with.
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: ./.github/actions/setup
+      - run: bun run --sequential --no-exit-on-error fmt:check lint typecheck
+      - if: success() || failure()
+        run: bun run absence HEAD^1
+
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: ./.github/actions/setup
+        with:
+          rust: true
+      - run: bun run test:all --changed HEAD^1
+
+  # Runs the slow tests the PR adds or edits; the daily run covers all of them.
+  slow-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - id: edited
+        run: |
+          files=$(git diff --name-status --find-renames HEAD^1 HEAD |
+            awk -F '\t' '$1 !~ /^(D|R100)$/ && $NF ~ /\.large\.test\.tsx?$/ { print $NF }')
+          echo "${files:-no slow test added or edited}"
+          echo "files=${files//$'\n'/ }" >> "$GITHUB_OUTPUT"
+      - if: steps.edited.outputs.files != ''
+        uses: ./.github/actions/setup
+        with:
+          rust: true
+          display: true
+          webkit: true
+      - if: steps.edited.outputs.files != ''
+        env:
+          FILES: ${{ steps.edited.outputs.files }}
+        run: |
+          # shellcheck disable=SC2086 # each file is an argument of its own
+          bun run test:large $FILES
+
+  mutants:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: ./.github/actions/setup
+        with:
+          rust: true
+          display: true
+      - run: bun run mutate changed --direct HEAD^1

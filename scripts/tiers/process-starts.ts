@@ -1,4 +1,4 @@
-import { bindings, escape, markerUse, type Source } from "./tier-source.ts";
+import { bindings, escape, type Source } from "./tier-source.ts";
 
 const browserImports = [
   /^@usepico\/browser(?:\/|$)/u,
@@ -15,22 +15,15 @@ const bunValue = /__tiers_bun__(?!\s*\.\s*[\w$])/u;
 const launchToken =
   /google chrome|chromium|chrome-headless-shell|firefox|safari|electron\.app|--remote-debugging-(?:port|pipe)|--headless\b/iu;
 
-export const spawnUse = (source: Source): string | undefined => {
-  const imported = source.imports.find((specifier) => spawnImports.has(specifier));
-  if (imported !== undefined) return `imports ${imported}`;
-  const fromBun = bindings(source.code).find(
+export const startsProcess = ({ code, imports }: Source): boolean =>
+  imports.some((specifier) => spawnImports.has(specifier)) ||
+  bindings(code).some(
     ({ module, imported }) =>
       module === "bun" &&
       (bunSpawnNames.has(imported) || imported === "*" || imported === "default"),
-  );
-  if (fromBun !== undefined)
-    return bunSpawnNames.has(fromBun.imported)
-      ? `imports ${fromBun.imported} from bun`
-      : "imports bun as a whole";
-  const global = markerUse(source, spawnMarkers);
-  if (global !== undefined) return global;
-  return bunValue.test(source.code) ? "reads Bun as a value" : undefined;
-};
+  ) ||
+  spawnMarkers.some((marker) => code.includes(marker)) ||
+  bunValue.test(code);
 
 const callText = (code: string, open: number): string => {
   if (code[open] === "`") {

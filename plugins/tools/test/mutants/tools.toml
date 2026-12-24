@@ -190,8 +190,16 @@ find = '''
     group,
     description,
     tools
-      .map(({ tool, action, mode, context = [], outputField = null, imagesField = null }) =>
-        JSON.stringify([action, tool, mode, context, outputField, imagesField]),
+      .map(
+        ({
+          tool,
+          action,
+          mode,
+          description: text = null,
+          context = [],
+          outputField = null,
+          imagesField = null,
+        }) => JSON.stringify([action, tool, mode, context, outputField, imagesField, text]),
       )
       .toSorted(byText),
   ]);'''
@@ -373,8 +381,8 @@ catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same
 [[mutant]]
 id = 'tools: same-name groups that differ only in their tools context or outputField are numbered in the order they come in'
 file = 'plugins/tools/src/registry.ts'
-find = 'JSON.stringify([action, tool, mode, context, outputField, imagesField]),'
-replace = 'JSON.stringify([action, tool, mode]),'
+find = 'JSON.stringify([action, tool, mode, context, outputField, imagesField, text]),'
+replace = 'JSON.stringify([action, tool, mode, imagesField, text]),'
 catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context, outputField and imagesField' }
 
 [[mutant]]
@@ -589,15 +597,15 @@ catcher = { test = 'plugins/tools/src/images.test.ts', title = 'answers a call w
 [[mutant]]
 id = 'tools: renamed tools that differ only in imagesField are numbered in the order they come in'
 file = 'plugins/tools/src/registry.ts'
-find = 'JSON.stringify([context, outputField ?? null, imagesField ?? null]);'
-replace = 'JSON.stringify([context, outputField ?? null, imagesField === undefined ? null : ""]);'
+find = 'JSON.stringify([context, outputField ?? null, imagesField ?? null, description]);'
+replace = 'JSON.stringify([context, outputField ?? null, imagesField === undefined ? null : "", description]);'
 catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context, outputField and imagesField' }
 
 [[mutant]]
 id = 'tools: same-name groups that differ only in imagesField are numbered in the order they come in'
 file = 'plugins/tools/src/registry.ts'
-find = 'JSON.stringify([action, tool, mode, context, outputField, imagesField]),'
-replace = 'JSON.stringify([action, tool, mode, context, outputField]),'
+find = 'JSON.stringify([action, tool, mode, context, outputField, imagesField, text]),'
+replace = 'JSON.stringify([action, tool, mode, context, outputField, text]),'
 catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context, outputField and imagesField' }
 
 [[mutant]]
@@ -612,3 +620,49 @@ replace = '''
 catcher = { test = 'plugins/tools/src/images.test.ts', harness = 'typecheck', lines = [
   '  imagesField: "photos",',
 ] }
+
+[[mutant]]
+id = '''
+tools: a tool shows its action's description over its own'''
+file = 'plugins/tools/src/registry.ts'
+find = 'description: each.description ?? entry.description,'
+replace = 'description: entry.description,'
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = "gives a tool the description it is exposed with, else its action's, and the same registry whatever order tools and groups that differ only in it come in" }
+
+[[mutant]]
+id = 'tools: a tool without a description shows none'
+file = 'plugins/tools/src/registry.ts'
+find = 'description: each.description ?? entry.description,'
+replace = 'description: each.description ?? "",'
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = "gives a tool the description it is exposed with, else its action's, and the same registry whatever order tools and groups that differ only in it come in" }
+
+[[mutant]]
+id = 'tools: renamed tools that differ only in description are numbered in the order they come in'
+file = 'plugins/tools/src/registry.ts'
+find = 'imagesField ?? null, description]);'
+replace = 'imagesField ?? null]);'
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = "gives a tool the description it is exposed with, else its action's, and the same registry whatever order tools and groups that differ only in it come in" }
+
+[[mutant]]
+id = '''
+tools: same-name groups that differ only in a tool's description are numbered in the order they come in'''
+file = 'plugins/tools/src/registry.ts'
+find = 'outputField, imagesField, text]),'
+replace = 'outputField, imagesField]),'
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = "gives a tool the description it is exposed with, else its action's, and the same registry whatever order tools and groups that differ only in it come in" }
+
+[[mutant]]
+id = '''
+tools: expose drops a tool's description'''
+file = 'plugins/tools/src/api.ts'
+find = '''
+  description: Schema.optionalKey(
+    Schema.String.annotate({
+      description:
+        "What the model reads as'''
+replace = '''
+  about: Schema.optionalKey(
+    Schema.String.annotate({
+      description:
+        "What the model reads as'''
+catcher = { test = 'plugins/files/src/readers.test.ts', title = "ends with what the readers read, in the order read asks them, and the model's read of a converted file stores its path without a tag" }

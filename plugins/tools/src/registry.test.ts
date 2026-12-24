@@ -100,6 +100,31 @@ describe("the registry", () => {
     ]);
   });
 
+  it("gives a tool the description it is exposed with, else its action's, and the same registry whatever order tools and groups that differ only in it come in", () => {
+    const read = { tool: "read", action: ActionName.make("acme/fs/read"), mode: "eager" } as const;
+    const described = (...descriptions: ReadonlyArray<string>): ToolGroup => ({
+      ...group("fs", []),
+      tools: descriptions.map((description) => ({ ...read, description })),
+    });
+    const catalog = [entry("acme/fs/read")];
+    const shown = (groups: ReadonlyArray<ToolGroup>) =>
+      registryOf(groups, catalog).registry.tools.map(({ tool, group: name, description }) => [
+        tool,
+        name,
+        description,
+      ]);
+    expect(shown([{ ...group("fs", []), tools: [read] }])).toStrictEqual([
+      ["read", "fs", "Runs acme/fs/read."],
+    ]);
+    expect(shown([described("Reads PDF files.")])).toStrictEqual([
+      ["read", "fs", "Reads PDF files."],
+    ]);
+    expect(shown([described("B", "A")])).toStrictEqual(shown([described("A", "B")]));
+    expect(shown([described("B"), described("A")])).toStrictEqual(
+      shown([described("A"), described("B")]),
+    );
+  });
+
   it("keeps a valid name one tool has, and renames after its action every tool of a clash, a tool with an invalid name and one named tool_search or tool_run, with a warning each", () => {
     const groups = [
       group("fs", [

@@ -6,13 +6,13 @@ import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as Scope from "effect/Scope";
-import { ActionFailed, Actions, Hooks, KernelApi, Plugin } from "@usepico/kernel-api";
+import { Actions, Hooks, KernelApi, Plugin } from "@usepico/kernel-api";
 import { ModelsApi } from "@usepico/models/api";
 import { type Seq, type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { LoopApi } from "./api.ts";
 import { archivedRuns } from "./archived-runs.ts";
 import { deletion, refusal } from "./deletion.ts";
-import { deliveryOf, entriesOf, type Sender } from "./delivery.ts";
+import { deliveryOf, entriesOf, notHeld, type Sender } from "./delivery.ts";
 import { type Input, interrupted, newEntry } from "./entry.ts";
 import type { InputId } from "./input-id.ts";
 import { recovery } from "./run/recover.ts";
@@ -28,6 +28,7 @@ import {
   sessionModel,
   stateOf,
 } from "./run/run-marks.ts";
+import { sentInput } from "./sent-input.ts";
 import { sessionGates } from "./session-gate.ts";
 
 export const loop = Plugin.define(LoopApi, {
@@ -156,22 +157,10 @@ export const loop = Plugin.define(LoopApi, {
             }),
         },
         send: {
-          run: ({ session, id, text, images = [] }, call) => {
-            const foreign = images.find((image) => image.session !== session);
-            if (foreign !== undefined)
-              return ActionFailed.failed(
-                `the image ${foreign.hash} belongs to session ${foreign.session}, not to ${session}`,
-              );
-            const data = { from: call.by, text, ...(images.length > 0 && { images }) };
-            return alone(
-              session,
-              Effect.flatMap(deliver(session, id, data, "send"), (answer) =>
-                answer._tag === "Held"
-                  ? Effect.die("pico/loop held a send, which starts a run on a held session")
-                  : Effect.succeed(answer),
-              ),
-            );
-          },
+          run: ({ session, id, ...said }, call) =>
+            Effect.flatMap(sentInput(session, { from: call.by, ...said }), (input) =>
+              alone(session, Effect.flatMap(deliver(session, id, input, "send"), notHeld)),
+            ),
         },
         notify: {
           run: ({ session, id, text }, call) =>

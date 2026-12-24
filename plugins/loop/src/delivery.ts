@@ -1,3 +1,5 @@
+import * as Effect from "effect/Effect";
+import type { LoopApi } from "./api.ts";
 import { newEntry } from "./entry.ts";
 import type { SessionState } from "./run/run-marks.ts";
 
@@ -38,3 +40,8 @@ export const entriesOf = (delivery: Exclude<Delivery, { _tag: "Refuse" }>, input
       return [newEntry.archive(false), input, newEntry.runStart] as const;
   }
 };
+
+export const notHeld = (answer: typeof LoopApi.actions.notify.output.Type) =>
+  answer._tag === "Held"
+    ? Effect.die("pico/loop held a send, which starts a run on a held session")
+    : Effect.succeed(answer);

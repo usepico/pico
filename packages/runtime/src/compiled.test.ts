@@ -324,6 +324,11 @@ describe("the compiled pico-runtime", () => {
               },
               { text: expect.stringMatching(/^# Ended runs\n/u) },
               { text: expect.stringMatching(/^# Ledger\n/u) },
+              {
+                text: expect.stringContaining(
+                  `# Scratch directory\n${home}/data/@usepico/scratch/${S1}\n`,
+                ),
+              },
             ],
           },
         ]);

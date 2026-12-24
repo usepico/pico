@@ -68,21 +68,21 @@ id = 'fetch: a query is written anew before it is sent'
 file = 'plugins/fetch/src/download.ts'
 find = 'HttpClientRequest.get(url.href, { headers })'
 replace = 'HttpClientRequest.get(url, { headers })'
-catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'follows redirects, and resolves links against the page it ends at' }
+catcher = { test = 'plugins/fetch/src/page.large.test.ts', harness = 'vitest-large', title = 'follows redirects, and resolves links against the page it ends at' }
 
 [[mutant]]
 id = 'fetch: a redirect is resolved against the first URL'
 file = 'plugins/fetch/src/download.ts'
 find = 'Url.fromString(answered.location, url)'
 replace = 'Url.fromString(answered.location, start)'
-catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'follows redirects, and resolves links against the page it ends at' }
+catcher = { test = 'plugins/fetch/src/page.large.test.ts', harness = 'vitest-large', title = 'follows redirects, and resolves links against the page it ends at' }
 
 [[mutant]]
 id = 'fetch: the charset of XML is ignored'
 file = 'plugins/fetch/src/content.ts'
 find = ' || mediaType.endsWith("+xml")'
 replace = ''
-catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'decodes the charset its header, its byte order mark or its meta tag names' }
+catcher = { test = 'plugins/fetch/src/page.large.test.ts', harness = 'vitest-large', title = 'decodes the charset its header, its byte order mark or its meta tag names' }
 
 [[mutant]]
 id = "fetch: Bun's advice to the caller of fetch reaches the model"
@@ -98,7 +98,7 @@ find = '''
     decoderOf(charsetIn(contentType)) ??
 '''
 replace = ''
-catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'decodes the charset its header, its byte order mark or its meta tag names' }
+catcher = { test = 'plugins/fetch/src/page.large.test.ts', harness = 'vitest-large', title = 'decodes the charset its header, its byte order mark or its meta tag names' }
 
 [[mutant]]
 id = 'fetch: a byte order mark is ignored'
@@ -107,21 +107,21 @@ find = '''
     decoderOf(bomOf(body)) ??
 '''
 replace = ''
-catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'decodes the charset its header, its byte order mark or its meta tag names' }
+catcher = { test = 'plugins/fetch/src/page.large.test.ts', harness = 'vitest-large', title = 'decodes the charset its header, its byte order mark or its meta tag names' }
 
 [[mutant]]
 id = "fetch: a page's meta charset is ignored"
 file = 'plugins/fetch/src/content.ts'
 find = 'kind === "html" ? metaDecoderOf(start) : undefined'
 replace = 'undefined'
-catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'decodes the charset its header, its byte order mark or its meta tag names' }
+catcher = { test = 'plugins/fetch/src/page.large.test.ts', harness = 'vitest-large', title = 'decodes the charset its header, its byte order mark or its meta tag names' }
 
 [[mutant]]
 id = 'fetch: a character that crosses two parts of a text is broken'
 file = 'plugins/fetch/src/content.ts'
 find = '{ stream: !last }'
 replace = '{ stream: false }'
-catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'decodes a large text whose characters cross the parts it is decoded in' }
+catcher = { test = 'plugins/fetch/src/page.large.test.ts', harness = 'vitest-large', title = 'decodes a large text whose characters cross the parts it is decoded in' }
 
 [[mutant]]
 id = 'fetch: JSON of a type of its own is not indented'
@@ -201,14 +201,14 @@ id = 'fetch: a scheme in capitals is no URL'
 file = 'plugins/fetch/src/index.ts'
 find = '/^https?:\/\//iu'
 replace = '/^https?:\/\//u'
-catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'shows its title, headings, absolute links and code blocks as markdown under the URL, without its scripts and styles, and its HTML as sent when raw is true' }
+catcher = { test = 'plugins/fetch/src/page.large.test.ts', harness = 'vitest-large', title = 'shows its title, headings, absolute links and code blocks as markdown under the URL, without its scripts and styles, and its HTML as sent when raw is true' }
 
 [[mutant]]
 id = 'fetch: raw=true still converts'
 file = 'plugins/fetch/src/index.ts'
 find = 'raw || kind === "text"'
 replace = 'kind === "text"'
-catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'shows its title, headings, absolute links and code blocks as markdown under the URL, without its scripts and styles, and its HTML as sent when raw is true' }
+catcher = { test = 'plugins/fetch/src/page.large.test.ts', harness = 'vitest-large', title = 'shows its title, headings, absolute links and code blocks as markdown under the URL, without its scripts and styles, and its HTML as sent when raw is true' }
 
 [[mutant]]
 id = 'fetch: a text that is no URL is not said to be one'
@@ -307,28 +307,28 @@ id = 'fetch: links stay relative'
 file = 'plugins/fetch/src/converter/html.ts'
 find = 'element.setAttribute(attribute, resolved(value, base));'
 replace = 'element.setAttribute(attribute, value);'
-catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'shows its title, headings, absolute links and code blocks as markdown under the URL, without its scripts and styles, and its HTML as sent when raw is true' }
+catcher = { test = 'plugins/fetch/src/page.large.test.ts', harness = 'vitest-large', title = 'shows its title, headings, absolute links and code blocks as markdown under the URL, without its scripts and styles, and its HTML as sent when raw is true' }
 
 [[mutant]]
 id = "fetch: a page's base address is ignored"
 file = 'plugins/fetch/src/converter/html.ts'
 find = 'document.querySelector("base[href]")?.getAttribute("href") ?? ""'
 replace = '""'
-catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'follows redirects, and resolves links against the page it ends at' }
+catcher = { test = 'plugins/fetch/src/page.large.test.ts', harness = 'vitest-large', title = 'follows redirects, and resolves links against the page it ends at' }
 
 [[mutant]]
 id = 'fetch: links stay relative under a base address that is no URL'
 file = 'plugins/fetch/src/converter/html.ts'
 find = 'base === null || ignoredBases.has(base.protocol) ? url : base.href'
 replace = 'base === null ? "http://[" : ignoredBases.has(base.protocol) ? url : base.href'
-catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'resolves links against the page when HTML ignores its base address' }
+catcher = { test = 'plugins/fetch/src/page.large.test.ts', harness = 'vitest-large', title = 'resolves links against the page when HTML ignores its base address' }
 
 [[mutant]]
 id = 'fetch: a script or data address is the base of links'
 file = 'plugins/fetch/src/converter/html.ts'
 find = ' || ignoredBases.has(base.protocol)'
 replace = ''
-catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'resolves links against the page when HTML ignores its base address' }
+catcher = { test = 'plugins/fetch/src/page.large.test.ts', harness = 'vitest-large', title = 'resolves links against the page when HTML ignores its base address' }
 
 [[mutant]]
 id = 'fetch: a pre without a code element is no code block'
@@ -338,7 +338,7 @@ find = '''
     if (pre.firstChild?.nodeName !== "CODE") pre.innerHTML = `<code>${pre.innerHTML}</code>`;
 '''
 replace = ''
-catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'shows its title, headings, absolute links and code blocks as markdown under the URL, without its scripts and styles, and its HTML as sent when raw is true' }
+catcher = { test = 'plugins/fetch/src/page.large.test.ts', harness = 'vitest-large', title = 'shows its title, headings, absolute links and code blocks as markdown under the URL, without its scripts and styles, and its HTML as sent when raw is true' }
 
 [[mutant]]
 id = 'fetch: a page is converted as linkedom parsed it'
@@ -350,7 +350,7 @@ replace = '''
   const { document } = parseHTML(source);
   if (document.querySelector("html > body") !== null) return document;
 '''
-catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'reads all the text of a page whose html, head and body tags are left out, open, repeated or closed early' }
+catcher = { test = 'plugins/fetch/src/page.large.test.ts', harness = 'vitest-large', title = 'reads all the text of a page whose html, head and body tags are left out, open, repeated or closed early' }
 
 [[mutant]]
 id = 'fetch: what the html, head and body tags of a page hold goes with them'
@@ -359,7 +359,7 @@ find = '''
     while (tag.firstChild !== null) tag.before(tag.firstChild);
 '''
 replace = ''
-catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'reads all the text of a page whose html, head and body tags are left out, open, repeated or closed early' }
+catcher = { test = 'plugins/fetch/src/page.large.test.ts', harness = 'vitest-large', title = 'reads all the text of a page whose html, head and body tags are left out, open, repeated or closed early' }
 
 [[mutant]]
 id = 'fetch: a title outside the head is lost'
@@ -368,21 +368,21 @@ find = '''
   for (const title of page.querySelectorAll("title:not(svg *)")) page.head.append(title);
 '''
 replace = ''
-catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'reads all the text of a page whose html, head and body tags are left out, open, repeated or closed early' }
+catcher = { test = 'plugins/fetch/src/page.large.test.ts', harness = 'vitest-large', title = 'reads all the text of a page whose html, head and body tags are left out, open, repeated or closed early' }
 
 [[mutant]]
 id = 'fetch: a page of scripts does not say so'
 file = 'plugins/fetch/src/converter/html.ts'
 find = 'scripted && body.length < sparse'
 replace = 'false'
-catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'says that a page of mostly script and little text likely renders with JavaScript, and says so of no short page without scripts' }
+catcher = { test = 'plugins/fetch/src/page.large.test.ts', harness = 'vitest-large', title = 'says that a page of mostly script and little text likely renders with JavaScript, and says so of no short page without scripts' }
 
 [[mutant]]
 id = 'fetch: a short page without scripts is said to need JavaScript'
 file = 'plugins/fetch/src/converter/html.ts'
 find = 'scripted && body.length < sparse'
 replace = 'body.length < sparse'
-catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'says that a page of mostly script and little text likely renders with JavaScript, and says so of no short page without scripts' }
+catcher = { test = 'plugins/fetch/src/page.large.test.ts', harness = 'vitest-large', title = 'says that a page of mostly script and little text likely renders with JavaScript, and says so of no short page without scripts' }
 
 [[mutant]]
 id = 'fetch: JSON that grows much when indented keeps its one line'
@@ -612,14 +612,14 @@ id = 'fetch: a meta tag of any kind that mentions a charset decides it'
 file = 'plugins/fetch/src/content.ts'
 find = 'meta.getAttribute("http-equiv")?.toLowerCase() === "content-type"'
 replace = 'true'
-catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'decodes the charset its header, its byte order mark or its meta tag names' }
+catcher = { test = 'plugins/fetch/src/page.large.test.ts', harness = 'vitest-large', title = 'decodes the charset its header, its byte order mark or its meta tag names' }
 
 [[mutant]]
 id = 'fetch: a meta tag in a comment decides the charset'
 file = 'plugins/fetch/src/content.ts'
 find = '.transform(start)'
 replace = '.transform(start.replace("<!--", ""))'
-catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'decodes the charset its header, its byte order mark or its meta tag names' }
+catcher = { test = 'plugins/fetch/src/page.large.test.ts', harness = 'vitest-large', title = 'decodes the charset its header, its byte order mark or its meta tag names' }
 
 [[mutant]]
 id = 'fetch: a binary file served as text/plain is decoded'
@@ -654,14 +654,14 @@ id = 'fetch: a link to a part of the page ignores its base address'
 file = 'plugins/fetch/src/converter/html.ts'
 find = ' || base !== url'
 replace = ''
-catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'resolves a link to a part of the page against a base address that is not the page' }
+catcher = { test = 'plugins/fetch/src/page.large.test.ts', harness = 'vitest-large', title = 'resolves a link to a part of the page against a base address that is not the page' }
 
 [[mutant]]
 id = 'fetch: a link to a part of the page leaves the page'
 file = 'plugins/fetch/src/converter/html.ts'
 find = '!value.startsWith("#") || base !== url'
 replace = 'true'
-catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'resolves a link to a part of the page against a base address that is not the page' }
+catcher = { test = 'plugins/fetch/src/page.large.test.ts', harness = 'vitest-large', title = 'resolves a link to a part of the page against a base address that is not the page' }
 
 [[mutant]]
 id = 'fetch: links are resolved before the page gets its late images'
@@ -674,7 +674,7 @@ replace = '''
     markdownIn: (root: HtmlElement) => turndown.turndown(root.innerHTML).trim(),
   };
 '''
-catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'shows an image the page loads late, under its absolute address' }
+catcher = { test = 'plugins/fetch/src/page.large.test.ts', harness = 'vitest-large', title = 'shows an image the page loads late, under its absolute address' }
 
 [[mutant]]
 id = 'fetch: Readability resolves links against a base address that HTML ignores'
@@ -683,21 +683,21 @@ find = '''
   for (const element of document.querySelectorAll("base")) element.remove();
 '''
 replace = ''
-catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'resolves links against the page when HTML ignores its base address' }
+catcher = { test = 'plugins/fetch/src/page.large.test.ts', harness = 'vitest-large', title = 'resolves links against the page when HTML ignores its base address' }
 
 [[mutant]]
 id = 'fetch: a meta tag with an unknown charset hides the next one'
 file = 'plugins/fetch/src/content.ts'
 find = 'decoder ??= declaredDecoderOf(meta.getAttribute("charset") ?? type);'
 replace = 'decoder ??= declaredDecoderOf(meta.getAttribute("charset") ?? type) ?? new TextDecoder();'
-catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'decodes the charset its header, its byte order mark or its meta tag names' }
+catcher = { test = 'plugins/fetch/src/page.large.test.ts', harness = 'vitest-large', title = 'decodes the charset its header, its byte order mark or its meta tag names' }
 
 [[mutant]]
 id = 'fetch: a page in ASCII that declares UTF-16 is decoded as UTF-16'
 file = 'plugins/fetch/src/content.ts'
 find = 'decoder?.encoding.startsWith("utf-16") ? new TextDecoder() : decoder'
 replace = 'decoder'
-catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'decodes the charset its header, its byte order mark or its meta tag names' }
+catcher = { test = 'plugins/fetch/src/page.large.test.ts', harness = 'vitest-large', title = 'decodes the charset its header, its byte order mark or its meta tag names' }
 
 [[mutant]]
 id = 'fetch: the encoding an XML declaration names is ignored'
@@ -706,14 +706,14 @@ find = '''
     xmlDecoderOf(start) ??
 '''
 replace = ''
-catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'decodes the charset its header, its byte order mark or its meta tag names' }
+catcher = { test = 'plugins/fetch/src/page.large.test.ts', harness = 'vitest-large', title = 'decodes the charset its header, its byte order mark or its meta tag names' }
 
 [[mutant]]
 id = 'fetch: the data of an image inside the page is shown'
 file = 'plugins/fetch/src/converter/html.ts'
 find = '.replace(/^(data:[^,]*),.*/su, "$1...")'
 replace = ''
-catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'shows an image inside the page by its type, without its data' }
+catcher = { test = 'plugins/fetch/src/page.large.test.ts', harness = 'vitest-large', title = 'shows an image inside the page by its type, without its data' }
 
 [[mutant]]
 id = 'fetch: an answer without content fails the read'

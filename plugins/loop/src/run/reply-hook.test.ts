@@ -168,6 +168,32 @@ describe("the reply hook", () => {
   );
 
   it.effect(
+    "with no handler, a reply that shows a local image is stored as the model gave it, and the run goes on: its call is answered and the next request is sent",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        const output = replyWith(content(shotText));
+        const entries = yield* asUi(
+          models,
+          Effect.gen(function* () {
+            yield* started;
+            yield* answer(models, output);
+            yield* answer(models, text("ok"));
+            return yield* until(S1, runEnds(1));
+          }),
+        );
+        expect(resultsIn(entries)[0]).toStrictEqual({ ...output, seen: entries[2]?.seq });
+        expect(kinds(entries).slice(3)).toStrictEqual([
+          "model-result",
+          "tool-result",
+          "model-result",
+          "run-end",
+        ]);
+        expect(entries.at(-1)?.data).toStrictEqual({ _tag: "Done" });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
     "a handler that runs past its 10 seconds costs the reply its images, and the run goes on: the calls of the reply are answered and the next request is sent",
     () =>
       Effect.gen(function* () {

@@ -35,7 +35,7 @@ export const ModelsApi = Plugin.api("pico/models", {
       input: Schema.Struct({
         ready: Schema.optionalKey(Schema.Literal(true)).annotate({
           description:
-            "List only the models of providers that have the credential a reply needs; leave it out to list every model",
+            "List only the models of ready providers: those that have the credential a reply needs, or need none. Leave it out to list every model.",
         }),
       }),
       output: Schema.Array(ListedModel),

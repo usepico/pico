@@ -55,46 +55,42 @@ catcher = { test = 'plugins/pi/src/ready.test.ts', title = 'drops a provider onc
 id = 'pi: an expired login is ready'
 file = 'plugins/pi/src/credentials.ts'
 find = '''
-          () => false,
+            () => undefined,
 '''
 replace = '''
-          () => true,
+            () => credential.access,
 '''
 catcher = { test = 'plugins/pi/src/ready.test.ts', title = 'is listed as ready exactly when a reply sends it a request: an expired login' }
 
 [[mutant]]
 id = 'pi: a login pi-ai keeps past its stored expiry is not ready'
 file = 'plugins/pi/src/credentials.ts'
-find = '(await getOAuthApiKey(provider, { [provider]: credential }).then('
-replace = '(await Promise.resolve(credential.expires > Date.now() || Promise.reject()).then('
+find = 'await getOAuthApiKey(provider, { [provider]: credential }).then('
+replace = 'await Promise.resolve(credential.expires > Date.now() ? { apiKey: credential.access } : undefined).then('
 catcher = { test = 'plugins/pi/src/ready.test.ts', title = 'is listed as ready exactly when a reply sends it a request: a login of a provider whose logins outlive their stored expiry' }
 
 [[mutant]]
 id = 'pi: a login inside its renewal window is not ready'
 file = 'plugins/pi/src/credentials.ts'
-find = '(await getOAuthApiKey(provider, { [provider]: credential }).then('
-replace = '(await getOAuthApiKey(provider, { [provider]: { ...credential, expires: credential.expires - 60_000 } }).then('
+find = 'await getOAuthApiKey(provider, { [provider]: credential }).then('
+replace = 'await getOAuthApiKey(provider, { [provider]: { ...credential, expires: credential.expires - 60_000 } }).then('
 catcher = { test = 'plugins/pi/src/ready.test.ts', title = 'is listed as ready exactly when a reply sends it a request: a login that expires in 30 seconds' }
 
 [[mutant]]
 id = 'pi: a login its organization refuses is ready'
 file = 'plugins/pi/src/credentials.ts'
-find = '''
-      (!refused.has(id) &&
-'''
-replace = '''
-      (true &&
-'''
+find = 'credential.type === "oauth" && refused'
+replace = 'false'
 catcher = { test = 'plugins/pi/src/ready.test.ts', title = 'is listed as ready exactly when a reply sends it a request: a login its organization refuses' }
 
 [[mutant]]
 id = 'pi: an API key does not make a provider ready'
 file = 'plugins/pi/src/credentials.ts'
 find = '''
-      credential.type === "api_key" ||
+        ? credential.key
 '''
 replace = '''
-      credential.type !== "api_key" &&
+        ? undefined
 '''
 catcher = { test = 'plugins/pi/src/ready.test.ts', title = 'is listed as ready exactly when a reply sends it a request: an expired login beside an API key' }
 
@@ -115,8 +111,8 @@ catcher = { test = 'plugins/pi/src/ready.test.ts', title = 'is listed as ready e
 [[mutant]]
 id = 'pi: list renews an expired login'
 file = 'plugins/pi/src/credentials.ts'
-find = '(await getOAuthApiKey(provider, { [provider]: credential }).then('
-replace = '(await (await import("@oh-my-pi/pi-ai/registry/oauth")).refreshOAuthToken(provider, credential).then('
+find = 'await getOAuthApiKey(provider, { [provider]: credential }).then('
+replace = 'await (await import("@oh-my-pi/pi-ai/registry/oauth")).refreshOAuthToken(provider, credential).then(({ access }) => ({ apiKey: access })).then('
 catcher = { test = 'plugins/pi/src/ready.test.ts', title = 'sends no request, and renews no expired login' }
 
 [[mutant]]
@@ -136,3 +132,38 @@ replace = '''
         const bytes = yield* Effect.tap(consistentBytes(fs, file), () => fs.chmod(file, 0o600));
 '''
 catcher = { test = 'plugins/pi/src/ready.test.ts', title = 'leaves agent.db, its WAL and its shared memory with the same bytes and times' }
+
+[[mutant]]
+id = 'pi: a refusal that names another provider counts'
+file = 'plugins/pi/src/credentials.ts'
+find = 'credentialId === id && providerKey === providerTypeKey(provider, "oauth")'
+replace = 'credentialId === id'
+catcher = { test = 'plugins/pi/src/ready.test.ts', title = 'is listed as ready exactly when a reply sends it a request: a login whose refusal names another provider' }
+
+[[mutant]]
+id = 'pi: an empty API key is ready'
+file = 'plugins/pi/src/credentials.ts'
+find = '|| key !== "")'
+replace = '|| key !== "" || credential.type === "api_key")'
+catcher = { test = 'plugins/pi/src/ready.test.ts', title = 'is listed as ready exactly when a reply sends it a request: an empty API key' }
+
+[[mutant]]
+id = 'pi: a login with an empty token is ready'
+file = 'plugins/pi/src/credentials.ts'
+find = '|| key !== "")'
+replace = '|| key !== "" || credential.type === "oauth")'
+catcher = { test = 'plugins/pi/src/ready.test.ts', title = 'is listed as ready exactly when a reply sends it a request: a login with an empty token' }
+
+[[mutant]]
+id = 'pi: only the last key of a provider counts'
+file = 'plugins/pi/src/credentials.ts'
+find = 'found.get(provider) === true || key'
+replace = 'key'
+catcher = { test = 'plugins/pi/src/ready.test.ts', title = 'is listed as ready exactly when a reply sends it a request: an API key beside an empty one' }
+
+[[mutant]]
+id = 'pi: an API key counts behind a login with an empty token'
+file = 'plugins/pi/src/credentials.ts'
+find = '[...nonempty.api_key, ...nonempty.oauth]'
+replace = '[...nonempty.oauth, ...nonempty.api_key]'
+catcher = { test = 'plugins/pi/src/ready.test.ts', title = 'is listed as ready exactly when a reply sends it a request: a login with an empty token beside an API key' }

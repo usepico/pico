@@ -5,6 +5,7 @@ import * as Option from "effect/Option";
 import type * as PlatformError from "effect/PlatformError";
 import type * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
+import { providerTypeKey } from "@oh-my-pi/pi-ai/auth/blocks";
 import type { ApiKeyResolution, ApiKeyResolver, ResolvedApiKey } from "@oh-my-pi/pi-ai/auth-retry";
 import {
   AuthStorage,
@@ -179,24 +180,30 @@ const keyOf = (
 // and refuses an expired login.
 const readyIn = async ({ storage }: Snapshot): Promise<ReadonlySet<string>> => {
   const rows = storage.credentials.list();
-  const refused = new Set(
-    storage.blocks
-      .list(rows.map(({ id }) => id))
-      .filter(({ blockScope }) => blockScope === OAUTH_ORG_POLICY_BLOCK_SCOPE)
-      .map(({ credentialId }) => credentialId),
-  );
-  const ready = new Set<string>();
+  const refusals = storage.blocks
+    .list(rows.map(({ id }) => id))
+    .filter(({ blockScope }) => blockScope === OAUTH_ORG_POLICY_BLOCK_SCOPE);
+  const nonempty = { oauth: new Map<string, boolean>(), api_key: new Map<string, boolean>() };
   for (const { id, provider, credential } of rows) {
-    const found =
-      credential.type === "api_key" ||
-      (!refused.has(id) &&
-        (await getOAuthApiKey(provider, { [provider]: credential }).then(
-          () => true,
-          () => false,
-        )));
-    if (found) ready.add(provider);
+    const refused = refusals.some(
+      ({ credentialId, providerKey }) =>
+        credentialId === id && providerKey === providerTypeKey(provider, "oauth"),
+    );
+    if (credential.type === "oauth" && refused) continue;
+    const key =
+      credential.type === "api_key"
+        ? credential.key
+        : await getOAuthApiKey(provider, { [provider]: credential }).then(
+            (found) => found?.apiKey,
+            () => undefined,
+          );
+    if (key === undefined) continue;
+    const found = nonempty[credential.type];
+    found.set(provider, found.get(provider) === true || key !== "");
   }
-  return ready;
+  // pi-ai sends a provider's API key only when no login of it gives a key, not even an empty one.
+  const answers = new Map([...nonempty.api_key, ...nonempty.oauth]);
+  return new Set([...answers.keys()].filter((provider) => answers.get(provider)));
 };
 
 const missing = "the file does not exist";

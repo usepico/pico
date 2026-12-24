@@ -41,12 +41,16 @@ const sql = (file: string, ...statements: ReadonlyArray<string>) =>
     db.close();
   });
 
+const emptyLogin: OAuthCredential = { ...login(year2100), access: "" };
+
 const seal =
   "UPDATE auth_credentials SET data = 'c2VhbGVkLWJ5LW9tcA==', salt = 'c2FsdC0wMTIz' WHERE credential_type = 'oauth'";
 const disable =
   "UPDATE auth_credentials SET disabled_cause = 'oauth refresh failed: invalid_grant'";
-const refuseByOrganization = `INSERT INTO auth_credential_blocks (credential_id, provider_key, block_scope, blocked_until_ms, updated_at)
-  SELECT id, 'anthropic:oauth', 'oauth-org-policy', ${year2100}, 0 FROM auth_credentials WHERE credential_type = 'oauth'`;
+const refuse = (providerKey: string) =>
+  `INSERT INTO auth_credential_blocks (credential_id, provider_key, block_scope, blocked_until_ms, updated_at)
+  SELECT id, '${providerKey}', 'oauth-org-policy', ${year2100}, 0 FROM auth_credentials WHERE credential_type = 'oauth'`;
+const refuseByOrganization = refuse("anthropic:oauth");
 
 const withEnv = (name: string, value: string) =>
   Effect.acquireRelease(
@@ -127,6 +131,17 @@ const shapes: ReadonlyArray<readonly [string, Shape]> = [
       statement: refuseByOrganization,
       ready: true,
     },
+  ],
+  [
+    "a login whose refusal names another provider",
+    { model: fable, stored: login(year2100), statement: refuse("other:oauth"), ready: true },
+  ],
+  ["an empty API key", { model: fable, stored: "", ready: false }],
+  ["an API key beside an empty one", { model: fable, stored: ["stored-key-1", ""], ready: true }],
+  ["a login with an empty token", { model: fable, stored: emptyLogin, ready: false }],
+  [
+    "a login with an empty token beside an API key",
+    { model: fable, stored: [emptyLogin, "stored-key-1"], ready: false },
   ],
   [
     "a login of a provider whose logins outlive their stored expiry",

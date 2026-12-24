@@ -13,4 +13,4 @@ Rules:
 - The web view never leaves its page. A link a page opens in a new window opens in the system's app when its scheme is http, https or mailto, and nowhere otherwise.
 - `ios/` is what `cap add ios` generated, with the changes in its git history; signing settings stay out of it.
 
-`bun run mobile -- [--home <dir>] [--simulator <udid>]` finds the pico home the way the `pico` command does, and runs the app in the simulator with that UDID or, without one, in a simulator of its own named `usepico`. It opens the Simulator app too, unless `--background` is given.
+`bun run mobile -- [--home <dir>] [--simulator <udid>]` finds the pico home the way the `pico` command does, and runs the app in the simulator with that UDID or, without one, in a simulator it made for itself, named `usepico`. One simulator takes one `bun run mobile` at a time. It opens the Simulator app too, unless `--background` is given.

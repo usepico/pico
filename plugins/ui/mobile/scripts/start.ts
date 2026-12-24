@@ -6,7 +6,8 @@ import { launchFrom } from "@usepico/ui-page/home";
 import { homeFilePath } from "../src/home-file.ts";
 import { buildApp, bundleId } from "./app.ts";
 import { mirrorHome } from "./home-mirror.ts";
-import { bootedSimulator, simctl } from "./simulator.ts";
+import { simctl } from "./simctl.ts";
+import { heldSimulator } from "./simulator.ts";
 
 const start = async () => {
   const args = Bun.argv.slice(2);
@@ -22,7 +23,8 @@ const start = async () => {
   const launch = launchFrom(args, process.env, process.platform);
   if (launch._tag === "NoHome") throw new Error(launch.problem);
 
-  const simulator = await bootedSimulator(values.simulator);
+  using held = await heldSimulator(simctl, values.simulator);
+  const simulator = held.udid;
   const app = await buildApp(simulator);
   // Stopped first, so the app that runs with one home's stored data never reads the file of another.
   await simctl("terminate", simulator, bundleId).catch(() => {});

@@ -1,41 +1,67 @@
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { Database, SQLiteError } from "bun:sqlite";
 import * as Schema from "effect/Schema";
+import type { simctl } from "./simctl.ts";
 
 const Devices = Schema.fromJsonString(
   Schema.Struct({
     devices: Schema.Record(
       Schema.String,
       Schema.Array(
-        Schema.Struct({ udid: Schema.String, name: Schema.String, state: Schema.String }),
+        Schema.Struct({ udid: Schema.String, state: Schema.String, dataPath: Schema.String }),
       ),
     ),
   }),
 );
 
-export const simctl = async (...args: ReadonlyArray<string>) => {
-  const child = Bun.spawn(["xcrun", "simctl", ...args], { stdout: "pipe", stderr: "pipe" });
-  const [code, stdout, stderr] = await Promise.all([
-    child.exited,
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-  ]);
-  if (code !== 0) throw new Error(`simctl ${args[0]} exited with code ${code}: ${stderr.trim()}`);
-  return stdout.trim();
+// A simulator start.ts made holds its own UDID in this file. A name proves nothing, and a clone of the
+// simulator has another UDID.
+const madeFile = (dataPath: string) => join(dataPath, "usepico-made");
+
+const isOwn = async ({ udid, dataPath }: { readonly udid: string; readonly dataPath: string }) =>
+  (await readFile(madeFile(dataPath), "utf8").catch(() => "")) === udid;
+
+const listed = async (run: typeof simctl) =>
+  Object.values(
+    Schema.decodeSync(Devices)(await run("list", "devices", "available", "--json")).devices,
+  ).flat();
+
+const withUdid = async (run: typeof simctl, udid: string) => {
+  const found = (await listed(run)).find((device) => device.udid === udid);
+  if (found === undefined) throw new Error(`no available simulator has the UDID ${udid}`);
+  return found;
 };
 
-// The simulator start.ts makes for itself, and finds again by this name.
-const own = "usepico";
+const own = async (run: typeof simctl) => {
+  for (const device of await listed(run)) if (await isOwn(device)) return device;
+  const made = await withUdid(run, await run("create", "usepico", "iPhone 16 Pro"));
+  await writeFile(madeFile(made.dataPath), made.udid);
+  return made;
+};
 
-// Boots the simulator with that UDID, or start.ts's own when none is given, and answers its UDID.
-export const bootedSimulator = async (given: string | undefined) => {
-  const listed = Schema.decodeSync(Devices)(await simctl("list", "devices", "available", "--json"));
-  const devices = Object.values(listed.devices).flat();
-  const found = devices.find(({ udid, name }) =>
-    given === undefined ? name === own : udid === given,
-  );
-  if (found === undefined && given !== undefined)
-    throw new Error(`no available simulator has the UDID ${given}`);
-  const udid = found?.udid ?? (await simctl("create", own, "iPhone 16 Pro"));
-  if (found?.state !== "Booted") await simctl("boot", udid);
-  await simctl("bootstatus", udid);
-  return udid;
+const hold = ({ udid, dataPath }: { readonly udid: string; readonly dataPath: string }) => {
+  const lock = new Database(join(dataPath, "usepico.lock"), { create: true });
+  try {
+    lock.run("PRAGMA busy_timeout = 0");
+    lock.run("PRAGMA locking_mode = EXCLUSIVE");
+    lock.run("BEGIN EXCLUSIVE");
+    lock.run("COMMIT");
+  } catch (error) {
+    lock.close();
+    throw error instanceof SQLiteError && error.code === "SQLITE_BUSY"
+      ? new Error(`another bun run mobile is already running in the simulator ${udid}`)
+      : error;
+  }
+  return () => lock.close();
+};
+
+// Boots the simulator with that UDID, or start.ts's own when none is given. No other start.ts gets it
+// until it is disposed of or this process ends.
+export const heldSimulator = async (run: typeof simctl, given: string | undefined) => {
+  const device = await (given === undefined ? own(run) : withUdid(run, given));
+  const release = hold(device);
+  if (device.state !== "Booted") await run("boot", device.udid);
+  await run("bootstatus", device.udid);
+  return { udid: device.udid, [Symbol.dispose]: release };
 };

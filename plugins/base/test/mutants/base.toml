@@ -99,4 +99,4 @@ id = 'base: pico.toml cannot turn the working directory off'
 file = 'plugins/base/src/index.ts'
 find = 'cwd: Schema.optionalKey(Schema.Boolean),'
 replace = 'cwd: Schema.optionalKey(Schema.Literal(true)),'
-catcher = { test = 'packages/runtime/src/compiled.test.ts', title = "the compiled pico-runtime > built from this checkout, on a home with this checkout's plugins, answers input sent through pico/server with a reply of the model pico/models calls, and the transcript holds the input, the model's result and the run's end" }
+catcher = { test = 'packages/runtime/src/compiled.large.test.ts', harness = 'vitest-large', title = "the compiled pico-runtime > built from this checkout, on a home with this checkout's plugins, answers input sent through pico/server with a reply of the model pico/models calls, and the transcript holds the input, the model's result and the run's end" }

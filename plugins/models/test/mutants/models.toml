@@ -57,7 +57,7 @@ import * as Effect from "effect/Effect";
 import { pi } from "../../pi/src/pi.ts";
 export const loaded = Effect.runPromise(pi);
 '''
-catcher = { test = 'packages/runtime/src/compiled.test.ts', title = "the compiled pico-runtime > built from this checkout, on a home with this checkout's plugins, answers input sent through pico/server with a reply of the model pico/models calls, and the transcript holds the input, the model's result and the run's end" }
+catcher = { test = 'packages/runtime/src/compiled.large.test.ts', harness = 'vitest-large', title = "the compiled pico-runtime > built from this checkout, on a home with this checkout's plugins, answers input sent through pico/server with a reply of the model pico/models calls, and the transcript holds the input, the model's result and the run's end" }
 
 [[mutant]]
 id = "models: check's answer has no room for an unknown context window"

@@ -204,7 +204,7 @@ find = '''
 replace = '''
         ? Effect.void
 '''
-catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'on pico/daemon/restart, once though two clients call it together: one answers Restarting, the other Restarting or ends with the shutdown, then it shuts down as on SIGTERM and exits 3' }
+catcher = { test = 'packages/runtime/src/stop.large.test.ts', harness = 'vitest-large', title = 'on pico/daemon/restart, once though two clients call it together: one answers Restarting, the other Restarting or ends with the shutdown, then it shuts down as on SIGTERM and exits 3' }
 
 [[mutant]]
 id = 'daemon: a restart exits 1'
@@ -215,7 +215,7 @@ find = '''
 replace = '''
     ? ExitCode.failure
 '''
-catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'on pico/daemon/restart, once though two clients call it together: one answers Restarting, the other Restarting or ends with the shutdown, then it shuts down as on SIGTERM and exits 3' }
+catcher = { test = 'packages/runtime/src/stop.large.test.ts', harness = 'vitest-large', title = 'on pico/daemon/restart, once though two clients call it together: one answers Restarting, the other Restarting or ends with the shutdown, then it shuts down as on SIGTERM and exits 3' }
 
 [[mutant]]
 id = 'daemon: the restart exit code is not the one pico-launcher respawns on'
@@ -235,7 +235,7 @@ find = '''
 replace = '''
     const restart = Deferred.succeed(stop, "restart");
 '''
-catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'on pico/daemon/restart, once though two clients call it together: one answers Restarting, the other Restarting or ends with the shutdown, then it shuts down as on SIGTERM and exits 3' }
+catcher = { test = 'packages/runtime/src/stop.large.test.ts', harness = 'vitest-large', title = 'on pico/daemon/restart, once though two clients call it together: one answers Restarting, the other Restarting or ends with the shutdown, then it shuts down as on SIGTERM and exits 3' }
 
 [[mutant]]
 id = 'daemon: pico/daemon is missing from the builtins'
@@ -251,21 +251,21 @@ id = 'daemon: the restart action answers without restarting'
 file = 'packages/daemon/src/restart.ts'
 find = 'Effect.as(restart, Restarting.make({}))'
 replace = 'Effect.succeed(Restarting.make({}))'
-catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'on pico/daemon/restart, once though two clients call it together: one answers Restarting, the other Restarting or ends with the shutdown, then it shuts down as on SIGTERM and exits 3' }
+catcher = { test = 'packages/runtime/src/stop.large.test.ts', harness = 'vitest-large', title = 'on pico/daemon/restart, once though two clients call it together: one answers Restarting, the other Restarting or ends with the shutdown, then it shuts down as on SIGTERM and exits 3' }
 
 [[mutant]]
 id = 'daemon: a daemon its launcher started ignores the end of its stdin'
 file = 'packages/daemon/src/daemon.ts'
 find = 'yield* Stream.runDrain(stdio.stdin).pipe(Effect.ignore({ log: true }));'
 replace = 'yield* Effect.never;'
-catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'when the stdin of the launcher that PICO_LAUNCHER_PID names as its parent ends: shuts down as on SIGTERM and exits 0' }
+catcher = { test = 'packages/runtime/src/stop.large.test.ts', harness = 'vitest-large', title = 'when the stdin of the launcher that PICO_LAUNCHER_PID names as its parent ends: shuts down as on SIGTERM and exits 0' }
 
 [[mutant]]
 id = 'daemon: an inherited PICO_LAUNCHER_PID makes the end of stdin stop the daemon'
 file = 'packages/daemon/src/daemon.ts'
 find = 'Effect.map(zombie(launcher), (gone) => gone || !alive(Number(launcher)))'
 replace = 'Effect.succeed(true)'
-catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'never on the end of its stdin when no launcher started it: with stdin from /dev/null, with stdin closed, with a PICO_LAUNCHER_PID it may not signal, or with one it inherited from a live process other than its parent, even after that process dies' }
+catcher = { test = 'packages/runtime/src/stop.large.test.ts', harness = 'vitest-large', title = 'never on the end of its stdin when no launcher started it: with stdin from /dev/null, with stdin closed, with a PICO_LAUNCHER_PID it may not signal, or with one it inherited from a live process other than its parent, even after that process dies' }
 
 [[mutant]]
 id = 'daemon: the end of stdin stops a daemon no launcher started'
@@ -274,28 +274,28 @@ find = '''
   if (!(yield* startedByLauncher(Bun.env[launcherPidVariable]))) return yield* Effect.never;
 '''
 replace = ''
-catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'never on the end of its stdin when no launcher started it: with stdin from /dev/null, with stdin closed, with a PICO_LAUNCHER_PID it may not signal, or with one it inherited from a live process other than its parent, even after that process dies' }
+catcher = { test = 'packages/runtime/src/stop.large.test.ts', harness = 'vitest-large', title = 'never on the end of its stdin when no launcher started it: with stdin from /dev/null, with stdin closed, with a PICO_LAUNCHER_PID it may not signal, or with one it inherited from a live process other than its parent, even after that process dies' }
 
 [[mutant]]
 id = 'daemon: a launcher that died before the daemon started leaves the daemon running'
 file = 'packages/daemon/src/daemon.ts'
 find = '(gone) => gone || !alive(Number(launcher))'
 replace = '(gone) => gone'
-catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'when PICO_LAUNCHER_PID names a launcher that died before the daemon started, reaped or not yet, and its stdin ends: shuts down as on SIGTERM and exits 0' }
+catcher = { test = 'packages/runtime/src/stop.large.test.ts', harness = 'vitest-large', title = 'when PICO_LAUNCHER_PID names a launcher that died before the daemon started, reaped or not yet, and its stdin ends: shuts down as on SIGTERM and exits 0' }
 
 [[mutant]]
 id = 'daemon: a launcher that died but was not reaped yet counts as alive'
 file = 'packages/daemon/src/daemon.ts'
 find = 'state.trimStart().startsWith("Z")'
 replace = 'false'
-catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'when PICO_LAUNCHER_PID names a launcher that died before the daemon started, reaped or not yet, and its stdin ends: shuts down as on SIGTERM and exits 0' }
+catcher = { test = 'packages/runtime/src/stop.large.test.ts', harness = 'vitest-large', title = 'when PICO_LAUNCHER_PID names a launcher that died before the daemon started, reaped or not yet, and its stdin ends: shuts down as on SIGTERM and exits 0' }
 
 [[mutant]]
 id = 'daemon: a PICO_LAUNCHER_PID the daemon may not signal counts as a dead launcher'
 file = 'packages/daemon/src/daemon.ts'
 find = 'return !(error instanceof Error && "code" in error && error.code === "ESRCH");'
 replace = 'return false;'
-catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'never on the end of its stdin when no launcher started it: with stdin from /dev/null, with stdin closed, with a PICO_LAUNCHER_PID it may not signal, or with one it inherited from a live process other than its parent, even after that process dies' }
+catcher = { test = 'packages/runtime/src/stop.large.test.ts', harness = 'vitest-large', title = 'never on the end of its stdin when no launcher started it: with stdin from /dev/null, with stdin closed, with a PICO_LAUNCHER_PID it may not signal, or with one it inherited from a live process other than its parent, even after that process dies' }
 
 [[mutant]]
 id = 'daemon: an inherited PICO_LAUNCHER_PID is judged again when stdin ends'
@@ -310,7 +310,7 @@ replace = '''
   yield* Stream.runDrain(stdio.stdin).pipe(Effect.ignore({ log: true }));
   if (!(yield* startedByLauncher(Bun.env[launcherPidVariable]))) return yield* Effect.never;
 '''
-catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'never on the end of its stdin when no launcher started it: with stdin from /dev/null, with stdin closed, with a PICO_LAUNCHER_PID it may not signal, or with one it inherited from a live process other than its parent, even after that process dies' }
+catcher = { test = 'packages/runtime/src/stop.large.test.ts', harness = 'vitest-large', title = 'never on the end of its stdin when no launcher started it: with stdin from /dev/null, with stdin closed, with a PICO_LAUNCHER_PID it may not signal, or with one it inherited from a live process other than its parent, even after that process dies' }
 
 [[mutant]]
 id = 'daemon: the end of the launcher stdin waits for the boot to finish'
@@ -325,14 +325,14 @@ replace = '''
     });
     return yield* serve;
 '''
-catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'when the stdin of the launcher that PICO_LAUNCHER_PID names as its parent ends while the boot waits on a read: stops the boot, frees the home and exits 0' }
+catcher = { test = 'packages/runtime/src/stop.large.test.ts', harness = 'vitest-large', title = 'when the stdin of the launcher that PICO_LAUNCHER_PID names as its parent ends while the boot waits on a read: stops the boot, frees the home and exits 0' }
 
 [[mutant]]
 id = 'daemon: a daemon whose launcher is gone waits for its pending I/O before it exits'
 file = 'packages/daemon/src/daemon.ts'
 find = 'Effect.sync(() => process.exit(ExitCode.ok)),'
 replace = 'Effect.void,'
-catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'when the stdin of the launcher that PICO_LAUNCHER_PID names as its parent ends while the boot waits on a read: stops the boot, frees the home and exits 0' }
+catcher = { test = 'packages/runtime/src/stop.large.test.ts', harness = 'vitest-large', title = 'when the stdin of the launcher that PICO_LAUNCHER_PID names as its parent ends while the boot waits on a read: stops the boot, frees the home and exits 0' }
 
 [[mutant]]
 id = 'daemon: the daemon reads the launcher pid from a variable pico-launcher does not set'

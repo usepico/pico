@@ -86,28 +86,28 @@ id = 'runtime: the build stamps a name the runtime does not read'
 file = 'scripts/build-runtime.ts'
 find = 'define: { PICO_RUNTIME_VERSION:'
 replace = 'define: { PICO_VERSION:'
-catcher = { test = 'packages/runtime/src/compiled.test.ts', title = 'prints the 12-character commit it was built from, with -dirty and a hash of the changes when the checkout has an untracked file that git status hides, makes no home, and writes nothing into the repo while it builds' }
+catcher = { test = 'packages/runtime/src/compiled.large.test.ts', harness = 'vitest-large', title = 'prints the 12-character commit it was built from, with -dirty and a hash of the changes when the checkout has an untracked file that git status hides, makes no home, and writes nothing into the repo while it builds' }
 
 [[mutant]]
 id = 'runtime: the binary loads a .env from its working directory'
 file = 'scripts/build-runtime.ts'
 find = 'autoloadDotenv: false'
 replace = 'autoloadDotenv: true'
-catcher = { test = 'packages/runtime/src/compiled.test.ts', title = "built from this checkout and moved alone to another directory, prints its commit, and runs like the source entry: help ignores a .env and a bunfig.toml in its working directory, usage errors exit 64 and, like help, write nothing under HOME, the daemon boots on --home before or after the subcommand, on a home with this checkout's plugins creates a session whose pi-natives addon pico/models carries in its own version directory, extracting it nowhere whatever PI_NATIVES_DIR says, reads and edits a file through pico/files, a held home exits 75, a bad pico.toml exits 78, and SIGTERM or SIGINT exits 0" }
+catcher = { test = 'packages/runtime/src/compiled.large.test.ts', harness = 'vitest-large', title = "built from this checkout and moved alone to another directory, prints its commit, and runs like the source entry: help ignores a .env and a bunfig.toml in its working directory, usage errors exit 64 and, like help, write nothing under HOME, the daemon boots on --home before or after the subcommand, on a home with this checkout's plugins creates a session whose pi-natives addon pico/models carries in its own version directory, extracting it nowhere whatever PI_NATIVES_DIR says, reads and edits a file through pico/files, a held home exits 75, a bad pico.toml exits 78, and SIGTERM or SIGINT exits 0" }
 
 [[mutant]]
 id = 'runtime: the binary loads a bunfig.toml from its working directory'
 file = 'scripts/build-runtime.ts'
 find = 'autoloadBunfig: false'
 replace = 'autoloadBunfig: true'
-catcher = { test = 'packages/runtime/src/compiled.test.ts', title = "built from this checkout and moved alone to another directory, prints its commit, and runs like the source entry: help ignores a .env and a bunfig.toml in its working directory, usage errors exit 64 and, like help, write nothing under HOME, the daemon boots on --home before or after the subcommand, on a home with this checkout's plugins creates a session whose pi-natives addon pico/models carries in its own version directory, extracting it nowhere whatever PI_NATIVES_DIR says, reads and edits a file through pico/files, a held home exits 75, a bad pico.toml exits 78, and SIGTERM or SIGINT exits 0" }
+catcher = { test = 'packages/runtime/src/compiled.large.test.ts', harness = 'vitest-large', title = "built from this checkout and moved alone to another directory, prints its commit, and runs like the source entry: help ignores a .env and a bunfig.toml in its working directory, usage errors exit 64 and, like help, write nothing under HOME, the daemon boots on --home before or after the subcommand, on a home with this checkout's plugins creates a session whose pi-natives addon pico/models carries in its own version directory, extracting it nowhere whatever PI_NATIVES_DIR says, reads and edits a file through pico/files, a held home exits 75, a bad pico.toml exits 78, and SIGTERM or SIGINT exits 0" }
 
 [[mutant]]
 id = 'runtime: --outfile is ignored'
 file = 'scripts/build-runtime.ts'
 find = '  const outfile = resolve(values.outfile);'
 replace = '  const outfile = join(repoRoot, "dist", "pico-runtime");'
-catcher = { test = 'packages/runtime/src/compiled.test.ts', title = 'prints the 12-character commit it was built from, with -dirty and a hash of the changes when the checkout has an untracked file that git status hides, makes no home, and writes nothing into the repo while it builds' }
+catcher = { test = 'packages/runtime/src/compiled.large.test.ts', harness = 'vitest-large', title = 'prints the 12-character commit it was built from, with -dirty and a hash of the changes when the checkout has an untracked file that git status hides, makes no home, and writes nothing into the repo while it builds' }
 
 [[mutant]]
 id = 'runtime: the version is a 7-character sha'
@@ -156,7 +156,7 @@ id = 'runtime: bun build leaves its temporary file in the repo'
 file = 'scripts/build-runtime.ts'
 find = 'process.chdir(dirname(outfile));'
 replace = 'process.chdir(repoRoot);'
-catcher = { test = 'packages/runtime/src/compiled.test.ts', title = 'prints the 12-character commit it was built from, with -dirty and a hash of the changes when the checkout has an untracked file that git status hides, makes no home, and writes nothing into the repo while it builds' }
+catcher = { test = 'packages/runtime/src/compiled.large.test.ts', harness = 'vitest-large', title = 'prints the 12-character commit it was built from, with -dirty and a hash of the changes when the checkout has an untracked file that git status hides, makes no home, and writes nothing into the repo while it builds' }
 
 [[mutant]]
 id = 'runtime: an --outfile in a missing directory fails to build'
@@ -165,7 +165,7 @@ find = '''
   mkdirSync(dirname(outfile), { recursive: true });
 '''
 replace = ''
-catcher = { test = 'packages/runtime/src/compiled.test.ts', title = 'prints the 12-character commit it was built from, with -dirty and a hash of the changes when the checkout has an untracked file that git status hides, makes no home, and writes nothing into the repo while it builds' }
+catcher = { test = 'packages/runtime/src/compiled.large.test.ts', harness = 'vitest-large', title = 'prints the 12-character commit it was built from, with -dirty and a hash of the changes when the checkout has an untracked file that git status hides, makes no home, and writes nothing into the repo while it builds' }
 
 [[mutant]]
 id = 'runtime: the entry loads a daemon module that does not exist'
@@ -458,7 +458,7 @@ id = 'runtime: the build stamps a clean name on a dirty checkout'
 file = 'scripts/build-runtime.ts'
 find = 'JSON.stringify(runtimeVersion(repoRoot))'
 replace = 'JSON.stringify(runtimeVersion(repoRoot).replace(/-dirty-.*/u, ""))'
-catcher = { test = 'packages/runtime/src/compiled.test.ts', title = 'prints the 12-character commit it was built from, with -dirty and a hash of the changes when the checkout has an untracked file that git status hides, makes no home, and writes nothing into the repo while it builds' }
+catcher = { test = 'packages/runtime/src/compiled.large.test.ts', harness = 'vitest-large', title = 'prints the 12-character commit it was built from, with -dirty and a hash of the changes when the checkout has an untracked file that git status hides, makes no home, and writes nothing into the repo while it builds' }
 
 [[mutant]]
 id = 'runtime: the version reads an untracked nested repository as a file'

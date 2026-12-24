@@ -5,7 +5,7 @@ import { outputLimit, readLimit } from "./limits.ts";
 import { natives } from "./natives.ts";
 import { type Place, shown } from "./paths.ts";
 import { onDisk, type Reads } from "./reads.ts";
-import { sourceOf } from "./source.ts";
+import { openedSource } from "./source.ts";
 import { kindOf, unreadable } from "./unreadable.ts";
 import { largeFile, statTag, streamWindow, textWindow, type Window } from "./window.ts";
 
@@ -55,6 +55,7 @@ const page = (header: string, start: number, window: Window, copy: string | unde
 
 const opened = (path: string, given: string, start: number, limit: number) =>
   Effect.gen(function* () {
+    if ((yield* kindOf(path)) !== "file") return yield* unreadable(path, given);
     const disk = onDisk(path);
     if (disk !== undefined && disk.text !== null) {
       if (disk.text.includes("\u0000")) return yield* unreadable(path, given);
@@ -70,21 +71,22 @@ const opened = (path: string, given: string, start: number, limit: number) =>
 
 export const read = (
   place: Place,
-  { store, copies }: Reads,
+  { store, asks }: Reads,
   session: string | undefined,
   input: ReadInput,
 ) =>
   Effect.gen(function* () {
-    const source = yield* sourceOf(place, copies, session, input);
+    const start = input.offset ?? 1;
+    const limit = Math.min(input.limit ?? readLimit, readLimit);
+    const source = yield* openedSource(place, asks, session, input, (file) =>
+      opened(file, input.path, start, limit),
+    );
     if (source._tag === "Images") {
       const { path, text, images } = source;
       return { path, text, images };
     }
-    const file = source._tag === "Copy" ? source.copy : source.path;
-    if ((yield* kindOf(file)) !== "file") return yield* unreadable(file, input.path);
-    const start = input.offset ?? 1;
-    const limit = Math.min(input.limit ?? readLimit, readLimit);
-    const { tag, text, windowed } = yield* opened(file, input.path, start, limit);
+    const { file } = source;
+    const { tag, text, windowed } = source.opened;
     if ("pastEnd" in windowed)
       return yield* ActionFailed.failed(
         `offset ${start} is past the end of ${input.path} (${windowed.pastEnd} lines)`,

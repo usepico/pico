@@ -13,7 +13,7 @@ import {
   type Uses,
 } from "@usepico/kernel-api";
 import { FilesApi, type Reader, ReaderInput } from "@usepico/files/api";
-import { writeText } from "./files.ts";
+import { readAny, writeText } from "./files.ts";
 
 export const timeout = Duration.seconds(3);
 
@@ -82,7 +82,7 @@ export const withReaders = (...readers: ReadonlyArray<TestReader>): Mounted => {
   ];
 };
 
-export const convertedLine = (version: number, n: number) => `v${version} line ${n}`;
+const convertedLine = (version: number, n: number) => `v${version} line ${n}`;
 
 // Converts each *.pdf file to a new text file under dir on each call, whose lines name the call's
 // number.
@@ -103,6 +103,19 @@ export const pdfReader = (dir: string, lines = 3000) => {
   );
   return { ...pdf, copies };
 };
+
+export const textOf = (input: typeof FilesApi.actions.read.input.Type) =>
+  Effect.map(readAny(input), ({ text }) => text);
+
+export const rowsOf = (version: number, from: number, to: number) =>
+  Array.from(
+    { length: to - from + 1 },
+    (_, at) => `${from + at}:${convertedLine(version, from + at)}`,
+  );
+
+export const nextOffset = (text: string) => Number(/continue with offset=(\d+)\]/u.exec(text)?.[1]);
+
+export const pdf = "%PDF-1.7\u0000binary";
 
 const EditorApi = Plugin.api("acme/editor", {});
 

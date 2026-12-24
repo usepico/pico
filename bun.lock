@@ -431,6 +431,7 @@
         "effect": "catalog:",
       },
       "devDependencies": {
+        "@usepico/files": "workspace:*",
         "@usepico/images": "workspace:*",
         "@usepico/kernel": "workspace:*",
         "@usepico/models": "workspace:*",

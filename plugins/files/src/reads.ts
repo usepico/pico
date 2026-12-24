@@ -4,18 +4,18 @@ import type * as Scope from "effect/Scope";
 import { Hooks } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { natives } from "./natives.ts";
-import type { Copy } from "./source.ts";
+import type { Asked } from "./source.ts";
 
 export interface Reads {
   readonly store: EditStore;
   readonly checked: boolean;
-  readonly copies: Map<string, Copy>;
+  readonly asks: Map<string, Asked>;
 }
 
 const newReads = (checked: boolean): Reads => ({
   store: new (natives().EditStore)(),
   checked,
-  copies: new Map(),
+  asks: new Map(),
 });
 
 export const sessionReads: Effect.Effect<

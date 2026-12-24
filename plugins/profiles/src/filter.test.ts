@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import { files } from "@usepico/files";
 import { Hooks, Plugin } from "@usepico/kernel-api";
 import { type ToolGroup, ToolsApi } from "@usepico/tools/api";
 import { called, said, systemIn, toolNamesIn } from "@usepico/pi/testing";
@@ -134,6 +135,31 @@ describe("the tools the model of a session with a profile sees", () => {
         expect(toolNamesIn(bodies[0])).toStrictEqual([]);
         expect(shell.ran()).toBe(0);
         expect(toolNamesIn(bodies[2])).toStrictEqual(every);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "tells a session whose profile denies pico/files/read nothing of what its readers read",
+    () =>
+      Effect.gen(function* () {
+        const { bodies } = yield* withKernel(
+          yield* tempDir,
+          [[said("好")], [said("好")]],
+          { profiles: { worker: { deny: ["pico/files/read"] } } },
+          [files],
+          Effect.gen(function* () {
+            yield* assign(S1, "worker");
+            yield* turn(S1, 1);
+            yield* turn(S2, 1);
+          }),
+        );
+        expect(bodies.map(toolNamesIn)).toStrictEqual([
+          ["edit", "write"],
+          ["edit", "read", "write"],
+        ]);
+        const [denied, open] = bodies.map((body) => JSON.stringify(body));
+        expect(denied).not.toContain("shown as images");
+        expect(open).toContain("PNG, JPEG, GIF and WebP images, shown as images");
       }).pipe(Effect.scoped),
   );
 

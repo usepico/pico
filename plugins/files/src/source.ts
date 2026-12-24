@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 import type { ImageRef } from "@usepico/images/api";
 import {
@@ -15,7 +16,7 @@ import { localOf, type Place, resolve } from "./paths.ts";
 import { type Reader, ReaderAnswer, type ReaderInput } from "./reader.ts";
 import { kindOf } from "./unreadable.ts";
 
-export interface Copy {
+interface Copy {
   readonly _tag: "Copy";
   readonly path: string;
   readonly copy: string;
@@ -103,21 +104,47 @@ const askedOf = Effect.fnUntraced(function* (
 
 const keyOf = ({ cwd }: Place, { path, raw }: Request) => JSON.stringify([cwd, path, raw]);
 
-export const sourceOf = Effect.fnUntraced(function* (
+export interface Asked {
+  copy?: Copy;
+}
+
+export const openedSource = Effect.fnUntraced(function* <A, E, R>(
   place: Place,
-  copies: Map<string, Copy>,
+  asks: Map<string, Asked>,
   session: string | undefined,
   request: Request,
+  open: (path: string) => Effect.Effect<A, E, R>,
 ) {
   const key = keyOf(place, request);
-  const last = copies.get(key);
-  if ((request.offset ?? 1) > 1 && last !== undefined && (yield* kindOf(last.copy)) === "file")
-    return last;
-  copies.delete(key);
-  const source = yield* askedOf(place, session, request);
-  if (source._tag !== "Copy") return source;
-  copies.set(key, source);
-  const [oldest] = copies.keys();
-  if (copies.size > copyLimit && oldest !== undefined) copies.delete(oldest);
-  return source;
+  const last = asks.get(key);
+  const continued =
+    (request.offset ?? 1) > 1 &&
+    last?.copy !== undefined &&
+    (yield* kindOf(last.copy.copy)) === "file"
+      ? last
+      : undefined;
+  const asked = continued ?? {};
+  if (continued === undefined) {
+    asks.delete(key);
+    asks.set(key, asked);
+  }
+  return yield* Effect.gen(function* () {
+    const source = continued?.copy ?? (yield* askedOf(place, session, request));
+    if (source._tag === "Images") return source;
+    const file = source._tag === "Copy" ? source.copy : source.path;
+    const opened = yield* open(file);
+    if (source._tag === "Copy") {
+      asked.copy = source;
+      const [oldest] = asks.keys();
+      if (asks.size > copyLimit && oldest !== undefined) asks.delete(oldest);
+    }
+    return { ...source, file, opened };
+  }).pipe(
+    Effect.onExit((exit) =>
+      Effect.sync(() => {
+        const kept = Exit.isSuccess(exit) && exit.value._tag === "Copy";
+        if (!kept && asks.get(key) === asked) asks.delete(key);
+      }),
+    ),
+  );
 });

@@ -25,6 +25,7 @@ const isSessionId = Schema.is(SessionId);
 
 const formatOf = (fs: FileSystem.FileSystem, path: string) =>
   Effect.gen(function* () {
+    if ((yield* fs.stat(path)).type !== "File") return undefined;
     const file = yield* fs.open(path);
     return imageFormat(
       Option.getOrElse(yield* file.readAlloc(signatureLength), () => new Uint8Array()),

@@ -353,8 +353,8 @@ catcher = { test = 'plugins/files/src/edit.test.ts', title = 'leaves the source 
 [[mutant]]
 id = 'files: a read that fails records its snapshot'
 file = 'plugins/files/src/read.ts'
-find = 'const { tag, text, windowed } = yield* opened(file, input.path, start, limit);'
-replace = 'const { tag, text, windowed } = yield* opened(file, input.path, start, limit); if (text !== null) store.recordSnapshot(file, text);'
+find = 'const { tag, text, windowed } = source.opened;'
+replace = 'const { tag, text, windowed } = source.opened; if (text !== null) store.recordSnapshot(file, text);'
 catcher = { test = 'plugins/files/src/edit.test.ts', title = "refuses a patch and changes no file when its tag is stale or its file changed since the session's read, it has two sections, the edit engine reads its header as another file, its path is relative without a cwd, or it names a device or a notebook" }
 
 [[mutant]]
@@ -388,7 +388,7 @@ catcher = { test = 'plugins/files/src/edit.test.ts', title = "refuses a patch an
 [[mutant]]
 id = 'files: read opens a device'
 file = 'plugins/files/src/read.ts'
-find = 'if ((yield* kindOf(file)) !== "file") return yield* unreadable(file, input.path);'
+find = 'if ((yield* kindOf(path)) !== "file") return yield* unreadable(path, given);'
 replace = ''
 catcher = { test = 'plugins/files/src/read.test.ts', title = 'fails on a missing file, a directory, an image, a binary file and a device, and changes no file' }
 
@@ -663,60 +663,58 @@ catcher = { test = 'plugins/files/src/readers.test.ts', title = 'follows 5 path 
 [[mutant]]
 id = 'files: a later page asks the readers again'
 file = 'plugins/files/src/source.ts'
-find = '(request.offset ?? 1) > 1 && last'
-replace = 'false && last'
-catcher = { test = 'plugins/files/src/readers.test.ts', title = 'pages under the name the model gave, with the copy named only for a search, and a later page continues in the same copy without asking the reader' }
+find = '(request.offset ?? 1) > 1 &&'
+replace = 'false &&'
+catcher = { test = 'plugins/files/src/copies.test.ts', title = 'pages under the name the model gave, with the copy named only for a search, and a later page continues in the same copy without asking the reader' }
 
 [[mutant]]
 id = 'files: a read from the top continues in the last copy'
 file = 'plugins/files/src/source.ts'
-find = '(request.offset ?? 1) > 1 && last'
-replace = 'last'
-catcher = { test = 'plugins/files/src/readers.test.ts', title = 'pages under the name the model gave, with the copy named only for a search, and a later page continues in the same copy without asking the reader' }
+find = '(request.offset ?? 1) > 1 &&'
+replace = ''
+catcher = { test = 'plugins/files/src/copies.test.ts', title = 'pages under the name the model gave, with the copy named only for a search, and a later page continues in the same copy without asking the reader' }
 
 [[mutant]]
 id = 'files: a later page continues in a copy that is gone'
 file = 'plugins/files/src/source.ts'
-find = 'last !== undefined && (yield* kindOf(last.copy)) === "file"'
-replace = 'last !== undefined'
-catcher = { test = 'plugins/files/src/readers.test.ts', title = 'is converted again for a later page when its copy is gone, when another session or a call without one asks, and when raw or the working directory differs' }
+find = '(yield* kindOf(last.copy.copy)) === "file"'
+replace = 'true'
+catcher = { test = 'plugins/files/src/copies.test.ts', title = 'is converted again for a later page when its copy is gone, when another session or a call without one asks, and when raw or the working directory differs' }
 
 [[mutant]]
 id = 'files: the copies of a path are shared by its raw and converted reads'
 file = 'plugins/files/src/source.ts'
 find = 'JSON.stringify([cwd, path, raw])'
 replace = 'JSON.stringify([cwd, path])'
-catcher = { test = 'plugins/files/src/readers.test.ts', title = 'is converted again for a later page when its copy is gone, when another session or a call without one asks, and when raw or the working directory differs' }
+catcher = { test = 'plugins/files/src/copies.test.ts', title = 'is converted again for a later page when its copy is gone, when another session or a call without one asks, and when raw or the working directory differs' }
 
 [[mutant]]
 id = 'files: the copies of a path are shared by every working directory'
 file = 'plugins/files/src/source.ts'
 find = 'JSON.stringify([cwd, path, raw])'
 replace = 'JSON.stringify([path, raw])'
-catcher = { test = 'plugins/files/src/readers.test.ts', title = 'is converted again for a later page when its copy is gone, when another session or a call without one asks, and when raw or the working directory differs' }
+catcher = { test = 'plugins/files/src/copies.test.ts', title = 'is converted again for a later page when its copy is gone, when another session or a call without one asks, and when raw or the working directory differs' }
 
 [[mutant]]
 id = 'files: a read that asks the readers keeps the last copy'
 file = 'plugins/files/src/source.ts'
-find = '''
-  copies.delete(key);
-  const source'''
-replace = '  const source'
-catcher = { test = 'plugins/files/src/readers.test.ts', title = 'leaves no copy behind for a later page once the file is read as it is, and records nothing that lets write replace the copy' }
+find = 'if (!kept && asks.get(key) === asked) asks.delete(key);'
+replace = 'if (!kept && last !== undefined) asks.set(key, last);'
+catcher = { test = 'plugins/files/src/copies.test.ts', title = 'leaves no copy behind for a later page once the file is read as it is, and records nothing that lets write replace the copy' }
 
 [[mutant]]
 id = 'files: a session keeps every copy'
 file = 'plugins/files/src/source.ts'
-find = 'if (copies.size > copyLimit && oldest !== undefined) copies.delete(oldest);'
+find = 'if (asks.size > copyLimit && oldest !== undefined) asks.delete(oldest);'
 replace = ''
-catcher = { test = 'plugins/files/src/readers.test.ts', title = "continues in the copies of a session's last 100 conversions, and in none after the session is deleted" }
+catcher = { test = 'plugins/files/src/copies.test.ts', title = "continues in the copies of a session's last 100 conversions, and in none after the session is deleted" }
 
 [[mutant]]
 id = 'files: a session keeps 99 copies'
 file = 'plugins/files/src/limits.ts'
 find = 'export const copyLimit = 100;'
 replace = 'export const copyLimit = 99;'
-catcher = { test = 'plugins/files/src/readers.test.ts', title = "continues in the copies of a session's last 100 conversions, and in none after the session is deleted" }
+catcher = { test = 'plugins/files/src/copies.test.ts', title = "continues in the copies of a session's last 100 conversions, and in none after the session is deleted" }
 
 [[mutant]]
 id = 'files: a deleted session keeps its copies'
@@ -725,7 +723,7 @@ find = '''
         sessions.delete(deleted.session);
 '''
 replace = ''
-catcher = { test = 'plugins/files/src/readers.test.ts', title = "continues in the copies of a session's last 100 conversions, and in none after the session is deleted" }
+catcher = { test = 'plugins/files/src/copies.test.ts', title = "continues in the copies of a session's last 100 conversions, and in none after the session is deleted" }
 
 [[mutant]]
 id = 'files: a converted copy counts as read'
@@ -737,28 +735,28 @@ replace = '''
 if (source._tag === "Copy") store.recordSnapshot(file, text ?? "", [1, 2]);
     if (source._tag === "Copy")
       return {'''
-catcher = { test = 'plugins/files/src/readers.test.ts', title = 'leaves no copy behind for a later page once the file is read as it is, and records nothing that lets write replace the copy' }
+catcher = { test = 'plugins/files/src/copies.test.ts', title = 'leaves no copy behind for a later page once the file is read as it is, and records nothing that lets write replace the copy' }
 
 [[mutant]]
 id = 'files: a converted file shows the name of its copy'
 file = 'plugins/files/src/read.ts'
 find = '`[${input.path}]`'
 replace = '`[${file}]`'
-catcher = { test = 'plugins/files/src/readers.test.ts', title = 'pages under the name the model gave, with the copy named only for a search, and a later page continues in the same copy without asking the reader' }
+catcher = { test = 'plugins/files/src/copies.test.ts', title = 'pages under the name the model gave, with the copy named only for a search, and a later page continues in the same copy without asking the reader' }
 
 [[mutant]]
 id = 'files: a cut conversion does not name its copy'
 file = 'plugins/files/src/read.ts'
 find = 'const search = copy === undefined ? "" : `\n[to search all of it: ${copy}]`;'
 replace = 'const search = "";'
-catcher = { test = 'plugins/files/src/readers.test.ts', title = 'pages under the name the model gave, with the copy named only for a search, and a later page continues in the same copy without asking the reader' }
+catcher = { test = 'plugins/files/src/copies.test.ts', title = 'pages under the name the model gave, with the copy named only for a search, and a later page continues in the same copy without asking the reader' }
 
 [[mutant]]
 id = 'files: a cut line of a conversion does not name its copy'
 file = 'plugins/files/src/read.ts'
 find = 'continue with offset=${start + 1}` : ""}]${search}`;'
 replace = 'continue with offset=${start + 1}` : ""}]`;'
-catcher = { test = 'plugins/files/src/readers.test.ts', title = 'shows whole when it is short, and is searched in when one long line is cut' }
+catcher = { test = 'plugins/files/src/copies.test.ts', title = 'shows whole when it is short, and is searched in when one long line is cut' }
 
 [[mutant]]
 id = 'files: raw asks the readers about an existing file'
@@ -798,7 +796,7 @@ id = 'files: a reader gets the path as the model gave it'
 file = 'plugins/files/src/source.ts'
 find = 'local !== undefined && exists ? local : text'
 replace = 'text'
-catcher = { test = 'plugins/files/src/readers.test.ts', title = 'pages under the name the model gave, with the copy named only for a search, and a later page continues in the same copy without asking the reader' }
+catcher = { test = 'plugins/files/src/copies.test.ts', title = 'pages under the name the model gave, with the copy named only for a search, and a later page continues in the same copy without asking the reader' }
 
 [[mutant]]
 id = 'files: a reader gets a missing path made absolute'
@@ -875,7 +873,7 @@ find = '''
         Schema.Struct({ path: Schema.String, text: Schema.String }),
 '''
 replace = ''
-catcher = { test = 'plugins/files/src/readers.test.ts', title = 'pages under the name the model gave, with the copy named only for a search, and a later page continues in the same copy without asking the reader' }
+catcher = { test = 'plugins/files/src/copies.test.ts', title = 'pages under the name the model gave, with the copy named only for a search, and a later page continues in the same copy without asking the reader' }
 
 [[mutant]]
 id = "files: read's description leaves out the readers"
@@ -889,11 +887,32 @@ id = "files: read's description announces readers when there are none"
 file = 'plugins/files/src/index.ts'
 find = 'readers.length === 0'
 replace = 'false'
-catcher = { test = 'plugins/files/src/readers.test.ts', title = "is the action's own when no reader is registered, and read then names an image as one" }
+catcher = { test = 'plugins/files/src/readers.test.ts', title = "is the action's own when no reader is registered, and read then shows text with a tag edit accepts and names an image as one" }
 
 [[mutant]]
 id = 'files: an image no reader takes is only called binary'
 file = 'plugins/files/src/unreadable.ts'
 find = 'if (image !== undefined)'
 replace = 'if (false)'
-catcher = { test = 'plugins/files/src/readers.test.ts', title = "is the action's own when no reader is registered, and read then names an image as one" }
+catcher = { test = 'plugins/files/src/readers.test.ts', title = "is the action's own when no reader is registered, and read then shows text with a tag edit accepts and names an image as one" }
+
+[[mutant]]
+id = 'files: a copy that could not be read is continued in'
+file = 'plugins/files/src/source.ts'
+find = 'const opened = yield* open(file);'
+replace = 'if (source._tag === "Copy") asks.set(key, { copy: source }); const opened = yield* open(file);'
+catcher = { test = 'plugins/files/src/copies.test.ts', title = 'is converted again for a later page after a copy that could not be read, and continues in the copy an offset past the end was read from' }
+
+[[mutant]]
+id = 'files: a copy that can no longer be read is continued in'
+file = 'plugins/files/src/source.ts'
+find = 'if (!kept && asks.get(key) === asked)'
+replace = 'if (!kept && continued === undefined && asks.get(key) === asked)'
+catcher = { test = 'plugins/files/src/copies.test.ts', title = 'is converted again for a later page after a copy that could not be read, and continues in the copy an offset past the end was read from' }
+
+[[mutant]]
+id = 'files: an older read that ends last takes over the later pages'
+file = 'plugins/files/src/source.ts'
+find = 'asked.copy = source;'
+replace = 'asked.copy = source; asks.set(key, asked);'
+catcher = { test = 'plugins/files/src/copies.test.ts', title = 'continues a later page from the read that started last, not from an older one that ended after it' }

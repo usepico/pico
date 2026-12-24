@@ -346,3 +346,10 @@ find = '''
 '''
 replace = ''
 catcher = { test = 'plugins/files/src/image.test.ts', title = 'sends a JPEG, a GIF and a WebP, each as the PNG or JPEG its media type names' }
+
+[[mutant]]
+id = 'images: read-file opens a FIFO'
+file = 'plugins/images/src/read-file.ts'
+find = 'if ((yield* fs.stat(path)).type !== "File") return undefined;'
+replace = ''
+catcher = { test = 'plugins/files/src/fifo.test.ts', title = 'is refused by pico/files/read and is no image to pico/images/read-file, though a PNG waits in it' }

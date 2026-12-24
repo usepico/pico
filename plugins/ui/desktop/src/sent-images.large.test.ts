@@ -326,7 +326,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
-    "keeps an image whose connection drops while pico adds it, and a message with it whose connection drops after pico recorded it, which Retry clears without a second entry",
+    "keeps an image whose connection drops while pico adds it, and a message with it whose connection drops after pico recorded it, which is no longer unsent once the window is connected again",
     () =>
       Effect.gen(function* () {
         const { home, script, dir } = yield* project;
@@ -367,12 +367,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* click(window.page.locator("form"), "Send");
         yield* settled(inputs, (count) => count === 1);
         yield* proxy.drop;
-        const unsent = namesIn(window, "Unsent message");
-        yield* settled(unsent, (names) => names.length === 1);
-        expect(yield* unsent).toStrictEqual(["tall.png"]);
+        yield* settled(statusOf(window), (status) => status === "Disconnected");
         yield* settled(statusOf(window), (status) => status === "Connected");
-        yield* click(window.page.getByLabel("Unsent message"), "Retry");
-        yield* settled(unsent, (names) => names.length === 0);
+        const unsent = window.page.getByLabel("Unsent message");
+        yield* promise(() => unsent.waitFor({ state: "detached", timeout: 3_000 }));
         expect(yield* inputs).toBe(1);
         expect(yield* askedIn(home.requests, 0)).toStrictEqual(["look", "30x90"]);
         expect((yield* sentMessage(window)).images).toHaveLength(1);

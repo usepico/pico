@@ -300,7 +300,7 @@ describe("the conversation", () => {
   );
 
   it.effect(
-    "clears a retried message that the daemon recorded before the failure, which shows once",
+    "clears a retried message that the daemon answers Duplicate for before its entry arrives, which then shows once",
     () =>
       Effect.gen(function* () {
         const daemon = yield* daemonDouble;
@@ -322,15 +322,15 @@ describe("the conversation", () => {
           { from: "pico/server", text: "while offline" },
           first.id,
         );
-        yield* daemon.commit([recorded]);
         yield* daemon.answerNext({ _tag: "Duplicate", seq: recorded.seq });
 
         click(element, '[aria-label="Unsent message"] button');
-        yield* settled(
-          () => daemon.sent.length === 2 && unsent() === 0 && rowsOf(element).length > 0,
-        );
+        yield* settled(() => daemon.sent.length === 2);
+        yield* idle;
         expect(daemon.sent[1]).toStrictEqual(first);
         expect(unsent()).toBe(0);
+        yield* daemon.commit([recorded]);
+        yield* settled(() => rowsOf(element).length > 0);
         expect(rowsOf(element)).toStrictEqual(["pico/conversation-ui/user: User while offline"]);
       }).pipe(Effect.scoped),
   );

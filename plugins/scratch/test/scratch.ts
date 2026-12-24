@@ -179,9 +179,13 @@ export const remove = (session: SessionId) => Actions.call(LoopApi.actions.delet
 // Waits until the sweep that runs at the current time ends.
 export const swept = untilSleeping(Duration.toMillis(Duration.hours(1)));
 
-// Lets whole hours pass from the end of one sweep to the end of the last one due.
+// Lets whole hours pass, each once the sweep before it has ended: a sweep still at work when the clock
+// moves on starts the next one an hour after its own end.
 export const hours = (count: number) =>
-  Effect.andThen(swept, Effect.andThen(TestClock.adjust(Duration.hours(count)), swept));
+  Effect.andThen(
+    swept,
+    Effect.repeat(Effect.andThen(TestClock.adjust(Duration.hours(1)), swept), { times: count - 1 }),
+  );
 
 export const days = (count: number) => hours(count * 24);
 

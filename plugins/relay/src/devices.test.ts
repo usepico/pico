@@ -17,7 +17,7 @@ describe("a paired phone's credential", () => {
     "lets it in again, also after pico restarts under the same server id and key, moves lastSeenAt on, and is kept as a hash only",
     () =>
       Effect.gen(function* () {
-        const { pico, proxy, root } = yield* paired();
+        const { pico, proxy, root } = yield* paired;
         const link = yield* pico.link;
         const { credential } = yield* pair(link);
         yield* TestClock.adjust("1 seconds");
@@ -43,7 +43,7 @@ describe("a paired phone's credential", () => {
 
   it.effect("is rejected as unknown when the token is another's, and leaves lastSeenAt alone", () =>
     Effect.gen(function* () {
-      const { pico } = yield* paired();
+      const { pico } = yield* paired;
       const link = yield* pico.link;
       const { credential } = yield* pair(link);
       const other = yield* pair(yield* pico.link, "other");
@@ -63,7 +63,7 @@ describe("pico/relay/revoke", () => {
     "ends each of the phone's connections and leaves another phone's open, rejects the phone as revoked from then on, and does nothing the second time",
     () =>
       Effect.gen(function* () {
-        const { pico } = yield* paired();
+        const { pico } = yield* paired;
         const link = yield* pico.link;
         const one = yield* pairClient(link);
         const two = yield* resumeClient(link, one.credential);
@@ -83,7 +83,7 @@ describe("pico/relay/revoke", () => {
 
   it.effect("ends the connection of a phone that revokes itself, and removes the phone", () =>
     Effect.gen(function* () {
-      const { pico } = yield* paired();
+      const { pico } = yield* paired;
       const link = yield* pico.link;
       const phone = yield* pairClient(link);
       const { deviceId: id } = phone.credential;
@@ -96,7 +96,7 @@ describe("pico/relay/revoke", () => {
 
   it.effect("never serves a phone it revokes while the phone's token is checked", () =>
     Effect.gen(function* () {
-      const { pico } = yield* paired();
+      const { pico } = yield* paired;
       const link = yield* pico.link;
       const { credential } = yield* pair(link);
       const gate = yield* holdingHashes;
@@ -116,7 +116,7 @@ describe("pico/relay/revoke", () => {
 
   it.effect("never serves a phone it revokes before pico/server takes its connection", () =>
     Effect.gen(function* () {
-      const { pico } = yield* paired();
+      const { pico } = yield* paired;
       const link = yield* pico.link;
       const { credential } = yield* pair(link);
       const gate = yield* pico.probe.shut;

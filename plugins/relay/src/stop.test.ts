@@ -7,7 +7,7 @@ import { until } from "../test/time.ts";
 describe("pico/relay when pico stops", () => {
   it.effect("closes its connection to the relay and every phone's", () =>
     Effect.gen(function* () {
-      const { pico, proxy } = yield* paired();
+      const { pico, proxy } = yield* paired;
       const first = yield* pairClient(yield* pico.link);
       const second = yield* pairClient(yield* pico.link);
       yield* pico.stop;

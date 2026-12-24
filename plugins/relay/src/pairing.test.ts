@@ -13,7 +13,7 @@ describe("pico/relay/offer", () => {
     "answers a usepico://pair link that expires in 10 minutes and holds the relay, the server id, the public key and a secret, and neither a private key, the route secret nor pico/server's token",
     () =>
       Effect.gen(function* () {
-        const { pico, proxy, root } = yield* paired();
+        const { pico, proxy, root } = yield* paired;
         yield* TestClock.adjust("5 seconds");
         const { link, expiresAt } = yield* pico.offer;
         expect(link).toMatch(/^usepico:\/\/pair\?offer=[\w-]+$/u);
@@ -44,7 +44,7 @@ describe("pairing", () => {
     "admits the first phone that shows the link's secret and lists it with its name and times, and rejects the secret as unknown the second time",
     () =>
       Effect.gen(function* () {
-        const { pico } = yield* paired();
+        const { pico } = yield* paired;
         const link = yield* pico.link;
         yield* TestClock.adjust("3 seconds");
         const phone = yield* pairClient(link, 'Sen\'s "iPhone"\n');
@@ -65,7 +65,7 @@ describe("pairing", () => {
 
   it.effect("rejects a link's secret as unknown once there is a newer link", () =>
     Effect.gen(function* () {
-      const { pico } = yield* paired();
+      const { pico } = yield* paired;
       const first = yield* pico.link;
       const second = yield* pico.link;
       expect(yield* rejection(pair(first))).toBe("unknown");
@@ -77,7 +77,7 @@ describe("pairing", () => {
     "takes a link's secret until 10 minutes have passed, and rejects it as expired from then on",
     () =>
       Effect.gen(function* () {
-        const { pico } = yield* paired();
+        const { pico } = yield* paired;
         const inTime = yield* pico.link;
         yield* elapse(Duration.millis(599_500));
         yield* pair(inTime);
@@ -93,7 +93,7 @@ describe("pairing", () => {
     Effect.gen(function* () {
       const lines: Array<string> = [];
       yield* Effect.gen(function* () {
-        const { pico } = yield* paired();
+        const { pico } = yield* paired;
         const link = yield* pico.link;
         const { secret } = yield* Schema.decodeEffect(OfferLink)(link);
         const phone = yield* pairClient(link, "forged\nline");

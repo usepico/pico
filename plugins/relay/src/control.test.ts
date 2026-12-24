@@ -32,7 +32,7 @@ describe("pico/relay's connection to the relay", () => {
       Effect.gen(function* () {
         const warnings: Array<string> = [];
         yield* Effect.gen(function* () {
-          const { pico, proxy } = yield* paired();
+          const { pico, proxy } = yield* paired;
           const link = yield* pico.link;
           const { credential } = yield* pairClient(link);
           yield* proxy.goDown;
@@ -59,7 +59,7 @@ describe("pico/relay's connection to the relay", () => {
     "stays open while the relay answers its pings, and is dialed again once three in a row went unanswered, when a phone's connection is cut too",
     () =>
       Effect.gen(function* () {
-        const { pico, proxy, direct } = yield* paired();
+        const { pico, proxy, direct } = yield* paired;
         const link = yield* pico.link;
         const { credential } = yield* pairClient(link);
         yield* elapse(Duration.minutes(1));
@@ -78,7 +78,7 @@ describe("pico/relay's connection to the relay", () => {
 
   it.effect("ends without ending a phone's, which is not dialed again once it is back", () =>
     Effect.gen(function* () {
-      const { pico, proxy } = yield* paired();
+      const { pico, proxy } = yield* paired;
       const phone = yield* pairClient(yield* pico.link);
       for (const control of proxy.open("control")) yield* control.drop;
       yield* settled;

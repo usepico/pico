@@ -17,21 +17,20 @@ import { relay } from "@usepico/relay";
 import { DeviceId, OfferLink, RelayApi } from "@usepico/relay/api";
 import { type AuthFrame, connect } from "@usepico/relay-channel";
 import { server } from "@usepico/server";
-import { ServerApi } from "@usepico/server/api";
 import { clientOver } from "@usepico/server/testing";
-import { serve, type ServeOptions } from "@usepico/relay-service/local";
+import { serve } from "@usepico/relay-service/local";
 import { makeProbe } from "./probe.ts";
 import { relayProxy } from "./proxy.ts";
 
 const DeskApi = Plugin.api("test/desk", {});
 
-type DeskServices = Actions | Uses<typeof RelayApi.name> | Uses<typeof ServerApi.name>;
+type DeskServices = Actions | Uses<typeof RelayApi.name>;
 
 // A plugin of the test's own, which runs the test's action calls.
 const makeDesk = Effect.gen(function* () {
   const services = yield* Deferred.make<Context.Context<DeskServices>>();
   const definition = Plugin.define(DeskApi, {
-    requires: [KernelApi, RelayApi, ServerApi],
+    requires: [KernelApi, RelayApi],
     setup: () =>
       Hooks.on(
         KernelApi.hooks.started,
@@ -81,20 +80,18 @@ export const boot = (root: string, url: string | undefined) =>
       devices: desk.run(Actions.call(RelayApi.actions.devices, {})),
       revoke: (id: string) =>
         desk.run(Actions.call(RelayApi.actions.revoke, { id: DeviceId.make(id) })),
-      ticket: desk.run(Actions.call(ServerApi.actions.ticket, {})),
       stop: Scope.close(scope, Exit.void),
     };
   }).pipe(Effect.provide(BunFileSystem.layer));
 
 // A pico whose relay is a local one behind a proxy.
-export const paired = (options: ServeOptions = {}) =>
-  Effect.gen(function* () {
-    const root = yield* tempDir;
-    const relayed = yield* serve(options);
-    const proxy = yield* relayProxy(relayed.url);
-    const pico = yield* boot(root, proxy.url);
-    return { root, proxy, pico, direct: relayed.url };
-  });
+export const paired = Effect.gen(function* () {
+  const root = yield* tempDir;
+  const { url: direct } = yield* serve();
+  const proxy = yield* relayProxy(direct);
+  const pico = yield* boot(root, proxy.url);
+  return { root, proxy, pico, direct };
+});
 
 const dial = (link: string, auth: (secret: string) => AuthFrame, relay?: string) =>
   Effect.gen(function* () {

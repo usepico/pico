@@ -18,7 +18,7 @@ describe("a paired phone", () => {
     "gets the answer to a call, an answer larger than 1 MiB whole, and each item of a subscription as it is published",
     () =>
       Effect.gen(function* () {
-        const { pico } = yield* paired();
+        const { pico } = yield* paired;
         const phone = yield* pairClient(yield* pico.link);
         expect(yield* phone.call(echo.name, { text: "hi" })).toStrictEqual(success("hi"));
         const large = yield* phone.call(noise.name, { bytes: 1.5 * 1024 * 1024 });
@@ -34,7 +34,7 @@ describe("a paired phone", () => {
 
   it.effect("gets only its own answers while another phone calls too", () =>
     Effect.gen(function* () {
-      const { pico } = yield* paired();
+      const { pico } = yield* paired;
       const first = yield* pairClient(yield* pico.link, "first");
       const second = yield* pairClient(yield* pico.link, "second");
       const texts = (name: string) => Array.from({ length: 50 }, (_, at) => `${name} ${at}`);
@@ -57,7 +57,7 @@ describe("a paired phone", () => {
     "gets pico/server's token in no frame, whichever action of pico/relay and pico/server it calls",
     () =>
       Effect.gen(function* () {
-        const { pico, root } = yield* paired();
+        const { pico, root } = yield* paired;
         const phone = yield* pairClient(yield* pico.link);
         const { serverToken } = yield* secretsIn(root);
         expect(serverToken).toMatch(/^[\w-]{43}$/u);
@@ -76,7 +76,7 @@ describe("a paired phone", () => {
 
   it.effect("gets the answer to a call it made before pico/server took its connection", () =>
     Effect.gen(function* () {
-      const { pico } = yield* paired();
+      const { pico } = yield* paired;
       const link = yield* pico.link;
       const gate = yield* pico.probe.shut;
       const { socket } = yield* pair(link);
@@ -95,7 +95,7 @@ describe("a paired phone", () => {
     "is cut off when an answer is too large to send, instead of waiting for it forever",
     () =>
       Effect.gen(function* () {
-        const { pico } = yield* paired();
+        const { pico } = yield* paired;
         const phone = yield* pairClient(yield* pico.link);
         const error = yield* Effect.flip(phone.call(zeros.name, { length: 64 * 1024 * 1024 }));
         expect(error._tag).toBe("Disconnected");

@@ -14,7 +14,7 @@ describe("phones that dial and never finish the handshake", () => {
     "hold 32 connections at most, the oldest making room for the newest, while a paired phone keeps working and another gets in",
     () =>
       Effect.gen(function* () {
-        const { pico, proxy } = yield* paired();
+        const { pico, proxy } = yield* paired;
         const link = yield* pico.link;
         const phone = yield* pairClient(link);
         const works = Effect.map(phone.call(echo.name, { text: "hi" }), ({ _tag }) => _tag);

@@ -120,3 +120,32 @@ it.effect("shows the images of a row that was opened before its result's content
     expect(element.querySelector("img")?.getAttribute("alt")).toBe("Image from look");
   }),
 );
+
+it.effect(
+  "shows the images of a row that was opened while pico was away once pico is back, without another click",
+  () =>
+    Effect.gen(function* () {
+      const { read, double } = withImages(yield* daemonDouble);
+      yield* double.commit(looked([imageOf("a")]));
+      const { element } = yield* show(double, s1, [imagesUi]);
+      yield* settled(() => element.textContent?.includes("Worked for") === true);
+      yield* double.disconnect;
+      clickText(element, "Worked for 2s");
+      yield* settled(() => element.textContent?.includes("look") === true);
+      clickText(element, "look");
+      const status = () => element.querySelector('[role="status"]')?.textContent;
+      const result = () => element.querySelector('[aria-label="Result"]')?.textContent;
+      yield* settled(() => status() !== undefined && result() !== undefined);
+      expect([status(), result(), read, element.querySelector("img")]).toStrictEqual([
+        "Available when connected to pico",
+        "Not loaded",
+        [],
+        null,
+      ]);
+
+      yield* double.reconnect;
+      yield* settled(() => element.querySelector("img") !== null);
+      expect([status(), result(), read]).toStrictEqual([undefined, "three images", ["a"]]);
+      expect(element.querySelector("img")?.getAttribute("alt")).toBe("Image from look");
+    }),
+);

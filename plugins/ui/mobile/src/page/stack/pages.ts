@@ -2,7 +2,8 @@ import * as Effect from "effect/Effect";
 import * as FiberSet from "effect/FiberSet";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
-import { type OpenRequest, Plugins } from "@usepico/ui-page/front-end";
+import * as Feature from "effect/ui/Feature";
+import { type OpenRequest, type Plugin, Plugins } from "@usepico/ui-page/front-end";
 import { makeMenu } from "@usepico/ui-page/menu";
 import { makeTabRoots } from "@usepico/ui-page/roots";
 import { StackStore } from "../service/stack-store.ts";
@@ -10,6 +11,19 @@ import { makeBar } from "./bar.ts";
 import { down, goesBack, moved, none, type Point, progress, type Swipe } from "./edge-swipe.ts";
 import { makeSlide } from "./slide.ts";
 import { back, opened, type Page, restored, type Stack, start, topOf } from "./stack.ts";
+
+// The plugins as the menu lists them on home: without home itself.
+const besidesHome = (plugins: ReadonlyArray<Plugin>): ReadonlyArray<Plugin> =>
+  plugins.map((plugin) =>
+    plugin._tag === "Broken"
+      ? plugin
+      : {
+          ...plugin,
+          tabs: plugin.tabs.filter(
+            (feature) => feature[Feature.TypeId].name !== start[0].tab.feature,
+          ),
+        },
+  );
 
 // The stack of pages in container under the bar, with the Layout.open requests of plugin components
 // carried out on it in order. Every change is saved to the device database, and the saved stack is
@@ -145,7 +159,7 @@ export const showStack = (
     yield* Effect.forkScoped(
       Stream.runForEach(plugins, (list) =>
         Effect.andThen(
-          Effect.sync(() => menu.update(list)),
+          Effect.sync(() => menu.update(besidesHome(list))),
           roots.showPlugins(list),
         ),
       ),

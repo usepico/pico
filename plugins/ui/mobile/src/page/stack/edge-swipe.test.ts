@@ -36,12 +36,12 @@ describe("a touch", () => {
     expect(traced(point(20, 300, 0), point(8, 300, 16), far)).toStrictEqual(none);
   });
 
-  it("moves the page by as much as the finger moved since it became a swipe, no further than the page's own place and width", () => {
+  it("moves the page by as much as the finger moved after its first 10 px, no further than the page's own place and width", () => {
     const at = (x: number) => {
       const swipe = traced(point(10, 300, 0), point(30, 300, 16), point(x, 340, 32));
       return swipe._tag === "Dragging" ? progress(swipe, width) : undefined;
     };
-    expect([at(130), at(12), at(900)]).toStrictEqual([0.25, 0, 1]);
+    expect([at(120), at(12), at(900)]).toStrictEqual([0.25, 0, 1]);
   });
 });
 
@@ -58,6 +58,13 @@ describe("a swipe that ends", () => {
     expect([quickly(110), quickly(160), quickly(260)]).toStrictEqual([true, true, false]);
   });
 
+  it("goes back after a flick from the edge of the screen that made one touch move", () => {
+    const flick = (x: number) => lifted(110, point(x, 300, 0), point(x + 83, 300, 36));
+    expect([flick(0), flick(2), flick(10)]).toStrictEqual([true, true, true]);
+    // As far, and too slow.
+    expect(lifted(510, point(2, 300, 0), point(85, 300, 500))).toBe(false);
+  });
+
   // Slowly to 90% of the width, and from there as given.
   const heldAt390 = [point(10, 300, 0), point(30, 300, 20), point(390, 300, 1000)] as const;
 
@@ -65,6 +72,14 @@ describe("a swipe that ends", () => {
     // 0.5 px/ms, in the touch events of a 120 Hz screen.
     const left = [1, 2, 3, 4, 5, 6].map((n) => point(390 - 4 * n, 300, 1000 + 8 * n));
     expect(lifted(1050, ...heldAt390, ...left)).toBe(false);
+  });
+
+  it("does not go back when the finger turned quickly to the left just before it left", () => {
+    const right = [point(10, 300, 0), point(30, 300, 16), point(190, 300, 32)] as const;
+    expect(lifted(70, ...right, point(350, 300, 48), point(310, 300, 64))).toBe(false);
+    // The same flick without the turn, and with a slip at its end.
+    expect(lifted(70, ...right)).toBe(true);
+    expect(lifted(50, ...right, point(188, 300, 48))).toBe(true);
   });
 
   it("goes back past half the width when the finger slipped to the left by a pixel or two as it left", () => {

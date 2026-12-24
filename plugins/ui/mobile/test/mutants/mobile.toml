@@ -57,7 +57,7 @@ catcher = { test = 'plugins/ui/mobile/src/page/stack/edge-swipe.test.ts', title 
 [[mutant]]
 id = "phone swipe: starts with the first touch move"
 file = 'plugins/ui/mobile/src/page/stack/edge-swipe.ts'
-find = 'if (Math.max(Math.abs(x), y) < slop) return swipe;'
+find = 'if (Math.max(Math.abs(x), y) < slop) return { _tag: "Watching", trail };'
 replace = ''
 catcher = { test = 'plugins/ui/mobile/src/page/stack/edge-swipe.test.ts', title = "is a swipe back when it starts within 50 px of the left edge and first moves to the right by 10 px" }
 
@@ -71,9 +71,9 @@ catcher = { test = 'plugins/ui/mobile/src/page/stack/edge-swipe.test.ts', title 
 [[mutant]]
 id = "phone swipe: the page goes past its place"
 file = 'plugins/ui/mobile/src/page/stack/edge-swipe.ts'
-find = 'Math.max(0, (lastOf(swipe).x - swipe.trail[0].x) / width)'
-replace = '(lastOf(swipe).x - swipe.trail[0].x) / width'
-catcher = { test = 'plugins/ui/mobile/src/page/stack/edge-swipe.test.ts', title = "moves the page by as much as the finger moved since it became a swipe, no further than the page's own place and width" }
+find = 'Math.max(0, (lastOf(swipe).x - swipe.trail[0].x - slop) / width)'
+replace = '(lastOf(swipe).x - swipe.trail[0].x - slop) / width'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/edge-swipe.test.ts', title = "moves the page by as much as the finger moved after its first 10 px, no further than the page's own place and width" }
 
 [[mutant]]
 id = "phone swipe: distance alone never goes back"
@@ -356,3 +356,38 @@ file = 'plugins/ui/mobile/src/page/stack/edge-swipe.ts'
 find = ' || at >= last.at - recent'
 replace = ''
 catcher = { test = 'plugins/ui/mobile/src/page/stack/edge-swipe.test.ts', title = "does not go back when the finger was moving to the left" }
+
+[[mutant]]
+id = "phone swipe: speed leaves out where the finger came down"
+file = 'plugins/ui/mobile/src/page/stack/edge-swipe.ts'
+find = 'const since = trail.filter('
+replace = 'const since = trail.slice(1).filter('
+catcher = { test = 'plugins/ui/mobile/src/page/stack/edge-swipe.test.ts', title = "goes back after a flick from the edge of the screen that made one touch move" }
+
+[[mutant]]
+id = "phone swipe: a finger that turned back still has the speed it had to the right"
+file = 'plugins/ui/mobile/src/page/stack/edge-swipe.ts'
+find = 'farthest.x - last.x > slop ? farthest : (since[0] ?? last)'
+replace = 'since[0] ?? last'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/edge-swipe.test.ts', title = "does not go back when the finger turned quickly to the left just before it left" }
+
+[[mutant]]
+id = "phone swipe: a slip at the end of a flick is a turn"
+file = 'plugins/ui/mobile/src/page/stack/edge-swipe.ts'
+find = 'farthest.x - last.x > slop'
+replace = 'farthest.x > last.x'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/edge-swipe.test.ts', title = "does not go back when the finger turned quickly to the left just before it left" }
+
+[[mutant]]
+id = "phone pages: the menu on the session list offers the session list"
+file = 'plugins/ui/mobile/src/page/stack/pages.ts'
+find = 'menu.update(besidesHome(list))'
+replace = 'menu.update(list)'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "offers in the menu what the plugins list, without the session list it opens from" }
+
+[[mutant]]
+id = "phone swipe: the page falls behind the finger by all of its first touch move"
+file = 'plugins/ui/mobile/src/page/stack/edge-swipe.ts'
+find = 'swipe.trail[0].x - slop'
+replace = '(swipe.trail[1] ?? swipe.trail[0]).x'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/edge-swipe.test.ts', title = "moves the page by as much as the finger moved after its first 10 px, no further than the page's own place and width" }

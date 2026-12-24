@@ -1,12 +1,15 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it } from "@effect/vitest";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import * as Queue from "effect/Queue";
+import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
+import * as Feature from "effect/ui/Feature";
 import { type OpenRequest, type Plugin, Plugins } from "@usepico/ui-page/front-end";
 import { showStack } from "@usepico/ui-mobile/pages";
 import { StackStore } from "@usepico/ui-mobile/stack-store";
@@ -55,6 +58,10 @@ afterEach(() => {
   Reflect.deleteProperty(HTMLElement.prototype, "clientWidth");
 });
 
+class SessionList extends Feature.Service<SessionList>()("pico/workspaces-ui/tree", {
+  props: Schema.Struct({}),
+}) {}
+
 const settled = (check: () => boolean) =>
   Effect.yieldNow.pipe(Effect.repeat({ until: check, times: 1_000 }));
 
@@ -62,16 +69,22 @@ const list = { feature: "acme/todo/list", props: {} };
 const item = (id: string) => ({ feature: "acme/todo/item", props: { id } });
 
 // Shows the phone's stack in a fresh document until the returned close, over the device store of the
-// caller's context, with the todo fixture as its one plugin.
+// caller's context, with the todo fixture and a plugin that lists the session list in its tabs.
 const show = Effect.gen(function* () {
   const requests = yield* Queue.unbounded<OpenRequest>();
-  const todo: Plugin = yield* todoOver(requests);
+  const todo = yield* todoOver(requests);
+  const workspaces: Plugin = {
+    ...todo,
+    plugin: "pico/workspaces-ui" as Plugin["plugin"],
+    context: Context.empty(),
+    tabs: [SessionList],
+  };
   const scope = yield* Scope.make();
   const bar = document.createElement("header");
   const pages = document.createElement("main");
   document.body.replaceChildren(bar, pages);
   yield* showStack({ bar, pages }, requests).pipe(
-    Effect.provideService(Plugins, Plugins.of({ plugins: Stream.make([todo]) })),
+    Effect.provideService(Plugins, Plugins.of({ plugins: Stream.make([workspaces, todo]) })),
     Scope.provide(scope),
   );
   const shown = () => [...pages.querySelectorAll<HTMLElement>(".pico-tab")];
@@ -152,6 +165,18 @@ describe("the phone's stack of pages", () => {
         yield* settled(() => phone.shown().length === 1);
         expect(phone.title()).toBe("Sessions");
         expect(phone.inView()).toStrictEqual([home]);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
+    "offers in the menu what the plugins list, without the session list it opens from",
+    () =>
+      Effect.gen(function* () {
+        const phone = yield* show;
+        phone.button("Open a page")?.click();
+        yield* settled(() => phone.button("acme/todo/list") !== undefined);
+        const items = [...document.querySelectorAll("[role=menuitem]")];
+        expect(items.map((item) => item.textContent)).toStrictEqual(["acme/todo/list"]);
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 
@@ -291,7 +316,7 @@ describe("a swipe from the left edge", () => {
           [10, 300],
           [30, 302],
           [150, 310],
-          [330, 310],
+          [320, 310],
         ]);
         expect(swipe.taken).toStrictEqual([false, true, true, true]);
         expect(swipe.places).toStrictEqual(["translateX(-7.5%)", "translateX(75%)"]);
@@ -320,8 +345,8 @@ describe("a swipe from the left edge", () => {
         expect(phone.touch(right).taken).toStrictEqual([false, false, false]);
         yield* phone.open(list);
         const back = [
-          ["translateX(5%)", "translateX(0%)"],
-          ["translateX(-28.5%)", "translateX(-30%)"],
+          ["translateX(7.5%)", "translateX(0%)"],
+          ["translateX(-27.75%)", "translateX(-30%)"],
         ];
         phone
           .touch([

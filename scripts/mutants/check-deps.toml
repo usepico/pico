@@ -552,35 +552,35 @@ id = 'owner table: wa-sqlite is allowed anywhere'
 file = 'scripts/imports/package-owners.ts'
 find = ', "@effect/wa-sqlite"]'
 replace = ']'
-catcher = { test = 'scripts/desktop-deps.test.ts', title = 'fails a plugin, a package or a script that imports electron, dockview or the browser database, or depends on them' }
+catcher = { test = 'scripts/desktop-deps.test.ts', title = 'fails a plugin, a package or a script that imports electron or the browser database, or depends on them' }
 
 [[mutant]]
 id = 'owner table: dockview is allowed anywhere'
 file = 'scripts/imports/package-owners.ts'
 find = '["electron", "dockview"]'
 replace = '["electron"]'
-catcher = { test = 'scripts/desktop-deps.test.ts', title = 'fails a plugin, a package or a script that imports electron, dockview or the browser database, or depends on them' }
+catcher = { test = 'scripts/desktop-deps.test.ts', title = 'fails the desktop app using the browser database, the shared front end using electron or dockview, and a plugin using dockview' }
 
 [[mutant]]
 id = 'owner table: dependencies in package.json are not checked'
 file = 'scripts/imports/package-owners.ts'
 find = 'const problem = problemIn(file, name);'
 replace = 'const problem = problemIn("plugins/ui/desktop/", name) && undefined;'
-catcher = { test = 'scripts/desktop-deps.test.ts', title = 'fails a plugin, a package or a script that imports electron, dockview or the browser database, or depends on them' }
+catcher = { test = 'scripts/desktop-deps.test.ts', title = 'fails a plugin, a package or a script that imports electron or the browser database, or depends on them' }
 
 [[mutant]]
 id = 'owner table: an owner is not exempt'
 file = 'scripts/imports/package-owners.ts'
 find = 'owner === undefined || file.startsWith(owner.dir)'
 replace = 'owner === undefined'
-catcher = { test = 'scripts/desktop-deps.test.ts', title = 'passes the desktop app and the shared front end each depending on and importing its own' }
+catcher = { test = 'scripts/desktop-deps.test.ts', title = 'passes the shared front end depending on and importing the browser database, and the desktop app importing dockview' }
 
 [[mutant]]
 id = "owner table: the desktop app and the shared front end use each other's packages"
 file = 'scripts/imports/package-owners.ts'
 find = 'file.startsWith(owner.dir)'
 replace = 'owners.some(({ dir }) => file.startsWith(dir))'
-catcher = { test = 'scripts/desktop-deps.test.ts', title = 'fails the desktop app using the browser database, and the shared front end using electron or dockview' }
+catcher = { test = 'scripts/desktop-deps.test.ts', title = 'fails the desktop app using the browser database, the shared front end using electron or dockview, and a plugin using dockview' }
 
 [[mutant]]
 id = 'layer table: plugins/ui/page reads as the plugin plugins/ui'

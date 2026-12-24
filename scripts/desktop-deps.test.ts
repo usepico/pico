@@ -124,19 +124,19 @@ describe("page layer", () => {
   });
 });
 
-describe("owner table", () => {
-  const source = "(the owner table in scripts/imports/package-owners.ts)";
-  const desktopOnly = `only code under plugins/ui/desktop/ uses electron and dockview ${source}`;
-  const pageOnly = `only code under plugins/ui/page/ uses @effect/sql-sqlite-wasm and @effect/wa-sqlite ${source}`;
+describe("desktop-only rule", () => {
+  const rule =
+    "only code under plugins/ui/desktop/ uses electron and dockview (the owner table in scripts/imports/package-owners.ts)";
+  const databaseRule =
+    "only code under plugins/ui/page/ uses @effect/sql-sqlite-wasm and @effect/wa-sqlite (the owner table in scripts/imports/package-owners.ts)";
 
-  it("fails a plugin, a package or a script that imports electron, dockview or the browser database, or depends on them", () => {
+  it("fails a plugin, a package or a script that imports electron or the browser database, or depends on them", () => {
     expect(
       messages({
         "plugins/ui/package.json": { name: "@usepico/ui", dependencies: { electron: "1.0.0" } },
         "plugins/ui/src/index.ts": 'import { app } from "electron";\nexport const a = app;\n',
         "plugins/files/src/db.ts":
           'import * as SqliteClient from "@effect/sql-sqlite-wasm/SqliteClient";\nexport type A = typeof SqliteClient;\n',
-        "plugins/files/src/dock.ts": 'import "dockview";\n',
         "packages/kernel/package.json": {
           name: "@usepico/kernel",
           devDependencies: { "@effect/wa-sqlite": "0.1.2" },
@@ -144,48 +144,57 @@ describe("owner table", () => {
         "scripts/build.ts": 'export const late = () => import("electron");\n',
       }),
     ).toEqual([
-      `packages/kernel/package.json depends on @effect/wa-sqlite: ${pageOnly}`,
-      `plugins/files/src/db.ts:1 imports @effect/sql-sqlite-wasm/SqliteClient: ${pageOnly}`,
-      `plugins/files/src/dock.ts:1 imports dockview: ${desktopOnly}`,
-      `plugins/ui/package.json depends on electron: ${desktopOnly}`,
-      `plugins/ui/src/index.ts:1 imports electron: ${desktopOnly}`,
-      `scripts/build.ts:1 imports electron: ${desktopOnly}`,
+      `packages/kernel/package.json depends on @effect/wa-sqlite: ${databaseRule}`,
+      `plugins/files/src/db.ts:1 imports @effect/sql-sqlite-wasm/SqliteClient: ${databaseRule}`,
+      `plugins/ui/package.json depends on electron: ${rule}`,
+      `plugins/ui/src/index.ts:1 imports electron: ${rule}`,
+      `scripts/build.ts:1 imports electron: ${rule}`,
     ]);
   });
 
-  it("passes the desktop app and the shared front end each depending on and importing its own", () => {
+  it("passes the desktop app depending on and importing them", () => {
     expect(
       messages({
         "plugins/ui/desktop/package.json": {
           name: "@usepico/ui-desktop",
-          dependencies: { dockview: "8.11.1" },
           devDependencies: { electron: "45.8.2" },
         },
         "plugins/ui/desktop/src/main/main.ts":
           'import { app } from "electron";\nexport const a = app;\n',
-        "plugins/ui/desktop/src/page/layout/space.ts": 'import "dockview";\n',
+        "plugins/ui/desktop/scripts/start.ts":
+          'import electron from "electron";\nexport const e = electron;\n',
+      }),
+    ).toEqual([]);
+  });
+
+  it("passes the shared front end depending on and importing the browser database, and the desktop app importing dockview", () => {
+    expect(
+      messages({
         "plugins/ui/page/package.json": {
           name: "@usepico/ui-page",
           dependencies: { "@effect/sql-sqlite-wasm": "4.2.0", "@effect/wa-sqlite": "0.1.2" },
         },
         "plugins/ui/page/src/worker.ts":
           'import * as OpfsWorker from "@effect/sql-sqlite-wasm/OpfsWorker";\nexport const w = OpfsWorker;\n',
+        "plugins/ui/desktop/src/page/layout/space.ts": 'import "dockview";\n',
       }),
     ).toEqual([]);
   });
 
-  it("fails the desktop app using the browser database, and the shared front end using electron or dockview", () => {
+  it("fails the desktop app using the browser database, the shared front end using electron or dockview, and a plugin using dockview", () => {
     expect(
       messages({
+        "plugins/files/src/dock.ts": 'import "dockview";\n',
         "plugins/ui/desktop/src/page/db.ts":
           'import "@effect/sql-sqlite-wasm/SqliteClient";\nimport "@effect/wa-sqlite";\n',
         "plugins/ui/page/src/roots.ts": 'import "dockview";\nimport "electron";\n',
       }),
     ).toEqual([
-      `plugins/ui/desktop/src/page/db.ts:1 imports @effect/sql-sqlite-wasm/SqliteClient: ${pageOnly}`,
-      `plugins/ui/desktop/src/page/db.ts:2 imports @effect/wa-sqlite: ${pageOnly}`,
-      `plugins/ui/page/src/roots.ts:1 imports dockview: ${desktopOnly}`,
-      `plugins/ui/page/src/roots.ts:2 imports electron: ${desktopOnly}`,
+      `plugins/files/src/dock.ts:1 imports dockview: ${rule}`,
+      `plugins/ui/desktop/src/page/db.ts:1 imports @effect/sql-sqlite-wasm/SqliteClient: ${databaseRule}`,
+      `plugins/ui/desktop/src/page/db.ts:2 imports @effect/wa-sqlite: ${databaseRule}`,
+      `plugins/ui/page/src/roots.ts:1 imports dockview: ${rule}`,
+      `plugins/ui/page/src/roots.ts:2 imports electron: ${rule}`,
     ]);
   });
 });
@@ -206,12 +215,6 @@ describe("ui rule", () => {
     },
     "plugins/ui/desktop/src/page/api.ts": 'import * as Query from "effect/ui/Query";\n',
     "plugins/ui/desktop/src/page/service/device-db.ts": "export const db = 1;\n",
-    "plugins/ui/page/package.json": {
-      name: "@usepico/ui-page",
-      exports: { "./api": "./src/api.ts", "./front-end": "./src/service/front-end.ts" },
-    },
-    "plugins/ui/page/src/api.ts": 'import * as Query from "effect/ui/Query";\n',
-    "plugins/ui/page/src/service/front-end.ts": "export const front = 1;\n",
   };
 
   it("passes a plugin's ./ui entry and the window's views that reach pico/server through Daemon and the window's queries", () => {
@@ -288,6 +291,12 @@ describe("ui rule", () => {
     expect(
       messages({
         ...uiPackages,
+        "plugins/ui/page/package.json": {
+          name: "@usepico/ui-page",
+          exports: { "./api": "./src/api.ts", "./front-end": "./src/service/front-end.ts" },
+        },
+        "plugins/ui/page/src/api.ts": 'import * as Query from "effect/ui/Query";\n',
+        "plugins/ui/page/src/service/front-end.ts": "export const front = 1;\n",
         [desktopView]:
           'import "@usepico/ui-page/api";\nimport "../api.ts";\nimport "@usepico/ui-page/front-end";\n',
         [pageView]: 'import "../api.ts";\nimport "../service/front-end.ts";\n',

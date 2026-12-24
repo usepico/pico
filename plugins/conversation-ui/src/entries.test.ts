@@ -285,6 +285,28 @@ describe("pico/conversation-ui/outline", () => {
   );
 
   it.effect(
+    "sends none of the entries committed up to the seq it is given when the session has not reached it yet",
+    () =>
+      withPlugins(
+        Effect.gen(function* () {
+          yield* created(s1);
+          const stored = yield* written(s1, notes(3));
+          const after = Seq.make((stored.at(-1) ?? 0) + 5);
+          const items: Array<ReadonlyArray<{ readonly seq: Seq }>> = [];
+          yield* Actions.subscribe(outline, { session: s1, after }).pipe(
+            Effect.flatMap(Stream.runForEach((item) => Effect.sync(() => items.push(item)))),
+            Effect.scoped,
+            Effect.forkChild,
+          );
+          while (items.length === 0) yield* Effect.yieldNow;
+          const later = yield* written(s1, notes(8));
+          while (seqsOf(items).at(-1) !== later.at(-1)) yield* Effect.yieldNow;
+          expect(seqsOf(items)).toStrictEqual(later.filter((seq) => seq > after));
+        }),
+      ),
+  );
+
+  it.effect(
     "sends only the entries after the seq it is given, then those committed later, and one empty item when there are none after it",
     () =>
       withPlugins(

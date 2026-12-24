@@ -32,7 +32,7 @@ export const outline = ({
 }: typeof ConversationUiApi.actions.outline.input.Type) =>
   Effect.gen(function* () {
     const last = (yield* read({ session, limit: 1 })).last ?? Seq.make(0);
-    const committed = yield* followed(session, last);
+    const committed = yield* followed(session, Seq.make(Math.max(last, held)));
     if (committed === null) return Stream.empty;
     const stored = Stream.paginate(held, (after) =>
       Effect.map(

@@ -467,7 +467,7 @@ id = 'conversation-ui: a session that is replaced while its outline starts is se
 file = 'plugins/conversation-ui/src/entries.ts'
 find = '''
     const last = (yield* read({ session, limit: 1 })).last ?? Seq.make(0);
-    const committed = yield* followed(session, last);
+    const committed = yield* followed(session, Seq.make(Math.max(last, held)));
     if (committed === null) return Stream.empty;
     const stored = Stream.paginate(held, (after) =>
       Effect.map(
@@ -475,7 +475,7 @@ find = '''
 replace = '''
     const first = yield* read({ session, limit: itemSize });
     const last = first.last ?? Seq.make(0);
-    const committed = yield* followed(session, last);
+    const committed = yield* followed(session, Seq.make(Math.max(last, held)));
     if (committed === null) return Stream.empty;
     const stored = Stream.paginate(held, (after) =>
       Effect.map(
@@ -746,6 +746,13 @@ file = 'plugins/conversation-ui/src/entries.ts'
 find = 'Stream.paginate(held, (after) =>'
 replace = 'Stream.paginate(Seq.make(0), (after) =>'
 catcher = { test = 'plugins/conversation-ui/src/entries.test.ts', title = 'sends only the entries after the seq it is given, then those committed later, and one empty item when there are none after it' }
+
+[[mutant]]
+id = 'conversation-ui: the outline sends entries committed later up to after'
+file = 'plugins/conversation-ui/src/entries.ts'
+find = 'Seq.make(Math.max(last, held))'
+replace = 'last'
+catcher = { test = 'plugins/conversation-ui/src/entries.test.ts', title = 'sends none of the entries committed up to the seq it is given when the session has not reached it yet' }
 
 [[mutant]]
 id = 'conversation-ui: pico/server refuses an outline after a seq'

@@ -13,6 +13,7 @@ import {
   places,
   platform,
   pruneRule,
+  scratchPart,
   skillsPart,
   workingDirectory,
   workspacePart,
@@ -30,6 +31,7 @@ const firstParty = [
   "pico/pi",
   "pico/profiles",
   "pico/rewind",
+  "pico/scratch",
   "pico/server",
   "pico/sessions",
   "pico/shell",
@@ -49,7 +51,7 @@ const inWorkspace = Effect.gen(function* () {
 
 describe("the system parts of a request with every first-party plugin on", () => {
   it.effect(
-    "go in priority order: pico/base's 100, a test plugin's 150, then pico/workspaces' 150, pico/skills' 200, pico/tools' 300 with the deferred tool of that test plugin, as no first-party tool is deferred, pico/instructions' 400, pico/fold's 500 and pico/fold's 600",
+    "go in priority order: pico/base's 100, a test plugin's 150, then pico/workspaces' 150, pico/skills' 200, pico/tools' 300 with the deferred tool of that test plugin, as no first-party tool is deferred, pico/instructions' 400, pico/fold's 500, pico/fold's 600 and pico/scratch's 700",
     () =>
       Effect.gen(function* () {
         const { P, paths } = yield* places;
@@ -71,6 +73,7 @@ describe("the system parts of a request with every first-party plugin on", () =>
           instructionsPart,
           pruneRule,
           ledgerRule,
+          scratchPart,
         ]);
       }).pipe(Effect.scoped),
   );

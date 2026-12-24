@@ -1,0 +1,24 @@
+{
+  "name": "@usepico/scratch",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@effect/platform-bun": "catalog:",
+    "@usepico/kernel-api": "workspace:*",
+    "@usepico/loop": "workspace:*",
+    "@usepico/transcript": "workspace:*",
+    "@usepico/ulid": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@usepico/images": "workspace:*",
+    "@usepico/jobs": "workspace:*",
+    "@usepico/kernel": "workspace:*",
+    "@usepico/models": "workspace:*",
+    "@usepico/sessions": "workspace:*",
+    "@usepico/tools": "workspace:*"
+  }
+}

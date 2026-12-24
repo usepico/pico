@@ -400,7 +400,7 @@ repl-process = [
   "test:all plugins/repl/src/cells.test.ts plugins/repl/src/tools-in-cells.test.ts plugins/repl/src/lifecycle.test.ts",
 ]
 fetch-process = [
-  "test:all plugins/fetch/src/page.test.ts plugins/fetch/src/files.test.ts plugins/fetch/src/failures.test.ts plugins/fetch/src/downloads.test.ts plugins/fetch/src/model.test.ts plugins/fetch/src/converter.test.ts",
+  "test:all plugins/fetch/src/page.test.ts plugins/fetch/src/files.test.ts plugins/fetch/src/failures.test.ts plugins/fetch/src/downloads.test.ts plugins/fetch/src/model.test.ts plugins/fetch/src/converter.test.ts plugins/fetch/src/whole-page.test.ts",
 ]
 system-order-process = ["test:all plugins/base/src/order.test.ts"]
 runtime-process = [

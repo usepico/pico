@@ -1,6 +1,7 @@
 import { Readability } from "@mozilla/readability";
 import { parseHTML } from "linkedom";
 import TurndownService from "turndown";
+import { type HtmlElement, shareLeftOut, textsOf } from "./left-out.ts";
 
 const turndown = new TurndownService({
   headingStyle: "atx",
@@ -27,14 +28,14 @@ const resolved = (href: string, base: string) => URL.parse(href, base)?.href ?? 
 // HTML ignores a base address of these schemes, and one that is no URL.
 const ignoredBases = new Set(["data:", "javascript:"]);
 
-const baseOf = (document: Document, url: string) => {
-  const base = URL.parse(document.querySelector("base[href]")?.getAttribute("href") ?? "", url);
+const baseOf = (href: string, url: string) => {
+  const base = URL.parse(href, url);
   return base === null || ignoredBases.has(base.protocol) ? url : base.href;
 };
 
 const documentOf = (source: string, url: string) => {
   const document = parsed(source);
-  const base = baseOf(document, url);
+  const base = baseOf(document.querySelector("base[href]")?.getAttribute("href") ?? "", url);
   for (const [selector, attribute] of [
     ["a[href]", "href"],
     ["img[src]", "src"],
@@ -51,19 +52,38 @@ const documentOf = (source: string, url: string) => {
 
 const sparse = 500;
 
-export const markdownOf = (source: string, url: string) => {
+// Measured on 148 pages: plain articles lose up to 3.2%, threads that lose posts 4.8% or more.
+const negligible = 0.035;
+
+export interface Converted {
+  readonly main: string;
+  readonly whole?: { readonly text: string; readonly keptPercent: number };
+}
+
+export const markdownOf = (source: string, url: string): Converted => {
   const document = documentOf(source, url);
   const scripted = document.querySelector("script") !== null;
   const title = document.title.trim();
-  const article = new Readability(document).parse();
-  const body = turndown.turndown(article?.content ?? documentOf(source, url).body.innerHTML).trim();
-  const heading = (article?.title ?? title).trim();
-  const note =
-    scripted && body.length < sparse && body.length * 10 < source.length
-      ? [
-          `[only ${body.length} characters of text in ${source.length} of HTML: the page likely renders with JavaScript, which read does not run]`,
-          "",
-        ]
-      : [];
-  return [...note, ...(heading === "" ? [] : [`# ${heading}`, ""]), body].join("\n");
+  // Before Readability, which takes the document apart.
+  const texts = textsOf(document.body);
+  const article = new Readability<HtmlElement>(document, {
+    serializer: (node) => node,
+  }).parse();
+  const content = article?.content ?? undefined;
+  const wholeBody = () => turndown.turndown(documentOf(source, url).body.innerHTML).trim();
+  const body = content === undefined ? wholeBody() : turndown.turndown(content.innerHTML).trim();
+  const titled = (heading: string, text: string) =>
+    [...(heading === "" ? [] : [`# ${heading}`, ""]), text].join("\n");
+  const main = titled((article?.title ?? title).trim(), body);
+  const left = content === undefined ? 0 : shareLeftOut(texts, article?.title ?? "", content);
+  if (left > negligible)
+    return {
+      main,
+      whole: { text: titled(title, wholeBody()), keptPercent: Math.round(100 * (1 - left)) },
+    };
+  if (scripted && body.length < sparse && body.length * 10 < source.length)
+    return {
+      main: `[only ${body.length} characters of text in ${source.length} of HTML: the page likely renders with JavaScript, which read does not run]\n\n${main}`,
+    };
+  return { main };
 };

@@ -54,6 +54,30 @@ describe("the files of pico/fetch", { timeout: 30_000 }, () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect("go with their session also when a page has one for all of its text", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      const post = (text: string) => `<article><h2>Post</h2><p>${text}</p></article>`;
+      const { at } = yield* site({
+        "/thread": html(
+          `<main>${post("How can I preserve the battery in winter?")}${post("Keep it indoors and charge it monthly.")}</main>`,
+        ),
+      });
+      const { result } = yield* withFetch(
+        dir,
+        Effect.gen(function* () {
+          yield* create(S1);
+          yield* textOf(`${at}/thread`);
+          const before = yield* kept(dir);
+          yield* remove(S1);
+          return { before, after: yield* kept(dir) };
+        }),
+      );
+      expect(result.before).toHaveLength(2);
+      expect(result.after).toStrictEqual([]);
+    }).pipe(Effect.scoped),
+  );
+
   it.effect(
     "stay gone when a download still under way outlives the delete, and a new session with that id keeps files again",
     () =>

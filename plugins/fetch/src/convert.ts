@@ -7,6 +7,17 @@ import { bytesWithin } from "./bytes.ts";
 import { conversionLimit as limit, overConversionLimit } from "./limits.ts";
 import { firstSentence, Refused } from "./refused.ts";
 
+const parted = (output: Uint8Array) => {
+  const start = output.indexOf(10) + 1;
+  const [length = 0, keptPercent] = new TextDecoder()
+    .decode(output.subarray(0, start))
+    .split(" ")
+    .map(Number);
+  const main = output.subarray(start, start + length);
+  if (keptPercent === undefined) return { main };
+  return { main, whole: { data: output.subarray(start + length), keptPercent } };
+};
+
 const results = {
   html: { failed: "HTML could not be converted to markdown", raw: "the HTML" },
   json: { failed: "JSON could not be indented", raw: "the JSON as sent" },
@@ -36,7 +47,7 @@ export const converted = (
           }),
         ),
     );
-    const [text, error, status] = yield* Effect.all(
+    const [output, error, status] = yield* Effect.all(
       [
         bytesWithin(stdout, limit.megabytes, () => refused(overConversionLimit)),
         Stream.mkString(Stream.decodeText(stderr)),
@@ -47,7 +58,7 @@ export const converted = (
     if (status._tag === "Signaled")
       return yield* refused(`the converter was killed by ${status.signal}`);
     if (status.code !== 0) return yield* refused(firstSentence(error));
-    return text;
+    return parted(output);
   }).pipe(
     Effect.scoped,
     Effect.timeoutOrElse({

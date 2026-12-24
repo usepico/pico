@@ -118,6 +118,12 @@ export const kept = (dir: string) =>
     ),
   );
 
+// The path of the whole page that the first line of what read shows names, or none.
+export const wholePageIn = (text: string) =>
+  /^1:\[main content only, about \d+% of the page's text; to read the whole page as markdown: (.+)\]$/mu.exec(
+    text,
+  )?.[1] ?? "none";
+
 export const writeText = (path: string, text: string) =>
   inFiles((fs) =>
     Effect.andThen(

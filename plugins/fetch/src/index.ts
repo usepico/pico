@@ -7,6 +7,7 @@ import { FilesApi } from "@usepico/files/api";
 import { ActionFailed, Hooks, Paths, Plugin } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { FetchApi } from "./api.ts";
+import { joined } from "./bytes.ts";
 import { contentOf } from "./content.ts";
 import { converted } from "./convert.ts";
 import { download } from "./download.ts";
@@ -19,10 +20,18 @@ const contentAt = (start: URL, raw: boolean) =>
   Effect.gen(function* () {
     const downloaded = yield* download(start);
     const { kind, ending, data } = yield* contentOf(downloaded);
-    if (raw || kind === "text" || kind === "bytes") return { ending, data };
-    return {
-      ending: kind === "html" ? ".md" : ending,
-      data: yield* converted(program, kind, start, downloaded.url, data),
+    if (raw || kind === "text" || kind === "bytes")
+      return (stem: string) => [{ path: `${stem}${ending}`, data }] as const;
+    const { main, whole } = yield* converted(program, kind, start, downloaded.url, data);
+    return (stem: string) => {
+      const path = `${stem}${kind === "html" ? ".md" : ending}`;
+      if (whole === undefined) return [{ path, data: main }] as const;
+      const beside = `${stem}.whole.md`;
+      const note = `[main content only, about ${whole.keptPercent}% of the page's text; to read the whole page as markdown: ${beside}]\n\n`;
+      return [
+        { path, data: joined([new TextEncoder().encode(note), main]) },
+        { path: beside, data: whole.data },
+      ] as const;
     };
   });
 

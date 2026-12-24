@@ -33,10 +33,8 @@ const isNames = (text: string, files: ReadonlyArray<File>) => {
   return text.split(/\r\n|\r|\n/u).every((line) => names.has(line.normalize()));
 };
 
-// The files of each paste into the element. The browser still inserts the text that came with them,
-// at the caret and as one step to undo, so this cancels its paste only when there is none to keep:
-// for files copied in Finder it would insert their names, though the event then holds no text. An
-// element's own paste handler cannot attach files without cancelling the text.
+// For files copied in Finder the event holds no text, yet the browser would insert their names. An
+// element's own paste handler could not attach files and leave the text to the browser.
 export const PastedFiles = Mount.makeStream("pico/composer-ui/PastedFiles", {}, (node: Pastable) =>
   Stream.callback<ReadonlyArray<File>>((pastes) =>
     Effect.acquireRelease(

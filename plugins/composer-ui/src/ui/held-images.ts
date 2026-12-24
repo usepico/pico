@@ -9,8 +9,7 @@ import type { SessionId } from "@usepico/transcript/api";
 import { Daemon, type DaemonFailed } from "@usepico/ui/client";
 import { uploadable } from "./uploadable.ts";
 
-// What a model holds of an attached image: its file name and the object URL that shows it, which
-// also names it.
+// The object URL shows the image and names it.
 export const Attachment = Schema.Struct({ name: Schema.String, url: Schema.String });
 export type Attachment = typeof Attachment.Type;
 
@@ -19,13 +18,10 @@ interface Held {
   readonly reference: SynchronizedRef.SynchronizedRef<ImageRef | undefined>;
 }
 
-// The files of one composer's images, from when the user attaches them until they are sent or
-// dropped, or the composer goes away.
 export class HeldImages extends Context.Service<
   HeldImages,
   {
     readonly hold: (files: ReadonlyArray<File>) => Effect.Effect<ReadonlyArray<Attachment>>;
-    // Adds the image to pico/images unless an earlier call has.
     readonly reference: (session: SessionId, url: string) => Effect.Effect<ImageRef, DaemonFailed>;
     readonly release: (urls: ReadonlyArray<string>) => Effect.Effect<void>;
   }

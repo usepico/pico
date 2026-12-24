@@ -299,7 +299,7 @@ replace = 'isNames(text, files)'
 catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = "leave the text pasted with them to the browser, except the names of the pasted files, and a paste without files is the browser's alone" }
 
 [[mutant]]
-id = 'composer-ui: a paste without files is cancelled'
+id = 'composer-ui: a paste without files clears the refusals as an attach does'
 file = 'plugins/composer-ui/src/ui/attaching.ts'
 find = 'if (files.length === 0) return;'
 replace = ''

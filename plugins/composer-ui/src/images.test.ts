@@ -281,6 +281,12 @@ describe("images in the composer", () => {
         const all = ["a.png", "a.png", "b.png", "a.png"];
         yield* holds(element, [...all, ...Array(3).fill(["a.png", "b.png"]).flat()]);
         expect(attached(element)).toHaveLength(10);
+
+        pick(element, [fileOf("x.pdf", "application/pdf")]);
+        yield* settled(() => refusals(element).length === 1);
+        paste(element, [], "only text");
+        yield* settled(() => refusals(element).length === 0);
+        expect(refusals(element)).toHaveLength(1);
       }).pipe(Effect.scoped),
   );
 

@@ -16,7 +16,6 @@ const decodeSaid = Schema.decodeUnknownOption(Said);
 
 const maxHeight = 320;
 
-// How wide the image is drawn at its own size, or at maxHeight when it is taller.
 const widthOf = ({ width, height }: ImageRef) =>
   Math.min(width, Math.ceil((maxHeight * width) / height));
 

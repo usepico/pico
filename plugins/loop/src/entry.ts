@@ -15,8 +15,21 @@ export const Input = Schema.Struct({
 
 export const RunStart = Schema.Struct({});
 
+export const ReplyImage = Schema.Struct({
+  path: Schema.String.annotate({
+    description:
+      "The image's destination as the reply's markdown gives it: without angle brackets, its escapes and entities decoded, but neither percent-decoded nor resolved",
+  }),
+  ...ImageRef.fields,
+});
+export type ReplyImage = typeof ReplyImage.Type;
+
 export const ModelResult = Schema.Union([
-  Schema.Struct({ ...Reply.fields, seen: Seq }),
+  Schema.Struct({
+    ...Reply.fields,
+    seen: Seq,
+    images: Schema.optionalKey(Schema.Array(ReplyImage)),
+  }),
   Schema.Struct({ ...ReplyError.fields, seen: Seq }),
 ]);
 export type ModelResult = typeof ModelResult.Type;

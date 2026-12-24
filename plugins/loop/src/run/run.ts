@@ -2,13 +2,14 @@ import * as Cause from "effect/Cause";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import { Actions, Hooks } from "@usepico/kernel-api";
-import { type CallPart, ModelsApi } from "@usepico/models/api";
+import { type CallPart, ModelsApi, type Reply } from "@usepico/models/api";
 import { type Seq, TranscriptApi } from "@usepico/transcript/api";
 import { LoopApi } from "../api.ts";
 import { type LoopEntry, newEntry, type RunEnd } from "../entry.ts";
 import { type Folded, hasWaitingInput, nothingFolded, type OpenRun } from "../request/fold.ts";
 import { nextStep } from "./next-step.ts";
 import { renderRequest } from "../request/render.ts";
+import type { HeldReplies } from "./held-replies.ts";
 import { endOpenRun, hasWaitingInputAfter } from "./run-marks.ts";
 import type { Run } from "./run-fibers.ts";
 import { catchUp } from "../request/session-reader.ts";
@@ -21,141 +22,160 @@ const quietly = (cause: Cause.Cause<unknown>) =>
   Cause.hasInterruptsOnly(cause) ||
   cause.reasons.every((reason) => Cause.isFailReason(reason) && reason.error instanceof RunClosed);
 
-export const driveRun = (run: Run, next: (run: Run) => Effect.Effect<void>) => {
-  const { session } = run;
-  let folded: Folded = nothingFolded;
-  const entries: Array<LoopEntry> = [];
+export const driveRun =
+  (held: HeldReplies) => (run: Run, next: (run: Run) => Effect.Effect<void>) => {
+    const { session } = run;
+    let folded: Folded = nothingFolded;
+    const entries: Array<LoopEntry> = [];
 
-  const openRun = Effect.suspend(() =>
-    folded.run?.start === run.start ? Effect.succeed(folded.run) : Effect.fail(new RunClosed()),
-  );
-
-  const sync = Effect.andThen(
-    Effect.suspend(() => catchUp(session, folded)),
-    (caught) => {
-      folded = caught.folded;
-      for (const entry of caught.read) entries.push(entry);
-      return openRun;
-    },
-  );
-
-  const write = (entries: (open: OpenRun) => Entries) =>
-    Effect.gen(function* () {
-      while (true) {
-        const open = yield* openRun;
-        const answer = yield* Actions.call(TranscriptApi.actions.write, {
-          session,
-          entries: entries(open),
-          expect: { last: folded.last },
-        });
-        if (answer._tag === "Written") return answer.seqs;
-        if (answer._tag !== "Conflict") return yield* new RunClosed();
-        yield* sync;
-      }
-    });
-
-  const end = (runEnd: RunEnd) =>
-    Effect.gen(function* () {
-      const [, nextStart] = yield* write((open) =>
-        hasWaitingInput(folded, open)
-          ? [newEntry.runEnd(runEnd), newEntry.runStart]
-          : [newEntry.runEnd(runEnd)],
-      );
-      if (nextStart !== undefined) yield* next({ session, start: nextStart, resume: false });
-    });
-
-  const answerCall = (cwd: string, { id, name, input }: CallPart) =>
-    Effect.gen(function* () {
-      const { result } = yield* Hooks.run(LoopApi.hooks["tool-call"], {
-        session,
-        cwd,
-        call: { id, name, input },
-        result: null,
-      });
-      const { failed, text, action, output, images } = result ?? {
-        failed: true,
-        text: `no plugin ran the tool ${name}`,
-      };
-      yield* write(() => [
-        newEntry.toolResult({
-          call: id,
-          failed,
-          text,
-          ...(action === undefined ? {} : { action }),
-          ...(output === undefined ? {} : { output }),
-          ...(images === undefined ? {} : { images }),
-        }),
-      ]);
-    });
-
-  const steps = Effect.gen(function* () {
-    const found = yield* Actions.call(TranscriptApi.actions.session, { session });
-    if (found === null) return yield* new RunClosed();
-    const { cwd } = found;
-    if (run.resume) {
-      yield* sync;
-      yield* write(() => [newEntry.resume]);
-    }
-    while (true) {
-      const open = yield* sync;
-      const step = nextStep(open);
-      if (step._tag === "End") return step.end;
-      if (step._tag === "Answer") {
-        yield* answerCall(cwd, step.call);
-        continue;
-      }
-      if (step.after !== undefined) {
-        yield* Effect.sleep(step.after);
-        yield* sync;
-      }
-      const { last: seen, model } = folded;
-      if (seen === null) return yield* new RunClosed();
-      if (model === undefined)
-        return { _tag: "Failed", error: "session has no model" } satisfies RunEnd;
-      const request = yield* renderRequest(session, cwd, model, entries.slice(), seen);
-      const answer = yield* Effect.result(Actions.call(ModelsApi.actions.reply, request));
-      if (answer._tag === "Failure")
-        return { _tag: "Failed", error: answer.failure.message } satisfies RunEnd;
-      yield* write(() => [newEntry.modelResult({ ...answer.success, seen })]);
-    }
-  });
-
-  const waiting = (start: Seq) =>
-    Effect.catch(hasWaitingInputAfter(session, start), (error) =>
-      Effect.as(
-        Effect.logError(
-          "the loop could not tell whether an input waits; the run ends without starting the next",
-          error,
-        ),
-        false,
-      ),
+    const openRun = Effect.suspend(() =>
+      folded.run?.start === run.start ? Effect.succeed(folded.run) : Effect.fail(new RunClosed()),
     );
 
-  const failed = (cause: Cause.Cause<unknown>) =>
-    Effect.gen(function* () {
-      yield* Effect.logError("the run stopped on an error; it ends Failed", cause);
-      const error = Cause.prettyErrors(cause)
-        .map(({ message }) => message)
-        .join("; ");
-      const ended = yield* endOpenRun(
-        session,
-        { _tag: "Failed", error },
-        { only: run.start, waiting },
+    const sync = Effect.andThen(
+      Effect.suspend(() => catchUp(session, folded)),
+      (caught) => {
+        folded = caught.folded;
+        for (const entry of caught.read) entries.push(entry);
+        return openRun;
+      },
+    );
+
+    const write = (entries: (open: OpenRun) => Entries) =>
+      Effect.gen(function* () {
+        while (true) {
+          const open = yield* openRun;
+          const answer = yield* Actions.call(TranscriptApi.actions.write, {
+            session,
+            entries: entries(open),
+            expect: { last: folded.last },
+          });
+          if (answer._tag === "Written") return answer.seqs;
+          if (answer._tag !== "Conflict") return yield* new RunClosed();
+          yield* sync;
+        }
+      });
+
+    const end = (runEnd: RunEnd) =>
+      Effect.gen(function* () {
+        const [, nextStart] = yield* write((open) =>
+          hasWaitingInput(folded, open)
+            ? [newEntry.runEnd(runEnd), newEntry.runStart]
+            : [newEntry.runEnd(runEnd)],
+        );
+        if (nextStart !== undefined) yield* next({ session, start: nextStart, resume: false });
+      });
+
+    const answerCall = (cwd: string, { id, name, input }: CallPart) =>
+      Effect.gen(function* () {
+        const { result } = yield* Hooks.run(LoopApi.hooks["tool-call"], {
+          session,
+          cwd,
+          call: { id, name, input },
+          result: null,
+        });
+        const { failed, text, action, output, images } = result ?? {
+          failed: true,
+          text: `no plugin ran the tool ${name}`,
+        };
+        yield* write(() => [
+          newEntry.toolResult({
+            call: id,
+            failed,
+            text,
+            ...(action === undefined ? {} : { action }),
+            ...(output === undefined ? {} : { output }),
+            ...(images === undefined ? {} : { images }),
+          }),
+        ]);
+      });
+
+    const keepReply = (cwd: string, reply: Reply, seen: Seq) =>
+      held.during(
+        { session, start: run.start, reply: { ...reply, seen } },
+        Effect.gen(function* () {
+          const { images } = yield* Hooks.run(LoopApi.hooks.reply, {
+            session,
+            cwd,
+            content: reply.content,
+            images: [],
+          });
+          yield* write(() => [
+            newEntry.modelResult({ ...reply, seen, ...(images.length === 0 ? {} : { images }) }),
+          ]);
+        }),
       );
-      if (ended._tag === "Ended" && ended.next !== undefined)
-        yield* next({ session, start: ended.next, resume: false });
+
+    const steps = Effect.gen(function* () {
+      const found = yield* Actions.call(TranscriptApi.actions.session, { session });
+      if (found === null) return yield* new RunClosed();
+      const { cwd } = found;
+      if (run.resume) {
+        yield* sync;
+        yield* write(() => [newEntry.resume]);
+      }
+      while (true) {
+        const open = yield* sync;
+        const step = nextStep(open);
+        if (step._tag === "End") return step.end;
+        if (step._tag === "Answer") {
+          yield* answerCall(cwd, step.call);
+          continue;
+        }
+        if (step.after !== undefined) {
+          yield* Effect.sleep(step.after);
+          yield* sync;
+        }
+        const { last: seen, model } = folded;
+        if (seen === null) return yield* new RunClosed();
+        if (model === undefined)
+          return { _tag: "Failed", error: "session has no model" } satisfies RunEnd;
+        const request = yield* renderRequest(session, cwd, model, entries.slice(), seen);
+        const answer = yield* Effect.result(Actions.call(ModelsApi.actions.reply, request));
+        if (answer._tag === "Failure")
+          return { _tag: "Failed", error: answer.failure.message } satisfies RunEnd;
+        const result = answer.success;
+        if (result._tag === "Reply") yield* keepReply(cwd, result, seen);
+        else yield* write(() => [newEntry.modelResult({ ...result, seen })]);
+      }
     });
 
-  return Effect.flatMap(steps, end).pipe(
-    Effect.catchCause((cause) => (quietly(cause) ? Effect.void : failed(cause))),
-    Effect.catchCause((cause) =>
-      quietly(cause)
-        ? Effect.void
-        : Effect.logError(
-            "the run could not end; it stays open until an interrupt closes it or a restart resumes it",
-            cause,
+    const waiting = (start: Seq) =>
+      Effect.catch(hasWaitingInputAfter(session, start), (error) =>
+        Effect.as(
+          Effect.logError(
+            "the loop could not tell whether an input waits; the run ends without starting the next",
+            error,
           ),
-    ),
-    Effect.annotateLogs({ session, run: run.start }),
-  );
-};
+          false,
+        ),
+      );
+
+    const failed = (cause: Cause.Cause<unknown>) =>
+      Effect.gen(function* () {
+        yield* Effect.logError("the run stopped on an error; it ends Failed", cause);
+        const error = Cause.prettyErrors(cause)
+          .map(({ message }) => message)
+          .join("; ");
+        const ended = yield* endOpenRun(
+          session,
+          { _tag: "Failed", error },
+          { only: run.start, waiting },
+        );
+        if (ended._tag === "Ended" && ended.next !== undefined)
+          yield* next({ session, start: ended.next, resume: false });
+      });
+
+    return Effect.flatMap(steps, end).pipe(
+      Effect.catchCause((cause) => (quietly(cause) ? Effect.void : failed(cause))),
+      Effect.catchCause((cause) =>
+        quietly(cause)
+          ? Effect.void
+          : Effect.logError(
+              "the run could not end; it stays open until an interrupt closes it or a restart resumes it",
+              cause,
+            ),
+      ),
+      Effect.annotateLogs({ session, run: run.start }),
+    );
+  };

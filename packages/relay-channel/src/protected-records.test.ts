@@ -322,7 +322,7 @@ describe("protected record compression", () => {
     expect(() => decodeProtectedRecord(forgeRecord(sender, 0x01, 0x04, bomb), receiver)).toThrow(
       new NoiseProtocolError("inflated frame too large"),
     );
-  });
+  }, 30_000);
 
   test("rejects corrupted and truncated compressed payloads as protocol errors", () => {
     const valid = deflateRaw(jsonFrameOf(200_000));

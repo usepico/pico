@@ -594,3 +594,10 @@ file = 'plugins/ui/desktop/src/page/view/shell.ts'
 find = 'state.port !== undefined && h.p'
 replace = 'h.p'
 catcher = { test = 'plugins/ui/desktop/src/page/shell.test.ts', title = 'names no port for a connection that is on none' }
+
+[[mutant]]
+id = "desktop front end: every home's plugins are kept under the same keys"
+file = 'plugins/ui/desktop/src/page/service/front-end.ts'
+find = 'keyPrefix: homeKeys(launch),'
+replace = 'keyPrefix: "/",'
+catcher = { test = 'plugins/ui/desktop/src/homes.large.test.ts', harness = 'vitest-large', title = "shows, opened on a home whose pico is stopped, the plugins that home's window ran last and none of the other home's, though the other home's window ran since" }

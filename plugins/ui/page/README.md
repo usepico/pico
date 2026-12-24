@@ -11,5 +11,5 @@ Rules for shells:
 - A shell uses a different key prefix for each pico it can connect to: everything kept for one, such as its last plugin list, bundles and plugin answers, is under that prefix.
 - A shell serves the files `@usepico/ui-page/build` makes beside its page. One page per origin can have the device database open.
 - Only this package uses @effect/sql-sqlite-wasm and @effect/wa-sqlite, and it never imports an app.
-- Views, here and in a shell, reach pico/server and the device database only through queries and commands, those of `@usepico/ui-page/api` among them. The front-end service under `src/service/` is the only code here that opens the connection or the database.
+- Views, here and in a shell, reach pico/server and the device database only through queries and commands, those of `@usepico/ui-page/api` among them. The front-end service under `src/service/`, with the worker in `src/worker.ts` that it starts, is the only code here that opens the connection or the database.
 - The page imports a plugin's bundle only after its text matches the sha256 pico/ui/list gave, and runs the stored list only when it starts without pico/server.

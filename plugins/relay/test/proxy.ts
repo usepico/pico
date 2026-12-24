@@ -18,7 +18,8 @@ export const relayProxy = (relay: string) =>
     let refused = 0;
     let down = false;
     let quiet: Array<() => void> = [];
-    let held: Array<() => void> | undefined;
+    let holding = false;
+    let held: Array<() => void> = [];
     const server = net.createServer((near) => {
       near.on("error", () => {});
       if (down) {
@@ -55,7 +56,7 @@ export const relayProxy = (relay: string) =>
           near.pipe(far);
           far.pipe(near);
         };
-        if (held !== undefined && role === "server") held.push(forward);
+        if (holding && role === "server") held.push(forward);
         else forward();
         quiet.push(() => {
           near.unpipe(far);
@@ -93,11 +94,15 @@ export const relayProxy = (relay: string) =>
       }),
       // Leaves each new connection of pico's for a phone unanswered until they are let through.
       holdServer: Effect.sync(() => {
-        held = [];
+        holding = true;
+      }),
+      letNewServerThrough: Effect.sync(() => {
+        holding = false;
       }),
       letServerThrough: Effect.sync(() => {
-        for (const forward of held ?? []) forward();
-        held = undefined;
+        holding = false;
+        for (const forward of held) forward();
+        held = [];
       }),
       // Carries nothing more on the connections there are, and leaves them open.
       silence: Effect.sync(() => {

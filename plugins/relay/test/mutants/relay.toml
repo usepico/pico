@@ -473,8 +473,8 @@ catcher = { test = 'plugins/relay/src/control.test.ts', title = "stays open whil
 [[mutant]]
 id = "relay: a phone's silent connection is kept"
 file = 'plugins/relay/src/connections.ts'
-find = 'silent = untilSilent(ws);'
-replace = 'silent = Effect.never;'
+find = 'untilSilent(websocket),'
+replace = 'Effect.never,'
 catcher = { test = 'plugins/relay/src/control.test.ts', title = "stays open while the relay answers its pings, and is dialed again once three in a row went unanswered, when a phone's connection is cut too" }
 
 [[mutant]]
@@ -519,25 +519,37 @@ catcher = { test = 'plugins/relay/src/handshakes.test.ts', title = 'hold 32 conn
 [[mutant]]
 id = 'relay: the newest phone is ended at the cap, not the oldest'
 file = 'plugins/relay/src/connections.ts'
-find = 'const [oldest] = handshakes;'
-replace = 'const oldest = [...handshakes].at(-2);'
+find = '[...handshakes].find('
+replace = '[...handshakes].findLast('
 catcher = { test = 'plugins/relay/src/handshakes.test.ts', title = 'hold 32 connections at most, the oldest making room for the newest, while a paired phone keeps working and another gets in' }
 
 [[mutant]]
 id = "relay: a phone is ended for a newer one before the relay has seen pico's connection for it"
 file = 'plugins/relay/src/connections.ts'
-find = '''
-            yield* Effect.raceFirst(Deferred.await(opened), Fiber.join(fiber));
-'''
+find = '.find(([, websocket]) => websocket !== undefined)'
+replace = '.find(() => true)'
+catcher = { test = 'plugins/relay/src/handshakes.test.ts', title = 'make no room for newer ones while pico still dials them' }
+
+[[mutant]]
+id = "relay: a phone being dialed is not counted as a handshake"
+file = 'plugins/relay/src/connections.ts'
+find = 'handshakes.size < maxHandshakes'
+replace = '[...handshakes.values()].filter(Boolean).length < maxHandshakes'
+catcher = { test = 'plugins/relay/src/handshakes.test.ts', title = 'hold 32 at every moment and never cost pico its connection to the relay when 100 come at the same moment, so a paired phone gets in' }
+
+[[mutant]]
+id = "relay: a newer phone is dialed before the websocket of the one it ends is gone"
+file = 'plugins/relay/src/connections.ts'
+find = 'websocket?.terminate();'
 replace = ''
-catcher = { test = 'plugins/relay/src/handshakes.test.ts', title = 'never cost pico its connection to the relay when 100 come at the same moment, so a paired phone gets in' }
+catcher = { test = 'plugins/relay/src/handshakes.test.ts', title = 'hold 32 at every moment and never cost pico its connection to the relay when 100 come at the same moment, so a paired phone gets in' }
 
 [[mutant]]
 id = 'relay: a sync that names many phones gets the first 32 of them dialed'
 file = 'plugins/relay/src/control.ts'
 find = '"sync" ? message.connectionIds :'
 replace = '"sync" ? message.connectionIds.slice(0, 32) :'
-catcher = { test = 'plugins/relay/src/handshakes.test.ts', title = 'never cost pico its connection to the relay when 100 come while it is lost, so a paired phone gets in' }
+catcher = { test = 'plugins/relay/src/handshakes.test.ts', title = 'hold 32 at every moment and never cost pico its connection to the relay when 100 come while it is lost, so a paired phone gets in' }
 
 [[mutant]]
 id = 'relay: any number of phones is dialed at once'
@@ -551,7 +563,7 @@ id = 'relay: a phone whose credential is being checked is not counted as a hands
 file = 'plugins/relay/src/connections.ts'
 find = 'const verdict = yield* devices.authenticate(auth);'
 replace = '''
-handshakes.delete(connectionId);
+place.admitted();
         const verdict = yield* devices.authenticate(auth);'''
 catcher = { test = 'plugins/relay/src/handshakes.test.ts', title = 'and phones whose credential is still being checked share the 32 connections' }
 
@@ -559,7 +571,7 @@ catcher = { test = 'plugins/relay/src/handshakes.test.ts', title = 'and phones w
 id = 'relay: an admitted phone counts as a handshake'
 file = 'plugins/relay/src/connections.ts'
 find = '''
-        handshakes.delete(connectionId);
+        place.admitted();
 '''
 replace = ''
 catcher = { test = 'plugins/relay/src/handshakes.test.ts', title = 'hold 32 connections at most, the oldest making room for the newest, while a paired phone keeps working and another gets in' }

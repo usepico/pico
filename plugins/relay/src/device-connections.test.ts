@@ -46,7 +46,7 @@ const opened = <P extends Phone, E>(connecting: Effect.Effect<P, E, Scope.Scope>
     };
   });
 
-describe("a paired phone's connections", { timeout: 20_000 }, () => {
+describe("a paired phone's admitted connections", { timeout: 20_000 }, () => {
   it.effect(
     "are 8 at most, the oldest making room for the newest, and one that closes makes room for one, while another phone keeps working",
     () =>

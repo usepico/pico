@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import { countingDials } from "../test/dials.ts";
 import { holdingHashes } from "../test/hashes.ts";
 import { pair, paired, pairClient, rejection, resume, resumeClient } from "../test/pico.ts";
 import { ProbeApi } from "../test/probe.ts";
@@ -50,7 +51,7 @@ describe("phones that dial and never finish the handshake", { timeout: 20_000 },
       controls: 2,
     },
   ])(
-    "never cost pico its connection to the relay when 100 come $when, so a paired phone gets in",
+    "hold 32 at every moment and never cost pico its connection to the relay when 100 come $when, so a paired phone gets in",
     ({ controls }) =>
       Effect.gen(function* () {
         const { pico, proxy } = yield* paired;
@@ -60,6 +61,7 @@ describe("phones that dial and never finish the handshake", { timeout: 20_000 },
           for (const control of proxy.open("control")) yield* control.drop;
           yield* until(() => proxy.open("control").length === 0);
         }
+        const dials = yield* countingDials;
         const idle = yield* Effect.replicateEffect(idlePhone(link), 100, {
           concurrency: "unbounded",
         });
@@ -67,6 +69,7 @@ describe("phones that dial and never finish the handshake", { timeout: 20_000 },
         yield* until(() => proxy.open("control").length === 1);
         yield* until(() => proxy.links("server").length === 101);
         yield* until(() => idle.filter(({ closed }) => !closed()).length === cap);
+        expect(dials.most()).toBe(cap);
         yield* elapse(Duration.seconds(20));
         expect(proxy.links("control")).toHaveLength(controls);
         expect(proxy.open("control")).toHaveLength(1);
@@ -85,6 +88,26 @@ describe("phones that dial and never finish the handshake", { timeout: 20_000 },
       expect(proxy.links("server")).toHaveLength(16);
       yield* proxy.letServerThrough;
       yield* until(() => proxy.links("server").length === 40);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("make no room for newer ones while pico still dials them", () =>
+    Effect.gen(function* () {
+      const { pico, proxy } = yield* paired;
+      const link = yield* pico.link;
+      yield* proxy.holdServer;
+      const slow = yield* idlePhone(link);
+      yield* until(() => proxy.links("server").length === 1);
+      yield* proxy.letNewServerThrough;
+      const idle = yield* Effect.replicateEffect(idlePhone(link), cap + 8, {
+        concurrency: "unbounded",
+      });
+      yield* until(() => idle.filter(({ closed }) => closed()).length === 9);
+      expect(proxy.links("server")[0]?.open()).toBe(true);
+      yield* proxy.letServerThrough;
+      yield* settled;
+      expect(slow.closed()).toBe(false);
+      expect(proxy.open("server")).toHaveLength(cap);
     }).pipe(Effect.scoped),
   );
 

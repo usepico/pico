@@ -1,0 +1,86 @@
+select = ['plugins/images-ui/**', '!plugins/images-ui/test/mutants/**']
+
+[[mutant]]
+id = "images-ui: an image's box has no size until its bytes arrive"
+file = 'plugins/images-ui/src/ui/image.ts'
+find = 'aspectRatio: `${image.width} / ${image.height}`'
+replace = '...(state._tag === "Loaded" && { aspectRatio: `${image.width} / ${image.height}` })'
+catcher = { test = 'plugins/images-ui/src/image.test.ts', title = "holds an empty box of the image's size while it reads the image once by its reference, then shows the bytes in that box with the alt text" }
+
+[[mutant]]
+id = 'images-ui: an image loses its alt text'
+file = 'plugins/images-ui/src/ui/image.ts'
+find = '.attr("alt", alt)'
+replace = '.attr("alt", "")'
+catcher = { test = 'plugins/images-ui/src/image.test.ts', title = "holds an empty box of the image's size while it reads the image once by its reference, then shows the bytes in that box with the alt text" }
+
+[[mutant]]
+id = 'images-ui: the bytes are shown as another type'
+file = 'plugins/images-ui/src/ui/image.ts'
+find = '{ type: mime }'
+replace = '{}'
+catcher = { test = 'plugins/images-ui/src/image.test.ts', title = "holds an empty box of the image's size while it reads the image once by its reference, then shows the bytes in that box with the alt text" }
+
+[[mutant]]
+id = 'images-ui: an image that waits for pico says nothing'
+file = 'plugins/images-ui/src/ui/image.ts'
+find = 'if (state._tag === "Offline")'
+replace = 'if (false)'
+catcher = { test = 'plugins/images-ui/src/image.test.ts', title = 'says in one line that the image shows once pico is connected, asks again each second, and shows it on the first answer' }
+
+[[mutant]]
+id = 'images-ui: an image is not asked for again while pico is away'
+file = 'plugins/images-ui/src/ui/image.ts'
+find = 'while: ({ _tag }) => _tag === "Offline"'
+replace = 'while: () => false'
+catcher = { test = 'plugins/images-ui/src/image.test.ts', title = 'says in one line that the image shows once pico is connected, asks again each second, and shows it on the first answer' }
+
+[[mutant]]
+id = 'images-ui: an image is asked for again at once'
+file = 'plugins/images-ui/src/ui/image.ts'
+find = 'Schedule.spaced("1 second")'
+replace = 'Schedule.spaced("10 millis")'
+catcher = { test = 'plugins/images-ui/src/image.test.ts', title = 'says in one line that the image shows once pico is connected, asks again each second, and shows it on the first answer' }
+
+[[mutant]]
+id = 'images-ui: a broken image does not say why'
+file = 'plugins/images-ui/src/ui/image.ts'
+find = '`The image could not be loaded: ${state.message}`'
+replace = '"The image could not be loaded"'
+catcher = { test = 'plugins/images-ui/src/image.test.ts', title = 'says in one line why the image could not be read, and does not ask again' }
+
+[[mutant]]
+id = 'images-ui: a broken image is asked for again'
+file = 'plugins/images-ui/src/ui/image.ts'
+find = 'while: ({ _tag }) => _tag === "Offline"'
+replace = 'while: () => true'
+catcher = { test = 'plugins/images-ui/src/image.test.ts', title = 'says in one line why the image could not be read, and does not ask again' }
+
+[[mutant]]
+id = 'images-ui: an object URL is never given up'
+file = 'plugins/images-ui/src/ui/image.ts'
+find = '(made) => Effect.sync(() => URL.revokeObjectURL(made))'
+replace = '() => Effect.void'
+catcher = { test = 'plugins/images-ui/src/image.test.ts', title = "gives up an image's object URL once another image takes its place and once the view is gone" }
+
+[[mutant]]
+id = 'images-ui: an image in the place of another keeps the bytes of the first'
+file = 'plugins/images-ui/src/ui/image.ts'
+find = '[image.session, image.hash]'
+replace = '[image.session]'
+catcher = { test = 'plugins/images-ui/src/image.test.ts', title = "gives up an image's object URL once another image takes its place and once the view is gone" }
+
+[[mutant]]
+id = 'images-ui: an image in the place of another shows the first until its bytes arrive'
+file = 'plugins/images-ui/src/ui/image.ts'
+find = '''      yield* Queue.offer(states, State.Loading());
+'''
+replace = ''
+catcher = { test = 'plugins/images-ui/src/image.test.ts', title = "gives up an image's object URL once another image takes its place and once the view is gone" }
+
+[[mutant]]
+id = 'images-ui: images-ui stays on while pico/images is off'
+file = 'plugins/images-ui/src/index.ts'
+find = 'requires: [UiApi, ImagesApi]'
+replace = 'requires: [UiApi]'
+catcher = { test = 'plugins/images-ui/src/requires.test.ts', title = 'is on beside pico/ui and pico/images, and off without either' }

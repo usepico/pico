@@ -72,6 +72,7 @@ const plugins = [
   "fold",
   "history",
   "images",
+  "images-ui",
   "instructions",
   "jobs",
   "loop",

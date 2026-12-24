@@ -1,0 +1,25 @@
+.box {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: top;
+}
+
+.loading {
+  background: var(--muted);
+}
+
+.image {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.offline,
+.failed {
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+
+.failed {
+  color: var(--destructive);
+}

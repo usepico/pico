@@ -216,6 +216,8 @@
       "name": "@usepico/conversation-ui",
       "dependencies": {
         "@usepico/composer-ui": "workspace:*",
+        "@usepico/images": "workspace:*",
+        "@usepico/images-ui": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
         "@usepico/loop": "workspace:*",
         "@usepico/markdown-ui": "workspace:*",
@@ -297,6 +299,19 @@
       "devDependencies": {
         "@usepico/kernel": "workspace:*",
         "@usepico/models": "workspace:*",
+      },
+    },
+    "plugins/images-ui": {
+      "name": "@usepico/images-ui",
+      "dependencies": {
+        "@usepico/images": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@usepico/kernel": "workspace:*",
+        "happy-dom": "catalog:",
       },
     },
     "plugins/instructions": {
@@ -1433,6 +1448,8 @@
     "@usepico/host": ["@usepico/host@workspace:packages/host"],
 
     "@usepico/images": ["@usepico/images@workspace:plugins/images"],
+
+    "@usepico/images-ui": ["@usepico/images-ui@workspace:plugins/images-ui"],
 
     "@usepico/instructions": ["@usepico/instructions@workspace:plugins/instructions"],
 

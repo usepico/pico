@@ -227,5 +227,5 @@ catcher = { test = 'packages/launcher/tests/pico.rs', title = 'the_runtime_gets_
 id = 'pico names the launcher beside a symlink to pico'
 file = 'packages/launcher/src/bin/pico.rs'
 find = 'let pico = fs::canonicalize(&pico).unwrap_or(pico);'
-replace = ''
+replace = 'let pico = env::args_os().next().map_or(pico, PathBuf::from);'
 catcher = { test = 'packages/launcher/tests/pico.rs', title = 'the_runtime_gets_the_launcher_beside_pico_in_pico_launcher_whatever_the_caller_set' }

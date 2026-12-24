@@ -203,6 +203,7 @@ catcher = { test = 'plugins/scratch/src/sweep.test.ts', title = "leaves the new 
 id = 'scratch: a remove gives up on a directory it may not read'
 file = 'plugins/scratch/src/remove-tree.ts'
 find = '''
+      PermissionDenied: unlocked,
       DirectoryNotEmpty: unlocked,
 '''
 replace = ''

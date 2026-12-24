@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import type * as Schema from "effect/Schema";
 import { sessionId, settled } from "@usepico/composer-ui/testing";
 import { imagesUi } from "@usepico/images-ui/testing";
-import { clickText, daemonDouble, entry, show, stepsOf } from "../test/conversation.ts";
+import { clickText, daemonDouble, entry, show, stepsOf, withImages } from "../test/conversation.ts";
 
 const s1 = sessionId(1);
 const model = { provider: "anthropic", model: "claude-fable-5" };
@@ -41,19 +41,6 @@ const looked = (images?: ReadonlyArray<Schema.Json>) => [
   }),
   entry(s1, "run-end", { _tag: "Done" }, null, 2_000),
 ];
-
-// A daemon whose pico/images/read answers one byte for each image, and the hashes it was asked for.
-const withImages = (double: Effect.Success<typeof daemonDouble>) => {
-  const read: Array<string> = [];
-  const call = ((action: { readonly name: string }, input: { readonly hash: string }) =>
-    Effect.suspend((): Effect.Effect<unknown, unknown> => {
-      if (action.name !== "pico/images/read")
-        return double.daemon.call(action as never, input as never);
-      read.push(input.hash.charAt(0));
-      return Effect.succeed({ mime: "image/png", data: new Uint8Array([1]) });
-    })) as never;
-  return { read, double: { ...double, daemon: { ...double.daemon, call } } };
-};
 
 const opened = (images?: ReadonlyArray<Schema.Json>) =>
   Effect.gen(function* () {

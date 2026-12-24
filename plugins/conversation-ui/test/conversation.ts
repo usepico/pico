@@ -43,11 +43,23 @@ export const entry = (
 export const model = { provider: "anthropic", model: "claude-fable-5" };
 const usage = { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 };
 
-export const reply = (at: number, content: ReadonlyArray<Schema.Json>) =>
+export const reply = (
+  at: number,
+  content: ReadonlyArray<Schema.Json>,
+  images?: ReadonlyArray<Schema.Json>,
+) =>
   entry(
     s1,
     "model-result",
-    { _tag: "Reply", model, content, stop: "end", usage, seen: 1 },
+    {
+      _tag: "Reply",
+      model,
+      content,
+      stop: "end",
+      usage,
+      seen: 1,
+      ...(images !== undefined && { images }),
+    },
     null,
     at,
   );
@@ -159,6 +171,19 @@ export const daemonDouble = Effect.gen(function* () {
     }),
   };
 });
+
+// A daemon whose pico/images/read answers one byte for each image, and the hashes it was asked for.
+export const withImages = (double: Effect.Success<typeof daemonDouble>) => {
+  const read: Array<string> = [];
+  const call = ((action: { readonly name: string }, input: { readonly hash: string }) =>
+    Effect.suspend((): Effect.Effect<unknown, unknown> => {
+      if (action.name !== "pico/images/read")
+        return double.daemon.call(action as never, input as never);
+      read.push(input.hash.charAt(0));
+      return Effect.succeed({ mime: "image/png", data: new Uint8Array([1]) });
+    })) as never;
+  return { read, double: { ...double, daemon: { ...double.daemon, call } } };
+};
 
 // The test environment's happy-dom window, which the root tsconfig's types leave out.
 const dom = globalThis as unknown as Window;

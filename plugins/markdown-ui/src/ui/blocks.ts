@@ -2,6 +2,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type * as View from "effect/ui/View";
 import * as Html from "effect/ui/html/Html";
+import { Image } from "@usepico/images-ui/api";
 import {
   type Block,
   BlockData,
@@ -23,30 +24,39 @@ const webHref = (target: string) => {
   return url !== null && web.has(url.protocol) ? url.href : undefined;
 };
 
-const inlines = (h: H, list: ReadonlyArray<Inline>): ReadonlyArray<View.Content<never> | string> =>
-  list.map((each) => {
+const linkTo = (h: H, target: string) => {
+  const href = webHref(target);
+  const link = h.a.class(styles.link, href !== undefined && styles.web).attr("title", target);
+  return href === undefined
+    ? link
+    : link.attr("href", href).attr("target", "_blank").attr("rel", "noopener noreferrer");
+};
+
+const inlines = (
+  h: H,
+  list: ReadonlyArray<Inline>,
+  inLink = false,
+): ReadonlyArray<View.Content<never, Image> | string> =>
+  list.map((each, index) => {
     switch (each.kind) {
       case "text":
         return each.text;
       case "strong":
-        return h.strong.children(...inlines(h, each.children));
+        return h.strong.children(...inlines(h, each.children, inLink));
       case "em":
-        return h.em.children(...inlines(h, each.children));
+        return h.em.children(...inlines(h, each.children, inLink));
       case "del":
-        return h.del.children(...inlines(h, each.children));
+        return h.del.children(...inlines(h, each.children, inLink));
       case "code":
         return h.code.class(styles.inlineCode).children(each.text);
-      case "link": {
-        const href = webHref(each.href);
-        const link = h.a
-          .class(styles.link, href !== undefined && styles.web)
-          .attr("title", each.href);
-        return (
-          href === undefined
-            ? link
-            : link.attr("href", href).attr("target", "_blank").attr("rel", "noopener noreferrer")
-        ).children(...inlines(h, each.children));
-      }
+      case "link":
+        return linkTo(h, each.href).children(...inlines(h, each.children, true));
+      case "image":
+        return Image.render(h, {
+          key: `image ${index}`,
+          props: { image: each.image, alt: each.alt },
+          fallback: () => (inLink ? h.span : linkTo(h, each.href)).children(each.alt),
+        });
       case "break":
         return h.br;
     }
@@ -63,7 +73,7 @@ const level = (h: H, blocks: ReadonlyArray<Block>, key: string) =>
   LevelView(h, { key, props: { blocks } });
 
 // What a block view needs: the blocks hook and the BlockViews of the nested level it draws.
-type Needs = View.Requirements<ReturnType<typeof level>>;
+type Needs = View.Requirements<ReturnType<typeof level>> | Image;
 
 const views: {
   readonly [N in BlockName]: (

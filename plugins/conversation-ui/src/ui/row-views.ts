@@ -49,6 +49,7 @@ const dataOf =
     Option.getOrUndefined(Schema.decodeOption(schema)(row.data)) as S["Type"] | undefined;
 
 const textData = dataOf(Text);
+const replyData = dataOf(Markdown.props);
 const thoughtData = dataOf(Thought);
 const stepsData = dataOf(Steps);
 const toolCallData = dataOf(ToolCall);
@@ -91,13 +92,13 @@ const Assistant = Html.component({
   init: () => ({}),
   update: ($) => $.model,
   view: (h) => {
-    const data = textData(h.props.row);
+    const data = replyData(h.props.row);
     if (data === undefined) return textLine(h, h.props.row);
     return h.div.attr("aria-label", "Agent").children(
       h.strong.class(styles.hidden).children("Agent"),
       Markdown.render(h, {
         key: "markdown",
-        props: { text: data.text },
+        props: data,
         fallback: () => h.p.class(styles.assistant).children(data.text),
       }),
     );

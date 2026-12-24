@@ -365,6 +365,8 @@
       "name": "@usepico/markdown-ui",
       "dependencies": {
         "@pierre/highlights": "catalog:",
+        "@usepico/images": "workspace:*",
+        "@usepico/images-ui": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
         "@usepico/ui": "workspace:*",
         "effect": "catalog:",

@@ -109,6 +109,46 @@ describe("pico/conversation-ui/outline", () => {
       ),
   );
 
+  it.effect("sends the images of a reply that has some, still without its tool inputs", () =>
+    withPlugins(
+      Effect.gen(function* () {
+        const images = [
+          {
+            path: "/tmp/shot.png",
+            session: s1,
+            hash: "a".repeat(64),
+            mime: "image/png",
+            width: 40,
+            height: 20,
+          },
+        ];
+        const text = { type: "text", text: "![](/tmp/shot.png)" };
+        const call = { type: "call", id: "c1", name: "bash" };
+        yield* created(s1);
+        yield* written(s1, [
+          {
+            kind: "model-result",
+            data: {
+              _tag: "Reply",
+              model: { provider: "anthropic", model: "claude-fable-5" },
+              content: [text, { ...call, input: { command: "ls" } }],
+              stop: "end",
+              usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 },
+              seen: 1,
+              images,
+            },
+          },
+        ]);
+        const items = yield* Stream.runCollect(
+          Stream.take(yield* Actions.subscribe(outline, { session: s1 }), 1),
+        );
+        expect(items.flat().map(({ data }) => data)).toStrictEqual([
+          { _tag: "Reply", content: [text, call], images },
+        ]);
+      }),
+    ),
+  );
+
   it.effect(
     "sends a model error and data the schemas of pico/loop reject as they are in the transcript",
     () =>

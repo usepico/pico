@@ -63,8 +63,11 @@ describe.each(directions)("a relay between a $sender sending and a $receiver rea
     },
   );
 
-  it.effect("delivers the messages before the altered one when all arrive at once", () => {
-    const relay = pipeRelay({ alter: from(ends.sender, flipping) });
+  it.effect.each([
+    { does: "flips a byte of the second record", alter: flipping },
+    { does: "repeats the first record", alter: repeating },
+  ])("that $does in one batch ends the channel right after the first message", ({ alter }) => {
+    const relay = pipeRelay({ alter: from(ends.sender, alter) });
     return Effect.gen(function* () {
       const channel = yield* joined;
       relay.hold();

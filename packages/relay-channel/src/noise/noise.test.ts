@@ -147,6 +147,15 @@ describe(NOISE_NK_PROTOCOL_NAME, () => {
     expect(() => receiver.decryptWithAd(ad, last)).toThrow("nonce exhausted");
   });
 
+  test("a cleared cipher refuses to encrypt or decrypt", () => {
+    const cipher = new CipherState();
+    cipher.initializeKey(new Uint8Array(32).fill(1));
+    cipher.clear();
+    const data = new Uint8Array(20);
+    expect(() => cipher.encryptWithAd(data, data)).toThrow(NoiseProtocolError);
+    expect(() => cipher.decryptWithAd(data, data)).toThrow(NoiseProtocolError);
+  });
+
   test("refuses to proceed out of turn or after completion", () => {
     const daemon = generateNoiseKeyPair();
     const prologue = new Uint8Array(0);

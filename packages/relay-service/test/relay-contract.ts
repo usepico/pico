@@ -20,6 +20,7 @@ import {
   serverIdOf,
 } from "@usepico/relay-channel";
 import { maxMessageBytes, relayUrl } from "@usepico/relay-channel/route";
+import { dialByHand } from "./by-hand.ts";
 import { dialRaw } from "./raw-socket.ts";
 import { newRoute, type ServerEnd, startServerEnd } from "./server-end.ts";
 import { holds, wireTap } from "./wire.ts";
@@ -227,6 +228,77 @@ export const relayContract = (
           const client = yield* dialRaw(clientDial(url, serverIdOf(route.routeSecret)));
           const data = yield* dialRaw(serverDial(route, ConnectionId.make("raw")));
           assert.strictEqual(yield* client.close, 1000);
+          assert.strictEqual(yield* data.closed, 1001);
+        }),
+      patience,
+    );
+
+    it.effect(
+      "counts a client it closed as gone, though the client never answers the close",
+      () =>
+        Effect.gen(function* () {
+          const { url } = yield* Relay;
+          const route = newRoute(url);
+          const connectionId = ConnectionId.make("raw");
+          const dial = clientDial(url, serverIdOf(route.routeSecret));
+          const control = yield* dialRaw(serverDial(route));
+          yield* control.control;
+          const silent = yield* dialByHand(dial);
+          assert.deepStrictEqual(yield* control.control, { type: "connected", connectionId });
+          yield* (yield* dialRaw(serverDial(route, connectionId))).close;
+          assert.strictEqual(yield* silent.closed, 1012);
+          assert.deepStrictEqual(yield* control.control, { type: "disconnected", connectionId });
+          const next = yield* dialRaw(serverDial(route));
+          assert.deepStrictEqual(yield* next.control, { type: "sync", connectionIds: [] });
+
+          yield* silent.send("binary", new Uint8Array(100));
+          const second = yield* dialRaw(dial);
+          assert.deepStrictEqual(yield* next.control, { type: "connected", connectionId });
+          const data = yield* dialRaw(serverDial(route, connectionId));
+          yield* silent.send("close", new Uint8Array([3, 232]));
+          yield* silent.hungUp;
+          yield* second.send("from the second");
+          assert.strictEqual(yield* data.next, "from the second");
+          yield* second.close;
+          assert.deepStrictEqual(yield* next.control, { type: "disconnected", connectionId });
+        }),
+      patience,
+    );
+
+    it.effect(
+      "counts a data connection it replaced as gone, though the server end never answers the close",
+      () =>
+        Effect.gen(function* () {
+          const { url } = yield* Relay;
+          const route = newRoute(url);
+          const dial = serverDial(route, ConnectionId.make("raw"));
+          const client = yield* dialByHand(clientDial(url, serverIdOf(route.routeSecret)));
+          const silent = yield* dialByHand(dial);
+          const data = yield* dialByHand(dial);
+          assert.strictEqual(yield* silent.closed, 1008);
+          yield* silent.send("binary", new TextEncoder().encode("from the replaced"));
+          yield* data.send("binary", new TextEncoder().encode("from the new"));
+          assert.strictEqual(yield* client.next, "from the new");
+          yield* data.send("close", new Uint8Array([3, 232]));
+          assert.strictEqual(yield* client.closed, 1012);
+        }),
+      patience,
+    );
+
+    it.effect(
+      "counts a client that breaks the websocket protocol as gone",
+      () =>
+        Effect.gen(function* () {
+          const { url } = yield* Relay;
+          const route = newRoute(url);
+          const connectionId = ConnectionId.make("raw");
+          const control = yield* dialRaw(serverDial(route));
+          yield* control.control;
+          const client = yield* dialByHand(clientDial(url, serverIdOf(route.routeSecret)));
+          yield* control.control;
+          const data = yield* dialByHand(serverDial(route, connectionId));
+          yield* client.send("reserved");
+          assert.deepStrictEqual(yield* control.control, { type: "disconnected", connectionId });
           assert.strictEqual(yield* data.closed, 1001);
         }),
       patience,

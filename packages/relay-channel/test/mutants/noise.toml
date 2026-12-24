@@ -64,19 +64,28 @@ catcher = { test = 'packages/relay-channel/src/noise/noise.test.ts', title = 're
 id = 'noise: a nonce is reused after the last one'
 file = 'packages/relay-channel/src/noise/cipher-state.ts'
 find = '''
-  private takeNonce(): Uint8Array {
-    if (this.n === MAX_NONCE) throw new NoiseProtocolError("nonce exhausted");'''
-replace = '  private takeNonce(): Uint8Array {'
+    this.requireNonce();
+    if (this.k === null) return plaintext;'''
+replace = '    if (this.k === null) return plaintext;'
 catcher = { test = 'packages/relay-channel/src/noise/noise.test.ts', title = 'stops at the last nonce in both directions and keeps state on a failed tag' }
 
 [[mutant]]
 id = 'noise: a reader goes past the last nonce'
 file = 'packages/relay-channel/src/noise/cipher-state.ts'
 find = '''
-    if (this.k === null) return ciphertext;
-    if (this.n === MAX_NONCE) throw new NoiseProtocolError("nonce exhausted");'''
+    this.requireNonce();
+    if (this.k === null) return ciphertext;'''
 replace = '    if (this.k === null) return ciphertext;'
 catcher = { test = 'packages/relay-channel/src/noise/noise.test.ts', title = 'stops at the last nonce in both directions and keeps state on a failed tag' }
+
+[[mutant]]
+id = 'noise: a cleared cipher passes plaintext through'
+file = 'packages/relay-channel/src/noise/cipher-state.ts'
+find = '''
+    this.k = null;
+    this.n = MAX_NONCE;'''
+replace = '    this.k = null;'
+catcher = { test = 'packages/relay-channel/src/noise/noise.test.ts', title = 'a cleared cipher refuses to encrypt or decrypt' }
 
 [[mutant]]
 id = 'noise: the nonce fills the first eight bytes'

@@ -19,7 +19,7 @@ type Socket = ServerWebSocket<Target>;
 
 interface LocalRoom {
   readonly room: Room<Socket>;
-  readonly tagged: Map<string, Set<Socket>>;
+  readonly members: Map<Socket, ReadonlyArray<string>>;
 }
 
 export const serve = (
@@ -32,17 +32,15 @@ export const serve = (
     const roomOf = (serverId: ServerId): LocalRoom => {
       const existing = rooms.get(serverId);
       if (existing !== undefined) return existing;
-      const tagged = new Map<string, Set<Socket>>();
+      const members = new Map<Socket, ReadonlyArray<string>>();
       const room = makeRoom<Socket>({
         accept: (socket, tags) => {
-          for (const tag of tags) {
-            const sockets = tagged.get(tag) ?? new Set();
-            sockets.add(socket);
-            tagged.set(tag, sockets);
-          }
+          members.set(socket, tags);
         },
-        sockets: (tag) => [...(tagged.get(tag) ?? [])],
-        peer: (socket) => socket.data.peer,
+        sockets: (tag) =>
+          [...members].flatMap(([socket, tags]) => (tags.includes(tag) ? [socket] : [])),
+        peer: (socket) => (members.has(socket) ? socket.data.peer : undefined),
+        leave: (socket) => (members.delete(socket) ? socket.data.peer : undefined),
         send: (socket, frame) => {
           socket.send(frame);
         },
@@ -51,7 +49,7 @@ export const serve = (
           run(Effect.sync(task).pipe(Effect.delay(delay)));
         },
       });
-      const created = { room, tagged };
+      const created = { room, members };
       rooms.set(serverId, created);
       return created;
     };
@@ -82,13 +80,9 @@ export const serve = (
             },
             close: (socket) => {
               const { serverId } = socket.data;
-              const { room, tagged } = roomOf(serverId);
+              const { room, members } = roomOf(serverId);
               room.close(socket);
-              for (const [tag, sockets] of tagged) {
-                sockets.delete(socket);
-                if (sockets.size === 0) tagged.delete(tag);
-              }
-              if (tagged.size === 0) rooms.delete(serverId);
+              if (members.size === 0) rooms.delete(serverId);
             },
           },
         }),

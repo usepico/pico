@@ -5,7 +5,11 @@ import * as Scope from "effect/Scope";
 import * as Socket from "effect/socket/Socket";
 import type { Frame, Frames, Link } from "./link.ts";
 import { NoiseProtocolError, type TransportKeys } from "./noise/index.ts";
-import { decodeProtectedRecord, encodeProtectedRecord } from "./protected-records.ts";
+import {
+  decodeProtectedRecord,
+  encodeProtectedRecord,
+  type FrameKind,
+} from "./protected-records.ts";
 
 export interface SealedSocket {
   readonly write: (chunk: Frame | Socket.CloseEvent) => Effect.Effect<void, Socket.SocketError>;
@@ -15,6 +19,13 @@ export interface SealedSocket {
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+
+const frameOf = (kind: FrameKind, data: Uint8Array): Frame =>
+  kind === "text" ? decoder.decode(data) : data;
+const textOf = (kind: FrameKind, data: Uint8Array): string => {
+  if (kind !== "text") throw new NoiseProtocolError("expected a text frame");
+  return decoder.decode(data);
+};
 
 const readError = (cause: unknown) =>
   new Socket.SocketError({ reason: new Socket.SocketReadError({ cause }) });
@@ -26,12 +37,16 @@ export const sealedSocket = (
 ): SealedSocket => {
   let ended: Socket.SocketError | undefined;
 
-  const open = (record: Frame, maxBytes?: number): Result.Result<Frame, Socket.SocketError> => {
+  const open = <A>(
+    record: Frame,
+    read: (kind: FrameKind, data: Uint8Array) => A,
+    maxBytes?: number,
+  ): Result.Result<A, Socket.SocketError> => {
     if (ended !== undefined) return Result.fail(ended);
     try {
       if (typeof record === "string") throw new NoiseProtocolError("expected a binary record");
       const { kind, data } = decodeProtectedRecord(record, keys.receive, maxBytes);
-      return Result.succeed(kind === "text" ? decoder.decode(data) : data);
+      return Result.succeed(read(kind, data));
     } catch (cause) {
       ended = readError(cause);
       link.close();
@@ -40,12 +55,11 @@ export const sealedSocket = (
   };
 
   const openAll = ([head, ...rest]: Frames): Result.Result<Frames, Socket.SocketError> =>
-    Result.map(open(head), (first) => {
+    Result.map(open(head, frameOf), (first) => {
       const frames: [Frame, ...Array<Frame>] = [first];
       for (const record of rest) {
-        const frame = open(record);
-        if (Result.isFailure(frame)) break;
-        frames.push(frame.success);
+        const frame = open(record, frameOf);
+        if (Result.isSuccess(frame)) frames.push(frame.success);
       }
       return frames;
     });
@@ -75,15 +89,7 @@ export const sealedSocket = (
   return {
     write,
     takeText: (maxBytes) =>
-      Effect.flatMap(link.take, (record) =>
-        Effect.fromResult(
-          Result.flatMap(open(record, maxBytes), (frame) =>
-            typeof frame === "string"
-              ? Result.succeed(frame)
-              : Result.fail(readError(new NoiseProtocolError("expected a text frame"))),
-          ),
-        ),
-      ),
+      Effect.flatMap(link.take, (record) => Effect.fromResult(open(record, textOf, maxBytes))),
     socket: Socket.make({
       reader: live(
         Effect.as(

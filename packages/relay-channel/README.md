@@ -11,3 +11,4 @@ Rules for other plugins:
 - The relay still sees who connects to which server, when, and how long each message is after compression.
 - A record holds one message, up to 64 MiB, and the relay takes records up to 32 MiB. A write over either fails and leaves the channel open.
 - Import `./noise` and `./records` only in tests of this package.
+- The relay can end a channel at any point with any close code, so a close never proves that the last message arrived.

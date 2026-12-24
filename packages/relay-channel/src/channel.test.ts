@@ -18,7 +18,7 @@ import {
   through,
 } from "../test/ends.ts";
 import { pipeRelay } from "../test/pipe-relay.ts";
-import { type AuthFrame, generateNoiseKeyPair, serverIdOf } from "./index.ts";
+import { type Accepted, type AuthFrame, generateNoiseKeyPair, serverIdOf } from "./index.ts";
 import { createNoiseInitiator, createNoiseResponder, type TransportKeys } from "./noise/index.ts";
 import { encodeProtectedRecord } from "./protected-records.ts";
 import { ConnectionId, relayUrl } from "./route.ts";
@@ -277,6 +277,50 @@ describe("accept", () => {
       assert.deepStrictEqual(relay.headers, [{ authorization: `Bearer ${secret}` }]);
       assert.isTrue(relay.urls.every((url) => !url.includes(secret)));
     }).pipe(through(relay));
+  });
+
+  const answering = (
+    relay: ReturnType<typeof pipeRelay>,
+    answer: (accepted: Accepted) => Effect.Effect<unknown, Socket.SocketError>,
+  ) =>
+    Effect.gen(function* () {
+      yield* Effect.forkScoped(Effect.exit(client()), { startImmediately: true });
+      return yield* Effect.forkScoped(Effect.exit(answer(yield* server)));
+    }).pipe(through(relay));
+  const answers = [
+    { what: "a rejection", answer: ({ reject }: Accepted) => reject("revoked") },
+    { what: "an admission", answer: ({ admit }: Accepted) => admit({ _tag: "Accepted" }) },
+  ];
+
+  it.effect.each(answers)("hangs up when $what cannot be sent", ({ answer }) => {
+    const relay = pipeRelay({
+      alter: (from, data, index) => {
+        if (from === "server" && index === 1) throw new Error("the send failed");
+        return [data];
+      },
+    });
+    return Effect.gen(function* () {
+      const answered = yield* Fiber.join(yield* answering(relay, answer));
+      assert(Exit.isFailure(answered));
+      assert.strictEqual(relay.closedWith("server"), 1000);
+    });
+  });
+
+  it.effect.each(answers)("hangs up when interrupted while it sends $what", ({ answer }) => {
+    let interrupt = () => {};
+    const relay = pipeRelay({
+      alter: (from, data, index) => {
+        if (from === "server" && index === 1) interrupt();
+        return [data];
+      },
+    });
+    return Effect.gen(function* () {
+      const fiber = yield* answering(relay, answer);
+      interrupt = () => fiber.interruptUnsafe();
+      yield* Fiber.await(fiber);
+      assert.strictEqual(relay.seen.server.length, 2, "the answer left");
+      assert.strictEqual(relay.closedWith("server"), 1000);
+    });
   });
 
   // A client that speaks the protocol by hand, to send what connect never would.

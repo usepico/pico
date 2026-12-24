@@ -6,8 +6,8 @@ import { makeRoom, route, type Room } from "./room.ts";
 interface CloudflareWebSocket {
   send(message: string | Uint8Array): void;
   close(code: number, reason: string): void;
-  serializeAttachment(peer: Peer): void;
-  deserializeAttachment(): Peer;
+  serializeAttachment(peer: Peer | null): void;
+  deserializeAttachment(): Peer | null;
 }
 
 interface DurableObjectState {
@@ -41,14 +41,6 @@ declare const WebSocketPair: new () => {
   readonly 1: CloudflareWebSocket;
 };
 
-const close = (socket: CloudflareWebSocket, code: number, reason: string) => {
-  try {
-    socket.close(code, reason);
-  } catch {
-    return;
-  }
-};
-
 export class RelayDurableObject {
   readonly #room: Room<CloudflareWebSocket>;
 
@@ -58,16 +50,16 @@ export class RelayDurableObject {
         state.acceptWebSocket(socket, [...tags]);
         socket.serializeAttachment(peer);
       },
-      sockets: (tag) => state.getWebSockets(tag),
-      peer: (socket) => socket.deserializeAttachment(),
-      send: (socket, frame) => {
-        try {
-          socket.send(frame);
-        } catch {
-          close(socket, 1011, "Send failed");
-        }
+      sockets: (tag) =>
+        state.getWebSockets(tag).filter((socket) => socket.deserializeAttachment() !== null),
+      peer: (socket) => socket.deserializeAttachment() ?? undefined,
+      leave: (socket) => {
+        const peer = socket.deserializeAttachment() ?? undefined;
+        socket.serializeAttachment(null);
+        return peer;
       },
-      close,
+      send: (socket, frame) => socket.send(frame),
+      close: (socket, code, reason) => socket.close(code, reason),
       schedule: (delay, task) => {
         Effect.runFork(Effect.sync(task).pipe(Effect.delay(delay)));
       },
@@ -92,11 +84,13 @@ export class RelayDurableObject {
   webSocketClose(socket: CloudflareWebSocket): void {
     this.#room.close(socket);
     // workerd leaves the answer to a hibernatable websocket's close frame to this handler.
-    close(socket, 1000, "");
+    socket.close(1000, "");
   }
 
+  // workerd reports a socket that broke the websocket protocol here, and never in webSocketClose.
   webSocketError(socket: CloudflareWebSocket): void {
-    close(socket, 1011, "WebSocket error");
+    this.#room.close(socket);
+    socket.close(1011, "WebSocket error");
   }
 }
 

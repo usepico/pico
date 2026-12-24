@@ -26,14 +26,16 @@ export class CipherState {
   }
 
   encryptWithAd(ad: Uint8Array, plaintext: Uint8Array): Uint8Array {
+    this.requireNonce();
     if (this.k === null) return plaintext;
-    const nonce = this.takeNonce();
+    const nonce = encodeNonce(this.n);
+    this.n += 1n;
     return chacha20poly1305(this.k, nonce, ad).encrypt(plaintext);
   }
 
   decryptWithAd(ad: Uint8Array, ciphertext: Uint8Array): Uint8Array {
+    this.requireNonce();
     if (this.k === null) return ciphertext;
-    if (this.n === MAX_NONCE) throw new NoiseProtocolError("nonce exhausted");
     let plaintext: Uint8Array;
     try {
       plaintext = chacha20poly1305(this.k, encodeNonce(this.n), ad).decrypt(ciphertext);
@@ -44,11 +46,8 @@ export class CipherState {
     return plaintext;
   }
 
-  private takeNonce(): Uint8Array {
+  private requireNonce(): void {
     if (this.n === MAX_NONCE) throw new NoiseProtocolError("nonce exhausted");
-    const nonce = encodeNonce(this.n);
-    this.n += 1n;
-    return nonce;
   }
 
   clear(): void {

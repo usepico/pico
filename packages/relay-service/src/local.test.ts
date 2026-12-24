@@ -1,4 +1,4 @@
-import { assert, it } from "@effect/vitest";
+import { assert, describe, it } from "@effect/vitest";
 import * as BunSocket from "@effect/platform-bun/BunSocket";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -14,6 +14,7 @@ import {
   serverDial,
   serverIdOf,
 } from "@usepico/relay-channel/route";
+import { upgradeRequest } from "../test/by-hand.ts";
 import { dialRaw, type Frame } from "../test/raw-socket.ts";
 import * as Local from "./local.ts";
 import { type Host, makeRoom } from "./room.ts";
@@ -207,26 +208,38 @@ interface FakeSocket {
   readonly peer: Peer;
   tags: ReadonlyArray<string>;
   closed: number | undefined;
+  readonly received: Array<Frame>;
 }
 
+// Reports no close event for a socket the room closes, as workerd does until the peer answers.
 const fakeHost = () => {
   const open = new Set<FakeSocket>();
+  const scheduled: Array<() => void> = [];
   const host: Host<FakeSocket> = {
     accept: (socket, tags) => {
       socket.tags = tags;
       open.add(socket);
     },
     sockets: (tag) => [...open].filter((socket) => socket.tags.includes(tag)),
-    peer: (socket) => socket.peer,
-    send: () => undefined,
+    peer: (socket) => (open.has(socket) ? socket.peer : undefined),
+    leave: (socket) => (open.delete(socket) ? socket.peer : undefined),
+    send: (socket, frame) => {
+      socket.received.push(frame);
+    },
     close: (socket, code) => {
       socket.closed = code;
-      open.delete(socket);
     },
-    schedule: () => undefined,
+    schedule: (_delay, run) => {
+      scheduled.push(run);
+    },
   };
-  const socket = (peer: Peer): FakeSocket => ({ peer, tags: [], closed: undefined });
-  return { host, socket };
+  const socket = (peer: Peer): FakeSocket => ({
+    peer,
+    tags: [],
+    closed: undefined,
+    received: [],
+  });
+  return { host, socket, scheduled };
 };
 
 it("a room rebuilt over surviving sockets closes clients still awaiting a server with 1012", () => {
@@ -242,13 +255,76 @@ it("a room rebuilt over surviving sockets closes clients still awaiting a server
   room.open(data, data.peer);
   room.message(waiting, new Uint8Array([1, 2, 3]));
 
-  makeRoom(host);
+  const rebuilt = makeRoom(host);
 
   assert.strictEqual(waiting.closed, 1012, "its buffered handshake did not survive hibernation");
   assert.deepStrictEqual(
     [control.closed, served.closed, data.closed],
     [undefined, undefined, undefined],
   );
+  assert.strictEqual(
+    control.received.at(-1),
+    JSON.stringify({ type: "disconnected", connectionId: "phone" }),
+  );
+  rebuilt.message(served, "to the server");
+  rebuilt.message(data, "to the client");
+  assert.deepStrictEqual([data.received, served.received], [["to the server"], ["to the client"]]);
+});
+
+describe("a client the room closed that has not answered", () => {
+  const phone: Peer = { role: "client", connectionId: id("phone") };
+  const server: Peer = { role: "server", connectionId: id("phone") };
+  const heard = ({ received }: FakeSocket) =>
+    received.map((frame) => {
+      assert(typeof frame === "string");
+      return JSON.parse(frame);
+    });
+  const closedPhone = () => {
+    const { host, socket, scheduled } = fakeHost();
+    const room = makeRoom(host);
+    const join = (peer: Peer) => {
+      const joined = socket(peer);
+      room.open(joined, peer);
+      return joined;
+    };
+    const control = join({ role: "control" });
+    const gone = join(phone);
+    room.close(join(server));
+    assert.strictEqual(gone.closed, 1012);
+    return { room, join, control, gone, scheduled };
+  };
+
+  it("is reported once, also when its answer comes after another took its connection id", () => {
+    const { room, join, control, gone } = closedPhone();
+    assert.isUndefined(room.refuses(phone), "its connection id is free");
+    const next = join(phone);
+    const data = join(server);
+    room.close(gone);
+    assert.deepStrictEqual(
+      heard(control).map(({ type }) => type),
+      ["sync", "connected", "disconnected", "connected"],
+    );
+    assert.deepStrictEqual([next.closed, data.closed], [undefined, undefined]);
+  });
+
+  it("can no longer make messages wait", () => {
+    const { room, join, gone } = closedPhone();
+    room.message(gone, new Uint8Array(64 * 1024));
+    const next = join(phone);
+    room.message(next, new Uint8Array(64 * 1024));
+    assert.isUndefined(next.closed);
+    assert.strictEqual(join(server).received.length, 1);
+  });
+
+  it("causes no nudge and no reset, also when another took its connection id", () => {
+    const { join, control, scheduled } = closedPhone();
+    const [nudge] = scheduled;
+    assert(nudge !== undefined);
+    join(phone);
+    nudge();
+    assert.strictEqual(scheduled.length, 2, "only the second client's own nudge is left");
+    assert.strictEqual(heard(control).at(-1).type, "connected");
+  });
 });
 
 it.effect("a new server data socket replaces the previous one with 1008", () =>
@@ -297,9 +373,8 @@ it.effect("60 MiB that a client is slow to read wait for it", () =>
   Effect.gen(function* () {
     const relayed = yield* Queue.unbounded<Frame>();
     const { url } = yield* Local.serve({ observe: ({ data }) => Queue.offerUnsafe(relayed, data) });
-    const { host, hostname, port, pathname, search } = new URL(
-      relayUrl(url, mac, { role: "client", connectionId: id("phone") }),
-    );
+    const dial = { url: relayUrl(url, mac, { role: "client", connectionId: id("phone") }) };
+    const { hostname, port } = new URL(dial.url);
     const upgraded = yield* Deferred.make<void>();
     const drained = yield* Deferred.make<void>();
     const sent = 3 * 20 * 1024 * 1024;
@@ -311,17 +386,7 @@ it.effect("60 MiB that a client is slow to read wait for it", () =>
           port: Number(port),
           socket: {
             open: (socket) => {
-              socket.write(
-                [
-                  `GET ${pathname}${search} HTTP/1.1`,
-                  `Host: ${host}`,
-                  "Upgrade: websocket",
-                  "Connection: Upgrade",
-                  "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==",
-                  "Sec-WebSocket-Version: 13",
-                  "\r\n",
-                ].join("\r\n"),
-              );
+              socket.write(upgradeRequest(dial));
             },
             data: (socket, chunk) => {
               if (received === 0) {

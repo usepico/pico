@@ -22,7 +22,8 @@ export interface Target {
 export interface Host<S> {
   readonly accept: (socket: S, tags: ReadonlyArray<string>, peer: Peer) => void;
   readonly sockets: (tag: string) => ReadonlyArray<S>;
-  readonly peer: (socket: S) => Peer;
+  readonly peer: (socket: S) => Peer | undefined;
+  readonly leave: (socket: S) => Peer | undefined;
   readonly send: (socket: S, frame: Frame) => void;
   readonly close: (socket: S, code: number, reason: string) => void;
   readonly schedule: (delay: Duration.Duration, run: () => void) => void;
@@ -107,7 +108,7 @@ export function makeRoom<S>(host: Host<S>): Room<S> {
   const connectionIds = () =>
     host.sockets("client").flatMap((socket) => {
       const peer = host.peer(socket);
-      return peer.role === "client" ? [peer.connectionId] : [];
+      return peer?.role === "client" ? [peer.connectionId] : [];
     });
 
   const notifyControl = (message: ControlMessage) => {
@@ -120,13 +121,45 @@ export function makeRoom<S>(host: Host<S>): Room<S> {
       ? reject(409, "Connection id in use")
       : undefined;
 
+  const departed = (peer: Peer) => {
+    switch (peer.role) {
+      case "control":
+        return;
+      case "server":
+        if (host.sockets(serverTag(peer.connectionId)).length > 0) return;
+        for (const client of host.sockets(clientTag(peer.connectionId))) {
+          end(client, 1012, "Server disconnected");
+        }
+        return;
+      case "client":
+        takePending(peer.connectionId);
+        for (const server of host.sockets(serverTag(peer.connectionId))) {
+          end(server, 1001, "Client disconnected");
+        }
+        notifyControl({ type: "disconnected", connectionId: peer.connectionId });
+        return;
+    }
+  };
+
+  const close = (socket: S) => {
+    const peer = host.leave(socket);
+    if (peer !== undefined) departed(peer);
+  };
+
+  // A peer may never answer the close frame, so the socket leaves the room before it is sent.
+  const end = (socket: S, code: number, reason: string) => {
+    close(socket);
+    host.close(socket, code, reason);
+  };
+
   const whileAwaitingServer = (
+    client: S,
     connectionId: ConnectionId,
     delay: Duration.Duration,
     act: () => void,
   ) =>
     host.schedule(delay, () => {
-      if (host.sockets(clientTag(connectionId)).length === 0) return;
+      if (host.peer(client) === undefined) return;
       if (host.sockets(serverTag(connectionId)).length > 0) return;
       act();
     });
@@ -136,14 +169,14 @@ export function makeRoom<S>(host: Host<S>): Room<S> {
       case "control": {
         const previous = host.sockets(controlTag);
         host.accept(socket, [controlTag], peer);
-        for (const replaced of previous) host.close(replaced, 1008, "Replaced by new connection");
+        for (const replaced of previous) end(replaced, 1008, "Replaced by new connection");
         host.send(socket, encodeControl({ type: "sync", connectionIds: connectionIds() }));
         return;
       }
       case "server": {
         const previous = host.sockets(serverTag(peer.connectionId));
         host.accept(socket, ["server", serverTag(peer.connectionId)], peer);
-        for (const replaced of previous) host.close(replaced, 1008, "Replaced by new connection");
+        for (const replaced of previous) end(replaced, 1008, "Replaced by new connection");
         const frames = takePending(peer.connectionId);
         for (const frame of frames) host.send(socket, frame);
         return;
@@ -152,11 +185,11 @@ export function makeRoom<S>(host: Host<S>): Room<S> {
         const { connectionId } = peer;
         host.accept(socket, ["client", clientTag(connectionId)], peer);
         notifyControl({ type: "connected", connectionId });
-        whileAwaitingServer(connectionId, nudgeDelay, () => {
+        whileAwaitingServer(socket, connectionId, nudgeDelay, () => {
           notifyControl({ type: "sync", connectionIds: connectionIds() });
-          whileAwaitingServer(connectionId, resetDelay, () => {
+          whileAwaitingServer(socket, connectionId, resetDelay, () => {
             for (const control of host.sockets(controlTag)) {
-              host.close(control, 1011, "Control unresponsive");
+              end(control, 1011, "Control unresponsive");
             }
           });
         });
@@ -167,6 +200,7 @@ export function makeRoom<S>(host: Host<S>): Room<S> {
 
   const message = (socket: S, frame: Frame) => {
     const peer = host.peer(socket);
+    if (peer === undefined) return;
     switch (peer.role) {
       case "control":
         return;
@@ -186,8 +220,7 @@ export function makeRoom<S>(host: Host<S>): Room<S> {
           buffered.bytes + bytes > pendingConnectionBytes ||
           pendingBytes + bytes > pendingRoomBytes
         ) {
-          takePending(peer.connectionId);
-          host.close(socket, 1009, "Too much buffered before the server connected");
+          end(socket, 1009, "Too much buffered before the server connected");
           return;
         }
         buffered.frames.push(frame);
@@ -199,31 +232,10 @@ export function makeRoom<S>(host: Host<S>): Room<S> {
     }
   };
 
-  const close = (socket: S) => {
-    const peer = host.peer(socket);
-    switch (peer.role) {
-      case "control":
-        return;
-      case "server":
-        if (host.sockets(serverTag(peer.connectionId)).some((other) => other !== socket)) return;
-        for (const client of host.sockets(clientTag(peer.connectionId))) {
-          host.close(client, 1012, "Server disconnected");
-        }
-        return;
-      case "client":
-        takePending(peer.connectionId);
-        for (const server of host.sockets(serverTag(peer.connectionId))) {
-          host.close(server, 1001, "Client disconnected");
-        }
-        notifyControl({ type: "disconnected", connectionId: peer.connectionId });
-        return;
-    }
-  };
-
   for (const socket of host.sockets("client")) {
     const peer = host.peer(socket);
-    if (peer.role === "client" && host.sockets(serverTag(peer.connectionId)).length === 0) {
-      host.close(socket, 1012, "Relay restarted before the server connected");
+    if (peer?.role === "client" && host.sockets(serverTag(peer.connectionId)).length === 0) {
+      end(socket, 1012, "Relay restarted before the server connected");
     }
   }
 

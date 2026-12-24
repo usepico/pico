@@ -155,9 +155,13 @@ export const accept = ({
         Schema.encodeEffect(authReply)(message).pipe(Effect.orDie, Effect.flatMap(channel.write));
       return {
         auth,
-        admit: (admission) => Effect.as(reply(admission), channel.socket),
+        admit: (admission) =>
+          reply(admission).pipe(
+            Effect.as(channel.socket),
+            Effect.onError((cause) => Scope.close(scope, Exit.failCause(cause))),
+          ),
         reject: (reason) =>
-          Effect.andThen(reply({ _tag: "Rejected", reason }), Scope.close(scope, Exit.void)),
+          reply({ _tag: "Rejected", reason }).pipe(Effect.ensuring(Scope.close(scope, Exit.void))),
       };
     }),
   );

@@ -35,7 +35,7 @@ export const entry = (
   data: Schema.Json,
   key: string | null = null,
   at = 0,
-) => Schema.decodeUnknownSync(Entry)({ seq: ++seq, session, at, kind, key, data });
+) => Schema.decodeSync(Entry)({ seq: ++seq, session, at, kind, key, data });
 
 export const model = { provider: "anthropic", model: "claude-fable-5" };
 const usage = { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 };

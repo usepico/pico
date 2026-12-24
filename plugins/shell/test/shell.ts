@@ -164,7 +164,7 @@ export const commandDirs = (dir: string) =>
       for (const id of yield* fs.readDirectory(`${root}/${group}`)) {
         const path = `${root}/${group}/${id}`;
         if (!(yield* fs.exists(`${path}/pid`))) continue;
-        const { command } = Schema.decodeUnknownSync(Meta)(
+        const { command } = yield* Schema.decodeEffect(Meta)(
           yield* fs.readFileString(`${path}/meta.json`),
         );
         const pid = Number((yield* fs.readFileString(`${path}/pid`)).trim());

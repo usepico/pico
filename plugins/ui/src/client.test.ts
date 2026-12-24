@@ -18,7 +18,7 @@ it("gives a plugin's front-end code Daemon, Layout, Theme, UiHook and UiPlugin a
 
 it("issues Layout.open with the props in their encoded form, so a tab whose plugin is away keeps props its plugin can read", () => {
   class Counter extends Feature.Service<Counter>()("acme/count/item", {
-    props: Schema.Struct({ id: Schema.NumberFromString }),
+    props: Schema.Struct({ id: Schema.FiniteFromString }),
   }) {}
   expect(Client.Layout.open(Counter, { id: 7 }, { where: "beside" }).args).toStrictEqual({
     feature: "acme/count/item",

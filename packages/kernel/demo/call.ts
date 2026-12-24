@@ -44,7 +44,7 @@ const JobsApi = Plugin.api("acme/jobs", {
       description: "Count down from the given number to 1.",
       stream: true,
       input: Schema.Struct({ from: Schema.Int }),
-      output: Schema.NumberFromString,
+      output: Schema.FiniteFromString,
     }),
   },
 });

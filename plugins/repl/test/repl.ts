@@ -220,15 +220,13 @@ export const ask = (session: SessionId, cwd: string, text: string) =>
     yield* Actions.call(LoopApi.actions.send, { session, id: I1, text });
   });
 
+const alive = (pid: number) => Effect.isSuccess(Effect.try(() => process.kill(pid, 0)));
+
 // Whether a process with this pid runs, waiting up to 2 seconds for one that was killed to go.
 export const runs = (pid: number) =>
   Effect.gen(function* () {
     for (let tries = 0; tries < 40; tries++) {
-      try {
-        process.kill(pid, 0);
-      } catch {
-        return false;
-      }
+      if (!(yield* alive(pid))) return false;
       yield* Effect.sleep(Duration.millis(50));
     }
     return true;
@@ -251,11 +249,7 @@ export const exits = (pid: number) =>
   Effect.gen(function* () {
     if (!isPid(pid)) return yield* Effect.die(new Error(`not a pid: ${pid}`));
     for (;;) {
-      try {
-        process.kill(pid, 0);
-      } catch {
-        return;
-      }
+      if (!(yield* alive(pid))) return;
       yield* Effect.sleep(Duration.millis(50));
     }
   });

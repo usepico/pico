@@ -272,8 +272,8 @@ catcher = { test = 'plugins/ui/desktop/scripts/install-electron.test.ts', title 
 [[mutant]]
 id = 'desktop worker: a worker that cannot open the database says nothing'
 file = 'plugins/ui/desktop/src/page/worker.ts'
-find = 'self.postMessage(Schema.encodeSync(WorkerFailed)(["failed", String(Cause.squash(cause))])),'
-replace = 'void cause,'
+find = 'Effect.map((message) => self.postMessage(message)),'
+replace = 'Effect.asVoid,'
 catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = 'says the device database could not open, rather than staying blank, when another window of the app holds it' }
 
 [[mutant]]
@@ -822,7 +822,7 @@ catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vit
 id = 'desktop layout: the + menu lists Features that need props'
 file = 'plugins/ui/desktop/src/page/layout/menu.ts'
 find = '''              Option.flatMap(
-                Schema.decodeUnknownOption(feature.props)({}),
+                Schema.decodeOption(feature.props)({}),
                 Schema.encodeUnknownOption(feature.props),
               ),'''
 replace = '              Option.some<unknown>({}),'
@@ -1039,10 +1039,10 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = 
 id = 'desktop layout: the + menu opens a Feature with its decoded props, not encoded as Layout.open does'
 file = 'plugins/ui/desktop/src/page/layout/menu.ts'
 find = '''              Option.flatMap(
-                Schema.decodeUnknownOption(feature.props)({}),
+                Schema.decodeOption(feature.props)({}),
                 Schema.encodeUnknownOption(feature.props),
               ),'''
-replace = '''              Option.flatMap(Schema.decodeUnknownOption(feature.props)({}), (props) => Option.some<unknown>(props)),'''
+replace = '''              Option.flatMap(Schema.decodeOption(feature.props)({}), (props) => Option.some<unknown>(props)),'''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "opens from a Panel's + menu, opened before the plugins arrive, a Feature with the props its schema decodes from none, as the tab Layout.open opens with those props, and offers no Feature whose props need a field" }
 
 [[mutant]]

@@ -163,20 +163,16 @@ describe("pico/kernel/action-call", () => {
         const fiber = yield* Effect.forkChild(
           driven(
             [entry(probe(lines)), entry(Plugin.define(GuardA, { setup: onActionCall(faulty) }))],
-            Effect.flatMap(
-              Effect.all(
-                ["fail", "throw", "nan", "slow"].map((text) =>
-                  Kernel.call(note, { text }, { id: CallId.make(text) }),
-                ),
+            Effect.zipWith(
+              Effect.forEach(
+                ["fail", "throw", "nan", "slow"],
+                (text) => Kernel.call(note, { text }, { id: CallId.make(text) }),
                 { concurrency: "unbounded" },
               ),
-              (outcomes) =>
-                Effect.map(
-                  Effect.forEach(["fail", "throw", "nan", "slow"], (id) =>
-                    Kernel.call(note, { text: "ok" }, { id: CallId.make(id) }),
-                  ),
-                  (again) => [...outcomes, ...again],
-                ),
+              Effect.forEach(["fail", "throw", "nan", "slow"], (id) =>
+                Kernel.call(note, { text: "ok" }, { id: CallId.make(id) }),
+              ),
+              (outcomes, again) => [...outcomes, ...again],
             ),
           ),
         );

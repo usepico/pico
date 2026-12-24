@@ -15,7 +15,7 @@ const formatter = SchemaIssue.makeFormatterStandardSchemaV1();
 // Decodes a pico.toml table with the options the host decodes settings with.
 const decisionFor = (table: Readonly<Record<string, unknown>>) =>
   Effect.sync(() => {
-    const decoded = SchemaParser.decodeUnknownResult(profiles.settings ?? Schema.Never, {
+    const decoded = SchemaParser.decodeResult(profiles.settings ?? Schema.Never, {
       onExcessProperty: "error",
       errors: "all",
     })(table);

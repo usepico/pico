@@ -5,7 +5,10 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { Action, ActionFailed, Denied, Plugin } from "@usepico/kernel-api";
 
-class Impostor extends Schema.TaggedError<Impostor>()("ActionFailed", { reason: Schema.String }) {}
+class Impostor extends Schema.TaggedError<Impostor, { readonly brand: unique symbol }>()(
+  "ActionFailed",
+  { reason: Schema.String },
+) {}
 
 const fail = Action.command({ description: "Fail.", output: Schema.Struct({}) });
 const stream = Action.query({ description: "Fail a stream.", stream: true, output: Schema.Int });

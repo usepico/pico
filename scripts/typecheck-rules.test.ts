@@ -4,34 +4,41 @@ import { dirname, join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 
 const repo = join(import.meta.dirname, "..");
+const desktop = "plugins/ui/desktop";
 const roots: string[] = [];
 
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
-// Typechecks the given files with the repo's tsconfig and returns whether it passed and one
-// "<file>:<line> <diagnostic>" line per error, where an Effect diagnostic is named by its rule.
+// Runs the repo's typecheck script with its tsconfig files on the given files and returns whether it
+// passed and one "<file>:<line> <diagnostic>" line per error or suggestion, where an Effect
+// diagnostic is named by its rule.
 const typecheck = (files: Record<string, string>) => {
   const root = mkdtempSync(join(tmpdir(), "typecheck-rules-"));
   roots.push(root);
-  for (const config of ["tsconfig.base.json", "tsconfig.json"])
+  mkdirSync(join(root, desktop), { recursive: true });
+  for (const config of [
+    "package.json",
+    "tsconfig.base.json",
+    "tsconfig.json",
+    `${desktop}/tsconfig.json`,
+  ])
     copyFileSync(join(repo, config), join(root, config));
-  writeFileSync(join(root, "package.json"), JSON.stringify({ type: "module" }));
   symlinkSync(join(repo, "node_modules"), join(root, "node_modules"));
-  for (const [path, text] of Object.entries(files)) {
+  // tsc fails a project that has no files.
+  const all = { [`${desktop}/src/empty.ts`]: "export {};\n", ...files };
+  for (const [path, text] of Object.entries(all)) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), text);
   }
-  const result = Bun.spawnSync(
-    [join(repo, "node_modules", ".bin", "effect-tsgo"), "tsc", "--noEmit", "-p", "tsconfig.json"],
-    { cwd: root },
-  );
+  const result = Bun.spawnSync([process.execPath, "run", "typecheck"], { cwd: root });
   const errors = result.stdout
     .toString()
     .split("\n")
     .flatMap((line) => {
-      const match = /^(.+?)\((\d+),\d+\): error (TS\d+):.*?(?: effect\((\w+)\))?$/u.exec(line);
+      const match =
+        /^(.+?)\((\d+),\d+\): (?:error|suggestion) (TS\d+):.*?(?: effect\((\w+)\))?$/u.exec(line);
       return match === null ? [] : [`${match[1]}:${match[2]} ${match[4] ?? match[3]}`];
     });
   return { passed: result.exitCode === 0, errors };
@@ -81,6 +88,40 @@ export const stamp = Effect.gen(function* () {
 });
 `,
       "scripts/tool.ts": `import * as Fs from "node:fs";\nconsole.log(Fs.existsSync("."));\n`,
+    }),
+  ).toEqual({ passed: true, errors: [] });
+}, 30_000);
+
+it("fails an Effect suggestion", () => {
+  expect(
+    typecheck({
+      "packages/kernel/src/some.ts": `import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+export const some = Effect.map(Effect.succeed(1), Option.some);
+`,
+    }),
+  ).toEqual({ passed: false, errors: ["packages/kernel/src/some.ts:3 mapSomeToAsSome"] });
+}, 30_000);
+
+it("fails an Effect suggestion in the desktop app, which has a tsconfig of its own", () => {
+  expect(
+    typecheck({
+      "packages/kernel/src/count.ts": "export const count: number = 1;\n",
+      "plugins/ui/desktop/src/some.ts": `import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+export const some = Effect.map(Effect.succeed(1), Option.some);
+`,
+    }),
+  ).toEqual({ passed: false, errors: ["plugins/ui/desktop/src/some.ts:3 mapSomeToAsSome"] });
+}, 30_000);
+
+it("passes a flatMap whose ternary keeps its value or fails", () => {
+  expect(
+    typecheck({
+      "packages/kernel/src/positive.ts": `import * as Effect from "effect/Effect";
+export const positive = (x: Effect.Effect<number>) =>
+  Effect.flatMap(x, (n) => (n > 0 ? Effect.succeed(n) : Effect.fail("no")));
+`,
     }),
   ).toEqual({ passed: true, errors: [] });
 }, 30_000);

@@ -62,8 +62,8 @@ catcher = { test = 'packages/host/src/plan.test.ts', title = 'turns off a plugin
 [[mutant]]
 id = 'host: settings decode synchronously'
 file = 'packages/host/src/plan.ts'
-find = 'return SchemaParser.decodeUnknownEffect(codec, strict)(table).pipe(Effect.mapError(messageOf));'
-replace = 'return Effect.fromResult(SchemaParser.decodeUnknownResult(codec, strict)(table)).pipe(Effect.mapError(messageOf));'
+find = 'return SchemaParser.decodeEffect(codec, strict)(table).pipe(Effect.mapError(messageOf));'
+replace = 'return Effect.fromResult(SchemaParser.decodeResult(codec, strict)(table)).pipe(Effect.mapError(messageOf));'
 catcher = { test = 'packages/host/src/pico-toml.test.ts', title = 'decodes settings through a codec whose transformation is an effect' }
 
 [[mutant]]
@@ -174,9 +174,9 @@ file = 'packages/host/src/plan.ts'
 find = '''
     if (excess.length > 0)
       return Effect.fail(excess.map((key) => `${key}: Expected no excess property`).join("; "));
-    return SchemaParser.decodeUnknownEffect(codec, strict)(table).pipe(Effect.mapError(messageOf));'''
+    return SchemaParser.decodeEffect(codec, strict)(table).pipe(Effect.mapError(messageOf));'''
 replace = '''
-    return SchemaParser.decodeUnknownEffect(codec, strict)(table).pipe(
+    return SchemaParser.decodeEffect(codec, strict)(table).pipe(
       Effect.mapError(messageOf),
       Effect.andThen((decoded) =>
         excess.length > 0

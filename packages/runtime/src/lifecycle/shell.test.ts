@@ -188,7 +188,7 @@ describe("pico/shell on a compiled runtime under pico start, restart and stop", 
             within(
               Effect.flatMap(FileSystem.FileSystem, (fs) =>
                 Effect.flatMap(fs.exists(`${dirs[name].path}/exit`), (there) =>
-                  there ? fs.readFileString(`${dirs[name].path}/exit`) : Effect.succeed(undefined),
+                  there ? fs.readFileString(`${dirs[name].path}/exit`) : Effect.undefined,
                 ),
               ).pipe(Effect.provide(BunFileSystem.layer), Effect.orDie),
             );

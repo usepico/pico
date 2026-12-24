@@ -65,7 +65,7 @@ export const s1Entries: ReadonlyArray<NewEntry> = [
 
 // The entries as the transcript holds them when they are its first: seqs 1 to 17, a second apart.
 export const s1Stored: ReadonlyArray<Entry> = s1Entries.map(({ kind, key, data }, index) =>
-  Schema.decodeUnknownSync(Entry)({
+  Schema.decodeSync(Entry)({
     seq: index + 1,
     session: s1,
     at: index * 1000,

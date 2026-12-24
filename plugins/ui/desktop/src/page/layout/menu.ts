@@ -47,7 +47,7 @@ export const makeMenu = (parent: HTMLElement) => {
         : plugin.tabs.flatMap((feature) =>
             Option.match(
               Option.flatMap(
-                Schema.decodeUnknownOption(feature.props)({}),
+                Schema.decodeOption(feature.props)({}),
                 Schema.encodeUnknownOption(feature.props),
               ),
               {

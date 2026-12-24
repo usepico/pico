@@ -12,7 +12,7 @@ import { outlineEntry } from "./outline.ts";
 export const SeedData = Schema.Struct({
   kind: Schema.String,
   key: Schema.NullOr(Schema.String),
-  at: Schema.Number,
+  at: Schema.Finite,
   data: Schema.Json,
 });
 

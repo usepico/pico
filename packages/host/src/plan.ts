@@ -56,7 +56,7 @@ const settingsOf = (
     const excess = keysOfEmptyStructs(SchemaAST.toEncoded(codec.ast), table, []);
     if (excess.length > 0)
       return Effect.fail(excess.map((key) => `${key}: Expected no excess property`).join("; "));
-    return SchemaParser.decodeUnknownEffect(codec, strict)(table).pipe(Effect.mapError(messageOf));
+    return SchemaParser.decodeEffect(codec, strict)(table).pipe(Effect.mapError(messageOf));
   }).pipe(
     Effect.catchDefect((defect) =>
       Effect.fail(
@@ -71,7 +71,7 @@ const off = (reason: string): Decision => ({ _tag: "Off", reason });
 
 // What a table's enabled alone decides, which the host reads before it imports a plugin from disk.
 export const switchedOff = (table: Table): string | undefined => {
-  const onOff = SchemaParser.decodeUnknownResult(Switch)(table);
+  const onOff = SchemaParser.decodeResult(Switch)(table);
   if (Result.isFailure(onOff)) return `bad settings: ${messageOf(onOff.failure)}`;
   if (onOff.success.enabled === false) return "disabled in pico.toml";
   return undefined;

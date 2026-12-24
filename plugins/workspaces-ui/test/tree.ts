@@ -24,7 +24,7 @@ type Opened = Parameters<typeof Layout.make>[0];
 export const sessionId = (n: number) => SessionId.make(`01KDVDNA006WS0A7AS7VS1T4T${n}`);
 
 export const workspace = (n: number, name: string, archived = false) =>
-  Schema.decodeUnknownSync(Workspace)({
+  Schema.decodeSync(Workspace)({
     id: `01KDVDNA006WS0A7AS7VS1W0W${n}`,
     name,
     projects: [`/tmp/${name}`],
@@ -50,10 +50,11 @@ export const daemonDouble = Effect.gen(function* () {
   const children = yield* SubscriptionRef.make<ReadonlyArray<Pair>>([]);
   const sessions = yield* SubscriptionRef.make<ReadonlyArray<Listed>>([]);
   const opened: Array<Opened> = [];
+  const services = yield* Effect.context();
   const membersOf = (id: string) => {
     const found = members.get(id);
     if (found !== undefined) return found;
-    const made = Effect.runSync(SubscriptionRef.make<ReadonlyArray<SessionId>>([]));
+    const made = Effect.runSyncWith(services)(SubscriptionRef.make<ReadonlyArray<SessionId>>([]));
     members.set(id, made);
     return made;
   };

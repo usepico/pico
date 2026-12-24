@@ -1,6 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 import { warningsInto } from "@usepico/kernel/testing";
 import { Theme, UiPlugin } from "@usepico/ui/client";
@@ -17,7 +16,7 @@ const themedFrom = (tokens: Tokens, handlers: ReadonlyArray<ReturnType<typeof pl
   Effect.gen(function* () {
     const warnings: Array<string> = [];
     const runner = yield* Theme.runner.pipe(
-      Effect.provide(Layer.succeed(UiPlugin.Loaded, { changes: Stream.make({ handlers }) })),
+      Effect.provideService(UiPlugin.Loaded, { changes: Stream.make({ handlers }) }),
     );
     const [given] = yield* runner(Stream.make(tokens)).pipe(
       Stream.take(1),

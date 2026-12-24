@@ -173,7 +173,7 @@ export const repl = Plugin.define(ReplApi, {
                   // ones a later cell started.
                   if (epochs.get(session) !== epoch) {
                     if (live === undefined) kernel.kill();
-                    return yield* Effect.fail(ActionFailed.failed(goneText));
+                    return yield* ActionFailed.failed(goneText);
                   }
                   if (previous !== live) yield* stop(session, previous);
                   kernels.set(session, kernel);
@@ -188,9 +188,7 @@ export const repl = Plugin.define(ReplApi, {
                     stop(session, kernel),
                   );
                   const text = cellText({ lost: restarted, ...cell });
-                  return cell.ended._tag === "Ok"
-                    ? text
-                    : yield* Effect.fail(ActionFailed.failed(text));
+                  return cell.ended._tag === "Ok" ? text : yield* ActionFailed.failed(text);
                 }),
               );
             }).pipe(Effect.ensuring(Effect.sync(() => running.delete(call.id)))),

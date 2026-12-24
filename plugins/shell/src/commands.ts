@@ -66,7 +66,7 @@ export const store = (root: string) => {
         const fs = yield* FileSystem.FileSystem;
         const dir = commandDir(root, meta.session ?? undefined, id);
         yield* fs.makeDirectory(dir, { recursive: true });
-        yield* replaced(fs, `${dir}/meta.json`, Schema.encodeSync(MetaJson)(meta));
+        yield* replaced(fs, `${dir}/meta.json`, yield* Schema.encodeEffect(MetaJson)(meta));
         return dir;
       }).pipe(Effect.orDie),
     dir: (session: SessionId, id: JobId) => commandDir(root, session, id),
@@ -75,14 +75,14 @@ export const store = (root: string) => {
         const dir = commandDir(root, session, id);
         const meta = yield* textOf(`${dir}/meta.json`);
         const pid = ((yield* textOf(`${dir}/pid`)) ?? "").trim();
-        const decoded = Schema.decodeUnknownOption(MetaJson)(meta ?? "");
+        const decoded = Schema.decodeOption(MetaJson)(meta ?? "");
         return Option.isSome(decoded) && pidPattern.test(pid)
           ? ({ id, dir, meta: decoded.value, pid: Number(pid) } satisfies Command)
           : undefined;
       }).pipe(Effect.orDie),
     meta: (session: SessionId, id: JobId) =>
       Effect.map(textOf(`${commandDir(root, session, id)}/meta.json`), (text) =>
-        Option.getOrUndefined(Schema.decodeUnknownOption(MetaJson)(text ?? "")),
+        Option.getOrUndefined(Schema.decodeOption(MetaJson)(text ?? "")),
       ).pipe(Effect.orDie),
     pid: (dir: string) =>
       Effect.map(textOf(`${dir}/pid`), (text) => {
@@ -106,10 +106,10 @@ export const store = (root: string) => {
       if (!(yield* fs.exists(dir))) return [];
       const found: Array<{ readonly id: JobId; readonly session: SessionId }> = [];
       for (const name of (yield* fs.readDirectory(dir)).toSorted()) {
-        const id = Schema.decodeUnknownOption(JobId)(name);
+        const id = Schema.decodeOption(JobId)(name);
         if (Option.isNone(id)) continue;
         const text = yield* Effect.orElseSucceed(textOf(`${dir}/${name}`), () => undefined);
-        const session = Schema.decodeUnknownOption(SessionId)((text ?? "").trim());
+        const session = Schema.decodeOption(SessionId)((text ?? "").trim());
         if (Option.isSome(session)) found.push({ id: id.value, session: session.value });
       }
       return found;

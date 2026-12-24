@@ -19,8 +19,7 @@ const takeKernel = Effect.asVoid(Effect.service(Kernel));
 const recordThroughServiceOption = (text: string) =>
   Effect.gen(function* () {
     const kernel = yield* Effect.serviceOption(Kernel);
-    if (Option.isNone(kernel))
-      return yield* Effect.fail(ActionFailed.failed("no Kernel to record with"));
+    if (Option.isNone(kernel)) return yield* ActionFailed.failed("no Kernel to record with");
     const outcome = yield* kernel.value.call("test/declared/record", { entry: text });
     yield* failOnFailure("test/declared/record")(outcome);
   });

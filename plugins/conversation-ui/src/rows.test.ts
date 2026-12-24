@@ -22,7 +22,7 @@ const entry = (
   kind: string,
   data: Schema.Json,
   key: string | null = null,
-) => Schema.decodeUnknownSync(Entry)({ seq, session, at, kind, key, data });
+) => Schema.decodeSync(Entry)({ seq, session, at, kind, key, data });
 
 const reply = (seq: number, at: number, content: ReadonlyArray<Schema.Json>) =>
   entry(seq, at, "model-result", { _tag: "Reply", model, content, stop: "end", usage, seen: 1 });
@@ -37,7 +37,7 @@ const input = (seq: number, at: number, text: string, notice?: true) =>
   );
 
 const row = (key: string, type: string, seqs: ReadonlyArray<number>, data: Schema.Json): Row =>
-  Schema.decodeUnknownSync(Row)({ key, type, seqs, data });
+  Schema.decodeSync(Row)({ key, type, seqs, data });
 
 const folded = (entries: ReadonlyArray<Entry>) => foldRows(seedRows(entries));
 

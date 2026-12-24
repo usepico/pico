@@ -2,7 +2,7 @@ import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
-import { makeDirectory, readFile, writeFile } from "../test/daemon.ts";
+import { makeDirectory, readFile, writeFile } from "@usepico/ui-page/testing";
 import { BuiltApp, envWith, openApp, quit, type Window } from "../test/electron.ts";
 import {
   openFromMenu,

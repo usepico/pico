@@ -56,7 +56,7 @@ describe("pico/relay's connection to the relay", () => {
   );
 
   it.effect(
-    "stays open while the relay answers its pings, and is dialed again after 6 seconds without an answer, as is a phone's connection cut",
+    "stays open while the relay answers its pings, and is dialed again once three in a row went unanswered, when a phone's connection is cut too",
     () =>
       Effect.gen(function* () {
         const { pico, proxy, direct } = yield* paired();
@@ -66,9 +66,9 @@ describe("pico/relay's connection to the relay", () => {
         expect(proxy.links("control")).toHaveLength(1);
         expect(proxy.open("server")).toHaveLength(1);
         yield* proxy.silence;
-        yield* elapse(Duration.seconds(5));
+        yield* elapse(Duration.seconds(7));
         expect(proxy.links("control")).toHaveLength(1);
-        yield* elapse(Duration.seconds(4));
+        yield* elapse(Duration.seconds(2));
         yield* until(() => proxy.links("control").length === 2);
         yield* until(() => proxy.open("control").length === 1 && proxy.open("server").length === 0);
         const phone = yield* resumeClient(link, credential, direct);

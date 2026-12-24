@@ -1,7 +1,7 @@
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 
-// Three missed pings are noticed in 6 seconds, so a phone that dials as the relay goes silent still
+// Three missed pings are noticed within 8 seconds, so a phone that dials as the relay goes silent still
 // gets through within the 15 seconds it gives its handshake.
 const interval = Duration.seconds(2);
 const missedPings = 3;

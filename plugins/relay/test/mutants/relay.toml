@@ -354,14 +354,14 @@ id = 'relay: a silent relay is not noticed'
 file = 'plugins/relay/src/control.ts'
 find = 'Effect.as(untilSilent(ws), "it stopped answering")'
 replace = 'Effect.never'
-catcher = { test = 'plugins/relay/src/control.test.ts', title = "stays open while the relay answers its pings, and is dialed again after 6 seconds without an answer, as is a phone's connection cut" }
+catcher = { test = 'plugins/relay/src/control.test.ts', title = "stays open while the relay answers its pings, and is dialed again once three in a row went unanswered, when a phone's connection is cut too" }
 
 [[mutant]]
 id = "relay: a phone's silent connection is kept"
 file = 'plugins/relay/src/connections.ts'
 find = 'silent = untilSilent(ws);'
 replace = 'silent = Effect.never;'
-catcher = { test = 'plugins/relay/src/control.test.ts', title = "stays open while the relay answers its pings, and is dialed again after 6 seconds without an answer, as is a phone's connection cut" }
+catcher = { test = 'plugins/relay/src/control.test.ts', title = "stays open while the relay answers its pings, and is dialed again once three in a row went unanswered, when a phone's connection is cut too" }
 
 [[mutant]]
 id = 'relay: pongs are not heard'
@@ -370,21 +370,21 @@ find = '''
         ws.addEventListener("pong", hear);
 '''
 replace = ''
-catcher = { test = 'plugins/relay/src/control.test.ts', title = "stays open while the relay answers its pings, and is dialed again after 6 seconds without an answer, as is a phone's connection cut" }
+catcher = { test = 'plugins/relay/src/control.test.ts', title = "stays open while the relay answers its pings, and is dialed again once three in a row went unanswered, when a phone's connection is cut too" }
 
 [[mutant]]
 id = 'relay: silence is noticed after 20 seconds'
 file = 'plugins/relay/src/liveness.ts'
 find = 'const missedPings = 3;'
 replace = 'const missedPings = 10;'
-catcher = { test = 'plugins/relay/src/control.test.ts', title = "stays open while the relay answers its pings, and is dialed again after 6 seconds without an answer, as is a phone's connection cut" }
+catcher = { test = 'plugins/relay/src/control.test.ts', title = "stays open while the relay answers its pings, and is dialed again once three in a row went unanswered, when a phone's connection is cut too" }
 
 [[mutant]]
 id = 'relay: silence is noticed after 4 seconds'
 file = 'plugins/relay/src/liveness.ts'
 find = 'const missedPings = 3;'
 replace = 'const missedPings = 2;'
-catcher = { test = 'plugins/relay/src/control.test.ts', title = "stays open while the relay answers its pings, and is dialed again after 6 seconds without an answer, as is a phone's connection cut" }
+catcher = { test = 'plugins/relay/src/control.test.ts', title = "stays open while the relay answers its pings, and is dialed again once three in a row went unanswered, when a phone's connection is cut too" }
 
 [[mutant]]
 id = 'relay: a phone already connected is dialed again'

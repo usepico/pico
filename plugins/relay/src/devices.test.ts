@@ -50,7 +50,10 @@ describe("a paired phone's credential", () => {
       yield* TestClock.adjust("1 seconds");
       const { token } = other.credential;
       expect(yield* rejection(resume(link, { ...credential, token }))).toBe("unknown");
-      expect((yield* pico.devices).map(({ lastSeenAt }) => lastSeenAt)).toStrictEqual([0, 0]);
+      expect(yield* pico.devices).toMatchObject([
+        { name: "phone", lastSeenAt: 0 },
+        { name: "other", lastSeenAt: 0 },
+      ]);
     }).pipe(Effect.scoped),
   );
 });

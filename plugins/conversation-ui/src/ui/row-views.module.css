@@ -103,6 +103,11 @@
   overflow: auto;
 }
 
+.missing {
+  color: var(--muted-foreground);
+  font-family: var(--font-sans);
+}
+
 .block::before {
   content: attr(aria-label);
   display: block;
@@ -113,6 +118,34 @@
 
 .failed {
   color: var(--destructive);
+}
+
+.problem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0;
+}
+
+.problem p {
+  margin: 0;
+  font-size: 12px;
+}
+
+.retry {
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) - 2px);
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.retry:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
 }
 
 .action {

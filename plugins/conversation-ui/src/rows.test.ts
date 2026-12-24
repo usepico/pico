@@ -3,7 +3,14 @@ import * as Schema from "effect/Schema";
 import { Entry } from "@usepico/transcript/api";
 import { Row, Rows } from "@usepico/conversation-ui/api";
 import { duration, workedLabel } from "@usepico/conversation-ui/duration";
-import { foldRows, seedRows, textOf, withEntries } from "@usepico/conversation-ui/rows";
+import { outlined } from "@usepico/conversation-ui/outline";
+import {
+  foldRows,
+  seedRows,
+  textOf,
+  withDetails,
+  withEntries,
+} from "@usepico/conversation-ui/rows";
 
 const session = "01KDVDNA006WS0A7AS7VS1T4T1";
 const model = { provider: "anthropic", model: "claude-fable-5" };
@@ -57,12 +64,13 @@ describe("the seed rows", () => {
     ]);
   });
 
-  it("hold each entry once when follow starts over from the first entry or in the middle of a group", () => {
-    const [a, b, c] = [1, 2, 3].map((seq) => entry(seq, 0, "acme-note", { seq }));
-    if (a === undefined || b === undefined || c === undefined) throw new Error("no entries");
-    const held = withEntries([], [a, b, a, b, c]);
-    expect(held.map(({ seq }) => seq)).toStrictEqual([1, 2, 3]);
-    expect(withEntries(held, [a, b])).toBe(held);
+  it("hold each entry once when the outline starts over from the first entry, and keep the content that was fetched for one", () => {
+    const work = reply(1, 0, [{ type: "thinking", text: "hmm" }]);
+    const later = [2, 3].map((seq) => entry(seq, 0, "acme-note", { seq }));
+    const held = withDetails(withEntries([], [outlined(work), ...later.slice(0, 1)]), [work]);
+    const again = withEntries(held, [outlined(work), ...later]);
+    expect(again).toStrictEqual([work, ...later]);
+    expect(withEntries(again, [outlined(work)])).toBe(again);
   });
 });
 
@@ -97,6 +105,52 @@ describe("pico/conversation-ui's init handler", () => {
       }),
       row("6:0", "pico/conversation-ui/assistant", [6], { text: "Fixed." }),
     ]);
+  });
+
+  it("folds the outline's entries into the same rows, where the text, input and result that did not cross are absent, while an empty text that was fetched is there", () => {
+    const entries = [
+      input(1, 1000, "go"),
+      reply(2, 2000, [
+        { type: "thinking", text: "" },
+        { type: "call", id: "a", name: "bash", input: { command: "ls" } },
+        { type: "call", id: "b", name: "read", input: {} },
+      ]),
+      entry(3, 3000, "tool-result", { call: "a", failed: true, text: "no", output: null }),
+      reply(4, 4000, [{ type: "text", text: "Done" }]),
+    ];
+    const steps = (thinking: Schema.Json, bash: Schema.Json, read: Schema.Json) => [
+      row("1", "pico/conversation-ui/user", [1], { text: "go" }),
+      row("2:0", "pico/conversation-ui/steps", [2, 3], {
+        items: [
+          row("2:0", "pico/conversation-ui/thinking", [2], thinking),
+          row("2:1", "pico/conversation-ui/tool-call", [2, 3], bash),
+          row("2:2", "pico/conversation-ui/tool-call", [2], read),
+        ],
+        openedAt: 1000,
+        closedAt: 4000,
+      }),
+      row("4:0", "pico/conversation-ui/assistant", [4], { text: "Done" }),
+    ];
+    const outline = entries.map(outlined);
+    expect(folded(outline)).toStrictEqual(
+      steps(
+        {},
+        { id: "a", name: "bash", result: { failed: true } },
+        { id: "b", name: "read", result: null },
+      ),
+    );
+    expect(folded(withDetails(outline, entries))).toStrictEqual(
+      steps(
+        { text: "" },
+        {
+          id: "a",
+          name: "bash",
+          input: { command: "ls" },
+          result: { failed: true, text: "no", output: null },
+        },
+        { id: "b", name: "read", input: {}, result: null },
+      ),
+    );
   });
 
   it("splits a model result into its parts in order, so text between tool calls shows and each run of steps is a row of its own", () => {

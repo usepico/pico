@@ -15,30 +15,18 @@ import {
   settled,
   typeInto,
 } from "@usepico/composer-ui/testing";
-import { clickText, daemonDouble, entry, listRenders, rowsOf, show } from "../test/conversation.ts";
-
-const s1 = sessionId(1);
-const model = { provider: "anthropic", model: "claude-fable-5" };
-const usage = { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 };
-
-const reply = (at: number, content: ReadonlyArray<Schema.Json>) =>
-  entry(
-    s1,
-    "model-result",
-    { _tag: "Reply", model, content, stop: "end", usage, seen: 1 },
-    null,
-    at,
-  );
-
-let inputs = 0;
-const said = (text: string, at = 0) =>
-  entry(
-    s1,
-    "input",
-    { from: "pico/server", text },
-    `01KDVDNAZ9GMVY4WD7SY5WW${String(++inputs).padStart(3, "0")}`,
-    at,
-  );
+import { s1 } from "@usepico/conversation-ui/testing";
+import {
+  clickText,
+  daemonDouble,
+  entry,
+  idle,
+  model,
+  reply,
+  rowsOf,
+  said,
+  show,
+} from "../test/conversation.ts";
 
 // A UI plugin that draws each acme-note entry as one row of its own type.
 const notesType = ActionName.make("acme/notes-ui/notes");
@@ -99,7 +87,7 @@ describe("the conversation", () => {
     () =>
       Effect.gen(function* () {
         const daemon = yield* daemonDouble;
-        yield* daemon.follow([
+        yield* daemon.commit([
           entry(s1, "model", { model }, "model", 1_000),
           said("fix it", 2_000),
           entry(s1, "run-start", {}, null, 3_000),
@@ -168,7 +156,7 @@ describe("the conversation", () => {
     () =>
       Effect.gen(function* () {
         const daemon = yield* daemonDouble;
-        yield* daemon.follow([
+        yield* daemon.commit([
           said("go", 0),
           entry(s1, "run-start", {}, null, 0),
           reply(0, [{ type: "thinking", text: "hmm" }]),
@@ -180,7 +168,7 @@ describe("the conversation", () => {
         expect(label()).toBe("Working · 1s");
         yield* settled(() => label() === "Working · 4s");
         expect(label()).toBe("Working · 4s");
-        yield* daemon.follow([reply(6_000, [{ type: "text", text: "done" }])]);
+        yield* daemon.commit([reply(6_000, [{ type: "text", text: "done" }])]);
         yield* settled(() => label() === "Worked for 6s");
         expect(label()).toBe("Worked for 6s");
       }).pipe(Effect.scoped),
@@ -189,7 +177,7 @@ describe("the conversation", () => {
   it.effect("says a run was interrupted, or that it failed and with what error", () =>
     Effect.gen(function* () {
       const daemon = yield* daemonDouble;
-      yield* daemon.follow([
+      yield* daemon.commit([
         said("one", 0),
         entry(s1, "run-end", { _tag: "Interrupted" }, null, 1_000),
         said("two", 2_000),
@@ -211,7 +199,7 @@ describe("the conversation", () => {
     () =>
       Effect.gen(function* () {
         const daemon = yield* daemonDouble;
-        yield* daemon.follow([said("hi"), entry(s1, "acme-note", { text: "a" })]);
+        yield* daemon.commit([said("hi"), entry(s1, "acme-note", { text: "a" })]);
         const { element, load } = yield* show(daemon, s1, [notesUi, squatterUi, brokenUi]);
         yield* settled(() => rowsOf(element).length === 2);
         expect(rowsOf(element)).toStrictEqual([
@@ -241,7 +229,7 @@ describe("the conversation", () => {
           ],
         });
         const daemon = yield* daemonDouble;
-        yield* daemon.follow([said("hi"), entry(s1, "rewind", { input: 1 })]);
+        yield* daemon.commit([said("hi"), entry(s1, "rewind", { input: 1 })]);
         const { element } = yield* show(daemon, s1, [garblerUi]);
         yield* settled(() => rowsOf(element)[0]?.endsWith('{"words":1}') === true);
         expect(rowsOf(element)).toStrictEqual([
@@ -261,7 +249,7 @@ describe("the conversation", () => {
     () =>
       Effect.gen(function* () {
         const daemon = yield* daemonDouble;
-        yield* daemon.follow([said("hi"), entry(s1, "acme-note", { text: "a" })]);
+        yield* daemon.commit([said("hi"), entry(s1, "acme-note", { text: "a" })]);
         const { element, load } = yield* show(daemon, s1);
         yield* settled(() => rowsOf(element).length === 2);
         yield* load([notesUi]);
@@ -274,44 +262,19 @@ describe("the conversation", () => {
   );
 
   it.effect(
-    "shows each entry once when follow starts over in the middle of a group it delivers",
+    "says Loading… until the outline's first item, then shows no rows and the message field for a session with no entries",
     () =>
       Effect.gen(function* () {
         const daemon = yield* daemonDouble;
-        const [a, b, c] = [1, 2, 3].map((i) => said(`m${i}`, i));
-        if (a === undefined || b === undefined || c === undefined) throw new Error("no entries");
-        yield* daemon.follow([a, b, a, b, c]);
         const { element } = yield* show(daemon, s1);
-        yield* settled(() => rowsOf(element).length >= 3);
-        expect(rowsOf(element)).toStrictEqual([
-          "pico/conversation-ui/user: User m1",
-          "pico/conversation-ui/user: User m2",
-          "pico/conversation-ui/user: User m3",
-        ]);
+        yield* idle;
+        expect(element.textContent).toContain("Loading…");
+        yield* daemon.commit([]);
+        yield* settled(() => element.querySelector('[aria-label="Conversation"] > ol') !== null);
+        expect(rowsOf(element)).toStrictEqual([]);
+        expect(element.textContent).not.toContain("Loading");
+        expect(messageField(element)).not.toBeNull();
       }).pipe(Effect.scoped),
-  );
-
-  it.effect("shows no rows and the message field for a session with no entries", () =>
-    Effect.gen(function* () {
-      const daemon = yield* daemonDouble;
-      const { element } = yield* show(daemon, s1);
-      yield* settled(() => element.querySelector('[aria-label="Conversation"] > ol') !== null);
-      expect(rowsOf(element)).toStrictEqual([]);
-      expect(element.textContent).not.toContain("Loading");
-      expect(messageField(element)).not.toBeNull();
-    }).pipe(Effect.scoped),
-  );
-
-  it.effect("shows a transcript that arrives one entry at a time in a few renders", () =>
-    Effect.gen(function* () {
-      const daemon = yield* daemonDouble;
-      const many = Array.from({ length: 500 }, (_, i) => entry(s1, "acme-note", { i }));
-      yield* daemon.follow(many);
-      const { element } = yield* show(daemon, s1);
-      const renders = yield* listRenders(element);
-      yield* settled(() => rowsOf(element).length === many.length);
-      expect(renders()).toBeLessThan(50);
-    }).pipe(Effect.scoped),
   );
 
   it.effect(
@@ -337,7 +300,7 @@ describe("the conversation", () => {
           { from: "pico/server", text: "while offline" },
           first.id,
         );
-        yield* daemon.follow([recorded]);
+        yield* daemon.commit([recorded]);
         yield* daemon.answerNext({ _tag: "Duplicate", seq: recorded.seq });
 
         click(element, '[aria-label="Unsent message"] button');
@@ -371,7 +334,7 @@ describe("the conversation", () => {
     () =>
       Effect.gen(function* () {
         const daemon = yield* daemonDouble;
-        yield* daemon.follow([said("hi")]);
+        yield* daemon.commit([said("hi")]);
         const { element } = yield* show(daemon, s1, [], [Composer]);
         yield* settled(() => rowsOf(element).length === 1);
         expect(rowsOf(element)).toStrictEqual(["pico/conversation-ui/user: User hi"]);

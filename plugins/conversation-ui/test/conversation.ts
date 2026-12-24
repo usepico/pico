@@ -1,9 +1,10 @@
 // Shows pico/conversation-ui's Conversation in a happy-dom element the way the window does: every
 // given UI plugin's Features in the root's context and their rows hook handlers in UiPlugin.Loaded,
-// which the test can change while the root keeps its context, over a Daemon double whose follow the
-// test feeds and whose pico/loop/send calls it records.
+// which the test can change while the root keeps its context, over a Daemon double whose transcript
+// the test fills, and whose details and pico/loop/send calls it records.
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Latch from "effect/Latch";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
@@ -12,14 +13,22 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as Query from "effect/ui/Query";
 import * as BrowserHost from "effect/ui/html/BrowserHost";
 import * as Html from "effect/ui/html/Html";
-import { composerUi, sendDouble } from "@usepico/composer-ui/testing";
+import { composerUi, sendDouble, settled } from "@usepico/composer-ui/testing";
 import { Conversation } from "@usepico/conversation-ui/api";
+import { outlined, withoutNative } from "@usepico/conversation-ui/outline";
+import { s1 } from "@usepico/conversation-ui/testing";
 import conversationUi from "@usepico/conversation-ui/ui";
 import { Entry, SessionId } from "@usepico/transcript/api";
-import { Daemon, Layout, UiPlugin } from "@usepico/ui/client";
+import { Daemon, type DaemonFailed, Layout, UiPlugin } from "@usepico/ui/client";
 import type { Element as DomElement, Window } from "happy-dom";
 
-let seq = 0;
+export type DetailsInput = {
+  readonly session: string;
+  readonly seqs: ReadonlyArray<number>;
+};
+
+// Above the seqs of s1Stored.
+let seq = 100;
 export const entry = (
   session: SessionId,
   kind: string,
@@ -27,6 +36,28 @@ export const entry = (
   key: string | null = null,
   at = 0,
 ) => Schema.decodeUnknownSync(Entry)({ seq: ++seq, session, at, kind, key, data });
+
+export const model = { provider: "anthropic", model: "claude-fable-5" };
+const usage = { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 };
+
+export const reply = (at: number, content: ReadonlyArray<Schema.Json>) =>
+  entry(
+    s1,
+    "model-result",
+    { _tag: "Reply", model, content, stop: "end", usage, seen: 1 },
+    null,
+    at,
+  );
+
+let inputs = 0;
+export const said = (text: string, at = 0) =>
+  entry(
+    s1,
+    "input",
+    { from: "pico/server", text },
+    `01KDVDNAZ9GMVY4WD7SY5WW${String(++inputs).padStart(3, "0")}`,
+    at,
+  );
 
 const Root = Html.component({
   name: "Root",
@@ -51,20 +82,61 @@ const contributionsOf = (plugins: ReadonlyArray<UiPlugin.Defined>): UiPlugin.Con
 });
 
 export const daemonDouble = Effect.gen(function* () {
-  const follow = yield* Queue.unbounded<Entry>();
+  const outline = yield* Queue.unbounded<ReadonlyArray<Entry>>();
+  const stored = new Map<number, Entry>();
   const { call, ...sends } = sendDouble();
+  const asked: Array<DetailsInput> = [];
+  const failures: Array<DaemonFailed> = [];
+  const answering = yield* Latch.make(true);
+  let offline = false;
+  const details = (input: DetailsInput) => {
+    if (offline) return Effect.fail({ _tag: "Offline", reason: "pico/server stopped" });
+    asked.push(input);
+    const failure = failures.shift();
+    return failure === undefined
+      ? answering.whenOpen(
+          Effect.sync(() =>
+            input.seqs.flatMap((seq) => {
+              const entry = stored.get(seq);
+              return entry === undefined ? [] : [withoutNative(entry)];
+            }),
+          ),
+        )
+      : Effect.fail(failure);
+  };
   const daemon = Daemon.of({
-    call,
+    call: ((action: { readonly name: string }, input: never) =>
+      action.name === "pico/conversation-ui/details"
+        ? details(input)
+        : (call as typeof Daemon.Service.call)(action as never, input)) as never,
     subscribe: ((action: { readonly name: string }) =>
-      action.name === "pico/transcript/follow"
-        ? // The window's connection delivers a replay one entry at a time, about 2 ms apart.
-          Stream.fromQueue(follow).pipe(Stream.tap(() => Effect.sleep("1 millis")))
+      action.name === "pico/conversation-ui/outline"
+        ? Stream.fromQueue(outline)
         : Stream.die(`the double answers no ${action.name}`)) as never,
   });
+  const deliver = (entries: ReadonlyArray<Entry>) => Queue.offer(outline, entries.map(outlined));
   return {
     daemon,
     ...sends,
-    follow: (entries: ReadonlyArray<Entry>) => Queue.offerAll(follow, entries),
+    asked,
+    // Commits the entries, which reach the window as one item of the outline.
+    commit: (entries: ReadonlyArray<Entry>) =>
+      Effect.suspend(() => {
+        for (const each of entries) stored.set(each.seq, each);
+        return deliver(entries);
+      }),
+    forget: (seq: number) => Effect.sync(() => stored.delete(seq)),
+    failDetailsNext: (failure: DaemonFailed) => Effect.sync(() => void failures.push(failure)),
+    // Details answers once the latch is open.
+    answering,
+    disconnect: Effect.sync(() => {
+      offline = true;
+    }),
+    // The outline starts over from the first entry on the new connection.
+    reconnect: Effect.suspend(() => {
+      offline = false;
+      return deliver([...stored.values()]);
+    }),
   };
 });
 
@@ -113,6 +185,9 @@ export const show = (
     };
   });
 
+// Lets the window's fibers run for a while, so that a call they were going to make is made.
+export const idle = settled(() => false).pipe(Effect.asVoid);
+
 // The texts of the element's innermost elements, one space apart.
 const textsOf = (element: DomElement): string =>
   element.children.length === 0
@@ -125,21 +200,22 @@ export const rowsOf = (element: DomElement) =>
     (row) => `${row.getAttribute("data-type")}: ${textsOf(row)}`,
   );
 
+// The label of each row inside the open steps rows.
+export const stepsOf = (element: DomElement) =>
+  [...element.querySelectorAll('[data-type="pico/conversation-ui/steps"] ol > li button')].map(
+    (step) => step.textContent,
+  );
+
+// Each block of the open thinking and tool rows as its label and its text.
+export const blocksOf = (element: DomElement) =>
+  [
+    ...element.querySelectorAll(
+      '[aria-label="Thought"], [aria-label="Input"], [aria-label="Result"], [aria-label="Output"]',
+    ),
+  ].map((block) => `${block.getAttribute("aria-label")}: ${block.textContent}`);
+
 export const clickText = (element: DomElement, text: string) => {
   const button = [...element.querySelectorAll("button")].find((each) => each.textContent === text);
   if (button === undefined) throw new Error(`no button says ${text}`);
   (button as unknown as { click: () => void }).click();
 };
-
-// Counts the times the page changes the rows of a list in the element, from now until the scope
-// ends.
-export const listRenders = (element: DomElement) =>
-  Effect.gen(function* () {
-    let renders = 0;
-    const observer = new dom.MutationObserver((records) => {
-      if (records.some(({ target }) => (target as DomElement).tagName === "OL")) renders++;
-    });
-    observer.observe(element as never, { childList: true, subtree: true });
-    yield* Effect.addFinalizer(() => Effect.sync(() => observer.disconnect()));
-    return () => renders;
-  });

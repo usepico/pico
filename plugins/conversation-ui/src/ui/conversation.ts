@@ -5,11 +5,12 @@ import * as Stream from "effect/Stream";
 import * as Query from "effect/ui/Query";
 import * as Html from "effect/ui/html/Html";
 import { Composer } from "@usepico/composer-ui/api";
-import { type Entry, SessionId, TranscriptApi } from "@usepico/transcript/api";
-import { Daemon, type DaemonFailed } from "@usepico/ui/client";
+import { SessionId } from "@usepico/transcript/api";
+import type { DaemonFailed } from "@usepico/ui/client";
 import { Conversation, ConversationUi, Row } from "../api.ts";
-import { seedRows, withEntries } from "../rows.ts";
+import { seedRows } from "../rows.ts";
 import styles from "./conversation.module.css";
+import { HeldEntries } from "./held-entries.ts";
 import { RowListView } from "./row-list.ts";
 
 class Rows extends Query.StreamService<Rows>()("pico/conversation-ui/Rows", {
@@ -21,28 +22,14 @@ class Rows extends Query.StreamService<Rows>()("pico/conversation-ui/Rows", {
 const failedText = (failed: DaemonFailed) =>
   failed._tag === "Failed" ? failed.message : failed.reason;
 
-// The session's entries as seed rows, run through the rows hook each time an entry arrives and
-// each time the UI plugins change.
+// The session's entries as seed rows, run through the rows hook each time entries arrive, each time
+// the content of a steps row does, and each time the UI plugins change.
 export const rows = Rows.toLayer(
   Effect.gen(function* () {
-    const daemon = yield* Daemon;
+    const held = yield* HeldEntries;
     const runRows = yield* ConversationUi.hooks.rows.runner;
     return ({ session }: { readonly session: SessionId }) =>
-      runRows(
-        daemon.subscribe(TranscriptApi.actions.follow, { session }).pipe(
-          Stream.groupedWithin(1_000, "50 millis"),
-          Stream.mapAccum(
-            (): ReadonlyArray<Entry> => [],
-            (held, entries) => {
-              const next = withEntries(held, entries);
-              return [next, next === held ? [] : [next]] as const;
-            },
-          ),
-          // follow delivers nothing for a session with no entries yet.
-          (shown) => Stream.concat(Stream.succeed<ReadonlyArray<Entry>>([]), shown),
-          Stream.map(seedRows),
-        ),
-      ).pipe(Stream.mapError(failedText));
+      runRows(Stream.map(held.of(session), seedRows)).pipe(Stream.mapError(failedText));
   }),
 );
 

@@ -6,7 +6,9 @@
     ".": "./src/index.ts",
     "./api": "./src/api.ts",
     "./duration": "./src/duration.ts",
+    "./outline": "./src/outline.ts",
     "./rows": "./src/rows.ts",
+    "./testing": "./src/testing/index.ts",
     "./ui": "./src/ui.ts"
   },
   "dependencies": {
@@ -14,6 +16,7 @@
     "@usepico/kernel-api": "workspace:*",
     "@usepico/loop": "workspace:*",
     "@usepico/markdown-ui": "workspace:*",
+    "@usepico/models": "workspace:*",
     "@usepico/transcript": "workspace:*",
     "@usepico/ui": "workspace:*",
     "effect": "catalog:"

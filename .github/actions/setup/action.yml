@@ -1,0 +1,40 @@
+name: setup
+description: Install the pinned tools and the locked dependencies.
+inputs:
+  rust:
+    description: Whether to install Rust and cargo-nextest.
+    default: "false"
+  display:
+    description: Whether to start a display for Electron on Linux.
+    default: "false"
+  webkit:
+    description: Whether to install Playwright's WebKit.
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      with:
+        bun-version: 1.4.5
+    - if: inputs.rust == 'true'
+      shell: bash
+      run: |
+        rustup toolchain install 1.99.0 --profile minimal --component rustfmt,clippy --no-self-update
+        rustup default 1.99.0
+    - if: inputs.rust == 'true'
+      uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
+      with:
+        tool: cargo-nextest@0.9.132
+        fallback: none
+    - shell: bash
+      run: bun install --frozen-lockfile
+    - if: inputs.display == 'true' && runner.os == 'Linux'
+      shell: bash
+      run: |
+        # Ubuntu 24.04 keeps an unprivileged Chromium from making its sandbox.
+        sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+        Xvfb :99 -screen 0 1920x1080x24 &
+        echo "DISPLAY=:99" >> "$GITHUB_ENV"
+    - if: inputs.webkit == 'true'
+      shell: bash
+      run: bun run --cwd packages/relay-service playwright install --with-deps webkit

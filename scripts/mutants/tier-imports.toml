@@ -5,7 +5,6 @@ select = [
   'scripts/imports/package-exports.ts',
   'scripts/tiers/process-starts.ts',
   'scripts/tiers/real-clock.ts',
-  'scripts/tiers/test-declaration.ts',
   'scripts/imports/test-import-rules.ts',
   'scripts/tiers/tier-source.ts',
 ]

@@ -125,19 +125,24 @@ bun run install:home --home /tmp/pico-dev    # builds pico, pico-launcher and pi
 
 ## Tests
 
-Shipyard runs the tests declared in `.shipyard/tests.toml`. `shipyard_plan {checkout}` previews
-what the committed HEAD selects. `shipyard_test {repo: "pico-next", head}` tests a pushed head;
-`wait` on the job it returns.
+GitHub Actions runs the tests. On a PR, the `tests` job runs the test files that import what the PR
+changes, or every fast test file when it changes `bun.lock`, a `package.json`, a tsconfig, a patch or
+a vitest config. The `slow-tests` job runs only the slow test files the PR adds or edits. The daily
+run runs every test and every mutant, and opens an issue labeled `daily-failure` when one fails.
+
+A test file that takes more than 15 seconds on the PR runner, or starts a browser or Electron, is a
+slow test: name it `*.large.test.ts`. Before you push a change to what a slow test covers, run that
+file with `bun run test:large <file>`.
 
 A PR that moves tests between files shows `bun run split-proof <base> <head>` with nothing changed
 or removed.
 
 A PR that adds or changes a behavior adds a mutant for it to its package's catalog
-(`test/mutants/*.toml`, `scripts/mutants/*.toml` for scripts), and the test that pins the behavior catches it. Shipyard runs
+(`test/mutants/*.toml`, `scripts/mutants/*.toml` for scripts), and the test that pins the behavior catches it. The `mutants` job runs
 `bun run mutate changed --direct <base>`, catchwire's `changed`: it fails when a source file ends with more code
 lines than at the merge base and no added or changed mutant points at that file, and it runs every added or changed mutant. It
 runs with `--direct`, so it also reruns the mutants whose files or catcher tests the PR touches, but
-not those only a `select` glob reaches; the nightly CI run runs every mutant and catches a change
+not those only a `select` glob reaches; the daily run runs every mutant and catches a change
 that weakens a mutant's catcher through another file.
 Reviewers check that each new behavior has its own mutant.
 

@@ -8,7 +8,6 @@ select = [
   'scripts/tiers/process-starts.ts',
   'scripts/tiers/real-clock.test.ts',
   'scripts/tiers/real-clock.ts',
-  'scripts/tiers/test-declaration.ts',
   'scripts/imports/test-import-rules.ts',
 ]
 
@@ -66,7 +65,7 @@ id = 'tier rules: import specifiers stay readable'
 file = 'scripts/tiers/tier-source.ts'
 find = 'if (parent?.key !== "source")'
 replace = 'if (true)'
-catcher = { test = 'scripts/tiers/process-starts.test.ts', title = 'fails an unregistered test that imports spawn from bun' }
+catcher = { test = 'scripts/tiers/process-starts.test.ts', title = 'lets a test that imports spawn from bun wait on the real clock' }
 
 [[mutant]]
 id = 'tier rules: a written side-effect import counts as dead'

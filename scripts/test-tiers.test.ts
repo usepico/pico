@@ -12,10 +12,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative } from "node:path";
+import { dirname, join, relative } from "node:path";
 import * as Schema from "effect/Schema";
 import { afterEach, expect, it } from "vitest";
-import { readDeclaration } from "./tiers/test-declaration.ts";
 
 const repo = join(import.meta.dirname, "..");
 const testFile = /\.test\.tsx?$/u;
@@ -87,7 +86,7 @@ it("runs every test file but the large ones from test:all, and every large one f
   );
 }, 60_000);
 
-it("collects .test.ts and .test.tsx files and leaves .large.test files out", () => {
+const treeWithConfig = (): string => {
   const root = mkdtempSync(join(tmpdir(), "test-tiers-"));
   roots.push(root);
   copyFileSync(join(repo, "vitest.config.ts"), join(root, "vitest.config.ts"));
@@ -99,10 +98,52 @@ it("collects .test.ts and .test.tsx files and leaves .large.test files out", () 
   writeFileSync(join(root, "package.json"), JSON.stringify({ type: "module" }));
   symlinkSync(join(repo, "node_modules"), join(root, "node_modules"));
   mkdirSync(join(root, "src"));
+  return root;
+};
+
+it("collects .test.ts and .test.tsx files and leaves .large.test files out", () => {
+  const root = treeWithConfig();
   for (const file of ["a.test.ts", "b.test.tsx", "c.large.test.ts", "d.large.test.tsx", "e.ts"])
     writeFileSync(join(root, "src", file), "export {};\n");
   expect(listTests(root)).toEqual(["src/a.test.ts", "src/b.test.tsx"]);
 }, 60_000);
+
+it("selects with --changed the tests that import a changed file, and every test for a change to what no import reaches", () => {
+  const root = treeWithConfig();
+  writeFileSync(join(root, ".gitignore"), "node_modules\n");
+  writeFileSync(join(root, "src/a.ts"), "export const a = 1;\n");
+  writeFileSync(join(root, "src/a.test.ts"), `import "./a.ts";\n`);
+  writeFileSync(join(root, "src/b.test.ts"), "export {};\n");
+  const git = (...args: readonly string[]) =>
+    run("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], root);
+  git("init", "--quiet");
+  git("add", "--all");
+  git("commit", "--quiet", "--message", "base");
+  const selectedBy = (path: string): readonly string[] => {
+    const file = join(root, path);
+    const before = existsSync(file) ? readFileSync(file, "utf8") : undefined;
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, `${before ?? ""}\n`);
+    const selected = listTests(root, ["--changed", "HEAD"]);
+    if (before === undefined) rmSync(file);
+    else writeFileSync(file, before);
+    return selected;
+  };
+
+  expect(selectedBy("src/a.ts")).toEqual(["src/a.test.ts"]);
+  for (const path of [
+    "bun.lock",
+    "package.json",
+    "packages/a/package.json",
+    "patches/effect@4.0.0.patch",
+    "tsconfig.base.json",
+    "plugins/a/tsconfig.json",
+    "vitest.config.ts",
+    "vitest.large.config.ts",
+    "scripts/vitest-text-imports.ts",
+  ])
+    expect([path, selectedBy(path)]).toEqual([path, ["src/a.test.ts", "src/b.test.ts"]]);
+}, 120_000);
 
 it("lists without writing to the vitest caches in the node_modules it links", () => {
   const modules = modulesWithOwnCaches();
@@ -116,26 +157,3 @@ it("lists without writing to the vitest caches in the node_modules it links", ()
     { ".vite/outer": "outer .vite", ".vitest-cache/outer": "outer .vitest-cache" },
   ]);
 }, 60_000);
-
-it("selects the collection check on any change to what vitest collects", () => {
-  const { components, tests } = readDeclaration(repo);
-  const owner = Object.keys(tests).find((component) =>
-    tests[component]?.includes("test:all scripts/test-tiers.test.ts"),
-  );
-  const rule = owner === undefined ? undefined : components[owner];
-  const globs = Array.isArray(rule) ? rule : [];
-  for (const path of [
-    "package.json",
-    "bun.lock",
-    "vitest.config.ts",
-    "vitest.large.config.ts",
-    "scripts/vitest-text-imports.ts",
-    "packages/kernel/src/loop.test.ts",
-    "plugins/web/src/view.test.tsx",
-    "plugins/web/src/page.large.test.tsx",
-  ])
-    expect(
-      globs.some((glob) => new Bun.Glob(glob).match(path)),
-      path,
-    ).toBe(true);
-});

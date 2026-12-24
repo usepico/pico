@@ -3,17 +3,8 @@ import { existsSync, realpathSync } from "node:fs";
 import { dirname, extname, join, relative } from "node:path";
 import { workspacePackages } from "./check-deps.ts";
 import { picoName } from "./imports/package-exports.ts";
-import { browserUse, spawnUse } from "./tiers/process-starts.ts";
+import { browserUse, startsProcess } from "./tiers/process-starts.ts";
 import { effectWait, realTimeUse } from "./tiers/real-clock.ts";
-import {
-  checkDeclaration,
-  type Declaration,
-  declarationFile,
-  largeFile,
-  readDeclaration,
-  suiteCommand,
-  testFile,
-} from "./tiers/test-declaration.ts";
 import {
   describeSignal,
   firstSignal,
@@ -23,6 +14,8 @@ import {
   sourceReader,
 } from "./tiers/tier-source.ts";
 
+const testFile = /\.test\.tsx?$/u;
+const largeFile = /\.large\.test\.tsx?$/u;
 const helperDir = /(?:^|\/)test\//u;
 const codeFile = /\.[cm]?[jt]sx?$/u;
 const dataFile = /\.(?:json|css|md)$/u;
@@ -136,18 +129,13 @@ const modules = (
   return { sources: [...seen.values()], unfollowed };
 };
 
-const moveOut = (own: ReadonlyMap<string, Source>, signal: Signal, start: string): string =>
+const moveOut = (own: ReadonlyMap<string, Source>, signal: Signal): string =>
   own.has(signal.where)
     ? ""
-    : ` If the test never runs that code, move the code it uses out of ${signal.where} into its own module that starts no ${start} (one concept per file).`;
+    : ` If the test never runs that code, move the code it uses out of ${signal.where} into its own module that starts no browser (one concept per file).`;
 
-export const checkTestTiers = (
-  root: string,
-  files: readonly string[],
-  declaration: Declaration,
-): readonly string[] => {
-  const { problems: declared, medium } = checkDeclaration(files, declaration);
-  const problems = [...declared];
+export const checkTestTiers = (root: string, files: readonly string[]): readonly string[] => {
+  const problems: string[] = [];
   const tests = files.filter((path) => testFile.test(path));
   const read = sourceReader(root);
   const realRoot = realpathSync(root);
@@ -163,23 +151,16 @@ export const checkTestTiers = (
         `${from} imports ${specifier}, which the tier check cannot follow to a file: ${why}. Fix the import, or the exports of the package it names.`,
       );
     const reached = [...sources, ...reach.sources];
+    if (largeFile.test(test)) continue;
     const browser = firstSignal(reached, browserUse);
-    if (browser !== undefined && !largeFile.test(test)) {
+    if (browser !== undefined) {
       const large = test.replace(/\.test\.(tsx?)$/u, ".large.test.$1");
       problems.push(
-        `${test} starts a browser or Electron (${describeSignal(test, browser)}): rename it to ${large}, which only a large command in ${declarationFile} runs.${moveOut(own, browser, "browser")}`,
+        `${test} starts a browser or Electron (${describeSignal(test, browser)}): rename it to ${large}, which only test:large runs.${moveOut(own, browser)}`,
       );
       continue;
     }
-    if (largeFile.test(test)) continue;
-    const spawn = firstSignal(reached, spawnUse);
-    if (spawn !== undefined && !medium.has(test)) {
-      problems.push(
-        `${test} spawns a process (${describeSignal(test, spawn)}): add it to a [tests] entry of the ${suiteCommand} command in ${declarationFile}, under a component whose globs are the code it spawns.${moveOut(own, spawn, "process")}`,
-      );
-      continue;
-    }
-    if (medium.has(test)) continue;
+    if (reached.some(startsProcess)) continue;
     const time = firstSignal(sources, realTimeUse) ?? effectWait(test, sources);
     if (time !== undefined)
       problems.push(
@@ -203,17 +184,7 @@ if (import.meta.main) {
   const files = listed.stdout
     .split("\0")
     .filter((path) => path !== "" && existsSync(join(root, path)));
-  const declaration = (() => {
-    try {
-      return readDeclaration(root);
-    } catch (error) {
-      console.error(
-        `${declarationFile}: ${error instanceof Error ? error.message : String(error)}`,
-      );
-      return process.exit(1);
-    }
-  })();
-  const problems = checkTestTiers(root, files, declaration);
+  const problems = checkTestTiers(root, files);
   for (const problem of problems) console.error(problem);
   if (problems.length > 0) process.exit(1);
 }

@@ -1,0 +1,106 @@
+name: daily
+
+on:
+  schedule:
+    # 3:47 at night in Vancouver, all year.
+    - cron: "47 3 * * *"
+      timezone: America/Vancouver
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# The job names must differ from the pull request jobs: a run dispatched on a branch must not satisfy
+# that branch's required checks. The org runs 20 jobs at once, and max-parallel keeps 8 of them free for
+# pull requests.
+jobs:
+  suite:
+    name: daily ${{ matrix.suite }} (${{ matrix.system }})
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        system: [ubuntu-latest, macos-latest]
+        suite: [tests, slow tests, rust tests, clippy]
+        include:
+          - suite: tests
+            command: bun run test:all
+          - suite: slow tests
+            command: bun run test:large
+          - suite: rust tests
+            command: bun run test:rust
+          - suite: clippy
+            command: bun run clippy:rust
+          - suite: checks
+            system: ubuntu-latest
+            command: bun run --sequential --no-exit-on-error fmt:check lint typecheck fmt:check:rust
+          - suite: clippy for Windows
+            system: ubuntu-latest
+            command: bun run check:rust:windows
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          rust: true
+          display: ${{ matrix.suite == 'slow tests' }}
+          webkit: ${{ matrix.suite == 'slow tests' }}
+      - uses: ./.github/actions/run-twice
+        with:
+          command: ${{ matrix.command }}
+
+  mutants:
+    name: daily mutants ${{ matrix.shard }}
+    strategy:
+      fail-fast: false
+      max-parallel: 7
+      matrix:
+        shard: [1/12, 2/12, 3/12, 4/12, 5/12, 6/12, 7/12, 8/12, 9/12, 10/12, 11/12, 12/12]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          rust: true
+          display: true
+      - uses: ./.github/actions/run-twice
+        with:
+          command: bun run mutate run --shard ${{ matrix.shard }}
+
+  report:
+    name: daily report
+    needs: [suite, mutants]
+    # A job that hits its timeout ends as cancelled, which failure() does not see.
+    if: ${{ !cancelled() && (needs.suite.result != 'success' || needs.mutants.result != 'success') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    concurrency:
+      group: daily-report
+    env:
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+      LABEL: daily-failure
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - run: |
+          jobs=$(gh run view "$GITHUB_RUN_ID" --json jobs --jq '.jobs[]
+            | select(.status == "completed" and .conclusion != "success")
+            | "- [\(.name)](\(.url)): \(.conclusion)"')
+          body="[Daily run $GITHUB_RUN_NUMBER]($RUN_URL) failed on \`$GITHUB_REF_NAME\` at $GITHUB_SHA:
+
+          $jobs"
+          gh label create "$LABEL" --force --color B60205 --description "The daily run failed"
+          issue=$(gh issue list --label "$LABEL" --state open --limit 1 --json number --jq '.[].number')
+          if [ -n "$issue" ]; then
+            gh issue comment "$issue" --body "$body"
+          else
+            gh issue create --label "$LABEL" --title "Daily tests failed on $(date +%F)" --body "$body"
+          fi

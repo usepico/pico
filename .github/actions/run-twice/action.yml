@@ -1,0 +1,20 @@
+name: run twice
+description: Run a command, once more when it fails, and leave a warning on the run when only the second attempt passes.
+inputs:
+  command:
+    description: The shell command.
+    required: true
+runs:
+  using: composite
+  steps:
+    - id: first
+      continue-on-error: true
+      shell: bash
+      run: ${{ inputs.command }}
+    - if: steps.first.outcome == 'failure'
+      shell: bash
+      env:
+        COMMAND: ${{ inputs.command }}
+      run: |
+        ${{ inputs.command }}
+        echo "::warning title=Passed on the second attempt::$COMMAND"

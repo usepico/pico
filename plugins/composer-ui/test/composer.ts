@@ -11,6 +11,7 @@ import * as BrowserHost from "effect/ui/html/BrowserHost";
 import * as Html from "effect/ui/html/Html";
 import { Composer } from "@usepico/composer-ui/api";
 import { composerUi, messageField, type SendInput, sendDouble } from "@usepico/composer-ui/testing";
+import { ModelPicker } from "@usepico/models-ui/api";
 import { Entry, SessionId } from "@usepico/transcript/api";
 import { Daemon, Entries, type EntriesFailed, Layout, UiPlugin } from "@usepico/ui/client";
 import type { Element as DomElement, Window } from "happy-dom";
@@ -90,10 +91,39 @@ export const daemonDouble = Effect.gen(function* () {
   };
 });
 
+// A plugin's own ModelPicker, which shows the session it is given and reports a problem and then null
+// on its buttons.
+export const ownPicker = ModelPicker.toLayer(
+  Html.component({
+    name: "OwnPicker",
+    props: ModelPicker.props,
+    model: Schema.Struct({}),
+    message: ModelPicker.events,
+    events: ModelPicker.events,
+  }).make({
+    init: () => ({}),
+    update: { Reported: ($, { problem }) => $.emit(ModelPicker.events.Reported({ problem })) },
+    view: (h) =>
+      h.div.attr("aria-label", "Own picker").children(
+        h.p.children(h.props.session),
+        ...["acme is down", null].map((problem) =>
+          h.button
+            .attrs({ type: "button", "aria-label": `Report ${problem}` })
+            .on("click", ModelPicker.events.Reported({ problem }))
+            .children("Report"),
+        ),
+      ),
+  }),
+);
+
 // The test environment's happy-dom window, which the root tsconfig's types leave out.
 const dom = globalThis as unknown as Window;
 
-export const show = (double: Effect.Success<typeof daemonDouble>, session: SessionId) =>
+export const show = (
+  double: Effect.Success<typeof daemonDouble>,
+  session: SessionId,
+  picker: Layer.Layer<ModelPicker> | Layer.Layer<never> = Layer.empty,
+) =>
   Effect.gen(function* () {
     const services = Layer.mergeAll(
       Layer.succeed(Daemon, double.daemon),
@@ -102,7 +132,10 @@ export const show = (double: Effect.Success<typeof daemonDouble>, session: Sessi
       Layer.succeed(UiPlugin.Loaded, { changes: Stream.never }),
     );
     const context = yield* Layer.build(
-      composerUi.features.pipe(Layer.provide(services)) as Layer.Layer<Composer>,
+      Layer.merge(
+        composerUi.features.pipe(Layer.provide(services)) as Layer.Layer<Composer>,
+        picker,
+      ),
     );
     const element = dom.document.createElement("div");
     dom.document.body.append(element);

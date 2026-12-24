@@ -39,7 +39,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   timeout: "3 minutes",
 })("a switch of the model in the desktop window", (it) => {
   it.effect(
-    "shows as one line in its place as it happens, with the model's name and effort and one list of the models, the same after pico and the window restart, and once pico/models is off",
+    "shows as one line in its place as it happens, with the model's name and effort and one list of the models beside the model picker's own, the same after pico and the window restart, and once pico/models is off",
     () =>
       Effect.gen(function* () {
         const home = yield* picoHomeWith();
@@ -71,7 +71,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* shown(first, replyTo("first"));
         const before = ["User first", `Agent ${replyTo("first")}`];
         expect(yield* rowTexts(first)).toStrictEqual(before);
-        expect(lists()).toBe(0);
+        const chip = first.page.getByRole("button", { name: "Model: Claude Fable 5" });
+        yield* promise(() => chip.waitFor());
+        expect(lists()).toBe(1);
 
         yield* switchTo({ model: "claude-opus-5-5", effort: "high" });
         yield* shown(first, "Switched to Claude Opus 5.5 · High");
@@ -88,7 +90,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           "Switched to Claude Sonnet 5",
         ];
         expect(yield* rowTexts(first)).toStrictEqual(named);
-        expect(lists()).toBe(1);
+        expect(lists()).toBe(2);
 
         yield* quit(first);
         yield* daemon.stop;

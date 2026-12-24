@@ -403,3 +403,31 @@ file = 'plugins/models-ui/src/ui/open-picker.ts'
 find = 'matching(models, open.query)'
 replace = 'models'
 catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "finds the models whose name or id holds every word, starts at the first of them, and says when there is none" }
+
+[[mutant]]
+id = 'models-ui: the front end is served under another name'
+file = 'plugins/models-ui/src/api.ts'
+find = 'Plugin.api("pico/models-ui", {})'
+replace = 'Plugin.api("pico/model-ui", {})'
+catcher = { test = 'plugins/ui/desktop/src/model-picker.large.test.ts', harness = 'vitest-large', title = "stands on the message box and shows the active row, takes an image pasted while it is open, and the next message goes with that image to the model picked there" }
+
+[[mutant]]
+id = 'models-ui: a row that becomes active out of view stays there'
+file = 'plugins/models-ui/src/ui/mounts.ts'
+find = 'list.scrollTop = top - (list.clientHeight - height) / 2;'
+replace = ';'
+catcher = { test = 'plugins/ui/desktop/src/model-picker.large.test.ts', harness = 'vitest-large', title = "stands on the message box and shows the active row, takes an image pasted while it is open, and the next message goes with that image to the model picked there" }
+
+[[mutant]]
+id = 'models-ui: the picker stands on the chip, over the message field'
+file = 'plugins/models-ui/src/ui/mounts.ts'
+find = '`form:has(${byId(chip)})`'
+replace = 'byId(chip)'
+catcher = { test = 'plugins/ui/desktop/src/model-picker.large.test.ts', harness = 'vitest-large', title = "stands on the message box and shows the active row, takes an image pasted while it is open, and the next message goes with that image to the model picked there" }
+
+[[mutant]]
+id = 'models-ui: the picker is wider than a phone'
+file = 'plugins/models-ui/src/ui/model-picker.module.css'
+find = 'min(380px, calc(100vw - 24px))'
+replace = '380px'
+catcher = { test = 'plugins/ui/desktop/src/model-picker.large.test.ts', harness = 'vitest-large', title = "keeps the whole picker in a window as wide as a phone, and once pico/models-ui is off the composer sends without it" }

@@ -10,6 +10,7 @@ import * as Html from "effect/ui/html/Html";
 import * as HtmlCommand from "effect/ui/html/HtmlCommand";
 import * as FileDrop from "effect/ui/kit/FileDrop";
 import { InputId } from "@usepico/loop/api";
+import { ModelPicker } from "@usepico/models-ui/api";
 import type { SessionId } from "@usepico/transcript/api";
 import { Entries } from "@usepico/ui/client";
 import { newUlid } from "@usepico/ulid";
@@ -36,6 +37,7 @@ const ComposerMessage = UiSchema.TaggedEnum({
   FailedSend: { ...Unsent.fields, refused: Schema.Array(Schema.String) },
   Retried: { id: InputId },
   Cleared: { id: InputId },
+  ModelReported: { problem: Schema.NullOr(Schema.String) },
 });
 
 const Field = Html.ref("Field", "textarea");
@@ -105,12 +107,14 @@ export const ComposerView = Html.component({
     images: Images,
     refusals: Schema.Array(Schema.String),
     unsent: Schema.Array(Unsent),
+    modelProblem: Schema.NullOr(Schema.String),
   }),
   message: ComposerMessage,
 })
   .make({
-    init: () => ({ draft: "", images: [], refusals: [], unsent: [] }),
+    init: () => ({ draft: "", images: [], refusals: [], unsent: [], modelProblem: null }),
     update: {
+      ModelReported: ($, { problem }) => $.evolve({ modelProblem: problem }),
       Typed: ($, { text }) => $.evolve({ draft: text }),
       Attached: ($, { files }) => {
         const attached = $.evolve({
@@ -226,6 +230,11 @@ export const ComposerView = Html.component({
                 .children(
                   ...model.refusals.map((refusal) => h.p.class(styles.alert).children(refusal)),
                 ),
+            model.modelProblem !== null &&
+              h.p
+                .class(styles.alert, styles.refusals)
+                .attr("role", "alert")
+                .children(model.modelProblem),
             h.form
               .class(styles.composer)
               .on("submit", ComposerMessage.Submitted())
@@ -253,6 +262,22 @@ export const ComposerView = Html.component({
                           ),
                       ),
                     ),
+                h.textarea
+                  .ref(Field)
+                  .class(styles.field)
+                  .attr("aria-label", "Message")
+                  .attr("placeholder", "Message")
+                  .attr("rows", "2")
+                  .value(model.draft)
+                  .on("input", ({ value }) => ComposerMessage.Typed({ text: value }))
+                  .on(
+                    "keydown",
+                    ({ key, shift, composing }) =>
+                      key === "Enter" && !shift && !composing
+                        ? ComposerMessage.Submitted()
+                        : undefined,
+                    { preventDefault: true },
+                  ),
                 h.div.class(styles.row).children(
                   h.label
                     .class(styles.attach)
@@ -270,22 +295,12 @@ export const ComposerView = Html.component({
                         .value("")
                         .on("change", ({ files }) => ComposerMessage.Attached({ files })),
                     ),
-                  h.textarea
-                    .ref(Field)
-                    .class(styles.field)
-                    .attr("aria-label", "Message")
-                    .attr("placeholder", "Message")
-                    .attr("rows", "2")
-                    .value(model.draft)
-                    .on("input", ({ value }) => ComposerMessage.Typed({ text: value }))
-                    .on(
-                      "keydown",
-                      ({ key, shift, composing }) =>
-                        key === "Enter" && !shift && !composing
-                          ? ComposerMessage.Submitted()
-                          : undefined,
-                      { preventDefault: true },
-                    ),
+                  ModelPicker.render(h, {
+                    key: "model",
+                    props: { session: h.props.session },
+                    onEmit: ({ problem }) => ComposerMessage.ModelReported({ problem }),
+                    fallback: () => h.span(),
+                  }),
                   h.button.class(styles.send).attr("type", "submit").children("Send"),
                 ),
               ),

@@ -478,3 +478,38 @@ replace = '''
     Stream.catch(() => Stream.succeed([])),
 '''
 catcher = { test = 'plugins/composer-ui/src/recorded.test.ts', title = "stays unsent when the session's entries cannot be read, and the composer goes on" }
+
+[[mutant]]
+id = 'composer-ui: it shows no model picker'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = '''
+                  ModelPicker.render(h, {
+                    key: "model",
+                    props: { session: h.props.session },
+                    onEmit: ({ problem }) => ComposerMessage.ModelReported({ problem }),
+                    fallback: () => h.span(),
+                  }),
+'''
+replace = ''
+catcher = { test = 'plugins/composer-ui/src/model-picker.test.ts', title = "is the one a plugin shows, for the composer's session, and what it reports stands as an alert until it reports null, while the draft and the refused files stay and messages are sent" }
+
+[[mutant]]
+id = 'composer-ui: what the model picker reports is not shown'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'onEmit: ({ problem }) => ComposerMessage.ModelReported({ problem }),'
+replace = ''
+catcher = { test = 'plugins/composer-ui/src/model-picker.test.ts', title = "is the one a plugin shows, for the composer's session, and what it reports stands as an alert until it reports null, while the draft and the refused files stay and messages are sent" }
+
+[[mutant]]
+id = 'composer-ui: a problem the model picker took back stays'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = '$.evolve({ modelProblem: problem })'
+replace = '$.evolve({ modelProblem: problem ?? $.model.modelProblem })'
+catcher = { test = 'plugins/composer-ui/src/model-picker.test.ts', title = "is the one a plugin shows, for the composer's session, and what it reports stands as an alert until it reports null, while the draft and the refused files stay and messages are sent" }
+
+[[mutant]]
+id = 'composer-ui: a missing model picker is an error'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'fallback: () => h.span(),'
+replace = 'fallback: () => h.p.attr("role", "alert").children("The model picker is not available"),'
+catcher = { test = 'plugins/composer-ui/src/model-picker.test.ts', title = "is left out while no plugin shows one, without an error, and messages are sent" }

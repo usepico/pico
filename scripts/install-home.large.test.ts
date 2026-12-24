@@ -117,7 +117,7 @@ describe("install:home", () => {
     expect(existsSync(join(root, "home"))).toBe(false);
   });
 
-  it("installs pico and pico-launcher into the home's bin, this checkout's plugins into its plugins/ and state/plugins.json, and this checkout's build as current, prints how to add bin to PATH and starts nothing, and pico then starts with every plugin on; run again while pico runs, it replaces the binaries by renaming new files over them, installs no plugin again, keeps pico running, keeps the version and removes a killed run's leftovers and any older than six hours, but not a running one's or one it may not delete", () => {
+  it("installs pico and pico-launcher into the home's bin, this checkout's plugins into its plugins/ and state/plugins.json, and this checkout's build as current, prints how to add bin to PATH and starts nothing, and pico then starts with every plugin on but pico/relay, which is off by default; run again while pico runs, it replaces the binaries by renaming new files over them, installs no plugin again, keeps pico running, keeps the version and removes a killed run's leftovers and any older than six hours, but not a running one's or one it may not delete", () => {
     const root = tempRoot();
     const home = join(root, "home");
     const bin = join(home, "bin");
@@ -151,8 +151,10 @@ describe("install:home", () => {
     });
     expect(running).toMatchObject({ running: version });
     const report = readFileSync(join(home, "logs", "launcher.log"), "utf8");
-    for (const name of ["@usepico/daemon", ...firstParty])
-      expect(report).toMatch(new RegExp(`^${RegExp.escape(name)} +\\S+ +on$`, "mu"));
+    for (const name of ["@usepico/daemon", ...firstParty]) {
+      const status = name === "@usepico/relay" ? "off  off by default" : "on";
+      expect(report).toMatch(new RegExp(`^${RegExp.escape(name)} +\\S+ +${status}$`, "mu"));
+    }
 
     const dead = deadPid();
     writeFileSync(join(bin, `.install-${dead}-pico`), "half a binary");

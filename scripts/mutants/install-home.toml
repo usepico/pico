@@ -15,28 +15,28 @@ find = '''
 replace = '''
     require("node:fs").writeFileSync(join(bin, `${name}${exe}`), require("node:fs").readFileSync(file));
 '''
-catcher = { test = 'scripts/install-home.large.test.ts', harness = 'vitest-large', title = "install:home > installs pico and pico-launcher into the home's bin, this checkout's plugins into its plugins/ and state/plugins.json, and this checkout's build as current, prints how to add bin to PATH and starts nothing, and pico then starts with every plugin on; run again while pico runs, it replaces the binaries by renaming new files over them, installs no plugin again, keeps pico running, keeps the version and removes a killed run's leftovers and any older than six hours, but not a running one's or one it may not delete" }
+catcher = { test = 'scripts/install-home.large.test.ts', harness = 'vitest-large', title = "install:home > installs pico and pico-launcher into the home's bin, this checkout's plugins into its plugins/ and state/plugins.json, and this checkout's build as current, prints how to add bin to PATH and starts nothing, and pico then starts with every plugin on but pico/relay, which is off by default; run again while pico runs, it replaces the binaries by renaming new files over them, installs no plugin again, keeps pico running, keeps the version and removes a killed run's leftovers and any older than six hours, but not a running one's or one it may not delete" }
 
 [[mutant]]
 id = "install-home: a killed run's copy stays in bin"
 file = 'scripts/install-home.ts'
 find = '  leftovers(bin, /^\.install-(\d+)-/u);'
 replace = ''
-catcher = { test = 'scripts/install-home.large.test.ts', harness = 'vitest-large', title = "install:home > installs pico and pico-launcher into the home's bin, this checkout's plugins into its plugins/ and state/plugins.json, and this checkout's build as current, prints how to add bin to PATH and starts nothing, and pico then starts with every plugin on; run again while pico runs, it replaces the binaries by renaming new files over them, installs no plugin again, keeps pico running, keeps the version and removes a killed run's leftovers and any older than six hours, but not a running one's or one it may not delete" }
+catcher = { test = 'scripts/install-home.large.test.ts', harness = 'vitest-large', title = "install:home > installs pico and pico-launcher into the home's bin, this checkout's plugins into its plugins/ and state/plugins.json, and this checkout's build as current, prints how to add bin to PATH and starts nothing, and pico then starts with every plugin on but pico/relay, which is off by default; run again while pico runs, it replaces the binaries by renaming new files over them, installs no plugin again, keeps pico running, keeps the version and removes a killed run's leftovers and any older than six hours, but not a running one's or one it may not delete" }
 
 [[mutant]]
 id = "install-home: a killed run's build stays in the home"
 file = 'scripts/install-home.ts'
 find = '  leftovers(builds, /^(\d+)$/u);'
 replace = ''
-catcher = { test = 'scripts/install-home.large.test.ts', harness = 'vitest-large', title = "install:home > installs pico and pico-launcher into the home's bin, this checkout's plugins into its plugins/ and state/plugins.json, and this checkout's build as current, prints how to add bin to PATH and starts nothing, and pico then starts with every plugin on; run again while pico runs, it replaces the binaries by renaming new files over them, installs no plugin again, keeps pico running, keeps the version and removes a killed run's leftovers and any older than six hours, but not a running one's or one it may not delete" }
+catcher = { test = 'scripts/install-home.large.test.ts', harness = 'vitest-large', title = "install:home > installs pico and pico-launcher into the home's bin, this checkout's plugins into its plugins/ and state/plugins.json, and this checkout's build as current, prints how to add bin to PATH and starts nothing, and pico then starts with every plugin on but pico/relay, which is off by default; run again while pico runs, it replaces the binaries by renaming new files over them, installs no plugin again, keeps pico running, keeps the version and removes a killed run's leftovers and any older than six hours, but not a running one's or one it may not delete" }
 
 [[mutant]]
 id = "install-home: a running install's files count as leftovers"
 file = 'scripts/install-home.ts'
 find = 'if (time === undefined || (time >= oldest && alive(Number(pid)))) continue;'
 replace = 'if (time === undefined) continue;'
-catcher = { test = 'scripts/install-home.large.test.ts', harness = 'vitest-large', title = "install:home > installs pico and pico-launcher into the home's bin, this checkout's plugins into its plugins/ and state/plugins.json, and this checkout's build as current, prints how to add bin to PATH and starts nothing, and pico then starts with every plugin on; run again while pico runs, it replaces the binaries by renaming new files over them, installs no plugin again, keeps pico running, keeps the version and removes a killed run's leftovers and any older than six hours, but not a running one's or one it may not delete" }
+catcher = { test = 'scripts/install-home.large.test.ts', harness = 'vitest-large', title = "install:home > installs pico and pico-launcher into the home's bin, this checkout's plugins into its plugins/ and state/plugins.json, and this checkout's build as current, prints how to add bin to PATH and starts nothing, and pico then starts with every plugin on but pico/relay, which is off by default; run again while pico runs, it replaces the binaries by renaming new files over them, installs no plugin again, keeps pico running, keeps the version and removes a killed run's leftovers and any older than six hours, but not a running one's or one it may not delete" }
 
 [[mutant]]
 id = 'install-home: the build stays in the home'
@@ -50,28 +50,28 @@ replace = '''
   } finally {
   }
 '''
-catcher = { test = 'scripts/install-home.large.test.ts', harness = 'vitest-large', title = "install:home > installs pico and pico-launcher into the home's bin, this checkout's plugins into its plugins/ and state/plugins.json, and this checkout's build as current, prints how to add bin to PATH and starts nothing, and pico then starts with every plugin on; run again while pico runs, it replaces the binaries by renaming new files over them, installs no plugin again, keeps pico running, keeps the version and removes a killed run's leftovers and any older than six hours, but not a running one's or one it may not delete" }
+catcher = { test = 'scripts/install-home.large.test.ts', harness = 'vitest-large', title = "install:home > installs pico and pico-launcher into the home's bin, this checkout's plugins into its plugins/ and state/plugins.json, and this checkout's build as current, prints how to add bin to PATH and starts nothing, and pico then starts with every plugin on but pico/relay, which is off by default; run again while pico runs, it replaces the binaries by renaming new files over them, installs no plugin again, keeps pico running, keeps the version and removes a killed run's leftovers and any older than six hours, but not a running one's or one it may not delete" }
 
 [[mutant]]
 id = 'install-home: an installed version is staged again'
 file = 'scripts/install-home.ts'
 find = 'if (version !== status.running && version !== status.current) return undefined;'
 replace = 'return undefined;'
-catcher = { test = 'scripts/install-home.large.test.ts', harness = 'vitest-large', title = "install:home > installs pico and pico-launcher into the home's bin, this checkout's plugins into its plugins/ and state/plugins.json, and this checkout's build as current, prints how to add bin to PATH and starts nothing, and pico then starts with every plugin on; run again while pico runs, it replaces the binaries by renaming new files over them, installs no plugin again, keeps pico running, keeps the version and removes a killed run's leftovers and any older than six hours, but not a running one's or one it may not delete" }
+catcher = { test = 'scripts/install-home.large.test.ts', harness = 'vitest-large', title = "install:home > installs pico and pico-launcher into the home's bin, this checkout's plugins into its plugins/ and state/plugins.json, and this checkout's build as current, prints how to add bin to PATH and starts nothing, and pico then starts with every plugin on but pico/relay, which is off by default; run again while pico runs, it replaces the binaries by renaming new files over them, installs no plugin again, keeps pico running, keeps the version and removes a killed run's leftovers and any older than six hours, but not a running one's or one it may not delete" }
 
 [[mutant]]
 id = 'install-home: the build is not staged'
 file = 'scripts/install-home.ts'
 find = '    run(launcher, ["stage", "--home", home, runtime], repoRoot, `could not stage ${version}`);'
 replace = ''
-catcher = { test = 'scripts/install-home.large.test.ts', harness = 'vitest-large', title = "install:home > installs pico and pico-launcher into the home's bin, this checkout's plugins into its plugins/ and state/plugins.json, and this checkout's build as current, prints how to add bin to PATH and starts nothing, and pico then starts with every plugin on; run again while pico runs, it replaces the binaries by renaming new files over them, installs no plugin again, keeps pico running, keeps the version and removes a killed run's leftovers and any older than six hours, but not a running one's or one it may not delete" }
+catcher = { test = 'scripts/install-home.large.test.ts', harness = 'vitest-large', title = "install:home > installs pico and pico-launcher into the home's bin, this checkout's plugins into its plugins/ and state/plugins.json, and this checkout's build as current, prints how to add bin to PATH and starts nothing, and pico then starts with every plugin on but pico/relay, which is off by default; run again while pico runs, it replaces the binaries by renaming new files over them, installs no plugin again, keeps pico running, keeps the version and removes a killed run's leftovers and any older than six hours, but not a running one's or one it may not delete" }
 
 [[mutant]]
 id = 'install-home: no PATH line'
 file = 'scripts/install-home.ts'
 find = '          : `  export PATH="${bin}:$PATH"`,'
 replace = '          : "",'
-catcher = { test = 'scripts/install-home.large.test.ts', harness = 'vitest-large', title = "install:home > installs pico and pico-launcher into the home's bin, this checkout's plugins into its plugins/ and state/plugins.json, and this checkout's build as current, prints how to add bin to PATH and starts nothing, and pico then starts with every plugin on; run again while pico runs, it replaces the binaries by renaming new files over them, installs no plugin again, keeps pico running, keeps the version and removes a killed run's leftovers and any older than six hours, but not a running one's or one it may not delete" }
+catcher = { test = 'scripts/install-home.large.test.ts', harness = 'vitest-large', title = "install:home > installs pico and pico-launcher into the home's bin, this checkout's plugins into its plugins/ and state/plugins.json, and this checkout's build as current, prints how to add bin to PATH and starts nothing, and pico then starts with every plugin on but pico/relay, which is off by default; run again while pico runs, it replaces the binaries by renaming new files over them, installs no plugin again, keeps pico running, keeps the version and removes a killed run's leftovers and any older than six hours, but not a running one's or one it may not delete" }
 
 [[mutant]]
 id = 'install-home: a missing --home installs into the working directory'
@@ -92,7 +92,7 @@ id = 'install-home: an old leftover whose pid another process took stays'
 file = 'scripts/install-home.ts'
 find = 'if (time === undefined || (time >= oldest && alive(Number(pid)))) continue;'
 replace = 'if (time === undefined || alive(Number(pid))) continue;'
-catcher = { test = 'scripts/install-home.large.test.ts', harness = 'vitest-large', title = "install:home > installs pico and pico-launcher into the home's bin, this checkout's plugins into its plugins/ and state/plugins.json, and this checkout's build as current, prints how to add bin to PATH and starts nothing, and pico then starts with every plugin on; run again while pico runs, it replaces the binaries by renaming new files over them, installs no plugin again, keeps pico running, keeps the version and removes a killed run's leftovers and any older than six hours, but not a running one's or one it may not delete" }
+catcher = { test = 'scripts/install-home.large.test.ts', harness = 'vitest-large', title = "install:home > installs pico and pico-launcher into the home's bin, this checkout's plugins into its plugins/ and state/plugins.json, and this checkout's build as current, prints how to add bin to PATH and starts nothing, and pico then starts with every plugin on but pico/relay, which is off by default; run again while pico runs, it replaces the binaries by renaming new files over them, installs no plugin again, keeps pico running, keeps the version and removes a killed run's leftovers and any older than six hours, but not a running one's or one it may not delete" }
 
 [[mutant]]
 id = 'install-home: a build outlives its caller'
@@ -160,7 +160,7 @@ replace = '''
       throw error;
     }
 '''
-catcher = { test = 'scripts/install-home.large.test.ts', harness = 'vitest-large', title = "install:home > installs pico and pico-launcher into the home's bin, this checkout's plugins into its plugins/ and state/plugins.json, and this checkout's build as current, prints how to add bin to PATH and starts nothing, and pico then starts with every plugin on; run again while pico runs, it replaces the binaries by renaming new files over them, installs no plugin again, keeps pico running, keeps the version and removes a killed run's leftovers and any older than six hours, but not a running one's or one it may not delete" }
+catcher = { test = 'scripts/install-home.large.test.ts', harness = 'vitest-large', title = "install:home > installs pico and pico-launcher into the home's bin, this checkout's plugins into its plugins/ and state/plugins.json, and this checkout's build as current, prints how to add bin to PATH and starts nothing, and pico then starts with every plugin on but pico/relay, which is off by default; run again while pico runs, it replaces the binaries by renaming new files over them, installs no plugin again, keeps pico running, keeps the version and removes a killed run's leftovers and any older than six hours, but not a running one's or one it may not delete" }
 
 [[mutant]]
 id = 'install-home: on Windows the new binary is renamed over the running one'
@@ -193,4 +193,4 @@ id = 'install-home: no plugin is installed'
 file = 'scripts/install-home.ts'
 find = '    await installPlugins(root);'
 replace = ''
-catcher = { test = 'scripts/install-home.large.test.ts', harness = 'vitest-large', title = "install:home > installs pico and pico-launcher into the home's bin, this checkout's plugins into its plugins/ and state/plugins.json, and this checkout's build as current, prints how to add bin to PATH and starts nothing, and pico then starts with every plugin on; run again while pico runs, it replaces the binaries by renaming new files over them, installs no plugin again, keeps pico running, keeps the version and removes a killed run's leftovers and any older than six hours, but not a running one's or one it may not delete" }
+catcher = { test = 'scripts/install-home.large.test.ts', harness = 'vitest-large', title = "install:home > installs pico and pico-launcher into the home's bin, this checkout's plugins into its plugins/ and state/plugins.json, and this checkout's build as current, prints how to add bin to PATH and starts nothing, and pico then starts with every plugin on but pico/relay, which is off by default; run again while pico runs, it replaces the binaries by renaming new files over them, installs no plugin again, keeps pico running, keeps the version and removes a killed run's leftovers and any older than six hours, but not a running one's or one it may not delete" }

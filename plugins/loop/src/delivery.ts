@@ -1,5 +1,5 @@
 import { newEntry } from "./entry.ts";
-import type { SessionState } from "./run-marks.ts";
+import type { SessionState } from "./run/run-marks.ts";
 
 export type Sender = "send" | "notice";
 

@@ -6,7 +6,7 @@ import {
 } from "@oh-my-pi/pi-catalog/models";
 import type { Api, Model } from "@oh-my-pi/pi-catalog/types";
 import type { ModelRef, Provider } from "@usepico/models/api";
-import { PiApi } from "./api.ts";
+import { PiApi } from "../api.ts";
 import { unsupportedBecause } from "./unsupported.ts";
 
 export type CatalogModel = Model<Api>;

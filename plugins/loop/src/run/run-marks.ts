@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Actions } from "@usepico/kernel-api";
 import { Seq, type SessionId, TranscriptApi } from "@usepico/transcript/api";
-import { newEntry, OwnEntry, type RunEnd, SessionModel } from "./entry.ts";
+import { newEntry, OwnEntry, type RunEnd, SessionModel } from "../entry.ts";
 
 const kinds = (values: readonly [string, ...Array<string>]) =>
   ({ _tag: "In", field: "kind", values }) as const;

@@ -26,7 +26,7 @@ import {
   until,
   untilSleeping,
   user,
-} from "../test/loop.ts";
+} from "../../test/loop.ts";
 
 const { interrupt, send } = LoopApi.actions;
 const results = (entries: ReadonlyArray<{ readonly kind: string; readonly data: unknown }>) =>

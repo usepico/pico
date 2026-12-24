@@ -7,7 +7,7 @@ import type {
 } from "@oh-my-pi/pi-ai/types";
 import { Actions } from "@usepico/kernel-api";
 import { ImagesApi } from "@usepico/images/api";
-import { type CatalogModel, catalogModel } from "./catalog.ts";
+import { type CatalogModel, catalogModel } from "../catalog/catalog.ts";
 import type { Message, ModelRef, Part, Tool } from "@usepico/models/api";
 import { assistantOf } from "./native.ts";
 

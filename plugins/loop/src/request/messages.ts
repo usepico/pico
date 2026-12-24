@@ -7,7 +7,7 @@ import {
   type ToolCallId,
 } from "@usepico/models/api";
 import type { Seq } from "@usepico/transcript/api";
-import { type Input, isForeign, type LoopEntry, type ModelResult } from "./entry.ts";
+import { type Input, isForeign, type LoopEntry, type ModelResult } from "../entry.ts";
 
 interface Said {
   readonly seq: Seq;

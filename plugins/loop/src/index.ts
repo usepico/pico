@@ -15,10 +15,10 @@ import { deletion, refusal } from "./deletion.ts";
 import { deliveryOf, entriesOf, type Sender } from "./delivery.ts";
 import { type Input, newEntry } from "./entry.ts";
 import type { InputId } from "./input-id.ts";
-import { recovery } from "./recover.ts";
-import { renderSession } from "./render.ts";
-import { driveRun } from "./run.ts";
-import { runFibers } from "./run-fibers.ts";
+import { recovery } from "./run/recover.ts";
+import { renderSession } from "./request/render.ts";
+import { driveRun } from "./run/run.ts";
+import { runFibers } from "./run/run-fibers.ts";
 import {
   endOpenRun,
   firstInputAfter,
@@ -27,7 +27,7 @@ import {
   seenBy,
   sessionModel,
   stateOf,
-} from "./run-marks.ts";
+} from "./run/run-marks.ts";
 import { sessionGates } from "./session-gate.ts";
 
 export const loop = Plugin.define(LoopApi, {

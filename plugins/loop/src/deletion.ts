@@ -4,7 +4,7 @@ import { ActionFailed, Actions, type HookFailed, Hooks } from "@usepico/kernel-a
 import { type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { LoopApi } from "./api.ts";
 import { newEntry } from "./entry.ts";
-import { stateOf } from "./run-marks.ts";
+import { stateOf } from "./run/run-marks.ts";
 
 const cleanupFailed = (session: SessionId, failed: HookFailed) =>
   `pico/loop kept session ${session}: ${failed.message}. Delete it again to retry, or turn ${failed.plugin} off in pico.toml to delete the session without that plugin's cleanup.`;

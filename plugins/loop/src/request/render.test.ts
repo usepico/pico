@@ -29,7 +29,7 @@ import {
   until,
   untilSleeping,
   user,
-} from "../test/loop.ts";
+} from "../../test/loop.ts";
 
 const { archive, create, model, render, send } = LoopApi.actions;
 const remove = LoopApi.actions.delete;

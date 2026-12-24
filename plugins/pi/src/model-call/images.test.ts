@@ -5,7 +5,7 @@ import * as FileSystem from "effect/FileSystem";
 import { type ImageRef } from "@usepico/images/api";
 import { drawn, plain, quarters } from "@usepico/images/testing";
 import { type Message, type ModelRef, ToolCallId, ToolName } from "@usepico/models/api";
-import { fakeModel, reply } from "../test/fake-model.ts";
+import { fakeModel, reply } from "../../test/fake-model.ts";
 import {
   authFile,
   copilotKey,
@@ -14,8 +14,8 @@ import {
   startModels,
   tempDir,
   user,
-} from "../test/models.ts";
-import { sent } from "../test/provider.ts";
+} from "../../test/models.ts";
+import { sent } from "../../test/provider.ts";
 
 const opus: ModelRef = { provider: "github-copilot", model: "claude-opus-5.5" };
 const luna: ModelRef = { provider: "github-copilot", model: "gpt-6-luna" };

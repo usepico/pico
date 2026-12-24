@@ -27,14 +27,14 @@ find = '''
     after: Schema.optionalKey(Schema.Finite),
 '''
 replace = ''
-catcher = { test = 'plugins/pi/src/retry-guard.test.ts', title = 'openai-responses: a 429 waits as long as retry-after says, after one request' }
+catcher = { test = 'plugins/pi/src/model-call/retry-guard.test.ts', title = 'openai-responses: a 429 waits as long as retry-after says, after one request' }
 
 [[mutant]]
 id = 'models: a reply holds no thinking'
 file = 'plugins/models/src/content.ts'
 find = 'export const ReplyPart = Schema.Union([Text, Thinking, CallPart]);'
 replace = 'export const ReplyPart = Schema.Union([Text, CallPart]);'
-catcher = { test = 'plugins/pi/src/provider.test.ts', title = 'answers a anthropic-messages reply with its parts, the 4 usage numbers and native, offering every tool given' }
+catcher = { test = 'plugins/pi/src/model-call/provider.test.ts', title = 'answers a anthropic-messages reply with its parts, the 4 usage numbers and native, offering every tool given' }
 
 [[mutant]]
 id = 'models: an assistant message takes no native'
@@ -43,7 +43,7 @@ find = '''
     native: Schema.optionalKey(Schema.Json),
 '''
 replace = ''
-catcher = { test = 'plugins/pi/src/provider.test.ts', title = 'replays a reply to the model that wrote it with its signed thinking' }
+catcher = { test = 'plugins/pi/src/model-call/provider.test.ts', title = 'replays a reply to the model that wrote it with its signed thinking' }
 
 [[mutant]]
 id = 'models: the api entry loads pi, so plugins that import it load pi-natives from their own bundles'
@@ -71,7 +71,7 @@ id = "models: an image part is refused as invalid input"
 file = 'plugins/models/src/content.ts'
 find = 'type: Schema.Literal("image")'
 replace = 'type: Schema.Literal("")'
-catcher = { test = 'plugins/pi/src/images.test.ts', title = 'reaches the model as the image it refers to, beside the text of its message' }
+catcher = { test = 'plugins/pi/src/model-call/images.test.ts', title = 'reaches the model as the image it refers to, beside the text of its message' }
 
 [[mutant]]
 id = 'models: reply times out after 1 minute'

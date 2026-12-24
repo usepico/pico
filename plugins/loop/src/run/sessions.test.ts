@@ -21,7 +21,7 @@ import {
   text,
   until,
   watchedModels,
-} from "../test/loop.ts";
+} from "../../test/loop.ts";
 
 const { create, interrupt, send } = LoopApi.actions;
 

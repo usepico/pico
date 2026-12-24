@@ -24,27 +24,6 @@ export const seedRows = (entries: ReadonlyArray<Entry>): ReadonlyArray<Row> =>
     data: { kind: entry.kind, key: entry.key, at: entry.at, data: entry.data },
   }));
 
-// pico/conversation-ui/outline starts over at the first entry each time Daemon subscribes again, so an
-// entry at or below the last seq is one the conversation holds already, maybe in full.
-export const withEntries = (
-  held: ReadonlyArray<Entry>,
-  entries: ReadonlyArray<Entry>,
-): ReadonlyArray<Entry> => {
-  const last = held.at(-1)?.seq ?? Number.NEGATIVE_INFINITY;
-  const fresh = entries.filter(({ seq }) => seq > last);
-  return fresh.length === 0 ? held : [...held, ...fresh];
-};
-
-// The conversation with the content pico/conversation-ui/details answered in place of what the
-// outline left out.
-export const withDetails = (
-  held: ReadonlyArray<Entry>,
-  details: ReadonlyArray<Entry>,
-): ReadonlyArray<Entry> => {
-  const full = new Map(details.map((entry) => [entry.seq, entry]));
-  return held.map((entry) => full.get(entry.seq) ?? entry);
-};
-
 const decodeSeed = Schema.decodeUnknownOption(SeedData);
 const decodeLoop = Schema.decodeUnknownOption(LoopEntry);
 

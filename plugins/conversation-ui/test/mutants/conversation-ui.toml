@@ -1,13 +1,6 @@
 select = ['plugins/conversation-ui/**', '!plugins/conversation-ui/test/mutants/**']
 
 [[mutant]]
-id = 'conversation-ui: an entry shows again when the outline starts over'
-file = 'plugins/conversation-ui/src/rows.ts'
-find = 'entries.filter(({ seq }) => seq > last)'
-replace = 'entries'
-catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = 'hold each entry once when the outline starts over from the first entry, and keep the content that was fetched for one' }
-
-[[mutant]]
 id = 'conversation-ui: a seed row keeps no time'
 file = 'plugins/conversation-ui/src/rows.ts'
 find = 'data: { kind: entry.kind, key: entry.key, at: entry.at, data: entry.data },'
@@ -217,13 +210,6 @@ replace = 'return "";'
 catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the user's messages and the replies, folds the work between them into one row that opens to its steps and each step to its detail with the whole tool result, and shows entries no plugin draws as one line" }
 
 [[mutant]]
-id = 'conversation-ui: a session with no entries stays loading'
-file = 'plugins/conversation-ui/src/ui/held-entries.ts'
-find = 'Stream.filter(({ items }) => items > 0)'
-replace = 'Stream.filter(({ entries }) => entries.length > 0)'
-catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "says Loading… until the outline's first item, then shows no rows and the message field for a session with no entries" }
-
-[[mutant]]
 id = 'conversation-ui: pico/conversation-ui offers no bundle'
 file = 'plugins/conversation-ui/src/index.ts'
 find = '(bundles) => Effect.succeed([...bundles, { plugin: ConversationUiApi.name, file }]),'
@@ -337,13 +323,6 @@ const Composer = UiPlugin.original(Replaceable);'''
 catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness = 'vitest-large', title = "shows the component acme/read-only-ui replaces the composer with, given the conversation's session, in place of the message field and under the same rows, and says so in the + menu" }
 
 [[mutant]]
-id = "conversation-ui: a conversation shows as empty before the outline's first item"
-file = 'plugins/conversation-ui/src/ui/held-entries.ts'
-find = 'Stream.filter(({ items }) => items > 0)'
-replace = 'Stream.filter(() => true)'
-catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "says Loading… until the outline's first item, then shows no rows and the message field for a session with no entries" }
-
-[[mutant]]
 id = 'conversation-ui: the outline carries the thinking texts'
 file = 'plugins/conversation-ui/src/outline.ts'
 find = 'return { type: part.type };'
@@ -421,13 +400,6 @@ replace = '{}'
 catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "folds the outline's entries into the same rows, where the text, input and result that did not cross are absent, while an empty text that was fetched is there" }
 
 [[mutant]]
-id = 'conversation-ui: fetched content is dropped'
-file = 'plugins/conversation-ui/src/rows.ts'
-find = 'full.get(entry.seq) ?? entry'
-replace = 'entry'
-catcher = { test = 'plugins/conversation-ui/src/batch-content.test.ts', title = "leaves the rows a rewind does not hide when another plugin's handler hides those before it, and gives that handler a batch's content once the batch is open" }
-
-[[mutant]]
 id = 'conversation-ui: a batch opened again fetches its content again'
 file = 'plugins/conversation-ui/src/ui/held-entries.ts'
 find = ' && isOutlined(entry)'
@@ -463,13 +435,6 @@ replace = 'held.load(model.request?._tag === "Loading" ? props.seqs.slice(-1) : 
 catcher = { test = 'plugins/conversation-ui/src/batch-content.test.ts', title = "shows the content of a call and of its result when the result arrives while the call's content is still loading" }
 
 [[mutant]]
-id = 'conversation-ui: content a batch waited for stays away once pico/server is back'
-file = 'plugins/conversation-ui/src/ui/held-entries.ts'
-find = 'Stream.flatMap(reconnected, () => fill(held, seqs)),'
-replace = 'Stream.empty,'
-catcher = { test = 'plugins/conversation-ui/src/batch-content.test.ts', title = 'keeps the conversation and says once in a batch opened while pico/server is down that its content waits for it, then loads the content once it is back, and keeps what it had fetched' }
-
-[[mutant]]
 id = 'conversation-ui: a batch opened while pico/server is down does not say it waits'
 file = 'plugins/conversation-ui/src/ui/row-views.ts'
 find = 'request?._tag === "Offline" &&'
@@ -481,21 +446,14 @@ id = 'conversation-ui: a batch whose content could not be loaded does not say wh
 file = 'plugins/conversation-ui/src/ui/row-views.ts'
 find = '`The content could not be loaded: ${request.message}`'
 replace = '"The content could not be loaded"'
-catcher = { test = 'plugins/conversation-ui/src/batch-content.test.ts', title = 'says why the content of a batch could not be loaded, when the call failed or the session no longer holds the entries, and Retry asks again' }
-
-[[mutant]]
-id = 'conversation-ui: entries the session no longer holds load forever'
-file = 'plugins/conversation-ui/src/ui/held-entries.ts'
-find = 'details.length < missing.length'
-replace = 'false'
-catcher = { test = 'plugins/conversation-ui/src/batch-content.test.ts', title = 'says why the content of a batch could not be loaded, when the call failed or the session no longer holds the entries, and Retry asks again' }
+catcher = { test = 'plugins/conversation-ui/src/batch-content.test.ts', title = 'says why the content of a batch could not be loaded, and Retry asks again' }
 
 [[mutant]]
 id = 'conversation-ui: Retry does not ask for the content again'
 file = 'plugins/conversation-ui/src/ui/steps-content.ts'
 find = 'retries: (retries) => retries + 1'
 replace = 'retries: (retries) => retries'
-catcher = { test = 'plugins/conversation-ui/src/batch-content.test.ts', title = 'says why the content of a batch could not be loaded, when the call failed or the session no longer holds the entries, and Retry asks again' }
+catcher = { test = 'plugins/conversation-ui/src/batch-content.test.ts', title = 'says why the content of a batch could not be loaded, and Retry asks again' }
 
 [[mutant]]
 id = 'conversation-ui: details runs for a request that names no seq'
@@ -509,23 +467,19 @@ id = 'conversation-ui: a session that is replaced while its outline starts is se
 file = 'plugins/conversation-ui/src/entries.ts'
 find = '''
     const last = (yield* read({ session, limit: 1 })).last ?? Seq.make(0);
-    const committed = yield* Actions.subscribe(TranscriptApi.actions.follow, {
-      session,
-      after: last,
-    });
-    const stored = Stream.paginate(Seq.make(0), (after) =>
+    const committed = yield* followed(session, last);
+    if (committed === null) return Stream.empty;
+    const stored = Stream.paginate(held, (after) =>
       Effect.map(
         read({ session, after, before: Seq.make(last + 1), limit: itemSize }),'''
 replace = '''
     const first = yield* read({ session, limit: itemSize });
     const last = first.last ?? Seq.make(0);
-    const committed = yield* Actions.subscribe(TranscriptApi.actions.follow, {
-      session,
-      after: last,
-    });
-    const stored = Stream.paginate(Seq.make(0), (after) =>
+    const committed = yield* followed(session, last);
+    if (committed === null) return Stream.empty;
+    const stored = Stream.paginate(held, (after) =>
       Effect.map(
-        after === 0 ? Effect.succeed(first) : read({ session, after, before: Seq.make(last + 1), limit: itemSize }),'''
+        after === held ? Effect.succeed(first) : read({ session, after, before: Seq.make(last + 1), limit: itemSize }),'''
 catcher = { test = 'plugins/conversation-ui/src/entries.test.ts', title = 'sends the entries of the new session alone when the session is deleted and created again while the outline starts' }
 
 [[mutant]]
@@ -785,3 +739,77 @@ file = 'plugins/conversation-ui/src/ui/user-row.module.css'
 find = '.image:has([role], .missing) {'
 replace = '.image:has([role]) {'
 catcher = { test = 'plugins/ui/desktop/src/sent-images.large.test.ts', harness = 'vitest-large', title = 'keeps a message with an image that was attached and sent while pico is away, and sends it once by Retry when pico is back; an image whose file is gone shows and goes to the model as a line that says so, and shows as a line of its own once pico/images-ui is off' }
+
+[[mutant]]
+id = 'conversation-ui: the outline sends the stored entries from the first, whatever after says'
+file = 'plugins/conversation-ui/src/entries.ts'
+find = 'Stream.paginate(held, (after) =>'
+replace = 'Stream.paginate(Seq.make(0), (after) =>'
+catcher = { test = 'plugins/conversation-ui/src/entries.test.ts', title = 'sends only the entries after the seq it is given, then those committed later, and one empty item when there are none after it' }
+
+[[mutant]]
+id = 'conversation-ui: pico/server refuses an outline after a seq'
+file = 'plugins/conversation-ui/src/api.ts'
+find = 'input: Schema.Struct({ session: SessionId, after: Schema.optionalKey(Seq) }),'
+replace = 'input: Schema.Struct({ session: SessionId }),'
+catcher = { test = 'plugins/conversation-ui/src/entries.test.ts', title = 'sends only the entries after the seq it is given, then those committed later, and one empty item when there are none after it' }
+
+[[mutant]]
+id = 'conversation-ui: the outline of a session that does not exist fails'
+file = 'plugins/conversation-ui/src/entries.ts'
+find = 'found === null ? Effect.succeed(null) : Effect.fail(failed)'
+replace = 'Effect.fail(failed)'
+catcher = { test = 'plugins/conversation-ui/src/entries.test.ts', title = 'ends without an item for a session that does not exist' }
+
+[[mutant]]
+id = 'conversation-ui: an outline that fails ends as if the session did not exist'
+file = 'plugins/conversation-ui/src/entries.ts'
+find = 'found === null ? Effect.succeed(null) : Effect.fail(failed)'
+replace = 'Effect.succeed(null)'
+catcher = { test = 'plugins/conversation-ui/src/entries.test.ts', title = 'fails with the failure of pico/transcript/follow for a session that exists' }
+
+[[mutant]]
+id = 'conversation-ui: gone sends an empty array for the delete of a session it was not given'
+file = 'plugins/conversation-ui/src/entries.ts'
+find = 'lost.length === 0 ? [] : [lost]'
+replace = '[lost]'
+catcher = { test = 'plugins/conversation-ui/src/entries.test.ts', title = 'sends the given sessions that do not exist first, then each given one as it is deleted, once, and none for the delete of a session it was not given' }
+
+[[mutant]]
+id = 'conversation-ui: gone sends a deleted session again with each later one'
+file = 'plugins/conversation-ui/src/entries.ts'
+find = 'return [left, lost.length'
+replace = 'return [held, lost.length'
+catcher = { test = 'plugins/conversation-ui/src/entries.test.ts', title = 'sends the given sessions that do not exist first, then each given one as it is deleted, once, and none for the delete of a session it was not given' }
+
+[[mutant]]
+id = 'conversation-ui: gone never answers'
+file = 'plugins/conversation-ui/src/index.ts'
+find = 'gone: { run: gone }'
+replace = 'gone: { run: () => Effect.never }'
+catcher = { test = 'plugins/conversation-ui/src/entries.test.ts', title = 'sends the given sessions that do not exist first, then each given one as it is deleted, once, and none for the delete of a session it was not given' }
+
+[[mutant]]
+id = 'conversation-ui: a deleted session keeps the message field'
+file = 'plugins/conversation-ui/src/ui/conversation.ts'
+find = '!deleted &&'
+replace = 'true &&'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'says that the session was deleted in place of its rows and the message field once it is, and that it could not be loaded, with the reason, above the message field when that failed' }
+
+[[mutant]]
+id = 'conversation-ui: a deleted session counts as one that could not be loaded'
+file = 'plugins/conversation-ui/src/ui/conversation.ts'
+find = '''
+failed._tag === "Deleted"
+                  ?'''
+replace = '''
+false
+                  ?'''
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'says that the session was deleted in place of its rows and the message field once it is, and that it could not be loaded, with the reason, above the message field when that failed' }
+
+[[mutant]]
+id = 'conversation-ui: a conversation that could not be loaded does not say why'
+file = 'plugins/conversation-ui/src/ui/conversation.ts'
+find = '`The conversation could not be loaded: ${why}`'
+replace = '"The conversation could not be loaded"'
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'says that the session was deleted in place of its rows and the message field once it is, and that it could not be loaded, with the reason, above the message field when that failed' }

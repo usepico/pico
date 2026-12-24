@@ -107,19 +107,22 @@ describe("pico/server", () => {
               _tag: "Success",
               output: echo,
             });
+            const { head, size: call } = yield* wire;
             const items = yield* client.subscribe("test/probe/feed", { name: "a" });
             yield* PubSub.publish(state.published, echo.text);
             expect(yield* Stream.runCollect(Stream.take(items, 1))).toStrictEqual([
               `a: ${echo.text}`,
             ]);
-            return yield* wire;
+            return { head, call, subscribe: (yield* wire).size - call };
           }).pipe(Effect.scoped);
         const deflated = yield* answered(true);
         const plain = yield* answered(false);
         expect(deflated.head).toMatch(/^sec-websocket-extensions: permessage-deflate/imu);
         expect(plain.head).not.toMatch(/^sec-websocket-extensions:/imu);
-        expect(plain.size).toBeGreaterThan(2 * echo.text.length);
-        expect(deflated.size).toBeLessThan(0.4 * plain.size);
+        expect(plain.call).toBeGreaterThan(echo.text.length);
+        expect(deflated.call).toBeLessThan(0.4 * plain.call);
+        expect(plain.subscribe).toBeGreaterThan(echo.text.length);
+        expect(deflated.subscribe).toBeLessThan(0.4 * plain.subscribe);
       }).pipe(Effect.scoped),
   );
 });

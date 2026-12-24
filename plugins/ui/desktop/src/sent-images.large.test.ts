@@ -243,7 +243,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           expect(shelf?.width).toBeLessThanOrEqual(row.width * 0.8 + 1);
           expect((shelf?.width ?? 0) / (shelf?.height ?? 1)).toBeCloseTo(1.6, 1);
           expect(tall?.height).toBeGreaterThan(310);
-          expect(tall?.height).toBeLessThanOrEqual(322);
+          expect(tall?.height).toBeLessThanOrEqual(320);
           expect([dot?.width, dot?.height]).toStrictEqual([40, 40]);
           for (const image of images) expect(image.bottom).toBeLessThanOrEqual(text.top);
           expect(dot?.right).toBeCloseTo(row.right, 0);

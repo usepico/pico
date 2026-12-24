@@ -59,9 +59,18 @@ it.effect(
 
 it.effect("shows a message that is only an image without an empty text", () =>
   Effect.gen(function* () {
-    const { parts } = yield* shown("", [imageOf("a", 300, 900)]);
-    expect(parts).toStrictEqual([[["Attached image", "--image-width:107px"]]]);
+    const { parts } = yield* shown("", [imageOf("a", 300, 960)]);
+    expect(parts).toStrictEqual([[["Attached image", "--image-width:100px"]]]);
   }),
+);
+
+it.effect(
+  "keeps a narrow image within 320 px, whose width for that is no whole number of pixels",
+  () =>
+    Effect.gen(function* () {
+      const { parts } = yield* shown("", [imageOf("a", 40, 1024)]);
+      expect(parts).toStrictEqual([[["Attached image", "--image-width:12.5px"]]]);
+    }),
 );
 
 it.effect("says that the image is not available while no plugin draws images", () =>

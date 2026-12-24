@@ -726,16 +726,23 @@ catcher = { test = 'plugins/conversation-ui/src/sent-images.test.ts', title = 's
 [[mutant]]
 id = "conversation-ui: a tall sent image is drawn at its own height"
 file = 'plugins/conversation-ui/src/ui/user-row.ts'
-find = 'Math.min(width, Math.ceil((maxHeight * width) / height));'
+find = 'Math.min(width, (maxHeight * width) / height);'
 replace = 'width;'
 catcher = { test = 'plugins/conversation-ui/src/sent-images.test.ts', title = 'shows the images of a sent message above its text in the order sent, also one that is there twice, at most 320 px tall in their own shape and never larger than they are' }
 
 [[mutant]]
 id = "conversation-ui: a small sent image is drawn larger than it is"
 file = 'plugins/conversation-ui/src/ui/user-row.ts'
-find = 'Math.min(width, Math.ceil((maxHeight * width) / height));'
-replace = 'Math.ceil((maxHeight * width) / height);'
+find = 'Math.min(width, (maxHeight * width) / height);'
+replace = '(maxHeight * width) / height;'
 catcher = { test = 'plugins/conversation-ui/src/sent-images.test.ts', title = 'shows the images of a sent message above its text in the order sent, also one that is there twice, at most 320 px tall in their own shape and never larger than they are' }
+
+[[mutant]]
+id = "conversation-ui: a narrow sent image is a little taller than 320 px"
+file = 'plugins/conversation-ui/src/ui/user-row.ts'
+find = '(maxHeight * width) / height);'
+replace = 'Math.ceil((maxHeight * width) / height));'
+catcher = { test = 'plugins/conversation-ui/src/sent-images.test.ts', title = 'keeps a narrow image within 320 px, whose width for that is no whole number of pixels' }
 
 [[mutant]]
 id = "conversation-ui: a sent image without text shows an empty bubble"

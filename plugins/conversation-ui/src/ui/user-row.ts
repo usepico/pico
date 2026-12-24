@@ -16,8 +16,7 @@ const decodeSaid = Schema.decodeUnknownOption(Said);
 
 const maxHeight = 320;
 
-const widthOf = ({ width, height }: ImageRef) =>
-  Math.min(width, Math.ceil((maxHeight * width) / height));
+const widthOf = ({ width, height }: ImageRef) => Math.min(width, (maxHeight * width) / height);
 
 export const User = Html.component({
   name: "UserRow",

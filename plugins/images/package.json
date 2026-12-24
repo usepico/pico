@@ -6,6 +6,7 @@
     ".": "./src/index.ts",
     "./api": "./src/api.ts",
     "./destinations": "./src/destinations.ts",
+    "./reply-images": "./src/reply-images.ts",
     "./testing": "./src/testing/index.ts"
   },
   "dependencies": {

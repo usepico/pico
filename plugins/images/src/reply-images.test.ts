@@ -1,8 +1,11 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
 import { Actions } from "@usepico/kernel-api";
+import { ImageHash } from "@usepico/images/api";
+import { copyReplyImages } from "@usepico/images/reply-images";
 import { black, colours, drawn, plain, quarters } from "@usepico/images/testing";
 import { LoopApi } from "@usepico/loop/api";
 import {
@@ -18,6 +21,43 @@ import {
   withReplies,
   writeBytes,
 } from "../test/images.ts";
+
+// The reply hook's handler on a reply that names stuck.png, whose read never ends and cannot be
+// interrupted, late.png, whose read ends after that of good.png, and slow.png, whose read never
+// ends. stopped is done once the read of slow.png is interrupted.
+const stuckReply = Effect.gen(function* () {
+  const reading = yield* Deferred.make<void>();
+  const goodRead = yield* Deferred.make<void>();
+  const stopped = yield* Deferred.make<void>();
+  const good = {
+    session: S1,
+    hash: ImageHash.make("a".repeat(64)),
+    mime: "image/png",
+    width: 4,
+    height: 4,
+  } as const;
+  const handler = copyReplyImages("/home", (path) => {
+    if (path === "/w/stuck.png") return Effect.uninterruptible(Effect.never);
+    if (path === "/w/late.png")
+      return Effect.as(Effect.andThen(Deferred.await(goodRead), Effect.yieldNow), {
+        text: "",
+        images: [good],
+      });
+    if (path === "/w/good.png")
+      return Effect.as(Deferred.succeed(goodRead, undefined), { text: "", images: [good] });
+    return Effect.andThen(Deferred.succeed(reading, undefined), Effect.never).pipe(
+      Effect.onInterrupt(() => Deferred.succeed(stopped, undefined)),
+    );
+  });
+  const text = "![](stuck.png) ![](late.png) ![](good.png) ![](slow.png)";
+  const fiber = yield* Effect.forkDetach(
+    handler({ session: S1, cwd: "/w", content: [{ type: "text", text }], images: [] }),
+  );
+  yield* Deferred.await(reading);
+  return { fiber, stopped };
+});
+
+const settle = Effect.repeat(Effect.yieldNow, { times: 100 });
 
 const pathsOf = ({ images }: { readonly images?: ReadonlyArray<{ readonly path: string }> }) =>
   images?.map(({ path }) => path);
@@ -182,5 +222,31 @@ describe("the local images of a reply", () => {
       );
       expect(pathsOf(result)).toStrictEqual(["small.png"]);
     }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "that are copied within 5 seconds stay, in the reply's order, when the read of another one hangs and cannot be interrupted, and the reads still going are stopped",
+    () =>
+      Effect.gen(function* () {
+        const { fiber, stopped } = yield* stuckReply;
+        yield* TestClock.adjust("5 seconds");
+        yield* settle;
+        expect(yield* Deferred.isDone(stopped)).toBe(true);
+        const exit = fiber.pollUnsafe();
+        expect(exit).toMatchObject({
+          _tag: "Success",
+          value: { images: [{ path: "late.png" }, { path: "good.png" }] },
+        });
+      }),
+  );
+
+  it.effect("stop being copied when the handler is interrupted, though a read hangs", () =>
+    Effect.gen(function* () {
+      const { fiber, stopped } = yield* stuckReply;
+      fiber.interruptUnsafe();
+      yield* settle;
+      expect(yield* Deferred.isDone(stopped)).toBe(true);
+      expect(fiber.pollUnsafe()).toMatchObject({ _tag: "Failure" });
+    }),
   );
 });

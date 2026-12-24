@@ -1,5 +1,6 @@
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import type { LoopApi } from "@usepico/loop/api";
 import type { SessionId } from "@usepico/transcript/api";
 import type { ImageRef, ImagesApi } from "./api.ts";
@@ -46,14 +47,20 @@ export const copyReplyImages =
           return;
         }
       });
-      yield* Effect.forEach(
+      const copying = Effect.forEach(
         [...paths].filter((path) => !hasScheme(path)),
         (path) =>
           Effect.catchCause(copy(path), (cause) =>
             Effect.logWarning(`the image ${path} of a reply stays a link`, cause),
           ),
         { concurrency: 4, discard: true },
-      ).pipe(Effect.timeoutOption(budget));
+      );
+      // Opening a file on a hung mount cannot be interrupted, so nothing waits for the copying to end.
+      yield* Effect.acquireUseRelease(
+        Effect.forkDetach(copying),
+        (fiber) => Effect.timeoutOption(Fiber.join(fiber), budget),
+        (fiber) => Effect.sync(() => fiber.interruptUnsafe()),
+      );
       const images = [...paths].flatMap((path) => {
         const image = copies.get(path);
         return image === undefined ? [] : [{ path, ...image }];

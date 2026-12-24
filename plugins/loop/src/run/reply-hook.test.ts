@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
+import * as TestClock from "effect/testing/TestClock";
 import { Actions, Hooks } from "@usepico/kernel-api";
 import { ImageHash } from "@usepico/images/api";
 import { LoopApi, type ReplyImage } from "@usepico/loop/api";
@@ -163,6 +164,44 @@ describe("the reply hook", () => {
           { ...text("fail"), seen: entries[7]?.seq },
         ]);
         expect(entries.at(-1)?.data).toStrictEqual({ _tag: "Done" });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "a handler that runs past its 10 seconds costs the reply its images, and the run goes on: the calls of the reply are answered and the next request is sent",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        const held = yield* holding;
+        const output = replyWith(content(shotText));
+        const seen = yield* asUi(
+          models,
+          Effect.gen(function* () {
+            yield* heldReply(models, held, output);
+            yield* TestClock.adjust("9999 millis");
+            yield* settle;
+            const waiting = kinds(yield* readAll(S1));
+            yield* TestClock.adjust("1 millis");
+            const next = yield* nextRequest(models);
+            yield* Deferred.succeed(held.release, undefined);
+            yield* reply(next, text("Printed"));
+            return { waiting, next, entries: yield* until(S1, runEnds(1)) };
+          }),
+          { more: held.more },
+        );
+        expect(seen.waiting).toStrictEqual(["model", "input", "run-start"]);
+        expect(kinds(seen.entries).slice(3)).toStrictEqual([
+          "model-result",
+          "tool-result",
+          "model-result",
+          "run-end",
+        ]);
+        expect(resultsIn(seen.entries)[0]).toStrictEqual({ ...output, seen: seen.entries[2]?.seq });
+        expect(seen.next.input.messages.slice(1)).toMatchObject([
+          assistant(content(shotText)),
+          { role: "result", call: "call_1" },
+        ]);
+        expect(seen.entries.at(-1)?.data).toStrictEqual({ _tag: "Done" });
       }).pipe(Effect.scoped),
   );
 

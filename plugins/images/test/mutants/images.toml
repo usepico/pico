@@ -365,8 +365,8 @@ catcher = { test = 'plugins/images/src/reply-images.test.ts', title = "are copie
 id = "images: a reply's images come in the order they were copied"
 file = 'plugins/images/src/reply-images.ts'
 find = 'const images = [...paths].flatMap((path) => {'
-replace = 'const images = [...copies.keys()].toReversed().flatMap((path) => {'
-catcher = { test = 'plugins/images/src/reply-images.test.ts', title = "are copied as the reply is written, once per path in the reply's order, so its references read the picture after the file is overwritten or gone, until the session is deleted" }
+replace = 'const images = [...copies.keys()].flatMap((path) => {'
+catcher = { test = 'plugins/images/src/reply-images.test.ts', title = "that are copied within 5 seconds stay, in the reply's order, when the read of another one hangs and cannot be interrupted, and the reads still going are stopped" }
 
 [[mutant]]
 id = 'images: ~ in a reply is a folder of the cwd'
@@ -428,9 +428,28 @@ catcher = { test = 'plugins/images/src/reply-images.test.ts', title = 'leave out
 [[mutant]]
 id = 'images: a reply waits until each of its images is copied'
 file = 'plugins/images/src/reply-images.ts'
-find = '.pipe(Effect.timeoutOption(budget));'
-replace = ';'
+find = 'Effect.timeoutOption(Fiber.join(fiber), budget)'
+replace = 'Fiber.join(fiber)'
 catcher = { test = 'plugins/images/src/reply-images.test.ts', title = 'that are copied within 5 seconds stay when another one is not' }
+
+[[mutant]]
+id = 'images: a reply waits for a read that cannot be interrupted'
+file = 'plugins/images/src/reply-images.ts'
+find = '''
+      yield* Effect.acquireUseRelease(
+        Effect.forkDetach(copying),
+        (fiber) => Effect.timeoutOption(Fiber.join(fiber), budget),
+        (fiber) => Effect.sync(() => fiber.interruptUnsafe()),
+      );'''
+replace = '      yield* Effect.timeoutOption(copying, budget);'
+catcher = { test = 'plugins/images/src/reply-images.test.ts', title = "that are copied within 5 seconds stay, in the reply's order, when the read of another one hangs and cannot be interrupted, and the reads still going are stopped" }
+
+[[mutant]]
+id = 'images: the copying of a reply goes on after its handler ended'
+file = 'plugins/images/src/reply-images.ts'
+find = '(fiber) => Effect.sync(() => fiber.interruptUnsafe()),'
+replace = '() => Effect.void,'
+catcher = { test = 'plugins/images/src/reply-images.test.ts', title = 'stop being copied when the handler is interrupted, though a read hangs' }
 
 [[mutant]]
 id = 'images: an image in the alt text of another is copied'

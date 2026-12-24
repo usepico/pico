@@ -59,6 +59,13 @@ replace = '"ignoreEffectSuggestionsInTscExitCode": true'
 catcher = { test = 'scripts/typecheck-rules.test.ts', title = 'fails an Effect suggestion' }
 
 [[mutant]]
+id = 'typecheck: the desktop app is not checked'
+file = 'package.json'
+find = ' && effect-tsgo tsc --noEmit -p plugins/ui/desktop/tsconfig.json \"$@\"'
+replace = ''
+catcher = { test = 'scripts/typecheck-rules.test.ts', title = 'fails an Effect suggestion in the desktop app, which has a tsconfig of its own' }
+
+[[mutant]]
 id = 'typecheck: a flatMap whose ternary keeps its value or fails is a suggestion'
 file = 'tsconfig.base.json'
 find = '"flatMapConditionalToFilterOrFail": "off"'

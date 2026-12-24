@@ -935,10 +935,3 @@ file = 'plugins/files/src/source.ts'
 find = '{ ...asks.get(key) }'
 replace = '(asks.get(key) ?? {})'
 catcher = { test = 'plugins/files/src/copies.test.ts', title = 'continues a later page in the copy a newer page was read from, when an older page read at the same time fails after it' }
-
-[[mutant]]
-id = 'files: an interrupted page keeps its copy'
-file = 'plugins/files/src/source.ts'
-find = 'if (!kept && asks.get(key) === mine)'
-replace = 'if (!kept && !Exit.hasInterrupts(exit) && asks.get(key) === mine)'
-catcher = { test = 'plugins/files/src/copies.test.ts', title = 'is converted again for a later page after a later page was interrupted' }

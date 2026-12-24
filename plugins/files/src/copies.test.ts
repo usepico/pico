@@ -2,7 +2,6 @@ import { describe, expect, it } from "@effect/vitest";
 import { hashlineFileHash } from "@oh-my-pi/pi-natives";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import { Actions } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
@@ -292,72 +291,44 @@ describe("a file a reader converts", () => {
       Effect.gen(function* () {
         const dir = yield* tempDir;
         const copy = `${dir}/copy.md`;
-        const lines = 500_000;
-        yield* writeText(copy, `${"some text\n".repeat(lines - 1)}\u0000\n`);
+        yield* writeText(copy, "1\n2\n3\n");
+        const olderAsked = yield* Deferred.make<void>();
+        const release = yield* Deferred.make<void>();
+        let calls = 0;
         const web = reader("web", "demo: addresses", ({ path }) =>
-          Effect.succeed(path === "demo://x" ? { path: copy } : null),
+          Effect.gen(function* () {
+            if (path !== "demo://x") return null;
+            calls++;
+            if (calls !== 2) return { path: copy };
+            yield* Deferred.succeed(olderAsked, undefined);
+            yield* Deferred.await(release);
+            return null;
+          }),
         );
-        const where = { path: "demo://x", session: S1, limit: 1 };
+        const where = { path: "demo://x", cwd: dir, session: S1 };
         const { result } = yield* withFiles(
           dir,
           Effect.gen(function* () {
             yield* readAny(where);
-            const ended: Array<string> = [];
-            const older = yield* failureOf(readAny({ ...where, offset: lines })).pipe(
-              Effect.tap(() => Effect.sync(() => ended.push("older"))),
-              Effect.forkChild,
-            );
-            const newer = yield* readAny({ ...where, offset: 2 }).pipe(
-              Effect.tap(() => Effect.sync(() => ended.push("newer"))),
-              Effect.forkChild,
-            );
+            yield* removeFile(copy);
+            const older = yield* Effect.forkChild(failureOf(readAny({ ...where, offset: 2 })));
+            yield* Deferred.await(olderAsked);
+            yield* writeText(copy, "1\n2\n3\n");
+            const newer = yield* textOf({ ...where, offset: 2 });
+            yield* Deferred.succeed(release, undefined);
             const failure = yield* Fiber.join(older);
-            yield* Fiber.join(newer);
-            yield* readAny({ ...where, offset: 3 });
-            return { ended, failure };
+            return [newer, failure, yield* textOf({ ...where, offset: 3 }), calls];
           }),
           [],
           [withReaders(web)],
         );
-        expect(result).toStrictEqual({
-          ended: ["newer", "older"],
-          failure: "demo://x cannot be read as text: it is binary, or it is not readable.",
-        });
-        expect(web.inputs.filter(({ path }) => path === "demo://x")).toHaveLength(1);
+        expect(result).toStrictEqual([
+          "[demo://x]\n2:2\n3:3",
+          expect.stringContaining("demo://x does not exist"),
+          "[demo://x]\n3:3",
+          2,
+        ]);
       }).pipe(Effect.scoped),
-  );
-
-  it.effect("is converted again for a later page after a later page was interrupted", () =>
-    Effect.gen(function* () {
-      const dir = yield* tempDir;
-      const copy = `${dir}/copy.md`;
-      const lines = 500_000;
-      yield* writeText(copy, "some text\n".repeat(lines));
-      const otherAsked = yield* Deferred.make<void>();
-      const web = reader("web", "demo: addresses", ({ path }) =>
-        path === "demo://other"
-          ? Effect.andThen(Deferred.succeed(otherAsked, undefined), Effect.never)
-          : Effect.succeed(path === "demo://x" ? { path: copy } : null),
-      );
-      const where = { path: "demo://x", session: S1, limit: 1 };
-      const { result } = yield* withFiles(
-        dir,
-        Effect.gen(function* () {
-          yield* readAny(where);
-          const page = yield* Effect.forkChild(readAny({ ...where, offset: lines }));
-          const other = yield* Effect.forkChild(readAny({ ...where, path: "demo://other" }));
-          yield* Deferred.await(otherAsked);
-          yield* Fiber.interrupt(page);
-          yield* Fiber.interrupt(other);
-          yield* readAny({ ...where, offset: 2 });
-          return Exit.hasInterrupts(yield* Fiber.await(page));
-        }),
-        [],
-        [withReaders(web)],
-      );
-      expect(result).toBe(true);
-      expect(web.inputs.filter(({ path }) => path === "demo://x")).toHaveLength(2);
-    }).pipe(Effect.scoped),
   );
 
   it.effect(

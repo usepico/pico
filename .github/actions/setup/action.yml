@@ -28,6 +28,12 @@ runs:
         fallback: none
     - shell: bash
       run: bun install --frozen-lockfile
+    - if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        # On the runner's disk, one test's large write holds up every other test's SQLite commit for seconds.
+        mkdir /dev/shm/tmp
+        echo "TMPDIR=/dev/shm/tmp" >> "$GITHUB_ENV"
     - if: inputs.display == 'true' && runner.os == 'Linux'
       shell: bash
       run: |

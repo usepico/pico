@@ -110,7 +110,7 @@ const ContentMessage = UiSchema.TaggedEnum({
 const StepsContent = Html.component({
   name: "StepsContent",
   props: Schema.Struct({ seqs: Row.fields.seqs }),
-  model: Schema.Struct({ request: Schema.NullOr(Request), retries: Schema.Number }),
+  model: Schema.Struct({ request: Schema.NullOr(Request), retries: Schema.Finite }),
   message: ContentMessage,
   shares: { value: ({ model }) => ({ loading: model.request?._tag === "Loading" }) },
 }).make({

@@ -143,6 +143,20 @@ describe("the front end a shell gives a source of connections", () => {
     30_000,
   );
 
+  it.effect("is Connected on no port to a pico its source reaches another way", () =>
+    Effect.gen(function* () {
+      const { open } = loopback(yield* servingNotes);
+      const { next } = yield* frontEnd(
+        Effect.succeed({ id: "over a relay", open }),
+        "a/",
+        yield* deviceStore,
+      );
+      expect(yield* next).toStrictEqual({ _tag: "Connecting" });
+      const connected: ConnectionState = { _tag: "Connected", port: undefined };
+      expect(yield* next).toStrictEqual(connected);
+    }).pipe(Effect.scoped),
+  );
+
   it.effect(
     "closes the websocket it is still opening to a pico that never answers, and connects to the one its source names next",
     () =>

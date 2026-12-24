@@ -553,18 +553,20 @@ replace = 'Layer.succeed(Plugins, Plugins.of({ plugins: Stream.make([]) })),'
 catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = "opens on one Space holding one empty Panel, lists in a Panel's + menu the Features a plugin offers that need no props and why a plugin offers none, and focuses a tab opened twice" }
 
 [[mutant]]
-id = "page api: the connection status is one answer, not the connection's states as they change"
+id = 'page api: a connection has to be on a port'
 file = 'plugins/ui/page/src/api.ts'
-find = 'Query.StreamService<ConnectionStatus>()('
-replace = 'Query.Service<ConnectionStatus>()('
-catcher = { test = 'plugins/ui/desktop/src/page/shell.test.ts', title = 'shows the connection state with its reason, and writes a new probe to the device store and shows it' }
+find = 'port: Schema.optional(Schema.Int)'
+replace = 'port: Schema.Int'
+catcher = { test = 'plugins/ui/page/src/service/front-end.test.ts', harness = 'typecheck', lines = [
+  '      const connected: ConnectionState = { _tag: "Connected", port: undefined };',
+] }
 
 [[mutant]]
 id = 'page connection: a source that has no pico is asked only after the first view reads Connecting'
 file = 'plugins/ui/page/src/service/connection.ts'
 find = 'Effect.forkScoped({ startImmediately: true })'
 replace = 'Effect.forkScoped'
-catcher = { test = 'plugins/ui/desktop/src/page/service/connection.test.ts', title = 'shows why it cannot tell where pico/server is, and never tries' }
+catcher = { test = 'plugins/ui/page/src/service/connection.test.ts', title = 'is Disconnected with the reason from the start when its source already has one' }
 
 [[mutant]]
 id = "page connection: a source's reason is not shown"

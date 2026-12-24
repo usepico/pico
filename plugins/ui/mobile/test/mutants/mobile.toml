@@ -122,7 +122,7 @@ id = "phone pages: a closed page keeps its content"
 file = 'plugins/ui/mobile/src/page/stack/pages.ts'
 find = 'run(roots.keepOnly((id) => [...stack, leaving].some((page) => page?.id === id)));'
 replace = ''
-catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "starts on the session list with the menu, pushes the page a plugin offers there, and goes back to the list, which kept its element" }
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "lets go of the plugin a page used once the page is closed" }
 
 [[mutant]]
 id = "phone pages: a covered page takes touches"
@@ -412,3 +412,10 @@ file = 'plugins/ui/mobile/src/page/stack/pages.ts'
 find = 'giveTouchesToTop(before);'
 replace = ''
 catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "gives touches to the page that comes into view alone, from the start of its slide" }
+
+[[mutant]]
+id = "phone pages: a closed page comes back over the list while a plugin is not ready"
+file = 'plugins/ui/mobile/src/page/stack/pages.ts'
+find = 'if (leaving !== undefined) elementOf(leaving).remove();'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "takes a closed page away as its slide ends, though a plugin that is not ready holds up its cleanup" }

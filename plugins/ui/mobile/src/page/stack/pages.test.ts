@@ -35,7 +35,7 @@ interface Slide {
 let slides: Array<Slide> = [];
 let reducedMotion = false;
 // Whether the todo plugin's layer is there for a page, which mounts once this answers.
-let todoHeld: Effect.Effect<boolean> = Effect.succeed(true);
+let todoHeld: Effect.Effect<boolean, never, Scope.Scope> = Effect.succeed(true);
 
 // happy-dom lays nothing out, draws no animation and has no popover.
 beforeEach(() => {
@@ -340,6 +340,40 @@ describe("the phone's stack of pages", () => {
       for (const slide of slides.splice(2)) slide.end();
       yield* settled(() => phone.shown().length === 1);
       expect(phone.shown()).toStrictEqual([home]);
+    }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
+    "takes a closed page away as its slide ends, though a plugin that is not ready holds up its cleanup",
+    () =>
+      Effect.gen(function* () {
+        todoHeld = Effect.never;
+        const phone = yield* show;
+        phone.button("Open a page")?.click();
+        yield* settled(() => phone.button("acme/todo/list") !== undefined);
+        phone.button("acme/todo/list")?.click();
+        const [home] = phone.shown();
+        phone.endSlides();
+        phone.button("Back")?.click();
+        phone.endSlides();
+        expect(phone.shown()).toStrictEqual([home]);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect("lets go of the plugin a page used once the page is closed", () =>
+    Effect.gen(function* () {
+      const released = yield* Deferred.make<void>();
+      todoHeld = Effect.acquireRelease(Effect.succeed(true), () =>
+        Deferred.succeed(released, undefined),
+      );
+      const phone = yield* show;
+      yield* phone.open(list);
+      yield* settled(() => phone.pages.querySelector("input") !== null);
+      expect(yield* Deferred.isDone(released)).toBe(false);
+      phone.button("Back")?.click();
+      phone.endSlides();
+      yield* settled(() => Deferred.isDoneUnsafe(released));
+      expect(yield* Deferred.isDone(released)).toBe(true);
     }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 

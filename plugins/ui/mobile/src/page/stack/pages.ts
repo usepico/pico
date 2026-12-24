@@ -66,6 +66,7 @@ export const showStack = (
     };
 
     const settle = () => {
+      if (leaving !== undefined) elementOf(leaving).remove();
       leaving = undefined;
       const top = topOf(stack);
       for (const page of stack) elementOf(page).classList.toggle("pico-covered", page !== top);

@@ -27,6 +27,8 @@ export const writeFile = (path: string, text: string) =>
 export const makeDirectory = (path: string) =>
   using((fs) => fs.makeDirectory(path, { recursive: true }));
 
+export const removeFile = (path: string) => using((fs) => fs.remove(path));
+
 export const chmod = (path: string, mode: number) => using((fs) => fs.chmod(path, mode));
 
 const strings = Schema.decodeUnknownEffect(

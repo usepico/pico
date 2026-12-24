@@ -1,8 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { tempDir } from "@usepico/kernel/testing";
-import { chmod, filesIn, makeDirectory, modeOf, writeFile } from "../test/files.ts";
-import { boot } from "../test/pico.ts";
+import { chmod, filesIn, makeDirectory, modeOf, removeFile, writeFile } from "../test/files.ts";
+import { boot, pair, paired, rejection, resume } from "../test/pico.ts";
 
 const key = (letter: string) => letter.repeat(43);
 
@@ -11,7 +11,7 @@ const off = (message: string) => ({ _tag: "Off", reason: { _tag: "SetupFailed", 
 const damaged = (file: string) =>
   `${file} is damaged; restore it, or delete it to start over with a new key, which unpairs every phone`;
 
-describe("pico/relay's identity.json", () => {
+describe("pico/relay's identity.json", { timeout: 20_000 }, () => {
   it.effect(
     "is made for its owner only, with nothing beside it, and is the same after a restart",
     () =>
@@ -27,6 +27,20 @@ describe("pico/relay's identity.json", () => {
         yield* boot(root, undefined);
         expect((yield* filesIn(`${root}/relay`))["identity.json"]).toBe(first["identity.json"]);
       }).pipe(Effect.scoped),
+  );
+
+  it.effect("is made anew when it is gone, which unpairs every phone", () =>
+    Effect.gen(function* () {
+      const { pico, proxy, root } = yield* paired;
+      const { credential } = yield* pair(yield* pico.link);
+      yield* pico.stop;
+      yield* removeFile(`${root}/relay/identity.json`);
+      const again = yield* boot(root, proxy.url);
+      expect(yield* again.devices).toStrictEqual([]);
+      const link = yield* again.link;
+      expect(yield* rejection(resume(link, credential))).toBe("revoked");
+      yield* pair(link);
+    }).pipe(Effect.scoped),
   );
 
   it.effect.each([

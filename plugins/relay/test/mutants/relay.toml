@@ -362,9 +362,9 @@ catcher = { test = 'plugins/relay/src/identity.test.ts', title = 'is made for it
 
 [[mutant]]
 id = 'relay: a restart makes a new key'
-file = 'plugins/relay/src/identity.ts'
-find = 'if (text === undefined)'
-replace = 'if (text !== "")'
+file = 'plugins/relay/src/index.ts'
+find = 'kept ?? (yield* createIdentity(data))'
+replace = 'yield* createIdentity(data)'
 catcher = { test = 'plugins/relay/src/identity.test.ts', title = 'is made for its owner only, with nothing beside it, and is the same after a restart' }
 
 [[mutant]]
@@ -375,8 +375,24 @@ find = '''
         () =>
           `${file} is damaged; restore it, or delete it to start over with a new key, which unpairs every phone`,
       ),'''
-replace = '      Effect.catch(() => Effect.orDie(create(file))),'
+replace = '      Effect.catch(() => Effect.undefined),'
 catcher = { test = 'plugins/relay/src/identity.test.ts', title = 'keeps pico/relay off when it is empty, names the file, quotes none of it and leaves it' }
+
+[[mutant]]
+id = 'relay: phones paired under a lost key stay paired'
+file = 'plugins/relay/src/index.ts'
+find = '''
+      if (kept === undefined) yield* devices.unpairAll;
+'''
+replace = ''
+catcher = { test = 'plugins/relay/src/identity.test.ts', title = 'is made anew when it is gone, which unpairs every phone' }
+
+[[mutant]]
+id = 'relay: a restart unpairs every phone'
+file = 'plugins/relay/src/index.ts'
+find = 'if (kept === undefined) yield* devices.unpairAll;'
+replace = 'yield* devices.unpairAll;'
+catcher = { test = 'plugins/relay/src/devices.test.ts', title = 'lets it in again, also after pico restarts under the same server id and key, moves lastSeenAt on, and is kept as a hash only' }
 
 [[mutant]]
 id = 'relay: an unreadable key file is replaced'

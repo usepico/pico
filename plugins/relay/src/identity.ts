@@ -12,7 +12,7 @@ const Identity = Schema.fromJsonString(
 );
 export type Identity = typeof Identity.Type;
 
-const create = Effect.fnUntraced(function* (file: string) {
+const write = Effect.fnUntraced(function* (file: string) {
   const fs = yield* FileSystem.FileSystem;
   const identity: Identity = {
     ...generateNoiseKeyPair(),
@@ -33,10 +33,19 @@ const create = Effect.fnUntraced(function* (file: string) {
   return identity;
 });
 
-export const openIdentity = (dir: string): Effect.Effect<Identity, string> =>
+const fileIn = (dir: string) => `${dir}/identity.json`;
+
+export const createIdentity = (dir: string): Effect.Effect<Identity, string> =>
+  write(fileIn(dir)).pipe(
+    Effect.mapError((error) => `cannot write ${fileIn(dir)}: ${error.reason._tag}`),
+    Effect.provide([BunFileSystem.layer, SecureRandom.layerWebCrypto]),
+  );
+
+// Answers undefined when there is none.
+export const readIdentity = (dir: string): Effect.Effect<Identity | undefined, string> =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-    const file = `${dir}/identity.json`;
+    const file = fileIn(dir);
     const text = yield* fs.readFileString(file).pipe(
       Effect.catchIf(
         (error) => error.reason._tag === "NotFound",
@@ -44,10 +53,7 @@ export const openIdentity = (dir: string): Effect.Effect<Identity, string> =>
       ),
       Effect.mapError((error) => `cannot read ${file}: ${error.reason._tag}`),
     );
-    if (text === undefined)
-      return yield* create(file).pipe(
-        Effect.mapError((error) => `cannot write ${file}: ${error.reason._tag}`),
-      );
+    if (text === undefined) return undefined;
     // A schema error quotes the file, and with it the keys.
     return yield* Schema.decodeEffect(Identity)(text).pipe(
       Effect.mapError(
@@ -55,4 +61,4 @@ export const openIdentity = (dir: string): Effect.Effect<Identity, string> =>
           `${file} is damaged; restore it, or delete it to start over with a new key, which unpairs every phone`,
       ),
     );
-  }).pipe(Effect.provide([BunFileSystem.layer, SecureRandom.layerWebCrypto]));
+  }).pipe(Effect.provide(BunFileSystem.layer));

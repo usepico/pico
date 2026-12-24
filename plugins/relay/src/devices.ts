@@ -25,6 +25,8 @@ export interface Devices {
   readonly offer: Effect.Effect<{ readonly secret: string; readonly expiresAt: number }>;
   readonly list: Effect.Effect<ReadonlyArray<Device>>;
   readonly revoke: (id: DeviceId) => Effect.Effect<void>;
+  // For before any phone can connect: it ends no connection.
+  readonly unpairAll: Effect.Effect<void>;
   // Until its scope closes, the fiber that ran this is interrupted when the device is revoked, or when
   // 8 newer connections of the device have proven their credential.
   readonly authenticate: (auth: AuthFrame) => Effect.Effect<Verdict, never, Scope.Scope>;
@@ -112,6 +114,7 @@ export const openDevices = (dir: string) =>
             if (removed) offered = undefined;
           }),
         ),
+      unpairAll: store.clear,
       authenticate: (auth) =>
         auth._tag === "Pair"
           ? pair(auth.secret, auth.deviceName)

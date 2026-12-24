@@ -9,7 +9,7 @@ import { RelayApi } from "./api.ts";
 import { makeConnections } from "./connections.ts";
 import { holdControl } from "./control.ts";
 import { openDevices } from "./devices.ts";
-import { openIdentity } from "./identity.ts";
+import { createIdentity, readIdentity } from "./identity.ts";
 import { OfferLink } from "./offer-link.ts";
 import { RelayUrl } from "./relay-url.ts";
 
@@ -25,8 +25,11 @@ export const relay = Plugin.define(RelayApi, {
     Effect.gen(function* () {
       const scope = yield* Scope.Scope;
       const data = yield* Paths.data;
-      const { routeSecret, ...keyPair } = yield* openIdentity(data);
+      const kept = yield* readIdentity(data);
       const devices = yield* openDevices(data);
+      // Before the new identity is written, so that a pico that dies in between does it again.
+      if (kept === undefined) yield* devices.unpairAll;
+      const { routeSecret, ...keyPair } = kept ?? (yield* createIdentity(data));
       if (url !== undefined) {
         const route = { relay: url, routeSecret };
         const connections = yield* makeConnections({

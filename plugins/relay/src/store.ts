@@ -35,6 +35,7 @@ const store = (sql: SqlClient.SqlClient) => ({
       Effect.orDie(sql`DELETE FROM devices WHERE id = ${id} RETURNING id`),
       (rows) => rows.length > 0,
     ),
+  clear: Effect.asVoid(Effect.orDie(sql`DELETE FROM devices`)),
 });
 
 export const openStore = (dir: string) =>

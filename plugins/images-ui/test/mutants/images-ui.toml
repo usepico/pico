@@ -92,3 +92,17 @@ find = '''  max-width: 100%;
 '''
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/images.large.test.ts', harness = 'vitest-large', title = 'shows the picture the model read once its row is opened, at its own size or as wide as the column, in a box that keeps its height, reads it once per opening and gives its object URL up on closing, while the page still loads no image from the web' }
+
+[[mutant]]
+id = 'images-ui: the UI plugin leaves out the Feature it names'
+file = 'plugins/images-ui/src/ui.ts'
+find = '{ features: Image.toLayer(ImageView) }'
+replace = '{} as never'
+catcher = { test = 'plugins/images-ui/src/image.test.ts', title = "holds an empty box of the image's size while it reads the image once by its reference, then shows the bytes in that box with the alt text" }
+
+[[mutant]]
+id = 'images-ui: the daemon offers the bundle under another name than its UI plugin'
+file = 'plugins/images-ui/src/api.ts'
+find = 'export const ImagesUiApi = Plugin.api("pico/images-ui", {});'
+replace = 'export const ImagesUiApi = Plugin.api("pico/images-ui-x", {});'
+catcher = { test = 'plugins/ui/desktop/src/images.large.test.ts', harness = 'vitest-large', title = "shows the picture the model read once its row is opened, at its own size or as wide as the column, in a box that keeps its height, reads it once per opening and gives its object URL up on closing, while the page still loads no image from the web" }

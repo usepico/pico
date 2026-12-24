@@ -226,6 +226,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const { home, daemon } = yield* homeWithRead([[40, 40]]);
         const { window } = yield* launch(home.home);
         const work = yield* workOf(window, 0);
+        // The row's content comes from pico after its work is opened, so pico stops only once it is there.
+        yield* click(work, "read");
+        yield* shown(work);
+        yield* click(work, "read");
         yield* daemon.stop;
         yield* settled(statusOf(window), (status) => status === "Disconnected");
         yield* click(work, "read");

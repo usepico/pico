@@ -1,3 +1,4 @@
+import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
@@ -17,7 +18,14 @@ import {
 import { Connection } from "../connection.ts";
 import { encoded, subscribeEachLink } from "../daemon.ts";
 import { deviceEntries } from "./device-entries.ts";
-import { type Change, type LiveCopy, openLiveCopy, withDetails, withEntries } from "./live-copy.ts";
+import {
+  type Change,
+  type LiveCopy,
+  notHeld,
+  openLiveCopy,
+  withDetails,
+  withEntries,
+} from "./live-copy.ts";
 
 const { details, gone, outline } = ConversationUiApi.actions;
 
@@ -137,7 +145,7 @@ export const EntriesLive = (pico: string) =>
               known.add(session);
               yield* SubscriptionRef.update(grown, (count) => count + 1);
             }
-            const input = Effect.flatMap(copy.last, (after) =>
+            const input = Effect.flatMap(copy.start, (after) =>
               encoded(outline, { session, after }),
             );
             yield* copy.restarts.pipe(
@@ -199,14 +207,10 @@ export const EntriesLive = (pico: string) =>
         load: (session, seqs) =>
           Stream.unwrap(
             Effect.map(RcMap.get(copies, session), (copy) => {
+              const wanted = Arr.dedupe(seqs);
               const answer = Effect.gen(function* () {
-                const entries = yield* daemon.call(details, { session, seqs });
-                if (entries.length < seqs.length)
-                  return EntriesLoading.Failed({
-                    message: "the session no longer holds these entries",
-                  });
-                yield* copy.fill(entries);
-                return null;
+                const entries = yield* daemon.call(details, { session, seqs: wanted });
+                return entries.length < wanted.length ? notHeld : yield* copy.fill(entries);
               });
               return connection.links.pipe(
                 Stream.switchMap((link): Stream.Stream<EntriesLoading | null> =>

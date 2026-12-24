@@ -1,10 +1,12 @@
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
 import * as Result from "effect/Result";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { type Entry, Seq, type SessionId } from "@usepico/transcript/api";
+import { EntriesLoading } from "@usepico/ui/client";
 import type { DeviceEntries, HeldId, TableFailed } from "./device-entries.ts";
 
 export type Change = Data.TaggedEnum<{
@@ -27,6 +29,10 @@ const State = Data.taggedEnum<State>();
 export type Turn = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
 
 const none = Seq.make(0);
+
+export const notHeld = EntriesLoading.Failed({
+  message: "the session no longer holds these entries",
+});
 
 // The first entries of an outline that started over may be ones held already, maybe in full.
 export const withEntries = (
@@ -77,22 +83,57 @@ export const openLiveCopy = (session: SessionId, table: DeviceEntries, turn: Tur
         yield* SubscriptionRef.update(restarts, (count) => count + 1);
       });
 
+    // null until the first array of the outline came.
+    const newest = () => {
+      switch (state._tag) {
+        case "Disk":
+          return state.id === null ? null : state.last;
+        case "Memory":
+          return state.entries === null ? null : (state.entries.at(-1)?.seq ?? none);
+        case "Deleted":
+          return null;
+      }
+    };
+
+    // Puts the content into the entries held, or answers None while the outline has not brought all of
+    // them yet.
+    const filled = (
+      entries: ReadonlyArray<Entry>,
+    ): Effect.Effect<Option.Option<EntriesLoading | null>> =>
+      Effect.gen(function* () {
+        if (state._tag === "Deleted") return Option.some(notHeld);
+        const held = newest();
+        if (held === null || entries.some(({ seq }) => seq > held))
+          return problem === null
+            ? Option.none()
+            : Option.some(EntriesLoading.Failed({ message: problem }));
+        if (state._tag === "Memory")
+          state = State.Memory({ entries: withDetails(state.entries ?? [], entries) });
+        else if (state.id !== null) {
+          const { id } = state;
+          const stored = yield* Effect.result(table.fill(id, entries));
+          if (Result.isFailure(stored)) {
+            yield* leaveDisk(id, stored.failure);
+            return yield* filled(entries);
+          }
+        }
+        yield* PubSub.publish(changes, Change.Filled({ entries }));
+        return Option.some(null);
+      });
+
     return {
       session,
       // Changes each time the outline has to start again after the newest entry held.
       restarts: SubscriptionRef.changes(restarts),
-      last: Effect.sync(() =>
-        state._tag === "Disk"
-          ? state.last
-          : state._tag === "Memory"
-            ? (state.entries?.at(-1)?.seq ?? none)
-            : none,
-      ),
+      // The seq an outline that starts now goes on after. What an earlier one failed with is over.
+      start: Effect.sync(() => {
+        problem = null;
+        return newest() ?? none;
+      }),
       add: (entries: ReadonlyArray<Entry>) =>
         turn(
           Effect.gen(function* () {
             if (state._tag === "Deleted") return;
-            problem = null;
             if (state._tag === "Disk") {
               const { id, last } = state;
               const stored = yield* Effect.result(
@@ -107,18 +148,17 @@ export const openLiveCopy = (session: SessionId, table: DeviceEntries, turn: Tur
             yield* PubSub.publish(changes, Change.Added({ entries }));
           }),
         ),
+      // Waits for the outline to bring the entries, and answers null once they are held in full.
       fill: (entries: ReadonlyArray<Entry>) =>
-        turn(
-          Effect.gen(function* () {
-            if (state._tag === "Disk" && state.id !== null) {
-              const { id } = state;
-              yield* Effect.catch(table.fill(id, entries), (error) => leaveDisk(id, error));
-            }
-            if (state._tag === "Memory" && state.entries !== null)
-              state = State.Memory({ entries: withDetails(state.entries, entries) });
-            yield* PubSub.publish(changes, Change.Filled({ entries }));
-          }),
-        ),
+        Effect.gen(function* () {
+          const later = yield* PubSub.subscribe(changes);
+          let answer = yield* turn(filled(entries));
+          while (Option.isNone(answer)) {
+            yield* PubSub.take(later);
+            answer = yield* turn(filled(entries));
+          }
+          return answer.value;
+        }).pipe(Effect.scoped),
       fail: (message: string) =>
         turn(
           Effect.suspend(() => {

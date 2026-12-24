@@ -109,7 +109,9 @@ export const openWindow = (
     yield* Effect.addFinalizer(() => close);
     const asked: Array<Asked> = [];
     const received: Array<Asked> = [];
+    const answered: Array<string> = [];
     let open = 0;
+    let garbled = false;
     // While one is closed, the answers of its action stay on their way to the window.
     const gates = { details: yield* Latch.make(true), outline: yield* Latch.make(true) };
     const recording = (link: Link): Link =>
@@ -122,7 +124,12 @@ export const openWindow = (
                 asked.push({ action, input });
                 const answer = link.client.call(action, input, options);
                 return action === "pico/conversation-ui/details"
-                  ? Effect.tap(answer, () => gates.details.await)
+                  ? Effect.tap(answer, () =>
+                      Effect.andThen(
+                        Effect.sync(() => answered.push(action)),
+                        gates.details.await,
+                      ),
+                    )
                   : answer;
               },
               subscribe: (action, input) =>
@@ -132,6 +139,8 @@ export const openWindow = (
                     open += 1;
                     yield* Effect.addFinalizer(() => Effect.sync(() => void (open -= 1)));
                   }
+                  if (action === "pico/conversation-ui/outline" && garbled)
+                    return Stream.make("not entries");
                   return Stream.tap(yield* link.client.subscribe(action, input), (item) =>
                     Effect.andThen(
                       Effect.sync(() => received.push({ action, input: item })),
@@ -182,6 +191,13 @@ export const openWindow = (
       gates,
       asked: (name: string) => of(asked, name),
       received: (name: string) => of(received, name),
+      // The answers that came from pico/server, also those a gate still holds.
+      answered: (name: string) =>
+        answered.filter((action) => action === `pico/conversation-ui/${name}`).length,
+      // Whether each outline that starts from now on answers what its schema rejects.
+      garbleOutlines: (on: boolean) => {
+        garbled = on;
+      },
       openOutlines: () => open,
       linked,
       // After pico/server stops, runs start and waits for the window to connect again.

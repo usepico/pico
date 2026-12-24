@@ -434,8 +434,8 @@ catcher = { test = 'plugins/ui/page/src/roots.test.ts', title = "asks the window
 [[mutant]]
 id = "page roots: a tab's root runs without its tab's id"
 file = 'plugins/ui/page/src/roots.ts'
-find = 'Effect.provideContext(Context.add(plan.context, CallerTab, id))'
-replace = 'Effect.provideContext(plan.context)'
+find = 'Context.merge(plan.context), Context.add(CallerTab, id)'
+replace = 'Context.merge(plan.context)'
 catcher = { test = 'plugins/ui/page/src/roots.test.ts', title = "asks the window's layout to open what a plugin component opens with Layout.open, naming the tab it runs in" }
 
 [[mutant]]
@@ -695,8 +695,8 @@ catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title 
 [[mutant]]
 id = 'page entries: loaded content is not stored'
 file = 'plugins/ui/page/src/service/entries/live-copy.ts'
-find = 'Effect.catch(table.fill(id, entries), (error) => leaveDisk(id, error))'
-replace = 'Effect.void'
+find = 'Effect.result(table.fill(id, entries))'
+replace = 'Effect.result(Effect.void)'
 catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = 'are loaded in full for the seqs asked for alone, also when pico/server is away at first, and stay so in the next window' }
 
 [[mutant]]
@@ -727,8 +727,8 @@ id = 'page entries: an array that arrives after the delete brings the session ba
 file = 'plugins/ui/page/src/service/entries/live-copy.ts'
 find = '''
             if (state._tag === "Deleted") return;
-            problem = null;'''
-replace = '            problem = null;'
+'''
+replace = ''
 catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = 'stays deleted when an array or a details answer on its way arrives afterwards' }
 
 [[mutant]]
@@ -855,9 +855,72 @@ catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title 
 [[mutant]]
 id = 'page entries: a load that brings too little ends as if it were whole'
 file = 'plugins/ui/page/src/service/entries/entries.ts'
-find = 'entries.length < seqs.length'
+find = 'entries.length < wanted.length'
 replace = 'false'
 catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = 'say why a load failed when the session holds none of the entries, and end' }
+
+[[mutant]]
+id = 'page entries: content that comes before the outline is lost'
+file = 'plugins/ui/page/src/service/entries/live-copy.ts'
+find = 'held === null || entries.some(({ seq }) => seq > held)'
+replace = 'false'
+catcher = { test = 'plugins/ui/page/src/service/entries/load.test.ts', title = 'stays loading until the outline has brought every one of the entries, and then they are held in full, for each reader and the next window' }
+
+[[mutant]]
+id = 'page entries: content of an entry newer than those held is lost'
+file = 'plugins/ui/page/src/service/entries/live-copy.ts'
+find = 'held === null || entries.some(({ seq }) => seq > held)'
+replace = 'held === null'
+catcher = { test = 'plugins/ui/page/src/service/entries/load.test.ts', title = 'stays loading until the outline has brought every one of the entries, and then they are held in full, for each reader and the next window' }
+
+[[mutant]]
+id = 'page entries: a load waits forever for a deleted session'
+file = 'plugins/ui/page/src/service/entries/live-copy.ts'
+find = 'if (state._tag === "Deleted") return Option.some(notHeld);'
+replace = ''
+catcher = { test = 'plugins/ui/page/src/service/entries/load.test.ts', title = 'fails when the session is deleted before the outline came, whether the answer came before or after the delete, and no reader gets an entry' }
+
+[[mutant]]
+id = 'page entries: a load waits forever for an outline that failed'
+file = 'plugins/ui/page/src/service/entries/live-copy.ts'
+find = 'return problem === null'
+replace = 'return true'
+catcher = { test = 'plugins/ui/page/src/service/entries/load.test.ts', title = "fails with the outline's reason when the outline fails, and one on the next connection waits for its outline" }
+
+[[mutant]]
+id = 'page entries: the failure of an earlier connection ends a reader on the next'
+file = 'plugins/ui/page/src/service/entries/live-copy.ts'
+find = '''
+        problem = null;
+        return newest() ?? none;
+'''
+replace = '''
+        return newest() ?? none;
+'''
+catcher = { test = 'plugins/ui/page/src/service/entries/load.test.ts', title = "fails with the outline's reason when the outline fails, and one on the next connection waits for its outline" }
+
+[[mutant]]
+id = 'page entries: content that could not be stored is lost with what the database held'
+file = 'plugins/ui/page/src/service/entries/live-copy.ts'
+find = '''
+            return yield* filled(entries);
+'''
+replace = ''
+catcher = { test = 'plugins/ui/page/src/service/entries/load.test.ts', title = "leaves the entries its readers have in full, gives a later reader the outline's until they are loaded again, and ends a load only once its entries are held" }
+
+[[mutant]]
+id = 'page entries: a load that names a seq twice fails'
+file = 'plugins/ui/page/src/service/entries/entries.ts'
+find = 'Arr.dedupe(seqs)'
+replace = 'seqs'
+catcher = { test = 'plugins/ui/page/src/service/entries/load.test.ts', title = 'asks once for a seq named twice, and ends as loaded' }
+
+[[mutant]]
+id = 'page roots: a plugin component gets the context of the window'
+file = 'plugins/ui/page/src/roots.ts'
+find = 'Effect.setContext('
+replace = 'Effect.provideContext('
+catcher = { test = 'plugins/ui/page/src/roots.test.ts', title = "gives a component's own effects the services its plugin's layer was built with, and nothing of the window's through which they reach the device database" }
 
 [[mutant]]
 id = """page plugins: a plugin's query answers leave the device after 7 days"""

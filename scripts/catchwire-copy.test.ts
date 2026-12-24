@@ -161,6 +161,34 @@ describe("catchwire.toml [copy]", () => {
     }
   });
 
+  it("without ovnfs, opens a copy of the folder with cp in place of one an earlier run left, and closes it alone", () => {
+    const noOvnfs = { PATH: "/usr/bin:/bin" };
+    const copyOf = (name: string) => join(targets(), `${name}-repo`);
+    writeFileSync(join(repo(), "a.ts"), "a");
+    symlinkSync("a.ts", join(repo(), "link.ts"));
+    mkdirSync(copyOf("catchwire-7-1"), { recursive: true });
+    chmodSync(targets(), 0o700);
+    writeFileSync(join(copyOf("catchwire-7-1"), "stale"), "");
+
+    expect(run(copy.open, "catchwire-7-1", noOvnfs)).toEqual({
+      code: 0,
+      stdout: `${copyOf("catchwire-7-1")}\n`,
+      stderr: "",
+    });
+    expect(run(copy.open, "catchwire-7-2", noOvnfs).code).toBe(0);
+    expect(readdirSync(copyOf("catchwire-7-1")).toSorted()).toEqual(["a.ts", "link.ts", "target"]);
+    expect(lstatSync(join(copyOf("catchwire-7-1"), "link.ts")).isSymbolicLink()).toBe(true);
+    expect(realpathSync(join(copyOf("catchwire-7-1"), "target/catchwire"))).toBe(
+      join(targets(), "catchwire-7-1"),
+    );
+    writeFileSync(join(copyOf("catchwire-7-1"), "a.ts"), "mutated");
+    expect(readFileSync(join(repo(), "a.ts"), "utf8")).toBe("a");
+
+    expect(run(copy.close, "catchwire-7-1", noOvnfs)).toEqual({ code: 0, stdout: "", stderr: "" });
+    expect(readdirSync(targets()).toSorted()).toEqual(["catchwire-7-2", "catchwire-7-2-repo"]);
+    expect(run(copy.close, "catchwire-7-1", noOvnfs).code).toBe(0);
+  });
+
   it("refuses to open a copy when other users can reach the target directories", () => {
     mkdirSync(targets());
     chmodSync(targets(), 0o755);

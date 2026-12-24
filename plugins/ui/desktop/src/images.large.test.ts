@@ -191,18 +191,30 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* click(small, "read");
         yield* settled(now, ({ live }) => live === 0);
 
-        const blocked = yield* promise(() =>
+        // Port 9 of this machine, so a window that does load the image reaches nothing.
+        const web = "https://127.0.0.1:9/p.png";
+        yield* promise(() =>
+          window.page.evaluate(async (src) => {
+            const violations: Array<ReadonlyArray<string>> = [];
+            Object.assign(globalThis, { violations });
+            document.addEventListener("securitypolicyviolation", (event) =>
+              violations.push([event.effectiveDirective, event.blockedURI]),
+            );
+            const image = new Image();
+            await new Promise((ended) => {
+              image.addEventListener("load", ended);
+              image.addEventListener("error", ended);
+              image.src = src;
+            });
+          }, web),
+        );
+        const violations = promise(() =>
           window.page.evaluate(
-            () =>
-              new Promise((resolve) => {
-                document.addEventListener("securitypolicyviolation", (event) =>
-                  resolve([event.effectiveDirective, event.blockedURI]),
-                );
-                new Image().src = "https://example.com/p.png";
-              }),
+            () => (globalThis as unknown as { violations: ReadonlyArray<unknown> }).violations,
           ),
         );
-        expect(blocked).toStrictEqual(["img-src", "https://example.com/p.png"]);
+        yield* settled(violations, (seen) => seen.length > 0);
+        expect(yield* violations).toStrictEqual([["img-src", web]]);
       }).pipe(Effect.scoped),
     180_000,
   );

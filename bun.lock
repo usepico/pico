@@ -139,6 +139,7 @@
         "@effect/platform-bun": "catalog:",
         "@usepico/files": "workspace:*",
         "@usepico/fold": "workspace:*",
+        "@usepico/images": "workspace:*",
         "@usepico/instructions": "workspace:*",
         "@usepico/jobs": "workspace:*",
         "@usepico/kernel": "workspace:*",
@@ -205,8 +206,10 @@
       "dependencies": {
         "@effect/platform-bun": "catalog:",
         "@oh-my-pi/pi-natives": "catalog:",
+        "@usepico/images": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
         "@usepico/tools": "workspace:*",
+        "@usepico/transcript": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
@@ -214,7 +217,6 @@
         "@usepico/loop": "workspace:*",
         "@usepico/models": "workspace:*",
         "@usepico/pi": "workspace:*",
-        "@usepico/transcript": "workspace:*",
       },
     },
     "plugins/fold": {
@@ -255,6 +257,20 @@
         "@usepico/models": "workspace:*",
       },
     },
+    "plugins/images": {
+      "name": "@usepico/images",
+      "dependencies": {
+        "@effect/platform-bun": "catalog:",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/loop": "workspace:*",
+        "@usepico/transcript": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@usepico/kernel": "workspace:*",
+        "@usepico/models": "workspace:*",
+      },
+    },
     "plugins/instructions": {
       "name": "@usepico/instructions",
       "dependencies": {
@@ -265,6 +281,7 @@
       },
       "devDependencies": {
         "@usepico/files": "workspace:*",
+        "@usepico/images": "workspace:*",
         "@usepico/kernel": "workspace:*",
         "@usepico/models": "workspace:*",
         "@usepico/pi": "workspace:*",
@@ -290,6 +307,7 @@
     "plugins/loop": {
       "name": "@usepico/loop",
       "dependencies": {
+        "@usepico/images": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
         "@usepico/models": "workspace:*",
         "@usepico/transcript": "workspace:*",
@@ -332,11 +350,13 @@
     "plugins/models": {
       "name": "@usepico/models",
       "dependencies": {
+        "@usepico/images": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
         "@usepico/kernel": "workspace:*",
+        "@usepico/transcript": "workspace:*",
       },
     },
     "plugins/pi": {
@@ -346,12 +366,14 @@
         "@oh-my-pi/pi-ai": "catalog:",
         "@oh-my-pi/pi-catalog": "catalog:",
         "@oh-my-pi/pi-utils": "catalog:",
+        "@usepico/images": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
         "@usepico/models": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
         "@usepico/kernel": "workspace:*",
+        "@usepico/transcript": "workspace:*",
       },
     },
     "plugins/profiles": {
@@ -365,6 +387,7 @@
         "effect": "catalog:",
       },
       "devDependencies": {
+        "@usepico/images": "workspace:*",
         "@usepico/kernel": "workspace:*",
         "@usepico/models": "workspace:*",
         "@usepico/pi": "workspace:*",
@@ -381,6 +404,7 @@
       },
       "devDependencies": {
         "@effect/platform-bun": "catalog:",
+        "@usepico/images": "workspace:*",
         "@usepico/kernel": "workspace:*",
         "@usepico/models": "workspace:*",
         "@usepico/pi": "workspace:*",
@@ -458,6 +482,7 @@
         "effect": "catalog:",
       },
       "devDependencies": {
+        "@usepico/images": "workspace:*",
         "@usepico/kernel": "workspace:*",
         "@usepico/models": "workspace:*",
         "@usepico/pi": "workspace:*",
@@ -468,6 +493,7 @@
     "plugins/tools": {
       "name": "@usepico/tools",
       "dependencies": {
+        "@usepico/images": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
         "@usepico/loop": "workspace:*",
         "@usepico/models": "workspace:*",
@@ -1207,6 +1233,8 @@
     "@usepico/history": ["@usepico/history@workspace:plugins/history"],
 
     "@usepico/host": ["@usepico/host@workspace:packages/host"],
+
+    "@usepico/images": ["@usepico/images@workspace:plugins/images"],
 
     "@usepico/instructions": ["@usepico/instructions@workspace:plugins/instructions"],
 

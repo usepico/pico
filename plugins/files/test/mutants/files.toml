@@ -92,10 +92,10 @@ replace = ''
 catcher = { test = 'plugins/files/src/read.test.ts', title = 'shows the lines from offset, at most limit of them, and how to go on' }
 
 [[mutant]]
-id = 'files: read takes an image that looks like text'
+id = 'files: an image read without a session does not say it is an image'
 file = 'plugins/files/src/read.ts'
-find = 'if (image !== undefined) return yield* imageFailure(input.path, image);'
-replace = ''
+find = ': yield* imageFailure(input.path, image);'
+replace = ': yield* unreadable("", input.path);'
 catcher = { test = 'plugins/files/src/read.test.ts', title = 'fails on a missing file, a directory, an image, a binary file and a device, and changes no file' }
 
 [[mutant]]
@@ -629,3 +629,68 @@ file = 'plugins/files/src/api.ts'
 find = 'Schema.isInt({ toJsonSchema: () => ({ type: "integer" }) }),'
 replace = 'Schema.isInt(),'
 catcher = { test = 'plugins/files/src/loop.test.ts', title = 'shows the model read, edit and write without cwd, session or a maximum line, and describes edit as one file per call that may delete that file, in its text and its grammar' }
+
+[[mutant]]
+id = 'files: the image read shows is not named to pico/tools'
+file = 'plugins/files/src/index.ts'
+find = ', imagesField: "images"'
+replace = ''
+catcher = { test = 'plugins/files/src/image.test.ts', title = 'shows the model the image beside a line with its format and size, and stores a reference to the file pico/images keeps' }
+
+[[mutant]]
+id = 'files: read always fails on an image'
+file = 'plugins/files/src/read.ts'
+find = 'isSessionId(session)'
+replace = 'false'
+catcher = { test = 'plugins/files/src/image.test.ts', title = 'shows the model the image beside a line with its format and size, and stores a reference to the file pico/images keeps' }
+
+[[mutant]]
+id = 'files: a scaled image does not say so'
+file = 'plugins/files/src/image.ts'
+find = 'imageText(format, image, source)'
+replace = 'imageText(format, image, undefined)'
+catcher = { test = 'plugins/files/src/image.test.ts', title = 'names the format and size of the file, and for a scaled image the size shown and how to map coordinates back' }
+
+[[mutant]]
+id = 'files: one factor stands for both sides'
+file = 'plugins/files/src/image.ts'
+find = 'x === y ? `coordinates by ${x}` : `x by ${x} and y by ${y}`'
+replace = '`coordinates by ${x}`'
+catcher = { test = 'plugins/files/src/image.test.ts', title = 'names the format and size of the file, and for a scaled image the size shown and how to map coordinates back' }
+
+[[mutant]]
+id = 'files: a factor has all its digits'
+file = 'plugins/files/src/image.ts'
+find = 'String(Number((source / shown).toPrecision(3)))'
+replace = 'String(source / shown)'
+catcher = { test = 'plugins/files/src/image.test.ts', title = 'names the format and size of the file, and for a scaled image the size shown and how to map coordinates back' }
+
+[[mutant]]
+id = 'files: a refused image does not name the file'
+file = 'plugins/files/src/image.ts'
+find = '.pipe(Effect.mapError(({ message }) => brokenImage(given, message)))'
+replace = ''
+catcher = { test = 'plugins/files/src/image.test.ts', title = 'fails with the path as given and the reason when pico/images refuses it, and keeps no file' }
+
+[[mutant]]
+id = 'files: a file over the limit of pico/images is cut and called broken'
+file = 'plugins/files/src/image.ts'
+find = 'sourceLimit + 1'
+replace = 'sourceLimit'
+catcher = { test = 'plugins/files/src/image.test.ts', title = 'fails with the path as given and the reason when pico/images refuses it, and keeps no file' }
+
+[[mutant]]
+id = 'files: read does not tell the model it shows images'
+file = 'plugins/files/src/api.ts'
+find = '''
+        "A PNG, JPEG, GIF or WebP image comes back as an image.",
+'''
+replace = ''
+catcher = { test = 'plugins/files/src/image.test.ts', title = "is announced in read's description, and pico/images adds no tool of its own" }
+
+[[mutant]]
+id = 'files: a refused image is called unreadable text'
+file = 'plugins/files/src/unreadable.ts'
+find = '${shown} cannot be read as an image: ${why}.'
+replace = '${shown} cannot be read as text: ${why}.'
+catcher = { test = 'plugins/files/src/image.test.ts', title = 'fails with the path as given and the reason when pico/images refuses it, and keeps no file' }

@@ -22,6 +22,7 @@ const firstParty = [
   "pico/base",
   "pico/files",
   "pico/fold",
+  "pico/images",
   "pico/instructions",
   "pico/jobs",
   "pico/loop",

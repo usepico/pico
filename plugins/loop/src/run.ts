@@ -72,7 +72,7 @@ export const driveRun = (run: Run, next: (run: Run) => Effect.Effect<void>) => {
         call: { id, name, input },
         result: null,
       });
-      const { failed, text, action, output } = result ?? {
+      const { failed, text, action, output, images } = result ?? {
         failed: true,
         text: `no plugin ran the tool ${name}`,
       };
@@ -83,6 +83,7 @@ export const driveRun = (run: Run, next: (run: Run) => Effect.Effect<void>) => {
           text,
           ...(action === undefined ? {} : { action }),
           ...(output === undefined ? {} : { output }),
+          ...(images === undefined ? {} : { images }),
         }),
       ]);
     });

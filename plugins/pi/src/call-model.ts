@@ -2,6 +2,8 @@ import * as Effect from "effect/Effect";
 import { THINKING_EFFORTS } from "@oh-my-pi/pi-catalog/effort";
 import { streamSimple } from "@oh-my-pi/pi-ai/stream";
 import { extractProviderRetryHint } from "@oh-my-pi/pi-ai/utils/retry-after";
+import type { ImagesApi } from "@usepico/images/api";
+import type { Actions, Uses } from "@usepico/kernel-api";
 import type { CatalogModel } from "./catalog.ts";
 import { type Credentials, type Refusal, settingsHint } from "./credentials.ts";
 import type { ModelError, ModelRef, Reply, ReplyError } from "@usepico/models/api";
@@ -65,16 +67,17 @@ export const modelCaller =
     ref: ModelRef,
     request: ModelRequest,
     cacheKey: string | undefined,
-  ): Effect.Effect<Reply | ReplyError> =>
+  ): Effect.Effect<Reply | ReplyError, never, Actions | Uses<typeof ImagesApi.name>> =>
     Effect.gen(function* () {
       const key = yield* credentials.key(target.provider, {
         ...(cacheKey === undefined ? {} : { sessionId: cacheKey }),
         modelId: target.id,
       });
       const reasoning = THINKING_EFFORTS.find((effort) => effort === ref.effort);
+      const context = yield* requestOf(request, target);
       const { sent, guard } = yield* Effect.promise((interrupt) => {
         const guard = retryGuard(transportOf(target, given), interrupt);
-        return streamSimple(target, requestOf(request, target), {
+        return streamSimple(target, context, {
           apiKey: key.apiKey,
           signal: guard.signal,
           fetch: asBuiltTransport(target, guard.fetch),

@@ -57,6 +57,9 @@ lint-script = ["package.json", "bun.lock"]
 pi-process = [
   "plugins/pi/**",
   "plugins/models/**",
+  "plugins/images/**",
+  "plugins/loop/**",
+  "plugins/transcript/**",
   "packages/kernel/src/**",
   "packages/kernel-api/src/**",
   "bun.lock",
@@ -66,6 +69,7 @@ files-process = [
   "plugins/files/**",
   "plugins/tools/**",
   "plugins/loop/**",
+  "plugins/images/**",
   "plugins/models/**",
   "plugins/transcript/**",
   "packages/kernel/src/**",
@@ -78,6 +82,7 @@ shell-process = [
   "plugins/shell/**",
   "plugins/jobs/**",
   "plugins/tools/**",
+  "plugins/images/**",
   "plugins/loop/**",
   "plugins/transcript/**",
   "packages/kernel/src/**",
@@ -85,12 +90,13 @@ shell-process = [
   "packages/ulid/src/**",
   "bun.lock",
 ]
-# runs pico/repl on a kernel with pico/transcript, pico/models, pico/pi, pico/loop and pico/tools, whose
-# cells run in Bun processes of their own and call the tools of a plugin the tests define
+# runs pico/repl on a kernel with pico/transcript, pico/images, pico/models, pico/pi, pico/loop and
+# pico/tools, whose cells run in Bun processes of their own and call the tools of a plugin the tests define
 repl-process = [
   "plugins/repl/**",
   "plugins/tools/**",
   "plugins/loop/**",
+  "plugins/images/**",
   "plugins/models/**",
   "plugins/pi/**",
   "plugins/transcript/**",
@@ -111,6 +117,7 @@ system-order-process = [
   "plugins/instructions/**",
   "plugins/fold/**",
   "plugins/rewind/**",
+  "plugins/images/**",
   "plugins/loop/**",
   "packages/kernel/src/**",
   "packages/kernel-api/src/**",

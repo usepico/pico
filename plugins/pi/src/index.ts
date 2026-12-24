@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Scope from "effect/Scope";
+import { ImagesApi } from "@usepico/images/api";
 import { ActionFailed, Hooks, KernelApi, Paths, Plugin } from "@usepico/kernel-api";
 import { ModelsApi } from "@usepico/models/api";
 import { PiApi } from "./api.ts";
@@ -19,7 +20,7 @@ export interface PiOptions {
 
 export const piPlugin = (options: PiOptions = {}) =>
   Plugin.define(PiApi, {
-    requires: [ModelsApi],
+    requires: [ModelsApi, ImagesApi],
     settings: Settings,
     setup: (settings) =>
       Effect.gen(function* () {

@@ -1,4 +1,6 @@
-import type * as Schema from "effect/Schema";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import { ImageRef } from "@usepico/images/api";
 import { type Tool, ToolName } from "@usepico/models/api";
 import { isJsonObject } from "./json-object.ts";
 import type { RegisteredGroup, RegisteredTool } from "./registry.ts";
@@ -53,6 +55,20 @@ export const shownBy = (field: string, output: Schema.Json): Shown | undefined =
   if (!isJsonObject(output)) return undefined;
   const { [field]: text, ...rest } = output;
   return typeof text === "string" ? { text, output: rest } : undefined;
+};
+
+const imageRefs = Schema.decodeUnknownOption(Schema.Array(ImageRef));
+
+export interface Pictured {
+  readonly images?: ReadonlyArray<ImageRef>;
+  readonly rest: Schema.Json;
+}
+
+export const imagesBy = (field: string, output: Schema.Json): Pictured | undefined => {
+  if (!isJsonObject(output) || !Object.hasOwn(output, field)) return { rest: output };
+  const { [field]: found, ...rest } = output;
+  const images = Option.getOrUndefined(imageRefs(found));
+  return images === undefined ? undefined : { images, rest };
 };
 
 export const failedText = ({ tool, action }: RegisteredTool, code: string, message: string) =>

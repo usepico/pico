@@ -8,6 +8,7 @@
     "./registry": "./src/registry.ts"
   },
   "dependencies": {
+    "@usepico/images": "workspace:*",
     "@usepico/kernel-api": "workspace:*",
     "@usepico/loop": "workspace:*",
     "@usepico/models": "workspace:*",

@@ -7,6 +7,7 @@ import * as Schema from "effect/Schema";
 import type * as Kernel from "@usepico/kernel";
 import { type Script, withKernel as boot } from "@usepico/kernel/testing";
 import { Action, Actions, Hooks, Plugin, type Stage } from "@usepico/kernel-api";
+import { images } from "@usepico/images";
 import { loop } from "@usepico/loop";
 import { InputId, LoopApi } from "@usepico/loop/api";
 import { runEnds, until } from "@usepico/loop/testing";
@@ -143,6 +144,7 @@ export const withKernel = <A>(
     const result = yield* boot(
       [
         ["transcript", transcript],
+        ["images", images],
         ["models", models],
         ["pi", pi.definition, pi.settings],
         ["loop", loop],

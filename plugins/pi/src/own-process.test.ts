@@ -314,6 +314,7 @@ describe("pico/pi in a process of its own", () => {
           ),
         ).toEqual({
           statuses: [
+            { plugin: "pico/images", status: "On" },
             { plugin: "pico/models", status: "On" },
             { plugin: "pico/pi", status: "On" },
             { plugin: "test/later", status: "On" },

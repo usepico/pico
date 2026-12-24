@@ -1,8 +1,11 @@
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import type { EditStore } from "@oh-my-pi/pi-natives";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import { ActionFailed } from "@usepico/kernel-api";
+import { SessionId } from "@usepico/transcript/api";
 import { outputLimit, readLimit } from "./limits.ts";
+import { readImage } from "./image.ts";
 import { natives } from "./natives.ts";
 import { type Place, resolve, shown } from "./paths.ts";
 import { onDisk } from "./reads.ts";
@@ -66,12 +69,22 @@ const opened = (path: string, given: string, start: number, limit: number) =>
     return { tag: disk?.tag ?? statTag(large), text: null, windowed };
   });
 
-export const read = (place: Place, store: EditStore, input: ReadInput) =>
+const isSessionId = Schema.is(SessionId);
+
+export const read = (
+  place: Place,
+  store: EditStore,
+  session: string | undefined,
+  input: ReadInput,
+) =>
   Effect.gen(function* () {
     const path = yield* resolve(place, input.path);
     if ((yield* kindOf(path)) !== "file") return yield* unreadable(path, input.path);
     const image = yield* imageOf(path);
-    if (image !== undefined) return yield* imageFailure(input.path, image);
+    if (image !== undefined)
+      return isSessionId(session)
+        ? yield* readImage(session, path, input.path, image)
+        : yield* imageFailure(input.path, image);
     const start = input.offset ?? 1;
     const limit = Math.min(input.limit ?? readLimit, readLimit);
     const { tag, text, windowed } = yield* opened(path, input.path, start, limit);

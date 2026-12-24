@@ -13,6 +13,7 @@ import * as TestClock from "effect/testing/TestClock";
 import * as Kernel from "@usepico/kernel";
 import { untilSleeping } from "@usepico/kernel/testing";
 import { Actions, Hooks, KernelApi, Plugin, type Uses } from "@usepico/kernel-api";
+import { images } from "@usepico/images";
 import { models } from "@usepico/models";
 import { type ModelRef, ModelsApi } from "@usepico/models/api";
 import { piPlugin } from "@usepico/pi";
@@ -60,6 +61,7 @@ const boot = (beforeLoad: Effect.Effect<void>, scope: Scope.Scope) =>
     yield* Layer.buildWithScope(
       Kernel.layer({
         plugins: [
+          { definition: images, settings: {}, paths: pathsIn(dir, "images") },
           { definition: models, settings: {}, paths: pathsIn(dir, "models") },
           {
             definition: piPlugin({ beforeLoad, fetch: redirectTo(fake.url) }),
@@ -125,6 +127,7 @@ describe("pico/pi's pi-ai load", () => {
         yield* Layer.buildWithScope(
           Kernel.layer({
             plugins: [
+              { definition: images, settings: {}, paths: pathsIn(dir, "images") },
               { definition: models, settings: {}, paths: pathsIn(dir, "models") },
               {
                 definition: piPlugin({ fetch: redirectTo(fake.url) }),

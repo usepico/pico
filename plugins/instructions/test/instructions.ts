@@ -10,6 +10,7 @@ import { type Script, withKernel } from "@usepico/kernel/testing";
 import { Action, Actions, Hooks, Plugin } from "@usepico/kernel-api";
 import { files } from "@usepico/files";
 import { instructions } from "@usepico/instructions";
+import { images } from "@usepico/images";
 import { loop } from "@usepico/loop";
 import { InputId, LoopApi } from "@usepico/loop/api";
 import { runEnds, until } from "@usepico/loop/testing";
@@ -116,6 +117,7 @@ export const withInstructions = <A>(
     const result = yield* withKernel(
       [
         ["transcript", transcript],
+        ["images", images],
         ["models", models],
         ["pi", pi.definition, pi.settings],
         ["loop", loop],

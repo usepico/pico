@@ -49,6 +49,9 @@ export const imageOf = (path: string) =>
 export const imageFailure = (shown: string, image: string) =>
   ActionFailed.failed(`${shown} cannot be read as text: it is a ${image} image.`);
 
+export const brokenImage = (shown: string, why: string) =>
+  ActionFailed.failed(`${shown} cannot be read as an image: ${why}.`);
+
 export const unreadable = Effect.fnUntraced(function* (path: string, shown: string) {
   const kind = yield* kindOf(path);
   const head = kind === "file" ? yield* headOf(path) : undefined;

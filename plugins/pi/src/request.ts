@@ -1,9 +1,12 @@
+import * as Effect from "effect/Effect";
 import * as Base64 from "effect/encoding/Base64";
 import type {
   Context as PiContext,
   Message as PiMessage,
   Tool as PiTool,
 } from "@oh-my-pi/pi-ai/types";
+import { Actions } from "@usepico/kernel-api";
+import { ImagesApi } from "@usepico/images/api";
 import { type CatalogModel, catalogModel } from "./catalog.ts";
 import type { Message, ModelRef, Part, Tool } from "@usepico/models/api";
 import { assistantOf } from "./native.ts";
@@ -14,14 +17,21 @@ export interface ModelRequest {
   readonly messages: ReadonlyArray<Message>;
 }
 
-type Content = Extract<PiMessage, { readonly role: "user" }>["content"];
+type Content = Exclude<Extract<PiMessage, { readonly role: "user" }>["content"], string>;
 
-const contentOf = (parts: ReadonlyArray<Part>): Exclude<Content, string> =>
-  parts.map((part) =>
-    part.type === "text"
-      ? { type: "text", text: part.text }
-      : { type: "image", mimeType: part.mime, data: Base64.encode(part.data) },
-  );
+const blockOf = (part: Part) =>
+  part.type === "text"
+    ? Effect.succeed<Content[number]>({ type: "text", text: part.text })
+    : Actions.call(ImagesApi.actions.read, { session: part.session, hash: part.hash }).pipe(
+        Effect.map(({ mime, data }): Content[number] => ({
+          type: "image",
+          mimeType: mime,
+          data: Base64.encode(data),
+        })),
+        Effect.catch(({ message }) =>
+          Effect.succeed<Content[number]>({ type: "text", text: `[Image not sent: ${message}.]` }),
+        ),
+      );
 
 const ownModel = ({ provider, model }: ModelRef): CatalogModel | undefined => {
   const found = catalogModel({ provider, model });
@@ -30,28 +40,30 @@ const ownModel = ({ provider, model }: ModelRef): CatalogModel | undefined => {
 
 // A provider may reuse a call id in a later reply, so a result names the latest reply's call with
 // its id; the results of one reply's calls that share an id name them in order.
-const messagesOf = (target: CatalogModel, messages: ReadonlyArray<Message>): Array<PiMessage> => {
+const messagesOf = (target: CatalogModel, messages: ReadonlyArray<Message>) => {
   const names = new Map<string, Array<string>>();
-  return messages.map((message) => {
-    if (message.role === "user")
-      return { role: "user", content: contentOf(message.parts), timestamp: 0 };
+  return Effect.forEach(messages, (message) => {
     if (message.role === "assistant") {
       const own = new Map<string, Array<string>>();
       for (const part of message.parts)
         if (part.type === "call") own.set(part.id, [...(own.get(part.id) ?? []), part.name]);
       for (const [id, called] of own) names.set(id, called);
-      return assistantOf(message, target, ownModel(message.model));
+      return Effect.succeed<PiMessage>(assistantOf(message, target, ownModel(message.model)));
     }
+    const content = Effect.forEach(message.parts, blockOf);
+    if (message.role === "user")
+      return Effect.map(content, (content): PiMessage => ({ role: "user", content, timestamp: 0 }));
     const called = names.get(message.call);
-    return {
+    const toolName =
+      (called !== undefined && called.length > 1 ? called.shift() : called?.[0]) ?? message.call;
+    return Effect.map(content, (content): PiMessage => ({
       role: "toolResult",
       toolCallId: message.call,
-      toolName:
-        (called !== undefined && called.length > 1 ? called.shift() : called?.[0]) ?? message.call,
-      content: contentOf(message.parts),
+      toolName,
+      content,
       isError: message.failed,
       timestamp: 0,
-    };
+    }));
   });
 };
 
@@ -64,8 +76,9 @@ const toolOf = (tool: Tool): PiTool => ({
   strict: false,
 });
 
-export const requestOf = (request: ModelRequest, target: CatalogModel): PiContext => ({
-  systemPrompt: [...request.system],
-  messages: messagesOf(target, request.messages),
-  tools: request.tools.map(toolOf),
-});
+export const requestOf = (request: ModelRequest, target: CatalogModel) =>
+  Effect.map(messagesOf(target, request.messages), (messages): PiContext => ({
+    systemPrompt: [...request.system],
+    messages,
+    tools: request.tools.map(toolOf),
+  }));

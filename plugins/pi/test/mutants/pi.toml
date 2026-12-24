@@ -588,3 +588,34 @@ find = '''
 '''
 replace = ''
 catcher = { test = 'plugins/pi/src/reply.test.ts', title = 'may take 10 minutes too when a plugin calls pico/pi/reply itself' }
+
+[[mutant]]
+id = 'pi: an image is sent as its reference'
+file = 'plugins/pi/src/request.ts'
+find = 'data: Base64.encode(data)'
+replace = 'data: part.hash'
+catcher = { test = 'plugins/pi/src/images.test.ts', title = 'reaches the model as the image it refers to, beside the text of its message' }
+
+[[mutant]]
+id = 'pi: an image that cannot be read fails the request'
+file = 'plugins/pi/src/request.ts'
+find = '''
+        Effect.catch(({ message }) =>
+          Effect.succeed<Content[number]>({ type: "text", text: `[Image not sent: ${message}.]` }),
+        ),'''
+replace = '        Effect.orDie,'
+catcher = { test = 'plugins/pi/src/images.test.ts', title = 'whose file is gone reaches the model as the same line of text in each request, and the request goes on' }
+
+[[mutant]]
+id = 'pi: pico/pi may not call pico/images'
+file = 'plugins/pi/src/index.ts'
+find = 'requires: [ModelsApi, ImagesApi],'
+replace = 'requires: [ModelsApi],'
+catcher = { test = 'plugins/pi/src/images.test.ts', title = 'reaches the model as the image it refers to, beside the text of its message' }
+
+[[mutant]]
+id = 'pi: a request sends only its first message'
+file = 'plugins/pi/src/call-model.ts'
+find = 'streamSimple(target, context, {'
+replace = 'streamSimple(target, { ...context, messages: context.messages.slice(0, 1) }, {'
+catcher = { test = 'plugins/pi/src/images.test.ts', title = 'reaches the model as the image it refers to, beside the text of its message' }

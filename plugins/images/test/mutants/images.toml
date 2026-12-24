@@ -1,0 +1,265 @@
+select = ['plugins/images/**', '!plugins/images/test/mutants/**']
+
+[[mutant]]
+id = 'images: a PNG within both limits is kept as it was given'
+file = 'plugins/images/src/fit.ts'
+find = '    return { image: yield* shrunk('
+replace = '''
+    if (format === "png" && scale === 1 && fits(data))
+      return { image: { ...source, mime: "image/png", data }, source };
+    return { image: yield* shrunk('''
+catcher = { test = 'plugins/images/src/add.test.ts', title = 'keeps a PNG with a wrong checksum in its pixels, or a broken later frame, as a sound PNG of one frame' }
+
+[[mutant]]
+id = 'images: a small PNG loses its colours to a palette or a JPEG'
+file = 'plugins/images/src/fit.ts'
+find = 'if (fits(png.data)) return png;'
+replace = ''
+catcher = { test = 'plugins/images/src/add.test.ts', title = "keeps the size and pixels of a PNG within both limits, in a file of its session's folder named after its sha256" }
+
+[[mutant]]
+id = 'images: a large transparent image is shown smaller before it gets a palette'
+file = 'plugins/images/src/fit.ts'
+find = '(["palette"] as const)'
+replace = '(["png"] as const)'
+catcher = { test = 'plugins/images/src/add.test.ts', title = 'keeps a cut-out over 500 KB at its size, with its background clear and its subject opaque' }
+
+[[mutant]]
+id = 'images: a file is named after the bytes given, not the bytes kept'
+file = 'plugins/images/src/index.ts'
+find = 'hash: hashOf(image.data)'
+replace = 'hash: hashOf(data)'
+catcher = { test = 'plugins/images/src/add.test.ts', title = 'scales an image down to 1568 pixels on its longest side and about 500 KB, and answers the size it had' }
+
+[[mutant]]
+id = 'images: an image keeps sides over 1568 pixels'
+file = 'plugins/images/src/fit.ts'
+find = 'const maxSide = 1568;'
+replace = 'const maxSide = 16000;'
+catcher = { test = 'plugins/images/src/add.test.ts', title = 'scales an image down to 1568 pixels on its longest side and about 500 KB, and answers the size it had' }
+
+[[mutant]]
+id = 'images: an image over 500 KB is kept'
+file = 'plugins/images/src/fit.ts'
+find = 'const fits = (data: Uint8Array) => data.length <= maxBytes;'
+replace = 'const fits = (_: Uint8Array) => true;'
+catcher = { test = 'plugins/images/src/add.test.ts', title = 'scales an image down to 1568 pixels on its longest side and about 500 KB, and answers the size it had' }
+
+[[mutant]]
+id = 'images: a scaled image does not say the size it had'
+file = 'plugins/images/src/index.ts'
+find = '''
+                return width === source.width && height === source.height
+                  ? ref
+                  : { ...ref, source };'''
+replace = '                return ref;'
+catcher = { test = 'plugins/images/src/add.test.ts', title = 'scales an image down to 1568 pixels on its longest side and about 500 KB, and answers the size it had' }
+
+[[mutant]]
+id = 'images: a line is scaled down to no pixels'
+file = 'plugins/images/src/fit.ts'
+find = 'height: Math.max(1, Math.round(height * scale)),'
+replace = 'height: Math.round(height * scale),'
+catcher = { test = 'plugins/images/src/add.test.ts', title = 'keeps a row of pixels when it scales a line down' }
+
+[[mutant]]
+id = 'images: a scaled PNG is always a JPEG'
+file = 'plugins/images/src/fit.ts'
+find = 'encoded(data, target, "png")'
+replace = 'encoded(data, target, 80)'
+catcher = { test = 'plugins/images/src/add.test.ts', title = 'keeps a scaled image lossless when its PNG is within 500 KB' }
+
+[[mutant]]
+id = 'images: a large transparent image becomes a JPEG'
+file = 'plugins/images/src/fit.ts'
+find = 'const formats = (yield* hasTransparency(png.data)) ? (["palette"] as const) : qualities;'
+replace = 'const formats = qualities;'
+catcher = { test = 'plugins/images/src/add.test.ts', title = 'keeps an image over 500 KB transparent, as a PNG, when one of its pixels is, and otherwise makes it a JPEG' }
+
+[[mutant]]
+id = 'images: a large opaque image is kept as if it were transparent'
+file = 'plugins/images/src/fit.ts'
+find = 'const formats = (yield* hasTransparency(png.data)) ? (["palette"] as const) : qualities;'
+replace = 'const formats = ["palette"] as const;'
+catcher = { test = 'plugins/images/src/add.test.ts', title = 'keeps an image over 500 KB transparent, as a PNG, when one of its pixels is, and otherwise makes it a JPEG' }
+
+[[mutant]]
+id = 'images: a JPEG is not turned upright'
+file = 'plugins/images/src/fit.ts'
+find = 'new Bun.Image(data, { maxPixels })'
+replace = 'new Bun.Image(data, { maxPixels, autoOrient: false })'
+catcher = { test = 'plugins/images/src/add.test.ts', title = 'turns a JPEG upright, and answers its upright size' }
+
+[[mutant]]
+id = 'images: a GIF or WebP is kept in its own format'
+file = 'plugins/images/src/fit.ts'
+find = '    return { image: yield* shrunk('
+replace = '''
+    if (scale === 1 && fits(data) && format !== "jpeg")
+      return { image: { ...source, mime: "image/png", data }, source };
+    return { image: yield* shrunk('''
+catcher = { test = 'plugins/images/src/add.test.ts', title = 'keeps the first frame of a GIF, and a WebP, as a PNG or a JPEG' }
+
+[[mutant]]
+id = 'images: a PNG with a wrong checksum is kept'
+file = 'plugins/images/src/fit.ts'
+find = 'if (Bun.hash.crc32(png.subarray(start + 4, crc)) !== view.getUint32(crc)) return false;'
+replace = ''
+catcher = { test = 'plugins/images/src/add.test.ts', title = 'refuses a broken image, an animated WebP, an Apple CgBI PNG, one over 20 MiB and one with too many pixels, and keeps nothing' }
+
+[[mutant]]
+id = 'images: a PNG that ends without its last chunk is kept'
+file = 'plugins/images/src/fit.ts'
+find = '''
+    start = crc + 4;
+  }
+  return false;
+'''
+replace = '''
+    start = crc + 4;
+  }
+  return true;
+'''
+catcher = { test = 'plugins/images/src/add.test.ts', title = 'refuses a broken image, an animated WebP, an Apple CgBI PNG, one over 20 MiB and one with too many pixels, and keeps nothing' }
+
+[[mutant]]
+id = 'images: a PNG whose last chunk is cut is kept'
+file = 'plugins/images/src/fit.ts'
+find = 'if (crc + 4 > png.length) return false;'
+replace = 'if (crc + 4 > png.length) return true;'
+catcher = { test = 'plugins/images/src/add.test.ts', title = 'refuses a broken image, an animated WebP, an Apple CgBI PNG, one over 20 MiB and one with too many pixels, and keeps nothing' }
+
+[[mutant]]
+id = 'images: an animated WebP is only called broken'
+file = 'plugins/images/src/fit.ts'
+find = '''
+    if (hasFlag(data, webpFlags.animation))
+      return yield* refused(
+        "is an animated WebP, which pico cannot decode; convert it to PNG first",
+      );
+'''
+replace = ''
+catcher = { test = 'plugins/images/src/add.test.ts', title = 'refuses a broken image, an animated WebP, an Apple CgBI PNG, one over 20 MiB and one with too many pixels, and keeps nothing' }
+
+[[mutant]]
+id = 'images: a JPEG over 500 KB is kept as a PNG'
+file = 'plugins/images/src/fit.ts'
+find = 'if (isJpeg) return yield* firstFitting(data, target, qualities);'
+replace = 'if (isJpeg) return yield* firstFitting(data, target, ["palette"]);'
+catcher = { test = 'plugins/images/src/add.test.ts', title = 'keeps a JPEG over 500 KB as a smaller JPEG' }
+
+[[mutant]]
+id = 'images: a CgBI PNG is only called broken'
+file = 'plugins/images/src/fit.ts'
+find = '''
+    if (isPng(data) && ascii(data, 12, 16) === "CgBI")
+      return yield* refused("is an Apple CgBI PNG, which model providers reject");
+'''
+replace = ''
+catcher = { test = 'plugins/images/src/add.test.ts', title = 'refuses a broken image, an animated WebP, an Apple CgBI PNG, one over 20 MiB and one with too many pixels, and keeps nothing' }
+
+[[mutant]]
+id = 'images: a GIF that holds CgBI is called a CgBI PNG'
+file = 'plugins/images/src/fit.ts'
+find = 'if (isPng(data) && ascii(data, 12, 16) === "CgBI")'
+replace = 'if (ascii(data, 12, 16) === "CgBI")'
+catcher = { test = 'plugins/images/src/add.test.ts', title = 'takes a GIF and a JPEG that hold the marks of a CgBI PNG and an animated WebP' }
+
+[[mutant]]
+id = 'images: a JPEG that holds the mark of a WebP is called an animated WebP'
+file = 'plugins/images/src/fit.ts'
+find = '''
+  ascii(data, 0, 4) === "RIFF" &&
+'''
+replace = ''
+catcher = { test = 'plugins/images/src/add.test.ts', title = 'takes a GIF and a JPEG that hold the marks of a CgBI PNG and an animated WebP' }
+
+[[mutant]]
+id = 'images: an image over 20 MiB is taken'
+file = 'plugins/images/src/fit.ts'
+find = '''
+    if (data.length > sourceLimit)
+      return yield* refused(`is larger than ${sourceLimit / 1024 / 1024} MiB`);
+'''
+replace = ''
+catcher = { test = 'plugins/images/src/add.test.ts', title = 'refuses a broken image, an animated WebP, an Apple CgBI PNG, one over 20 MiB and one with too many pixels, and keeps nothing' }
+
+[[mutant]]
+id = 'images: an image of too many pixels is decoded'
+file = 'plugins/images/src/fit.ts'
+find = 'new Bun.Image(data, { maxPixels })'
+replace = 'new Bun.Image(data)'
+catcher = { test = 'plugins/images/src/add.test.ts', title = 'refuses a broken image, an animated WebP, an Apple CgBI PNG, one over 20 MiB and one with too many pixels, and keeps nothing' }
+
+[[mutant]]
+id = 'images: an image is written under its final name'
+file = 'plugins/images/src/index.ts'
+find = '''
+          yield* fs.writeFile(`${file}.partial`, data);
+          yield* fs.rename(`${file}.partial`, file);'''
+replace = '          yield* fs.writeFile(file, data);'
+catcher = { test = 'plugins/images/src/files.test.ts', title = 'hold an image once per session, also when it is added twice at the same time or a crash left it half written' }
+
+[[mutant]]
+id = 'images: sessions share a folder'
+file = 'plugins/images/src/index.ts'
+find = 'const folderOf = (session: SessionId) => `${root}/${session}`;'
+replace = 'const folderOf = (_: SessionId) => `${root}/shared`;'
+catcher = { test = 'plugins/images/src/files.test.ts', title = 'go when their session is deleted, while another session keeps its own, and a session without any is deleted too' }
+
+[[mutant]]
+id = 'images: a deleted session keeps its folder'
+file = 'plugins/images/src/index.ts'
+find = 'fs.remove(folderOf(deleted.session), { recursive: true, force: true })'
+replace = 'Effect.void'
+catcher = { test = 'plugins/images/src/files.test.ts', title = 'go when their session is deleted, while another session keeps its own, and a session without any is deleted too' }
+
+[[mutant]]
+id = 'images: a session without images cannot be deleted'
+file = 'plugins/images/src/index.ts'
+find = '{ recursive: true, force: true }'
+replace = '{ recursive: true }'
+catcher = { test = 'plugins/images/src/files.test.ts', title = 'go when their session is deleted, while another session keeps its own, and a session without any is deleted too' }
+
+[[mutant]]
+id = "images: an add that outlives its session's delete makes the folder again"
+file = 'plugins/images/src/index.ts'
+find = '''
+              for (const add of adds) if (add.session === deleted.session) adds.delete(add);
+'''
+replace = ''
+catcher = { test = 'plugins/images/src/files.test.ts', title = 'stay gone when an add still at work outlives the delete, and a new session with that id keeps images again' }
+
+[[mutant]]
+id = 'images: a damaged file is read as an image'
+file = 'plugins/images/src/index.ts'
+find = 'if (hashOf(data) !== hash) return yield* Effect.fail("damaged");'
+replace = ''
+catcher = { test = 'plugins/images/src/files.test.ts', title = 'fail to read with one message when a file is missing or damaged' }
+
+[[mutant]]
+id = 'images: a stored JPEG is read as a PNG'
+file = 'plugins/images/src/index.ts'
+find = 'data[0] === 0x89 ? "image/png" : "image/jpeg"'
+replace = '"image/png"'
+catcher = { test = 'plugins/images/src/add.test.ts', title = 'turns a JPEG upright, and answers its upright size' }
+
+[[mutant]]
+id = "images: a missing file fails with the path and the system's words"
+file = 'plugins/images/src/index.ts'
+find = '''
+            }).pipe(
+              Effect.mapError(() => ActionFailed.failed("the image file is missing or damaged")),
+            ),'''
+replace = '            }).pipe(Effect.mapError(({ message }) => ActionFailed.failed(message))),'
+catcher = { test = 'plugins/images/src/files.test.ts', title = 'fail to read with one message when a file is missing or damaged' }
+
+[[mutant]]
+id = 'images: any text is a hash'
+file = 'plugins/images/src/api.ts'
+find = '''
+Schema.String.check(
+  Schema.isPattern(/^[0-9a-f]{64}$/u, { expected: "a sha256 in lowercase hex" }),
+).pipe('''
+replace = 'Schema.String.pipe('
+catcher = { test = 'plugins/images/src/files.test.ts', title = 'are reached by a sha256 in hex and no other path' }

@@ -7,6 +7,7 @@ import { closest } from "./closest.ts";
 import {
   failedText,
   found,
+  imagesBy,
   invalidText,
   renamedText,
   shown,
@@ -45,7 +46,7 @@ export const withContext = (
         ...tool.context.map((field) => [field, value[field]]),
       ]);
 
-const succeeded = (tool: RegisteredTool, output: Schema.Json, warn: Warn) => {
+const read = (tool: RegisteredTool, output: Schema.Json, warn: Warn) => {
   if (tool.outputField === undefined) return Effect.succeed(shown(output));
   const picked = shownBy(tool.outputField, output);
   return picked === undefined
@@ -57,6 +58,24 @@ const succeeded = (tool: RegisteredTool, output: Schema.Json, warn: Warn) => {
       )
     : Effect.succeed(picked);
 };
+
+const pictured = (tool: RegisteredTool, output: Schema.Json, warn: Warn) => {
+  const picked =
+    tool.imagesField === undefined ? { rest: output } : imagesBy(tool.imagesField, output);
+  return picked === undefined
+    ? Effect.as(
+        warn(
+          `the tool ${tool.tool} of ${tool.action} answered no image references in the field ${tool.imagesField}: the model sees no image`,
+        ),
+        { rest: output },
+      )
+    : Effect.succeed(picked);
+};
+
+const succeeded = (tool: RegisteredTool, output: Schema.Json, warn: Warn) =>
+  Effect.flatMap(pictured(tool, output, warn), ({ rest, ...images }) =>
+    Effect.map(read(tool, rest, warn), (seen) => ({ ...seen, ...images })),
+  );
 
 const run = (tool: RegisteredTool, input: Schema.Json, value: ToolCall, warn: Warn) =>
   Effect.flatMap(

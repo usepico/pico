@@ -2,6 +2,7 @@
 // is large, and answers with the server-sent events of a scripted reply, so pi-ai's own request and
 // parsing code runs. Pass its fetch to piPlugin, or serve it for a daemon in another process.
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import { AuthStorage } from "@oh-my-pi/pi-ai/auth-storage";
 import { piPlugin } from "../index.ts";
 
@@ -187,6 +188,34 @@ export const resultsIn = (body: unknown) =>
         .join(""),
       failed: fieldOf(block, "is_error") === true,
     }));
+
+const ImageSource = Schema.Struct({
+  type: Schema.Literal("base64"),
+  media_type: Schema.String,
+  data: Schema.Uint8ArrayFromBase64,
+});
+
+// Each image the request sends in a tool_result block, as the block's tool_use_id and the image's
+// media type, bytes and their sha256.
+export const imagesIn = (body: unknown) =>
+  listOf(fieldOf(body, "messages"))
+    .flatMap((message) => listOf(fieldOf(message, "content")))
+    .filter((block) => fieldOf(block, "type") === "tool_result")
+    .flatMap((block) =>
+      listOf(fieldOf(block, "content"))
+        .filter((part) => fieldOf(part, "type") === "image")
+        .map((part) => {
+          const { media_type, data } = Schema.decodeUnknownSync(ImageSource)(
+            fieldOf(part, "source"),
+          );
+          return {
+            call: fieldOf(block, "tool_use_id"),
+            mime: media_type,
+            data,
+            hash: new Bun.CryptoHasher("sha256").update(data).digest("hex"),
+          };
+        }),
+    );
 
 const lastUserText = (body: unknown): string | undefined => {
   const last = listOf(fieldOf(body, "messages")).at(-1);

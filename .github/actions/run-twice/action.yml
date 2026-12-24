@@ -1,20 +1,27 @@
 name: run twice
-description: Run a command, once more when it fails, and leave a warning on the run when only the second attempt passes.
+description: Run each command, once more when it fails, and leave a warning on the run when only the second attempt passes.
 inputs:
-  command:
-    description: The shell command.
+  commands:
+    description: One shell command per line. All of them run, also after one fails.
     required: true
 runs:
   using: composite
   steps:
-    - id: first
-      continue-on-error: true
-      shell: bash
-      run: ${{ inputs.command }}
-    - if: steps.first.outcome == 'failure'
-      shell: bash
+    - shell: bash
       env:
-        COMMAND: ${{ inputs.command }}
+        COMMANDS: ${{ inputs.commands }}
       run: |
-        ${{ inputs.command }}
-        echo "::warning title=Passed on the second attempt::$COMMAND"
+        failed=0
+        while read -r command; do
+          if bash -c "$command" < /dev/null; then
+            continue
+          fi
+          echo "Failed once, running again: $command"
+          if bash -c "$command" < /dev/null; then
+            echo "::warning title=Passed on the second attempt::$command"
+          else
+            echo "::error title=Failed twice::$command"
+            failed=1
+          fi
+        done <<< "${COMMANDS%$'\n'}"
+        exit "$failed"

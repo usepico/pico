@@ -432,6 +432,22 @@
         "@usepico/transcript": "workspace:*",
       },
     },
+    "plugins/models-ui": {
+      "name": "@usepico/models-ui",
+      "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/loop": "workspace:*",
+        "@usepico/models": "workspace:*",
+        "@usepico/transcript": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@usepico/images": "workspace:*",
+        "@usepico/kernel": "workspace:*",
+        "happy-dom": "catalog:",
+      },
+    },
     "plugins/pi": {
       "name": "@usepico/pi",
       "dependencies": {
@@ -1558,6 +1574,8 @@
     "@usepico/mermaid-ui": ["@usepico/mermaid-ui@workspace:plugins/mermaid-ui"],
 
     "@usepico/models": ["@usepico/models@workspace:plugins/models"],
+
+    "@usepico/models-ui": ["@usepico/models-ui@workspace:plugins/models-ui"],
 
     "@usepico/pi": ["@usepico/pi@workspace:plugins/pi"],
 

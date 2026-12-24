@@ -12,6 +12,9 @@ import { probeKey, WriteProbe } from "@usepico/ui-desktop/api";
 import { FrontEnd } from "@usepico/ui-desktop/front-end";
 import { Shell } from "@usepico/ui-desktop/view";
 import type { OpenRequest } from "@usepico/ui-page/front-end";
+import { deviceDbAt } from "@usepico/ui-page/testing";
+
+const deviceDb = deviceDbAt();
 
 const problem = "could not find a home: pass --home <dir> or set PICO_HOME";
 
@@ -84,11 +87,11 @@ describe("the window over the front-end service", () => {
       FrontEnd({
         launch: { _tag: "NoHome", problem },
         origin: "http://127.0.0.1:1",
-        store: KeyValueStore.layerMemory,
+        store: deviceDb,
         importBundle: () => Effect.fail("this test imports no bundle"),
         requests: Effect.runSync(Queue.unbounded<OpenRequest>()),
       }),
-      KeyValueStore.layerMemory,
+      deviceDb,
     ).pipe(Layer.provideMerge(TestHost.layer())),
     { buildPerTest: true },
   )((it) => {

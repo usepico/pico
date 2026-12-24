@@ -12,6 +12,8 @@ import { tempDir } from "@usepico/kernel/testing";
 import server from "@usepico/server";
 import { Endpoint } from "@usepico/server/protocol";
 
+export { deviceDbAt } from "./database.ts";
+
 export const picoHomeAt = (home: string) =>
   Effect.gen(function* () {
     const serverDir = `${home}/data/@usepico/server`;

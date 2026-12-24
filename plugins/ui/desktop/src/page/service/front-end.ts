@@ -44,7 +44,7 @@ export const FrontEnd = ({
 }: {
   readonly launch: Launch;
   readonly origin: string;
-  readonly store: Layer.Layer<KeyValueStore.KeyValueStore, unknown>;
+  readonly store: Page.DeviceStore;
   readonly importBundle: Page.ImportBundle;
   readonly requests: Queue.Enqueue<Page.OpenRequest>;
 }) =>

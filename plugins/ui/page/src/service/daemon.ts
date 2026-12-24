@@ -1,5 +1,6 @@
 import type * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
@@ -14,7 +15,7 @@ const failed = (message: string): DaemonFailed => ({ _tag: "Failed", message });
 const oneLine = (error: { readonly message: string }) =>
   error.message.replaceAll(/\s*\n\s*/gu, " ");
 
-const encoded = (action: AnyAction, input: unknown) =>
+export const encoded = (action: AnyAction, input: unknown) =>
   Schema.encodeUnknownEffect(action.input)(input).pipe(
     Effect.mapError((error) => failed(`invalid input for ${action.name}: ${oneLine(error)}`)),
   );
@@ -23,6 +24,28 @@ const decoded = <A extends AnyAction>(action: A, output: unknown) =>
   Schema.decodeUnknownEffect(action.output)(output).pipe(
     Effect.mapError((error) => failed(`invalid output from ${action.name}: ${oneLine(error)}`)),
   ) as Effect.Effect<A["output"]["Type"], DaemonFailed>;
+
+// The answers of one subscription for each connection to pico/server, whose input is read when that
+// connection starts. A subscription that fails starts again on the next connection.
+export const subscribeEachLink = <A extends Parameters<Shape["subscribe"]>[0]>(
+  { links }: Context.Service.Shape<typeof Connection>,
+  action: A,
+  input: Effect.Effect<Schema.Json, DaemonFailed>,
+): Stream.Stream<Exit.Exit<A["output"]["Type"], DaemonFailed>> =>
+  Stream.switchMap(links, (link) =>
+    link._tag !== "Connected"
+      ? Stream.empty
+      : Stream.fromEffect(input).pipe(
+          Stream.flatMap((json) => Stream.unwrap(link.client.subscribe(action.name, json))),
+          Stream.catchTags({
+            Disconnected: () => Stream.empty,
+            ActionFailed: (error) => Stream.fail(failed(error.message)),
+          }),
+          Stream.mapEffect((output) => decoded(action, output)),
+          Stream.map(Exit.succeed),
+          Stream.catch((error) => Stream.succeed(Exit.fail(error))),
+        ),
+  );
 
 const offlineReason = (link: Exclude<Link, { readonly _tag: "Connected" }>) =>
   link._tag === "Connecting" ? "not connected to pico/server yet" : link.reason;
@@ -55,16 +78,8 @@ export const DaemonLive = Layer.effect(
       subscribe: (action, input) =>
         Stream.unwrap(
           Effect.map(encoded(action, input), (json) =>
-            Stream.switchMap(connection.links, (link) =>
-              link._tag !== "Connected"
-                ? Stream.empty
-                : Stream.unwrap(link.client.subscribe(action.name, json)).pipe(
-                    Stream.catchTags({
-                      Disconnected: () => Stream.empty,
-                      ActionFailed: (error) => Stream.fail(failed(error.message)),
-                    }),
-                    Stream.mapEffect((output) => decoded(action, output)),
-                  ),
+            subscribeEachLink(connection, action, Effect.succeed(json)).pipe(
+              Stream.mapEffect((answer) => answer),
             ),
           ),
         ),

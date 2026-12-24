@@ -4,6 +4,7 @@ import * as Predicate from "effect/Predicate";
 import * as Feature from "effect/ui/Feature";
 import { PluginName } from "@usepico/kernel-api";
 import type { Daemon } from "./daemon.ts";
+import type { Entries } from "./entries.ts";
 import { bind, type Handler, type Hook, type Spec } from "./hook.ts";
 import type { Layout } from "./layout.ts";
 import type { Loaded } from "./loaded.ts";
@@ -29,7 +30,7 @@ export interface Api<
   readonly hooks: Bound<Hooks>;
 }
 
-export type Services = Daemon | Layout | Loaded;
+export type Services = Daemon | Entries | Layout | Loaded;
 
 // What Feature.render adds to a component's requirements: the Feature's Self, whose key names it.
 interface Rendered {

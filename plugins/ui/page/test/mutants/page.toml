@@ -350,8 +350,13 @@ catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness 
 [[mutant]]
 id = "page plugins: a plugin's query answers are not kept on the device"
 file = 'plugins/ui/page/src/service/plugins.ts'
-find = 'QueryPersistence.layerKvs({ prefix: bundle.plugin, maxAge: keptFor, version: bundle.sha256 }),'
-replace = 'Layer.empty,'
+find = '''
+      QueryPersistence.layerKvs({
+        prefix: bundle.plugin,
+        maxAge: Duration.infinity,
+        version: bundle.sha256,
+      }).pipe(Layer.provide(Layer.succeed(KeyValueStore.KeyValueStore, store))),'''
+replace = '      Layer.empty,'
 catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = "opened while pico/server is down, shows the tabs and todos it showed last, and the daemon's todos once it is back" }
 
 [[mutant]]
@@ -396,12 +401,12 @@ catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "never
 [[mutant]]
 id = "page plugins: every load of a plugin shares one query cache"
 file = 'plugins/ui/page/src/service/plugins.ts'
-find = """const queriesOf = (bundle: Bundle) =>
+find = """const queriesOf = (bundle: Bundle, store: KeyValueStore.KeyValueStore) =>
   Query.layer().pipe("""
 replace = """const shared = Effect.runSync(
   Effect.flatMap(Scope.make(), (scope) => Layer.buildWithScope(Query.layer(), scope)),
 );
-const queriesOf = (bundle: Bundle) =>
+const queriesOf = (bundle: Bundle, store: KeyValueStore.KeyValueStore) =>
   Layer.succeedContext(shared).pipe("""
 catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "gives a changed bundle a query cache of its own, so its queries answer with its definitions rather than the old bundle's" }
 
@@ -548,8 +553,11 @@ catcher = { test = 'plugins/ui/page/src/tab.test.ts', title = "is the same tab w
 [[mutant]]
 id = 'page front end: it runs no plugins'
 file = 'plugins/ui/page/src/service/front-end.ts'
-find = 'Plugins.layer(importBundle, keyPrefix).pipe(Layer.provide(LayoutLive(requests))),'
-replace = 'Layer.succeed(Plugins, Plugins.of({ plugins: Stream.make([]) })),'
+find = '''
+    Plugins.layer(importBundle, keyPrefix).pipe(
+      Layer.provide([EntriesLive(keyPrefix), LayoutLive(requests)]),
+    ),'''
+replace = '    Layer.succeed(Plugins, Plugins.of({ plugins: Stream.make([]) })),'
 catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = "opens on one Space holding one empty Panel, lists in a Panel's + menu the Features a plugin offers that need no props and why a plugin offers none, and focuses a tab opened twice" }
 
 [[mutant]]
@@ -602,3 +610,299 @@ file = 'plugins/ui/page/src/service/front-end.ts'
 find = '{ _tag: "Connected", port: link.port }'
 replace = '{ _tag: "Connected" }'
 catcher = { test = 'plugins/ui/page/src/service/front-end.test.ts', title = 'connects to the one endpoint its source names and loads the plugins pico/server lists there, keeping them under its key prefix' }
+
+[[mutant]]
+id = 'page device entries: an entry the outline sends again replaces the full one'
+file = 'plugins/ui/page/src/service/entries/device-entries.ts'
+find = 'ON CONFLICT (held, seq) DO NOTHING'
+replace = 'ON CONFLICT (held, seq) DO UPDATE SET data = excluded.data'
+catcher = { test = 'plugins/ui/page/src/service/entries/device-entries.test.ts', title = 'are replaced by details and never by the outline' }
+
+[[mutant]]
+id = """page device entries: a session's row is stored though its first array is not"""
+file = 'plugins/ui/page/src/service/entries/device-entries.ts'
+find = '''
+        sql.withTransaction(
+          Effect.gen('''
+replace = '''
+        ((effect) => effect)(
+          Effect.gen('''
+catcher = { test = 'plugins/ui/page/src/service/entries/device-entries.test.ts', title = "of one array are stored all or none, with their session's row" }
+
+[[mutant]]
+id = 'page device entries: an array for a session forgotten since is stored'
+file = 'plugins/ui/page/src/service/entries/device-entries.ts'
+find = '    FROM device_sessions, json_each(${json}) WHERE device_sessions.id = ${id}'
+replace = '    FROM (SELECT ${id} AS id) AS device_sessions, json_each(${json}) WHERE true'
+catcher = { test = 'plugins/ui/page/src/service/entries/device-entries.test.ts', title = 'are not written by a late array or details answer once their session is forgotten, also when the session is held anew' }
+
+[[mutant]]
+id = 'page device entries: the id of a forgotten session is given to the next one'
+file = 'plugins/ui/page/src/service/entries/migrations/0001-entries.ts'
+find = 'id INTEGER PRIMARY KEY AUTOINCREMENT,'
+replace = 'id INTEGER PRIMARY KEY,'
+catcher = { test = 'plugins/ui/page/src/service/entries/device-entries.test.ts', title = 'are not written by a late array or details answer once their session is forgotten, also when the session is held anew' }
+
+[[mutant]]
+id = 'page device entries: a deleted session leaves the device for every pico'
+file = 'plugins/ui/page/src/service/entries/device-entries.ts'
+find = 'const theirs = sql`pico = ${pico} AND session IN'
+replace = 'const theirs = sql`session IN'
+catcher = { test = 'plugins/ui/page/src/service/entries/device-entries.test.ts', title = 'are kept apart for each pico, also when both hold a session of the same id' }
+
+[[mutant]]
+id = 'page device entries: the sessions of every pico are asked about'
+file = 'plugins/ui/page/src/service/entries/device-entries.ts'
+find = 'SELECT session FROM device_sessions WHERE pico = ${pico}'
+replace = 'SELECT session FROM device_sessions'
+catcher = { test = 'plugins/ui/page/src/service/entries/device-entries.test.ts', title = 'are kept apart for each pico, also when both hold a session of the same id' }
+
+[[mutant]]
+id = 'page device entries: a session another pico has counts as held'
+file = 'plugins/ui/page/src/service/entries/device-entries.ts'
+find = 'FROM device_sessions WHERE pico = ${pico} AND session = ${session}'
+replace = 'FROM device_sessions WHERE session = ${session}'
+catcher = { test = 'plugins/ui/page/src/service/entries/device-entries.test.ts', title = 'are kept apart for each pico, also when both hold a session of the same id' }
+
+[[mutant]]
+id = 'page device entries: the newest entry of a kind is found by a scan of the session'
+file = 'plugins/ui/page/src/service/entries/migrations/0001-entries.ts'
+find = 'ON device_entries (held, kind, seq)'
+replace = 'ON device_entries (kind, seq)'
+catcher = { test = 'plugins/ui/page/src/service/entries/device-entries.test.ts', title = "are found by an index: the newest of a kind on session, kind and seq, and a session's on session and seq" }
+
+[[mutant]]
+id = 'page device entries: the oldest entry of a kind counts as the newest'
+file = 'plugins/ui/page/src/service/entries/device-entries.ts'
+find = 'ORDER BY seq DESC LIMIT 1'
+replace = 'ORDER BY seq LIMIT 1'
+catcher = { test = 'plugins/ui/page/src/service/entries/device-entries.test.ts', title = 'come back in seq order as they were stored, those of one session alone' }
+
+[[mutant]]
+id = 'page entries: an entry shows again when the outline starts over'
+file = 'plugins/ui/page/src/service/entries/live-copy.ts'
+find = 'entries.filter(({ seq }) => seq > last)'
+replace = 'entries'
+catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = 'while a session is open gives its next reader the entries from pico/server' }
+
+[[mutant]]
+id = 'page entries: loaded content is not shown'
+file = 'plugins/ui/page/src/service/entries/live-copy.ts'
+find = 'full.get(entry.seq) ?? entry'
+replace = 'entry'
+catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = 'are loaded in full for the seqs asked for alone, also when pico/server is away at first, and stay so in the next window' }
+
+[[mutant]]
+id = 'page entries: loaded content is not stored'
+file = 'plugins/ui/page/src/service/entries/live-copy.ts'
+find = 'Effect.catch(table.fill(id, entries), (error) => leaveDisk(id, error))'
+replace = 'Effect.void'
+catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = 'are loaded in full for the seqs asked for alone, also when pico/server is away at first, and stay so in the next window' }
+
+[[mutant]]
+id = 'page entries: an array after one that was not stored is stored, over a hole'
+file = 'plugins/ui/page/src/service/entries/live-copy.ts'
+find = 'if (Result.isFailure(stored)) return yield* leaveDisk(id, stored.failure);'
+replace = 'if (Result.isFailure(stored)) return yield* PubSub.publish(changes, Change.Added({ entries }));'
+catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = 'in the middle of a session leaves what it stored before without a hole, while the window shows every entry' }
+
+[[mutant]]
+id = 'page entries: an array that was not stored is not asked for again'
+file = 'plugins/ui/page/src/service/entries/live-copy.ts'
+find = '''
+        yield* SubscriptionRef.update(restarts, (count) => count + 1);
+'''
+replace = ''
+catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = 'in the middle of a session leaves what it stored before without a hole, while the window shows every entry' }
+
+[[mutant]]
+id = 'page entries: a database that fails forgets what it could still read'
+file = 'plugins/ui/page/src/service/entries/live-copy.ts'
+find = 'id === null ? null : yield* Effect.orElseSucceed(table.all(id), () => null)'
+replace = 'null'
+catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = 'in the middle of a session leaves what it stored before without a hole, while the window shows every entry' }
+
+[[mutant]]
+id = 'page entries: an array that arrives after the delete brings the session back'
+file = 'plugins/ui/page/src/service/entries/live-copy.ts'
+find = '''
+            if (state._tag === "Deleted") return;
+            problem = null;'''
+replace = '            problem = null;'
+catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = 'stays deleted when an array or a details answer on its way arrives afterwards' }
+
+[[mutant]]
+id = 'page entries: a reader that comes after the outline failed waits forever'
+file = 'plugins/ui/page/src/service/entries/live-copy.ts'
+find = 'problem = message;'
+replace = ''
+catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = 'leaves what the device holds on show, ends a reader of a session it does not hold with the reason, also one that comes later, and starts again on the next connection' }
+
+[[mutant]]
+id = 'page entries: a session shows as empty before pico/server answered'
+file = 'plugins/ui/page/src/service/entries/entries.ts'
+find = 'held === null ? Stream.empty : Stream.succeed(held)'
+replace = 'Stream.succeed(held ?? [])'
+catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = 'are an empty array once the outline of a session without entries came, also in the next window' }
+
+[[mutant]]
+id = 'page entries: a session without entries never shows'
+file = 'plugins/ui/page/src/service/entries/entries.ts'
+find = 'return Effect.succeed([next, next === held ? [] : [next]]);'
+replace = 'return Effect.succeed([next, next.length === 0 || next === held ? [] : [next]]);'
+catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = 'are an empty array once the outline of a session without entries came, also in the next window' }
+
+[[mutant]]
+id = 'page entries: an outline that fails takes away what the device holds'
+file = 'plugins/ui/page/src/service/entries/entries.ts'
+find = '''
+return held === null
+        ?'''
+replace = '''
+return true
+        ?'''
+catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = 'leaves what the device holds on show, ends a reader of a session it does not hold with the reason, also one that comes later, and starts again on the next connection' }
+
+[[mutant]]
+id = 'page entries: each connection sends the whole outline again'
+file = 'plugins/ui/page/src/service/entries/entries.ts'
+find = 'encoded(outline, { session, after })'
+replace = 'encoded(outline, { session })'
+catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = 'are all there, with their keys, in a window that starts without pico/server, in full where they were loaded and as the outline sent them elsewhere, and only the new ones cross the connection once it is back' }
+
+[[mutant]]
+id = 'page entries: only the sessions on show are asked about'
+file = 'plugins/ui/page/src/service/entries/entries.ts'
+find = 'encoded(gone, { sessions: [...known] })'
+replace = 'encoded(gone, { sessions: [...open].map(({ session }) => session) })'
+catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = 'leaves the device when it was deleted while the window was closed and pico/server restarted, and no other session does' }
+
+[[mutant]]
+id = 'page entries: a session opened after the connect is not asked about'
+file = 'plugins/ui/page/src/service/entries/entries.ts'
+find = '''
+              yield* SubscriptionRef.update(grown, (count) => count + 1);
+'''
+replace = ''
+catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = 'ends its readers as deleted, and leaves the device, when it goes while the window is connected, also when it was opened after the window connected, and when it was gone before it was opened' }
+
+[[mutant]]
+id = 'page entries: a deleted session stays on show'
+file = 'plugins/ui/page/src/service/entries/entries.ts'
+find = 'if (sessions.includes(copy.session)) yield* copy.deleted;'
+replace = 'void copy;'
+catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = 'ends its readers as deleted, and leaves the device, when it goes while the window is connected, also when it was opened after the window connected, and when it was gone before it was opened' }
+
+[[mutant]]
+id = 'page entries: a deleted session the database kept is not asked about again'
+file = 'plugins/ui/page/src/service/entries/entries.ts'
+find = '            yield* table.forget(sessions).pipe('
+replace = '''
+            for (const each of sessions) known.delete(each);
+            yield* table.forget(sessions).pipe('''
+catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = 'to remove a deleted session shows it as deleted all the same, and removes it on the next connection' }
+
+[[mutant]]
+id = 'page entries: entries of another kind come as the newest of this one'
+file = 'plugins/ui/page/src/service/entries/entries.ts'
+find = 'entry.kind === kind && (newest'
+replace = '(newest'
+catcher = { test = 'plugins/ui/page/src/service/entries/latest.test.ts', title = 'comes whole, and again only when the session gets another of that kind, while a conversation shows the session' }
+
+[[mutant]]
+id = 'page entries: the content of an older entry comes as the newest'
+file = 'plugins/ui/page/src/service/entries/entries.ts'
+find = 'change.entries.find(({ seq }) => seq === newest?.seq)'
+replace = 'change.entries.at(-1)'
+catcher = { test = 'plugins/ui/page/src/service/entries/latest.test.ts', title = "comes again in full once the entry's content is loaded, and not for an older one" }
+
+[[mutant]]
+id = 'page entries: the newest entry says nothing while the device holds none'
+file = 'plugins/ui/page/src/service/entries/entries.ts'
+find = '''
+                Stream.succeed(held),
+'''
+replace = '''
+                held === null ? Stream.empty : Stream.succeed(held),
+'''
+catcher = { test = 'plugins/ui/page/src/service/entries/latest.test.ts', title = 'is null while the device holds none, then the one pico/server has, then each later one, though no conversation shows the session, for a kind of any plugin' }
+
+[[mutant]]
+id = 'page entries: the newest entry of a deleted session never ends'
+file = 'plugins/ui/page/src/service/entries/entries.ts'
+find = '''
+                  Stream.takeUntil((change) => change._tag === "Deleted"),
+'''
+replace = ''
+catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = 'ends its readers as deleted, and leaves the device, when it goes while the window is connected, also when it was opened after the window connected, and when it was gone before it was opened' }
+
+[[mutant]]
+id = 'page entries: the outline goes on after the last reader left'
+file = 'plugins/ui/page/src/service/entries/entries.ts'
+find = 'const copies = yield* RcMap.make({'
+replace = '''
+const copies = yield* RcMap.make({
+        idleTimeToLive: "1 minute",'''
+catcher = { test = 'plugins/ui/page/src/service/entries/latest.test.ts', title = 'shares one outline subscription with the conversation and every other reader of the session, which stops when the last of them leaves' }
+
+[[mutant]]
+id = 'page entries: a load says nothing while pico/server is away'
+file = 'plugins/ui/page/src/service/entries/entries.ts'
+find = ': Stream.succeed(EntriesLoading.Offline())'
+replace = ': Stream.empty'
+catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = 'are loaded in full for the seqs asked for alone, also when pico/server is away at first, and stay so in the next window' }
+
+[[mutant]]
+id = 'page entries: a load that brings too little ends as if it were whole'
+file = 'plugins/ui/page/src/service/entries/entries.ts'
+find = 'entries.length < seqs.length'
+replace = 'false'
+catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = 'say why a load failed when the session holds none of the entries, and end' }
+
+[[mutant]]
+id = """page plugins: a plugin's query answers leave the device after 7 days"""
+file = 'plugins/ui/page/src/service/plugins.ts'
+find = 'maxAge: Duration.infinity,'
+replace = 'maxAge: "7 days",'
+catcher = { test = 'plugins/ui/page/src/service/bundle-context.test.ts', title = "opened 30 days later while pico/server is down, still has a plugin's persisted query answers" }
+
+[[mutant]]
+id = """page plugins: a bundle's layer is built with all the page's services"""
+file = 'plugins/ui/page/src/service/plugins.ts'
+find = 'Effect.setContext(services),'
+replace = 'Effect.provideContext(services),'
+catcher = { test = 'plugins/ui/page/src/service/bundle-context.test.ts', title = "gives a bundle's layer and its queries the window's services for plugins, and nothing through which they reach the device database" }
+
+[[mutant]]
+id = """page plugins: a bundle's queries run with the device store"""
+file = 'plugins/ui/page/src/service/plugins.ts'
+find = '''
+      }).pipe(Layer.provide(Layer.succeed(KeyValueStore.KeyValueStore, store))),
+    ),
+'''
+replace = '''
+      }),
+    ),
+    Layer.provide(Layer.succeed(KeyValueStore.KeyValueStore, store)),
+'''
+catcher = { test = 'plugins/ui/page/src/service/bundle-context.test.ts', title = "gives a bundle's layer and its queries the window's services for plugins, and nothing through which they reach the device database" }
+
+[[mutant]]
+id = """page front end: every pico's sessions are kept as one's"""
+file = 'plugins/ui/page/src/service/front-end.ts'
+find = 'EntriesLive(keyPrefix)'
+replace = 'EntriesLive("/")'
+catcher = { test = 'plugins/ui/desktop/src/deleted-session.large.test.ts', harness = 'vitest-large', title = 'leaves the device database of the desktop window as it is deleted, or with its child session once the window starts again when it was closed, while an archived session and those of another home stay' }
+
+[[mutant]]
+id = 'page Daemon: a subscription that failed does not start again on the next connection'
+file = 'plugins/ui/page/src/service/daemon.ts'
+find = '''
+          Stream.catch((error) => Stream.succeed(Exit.fail(error))),
+        ),
+  );'''
+replace = '''
+          Stream.catch((error) => Stream.succeed(Exit.fail(error))),
+        ),
+  ).pipe(Stream.takeUntil(Exit.isFailure));'''
+catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = "leaves what the device holds on show, ends a reader of a session it does not hold with the reason, also one that comes later, and starts again on the next connection" }

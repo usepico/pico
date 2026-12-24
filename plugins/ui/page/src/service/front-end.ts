@@ -1,20 +1,27 @@
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import type * as KeyValueStore from "effect/persistence/KeyValueStore";
 import type * as Queue from "effect/Queue";
+import type * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 import * as Query from "effect/ui/Query";
 import { type ConnectionState, ConnectionStatus } from "../api.ts";
 import { Connection, type ConnectionSource, type Link } from "./connection.ts";
 import { DaemonLive } from "./daemon.ts";
+import { EntriesLive } from "./entries/entries.ts";
 import { LayoutLive, type OpenRequest } from "./layout.ts";
 import { type ImportBundle, Plugins } from "./plugins.ts";
 
 export { chooseFeatures } from "./chosen.ts";
 export { Connection, type ConnectionSource } from "./connection.ts";
 export { DaemonLive } from "./daemon.ts";
+export { EntriesLive } from "./entries/entries.ts";
 export { LayoutLive, type OpenRequest } from "./layout.ts";
 export { loopback } from "./loopback.ts";
 export { type ImportBundle, type Plugin, Plugins } from "./plugins.ts";
+
+// What a shell provides the front end with: the layer deviceDb makes.
+export type DeviceStore = Layer.Layer<KeyValueStore.KeyValueStore | SqlClient.SqlClient, unknown>;
 
 const stateOf = (link: Link): ConnectionState =>
   link._tag === "Connected" ? { _tag: "Connected", port: link.port } : link;
@@ -26,7 +33,7 @@ const connectionStatus = ConnectionStatus.toLayer(
   }),
 );
 
-// The front end of a shell, over the pico that source gives and the device store it is provided
+// The front end of a shell, over the pico that source gives and the device database it is provided
 // with, where everything it keeps is under keyPrefix.
 export const FrontEnd = ({
   source,
@@ -41,7 +48,9 @@ export const FrontEnd = ({
 }) =>
   Layer.merge(
     connectionStatus,
-    Plugins.layer(importBundle, keyPrefix).pipe(Layer.provide(LayoutLive(requests))),
+    Plugins.layer(importBundle, keyPrefix).pipe(
+      Layer.provide([EntriesLive(keyPrefix), LayoutLive(requests)]),
+    ),
   ).pipe(
     Layer.provideMerge(Layer.mergeAll(Query.layer(), DaemonLive)),
     Layer.provideMerge(Connection.layer(source)),

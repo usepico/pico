@@ -12,6 +12,7 @@ import * as Query from "effect/ui/Query";
 import * as Html from "effect/ui/html/Html";
 import * as TodoUi from "@acme/todo/ui";
 import { Daemon, UiPlugin } from "@usepico/ui/client";
+import { noEntries } from "@usepico/ui/testing";
 import { LayoutLive, type OpenRequest, type Plugin } from "@usepico/ui-page/front-end";
 import { makeTabRoots, planRoot } from "@usepico/ui-page/roots";
 
@@ -36,6 +37,7 @@ const todoFrom = (
               Layer.mergeAll(
                 Query.layer(),
                 Layer.succeed(UiPlugin.Loaded, { changes: Stream.never }),
+                noEntries,
                 LayoutLive(sent),
                 Layer.succeed(Daemon, {
                   call: () => Effect.never,

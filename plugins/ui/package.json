@@ -5,11 +5,13 @@
   "exports": {
     ".": "./src/index.ts",
     "./api": "./src/api.ts",
-    "./client": "./src/client.ts"
+    "./client": "./src/client.ts",
+    "./testing": "./src/testing/entries.ts"
   },
   "dependencies": {
     "@effect/platform-bun": "catalog:",
     "@usepico/kernel-api": "workspace:*",
+    "@usepico/transcript": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

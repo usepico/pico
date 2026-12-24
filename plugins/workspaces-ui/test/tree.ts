@@ -12,6 +12,7 @@ import * as BrowserHost from "effect/ui/html/BrowserHost";
 import * as Html from "effect/ui/html/Html";
 import { SessionId } from "@usepico/transcript/api";
 import { Daemon, Layout, UiPlugin } from "@usepico/ui/client";
+import { noEntries } from "@usepico/ui/testing";
 import { SessionTree } from "@usepico/workspaces-ui/api";
 import workspacesUi from "@usepico/workspaces-ui/ui";
 import { Workspace } from "@usepico/workspaces/api";
@@ -107,6 +108,7 @@ export const daemonDouble = Effect.gen(function* () {
           daemon,
           layout,
           Layer.succeed(UiPlugin.Loaded, { changes: Stream.never }),
+          noEntries,
         ),
       ),
     ),

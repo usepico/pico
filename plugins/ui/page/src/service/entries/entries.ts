@@ -1,0 +1,231 @@
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Layer from "effect/Layer";
+import * as RcMap from "effect/RcMap";
+import * as Semaphore from "effect/Semaphore";
+import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
+import { ConversationUiApi } from "@usepico/conversation-ui/api";
+import type { Entry, SessionId } from "@usepico/transcript/api";
+import {
+  Daemon,
+  type DaemonFailed,
+  Entries,
+  EntriesFailed,
+  EntriesLoading,
+} from "@usepico/ui/client";
+import { Connection } from "../connection.ts";
+import { encoded, subscribeEachLink } from "../daemon.ts";
+import { deviceEntries } from "./device-entries.ts";
+import { type Change, type LiveCopy, openLiveCopy, withDetails, withEntries } from "./live-copy.ts";
+
+const { details, gone, outline } = ConversationUiApi.actions;
+
+const messageOf = (failed: DaemonFailed) =>
+  failed._tag === "Failed" ? failed.message : failed.reason;
+
+type Held = ReadonlyArray<Entry> | null;
+
+const heldAfter = (
+  held: Held,
+  change: Change,
+): Effect.Effect<readonly [Held, ReadonlyArray<ReadonlyArray<Entry>>], EntriesFailed> => {
+  switch (change._tag) {
+    case "Added": {
+      const next = withEntries(held ?? [], change.entries);
+      return Effect.succeed([next, next === held ? [] : [next]]);
+    }
+    case "Filled": {
+      const next = withDetails(held ?? [], change.entries);
+      return Effect.succeed([next, [next]]);
+    }
+    case "Failed":
+      return held === null
+        ? Effect.fail(EntriesFailed.Failed({ message: change.message }))
+        : Effect.succeed([held, []]);
+    case "Deleted":
+      return Effect.fail(EntriesFailed.Deleted());
+  }
+};
+
+const newestAfter = (kind: string, newest: Entry | null, change: Change): Entry | null => {
+  switch (change._tag) {
+    case "Added":
+      return (
+        change.entries.findLast(
+          (entry) => entry.kind === kind && (newest === null || entry.seq > newest.seq),
+        ) ?? newest
+      );
+    case "Filled":
+      return change.entries.find(({ seq }) => seq === newest?.seq) ?? newest;
+    case "Failed":
+      return newest;
+    case "Deleted":
+      return null;
+  }
+};
+
+// Entries over the device database, in the rows of pico, the shell's key prefix. Turns are shared by
+// all sessions, not one per session: a deletion then meets each session either open, and tells its
+// readers, or not yet looked up in the database.
+export const EntriesLive = (pico: string) =>
+  Layer.effect(
+    Entries,
+    Effect.gen(function* () {
+      const connection = yield* Connection;
+      const daemon = yield* Daemon;
+      const table = yield* deviceEntries(pico);
+      const lock = yield* Semaphore.make(1);
+      const turn = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+        lock.withPermits(1)(Effect.uninterruptible(effect));
+
+      const open = new Set<LiveCopy>();
+      const known = new Set(
+        yield* table.sessions.pipe(
+          Effect.catch((error) =>
+            Effect.as(Effect.logWarning("the stored conversations could not be read", error), []),
+          ),
+        ),
+      );
+      const grown = yield* SubscriptionRef.make(0);
+
+      const lost = (sessions: ReadonlyArray<SessionId>) =>
+        turn(
+          Effect.gen(function* () {
+            for (const copy of open) if (sessions.includes(copy.session)) yield* copy.deleted;
+            yield* table.forget(sessions).pipe(
+              Effect.andThen(Effect.sync(() => sessions.forEach((each) => known.delete(each)))),
+              // They stay known, so the next connection answers them again.
+              Effect.catch((error) =>
+                Effect.logWarning("deleted sessions could not be removed from this device", error),
+              ),
+            );
+          }),
+        );
+
+      yield* SubscriptionRef.changes(grown).pipe(
+        Stream.switchMap(() =>
+          known.size === 0
+            ? Stream.empty
+            : subscribeEachLink(
+                connection,
+                gone,
+                Effect.suspend(() => encoded(gone, { sessions: [...known] })),
+              ),
+        ),
+        Stream.runForEach(
+          Exit.match({
+            onSuccess: lost,
+            onFailure: (cause) => Effect.logWarning("pico/conversation-ui/gone failed", cause),
+          }),
+        ),
+        Effect.forkScoped,
+      );
+
+      const copies = yield* RcMap.make({
+        lookup: (session: SessionId) =>
+          Effect.gen(function* () {
+            const copy = yield* Effect.acquireRelease(
+              turn(
+                Effect.tap(openLiveCopy(session, table, turn), (copy) =>
+                  Effect.sync(() => open.add(copy)),
+                ),
+              ),
+              (copy) => Effect.sync(() => open.delete(copy)),
+            );
+            if (!known.has(session)) {
+              known.add(session);
+              yield* SubscriptionRef.update(grown, (count) => count + 1);
+            }
+            const input = Effect.flatMap(copy.last, (after) =>
+              encoded(outline, { session, after }),
+            );
+            yield* copy.restarts.pipe(
+              Stream.switchMap(() => subscribeEachLink(connection, outline, input)),
+              Stream.runForEach((answer) =>
+                Effect.matchEffect(answer, {
+                  onSuccess: copy.add,
+                  onFailure: (failed) =>
+                    Effect.andThen(
+                      Effect.logWarning(`${outline.name} failed: ${messageOf(failed)}`),
+                      copy.fail(messageOf(failed)),
+                    ),
+                }),
+              ),
+              Effect.forkScoped,
+            );
+            return copy;
+          }),
+      });
+
+      return Entries.of({
+        of: (session) =>
+          Stream.unwrap(
+            Effect.gen(function* () {
+              const copy = yield* RcMap.get(copies, session);
+              const { held, changes } = yield* copy.read<ReadonlyArray<Entry>>(
+                table.all,
+                (entries) => entries,
+              );
+              return Stream.concat(
+                held === null ? Stream.empty : Stream.succeed(held),
+                Stream.mapAccumEffect(changes, () => held as Held, heldAfter),
+              );
+            }),
+          ),
+        latest: (session, kind) =>
+          Stream.unwrap(
+            Effect.gen(function* () {
+              const copy = yield* RcMap.get(copies, session);
+              const { held, changes } = yield* copy.read<Entry | null>(
+                (id) => table.latest(id, kind),
+                (entries) => entries.findLast((entry) => entry.kind === kind) ?? null,
+              );
+              return Stream.concat(
+                Stream.succeed(held),
+                changes.pipe(
+                  Stream.takeUntil((change) => change._tag === "Deleted"),
+                  Stream.mapAccum(
+                    () => held,
+                    (newest, change) => {
+                      const next = newestAfter(kind, newest, change);
+                      return [next, next === newest ? [] : [next]] as const;
+                    },
+                  ),
+                ),
+              );
+            }),
+          ),
+        load: (session, seqs) =>
+          Stream.unwrap(
+            Effect.map(RcMap.get(copies, session), (copy) => {
+              const answer = Effect.gen(function* () {
+                const entries = yield* daemon.call(details, { session, seqs });
+                if (entries.length < seqs.length)
+                  return EntriesLoading.Failed({
+                    message: "the session no longer holds these entries",
+                  });
+                yield* copy.fill(entries);
+                return null;
+              });
+              return connection.links.pipe(
+                Stream.switchMap((link): Stream.Stream<EntriesLoading | null> =>
+                  link._tag === "Connected"
+                    ? Stream.concat(
+                        Stream.succeed(EntriesLoading.Loading()),
+                        Stream.catch(Stream.fromEffect(answer), (failed) =>
+                          failed._tag === "Failed"
+                            ? Stream.succeed(EntriesLoading.Failed({ message: failed.message }))
+                            : // The connection ended, so its next state follows.
+                              Stream.empty,
+                        ),
+                      )
+                    : Stream.succeed(EntriesLoading.Offline()),
+                ),
+                Stream.takeUntil((loading) => loading === null || loading._tag === "Failed"),
+              );
+            }),
+          ),
+      });
+    }),
+  );

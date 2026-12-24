@@ -6,6 +6,7 @@
     "./api": "./src/api.ts",
     "./browser": "./src/browser.ts",
     "./build": "./scripts/build.ts",
+    "./device-entries": "./src/service/entries/device-entries.ts",
     "./front-end": "./src/service/front-end.ts",
     "./roots": "./src/roots.ts",
     "./tab": "./src/tab.ts",
@@ -15,7 +16,9 @@
   "dependencies": {
     "@effect/sql-sqlite-wasm": "catalog:",
     "@effect/wa-sqlite": "catalog:",
+    "@usepico/conversation-ui": "workspace:*",
     "@usepico/server": "workspace:*",
+    "@usepico/transcript": "workspace:*",
     "@usepico/ui": "workspace:*",
     "effect": "catalog:"
   },
@@ -23,6 +26,7 @@
     "@acme/naming": "workspace:*",
     "@acme/todo": "workspace:*",
     "@effect/platform-bun": "catalog:",
+    "@effect/sql-sqlite-bun": "catalog:",
     "@usepico/kernel": "workspace:*",
     "happy-dom": "catalog:"
   }

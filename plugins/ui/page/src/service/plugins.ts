@@ -1,7 +1,9 @@
 import * as Arr from "effect/Array";
 import * as Cause from "effect/Cause";
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
@@ -16,7 +18,7 @@ import * as Feature from "effect/ui/Feature";
 import * as Query from "effect/ui/Query";
 import * as QueryPersistence from "effect/ui/QueryPersistence";
 import { UiApi } from "@usepico/ui/api";
-import { Daemon, type Layout, type UiHook, UiPlugin } from "@usepico/ui/client";
+import { Daemon, Entries, Layout, type UiHook, UiPlugin } from "@usepico/ui/client";
 import { Connection } from "./connection.ts";
 import { loadedFrom } from "./loaded.ts";
 
@@ -48,16 +50,19 @@ const listKey = "bundles";
 const textKey = (sha256: string) => `bundle/${sha256}`;
 const keyOf = (bundle: Bundle) => `${bundle.plugin} ${bundle.sha256}`;
 
-// A plugin's persisted query answers stay on the device for this long after their last save, so a
-// window that starts while pico/server is down shows what it showed last.
-const keptFor = "7 days";
-
 // Each load of a plugin gets a query cache of its own: a cache keeps the first definition of each
 // query name, so a changed bundle in a shared one would get the old bundle's answers and schemas.
-const queriesOf = (bundle: Bundle) =>
+// Its persisted answers stay on the device without a limit, so a window that starts while pico/server
+// is down shows what it showed last. The cache runs each query with the context it is built in, so
+// only the persistence gets the store.
+const queriesOf = (bundle: Bundle, store: KeyValueStore.KeyValueStore) =>
   Query.layer().pipe(
     Layer.provide(
-      QueryPersistence.layerKvs({ prefix: bundle.plugin, maxAge: keptFor, version: bundle.sha256 }),
+      QueryPersistence.layerKvs({
+        prefix: bundle.plugin,
+        maxAge: Duration.infinity,
+        version: bundle.sha256,
+      }).pipe(Layer.provide(Layer.succeed(KeyValueStore.KeyValueStore, store))),
     ),
   );
 
@@ -153,8 +158,15 @@ export class Plugins extends Context.Service<
         const published = SubscriptionRef.changes(state).pipe(
           Stream.filter(Predicate.isNotUndefined),
         );
-        const base = Context.merge(
-          Context.add(yield* Effect.context<Daemon | Layout>(), KeyValueStore.KeyValueStore, store),
+        // All a bundle's layer is built with. The rest of this layer's context holds the device
+        // store, which would let a bundle change or delete what any plugin or session keeps there.
+        const services: Context.Context<UiPlugin.Services> = Context.merge(
+          Context.pick(
+            Clock.Clock,
+            Daemon,
+            Entries,
+            Layout,
+          )(yield* Effect.context<Daemon | Entries | Layout>()),
           loadedFrom(published),
         );
         const daemon = yield* Daemon;
@@ -186,16 +198,14 @@ export class Plugins extends Context.Service<
             if (typeof ui === "string") return yield* Effect.fail(ui);
             const scope = yield* Scope.fork(outer, "sequential");
             const [context, replaces] = yield* Effect.flatMap(
-              Layer.buildWithScope(queriesOf(bundle), scope),
+              Layer.buildWithScope(queriesOf(bundle, store), scope),
               (queries) => {
                 const built = (layer: Layer.Layer<never, never, UiPlugin.Services>) =>
-                  Layer.buildWithScope(layer, scope).pipe(
-                    Effect.provideContext(Context.merge(base, queries)),
-                  );
+                  Layer.buildWithScope(layer, scope).pipe(Effect.provideContext(queries));
                 return Effect.all([built(ui.features), built(ui.replaces)]);
               },
             ).pipe(
-              Effect.provideContext(base),
+              Effect.setContext(services),
               Effect.catchCause((cause) =>
                 Effect.andThen(
                   Scope.close(scope, Exit.failCause(cause)),

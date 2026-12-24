@@ -118,7 +118,7 @@ describe("page layer", () => {
         "plugins/files/src/index.ts": 'import "@usepico/ui-page/front-end";\n',
       }),
     ).toEqual([
-      `plugins/files/src/index.ts:1 imports @usepico/ui-page/front-end: it is layer page, and layer plugin imports only kernel-api, sqlite, fts, time-text, ulid, other plugins' /api entries ${table}`,
+      `plugins/files/src/index.ts:1 imports @usepico/ui-page/front-end: it is layer page, and layer plugin imports only kernel-api, sqlite, fts, time-text, ulid, relay-channel, other plugins' /api entries ${table}`,
       `plugins/ui/desktop/src/page/window.ts:1 imports ../../../page/src/service/front-end.ts: it is not an entry that plugins/ui/page/package.json exports, and layer desktop imports only page, plugins' exported entries ${table}`,
     ]);
   });
@@ -303,7 +303,7 @@ describe("ui rule", () => {
         [todo]: 'import "@usepico/ui-page/api";\n',
       }),
     ).toEqual([
-      `${todo}:1 imports @usepico/ui-page/api: it is layer page, and layer plugin imports only kernel-api, sqlite, fts, time-text, ulid, other plugins' /api entries ${table}`,
+      `${todo}:1 imports @usepico/ui-page/api: it is layer page, and layer plugin imports only kernel-api, sqlite, fts, time-text, ulid, relay-channel, other plugins' /api entries ${table}`,
       `${desktopView}:3 imports @usepico/ui-page/front-end, which ${desktopView} reaches (${desktopView} -> @usepico/ui-page/front-end): ${uiRule}`,
       `${pageView}:2 imports ../service/front-end.ts, which ${pageView} reaches (${pageView} -> ../service/front-end.ts): ${uiRule}`,
       `${todo}:1 imports @usepico/ui-page/api, which ${todo} reaches (${todo} -> @usepico/ui-page/api): ${uiRule}`,

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
@@ -33,11 +34,14 @@ interface Slide {
 // The slides the pages were asked to make, each running until the test ends it.
 let slides: Array<Slide> = [];
 let reducedMotion = false;
+// Whether the todo plugin's layer is there for a page, which mounts once this answers.
+let todoHeld: Effect.Effect<boolean> = Effect.succeed(true);
 
 // happy-dom lays nothing out, draws no animation and has no popover.
 beforeEach(() => {
   slides = [];
   reducedMotion = false;
+  todoHeld = Effect.succeed(true);
   Element.prototype.animate = function (this: Element, frames) {
     const [from, to] = (frames as Array<{ readonly transform: string }>).map((f) => f.transform);
     const animation = { onfinish: null as (() => void) | null, cancel: () => {} };
@@ -72,7 +76,7 @@ const item = (id: string) => ({ feature: "acme/todo/item", props: { id } });
 // caller's context, with the todo fixture and a plugin that lists the session list in its tabs.
 const show = Effect.gen(function* () {
   const requests = yield* Queue.unbounded<OpenRequest>();
-  const todo = yield* todoOver(requests);
+  const todo = { ...(yield* todoOver(requests)), hold: Effect.suspend(() => todoHeld) };
   const workspaces: Plugin = {
     ...todo,
     plugin: "pico/workspaces-ui" as Plugin["plugin"],
@@ -132,6 +136,14 @@ const show = Effect.gen(function* () {
         lift: () => at(ending, points.at(-1) ?? [0, 0], points.length),
       };
     },
+    // A finger that comes down while another one is on the screen.
+    secondFinger: ([x, y]: readonly [number, number]) =>
+      pages.dispatchEvent(
+        new TouchEvent("touchstart", {
+          bubbles: true,
+          touches: [{ clientX: 320, clientY: 300 } as Touch, { clientX: x, clientY: y } as Touch],
+        }),
+      ),
     close: Scope.close(scope, Exit.void),
   };
 });
@@ -292,6 +304,26 @@ describe("the phone's stack of pages", () => {
     }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 
+  it.effect("keeps a page that closes before its plugin is ready until it is off the screen", () =>
+    Effect.gen(function* () {
+      const ready = yield* Deferred.make<boolean>();
+      todoHeld = Deferred.await(ready);
+      const phone = yield* show;
+      phone.button("Open a page")?.click();
+      yield* settled(() => phone.button("acme/todo/list") !== undefined);
+      phone.button("acme/todo/list")?.click();
+      const [home, page] = phone.shown();
+      phone.button("Back")?.click();
+      yield* Deferred.succeed(ready, true);
+      yield* settled(() => page?.querySelector("input") !== null);
+      yield* Effect.yieldNow.pipe(Effect.repeat({ times: 100 }));
+      expect(phone.shown()).toStrictEqual([home, page]);
+      for (const slide of slides.splice(2)) slide.end();
+      yield* settled(() => phone.shown().length === 1);
+      expect(phone.shown()).toStrictEqual([home]);
+    }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
   it.effect("moves no page when the phone asks for reduced motion", () =>
     Effect.gen(function* () {
       reducedMotion = true;
@@ -373,6 +405,29 @@ describe("a swipe from the left edge", () => {
         expect([scroll.taken, slides]).toStrictEqual([[false, false, false], []]);
         expect(phone.title()).toBe("list");
         expect(phone.inView()).toStrictEqual([phone.shown()[1]]);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
+    "puts the page back when a second finger comes down, and stays when that one lifts",
+    () =>
+      Effect.gen(function* () {
+        const phone = yield* show;
+        yield* phone.open(list);
+        const swipe = phone.touch([
+          [10, 300],
+          [30, 300],
+          [320, 300],
+        ]);
+        phone.secondFinger([200, 500]);
+        expect(slides.map(({ from, to }) => [from, to])).toStrictEqual([
+          ["translateX(75%)", "translateX(0%)"],
+          ["translateX(-7.5%)", "translateX(-30%)"],
+        ]);
+        phone.endSlides();
+        swipe.lift();
+        expect(phone.title()).toBe("list");
+        expect(slides).toStrictEqual([]);
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 

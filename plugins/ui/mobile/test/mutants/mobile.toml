@@ -120,7 +120,7 @@ catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "pu
 [[mutant]]
 id = "phone pages: a closed page keeps its content"
 file = 'plugins/ui/mobile/src/page/stack/pages.ts'
-find = 'run(roots.keepOnly((id) => stack.some((page) => page.id === id)));'
+find = 'run(roots.keepOnly((id) => [...stack, leaving].some((page) => page?.id === id)));'
 replace = ''
 catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "starts on the session list with the menu, pushes the page a plugin offers there, and goes back to the list, which kept its element" }
 
@@ -391,3 +391,17 @@ file = 'plugins/ui/mobile/src/page/stack/edge-swipe.ts'
 find = 'swipe.trail[0].x - slop'
 replace = '(swipe.trail[1] ?? swipe.trail[0]).x'
 catcher = { test = 'plugins/ui/mobile/src/page/stack/edge-swipe.test.ts', title = "moves the page by as much as the finger moved after its first 10 px, no further than the page's own place and width" }
+
+[[mutant]]
+id = "phone pages: a page that closes before its plugin is ready vanishes in its slide"
+file = 'plugins/ui/mobile/src/page/stack/pages.ts'
+find = 'leaving = old;'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "keeps a page that closes before its plugin is ready until it is off the screen" }
+
+[[mutant]]
+id = "phone pages: a second finger that lifts goes back"
+file = 'plugins/ui/mobile/src/page/stack/pages.ts'
+find = 'if (event.touches.length > 1) return letGo(event);'
+replace = 'if (event.touches.length > 1) return;'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "puts the page back when a second finger comes down, and stays when that one lifts" }

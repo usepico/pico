@@ -49,6 +49,8 @@ export const showStack = (
 
     let stack: Stack = start;
     let swipe: Swipe = none;
+    // The closed page that still slides off the screen.
+    let leaving: Page | undefined;
 
     const elementOf = (page: Page) => roots.elementOf(page.id);
 
@@ -59,12 +61,13 @@ export const showStack = (
     });
 
     const settle = () => {
+      leaving = undefined;
       const top = topOf(stack);
       for (const page of stack) {
         elementOf(page).classList.toggle("pico-covered", page !== top);
         elementOf(page).inert = page !== top;
       }
-      run(roots.keepOnly((id) => stack.some((page) => page.id === id)));
+      run(roots.keepOnly((id) => [...stack, leaving].some((page) => page?.id === id)));
     };
 
     const swiped = () => ({ top: elementOf(topOf(stack)), under: elementOf(topOf(back(stack))) });
@@ -92,12 +95,13 @@ export const showStack = (
           { top: elementOf(top), under: elementOf(old) },
           { from: 1, to: 0, ended: settle },
         );
-      else if (before.includes(top))
+      else if (before.includes(top)) {
+        leaving = old;
         slide.move(
           { top: elementOf(old), under: elementOf(top) },
           { from: from ?? 0, to: 1, ended: settle },
         );
-      else settle();
+      } else settle();
     };
 
     const open = (request: OpenRequest) => goTo(opened(stack, request, newId()));
@@ -108,11 +112,23 @@ export const showStack = (
         ? undefined
         : { x: touch.clientX, y: touch.clientY, at: event.timeStamp };
     };
+    const letGo = (event: TouchEvent) => {
+      const ended = swipe;
+      swipe = none;
+      if (ended._tag !== "Dragging") return;
+      const width = container.clientWidth;
+      const from = progress(ended, width);
+      if (event.type === "touchend" && goesBack(ended, { width, at: event.timeStamp }))
+        goTo(back(stack), from);
+      else slide.move(swiped(), { from, to: 0, ended: settle });
+    };
     container.addEventListener(
       "touchstart",
       (event) => {
         const point = pointOf(event);
-        if (point === undefined || event.touches.length !== 1 || stack.length < 2) return;
+        if (point === undefined || stack.length < 2) return;
+        // A second finger ends the swipe of the first.
+        if (event.touches.length > 1) return letGo(event);
         slide.finish();
         swipe = down(point);
       },
@@ -130,18 +146,8 @@ export const showStack = (
       },
       { passive: false },
     );
-    const lifted = (event: TouchEvent) => {
-      const ended = swipe;
-      swipe = none;
-      if (ended._tag !== "Dragging") return;
-      const width = container.clientWidth;
-      const from = progress(ended, width);
-      if (event.type === "touchend" && goesBack(ended, { width, at: event.timeStamp }))
-        goTo(back(stack), from);
-      else slide.move(swiped(), { from, to: 0, ended: settle });
-    };
-    container.addEventListener("touchend", lifted);
-    container.addEventListener("touchcancel", lifted);
+    container.addEventListener("touchend", letGo);
+    container.addEventListener("touchcancel", letGo);
 
     stack = restored(yield* store.load, newId);
     for (const page of stack) {

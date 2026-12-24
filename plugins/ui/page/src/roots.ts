@@ -1,3 +1,4 @@
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -79,10 +80,26 @@ const mounted = (
 ): Effect.Effect<unknown, never, Scope.Scope> =>
   plan._tag === "Problem"
     ? BrowserHost.mountEffect(Problem, { text: plan.text }, element, { head: false, key: id })
-    : BrowserHost.mountEffect(FeatureRoot, { feature: plan.feature, props: plan.props }, element, {
-        head: false,
-        key: id,
-      }).pipe(Effect.provideContext(Context.add(plan.context, CallerTab, id)));
+    : Effect.contextWith((window: Context.Context<Scope.Scope>) =>
+        BrowserHost.mountEffect(
+          FeatureRoot,
+          { feature: plan.feature, props: plan.props },
+          element,
+          {
+            head: false,
+            key: id,
+          },
+        ).pipe(
+          // The rest of the window's context leads to the device database, so a plugin's components
+          // get none of it.
+          Effect.setContext(
+            Context.pick(
+              Clock.Clock,
+              Scope.Scope,
+            )(window).pipe(Context.merge(plan.context), Context.add(CallerTab, id)),
+          ),
+        ),
+      );
 
 interface Shown {
   readonly element: HTMLElement;

@@ -12,5 +12,5 @@ Rules for shells:
 - A shell serves the files `@usepico/ui-page/build` makes beside its page. One page per origin can have the device database open.
 - Only this package uses @effect/sql-sqlite-wasm and @effect/wa-sqlite, and it never imports an app.
 - Views, here and in a shell, reach pico/server and the device database only through queries and commands, those of `@usepico/ui-page/api` among them. The front-end service under `src/service/`, with the worker in `src/worker.ts` that it starts, is the only code here that opens the connection or the database.
-- Only pico's own answers are written to the copy of a session, and only `pico/conversation-ui/gone` deletes one. A bundle's layer gets the services of `@usepico/ui/client` and nothing else of the page, so no plugin reaches the device database.
+- Only pico's own answers are written to the copy of a session, and only `pico/conversation-ui/gone` deletes one. A bundle's layer and components get the services of `@usepico/ui/client` and nothing else of the page, so no plugin reaches the device database.
 - The page imports a plugin's bundle only after its text matches the sha256 pico/ui/list gave, and runs the stored list only when it starts without pico/server.

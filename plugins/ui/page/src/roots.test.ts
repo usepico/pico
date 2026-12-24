@@ -7,14 +7,26 @@ import * as Queue from "effect/Queue";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as Schema from "effect/Schema";
+import * as KeyValueStore from "effect/persistence/KeyValueStore";
+import * as SqlClient from "effect/sql/SqlClient";
 import * as Feature from "effect/ui/Feature";
 import * as Query from "effect/ui/Query";
+import * as Subscription from "effect/ui/Subscription";
+import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
 import * as TodoUi from "@acme/todo/ui";
-import { Daemon, UiPlugin } from "@usepico/ui/client";
+import { Daemon, Entries, Layout, UiPlugin } from "@usepico/ui/client";
 import { noEntries } from "@usepico/ui/testing";
-import { LayoutLive, type OpenRequest, type Plugin } from "@usepico/ui-page/front-end";
+import {
+  Connection,
+  FrontEnd,
+  LayoutLive,
+  type OpenRequest,
+  type Plugin,
+  Plugins,
+} from "@usepico/ui-page/front-end";
 import { makeTabRoots, planRoot } from "@usepico/ui-page/roots";
+import { deviceDbAt } from "@usepico/ui-page/testing";
 
 const sha = (digit: string) => digit.repeat(64);
 
@@ -165,6 +177,19 @@ const shown = (plan: Effect.Success<ReturnType<typeof planRoot>>) =>
 // Lets the window's fibers run until check holds, or a thousand times.
 const settled = (check: () => boolean) =>
   Effect.yieldNow.pipe(Effect.repeat({ until: check, times: 1_000 }));
+
+// What a context gives an effect that asks it for each of these.
+const among = (context: Context.Context<never>) =>
+  Object.entries({
+    Daemon,
+    Entries,
+    Layout,
+    Loaded: UiPlugin.Loaded,
+    Connection,
+    Plugins,
+    SqlClient: SqlClient.SqlClient,
+    KeyValueStore: KeyValueStore.KeyValueStore,
+  }).flatMap(([name, { key }]) => (context.mapUnsafe.has(key) ? [name] : []));
 
 describe("the content of a tab", () => {
   it.effect(
@@ -410,5 +435,68 @@ describe("the content of a tab", () => {
       yield* roots.keepOnly(() => false);
       expect(holders).toBe(0);
     }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "gives a component's own effects the services its plugin's layer was built with, and nothing of the window's through which they reach the device database",
+    () =>
+      Effect.gen(function* () {
+        const given: Array<ReadonlyArray<string>> = [];
+        const window: Array<ReadonlyArray<string>> = [];
+        const Asking = Html.component({
+          name: "Asking",
+          props: Schema.Struct({}),
+          model: Schema.Struct({}),
+          message: UiSchema.TaggedEnum({ Never: {} }),
+        }).make({
+          init: () => ({}),
+          update: { Never: ($) => $.model },
+          view: (h) => h.p("asking"),
+          subscriptions: () => [
+            Subscription.make("asks", [], () =>
+              Stream.unwrap(
+                Effect.map(Effect.context(), (context) => {
+                  given.push(among(context));
+                  return Stream.never;
+                }),
+              ),
+            ),
+          ],
+        });
+        const services = Layer.mergeAll(
+          Layer.succeed(UiPlugin.Loaded, { changes: Stream.never }),
+          Layer.succeed(Daemon, {} as never),
+          noEntries,
+        );
+        const greet = yield* pluginFrom("acme/greet", {
+          features: Hello.toLayer(Asking).pipe(Layer.provide(services)),
+        });
+        // As a shell runs it: over FrontEnd, which is provided with the device database.
+        yield* Layer.effectDiscard(
+          Effect.gen(function* () {
+            window.push(among(yield* Effect.context()));
+            const roots = yield* makeTabRoots;
+            document.body.append(roots.elementOf("t1"));
+            yield* roots.show("t1", { feature: "acme/greet/hello", props: {} });
+            yield* roots.showPlugins([greet]);
+          }),
+        ).pipe(
+          Layer.provide(
+            FrontEnd({
+              source: Effect.fail({ message: "pico is not running" }),
+              keyPrefix: "a/",
+              importBundle: () => Effect.fail("this test imports no bundle"),
+              requests: yield* Queue.unbounded<OpenRequest>(),
+            }),
+          ),
+          Layer.provide(deviceDbAt()),
+          Layer.build,
+        );
+        yield* settled(() => given.length > 0);
+        expect(window).toStrictEqual([
+          ["Daemon", "Connection", "Plugins", "SqlClient", "KeyValueStore"],
+        ]);
+        expect(given).toStrictEqual([["Daemon", "Entries", "Loaded"]]);
+      }).pipe(Effect.scoped),
   );
 });

@@ -89,6 +89,8 @@ export const EntriesLive = (pico: string) =>
 
       const open = new Set<LiveCopy>();
       const known = new Set<SessionId>();
+      // Deleted sessions whose rows the database would not remove.
+      const unremoved = new Set<SessionId>();
       const grown = yield* SubscriptionRef.make(0);
       const held = table.sessions.pipe(
         Effect.catch((error) =>
@@ -104,13 +106,23 @@ export const EntriesLive = (pico: string) =>
         turn(
           Effect.gen(function* () {
             for (const copy of open) if (sessions.includes(copy.session)) yield* copy.deleted;
-            for (const session of sessions) known.delete(session);
-            yield* table.forget(sessions).pipe(
-              // Their rows stay, so pico/server is asked about them again.
-              Effect.catch((error) =>
-                Effect.logWarning("deleted sessions could not be removed from this device", error),
-              ),
-            );
+            yield* Effect.matchEffect(table.forget(sessions), {
+              onSuccess: () =>
+                Effect.sync(() => {
+                  for (const session of sessions) {
+                    known.delete(session);
+                    unremoved.delete(session);
+                  }
+                }),
+              // They stay known, so the next connection answers them again.
+              onFailure: (error) => {
+                for (const session of sessions) unremoved.add(session);
+                return Effect.logWarning(
+                  "deleted sessions could not be removed from this device",
+                  error,
+                );
+              },
+            });
           }),
         );
 
@@ -138,9 +150,10 @@ export const EntriesLive = (pico: string) =>
           Effect.gen(function* () {
             const copy = yield* Effect.acquireRelease(
               turn(
-                Effect.tap(openLiveCopy(session, table, turn), (copy) =>
-                  Effect.sync(() => open.add(copy)),
-                ),
+                Effect.tap(openLiveCopy(session, table, turn), (copy) => {
+                  open.add(copy);
+                  return unremoved.has(session) ? copy.deleted : Effect.void;
+                }),
               ),
               (copy) => Effect.sync(() => open.delete(copy)),
             );

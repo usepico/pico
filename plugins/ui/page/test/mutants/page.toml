@@ -811,9 +811,16 @@ catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title 
 [[mutant]]
 id = 'page entries: a deleted session the database kept shows when it is opened again'
 file = 'plugins/ui/page/src/service/entries/entries.ts'
-find = 'for (const session of sessions) known.delete(session);'
+find = 'return unremoved.has(session) ? copy.deleted : Effect.void;'
+replace = 'return Effect.void;'
+catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = 'to remove a deleted session shows it as deleted all the same, also when it is opened again while pico/server is away, and removes it on the next connection, after which its id can be used again' }
+
+[[mutant]]
+id = 'page entries: a session whose rows were removed at last stays deleted when its id is used again'
+file = 'plugins/ui/page/src/service/entries/entries.ts'
+find = 'unremoved.delete(session);'
 replace = ''
-catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = 'to remove a deleted session shows it as deleted all the same, also when it is opened again, and removes it on the next connection' }
+catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = 'to remove a deleted session shows it as deleted all the same, also when it is opened again while pico/server is away, and removes it on the next connection, after which its id can be used again' }
 
 [[mutant]]
 id = 'page entries: entries of another kind come as the newest of this one'

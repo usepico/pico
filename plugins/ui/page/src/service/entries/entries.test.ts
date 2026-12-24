@@ -488,7 +488,7 @@ describe("a device database that fails", () => {
   );
 
   it.effect(
-    "to remove a deleted session shows it as deleted all the same, also when it is opened again, and removes it on the next connection",
+    "to remove a deleted session shows it as deleted all the same, also when it is opened again while pico/server is away, and removes it on the next connection, after which its id can be used again",
     () =>
       Effect.gen(function* () {
         const pico = yield* makePico;
@@ -510,19 +510,24 @@ describe("a device database that fails", () => {
         yield* pico.remove(s1);
         yield* until("the end", () => one.ended.length > 0);
         expect(one.ended).toStrictEqual(isDeleted);
+        yield* server.stop;
+        yield* window.linked("Disconnected");
         const again = yield* window.read(window.entries.of(s1));
         yield* until("the end again", () => again.ended.length > 0);
-        expect(again.ended).toStrictEqual(isDeleted);
-        yield* quiet;
+        expect(again).toMatchObject({ seen: [], ended: isDeleted });
         expect(yield* sessions).toStrictEqual([s1]);
 
         yield* sql`DROP TRIGGER locked`;
-        const before = window.received("gone").length;
-        yield* server.stop;
         yield* window.reconnect(pico.start);
-        yield* until("gone again", () => window.received("gone").length > before);
+        yield* until("gone again", () => window.received("gone").length > 1);
         yield* quiet;
         expect(yield* sessions).toStrictEqual([]);
+
+        yield* pico.create(s1);
+        yield* pico.write(s1, note("anew"));
+        const anew = yield* window.read(window.entries.of(s1));
+        yield* until("the new session", () => anew.seen.length > 0);
+        expect(anew.seen[0]?.map(({ data }) => data)).toStrictEqual(["anew"]);
       }).pipe(Effect.scoped),
     30_000,
   );

@@ -38,7 +38,7 @@ export const sendDouble = () => {
   const sent: Array<SendInput> = [];
   const added: Array<string> = [];
   const answers: Array<SendAnswer> = [];
-  const failures: Array<DaemonFailed> = [];
+  const failures: Array<DaemonFailed | "held"> = [];
   const send = (input: SendInput) => {
     sent.push(input);
     const answer = answers.shift() ?? { _tag: "Sent", seq: 1 };
@@ -48,6 +48,7 @@ export const sendDouble = () => {
   const add = (input: AddInput) => {
     added.push(new TextDecoder().decode(input.data));
     const failure = failures.shift();
+    if (failure === "held") return Effect.never;
     return failure === undefined
       ? Effect.succeed({ ...referenceOf(input), source: { width: 80, height: 60 } })
       : Effect.fail(failure);
@@ -56,6 +57,7 @@ export const sendDouble = () => {
     sent,
     added,
     answerNext: (answer: SendAnswer) => Effect.sync(() => void answers.push(answer)),
+    holdAddNext: Effect.sync(() => void failures.push("held")),
     failAddNext: (failure: DaemonFailed) => Effect.sync(() => void failures.push(failure)),
     call: ((action: { readonly name: string }, input: SendInput & AddInput) =>
       action.name === "pico/loop/send"

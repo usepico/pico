@@ -167,6 +167,13 @@ describe("images in the composer", () => {
         yield* settled(() => daemon.sent.length === 1);
         expect(refusals(element)).toStrictEqual([]);
         expect(daemon.sent[0]?.images).toStrictEqual(refs("a.png", "b.png", "c.png"));
+
+        pick(element, [fileOf("x.pdf", "application/pdf")]);
+        yield* settled(() => refusals(element).length === 1);
+        expect(refusals(element)).toStrictEqual([pdf]);
+        send();
+        yield* settled(() => refusals(element).length === 0);
+        expect([refusals(element), daemon.sent.length]).toStrictEqual([[], 1]);
       }).pipe(Effect.scoped),
   );
 
@@ -304,6 +311,33 @@ describe("images in the composer", () => {
           "dance.webp could not be attached: the image is an animated WebP, which pico cannot decode; convert it to PNG first",
         ]);
         expect([attached(element), daemon.added]).toStrictEqual([[], []]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "still go with their message when the composer goes away while pico adds them, and their files are given up",
+    () =>
+      Effect.gen(function* () {
+        const { live, daemon, element, close, field, send } = yield* composer;
+        yield* daemon.holdAddNext;
+        pick(element, [fileOf("a.png")]);
+        yield* settled(() => daemon.added.length === 1);
+        typeInto(field, "look");
+        yield* settled(() => field.value === "look");
+        send();
+        yield* settled(() => field.value === "");
+        expect([daemon.added, daemon.sent, messageField(element)]).toStrictEqual([
+          ["a.png"],
+          [],
+          field,
+        ]);
+        close();
+        yield* settled(() => daemon.sent.length > 0 && live.size === 0);
+        expect(messageField(element)).toBe(null);
+        expect(daemon.sent).toStrictEqual([
+          { session: s1, id: ulid, text: "look", images: refs("a.png") },
+        ]);
+        expect(live.size).toBe(0);
       }).pipe(Effect.scoped),
   );
 

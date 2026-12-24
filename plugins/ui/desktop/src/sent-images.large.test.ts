@@ -82,7 +82,7 @@ const fieldOf = ({ page }: Window) => page.getByRole("textbox", { name: "Message
 const pick = ({ page }: Window, files: ReadonlyArray<string>) =>
   promise(async () => {
     const chosen = page.waitForEvent("filechooser");
-    await page.locator("label", { has: page.locator('input[type="file"]') }).click();
+    await page.getByLabel("Attach images", { exact: true }).press("Enter");
     await (await chosen).setFiles([...files]);
   });
 
@@ -163,6 +163,12 @@ const requested = (requests: ReadonlyArray<unknown>, count: number) =>
     Effect.sync(() => requests.length),
     (made) => made === count,
   );
+
+// As requested, for as long as the test may take, since the window first scales large pictures down.
+const scaled = (requests: ReadonlyArray<unknown>, count: number) =>
+  promise(async () => {
+    while (requests.length < count) await Bun.sleep(50);
+  });
 
 // Where the sent message's images and its text are drawn, once every image is.
 const sentMessage = ({ page }: Window) =>
@@ -270,7 +276,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
-    "sends a file as it is up to what one message to pico holds and a larger one scaled down, on the connection it has, and refuses a large file that is no picture",
+    "sends a file as it is up to what one message to pico holds and a larger one scaled down, on the connection it has, also when its tab closes meanwhile, and refuses a large file that is no picture",
     () =>
       Effect.gen(function* () {
         const { home, dir } = yield* project;
@@ -297,9 +303,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const names = ["fits.png", "shot.png", "grain.png"];
         yield* settled(attached(window), (shown) => shown.join() === names.join());
         yield* click(window.page.locator("form"), "Send");
-        yield* promise(async () => {
-          while (home.requests.length === 0) await Bun.sleep(50);
-        });
+        yield* scaled(home.requests, 1);
         expect((yield* askedIn(home.requests, 0)).slice(1)).toStrictEqual([
           "1568x784",
           "1568x784",
@@ -307,6 +311,15 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         ]);
         expect(sizes().filter((size) => size > message * 0.9)).toHaveLength(1);
         expect([sockets.length, yield* statusOf(window)]).toStrictEqual([1, "Connected"]);
+
+        yield* promise(() => fieldOf(window).fill("and this?"));
+        yield* pick(window, [grain]);
+        yield* settled(attached(window), (shown) => shown.length === 1);
+        yield* click(window.page.locator("form"), "Send");
+        yield* click(window.page.locator("body"), "Close pico/conversation-ui/conversation");
+        yield* promise(() => fieldOf(window).waitFor({ state: "detached" }));
+        yield* scaled(home.requests, 2);
+        expect(yield* askedIn(home.requests, 1)).toStrictEqual(["and this?", "1568x1045"]);
       }).pipe(Effect.scoped),
     180_000,
   );
@@ -341,7 +354,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => fieldOf(window).fill("look"));
         yield* pick(window, [yield* save(`${dir}/tall.png`, yield* drawn(quarters(30, 90)))]);
         yield* settled(attached(window), (names) => names.length === 2);
-        yield* click(window.page.locator("form"), "Remove dot.png");
+        yield* promise(() =>
+          window.page.getByRole("button", { name: "Remove dot.png" }).press("Enter"),
+        );
         // The send then waits for no answer to an add, so the one held back is its own.
         yield* settled(
           Effect.sync(() => adds.answered),
@@ -385,9 +400,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settled(statusOf(window), (status) => status === "Connected");
         yield* click(window.page.getByLabel("Unsent message"), "Retry");
         yield* requested(home.requests, 1);
-        const [placeholder, image, ...rest] = yield* askedIn(home.requests, 0);
-        expect([image, rest]).toStrictEqual(["40x40", []]);
-        expect(placeholder).not.toBe("");
+        // pico/pi's Anthropic adapter puts this text before images that come without one.
+        const parts = ["(see attached image)", "40x40"];
+        expect(yield* askedIn(home.requests, 0)).toStrictEqual(parts);
         expect((yield* sentMessage(window)).images).toHaveLength(1);
         expect(yield* promise(() => window.page.getByLabel("User", { exact: true }).count())).toBe(
           1,

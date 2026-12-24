@@ -9,7 +9,6 @@ import type { SessionId } from "@usepico/transcript/api";
 import { Daemon, type DaemonFailed } from "@usepico/ui/client";
 import { uploadable } from "./uploadable.ts";
 
-// The object URL shows the image and names it.
 export const Attachment = Schema.Struct({ name: Schema.String, url: Schema.String });
 export type Attachment = typeof Attachment.Type;
 

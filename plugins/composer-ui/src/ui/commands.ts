@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Command from "effect/ui/Command";
@@ -58,6 +59,8 @@ const release = Release.toLayer(
   ),
 );
 
+// A message on its way still reaches pico when its composer goes away, as when the user closes the
+// tab.
 // refused holds the URLs of the images pico/images refused, so that a retry goes without them.
 export class Send extends Command.Service<Send>()("pico/composer-ui/Send", {
   args: {
@@ -111,7 +114,7 @@ const send = Send.toLayer(
           .pipe(Effect.mapError(failedSend));
         if (sent._tag === "NoSession")
           return yield* Effect.fail({ reason: `no session ${session}`, refused: [] });
-      });
+      }).pipe(Effect.forkDetach({ startImmediately: true }), Effect.flatMap(Fiber.join));
   }),
 );
 

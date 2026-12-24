@@ -136,7 +136,7 @@ export const ComposerView = Html.component({
       Submitted: ($) => {
         const { draft, images } = $.model;
         const text = draft.trim() === "" ? "" : draft;
-        if (text === "" && images.length === 0) return $.model;
+        if (text === "" && images.length === 0) return $.evolve({ refusals: [] });
         return $.evolve({ draft: "", images: [], refusals: [] }).run(
           NewInputId.make({ text, images }),
         );

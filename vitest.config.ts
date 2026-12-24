@@ -11,7 +11,7 @@ export default defineConfig({
   test: {
     include: ["**/*.test.{ts,tsx}"],
     exclude: [...defaultExclude, "repos/**", "**/*.large.test.{ts,tsx}"],
-    allowOnly: false,
+    allowOnly: false, // throwaway
     // --changed follows imports, which reach none of these, so a change to one runs every test.
     forceRerunTriggers: [
       "**/bun.lock",

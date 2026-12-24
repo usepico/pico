@@ -129,6 +129,9 @@ const pngOf = (chunks: ReadonlyArray<Chunk>) =>
     ]),
   );
 
+const bigEndian = (...numbers: ReadonlyArray<number>) =>
+  numbers.flatMap((number) => [number >>> 24, number >>> 16, number >>> 8, number]);
+
 // A black PNG of side x side grey pixels, which takes little time to make at any size.
 export const black = (side: number) => {
   const header = new Uint8Array(13);
@@ -136,10 +139,14 @@ export const black = (side: number) => {
   view.setUint32(0, side);
   view.setUint32(4, side);
   header[8] = 8;
-  const pixels = Bun.deflateSync(new Uint8Array((side + 1) * side), {
-    level: 1,
-    windowBits: 15,
-  });
+  const raw = new Uint8Array((side + 1) * side);
+  const pixels = new Uint8Array(
+    Buffer.concat([
+      new Uint8Array([0x78, 0x01]),
+      Bun.deflateSync(raw, { level: 1 }),
+      new Uint8Array(bigEndian(Bun.hash.adler32(raw))),
+    ]),
+  );
   return pngOf([
     { type: "IHDR", data: header },
     { type: "IDAT", data: pixels },
@@ -155,9 +162,6 @@ export const misinflated = (png: Uint8Array) =>
       data: type === "IDAT" ? data.with(-1, (data.at(-1) ?? 0) ^ 1) : data,
     })),
   );
-
-const bigEndian = (...numbers: ReadonlyArray<number>) =>
-  numbers.flatMap((number) => [number >>> 24, number >>> 16, number >>> 8, number]);
 
 // An animated PNG that shows the PNG first and then a frame whose pixels are garbage.
 export const animatedPng = (png: Uint8Array) => {

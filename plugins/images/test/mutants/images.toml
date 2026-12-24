@@ -447,7 +447,7 @@ replace = 'known.href'
 catcher = { test = 'plugins/images/src/destinations.test.ts', title = 'finds the images pico/markdown-ui shows for a text, and no other' }
 
 [[mutant]]
-id = "images: a single line break in a table or a list is read by other rules than the window's"
+id = "images: a table is read by other rules than the window's"
 file = 'plugins/images/src/destinations.ts'
 find = 'gfm: true, breaks: true'
 replace = 'gfm: false'

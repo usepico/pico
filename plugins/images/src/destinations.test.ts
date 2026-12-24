@@ -21,6 +21,7 @@ const corpus: ReadonlyArray<readonly [markdown: string, shown: ReadonlyArray<str
   ["- [x] ![a](/task.png)", ["/task.png"]],
   ["> quoted ![a](/quote.png)\n> > ![b](/deeper.png)", ["/quote.png", "/deeper.png"]],
   ["| ![h](/head.png) | b |\n|-|-|\n| a | ![c](/cell.png) |", ["/head.png", "/cell.png"]],
+  ["| a | b |\n|-|-|\n| `x | ![c](/split.png)` |", ["/split.png"]],
   ["[![a](/linked.png)](https://example.com)", ["/linked.png"]],
   ["**bold ![a](/b.png)** *![b](/i.png)* ~~![c](/d.png)~~", ["/b.png", "/i.png", "/d.png"]],
   ["# Title ![a](/h1.png)\n\nUnder ![b](/h2.png)\n===", ["/h1.png", "/h2.png"]],

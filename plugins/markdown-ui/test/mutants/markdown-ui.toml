@@ -298,3 +298,23 @@ find = '''
 '''
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/reply-images.large.test.ts', harness = 'vitest-large', title = 'show between the words, in a list item and side by side in a table that does not scroll, also after the file is overwritten or gone and pico and the window start again, while a web image stays a link that nothing requests' }
+
+[[mutant]]
+id = 'markdown-ui: a block with an image is not read'
+file = 'plugins/markdown-ui/src/api.ts'
+find = '''
+    kind: Schema.tag("image"),
+    href: Schema.String,
+'''
+replace = '''
+    kind: Schema.tag("picture"),
+    href: Schema.String,
+'''
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = 'draws one image in each of several places of a block, however deep' }
+
+[[mutant]]
+id = 'markdown-ui: what is kept is found by the text alone'
+file = 'plugins/markdown-ui/src/memo.ts'
+find = 'const key = keyOf(...args);'
+replace = 'const key = String(args[0]);'
+catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = 'parses a text again when it comes with other images' }

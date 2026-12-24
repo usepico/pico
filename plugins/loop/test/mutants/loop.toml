@@ -1873,3 +1873,25 @@ file = 'plugins/loop/src/run/held-replies.ts'
 find = 'return entries.length === 0'
 replace = 'return entries.length >= 0'
 catcher = { test = 'plugins/loop/src/run/reply-hook.test.ts', title = 'an interrupt that comes once the reply is written, but before its run knows, does not write it twice' }
+
+[[mutant]]
+id = 'loop: a reply handler that fails costs the reply'
+file = 'plugins/loop/src/api.ts'
+find = '''
+        images: Schema.Array(ReplyImage),
+      }),
+      onFailure: "skip",
+'''
+replace = '''
+        images: Schema.Array(ReplyImage),
+      }),
+      onFailure: "fail",
+'''
+catcher = { test = 'plugins/loop/src/run/reply-hook.test.ts', title = 'leaves the model-result without an images field when no handler adds one or a handler fails, and does not run for a model error' }
+
+[[mutant]]
+id = 'loop: an interrupt does not see the reply a run holds'
+file = 'plugins/loop/src/run/run-fibers.ts'
+find = 'drive(run, offer, held)'
+replace = 'drive(run, offer, heldReplies())'
+catcher = { test = 'plugins/loop/src/run/reply-hook.test.ts', title = 'an interrupt during it stops the handler, writes the reply without images right before the run-end, and runs none of its calls, which the next request answers as interrupted' }

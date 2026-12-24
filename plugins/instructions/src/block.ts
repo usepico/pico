@@ -39,3 +39,5 @@ export const blockOf = (
   const files = [...(user === undefined ? [] : [element(user.path, user.text)]), ...shown];
   return { part: files.length === 0 ? undefined : [header, ...files].join("\n\n"), cuts };
 };
+
+export const throwaway: number = "a type error";

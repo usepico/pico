@@ -238,10 +238,10 @@ export const runCommands = (body: unknown, at: number): Reply => {
 };
 
 // Writes an API key the way omp does, so pico/pi reads it from its authFile.
-export const authFile = (file: string, key: string) =>
+export const authFile = (file: string, key: string, provider = "anthropic") =>
   Effect.promise(async () => {
     const auth = await AuthStorage.create(file, { copilotBillingProbe: false });
-    await auth.credentials.set("anthropic", { type: "api_key", key });
+    await auth.credentials.set(provider, { type: "api_key", key });
     auth.close();
     return file;
   });

@@ -9,6 +9,7 @@ import {
   archive,
   asUi,
   chmod,
+  create,
   exists,
   hours,
   macrotasks,
@@ -56,7 +57,7 @@ describe("deleting a session", () => {
             yield* opened(S2);
             yield* put(`${mine}/nested/deep/file`);
             yield* put(`${mine}/read-only/file`);
-            yield* put(`${scratchOf(dir, S2)}/file`);
+            yield* put(`${scratchOf(dir, S2)}/file`, "of S2");
             yield* put(`${scratchOf(dir, S1)}.removing-notes/file`);
             yield* symlink(outside, `${mine}/directory-link`);
             yield* symlink(outside, `${mine}/read-only/directory-link`);
@@ -74,7 +75,7 @@ describe("deleting a session", () => {
         expect(
           yield* Effect.forEach(["", "/nested", "/kept"], (at) => modeOf(`${outside}${at}`)),
         ).toStrictEqual([0o755, 0o750, 0o640]);
-        expect(yield* namesIn(scratchOf(dir, S2))).toStrictEqual(["file"]);
+        expect(yield* readText(`${scratchOf(dir, S2)}/file`)).toBe("of S2");
       }).pipe(Effect.scoped),
   );
 
@@ -198,6 +199,31 @@ describe("deleting a session", () => {
         );
       }).pipe(Effect.scoped),
     60_000,
+  );
+
+  it.effect(
+    "fails and keeps the session when a directory cannot be removed, and the next delete removes it",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const seen = yield* asUi(
+          dir,
+          yield* scriptedModels,
+          Effect.gen(function* () {
+            yield* create(S1);
+            yield* swept;
+            yield* put(`${scratchOf(dir, S1)}.removing-01KDVDNB2B3W6KX8M3RXZ0Q4QT/file`);
+            yield* archive(S1);
+            yield* chmod(`${dir}/scratch`, 0o500);
+            const { _tag: first } = yield* Effect.result(remove(S1));
+            yield* chmod(`${dir}/scratch`, 0o700);
+            const kept = yield* Actions.call(TranscriptApi.actions.session, { session: S1 });
+            const { _tag: second } = yield* remove(S1);
+            return { first, kept: kept?.id, second, left: yield* namesIn(`${dir}/scratch`) };
+          }),
+        );
+        expect(seen).toStrictEqual({ first: "Failure", kept: S1, second: "Deleted", left: [] });
+      }).pipe(Effect.scoped),
   );
 
   it.effect(

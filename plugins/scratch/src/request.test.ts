@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { until } from "@usepico/loop/testing";
-import { answer, calls } from "@usepico/models/testing";
+import { calls, reply } from "@usepico/models/testing";
 import {
   create,
   exists,
@@ -30,8 +30,9 @@ describe("the system part pico/scratch adds to a request", () => {
             yield* create(S1);
             yield* create(S2);
             yield* send(S1);
-            const first = yield* answer(models, calls("none", {}));
+            const first = yield* nextRequest(models);
             const existed = yield* exists(scratchOf(dir, S1));
+            yield* reply(first, calls("none", {}));
             yield* until(S1, (entries) => entries.some(({ kind }) => kind === "tool-result"));
             const second = yield* nextRequest(models);
             yield* send(S2);

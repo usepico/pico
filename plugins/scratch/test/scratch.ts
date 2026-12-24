@@ -34,6 +34,8 @@ export interface Around {
   readonly failing?: (session: SessionId) => boolean;
   // Runs after each read of a session's archiving, before pico/scratch gets the answer.
   readonly afterRead?: (session: SessionId) => Effect.Effect<void>;
+  // Runs after each read of which sessions exist, before pico/scratch gets the answer.
+  readonly afterLookup?: Effect.Effect<void>;
   // Runs in each model request before pico/scratch's handler.
   readonly beforeRequest?: Effect.Effect<void>;
 }
@@ -43,13 +45,26 @@ const lookups: ReadonlySet<string> = new Set([
   TranscriptApi.actions.session.name,
 ]);
 
-const transcriptWith = (
-  afterRead: (session: SessionId) => Effect.Effect<void>,
-): typeof transcript => ({
+const transcriptWith = ({
+  afterRead = () => Effect.void,
+  afterLookup = Effect.void,
+}: Around): typeof transcript => ({
   ...transcript,
   setup: (settings) =>
     Effect.map(transcript.setup(settings), (handlers) => ({
       ...handlers,
+      session: {
+        run: (input, call) =>
+          call.by === "pico/scratch"
+            ? Effect.tap(handlers.session.run(input, call), afterLookup)
+            : handlers.session.run(input, call),
+      },
+      list: {
+        run: (input, call) =>
+          call.by === "pico/scratch"
+            ? Effect.tap(handlers.list.run(input, call), afterLookup)
+            : handlers.list.run(input, call),
+      },
       read: {
         run: (input, call) =>
           call.by === "pico/scratch"
@@ -65,15 +80,12 @@ export const asUi = <A>(
   dir: string,
   models: ScriptedModels,
   script: Script<A>,
-  {
-    failing = () => false,
-    afterRead = () => Effect.void,
-    beforeRequest = Effect.void,
-  }: Around = {},
-) =>
-  withKernel(
+  around: Around = {},
+) => {
+  const { failing = () => false, beforeRequest = Effect.void } = around;
+  return withKernel(
     [
-      ["transcript", transcriptWith(afterRead)],
+      ["transcript", transcriptWith(around)],
       ["images", images],
       ["models", models.definition],
       ["loop", loop],
@@ -106,6 +118,7 @@ export const asUi = <A>(
       ),
     },
   );
+};
 
 export const scratchOf = (dir: string, session: SessionId) => `${dir}/scratch/${session}`;
 

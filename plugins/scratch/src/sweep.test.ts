@@ -21,6 +21,7 @@ import {
   nextRequest,
   opened,
   put,
+  readText,
   S1,
   S2,
   scratchOf,
@@ -33,9 +34,15 @@ import {
 } from "../test/scratch.ts";
 
 const filled = (dir: string, session: SessionId) =>
-  Effect.andThen(opened(session), put(`${scratchOf(dir, session)}/file`));
+  Effect.andThen(opened(session), put(`${scratchOf(dir, session)}/file`, `of ${session}`));
 
-const kept = (dir: string, session: SessionId) => exists(`${scratchOf(dir, session)}/file`);
+// Whether the file that filled wrote is there as it was, or gone.
+const fileOf = (dir: string, session: SessionId) =>
+  Effect.gen(function* () {
+    const file = `${scratchOf(dir, session)}/file`;
+    if (!(yield* exists(file))) return "gone";
+    return (yield* readText(file)) === `of ${session}` ? "kept" : "changed";
+  });
 
 describe("the hourly sweep of the scratch directories", () => {
   it.effect(
@@ -56,7 +63,7 @@ describe("the hourly sweep of the scratch directories", () => {
             yield* hours(1);
             yield* archive(S2);
             const entries = yield* readAll(S1);
-            const both = Effect.all([kept(dir, S1), kept(dir, S2)]);
+            const both = Effect.all([fileOf(dir, S1), fileOf(dir, S2)]);
             yield* hours(70);
             const at71hours = yield* both;
             yield* hours(1);
@@ -66,16 +73,17 @@ describe("the hourly sweep of the scratch directories", () => {
               at71hours,
               at72hours,
               after: yield* namesIn(`${dir}/scratch`),
-              sameEntries: (yield* readAll(S1)).length === entries.length,
+              entries: { before: entries, after: yield* readAll(S1) },
             };
           }),
         );
         expect(seen).toStrictEqual({
-          at71hours: [true, true],
-          at72hours: [false, true],
+          at71hours: ["kept", "kept"],
+          at72hours: ["gone", "kept"],
           after: [],
-          sameEntries: true,
+          entries: { before: seen.entries.before, after: seen.entries.before },
         });
+        expect(seen.entries.before.map(({ kind }) => kind)).toContain("archive");
       }).pipe(Effect.scoped),
   );
 
@@ -97,12 +105,12 @@ describe("the hourly sweep of the scratch directories", () => {
       const restartedAfter = (time: Duration.Input) =>
         Effect.andThen(
           TestClock.adjust(time),
-          asUi(dir, models, Effect.andThen(swept, Effect.all([kept(dir, S1), kept(dir, S2)]))),
+          asUi(dir, models, Effect.andThen(swept, Effect.all([fileOf(dir, S1), fileOf(dir, S2)]))),
         );
-      expect(yield* restartedAfter("22 hours")).toStrictEqual([true, true]);
-      expect(yield* restartedAfter("1 day")).toStrictEqual([true, true]);
-      expect(yield* restartedAfter("23 hours")).toStrictEqual([true, true]);
-      expect(yield* restartedAfter("61 minutes")).toStrictEqual([false, true]);
+      expect(yield* restartedAfter("22 hours")).toStrictEqual(["kept", "kept"]);
+      expect(yield* restartedAfter("1 day")).toStrictEqual(["kept", "kept"]);
+      expect(yield* restartedAfter("23 hours")).toStrictEqual(["kept", "kept"]);
+      expect(yield* restartedAfter("61 minutes")).toStrictEqual(["gone", "kept"]);
     }).pipe(Effect.scoped),
   );
 
@@ -121,15 +129,15 @@ describe("the hourly sweep of the scratch directories", () => {
             yield* days(2);
             yield* archive(S1, false);
             yield* days(8);
-            const active = yield* kept(dir, S1);
+            const active = yield* fileOf(dir, S1);
             yield* archive(S1);
             yield* days(2);
-            const archivedAgain = yield* kept(dir, S1);
+            const archivedAgain = yield* fileOf(dir, S1);
             yield* days(1);
             return { active, archivedAgain, left: yield* namesIn(`${dir}/scratch`) };
           }),
         );
-        expect(seen).toStrictEqual({ active: true, archivedAgain: true, left: [S2] });
+        expect(seen).toStrictEqual({ active: "kept", archivedAgain: "kept", left: [S2] });
       }).pipe(Effect.scoped),
   );
 
@@ -307,6 +315,61 @@ describe("the hourly sweep of the scratch directories", () => {
         );
         expect(files).toStrictEqual(["file"]);
       }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "keeps the files of a session created while the sweep looks up which sessions exist",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const looking = yield* Deferred.make<void>();
+        const lookedUp = yield* Deferred.make<void>();
+        let holding = false;
+        const file = yield* asUi(
+          dir,
+          yield* scriptedModels,
+          Effect.gen(function* () {
+            yield* swept;
+            yield* filled(dir, S1);
+            holding = true;
+            yield* TestClock.adjust("1 hour");
+            yield* Deferred.await(looking);
+            yield* filled(dir, S2);
+            yield* Deferred.succeed(lookedUp, undefined);
+            yield* swept;
+            return yield* fileOf(dir, S2);
+          }),
+          {
+            afterLookup: Effect.suspend(() =>
+              holding
+                ? Effect.andThen(Deferred.succeed(looking, undefined), Deferred.await(lookedUp))
+                : Effect.void,
+            ),
+          },
+        );
+        expect(file).toBe("kept");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "does not hold up the start of pico",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const models = yield* scriptedModels;
+        yield* asUi(dir, models, filled(dir, S1));
+        const looking = yield* Deferred.make<void>();
+        const start = asUi(dir, models, Effect.as(Deferred.await(looking), "started"), {
+          afterLookup: Effect.andThen(Deferred.succeed(looking, undefined), Effect.never),
+        });
+        expect(
+          yield* Effect.raceFirst(
+            start,
+            TestClock.withLive(Effect.delay(Effect.succeed("held up"), "10 seconds")),
+          ),
+        ).toBe("started");
+      }).pipe(Effect.scoped),
+    60_000,
   );
 
   it.effect(

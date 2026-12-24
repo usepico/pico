@@ -232,6 +232,44 @@ replace = '''
 catcher = { test = 'plugins/scratch/src/deleted.test.ts', title = "fails and keeps the session when the remove takes longer than 2 minutes, no sooner" }
 
 [[mutant]]
+id = 'scratch: a delete answers Deleted after a remove that failed'
+file = 'plugins/scratch/src/directories.ts'
+find = 'Fiber.join,'
+replace = 'Fiber.await,'
+catcher = { test = 'plugins/scratch/src/deleted.test.ts', title = "fails and keeps the session when a directory cannot be removed" }
+
+[[mutant]]
+id = 'scratch: the sweep lists the sessions before the directories'
+file = 'plugins/scratch/src/directories.ts'
+find = '''
+          for (const { session, movedAway } of yield* ownEntries)
+            if (!movedAway)
+'''
+replace = '''
+          const { Actions } = yield* Effect.promise(() => import("@usepico/kernel-api"));
+          const { TranscriptApi } = yield* Effect.promise(() => import("@usepico/transcript/api"));
+          const known = yield* Actions.call(TranscriptApi.actions.list, {});
+          for (const { session, movedAway } of yield* ownEntries)
+            if (!movedAway && known.every(({ id }) => id !== session)) yield* moveAway(session);
+            else if (!movedAway)
+'''
+catcher = { test = 'plugins/scratch/src/sweep.test.ts', title = "keeps the files of a session created while the sweep looks up which sessions exist" }
+
+[[mutant]]
+id = 'scratch: pico starts only after the first sweep'
+file = 'plugins/scratch/src/index.ts'
+find = '''
+          Effect.asVoid(
+            Effect.forkIn(
+'''
+replace = '''
+          Effect.andThen(
+            directories.sweep,
+            Effect.forkIn(
+'''
+catcher = { test = 'plugins/scratch/src/sweep.test.ts', title = "does not hold up the start of pico" }
+
+[[mutant]]
 id = 'scratch: the sweep reads the clock after the archiving'
 file = 'plugins/scratch/src/session-over.ts'
 find = 'return archived && now'

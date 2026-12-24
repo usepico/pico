@@ -1,0 +1,33 @@
+name: report failure
+description: Report this run's failed jobs in the open issue with the label, or in a new one when none is open.
+inputs:
+  label:
+    description: The label of the issue, created when the repo does not have it.
+    required: true
+  title:
+    description: The title of a new issue.
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GH_REPO: ${{ github.repository }}
+        GH_TOKEN: ${{ github.token }}
+        LABEL: ${{ inputs.label }}
+        TITLE: ${{ inputs.title }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      run: |
+        jobs=$(gh run view "$GITHUB_RUN_ID" --json jobs --jq '.jobs[]
+          | select(.status == "completed" and .conclusion != "success")
+          | "- [\(.name)](\(.url)): " + if .steps == [] then "never started, GitHub had no runner for it" else .conclusion end')
+        body="[${GITHUB_WORKFLOW^} run $GITHUB_RUN_NUMBER]($RUN_URL) failed on \`$GITHUB_REF_NAME\` at $GITHUB_SHA:
+
+        $jobs"
+        gh label create "$LABEL" --force --color B60205 --description "The $GITHUB_WORKFLOW run failed"
+        issue=$(gh issue list --label "$LABEL" --state open --limit 1 --json number --jq '.[].number')
+        if [ -n "$issue" ]; then
+          gh issue comment "$issue" --body "$body"
+        else
+          gh issue create --label "$LABEL" --title "$TITLE" --body "$body"
+        fi

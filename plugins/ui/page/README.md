@@ -2,11 +2,11 @@
 
 The front end that pico's apps share: it connects to pico, loads the front-end code of its plugins, keeps data on the device and shows a plugin's Features, inside the shell an app builds around it.
 
-Owns: the term shell, the part of an app that lays out tabs and says where pico is; the term source, what a shell gives the front end to find pico with; the query `ConnectionStatus`; the device database (SQLite in OPFS) and the copy in it of each session the window has shown; a tab's content and identity; and the colors and plugin stylesheets on the page.
+Owns: the term shell, the part of an app that lays out tabs and says where pico is; the term source, what a shell gives the front end to find pico with; the query `ConnectionStatus`; the device database (SQLite in OPFS) and the copy in it of each session the window has shown; a tab's content and identity; the menu that opens the Features plugins offer; and the colors and plugin stylesheets on the page.
 
 Rules for shells:
 
-- A shell says where to connect and under which key prefix its data lives. What a shell runs of this package knows no server.json, home directory or app URL.
+- A shell says where to connect and under which key prefix its data lives. What a shell's page runs of this package knows no server.json, home directory or app URL. `@usepico/ui-page/home` finds the pico home for a process that starts a shell, the way the `pico` command does.
 - The front end asks the source again each second while it is not connected or is still connecting, so a source answers at once with where pico is now, or with a reason a person can read.
 - A shell gives each pico it can connect to a key prefix that no other prefix starts with, and everything kept for that pico, such as its last plugin list, bundles and plugin answers, is under it. With the prefixes `p/` and `p/bundle/`, the first pico's cleanup of old bundles would delete what is kept for the second. A prefix stays with its pico: the copies of sessions the connected pico does not have are deleted.
 - A shell serves the files `@usepico/ui-page/build` makes beside its page. One page per origin can have the device database open.

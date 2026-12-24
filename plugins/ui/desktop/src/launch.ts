@@ -1,12 +1,5 @@
 import * as Schema from "effect/Schema";
-
-export const Launch = Schema.Union([
-  Schema.TaggedStruct("Home", { serverDir: Schema.String }),
-  Schema.TaggedStruct("NoHome", { problem: Schema.String }),
-]);
-export type Launch = typeof Launch.Type;
-
-export const homeKeys = (launch: Launch) => `${launch._tag === "Home" ? launch.serverDir : ""}/`;
+import { Launch } from "@usepico/ui-page/launch";
 
 const LaunchJson = Schema.fromJsonString(Launch);
 

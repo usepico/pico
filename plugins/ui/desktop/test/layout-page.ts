@@ -8,9 +8,10 @@ import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import * as Predicate from "effect/Predicate";
 import * as SqlClient from "effect/sql/SqlClient";
 import { UiPlugin } from "@usepico/ui/client";
-import { homeKeys, launchIn } from "@usepico/ui-desktop/front-end";
+import { launchIn } from "@usepico/ui-desktop/front-end";
 import { launchWindow } from "@usepico/ui-desktop/window";
 import { deviceDb, importInPage } from "@usepico/ui-page/browser";
+import { homeKeys } from "@usepico/ui-page/launch";
 
 interface Layers {
   readonly builds: number;

@@ -989,3 +989,136 @@ replace = '''
         ),
   ).pipe(Stream.takeUntil(Exit.isFailure));'''
 catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = "leaves what the device holds on show, ends a reader of a session it does not hold with the reason, also one that comes later, and starts again on the next connection" }
+
+[[mutant]]
+id = 'page home: PICO_HOME is ignored'
+file = 'plugins/ui/page/src/home.ts'
+find = 'set("PICO_HOME")'
+replace = 'set("PICO_HOME_UNSET")'
+catcher = { test = 'plugins/ui/page/src/home.test.ts', title = "takes the home from --home <dir> or --home=<dir>, then PICO_HOME, then .pico-next in the user's home directory, USERPROFILE on Windows, and resolves a relative one" }
+
+[[mutant]]
+id = 'page home: --home may be given twice'
+file = 'plugins/ui/page/src/home.ts'
+find = '''
+    if (found !== undefined)
+      return { _tag: "Invalid", problem: "option '--home' cannot be given twice" };'''
+replace = ''
+catcher = { test = 'plugins/ui/page/src/home.test.ts', title = "names the problem, as the pico launcher does, when neither --home, PICO_HOME nor the user's home directory is set, or --home is malformed" }
+
+[[mutant]]
+id = 'page home: with no --home or PICO_HOME, the home is ~/.pico'
+file = 'plugins/ui/page/src/home.ts'
+find = 'join(userDir, ".pico-next")'
+replace = 'join(userDir, ".pico")'
+catcher = { test = 'plugins/ui/page/src/home.test.ts', title = "takes the home from --home <dir> or --home=<dir>, then PICO_HOME, then .pico-next in the user's home directory, USERPROFILE on Windows, and resolves a relative one" }
+
+[[mutant]]
+id = 'page home: on Windows the user home directory is HOME'
+file = 'plugins/ui/page/src/home.ts'
+find = 'platform === "win32" ? "USERPROFILE" : "HOME"'
+replace = '"HOME"'
+catcher = { test = 'plugins/ui/page/src/home.test.ts', title = "takes the home from --home <dir> or --home=<dir>, then PICO_HOME, then .pico-next in the user's home directory, USERPROFILE on Windows, and resolves a relative one" }
+
+[[mutant]]
+id = "page home: server.json is looked for outside pico/server's data directory"
+file = 'plugins/ui/page/src/home.ts'
+find = '/data/@usepico/server`'
+replace = '/data/server`'
+catcher = { test = 'plugins/ui/page/src/home.test.ts', title = "takes the home from --home <dir> or --home=<dir>, then PICO_HOME, then .pico-next in the user's home directory, USERPROFILE on Windows, and resolves a relative one" }
+
+[[mutant]]
+id = "page menu: the + menu says nothing of the Features the window chose"
+file = 'plugins/ui/page/src/menu.ts'
+find = '''      ...notices,
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness = 'vitest-large', title = "shows pico/conversation-ui's own conversation while acme/fancy-chat-ui and acme/rival-chat-ui both replace it, and names both in the + menu" }
+
+[[mutant]]
+id = "page launch: every home shares the device store's keys"
+file = 'plugins/ui/page/src/launch.ts'
+find = 'export const homeKeys = (launch: Launch) => `${launch._tag === "Home" ? launch.serverDir : ""}/`;'
+replace = 'export const homeKeys = (_: Launch) => "/";'
+catcher = { test = 'plugins/ui/desktop/src/page/service/layout-store.test.ts', title = "keeps each home's layout apart in one device store" }
+
+[[mutant]]
+id = 'page menu: the + menu lists Features that need props'
+file = 'plugins/ui/page/src/menu.ts'
+find = '''              Option.flatMap(
+                Schema.decodeOption(feature.props)({}),
+                Schema.encodeUnknownOption(feature.props),
+              ),'''
+replace = '              Option.some<unknown>({}),'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "opens from a Panel's + menu, opened before the plugins arrive, a Feature with the props its schema decodes from none, as the tab Layout.open opens with those props, and offers no Feature whose props need a field" }
+
+[[mutant]]
+id = 'page menu: the + menu hides why a plugin offers no tabs'
+file = 'plugins/ui/page/src/menu.ts'
+find = '? [element("p", "pico-menu-problem", plugin.problem)]'
+replace = '? []'
+catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = "opens on one Space holding one empty Panel, lists in a Panel's + menu the Features a plugin offers that need no props and why a plugin offers none, and focuses a tab opened twice" }
+
+[[mutant]]
+id = 'page menu: the + menu opens a Feature with the props it decodes from'
+file = 'plugins/ui/page/src/menu.ts'
+find = 'choose(name, props);'
+replace = 'choose(name, {});'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "opens from a Panel's + menu, opened before the plugins arrive, a Feature with the props its schema decodes from none, as the tab Layout.open opens with those props, and offers no Feature whose props need a field" }
+
+[[mutant]]
+id = 'page menu: an open + menu keeps the plugins it opened with'
+file = 'plugins/ui/page/src/menu.ts'
+find = '''      plugins = list;
+      render();'''
+replace = '      plugins = list;'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "opens from a Panel's + menu, opened before the plugins arrive, a Feature with the props its schema decodes from none, as the tab Layout.open opens with those props, and offers no Feature whose props need a field" }
+
+[[mutant]]
+id = 'page element: the strip, Panels and menu get no class names'
+file = 'plugins/ui/page/src/element.ts'
+find = '  made.className = className;'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = "opens on one Space holding one empty Panel, lists in a Panel's + menu the Features a plugin offers that need no props and why a plugin offers none, and focuses a tab opened twice" }
+
+[[mutant]]
+id = 'page menu: the + menu reaches past the right edge of the window'
+file = 'plugins/ui/page/src/menu.ts'
+find = 'menu.style.left = `${Math.max(margin, Math.min(at.left, innerWidth - width - margin))}px`;'
+replace = 'menu.style.left = `${at.left}px`;'
+catcher = { test = 'plugins/ui/desktop/src/menu.large.test.ts', harness = 'vitest-large', title = "stays inside a narrow, low window, and opens below its + when there is room" }
+
+[[mutant]]
+id = 'page menu: the + menu reaches past the bottom of the window'
+file = 'plugins/ui/page/src/menu.ts'
+find = 'below + height <= innerHeight - margin'
+replace = 'true'
+catcher = { test = 'plugins/ui/desktop/src/menu.large.test.ts', harness = 'vitest-large', title = "stays inside a narrow, low window, and opens below its + when there is room" }
+
+[[mutant]]
+id = 'page menu: the + menu drops keyboard focus when the plugin list changes'
+file = 'plugins/ui/page/src/menu.ts'
+find = '''    if (focused !== null)
+      (
+        items.find((item) => item.textContent === focused.textContent) ??
+        menu.querySelector("button")
+      )?.focus();'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "keeps keyboard focus on the + menu entry it was on when the plugin list changes, or on the first entry once that one is gone" }
+
+[[mutant]]
+id = 'page menu: the + menu opens a Feature with its decoded props, not encoded as Layout.open does'
+file = 'plugins/ui/page/src/menu.ts'
+find = '''              Option.flatMap(
+                Schema.decodeOption(feature.props)({}),
+                Schema.encodeUnknownOption(feature.props),
+              ),'''
+replace = '''              Option.flatMap(Schema.decodeOption(feature.props)({}), (props) => Option.some<unknown>(props)),'''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "opens from a Panel's + menu, opened before the plugins arrive, a Feature with the props its schema decodes from none, as the tab Layout.open opens with those props, and offers no Feature whose props need a field" }
+
+[[mutant]]
+id = 'page menu: an empty menu says so as a problem'
+file = 'plugins/ui/page/src/menu.ts'
+find = 'element("p", "pico-menu-empty", "Nothing to open")'
+replace = 'element("p", "pico-menu-problem", "Nothing to open")'
+catcher = { test = 'plugins/ui/desktop/src/theme.large.test.ts', harness = 'vitest-large', title = 'says in the muted color that the + menu has nothing to open' }

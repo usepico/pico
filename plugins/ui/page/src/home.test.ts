@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { launchFrom } from "@usepico/ui-desktop/home";
+import { launchFrom } from "@usepico/ui-page/home";
 
 const server = (home: string) => ({ _tag: "Home", serverDir: `${home}/data/@usepico/server` });
 const noHome = (problem: string) => ({ _tag: "NoHome", problem });

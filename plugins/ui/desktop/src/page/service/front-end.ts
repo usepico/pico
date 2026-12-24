@@ -4,12 +4,12 @@ import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import type * as Queue from "effect/Queue";
 import * as Random from "effect/Random";
 import * as Page from "@usepico/ui-page/front-end";
-import { homeKeys, type Launch } from "../../launch.ts";
+import { homeKeys, type Launch } from "@usepico/ui-page/launch";
 import { Probe, probeKey, WriteProbe } from "../api.ts";
 import { LayoutStore } from "./layout-store.ts";
 import { fromServerJson } from "./server-file.ts";
 
-export { homeKeys, launchIn, layoutWritten } from "../../launch.ts";
+export { launchIn, layoutWritten } from "../../launch.ts";
 export { LayoutStore, type Saved } from "./layout-store.ts";
 export { fromServerJson } from "./server-file.ts";
 

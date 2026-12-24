@@ -6,7 +6,6 @@
     "./api": "./src/page/api.ts",
     "./build": "./scripts/build.ts",
     "./front-end": "./src/page/service/front-end.ts",
-    "./home": "./src/main/home.ts",
     "./install-electron": "./scripts/install-electron.ts",
     "./layout": "./src/page/layout/spaces.ts",
     "./main": "./src/main/start.ts",

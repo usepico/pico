@@ -19,7 +19,6 @@ import { User } from "./user-row.ts";
 
 const RowProps = Schema.Struct({ row: Row });
 
-const Text = Schema.Struct({ text: Schema.String });
 const Thought = Schema.Struct({ text: Schema.optionalKey(Schema.String) });
 const Steps = Schema.Struct({
   items: Schema.Array(Row),
@@ -49,7 +48,6 @@ const dataOf =
   (row: Row) =>
     Option.getOrUndefined(Schema.decodeOption(schema)(row.data)) as S["Type"] | undefined;
 
-const textData = dataOf(Text);
 const replyData = dataOf(Markdown.props);
 const thoughtData = dataOf(Thought);
 const stepsData = dataOf(Steps);

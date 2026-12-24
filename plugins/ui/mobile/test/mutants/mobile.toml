@@ -71,36 +71,36 @@ catcher = { test = 'plugins/ui/mobile/src/page/stack/edge-swipe.test.ts', title 
 [[mutant]]
 id = "phone swipe: the page goes past its place"
 file = 'plugins/ui/mobile/src/page/stack/edge-swipe.ts'
-find = 'Math.max(0, (last.x - start.x) / width)'
-replace = '(last.x - start.x) / width'
+find = 'Math.max(0, (lastOf(swipe).x - swipe.trail[0].x) / width)'
+replace = '(lastOf(swipe).x - swipe.trail[0].x) / width'
 catcher = { test = 'plugins/ui/mobile/src/page/stack/edge-swipe.test.ts', title = "moves the page by as much as the finger moved since it became a swipe, no further than the page's own place and width" }
 
 [[mutant]]
 id = "phone swipe: distance alone never goes back"
 file = 'plugins/ui/mobile/src/page/stack/edge-swipe.ts'
-find = '(velocity > fast || progress(swipe, width) > 0.5)'
+find = 'Math.abs(velocity) > fast ? velocity > 0 : progress(swipe, width) > 0.5'
 replace = 'velocity > fast'
 catcher = { test = 'plugins/ui/mobile/src/page/stack/edge-swipe.test.ts', title = "goes back past half the width, however slow, and not before" }
 
 [[mutant]]
 id = "phone swipe: speed alone never goes back"
 file = 'plugins/ui/mobile/src/page/stack/edge-swipe.ts'
-find = '(velocity > fast || progress(swipe, width) > 0.5)'
+find = 'Math.abs(velocity) > fast ? velocity > 0 : progress(swipe, width) > 0.5'
 replace = 'progress(swipe, width) > 0.5'
 catcher = { test = 'plugins/ui/mobile/src/page/stack/edge-swipe.test.ts', title = "goes back before half the width when it is faster than 0.2 px/ms, unless the finger rested before it left" }
 
 [[mutant]]
 id = "phone swipe: a finger that rested keeps its last speed"
 file = 'plugins/ui/mobile/src/page/stack/edge-swipe.ts'
-find = 'at - swipe.last.at > rested ? 0 : swipe.velocity'
-replace = 'swipe.velocity'
+find = 'at - lastOf(swipe).at > rested ? 0 : velocityOf(swipe)'
+replace = 'velocityOf(swipe)'
 catcher = { test = 'plugins/ui/mobile/src/page/stack/edge-swipe.test.ts', title = "goes back before half the width when it is faster than 0.2 px/ms, unless the finger rested before it left" }
 
 [[mutant]]
 id = "phone swipe: a finger on its way back still goes back"
 file = 'plugins/ui/mobile/src/page/stack/edge-swipe.ts'
-find = 'velocity >= 0 && '
-replace = ''
+find = 'Math.abs(velocity) > fast ? velocity > 0 :'
+replace = 'velocity > fast ? true :'
 catcher = { test = 'plugins/ui/mobile/src/page/stack/edge-swipe.test.ts', title = "does not go back when the finger was moving to the left" }
 
 [[mutant]]
@@ -314,3 +314,45 @@ file = 'plugins/ui/mobile/src/home-file.ts'
 find = 'Schema.TaggedStruct("Failed", { code: Schema.String })'
 replace = 'Schema.TaggedStruct("Failed", { code: Schema.Literal("ENOENT") })'
 catcher = { test = 'plugins/ui/mobile/src/page/service/front-end.test.ts', title = "says why it has no pico when it has no home file, a damaged one, or one whose server.json could not be read" }
+
+[[mutant]]
+id = "phone swipe: a finger that slips to the left as it leaves cancels the swipe"
+file = 'plugins/ui/mobile/src/page/stack/edge-swipe.ts'
+find = 'Math.max(recent, last.at - before.at)'
+replace = '(last.at - before.at)'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/edge-swipe.test.ts', title = "goes back past half the width when the finger slipped to the left by a pixel or two as it left" }
+
+[[mutant]]
+id = "phone simulator: any simulator with the name of start.ts's own is taken over"
+file = 'plugins/ui/mobile/scripts/simulator.ts'
+find = '.catch(() => "")) === udid;'
+replace = '.catch(() => udid)) === udid;'
+catcher = { test = 'plugins/ui/mobile/scripts/simulator.test.ts', title = "makes a simulator of its own beside others with its name, a clone of its own included, and finds that one again" }
+
+[[mutant]]
+id = "phone simulator: a clone of start.ts's own is taken over"
+file = 'plugins/ui/mobile/scripts/simulator.ts'
+find = '.catch(() => "")) === udid;'
+replace = '.catch(() => "")) !== "";'
+catcher = { test = 'plugins/ui/mobile/scripts/simulator.test.ts', title = "makes a simulator of its own beside others with its name, a clone of its own included, and finds that one again" }
+
+[[mutant]]
+id = "phone simulator: every start makes a simulator"
+file = 'plugins/ui/mobile/scripts/simulator.ts'
+find = 'await writeFile(madeFile(made.dataPath), made.udid);'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/scripts/simulator.test.ts', title = "makes a simulator of its own beside others with its name, a clone of its own included, and finds that one again" }
+
+[[mutant]]
+id = "phone simulator: two starts run in one simulator"
+file = 'plugins/ui/mobile/scripts/simulator.ts'
+find = 'const release = hold(device);'
+replace = 'const release = () => {};'
+catcher = { test = 'plugins/ui/mobile/scripts/simulator.test.ts', title = "refuses a simulator another start runs in, before it touches it, and gets it once that start ended" }
+
+[[mutant]]
+id = "phone swipe: only the last touch event tells which way a finger moves"
+file = 'plugins/ui/mobile/src/page/stack/edge-swipe.ts'
+find = ' || at >= last.at - recent'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/page/stack/edge-swipe.test.ts', title = "does not go back when the finger was moving to the left" }

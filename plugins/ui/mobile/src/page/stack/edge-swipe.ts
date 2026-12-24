@@ -10,10 +10,8 @@ export type Swipe =
   | { readonly _tag: "Watching"; readonly start: Point }
   | {
       readonly _tag: "Dragging";
-      readonly start: Point;
-      readonly last: Point;
-      // Pixels per millisecond to the right.
-      readonly velocity: number;
+      // From where the touch became a swipe to where it is, oldest first.
+      readonly trail: readonly [Point, ...ReadonlyArray<Point>];
     };
 
 export const none: Swipe = { _tag: "None" };
@@ -23,6 +21,9 @@ export const none: Swipe = { _tag: "None" };
 const edge = 50;
 const slop = 10;
 const fast = 0.2;
+// Speed is the mean over this long before the last touch event, or since the event before it. A finger
+// that holds still often slips a pixel or two in one event, which is no direction.
+const recent = 50;
 // A finger that rested this long before it left the screen has no speed.
 const rested = 100;
 
@@ -38,25 +39,34 @@ export const moved = (swipe: Swipe, point: Point): Swipe => {
       const x = point.x - swipe.start.x;
       const y = Math.abs(point.y - swipe.start.y);
       if (Math.max(Math.abs(x), y) < slop) return swipe;
-      return x > y ? { _tag: "Dragging", start: point, last: point, velocity: 0 } : none;
+      return x > y ? { _tag: "Dragging", trail: [point] } : none;
     }
-    case "Dragging": {
-      const time = point.at - swipe.last.at;
-      return time <= 0
-        ? swipe
-        : { ...swipe, last: point, velocity: (point.x - swipe.last.x) / time };
-    }
+    case "Dragging":
+      return { _tag: "Dragging", trail: [...swipe.trail, point] };
   }
 };
 
-// How far the page has followed the finger, as a share of its width.
-export const progress = ({ start, last }: Swipe & { readonly _tag: "Dragging" }, width: number) =>
-  Math.min(1, Math.max(0, (last.x - start.x) / width));
+type Dragging = Swipe & { readonly _tag: "Dragging" };
 
+const lastOf = ({ trail }: Dragging) => trail.at(-1) ?? trail[0];
+
+// How far the page has followed the finger, as a share of its width.
+export const progress = (swipe: Dragging, width: number) =>
+  Math.min(1, Math.max(0, (lastOf(swipe).x - swipe.trail[0].x) / width));
+
+// Pixels per millisecond to the right.
+const velocityOf = ({ trail }: Dragging) => {
+  const last = trail.at(-1) ?? trail[0];
+  const before =
+    trail.find(({ at }, index) => index === trail.length - 2 || at >= last.at - recent) ?? last;
+  return (last.x - before.x) / Math.max(recent, last.at - before.at);
+};
+
+// A fast finger decides by its direction, any other by how far it took the page.
 export const goesBack = (
-  swipe: Swipe & { readonly _tag: "Dragging" },
+  swipe: Dragging,
   { width, at }: { readonly width: number; readonly at: number },
 ) => {
-  const velocity = at - swipe.last.at > rested ? 0 : swipe.velocity;
-  return velocity >= 0 && (velocity > fast || progress(swipe, width) > 0.5);
+  const velocity = at - lastOf(swipe).at > rested ? 0 : velocityOf(swipe);
+  return Math.abs(velocity) > fast ? velocity > 0 : progress(swipe, width) > 0.5;
 };

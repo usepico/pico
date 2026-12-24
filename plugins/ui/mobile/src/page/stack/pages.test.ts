@@ -329,6 +329,9 @@ describe("a swipe from the left edge", () => {
             [30, 300],
             [60, 300],
             [50, 300],
+            [50, 300],
+            [50, 300],
+            [50, 300],
           ])
           .lift();
         expect(slides.map(({ from, to }) => [from, to])).toStrictEqual(back);

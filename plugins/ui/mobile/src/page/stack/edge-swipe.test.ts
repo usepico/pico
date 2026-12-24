@@ -55,18 +55,20 @@ describe("a swipe that ends", () => {
   it("goes back before half the width when it is faster than 0.2 px/ms, unless the finger rested before it left", () => {
     const quickly = (at: number) =>
       lifted(at, point(10, 300, 0), point(30, 300, 20), point(80, 300, 100));
-    expect([quickly(110), quickly(260)]).toStrictEqual([true, false]);
+    expect([quickly(110), quickly(160), quickly(260)]).toStrictEqual([true, true, false]);
   });
 
+  // Slowly to 90% of the width, and from there as given.
+  const heldAt390 = [point(10, 300, 0), point(30, 300, 20), point(390, 300, 1000)] as const;
+
   it("does not go back when the finger was moving to the left", () => {
-    expect(
-      lifted(
-        120,
-        point(10, 300, 0),
-        point(30, 300, 20),
-        point(330, 300, 100),
-        point(300, 300, 116),
-      ),
-    ).toBe(false);
+    // 0.5 px/ms, in the touch events of a 120 Hz screen.
+    const left = [1, 2, 3, 4, 5, 6].map((n) => point(390 - 4 * n, 300, 1000 + 8 * n));
+    expect(lifted(1050, ...heldAt390, ...left)).toBe(false);
+  });
+
+  it("goes back past half the width when the finger slipped to the left by a pixel or two as it left", () => {
+    expect(lifted(1010, ...heldAt390, point(389, 300, 1008))).toBe(true);
+    expect(lifted(1070, ...heldAt390, point(390, 301, 1060), point(388, 301, 1068))).toBe(true);
   });
 });

@@ -1,6 +1,6 @@
 # @usepico/markdown-ui
 
-Draws markdown text in the desktop window, such as the model's replies, as headings, lists, tables and highlighted code blocks, with web and mail links that open in the system's browser or mail app other links that show their target and open nothing, and the images the caller gives a reference for in place.
+Draws markdown text in the desktop window, such as the model's replies, as headings, lists, tables and highlighted code blocks, with web and mail links that open in the system's browser or mail app, other links that show their target and open nothing, and the images the caller gives a reference for in place.
 
 Owns: the Features `pico/markdown-ui/markdown` and `pico/markdown-ui/<type>/block-view` for its own block types, the blocks hook `pico/markdown-ui/blocks`, the term block, and the block types under `pico/markdown-ui/`.
 

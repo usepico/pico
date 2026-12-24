@@ -61,8 +61,8 @@ const layers: Readonly<Record<LayerName, Layer>> = {
   },
   plugin: {
     dir: "plugins/*",
-    imports: ["kernel-api", "sqlite", "fts", "time-text", "ulid", "plugin"],
-    testImports: ["kernel"],
+    imports: ["kernel-api", "sqlite", "fts", "time-text", "ulid", "relay-channel", "plugin"],
+    testImports: ["kernel", "relay-service"],
   },
   host: {
     dir: "packages/host",

@@ -86,7 +86,7 @@ describe("layer table", () => {
         "packages/sqlite/src/db.ts":
           'import * as Effect from "effect/Effect";\nimport "./migrate.ts";\n',
         "plugins/title/src/index.ts":
-          'import "@usepico/kernel-api";\nimport "@usepico/sqlite";\nimport "@usepico/chat/api";\nimport "./api.ts";\nimport "@usepico/title";\nimport "@usepico/fts/words";\nimport "@usepico/time-text";\nimport "@usepico/ulid";\n',
+          'import "@usepico/kernel-api";\nimport "@usepico/sqlite";\nimport "@usepico/chat/api";\nimport "./api.ts";\nimport "@usepico/title";\nimport "@usepico/fts/words";\nimport "@usepico/time-text";\nimport "@usepico/ulid";\nimport "@usepico/relay-channel";\n',
         "packages/kernel-api/src/index.ts":
           'import * as Effect from "effect/Effect";\nimport "node:fs";\nimport "./context.ts";\n',
         "packages/relay-service/src/room.ts": 'import "@usepico/relay-channel/route";\n',
@@ -146,6 +146,19 @@ describe("layer table", () => {
         "plugins/title/test/boot.ts": 'import "@usepico/kernel";\n',
       }),
     ).toEqual([layer("plugins/title/src/index.ts", 1, "@usepico/kernel")]);
+  });
+
+  it("passes a plugin's tests importing @usepico/relay-service, which the plugin's code may not", () => {
+    expect(
+      check({
+        "packages/relay-service/package.json": {
+          name: "@usepico/relay-service",
+          exports: { "./local": "./src/local.ts" },
+        },
+        "plugins/title/src/index.ts": 'import "@usepico/relay-service/local";\n',
+        "plugins/title/src/title.test.ts": 'import "@usepico/relay-service/local";\n',
+      }),
+    ).toEqual([layer("plugins/title/src/index.ts", 1, "@usepico/relay-service/local")]);
   });
 
   it("fails a plugin reaching another plugin anywhere but its /api entry, another exported entry among them", () => {

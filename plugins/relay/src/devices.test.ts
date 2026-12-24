@@ -103,17 +103,23 @@ describe("pico/relay/revoke", { timeout: 20_000 }, () => {
       }).pipe(Effect.scoped),
   );
 
-  it.effect("ends the connection of a phone that revokes itself, and removes the phone", () =>
-    Effect.gen(function* () {
-      const { pico } = yield* paired;
-      const link = yield* pico.link;
-      const phone = yield* pairClient(link);
-      const { deviceId: id } = phone.credential;
-      yield* Effect.exit(phone.call(RelayApi.actions.revoke.name, { id }));
-      expect(yield* pico.devices).toStrictEqual([]);
-      expect((yield* Effect.flip(phone.call(echo.name, { text: "hi" })))._tag).toBe("Disconnected");
-      expect(yield* rejection(resume(link, phone.credential))).toBe("revoked");
-    }).pipe(Effect.scoped),
+  it.effect(
+    "ends the connection of a phone that revokes itself, removes the phone, and voids the link that is not used yet",
+    () =>
+      Effect.gen(function* () {
+        const { pico } = yield* paired;
+        const link = yield* pico.link;
+        const phone = yield* pairClient(link);
+        const { deviceId: id } = phone.credential;
+        const unused = yield* pico.link;
+        yield* Effect.exit(phone.call(RelayApi.actions.revoke.name, { id }));
+        expect(yield* pico.devices).toStrictEqual([]);
+        expect((yield* Effect.flip(phone.call(echo.name, { text: "hi" })))._tag).toBe(
+          "Disconnected",
+        );
+        expect(yield* rejection(resume(link, phone.credential))).toBe("revoked");
+        expect(yield* rejection(pair(unused))).toBe("unknown");
+      }).pipe(Effect.scoped),
   );
 
   it.effect(

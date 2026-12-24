@@ -47,8 +47,8 @@ catcher = { test = 'packages/relay-channel/src/tampering.test.ts', title = 'that
 [[mutant]]
 id = 'channel: text arrives as bytes'
 file = 'packages/relay-channel/src/sealed-socket.ts'
-find = 'kind === "text" ? decoder.decode(data) : data;'
-replace = 'data;'
+find = 'kind === "text" ? decoder.decode(data) : data'
+replace = 'data'
 catcher = { test = 'packages/relay-channel/src/channel.test.ts', title = 'exchange text and 1 MiB of bytes unchanged, which the relay cannot read' }
 
 [[mutant]]
@@ -67,9 +67,9 @@ catcher = { test = 'packages/relay-channel/src/channel.test.ts', title = 'fails 
 
 [[mutant]]
 id = 'channel: a binary frame passes as an auth frame'
-file = 'packages/relay-channel/src/sealed-socket.ts'
-find = 'if (kind !== "text") throw new NoiseProtocolError("expected a text frame");'
-replace = ''
+file = 'packages/relay-channel/src/channel.ts'
+find = 'Schema.decodeUnknownEffect(schema)(frame)'
+replace = 'Schema.decodeUnknownEffect(schema)(typeof frame === "string" ? frame : new TextDecoder().decode(frame))'
 catcher = { test = 'packages/relay-channel/src/channel.test.ts', title = 'fails with HandshakeFailed on a binary auth frame' }
 
 [[mutant]]

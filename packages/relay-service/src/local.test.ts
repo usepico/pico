@@ -279,7 +279,7 @@ describe("a client the room closed that has not answered", () => {
       assert(typeof frame === "string");
       return JSON.parse(frame);
     });
-  const closedPhone = () => {
+  const waitingPhone = () => {
     const { host, socket, scheduled } = fakeHost();
     const room = makeRoom(host);
     const join = (peer: Peer) => {
@@ -288,10 +288,13 @@ describe("a client the room closed that has not answered", () => {
       return joined;
     };
     const control = join({ role: "control" });
-    const gone = join(phone);
-    room.close(join(server));
+    return { room, join, control, waiting: join(phone), scheduled };
+  };
+  const closedPhone = () => {
+    const { waiting: gone, ...rest } = waitingPhone();
+    rest.room.close(rest.join(server));
     assert.strictEqual(gone.closed, 1012);
-    return { room, join, control, gone, scheduled };
+    return { ...rest, gone };
   };
 
   it("is reported once, also when its answer comes after another took its connection id", () => {
@@ -316,7 +319,7 @@ describe("a client the room closed that has not answered", () => {
     assert.strictEqual(join(server).received.length, 1);
   });
 
-  it("causes no nudge and no reset, also when another took its connection id", () => {
+  it("causes no nudge, also when another took its connection id", () => {
     const { join, control, scheduled } = closedPhone();
     const [nudge] = scheduled;
     assert(nudge !== undefined);
@@ -324,6 +327,19 @@ describe("a client the room closed that has not answered", () => {
     nudge();
     assert.strictEqual(scheduled.length, 2, "only the second client's own nudge is left");
     assert.strictEqual(heard(control).at(-1).type, "connected");
+  });
+
+  it("causes no reset after its nudge, also when another took its connection id", () => {
+    const { room, join, control, scheduled } = waitingPhone();
+    const [nudge] = scheduled;
+    assert(nudge !== undefined);
+    nudge();
+    const reset = scheduled[1];
+    assert(reset !== undefined);
+    room.close(join(server));
+    join(phone);
+    reset();
+    assert.isUndefined(control.closed);
   });
 });
 

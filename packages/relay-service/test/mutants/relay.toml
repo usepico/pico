@@ -250,7 +250,17 @@ id = 'relay: a client that left still causes a nudge'
 file = 'packages/relay-service/src/room.ts'
 find = 'if (host.peer(client) === undefined) return;'
 replace = ''
-catcher = { test = 'packages/relay-service/src/local.test.ts', title = 'causes no nudge and no reset, also when another took its connection id' }
+catcher = { test = 'packages/relay-service/src/local.test.ts', title = 'causes no nudge, also when another took its connection id' }
+
+[[mutant]]
+id = 'relay: a client that left still resets the control connection'
+file = 'packages/relay-service/src/room.ts'
+find = 'whileAwaitingServer(socket, connectionId, resetDelay, () => {'
+replace = '''
+host.schedule(resetDelay, () => {
+            if (host.sockets(clientTag(connectionId)).length === 0) return;
+            if (host.sockets(serverTag(connectionId)).length > 0) return;'''
+catcher = { test = 'packages/relay-service/src/local.test.ts', title = 'causes no reset after its nudge, also when another took its connection id' }
 
 [[mutant]]
 id = 'relay: a restart closes the clients a server end serves'

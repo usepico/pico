@@ -22,7 +22,7 @@ const contentAt = (start: URL, raw: boolean) =>
     if (raw || kind === "text" || kind === "bytes") return { ending, data };
     return {
       ending: kind === "html" ? ".md" : ending,
-      data: yield* converted(program, kind, downloaded.url, data),
+      data: yield* converted(program, kind, start, downloaded.url, data),
     };
   });
 

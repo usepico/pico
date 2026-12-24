@@ -98,6 +98,30 @@ describe("read of a URL that is no web page", { timeout: 30_000 }, () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect("pages JSON however deep its lines are nested", () =>
+    Effect.gen(function* () {
+      const numbers = Array.from({ length: 20_000 }, (_, each) => each + 1);
+      const { at } = yield* site({
+        "/deep.json": typed(
+          "application/json",
+          `${"[".repeat(20)}${numbers.join(",")}${"]".repeat(20)}`,
+        ),
+      });
+      const { result } = yield* withFetch(
+        yield* tempDir,
+        Effect.gen(function* () {
+          const first = yield* textOf(`${at}/deep.json`);
+          return { first, last: yield* shownText(`${at}/deep.json`, { offset: 20_020 }) };
+        }),
+      );
+      expect(result.first).toMatch(/continue with offset=\d+\]/u);
+      expect(result.last.split("\n").slice(0, 2)).toStrictEqual([
+        `${" ".repeat(40)}20000`,
+        `${" ".repeat(38)}]`,
+      ]);
+    }).pipe(Effect.scoped),
+  );
+
   it.effect(
     "hands an image and a PDF to their readers, and fails naming the URL when no reader takes it",
     () =>

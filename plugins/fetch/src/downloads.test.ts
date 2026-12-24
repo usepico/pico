@@ -115,7 +115,6 @@ describe("the files of pico/fetch", { timeout: 30_000 }, () => {
         const now = Date.now();
         yield* TestClock.setTime(now);
         yield* writeDownload(dir, "shared/old.txt", now - Duration.toMillis("61 minutes"));
-        yield* writeDownload(dir, "shared/old.partial", now - Duration.toMillis("61 minutes"));
         yield* writeDownload(dir, "shared/new.txt", now - Duration.toMillis("59 minutes"));
         yield* writeDownload(dir, `${S1}/old.txt`, now - Duration.toMillis("61 minutes"));
         const { at } = yield* site({ "/a": typed("text/plain", "one") });
@@ -129,7 +128,7 @@ describe("the files of pico/fetch", { timeout: 30_000 }, () => {
             return { untouched, files: yield* kept(dir) };
           }),
         );
-        expect(result.untouched).toHaveLength(3);
+        expect(result.untouched).toHaveLength(2);
         expect(result.files.map((name) => name.replace(/\/[0-9A-Z]{26}$/u, "/*"))).toStrictEqual([
           `${S1}/*`,
           `${S1}/old.txt`,

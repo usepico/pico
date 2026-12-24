@@ -18,4 +18,20 @@ describe("a converter", { timeout: 30_000 }, () => {
       expect(converter.signalCode).toBe("SIGKILL");
     }).pipe(Effect.scoped),
   );
+
+  it.effect("stops indenting JSON at 50 MB, and gives none of it", () =>
+    Effect.gen(function* () {
+      const json = `${"[".repeat(2000)}${"1,".repeat(20_000)}1${"]".repeat(2000)}`;
+      const args = [process.execPath, program, "json", "http://x/", String(process.pid)];
+      const converter = Bun.spawn(args, { stdin: new TextEncoder().encode(json), stderr: "pipe" });
+      const [output, error] = yield* Effect.promise(() =>
+        Promise.all([converter.stdout.text(), converter.stderr.text(), converter.exited]),
+      );
+      expect([output.length, error, converter.exitCode]).toStrictEqual([
+        0,
+        "the result is over 50 MB",
+        1,
+      ]);
+    }),
+  );
 });

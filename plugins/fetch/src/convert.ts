@@ -4,18 +4,25 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Stream from "effect/Stream";
 import { bytesWithin } from "./bytes.ts";
-import { conversionLimit as limit } from "./limits.ts";
+import { conversionLimit as limit, overConversionLimit } from "./limits.ts";
 import { firstSentence, Refused } from "./refused.ts";
 
 const results = {
-  html: { failed: "its HTML could not be converted to markdown", raw: "the HTML" },
-  json: { failed: "its JSON could not be indented", raw: "the JSON as sent" },
+  html: { failed: "HTML could not be converted to markdown", raw: "the HTML" },
+  json: { failed: "JSON could not be indented", raw: "the JSON as sent" },
 };
 
-export const converted = (program: string, kind: "html" | "json", url: URL, source: Uint8Array) => {
+export const converted = (
+  program: string,
+  kind: "html" | "json",
+  start: URL,
+  url: URL,
+  source: Uint8Array,
+) => {
   const { failed, raw } = results[kind];
+  const whose = url === start ? "its" : `it redirected to ${url.href}, whose`;
   const refused = (why: string) =>
-    new Refused({ why: `${failed}: ${why}. Give raw=true to read ${raw}` });
+    new Refused({ why: `${whose} ${failed}: ${why}. Give raw=true to read ${raw}` });
   return Effect.gen(function* () {
     const { stdout, stderr, exitStatus } = yield* ChildProcessSpawner.ChildProcessSpawner.use(
       (spawner) =>
@@ -31,9 +38,7 @@ export const converted = (program: string, kind: "html" | "json", url: URL, sour
     );
     const [text, error, status] = yield* Effect.all(
       [
-        bytesWithin(stdout, limit.megabytes, () =>
-          refused(`the result is over ${limit.megabytes} MB`),
-        ),
+        bytesWithin(stdout, limit.megabytes, () => refused(overConversionLimit)),
         Stream.mkString(Stream.decodeText(stderr)),
         exitStatus,
       ],

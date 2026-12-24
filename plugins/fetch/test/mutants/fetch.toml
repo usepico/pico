@@ -274,10 +274,13 @@ catcher = { test = 'plugins/fetch/src/files.test.ts', title = 'shows text as it 
 [[mutant]]
 id = 'fetch: indented JSON is written from its parsed value'
 file = 'plugins/fetch/src/converter/json.ts'
-find = '  const budget ='
+find = '''
+  let out = "";
+'''
 replace = '''
   if (source.length < 100) return JSON.stringify(JSON.parse(source), null, 2);
-  const budget ='''
+  let out = "";
+'''
 catcher = { test = 'plugins/fetch/src/files.test.ts', title = 'shows text as it is, and JSON indented without a change to its numbers, keys and strings, or as sent when raw is true' }
 
 [[mutant]]
@@ -352,3 +355,26 @@ file = 'plugins/fetch/src/converter/html.ts'
 find = 'scripted && body.length < sparse'
 replace = 'body.length < sparse'
 catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'says that a page of mostly script and little text likely renders with JavaScript, and says so of no short page without scripts' }
+
+[[mutant]]
+id = 'fetch: JSON that grows much when indented keeps its one line'
+file = 'plugins/fetch/src/converter/json.ts'
+find = 'if (out.length > most) throw new Error(overConversionLimit);'
+replace = 'if (out.length > source.length * 4 + 64 * 1024) return source;'
+catcher = { test = 'plugins/fetch/src/files.test.ts', title = 'pages JSON however deep its lines are nested' }
+
+[[mutant]]
+id = 'fetch: the converter indents JSON past its limit'
+file = 'plugins/fetch/src/converter/json.ts'
+find = '''
+    if (out.length > most) throw new Error(overConversionLimit);
+'''
+replace = ''
+catcher = { test = 'plugins/fetch/src/converter.test.ts', title = 'stops indenting JSON at 50 MB, and gives none of it' }
+
+[[mutant]]
+id = 'fetch: a failed conversion after a redirect does not name the URL it converted'
+file = 'plugins/fetch/src/convert.ts'
+find = 'url === start ? "its" : `it redirected to ${url.href}, whose`'
+replace = '"its"'
+catcher = { test = 'plugins/fetch/src/failures.test.ts', title = 'names what stopped a conversion, and raw=true then gives the HTML' }

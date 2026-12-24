@@ -1,3 +1,7 @@
+import { conversionLimit, overConversionLimit } from "../limits.ts";
+
+const most = conversionLimit.megabytes * 1024 * 1024;
+
 const isJson = (source: string) => {
   try {
     JSON.parse(source);
@@ -10,7 +14,6 @@ const isJson = (source: string) => {
 // Works on the text, not the parsed value, which would lose a large number's digits and a repeated key.
 export const indented = (source: string) => {
   if (!isJson(source)) return source;
-  const budget = source.length * 4 + 64 * 1024;
   let out = "";
   let depth = 0;
   let opened = false;
@@ -37,7 +40,7 @@ export const indented = (source: string) => {
       opened = true;
     }
     out += character === "," ? `,${newline()}` : character === ":" ? ": " : character;
-    if (out.length > budget) return source;
+    if (out.length > most) throw new Error(overConversionLimit);
   }
   return out;
 };

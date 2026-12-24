@@ -949,3 +949,10 @@ file = 'plugins/files/src/api.ts'
 find = "; or anything \\`Also reads:\\` in this tool's description lists"
 replace = ''
 catcher = { test = 'plugins/fetch/src/model.test.ts', title = 'says that it reads URLs, also where it describes a path, and sends no request before the model reads one' }
+
+[[mutant]]
+id = "files: read's path names URLs though no reader takes them"
+file = 'plugins/files/src/api.ts'
+find = "; or anything \\`Also reads:\\` in this tool's description lists"
+replace = "; or an http(s) URL"
+catcher = { test = 'plugins/fetch/src/model.test.ts', title = 'names no URL with pico/fetch off, and fails on one as on a missing file, without a request' }

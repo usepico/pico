@@ -18,7 +18,12 @@ import {
   withFetch,
 } from "../test/fetch.ts";
 
+// Indented, each of its 20,000 numbers takes a line of 4,000 characters.
+const deep = `${"[".repeat(2000)}${"1,".repeat(20_000)}1${"]".repeat(2000)}`;
 const nested = `<html><body>${"<div>".repeat(100_000)}text</body></html>`;
+
+// DNS allows a label 63 characters, so the system refuses this host without asking a server.
+const unresolvable = "a".repeat(64);
 
 describe("a read of a URL that fails", { timeout: 30_000 }, () => {
   it.effect(
@@ -75,7 +80,7 @@ describe("a read of a URL that fails", { timeout: 30_000 }, () => {
             const loop = yield* failureOf(textOf(`${at}/loop`));
             const looped = requests.length - asked;
             const others = yield* Effect.forEach(
-              [`${closed}/x`, "http://no-such-host.invalid/x", "http://", "https://a b/"],
+              [`${closed}/x`, `http://${unresolvable}/x`, "http://", "https://a b/"],
               (url) => failureOf(textOf(url)),
             );
             const files = yield* kept(dir);
@@ -107,7 +112,10 @@ describe("a read of a URL that fails", { timeout: 30_000 }, () => {
             ),
           ),
           expect.stringMatching(
-            /^http:\/\/no-such-host\.invalid\/x cannot be read: it did not answer in full: .*no-such-host\.invalid\.$/u,
+            new RegExp(
+              `^http://${unresolvable}/x cannot be read: it did not answer in full: .*${unresolvable}\\.$`,
+              "u",
+            ),
           ),
           "http:// is not a valid URL.",
           "https://a b/ is not a valid URL.",
@@ -187,6 +195,9 @@ describe("a read of a URL that fails", { timeout: 30_000 }, () => {
       const { at } = yield* site({
         "/nested": html(nested),
         "/quotes": html(`<html><body>${"<blockquote>".repeat(20_000)}text</body></html>`),
+        "/to-quotes": redirect("/quotes"),
+        "/deep.json": typed("application/json", deep),
+        "/to-json": redirect("/deep.json"),
       });
       const { result } = yield* withFetch(
         dir,
@@ -196,18 +207,31 @@ describe("a read of a URL that fails", { timeout: 30_000 }, () => {
           for (const pid of pids) process.kill(pid, "SIGSEGV");
           return {
             killed: yield* Fiber.join(reading),
-            threw: yield* failureOf(textOf(`${at}/quotes`)),
+            others: yield* Effect.forEach(["quotes", "to-quotes", "deep.json", "to-json"], (path) =>
+              failureOf(textOf(`${at}/${path}`)),
+            ),
             files: yield* kept(dir),
             raw: yield* textOf(`${at}/nested`, { raw: true }),
+            rawJson: yield* textOf(`${at}/deep.json`, { raw: true }),
           };
         }),
       );
-      const failed = (path: string, why: string) =>
-        `${at}/${path} cannot be read: its HTML could not be converted to markdown: ${why}. Give raw=true to read the HTML.`;
-      expect(result.killed).toBe(failed("nested", "the converter was killed by SIGSEGV"));
-      expect(result.threw).toBe(failed("quotes", "Maximum call stack size exceeded"));
+      const crashed = "the converter was killed by SIGSEGV";
+      const unconverted = (why: string) =>
+        `HTML could not be converted to markdown: ${why}. Give raw=true to read the HTML.`;
+      const overflow = unconverted("Maximum call stack size exceeded");
+      const over =
+        "JSON could not be indented: the result is over 50 MB. Give raw=true to read the JSON as sent.";
+      expect(result.killed).toBe(`${at}/nested cannot be read: its ${unconverted(crashed)}`);
+      expect(result.others).toStrictEqual([
+        `${at}/quotes cannot be read: its ${overflow}`,
+        `${at}/to-quotes cannot be read: it redirected to ${at}/quotes, whose ${overflow}`,
+        `${at}/deep.json cannot be read: its ${over}`,
+        `${at}/to-json cannot be read: it redirected to ${at}/deep.json, whose ${over}`,
+      ]);
       expect(result.files).toStrictEqual([]);
       expect(result.raw).toContain("1:<html><body><div>");
+      expect(result.rawJson).toContain("1:[[[");
     }).pipe(Effect.scoped),
   );
 });

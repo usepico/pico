@@ -152,16 +152,18 @@ export const until = <A, E, R>(effect: Effect.Effect<A, E, R>, done: (value: A) 
   });
 
 // Starts a kernel whose data is under dir/data, with the model endpoint answering `replies` and
-// with the plugins in `more`, runs script once every plugin is up, and stops the kernel after it.
+// with the plugins in `more`, and without pico/fetch when `off` is true, runs script once every plugin is up, and stops the kernel after it.
 export const withFetch = <A>(
   dir: string,
   script: Script<A>,
   {
     replies = [],
     more = [],
+    off = false,
   }: {
     readonly replies?: ReadonlyArray<Reply>;
     readonly more?: ReadonlyArray<Mounted>;
+    readonly off?: boolean;
   } = {},
 ) =>
   Effect.gen(function* () {
@@ -177,7 +179,7 @@ export const withFetch = <A>(
         ["loop", loop],
         ["tools", tools],
         ["files", files],
-        ["fetch", fetch],
+        ...(off ? [] : [["fetch", fetch] as const]),
         ...more,
       ],
       script,

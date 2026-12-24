@@ -30,15 +30,6 @@ export const makeDownloads = (fs: FileSystem.FileSystem, root: string) =>
         }).pipe(Effect.ignore),
       );
     }).pipe(Effect.ignore);
-    const store = (folder: string, name: string, data: Uint8Array) =>
-      Effect.gen(function* () {
-        const file = `${folder}/${name}`;
-        const partial = `${file}.partial`;
-        yield* fs.makeDirectory(folder, { recursive: true });
-        yield* fs.writeFile(partial, data);
-        yield* fs.rename(partial, file);
-        return file;
-      });
     return {
       // Writes what `content` makes to a new file of the session, and answers its path.
       keep: <E, R>(
@@ -52,25 +43,21 @@ export const makeDownloads = (fs: FileSystem.FileSystem, root: string) =>
           return Effect.gen(function* () {
             if (folder === shared) yield* clearShared;
             const { ending, data } = yield* content;
-            const name = `${yield* newUlid}${ending}`;
+            const file = `${folder}/${yield* newUlid}${ending}`;
             return yield* writes
               .withPermit(
                 Effect.uninterruptible(
                   Effect.gen(function* () {
                     if (!reads.has(reading))
                       return yield* new Refused({ why: "its session was deleted" });
-                    return yield* store(folder, name, data);
+                    yield* fs.makeDirectory(folder, { recursive: true });
+                    yield* fs.writeFile(file, data);
+                    return file;
                   }),
                 ),
               )
               .pipe(
-                Effect.onError(() =>
-                  Effect.ignore(
-                    Effect.forEach(["", ".partial"], (end) =>
-                      fs.remove(`${folder}/${name}${end}`, { force: true }),
-                    ),
-                  ),
-                ),
+                Effect.onError(() => Effect.ignore(fs.remove(file, { force: true }))),
                 Effect.catchTag("PlatformError", ({ message }) =>
                   Effect.fail(new Refused({ why: `the download could not be stored: ${message}` })),
                 ),

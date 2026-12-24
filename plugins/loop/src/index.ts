@@ -6,7 +6,7 @@ import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as Scope from "effect/Scope";
-import { Actions, Hooks, KernelApi, Plugin } from "@usepico/kernel-api";
+import { ActionFailed, Actions, Hooks, KernelApi, Plugin } from "@usepico/kernel-api";
 import { ModelsApi } from "@usepico/models/api";
 import { type Seq, type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { LoopApi } from "./api.ts";
@@ -156,15 +156,22 @@ export const loop = Plugin.define(LoopApi, {
             }),
         },
         send: {
-          run: ({ session, id, text }, call) =>
-            alone(
+          run: ({ session, id, text, images = [] }, call) => {
+            const foreign = images.find((image) => image.session !== session);
+            if (foreign !== undefined)
+              return ActionFailed.failed(
+                `the image ${foreign.hash} belongs to session ${foreign.session}, not to ${session}`,
+              );
+            const data = { from: call.by, text, ...(images.length > 0 && { images }) };
+            return alone(
               session,
-              Effect.flatMap(deliver(session, id, { from: call.by, text }, "send"), (answer) =>
+              Effect.flatMap(deliver(session, id, data, "send"), (answer) =>
                 answer._tag === "Held"
                   ? Effect.die("pico/loop held a send, which starts a run on a held session")
                   : Effect.succeed(answer),
               ),
-            ),
+            );
+          },
         },
         notify: {
           run: ({ session, id, text }, call) =>

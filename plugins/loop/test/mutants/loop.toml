@@ -22,8 +22,8 @@ catcher = { test = 'plugins/loop/src/send.test.ts', title = "an input whose writ
 [[mutant]]
 id = 'loop: send stamps the input as sent by the loop'
 file = 'plugins/loop/src/index.ts'
-find = 'deliver(session, id, { from: call.by, text }, "send")'
-replace = 'deliver(session, id, { from: LoopApi.name, text }, "send")'
+find = 'const data = { from: call.by, text, ...(images.length > 0 && { images }) };'
+replace = 'const data = { from: LoopApi.name, text, ...(images.length > 0 && { images }) };'
 catcher = { test = 'plugins/loop/src/send.test.ts', title = 'writes the input and a run-start, answers Sent before the model answers, and the run writes the reply and Done; a resend answers Duplicate, an input id that is not a ULID is refused, and both write nothing; a session that does not exist answers NoSession' }
 
 [[mutant]]

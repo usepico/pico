@@ -10,6 +10,7 @@ export const SessionModel = Schema.Struct({ model: ModelRef });
 export const Input = Schema.Struct({
   from: PluginName,
   text: Schema.String,
+  images: Schema.optionalKey(Schema.Array(ImageRef)),
   notice: Schema.optionalKey(Schema.Literal(true)),
 });
 

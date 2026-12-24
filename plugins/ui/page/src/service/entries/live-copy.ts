@@ -83,7 +83,6 @@ export const openLiveCopy = (session: SessionId, table: DeviceEntries, turn: Tur
         yield* SubscriptionRef.update(restarts, (count) => count + 1);
       });
 
-    // null until the first array of the outline came.
     const newest = () => {
       switch (state._tag) {
         case "Disk":
@@ -95,8 +94,6 @@ export const openLiveCopy = (session: SessionId, table: DeviceEntries, turn: Tur
       }
     };
 
-    // Puts the content into the entries held, or answers None while the outline has not brought all of
-    // them yet.
     const filled = (
       entries: ReadonlyArray<Entry>,
     ): Effect.Effect<Option.Option<EntriesLoading | null>> =>
@@ -148,7 +145,6 @@ export const openLiveCopy = (session: SessionId, table: DeviceEntries, turn: Tur
             yield* PubSub.publish(changes, Change.Added({ entries }));
           }),
         ),
-      // Waits for the outline to bring the entries, and answers null once they are held in full.
       fill: (entries: ReadonlyArray<Entry>) =>
         Effect.gen(function* () {
           const later = yield* PubSub.subscribe(changes);

@@ -469,7 +469,7 @@ describe("buildPlugin", () => {
       const again = execFileSync(
         process.execPath,
         [join(import.meta.dirname, "build-plugin.ts"), plugin, "--out", dir],
-        { encoding: "utf8" },
+        { encoding: "utf8", timeout: 60_000 },
       );
       expect({ plugin, version: again.trim() }).toEqual({ plugin, version });
     }

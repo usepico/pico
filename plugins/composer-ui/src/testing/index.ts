@@ -1,14 +1,21 @@
 // Drives pico/composer-ui's message field in a happy-dom element, over a double of pico/loop/send
-// that records each call and gives the answers a test queues.
+// and pico/images/add that records each call and gives the answers a test queues.
 import * as Effect from "effect/Effect";
 import * as TestClock from "effect/testing/TestClock";
+import { ImageHash } from "@usepico/images/api";
 import { SessionId } from "@usepico/transcript/api";
 import type { DaemonFailed } from "@usepico/ui/client";
 import type { Element as DomElement, HTMLTextAreaElement, Window } from "happy-dom";
 
 export { default as composerUi } from "@usepico/composer-ui/ui";
 
-export type SendInput = { readonly session: string; readonly id: string; readonly text: string };
+export type SendInput = {
+  readonly session: string;
+  readonly id: string;
+  readonly text: string;
+  readonly images?: ReadonlyArray<unknown>;
+};
+type AddInput = { readonly session: string; readonly data: Uint8Array };
 export type SendAnswer =
   | { readonly _tag: "Sent"; readonly seq: number }
   | { readonly _tag: "Duplicate"; readonly seq: number }
@@ -17,22 +24,45 @@ export type SendAnswer =
 
 export const sessionId = (n: number) => SessionId.make(`01KDVDNA006WS0A7AS7VS1T4T${n}`);
 
-// call stands in for Daemon's; it answers Sent when no answer is queued.
+// The reference pico/images/add answers for the bytes when no answer is queued.
+export const referenceOf = ({ session, data }: AddInput) => ({
+  session,
+  hash: ImageHash.make(new Bun.CryptoHasher("sha256").update(data).digest("hex")),
+  mime: "image/png",
+  width: 40,
+  height: 30,
+});
+
+// call stands in for Daemon's; a send answers Sent when no answer is queued.
 export const sendDouble = () => {
   const sent: Array<SendInput> = [];
+  const added: Array<string> = [];
   const answers: Array<SendAnswer> = [];
+  const failures: Array<DaemonFailed> = [];
+  const send = (input: SendInput) => {
+    sent.push(input);
+    const answer = answers.shift() ?? { _tag: "Sent", seq: 1 };
+    return "message" in answer || "reason" in answer ? Effect.fail(answer) : Effect.succeed(answer);
+  };
+  // Adds the image whose bytes are the text, which added holds.
+  const add = (input: AddInput) => {
+    added.push(new TextDecoder().decode(input.data));
+    const failure = failures.shift();
+    return failure === undefined
+      ? Effect.succeed({ ...referenceOf(input), source: { width: 80, height: 60 } })
+      : Effect.fail(failure);
+  };
   return {
     sent,
+    added,
     answerNext: (answer: SendAnswer) => Effect.sync(() => void answers.push(answer)),
-    call: ((action: { readonly name: string }, input: SendInput) => {
-      if (action.name !== "pico/loop/send")
-        return Effect.die(`the double answers no ${action.name}`);
-      sent.push(input);
-      const answer = answers.shift() ?? { _tag: "Sent", seq: 1 };
-      return "message" in answer || "reason" in answer
-        ? Effect.fail(answer)
-        : Effect.succeed(answer);
-    }) as never,
+    failAddNext: (failure: DaemonFailed) => Effect.sync(() => void failures.push(failure)),
+    call: ((action: { readonly name: string }, input: SendInput & AddInput) =>
+      action.name === "pico/loop/send"
+        ? send(input)
+        : action.name === "pico/images/add"
+          ? add(input)
+          : Effect.die(`the double answers no ${action.name}`)) as never,
   };
 };
 

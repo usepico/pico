@@ -1,15 +1,15 @@
 [[mutant]]
 id = 'composer-ui: a retry the daemon answers Duplicate stays unsent'
-file = 'plugins/composer-ui/src/ui/composer.ts'
-find = 'sent._tag === "NoSession" ? Effect.fail(`no session ${input.session}`) : Effect.void,'
-replace = 'sent._tag !== "Sent" ? Effect.fail(`no session ${input.session}`) : Effect.void,'
+file = 'plugins/composer-ui/src/ui/commands.ts'
+find = 'if (sent._tag === "NoSession")'
+replace = 'if (sent._tag !== "Sent")'
 catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'clears a retried message that the daemon recorded before the failure, which shows once' }
 
 [[mutant]]
 id = 'composer-ui: sending to a session that does not exist looks sent'
-file = 'plugins/composer-ui/src/ui/composer.ts'
-find = 'sent._tag === "NoSession" ? Effect.fail(`no session ${input.session}`) : Effect.void,'
-replace = 'Effect.void,'
+file = 'plugins/composer-ui/src/ui/commands.ts'
+find = 'if (sent._tag === "NoSession")'
+replace = 'if (sent._tag === "None")'
 catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = 'keeps each message it could not send apart from the field with the reason, and Retry sends it again with the same id while Discard drops it' }
 
 [[mutant]]
@@ -29,43 +29,54 @@ catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = 'sends th
 [[mutant]]
 id = 'composer-ui: a blank message is sent'
 file = 'plugins/composer-ui/src/ui/composer.ts'
-find = 'if (text.trim() === "") return $.model;'
-replace = 'if (text === "") return $.model;'
+find = 'const text = draft.trim() === "" ? "" : draft;'
+replace = 'const text = draft;'
 catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = 'sends the message on Enter or Send and clears the field, keeps Shift+Enter and Enter during a composition as typing, and sends no blank message' }
 
 [[mutant]]
 id = 'composer-ui: the field keeps a sent message'
 file = 'plugins/composer-ui/src/ui/composer.ts'
-find = 'return $.evolve({ draft: "" }).run(NewInputId.make({ text }));'
-replace = 'return $.run(NewInputId.make({ text }));'
+find = '$.evolve({ draft: "", images: [], refusals: [] })'
+replace = '$.evolve({ images: [], refusals: [] })'
 catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = 'sends the message on Enter or Send and clears the field, keeps Shift+Enter and Enter during a composition as typing, and sends no blank message' }
 
 [[mutant]]
 id = 'composer-ui: a message that could not be sent is lost'
 file = 'plugins/composer-ui/src/ui/composer.ts'
-find = 'unsent: (list) => [...list.filter(({ id }) => id !== unsent.id), unsent],'
-replace = 'unsent: (list) => list,'
+find = '''
+                  ...list.filter((each) => each.id !== id),
+                  { id, text, images: left, reason },
+'''
+replace = '''
+                  ...list.filter((each) => each.id !== id),
+'''
 catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = 'keeps each message it could not send apart from the field with the reason, and Retry sends it again with the same id while Discard drops it' }
 
 [[mutant]]
 id = 'composer-ui: Retry sends the message with a new id'
 file = 'plugins/composer-ui/src/ui/composer.ts'
-find = 'sendOf($.props.session, id, unsent.text),'
-replace = 'NewInputId.make({ text: unsent.text }),'
+find = 'sendOf($.props.session, unsent),'
+replace = 'NewInputId.make({ text: unsent.text, images: unsent.images }),'
 catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = 'keeps each message it could not send apart from the field with the reason, and Retry sends it again with the same id while Discard drops it' }
 
 [[mutant]]
 id = 'composer-ui: Discard keeps the unsent message'
 file = 'plugins/composer-ui/src/ui/composer.ts'
-find = '$.evolve({ unsent: (list) => list.filter((each) => each.id !== id) }),'
-replace = '$.model,'
+find = '''
+        const dropped = $.model.unsent.filter((each) => each.id === id);
+        return $.evolve({ unsent: (list) => list.filter((each) => each.id !== id) }).run(
+'''
+replace = '''
+        const dropped = $.model.unsent.filter((each) => each.id === id);
+        return $.evolve({ unsent: (list) => list }).run(
+'''
 catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = 'keeps each message it could not send apart from the field with the reason, and Retry sends it again with the same id while Discard drops it' }
 
 [[mutant]]
 id = 'composer-ui: every message is sent with the same input id'
 file = 'plugins/composer-ui/src/ui/composer.ts'
-find = 'InputId.make(id), text'
-replace = 'InputId.make("01KDVDNB2B3W6KX8M3RXZ0Q4QA"), text'
+find = 'InputId.make(id), ...draft'
+replace = 'InputId.make("01KDVDNB2B3W6KX8M3RXZ0Q4QA"), ...draft'
 catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = 'sends the message on Enter or Send and clears the field, keeps Shift+Enter and Enter during a composition as typing, and sends no blank message' }
 
 [[mutant]]
@@ -92,6 +103,218 @@ catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness 
 [[mutant]]
 id = 'composer-ui: the plugin provides no composer'
 file = 'plugins/composer-ui/src/ui.ts'
-find = 'Composer.toLayer(ComposerView).pipe(Layer.provide(send))'
-replace = 'Layer.empty'
+find = 'features: Composer.toLayer(ComposerView),'
+replace = 'features: undefined as never,'
 catcher = { test = 'plugins/composer-ui/src/composer.test.ts', title = 'sends the message on Enter or Send and clears the field, keeps Shift+Enter and Enter during a composition as typing, and sends no blank message' }
+
+[[mutant]]
+id = 'composer-ui: an image is added to pico/images only when the message is sent'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = '''
+.run(
+          ...images.map((image) => addOf($.props.session, image)),
+        ),
+'''
+replace = '''
+,
+'''
+catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'show by their file names as soon as they are picked or pasted, are added to the session once each, and go with the text in the order attached; the composer is empty after, and gives their files up' }
+
+[[mutant]]
+id = 'composer-ui: an image is added to pico/images again for each use'
+file = 'plugins/composer-ui/src/ui/held-images.ts'
+find = 'known === undefined ? add(session, image.file) : Effect.succeed(known)'
+replace = 'add(session, image.file)'
+catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'show by their file names as soon as they are picked or pasted, are added to the session once each, and go with the text in the order attached; the composer is empty after, and gives their files up' }
+
+[[mutant]]
+id = 'composer-ui: a message is sent without its images'
+file = 'plugins/composer-ui/src/ui/commands.ts'
+find = '...(references.length > 0 && { images: references }),'
+replace = ''
+catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'show by their file names as soon as they are picked or pasted, are added to the session once each, and go with the text in the order attached; the composer is empty after, and gives their files up' }
+
+[[mutant]]
+id = 'composer-ui: newly attached images take the place of the others'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'images: (list) => [...list, ...images]'
+replace = 'images: () => images'
+catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'show by their file names as soon as they are picked or pasted, are added to the session once each, and go with the text in the order attached; the composer is empty after, and gives their files up' }
+
+[[mutant]]
+id = 'composer-ui: the composer keeps the images it sent'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = '$.evolve({ draft: "", images: [], refusals: [] })'
+replace = '$.evolve({ draft: "", refusals: [] })'
+catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'show by their file names as soon as they are picked or pasted, are added to the session once each, and go with the text in the order attached; the composer is empty after, and gives their files up' }
+
+[[mutant]]
+id = 'composer-ui: the files of a sent message are kept'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'Sent: ($, { images }) => $.run(releaseOf(images)),'
+replace = 'Sent: ($) => $.model,'
+catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'show by their file names as soon as they are picked or pasted, are added to the session once each, and go with the text in the order attached; the composer is empty after, and gives their files up' }
+
+[[mutant]]
+id = 'composer-ui: a removed image is sent'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = '''
+        $.evolve({ images: (list) => list.filter((image) => image.url !== url) }).run(
+'''
+replace = '''
+        $.evolve({ images: (list) => list }).run(
+'''
+catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'are each removed by a button named for the file, which moves the focus to the message field; a removed image is not sent and its file is given up' }
+
+[[mutant]]
+id = 'composer-ui: the file of a removed image is kept'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'Release.make({ urls: [url] }),'
+replace = ''
+catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'are each removed by a button named for the file, which moves the focus to the message field; a removed image is not sent and its file is given up' }
+
+[[mutant]]
+id = 'composer-ui: removing an image leaves the focus nowhere'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'HtmlCommand.focus(Field, () => Component.noop),'
+replace = ''
+catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'are each removed by a button named for the file, which moves the focus to the message field; a removed image is not sent and its file is given up' }
+
+[[mutant]]
+id = 'composer-ui: an image without a text is not sent'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'if (text === "" && images.length === 0)'
+replace = 'if (text === "")'
+catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'go without a text, and a text of only spaces beside them goes as an empty one' }
+
+[[mutant]]
+id = 'composer-ui: a file that is not an image is attached'
+file = 'plugins/composer-ui/src/ui/attaching.ts'
+find = 'imageTypes.includes(file.type)'
+replace = 'true'
+catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'that are refused go with a line each that says why, while the text and the other images stay; the next attach and the next send clear the lines' }
+
+[[mutant]]
+id = 'composer-ui: an image pico refused stays attached'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = '''
+        return $.evolve({
+          images: (list) => list.filter((image) => image.url !== url),
+'''
+replace = '''
+        return $.evolve({
+'''
+catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'that are refused go with a line each that says why, while the text and the other images stay; the next attach and the next send clear the lines' }
+
+[[mutant]]
+id = 'composer-ui: a refusal takes the place of the one before'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = '''
+          refusals: (list) => [...list, refusal],
+'''
+replace = '''
+          refusals: () => [refusal],
+'''
+catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'that are refused go with a line each that says why, while the text and the other images stay; the next attach and the next send clear the lines' }
+
+[[mutant]]
+id = 'composer-ui: the next send keeps the refusals'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = '$.evolve({ draft: "", images: [], refusals: [] })'
+replace = '$.evolve({ draft: "", images: [] })'
+catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'that are refused go with a line each that says why, while the text and the other images stay; the next attach and the next send clear the lines' }
+
+[[mutant]]
+id = 'composer-ui: an image attached while pico is offline is refused'
+file = 'plugins/composer-ui/src/ui/commands.ts'
+find = '''
+          Effect.catchTag("Offline", () => Effect.void),
+          Effect.mapError(({ message }) => notAttached(image.name, message)),
+'''
+replace = '''
+          Effect.mapError((failed) => notAttached(image.name, failedText(failed))),
+'''
+catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'attached while pico is offline stay, show with the message that could not be sent, and are added and sent once by Retry with the same id; Discard gives the files up' }
+
+[[mutant]]
+id = 'composer-ui: an unsent message does not show its images'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = '''
+                  images.length > 0 &&
+                    h.div
+'''
+replace = '''
+                  false &&
+                    h.div
+'''
+catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'attached while pico is offline stay, show with the message that could not be sent, and are added and sent once by Retry with the same id; Discard gives the files up' }
+
+[[mutant]]
+id = 'composer-ui: the files of a discarded message are kept'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'dropped.flatMap(({ images }) => images)'
+replace = '[]'
+catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'attached while pico is offline stay, show with the message that could not be sent, and are added and sent once by Retry with the same id; Discard gives the files up' }
+
+[[mutant]]
+id = 'composer-ui: an image refused on sending stays with the unsent message'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'images.filter(({ url }) => !refused.includes(url))'
+replace = 'images'
+catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'that pico refuses only when the message is sent leave it unsent with the rest, which Retry sends; when nothing is left of the message, only the reason stays' }
+
+[[mutant]]
+id = 'composer-ui: the file of an image refused on sending is kept'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'return failed.run(Release.make({ urls: refused }));'
+replace = 'return failed;'
+catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'that pico refuses only when the message is sent leave it unsent with the rest, which Retry sends; when nothing is left of the message, only the reason stays' }
+
+[[mutant]]
+id = 'composer-ui: a message with nothing left stays unsent'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'text === "" && left.length === 0'
+replace = 'false'
+catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'that pico refuses only when the message is sent leave it unsent with the rest, which Retry sends; when nothing is left of the message, only the reason stays' }
+
+[[mutant]]
+id = 'composer-ui: pasting an image cancels the text pasted with it'
+file = 'plugins/composer-ui/src/ui/attaching.ts'
+find = 'if (text === "" || isNames(text, files)) event.preventDefault();'
+replace = 'event.preventDefault();'
+catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = "leave the text pasted with them to the browser, except the names of the pasted files, and a paste without files is the browser's alone" }
+
+[[mutant]]
+id = 'composer-ui: pasting files inserts their names'
+file = 'plugins/composer-ui/src/ui/attaching.ts'
+find = 'text === "" || isNames(text, files)'
+replace = 'text === ""'
+catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = "leave the text pasted with them to the browser, except the names of the pasted files, and a paste without files is the browser's alone" }
+
+[[mutant]]
+id = 'composer-ui: pasting files copied in Finder inserts their names'
+file = 'plugins/composer-ui/src/ui/attaching.ts'
+find = 'text === "" || isNames(text, files)'
+replace = 'isNames(text, files)'
+catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = "leave the text pasted with them to the browser, except the names of the pasted files, and a paste without files is the browser's alone" }
+
+[[mutant]]
+id = 'composer-ui: a paste without files is cancelled'
+file = 'plugins/composer-ui/src/ui/attaching.ts'
+find = 'if (files.length === 0) return;'
+replace = ''
+catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = "leave the text pasted with them to the browser, except the names of the pasted files, and a paste without files is the browser's alone" }
+
+[[mutant]]
+id = 'composer-ui: a large animated WebP goes as a still picture'
+file = 'plugins/composer-ui/src/ui/uploadable.ts'
+find = 'if (yield* isAnimatedWebp(file))'
+replace = 'if (false)'
+catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'are refused as an animated WebP by the window when too large to send as they are' }
+
+[[mutant]]
+id = 'composer-ui: the files of a composer that is gone are kept'
+file = 'plugins/composer-ui/src/ui/held-images.ts'
+find = 'yield* Effect.addFinalizer(() => release([...held.keys()]));'
+replace = ''
+catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'give up their files when the composer goes away' }

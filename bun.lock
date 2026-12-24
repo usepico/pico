@@ -438,6 +438,22 @@
         "@usepico/pi": "workspace:*",
       },
     },
+    "plugins/relay": {
+      "name": "@usepico/relay",
+      "dependencies": {
+        "@effect/platform-bun": "catalog:",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/relay-channel": "workspace:*",
+        "@usepico/server": "workspace:*",
+        "@usepico/sqlite": "workspace:*",
+        "@usepico/ulid": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@usepico/kernel": "workspace:*",
+        "@usepico/relay-service": "workspace:*",
+      },
+    },
     "plugins/repl": {
       "name": "@usepico/repl",
       "dependencies": {
@@ -1473,6 +1489,8 @@
     "@usepico/pi": ["@usepico/pi@workspace:plugins/pi"],
 
     "@usepico/profiles": ["@usepico/profiles@workspace:plugins/profiles"],
+
+    "@usepico/relay": ["@usepico/relay@workspace:plugins/relay"],
 
     "@usepico/relay-channel": ["@usepico/relay-channel@workspace:packages/relay-channel"],
 

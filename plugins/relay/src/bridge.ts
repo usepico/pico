@@ -1,0 +1,24 @@
+import * as Effect from "effect/Effect";
+import * as Socket from "effect/socket/Socket";
+
+const pass = (from: Socket.Socket, to: Socket.Socket) =>
+  Effect.gen(function* () {
+    const { pull } = yield* from.reader;
+    const { writeAll } = yield* to.writer;
+    return yield* Effect.forever(Effect.flatMap(pull, writeAll));
+  });
+
+// Passes frames between a phone and pico/server at url until either ends or a frame cannot be passed
+// on: a call whose answer was dropped would wait forever. Bun's WebSocket uses no proxy from the
+// environment, unlike its fetch, so the ticket in url stays on this machine.
+export const bridge = (phone: Socket.Socket, url: string) =>
+  Effect.gen(function* () {
+    const server = yield* Socket.fromWebSocket(
+      Effect.acquireRelease(
+        Effect.sync(() => new WebSocket(url)),
+        (ws) => Effect.sync(() => ws.terminate()),
+      ),
+      { disableReconnects: true },
+    );
+    return yield* Effect.raceFirst(pass(phone, server), pass(server, phone));
+  }).pipe(Effect.scoped);

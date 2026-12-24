@@ -1,0 +1,483 @@
+select = [
+  'plugins/relay/**',
+  'plugins/server/src/**',
+  'packages/relay-channel/src/**',
+  '!plugins/relay/test/mutants/**',
+]
+
+[[mutant]]
+id = 'relay: it is on by default'
+file = 'plugins/relay/src/index.ts'
+find = 'defaultEnabled: false'
+replace = 'defaultEnabled: true'
+catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "boots a home with this checkout's plugins installed: reports each on but pico/relay, which is off by default" }
+
+[[mutant]]
+id = 'relay: it dials a relay before one is set'
+file = 'plugins/relay/src/index.ts'
+find = '''
+if (url !== undefined) {
+        const route = { relay: url, routeSecret };'''
+replace = '''
+{
+        const route = { relay: url ?? "ws://127.0.0.1:9", routeSecret };'''
+catcher = { test = 'plugins/relay/src/settings.test.ts', title = 'keeps pico/relay off the network while it is not set, and offer says to set it, and is dialed once it is set' }
+
+[[mutant]]
+id = 'relay: offer answers a link with no relay set'
+file = 'plugins/relay/src/index.ts'
+find = 'return yield* ActionFailed.failed(noRelay)'
+replace = 'url = "ws://127.0.0.1:9"'
+catcher = { test = 'plugins/relay/src/settings.test.ts', title = 'keeps pico/relay off the network while it is not set, and offer says to set it, and is dialed once it is set' }
+
+[[mutant]]
+id = 'relay: the private key is in the link'
+file = 'plugins/relay/src/index.ts'
+find = 'serverKey: keyPair.publicKey'
+replace = 'serverKey: keyPair.secretKey'
+catcher = { test = 'plugins/relay/src/pairing.test.ts', title = "answers a usepico://pair link that expires in 10 minutes and holds the relay, the server id, the public key and a secret, and neither a private key, the route secret nor pico/server's token" }
+
+[[mutant]]
+id = 'relay: a ws:// relay may be anywhere'
+file = 'plugins/relay/src/relay-url.ts'
+find = '(protocol === "ws:" && loopback.test(hostname))'
+replace = 'protocol === "ws:"'
+catcher = { test = 'plugins/relay/src/settings.test.ts', title = 'rejects ws://192.168.1.2:8787 without quoting it' }
+
+[[mutant]]
+id = 'relay: a host that starts like a loopback one is a loopback one'
+file = 'plugins/relay/src/relay-url.ts'
+find = '|\[::1\])$/u'
+replace = '|\[::1\])/u'
+catcher = { test = 'plugins/relay/src/settings.test.ts', title = 'rejects ws://127.0.0.1.evil.example without quoting it' }
+
+[[mutant]]
+id = 'relay: ws:// is taken for no relay'
+file = 'plugins/relay/src/relay-url.ts'
+find = 'protocol === "wss:" || (protocol === "ws:" && loopback.test(hostname))'
+replace = 'protocol === "wss:"'
+catcher = { test = 'plugins/relay/src/settings.test.ts', title = 'takes ws://127.0.0.1:8787 as ws://127.0.0.1:8787' }
+
+[[mutant]]
+id = 'relay: only 127.0.0.1 is a loopback address'
+file = 'plugins/relay/src/relay-url.ts'
+find = '127\.\d+\.\d+\.\d+'
+replace = '127\.0\.0\.1'
+catcher = { test = 'plugins/relay/src/settings.test.ts', title = 'takes ws://127.8.8.8:8787 as ws://127.8.8.8:8787' }
+
+[[mutant]]
+id = 'relay: any scheme is taken'
+file = 'plugins/relay/src/relay-url.ts'
+find = 'const safe = protocol === "wss:" ||'
+replace = 'const safe = protocol === "wss:" || protocol === "https:" ||'
+catcher = { test = 'plugins/relay/src/settings.test.ts', title = 'rejects https://relay.example without quoting it' }
+
+[[mutant]]
+id = 'relay: a path in the url is dropped without a word'
+file = 'plugins/relay/src/relay-url.ts'
+find = 'pathname === "/" && '
+replace = ''
+catcher = { test = 'plugins/relay/src/settings.test.ts', title = 'rejects wss://relay.example/path without quoting it' }
+
+[[mutant]]
+id = 'relay: a password in the url is dropped without a word'
+file = 'plugins/relay/src/relay-url.ts'
+find = '[search, hash, username, password]'
+replace = '[search, hash]'
+catcher = { test = 'plugins/relay/src/settings.test.ts', title = 'rejects wss://user:hunter2@relay.example without quoting it' }
+
+[[mutant]]
+id = 'relay: a query in the url is dropped without a word'
+file = 'plugins/relay/src/relay-url.ts'
+find = '[search, hash, username, password]'
+replace = '[hash, username, password]'
+catcher = { test = 'plugins/relay/src/settings.test.ts', title = 'rejects wss://relay.example?a=b without quoting it' }
+
+[[mutant]]
+id = 'relay: a trailing slash stays in the url'
+file = 'plugins/relay/src/relay-url.ts'
+find = 'decode: (text) => originOf(text) ?? text'
+replace = 'decode: (text) => text'
+catcher = { test = 'plugins/relay/src/settings.test.ts', title = 'takes wss://relay.example/ as wss://relay.example' }
+
+[[mutant]]
+id = 'relay: the link has another scheme'
+file = 'plugins/relay/src/offer-link.ts'
+find = '"usepico://pair?offer="'
+replace = '"pico://pair?offer="'
+catcher = { test = 'plugins/relay/src/pairing.test.ts', title = "answers a usepico://pair link that expires in 10 minutes and holds the relay, the server id, the public key and a secret, and neither a private key, the route secret nor pico/server's token" }
+
+[[mutant]]
+id = 'relay: a link lasts 9 minutes'
+file = 'plugins/relay/src/devices.ts'
+find = 'Duration.minutes(10)'
+replace = 'Duration.minutes(9)'
+catcher = { test = 'plugins/relay/src/pairing.test.ts', title = "takes a link's secret until 10 minutes have passed, and rejects it as expired from then on" }
+
+[[mutant]]
+id = 'relay: a link never expires'
+file = 'plugins/relay/src/devices.ts'
+find = '''
+      if (now >= offered.expiresAt) return rejected("expired");
+'''
+replace = ''
+catcher = { test = 'plugins/relay/src/pairing.test.ts', title = "takes a link's secret until 10 minutes have passed, and rejects it as expired from then on" }
+
+[[mutant]]
+id = "relay: a link's secret pairs any number of phones"
+file = 'plugins/relay/src/devices.ts'
+find = '''
+      offered = undefined;
+'''
+replace = ''
+catcher = { test = 'plugins/relay/src/pairing.test.ts', title = "admits the first phone that shows the link's secret and lists it with its name and times, and rejects the secret as unknown the second time" }
+
+[[mutant]]
+id = 'relay: any secret pairs a phone while there is a link'
+file = 'plugins/relay/src/devices.ts'
+find = 'if (offered?.secretHash !== secretHash)'
+replace = 'if (offered === undefined)'
+catcher = { test = 'plugins/relay/src/pairing.test.ts', title = "rejects a link's secret as unknown once there is a newer link" }
+
+[[mutant]]
+id = 'relay: a token is stored in the clear'
+file = 'plugins/relay/src/devices.ts'
+find = 'lastSeenAt: now }, yield* hash(token))'
+replace = 'lastSeenAt: now }, token)'
+catcher = { test = 'plugins/relay/src/devices.test.ts', title = 'lets it in again, also after pico restarts under the same server id and key, moves lastSeenAt on, and is kept as a hash only' }
+
+[[mutant]]
+id = "relay: a phone's name is lost"
+file = 'plugins/relay/src/devices.ts'
+find = 'store.insert({ id, name,'
+replace = 'store.insert({ id, name: "phone",'
+catcher = { test = 'plugins/relay/src/pairing.test.ts', title = "admits the first phone that shows the link's secret and lists it with its name and times, and rejects the secret as unknown the second time" }
+
+[[mutant]]
+id = 'relay: any token resumes a known phone'
+file = 'plugins/relay/src/store.ts'
+find = 'WHERE id = ${id} AND token_hash = ${tokenHash}'
+replace = 'WHERE id = ${id} AND ${tokenHash} = ${tokenHash}'
+catcher = { test = 'plugins/relay/src/devices.test.ts', title = "is rejected as unknown when the token is another's, and leaves lastSeenAt alone" }
+
+[[mutant]]
+id = 'relay: a resume leaves lastSeenAt'
+file = 'plugins/relay/src/store.ts'
+find = 'SET last_seen_at = ${at}'
+replace = 'SET last_seen_at = last_seen_at + 0 * ${at}'
+catcher = { test = 'plugins/relay/src/devices.test.ts', title = 'lets it in again, also after pico restarts under the same server id and key, moves lastSeenAt on, and is kept as a hash only' }
+
+[[mutant]]
+id = 'relay: a wrong token is rejected as revoked'
+file = 'plugins/relay/src/devices.ts'
+find = '(yield* store.has(id)) ? "unknown" : "revoked"'
+replace = '"revoked"'
+catcher = { test = 'plugins/relay/src/devices.test.ts', title = "is rejected as unknown when the token is another's, and leaves lastSeenAt alone" }
+
+[[mutant]]
+id = 'relay: a revoked phone is rejected as unknown'
+file = 'plugins/relay/src/devices.ts'
+find = '(yield* store.has(id)) ? "unknown" : "revoked"'
+replace = '"unknown"'
+catcher = { test = 'plugins/relay/src/devices.test.ts', title = "ends each of the phone's connections and leaves another phone's open, rejects the phone as revoked from then on, and does nothing the second time" }
+
+[[mutant]]
+id = 'relay: devices lists the newest phone first'
+file = 'plugins/relay/src/store.ts'
+find = 'ORDER BY rowid'
+replace = 'ORDER BY rowid DESC'
+catcher = { test = 'plugins/relay/src/devices.test.ts', title = "is rejected as unknown when the token is another's, and leaves lastSeenAt alone" }
+
+[[mutant]]
+id = 'relay: revoke leaves the phone paired'
+file = 'plugins/relay/src/store.ts'
+find = 'sql`DELETE FROM devices WHERE id = ${id}`'
+replace = 'sql`SELECT id FROM devices WHERE id = ${id}`'
+catcher = { test = 'plugins/relay/src/devices.test.ts', title = "ends each of the phone's connections and leaves another phone's open, rejects the phone as revoked from then on, and does nothing the second time" }
+
+[[mutant]]
+id = 'relay: revoke leaves the connections open'
+file = 'plugins/relay/src/devices.ts'
+find = 'Fiber.interruptAll(live.get(id) ?? [])'
+replace = 'Effect.void'
+catcher = { test = 'plugins/relay/src/devices.test.ts', title = "ends each of the phone's connections and leaves another phone's open, rejects the phone as revoked from then on, and does nothing the second time" }
+
+[[mutant]]
+id = 'relay: revoke ends one connection of a phone'
+file = 'plugins/relay/src/devices.ts'
+find = 'const fibers = live.get(id) ?? new Set();'
+replace = 'const fibers = new Set<Fiber.Fiber<unknown, unknown>>();'
+catcher = { test = 'plugins/relay/src/devices.test.ts', title = "ends each of the phone's connections and leaves another phone's open, rejects the phone as revoked from then on, and does nothing the second time" }
+
+[[mutant]]
+id = "relay: revoke ends every phone's connections"
+file = 'plugins/relay/src/devices.ts'
+find = 'Fiber.interruptAll(live.get(id) ?? [])'
+replace = 'Fiber.interruptAll([...live.values()].flatMap((fibers) => [...fibers]))'
+catcher = { test = 'plugins/relay/src/devices.test.ts', title = "ends each of the phone's connections and leaves another phone's open, rejects the phone as revoked from then on, and does nothing the second time" }
+
+[[mutant]]
+id = 'relay: a phone being let in is not cut when it is revoked'
+file = 'plugins/relay/src/connections.ts'
+find = 'const verdict = yield* devices.authenticate(auth);'
+replace = 'const verdict = yield* Effect.scoped(devices.authenticate(auth));'
+catcher = { test = 'plugins/relay/src/devices.test.ts', title = 'never serves a phone it revokes before pico/server takes its connection' }
+
+[[mutant]]
+id = 'relay: the devices table drops the time a phone paired'
+file = 'plugins/relay/src/migrations/0001-devices.ts'
+find = '  paired_at INTEGER NOT NULL,'
+replace = '  paired_at INTEGER GENERATED ALWAYS AS (last_seen_at),'
+catcher = { test = 'plugins/relay/src/pairing.test.ts', title = "admits the first phone that shows the link's secret and lists it with its name and times, and rejects the secret as unknown the second time" }
+
+[[mutant]]
+id = 'relay: the key file is readable by every user'
+file = 'plugins/relay/src/identity.ts'
+find = 'mode: 0o600'
+replace = 'mode: 0o644'
+catcher = { test = 'plugins/relay/src/identity.test.ts', title = 'is made for its owner only, with nothing beside it, and is the same after a restart' }
+
+[[mutant]]
+id = 'relay: a crash before the rename keeps pico/relay off for good'
+file = 'plugins/relay/src/identity.ts'
+find = '''
+  yield* fs.remove(temp, { force: true });
+'''
+replace = ''
+catcher = { test = 'plugins/relay/src/identity.test.ts', title = 'is made for its owner only, with nothing beside it, and is the same after a restart' }
+
+[[mutant]]
+id = 'relay: a restart makes a new key'
+file = 'plugins/relay/src/identity.ts'
+find = 'if (text === undefined)'
+replace = 'if (text !== "")'
+catcher = { test = 'plugins/relay/src/identity.test.ts', title = 'is made for its owner only, with nothing beside it, and is the same after a restart' }
+
+[[mutant]]
+id = 'relay: a damaged key file is replaced'
+file = 'plugins/relay/src/identity.ts'
+find = '''
+      Effect.mapError(
+        () =>
+          `${file} is damaged; restore it, or delete it to start over with a new key, which unpairs every phone`,
+      ),'''
+replace = '      Effect.catch(() => Effect.orDie(create(file))),'
+catcher = { test = 'plugins/relay/src/identity.test.ts', title = 'keeps pico/relay off when it is empty, names the file, quotes none of it and leaves it' }
+
+[[mutant]]
+id = 'relay: an unreadable key file is replaced'
+file = 'plugins/relay/src/identity.ts'
+find = '(error) => error.reason._tag === "NotFound"'
+replace = '() => true'
+catcher = { test = 'plugins/relay/src/identity.test.ts', title = 'keeps pico/relay off when it cannot be read, and leaves it' }
+
+[[mutant]]
+id = 'relay: a key of another length is taken'
+file = 'plugins/relay/src/offer-link.ts'
+find = '/^[\w-]{43}$/u'
+replace = '/^[\w-]+$/u'
+catcher = { test = 'plugins/relay/src/identity.test.ts', title = 'keeps pico/relay off when it is with a short key, names the file, quotes none of it and leaves it' }
+
+[[mutant]]
+id = 'relay: a control connection sends nothing when it opens'
+file = 'plugins/relay/src/control.ts'
+find = '''
+      ws.send("open");
+'''
+replace = ''
+catcher = { test = 'plugins/relay/src/control.test.ts', title = 'sends one message when it opens' }
+
+[[mutant]]
+id = 'relay: a lost control connection is not dialed again'
+file = 'plugins/relay/src/control.ts'
+find = 'while (true)'
+replace = 'while (!warned)'
+catcher = { test = 'plugins/relay/src/control.test.ts', title = 'is dialed again after 0.5 seconds, then twice as long each time up to 30, with one warning for the whole outage, and lets a paired phone in once the relay is back' }
+
+[[mutant]]
+id = 'relay: each retry waits as long as the first'
+file = 'plugins/relay/src/control.ts'
+find = 'Duration.min(Duration.times(retry, 2), longestRetry)'
+replace = 'firstRetry'
+catcher = { test = 'plugins/relay/src/control.test.ts', title = 'is dialed again after 0.5 seconds, then twice as long each time up to 30, with one warning for the whole outage, and lets a paired phone in once the relay is back' }
+
+[[mutant]]
+id = 'relay: the wait before a retry grows without a limit'
+file = 'plugins/relay/src/control.ts'
+find = 'Duration.min(Duration.times(retry, 2), longestRetry)'
+replace = 'Duration.times(retry, 2)'
+catcher = { test = 'plugins/relay/src/control.test.ts', title = 'is dialed again after 0.5 seconds, then twice as long each time up to 30, with one warning for the whole outage, and lets a paired phone in once the relay is back' }
+
+[[mutant]]
+id = 'relay: each failed retry logs a warning'
+file = 'plugins/relay/src/control.ts'
+find = '''
+      warned = true;
+'''
+replace = ''
+catcher = { test = 'plugins/relay/src/control.test.ts', title = 'is dialed again after 0.5 seconds, then twice as long each time up to 30, with one warning for the whole outage, and lets a paired phone in once the relay is back' }
+
+[[mutant]]
+id = 'relay: a second outage logs no warning'
+file = 'plugins/relay/src/control.ts'
+find = '''
+        warned = false;
+'''
+replace = ''
+catcher = { test = 'plugins/relay/src/control.test.ts', title = 'is dialed again after 0.5 seconds, then twice as long each time up to 30, with one warning for the whole outage, and lets a paired phone in once the relay is back' }
+
+[[mutant]]
+id = 'relay: a second outage starts with the longest wait'
+file = 'plugins/relay/src/control.ts'
+find = '''
+        retry = firstRetry;
+'''
+replace = ''
+catcher = { test = 'plugins/relay/src/control.test.ts', title = 'is dialed again after 0.5 seconds, then twice as long each time up to 30, with one warning for the whole outage, and lets a paired phone in once the relay is back' }
+
+[[mutant]]
+id = 'relay: a relay that drops each connection at once is dialed every half second'
+file = 'plugins/relay/src/control.ts'
+find = 'Duration.isGreaterThanOrEqualTo(openFor, settledAfter)'
+replace = 'Duration.isGreaterThanOrEqualTo(openFor, Duration.zero)'
+catcher = { test = 'plugins/relay/src/control.test.ts', title = "is dialed ever more slowly, with one warning, while the relay takes it and drops it at once, and quotes the relay's reason" }
+
+[[mutant]]
+id = "relay: the relay's reason is logged as it came"
+file = 'plugins/relay/src/control.ts'
+find = 'JSON.stringify(reason.closeReason)'
+replace = 'reason.closeReason'
+catcher = { test = 'plugins/relay/src/control.test.ts', title = "is dialed ever more slowly, with one warning, while the relay takes it and drops it at once, and quotes the relay's reason" }
+
+[[mutant]]
+id = 'relay: a silent relay is not noticed'
+file = 'plugins/relay/src/control.ts'
+find = 'Effect.as(untilSilent(ws), "it stopped answering")'
+replace = 'Effect.never'
+catcher = { test = 'plugins/relay/src/control.test.ts', title = "stays open while the relay answers its pings, and is dialed again after 6 seconds without an answer, as is a phone's connection cut" }
+
+[[mutant]]
+id = "relay: a phone's silent connection is kept"
+file = 'plugins/relay/src/connections.ts'
+find = 'silent = untilSilent(ws);'
+replace = 'silent = Effect.never;'
+catcher = { test = 'plugins/relay/src/control.test.ts', title = "stays open while the relay answers its pings, and is dialed again after 6 seconds without an answer, as is a phone's connection cut" }
+
+[[mutant]]
+id = 'relay: pongs are not heard'
+file = 'plugins/relay/src/liveness.ts'
+find = '''
+        ws.addEventListener("pong", hear);
+'''
+replace = ''
+catcher = { test = 'plugins/relay/src/control.test.ts', title = "stays open while the relay answers its pings, and is dialed again after 6 seconds without an answer, as is a phone's connection cut" }
+
+[[mutant]]
+id = 'relay: silence is noticed after 20 seconds'
+file = 'plugins/relay/src/liveness.ts'
+find = 'const missedPings = 3;'
+replace = 'const missedPings = 10;'
+catcher = { test = 'plugins/relay/src/control.test.ts', title = "stays open while the relay answers its pings, and is dialed again after 6 seconds without an answer, as is a phone's connection cut" }
+
+[[mutant]]
+id = 'relay: silence is noticed after 4 seconds'
+file = 'plugins/relay/src/liveness.ts'
+find = 'const missedPings = 3;'
+replace = 'const missedPings = 2;'
+catcher = { test = 'plugins/relay/src/control.test.ts', title = "stays open while the relay answers its pings, and is dialed again after 6 seconds without an answer, as is a phone's connection cut" }
+
+[[mutant]]
+id = 'relay: a phone already connected is dialed again'
+file = 'plugins/relay/src/connections.ts'
+find = '''
+          if (yield* FiberMap.has(connections, connectionId)) return;
+'''
+replace = ''
+catcher = { test = 'plugins/relay/src/control.test.ts', title = "ends without ending a phone's, which is not dialed again once it is back" }
+
+[[mutant]]
+id = 'relay: phones that never finish the handshake hold any number of connections'
+file = 'plugins/relay/src/connections.ts'
+find = 'const maxHandshakes = 32;'
+replace = 'const maxHandshakes = 320;'
+catcher = { test = 'plugins/relay/src/handshakes.test.ts', title = 'hold 32 connections at most, the oldest making room for the newest, while a paired phone keeps working and another gets in' }
+
+[[mutant]]
+id = 'relay: the newest phone is ended at the cap, not the oldest'
+file = 'plugins/relay/src/connections.ts'
+find = 'const [oldest] = handshakes;'
+replace = 'const oldest = [...handshakes].at(-1);'
+catcher = { test = 'plugins/relay/src/handshakes.test.ts', title = 'hold 32 connections at most, the oldest making room for the newest, while a paired phone keeps working and another gets in' }
+
+[[mutant]]
+id = 'relay: an admitted phone counts as a handshake'
+file = 'plugins/relay/src/connections.ts'
+find = '''
+        handshakes.delete(connectionId);
+'''
+replace = ''
+catcher = { test = 'plugins/relay/src/handshakes.test.ts', title = 'hold 32 connections at most, the oldest making room for the newest, while a paired phone keeps working and another gets in' }
+
+[[mutant]]
+id = 'relay: a new phone is not dialed until the next sync'
+file = 'plugins/relay/src/control.ts'
+find = 'message.type === "sync" ? message.connectionIds : [message.connectionId]'
+replace = 'message.type === "connected" ? [] : message.type === "sync" ? message.connectionIds : [message.connectionId]'
+catcher = { test = 'plugins/relay/src/calls.test.ts', title = 'gets the answer to a call, an answer larger than 1 MiB whole, and each item of a subscription as it is published' }
+
+[[mutant]]
+id = "relay: a phone's name is logged"
+file = 'plugins/relay/src/connections.ts'
+find = 'const verdict = yield* devices.authenticate(auth);'
+replace = 'const verdict = yield* Effect.tap(devices.authenticate(auth), Effect.logInfo(auth));'
+catcher = { test = 'plugins/relay/src/pairing.test.ts', title = "logs neither the link's secret nor what the phone sends or gets" }
+
+[[mutant]]
+id = 'relay: an answer that cannot be sent is dropped'
+file = 'plugins/relay/src/bridge.ts'
+find = 'Effect.flatMap(pull, writeAll)'
+replace = 'Effect.flatMap(pull, (frames) => Effect.ignore(writeAll(frames)))'
+catcher = { test = 'plugins/relay/src/calls.test.ts', title = 'is cut off when an answer is too large to send, instead of waiting for it forever' }
+
+[[mutant]]
+id = 'relay: only the first message of a batch is passed on'
+file = 'plugins/relay/src/bridge.ts'
+find = 'Effect.flatMap(pull, writeAll)'
+replace = 'Effect.flatMap(pull, ([first]) => writeAll([first]))'
+catcher = { test = 'plugins/relay/src/calls.test.ts', title = 'gets only its own answers while another phone calls too' }
+
+[[mutant]]
+id = 'relay: nothing reaches the phone'
+file = 'plugins/relay/src/bridge.ts'
+find = 'Effect.raceFirst(pass(phone, server), pass(server, phone))'
+replace = 'pass(phone, server)'
+catcher = { test = 'plugins/relay/src/calls.test.ts', title = 'gets the answer to a call, an answer larger than 1 MiB whole, and each item of a subscription as it is published' }
+
+[[mutant]]
+id = "relay: offer's expiresAt is a time in seconds"
+file = 'plugins/relay/src/devices.ts'
+find = '''
+const expiresAt = (yield* Clock.currentTimeMillis) + Duration.toMillis(offerLasts);
+        offered = { secretHash: yield* hash(secret), expiresAt };
+        return { secret, expiresAt };'''
+replace = '''
+const expiresAt = (yield* Clock.currentTimeMillis) + Duration.toMillis(offerLasts);
+        offered = { secretHash: yield* hash(secret), expiresAt };
+        return { secret, expiresAt: expiresAt / 1000 };'''
+catcher = { test = 'plugins/relay/src/pairing.test.ts', title = "answers a usepico://pair link that expires in 10 minutes and holds the relay, the server id, the public key and a secret, and neither a private key, the route secret nor pico/server's token" }
+
+[[mutant]]
+id = 'relay: devices leaves out the name'
+file = 'plugins/relay/src/api.ts'
+find = '''
+  name: Schema.String.annotate({ description: "The name the phone gave when it paired" }),
+'''
+replace = ''
+catcher = { test = 'plugins/relay/src/pairing.test.ts', title = "admits the first phone that shows the link's secret and lists it with its name and times, and rejects the secret as unknown the second time" }
+
+[[mutant]]
+id = 'relay: the control connection stays open when pico stops'
+file = 'plugins/relay/src/index.ts'
+find = 'Effect.forkIn(holdControl(route, connections), scope)'
+replace = 'Effect.forkDetach(holdControl(route, connections))'
+catcher = { test = 'plugins/relay/src/stop.test.ts', title = "closes its connection to the relay and every phone's" }

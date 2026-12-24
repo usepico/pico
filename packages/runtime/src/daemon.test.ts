@@ -59,7 +59,7 @@ describe("pico-runtime daemon", () => {
   );
 
   it.live(
-    "boots a home with this checkout's plugins installed: reports each on, a client finds pico/server through the home's data dir, and creating a session loads pi-natives from pico/pi's own version directory, writing no addon into the home and nothing under ~/.omp",
+    "boots a home with this checkout's plugins installed: reports each on but pico/relay, which is off by default, a client finds pico/server through the home's data dir, and creating a session loads pi-natives from pico/pi's own version directory, writing no addon into the home and nothing under ~/.omp",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;

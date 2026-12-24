@@ -1953,3 +1953,22 @@ file = 'plugins/loop/src/request/messages.ts'
 find = 'spoken === "" && images.length > 0'
 replace = 'spoken === ""'
 catcher = { test = 'plugins/loop/src/send-images.test.ts', title = 'leaves an empty text out of the message beside an image, and keeps it without one, where an empty list of images writes the same entry as none' }
+
+[[mutant]]
+id = 'loop: send leaves out of its input the images it was given'
+file = 'plugins/loop/src/api.ts'
+find = '''
+        text: Schema.String,
+        images: Schema.optionalKey(Schema.Array(ImageRef)),
+'''
+replace = '''
+        text: Schema.String,
+'''
+catcher = { test = 'plugins/loop/src/send-images.test.ts', title = 'writes the references on the input, and the request and a render hold one user message with the text and then the images in their order; a resend answers Duplicate and writes nothing' }
+
+[[mutant]]
+id = 'loop: send dies on an input it wrote'
+file = 'plugins/loop/src/delivery.ts'
+find = 'answer._tag === "Held"'
+replace = 'answer._tag !== "Held"'
+catcher = { test = 'plugins/loop/src/send-images.test.ts', title = 'writes the references on the input, and the request and a render hold one user message with the text and then the images in their order; a resend answers Duplicate and writes nothing' }

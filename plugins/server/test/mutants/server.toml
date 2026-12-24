@@ -409,4 +409,4 @@ id = 'server: a client that offers permessage-deflate gets its answers uncompres
 file = 'plugins/server/src/serve.ts'
 find = '    websocket: { perMessageDeflate: true },'
 replace = ''
-catcher = { test = 'plugins/server/src/serve.test.ts', title = 'compresses a long answer to a client that offers permessage-deflate' }
+catcher = { test = 'plugins/server/src/serve.test.ts', title = 'compresses a long answer and a long subscribed item to a client that offers permessage-deflate' }

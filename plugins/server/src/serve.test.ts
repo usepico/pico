@@ -4,7 +4,9 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
+import * as PubSub from "effect/PubSub";
 import * as Scope from "effect/Scope";
+import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { tempDir } from "@usepico/kernel/testing";
 import { connect, Disconnected, type Endpoint } from "@usepico/server/client";
@@ -92,10 +94,11 @@ describe("pico/server", () => {
   );
 
   it.effect(
-    "compresses a long answer to a client that offers permessage-deflate, and sends it uncompressed to one that does not",
+    "compresses a long answer and a long subscribed item to a client that offers permessage-deflate, and sends both uncompressed to one that does not",
     () =>
       Effect.gen(function* () {
-        const { endpoint } = yield* withProbe;
+        const { endpoint, state } = yield* withProbe;
+        yield* Deferred.succeed(state.gate, undefined);
         const echo = { text: "a line of tool output\n".repeat(50_000) };
         const answered = (perMessageDeflate: boolean) =>
           Effect.gen(function* () {
@@ -104,13 +107,18 @@ describe("pico/server", () => {
               _tag: "Success",
               output: echo,
             });
+            const items = yield* client.subscribe("test/probe/feed", { name: "a" });
+            yield* PubSub.publish(state.published, echo.text);
+            expect(yield* Stream.runCollect(Stream.take(items, 1))).toStrictEqual([
+              `a: ${echo.text}`,
+            ]);
             return yield* wire;
-          });
+          }).pipe(Effect.scoped);
         const deflated = yield* answered(true);
         const plain = yield* answered(false);
         expect(deflated.head).toMatch(/^sec-websocket-extensions: permessage-deflate/imu);
         expect(plain.head).not.toMatch(/^sec-websocket-extensions:/imu);
-        expect(plain.size).toBeGreaterThan(echo.text.length);
+        expect(plain.size).toBeGreaterThan(2 * echo.text.length);
         expect(deflated.size).toBeLessThan(0.4 * plain.size);
       }).pipe(Effect.scoped),
   );

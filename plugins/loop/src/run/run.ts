@@ -2,13 +2,14 @@ import * as Cause from "effect/Cause";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import { Actions, Hooks } from "@usepico/kernel-api";
-import { type CallPart, ModelsApi } from "@usepico/models/api";
+import { type CallPart, ModelsApi, type Reply } from "@usepico/models/api";
 import { type Seq, TranscriptApi } from "@usepico/transcript/api";
 import { LoopApi } from "../api.ts";
 import { type LoopEntry, newEntry, type RunEnd } from "../entry.ts";
 import { type Folded, hasWaitingInput, nothingFolded, type OpenRun } from "../request/fold.ts";
 import { nextStep } from "./next-step.ts";
 import { renderRequest } from "../request/render.ts";
+import type { HeldReplies } from "./held-replies.ts";
 import { endOpenRun, hasWaitingInputAfter } from "./run-marks.ts";
 import type { Run } from "./run-fibers.ts";
 import { catchUp } from "../request/session-reader.ts";
@@ -21,7 +22,7 @@ const quietly = (cause: Cause.Cause<unknown>) =>
   Cause.hasInterruptsOnly(cause) ||
   cause.reasons.every((reason) => Cause.isFailReason(reason) && reason.error instanceof RunClosed);
 
-export const driveRun = (run: Run, next: (run: Run) => Effect.Effect<void>) => {
+export const driveRun = (run: Run, next: (run: Run) => Effect.Effect<void>, held: HeldReplies) => {
   const { session } = run;
   let folded: Folded = nothingFolded;
   const entries: Array<LoopEntry> = [];
@@ -88,6 +89,22 @@ export const driveRun = (run: Run, next: (run: Run) => Effect.Effect<void>) => {
       ]);
     });
 
+  const keepReply = (cwd: string, reply: Reply, seen: Seq) =>
+    held.during(
+      { session, start: run.start, reply: { ...reply, seen } },
+      Effect.gen(function* () {
+        const { images } = yield* Hooks.run(LoopApi.hooks.reply, {
+          session,
+          cwd,
+          content: reply.content,
+          images: [],
+        });
+        yield* write(() => [
+          newEntry.modelResult({ ...reply, seen, ...(images.length === 0 ? {} : { images }) }),
+        ]);
+      }),
+    );
+
   const steps = Effect.gen(function* () {
     const found = yield* Actions.call(TranscriptApi.actions.session, { session });
     if (found === null) return yield* new RunClosed();
@@ -116,7 +133,9 @@ export const driveRun = (run: Run, next: (run: Run) => Effect.Effect<void>) => {
       const answer = yield* Effect.result(Actions.call(ModelsApi.actions.reply, request));
       if (answer._tag === "Failure")
         return { _tag: "Failed", error: answer.failure.message } satisfies RunEnd;
-      yield* write(() => [newEntry.modelResult({ ...answer.success, seen })]);
+      const result = answer.success;
+      if (result._tag === "Reply") yield* keepReply(cwd, result, seen);
+      else yield* write(() => [newEntry.modelResult({ ...result, seen })]);
     }
   });
 
@@ -137,11 +156,10 @@ export const driveRun = (run: Run, next: (run: Run) => Effect.Effect<void>) => {
       const error = Cause.prettyErrors(cause)
         .map(({ message }) => message)
         .join("; ");
-      const ended = yield* endOpenRun(
-        session,
-        { _tag: "Failed", error },
-        { only: run.start, waiting },
-      );
+      const ended = yield* endOpenRun(session, { _tag: "Failed", error }, held, {
+        only: run.start,
+        waiting,
+      });
       if (ended._tag === "Ended" && ended.next !== undefined)
         yield* next({ session, start: ended.next, resume: false });
     });

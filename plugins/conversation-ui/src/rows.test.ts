@@ -171,6 +171,34 @@ describe("pico/conversation-ui's init handler", () => {
     expect(rows[2]?.data).toMatchObject({ openedAt: 1000, closedAt: 2000 });
   });
 
+  it("gives each text of a reply the reply's images, from the outline as in full", () => {
+    const images = [
+      { path: "/a.png", session, hash: "a".repeat(64), mime: "image/png", width: 40, height: 20 },
+    ];
+    const said = entry(2, 2000, "model-result", {
+      _tag: "Reply",
+      model,
+      content: [
+        { type: "text", text: "First" },
+        { type: "call", id: "call-1", name: "bash", input: {} },
+        { type: "text", text: "![](/a.png)" },
+      ],
+      stop: "end",
+      usage,
+      seen: 1,
+      images,
+    });
+    for (const entries of [[said], [outlined(said)]])
+      expect(
+        folded(entries).flatMap(({ type, data }) =>
+          type === "pico/conversation-ui/assistant" ? [data] : [],
+        ),
+      ).toStrictEqual([
+        { text: "First", images },
+        { text: "![](/a.png)", images },
+      ]);
+  });
+
   it("leaves the steps open while no reply, next input or run-end follows them, and closes them at the input or run-end that does", () => {
     const work = [
       input(1, 1000, "go"),

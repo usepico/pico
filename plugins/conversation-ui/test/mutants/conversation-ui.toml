@@ -24,14 +24,14 @@ catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "gives a 
 [[mutant]]
 id = 'conversation-ui: a model result shows only its first text part'
 file = 'plugins/conversation-ui/src/rows.ts'
-find = '            shown(row(rowTypes.assistant, key, each.seqs, { text: part.text }), at);'
-replace = '            index === 0 && shown(row(rowTypes.assistant, key, each.seqs, { text: part.text }), at);'
+find = '            shown(row(rowTypes.assistant, key, each.seqs, { text: part.text, ...pictures }), at);'
+replace = '            index === 0 && shown(row(rowTypes.assistant, key, each.seqs, { text: part.text, ...pictures }), at);'
 catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = 'splits a model result into its parts in order, so text between tool calls shows and each run of steps is a row of its own' }
 
 [[mutant]]
 id = 'conversation-ui: text does not end the steps before it'
 file = 'plugins/conversation-ui/src/rows.ts'
-find = '            shown(row(rowTypes.assistant, key, each.seqs, { text: part.text }), at);'
+find = '            shown(row(rowTypes.assistant, key, each.seqs, { text: part.text, ...pictures }), at);'
 replace = '            out.push(row(rowTypes.assistant, key, each.seqs, { text: part.text }));'
 catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = 'splits a model result into its parts in order, so text between tool calls shows and each run of steps is a row of its own' }
 
@@ -678,3 +678,33 @@ file = 'plugins/conversation-ui/src/ui/model-switch.ts'
 find = 'Effect.mapError((failed) => (failed._tag === "Failed" ? failed.message : failed.reason)),'
 replace = 'Effect.orElseSucceed(() => []),'
 catcher = { test = 'plugins/conversation-ui/src/model-switch.test.ts', title = "keeps the model's id when the list fails, asks no more while a switch shows, leaves the rest of the conversation as it is, and asks again when a switch shows after none did" }
+
+[[mutant]]
+id = "conversation-ui: the outline leaves out a reply's images"
+file = 'plugins/conversation-ui/src/outline.ts'
+find = '...(images !== undefined && { images })'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/entries.test.ts', title = 'sends the images of a reply that has some, still without its tool inputs' }
+
+[[mutant]]
+id = 'conversation-ui: a reply with images is no longer read as outlined'
+file = 'plugins/conversation-ui/src/outline.ts'
+find = '''
+      images: Schema.optionalKey(Schema.Array(ReplyImage)),
+'''
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "gives each text of a reply the reply's images, from the outline as in full" }
+
+[[mutant]]
+id = "conversation-ui: a reply's row has no images"
+file = 'plugins/conversation-ui/src/rows.ts'
+find = 'text: part.text, ...pictures'
+replace = 'text: part.text'
+catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = "gives each text of a reply the reply's images, from the outline as in full" }
+
+[[mutant]]
+id = "conversation-ui: a reply's images do not reach its markdown"
+file = 'plugins/conversation-ui/src/ui/row-views.ts'
+find = '        props: data,'
+replace = '        props: { text: data.text },'
+catcher = { test = 'plugins/conversation-ui/src/reply-images.test.ts', title = "shows the images of a reply where its texts have them, each row from the reply's references, and an image the reply keeps no reference for as a link" }

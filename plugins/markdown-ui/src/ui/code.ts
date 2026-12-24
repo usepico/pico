@@ -8,10 +8,7 @@ type Code = typeof BlockData.code.Type;
 
 // A conversation draws the same code blocks on each update, so each is highlighted once while it
 // stays among the last ones drawn.
-const highlighted = memo(200, (id) => {
-  const at = id.indexOf("\0");
-  return highlight(id.slice(0, at), id.slice(at + 1));
-});
+const highlighted = memo(200, highlight, (lang, text) => `${lang}\0${text}`);
 
 const syntaxClass = {
   keyword: styles.keyword,
@@ -25,7 +22,7 @@ const syntaxClass = {
 } as const;
 
 export const codeElement = <M>(h: Html.H<M>, code: Code) => {
-  const runs = highlighted(`${code.lang}\0${code.text}`);
+  const runs = highlighted(code.lang, code.text);
   return h.pre
     .class(styles.code)
     .attr("data-lang", code.lang)

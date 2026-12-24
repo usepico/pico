@@ -2,6 +2,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type * as View from "effect/ui/View";
 import * as Html from "effect/ui/html/Html";
+import { Image } from "@usepico/images-ui/api";
 import {
   type Block,
   BlockData,
@@ -23,30 +24,48 @@ const webHref = (target: string) => {
   return url !== null && web.has(url.protocol) ? url.href : undefined;
 };
 
-const inlines = (h: H, list: ReadonlyArray<Inline>): ReadonlyArray<View.Content<never> | string> =>
-  list.map((each) => {
+const linkTo = (h: H, target: string) => {
+  const href = webHref(target);
+  const link = h.a.class(styles.link, href !== undefined && styles.web).attr("title", target);
+  return href === undefined
+    ? link
+    : link.attr("href", href).attr("target", "_blank").attr("rel", "noopener noreferrer");
+};
+
+// The keys of all the images of one block are siblings, however deep in it each image is.
+interface Place {
+  readonly key: string;
+  readonly inLink: boolean;
+}
+
+const inlines = (
+  h: H,
+  list: ReadonlyArray<Inline>,
+  { key, inLink }: Place = { key: "image", inLink: false },
+): ReadonlyArray<View.Content<never, Image> | string> =>
+  list.map((each, index) => {
+    const at = { key: `${key} ${index}`, inLink };
     switch (each.kind) {
       case "text":
         return each.text;
       case "strong":
-        return h.strong.children(...inlines(h, each.children));
+        return h.strong.children(...inlines(h, each.children, at));
       case "em":
-        return h.em.children(...inlines(h, each.children));
+        return h.em.children(...inlines(h, each.children, at));
       case "del":
-        return h.del.children(...inlines(h, each.children));
+        return h.del.children(...inlines(h, each.children, at));
       case "code":
         return h.code.class(styles.inlineCode).children(each.text);
-      case "link": {
-        const href = webHref(each.href);
-        const link = h.a
-          .class(styles.link, href !== undefined && styles.web)
-          .attr("title", each.href);
-        return (
-          href === undefined
-            ? link
-            : link.attr("href", href).attr("target", "_blank").attr("rel", "noopener noreferrer")
-        ).children(...inlines(h, each.children));
-      }
+      case "link":
+        return linkTo(h, each.href).children(...inlines(h, each.children, { ...at, inLink: true }));
+      case "image":
+        return h.span.class(styles.image).children(
+          Image.render(h, {
+            key: at.key,
+            props: { image: each.image, alt: each.alt },
+            fallback: () => (inLink ? h.span : linkTo(h, each.href)).children(each.alt),
+          }),
+        );
       case "break":
         return h.br;
     }
@@ -63,7 +82,7 @@ const level = (h: H, blocks: ReadonlyArray<Block>, key: string) =>
   LevelView(h, { key, props: { blocks } });
 
 // What a block view needs: the blocks hook and the BlockViews of the nested level it draws.
-type Needs = View.Requirements<ReturnType<typeof level>>;
+type Needs = View.Requirements<ReturnType<typeof level>> | Image;
 
 const views: {
   readonly [N in BlockName]: (
@@ -94,11 +113,11 @@ const views: {
   blockquote: (h, { children }) =>
     h.blockquote.class(styles.quote).children(level(h, children, "children")),
   table: (h, { align, header, rows }) => {
-    const cell = (tag: "th" | "td", content: ReadonlyArray<Inline>, column: number) =>
+    const cell = (tag: "th" | "td", content: ReadonlyArray<Inline>, row: number, column: number) =>
       h[tag]
         .key(String(column))
         .class(alignClass[align[column] ?? "none"])
-        .children(...inlines(h, content));
+        .children(...inlines(h, content, { key: `image ${row} ${column}`, inLink: false }));
     return h.div
       .class(styles.tableBox)
       .children(
@@ -106,13 +125,13 @@ const views: {
           .class(styles.table)
           .children(
             h.thead.children(
-              h.tr.children(header.map((content, column) => cell("th", content, column))),
+              h.tr.children(header.map((content, column) => cell("th", content, -1, column))),
             ),
             h.tbody.children(
               rows.map((row, index) =>
                 h.tr
                   .key(String(index))
-                  .children(row.map((content, column) => cell("td", content, column))),
+                  .children(row.map((content, column) => cell("td", content, index, column))),
               ),
             ),
           ),

@@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
 import { Actions } from "@usepico/kernel-api";
 import { Seq, type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { newEntry, OwnEntry, type RunEnd, SessionModel } from "../entry.ts";
+import type { HeldReplies } from "./held-replies.ts";
 
 const kinds = (values: readonly [string, ...Array<string>]) =>
   ({ _tag: "In", field: "kind", values }) as const;
@@ -90,6 +91,7 @@ export const hasWaitingInputAfter = (session: SessionId, start: Seq) =>
 export const endOpenRun = <E = never, R = never>(
   session: SessionId,
   end: RunEnd,
+  held: HeldReplies,
   options: {
     readonly only?: Seq;
     readonly waiting?: (start: Seq) => Effect.Effect<boolean, E, R>;
@@ -101,13 +103,14 @@ export const endOpenRun = <E = never, R = never>(
       if (open.start === undefined || (options.only !== undefined && open.start !== options.only))
         return { _tag: "NoOpenRun", last: open.last } as const;
       const waiting = options.waiting === undefined ? false : yield* options.waiting(open.start);
+      const ending = yield* held.ending(session, open.start, end);
       const answer = yield* Actions.call(TranscriptApi.actions.write, {
         session,
-        entries: waiting ? [newEntry.runEnd(end), newEntry.runStart] : [newEntry.runEnd(end)],
+        entries: waiting ? [...ending, newEntry.runStart] : ending,
         expect: { last: open.last },
       });
       if (answer._tag === "Conflict") continue;
-      const [seq, next] = answer._tag === "Written" ? answer.seqs : [];
+      const [seq, next] = answer._tag === "Written" ? answer.seqs.slice(ending.length - 1) : [];
       return seq === undefined
         ? ({ _tag: "NoOpenRun", last: open.last } as const)
         : ({ _tag: "Ended", start: open.start, seq, next } as const);

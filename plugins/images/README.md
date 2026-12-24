@@ -1,6 +1,6 @@
 # @usepico/images
 
-Keeps the images of a session as files, small enough for a model request, hands them to other plugins by reference, and reads image files for `pico/files`.
+Keeps the images of a session as files, small enough for a model request, hands them to other plugins by reference, reads image files for `pico/files`, and copies the local images a reply shows in its markdown before the reply is written.
 
 Owns: the term image reference.
 

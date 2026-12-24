@@ -14,9 +14,12 @@ import type { Element as DomElement, Window } from "happy-dom";
 import { noDaemon } from "./daemon.ts";
 import { loadedOf } from "./loaded.ts";
 
+export { parse } from "@usepico/markdown-ui/parse";
+export { markdownUi };
+
 const Root = Html.component({
   name: "Root",
-  props: Schema.Struct({ text: Schema.String }),
+  props: Markdown.props,
   model: Schema.Struct({}),
   message: Schema.Never,
 }).make({
@@ -25,7 +28,7 @@ const Root = Html.component({
   view: (h) =>
     Markdown.render(h, {
       key: "markdown",
-      props: { text: h.props.text },
+      props: h.props,
       fallback: () => h.p("Loading the Feature"),
     }),
 });
@@ -33,10 +36,14 @@ const Root = Html.component({
 // The test environment's happy-dom window, which the root tsconfig's types leave out.
 const dom = globalThis as unknown as Window;
 
+type Shown = string | typeof Markdown.props.Type;
+
+const propsOf = (shown: Shown) => (typeof shown === "string" ? { text: shown } : shown);
+
 // Shows the text with markdown-ui and the other UI plugins loaded, but for the Features in without,
 // and answers the element and a function that shows another text in its place.
 export const showChanging = (
-  text: string,
+  text: Shown,
   others: ReadonlyArray<UiPlugin.Defined> = [],
   without: ReadonlyArray<{ readonly key: string }> = [],
 ) =>
@@ -61,10 +68,10 @@ export const showChanging = (
     const element = dom.document.createElement("div");
     dom.document.body.append(element);
     yield* Effect.addFinalizer(() => Effect.sync(() => element.remove()));
-    const root = yield* BrowserHost.mountEffect(Root, { text }, element as never, {
+    const root = yield* BrowserHost.mountEffect(Root, propsOf(text), element as never, {
       head: false,
     }).pipe(Effect.provideContext(given));
-    return { element, change: (text: string) => root.setProps({ text }) };
+    return { element, change: (text: Shown) => root.setProps(propsOf(text)) };
   });
 
 // Shows the text as showChanging does, and answers the element.

@@ -1,5 +1,6 @@
 import * as Schema from "effect/Schema";
 import * as Feature from "effect/ui/Feature";
+import { ImageRef } from "@usepico/images/api";
 import { ActionName, Plugin } from "@usepico/kernel-api";
 import { UiHook, UiPlugin } from "@usepico/ui/client";
 
@@ -16,9 +17,15 @@ export type Inline =
   | { readonly kind: "del"; readonly children: ReadonlyArray<Inline> }
   | { readonly kind: "code"; readonly text: string }
   | { readonly kind: "link"; readonly href: string; readonly children: ReadonlyArray<Inline> }
+  | {
+      readonly kind: "image";
+      readonly href: string;
+      readonly alt: string;
+      readonly image: ImageRef;
+    }
   | { readonly kind: "break" };
 
-const Inlines = Schema.Array(Schema.suspend((): Schema.Codec<Inline> => Inline));
+const Inlines = Schema.Array(Schema.suspend((): Schema.Codec<Inline, unknown> => Inline));
 
 export const Inline = Schema.Union([
   Schema.Struct({ kind: Schema.tag("text"), text: Schema.String }),
@@ -27,6 +34,12 @@ export const Inline = Schema.Union([
   Schema.Struct({ kind: Schema.tag("del"), children: Inlines }),
   Schema.Struct({ kind: Schema.tag("code"), text: Schema.String }),
   Schema.Struct({ kind: Schema.tag("link"), href: Schema.String, children: Inlines }),
+  Schema.Struct({
+    kind: Schema.tag("image"),
+    href: Schema.String,
+    alt: Schema.String,
+    image: ImageRef,
+  }),
   Schema.Struct({ kind: Schema.tag("break") }),
 ]);
 
@@ -114,8 +127,15 @@ export const BlockView = <const T extends string>(type: T): ReturnType<typeof bl
   return view;
 };
 
+// An image of pico/images that stands in the text where an image's destination is path.
+export const MarkdownImage = Schema.Struct({ path: Schema.String, ...ImageRef.fields });
+export type MarkdownImage = typeof MarkdownImage.Type;
+
 export class Markdown extends Feature.Service<Markdown>()("pico/markdown-ui/markdown", {
-  props: Schema.Struct({ text: Schema.String }),
+  props: Schema.Struct({
+    text: Schema.String,
+    images: Schema.optionalKey(Schema.Array(MarkdownImage)),
+  }),
 }) {}
 
 export const MarkdownUi = UiPlugin.api("pico/markdown-ui", {

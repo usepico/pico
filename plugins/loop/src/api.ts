@@ -1,9 +1,9 @@
 import * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
 import { Action, Hook, Plugin } from "@usepico/kernel-api";
-import { Message, ModelRef, Tool, ToolCallId, ToolName } from "@usepico/models/api";
+import { Message, ModelRef, Reply, Tool, ToolCallId, ToolName } from "@usepico/models/api";
 import { Seq, SessionId } from "@usepico/transcript/api";
-import { Answer, LoopEntry, SessionModel } from "./entry.ts";
+import { Answer, LoopEntry, ReplyImage, SessionModel } from "./entry.ts";
 import { InputId } from "./input-id.ts";
 
 export {
@@ -13,6 +13,7 @@ export {
   isForeign,
   LoopEntry,
   ModelResult,
+  ReplyImage,
   Resume,
   RunEnd,
   RunStart,
@@ -96,7 +97,7 @@ export const LoopApi = Plugin.api("pico/loop", {
     }),
     interrupt: Action.command({
       description:
-        "Stop the session's open run: end it as Interrupted and cancel its model request. Answers Idle, changing nothing, when no run is open. No input sent during the stopped run and no later notice starts a run; the next send does.",
+        "Stop the session's open run: end it as Interrupted and cancel its model request. A reply the reply hook still works on is written first, without images. Answers Idle, changing nothing, when no run is open. No input sent during the stopped run and no later notice starts a run; the next send does.",
       input: Schema.Struct({ session: SessionId }),
       output: Schema.Union([Interrupted, Idle]),
     }),
@@ -131,6 +132,17 @@ export const LoopApi = Plugin.api("pico/loop", {
         system: Schema.Array(Schema.Struct({ priority: Schema.Finite, text: Schema.String })),
         tools: Schema.Array(Tool),
         entries: Schema.Array(LoopEntry),
+      }),
+      onFailure: "skip",
+    }),
+    reply: Hook.define({
+      description:
+        "Runs for each reply of the model, once it is complete and before the loop writes it or runs its tool calls; a model error does not run it. The value is the session, its cwd as the request hook gets it, the reply's content, and images, which starts empty. A handler appends the images the reply's text shows, one item for each distinct path. The loop stores them with the reply for a client that shows it, sends them to no model, and ignores a change to content. Nobody sees the reply until every handler has answered, so a handler limits its own time and leaves out an image it could not finish. Interrupting or archiving the session interrupts the handler and writes the reply at once without images. When pico stops during the hook the reply is lost, and the resumed run asks the model again.",
+      value: Schema.Struct({
+        session: SessionId,
+        cwd: Schema.String,
+        content: Reply.fields.content,
+        images: Schema.Array(ReplyImage),
       }),
       onFailure: "skip",
     }),

@@ -296,9 +296,12 @@
         "@usepico/loop": "workspace:*",
         "@usepico/transcript": "workspace:*",
         "effect": "catalog:",
+        "entities": "catalog:",
+        "marked": "catalog:",
       },
       "devDependencies": {
         "@usepico/kernel": "workspace:*",
+        "@usepico/markdown-ui": "workspace:*",
         "@usepico/models": "workspace:*",
       },
     },
@@ -365,6 +368,8 @@
       "name": "@usepico/markdown-ui",
       "dependencies": {
         "@pierre/highlights": "catalog:",
+        "@usepico/images": "workspace:*",
+        "@usepico/images-ui": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
         "@usepico/ui": "workspace:*",
         "effect": "catalog:",

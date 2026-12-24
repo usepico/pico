@@ -136,7 +136,7 @@ catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'v
 [[mutant]]
 id = 'markdown-ui: markdown shows no blocks'
 file = 'plugins/markdown-ui/src/ui/markdown.ts'
-find = 'props: { blocks: parsed(h.props.text) }'
+find = 'props: { blocks: parsed(h.props.text, h.props.images) }'
 replace = 'props: { blocks: parsed("") }'
 catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "skips a handler that adds a block of markdown-ui's type and draws the rest" }
 
@@ -164,8 +164,8 @@ catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'v
 [[mutant]]
 id = "markdown-ui: an image's label is its alt as written"
 file = 'plugins/markdown-ui/src/parse.ts'
-find = '{ kind: "text", text: plain(inlines(known.tokens)) || known.href },'
-replace = '{ kind: "text", text: known.text || known.href },'
+find = 'const alt = plain(inlines(known.tokens, noImages)) || known.href;'
+replace = 'const alt = known.text || known.href;'
 catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = "labels an image's link with the plain text of its alt, its entities decoded and its escapes and formatting gone" }
 
 [[mutant]]
@@ -226,3 +226,106 @@ find = '''  { kind: "link", href: decode(href), children: unlink(children) },
 replace = '''  { kind: "link", href: decode(href), children: unlink(children) },
 ].filter(() => !/^(javascript|data):/u.test(href));'''
 catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = "keeps a link to a target of any scheme as a link to its decoded target, for the view to decide what it opens" }
+
+[[mutant]]
+id = 'markdown-ui: an image is found by its destination as written'
+file = 'plugins/markdown-ui/src/parse.ts'
+find = 'images.get(href)'
+replace = 'images.get(known.href)'
+catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = 'puts each image that has a reference where the markdown has it, inside a list item, a table cell, a heading, emphasis and a link too, with the plain text of its alt or else its destination, and leaves an image without one a link' }
+
+[[mutant]]
+id = 'markdown-ui: an image in an alt text loses its words'
+file = 'plugins/markdown-ui/src/parse.ts'
+find = 'plain(inlines(known.tokens, noImages))'
+replace = 'plain(inlines(known.tokens, images))'
+catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = 'puts each image that has a reference where the markdown has it, inside a list item, a table cell, a heading, emphasis and a link too, with the plain text of its alt or else its destination, and leaves an image without one a link' }
+
+[[mutant]]
+id = "markdown-ui: a list item's images stay links"
+file = 'plugins/markdown-ui/src/parse.ts'
+find = 'children: blocks(item.tokens, images),'
+replace = 'children: blocks(item.tokens, noImages),'
+catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = 'puts each image that has a reference where the markdown has it, inside a list item, a table cell, a heading, emphasis and a link too, with the plain text of its alt or else its destination, and leaves an image without one a link' }
+
+[[mutant]]
+id = "markdown-ui: a table's images stay links"
+file = 'plugins/markdown-ui/src/parse.ts'
+find = 'row.map((cell) => inlines(cell.tokens, images))'
+replace = 'row.map((cell) => inlines(cell.tokens, noImages))'
+catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = 'puts each image that has a reference where the markdown has it, inside a list item, a table cell, a heading, emphasis and a link too, with the plain text of its alt or else its destination, and leaves an image without one a link' }
+
+[[mutant]]
+id = 'markdown-ui: a text parsed without images keeps showing none'
+file = 'plugins/markdown-ui/src/parse.ts'
+find = '(...args) => JSON.stringify(args)'
+replace = '(text) => text'
+catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = 'parses a text again when it comes with other images' }
+
+[[mutant]]
+id = 'markdown-ui: an image shows nothing while images-ui is off'
+file = 'plugins/markdown-ui/src/ui/blocks.ts'
+find = 'fallback: () => (inLink ? h.span : linkTo(h, each.href)).children(each.alt),'
+replace = 'fallback: () => null,'
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = 'shows an image with a reference as the link it was, and one inside a link as its alt text, while no plugin provides Image' }
+
+[[mutant]]
+id = 'markdown-ui: an image in a link is a link in a link while images-ui is off'
+file = 'plugins/markdown-ui/src/ui/blocks.ts'
+find = '(inLink ? h.span : linkTo(h, each.href))'
+replace = 'linkTo(h, each.href)'
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = 'shows an image with a reference as the link it was, and one inside a link as its alt text, while no plugin provides Image' }
+
+[[mutant]]
+id = 'markdown-ui: images in two inline elements share a key'
+file = 'plugins/markdown-ui/src/ui/blocks.ts'
+find = 'const at = { key: `${key} ${index}`, inLink };'
+replace = 'const at = { key: `image ${index}`, inLink };'
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = 'draws one image in each of several places of a block, however deep' }
+
+[[mutant]]
+id = 'markdown-ui: images in two rows of a table share a key'
+file = 'plugins/markdown-ui/src/ui/blocks.ts'
+find = 'key: `image ${row} ${column}`'
+replace = 'key: `image ${column}`'
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = 'draws one image in each of several places of a block, however deep' }
+
+[[mutant]]
+id = 'markdown-ui: a picture makes a table as wide as itself'
+file = 'plugins/markdown-ui/src/ui/markdown.module.css'
+find = '''
+  max-width: 40cqi;
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/reply-images.large.test.ts', harness = 'vitest-large', title = 'show between the words, in a list item and side by side in a table, where neither it nor a table in a task item with a short label scrolls, also after the file is overwritten or gone and pico and the window start again, while a web image stays a link that nothing requests' }
+
+[[mutant]]
+id = 'markdown-ui: a table in a task item is as narrow as the item text'
+file = 'plugins/markdown-ui/src/ui/markdown.module.css'
+find = '''
+.task > .level {
+  flex: 1;
+}
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/reply-images.large.test.ts', harness = 'vitest-large', title = 'show between the words, in a list item and side by side in a table, where neither it nor a table in a task item with a short label scrolls, also after the file is overwritten or gone and pico and the window start again, while a web image stays a link that nothing requests' }
+
+[[mutant]]
+id = 'markdown-ui: a block with an image is not read'
+file = 'plugins/markdown-ui/src/api.ts'
+find = '''
+    kind: Schema.tag("image"),
+    href: Schema.String,
+'''
+replace = '''
+    kind: Schema.tag("picture"),
+    href: Schema.String,
+'''
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = 'draws one image in each of several places of a block, however deep' }
+
+[[mutant]]
+id = 'markdown-ui: what is kept is found by the text alone'
+file = 'plugins/markdown-ui/src/memo.ts'
+find = 'const key = keyOf(...args);'
+replace = 'const key = String(args[0]);'
+catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = 'parses a text again when it comes with other images' }

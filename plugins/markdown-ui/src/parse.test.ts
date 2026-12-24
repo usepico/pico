@@ -1,5 +1,17 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Schema from "effect/Schema";
+import { MarkdownImage } from "@usepico/markdown-ui/api";
 import { parse, parsed } from "@usepico/markdown-ui/parse";
+
+const imageOf = (hash: string) => ({
+  session: "01KDVDNA006WS0A7AS7VS1T4T1",
+  hash: hash.repeat(64),
+  mime: "image/png" as const,
+  width: 40,
+  height: 20,
+});
+const at = (path: string, hash = "a") =>
+  Schema.decodeSync(MarkdownImage)({ path, ...imageOf(hash) });
 
 const text = (value: string) => ({ kind: "text", text: value });
 const block = (key: string, name: string, data: unknown) => ({
@@ -145,6 +157,62 @@ describe("parse", () => {
     ]);
   });
 
+  it("puts each image that has a reference where the markdown has it, inside a list item, a table cell, a heading, emphasis and a link too, with the plain text of its alt or else its destination, and leaves an image without one a link", () => {
+    const image = (href: string, alt: string, hash = "a") => ({
+      kind: "image",
+      href,
+      alt,
+      image: imageOf(hash),
+    });
+    expect(
+      parse(
+        [
+          "# ![h](/a.png)",
+          "one ![*shot* &amp;](/a.png) two ![](</b c.png>) three ![web](https://example.com/a.png)",
+          "- ![item](/a.png)",
+          "| ![head](/a.png) |\n|-|\n| ![cell](/b&#32;c.png) |",
+          "**[see ![in](/a.png)](https://example.com)**",
+          "![out ![nested](/a.png)](/none.png)",
+          "`![code](/a.png)`",
+        ].join("\n\n"),
+        [at("/a.png"), at("/b c.png", "b")],
+      ),
+    ).toStrictEqual([
+      block("0", "heading", { level: 1, children: [image("/a.png", "h")] }),
+      paragraph(
+        "1",
+        text("one "),
+        image("/a.png", "shot &"),
+        text(" two "),
+        image("/b c.png", "/b c.png", "b"),
+        text(" three "),
+        { kind: "link", href: "https://example.com/a.png", children: [text("web")] },
+      ),
+      block("2", "list", {
+        ordered: false,
+        start: null,
+        items: [{ checked: null, children: [paragraph("0", image("/a.png", "item"))] }],
+      }),
+      block("3", "table", {
+        align: [null],
+        header: [[image("/a.png", "head")]],
+        rows: [[[image("/b c.png", "cell", "b")]]],
+      }),
+      paragraph("4", {
+        kind: "strong",
+        children: [
+          {
+            kind: "link",
+            href: "https://example.com",
+            children: [text("see "), image("/a.png", "in")],
+          },
+        ],
+      }),
+      paragraph("5", { kind: "link", href: "/none.png", children: [text("out nested")] }),
+      paragraph("6", { kind: "code", text: "![code](/a.png)" }),
+    ]);
+  });
+
   it("keeps the blank lines that end a fence", () => {
     expect(parse("```\nfoo\n\n\n```")).toStrictEqual([
       block("0", "code", { lang: "", text: "foo\n\n" }),
@@ -173,5 +241,16 @@ describe("parsed", () => {
     const again = parsed("# kept");
     expect(again).not.toBe(first);
     expect(again).toStrictEqual(first);
+  });
+
+  it("parses a text again when it comes with other images", () => {
+    const said = "![shot](/a.png)";
+    const link = parse(said);
+    const withA = parse(said, [at("/a.png", "a")]);
+    const withB = parse(said, [at("/a.png", "b")]);
+    expect(parsed(said)).toStrictEqual(link);
+    expect(parsed(said, [at("/a.png", "a")])).toStrictEqual(withA);
+    expect(parsed(said, [at("/a.png", "b")])).toStrictEqual(withB);
+    expect(new Set([link, withA, withB].map((blocks) => JSON.stringify(blocks))).size).toBe(3);
   });
 });

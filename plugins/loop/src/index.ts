@@ -13,7 +13,7 @@ import { LoopApi } from "./api.ts";
 import { archivedRuns } from "./archived-runs.ts";
 import { deletion, refusal } from "./deletion.ts";
 import { deliveryOf, entriesOf, type Sender } from "./delivery.ts";
-import { type Input, newEntry } from "./entry.ts";
+import { type Input, interrupted, newEntry } from "./entry.ts";
 import type { InputId } from "./input-id.ts";
 import { recovery } from "./run/recover.ts";
 import { renderSession } from "./request/render.ts";
@@ -229,7 +229,7 @@ export const loop = Plugin.define(LoopApi, {
         interrupt: {
           run: ({ session }) =>
             Effect.gen(function* () {
-              const ended = yield* endOpenRun(session, { _tag: "Interrupted" });
+              const ended = yield* endOpenRun(session, interrupted, fibers.held);
               if (ended._tag === "NoOpenRun") {
                 yield* fibers.stop(session, ended.last ?? undefined);
                 return { _tag: "Idle" } as const;
@@ -259,7 +259,7 @@ export const loop = Plugin.define(LoopApi, {
                     entries:
                       state._tag === "Open"
                         ? [
-                            newEntry.runEnd({ _tag: "Interrupted" }),
+                            ...(yield* fibers.held.ending(session, state.start, interrupted)),
                             newEntry.archive(archived, unchangedSince),
                           ]
                         : [newEntry.archive(archived, unchangedSince)],

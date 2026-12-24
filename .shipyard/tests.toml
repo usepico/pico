@@ -64,6 +64,15 @@ pi-process = [
   "packages/kernel-api/src/**",
   "bun.lock",
 ]
+# runs pico/images on a kernel, on a FIFO that mkfifo makes
+images-fifo = [
+  "plugins/images/**",
+  "plugins/loop/**",
+  "plugins/transcript/**",
+  "packages/kernel/src/**",
+  "packages/kernel-api/src/**",
+  "bun.lock",
+]
 # runs pico/files on a kernel in a bun process of its own, and on a FIFO that mkfifo makes, with the
 # packages it loads
 files-process = [
@@ -366,6 +375,7 @@ mutants = [
 catchwire-copy = ["test:all scripts/catchwire-copy.test.ts"]
 lint-script = ["test:all scripts/lint-script.test.ts"]
 pi-process = ["test:all plugins/pi/src/own-process.test.ts"]
+images-fifo = ["test:all plugins/images/src/fifo.test.ts"]
 files-process = ["test:all plugins/files/src/own-process.test.ts plugins/files/src/fifo.test.ts"]
 shell-process = [
   "test:all plugins/shell/src/run.test.ts plugins/shell/src/loop.test.ts plugins/shell/src/restart.test.ts plugins/shell/src/handoff.test.ts plugins/shell/src/wrapper.test.ts",
@@ -394,7 +404,7 @@ desktop-electron = [
   "test:large plugins/ui/desktop/src/app.large.test.ts plugins/ui/desktop/src/layout.large.test.ts plugins/ui/desktop/src/close.large.test.ts plugins/ui/desktop/src/focus.large.test.ts plugins/ui/desktop/src/menu.large.test.ts plugins/ui/desktop/src/fallback.large.test.ts",
 ]
 conversation-electron = [
-  "test:large plugins/ui/desktop/src/conversation.large.test.ts plugins/ui/desktop/src/theme.large.test.ts plugins/ui/desktop/src/markdown.large.test.ts plugins/ui/desktop/src/conversation-crash.large.test.ts plugins/ui/desktop/src/conversation-content.large.test.ts plugins/ui/desktop/src/images.large.test.ts plugins/ui/desktop/src/conversation-drop.large.test.ts plugins/ui/desktop/src/model-switch.large.test.ts",
+  "test:large plugins/ui/desktop/src/conversation.large.test.ts plugins/ui/desktop/src/theme.large.test.ts plugins/ui/desktop/src/markdown.large.test.ts plugins/ui/desktop/src/conversation-crash.large.test.ts plugins/ui/desktop/src/conversation-content.large.test.ts plugins/ui/desktop/src/images.large.test.ts plugins/ui/desktop/src/conversation-drop.large.test.ts plugins/ui/desktop/src/model-switch.large.test.ts plugins/ui/desktop/src/reply-images.large.test.ts",
 ]
 relay-wrangler = ["test:all packages/relay-service/src/wrangler.test.ts"]
 relay-browser = ["test:large packages/relay-service/src/browser.large.test.ts"]

@@ -16,5 +16,7 @@ export const MarkdownView = Html.component({
   view: (h) =>
     h.div
       .class(styles.markdown)
-      .children(LevelView(h, { key: "blocks", props: { blocks: parsed(h.props.text) } })),
+      .children(
+        LevelView(h, { key: "blocks", props: { blocks: parsed(h.props.text, h.props.images) } }),
+      ),
 });

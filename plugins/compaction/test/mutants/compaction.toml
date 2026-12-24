@@ -418,3 +418,10 @@ file = 'plugins/compaction/src/compact.ts'
 find = '      if ((yield* originOf(session)) !== start.origin) return dropped("Deleted");'
 replace = ''
 catcher = { test = 'plugins/compaction/src/compact.test.ts', title = 'while a compact that started during the delete runs, keeps its summary out of the session created again with the same id, and the compact answers Dropped Deleted' }
+
+[[mutant]]
+id = 'compaction: a later request sends the images of the first message with the summary'
+file = 'plugins/compaction/src/collapse.ts'
+find = 'data: { from, text: summaryText(summary) }'
+replace = 'data: { ...entry.data, from, text: summaryText(summary) }'
+catcher = { test = 'plugins/compaction/src/compact.test.ts', title = "summarizes a session whose only message is an image without a text, and the next run's request sends the summary in place of the image" }

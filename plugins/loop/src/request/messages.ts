@@ -41,8 +41,19 @@ const unanswered = (parts: ReadonlyArray<ReplyPart>): Unanswered => {
   return { calls, byId };
 };
 
-const spoken = ({ from, text, notice }: typeof Input.Type) =>
-  notice ? `[from ${from}]\n${text}` : text;
+const imageParts = (images: ReadonlyArray<ImageRef>) =>
+  images.map((image) => ({ type: "image" as const, ...image }));
+
+const inputMessage = ({ from, text, images = [], notice }: typeof Input.Type): Message => {
+  const spoken = notice ? `[from ${from}]\n${text}` : text;
+  return {
+    role: "user",
+    parts: [
+      ...(spoken === "" && images.length > 0 ? [] : [{ type: "text" as const, text: spoken }]),
+      ...imageParts(images),
+    ],
+  };
+};
 
 const resultMessage = (
   call: ToolCallId,
@@ -53,7 +64,7 @@ const resultMessage = (
   role: "result",
   call,
   failed,
-  parts: [{ type: "text", text }, ...images.map((image) => ({ type: "image" as const, ...image }))],
+  parts: [{ type: "text", text }, ...imageParts(images)],
 });
 
 const ascending = (said: ReadonlyArray<Said>) =>
@@ -143,10 +154,7 @@ export const messagesOf = (entries: ReadonlyArray<LoopEntry>): ReadonlyArray<Mes
     if (isForeign(entry)) continue;
     switch (entry.kind) {
       case "input":
-        wait({
-          seq: entry.seq,
-          message: { role: "user", parts: [{ type: "text", text: spoken(entry.data) }] },
-        });
+        wait({ seq: entry.seq, message: inputMessage(entry.data) });
         break;
       case "model-result":
         reply(entry.data);

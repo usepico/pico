@@ -172,6 +172,14 @@ export const daemonDouble = Effect.gen(function* () {
   };
 });
 
+export const imageOf = (hash: string, width = 40, height = 20) => ({
+  session: s1,
+  hash: hash.repeat(64),
+  mime: "image/png",
+  width,
+  height,
+});
+
 // A daemon whose pico/images/read answers one byte for each image, and the hashes it was asked for.
 export const withImages = (double: Effect.Success<typeof daemonDouble>) => {
   const read: Array<string> = [];

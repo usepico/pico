@@ -9,6 +9,7 @@
     "./ui": "./src/ui.ts"
   },
   "dependencies": {
+    "@usepico/images": "workspace:*",
     "@usepico/kernel-api": "workspace:*",
     "@usepico/loop": "workspace:*",
     "@usepico/transcript": "workspace:*",

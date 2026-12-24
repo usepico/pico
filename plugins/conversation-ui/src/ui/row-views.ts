@@ -15,10 +15,10 @@ import { modelSwitchView } from "./model-switch.ts";
 import { RowListView, textLine } from "./row-list.ts";
 import styles from "./row-views.module.css";
 import { missingText, readsContent, StepsContent } from "./steps-content.ts";
+import { User } from "./user-row.ts";
 
 const RowProps = Schema.Struct({ row: Row });
 
-const Text = Schema.Struct({ text: Schema.String });
 const Thought = Schema.Struct({ text: Schema.optionalKey(Schema.String) });
 const Steps = Schema.Struct({
   items: Schema.Array(Row),
@@ -48,40 +48,11 @@ const dataOf =
   (row: Row) =>
     Option.getOrUndefined(Schema.decodeOption(schema)(row.data)) as S["Type"] | undefined;
 
-const textData = dataOf(Text);
 const replyData = dataOf(Markdown.props);
 const thoughtData = dataOf(Thought);
 const stepsData = dataOf(Steps);
 const toolCallData = dataOf(ToolCall);
 const runEndData = dataOf(RunEnd);
-
-const messageView =
-  (label: string, box: string | undefined, text: string | undefined) =>
-  (h: Html.H<never>, row: Row) => {
-    const data = textData(row);
-    return data === undefined
-      ? textLine(h, row)
-      : h.div
-          .class(box)
-          .attr("aria-label", label)
-          .children(
-            h.strong.class(styles.hidden).children(label),
-            h.p.class(text).children(data.text),
-          );
-  };
-
-const userView = messageView("User", styles.user, styles.bubble);
-
-const User = Html.component({
-  name: "UserRow",
-  props: RowProps,
-  model: Schema.Struct({}),
-  message: Schema.Never,
-}).make({
-  init: () => ({}),
-  update: ($) => $.model,
-  view: (h) => userView(h, h.props.row),
-});
 
 const Assistant = Html.component({
   name: "AssistantRow",

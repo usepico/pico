@@ -200,6 +200,7 @@
     "plugins/composer-ui": {
       "name": "@usepico/composer-ui",
       "dependencies": {
+        "@usepico/images": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
         "@usepico/loop": "workspace:*",
         "@usepico/transcript": "workspace:*",

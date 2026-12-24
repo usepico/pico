@@ -22,8 +22,8 @@ catcher = { test = 'plugins/loop/src/send.test.ts', title = "an input whose writ
 [[mutant]]
 id = 'loop: send stamps the input as sent by the loop'
 file = 'plugins/loop/src/index.ts'
-find = 'deliver(session, id, { from: call.by, text }, "send")'
-replace = 'deliver(session, id, { from: LoopApi.name, text }, "send")'
+find = 'sentInput(session, { from: call.by, ...said })'
+replace = 'sentInput(session, { from: LoopApi.name, ...said })'
 catcher = { test = 'plugins/loop/src/send.test.ts', title = 'writes the input and a run-start, answers Sent before the model answers, and the run writes the reply and Done; a resend answers Duplicate, an input id that is not a ULID is refused, and both write nothing; a session that does not exist answers NoSession' }
 
 [[mutant]]
@@ -1805,9 +1805,12 @@ catcher = { test = 'plugins/loop/src/run/tool-calls.test.ts', title = 'is writte
 id = 'loop: a tool-result entry has no images'
 file = 'plugins/loop/src/entry.ts'
 find = '''
+  output: Schema.optionalKey(Schema.Json),
   images: Schema.optionalKey(Schema.Array(ImageRef)),
 '''
-replace = ''
+replace = '''
+  output: Schema.optionalKey(Schema.Json),
+'''
 catcher = { test = 'plugins/loop/src/run/tool-calls.test.ts', title = 'is written with them, and the request and a render send them after its text' }
 
 [[mutant]]
@@ -1895,3 +1898,77 @@ file = 'plugins/loop/src/run/run-fibers.ts'
 find = 'drive(run, offer, held)'
 replace = 'drive(run, offer, heldReplies())'
 catcher = { test = 'plugins/loop/src/run/reply-hook.test.ts', title = 'an interrupt during it stops the handler, writes the reply without images right before the run-end, and runs none of its calls, which the next request answers as interrupted' }
+
+[[mutant]]
+id = 'loop: send drops the images'
+file = 'plugins/loop/src/sent-input.ts'
+find = '...(images.length > 0 && { images })'
+replace = ''
+catcher = { test = 'plugins/loop/src/send-images.test.ts', title = 'writes the references on the input, and the request and a render hold one user message with the text and then the images in their order; a resend answers Duplicate and writes nothing' }
+
+[[mutant]]
+id = 'loop: send without images writes an empty list of them'
+file = 'plugins/loop/src/sent-input.ts'
+find = '...(images.length > 0 && { images })'
+replace = 'images'
+catcher = { test = 'plugins/loop/src/send-images.test.ts', title = 'leaves an empty text out of the message beside an image, and keeps it without one, where an empty list of images writes the same entry as none' }
+
+[[mutant]]
+id = 'loop: send takes an image of another session'
+file = 'plugins/loop/src/sent-input.ts'
+find = 'image.session !== session'
+replace = 'false'
+catcher = { test = 'plugins/loop/src/send-images.test.ts', title = 'fails for an image of another session, also beside one of its own, and writes nothing' }
+
+[[mutant]]
+id = "loop: send looks only at the first image's session"
+file = 'plugins/loop/src/sent-input.ts'
+find = 'images.find((image)'
+replace = 'images.slice(0, 1).find((image)'
+catcher = { test = 'plugins/loop/src/send-images.test.ts', title = 'fails for an image of another session, also beside one of its own, and writes nothing' }
+
+[[mutant]]
+id = 'loop: the images of an input stand before its text'
+file = 'plugins/loop/src/request/messages.ts'
+find = '''
+      ...(spoken === "" && images.length > 0 ? [] : [{ type: "text" as const, text: spoken }]),
+      ...imageParts(images),
+'''
+replace = '''
+      ...imageParts(images),
+      ...(spoken === "" && images.length > 0 ? [] : [{ type: "text" as const, text: spoken }]),
+'''
+catcher = { test = 'plugins/loop/src/send-images.test.ts', title = 'writes the references on the input, and the request and a render hold one user message with the text and then the images in their order; a resend answers Duplicate and writes nothing' }
+
+[[mutant]]
+id = 'loop: an image without a text goes with an empty text'
+file = 'plugins/loop/src/request/messages.ts'
+find = 'spoken === "" && images.length > 0'
+replace = 'false'
+catcher = { test = 'plugins/loop/src/send-images.test.ts', title = 'leaves an empty text out of the message beside an image, and keeps it without one, where an empty list of images writes the same entry as none' }
+
+[[mutant]]
+id = 'loop: an input without text or images makes an empty message'
+file = 'plugins/loop/src/request/messages.ts'
+find = 'spoken === "" && images.length > 0'
+replace = 'spoken === ""'
+catcher = { test = 'plugins/loop/src/send-images.test.ts', title = 'leaves an empty text out of the message beside an image, and keeps it without one, where an empty list of images writes the same entry as none' }
+
+[[mutant]]
+id = 'loop: send leaves out of its input the images it was given'
+file = 'plugins/loop/src/api.ts'
+find = '''
+        text: Schema.String,
+        images: Schema.optionalKey(Schema.Array(ImageRef)),
+'''
+replace = '''
+        text: Schema.String,
+'''
+catcher = { test = 'plugins/loop/src/send-images.test.ts', title = 'writes the references on the input, and the request and a render hold one user message with the text and then the images in their order; a resend answers Duplicate and writes nothing' }
+
+[[mutant]]
+id = 'loop: send dies on an input it wrote'
+file = 'plugins/loop/src/delivery.ts'
+find = 'answer._tag === "Held"'
+replace = 'answer._tag !== "Held"'
+catcher = { test = 'plugins/loop/src/send-images.test.ts', title = 'writes the references on the input, and the request and a render hold one user message with the text and then the images in their order; a resend answers Duplicate and writes nothing' }

@@ -38,9 +38,9 @@ catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = 'splits a
 [[mutant]]
 id = 'conversation-ui: an input does not end the steps before it'
 file = 'plugins/conversation-ui/src/rows.ts'
-find = '''          : row(rowTypes.user, each.key, each.seqs, { text: entry.data.text }),
+find = '''          : row(rowTypes.user, each.key, each.seqs, Struct.pick(entry.data, ["text", "images"])),
         at,'''
-replace = '''          : row(rowTypes.user, each.key, each.seqs, { text: entry.data.text }),
+replace = '''          : row(rowTypes.user, each.key, each.seqs, Struct.pick(entry.data, ["text", "images"])),
         undefined,'''
 catcher = { test = 'plugins/conversation-ui/src/rows.test.ts', title = 'leaves the steps open while no reply, next input or run-end follows them, and closes them at the input or run-end that does' }
 
@@ -267,14 +267,14 @@ catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness 
 
 [[mutant]]
 id = "conversation-ui: the user's message is not a bubble"
-file = 'plugins/conversation-ui/src/ui/row-views.ts'
-find = 'messageView("User", styles.user, styles.bubble)'
-replace = 'messageView("User", styles.user, styles.assistant)'
+file = 'plugins/conversation-ui/src/ui/user-row.ts'
+find = 'h.p.class(styles.bubble).children(text)'
+replace = 'h.p.class(styles.user).children(text)'
 catcher = { test = 'plugins/ui/desktop/src/theme.large.test.ts', harness = 'vitest-large', title = "follows the system appearance with pico/ui's default tokens, on the page, the user's message and the session tree" }
 
 [[mutant]]
 id = "conversation-ui: the user's bubble is not on the card color"
-file = 'plugins/conversation-ui/src/ui/row-views.module.css'
+file = 'plugins/conversation-ui/src/ui/user-row.module.css'
 find = '''
   border-radius: var(--radius);
   background: var(--card);
@@ -287,9 +287,9 @@ catcher = { test = 'plugins/ui/desktop/src/theme.large.test.ts', harness = 'vite
 
 [[mutant]]
 id = "conversation-ui: a row its view cannot read takes another class than a row no plugin draws"
-file = 'plugins/conversation-ui/src/ui/row-views.ts'
-find = '      ? textLine(h, row)'
-replace = '      ? h.p.class(styles.fallback).children(textOf(row))'
+file = 'plugins/conversation-ui/src/ui/user-row.ts'
+find = 'return textLine(h, h.props.row);'
+replace = 'return h.p.class(styles.missing).children(textLine(h, h.props.row));'
 catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'shows a row whose data its RowView cannot read as the same line, in the same style, as a row no plugin draws' }
 
 [[mutant]]
@@ -708,3 +708,80 @@ file = 'plugins/conversation-ui/src/ui/row-views.ts'
 find = '        props: data,'
 replace = '        props: { text: data.text },'
 catcher = { test = 'plugins/conversation-ui/src/reply-images.test.ts', title = "shows the images of a reply where its texts have them, each row from the reply's references, and an image the reply keeps no reference for as a link" }
+
+[[mutant]]
+id = "conversation-ui: a sent message's images are left out"
+file = 'plugins/conversation-ui/src/rows.ts'
+find = 'Struct.pick(entry.data, ["text", "images"])'
+replace = 'Struct.pick(entry.data, ["text"])'
+catcher = { test = 'plugins/conversation-ui/src/sent-images.test.ts', title = "gives the user's row the references of the images, and no images when none were sent" }
+
+[[mutant]]
+id = "conversation-ui: an image that is twice in a sent message shows once"
+file = 'plugins/conversation-ui/src/ui/user-row.ts'
+find = 'key: `image ${index}`,'
+replace = 'key: `image ${image.hash}`,'
+catcher = { test = 'plugins/conversation-ui/src/sent-images.test.ts', title = 'shows the images of a sent message above its text in the order sent, also one that is there twice, at most 320 px tall in their own shape and never larger than they are' }
+
+[[mutant]]
+id = "conversation-ui: a tall sent image is drawn at its own height"
+file = 'plugins/conversation-ui/src/ui/user-row.ts'
+find = 'Math.min(width, (maxHeight * width) / height);'
+replace = 'width;'
+catcher = { test = 'plugins/conversation-ui/src/sent-images.test.ts', title = 'shows the images of a sent message above its text in the order sent, also one that is there twice, at most 320 px tall in their own shape and never larger than they are' }
+
+[[mutant]]
+id = "conversation-ui: a small sent image is drawn larger than it is"
+file = 'plugins/conversation-ui/src/ui/user-row.ts'
+find = 'Math.min(width, (maxHeight * width) / height);'
+replace = '(maxHeight * width) / height;'
+catcher = { test = 'plugins/conversation-ui/src/sent-images.test.ts', title = 'shows the images of a sent message above its text in the order sent, also one that is there twice, at most 320 px tall in their own shape and never larger than they are' }
+
+[[mutant]]
+id = "conversation-ui: a narrow sent image is a little taller than 320 px"
+file = 'plugins/conversation-ui/src/ui/user-row.ts'
+find = '(maxHeight * width) / height);'
+replace = 'Math.ceil((maxHeight * width) / height));'
+catcher = { test = 'plugins/conversation-ui/src/sent-images.test.ts', title = 'keeps a narrow image within 320 px, whose width for that is no whole number of pixels' }
+
+[[mutant]]
+id = "conversation-ui: a sent image without text shows an empty bubble"
+file = 'plugins/conversation-ui/src/ui/user-row.ts'
+find = '(text !== "" || images.length === 0) &&'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/sent-images.test.ts', title = 'shows a message that is only an image without an empty text' }
+
+[[mutant]]
+id = "conversation-ui: a sent image shows nothing while images-ui is off"
+file = 'plugins/conversation-ui/src/ui/user-row.ts'
+find = 'h.p.class(styles.missing).children("The image is not available")'
+replace = 'h.p.class(styles.missing)'
+catcher = { test = 'plugins/conversation-ui/src/sent-images.test.ts', title = 'says that the image is not available while no plugin draws images' }
+
+[[mutant]]
+id = 'conversation-ui: a sent image is as tall as its width lets it be'
+file = 'plugins/conversation-ui/src/ui/user-row.module.css'
+find = 'max-width: min(80%, var(--image-width));'
+replace = 'max-width: 80%;'
+catcher = { test = 'plugins/ui/desktop/src/sent-images.large.test.ts', harness = 'vitest-large', title = 'sends a pasted, a dropped and a picked image with the text in one user message, shows them above it within 320 px and the row, also after pico and the window restart, and deletes them with the session' }
+
+[[mutant]]
+id = 'conversation-ui: a sent message stands on the left'
+file = 'plugins/conversation-ui/src/ui/user-row.module.css'
+find = 'align-items: flex-end;'
+replace = 'align-items: flex-start;'
+catcher = { test = 'plugins/ui/desktop/src/sent-images.large.test.ts', harness = 'vitest-large', title = 'sends a pasted, a dropped and a picked image with the text in one user message, shows them above it within 320 px and the row, also after pico and the window restart, and deletes them with the session' }
+
+[[mutant]]
+id = 'conversation-ui: the line of an image that could not be loaded is as narrow as the image'
+file = 'plugins/conversation-ui/src/ui/user-row.module.css'
+find = '.image:has([role], .missing) {'
+replace = '.image:has(.missing) {'
+catcher = { test = 'plugins/ui/desktop/src/sent-images.large.test.ts', harness = 'vitest-large', title = 'keeps a message with an image that was attached and sent while pico is away, and sends it once by Retry when pico is back; an image whose file is gone shows and goes to the model as a line that says so, and shows as a line of its own once pico/images-ui is off' }
+
+[[mutant]]
+id = 'conversation-ui: the line in place of an image while pico/images-ui is off is as narrow as the image'
+file = 'plugins/conversation-ui/src/ui/user-row.module.css'
+find = '.image:has([role], .missing) {'
+replace = '.image:has([role]) {'
+catcher = { test = 'plugins/ui/desktop/src/sent-images.large.test.ts', harness = 'vitest-large', title = 'keeps a message with an image that was attached and sent while pico is away, and sends it once by Retry when pico is back; an image whose file is gone shows and goes to the model as a line that says so, and shows as a line of its own once pico/images-ui is off' }

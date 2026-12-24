@@ -12,7 +12,7 @@ import { type Seq, type SessionId, TranscriptApi } from "@usepico/transcript/api
 import { LoopApi } from "./api.ts";
 import { archivedRuns } from "./archived-runs.ts";
 import { deletion, refusal } from "./deletion.ts";
-import { deliveryOf, entriesOf, type Sender } from "./delivery.ts";
+import { deliveryOf, entriesOf, notHeld, type Sender } from "./delivery.ts";
 import { type Input, interrupted, newEntry } from "./entry.ts";
 import type { InputId } from "./input-id.ts";
 import { recovery } from "./run/recover.ts";
@@ -28,6 +28,7 @@ import {
   sessionModel,
   stateOf,
 } from "./run/run-marks.ts";
+import { sentInput } from "./sent-input.ts";
 import { sessionGates } from "./session-gate.ts";
 
 export const loop = Plugin.define(LoopApi, {
@@ -156,14 +157,9 @@ export const loop = Plugin.define(LoopApi, {
             }),
         },
         send: {
-          run: ({ session, id, text }, call) =>
-            alone(
-              session,
-              Effect.flatMap(deliver(session, id, { from: call.by, text }, "send"), (answer) =>
-                answer._tag === "Held"
-                  ? Effect.die("pico/loop held a send, which starts a run on a held session")
-                  : Effect.succeed(answer),
-              ),
+          run: ({ session, id, ...said }, call) =>
+            Effect.flatMap(sentInput(session, { from: call.by, ...said }), (input) =>
+              alone(session, Effect.flatMap(deliver(session, id, input, "send"), notHeld)),
             ),
         },
         notify: {

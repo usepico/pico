@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Schema from "effect/Schema";
 import { type ActionFailed, Actions } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { RewindApi } from "@usepico/rewind/api";
@@ -110,6 +111,46 @@ describe("pico/compaction/compact", () => {
           expect(summaryOf(said)).toHaveLength(1);
           expect(said[0]).toContain("SUMMARY-2");
           expect(said.slice(1)).toEqual(["user: fourth"]);
+        }),
+      ),
+  );
+
+  it.effect(
+    "summarizes a session whose only message is an image without a text, and the next run's request sends the summary in place of the image",
+    () =>
+      withKernel((kit) =>
+        Effect.gen(function* () {
+          yield* create();
+          const image = {
+            session: S1,
+            hash: "a".repeat(64),
+            mime: "image/png",
+            width: 40,
+            height: 30,
+          } as const;
+          const input = yield* Schema.decodeEffect(LoopApi.actions.send.input)({
+            session: S1,
+            id: "01KDVDNAZ9GMVY4WD7SY5WWXH1",
+            text: "",
+            images: [image],
+          }).pipe(Effect.orDie);
+          yield* Actions.call(LoopApi.actions.send, input);
+          yield* kit.answer(text("A shelf."));
+          yield* untilRunEnds(1);
+          const compacting = yield* Effect.forkChild(compact());
+          const asked = yield* kit.answer(text("SUMMARY-1"));
+          expect(asked.messages[0]).toStrictEqual({
+            role: "user",
+            parts: [{ type: "image", ...image }],
+          });
+          expect(yield* Fiber.join(compacting)).toMatchObject({ _tag: "Compacted" });
+          yield* kit.send(2, "second");
+          const next = yield* kit.answer(text("two"));
+          expect(next.messages.map(({ parts }) => parts.map(({ type }) => type))).toStrictEqual([
+            ["text"],
+            ["text"],
+          ]);
+          expect(shown(next.messages)[0]).toContain("SUMMARY-1");
         }),
       ),
   );

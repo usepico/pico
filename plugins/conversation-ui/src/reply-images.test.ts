@@ -6,16 +6,9 @@ import { settled } from "@usepico/composer-ui/testing";
 import { s1 } from "@usepico/conversation-ui/testing";
 import { imagesUi } from "@usepico/images-ui/testing";
 import { markdownUi } from "@usepico/markdown-ui/testing";
-import { daemonDouble, reply, said, show, withImages } from "../test/conversation.ts";
+import { daemonDouble, imageOf, reply, said, show, withImages } from "../test/conversation.ts";
 
-const imageAt = (path: string, hash: string) => ({
-  path,
-  session: s1,
-  hash: hash.repeat(64),
-  mime: "image/png",
-  width: 40,
-  height: 20,
-});
+const imageAt = (path: string, hash: string) => ({ path, ...imageOf(hash) });
 
 it.effect(
   "shows the images of a reply where its texts have them, each row from the reply's references, and an image the reply keeps no reference for as a link",

@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
@@ -451,7 +452,7 @@ describe("buildPlugin", () => {
     expect(statSync(join(built.dir, "native", addon)).size).toBeGreaterThan(1024 * 1024);
   }, 60_000);
 
-  it("builds each plugin of this checkout whose package.json names a pico.files hook under one version however often it builds", async () => {
+  it("builds each plugin of this checkout whose package.json names a pico.files hook under one version, in this process and in a new one", async () => {
     const hooked = readdirSync(join(repo, "plugins"))
       .map((name) => join(repo, "plugins", name))
       .filter((dir) => {
@@ -465,10 +466,12 @@ describe("buildPlugin", () => {
     for (const plugin of hooked) {
       const dir = out();
       const { version } = await buildPlugin(plugin, dir);
-      expect({ plugin, version: (await buildPlugin(plugin, dir)).version }).toEqual({
-        plugin,
-        version,
-      });
+      const again = execFileSync(
+        process.execPath,
+        [join(import.meta.dirname, "build-plugin.ts"), plugin, "--out", dir],
+        { encoding: "utf8" },
+      );
+      expect({ plugin, version: again.trim() }).toEqual({ plugin, version });
     }
   }, 120_000);
 });

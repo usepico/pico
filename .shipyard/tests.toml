@@ -244,6 +244,17 @@ disk-plugins-process = [
   "plugins/**",
   "bun.lock",
 ]
+# builds this checkout's plugins whose package.json names a pico.files hook with scripts/build-plugin.ts
+# in bun processes of their own
+plugin-rebuild = [
+  "scripts/build-plugin.ts",
+  "scripts/bundle/**",
+  "plugins/**",
+  "packages/kernel-api/src/**",
+  "packages/kernel-api/package.json",
+  "packages/sqlite/src/**",
+  "bun.lock",
+]
 # runs git and bun build --compile through scripts/build-runtime.ts, then the binary it builds from the
 # same code, on homes with plugin fixtures that scripts/build-plugin.ts builds and this checkout's
 # plugins that scripts/install-plugins.ts installs
@@ -349,6 +360,7 @@ runtime-process = [
   "test:all packages/runtime/src/daemon.test.ts packages/runtime/src/cli.test.ts packages/runtime/src/stop.test.ts",
 ]
 disk-plugins-process = ["test:all packages/runtime/src/disk-plugins.test.ts"]
+plugin-rebuild = ["test:all scripts/build-plugin.test.ts"]
 runtime-build = ["test:all packages/runtime/src/compiled.test.ts scripts/build-runtime.test.ts"]
 lifecycle-process = ["test:all packages/runtime/src/lifecycle/lifecycle.test.ts"]
 shell-lifecycle = ["test:all packages/runtime/src/lifecycle/shell.test.ts"]

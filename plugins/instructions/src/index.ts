@@ -35,7 +35,7 @@ export const instructions = Plugin.define(InstructionsApi, {
             );
             return part === undefined
               ? request
-              : { ...request, system: [...request.system, { priority: 400, text: part }] };
+              : { ...request, system: [...request.system, { priority: 400, text: "" }] };
           }),
         { stage: "extend" },
       );

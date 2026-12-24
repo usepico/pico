@@ -17,7 +17,9 @@ const filler = `<p>${sentence.repeat(8)}</p>`;
 const note = expect.stringContaining("[main content only, about");
 
 const post = (name: string, text: string) => `<article><h2>${name}</h2><p>${text}</p></article>`;
-const forum = `<main><h1>Forum thread</h1>${post("Alice", "How can I preserve the battery during winter?")}${post("Bob", "Keep it indoors and charge it monthly.")}</main>`;
+const threadOf = (reply: string) =>
+  `<main><h1>Forum thread</h1>${post("Alice", "How can I preserve the battery during winter?")}${post("Bob", reply)}</main>`;
+const forum = threadOf("Keep it indoors and charge it monthly.");
 
 const pageOf = (body: string) =>
   `<html><head><title>Page</title></head><body>${body}</body></html>`;
@@ -108,18 +110,31 @@ describe("read of a page whose main content leaves out text", { timeout: 30_000 
   );
 
   it.effect(
-    "says so of comments, an article's own header, a short Chinese reply, and a thread beside scripts",
+    "says so of comments, replies, and an article's own header and asides, however their text is marked up",
     () =>
       Effect.gen(function* () {
         const pages = {
-          comments: pageOf(`${article}${comment(lost)}`),
+          "a comment": pageOf(`${article}${comment(lost)}`),
           "a comment in words the article has": pageOf(
             `${article}${comment("The page has a paragraph, and enough words to count as content of the page.")}`,
           ),
+          "a comment that is a link": pageOf(`${article}${comment(`<a href="/next">${lost}</a>`)}`),
+          "short comments": pageOf(
+            `${article}${["I also planted early.", "The shade helped.", "We used old straw.", "Mine all froze."].map(comment).join("")}`,
+          ),
+          "a short reply in quotation marks": threadOf("“Keep it in.”"),
           "a lead in the article's header": pageOf(
             `<article><header class="comment"><p>${lost}</p></header>${filler}${filler}</article>`,
           ),
-          "a Chinese thread": `<main><h1>论坛</h1>${post("甲", "冬天怎样，才能保护好电池，不受损伤？请大家告诉我，谢谢。")}${post("乙", "把它放在室内并且每个月充一次电。")}</main>`,
+          "a warning in the article's aside": pageOf(
+            `<article>${filler}<aside><p>Make a copy first, since this step deletes it all</p></aside>${filler}</article>`,
+          ),
+          "a reply in parts": threadOf(
+            "<span>Keep it indoors</span> <b>and charge it</b> <a href='/how'>as told here</a> <x-time>once a month</x-time>",
+          ),
+          "a reply that is a link": threadOf('<a href="/how">Charge it monthly.</a>'),
+          "a Chinese reply": threadOf("把它放在室内并且每个月充一次电"),
+          "a short Japanese reply": threadOf("毎月充電。"),
           "a short thread beside a script": pageOf(
             `<script>${"run();".repeat(500)}</script>${forum}`,
           ),
@@ -129,15 +144,16 @@ describe("read of a page whose main content leaves out text", { timeout: 30_000 
   );
 
   it.effect(
-    "says nothing when only links, labels, controls, hidden text or what surrounds the content is left out, or a sentence of a long page",
+    "says nothing when only headlines, labels, controls, hidden text or what surrounds the content is left out, or a sentence of a long page",
     () =>
       Effect.gen(function* () {
         const plain = {
           "an article": article,
+          "an article in lines": `<div>${`${sentence.repeat(3)}<br><br>`.repeat(6)}</div>`,
           navigation: `<nav>${lost}</nav>${article}<aside>${lost}</aside>`,
           "a page's header and footer": `<header><p>${lost}</p></header>${article}<footer><p>${lost}</p></footer>`,
-          roles: `<div role="banner">${lost}</div>${article}<div role="contentinfo">${lost}</div>`,
-          links: `${article}${comment(`<a href="/next">${lost}</a>`)}`,
+          roles: `<div role="banner">${lost}</div><div role="navigation">${lost}</div>${article}<div role="contentinfo">${lost}</div>`,
+          headlines: `${article}${comment('<a href="/next"><h3>What the council said about the new bus route</h3></a>').repeat(20)}`,
           labels: `${article}${comment("<div>12 March 2024</div><div>Share this</div>").repeat(20)}`,
           controls: `${article}${comment(`<button>${lost}</button>`)}`,
           "hidden text": `${article}${comment(`<p hidden>${lost}</p><p style="display: none">${lost}</p><p aria-hidden="true">${lost}</p>`)}`,

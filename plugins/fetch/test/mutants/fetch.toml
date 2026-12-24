@@ -419,7 +419,7 @@ id = 'fetch: a page that leaves out one sentence of many says so'
 file = 'plugins/fetch/src/converter/html.ts'
 find = 'negligible = 0.035'
 replace = 'negligible = 0'
-catcher = { test = 'plugins/fetch/src/whole-page.test.ts', title = 'says nothing when only links, labels, controls, hidden text or what surrounds the content is left out, or a sentence of a long page' }
+catcher = { test = 'plugins/fetch/src/whole-page.test.ts', title = 'says nothing when only headlines, labels, controls, hidden text or what surrounds the content is left out, or a sentence of a long page' }
 
 [[mutant]]
 id = 'fetch: the note names the share that is left out'
@@ -444,89 +444,7 @@ find = '''
 replace = '''
   if (left > negligible && !scripted)
 '''
-catcher = { test = 'plugins/fetch/src/whole-page.test.ts', title = "says so of comments, an article's own header, a short Chinese reply, and a thread beside scripts" }
-
-[[mutant]]
-id = 'fetch: text that links hold counts as left out'
-file = 'plugins/fetch/src/converter/left-out.ts'
-find = 'node.localName === "a" || '
-replace = ''
-catcher = { test = 'plugins/fetch/src/whole-page.test.ts', title = 'says nothing when only links, labels, controls, hidden text or what surrounds the content is left out, or a sentence of a long page' }
-
-[[mutant]]
-id = 'fetch: labels and dates count as left out'
-file = 'plugins/fetch/src/converter/left-out.ts'
-find = 'shortest = 20'
-replace = 'shortest = 0'
-catcher = { test = 'plugins/fetch/src/whole-page.test.ts', title = 'says nothing when only links, labels, controls, hidden text or what surrounds the content is left out, or a sentence of a long page' }
-
-[[mutant]]
-id = 'fetch: a Chinese character counts as one letter'
-file = 'plugins/fetch/src/converter/left-out.ts'
-find = 'Bun.stringWidth(words.join(""))'
-replace = 'words.join("").length'
-catcher = { test = 'plugins/fetch/src/whole-page.test.ts', title = "says so of comments, an article's own header, a short Chinese reply, and a thread beside scripts" }
-
-[[mutant]]
-id = 'fetch: the header of an article is taken for that of its page'
-file = 'plugins/fetch/src/converter/left-out.ts'
-find = '''
- &&
-  element.closest("article, main, section, [role=main]") === null'''
-replace = ''
-catcher = { test = 'plugins/fetch/src/whole-page.test.ts', title = "says so of comments, an article's own header, a short Chinese reply, and a thread beside scripts" }
-
-[[mutant]]
-id = 'fetch: the header and footer of a page count as its text'
-file = 'plugins/fetch/src/converter/left-out.ts'
-find = '''
- ||
-  isOfPage(element)'''
-replace = ''
-catcher = { test = 'plugins/fetch/src/whole-page.test.ts', title = 'says nothing when only links, labels, controls, hidden text or what surrounds the content is left out, or a sentence of a long page' }
-
-[[mutant]]
-id = 'fetch: elements with the role of navigation or a banner count as text'
-file = 'plugins/fetch/src/converter/left-out.ts'
-find = '''
-  furnitureRoles.has(element.getAttribute("role") ?? "") ||
-'''
-replace = ''
-catcher = { test = 'plugins/fetch/src/whole-page.test.ts', title = 'says nothing when only links, labels, controls, hidden text or what surrounds the content is left out, or a sentence of a long page' }
-
-[[mutant]]
-id = 'fetch: hidden text counts as left out'
-file = 'plugins/fetch/src/converter/left-out.ts'
-find = '''
-  isHidden(element) ||
-'''
-replace = ''
-catcher = { test = 'plugins/fetch/src/whole-page.test.ts', title = 'says nothing when only links, labels, controls, hidden text or what surrounds the content is left out, or a sentence of a long page' }
-
-[[mutant]]
-id = 'fetch: navigation counts as left out'
-file = 'plugins/fetch/src/converter/left-out.ts'
-find = '''
-  "nav",
-'''
-replace = ''
-catcher = { test = 'plugins/fetch/src/whole-page.test.ts', title = 'says nothing when only links, labels, controls, hidden text or what surrounds the content is left out, or a sentence of a long page' }
-
-[[mutant]]
-id = "fetch: a control's label counts as left out"
-file = 'plugins/fetch/src/converter/left-out.ts'
-find = '''
-  "button",
-'''
-replace = ''
-catcher = { test = 'plugins/fetch/src/whole-page.test.ts', title = 'says nothing when only links, labels, controls, hidden text or what surrounds the content is left out, or a sentence of a long page' }
-
-[[mutant]]
-id = 'fetch: text the article keeps counts as left out'
-file = 'plugins/fetch/src/converter/left-out.ts'
-find = 'return count <= 0;'
-replace = 'return true;'
-catcher = { test = 'plugins/fetch/src/whole-page.test.ts', title = 'says nothing when only links, labels, controls, hidden text or what surrounds the content is left out, or a sentence of a long page' }
+catcher = { test = 'plugins/fetch/src/whole-page.test.ts', title = "says so of comments, replies, and an article's own header and asides, however their text is marked up" }
 
 [[mutant]]
 id = 'fetch: the whole page follows the main text in one file'
@@ -550,10 +468,141 @@ replace = 'fs.writeFile(files[0].path, files[0].data)'
 catcher = { test = 'plugins/fetch/src/whole-page.test.ts', title = 'says so above the title and names a file with the whole page as markdown, and raw=true says nothing' }
 
 [[mutant]]
-id = 'fetch: a comment in words the article has counts as kept'
+id = 'fetch: headlines that link to other pages count as left out'
+file = 'plugins/fetch/src/converter/left-out.ts'
+find = 'linked: linked || node.localName === "a"'
+replace = 'linked'
+catcher = { test = 'plugins/fetch/src/whole-page.test.ts', title = 'says nothing when only headlines, labels, controls, hidden text or what surrounds the content is left out, or a sentence of a long page' }
+
+[[mutant]]
+id = 'fetch: labels and dates count as left out'
+file = 'plugins/fetch/src/converter/left-out.ts'
+find = 'shortest = 20'
+replace = 'shortest = 0'
+catcher = { test = 'plugins/fetch/src/whole-page.test.ts', title = 'says nothing when only headlines, labels, controls, hidden text or what surrounds the content is left out, or a sentence of a long page' }
+
+[[mutant]]
+id = 'fetch: a short or linked sentence is taken for a label'
+file = 'plugins/fetch/src/converter/left-out.ts'
+find = '>= shortest || '
+replace = '>= shortest && '
+catcher = { test = 'plugins/fetch/src/whole-page.test.ts', title = "says so of comments, replies, and an article's own header and asides, however their text is marked up" }
+
+[[mutant]]
+id = 'fetch: only sentences count as left out'
+file = 'plugins/fetch/src/converter/left-out.ts'
+find = 'lengthOf(unlinked) >= shortest'
+replace = 'false'
+catcher = { test = 'plugins/fetch/src/whole-page.test.ts', title = "says so of comments, replies, and an article's own header and asides, however their text is marked up" }
+
+[[mutant]]
+id = 'fetch: only a full stop, a question or an exclamation mark of English ends a sentence'
+file = 'plugins/fetch/src/converter/left-out.ts'
+find = '\p{Sentence_Terminal}'
+replace = '[.!?]'
+catcher = { test = 'plugins/fetch/src/whole-page.test.ts', title = "says so of comments, replies, and an article's own header and asides, however their text is marked up" }
+
+[[mutant]]
+id = 'fetch: a sentence in quotation marks is taken for a label'
 file = 'plugins/fetch/src/converter/left-out.ts'
 find = '''
-        kept.set(word, count - 1);
+[\p{Pe}\p{Pf}\p{Pi}"'\s]*$'''
+replace = '\s*$'
+catcher = { test = 'plugins/fetch/src/whole-page.test.ts', title = "says so of comments, replies, and an article's own header and asides, however their text is marked up" }
+
+[[mutant]]
+id = 'fetch: a Chinese character counts as one letter'
+file = 'plugins/fetch/src/converter/left-out.ts'
+find = 'Bun.stringWidth(bare(text))'
+replace = 'bare(text).length'
+catcher = { test = 'plugins/fetch/src/whole-page.test.ts', title = "says so of comments, replies, and an article's own header and asides, however their text is marked up" }
+
+[[mutant]]
+id = 'fetch: each part of a reply is measured alone'
+file = 'plugins/fetch/src/converter/left-out.ts'
+find = 'if (blockElements.has(node.localName)) {'
+replace = 'if (node.localName !== "") {'
+catcher = { test = 'plugins/fetch/src/whole-page.test.ts', title = "says so of comments, replies, and an article's own header and asides, however their text is marked up" }
+
+[[mutant]]
+id = 'fetch: the blocks of a page are measured as one'
+file = 'plugins/fetch/src/converter/left-out.ts'
+find = 'if (blockElements.has(node.localName)) {'
+replace = 'if (node.localName === "") {'
+catcher = { test = 'plugins/fetch/src/whole-page.test.ts', title = 'says nothing when only headlines, labels, controls, hidden text or what surrounds the content is left out, or a sentence of a long page' }
+
+[[mutant]]
+id = 'fetch: a text in lines counts as left out though the article splits it'
+file = 'plugins/fetch/src/converter/left-out.ts'
+find = ' && !joined.includes(text)'
+replace = ''
+catcher = { test = 'plugins/fetch/src/whole-page.test.ts', title = 'says nothing when only headlines, labels, controls, hidden text or what surrounds the content is left out, or a sentence of a long page' }
+
+[[mutant]]
+id = 'fetch: text the article keeps counts as left out'
+file = 'plugins/fetch/src/converter/left-out.ts'
+find = 'isSubstantial(block) && !kept.has(text) && !joined.includes(text)'
+replace = 'isSubstantial(block)'
+catcher = { test = 'plugins/fetch/src/whole-page.test.ts', title = 'says nothing when only headlines, labels, controls, hidden text or what surrounds the content is left out, or a sentence of a long page' }
+
+[[mutant]]
+id = 'fetch: an aside in an article is taken for one beside it'
+file = 'plugins/fetch/src/converter/left-out.ts'
+find = '"alertdialog button'
+replace = '"alertdialog aside button'
+catcher = { test = 'plugins/fetch/src/whole-page.test.ts', title = "says so of comments, replies, and an article's own header and asides, however their text is marked up" }
+
+[[mutant]]
+id = 'fetch: the header of an article is taken for that of its page'
+file = 'plugins/fetch/src/converter/left-out.ts'
+find = '''
+ &&
+  element.closest("article, main, section, [role=main]") === null'''
+replace = ''
+catcher = { test = 'plugins/fetch/src/whole-page.test.ts', title = "says so of comments, replies, and an article's own header and asides, however their text is marked up" }
+
+[[mutant]]
+id = 'fetch: the header, footer and asides of a page count as its text'
+file = 'plugins/fetch/src/converter/left-out.ts'
+find = 'isUnread(element) || isAroundContent(element)'
+replace = 'isUnread(element)'
+catcher = { test = 'plugins/fetch/src/whole-page.test.ts', title = 'says nothing when only headlines, labels, controls, hidden text or what surrounds the content is left out, or a sentence of a long page' }
+
+[[mutant]]
+id = 'fetch: elements with the role of navigation count as text'
+file = 'plugins/fetch/src/converter/left-out.ts'
+find = '''
+  unread.has(element.getAttribute("role") ?? "") ||
 '''
 replace = ''
-catcher = { test = 'plugins/fetch/src/whole-page.test.ts', title = "says so of comments, an article's own header, a short Chinese reply, and a thread beside scripts" }
+catcher = { test = 'plugins/fetch/src/whole-page.test.ts', title = 'says nothing when only headlines, labels, controls, hidden text or what surrounds the content is left out, or a sentence of a long page' }
+
+[[mutant]]
+id = 'fetch: elements with the role of a banner count as text'
+file = 'plugins/fetch/src/converter/left-out.ts'
+find = ' || surroundings.has(element.getAttribute("role") ?? "")'
+replace = ''
+catcher = { test = 'plugins/fetch/src/whole-page.test.ts', title = 'says nothing when only headlines, labels, controls, hidden text or what surrounds the content is left out, or a sentence of a long page' }
+
+[[mutant]]
+id = 'fetch: hidden text counts as left out'
+file = 'plugins/fetch/src/converter/left-out.ts'
+find = '''
+  element.getAttribute("hidden") !== null ||
+'''
+replace = ''
+catcher = { test = 'plugins/fetch/src/whole-page.test.ts', title = 'says nothing when only headlines, labels, controls, hidden text or what surrounds the content is left out, or a sentence of a long page' }
+
+[[mutant]]
+id = 'fetch: navigation counts as left out'
+file = 'plugins/fetch/src/converter/left-out.ts'
+find = 'menu nav navigation'
+replace = 'menu navigation'
+catcher = { test = 'plugins/fetch/src/whole-page.test.ts', title = 'says nothing when only headlines, labels, controls, hidden text or what surrounds the content is left out, or a sentence of a long page' }
+
+[[mutant]]
+id = "fetch: a control's label counts as left out"
+file = 'plugins/fetch/src/converter/left-out.ts'
+find = 'alertdialog button'
+replace = 'alertdialog'
+catcher = { test = 'plugins/fetch/src/whole-page.test.ts', title = 'says nothing when only headlines, labels, controls, hidden text or what surrounds the content is left out, or a sentence of a long page' }

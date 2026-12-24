@@ -1,7 +1,7 @@
 import { Readability } from "@mozilla/readability";
 import { parseHTML } from "linkedom";
 import TurndownService from "turndown";
-import { type HtmlElement, shareLeftOut, textsOf } from "./left-out.ts";
+import { blocksOf, type HtmlElement, shareLeftOut } from "./left-out.ts";
 
 const turndown = new TurndownService({
   headingStyle: "atx",
@@ -52,7 +52,8 @@ const documentOf = (source: string, url: string) => {
 
 const sparse = 500;
 
-// Measured on 148 pages: plain articles lose up to 3.2%, threads that lose posts 4.8% or more.
+// Measured on public pages: documentation loses up to 2.7% to page furniture, threads that lose
+// posts 5.2% or more.
 const negligible = 0.035;
 
 export interface Converted {
@@ -65,7 +66,7 @@ export const markdownOf = (source: string, url: string): Converted => {
   const scripted = document.querySelector("script") !== null;
   const title = document.title.trim();
   // Before Readability, which takes the document apart.
-  const texts = textsOf(document.body);
+  const blocks = blocksOf(document.body);
   const article = new Readability<HtmlElement>(document, {
     serializer: (node) => node,
   }).parse();
@@ -75,7 +76,7 @@ export const markdownOf = (source: string, url: string): Converted => {
   const titled = (heading: string, text: string) =>
     [...(heading === "" ? [] : [`# ${heading}`, ""]), text].join("\n");
   const main = titled((article?.title ?? title).trim(), body);
-  const left = content === undefined ? 0 : shareLeftOut(texts, article?.title ?? "", content);
+  const left = content === undefined ? 0 : shareLeftOut(blocks, article?.title ?? "", content);
   if (left > negligible)
     return {
       main,

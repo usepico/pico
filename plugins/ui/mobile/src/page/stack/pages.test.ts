@@ -377,6 +377,26 @@ describe("the phone's stack of pages", () => {
     }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 
+  it.effect(
+    "presses the button a finger went down on, though the keyboard moved it away before the finger left",
+    () =>
+      Effect.gen(function* () {
+        const phone = yield* show;
+        yield* phone.open(list);
+        yield* settled(() => phone.button("buy milk") !== undefined);
+        const button = phone.button("buy milk");
+        const touch = { clientX: 345, clientY: 497 } as Touch;
+        const setHeight = (value: number) =>
+          Object.defineProperty(window, "innerHeight", { configurable: true, value });
+        setHeight(538);
+        button?.dispatchEvent(new TouchEvent("touchstart", { bubbles: true, touches: [touch] }));
+        setHeight(874);
+        button?.dispatchEvent(new TouchEvent("touchend", { bubbles: true, cancelable: true }));
+        yield* settled(() => phone.title() === "item");
+        expect(phone.title()).toBe("item");
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
   it.effect("moves no page when the phone asks for reduced motion", () =>
     Effect.gen(function* () {
       reducedMotion = true;

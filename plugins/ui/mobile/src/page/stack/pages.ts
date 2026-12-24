@@ -9,6 +9,7 @@ import { makeTabRoots } from "@usepico/ui-page/roots";
 import { StackStore } from "../service/stack-store.ts";
 import { makeBar } from "./bar.ts";
 import { down, goesBack, moved, none, type Point, progress, type Swipe } from "./edge-swipe.ts";
+import { keepPresses } from "./press.ts";
 import { makeSlide } from "./slide.ts";
 import { back, opened, type Page, restored, type Stack, start, topOf } from "./stack.ts";
 
@@ -152,6 +153,7 @@ export const showStack = (
     );
     container.addEventListener("touchend", letGo);
     container.addEventListener("touchcancel", letGo);
+    keepPresses(container, run);
 
     stack = restored(yield* store.load, newId);
     for (const page of stack) {

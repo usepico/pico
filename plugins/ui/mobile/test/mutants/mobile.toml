@@ -419,3 +419,69 @@ file = 'plugins/ui/mobile/src/page/stack/pages.ts'
 find = 'if (leaving !== undefined) elementOf(leaving).remove();'
 replace = ''
 catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "takes a closed page away as its slide ends, though a plugin that is not ready holds up its cleanup" }
+
+[[mutant]]
+id = "phone pages: the keyboard loses a press"
+file = 'plugins/ui/mobile/src/page/stack/pages.ts'
+find = 'keepPresses(container, run);'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "presses the button a finger went down on, though the keyboard moved it away before the finger left" }
+
+[[mutant]]
+id = "phone press: the browser also clicks what came under the finger"
+file = 'plugins/ui/mobile/src/page/stack/press.ts'
+find = """
+      event.preventDefault();
+      return click(ended);"""
+replace = """
+      return click(ended);"""
+catcher = { test = 'plugins/ui/mobile/src/page/stack/press.test.ts', title = "clicks the button once, in place of the browser, when the page moved before the finger left" }
+
+[[mutant]]
+id = "phone press: the field keeps the focus"
+file = 'plugins/ui/mobile/src/page/stack/press.ts'
+find = 'if (document.activeElement instanceof HTMLElement) document.activeElement.blur();'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/page/stack/press.test.ts', title = "clicks the button once, in place of the browser, when the page moved before the finger left" }
+
+[[mutant]]
+id = "phone press: a click on what came under the finger goes through"
+file = 'plugins/ui/mobile/src/page/stack/press.ts'
+find = 'event.stopPropagation();'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/page/stack/press.test.ts', title = "clicks the button, and not what came under the finger, when the page moved as the finger left" }
+
+[[mutant]]
+id = "phone press: a press the browser drops is lost when the page moves after the finger left"
+file = 'plugins/ui/mobile/src/page/stack/press.ts'
+find = 'if (keyboardMoved(ended)) click(ended);'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/page/stack/press.test.ts', title = "clicks the button when the page moved as the finger left and the browser clicks nothing" }
+
+[[mutant]]
+id = "phone press: the browser's own click on the button is replaced"
+file = 'plugins/ui/mobile/src/page/stack/press.ts'
+find = 'if (event.target instanceof Node && ended.target.contains(event.target)) return;'
+replace = 'if (ended.target === event.target) return;'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/press.test.ts', title = "leaves the click to the browser when the browser finds the button, or the page did not move" }
+
+[[mutant]]
+id = "phone press: a scroll that comes back presses"
+file = 'plugins/ui/mobile/src/page/stack/press.ts'
+find = '> slop) press = undefined;'
+replace = '> slop) return;'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/press.test.ts', title = "clicks nothing after a scroll, a second finger, or a touch iOS took away" }
+
+[[mutant]]
+id = "phone press: a second finger presses"
+file = 'plugins/ui/mobile/src/page/stack/press.ts'
+find = ' || touches.length > 1'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/page/stack/press.test.ts', title = "clicks nothing after a scroll, a second finger, or a touch iOS took away" }
+
+[[mutant]]
+id = "phone press: a touch iOS took away presses"
+file = 'plugins/ui/mobile/src/page/stack/press.ts'
+find = 'container.addEventListener("touchcancel", () => void (press = undefined));'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/page/stack/press.test.ts', title = "clicks nothing after a scroll, a second finger, or a touch iOS took away" }

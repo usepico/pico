@@ -10,6 +10,7 @@
     "./page": "./src/page/page.ts",
     "./pages": "./src/page/stack/pages.ts",
     "./phone": "./src/page/phone.ts",
+    "./press": "./src/page/stack/press.ts",
     "./simulator": "./scripts/simulator.ts",
     "./stack": "./src/page/stack/stack.ts",
     "./stack-store": "./src/page/service/stack-store.ts",

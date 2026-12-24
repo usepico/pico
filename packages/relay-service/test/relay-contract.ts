@@ -180,6 +180,33 @@ export const relayContract = (
     );
 
     it.effect(
+      "keeps 200 messages or 64 KiB for a server end that comes later, in order",
+      () =>
+        Effect.gen(function* () {
+          const { url } = yield* Relay;
+          for (const frames of [
+            Array.from({ length: 200 }, (_, index) => `message ${index}`),
+            [new Uint8Array(64 * 1024 - 1).fill(1), new Uint8Array([2])],
+          ]) {
+            const route = newRoute(url);
+            const client = yield* dialRaw(clientDial(url, serverIdOf(route.routeSecret)));
+            yield* Effect.forEach(frames, client.send);
+            const received = Effect.gen(function* () {
+              yield* client.ping;
+              const data = yield* dialRaw(serverDial(route, ConnectionId.make("raw")));
+              yield* client.send("after the server end came");
+              return yield* Effect.replicateEffect(data.next, frames.length + 1);
+            });
+            assert.deepStrictEqual(yield* Effect.raceFirst(received, client.closed), [
+              ...frames,
+              "after the server end came",
+            ]);
+          }
+        }),
+      patience,
+    );
+
+    it.effect(
       "forwards a message of 32 MiB, and closes with 1009 on a larger one",
       () =>
         Effect.gen(function* () {

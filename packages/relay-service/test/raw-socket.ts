@@ -41,6 +41,11 @@ export const dialRaw = ({ url, headers = {} }: Dial) =>
       next: Queue.take(frames),
       control: Effect.flatMap(Queue.take(frames), decodeControl),
       send: (frame: Frame) => Effect.sync(() => socket.send(frame)),
+      // The relay answers once it has read every frame sent before.
+      ping: Effect.callback<void>((resume) => {
+        socket.addEventListener("pong", () => resume(Effect.void), { once: true });
+        socket.ping();
+      }),
       close: Effect.andThen(
         Effect.sync(() => socket.close(1000)),
         Deferred.await(closed),

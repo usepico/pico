@@ -113,26 +113,6 @@ it.effect("text and binary frames cross verbatim in both directions and are obse
   }),
 );
 
-it.effect("client frames sent before the server data socket arrive in order", () =>
-  Effect.gen(function* () {
-    const received = yield* Queue.unbounded<Frame>();
-    const { url } = yield* Local.serve({
-      observe: ({ data }) => Queue.offerUnsafe(received, data),
-    });
-    const phone = yield* client(url, "phone");
-    const sent = Array.from({ length: 200 }, (_, index) => `frame-${index}`);
-    yield* Effect.forEach(sent, phone.send);
-    yield* Queue.takeN(received, sent.length);
-
-    const daemon = yield* server(url, "phone");
-    const flushed = yield* Effect.replicateEffect(daemon.next, 200);
-    assert.deepStrictEqual(flushed, sent);
-
-    yield* phone.send("live");
-    assert.strictEqual(yield* daemon.next, "live");
-  }),
-);
-
 it.effect("a client's pending text is limited by its UTF-8 size", () =>
   Effect.gen(function* () {
     const { url } = yield* Local.serve();

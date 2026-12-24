@@ -44,7 +44,14 @@ id = 'relay: only 199 messages may wait'
 file = 'packages/relay-service/src/room.ts'
 find = 'pendingFrameLimit = 200'
 replace = 'pendingFrameLimit = 199'
-catcher = { test = 'packages/relay-service/src/local.test.ts', title = 'client frames sent before the server data socket arrive in order' }
+catcher = { test = 'packages/relay-service/src/contract.test.ts', title = 'keeps 200 messages or 64 KiB for a server end that comes later, in order' }
+
+[[mutant]]
+id = 'relay: 64 KiB may not wait for one client'
+file = 'packages/relay-service/src/room.ts'
+find = 'buffered.bytes + bytes > pendingConnectionBytes'
+replace = 'buffered.bytes + bytes >= pendingConnectionBytes'
+catcher = { test = 'packages/relay-service/src/contract.test.ts', title = 'keeps 200 messages or 64 KiB for a server end that comes later, in order' }
 
 [[mutant]]
 id = 'relay: 128 KiB may wait for one client'
@@ -91,7 +98,7 @@ id = 'relay: waiting messages are never delivered'
 file = 'packages/relay-service/src/room.ts'
 find = 'for (const frame of frames) host.send(socket, frame);'
 replace = ''
-catcher = { test = 'packages/relay-service/src/local.test.ts', title = 'client frames sent before the server data socket arrive in order' }
+catcher = { test = 'packages/relay-service/src/contract.test.ts', title = 'keeps 200 messages or 64 KiB for a server end that comes later, in order' }
 
 [[mutant]]
 id = 'relay: a second control connection joins the first'

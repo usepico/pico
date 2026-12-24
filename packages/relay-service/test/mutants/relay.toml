@@ -216,14 +216,14 @@ id = 'relay in workerd: every server shares one room'
 file = 'packages/relay-service/src/worker.ts'
 find = 'env.RELAY.idFromName(target.serverId)'
 replace = 'env.RELAY.idFromName("relay")'
-catcher = { test = 'packages/relay-service/src/wrangler.test.ts', title = 'keeps two servers apart, even for clients with the same connection id' }
+catcher = { test = 'packages/relay-service/src/wrangler.large.test.ts', harness = 'vitest-large', title = 'keeps two servers apart, even for clients with the same connection id' }
 
 [[mutant]]
 id = 'relay in workerd: a second client is not refused'
 file = 'packages/relay-service/src/worker.ts'
 find = 'if (refused !== undefined) return refused;'
 replace = ''
-catcher = { test = 'packages/relay-service/src/wrangler.test.ts', title = 'refuses a second client on a connection id in use, and keeps the first' }
+catcher = { test = 'packages/relay-service/src/wrangler.large.test.ts', harness = 'vitest-large', title = 'refuses a second client on a connection id in use, and keeps the first' }
 
 [[mutant]]
 id = '''relay in workerd: a client's close is never answered'''
@@ -232,7 +232,7 @@ find = '''
     socket.close(1000, "");
 '''
 replace = ''
-catcher = { test = 'packages/relay-service/src/wrangler.test.ts', title = 'answers a client that hangs up, and closes its server end with 1001' }
+catcher = { test = 'packages/relay-service/src/wrangler.large.test.ts', harness = 'vitest-large', title = 'answers a client that hangs up, and closes its server end with 1001' }
 
 [[mutant]]
 id = 'relay: a client it closed stays until its answer'
@@ -283,14 +283,14 @@ find = '''
         socket.serializeAttachment(null);
 '''
 replace = ''
-catcher = { test = 'packages/relay-service/src/wrangler.test.ts', title = 'counts a client it closed as gone, though the client never answers the close' }
+catcher = { test = 'packages/relay-service/src/wrangler.large.test.ts', harness = 'vitest-large', title = 'counts a client it closed as gone, though the client never answers the close' }
 
 [[mutant]]
 id = 'relay in workerd: a replaced data connection that never answers its close stays in the room'
 file = 'packages/relay-service/src/worker.ts'
 find = 'state.getWebSockets(tag).filter((socket) => socket.deserializeAttachment() !== null)'
 replace = 'state.getWebSockets(tag)'
-catcher = { test = 'packages/relay-service/src/wrangler.test.ts', title = 'counts a data connection it replaced as gone, though the server end never answers the close' }
+catcher = { test = 'packages/relay-service/src/wrangler.large.test.ts', harness = 'vitest-large', title = 'counts a data connection it replaced as gone, though the server end never answers the close' }
 
 [[mutant]]
 id = 'relay in workerd: a client that breaks the websocket protocol stays in the room'
@@ -299,4 +299,4 @@ find = '''
     this.#room.close(socket);
     socket.close(1011'''
 replace = '    socket.close(1011'
-catcher = { test = 'packages/relay-service/src/wrangler.test.ts', title = 'counts a client that breaks the websocket protocol as gone' }
+catcher = { test = 'packages/relay-service/src/wrangler.large.test.ts', harness = 'vitest-large', title = 'counts a client that breaks the websocket protocol as gone' }

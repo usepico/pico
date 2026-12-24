@@ -55,8 +55,13 @@ h3.heading {
   color: var(--muted-foreground);
 }
 
+.image {
+  display: contents;
+}
+
 .tableBox {
   overflow-x: auto;
+  container-type: inline-size;
 }
 
 .table {
@@ -93,6 +98,12 @@ h3.heading {
   margin: 4px 0;
   border: 0;
   border-top: 1px solid var(--border);
+}
+
+.table .image {
+  display: inline-block;
+  max-width: 40cqi;
+  vertical-align: top;
 }
 
 .htmlText {

@@ -49,7 +49,7 @@ const launch = (home: string) =>
 
 // The replies the window shows once they hold count pictures: for each picture its alt text, the
 // color at its top left, and whether it is inside the element that holds it; the text of the first
-// paragraph; the links; and whether the conversation scrolls sideways.
+// paragraph; the links; and whether the conversation and the table scroll sideways.
 const shownWith = ({ page }: Window, count: number) =>
   promise(async () => {
     const replies = page.locator('li[data-type="pico/conversation-ui/assistant"]');
@@ -82,7 +82,9 @@ const shownWith = ({ page }: Window, count: number) =>
             node.textContent,
         ),
         links: [...(agent?.querySelectorAll("a") ?? [])].map(({ textContent }) => textContent),
-        sideways: scroller.scrollWidth > scroller.clientWidth,
+        sideways: [scroller, scroller.querySelector("table")?.parentElement].map(
+          (box) => (box?.scrollWidth ?? 0) > (box?.clientWidth ?? 0),
+        ),
       };
     });
   });
@@ -92,7 +94,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   timeout: "3 minutes",
 })("the images of a reply in the desktop window", (it) => {
   it.effect(
-    "show between the words, in a list item and in a table cell no wider than it, also after the file is overwritten or gone and pico and the window start again, while a web image stays a link that nothing requests",
+    "show between the words, in a list item and side by side in a table that does not scroll, also after the file is overwritten or gone and pico and the window start again, while a web image stays a link that nothing requests",
     () =>
       Effect.gen(function* () {
         const { web, requested } = yield* recordingServer;
@@ -113,7 +115,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const said = [
           `Here: ![shot](${shot}) done ![web](${web}/a.png)`,
           "- item ![wide](<./wide shot.png>)",
-          "| before | after |\n|-|-|\n| words in a cell | ![cell](wide%20shot.png) |",
+          "| before | after |\n|-|-|\n| ![cell](wide%20shot.png) | ![again](wide%20shot.png) |",
         ].join("\n\n");
         const input = { session: s1, id: "01KDVDNAZ9GMVY4WD7SY5WV001", text: saying(said) };
         yield* script("pico/loop/send", input);
@@ -125,14 +127,15 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             { alt: "shot", color: "255 0 0", fits: true },
             { alt: "wide", color: "40 90 200", fits: true },
             { alt: "cell", color: "40 90 200", fits: true },
+            { alt: "again", color: "40 90 200", fits: true },
           ],
           first: ["Here: ", "shot", " done ", "web"],
           links: ["web"],
-          sideways: false,
+          sideways: [false, false],
         };
         yield* Effect.scoped(
           Effect.gen(function* () {
-            expect(yield* shownWith(yield* launch(home.home), 3)).toStrictEqual(shown);
+            expect(yield* shownWith(yield* launch(home.home), 4)).toStrictEqual(shown);
           }),
         );
 
@@ -140,7 +143,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* draw(shot, plain(40, 40));
         yield* promise(() => Bun.file(wide).delete());
         yield* startDaemon(home);
-        expect(yield* shownWith(yield* launch(home.home), 3)).toStrictEqual(shown);
+        expect(yield* shownWith(yield* launch(home.home), 4)).toStrictEqual(shown);
 
         expect(requested).toStrictEqual([]);
         yield* HttpClient.get(`${web}/a.png`).pipe(

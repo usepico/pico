@@ -276,4 +276,23 @@ describe("Markdown", () => {
         ]);
       }),
   );
+
+  it.effect("draws one image in each of several places of a block, however deep", () =>
+    Effect.gen(function* () {
+      const element = yield* show(
+        {
+          text: [
+            "**![a](/a.png)** *![b](/a.png)* [![c](/a.png)](https://example.com) **x *![d](/a.png)***",
+            "| ![e](/a.png) | ![f](/a.png) |\n|-|-|\n| ![g](/a.png) | ![h](/a.png) |\n| ![i](/a.png) | ![j](/a.png) |",
+          ].join("\n\n"),
+          images: [imageAt("/a.png", "a")],
+        },
+        [framesUi],
+      );
+      yield* settled(() => element.querySelectorAll('[role="img"]').length === 10);
+      expect(
+        [...element.querySelectorAll('[role="img"]')].map(({ textContent }) => textContent),
+      ).toStrictEqual("a b c d e f g h i j".split(" ").map((alt) => `${alt} a`));
+    }),
+  );
 });

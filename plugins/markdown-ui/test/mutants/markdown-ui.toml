@@ -263,13 +263,6 @@ replace = '(text) => text'
 catcher = { test = 'plugins/markdown-ui/src/parse.test.ts', title = 'parses a text again when it comes with other images' }
 
 [[mutant]]
-id = 'markdown-ui: an image that is twice in a paragraph shows once'
-file = 'plugins/markdown-ui/src/ui/blocks.ts'
-find = 'key: `image ${index}`'
-replace = 'key: each.image.hash'
-catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = "draws each image with a reference by pico/images-ui's Image between the words around it, also the same one twice, two in one link and one that comes later, and leaves the others links" }
-
-[[mutant]]
 id = 'markdown-ui: an image shows nothing while images-ui is off'
 file = 'plugins/markdown-ui/src/ui/blocks.ts'
 find = 'fallback: () => (inLink ? h.span : linkTo(h, each.href)).children(each.alt),'
@@ -282,3 +275,26 @@ file = 'plugins/markdown-ui/src/ui/blocks.ts'
 find = '(inLink ? h.span : linkTo(h, each.href))'
 replace = 'linkTo(h, each.href)'
 catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = 'shows an image with a reference as the link it was, and one inside a link as its alt text, while no plugin provides Image' }
+
+[[mutant]]
+id = 'markdown-ui: images in two inline elements share a key'
+file = 'plugins/markdown-ui/src/ui/blocks.ts'
+find = 'const at = { key: `${key} ${index}`, inLink };'
+replace = 'const at = { key: `image ${index}`, inLink };'
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = 'draws one image in each of several places of a block, however deep' }
+
+[[mutant]]
+id = 'markdown-ui: images in two rows of a table share a key'
+file = 'plugins/markdown-ui/src/ui/blocks.ts'
+find = 'key: `image ${row} ${column}`'
+replace = 'key: `image ${column}`'
+catcher = { test = 'plugins/markdown-ui/src/markdown.test.ts', title = 'draws one image in each of several places of a block, however deep' }
+
+[[mutant]]
+id = 'markdown-ui: a picture makes a table as wide as itself'
+file = 'plugins/markdown-ui/src/ui/markdown.module.css'
+find = '''
+  max-width: 40cqi;
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/reply-images.large.test.ts', harness = 'vitest-large', title = 'show between the words, in a list item and side by side in a table that does not scroll, also after the file is overwritten or gone and pico and the window start again, while a web image stays a link that nothing requests' }

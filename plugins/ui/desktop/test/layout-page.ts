@@ -1,7 +1,7 @@
 // The window's page with hooks for a test: it counts each build of a plugin's layer and records
 // how many todo lists the window still shows when one closes, it lets the test read and write the
-// stored layout of the window's home and list the sessions the device database holds, and it lets the test make every later write of the window's own take longer, or
-// never end.
+// stored layout of the window's home and list the sessions the device database holds, and it lets the
+// test make every later write of the window's own take longer, or never end.
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";

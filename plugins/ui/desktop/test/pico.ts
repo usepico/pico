@@ -58,6 +58,8 @@ const fixtures = [
   "token-thief-ui",
 ];
 
+const Versions = Schema.fromJsonString(Schema.Record(Schema.String, Schema.String));
+
 // The directory install-plugins installed every plugin of this checkout into, as plugins/ and
 // state/plugins.json, with the fixtures built by scripts/build-plugin.ts beside them.
 export class FirstParty extends Context.Service<FirstParty, string>()("test/FirstParty") {
@@ -82,7 +84,6 @@ export class FirstParty extends Context.Service<FirstParty, string>()("test/Firs
         { concurrency: "unbounded" },
       );
       const json = `${dir}/state/plugins.json`;
-      const Versions = Schema.fromJsonString(Schema.Record(Schema.String, Schema.String));
       const installed = yield* Effect.orDie(Schema.decodeEffect(Versions)(yield* readFile(json)));
       yield* writeFile(
         json,
@@ -166,6 +167,21 @@ export const picoHomeWith = (extraToml = "") =>
     );
     return { dir, home, env: { ANTHROPIC_BASE_URL: base, HOME: dir }, requests: fake.requests };
   });
+
+// Installs another build of the plugin in the home for the next daemon, whose ui module has another
+// sha256 and sets updated on the page it runs in.
+export const updateUi = (home: string, plugin: string) =>
+  Effect.gen(function* () {
+    const json = `${home}/state/plugins.json`;
+    const versions = yield* Schema.decodeEffect(Versions)(yield* readFile(json));
+    const next = "0123456789ab";
+    const dir = `${home}/plugins/${plugin}`;
+    const fs = yield* FileSystem.FileSystem;
+    yield* fs.copy(`${dir}/${versions[plugin]}`, `${dir}/${next}`);
+    const ui = `${dir}/${next}/dist/ui.js`;
+    yield* fs.writeFileString(ui, `${yield* fs.readFileString(ui)}\nglobalThis.updated = true;\n`);
+    yield* writeFile(json, yield* Schema.encodeEffect(Versions)({ ...versions, [plugin]: next }));
+  }).pipe(Effect.provide(BunFileSystem.layer), Effect.orDie);
 
 const readyLine = /^pico-daemon ready$/mu;
 

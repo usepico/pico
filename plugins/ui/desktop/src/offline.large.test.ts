@@ -20,6 +20,7 @@ import {
   scriptOn,
   startDaemon,
   toolDone,
+  updateUi,
 } from "../test/pico.ts";
 
 const s2 = "01KDVDNA006WS0A7AS7VS1T4T2";
@@ -93,7 +94,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   timeout: "3 minutes",
 })("the desktop window started while pico is stopped", (it) => {
   it.effect(
-    "shows the session list and every conversation it has shown, also 30 days later, with the content it had fetched and a word on what it had not, follows the model of a session through acme/model-ui, and once pico is back fetches only the entries it misses, the open batch and the pictures",
+    "shows the session list and every conversation it has shown, also 30 days later and after an update of pico/conversation-ui, with the content it had fetched and a word on what it had not, follows the model of a session through acme/model-ui, and once pico is back fetches only the entries it misses, the open batch and the pictures",
     () =>
       Effect.gen(function* () {
         const home = yield* picoHomeWith('[plugins."@acme/model-ui"]\nenabled = true\n');
@@ -161,11 +162,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* quit(first);
         yield* daemon.stop;
 
-        const second = yield* launch(home.home, userData);
-        const again = conversationOf(second, s1);
-        const checkOffline = Effect.gen(function* () {
-          yield* shows(second.page.locator("#root"), "Disconnected");
-          for (const session of [s1, s2]) yield* shows(tree(second), session);
+        const checkOffline = Effect.fn(function* (window: Window) {
+          const again = conversationOf(window, s1);
+          yield* shows(window.page.locator("#root"), "Disconnected");
+          for (const session of [s1, s2]) yield* shows(tree(window), session);
           yield* shows(again, "done one");
           yield* shows(again, "done two");
           yield* shows(again, "Model: claude-opus-5-5");
@@ -179,13 +179,29 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           yield* click(slim, "bash");
           yield* shows(slim, "Not loaded");
         });
-        yield* checkOffline;
+        const offline = yield* launch(home.home, userData);
+        yield* checkOffline(offline);
+        yield* quit(offline);
+
+        yield* updateUi(home.home, "@usepico/conversation-ui");
+        const runsUpdate = ({ page }: Window) =>
+          promise(() => page.evaluate(() => "updated" in globalThis));
+        const updated = yield* startDaemon(home);
+        const online = yield* launch(home.home, userData);
+        yield* settled(runsUpdate(online), Boolean);
+        yield* shows(conversationOf(online, s1), "done two");
+        yield* quit(online);
+        yield* updated.stop;
+
+        const last = yield* launch(home.home, userData);
         const later = (yield* Clock.currentTimeMillis) + Duration.toMillis("30 days");
-        yield* promise(() => second.page.clock.install({ time: later }));
-        yield* promise(() => second.page.reload());
-        yield* checkOffline;
-        yield* click(tree(second), s2);
-        const two = conversationOf(second, s2);
+        yield* promise(() => last.page.clock.install({ time: later }));
+        yield* promise(() => last.page.reload());
+        yield* checkOffline(last);
+        expect(yield* runsUpdate(last)).toBe(true);
+        const again = conversationOf(last, s1);
+        yield* click(tree(last), s2);
+        const two = conversationOf(last, s2);
         yield* shows(two, toolDone);
         yield* shows(two, "Here:");
         yield* shows(two, "why is it crooked?");
@@ -194,7 +210,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const waiting = two.getByText("Image available when connected to pico");
         yield* promise(() => waiting.nth(2).waitFor());
 
-        const outlines = yield* outlinesOf(second);
+        const outlines = yield* outlinesOf(last);
         yield* startDaemon(home);
         const back = yield* scriptOn(home.home);
         const written = (yield* back("pico/transcript/write", {
@@ -205,9 +221,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           session: s1,
           model: { provider: "anthropic", model: "claude-sonnet-5" },
         });
-        yield* promise(() => pictures(second).nth(2).waitFor({ timeout: 15_000 }));
+        yield* promise(() => pictures(last).nth(2).waitFor({ timeout: 15_000 }));
         expect(yield* promise(() => waiting.count())).toBe(0);
-        yield* click(tree(second), s1);
+        yield* click(tree(last), s1);
         yield* shows(again, "Model: claude-sonnet-5");
         yield* shows(again, "new one");
         yield* shows(batchesOf(again).nth(1), "OUT-15");

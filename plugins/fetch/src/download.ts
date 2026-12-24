@@ -5,6 +5,7 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Url from "effect/http/Url";
 import * as Result from "effect/Result";
+import * as Stream from "effect/Stream";
 import { bytesWithin } from "./bytes.ts";
 import { downloadLimits as limits } from "./limits.ts";
 import { firstSentence, Refused } from "./refused.ts";
@@ -24,6 +25,8 @@ const headers = {
 const unanswered = ({ cause, message }: HttpClientError.HttpClientError) =>
   `did not answer in full: ${firstSentence(cause instanceof Error ? cause.message : message)}`;
 
+const isEmpty = ({ reason }: HttpClientError.HttpClientError) => reason._tag === "EmptyBodyError";
+
 const isRedirect = (status: number) => status >= 300 && status < 400;
 
 export const download = (start: URL) =>
@@ -41,7 +44,8 @@ export const download = (start: URL) =>
       if (isRedirect(response.status) && location !== undefined) return { location };
       if (response.status < 200 || response.status >= 300)
         return yield* refused(`answered HTTP ${response.status}`);
-      const body = yield* bytesWithin(response.stream, limits.megabytes, () =>
+      const content = Stream.catchIf(response.stream, isEmpty, () => Stream.empty);
+      const body = yield* bytesWithin(content, limits.megabytes, () =>
         refused(`sent more than ${limits.megabytes} MB, the most one read downloads`),
       );
       return { url, contentType: response.headers["content-type"] ?? "", body };

@@ -112,7 +112,7 @@ catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'decodes the charse
 [[mutant]]
 id = "fetch: a page's meta charset is ignored"
 file = 'plugins/fetch/src/content.ts'
-find = 'kind === "html" ? metaCharsetOf(body) : undefined'
+find = 'kind === "html" ? metaDecoderOf(start) : undefined'
 replace = 'undefined'
 catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'decodes the charset its header, its byte order mark or its meta tag names' }
 
@@ -617,8 +617,8 @@ catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'decodes the charse
 [[mutant]]
 id = 'fetch: a meta tag in a comment decides the charset'
 file = 'plugins/fetch/src/content.ts'
-find = 'decode(body.subarray(0, 1024))'
-replace = 'decode(body.subarray(0, 1024)).replace("<!--", "")'
+find = '.transform(start)'
+replace = '.transform(start.replace("<!--", ""))'
 catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'decodes the charset its header, its byte order mark or its meta tag names' }
 
 [[mutant]]
@@ -684,3 +684,40 @@ find = '''
 '''
 replace = ''
 catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'resolves links against the page when HTML ignores its base address' }
+
+[[mutant]]
+id = 'fetch: a meta tag with an unknown charset hides the next one'
+file = 'plugins/fetch/src/content.ts'
+find = 'decoder ??= declaredDecoderOf(meta.getAttribute("charset") ?? type);'
+replace = 'decoder ??= declaredDecoderOf(meta.getAttribute("charset") ?? type) ?? new TextDecoder();'
+catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'decodes the charset its header, its byte order mark or its meta tag names' }
+
+[[mutant]]
+id = 'fetch: a page in ASCII that declares UTF-16 is decoded as UTF-16'
+file = 'plugins/fetch/src/content.ts'
+find = 'decoder?.encoding.startsWith("utf-16") ? new TextDecoder() : decoder'
+replace = 'decoder'
+catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'decodes the charset its header, its byte order mark or its meta tag names' }
+
+[[mutant]]
+id = 'fetch: the encoding an XML declaration names is ignored'
+file = 'plugins/fetch/src/content.ts'
+find = '''
+    xmlDecoderOf(start) ??
+'''
+replace = ''
+catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'decodes the charset its header, its byte order mark or its meta tag names' }
+
+[[mutant]]
+id = 'fetch: the data of an image inside the page is shown'
+file = 'plugins/fetch/src/converter/html.ts'
+find = '.replace(/^(data:[^,]*),.*/su, "$1...")'
+replace = ''
+catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'shows an image inside the page by its type, without its data' }
+
+[[mutant]]
+id = 'fetch: an answer without content fails the read'
+file = 'plugins/fetch/src/download.ts'
+find = 'Stream.catchIf(response.stream, isEmpty, () => Stream.empty)'
+replace = 'response.stream'
+catcher = { test = 'plugins/fetch/src/files.test.ts', title = 'shows nothing for an answer that has no content' }

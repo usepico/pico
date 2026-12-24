@@ -52,8 +52,14 @@ const bomOf = ([a, b, c]: Uint8Array) => {
 const charsetIn = (parameters: string) =>
   /(?:^|;)\s*charset\s*=\s*["']?([^"';\s]+)/iu.exec(parameters)?.[1];
 
-const metaCharsetOf = (body: Uint8Array) => {
-  let charset: string | undefined;
+// What reads as ASCII is not in UTF-16, whatever it declares.
+const declaredDecoderOf = (label: string | undefined) => {
+  const decoder = decoderOf(label);
+  return decoder?.encoding.startsWith("utf-16") ? new TextDecoder() : decoder;
+};
+
+const metaDecoderOf = (start: string) => {
+  let decoder: TextDecoder | undefined;
   new HTMLRewriter()
     .on("meta", {
       element: (meta) => {
@@ -61,12 +67,15 @@ const metaCharsetOf = (body: Uint8Array) => {
           meta.getAttribute("http-equiv")?.toLowerCase() === "content-type"
             ? charsetIn(meta.getAttribute("content") ?? "")
             : undefined;
-        charset ??= meta.getAttribute("charset") ?? type;
+        decoder ??= declaredDecoderOf(meta.getAttribute("charset") ?? type);
       },
     })
-    .transform(new TextDecoder("windows-1252").decode(body.subarray(0, 1024)));
-  return charset;
+    .transform(start);
+  return decoder;
 };
+
+const xmlDecoderOf = (start: string) =>
+  declaredDecoderOf(/^<\?xml[^>]*\sencoding\s*=\s*["']([^"']+)/u.exec(start)?.[1]);
 
 const textControls = new Set([0x09, 0x0a, 0x0c, 0x0d, 0x1b]);
 
@@ -92,10 +101,12 @@ export const contentOf = Effect.fnUntraced(function* ({ url, contentType, body }
   const kind = kindOf(mediaType);
   const ending = endingOf(mediaType, url);
   if (kind === "bytes") return { kind, ending, data: body };
+  const start = new TextDecoder("windows-1252").decode(body.subarray(0, 1024));
   const decoder =
     decoderOf(bomOf(body)) ??
     decoderOf(charsetIn(contentType)) ??
-    decoderOf(kind === "html" ? metaCharsetOf(body) : undefined) ??
+    (kind === "html" ? metaDecoderOf(start) : undefined) ??
+    xmlDecoderOf(start) ??
     new TextDecoder();
   if (mediaType === "text/plain" && !decoder.encoding.startsWith("utf-16") && isBinary(body))
     return { kind: "bytes" as const, ending, data: body };

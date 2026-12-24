@@ -167,6 +167,23 @@ describe("read of a web page", { timeout: 30_000 }, () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect("shows an image inside the page by its type, without its data", () =>
+    Effect.gen(function* () {
+      const image = `<img src="data:image/png;base64,${"A".repeat(50_000)}" alt="Chart">`;
+      const { at } = yield* site({
+        "/inline": html(
+          `<html><body><article>${filler}<p>${image}</p>${filler}</article></body></html>`,
+        ),
+      });
+      const { result } = yield* withFetch(yield* tempDir, shownText(`${at}/inline`));
+      expect(result.split("\n\n")).toStrictEqual([
+        sentence.repeat(8).trim(),
+        "![Chart](data:image/png;base64...)",
+        sentence.repeat(8).trim(),
+      ]);
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("resolves links against the page when HTML ignores its base address", () =>
     Effect.gen(function* () {
       const bases = {
@@ -223,6 +240,15 @@ describe("read of a web page", { timeout: 30_000 }, () => {
           "text/html",
           page('<meta name="description" content="charset=windows-1252">', "日本"),
         ),
+        "/second": typed(
+          "text/html",
+          page('<meta charset="klingon"><meta charset="windows-1252">', "caf", 0xe9),
+        ),
+        "/utf-16-in-ascii": typed("text/html", page('<meta charset="utf-16">', "日本")),
+        "/xml-own": typed(
+          "application/rss+xml",
+          bytes('<?xml version="1.0" encoding="ISO-8859-1"?><a>', 0xe9, "</a>"),
+        ),
       });
       const paths = [
         "header",
@@ -237,6 +263,9 @@ describe("read of a web page", { timeout: 30_000 }, () => {
         "none",
         "comment",
         "description",
+        "second",
+        "utf-16-in-ascii",
+        "xml-own",
       ];
       const { result } = yield* withFetch(
         yield* tempDir,
@@ -260,6 +289,9 @@ describe("read of a web page", { timeout: 30_000 }, () => {
         "日本 \ufffd",
         "日本",
         "日本",
+        "café",
+        "日本",
+        '<?xml version="1.0" encoding="ISO-8859-1"?><a>é</a>',
         `<html><head>${meta("shift_jis")}</head><body><p>日本</p></body></html>`,
       ]);
     }).pipe(Effect.scoped),

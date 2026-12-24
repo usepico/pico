@@ -23,7 +23,9 @@ const parsed = (source: string) => {
   return page;
 };
 
-const resolved = (href: string, base: string) => URL.parse(href, base)?.href ?? href;
+// The data of an image inside the page is no text to read; markitdown cuts it the same way.
+const resolved = (href: string, base: string) =>
+  (URL.parse(href, base)?.href ?? href).replace(/^(data:[^,]*),.*/su, "$1...");
 
 // HTML ignores a base address of these schemes, and one that is no URL.
 const ignoredBases = new Set(["data:", "javascript:"]);

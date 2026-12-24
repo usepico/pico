@@ -182,6 +182,20 @@ describe("read of a URL that is no web page", { timeout: 30_000 }, () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect("shows nothing for an answer that has no content", () =>
+    Effect.gen(function* () {
+      const { at } = yield* site({
+        "/204": () => new Response(null, { status: 204 }),
+        "/205": () => new Response(null, { status: 205 }),
+      });
+      const { result } = yield* withFetch(
+        yield* tempDir,
+        Effect.all([textOf(`${at}/204`), textOf(`${at}/205`)]),
+      );
+      expect(result).toStrictEqual([`[${at}/204]\n1:`, `[${at}/205]\n1:`]);
+    }).pipe(Effect.scoped),
+  );
+
   it.effect(
     "keeps each file under the ending its type means, or else the one its URL has, and nothing else of the URL",
     () =>

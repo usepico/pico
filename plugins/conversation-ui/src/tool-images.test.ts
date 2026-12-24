@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import type * as Schema from "effect/Schema";
 import { sessionId, settled } from "@usepico/composer-ui/testing";
 import { imagesUi } from "@usepico/images-ui/testing";
-import { clickText, daemonDouble, entry, show } from "../test/conversation.ts";
+import { clickText, daemonDouble, entry, show, stepsOf } from "../test/conversation.ts";
 
 const s1 = sessionId(1);
 const model = { provider: "anthropic", model: "claude-fable-5" };
@@ -62,11 +62,15 @@ const opened = (images?: ReadonlyArray<Schema.Json>) =>
     const { element } = yield* show(double, s1, [imagesUi]);
     yield* settled(() => element.textContent?.includes("Worked for") === true);
     clickText(element, "Worked for 2s");
-    yield* settled(() => element.textContent?.includes("look") === true);
+    yield* settled(() => stepsOf(element).includes("look"));
     yield* settled(() => read.length > 0);
     const readClosed = [...read];
     clickText(element, "look");
-    yield* settled(() => element.querySelectorAll("img").length === (images?.length ?? 0));
+    yield* settled(
+      () =>
+        element.querySelector('[aria-label="Output"]') !== null &&
+        element.querySelectorAll("img").length === (images?.length ?? 0),
+    );
     const detail = element.querySelector('[aria-label="Result"]')?.parentElement;
     return {
       read,
@@ -108,7 +112,7 @@ it.effect("shows the images of a row that was opened before its result's content
     const { element } = yield* show(double, s1, [imagesUi]);
     yield* settled(() => element.textContent?.includes("Worked for") === true);
     clickText(element, "Worked for 2s");
-    yield* settled(() => element.textContent?.includes("look") === true);
+    yield* settled(() => stepsOf(element).includes("look"));
     clickText(element, "look");
     const result = () => element.querySelector('[aria-label="Result"]')?.textContent;
     yield* settled(() => result() !== undefined);
@@ -131,7 +135,7 @@ it.effect(
       yield* settled(() => element.textContent?.includes("Worked for") === true);
       yield* double.disconnect;
       clickText(element, "Worked for 2s");
-      yield* settled(() => element.textContent?.includes("look") === true);
+      yield* settled(() => stepsOf(element).includes("look"));
       clickText(element, "look");
       const status = () => element.querySelector('[role="status"]')?.textContent;
       const result = () => element.querySelector('[aria-label="Result"]')?.textContent;

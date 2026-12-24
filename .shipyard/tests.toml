@@ -415,7 +415,13 @@ mutate-sweep = ["test:all scripts/mutate-sweep.test.ts"]
 rust = ["test:rust", "fmt:check:rust", "clippy:rust", "check:rust:windows"]
 
 [groups]
-pr = { type = "touched" }
+# leaves the full mutant run of a catchwire.toml change to ci: it takes over an hour of test slots,
+# and `mutate changed` already runs the mutants the PR adds, changes or touches directly. A [harness]
+# or [copy] change can break any other mutant, which ci finds at most a day later
+pr = { type = "and", rules = [
+  { type = "touched" },
+  { type = "not", rule = { type = "component", in = ["mutants"] } },
+] }
 merge = { type = "group", name = "pr" }
 ci = { type = "or", rules = [
   { type = "and", rules = [

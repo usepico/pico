@@ -1,56 +1,11 @@
 import * as Effect from "effect/Effect";
 import { finished, tempDir, writeFile } from "./runtime-process.ts";
+import { type Built, builtFrom } from "./rust-binaries.ts";
 
 const repo = `${import.meta.dirname}/../../..`;
 const main = `${import.meta.dirname}/../src/main.ts`;
 
-interface Built {
-  readonly pico: string;
-  readonly launcher: string;
-}
-
-// Cargo names each binary it builds. Each test file builds into a target directory of its own: on an
-// ovnfs checkout, cargo test fails to relink a build script that another cargo command built into
-// target/, and a cargo build that finds its binaries fresh still relinks them, so a test file running
-// beside another one would see the binaries it spawns vanish for a moment.
-export const builtInto = (targetDir: string) =>
-  Effect.sync((): Built => {
-    const build = Bun.spawnSync(
-      [
-        "cargo",
-        "build",
-        "--locked",
-        "--bin",
-        "pico",
-        "--bin",
-        "pico-launcher",
-        "--message-format=json-render-diagnostics",
-      ],
-      {
-        cwd: repo,
-        env: { ...Bun.env, CARGO_TARGET_DIR: `${repo}/target/${targetDir}` },
-        stderr: "inherit",
-        timeout: 600_000,
-      },
-    );
-    if (build.exitCode !== 0) throw new Error(`cargo build exited ${build.exitCode}`);
-    const executables = new Map(
-      build.stdout
-        .toString()
-        .split("\n")
-        .filter((line) => line.startsWith("{"))
-        .map((line) => JSON.parse(line) as { target?: { name?: string }; executable?: string })
-        .flatMap(({ target, executable }) =>
-          typeof executable === "string" ? [[target?.name, executable] as const] : [],
-        ),
-    );
-    const pico = executables.get("pico");
-    const launcher = executables.get("pico-launcher");
-    if (pico === undefined || launcher === undefined) throw new Error("cargo built no pico");
-    return { pico, launcher };
-  });
-
-export const built = builtInto("lifecycle-test");
+export const built = Effect.sync(() => builtFrom(repo));
 
 // Passes a SIGTERM on to the daemon once wait returns, after it creates <root>/stopping.
 const stopAfter = (root: string, wait: string) => `for arg; do

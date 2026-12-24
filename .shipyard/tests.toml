@@ -142,8 +142,9 @@ runtime-process = [
   "plugins/**",
   "bun.lock",
 ]
-# builds pico and pico-launcher with cargo and this checkout's plugins with scripts/install-plugins.ts,
-# then runs pico start, stop, restart and status on homes that hold them, whose pico-runtime is
+# takes pico and pico-launcher from packages/runtime/test/rust-binaries.ts, which builds them with cargo
+# once for the same Rust sources, builds this checkout's plugins with scripts/install-plugins.ts, then
+# runs pico start, stop, restart and status on homes that hold them, whose pico-runtime is
 # packages/runtime's main from source, with the daemon it loads
 lifecycle-process = [
   "scripts/install-plugins.ts",
@@ -164,9 +165,10 @@ lifecycle-process = [
   "Cargo.lock",
   "bun.lock",
 ]
-# builds pico and pico-launcher with cargo, pico-runtime with scripts/build-runtime.ts and this checkout's
-# plugins with scripts/install-plugins.ts, then runs pico start, restart and stop on a home that holds them,
-# whose pico/shell runs bash commands that outlive the daemon
+# takes pico and pico-launcher from packages/runtime/test/rust-binaries.ts, builds pico-runtime with
+# scripts/build-runtime.ts and this checkout's plugins with scripts/install-plugins.ts, then runs pico
+# start, restart and stop on a home that holds them, whose pico/shell runs bash commands that outlive the
+# daemon
 shell-lifecycle = [
   "scripts/install-plugins.ts",
   "scripts/build-plugin.ts",
@@ -187,9 +189,9 @@ shell-lifecycle = [
   "Cargo.lock",
   "bun.lock",
 ]
-# builds pico and pico-launcher with cargo, then runs pico update on homes whose pico-runtime is
-# packages/runtime's main from source, with fake checkouts whose builds run that main too, and git and
-# bun install in them
+# takes pico and pico-launcher from packages/runtime/test/rust-binaries.ts, then runs pico update on homes
+# whose pico-runtime is packages/runtime's main from source, with fake checkouts whose builds run that
+# main too, and git and bun install in them
 update-process = [
   "packages/runtime/**",
   "scripts/build-runtime.ts",
@@ -205,6 +207,8 @@ update-process = [
   "Cargo.lock",
   "bun.lock",
 ]
+# runs packages/runtime/test/rust-binaries.ts in bun processes of their own, with a fake cargo and rustc
+rust-binaries = ["packages/runtime/test/{rust-binaries,runtime-process}.ts", "bun.lock"]
 # runs scripts/install-home.ts, which builds pico and pico-launcher with cargo, this checkout's plugins
 # with scripts/install-plugins.ts and pico-runtime with scripts/build-runtime.ts, then starts pico from
 # the home it installed
@@ -359,6 +363,7 @@ shell-lifecycle = ["test:all packages/runtime/src/lifecycle/shell.test.ts"]
 update-process = [
   "test:all packages/runtime/src/update/update.test.ts packages/runtime/src/update/plugins.test.ts",
 ]
+rust-binaries = ["test:all packages/runtime/test/rust-binaries.test.ts"]
 install-home = ["test:all scripts/install-home.test.ts"]
 desktop-electron = [
   "test:large plugins/ui/desktop/src/app.large.test.ts plugins/ui/desktop/src/layout.large.test.ts plugins/ui/desktop/src/close.large.test.ts plugins/ui/desktop/src/focus.large.test.ts plugins/ui/desktop/src/menu.large.test.ts plugins/ui/desktop/src/fallback.large.test.ts",

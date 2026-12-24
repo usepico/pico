@@ -7,7 +7,7 @@ import * as Schema from "effect/Schema";
 import * as Host from "@usepico/host";
 import { authFile, fakeAnthropic, runCommands, serve } from "@usepico/pi/testing";
 import { withFirstParty } from "../../test/first-party.ts";
-import { builtInto, leftRunning, pico } from "../../test/lifecycle-process.ts";
+import { built, leftRunning, pico } from "../../test/lifecycle-process.ts";
 import { clientOf, created, finished, tempDir, writeFile } from "../../test/runtime-process.ts";
 
 const repo = `${import.meta.dirname}/../../../..`;
@@ -71,7 +71,7 @@ describe("pico/shell on a compiled runtime under pico start, restart and stop", 
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
-        const binaries = yield* builtInto("shell-test");
+        const binaries = yield* built;
         const runtime = `${root}/build/pico-runtime`;
         const build = yield* finished({
           runtime: [process.execPath, `${repo}/scripts/build-runtime.ts`],

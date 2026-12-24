@@ -12,7 +12,7 @@ permissions:
 
 # The job names must differ from the pull request jobs: a run dispatched on a branch must not satisfy
 # that branch's required checks. The org runs 20 jobs at once, 5 of them on macOS. The 6 suite jobs and
-# max-parallel leave 8 for pull requests.
+# max-parallel leave 8 for pull requests and pushes to main.
 jobs:
   suite:
     name: daily ${{ matrix.suite }} (${{ matrix.system }})
@@ -92,26 +92,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      contents: read
       issues: write
     concurrency:
       group: daily-report
-    env:
-      GH_REPO: ${{ github.repository }}
-      GH_TOKEN: ${{ github.token }}
-      LABEL: daily-failure
-      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
-      - run: |
-          jobs=$(gh run view "$GITHUB_RUN_ID" --json jobs --jq '.jobs[]
-            | select(.status == "completed" and .conclusion != "success")
-            | "- [\(.name)](\(.url)): " + if .steps == [] then "never started, GitHub had no runner for it" else .conclusion end')
-          body="[Daily run $GITHUB_RUN_NUMBER]($RUN_URL) failed on \`$GITHUB_REF_NAME\` at $GITHUB_SHA:
-
-          $jobs"
-          gh label create "$LABEL" --force --color B60205 --description "The daily run failed"
-          issue=$(gh issue list --label "$LABEL" --state open --limit 1 --json number --jq '.[].number')
-          if [ -n "$issue" ]; then
-            gh issue comment "$issue" --body "$body"
-          else
-            gh issue create --label "$LABEL" --title "Daily tests failed on $(date +%F)" --body "$body"
-          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: title
+        run: echo "title=Daily tests failed on $(date +%F)" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/report-failure
+        with:
+          label: daily-failure
+          title: ${{ steps.title.outputs.title }}

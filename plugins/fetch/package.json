@@ -1,0 +1,29 @@
+{
+  "name": "@usepico/fetch",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts"
+  },
+  "dependencies": {
+    "@effect/platform-bun": "catalog:",
+    "@mozilla/readability": "catalog:",
+    "@usepico/files": "workspace:*",
+    "@usepico/kernel-api": "workspace:*",
+    "@usepico/loop": "workspace:*",
+    "@usepico/transcript": "workspace:*",
+    "@usepico/ulid": "workspace:*",
+    "effect": "catalog:",
+    "linkedom": "catalog:",
+    "turndown": "catalog:"
+  },
+  "devDependencies": {
+    "@types/turndown": "catalog:",
+    "@usepico/images": "workspace:*",
+    "@usepico/kernel": "workspace:*",
+    "@usepico/models": "workspace:*",
+    "@usepico/pi": "workspace:*",
+    "@usepico/tools": "workspace:*"
+  }
+}

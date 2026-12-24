@@ -69,6 +69,7 @@ const plugins = [
   "composer-ui",
   "conversation-ui",
   "daemon",
+  "fetch",
   "files",
   "fold",
   "history",

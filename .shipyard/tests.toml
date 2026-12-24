@@ -114,6 +114,22 @@ repl-process = [
   "packages/kernel-api/src/**",
   "bun.lock",
 ]
+# runs pico/fetch on a kernel with pico/transcript, pico/images, pico/models, pico/pi, pico/loop, pico/tools
+# and pico/files, whose converters run in Bun processes of their own
+fetch-process = [
+  "plugins/fetch/**",
+  "plugins/files/**",
+  "plugins/tools/**",
+  "plugins/loop/**",
+  "plugins/images/**",
+  "plugins/models/**",
+  "plugins/pi/**",
+  "plugins/transcript/**",
+  "packages/kernel/src/**",
+  "packages/kernel-api/src/**",
+  "packages/ulid/src/**",
+  "bun.lock",
+]
 # runs every first-party plugin on a kernel, pico/shell among them, whose bash commands run as
 # processes of their own, and checks the order of the system parts pico/base, pico/workspaces,
 # pico/skills, pico/tools, pico/instructions, pico/fold and pico/scratch add to a request
@@ -382,6 +398,9 @@ shell-process = [
 ]
 repl-process = [
   "test:all plugins/repl/src/cells.test.ts plugins/repl/src/tools-in-cells.test.ts plugins/repl/src/lifecycle.test.ts",
+]
+fetch-process = [
+  "test:all plugins/fetch/src/page.test.ts plugins/fetch/src/files.test.ts plugins/fetch/src/failures.test.ts plugins/fetch/src/downloads.test.ts plugins/fetch/src/model.test.ts plugins/fetch/src/converter.test.ts plugins/fetch/src/whole-page.test.ts",
 ]
 system-order-process = ["test:all plugins/base/src/order.test.ts"]
 runtime-process = [

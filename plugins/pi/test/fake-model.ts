@@ -296,6 +296,8 @@ export const fakeModel = Effect.acquireRelease(
     const server = Bun.serve({
       hostname: "127.0.0.1",
       port: 0,
+      // Bun would close a silent request after 10 s, and `closed` must mean the client closed it.
+      idleTimeout: 0,
       async fetch(request) {
         const raw = new Uint8Array(await request.clone().arrayBuffer());
         // pi-ai compresses a large body, with zstd for GitHub Copilot.

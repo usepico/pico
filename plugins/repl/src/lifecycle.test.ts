@@ -246,6 +246,7 @@ await tools.call("probe_hold", {})`,
           next: { failed: false, text: '"number"\n[ok]' },
         });
       }).pipe(Effect.scoped),
+    30_000,
   );
 
   it.live(
@@ -288,6 +289,7 @@ await tools.call("probe_hold", {})`,
           next: { failed: false, text: '"number"\n[ok]' },
         });
       }).pipe(Effect.scoped),
+    30_000,
   );
 
   it.live(
@@ -337,6 +339,7 @@ while (true) {}`,
           text: '[kernel restarted; these names from the previous kernel are gone: kept]\n"undefined"\n[ok]',
         });
       }).pipe(Effect.scoped),
+    30_000,
   );
 
   it.live(

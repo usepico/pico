@@ -44,6 +44,8 @@ export const makeProbe = Effect.gen(function* () {
   const published = yield* PubSub.unbounded<string>();
   const texts: Array<string> = [];
   const echoed: Array<string> = [];
+  let feeding = 0;
+  let mostFeeding = 0;
   let gate:
     | { readonly reached: Deferred.Deferred<void>; readonly opened: Deferred.Deferred<void> }
     | undefined;
@@ -79,7 +81,19 @@ export const makeProbe = Effect.gen(function* () {
               }),
           },
           zeros: { run: ({ length }) => Effect.sync(() => "0".repeat(length)) },
-          feed: { run: () => Effect.map(PubSub.subscribe(published), Stream.fromSubscription) },
+          feed: {
+            run: () =>
+              Effect.acquireRelease(
+                Effect.sync(() => {
+                  feeding++;
+                  mostFeeding = Math.max(mostFeeding, feeding);
+                }),
+                () => Effect.sync(() => feeding--),
+              ).pipe(
+                Effect.andThen(PubSub.subscribe(published)),
+                Effect.map(Stream.fromSubscription),
+              ),
+          },
         };
       }),
   });
@@ -88,6 +102,9 @@ export const makeProbe = Effect.gen(function* () {
     // The texts noise answered, and those echo was asked for.
     texts,
     echoed,
+    feeding: () => feeding,
+    // The most feeds that were open at one time.
+    mostFeeding: () => mostFeeding,
     publish: (text: string) => PubSub.publish(published, text),
     shut: Effect.gen(function* () {
       const made = { reached: yield* Deferred.make<void>(), opened: yield* Deferred.make<void>() };

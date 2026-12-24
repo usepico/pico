@@ -26,6 +26,9 @@ export const holdingHashes = Effect.gen(function* () {
   return {
     reached: Deferred.await(reached),
     held: () => held,
+    letNewThrough: Effect.sync(() => {
+      subtle.digest = digest;
+    }),
     open: Effect.sync(() => opened.resolve()),
   };
 });

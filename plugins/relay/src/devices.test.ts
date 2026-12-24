@@ -9,6 +9,7 @@ import { filesIn } from "../test/files.ts";
 import { boot, pair, paired, pairClient, rejection, resume, resumeClient } from "../test/pico.ts";
 import { holdingHashes } from "../test/hashes.ts";
 import { ProbeApi } from "../test/probe.ts";
+import { settled, until } from "../test/time.ts";
 
 const { echo } = ProbeApi.actions;
 
@@ -115,24 +116,28 @@ describe("pico/relay/revoke", { timeout: 20_000 }, () => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect("never serves a phone it revokes while the phone's token is checked", () =>
-    Effect.gen(function* () {
-      const { pico } = yield* paired;
-      const link = yield* pico.link;
-      const { credential } = yield* pair(link);
-      const gate = yield* holdingHashes;
-      const phone = yield* Effect.forkChild(
-        Effect.flatMap(resumeClient(link, credential), (client) =>
-          client.call(echo.name, { text: "served" }),
-        ),
-      );
-      yield* gate.reached;
-      yield* pico.revoke(credential.deviceId);
-      yield* gate.open;
-      expect(Exit.isFailure(yield* Fiber.await(phone))).toBe(true);
-      expect(pico.probe.echoed).toStrictEqual([]);
-      expect(yield* rejection(resume(link, credential))).toBe("revoked");
-    }).pipe(Effect.scoped),
+  it.effect(
+    "ends the connection of a phone whose token is still being checked, and never serves it",
+    () =>
+      Effect.gen(function* () {
+        const { pico, proxy } = yield* paired;
+        const link = yield* pico.link;
+        const { credential } = yield* Effect.scoped(pair(link));
+        yield* until(() => proxy.open("server").length === 0);
+        const gate = yield* holdingHashes;
+        const phone = yield* Effect.forkChild(
+          Effect.flatMap(resumeClient(link, credential), (client) =>
+            client.call(echo.name, { text: "served" }),
+          ),
+        );
+        yield* gate.reached;
+        yield* pico.revoke(credential.deviceId);
+        expect(Exit.isFailure(yield* Fiber.await(phone))).toBe(true);
+        yield* gate.open;
+        yield* settled;
+        expect(pico.probe.echoed).toStrictEqual([]);
+        expect(yield* rejection(resume(link, credential))).toBe("revoked");
+      }).pipe(Effect.scoped),
   );
 
   it.effect("never serves a phone it revokes before pico/server takes its connection", () =>

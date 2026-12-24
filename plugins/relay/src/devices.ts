@@ -12,6 +12,7 @@ import { type Device, DeviceId } from "./api.ts";
 import { openStore } from "./store.ts";
 
 const offerLasts = Duration.minutes(10);
+const maxConnections = 8;
 
 interface Offered {
   readonly secretHash: string;
@@ -24,7 +25,8 @@ export interface Devices {
   readonly offer: Effect.Effect<{ readonly secret: string; readonly expiresAt: number }>;
   readonly list: Effect.Effect<ReadonlyArray<Device>>;
   readonly revoke: (id: DeviceId) => Effect.Effect<void>;
-  // Until its scope closes, revoking the device interrupts the fiber that ran this.
+  // Until its scope closes, the fiber that ran this is interrupted when the device is revoked, or when
+  // 8 newer connections of the device have proven their credential.
   readonly authenticate: (auth: AuthFrame) => Effect.Effect<Verdict, never, Scope.Scope>;
 }
 
@@ -38,20 +40,32 @@ export const openDevices = (dir: string) =>
     const random = yield* SecureRandom.SecureRandom;
     const digest = yield* Digest.Digest;
     let offered: Offered | undefined;
-    const live = new Map<string, Set<Fiber.Fiber<unknown, unknown>>>();
+    // Each device's connections. The proven ones are in the order they were proven in.
+    const live = new Map<string, Map<Fiber.Fiber<unknown, unknown>, "checking" | "proven">>();
 
     const newSecret = Effect.map(random.randomBytes(32), Base64Url.encode);
     const hash = (secret: string) => digest.digestHex(Digest.sha256, encoder.encode(secret));
 
-    const cutWhenRevoked = (id: string) =>
+    // Answers what to run once the credential is proven, which waits for the oldest connections over the
+    // cap to end.
+    const track = (id: string) =>
       Effect.withFiber((fiber) => {
-        const fibers = live.get(id) ?? new Set();
-        live.set(id, fibers.add(fiber));
-        return Effect.addFinalizer(() =>
-          Effect.sync(() => {
-            fibers.delete(fiber);
-            if (fibers.size === 0) live.delete(id);
-          }),
+        const fibers = live.get(id) ?? new Map<typeof fiber, "checking" | "proven">();
+        live.set(id, fibers.set(fiber, "checking"));
+        const proven = Effect.suspend(() => {
+          fibers.delete(fiber);
+          fibers.set(fiber, "proven");
+          const all = [...fibers].flatMap(([each, stage]) => (stage === "proven" ? [each] : []));
+          return Fiber.interruptAll(all.slice(0, -maxConnections));
+        });
+        return Effect.as(
+          Effect.addFinalizer(() =>
+            Effect.sync(() => {
+              fibers.delete(fiber);
+              if (fibers.size === 0) live.delete(id);
+            }),
+          ),
+          proven,
         );
       });
 
@@ -63,16 +77,19 @@ export const openDevices = (dir: string) =>
       offered = undefined;
       const id = DeviceId.make(yield* newUlid);
       const token = yield* newSecret;
-      yield* cutWhenRevoked(id);
+      const proven = yield* track(id);
       yield* store.insert({ id, name, pairedAt: now, lastSeenAt: now }, yield* hash(token));
+      yield* proven;
       return { _tag: "Paired", deviceId: id, token } satisfies Verdict;
     });
 
     const resume = Effect.fnUntraced(function* (id: string, token: string) {
       // Before the row is read, so that a revoke either removes the row first or finds this fiber.
-      yield* cutWhenRevoked(id);
-      if (yield* store.seen(id, yield* hash(token), yield* Clock.currentTimeMillis))
+      const proven = yield* track(id);
+      if (yield* store.seen(id, yield* hash(token), yield* Clock.currentTimeMillis)) {
+        yield* proven;
         return { _tag: "Accepted" } satisfies Verdict;
+      }
       return rejected((yield* store.has(id)) ? "unknown" : "revoked");
     });
 
@@ -90,7 +107,7 @@ export const openDevices = (dir: string) =>
         Effect.uninterruptible(
           Effect.gen(function* () {
             const removed = yield* store.remove(id);
-            yield* Fiber.interruptAll(live.get(id) ?? []);
+            yield* Fiber.interruptAll(live.get(id)?.keys() ?? []);
             // The phone may have made the link, and is sent no other now that it is cut off.
             if (removed) offered = undefined;
           }),

@@ -1,10 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import { holdingHashes } from "../test/hashes.ts";
-import { pair, paired, pairClient, resume, resumeClient } from "../test/pico.ts";
+import { pair, paired, pairClient, rejection, resume, resumeClient } from "../test/pico.ts";
 import { ProbeApi } from "../test/probe.ts";
 import { idlePhone } from "../test/raw-phone.ts";
 import { elapse, settled, until } from "../test/time.ts";
@@ -98,15 +97,15 @@ describe("phones that dial and never finish the handshake", { timeout: 20_000 },
       const gate = yield* holdingHashes;
       const phones: Array<Fiber.Fiber<unknown, unknown>> = [];
       for (let dialed = 1; dialed <= cap + 1; dialed++) {
-        phones.push(yield* Effect.forkChild(resume(link, credential)));
+        const wrong = { ...credential, token: "wrong" };
+        phones.push(yield* Effect.forkChild(rejection(resume(link, wrong))));
         yield* until(() => gate.held() === dialed);
       }
       const [oldest, ...others] = phones;
-      expect(oldest !== undefined && Exit.isFailure(yield* Fiber.await(oldest))).toBe(true);
+      expect(oldest !== undefined && (yield* Fiber.join(oldest))).toBe("HandshakeFailed");
       yield* until(() => proxy.open("server").length === cap);
       yield* gate.open;
-      for (const phone of others)
-        expect(yield* Fiber.join(phone)).toMatchObject({ reply: { _tag: "Accepted" } });
+      for (const phone of others) expect(yield* Fiber.join(phone)).toBe("unknown");
     }).pipe(Effect.scoped),
   );
 });

@@ -212,7 +212,7 @@ catcher = { test = 'plugins/relay/src/devices.test.ts', title = "ends each of th
 [[mutant]]
 id = 'relay: revoke leaves the connections open'
 file = 'plugins/relay/src/devices.ts'
-find = 'Fiber.interruptAll(live.get(id) ?? [])'
+find = 'Fiber.interruptAll(live.get(id)?.keys() ?? [])'
 replace = 'Effect.void'
 catcher = { test = 'plugins/relay/src/devices.test.ts', title = "ends each of the phone's connections and leaves another phone's open, rejects the phone as revoked from then on, and does nothing the second time" }
 
@@ -235,16 +235,100 @@ catcher = { test = 'plugins/relay/src/devices.test.ts', title = 'voids the link 
 [[mutant]]
 id = 'relay: revoke ends one connection of a phone'
 file = 'plugins/relay/src/devices.ts'
-find = 'const fibers = live.get(id) ?? new Set();'
-replace = 'const fibers = new Set<Fiber.Fiber<unknown, unknown>>();'
+find = 'const fibers = live.get(id) ?? new Map'
+replace = 'const fibers = new Map'
 catcher = { test = 'plugins/relay/src/devices.test.ts', title = "ends each of the phone's connections and leaves another phone's open, rejects the phone as revoked from then on, and does nothing the second time" }
 
 [[mutant]]
 id = "relay: revoke ends every phone's connections"
 file = 'plugins/relay/src/devices.ts'
-find = 'Fiber.interruptAll(live.get(id) ?? [])'
-replace = 'Fiber.interruptAll([...live.values()].flatMap((fibers) => [...fibers]))'
+find = 'Fiber.interruptAll(live.get(id)?.keys() ?? [])'
+replace = 'Fiber.interruptAll([...live.values()].flatMap((fibers) => [...fibers.keys()]))'
 catcher = { test = 'plugins/relay/src/devices.test.ts', title = "ends each of the phone's connections and leaves another phone's open, rejects the phone as revoked from then on, and does nothing the second time" }
+
+[[mutant]]
+id = "relay: a phone has 9 connections"
+file = 'plugins/relay/src/devices.ts'
+find = 'const maxConnections = 8;'
+replace = 'const maxConnections = 9;'
+catcher = { test = 'plugins/relay/src/device-connections.test.ts', title = "are 8 at most, the oldest making room for the newest, and one that closes makes room for one, while another phone keeps working" }
+
+[[mutant]]
+id = "relay: the newest connection of a phone is refused at the cap"
+file = 'plugins/relay/src/devices.ts'
+find = 'all.slice(0, -maxConnections)'
+replace = 'all.slice(maxConnections)'
+catcher = { test = 'plugins/relay/src/device-connections.test.ts', title = "are 8 at most, the oldest making room for the newest, and one that closes makes room for one, while another phone keeps working" }
+
+[[mutant]]
+id = "relay: a connection that has closed keeps its place"
+file = 'plugins/relay/src/devices.ts'
+find = '''
+              fibers.delete(fiber);
+'''
+replace = ''
+catcher = { test = 'plugins/relay/src/device-connections.test.ts', title = "are 8 at most, the oldest making room for the newest, and one that closes makes room for one, while another phone keeps working" }
+
+[[mutant]]
+id = "relay: the connection a phone paired on takes no place"
+file = 'plugins/relay/src/devices.ts'
+find = '''
+      yield* proven;
+      return { _tag: "Paired"'''
+replace = '      return { _tag: "Paired"'
+catcher = { test = 'plugins/relay/src/device-connections.test.ts', title = "are 8 at most, the oldest making room for the newest, and one that closes makes room for one, while another phone keeps working" }
+
+[[mutant]]
+id = "relay: a connection takes a place before its token is checked"
+file = 'plugins/relay/src/devices.ts'
+find = '(stage === "proven" ? [each] : [])'
+replace = '(stage === "proven" || stage === "checking" ? [each] : [])'
+catcher = { test = 'plugins/relay/src/device-connections.test.ts', title = "lose no place to connections that show the phone's id with a wrong token" }
+
+[[mutant]]
+id = "relay: a wrong token ends the phone's oldest connection"
+file = 'plugins/relay/src/devices.ts'
+find = '''
+      const proven = yield* track(id);
+      if ('''
+replace = '''
+      const proven = yield* track(id);
+      yield* proven;
+      if ('''
+catcher = { test = 'plugins/relay/src/device-connections.test.ts', title = "lose no place to connections that show the phone's id with a wrong token" }
+
+[[mutant]]
+id = "relay: the cap counts the connections of every phone"
+file = 'plugins/relay/src/devices.ts'
+find = '[...fibers].flatMap('
+replace = '[...live.values()].flatMap((each) => [...each]).flatMap('
+catcher = { test = 'plugins/relay/src/device-connections.test.ts', title = "are 8 at most, the oldest making room for the newest, and one that closes makes room for one, while another phone keeps working" }
+
+[[mutant]]
+id = "relay: connections of a phone that are checked at the same moment do not count each other"
+file = 'plugins/relay/src/devices.ts'
+find = '''
+        const proven = Effect.suspend(() => {
+          fibers.delete(fiber);
+          fibers.set(fiber, "proven");
+          const all = [...fibers].flatMap(([each, stage]) => (stage === "proven" ? [each] : []));
+          return Fiber.interruptAll(all.slice(0, -maxConnections));
+'''
+replace = '''
+        const all = [...fibers].flatMap(([each, stage]) => (stage === "proven" ? [each] : []));
+        const proven = Effect.suspend(() => {
+          fibers.delete(fiber);
+          fibers.set(fiber, "proven");
+          return Fiber.interruptAll(all.slice(0, 1 - maxConnections));
+'''
+catcher = { test = 'plugins/relay/src/device-connections.test.ts', title = "are 8 at most also when 24 are let in at the same moment" }
+
+[[mutant]]
+id = "relay: revoke misses a connection whose token is being checked"
+file = 'plugins/relay/src/devices.ts'
+find = 'Fiber.interruptAll(live.get(id)?.keys() ?? [])'
+replace = 'Fiber.interruptAll([...(live.get(id) ?? [])].flatMap(([each, stage]) => (stage === "proven" ? [each] : [])))'
+catcher = { test = 'plugins/relay/src/devices.test.ts', title = "ends the connection of a phone whose token is still being checked, and never serves it" }
 
 [[mutant]]
 id = 'relay: a phone being let in is not cut when it is revoked'

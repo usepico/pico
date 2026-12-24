@@ -2,10 +2,10 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { until } from "@usepico/loop/testing";
 import { answer, calls } from "@usepico/models/testing";
-import type { SessionId } from "@usepico/transcript/api";
 import {
   create,
   exists,
+  naming,
   nextRequest,
   S1,
   S2,
@@ -15,11 +15,6 @@ import {
   send,
   tempDir,
 } from "../test/scratch.ts";
-
-const naming = (dir: string, session: SessionId) =>
-  expect.stringMatching(
-    new RegExp(`^# Scratch directory\n${RegExp.escape(scratchOf(dir, session))}\n`, "u"),
-  );
 
 describe("the system part pico/scratch adds to a request", () => {
   it.effect(

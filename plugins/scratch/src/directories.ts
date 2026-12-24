@@ -1,6 +1,8 @@
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
+import * as RcMap from "effect/RcMap";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import { SessionId } from "@usepico/transcript/api";
@@ -10,11 +12,11 @@ import { isOver } from "./session-over.ts";
 
 const isSession = Schema.is(SessionId);
 
-const removing = ".removing-";
+const movedName = /^(.+)\.removing-[0-7][0-9A-HJKMNP-TV-Z]{25}$/u;
 
-const ownEntry = ({ name, type }: FileSystem.DirectoryEntry) => {
-  const [session, id] = name.split(removing);
-  return isSession(session) ? [{ session, name, type, movedAway: id !== undefined }] : [];
+const ownEntry = (name: string) => {
+  const session = movedName.exec(name)?.[1] ?? name;
+  return isSession(session) ? [{ session, name, movedAway: session !== name }] : [];
 };
 
 const orNextSweep = <E, R>(effect: Effect.Effect<void, E, R>) =>
@@ -28,38 +30,44 @@ const orNextSweep = <E, R>(effect: Effect.Effect<void, E, R>) =>
 export const scratchDirectories = (data: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-    const naming = yield* Semaphore.make(1);
-    // Two recursive removes of one tree at a time fail with EPERM on macOS.
+    const naming = yield* RcMap.make({ lookup: () => Semaphore.make(1) });
+    const alone = <A, E, R>(session: SessionId, effect: Effect.Effect<A, E, R>) =>
+      Effect.scoped(Effect.flatMap(RcMap.get(naming, session), (lock) => lock.withPermit(effect)));
     const removal = yield* Semaphore.make(1);
     const directoryOf = (session: SessionId) => `${data}/${session}`;
-    const ownEntries = fs.readDirectoryEntries(data).pipe(
+    const ownEntries = fs.readDirectory(data).pipe(
       Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed([])),
-      Effect.map((entries) => entries.flatMap(ownEntry)),
+      Effect.map((names) => names.flatMap(ownEntry)),
     );
     const moveAway = (session: SessionId) =>
       Effect.flatMap(newUlid, (id) =>
-        fs.rename(directoryOf(session), `${directoryOf(session)}${removing}${id}`),
+        fs.rename(directoryOf(session), `${directoryOf(session)}.removing-${id}`),
       ).pipe(Effect.catchReason("PlatformError", "NotFound", () => Effect.void));
-    const removeMoved = ({ name, type }: FileSystem.DirectoryEntry) =>
-      removal.withPermit(removeTree(fs, `${data}/${name}`, type));
+    // Two removes of one tree at a time fail with EPERM on macOS, and an interrupt does not stop fs.rm.
+    const removeMoved = (name: string) =>
+      Effect.flatMap(
+        Effect.forkDetach(removal.withPermit(removeTree(fs, `${data}/${name}`))),
+        Fiber.join,
+      );
     return {
       make: (session: SessionId) =>
         Effect.as(
-          naming.withPermit(fs.makeDirectory(directoryOf(session), { recursive: true })),
+          alone(session, fs.makeDirectory(directoryOf(session), { recursive: true })),
           directoryOf(session),
         ),
       remove: (session: SessionId) =>
         Effect.gen(function* () {
-          yield* naming.withPermit(moveAway(session));
+          yield* alone(session, moveAway(session));
           for (const entry of yield* ownEntries)
-            if (entry.session === session) yield* removeMoved(entry);
+            if (entry.session === session) yield* removeMoved(entry.name);
         }),
       sweep: orNextSweep(
         Effect.gen(function* () {
           for (const { session, movedAway } of yield* ownEntries)
             if (!movedAway)
               yield* orNextSweep(
-                naming.withPermit(
+                alone(
+                  session,
                   Effect.flatMap(isOver(session), (over) =>
                     over ? moveAway(session) : Effect.void,
                   ),
@@ -67,7 +75,7 @@ export const scratchDirectories = (data: string) =>
               ).pipe(Effect.annotateLogs({ session }));
           for (const entry of yield* ownEntries)
             if (entry.movedAway)
-              yield* orNextSweep(removeMoved(entry)).pipe(
+              yield* orNextSweep(removeMoved(entry.name)).pipe(
                 Effect.annotateLogs({ session: entry.session }),
               );
         }),

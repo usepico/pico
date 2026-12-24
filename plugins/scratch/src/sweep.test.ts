@@ -10,12 +10,14 @@ import {
   archive,
   asUi,
   chmod,
+  create,
   days,
   exists,
   hours,
   macrotasks,
   manyFiles,
   namesIn,
+  naming,
   nextRequest,
   opened,
   put,
@@ -25,6 +27,7 @@ import {
   scriptedModels,
   send,
   swept,
+  systemOf,
   tempDir,
   warningsInto,
 } from "../test/scratch.ts";
@@ -131,7 +134,7 @@ describe("the hourly sweep of the scratch directories", () => {
   );
 
   it.effect(
-    "removes the directory of a session that no longer exists and what an interrupted remove left, and touches no other name",
+    "removes the directory of a session that no longer exists and what an interrupted remove left, and touches no name it does not give",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
@@ -143,13 +146,23 @@ describe("the hourly sweep of the scratch directories", () => {
             yield* filled(dir, S1);
             yield* put(`${scratchOf(dir, S2)}/file`);
             yield* put(`${scratchOf(dir, S1)}.removing-01KDVDNB2B3W6KX8M3RXZ0Q4QT/file`);
+            yield* put(`${scratchOf(dir, S1)}.removing-notes/file`);
+            yield* put(
+              `${scratchOf(dir, S1)}.removing-notes.removing-01KDVDNB2B3W6KX8M3RXZ0Q4QT/file`,
+            );
             yield* put(`${dir}/scratch/notes/file`);
             yield* put(`${dir}/scratch/notes.removing-01KDVDNB2B3W6KX8M3RXZ0Q4QT/file`);
             yield* hours(1);
             return yield* namesIn(`${dir}/scratch`);
           }),
         );
-        expect(left).toStrictEqual([S1, "notes", "notes.removing-01KDVDNB2B3W6KX8M3RXZ0Q4QT"]);
+        expect(left).toStrictEqual([
+          S1,
+          `${S1}.removing-notes`,
+          `${S1}.removing-notes.removing-01KDVDNB2B3W6KX8M3RXZ0Q4QT`,
+          "notes",
+          "notes.removing-01KDVDNB2B3W6KX8M3RXZ0Q4QT",
+        ]);
       }).pipe(Effect.scoped),
   );
 
@@ -203,7 +216,7 @@ describe("the hourly sweep of the scratch directories", () => {
   );
 
   it.effect(
-    "leaves the new directory of a session unarchived while the sweep decides on it, which is empty when the model gets the request, before the old one is gone",
+    "leaves the new directory of a session unarchived after its 3 days, while the sweep decides on it, which is empty when the model gets the request, before the old one is gone",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
@@ -241,11 +254,10 @@ describe("the hourly sweep of the scratch directories", () => {
             };
           }),
           {
-            afterRead: Effect.suspend(() =>
+            afterRead: () =>
               holding
                 ? Effect.andThen(Deferred.succeed(looking, undefined), Deferred.await(lookedUp))
                 : Effect.void,
-            ),
             beforeRequest: Effect.suspend(() =>
               holding ? Deferred.succeed(requesting, undefined) : Effect.void,
             ),
@@ -254,5 +266,115 @@ describe("the hourly sweep of the scratch directories", () => {
         expect(seen).toStrictEqual({ empty: [], stillRemoving: true, left: [S1], files: ["new"] });
       }).pipe(Effect.scoped),
     60_000,
+  );
+
+  it.effect(
+    "keeps the files of a session unarchived within its 3 days while the sweep decides on it, also when the decision comes later",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const models = yield* scriptedModels;
+        const looking = yield* Deferred.make<void>();
+        const lookedUp = yield* Deferred.make<void>();
+        let holding = false;
+        const files = yield* asUi(
+          dir,
+          models,
+          Effect.gen(function* () {
+            yield* swept;
+            yield* filled(dir, S1);
+            yield* TestClock.adjust("1 second");
+            yield* archive(S1);
+            yield* TestClock.adjust("59 minutes");
+            yield* TestClock.adjust("59 seconds");
+            yield* hours(70);
+            holding = true;
+            yield* TestClock.adjust("1 hour");
+            yield* Deferred.await(looking);
+            yield* send(S1);
+            yield* TestClock.adjust("1 second");
+            yield* Deferred.succeed(lookedUp, undefined);
+            yield* nextRequest(models);
+            yield* swept;
+            return yield* namesIn(scratchOf(dir, S1));
+          }),
+          {
+            afterRead: () =>
+              holding
+                ? Effect.andThen(Deferred.succeed(looking, undefined), Deferred.await(lookedUp))
+                : Effect.void,
+          },
+        );
+        expect(files).toStrictEqual(["file"]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("holds up no other session's request while it looks a session up", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      const models = yield* scriptedModels;
+      const looking = yield* Deferred.make<void>();
+      const { input } = yield* asUi(
+        dir,
+        models,
+        Effect.gen(function* () {
+          yield* swept;
+          yield* opened(S1);
+          yield* create(S2);
+          yield* TestClock.adjust("1 hour");
+          yield* Deferred.await(looking);
+          yield* send(S2);
+          const request = yield* Effect.forkScoped(nextRequest(models));
+          yield* Effect.raceFirst(
+            Fiber.await(request),
+            TestClock.withLive(Effect.sleep("2 seconds")),
+          );
+          yield* TestClock.adjust("11 seconds");
+          return yield* Fiber.join(request);
+        }),
+        {
+          afterRead: (session) =>
+            session === S1
+              ? Effect.andThen(Deferred.succeed(looking, undefined), Effect.never)
+              : Effect.void,
+        },
+      );
+      expect(input.system).toStrictEqual([naming(dir, S2)]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "gives a session whose directory it removed the same part and an empty directory at its next message",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const models = yield* scriptedModels;
+        const seen = yield* asUi(
+          dir,
+          models,
+          Effect.gen(function* () {
+            yield* create(S1);
+            const before = yield* systemOf(S1);
+            yield* put(`${scratchOf(dir, S1)}/file`);
+            yield* archive(S1);
+            yield* days(3);
+            const removed = !(yield* exists(scratchOf(dir, S1)));
+            yield* send(S1);
+            const { input } = yield* nextRequest(models);
+            return {
+              before,
+              removed,
+              after: input.system,
+              files: yield* namesIn(scratchOf(dir, S1)),
+            };
+          }),
+        );
+        expect(seen).toStrictEqual({
+          before: [naming(dir, S1)],
+          removed: true,
+          after: seen.before,
+          files: [],
+        });
+      }).pipe(Effect.scoped),
   );
 });

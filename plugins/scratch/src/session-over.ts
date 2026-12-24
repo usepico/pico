@@ -12,6 +12,7 @@ const decodeArchive = Schema.decodeUnknownEffect(Archive);
 
 export const isOver = (session: SessionId) =>
   Effect.gen(function* () {
+    const now = yield* Clock.currentTimeMillis;
     if ((yield* Actions.call(TranscriptApi.actions.session, { session })) === null) return true;
     const {
       entries: [newest],
@@ -23,5 +24,5 @@ export const isOver = (session: SessionId) =>
     });
     if (newest === undefined) return false;
     const { archived } = yield* decodeArchive(newest.data);
-    return archived && (yield* Clock.currentTimeMillis) - newest.at >= keptAfterArchive;
+    return archived && now - newest.at >= keptAfterArchive;
   });

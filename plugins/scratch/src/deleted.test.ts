@@ -37,13 +37,16 @@ const untilMovedAway = (dir: string) =>
 
 describe("deleting a session", () => {
   it.effect(
-    "answers Deleted once the session's scratch directory is gone, and leaves what a symlink in it points at and the directory of another session",
+    "answers Deleted once the session's scratch directory is gone, and leaves what a symlink in it points at, the directory of another session and a name it does not give",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
         const mine = scratchOf(dir, S1);
         const outside = `${dir}/outside`;
         yield* put(`${outside}/kept`, "kept");
+        yield* put(`${outside}/nested/file`);
+        yield* chmod(`${outside}/kept`, 0o640);
+        yield* chmod(`${outside}/nested`, 0o750);
         yield* chmod(outside, 0o755);
         const deleted = yield* asUi(
           dir,
@@ -52,18 +55,25 @@ describe("deleting a session", () => {
             yield* opened(S1);
             yield* opened(S2);
             yield* put(`${mine}/nested/deep/file`);
+            yield* put(`${mine}/read-only/file`);
             yield* put(`${scratchOf(dir, S2)}/file`);
+            yield* put(`${scratchOf(dir, S1)}.removing-notes/file`);
             yield* symlink(outside, `${mine}/directory-link`);
+            yield* symlink(outside, `${mine}/read-only/directory-link`);
             yield* symlink(`${outside}/kept`, `${mine}/nested/file-link`);
             yield* symlink(`${dir}/nowhere`, `${mine}/dangling`);
+            yield* chmod(`${mine}/read-only`, 0o555);
             yield* archive(S1);
             const { _tag } = yield* remove(S1);
             return { _tag, left: yield* namesIn(`${dir}/scratch`) };
           }),
         );
-        expect(deleted).toStrictEqual({ _tag: "Deleted", left: [S2] });
+        expect(deleted).toStrictEqual({ _tag: "Deleted", left: [`${S1}.removing-notes`, S2] });
         expect(yield* readText(`${outside}/kept`)).toBe("kept");
-        expect(yield* modeOf(outside)).toBe(0o755);
+        expect(yield* namesIn(`${outside}/nested`)).toStrictEqual(["file"]);
+        expect(
+          yield* Effect.forEach(["", "/nested", "/kept"], (at) => modeOf(`${outside}${at}`)),
+        ).toStrictEqual([0o755, 0o750, 0o640]);
         expect(yield* namesIn(scratchOf(dir, S2))).toStrictEqual(["file"]);
       }).pipe(Effect.scoped),
   );
@@ -109,12 +119,18 @@ describe("deleting a session", () => {
             yield* chmod(`${mine}/closed/deep`, 0);
             yield* chmod(`${mine}/closed`, 0);
             yield* chmod(mine, 0o555);
+            yield* opened(S2);
+            yield* put(`${scratchOf(dir, S2)}/a/b/file`);
+            yield* chmod(`${scratchOf(dir, S2)}/a/b`, 0o555);
+            yield* chmod(`${scratchOf(dir, S2)}/a`, 0o555);
             yield* archive(S1);
-            const { _tag } = yield* remove(S1);
-            return { _tag, left: yield* namesIn(`${dir}/scratch`) };
+            yield* archive(S2);
+            const { _tag: first } = yield* remove(S1);
+            const { _tag: second } = yield* remove(S2);
+            return { first, second, left: yield* namesIn(`${dir}/scratch`) };
           }),
         );
-        expect(deleted).toStrictEqual({ _tag: "Deleted", left: [] });
+        expect(deleted).toStrictEqual({ first: "Deleted", second: "Deleted", left: [] });
       }).pipe(Effect.scoped),
   );
 

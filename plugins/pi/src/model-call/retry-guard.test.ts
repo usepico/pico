@@ -91,8 +91,8 @@ const nanDetected = JSON.stringify({
   error: { type: "invalid_request_error", message: "Floating point NaN detected in generation" },
 });
 
-// Fails when the work outlasts forty real sleeps that begin after `start`. A machine short of CPU
-// stretches the sleeps together with the work, so load alone does not fail it.
+// Fails when the work outlasts eight real sleeps that begin after `start`. A frozen process uses up
+// one sleep at most, so the work still has the others to end in.
 const endsSoonAfter = <A, E, R>(
   start: Effect.Effect<unknown>,
   work: Effect.Effect<A, E, R>,
@@ -101,7 +101,7 @@ const endsSoonAfter = <A, E, R>(
   Effect.raceFirst(
     work,
     start.pipe(
-      Effect.andThen(TestClock.withLive(Effect.repeat(Effect.sleep("100 millis"), { times: 39 }))),
+      Effect.andThen(TestClock.withLive(Effect.repeat(Effect.sleep("500 millis"), { times: 7 }))),
       Effect.andThen(Effect.sync(() => expect.fail(late))),
     ),
   );
@@ -134,7 +134,7 @@ const once = (
     const result = yield* endsSoonAfter(
       Effect.promise(() => ended.promise),
       models.reply(request(ref, [user("Hi.")])),
-      "the call was still running 40 sleeps of 100 ms after its first request ended",
+      "the call was still running 8 sleeps of 500 ms after its first request ended",
     );
     return { result, sent: sent.length, served: fake.seen.length };
   }).pipe(Effect.scoped);
@@ -480,7 +480,7 @@ describe("a provider call", () => {
       yield* endsSoonAfter(
         Effect.void,
         Effect.promise(() => fake.closed),
-        "the request was still open 40 sleeps of 100 ms after the interrupt",
+        "the request was still open 8 sleeps of 500 ms after the interrupt",
       );
       expect(Exit.hasInterrupts(exit)).toBe(true);
       expect(fake.seen).toHaveLength(1);

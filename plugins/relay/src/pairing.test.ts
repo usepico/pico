@@ -79,11 +79,14 @@ describe("pairing", { timeout: 20_000 }, () => {
       Effect.gen(function* () {
         const { pico } = yield* paired;
         const inTime = yield* pico.link;
-        yield* elapse(Duration.seconds(598), Duration.seconds(2));
+        // The relay seems silent through a jump, and is dialed again in the minute after it.
+        yield* TestClock.adjust("9 minutes");
+        yield* elapse(Duration.seconds(58), Duration.seconds(2));
         yield* TestClock.adjust("1999 millis");
         yield* pair(inTime);
         const late = yield* pico.link;
-        yield* elapse(Duration.minutes(10), Duration.seconds(2));
+        yield* TestClock.adjust("9 minutes");
+        yield* elapse(Duration.minutes(1), Duration.seconds(2));
         expect(yield* rejection(pair(late))).toBe("expired");
         expect(yield* rejection(pair(late))).toBe("expired");
         expect(yield* pico.devices).toHaveLength(1);

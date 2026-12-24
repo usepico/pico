@@ -48,6 +48,10 @@ h3.heading {
   list-style: none;
 }
 
+.task > .level {
+  flex: 1;
+}
+
 .quote {
   margin: 0;
   padding-left: 10px;

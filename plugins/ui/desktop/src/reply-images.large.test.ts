@@ -49,7 +49,7 @@ const launch = (home: string) =>
 
 // The replies the window shows once they hold count pictures: for each picture its alt text, the
 // color at its top left, and whether it is inside the element that holds it; the text of the first
-// paragraph; the links; and whether the conversation and the table scroll sideways.
+// paragraph; the links; and whether the conversation and each table scroll sideways.
 const shownWith = ({ page }: Window, count: number) =>
   promise(async () => {
     const replies = page.locator('li[data-type="pico/conversation-ui/assistant"]');
@@ -82,9 +82,10 @@ const shownWith = ({ page }: Window, count: number) =>
             node.textContent,
         ),
         links: [...(agent?.querySelectorAll("a") ?? [])].map(({ textContent }) => textContent),
-        sideways: [scroller, scroller.querySelector("table")?.parentElement].map(
-          (box) => (box?.scrollWidth ?? 0) > (box?.clientWidth ?? 0),
-        ),
+        sideways: [
+          scroller,
+          ...[...scroller.querySelectorAll("table")].map((table) => table.parentElement),
+        ].map((box) => (box?.scrollWidth ?? 0) > (box?.clientWidth ?? 0)),
       };
     });
   });
@@ -94,7 +95,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   timeout: "3 minutes",
 })("the images of a reply in the desktop window", (it) => {
   it.effect(
-    "show between the words, in a list item and side by side in a table that does not scroll, also after the file is overwritten or gone and pico and the window start again, while a web image stays a link that nothing requests",
+    "show between the words, in a list item and side by side in a table, where neither it nor a table in a task item with a short label scrolls, also after the file is overwritten or gone and pico and the window start again, while a web image stays a link that nothing requests",
     () =>
       Effect.gen(function* () {
         const { web, requested } = yield* recordingServer;
@@ -116,6 +117,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           `Here: ![shot](${shot}) done ![web](${web}/a.png)`,
           "- item ![wide](<./wide shot.png>)",
           "| before | after |\n|-|-|\n| ![cell](wide%20shot.png) | ![again](wide%20shot.png) |",
+          "- [ ] Plot\n\n  | before the change | after the change |\n  |-|-|\n  | 12 | 34 |",
         ].join("\n\n");
         const input = { session: s1, id: "01KDVDNAZ9GMVY4WD7SY5WV001", text: saying(said) };
         yield* script("pico/loop/send", input);
@@ -131,7 +133,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           ],
           first: ["Here: ", "shot", " done ", "web"],
           links: ["web"],
-          sideways: [false, false],
+          sideways: [false, false, false],
         };
         yield* Effect.scoped(
           Effect.gen(function* () {

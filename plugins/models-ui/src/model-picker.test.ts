@@ -408,4 +408,58 @@ describe("a switch", () => {
         expect([window.chip(), window.problem()]).toStrictEqual(["Delta", null]);
       }).pipe(Effect.scoped),
   );
+
+  it.effect("is stored also when its panel closes while pico still checks the model", () =>
+    Effect.gen(function* () {
+      const pico = yield* ready;
+      const window = yield* show(pico);
+      yield* pico.switching.close;
+      yield* window.open;
+      yield* window.click(window.row("Beta One"));
+      yield* window.goTo(null);
+      expect(window.chip()).toBeNull();
+      yield* pico.switching.open;
+      yield* idle;
+      yield* window.goTo(s1);
+      expect(window.chip()).toBe("Beta One · High");
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "that waits for another one reaches pico also when its panel closes, in the order of the choices, before one made in the session's next panel and beside one in another session",
+    () =>
+      Effect.gen(function* () {
+        const pico = yield* ready;
+        yield* pico.switchOf(s2, alpha);
+        const window = yield* show(pico);
+        const pick = (name: string) =>
+          Effect.andThen(
+            window.open,
+            Effect.suspend(() => window.click(window.row(name))),
+          );
+        const asked = () => pico.asked.map(({ session, model }) => [session, model.model]);
+        yield* pico.switching.close;
+        yield* pick("Beta One");
+        yield* pick("Delta");
+        expect(asked()).toStrictEqual([[s1, "b-1"]]);
+        yield* window.goTo(s2);
+        yield* pick("Beta One");
+        expect(asked()).toStrictEqual([
+          [s1, "b-1"],
+          [s2, "b-1"],
+        ]);
+        yield* window.goTo(s1);
+        yield* pick("Beta One");
+        expect(window.chip()).toBe("Alpha One · High");
+        yield* pico.switching.open;
+        yield* idle;
+        expect(asked()).toStrictEqual([
+          [s1, "b-1"],
+          [s2, "b-1"],
+          [s1, "d-1"],
+          [s1, "b-1"],
+        ]);
+        expect(window.chip()).toBe("Beta One · High");
+      }).pipe(Effect.scoped),
+  );
 });

@@ -81,7 +81,10 @@ catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "shows 
 [[mutant]]
 id = 'models-ui: the UI plugin leaves out the Feature it names'
 file = 'plugins/models-ui/src/ui.ts'
-find = '{ features: ModelPicker.toLayer(ModelPickerView) }'
+find = '''
+{
+  features: ModelPicker.toLayer(ModelPickerView).pipe(Layer.provide(Switch.layer)),
+}'''
 replace = '{} as never'
 catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "shows the name and effort of the session's model, the same in a window opened while pico is stopped, and nothing while the device holds no model of the session" }
 
@@ -220,10 +223,62 @@ catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = 'reache
 id = 'models-ui: two switches reach pico at once'
 file = 'plugins/models-ui/src/ui/commands.ts'
 find = '''
-  mode: "queue",
+turnOf(session)
+          .withPermit(set)
 '''
-replace = ''
-catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = 'reaches pico after the one chosen before it, shows once pico stored it, and takes away the reason the one before it failed' }
+replace = '''
+set
+'''
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "reaches pico after the one chosen before it, shows once pico stored it, and takes away the reason the one before it failed" }
+
+[[mutant]]
+id = 'models-ui: a switch ends with the panel it was chosen in'
+file = 'plugins/models-ui/src/ui/commands.ts'
+find = 'Effect.forkDetach('
+replace = 'Effect.forkChild('
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "is stored also when its panel closes while pico still checks the model" }
+
+[[mutant]]
+id = 'models-ui: a switch that waits for another one ends with the panel it was chosen in'
+file = 'plugins/models-ui/src/ui/commands.ts'
+find = '''
+turnOf(session)
+          .withPermit(set)
+          .pipe(Effect.forkDetach({ startImmediately: true }), Effect.flatMap(Fiber.join));
+'''
+replace = '''
+turnOf(session).withPermit(
+          set.pipe(Effect.forkDetach({ startImmediately: true }), Effect.flatMap(Fiber.join)),
+        );
+'''
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "that waits for another one reaches pico also when its panel closes, in the order of the choices, before one made in the session's next panel and beside one in another session" }
+
+[[mutant]]
+id = 'models-ui: a switch waits for those of other sessions'
+file = 'plugins/models-ui/src/ui/commands.ts'
+find = 'turns.get(session) ??'
+replace = '[...turns.values()][0] ??'
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "that waits for another one reaches pico also when its panel closes, in the order of the choices, before one made in the session's next panel and beside one in another session" }
+
+[[mutant]]
+id = "models-ui: a switch in the session's next panel overtakes those before it"
+file = 'plugins/models-ui/src/ui.ts'
+find = '''
+import { ModelPickerView } from "./ui/model-picker.ts";
+
+export default UiPlugin.define(ModelsUi, {
+  features: ModelPicker.toLayer(ModelPickerView).pipe(Layer.provide(Switch.layer)),
+});
+'''
+replace = '''
+import { ModelPickerView } from "./ui/model-picker.ts";
+import * as Component from "effect/ui/Component";
+
+export default UiPlugin.define(ModelsUi, {
+  features: ModelPicker.toLayer(ModelPickerView.pipe(Component.provide(Switch.layer))).pipe(Layer.orDie),
+});
+'''
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "that waits for another one reaches pico also when its panel closes, in the order of the choices, before one made in the session's next panel and beside one in another session" }
 
 [[mutant]]
 id = "models-ui: a switch while pico is away gives the connection's own reason"

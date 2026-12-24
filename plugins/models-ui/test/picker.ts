@@ -48,7 +48,7 @@ const RootMessage = UiSchema.TaggedEnum({
 
 const Root = Html.component({
   name: "Root",
-  props: Schema.Struct({ session: SessionId }),
+  props: Schema.Struct({ session: Schema.NullOr(SessionId) }),
   model: Schema.Struct({ problem: Schema.NullOr(Schema.String), submitted: Schema.Int }),
   message: RootMessage,
 }).make({
@@ -65,12 +65,13 @@ const Root = Html.component({
         .on("submit", RootMessage.Submitted())
         .children(
           h.textarea.attr("aria-label", "Message"),
-          ModelPicker.render(h, {
-            key: "model",
-            props: { session: h.props.session },
-            onEmit: ({ problem }) => RootMessage.Reported({ problem }),
-            fallback: () => h.p("Loading the Feature"),
-          }),
+          h.props.session !== null &&
+            ModelPicker.render(h, {
+              key: h.props.session,
+              props: { session: h.props.session },
+              onEmit: ({ problem }) => RootMessage.Reported({ problem }),
+              fallback: () => h.p("Loading the Feature"),
+            }),
           h.button.attr("type", "submit").children("Send"),
         ),
     ),
@@ -196,9 +197,9 @@ export const show = (pico: Effect.Success<typeof picoDouble>, session = s1) =>
     const element = dom.document.createElement("div");
     dom.document.body.append(element);
     yield* Effect.addFinalizer(() => Effect.sync(() => element.remove()));
-    yield* BrowserHost.mountEffect(Root, { session }, element as never, { head: false }).pipe(
-      Effect.provideContext(context),
-    );
+    const root = yield* BrowserHost.mountEffect(Root, { session }, element as never, {
+      head: false,
+    }).pipe(Effect.provideContext(context));
     const find = (selector: string) => {
       const found = element.querySelector<DomHtmlElement>(selector);
       if (found === null) throw new Error(`nothing matches ${selector}`);
@@ -221,6 +222,12 @@ export const show = (pico: Effect.Success<typeof picoDouble>, session = s1) =>
       chip: () => textOf(chip()),
       isOpen: () => popup() !== null,
       problem: () => textOf(element.querySelector('[role="alert"]')),
+      // Closes the picker's panel and opens the one of the given session, if any.
+      goTo: (next: SessionId | null) =>
+        Effect.andThen(
+          Effect.sync(() => root.setProps({ session: next })),
+          idle,
+        ),
       submitted: () => find("form").getAttribute("data-submitted"),
       // Each line of the list, the active row marked with > and the session's model with *.
       lines: () =>

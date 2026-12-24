@@ -146,8 +146,6 @@ export const ModelPickerView = Html.component({
   })
   .pipe(
     Component.provide(
-      Layer.mergeAll(currentModel, Reread.layer, Switch.layer).pipe(
-        Layer.provideMerge(readyModels),
-      ),
+      Layer.mergeAll(currentModel, Reread.layer).pipe(Layer.provideMerge(readyModels)),
     ),
   );

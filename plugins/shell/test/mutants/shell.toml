@@ -19,21 +19,21 @@ id = 'shell: a job ends failed on exit code 0'
 file = 'plugins/shell/src/ending.ts'
 find = 'return ending.code === 0 ? "done" : "failed";'
 replace = 'return "failed";'
-catcher = { test = 'plugins/shell/src/loop.test.ts', title = 'a command still running after 30 seconds returns Running with its job' }
+catcher = { test = 'plugins/shell/src/loop.large.test.ts', harness = 'vitest-large', title = 'a command still running after 30 seconds returns Running with its job' }
 
 [[mutant]]
 id = 'shell: a cancelled job ends failed'
 file = 'plugins/shell/src/ending.ts'
 find = 'return ending.reason === cancelled ? "cancelled" : "failed";'
 replace = 'return "failed";'
-catcher = { test = 'plugins/shell/src/handoff.test.ts', title = 'cancelling a job whose start was recorded but whose answer was lost' }
+catcher = { test = 'plugins/shell/src/handoff.large.test.ts', harness = 'vitest-large', title = 'cancelling a job whose start was recorded but whose answer was lost' }
 
 [[mutant]]
 id = 'shell: a daemon shutdown kills the commands in the foreground'
 file = 'plugins/shell/src/index.ts'
 find = '(yield* CallStop.reason) === "shutdown"'
 replace = '(yield* CallStop.reason) === "never"'
-catcher = { test = 'plugins/shell/src/restart.test.ts', title = 'keeps a command in the foreground and one in the background running' }
+catcher = { test = 'plugins/shell/src/restart.large.test.ts', harness = 'vitest-large', title = 'keeps a command in the foreground and one in the background running' }
 
 [[mutant]]
 id = 'shell: an interrupted call leaves its command running'
@@ -43,21 +43,21 @@ find = '''
           yield* stopped(command, interrupted, exited);'''
 replace = '''
           if (now._tag === "Job") return;'''
-catcher = { test = 'plugins/shell/src/loop.test.ts', title = 'interrupting the run while a command runs in the foreground kills its process group within a second' }
+catcher = { test = 'plugins/shell/src/loop.large.test.ts', harness = 'vitest-large', title = 'interrupting the run while a command runs in the foreground kills its process group within a second' }
 
 [[mutant]]
 id = 'shell: a command never moves to the background'
 file = 'plugins/shell/src/index.ts'
 find = ': yield* Effect.timeoutOption(spawned.exited, foregroundWait);'
 replace = ': yield* Effect.asSome(spawned.exited);'
-catcher = { test = 'plugins/shell/src/loop.test.ts', title = 'a command still running after 30 seconds returns Running with its job' }
+catcher = { test = 'plugins/shell/src/loop.large.test.ts', harness = 'vitest-large', title = 'a command still running after 30 seconds returns Running with its job' }
 
 [[mutant]]
 id = 'shell: no command becomes a job'
 file = 'plugins/shell/src/keeper.ts'
 find = 'if (yield* commands.isJob(command.dir)) return;'
 replace = 'return;'
-catcher = { test = 'plugins/shell/src/restart.test.ts', title = 'keeps a command in the foreground and one in the background running' }
+catcher = { test = 'plugins/shell/src/restart.large.test.ts', harness = 'vitest-large', title = 'keeps a command in the foreground and one in the background running' }
 
 [[mutant]]
 id = 'shell: long output is never cut'
@@ -78,7 +78,7 @@ id = 'shell: the start scan takes every running command for one that ended'
 file = 'plugins/shell/src/platform.ts'
 find = 'return (await ps.exited) === 0 && args.includes(id);'
 replace = 'return false;'
-catcher = { test = 'plugins/shell/src/restart.test.ts', title = 'keeps a command in the foreground and one in the background running' }
+catcher = { test = 'plugins/shell/src/restart.large.test.ts', harness = 'vitest-large', title = 'keeps a command in the foreground and one in the background running' }
 
 [[mutant]]
 id = "shell: the model's text leaves out the exit code"
@@ -106,7 +106,7 @@ id = 'shell: a command moves to the background after 10 seconds'
 file = 'plugins/shell/src/limits.ts'
 find = 'export const foregroundWait = Duration.seconds(30);'
 replace = 'export const foregroundWait = Duration.seconds(10);'
-catcher = { test = 'plugins/shell/src/loop.test.ts', title = 'a command still running after 30 seconds returns Running with its job' }
+catcher = { test = 'plugins/shell/src/loop.large.test.ts', harness = 'vitest-large', title = 'a command still running after 30 seconds returns Running with its job' }
 
 [[mutant]]
 id = 'shell: a command id is not a ULID'
@@ -145,14 +145,14 @@ find = '''
 replace = '''
     case "Lost":
       return "done";'''
-catcher = { test = 'plugins/shell/src/restart.test.ts', title = 'settles each command the last daemon left by what its directory shows' }
+catcher = { test = 'plugins/shell/src/restart.large.test.ts', harness = 'vitest-large', title = 'settles each command the last daemon left by what its directory shows' }
 
 [[mutant]]
 id = "shell: a job's finish that fails is not tried again until the next start"
 file = 'plugins/shell/src/keeper.ts'
 find = 'Effect.retry({ schedule: jobRetry }),'
 replace = 'Effect.retry({ times: 0 }),'
-catcher = { test = 'plugins/shell/src/restart.test.ts', title = 'keeps a command in the foreground and one in the background running' }
+catcher = { test = 'plugins/shell/src/restart.large.test.ts', harness = 'vitest-large', title = 'keeps a command in the foreground and one in the background running' }
 
 [[mutant]]
 id = 'shell: the job file is written before pico/jobs has the job'
@@ -164,7 +164,7 @@ replace = """
       if (yield* commands.isJob(command.dir)) return;
       yield* commands.markJob(command.dir);
       yield* retried("""
-catcher = { test = 'plugins/shell/src/restart.test.ts', title = 'starts the job on the next start when pico stopped while the scan was starting it' }
+catcher = { test = 'plugins/shell/src/restart.large.test.ts', harness = 'vitest-large', title = 'starts the job on the next start when pico stopped while the scan was starting it' }
 
 [[mutant]]
 id = 'shell: a start whose answer was lost is not tried again'
@@ -177,7 +177,7 @@ replace = """
       yield* ((effect: Effect.Effect<unknown, unknown, unknown>, ..._: ReadonlyArray<unknown>) => effect)(
         Actions.call(
           JobsApi.actions.start,"""
-catcher = { test = 'plugins/shell/src/handoff.test.ts', title = 'starts its job again when the answer to the first start is lost' }
+catcher = { test = 'plugins/shell/src/handoff.large.test.ts', harness = 'vitest-large', title = 'starts its job again when the answer to the first start is lost' }
 
 [[mutant]]
 id = 'shell: a forced stop leaves no exit record'
@@ -187,7 +187,7 @@ find = """
       yield* killGroup(command.pid);"""
 replace = """
       yield* killGroup(command.pid);"""
-catcher = { test = 'plugins/shell/src/restart.test.ts', title = 'cancelling an adopted job whose wrapper does not answer' }
+catcher = { test = 'plugins/shell/src/restart.large.test.ts', harness = 'vitest-large', title = 'cancelling an adopted job whose wrapper does not answer' }
 
 [[mutant]]
 id = 'shell: the wrapper records no pid'
@@ -195,14 +195,14 @@ file = 'plugins/shell/src/unix.ts'
 find = """printf '%s\\\\n' "$$" >"$d/pid.tmp" && mv -f "$d/pid.tmp" "$d/pid"
 """
 replace = ""
-catcher = { test = 'plugins/shell/src/restart.test.ts', title = 'keeps a command in the foreground and one in the background running' }
+catcher = { test = 'plugins/shell/src/restart.large.test.ts', harness = 'vitest-large', title = 'keeps a command in the foreground and one in the background running' }
 
 [[mutant]]
 id = 'shell: the start scan keeps the marker of a command that never started'
 file = 'plugins/shell/src/limits.ts'
 find = 'export const launchBound = Duration.seconds(10);'
 replace = 'export const launchBound = Duration.seconds(100);'
-catcher = { test = 'plugins/shell/src/restart.test.ts', title = 'settles each command the last daemon left by what its directory shows' }
+catcher = { test = 'plugins/shell/src/restart.large.test.ts', harness = 'vitest-large', title = 'settles each command the last daemon left by what its directory shows' }
 
 [[mutant]]
 id = 'shell: a missing cwd is valid input'
@@ -226,7 +226,7 @@ id = 'shell: any process with the pid counts as the wrapper'
 file = 'plugins/shell/src/platform.ts'
 find = 'return (await ps.exited) === 0 && args.includes(id);'
 replace = 'return (await ps.exited) === 0;'
-catcher = { test = 'plugins/shell/src/restart.test.ts', title = 'settles each command the last daemon left by what its directory shows' }
+catcher = { test = 'plugins/shell/src/restart.large.test.ts', harness = 'vitest-large', title = 'settles each command the last daemon left by what its directory shows' }
 
 [[mutant]]
 id = 'shell: the start scan settles a command whose wrapper has not written its pid yet'
@@ -235,42 +235,42 @@ find = """
           !carried &&"""
 replace = """
           true &&"""
-catcher = { test = 'plugins/shell/src/restart.test.ts', title = 'adopts a command whose wrapper had not written its pid when pico stopped' }
+catcher = { test = 'plugins/shell/src/restart.large.test.ts', harness = 'vitest-large', title = 'adopts a command whose wrapper had not written its pid when pico stopped' }
 
 [[mutant]]
 id = 'shell: no process carries a command id'
 file = 'plugins/shell/src/platform.ts'
 find = 'return args.includes(id);'
 replace = 'return false;'
-catcher = { test = 'plugins/shell/src/restart.test.ts', title = 'adopts a command whose wrapper had not written its pid when pico stopped' }
+catcher = { test = 'plugins/shell/src/restart.large.test.ts', harness = 'vitest-large', title = 'adopts a command whose wrapper had not written its pid when pico stopped' }
 
 [[mutant]]
 id = 'shell: the start scan makes a job of a command its call interrupted'
 file = 'plugins/shell/src/keeper.ts'
 find = 'ending.reason === interrupted &&'
 replace = 'false &&'
-catcher = { test = 'plugins/shell/src/restart.test.ts', title = 'settles each command the last daemon left by what its directory shows' }
+catcher = { test = 'plugins/shell/src/restart.large.test.ts', harness = 'vitest-large', title = 'settles each command the last daemon left by what its directory shows' }
 
 [[mutant]]
 id = 'shell: a marker the scan cannot read stops the scan'
 file = 'plugins/shell/src/commands.ts'
 find = 'const text = yield* Effect.orElseSucceed(textOf(`${dir}/${name}`), () => undefined);'
 replace = 'const text = yield* textOf(`${dir}/${name}`);'
-catcher = { test = 'plugins/shell/src/restart.test.ts', title = 'settles each command the last daemon left by what its directory shows' }
+catcher = { test = 'plugins/shell/src/restart.large.test.ts', harness = 'vitest-large', title = 'settles each command the last daemon left by what its directory shows' }
 
 [[mutant]]
 id = 'shell: a stop while the job starts leaves the command running'
 file = 'plugins/shell/src/index.ts'
 find = 'if (now._tag === "Job") return;'
 replace = 'if (now._tag !== "Foreground") return;'
-catcher = { test = 'plugins/shell/src/handoff.test.ts', title = "interrupting the run while its job is starting kills the command's process group within a second" }
+catcher = { test = 'plugins/shell/src/handoff.large.test.ts', harness = 'vitest-large', title = "interrupting the run while its job is starting kills the command's process group within a second" }
 
 [[mutant]]
 id = 'shell: a job whose start went through before the stop stays running'
 file = 'plugins/shell/src/keeper.ts'
 find = '.jobs.some(({ id, state }) => id === command.id && state === "running");'
 replace = '.jobs.some(() => false);'
-catcher = { test = 'plugins/shell/src/handoff.test.ts', title = 'interrupting the run after its job started but before the answer came' }
+catcher = { test = 'plugins/shell/src/handoff.large.test.ts', harness = 'vitest-large', title = 'interrupting the run after its job started but before the answer came' }
 
 [[mutant]]
 id = 'shell: the wrapper overwrites an exit file already there'
@@ -298,7 +298,7 @@ id = 'shell: stop refuses a job whose start answer was lost'
 file = 'plugins/shell/src/index.ts'
 find = '!(yield* Effect.orElseSucceed(isRunningJob(command, entry.session), () => false))'
 replace = '!(yield* commands.isJob(command.dir))'
-catcher = { test = 'plugins/shell/src/handoff.test.ts', title = 'cancelling a job whose start was recorded but whose answer was lost' }
+catcher = { test = 'plugins/shell/src/handoff.large.test.ts', harness = 'vitest-large', title = 'cancelling a job whose start was recorded but whose answer was lost' }
 
 [[mutant]]
 id = 'shell: a command whose wrapper dies alone keeps running'
@@ -324,18 +324,18 @@ find = '''                entry === undefined ||
 replace = '''                entry === undefined ||
                 command === undefined
 '''
-catcher = { test = 'plugins/shell/src/loop.test.ts', title = 'interrupting the run while a command runs in the foreground kills its process group within a second' }
+catcher = { test = 'plugins/shell/src/loop.large.test.ts', harness = 'vitest-large', title = 'interrupting the run while a command runs in the foreground kills its process group within a second' }
 
 [[mutant]]
 id = 'shell: no tool reaches the model'
 file = 'plugins/shell/src/index.ts'
 find = 'Effect.succeed({ ...exposed, groups: [...exposed.groups, shellGroup] })'
 replace = 'Effect.succeed(exposed)'
-catcher = { test = 'plugins/shell/src/loop.test.ts', title = 'a command still running after 30 seconds returns Running with its job' }
+catcher = { test = 'plugins/shell/src/loop.large.test.ts', harness = 'vitest-large', title = 'a command still running after 30 seconds returns Running with its job' }
 
 [[mutant]]
 id = 'shell: the started handler adopts no command left by the last daemon'
 file = 'plugins/shell/src/index.ts'
 find = '            yield* inBackground(adopt);'
 replace = ''
-catcher = { test = 'plugins/shell/src/restart.test.ts', title = 'keeps a command in the foreground and one in the background running' }
+catcher = { test = 'plugins/shell/src/restart.large.test.ts', harness = 'vitest-large', title = 'keeps a command in the foreground and one in the background running' }

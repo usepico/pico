@@ -42,7 +42,7 @@ find = '''
     Flag.mapEffect((value) => Path.Path.useSync((path) => path.resolve(value))),
 '''
 replace = ''
-catcher = { test = 'packages/runtime/src/daemon.test.ts', title = 'runs on --home given before or after the subcommand, resolves a relative one against its working directory, and never takes the home from PICO_HOME' }
+catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'runs on --home given before or after the subcommand, resolves a relative one against its working directory, and never takes the home from PICO_HOME' }
 
 [[mutant]]
 id = 'runtime: logs go to stdout beside the report'
@@ -51,21 +51,21 @@ find = '''
     Effect.provideService(Logger.LogToStderr, true),
 '''
 replace = ''
-catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "boots a home with this checkout's plugins installed: reports each on but pico/relay, which is off by default, a client finds pico/server through the home's data dir, and creating a session loads pi-natives from pico/pi's own version directory, writing no addon into the home and nothing under ~/.omp" }
+catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = "boots a home with this checkout's plugins installed: reports each on but pico/relay, which is off by default, a client finds pico/server through the home's data dir, and creating a session loads pi-natives from pico/pi's own version directory, writing no addon into the home and nothing under ~/.omp" }
 
 [[mutant]]
 id = 'runtime: a failure is reported twice on stderr'
 file = 'packages/runtime/src/main.ts'
 find = '{ disableErrorReporting: true, teardown }'
 replace = '{ disableErrorReporting: false, teardown }'
-catcher = { test = 'packages/runtime/src/daemon.test.ts', title = 'exits 75 on a home another daemon holds, naming the home, and leaves that daemon serving' }
+catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'exits 75 on a home another daemon holds, naming the home, and leaves that daemon serving' }
 
 [[mutant]]
 id = 'runtime: a daemon failure exits as a usage error'
 file = 'packages/runtime/src/main.ts'
 find = '    : daemonTeardown(exit, onExit);'
 replace = '    : onExit(Exit.isSuccess(exit) ? 0 : ExitCode.usage);'
-catcher = { test = 'packages/runtime/src/daemon.test.ts', title = 'exits 75 on a home another daemon holds, naming the home, and leaves that daemon serving' }
+catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'exits 75 on a home another daemon holds, naming the home, and leaves that daemon serving' }
 
 [[mutant]]
 id = 'runtime: version prints something other than the build version'
@@ -172,7 +172,7 @@ id = 'runtime: the entry loads a daemon module that does not exist'
 file = 'packages/runtime/src/main.ts'
 find = 'import("@usepico/daemon")'
 replace = 'import("@usepico/daemon/missing")'
-catcher = { test = 'packages/runtime/src/daemon.test.ts', title = 'exits 75 on a home another daemon holds, naming the home, and leaves that daemon serving' }
+catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'exits 75 on a home another daemon holds, naming the home, and leaves that daemon serving' }
 
 [[mutant]]
 id = 'runtime: a daemon module that fails to load exits with nothing on stderr'
@@ -181,28 +181,28 @@ find = '''
     Effect.onError(reported),
 '''
 replace = ''
-catcher = { test = 'packages/runtime/src/daemon.test.ts', title = 'exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, keeping a reason that spans lines on its line, 78 naming state/plugins.json when it cannot be read, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home cannot be made' }
+catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, keeping a reason that spans lines on its line, 78 naming state/plugins.json when it cannot be read, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home cannot be made' }
 
 [[mutant]]
 id = "runtime: a lifecycle failure exits as a daemon failure"
 file = 'packages/runtime/src/main.ts'
 find = '? onExit(failure.code)'
 replace = '? daemonTeardown(exit, onExit)'
-catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "run without PICO_LAUNCHER, each command exits 64 naming the variable and starts nothing" }
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = "run without PICO_LAUNCHER, each command exits 64 naming the variable and starts nothing" }
 
 [[mutant]]
 id = "runtime: the lifecycle commands are missing"
 file = 'packages/runtime/src/main.ts'
 find = '...lifecycleCommands.map((command) =>'
 replace = '...[].map((command: Lifecycle) =>'
-catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "start returns once the daemon is ready, a second start starts nothing, restart replaces the daemon, stop leaves no process and frees the home, and none of it calls a service manager or needs pico/server" }
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = "start returns once the daemon is ready, a second start starts nothing, restart replaces the daemon, stop leaves no process and frees the home, and none of it calls a service manager or needs pico/server" }
 
 [[mutant]]
 id = "runtime: a lifecycle command runs without PICO_LAUNCHER"
 file = 'packages/runtime/src/lifecycle/target.ts'
 find = 'if (launcher === "")'
 replace = 'if (false)'
-catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "run without PICO_LAUNCHER, each command exits 64 naming the variable and starts nothing" }
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = "run without PICO_LAUNCHER, each command exits 64 naming the variable and starts nothing" }
 
 [[mutant]]
 id = "runtime: a missing PICO_LAUNCHER exits 1"
@@ -215,70 +215,70 @@ replace = '''
 
         ExitCode.failure,
 '''
-catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "run without PICO_LAUNCHER, each command exits 64 naming the variable and starts nothing" }
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = "run without PICO_LAUNCHER, each command exits 64 naming the variable and starts nothing" }
 
 [[mutant]]
 id = "runtime: a pico-launcher status failure is ignored"
 file = 'packages/runtime/src/lifecycle/launcher.ts'
 find = 'if (run.code !== 0) {'
 replace = 'if (false) {'
-catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "a pico-launcher status failure ends each command with its code and its message" }
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = "a pico-launcher status failure ends each command with its code and its message" }
 
 [[mutant]]
 id = "runtime: a pico-launcher status failure leaves its message out"
 file = 'packages/runtime/src/lifecycle/launcher.ts'
 find = 'if (run.stderr !== "") yield* Console.error(run.stderr.trimEnd());'
 replace = ''
-catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "a pico-launcher status failure ends each command with its code and its message" }
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = "a pico-launcher status failure ends each command with its code and its message" }
 
 [[mutant]]
 id = "runtime: the background launcher stays in the caller's process group"
 file = 'packages/runtime/src/lifecycle/launcher.ts'
 find = 'detached: true,'
 replace = 'detached: false,'
-catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "the launcher start leaves behind is in no process of the caller's group, so a signal to that group cannot reach it" }
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = "the launcher start leaves behind is in no process of the caller's group, so a signal to that group cannot reach it" }
 
 [[mutant]]
 id = "runtime: the background launcher's output is lost"
 file = 'packages/runtime/src/lifecycle/launcher.ts'
 find = '["--home", target.home, "--log-file", log]'
 replace = '["--home", target.home]'
-catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "start exits 78 with the daemon's config error when pico.toml is invalid, after one spawn, shows only the output of its own attempt, read from the end of launcher.log however large it is, marks a line longer than that end as cut, and leaves nothing running" }
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = "start exits 78 with the daemon's config error when pico.toml is invalid, after one spawn, shows only the output of its own attempt, read from the end of launcher.log however large it is, marks a line longer than that end as cut, and leaves nothing running" }
 
 [[mutant]]
 id = "runtime: start returns before the daemon is ready"
 file = 'packages/runtime/src/lifecycle/start.ts'
 find = 'if (status.launcher?.daemon?.ready === true) return status;'
 replace = 'if (status.launcher !== null) return status;'
-catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "start returns once the daemon is ready, a second start starts nothing, restart replaces the daemon, stop leaves no process and frees the home, and none of it calls a service manager or needs pico/server" }
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = "start returns once the daemon is ready, a second start starts nothing, restart replaces the daemon, stop leaves no process and frees the home, and none of it calls a service manager or needs pico/server" }
 
 [[mutant]]
 id = "runtime: start misses a running launcher that quits"
 file = 'packages/runtime/src/lifecycle/start.ts'
 find = 'exited !== null && exited.pid !== before.exited?.pid'
 replace = 'false'
-catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "start on a launcher that is still booting reports it starting, waits on it, and exits with the code it quits with" }
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = "start on a launcher that is still booting reports it starting, waits on it, and exits with the code it quits with" }
 
 [[mutant]]
 id = "runtime: start misses a launcher that fails before it takes the home"
 file = 'packages/runtime/src/lifecycle/start.ts'
 find = 'child !== undefined && !(yield* Effect.orDie(child.isRunning))'
 replace = 'false'
-catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "start exits with the code of a launcher that fails before it takes the home, and prints what it said" }
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = "start exits with the code of a launcher that fails before it takes the home, and prints what it said" }
 
 [[mutant]]
 id = "runtime: start spawns a second launcher beside a running one"
 file = 'packages/runtime/src/lifecycle/start.ts'
 find = 'if (before.launcher !== null) {'
 replace = 'if (false) {'
-catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "start returns once the daemon is ready, a second start starts nothing, restart replaces the daemon, stop leaves no process and frees the home, and none of it calls a service manager or needs pico/server" }
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = "start returns once the daemon is ready, a second start starts nothing, restart replaces the daemon, stop leaves no process and frees the home, and none of it calls a service manager or needs pico/server" }
 
 [[mutant]]
 id = "runtime: start prints the whole log on failure"
 file = 'packages/runtime/src/lifecycle/start.ts'
 find = 'const from = Math.max(offset, size - tailBytes);'
 replace = 'const from = Math.max(0, size - tailBytes);'
-catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "start exits 78 with the daemon's config error when pico.toml is invalid, after one spawn, shows only the output of its own attempt, read from the end of launcher.log however large it is, marks a line longer than that end as cut, and leaves nothing running" }
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = "start exits 78 with the daemon's config error when pico.toml is invalid, after one spawn, shows only the output of its own attempt, read from the end of launcher.log however large it is, marks a line longer than that end as cut, and leaves nothing running" }
 
 [[mutant]]
 id = "runtime: stop sends no signal"
@@ -290,105 +290,105 @@ find = '''
 replace = '''
 
 '''
-catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "start returns once the daemon is ready, a second start starts nothing, restart replaces the daemon, stop leaves no process and frees the home, and none of it calls a service manager or needs pico/server" }
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = "start returns once the daemon is ready, a second start starts nothing, restart replaces the daemon, stop leaves no process and frees the home, and none of it calls a service manager or needs pico/server" }
 
 [[mutant]]
 id = "runtime: stop returns before the launcher exits"
 file = 'packages/runtime/src/lifecycle/stop.ts'
 find = 'while (status.launcher?.pid === pid) {'
 replace = 'while (false) {'
-catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "stop returns once its launcher has exited, though the daemon takes two seconds to stop" }
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = "stop returns once its launcher has exited, though the daemon takes two seconds to stop" }
 
 [[mutant]]
 id = "runtime: status of a stopped home exits 1"
 file = 'packages/runtime/src/lifecycle/status.ts'
 find = 'code: ExitCode.notRunning'
 replace = 'code: ExitCode.failure'
-catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "start returns once the daemon is ready, a second start starts nothing, restart replaces the daemon, stop leaves no process and frees the home, and none of it calls a service manager or needs pico/server" }
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = "start returns once the daemon is ready, a second start starts nothing, restart replaces the daemon, stop leaves no process and frees the home, and none of it calls a service manager or needs pico/server" }
 
 [[mutant]]
 id = "runtime: status shows a booting daemon as ready"
 file = 'packages/runtime/src/lifecycle/status.ts'
 find = 'daemon.ready ? "ready" : "starting"'
 replace = '"ready"'
-catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "start on a launcher that is still booting reports it starting, waits on it, and exits with the code it quits with" }
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = "start on a launcher that is still booting reports it starting, waits on it, and exits with the code it quits with" }
 
 [[mutant]]
 id = "runtime: restart only starts"
 file = 'packages/runtime/src/lifecycle/commands.ts'
 find = 'run: (target: Target) => Effect.andThen(stop(target), start(target)),'
 replace = 'run: start,'
-catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "start returns once the daemon is ready, a second start starts nothing, restart replaces the daemon, stop leaves no process and frees the home, and none of it calls a service manager or needs pico/server" }
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = "start returns once the daemon is ready, a second start starts nothing, restart replaces the daemon, stop leaves no process and frees the home, and none of it calls a service manager or needs pico/server" }
 
 [[mutant]]
 id = "runtime: start counts a stopping launcher as running"
 file = 'packages/runtime/src/lifecycle/start.ts'
 find = 'if (before.launcher?.stopping === true) {'
 replace = 'if (false) {'
-catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "a start while pico stops waits for the stopping launcher to exit, then starts another and returns once its daemon is ready" }
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = "a start while pico stops waits for the stopping launcher to exit, then starts another and returns once its daemon is ready" }
 
 [[mutant]]
 id = "runtime: start gives up on a stopping launcher before it exits"
 file = 'packages/runtime/src/lifecycle/start.ts'
 find = 'if (status.launcher !== null) waitedOn = status.launcher.pid;'
 replace = 'if (status.launcher?.stopping === true) return yield* gaveUp(ExitCode.failure, "stopping"); if (status.launcher !== null) waitedOn = status.launcher.pid;'
-catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "start exits with the code of a launcher that has recorded its exit but still holds the home when start looks" }
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = "start exits with the code of a launcher that has recorded its exit but still holds the home when start looks" }
 
 [[mutant]]
 id = "runtime: a stop waits for any launcher to leave the home"
 file = 'packages/runtime/src/lifecycle/stop.ts'
 find = 'while (status.launcher?.pid === pid) {'
 replace = 'while (status.launcher !== null) {'
-catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "stop returns once the launcher it signalled exits, though another launcher takes the home at once" }
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = "stop returns once the launcher it signalled exits, though another launcher takes the home at once" }
 
 [[mutant]]
 id = "runtime: a start on a ready daemon says it waits"
 file = 'packages/runtime/src/lifecycle/start.ts'
 find = 'if (before.launcher?.daemon?.ready !== true)'
 replace = 'if (true)'
-catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "start returns once the daemon is ready, a second start starts nothing, restart replaces the daemon, stop leaves no process and frees the home, and none of it calls a service manager or needs pico/server" }
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = "start returns once the daemon is ready, a second start starts nothing, restart replaces the daemon, stop leaves no process and frees the home, and none of it calls a service manager or needs pico/server" }
 
 [[mutant]]
 id = "runtime: status reports a stopping launcher as running"
 file = 'packages/runtime/src/lifecycle/status.ts'
 find = 'launcher.stopping ? "stopping" : "running"'
 replace = '"running"'
-catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "a start while pico stops waits for the stopping launcher to exit, then starts another and returns once its daemon is ready" }
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = "a start while pico stops waits for the stopping launcher to exit, then starts another and returns once its daemon is ready" }
 
 [[mutant]]
 id = "runtime: start keeps waiting on a launcher that was killed"
 file = 'packages/runtime/src/lifecycle/start.ts'
 find = 'if (child === undefined || code === 75)'
 replace = 'if (code === 75)'
-catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "start waiting on a launcher that is killed fails at once, since a killed launcher records no exit code" }
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = "start waiting on a launcher that is killed fails at once, since a killed launcher records no exit code" }
 
 [[mutant]]
 id = 'lifecycle: a failed start reads the whole launcher.log'
 file = 'packages/runtime/src/lifecycle/start.ts'
 find = 'const from = Math.max(offset, size - tailBytes);'
 replace = 'const from = 0;'
-catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "start exits 78 with the daemon's config error when pico.toml is invalid, after one spawn, shows only the output of its own attempt, read from the end of launcher.log however large it is, marks a line longer than that end as cut, and leaves nothing running" }
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = "start exits 78 with the daemon's config error when pico.toml is invalid, after one spawn, shows only the output of its own attempt, read from the end of launcher.log however large it is, marks a line longer than that end as cut, and leaves nothing running" }
 
 [[mutant]]
 id = "lifecycle: the background launcher's stderr is discarded before it opens its log"
 file = 'packages/runtime/src/lifecycle/launcher.ts'
 find = 'stderr: "inherit",'
 replace = 'stderr: "ignore",'
-catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "a launcher that cannot open launcher.log says why on start's stderr" }
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = "a launcher that cannot open launcher.log says why on start's stderr" }
 
 [[mutant]]
 id = 'lifecycle: a failed start drops a log line the tail cut'
 file = 'packages/runtime/src/lifecycle/start.ts'
 find = 'first === "" ? rest : [`…${first}`, ...rest]'
 replace = 'rest'
-catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "start exits 78 with the daemon's config error when pico.toml is invalid, after one spawn, shows only the output of its own attempt, read from the end of launcher.log however large it is, marks a line longer than that end as cut, and leaves nothing running" }
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = "start exits 78 with the daemon's config error when pico.toml is invalid, after one spawn, shows only the output of its own attempt, read from the end of launcher.log however large it is, marks a line longer than that end as cut, and leaves nothing running" }
 
 [[mutant]]
 id = 'lifecycle: a failed start prints a cut log line unmarked'
 file = 'packages/runtime/src/lifecycle/start.ts'
 find = '[`…${first}`, ...rest]'
 replace = '[first, ...rest]'
-catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "start exits 78 with the daemon's config error when pico.toml is invalid, after one spawn, shows only the output of its own attempt, read from the end of launcher.log however large it is, marks a line longer than that end as cut, and leaves nothing running" }
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = "start exits 78 with the daemon's config error when pico.toml is invalid, after one spawn, shows only the output of its own attempt, read from the end of launcher.log however large it is, marks a line longer than that end as cut, and leaves nothing running" }
 
 [[mutant]]
 id = 'runtime: a dirty tree is not marked'

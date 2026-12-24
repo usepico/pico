@@ -46,3 +46,4 @@ export const reported = (cause: Cause.Cause<unknown>) =>
   Cause.hasInterruptsOnly(cause)
     ? Effect.void
     : Console.error(`pico-daemon: ${oneLine(reason(Cause.squash(cause)))}`);
+// throwaway

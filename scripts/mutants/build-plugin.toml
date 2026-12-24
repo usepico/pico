@@ -13,6 +13,20 @@ replace = ''
 catcher = { test = 'scripts/build-plugin.test.ts', title = "bundles plugin-todo into <out>/<version>/ with the one effect copy its own directory resolves, also for kernel-api's imports of effect, beside a package.json naming its entry" }
 
 [[mutant]]
+id = "build-plugin: the bundle holds the build process's NODE_ENV, so pi-ai looks up Codex's version on npm"
+file = 'scripts/build-plugin.ts'
+find = 'target === "bun" ? { define: { "process.env.NODE_ENV": "process.env.NODE_ENV" } } : {}'
+replace = '{}'
+catcher = { test = 'packages/runtime/src/daemon.test.ts', title = 'connects to nothing but the model endpoint when it sends a Codex request, which carries the version pi-catalog ships with' }
+
+[[mutant]]
+id = 'build-plugin: the ./ui bundle reads NODE_ENV from a process the browser does not have'
+file = 'scripts/build-plugin.ts'
+find = 'target === "bun" ? { define:'
+replace = 'target !== undefined ? { define:'
+catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'reads NODE_ENV where dist/index.js runs, and leaves no process.env in dist/ui.js, which a browser runs without a process' }
+
+[[mutant]]
 id = 'build-plugin: each build gets a new version'
 file = 'scripts/build-plugin.ts'
 find = '.update(`${Bun.version}\0`)'

@@ -92,6 +92,19 @@ describe("buildPlugin with a ./ui export", () => {
     ]);
   }, 60_000);
 
+  it("reads NODE_ENV where dist/index.js runs, and leaves no process.env in dist/ui.js, which a browser runs without a process", async () => {
+    const built = await buildPlugin(
+      withUi({
+        "src/title.ts": "export const title = process.env.NODE_ENV;\n",
+        "src/index.ts": "export default process.env.NODE_ENV;\n",
+      }),
+      out(),
+    );
+    const read = (file: string) => readFileSync(join(built.dir, "dist", file), "utf8");
+    expect(read("index.js")).toContain("process.env.NODE_ENV");
+    expect(read("ui.js")).not.toContain("process.env");
+  }, 60_000);
+
   it("builds a new version when a module only the ./ui export imports changes", async () => {
     const dir = out();
     const pkg = withUi();

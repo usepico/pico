@@ -140,6 +140,8 @@ const bundled = async (
     target,
     format: "esm",
     metafile: true,
+    // Without this define, bun build writes its own process's NODE_ENV into the bundle.
+    ...(target === "bun" ? { define: { "process.env.NODE_ENV": "process.env.NODE_ENV" } } : {}),
     plugins: [
       oneCopyFrom(dir),
       ...plugins,

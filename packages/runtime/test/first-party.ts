@@ -33,7 +33,8 @@ const build = Effect.gen(function* () {
     runtime: [process.execPath, script],
     args: ["--home", dir],
     root: dir,
-    env: { BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0" },
+    // vitest sets NODE_ENV to test, which bun build can write into the bundles.
+    env: { BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0", NODE_ENV: "development" },
   }).pipe(
     Effect.timeout("110 seconds"),
     Effect.scoped,

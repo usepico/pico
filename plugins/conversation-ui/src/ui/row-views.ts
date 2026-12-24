@@ -11,6 +11,7 @@ import { Markdown } from "@usepico/markdown-ui/api";
 import { Row, RowView, rowTypes } from "../api.ts";
 import { workedLabel } from "../duration.ts";
 import { textOf } from "../rows.ts";
+import { modelSwitchView } from "./model-switch.ts";
 import { RowListView, textLine } from "./row-list.ts";
 import styles from "./row-views.module.css";
 import { missingText, readsContent, StepsContent } from "./steps-content.ts";
@@ -288,5 +289,6 @@ export const rowViews = [
   RowView(rowTypes.steps).toLayer(StepsView),
   RowView(rowTypes.thinking).toLayer(Thinking),
   RowView(rowTypes.toolCall).toLayer(ToolCallView),
+  modelSwitchView,
   RowView(rowTypes.runEnd).toLayer(RunEndView),
 ] as const;

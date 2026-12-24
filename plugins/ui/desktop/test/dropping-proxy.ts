@@ -1,0 +1,71 @@
+// A TCP proxy between the window and pico/server, whose connections a test drops the way a failing
+// network does.
+import { once } from "node:events";
+import net from "node:net";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import { tempDir } from "@usepico/kernel/testing";
+import { Endpoint } from "@usepico/server/protocol";
+
+const EndpointJson = Schema.fromJsonString(Endpoint);
+
+const serverJsonIn = (home: string) => `${home}/data/@usepico/server/server.json`;
+
+// Proxies the pico/server running on home, and answers with a home whose window connects through
+// the proxy. holdAnswers keeps what pico/server sends from the window until drop, which closes
+// every connection and lets the next ones through.
+export const droppingProxy = (home: string) =>
+  Effect.gen(function* () {
+    const running = yield* Effect.promise(() => Bun.file(serverJsonIn(home)).text());
+    const { port, token } = yield* Schema.decodeEffect(EndpointJson)(running);
+    const sockets = new Set<net.Socket>();
+    let holding = false;
+    const destroyAll = () => {
+      for (const socket of sockets) socket.destroy();
+    };
+    const server = yield* Effect.acquireRelease(
+      Effect.promise(async () => {
+        const listening = net.createServer((client) => {
+          const upstream = net.connect(port, "127.0.0.1");
+          client.pipe(upstream);
+          upstream.on("data", (bytes) => {
+            if (!holding) client.write(bytes);
+          });
+          for (const [socket, other] of [
+            [client, upstream],
+            [upstream, client],
+          ] as const) {
+            sockets.add(socket);
+            socket.on("error", () => {});
+            socket.on("close", () => {
+              sockets.delete(socket);
+              other.destroy();
+            });
+          }
+        });
+        listening.listen(0, "127.0.0.1");
+        await once(listening, "listening");
+        return listening;
+      }),
+      (listening) =>
+        Effect.sync(() => {
+          listening.close();
+          destroyAll();
+        }),
+    );
+    const address = server.address();
+    if (address === null || typeof address === "string") return yield* Effect.die("not TCP");
+    const proxied = yield* Schema.encodeEffect(EndpointJson)({ port: address.port, token });
+    const windowHome = yield* tempDir;
+    yield* Effect.promise(() => Bun.write(serverJsonIn(windowHome), proxied));
+    return {
+      home: windowHome,
+      holdAnswers: Effect.sync(() => {
+        holding = true;
+      }),
+      drop: Effect.sync(() => {
+        destroyAll();
+        holding = false;
+      }),
+    };
+  }).pipe(Effect.orDie);

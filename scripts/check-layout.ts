@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { parse } from "@babel/parser";
 import { type File, type Node, type TSPropertySignature, traverseFast } from "@babel/types";
 import { packageOfPath } from "./check-deps.ts";
+import { catchAllNames, directoryProblems } from "./layout/directories.ts";
 import { codeLines, lineCapProblem, withoutComments } from "./layout/line-caps.ts";
 import { reachesIn } from "./imports/module-reaches.ts";
 import { decodeManifest, type ExportTarget, importResolver } from "./imports/package-exports.ts";
@@ -16,16 +17,6 @@ const ownedImports: ReadonlyArray<{
   { module: "effect/sql/Migrator", owners: ["migrate.ts", "migrations/"] },
   { module: "@effect/sql-sqlite-bun", owners: ["database.ts"] },
 ];
-
-const catchAllNames = new Set([
-  "errors.ts",
-  "utils.ts",
-  "helpers.ts",
-  "types.ts",
-  "common.ts",
-  "shared.ts",
-  "misc.ts",
-]);
 
 const sqlName = String.raw`(?:[\w$]+|"[^"\n]+"|\[[^\]\n]+\]|\\?\x60[^\x60\n]+\x60|\\?'[^'\n]+'|\$\{[^}\n]+\})`;
 const afterSqlName = String.raw`(?:[(;'"\x60]|(?:ON|AS|USING|ADD|RENAME|DROP|ALTER|BEFORE|AFTER|INSTEAD|INSERT|UPDATE|DELETE|CASCADE|RESTRICT)\b)`;
@@ -208,7 +199,7 @@ export const checkLayout = (root: string, files: ReadonlyArray<string>): Readonl
     const capped = lineCapProblem(path, codeLines(code), test);
     if (capped !== undefined) problems.push(capped);
     if (test) continue;
-    if (catchAllNames.has(basename(path)))
+    if (catchAllNames.has(basename(path).replace(sourceFile, "")))
       problems.push(
         `${path}: a file named ${basename(path)} collects unrelated definitions; move each definition to the file of the concept it describes.`,
       );
@@ -220,7 +211,8 @@ export const checkLayout = (root: string, files: ReadonlyArray<string>): Readonl
     parsed.push({ path, ast });
   }
   const packages = files.filter((path) => basename(path) === "package.json").map(dirname);
-  return [...problems, ...serviceProblems(parsed, importResolver(root, packages))];
+  const resolve = importResolver(root, packages);
+  return [...problems, ...serviceProblems(parsed, resolve), ...directoryProblems(parsed, resolve)];
 };
 
 if (import.meta.main) {

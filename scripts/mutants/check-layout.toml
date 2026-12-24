@@ -2,6 +2,7 @@ select = [
   'scripts/check-layout.test.ts',
   'scripts/check-layout.ts',
   'scripts/check-deps.ts',
+  'scripts/layout/directories.ts',
   'scripts/layout/lexical-scope.ts',
   'scripts/layout/line-caps.test.ts',
   'scripts/layout/line-caps.ts',
@@ -113,9 +114,9 @@ catcher = { test = 'scripts/check-layout.test.ts', title = 'fails an imports fie
 
 [[mutant]]
 id = 'file names: utils.ts passes'
-file = 'scripts/check-layout.ts'
+file = 'scripts/layout/directories.ts'
 find = '''
-  "utils.ts",
+  "utils",
 '''
 replace = ''
 catcher = { test = 'scripts/check-layout.test.ts', title = 'fails source code in a file named utils.ts' }

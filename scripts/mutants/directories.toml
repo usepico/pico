@@ -1,0 +1,117 @@
+select = [
+  'scripts/check-layout.ts',
+  'scripts/imports/module-reaches.ts',
+  'scripts/imports/package-exports.ts',
+  'scripts/layout/directories.test.ts',
+  'scripts/layout/directories.ts',
+  'scripts/test/readmes.ts',
+]
+
+[[mutant]]
+id = 'directories: 16 source files pass'
+file = 'scripts/layout/directories.ts'
+find = 'const sourceCap = 15;'
+replace = 'const sourceCap = 16;'
+catcher = { test = 'scripts/layout/directories.test.ts', title = 'fails 16 source files directly in one directory with the steps to group them' }
+
+[[mutant]]
+id = 'directories: 15 source files fail'
+file = 'scripts/layout/directories.ts'
+find = 'inside.length > sourceCap'
+replace = 'inside.length >= sourceCap'
+catcher = { test = 'scripts/layout/directories.test.ts', title = 'passes 15 source files beside any number of tests, in test/ directories and with more below' }
+
+[[mutant]]
+id = 'directories: tests count as source files'
+file = 'scripts/check-layout.ts'
+find = 'if (test) continue;'
+replace = ''
+catcher = { test = 'scripts/layout/directories.test.ts', title = 'passes 15 source files beside any number of tests, in test/ directories and with more below' }
+
+[[mutant]]
+id = 'directories: files further down count'
+file = 'scripts/layout/directories.ts'
+find = 'Map.groupBy(sources, dirname)'
+replace = 'Map.groupBy(sources, (path) => path.split("/").slice(0, 3).join("/"))'
+catcher = { test = 'scripts/layout/directories.test.ts', title = 'passes 15 source files beside any number of tests, in test/ directories and with more below' }
+
+[[mutant]]
+id = 'directories: a catch-all directory passes'
+file = 'scripts/layout/directories.ts'
+find = '    ...catchAllProblems(sources),'
+replace = ''
+catcher = { test = 'scripts/layout/directories.test.ts', title = 'fail as the name of a directory of source files and of a source file: utils' }
+
+[[mutant]]
+id = 'directories: lib passes'
+file = 'scripts/layout/directories.ts'
+find = '''
+  "lib",
+'''
+replace = ''
+catcher = { test = 'scripts/layout/directories.test.ts', title = 'fail as the name of a directory of source files and of a source file: lib' }
+
+[[mutant]]
+id = 'directories: each directory below a catch-all one is named too'
+file = 'scripts/layout/directories.ts'
+find = 'catchAllNames.has(name) ? [names.slice(0, at + 1).join("/")] : []'
+replace = 'catchAllNames.has(name) ? [names.join("/")] : []'
+catcher = { test = 'scripts/layout/directories.test.ts', title = 'fail as the name of a directory of source files and of a source file: utils' }
+
+[[mutant]]
+id = 'directories: siblings that import each other pass'
+file = 'scripts/layout/directories.ts'
+find = '    ...siblingProblems(files, resolve),'
+replace = ''
+catcher = { test = 'scripts/layout/directories.test.ts', title = 'fail when each imports the other, though no file is in a cycle' }
+
+[[mutant]]
+id = 'directories: a type import between siblings goes unseen'
+file = 'scripts/layout/directories.ts'
+find = 'for (const { specifier, line } of reachesIn(ast)) {'
+replace = 'for (const { specifier, line } of reachesIn(ast).filter(({ typeOnly }) => !typeOnly)) {'
+catcher = { test = 'scripts/layout/directories.test.ts', title = "fail when one side imports only types, through the package's own name, or from further down" }
+
+[[mutant]]
+id = "directories: an import through the package's own name goes unseen"
+file = 'scripts/layout/directories.ts'
+find = 'const to = resolve(path, specifier);'
+replace = 'const to = specifier.startsWith(".") ? resolve(path, specifier) : undefined;'
+catcher = { test = 'scripts/layout/directories.test.ts', title = "fail when one side imports only types, through the package's own name, or from further down" }
+
+[[mutant]]
+id = 'directories: only src/ is checked for siblings'
+file = 'scripts/layout/directories.ts'
+find = 'parent.includes("src") || parent.includes("scripts")'
+replace = 'parent.includes("src")'
+catcher = { test = 'scripts/layout/directories.test.ts', title = "fail when one side imports only types, through the package's own name, or from further down" }
+
+[[mutant]]
+id = "directories: a package's src/ and build/ are siblings"
+file = 'scripts/layout/directories.ts'
+find = 'parent.includes("src") || parent.includes("scripts")'
+replace = 'at !== -1'
+catcher = { test = 'scripts/layout/directories.test.ts', title = "pass outside src/ and scripts/, as a package's src/ and build/ do" }
+
+[[mutant]]
+id = 'directories: a parent and its child are siblings'
+file = 'scripts/layout/directories.ts'
+find = 'const at = source.findIndex((name, index) => name !== target[index]);'
+replace = '''
+const apart = source.findIndex((name, index) => name !== target[index]);
+const at = apart === -1 ? source.length : apart;'''
+catcher = { test = 'scripts/layout/directories.test.ts', title = 'pass when one imports the other, when a parent and its child import each other, and when only a test closes the loop' }
+
+[[mutant]]
+id = 'directories: one direction between siblings fails'
+file = 'scripts/layout/directories.ts'
+find = 'const other = firstImports.get(`${b} ${a}`);'
+replace = 'const other = firstImports.get(`${a} ${b}`);'
+catcher = { test = 'scripts/layout/directories.test.ts', title = 'pass when one imports the other, when a parent and its child import each other, and when only a test closes the loop' }
+
+[[mutant]]
+id = 'directories: siblings are reported once for each import'
+file = 'scripts/layout/directories.ts'
+find = ' || firstImports.has(`${a} ${b}`)'
+replace = ''
+catcher = { test = 'scripts/layout/directories.test.ts', title = 'fail when each imports the other, though no file is in a cycle' }

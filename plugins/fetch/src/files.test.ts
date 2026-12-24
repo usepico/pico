@@ -162,6 +162,27 @@ describe("read of a URL that is no web page", { timeout: 30_000 }, () => {
   );
 
   it.effect(
+    "hands on a binary file served as text/plain as it was sent, and still decodes text",
+    () =>
+      Effect.gen(function* () {
+        const png = yield* drawn(plain(8, 6));
+        const { at } = yield* site({
+          "/shot.png": typed("text/plain", new Uint8Array(png)),
+          "/utf-16": typed("text/plain; charset=utf-16le", bytes(0xe5, 0x65, 0x61, 0)),
+          "/colors": typed("text/plain", bytes(0x1b, "[1mbold", 0xff)),
+        });
+        const { result } = yield* withFetch(
+          yield* tempDir,
+          Effect.gen(function* () {
+            const image = yield* read({ path: `${at}/shot.png`, session: S1 });
+            return [image.text, yield* shownText(`${at}/utf-16`), yield* shownText(`${at}/colors`)];
+          }),
+        );
+        expect(result).toStrictEqual(["PNG image, 8x6", "日a", "\u001b[1mbold\ufffd"]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
     "keeps each file under the ending its type means, or else the one its URL has, and nothing else of the URL",
     () =>
       Effect.gen(function* () {

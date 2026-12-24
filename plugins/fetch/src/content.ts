@@ -49,10 +49,30 @@ const bomOf = ([a, b, c]: Uint8Array) => {
   return undefined;
 };
 
-const metaCharsetOf = (body: Uint8Array) =>
-  /<meta[^>]+charset\s*=\s*["']?\s*([\w.:-]+)/iu.exec(
-    new TextDecoder("windows-1252").decode(body.subarray(0, 1024)),
-  )?.[1];
+const charsetIn = (parameters: string) =>
+  /(?:^|;)\s*charset\s*=\s*["']?([^"';\s]+)/iu.exec(parameters)?.[1];
+
+const metaCharsetOf = (body: Uint8Array) => {
+  let charset: string | undefined;
+  new HTMLRewriter()
+    .on("meta", {
+      element: (meta) => {
+        const type =
+          meta.getAttribute("http-equiv")?.toLowerCase() === "content-type"
+            ? charsetIn(meta.getAttribute("content") ?? "")
+            : undefined;
+        charset ??= meta.getAttribute("charset") ?? type;
+      },
+    })
+    .transform(new TextDecoder("windows-1252").decode(body.subarray(0, 1024)));
+  return charset;
+};
+
+const textControls = new Set([0x09, 0x0a, 0x0c, 0x0d, 0x1b]);
+
+// What browsers check of text/plain, which servers send for files whose type they do not know.
+const isBinary = (body: Uint8Array) =>
+  body.subarray(0, 1445).some((byte) => byte < 0x20 && !textControls.has(byte));
 
 const slice = 1024 * 1024;
 
@@ -68,18 +88,16 @@ const inUtf8 = Effect.fnUntraced(function* (body: Uint8Array, decoder: TextDecod
 });
 
 export const contentOf = Effect.fnUntraced(function* ({ url, contentType, body }: Downloaded) {
-  const [type = "", ...parameters] = contentType.split(";");
-  const mediaType = type.trim().toLowerCase();
+  const mediaType = contentType.replace(/;.*/su, "").trim().toLowerCase();
   const kind = kindOf(mediaType);
   const ending = endingOf(mediaType, url);
   if (kind === "bytes") return { kind, ending, data: body };
-  const charset = parameters
-    .map((parameter) => /^\s*charset\s*=\s*"?([^"\s]+)/iu.exec(parameter)?.[1])
-    .find((label) => label !== undefined);
   const decoder =
     decoderOf(bomOf(body)) ??
-    decoderOf(charset) ??
+    decoderOf(charsetIn(contentType)) ??
     decoderOf(kind === "html" ? metaCharsetOf(body) : undefined) ??
     new TextDecoder();
+  if (mediaType === "text/plain" && !decoder.encoding.startsWith("utf-16") && isBinary(body))
+    return { kind: "bytes" as const, ending, data: body };
   return { kind, ending, data: yield* inUtf8(body, decoder) };
 });

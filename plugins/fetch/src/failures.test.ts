@@ -174,11 +174,11 @@ describe("a read of a URL that fails", { timeout: 30_000 }, () => {
           dir,
           Effect.gen(function* () {
             const reading = yield* Effect.forkChild(failureOf(textOf(`${at}/nested`)));
-            yield* until(converters(`${at}/nested`), (pids) => pids.length > 0);
+            yield* until(converters, (pids) => pids.length > 0);
             const other = yield* shownText(`${at}/page`, { session: S2 });
             yield* TestClock.adjust(Duration.seconds(20));
             const failure = yield* Fiber.join(reading);
-            return { other, failure, left: yield* converters(at) };
+            return { other, failure, left: yield* converters };
           }),
         );
         expect(result).toStrictEqual({
@@ -204,7 +204,7 @@ describe("a read of a URL that fails", { timeout: 30_000 }, () => {
         dir,
         Effect.gen(function* () {
           const reading = yield* Effect.forkChild(failureOf(textOf(`${at}/nested`)));
-          const pids = yield* until(converters(`${at}/nested`), ({ length }) => length > 0);
+          const pids = yield* until(converters, ({ length }) => length > 0);
           for (const pid of pids) process.kill(pid, "SIGSEGV");
           return {
             killed: yield* Fiber.join(reading),

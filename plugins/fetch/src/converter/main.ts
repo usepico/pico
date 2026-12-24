@@ -20,11 +20,14 @@ const output = ({ main, whole }: Converted) => {
     : `${length} ${whole.keptPercent}\n${main}${whole.text}`;
 };
 
-// Converts stdin to stdout: `<html|json> <url> <pid of pico>`.
+// Converts stdin, whose first line is the URL, to stdout: `<html|json> <pid of pico>`. Other users of
+// the machine can list a process's arguments.
 export const main = async () => {
-  const [kind, url = "", pico] = process.argv.slice(2);
+  const [kind, pico] = process.argv.slice(2);
   endWith(Number(pico));
-  const source = await Bun.stdin.text();
+  const input = await Bun.stdin.text();
+  const start = input.indexOf("\n");
+  const [url, source] = [input.slice(0, start), input.slice(start + 1)];
   try {
     const converted = kind === "json" ? { main: indented(source) } : markdownOf(source, url);
     await Bun.write(Bun.stdout, output(converted));

@@ -132,6 +132,41 @@ describe("read of a web page", { timeout: 30_000 }, () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "resolves a link to a part of the page against a base address that is not the page",
+    () =>
+      Effect.gen(function* () {
+        const based = (base: string) =>
+          html(
+            `<html><head><base href="${base}"></head><body><p><a href="#install">Install</a></p></body></html>`,
+          );
+        const { at } = yield* site({ "/moved": based("/manual"), "/same": based("/same") });
+        const { result } = yield* withFetch(
+          yield* tempDir,
+          Effect.all([shownText(`${at}/moved`), shownText(`${at}/same`)]),
+        );
+        expect(result).toStrictEqual([`[Install](${at}/manual#install)`, "[Install](#install)"]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("shows an image the page loads late, under its absolute address", () =>
+    Effect.gen(function* () {
+      const late = `<article>${filler}<p><img data-src="images/chart.png" alt="Chart"></p>${filler}</article>`;
+      const { at } = yield* site({
+        "/docs/late": html(`<html><body>${late}</body></html>`),
+        "/docs/based": html(`<html><head><base href="/cdn/"></head><body>${late}</body></html>`),
+      });
+      const { result } = yield* withFetch(
+        yield* tempDir,
+        Effect.all([shownText(`${at}/docs/late`), shownText(`${at}/docs/based`)]),
+      );
+      expect(result).toStrictEqual([
+        expect.stringContaining(`\n![Chart](${at}/docs/images/chart.png)\n`),
+        expect.stringContaining(`\n![Chart](${at}/cdn/images/chart.png)\n`),
+      ]);
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("resolves links against the page when HTML ignores its base address", () =>
     Effect.gen(function* () {
       const bases = {
@@ -164,7 +199,7 @@ describe("read of a web page", { timeout: 30_000 }, () => {
 
   it.effect("decodes the charset its header, its byte order mark or its meta tag names", () =>
     Effect.gen(function* () {
-      const page = (head: string, ...text: ReadonlyArray<number>) =>
+      const page = (head: string, ...text: ReadonlyArray<number | string>) =>
         bytes(`<html><head>${head}</head><body><p>`, ...text, "</p></body></html>");
       const meta = (charset: string) =>
         `<meta http-equiv="content-type" content="text/html; charset=${charset}">`;
@@ -183,8 +218,26 @@ describe("read of a web page", { timeout: 30_000 }, () => {
         "/le": typed("text/plain", bytes(0xff, 0xfe, 0xe5, 0x65, 0x2c, 0x67)),
         "/be": typed("text/plain", bytes(0xfe, 0xff, 0x65, 0xe5, 0x67, 0x2c)),
         "/none": typed("text/plain", bytes("日本 ", 0xff)),
+        "/comment": typed("text/html", page('<!-- <meta charset="windows-1252"> -->', "日本")),
+        "/description": typed(
+          "text/html",
+          page('<meta name="description" content="charset=windows-1252">', "日本"),
+        ),
       });
-      const paths = ["header", "meta", "both", "unknown", "text", "xml", "bom", "le", "be", "none"];
+      const paths = [
+        "header",
+        "meta",
+        "both",
+        "unknown",
+        "text",
+        "xml",
+        "bom",
+        "le",
+        "be",
+        "none",
+        "comment",
+        "description",
+      ];
       const { result } = yield* withFetch(
         yield* tempDir,
         Effect.gen(function* () {
@@ -205,6 +258,8 @@ describe("read of a web page", { timeout: 30_000 }, () => {
         "日本",
         "日本",
         "日本 \ufffd",
+        "日本",
+        "日本",
         `<html><head>${meta("shift_jis")}</head><body><p>日本</p></body></html>`,
       ]);
     }).pipe(Effect.scoped),

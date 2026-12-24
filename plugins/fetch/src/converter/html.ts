@@ -36,18 +36,25 @@ const baseOf = (href: string, url: string) => {
 const documentOf = (source: string, url: string) => {
   const document = parsed(source);
   const base = baseOf(document.querySelector("base[href]")?.getAttribute("href") ?? "", url);
-  for (const [selector, attribute] of [
-    ["a[href]", "href"],
-    ["img[src]", "src"],
-  ] as const)
-    for (const element of document.querySelectorAll(selector)) {
-      const value = element.getAttribute(attribute) ?? "";
-      if (!value.startsWith("#")) element.setAttribute(attribute, resolved(value, base));
-    }
+  // Readability resolves links against a base element, also one that HTML ignores.
+  for (const element of document.querySelectorAll("base")) element.remove();
   // turndown fences a pre only when it starts with a code element.
   for (const pre of document.querySelectorAll("pre"))
     if (pre.firstChild?.nodeName !== "CODE") pre.innerHTML = `<code>${pre.innerHTML}</code>`;
-  return document;
+  // After Readability, which gives an image that the page loads late its address.
+  const markdownIn = (root: HtmlElement) => {
+    for (const [selector, attribute] of [
+      ["a[href]", "href"],
+      ["img[src]", "src"],
+    ] as const)
+      for (const element of root.querySelectorAll(selector)) {
+        const value = element.getAttribute(attribute) ?? "";
+        if (!value.startsWith("#") || base !== url)
+          element.setAttribute(attribute, resolved(value, base));
+      }
+    return turndown.turndown(root.innerHTML).trim();
+  };
+  return { document, markdownIn };
 };
 
 const sparse = 500;
@@ -62,7 +69,7 @@ export interface Converted {
 }
 
 export const markdownOf = (source: string, url: string): Converted => {
-  const document = documentOf(source, url);
+  const { document, markdownIn } = documentOf(source, url);
   const scripted = document.querySelector("script") !== null;
   const title = document.title.trim();
   // Before Readability, which takes the document apart.
@@ -71,8 +78,11 @@ export const markdownOf = (source: string, url: string): Converted => {
     serializer: (node) => node,
   }).parse();
   const content = article?.content ?? undefined;
-  const wholeBody = () => turndown.turndown(documentOf(source, url).body.innerHTML).trim();
-  const body = content === undefined ? wholeBody() : turndown.turndown(content.innerHTML).trim();
+  const wholeBody = () => {
+    const whole = documentOf(source, url);
+    return whole.markdownIn(whole.document.body);
+  };
+  const body = content === undefined ? wholeBody() : markdownIn(content);
   const titled = (heading: string, text: string) =>
     [...(heading === "" ? [] : [`# ${heading}`, ""]), text].join("\n");
   const main = titled((article?.title ?? title).trim(), body);

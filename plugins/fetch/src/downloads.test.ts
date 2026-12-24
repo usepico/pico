@@ -122,12 +122,30 @@ describe("the files of pico/fetch", { timeout: 30_000 }, () => {
         dir,
         Effect.gen(function* () {
           const reading = yield* Effect.forkChild(textOf(`${at}/nested`));
-          yield* until(converters(at), (pids) => pids.length > 0);
+          yield* until(converters, (pids) => pids.length > 0);
           yield* Fiber.interrupt(reading);
-          return { converters: yield* converters(at), files: yield* kept(dir) };
+          return { converters: yield* converters, files: yield* kept(dir) };
         }),
       );
       expect(result).toStrictEqual({ converters: [], files: [] });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("keep their URL, which may hold a key, out of the system's list of processes", () =>
+    Effect.gen(function* () {
+      const { at } = yield* site({ "/nested": html(nested) });
+      const { result } = yield* withFetch(
+        yield* tempDir,
+        Effect.gen(function* () {
+          const reading = yield* Effect.forkChild(textOf(`${at}/nested?key=demo`));
+          const [pid] = yield* until(converters, (pids) => pids.length > 0);
+          const listed = Bun.spawnSync(["ps", "-ww", "-o", "command=", "-p", String(pid)]);
+          yield* Fiber.interrupt(reading);
+          return listed.stdout.toString();
+        }),
+      );
+      expect(result).toContain(` html ${process.pid}`);
+      expect(result).not.toContain("key=demo");
     }).pipe(Effect.scoped),
   );
 

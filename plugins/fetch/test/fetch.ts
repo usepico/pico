@@ -138,15 +138,14 @@ export const writeDownload = (dir: string, name: string, written: number) =>
     inFiles((fs) => fs.utimes(`${downloads(dir)}/${name}`, written / 1000, written / 1000)),
   );
 
-// The pids of the running converters of this server's pages.
-export const converters = (at: string) =>
-  Effect.sync(() =>
-    Bun.spawnSync(["pgrep", "-f", at])
-      .stdout.toString()
-      .split("\n")
-      .filter((line) => line !== "")
-      .map(Number),
-  );
+// The pids of the converters this process runs.
+export const converters = Effect.sync(() =>
+  Bun.spawnSync(["pgrep", "-f", ` (html|json) ${process.pid}( |$)`])
+    .stdout.toString()
+    .split("\n")
+    .filter((line) => line !== "")
+    .map(Number),
+);
 
 export const until = <A, E, R>(effect: Effect.Effect<A, E, R>, done: (value: A) => boolean) =>
   Effect.gen(function* () {

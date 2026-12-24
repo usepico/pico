@@ -5,6 +5,8 @@ export interface HtmlElement {
   readonly innerHTML: string;
   readonly childNodes: Iterable<HtmlNode>;
   readonly getAttribute: (name: string) => string | null;
+  readonly setAttribute: (name: string, value: string) => void;
+  readonly querySelectorAll: (selector: string) => Iterable<HtmlElement>;
   readonly closest: (selector: string) => HtmlElement | null;
 }
 type HtmlNode =

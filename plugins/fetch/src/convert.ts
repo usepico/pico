@@ -38,11 +38,11 @@ export const converted = (
     const { stdout, stderr, exitStatus } = yield* ChildProcessSpawner.ChildProcessSpawner.use(
       (spawner) =>
         spawner.spawn(
-          ChildProcess.make(process.execPath, [program, kind, url.href, String(process.pid)], {
+          ChildProcess.make(process.execPath, [program, kind, String(process.pid)], {
             // A compiled pico-runtime runs a program as bun does.
             env: { BUN_BE_BUN: "1" },
             cwd: "/",
-            stdin: Stream.make(source),
+            stdin: Stream.make(new TextEncoder().encode(`${url.href}\n`), source),
             killSignal: "SIGKILL",
           }),
         ),

@@ -7,8 +7,8 @@ describe("a converter", { timeout: 30_000 }, () => {
   it.effect("ends when pico has died, though the page it converts takes minutes", () =>
     Effect.gen(function* () {
       const pico = Bun.spawnSync(["true"]).pid;
-      const page = `<html><body>${"<div>".repeat(100_000)}`;
-      const converter = Bun.spawn([process.execPath, program, "html", "http://x/", String(pico)], {
+      const page = `http://x/\n<html><body>${"<div>".repeat(100_000)}`;
+      const converter = Bun.spawn([process.execPath, program, "html", String(pico)], {
         stdin: new TextEncoder().encode(page),
         stdout: "ignore",
         stderr: "inherit",
@@ -21,8 +21,8 @@ describe("a converter", { timeout: 30_000 }, () => {
 
   it.effect("stops indenting JSON at 50 MB, and gives none of it", () =>
     Effect.gen(function* () {
-      const json = `${"[".repeat(2000)}${"1,".repeat(20_000)}1${"]".repeat(2000)}`;
-      const args = [process.execPath, program, "json", "http://x/", String(process.pid)];
+      const json = `http://x/\n${"[".repeat(2000)}${"1,".repeat(20_000)}1${"]".repeat(2000)}`;
+      const args = [process.execPath, program, "json", String(process.pid)];
       const converter = Bun.spawn(args, { stdin: new TextEncoder().encode(json), stderr: "pipe" });
       const [output, error] = yield* Effect.promise(() =>
         Promise.all([converter.stdout.text(), converter.stderr.text(), converter.exited]),

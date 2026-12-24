@@ -95,7 +95,7 @@ catcher = { test = 'plugins/fetch/src/failures.test.ts', title = 'names what sto
 id = 'fetch: a charset in the header is ignored'
 file = 'plugins/fetch/src/content.ts'
 find = '''
-    decoderOf(charset) ??
+    decoderOf(charsetIn(contentType)) ??
 '''
 replace = ''
 catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'decodes the charset its header, its byte order mark or its meta tag names' }
@@ -606,3 +606,81 @@ file = 'plugins/fetch/src/converter/left-out.ts'
 find = 'alertdialog button'
 replace = 'alertdialog'
 catcher = { test = 'plugins/fetch/src/whole-page.test.ts', title = 'says nothing when only headlines, labels, controls, hidden text or what surrounds the content is left out, or a sentence of a long page' }
+
+[[mutant]]
+id = 'fetch: a meta tag of any kind that mentions a charset decides it'
+file = 'plugins/fetch/src/content.ts'
+find = 'meta.getAttribute("http-equiv")?.toLowerCase() === "content-type"'
+replace = 'true'
+catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'decodes the charset its header, its byte order mark or its meta tag names' }
+
+[[mutant]]
+id = 'fetch: a meta tag in a comment decides the charset'
+file = 'plugins/fetch/src/content.ts'
+find = 'decode(body.subarray(0, 1024))'
+replace = 'decode(body.subarray(0, 1024)).replace("<!--", "")'
+catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'decodes the charset its header, its byte order mark or its meta tag names' }
+
+[[mutant]]
+id = 'fetch: a binary file served as text/plain is decoded'
+file = 'plugins/fetch/src/content.ts'
+find = ' && isBinary(body)'
+replace = ' && false'
+catcher = { test = 'plugins/fetch/src/files.test.ts', title = 'hands on a binary file served as text/plain as it was sent, and still decodes text' }
+
+[[mutant]]
+id = 'fetch: UTF-16 text is taken for a binary file'
+file = 'plugins/fetch/src/content.ts'
+find = '!decoder.encoding.startsWith("utf-16") && '
+replace = ''
+catcher = { test = 'plugins/fetch/src/files.test.ts', title = 'hands on a binary file served as text/plain as it was sent, and still decodes text' }
+
+[[mutant]]
+id = 'fetch: text with colors for a terminal is taken for a binary file'
+file = 'plugins/fetch/src/content.ts'
+find = '0x0d, 0x1b]'
+replace = '0x0d]'
+catcher = { test = 'plugins/fetch/src/files.test.ts', title = 'hands on a binary file served as text/plain as it was sent, and still decodes text' }
+
+[[mutant]]
+id = 'fetch: the URL of a page is among the arguments of its converter'
+file = 'plugins/fetch/src/convert.ts'
+find = '[program, kind, String(process.pid)]'
+replace = '[program, kind, String(process.pid), url.href]'
+catcher = { test = 'plugins/fetch/src/downloads.test.ts', title = "keep their URL, which may hold a key, out of the system's list of processes" }
+
+[[mutant]]
+id = 'fetch: a link to a part of the page ignores its base address'
+file = 'plugins/fetch/src/converter/html.ts'
+find = ' || base !== url'
+replace = ''
+catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'resolves a link to a part of the page against a base address that is not the page' }
+
+[[mutant]]
+id = 'fetch: a link to a part of the page leaves the page'
+file = 'plugins/fetch/src/converter/html.ts'
+find = '!value.startsWith("#") || base !== url'
+replace = 'true'
+catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'resolves a link to a part of the page against a base address that is not the page' }
+
+[[mutant]]
+id = 'fetch: links are resolved before the page gets its late images'
+file = 'plugins/fetch/src/converter/html.ts'
+find = '  return { document, markdownIn };'
+replace = '''
+  markdownIn(document.body);
+  return {
+    document,
+    markdownIn: (root: HtmlElement) => turndown.turndown(root.innerHTML).trim(),
+  };
+'''
+catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'shows an image the page loads late, under its absolute address' }
+
+[[mutant]]
+id = 'fetch: Readability resolves links against a base address that HTML ignores'
+file = 'plugins/fetch/src/converter/html.ts'
+find = '''
+  for (const element of document.querySelectorAll("base")) element.remove();
+'''
+replace = ''
+catcher = { test = 'plugins/fetch/src/page.test.ts', title = 'resolves links against the page when HTML ignores its base address' }

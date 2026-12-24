@@ -1,11 +1,12 @@
 // The window's page with hooks for a test: it counts each build of a plugin's layer and records
-// how many todo lists the window still shows when one closes, it lets the test write the stored
-// layout of the window's home, and it lets the test make every later write of the window's own take longer, or
+// how many todo lists the window still shows when one closes, it lets the test read and write the
+// stored layout of the window's home and list the sessions the device database holds, and it lets the test make every later write of the window's own take longer, or
 // never end.
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import * as Predicate from "effect/Predicate";
+import * as SqlClient from "effect/sql/SqlClient";
 import { UiPlugin } from "@usepico/ui/client";
 import { homeKeys, launchIn } from "@usepico/ui-desktop/front-end";
 import { launchWindow } from "@usepico/ui-desktop/window";
@@ -18,7 +19,10 @@ interface Layers {
 
 export interface Hooks {
   readonly layers: Layers;
+  readonly storedLayout: () => Promise<string | undefined>;
   readonly setStoredLayout: (value: string) => Promise<void>;
+  // Each session the device database holds, of any home, with the number of its entries.
+  readonly storedSessions: () => Promise<ReadonlyArray<string>>;
   readonly delayWrites: (millis: number | "forever") => void;
 }
 
@@ -56,12 +60,22 @@ launchWindow({
     KeyValueStore.KeyValueStore,
     Effect.gen(function* () {
       const store = yield* KeyValueStore.KeyValueStore;
+      const sql = yield* SqlClient.SqlClient;
+      const layoutKey = `${homeKeys(launchIn(location.search))}pico/ui/layout`;
       const services = yield* Effect.context();
       const hooks: Hooks = {
         layers,
-        setStoredLayout: (value) =>
+        storedLayout: () => Effect.runPromiseWith(services)(store.get(layoutKey)),
+        setStoredLayout: (value) => Effect.runPromiseWith(services)(store.set(layoutKey, value)),
+        storedSessions: () =>
           Effect.runPromiseWith(services)(
-            store.set(`${homeKeys(launchIn(location.search))}pico/ui/layout`, value),
+            Effect.map(
+              sql<{ readonly held: string }>`
+                SELECT session || ' ' || (SELECT count(*) FROM device_entries WHERE held = id) AS held
+                FROM device_sessions ORDER BY session
+              `,
+              (rows) => rows.map(({ held }) => held),
+            ),
           ),
         delayWrites: (millis) => {
           delay = millis;
@@ -76,5 +90,5 @@ launchWindow({
             : Effect.delay(store.set(key, value), `${delay} millis`),
       });
     }),
-  ).pipe(Layer.provide(deviceDb)),
+  ).pipe(Layer.provideMerge(deviceDb)),
 });

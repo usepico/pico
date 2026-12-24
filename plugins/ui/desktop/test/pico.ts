@@ -45,6 +45,7 @@ const fixtures = [
   "crashing-row-ui",
   "fancy-chat-ui",
   "liar-ui",
+  "model-ui",
   "notes-ui",
   "read-only-ui",
   "rival-chat-ui",

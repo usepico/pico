@@ -487,18 +487,53 @@ replace = 'found.specifier'
 catcher = { test = 'scripts/desktop-deps.test.ts', title = "lets a view of the desktop app or the shared front end import the shared queries and no other entry of @usepico/ui-page, and a plugin's ./ui entry import none" }
 
 [[mutant]]
+id = 'typecheck: the phone app is not checked'
+file = 'package.json'
+find = ' && effect-tsgo tsc --noEmit -p plugins/ui/mobile/tsconfig.json \"$@\"'
+replace = ''
+catcher = { test = 'scripts/typecheck-rules.test.ts', title = 'fails an Effect suggestion in the phone app, which has a tsconfig of its own' }
+
+[[mutant]]
+id = 'phone view: imports anything'
+file = '.oxlintrc.json'
+find = '''
+        "plugins/ui/desktop/src/page/view/**",
+        "plugins/ui/mobile/src/page/view/**"'''
+replace = '''
+        "plugins/ui/desktop/src/page/view/**"'''
+catcher = { test = 'scripts/oxlint-rules.test.ts', title = 'lets a view of the shared front end, the desktop app or the phone app import @usepico/ui-page/api and no other entry of it' }
+
+[[mutant]]
+id = "phone scripts: Node built-ins are banned"
+file = '.oxlintrc.json'
+find = '''
+        "plugins/ui/mobile/scripts/**",'''
+replace = ''
+catcher = { test = 'scripts/oxlint-rules.test.ts', title = "lets the phone app's scripts use Node built-ins, and not its page" }
+
+[[mutant]]
+id = 'home of a shell: Node built-ins are banned'
+file = '.oxlintrc.json'
+find = '''
+        "plugins/ui/page/scripts/**",
+        "plugins/ui/page/src/home.ts"'''
+replace = '''
+        "plugins/ui/page/scripts/**"'''
+catcher = { test = 'scripts/oxlint-rules.test.ts', title = "lets the shared front end's build scripts and what finds a home use Node built-ins, and not its page" }
+
+[[mutant]]
 id = "ui rule: the shared front end's views and services are not checked"
 file = 'scripts/imports/ui-reaches.ts'
-find = '"plugins/ui/page/src/", '
+find = '  "plugins/ui/page/src/",'
 replace = ''
 catcher = { test = 'scripts/desktop-deps.test.ts', title = "lets a view of the desktop app or the shared front end import the shared queries and no other entry of @usepico/ui-page, and a plugin's ./ui entry import none" }
 
 [[mutant]]
 id = 'shared view: imports anything'
 file = '.oxlintrc.json'
-find = '"plugins/ui/page/src/view/**", '
+find = '        "plugins/ui/page/src/view/**",'
 replace = ''
-catcher = { test = 'scripts/oxlint-rules.test.ts', title = 'lets a view of the shared front end or the desktop app import @usepico/ui-page/api and no other entry of it' }
+catcher = { test = 'scripts/oxlint-rules.test.ts', title = 'lets a view of the shared front end, the desktop app or the phone app import @usepico/ui-page/api and no other entry of it' }
 
 [[mutant]]
 id = 'view: may not import the shared queries'
@@ -508,14 +543,14 @@ find = '''
                   "!@usepico/ui-page/api"'''
 replace = '''
                   "!../api.ts"'''
-catcher = { test = 'scripts/oxlint-rules.test.ts', title = 'lets a view of the shared front end or the desktop app import @usepico/ui-page/api and no other entry of it' }
+catcher = { test = 'scripts/oxlint-rules.test.ts', title = 'lets a view of the shared front end, the desktop app or the phone app import @usepico/ui-page/api and no other entry of it' }
 
 [[mutant]]
 id = 'view: imports any entry of the shared front end'
 file = '.oxlintrc.json'
 find = '"!@usepico/ui-page/api"'
 replace = '"!@usepico/ui-page/*"'
-catcher = { test = 'scripts/oxlint-rules.test.ts', title = 'lets a view of the shared front end or the desktop app import @usepico/ui-page/api and no other entry of it' }
+catcher = { test = 'scripts/oxlint-rules.test.ts', title = 'lets a view of the shared front end, the desktop app or the phone app import @usepico/ui-page/api and no other entry of it' }
 
 [[mutant]]
 id = 'plugin ui: imports the shared front end'
@@ -530,8 +565,6 @@ catcher = { test = 'scripts/oxlint-rules.test.ts', title = "keeps a plugin's fro
 id = 'shared front end build scripts: Node built-ins are banned'
 file = '.oxlintrc.json'
 find = '''
-        "plugins/ui/desktop/src/main/**",
-        "plugins/ui/page/scripts/**"'''
-replace = '''
-        "plugins/ui/desktop/src/main/**"'''
-catcher = { test = 'scripts/oxlint-rules.test.ts', title = "lets the shared front end's build scripts use Node built-ins, and not its page" }
+        "plugins/ui/page/scripts/**",'''
+replace = ''
+catcher = { test = 'scripts/oxlint-rules.test.ts', title = "lets the shared front end's build scripts and what finds a home use Node built-ins, and not its page" }

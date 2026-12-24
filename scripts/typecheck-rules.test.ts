@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 
 const repo = join(import.meta.dirname, "..");
-const apps = ["plugins/ui/page", "plugins/ui/desktop"];
+const apps = ["plugins/ui/page", "plugins/ui/desktop", "plugins/ui/mobile"];
 const roots: string[] = [];
 
 afterEach(() => {
@@ -126,6 +126,18 @@ export const some = Effect.map(Effect.succeed(1), Option.some);
 `,
     }),
   ).toEqual({ passed: false, errors: ["plugins/ui/page/src/some.ts:3 mapSomeToAsSome"] });
+}, 30_000);
+
+it("fails an Effect suggestion in the phone app, which has a tsconfig of its own", () => {
+  expect(
+    typecheck({
+      "packages/kernel/src/count.ts": "export const count: number = 1;\n",
+      "plugins/ui/mobile/src/some.ts": `import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+export const some = Effect.map(Effect.succeed(1), Option.some);
+`,
+    }),
+  ).toEqual({ passed: false, errors: ["plugins/ui/mobile/src/some.ts:3 mapSomeToAsSome"] });
 }, 30_000);
 
 it("passes a flatMap whose ternary keeps its value or fails", () => {

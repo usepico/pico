@@ -410,14 +410,14 @@ catcher = { test = 'scripts/imports/package-names.test.ts', title = 'fails a pac
 [[mutant]]
 id = "package name rule: fixture packages deeper down are held to it too"
 file = 'scripts/imports/package-names.ts'
-find = '/^(?:(?:packages|plugins)\/[^/]+|plugins\/ui\/(?:page|desktop))\/package\.json$/u;'
+find = '/^(?:(?:packages|plugins)\/[^/]+|plugins\/ui\/(?:page|desktop|mobile))\/package\.json$/u;'
 replace = '/^(?:packages|plugins)\/.+\/package\.json$/u;'
 catcher = { test = 'scripts/imports/package-names.test.ts', title = 'passes packages named @usepico/<directory>, and leaves fixture packages deeper down to their own names' }
 
 [[mutant]]
 id = "package name rule: the desktop app's name goes unchecked"
 file = 'scripts/imports/package-names.ts'
-find = '/^(?:(?:packages|plugins)\/[^/]+|plugins\/ui\/(?:page|desktop))\/package\.json$/u;'
+find = '/^(?:(?:packages|plugins)\/[^/]+|plugins\/ui\/(?:page|desktop|mobile))\/package\.json$/u;'
 replace = '/^(?:packages|plugins)\/[^/]+\/package\.json$/u;'
 catcher = { test = 'scripts/imports/package-names.test.ts', title = 'holds the desktop app in plugins/ui/desktop to @usepico/ui-desktop' }
 
@@ -456,12 +456,58 @@ find = '''
     testImports: ["kernel"],
     pluginEntries: "exported",
   },
+  mobile: {'''
+replace = '''
+    testImports: ["kernel"],
+  },
+  mobile: {'''
+catcher = { test = 'scripts/desktop-deps.test.ts', title = "passes the desktop app importing any entry pico/server exports, and its tests importing the kernel, its own exports and pico/server" }
+
+[[mutant]]
+id = 'layer table: the phone app reaches pico/server only through /api'
+file = 'scripts/check-deps.ts'
+find = '''
+    testImports: ["kernel"],
+    pluginEntries: "exported",
+  },
   plugin: {'''
 replace = '''
     testImports: ["kernel"],
   },
   plugin: {'''
-catcher = { test = 'scripts/desktop-deps.test.ts', title = "passes the desktop app importing any entry pico/server exports, and its tests importing the kernel, its own exports and pico/server" }
+catcher = { test = 'scripts/desktop-deps.test.ts', title = "passes the phone app importing the entries pico/server and the shared front end export, and its tests importing the kernel" }
+
+[[mutant]]
+id = 'layer table: the phone app may import the desktop app'
+file = 'scripts/check-deps.ts'
+find = '''
+    dir: "plugins/ui/mobile",
+    imports: ["page", "plugin"],'''
+replace = '''
+    dir: "plugins/ui/mobile",
+    imports: ["page", "plugin", "desktop"],'''
+catcher = { test = 'scripts/desktop-deps.test.ts', title = "fails the phone app importing the desktop app or the kernel, and the desktop app importing the phone app" }
+
+[[mutant]]
+id = 'owner table: Capacitor is allowed anywhere'
+file = 'scripts/imports/package-owners.ts'
+find = 'packages: ["@capacitor"]'
+replace = 'packages: []'
+catcher = { test = 'scripts/desktop-deps.test.ts', title = "fails the phone app using electron or dockview, and the desktop app, the shared front end or a UI plugin using Capacitor" }
+
+[[mutant]]
+id = "ui rule: the phone app's views and services are not checked"
+file = 'scripts/imports/ui-reaches.ts'
+find = '"plugins/ui/mobile/src/page/"'
+replace = ''
+catcher = { test = 'scripts/desktop-deps.test.ts', title = "fails a view of the phone app that imports its service, and a plugin's ./ui entry that imports the phone app" }
+
+[[mutant]]
+id = "package name rule: the phone app's name goes unchecked"
+file = 'scripts/imports/package-names.ts'
+find = 'plugins\/ui\/(?:page|desktop|mobile)'
+replace = 'plugins\/ui\/(?:page|desktop)'
+catcher = { test = 'scripts/imports/package-names.test.ts', title = 'holds the phone app in plugins/ui/mobile to @usepico/ui-mobile' }
 
 [[mutant]]
 id = 'package name: a nested package is named for its last directory'
@@ -656,6 +702,6 @@ catcher = { test = 'scripts/desktop-deps.test.ts', title = 'passes the shared fr
 [[mutant]]
 id = "package name rule: the shared front end's name goes unchecked"
 file = 'scripts/imports/package-names.ts'
-find = 'plugins\/ui\/(?:page|desktop)'
+find = 'plugins\/ui\/(?:page|desktop|mobile)'
 replace = 'plugins\/ui\/desktop'
 catcher = { test = 'scripts/imports/package-names.test.ts', title = 'holds the front end apps share in plugins/ui/page to @usepico/ui-page' }

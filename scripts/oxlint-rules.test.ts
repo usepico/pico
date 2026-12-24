@@ -165,7 +165,7 @@ export const joined = join;
   ]);
 }, 30_000);
 
-it("lets a view of the shared front end or the desktop app import @usepico/ui-page/api and no other entry of it", () => {
+it("lets a view of the shared front end, the desktop app or the phone app import @usepico/ui-page/api and no other entry of it", () => {
   const imports = `import { ConnectionStatus } from "@usepico/ui-page/api";
 import { FrontEnd } from "@usepico/ui-page/front-end";
 import { loopback } from "../service/loopback.ts";
@@ -173,6 +173,7 @@ export const all = [ConnectionStatus, FrontEnd, loopback];
 `;
   const views = [
     "plugins/ui/desktop/src/page/view/shell.ts",
+    "plugins/ui/mobile/src/page/view/status.ts",
     "plugins/ui/page/src/view/problem.ts",
   ];
   expect(lint(Object.fromEntries(views.map((view) => [view, imports])))).toEqual(
@@ -245,11 +246,25 @@ it("lets the desktop app's Electron main process and build scripts use Node buil
   ).toEqual(["plugins/ui/desktop/src/page/page.ts:1 import(no-nodejs-modules)"]);
 }, 30_000);
 
-it("lets the shared front end's build scripts use Node built-ins, and not its page", () => {
+it("lets the shared front end's build scripts and what finds a home use Node built-ins, and not its page", () => {
   const joined = `import { join } from "node:path";\nexport const joined = join;\n`;
   expect(
-    lint({ "plugins/ui/page/scripts/build.ts": joined, "plugins/ui/page/src/roots.ts": joined }),
+    lint({
+      "plugins/ui/page/scripts/build.ts": joined,
+      "plugins/ui/page/src/home.ts": joined,
+      "plugins/ui/page/src/roots.ts": joined,
+    }),
   ).toEqual(["plugins/ui/page/src/roots.ts:1 import(no-nodejs-modules)"]);
+}, 30_000);
+
+it("lets the phone app's scripts use Node built-ins, and not its page", () => {
+  const joined = `import { join } from "node:path";\nexport const joined = join;\n`;
+  expect(
+    lint({
+      "plugins/ui/mobile/scripts/build.ts": joined,
+      "plugins/ui/mobile/src/page/page.ts": joined,
+    }),
+  ).toEqual(["plugins/ui/mobile/src/page/page.ts:1 import(no-nodejs-modules)"]);
 }, 30_000);
 
 it("keeps a plugin's front-end code off the shared front end", () => {

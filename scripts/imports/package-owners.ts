@@ -9,6 +9,7 @@ import { sourceFile } from "./test-import-rules.ts";
 // bundle it into the daemon.
 const owners: ReadonlyArray<{ readonly dir: string; readonly packages: ReadonlyArray<string> }> = [
   { dir: "plugins/ui/desktop/", packages: ["electron", "dockview"] },
+  { dir: "plugins/ui/mobile/", packages: ["@capacitor"] },
   { dir: "plugins/ui/page/", packages: ["@effect/sql-sqlite-wasm", "@effect/wa-sqlite"] },
 ];
 

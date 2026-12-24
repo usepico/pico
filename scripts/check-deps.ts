@@ -30,6 +30,7 @@ type LayerName =
   | "relay-service"
   | "page"
   | "desktop"
+  | "mobile"
   | "plugin"
   | "host"
   | "daemon"
@@ -53,7 +54,7 @@ const layers: Readonly<Record<LayerName, Layer>> = {
   ulid: { dir: "packages/ulid", imports: [] },
   "relay-channel": { dir: "packages/relay-channel", imports: [] },
   "relay-service": { dir: "packages/relay-service", imports: ["relay-channel"] },
-  // The front end that apps share, and the desktop app, clients of pico/server rather than plugins.
+  // The front end that apps share, and the desktop and phone apps, clients of pico/server rather than plugins.
   // They come before plugin, whose plugins/* would read them as plugins/ui.
   page: {
     dir: "plugins/ui/page",
@@ -63,6 +64,12 @@ const layers: Readonly<Record<LayerName, Layer>> = {
   },
   desktop: {
     dir: "plugins/ui/desktop",
+    imports: ["page", "plugin"],
+    testImports: ["kernel"],
+    pluginEntries: "exported",
+  },
+  mobile: {
+    dir: "plugins/ui/mobile",
     imports: ["page", "plugin"],
     testImports: ["kernel"],
     pluginEntries: "exported",

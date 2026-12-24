@@ -30,7 +30,6 @@ declare const OffscreenCanvas: new (
 
 // Bun's websocket server, which pico/server runs on, closes the connection on a longer message.
 const messageLimit = 16 * 1024 * 1024;
-// What the call's other fields may take of the message that carries the image in base64.
 const callFields = 4 * 1024;
 const uploadLimit = Math.floor((messageLimit - callFields) / 4) * 3;
 
@@ -78,6 +77,5 @@ const scaledDown = (file: File) =>
     return yield* bytesOf(png);
   });
 
-// The file's bytes, or a PNG of its picture small enough for one message to pico/server.
 export const uploadable = (file: File) =>
   file.size <= uploadLimit ? bytesOf(file) : scaledDown(file);

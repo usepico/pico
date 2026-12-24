@@ -119,7 +119,6 @@ export const ComposerView = Html.component({
         $.evolve({ images: (list) => [...list, ...images] }).run(
           ...images.map((image) => addOf($.props.session, image)),
         ),
-      // An image that left the draft belongs to a message on its way, whose Send says why it failed.
       Refused: ($, { url, refusal }) => {
         const refused = $.model.images.filter((image) => image.url === url);
         if (refused.length === 0) return $.model;

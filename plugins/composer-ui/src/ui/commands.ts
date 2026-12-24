@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 import * as Command from "effect/ui/Command";
 import { InputId, LoopApi } from "@usepico/loop/api";
 import { SessionId } from "@usepico/transcript/api";
@@ -27,8 +28,6 @@ const hold = Hold.toLayer(
   ),
 );
 
-// Fails with the text that says why pico/images refused the image. One attached while pico is
-// offline stays, for Send to add.
 export class Add extends Command.Service<Add>()("pico/composer-ui/Add", {
   args: { session: SessionId, image: Attachment },
   success: Schema.Void,
@@ -59,9 +58,6 @@ const release = Release.toLayer(
   ),
 );
 
-// A message on its way still reaches pico when its composer goes away, as when the user closes the
-// tab.
-// refused holds the URLs of the images pico/images refused, so that a retry goes without them.
 export class Send extends Command.Service<Send>()("pico/composer-ui/Send", {
   args: {
     session: SessionId,
@@ -79,6 +75,7 @@ const send = Send.toLayer(
   Effect.gen(function* () {
     const daemon = yield* Daemon;
     const held = yield* HeldImages;
+    const sends = yield* Semaphore.make(1);
     const referencesOf = (session: SessionId, images: ReadonlyArray<Attachment>) =>
       Effect.gen(function* () {
         const [references, failures] = yield* Effect.partition(
@@ -103,17 +100,24 @@ const send = Send.toLayer(
       });
     return ({ session, id, text, images }) =>
       Effect.gen(function* () {
-        const references = yield* referencesOf(session, images);
-        const sent = yield* daemon
-          .call(LoopApi.actions.send, {
-            session,
-            id,
-            text,
-            ...(references.length > 0 && { images: references }),
-          })
-          .pipe(Effect.mapError(failedSend));
-        if (sent._tag === "NoSession")
-          return yield* Effect.fail({ reason: `no session ${session}`, refused: [] });
+        const adding = yield* Effect.forkChild(referencesOf(session, images), {
+          startImmediately: true,
+        });
+        yield* sends.withPermit(
+          Effect.gen(function* () {
+            const references = yield* Fiber.join(adding);
+            const sent = yield* daemon
+              .call(LoopApi.actions.send, {
+                session,
+                id,
+                text,
+                ...(references.length > 0 && { images: references }),
+              })
+              .pipe(Effect.mapError(failedSend));
+            if (sent._tag === "NoSession")
+              return yield* Effect.fail({ reason: `no session ${session}`, refused: [] });
+          }),
+        );
       }).pipe(Effect.forkDetach({ startImmediately: true }), Effect.flatMap(Fiber.join));
   }),
 );

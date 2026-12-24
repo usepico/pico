@@ -315,27 +315,61 @@ describe("images in the composer", () => {
   );
 
   it.effect(
-    "still go with their message when the composer goes away while pico adds them, and their files are given up",
+    "hold back the messages submitted after theirs until pico has them, so that messages go in the order submitted",
+    () =>
+      Effect.gen(function* () {
+        const { daemon, element, field, send } = yield* composer;
+        const submit = (text: string) =>
+          Effect.gen(function* () {
+            typeInto(field, text);
+            yield* settled(() => field.value === text);
+            send();
+            yield* settled(() => field.value === "");
+          });
+        const answerAdd = yield* daemon.holdAddNext;
+        pick(element, [fileOf("a.png")]);
+        yield* holds(element, ["a.png"]);
+        yield* submit("first");
+        yield* submit("second");
+        yield* submit("third");
+        yield* settled(() => daemon.sent.length > 0);
+        expect(daemon.sent).toStrictEqual([]);
+        yield* answerAdd;
+        yield* settled(() => daemon.sent.length === 3);
+        expect(daemon.sent).toStrictEqual([
+          { session: s1, id: ulid, text: "first", images: refs("a.png") },
+          { session: s1, id: ulid, text: "second" },
+          { session: s1, id: ulid, text: "third" },
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "still go with their messages in order when the composer goes away while pico adds them, and their files are given up",
     () =>
       Effect.gen(function* () {
         const { live, daemon, element, close, field, send } = yield* composer;
-        yield* daemon.holdAddNext;
-        pick(element, [fileOf("a.png")]);
-        yield* settled(() => daemon.added.length === 1);
-        typeInto(field, "look");
-        yield* settled(() => field.value === "look");
-        send();
-        yield* settled(() => field.value === "");
+        const answerAdd = yield* daemon.holdAddNext;
+        for (const name of ["a.png", "b.png"]) {
+          pick(element, [fileOf(name)]);
+          yield* holds(element, [name]);
+          typeInto(field, `look at ${name}`);
+          yield* settled(() => field.value !== "");
+          send();
+          yield* settled(() => field.value === "");
+        }
         expect([daemon.added, daemon.sent, messageField(element)]).toStrictEqual([
-          ["a.png"],
+          ["a.png", "b.png"],
           [],
           field,
         ]);
         close();
-        yield* settled(() => daemon.sent.length > 0 && live.size === 0);
+        yield* answerAdd;
+        yield* settled(() => daemon.sent.length === 2 && live.size === 0);
         expect(messageField(element)).toBe(null);
         expect(daemon.sent).toStrictEqual([
-          { session: s1, id: ulid, text: "look", images: refs("a.png") },
+          { session: s1, id: ulid, text: "look at a.png", images: refs("a.png") },
+          { session: s1, id: ulid, text: "look at b.png", images: refs("b.png") },
         ]);
         expect(live.size).toBe(0);
       }).pipe(Effect.scoped),

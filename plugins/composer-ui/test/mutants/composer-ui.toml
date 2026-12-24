@@ -317,7 +317,30 @@ id = 'composer-ui: a message on its way is lost with its composer'
 file = 'plugins/composer-ui/src/ui/commands.ts'
 find = 'Effect.forkDetach('
 replace = 'Effect.forkChild('
-catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'still go with their message when the composer goes away while pico adds them, and their files are given up' }
+catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'still go with their messages in order when the composer goes away while pico adds them, and their files are given up' }
+
+[[mutant]]
+id = 'composer-ui: a message overtakes the one before it, whose image pico still adds'
+file = 'plugins/composer-ui/src/ui/commands.ts'
+find = 'Semaphore.make(1)'
+replace = 'Semaphore.make(2)'
+catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'hold back the messages submitted after theirs until pico has them, so that messages go in the order submitted' }
+
+[[mutant]]
+id = 'composer-ui: a message that waits for the one before it is lost with its composer'
+file = 'plugins/composer-ui/src/ui/commands.ts'
+find = '''
+        const adding = yield* Effect.forkChild(referencesOf(session, images), {
+          startImmediately: true,
+        });
+'''
+replace = '''
+        yield* sends.withPermit(Effect.void);
+        const adding = yield* Effect.forkChild(referencesOf(session, images), {
+          startImmediately: true,
+        });
+'''
+catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'still go with their messages in order when the composer goes away while pico adds them, and their files are given up' }
 
 [[mutant]]
 id = 'composer-ui: Enter with nothing to send keeps the refusals'

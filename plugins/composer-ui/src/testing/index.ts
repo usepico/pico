@@ -1,5 +1,6 @@
 // Drives pico/composer-ui's message field in a happy-dom element, over a double of pico/loop/send
 // and pico/images/add that records each call and gives the answers a test queues.
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as TestClock from "effect/testing/TestClock";
 import { ImageHash } from "@usepico/images/api";
@@ -38,7 +39,8 @@ export const sendDouble = () => {
   const sent: Array<SendInput> = [];
   const added: Array<string> = [];
   const answers: Array<SendAnswer> = [];
-  const failures: Array<DaemonFailed | "held"> = [];
+  const failures: Array<DaemonFailed> = [];
+  const holds: Array<Deferred.Deferred<void>> = [];
   const send = (input: SendInput) => {
     sent.push(input);
     const answer = answers.shift() ?? { _tag: "Sent", seq: 1 };
@@ -47,17 +49,23 @@ export const sendDouble = () => {
   // Adds the image whose bytes are the text, which added holds.
   const add = (input: AddInput) => {
     added.push(new TextDecoder().decode(input.data));
+    const hold = holds.shift();
     const failure = failures.shift();
-    if (failure === "held") return Effect.never;
-    return failure === undefined
-      ? Effect.succeed({ ...referenceOf(input), source: { width: 80, height: 60 } })
-      : Effect.fail(failure);
+    const answer =
+      failure === undefined
+        ? Effect.succeed({ ...referenceOf(input), source: { width: 80, height: 60 } })
+        : Effect.fail(failure);
+    return hold === undefined ? answer : Effect.andThen(Deferred.await(hold), answer);
   };
   return {
     sent,
     added,
     answerNext: (answer: SendAnswer) => Effect.sync(() => void answers.push(answer)),
-    holdAddNext: Effect.sync(() => void failures.push("held")),
+    // Holds back the answer to the next add until the effect it gives runs.
+    holdAddNext: Effect.map(Deferred.make<void>(), (hold) => {
+      holds.push(hold);
+      return Deferred.succeed(hold, undefined);
+    }),
     failAddNext: (failure: DaemonFailed) => Effect.sync(() => void failures.push(failure)),
     call: ((action: { readonly name: string }, input: SendInput & AddInput) =>
       action.name === "pico/loop/send"

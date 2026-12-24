@@ -436,28 +436,28 @@ catcher = { test = 'plugins/conversation-ui/src/batch-content.test.ts', title = 
 
 [[mutant]]
 id = 'conversation-ui: a row opened before its content is there does not say it is loading'
-file = 'plugins/conversation-ui/src/ui/row-views.ts'
+file = 'plugins/conversation-ui/src/ui/steps-content.ts'
 find = 'content?.loading === true ? "Loading…" : "Not loaded"'
 replace = '"Not loaded"'
 catcher = { test = 'plugins/conversation-ui/src/batch-content.test.ts', title = 'fetches the content of a batch when it opens, of that batch only and once, and says Loading… in a row opened before the content is there' }
 
 [[mutant]]
 id = 'conversation-ui: a row says Loading… while pico/server is down'
-file = 'plugins/conversation-ui/src/ui/row-views.ts'
+file = 'plugins/conversation-ui/src/ui/steps-content.ts'
 find = 'content?.loading === true ? "Loading…" : "Not loaded"'
 replace = '"Loading…"'
 catcher = { test = 'plugins/conversation-ui/src/batch-content.test.ts', title = 'keeps the conversation and says once in a batch opened while pico/server is down that its content waits for it, then loads the content once it is back, and keeps what it had fetched' }
 
 [[mutant]]
 id = 'conversation-ui: a result that joins an open batch is not fetched'
-file = 'plugins/conversation-ui/src/ui/row-views.ts'
+file = 'plugins/conversation-ui/src/ui/steps-content.ts'
 find = '[model.retries, ...props.seqs]'
 replace = '[model.retries]'
 catcher = { test = 'plugins/conversation-ui/src/batch-content.test.ts', title = 'fetches a tool result that arrives while its batch is open, and nothing for a batch that is closed' }
 
 [[mutant]]
 id = 'conversation-ui: a result that arrives while the content of its call loads is fetched in place of that content'
-file = 'plugins/conversation-ui/src/ui/row-views.ts'
+file = 'plugins/conversation-ui/src/ui/steps-content.ts'
 find = 'held.load(props.seqs)'
 replace = 'held.load(model.request?._tag === "Loading" ? props.seqs.slice(-1) : props.seqs)'
 catcher = { test = 'plugins/conversation-ui/src/batch-content.test.ts', title = "shows the content of a call and of its result when the result arrives while the call's content is still loading" }
@@ -492,7 +492,7 @@ catcher = { test = 'plugins/conversation-ui/src/batch-content.test.ts', title = 
 
 [[mutant]]
 id = 'conversation-ui: Retry does not ask for the content again'
-file = 'plugins/conversation-ui/src/ui/row-views.ts'
+file = 'plugins/conversation-ui/src/ui/steps-content.ts'
 find = 'retries: (retries) => retries + 1'
 replace = 'retries: (retries) => retries'
 catcher = { test = 'plugins/conversation-ui/src/batch-content.test.ts', title = 'says why the content of a batch could not be loaded, when the call failed or the session no longer holds the entries, and Retry asks again' }

@@ -42,10 +42,15 @@ const relativePathFailure = (path: string) =>
     `${path} is a relative path, and this call has no working directory; give an absolute path or one starting with \`~/\`.`,
   );
 
-export const resolve = (place: Place, path: string): Effect.Effect<string, ActionFailed> =>
+export const localOf = (place: Place, path: string) =>
   place.cwd === undefined && !isAnchored(path)
-    ? Effect.fail(relativePathFailure(path))
-    : Effect.succeed(normalized(joined(place.home, place.cwd, path)));
+    ? undefined
+    : normalized(joined(place.home, place.cwd, path));
+
+export const resolve = (place: Place, path: string): Effect.Effect<string, ActionFailed> => {
+  const local = localOf(place, path);
+  return local === undefined ? Effect.fail(relativePathFailure(path)) : Effect.succeed(local);
+};
 
 export const shown = ({ cwd }: Place, path: string) =>
   cwd !== undefined && path.startsWith(`${cwd === "/" ? "" : cwd}/`)

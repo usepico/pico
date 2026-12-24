@@ -1,9 +1,8 @@
 import * as Effect from "effect/Effect";
 import * as Semaphore from "effect/Semaphore";
-import { ImagesApi } from "@usepico/images/api";
-import { Hooks, Paths, Plugin } from "@usepico/kernel-api";
+import { Hooks, KernelApi, Paths, Plugin } from "@usepico/kernel-api";
 import { type ToolGroup, ToolsApi } from "@usepico/tools/api";
-import { FilesApi } from "./api.ts";
+import { FilesApi, type Reader } from "./api.ts";
 import { edit } from "./edit.ts";
 import { placeOf } from "./paths.ts";
 import { read } from "./read.ts";
@@ -19,14 +18,27 @@ const tool = (name: "read" | "edit" | "write") =>
     outputField: "text",
   }) as const;
 
-const filesGroup: ToolGroup = {
+const filesGroup = (readers: ReadonlyArray<Reader>): ToolGroup => ({
   group: "files",
   description: "Read, edit and write files.",
-  tools: [{ ...tool("read"), imagesField: "images" }, tool("edit"), tool("write")],
-};
+  tools: [
+    {
+      ...tool("read"),
+      imagesField: "images",
+      description: [
+        FilesApi.actions.read.description,
+        ...(readers.length === 0
+          ? []
+          : [`Also reads: ${readers.map(({ reads }) => reads).join("; ")}.`]),
+      ].join(" "),
+    },
+    tool("edit"),
+    tool("write"),
+  ],
+});
 
 export const files = Plugin.define(FilesApi, {
-  requires: [ToolsApi, ImagesApi],
+  requires: [KernelApi, ToolsApi],
   setup: () =>
     Effect.gen(function* () {
       const home = yield* Paths.homedir;
@@ -36,18 +48,21 @@ export const files = Plugin.define(FilesApi, {
         writes.withPermit(Effect.uninterruptible(effect));
       yield* Hooks.on(
         ToolsApi.hooks.expose,
-        (exposed) => Effect.succeed({ ...exposed, groups: [...exposed.groups, filesGroup] }),
+        (exposed) =>
+          Effect.map(Hooks.run(FilesApi.hooks.readers, []), (readers) => ({
+            ...exposed,
+            groups: [...exposed.groups, filesGroup(readers)],
+          })),
         {
           stage: "extend",
         },
       );
       return {
         read: {
-          run: ({ cwd, session, ...input }) =>
+          run: ({ cwd, session, raw = false, ...input }) =>
             Effect.gen(function* () {
               const place = yield* placeOf(home, cwd);
-              const { store } = yield* readsOf(session);
-              return yield* read(place, store, session, input);
+              return yield* read(place, yield* readsOf(session), session, { ...input, raw });
             }).pipe(Effect.scoped),
         },
         edit: {

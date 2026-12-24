@@ -48,11 +48,8 @@ catcher = { test = 'plugins/images/src/add.test.ts', title = 'scales an image do
 [[mutant]]
 id = 'images: a scaled image does not say the size it had'
 file = 'plugins/images/src/index.ts'
-find = '''
-                return width === source.width && height === source.height
-                  ? ref
-                  : { ...ref, source };'''
-replace = '                return ref;'
+find = 'return width === source.width && height === source.height ? ref : { ...ref, source };'
+replace = 'return ref;'
 catcher = { test = 'plugins/images/src/add.test.ts', title = 'scales an image down to 1568 pixels on its longest side and about 500 KB, and answers the size it had' }
 
 [[mutant]]
@@ -263,3 +260,89 @@ Schema.String.check(
 ).pipe('''
 replace = 'Schema.String.pipe('
 catcher = { test = 'plugins/images/src/files.test.ts', title = 'are reached by a sha256 in hex and no other path' }
+
+[[mutant]]
+id = 'images: an image read without a session does not say it is an image'
+file = 'plugins/images/src/read-file.ts'
+find = 'if (!isSessionId(session))'
+replace = 'if (!isSessionId(session)) return null; if (false)'
+catcher = { test = 'plugins/files/src/read.test.ts', title = 'fails on a missing file, a directory, an image, a binary file and a device, and changes no file' }
+
+[[mutant]]
+id = 'images: read always fails on an image'
+file = 'plugins/images/src/read-file.ts'
+find = '!isSessionId(session)'
+replace = 'true'
+catcher = { test = 'plugins/files/src/image.test.ts', title = 'shows the model the image beside a line with its format and size, and stores a reference to the file pico/images keeps' }
+
+[[mutant]]
+id = 'images: a scaled image does not say so'
+file = 'plugins/images/src/read-file.ts'
+find = 'imageText(format, image, source)'
+replace = 'imageText(format, image, undefined)'
+catcher = { test = 'plugins/files/src/image.test.ts', title = 'names the format and size of the file, and for a scaled image the size shown and how to map coordinates back' }
+
+[[mutant]]
+id = 'images: one factor stands for both sides'
+file = 'plugins/images/src/read-file.ts'
+find = 'x === y ? `coordinates by ${x}` : `x by ${x} and y by ${y}`'
+replace = '`coordinates by ${x}`'
+catcher = { test = 'plugins/files/src/image.test.ts', title = 'names the format and size of the file, and for a scaled image the size shown and how to map coordinates back' }
+
+[[mutant]]
+id = 'images: a factor has all its digits'
+file = 'plugins/images/src/read-file.ts'
+find = 'String(Number((source / shown).toPrecision(3)))'
+replace = 'String(source / shown)'
+catcher = { test = 'plugins/files/src/image.test.ts', title = 'names the format and size of the file, and for a scaled image the size shown and how to map coordinates back' }
+
+[[mutant]]
+id = 'images: a refused image does not name the file'
+file = 'plugins/images/src/read-file.ts'
+find = '`${path} cannot be read as an image: ${message}.`'
+replace = 'message'
+catcher = { test = 'plugins/files/src/image.test.ts', title = 'fails with the path as given and the reason when pico/images refuses it, and keeps no file' }
+
+[[mutant]]
+id = 'images: a file over the limit of pico/images is cut and called broken'
+file = 'plugins/images/src/read-file.ts'
+find = 'sourceLimit + 1'
+replace = 'sourceLimit'
+catcher = { test = 'plugins/files/src/image.test.ts', title = 'fails with the path as given and the reason when pico/images refuses it, and keeps no file' }
+
+[[mutant]]
+id = 'images: read does not tell the model it shows images'
+file = 'plugins/images/src/index.ts'
+find = 'reads: "PNG, JPEG, GIF and WebP images, shown as images",'
+replace = 'reads: "",'
+catcher = { test = 'plugins/files/src/image.test.ts', title = "is announced in read's description, and pico/images adds no tool of its own" }
+
+[[mutant]]
+id = 'images: a refused image is called unreadable text'
+file = 'plugins/images/src/read-file.ts'
+find = '${path} cannot be read as an image: ${message}.'
+replace = '${path} cannot be read as text: ${message}.'
+catcher = { test = 'plugins/files/src/image.test.ts', title = 'fails with the path as given and the reason when pico/images refuses it, and keeps no file' }
+
+[[mutant]]
+id = "images: a relative path is read from the daemon's working directory"
+file = 'plugins/images/src/read-file.ts'
+find = 'path.startsWith("/") ? yield* formatOf(fs, path) : undefined'
+replace = 'yield* formatOf(fs, path)'
+catcher = { test = 'plugins/images/src/read-file.test.ts', title = "keeps the image of an absolute path for the session, whatever the file's name, and answers null for text, a directory, a missing file and a relative path" }
+
+[[mutant]]
+id = 'images: read-file must answer an image'
+file = 'plugins/images/src/api.ts'
+find = 'output: Schema.NullOr(Schema.Struct({ text: Schema.String, images: Schema.Array(ImageRef) })),'
+replace = 'output: Schema.Struct({ text: Schema.String, images: Schema.Array(ImageRef) }),'
+catcher = { test = 'plugins/images/src/read-file.test.ts', title = "keeps the image of an absolute path for the session, whatever the file's name, and answers null for text, a directory, a missing file and a relative path" }
+
+[[mutant]]
+id = 'images: a JPEG has no signature'
+file = 'plugins/images/src/format.ts'
+find = '''
+  ["JPEG", [0xff, 0xd8, 0xff]],
+'''
+replace = ''
+catcher = { test = 'plugins/files/src/image.test.ts', title = 'sends a JPEG, a GIF and a WebP, each as the PNG or JPEG its media type names' }

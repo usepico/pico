@@ -238,13 +238,13 @@
         "@oh-my-pi/pi-natives": "catalog:",
         "@usepico/images": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
+        "@usepico/loop": "workspace:*",
         "@usepico/tools": "workspace:*",
         "@usepico/transcript": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
         "@usepico/kernel": "workspace:*",
-        "@usepico/loop": "workspace:*",
         "@usepico/models": "workspace:*",
         "@usepico/pi": "workspace:*",
       },
@@ -291,6 +291,7 @@
       "name": "@usepico/images",
       "dependencies": {
         "@effect/platform-bun": "catalog:",
+        "@usepico/files": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
         "@usepico/loop": "workspace:*",
         "@usepico/transcript": "workspace:*",

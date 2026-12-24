@@ -3,6 +3,8 @@ import * as Schema from "effect/Schema";
 import { Action, Plugin } from "@usepico/kernel-api";
 import { SessionId } from "@usepico/transcript/api";
 
+export { imageFormat, signatureLength } from "./format.ts";
+
 export const sourceLimit = 20 * 1024 * 1024;
 
 const Mime = Schema.Literals(["image/png", "image/jpeg"]);
@@ -42,6 +44,17 @@ export const ImagesApi = Plugin.api("pico/images", {
         "Read the bytes of an image pico/images/add kept. Fails when its file is missing or damaged, with the same message each time.",
       input: Schema.Struct({ session: SessionId, hash: ImageHash }),
       output: Schema.Struct({ mime: Mime, data: Schema.Uint8ArrayFromBase64 }),
+    }),
+    "read-file": Action.command({
+      description:
+        "Read an image file by its path, as the reader pico/images registers with pico/files/readers; pico/images/read reads an image pico/images/add already kept. Keeps the image for the session as add does, and answers its reference beside a line with the file's format and size. Answers null when path is not absolute or its file is not a PNG, JPEG, GIF or WebP. Fails, naming path, without a session and when add refuses the image.",
+      timeout: Duration.minutes(1),
+      input: Schema.Struct({
+        path: Schema.String,
+        raw: Schema.Boolean.annotate({ description: "Changes nothing: an image has no text" }),
+        session: Schema.optionalKey(Schema.String),
+      }),
+      output: Schema.NullOr(Schema.Struct({ text: Schema.String, images: Schema.Array(ImageRef) })),
     }),
   },
 });

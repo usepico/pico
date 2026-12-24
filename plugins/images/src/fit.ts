@@ -8,7 +8,7 @@ const maxPixels = 8192 * 8192;
 const scales = [1, 0.75, 0.5, 0.35];
 const qualities = [80, 60, 40];
 
-interface Size {
+export interface Size {
   readonly width: number;
   readonly height: number;
 }

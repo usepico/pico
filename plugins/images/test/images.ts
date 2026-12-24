@@ -68,6 +68,13 @@ export const readBytes = (path: string) =>
     (bytes) => new Uint8Array(bytes),
   );
 
+export const readFile = (path: string, session?: SessionId) =>
+  Actions.call(ImagesApi.actions["read-file"], {
+    path,
+    raw: false,
+    ...(session === undefined ? {} : { session }),
+  });
+
 export const writeBytes = (path: string, bytes: Uint8Array) =>
   inFiles((fs) => fs.writeFile(path, bytes));
 

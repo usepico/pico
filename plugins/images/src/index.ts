@@ -2,11 +2,13 @@ import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Semaphore from "effect/Semaphore";
+import { FilesApi } from "@usepico/files/api";
 import { ActionFailed, Hooks, Paths, Plugin } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import type { SessionId } from "@usepico/transcript/api";
 import { ImageHash, type ImageRef, ImagesApi } from "./api.ts";
 import { fitted } from "./fit.ts";
+import { readFile } from "./read-file.ts";
 
 const hashOf = (data: Uint8Array) =>
   ImageHash.make(new Bun.CryptoHasher("sha256").update(data).digest("hex"));
@@ -46,31 +48,40 @@ export const images = Plugin.define(ImagesApi, {
           ),
         { stage: "extend" },
       );
+      const add = (session: SessionId, data: Uint8Array) =>
+        Effect.suspend(() => {
+          const adding = { session };
+          adds.add(adding);
+          return Effect.gen(function* () {
+            const { image, source } = yield* fitted(data);
+            const { mime, width, height } = image;
+            const ref = { session, hash: hashOf(image.data), mime, width, height };
+            yield* writes.withPermit(
+              Effect.uninterruptible(
+                Effect.suspend(() =>
+                  adds.has(adding)
+                    ? store(ref, image.data)
+                    : ActionFailed.failed("the image was not stored: its session was deleted"),
+                ),
+              ),
+            );
+            return width === source.width && height === source.height ? ref : { ...ref, source };
+          }).pipe(Effect.ensuring(Effect.sync(() => adds.delete(adding))));
+        });
+      yield* Hooks.on(
+        FilesApi.hooks.readers,
+        (readers) =>
+          Effect.succeed([
+            ...readers,
+            {
+              reads: "PNG, JPEG, GIF and WebP images, shown as images",
+              read: ImagesApi.actions["read-file"].name,
+            },
+          ]),
+        { stage: "extend" },
+      );
       return {
-        add: {
-          run: ({ session, data }) =>
-            Effect.suspend(() => {
-              const add = { session };
-              adds.add(add);
-              return Effect.gen(function* () {
-                const { image, source } = yield* fitted(data);
-                const { mime, width, height } = image;
-                const ref = { session, hash: hashOf(image.data), mime, width, height };
-                yield* writes.withPermit(
-                  Effect.uninterruptible(
-                    Effect.suspend(() =>
-                      adds.has(add)
-                        ? store(ref, image.data)
-                        : ActionFailed.failed("the image was not stored: its session was deleted"),
-                    ),
-                  ),
-                );
-                return width === source.width && height === source.height
-                  ? ref
-                  : { ...ref, source };
-              }).pipe(Effect.ensuring(Effect.sync(() => adds.delete(add))));
-            }),
-        },
+        add: { run: ({ session, data }) => add(session, data) },
         read: {
           run: ({ session, hash }) =>
             Effect.gen(function* () {
@@ -81,6 +92,7 @@ export const images = Plugin.define(ImagesApi, {
               Effect.mapError(() => ActionFailed.failed("the image file is missing or damaged")),
             ),
         },
+        "read-file": { run: ({ path, session }) => readFile(fs, add, path, session) },
       };
     }),
 });

@@ -1,24 +1,22 @@
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
-import type { EditStore } from "@oh-my-pi/pi-natives";
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
 import { ActionFailed } from "@usepico/kernel-api";
-import { SessionId } from "@usepico/transcript/api";
 import { outputLimit, readLimit } from "./limits.ts";
-import { readImage } from "./image.ts";
 import { natives } from "./natives.ts";
-import { type Place, resolve, shown } from "./paths.ts";
-import { onDisk } from "./reads.ts";
-import { imageFailure, imageOf, kindOf, unreadable } from "./unreadable.ts";
+import { type Place, shown } from "./paths.ts";
+import { onDisk, type Reads } from "./reads.ts";
+import { sourceOf } from "./source.ts";
+import { kindOf, unreadable } from "./unreadable.ts";
 import { largeFile, statTag, streamWindow, textWindow, type Window } from "./window.ts";
 
 export interface ReadInput {
   readonly path: string;
   readonly offset?: number;
   readonly limit?: number;
+  readonly raw: boolean;
 }
 
-const page = (header: string, start: number, window: Window) => {
+const page = (header: string, start: number, window: Window, copy: string | undefined) => {
   const { lines, total, more } = window;
   const rows = natives().hashlineFormatNumberedLines(lines.join("\n"), start).split("\n");
   const room = outputLimit - header.length - 1;
@@ -32,8 +30,9 @@ const page = (header: string, start: number, window: Window) => {
     }
     return fit;
   };
+  const search = copy === undefined ? "" : `\n[to search all of it: ${copy}]`;
   const hint = (from: number, to: number) =>
-    `\n\n[showing lines ${from}-${to}${total === undefined ? "" : ` of ${total}`}; continue with offset=${to + 1}]`;
+    `\n\n[showing lines ${from}-${to}${total === undefined ? "" : ` of ${total}`}; continue with offset=${to + 1}]${search}`;
   const whole = fitting(room);
   const fit =
     whole === rows.length && !more
@@ -44,7 +43,7 @@ const page = (header: string, start: number, window: Window) => {
     const row = rows[0] ?? "";
     const prefix = row.length - (lines[0]?.length ?? 0);
     const note = (kept: number) =>
-      `\n\n[line ${start} cut: ${kept - prefix} of ${length} characters shown${rows.length > 1 || more ? `; continue with offset=${start + 1}` : ""}]`;
+      `\n\n[line ${start} cut: ${kept - prefix} of ${length} characters shown${rows.length > 1 || more ? `; continue with offset=${start + 1}` : ""}]${search}`;
     const kept = row.slice(0, room - note(row.length).length);
     return { text: `${header}\n${kept}${note(kept.length)}`, body: undefined };
   }
@@ -69,37 +68,41 @@ const opened = (path: string, given: string, start: number, limit: number) =>
     return { tag: disk?.tag ?? statTag(large), text: null, windowed };
   });
 
-const isSessionId = Schema.is(SessionId);
-
 export const read = (
   place: Place,
-  store: EditStore,
+  { store, copies }: Reads,
   session: string | undefined,
   input: ReadInput,
 ) =>
   Effect.gen(function* () {
-    const path = yield* resolve(place, input.path);
-    if ((yield* kindOf(path)) !== "file") return yield* unreadable(path, input.path);
-    const image = yield* imageOf(path);
-    if (image !== undefined)
-      return isSessionId(session)
-        ? yield* readImage(session, path, input.path, image)
-        : yield* imageFailure(input.path, image);
+    const source = yield* sourceOf(place, copies, session, input);
+    if (source._tag === "Images") {
+      const { path, text, images } = source;
+      return { path, text, images };
+    }
+    const file = source._tag === "Copy" ? source.copy : source.path;
+    if ((yield* kindOf(file)) !== "file") return yield* unreadable(file, input.path);
     const start = input.offset ?? 1;
     const limit = Math.min(input.limit ?? readLimit, readLimit);
-    const { tag, text, windowed } = yield* opened(path, input.path, start, limit);
+    const { tag, text, windowed } = yield* opened(file, input.path, start, limit);
     if ("pastEnd" in windowed)
       return yield* ActionFailed.failed(
         `offset ${start} is past the end of ${input.path} (${windowed.pastEnd} lines)`,
       );
+    if (source._tag === "Copy")
+      return {
+        path: source.path,
+        text: page(`[${input.path}]`, start, windowed.window, file).text,
+      };
     const shownPage = page(
-      natives().hashlineFormatHeader(shown(place, path), tag),
+      natives().hashlineFormatHeader(shown(place, file), tag),
       start,
       windowed.window,
+      undefined,
     );
     if (text !== null) {
-      store.recordSnapshot(path, text);
-      if (shownPage.body !== undefined) store.recordSeenLinesFromBody(path, tag, shownPage.body);
+      store.recordSnapshot(file, text);
+      if (shownPage.body !== undefined) store.recordSeenLinesFromBody(file, tag, shownPage.body);
     }
-    return { path, tag, text: shownPage.text };
+    return { path: file, tag, text: shownPage.text };
   }).pipe(Effect.provide(BunFileSystem.layer));

@@ -42,9 +42,11 @@ const route = (
   Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
     const url = new URL(request.url, "http://127.0.0.1");
+    const connects =
+      url.pathname === "/rpc" && request.headers["upgrade"]?.toLowerCase() === "websocket";
     const known =
       tokenMatches(token, url.searchParams.get("token")) ||
-      (yield* tickets.spend(url.searchParams.get("ticket")));
+      (connects && (yield* tickets.spend(url.searchParams.get("ticket"))));
     if (!known) return HttpServerResponse.empty({ status: 401 });
     if (url.pathname !== "/rpc") return HttpServerResponse.empty({ status: 404 });
     return yield* rpc;

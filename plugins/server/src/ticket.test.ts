@@ -4,7 +4,7 @@ import * as TestClock from "effect/testing/TestClock";
 import { tempDir } from "@usepico/kernel/testing";
 import { connect } from "@usepico/server/client";
 import { bootIn, chmod, statusOf, withProbe } from "../test/server.ts";
-import { clientAt, early, ticketUrl } from "../test/ticket.ts";
+import { clientAt, early, ticketUrl, upgradeStatus } from "../test/ticket.ts";
 
 const pathOf = (url: string) => {
   const { pathname, search } = new URL(url);
@@ -27,7 +27,7 @@ describe("pico/server/ticket", () => {
           _tag: "Success",
           output: { text: "hi" },
         });
-        expect(yield* statusOf(endpoint.port, pathOf(url))).toBe(401);
+        expect(yield* upgradeStatus(url)).toBe(401);
         expect((yield* client.call("test/probe/echo", { text: "still open" }))._tag).toBe(
           "Success",
         );
@@ -43,17 +43,32 @@ describe("pico/server/ticket", () => {
       yield* TestClock.adjust("9999 millis");
       yield* clientAt(inTime);
       yield* TestClock.adjust("1 millis");
-      expect(yield* statusOf(endpoint.port, pathOf(late))).toBe(401);
+      expect(yield* upgradeStatus(late)).toBe(401);
     }).pipe(Effect.scoped),
   );
 
   it.effect("answers 401 to a ticket it never made", () =>
     Effect.gen(function* () {
       const { endpoint } = yield* withProbe;
-      expect(yield* statusOf(endpoint.port, `/rpc?ticket=${"a".repeat(43)}`)).toBe(401);
-      expect(yield* statusOf(endpoint.port, "/rpc?ticket=")).toBe(401);
-      expect(yield* statusOf(endpoint.port, `/rpc?ticket=${endpoint.token}`)).toBe(401);
+      const at = `ws://127.0.0.1:${endpoint.port}/rpc`;
+      expect(yield* upgradeStatus(`${at}?token=${endpoint.token}`)).toBe(101);
+      for (const ticket of ["a".repeat(43), "", endpoint.token])
+        expect(yield* upgradeStatus(`${at}?ticket=${ticket}`)).toBe(401);
     }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "answers 401 to a ticket on a request that opens no websocket at /rpc, and leaves it for the one that does",
+    () =>
+      Effect.gen(function* () {
+        const { endpoint } = yield* withProbe;
+        const url = yield* ticketUrl(yield* connect(endpoint));
+        expect(yield* statusOf(endpoint.port, pathOf(url))).toBe(401);
+        expect(yield* statusOf(endpoint.port, pathOf(url).replace("/rpc", "/other"))).toBe(401);
+        expect(yield* upgradeStatus(url.replace("/rpc", "/other"))).toBe(401);
+        const client = yield* clientAt(url);
+        expect((yield* client.call("test/probe/echo", { text: "hi" }))._tag).toBe("Success");
+      }).pipe(Effect.scoped),
   );
 
   it.effect(

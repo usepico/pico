@@ -1,3 +1,4 @@
+import * as net from "node:net";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Scope from "effect/Scope";
@@ -23,6 +24,22 @@ export const clientAt = (url: string) =>
     ),
     { disableReconnects: true },
   ).pipe(Effect.flatMap(clientOver));
+
+// The status pico/server answers a websocket's opening request with, which is 101 when it takes it.
+export const upgradeStatus = (url: string) =>
+  Effect.callback<number>((resume) => {
+    const { hostname, port, pathname, search } = new URL(url);
+    const socket = net.connect(Number(port), hostname, () =>
+      socket.write(
+        `GET ${pathname}${search} HTTP/1.1\r\nHost: ${hostname}:${port}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n`,
+      ),
+    );
+    socket.once("data", (head) => {
+      resume(Effect.succeed(Number(head.toString("latin1").split(" ")[1])));
+      socket.destroy();
+    });
+    socket.once("error", (error) => resume(Effect.die(error)));
+  });
 
 // A plugin whose started handler runs before pico/server's, and which asks for a ticket in it.
 export const early = Effect.gen(function* () {

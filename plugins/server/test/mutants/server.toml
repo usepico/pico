@@ -504,3 +504,17 @@ file = 'plugins/server/src/serve.ts'
 find = '(yield* tickets.spend(url.searchParams.get("ticket")))'
 replace = 'false'
 catcher = { test = 'plugins/server/src/ticket.test.ts', title = 'answers a URL without its token that opens one connection, which works like any other, and 401 the second time' }
+
+[[mutant]]
+id = 'server: a request that opens no websocket spends a ticket'
+file = 'plugins/server/src/serve.ts'
+find = 'url.pathname === "/rpc" && request.headers["upgrade"]?.toLowerCase() === "websocket"'
+replace = 'url.pathname === "/rpc"'
+catcher = { test = 'plugins/server/src/ticket.test.ts', title = 'answers 401 to a ticket on a request that opens no websocket at /rpc, and leaves it for the one that does' }
+
+[[mutant]]
+id = 'server: a websocket opened on another path spends a ticket'
+file = 'plugins/server/src/serve.ts'
+find = 'url.pathname === "/rpc" && request.headers["upgrade"]?.toLowerCase() === "websocket"'
+replace = 'request.headers["upgrade"]?.toLowerCase() === "websocket"'
+catcher = { test = 'plugins/server/src/ticket.test.ts', title = 'answers 401 to a ticket on a request that opens no websocket at /rpc, and leaves it for the one that does' }

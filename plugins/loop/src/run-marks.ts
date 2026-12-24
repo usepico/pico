@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Actions } from "@usepico/kernel-api";
 import { Seq, type SessionId, TranscriptApi } from "@usepico/transcript/api";
-import { newEntry, OwnEntry, type RunEnd } from "./entry.ts";
+import { newEntry, OwnEntry, type RunEnd, SessionModel } from "./entry.ts";
 
 const kinds = (values: readonly [string, ...Array<string>]) =>
   ({ _tag: "In", field: "kind", values }) as const;
@@ -112,6 +112,21 @@ export const endOpenRun = <E = never, R = never>(
         ? ({ _tag: "NoOpenRun", last: open.last } as const)
         : ({ _tag: "Ended", start: open.start, seq, next } as const);
     }
+  });
+
+const decodeModel = Schema.decodeUnknownEffect(SessionModel);
+
+export const sessionModel = (session: SessionId) =>
+  Effect.gen(function* () {
+    const {
+      entries: [entry],
+    } = yield* Actions.call(TranscriptApi.actions.read, {
+      session,
+      where: kinds(["model"]),
+      order: "desc",
+      limit: 1,
+    });
+    return entry === undefined ? undefined : yield* Effect.orDie(decodeModel(entry.data));
   });
 
 export const newestArchiveSeq = (session: SessionId) =>

@@ -942,16 +942,16 @@ catcher = { test = 'plugins/loop/src/foreign-entries.test.ts', title = 'turns in
 
 [[mutant]]
 id = 'loop: model reads the newest entry of any kind'
-file = 'plugins/loop/src/session-model.ts'
+file = 'plugins/loop/src/run-marks.ts'
 find = '''
-      where: { _tag: "In", field: "kind", values: ["model"] },
+      where: kinds(["model"]),
 '''
 replace = ''
 catcher = { test = 'plugins/loop/src/create.test.ts', title = "answers Created and writes the model entry, then Exists without changing the model, and writes the model entry for a session that exists without one; model answers each session's model, also once runs wrote entries" }
 
 [[mutant]]
 id = 'loop: model answers a session without a model entry with no answer'
-file = 'plugins/loop/src/session-model.ts'
+file = 'plugins/loop/src/index.ts'
 find = '(found) => found ?? ({ _tag: "NoSession" } as const)'
 replace = '(found) => found ?? Effect.runSync(Effect.die("no model"))'
 catcher = { test = 'plugins/loop/src/render.test.ts', title = 'answers NoSession, as model does, for an unknown session and for one pico/loop did not create, and runs no request handler' }
@@ -1545,13 +1545,13 @@ catcher = { test = 'plugins/loop/src/set-model.test.ts', title = "answers Set wi
 
 [[mutant]]
 id = "loop: model answers the session's first model"
-file = 'plugins/loop/src/session-model.ts'
+file = 'plugins/loop/src/run-marks.ts'
 find = '''
-      where: { _tag: "In", field: "kind", values: ["model"] },
+      where: kinds(["model"]),
       order: "desc",
 '''
 replace = '''
-      where: { _tag: "In", field: "kind", values: ["model"] },
+      where: kinds(["model"]),
       order: "asc",
 '''
 catcher = { test = 'plugins/loop/src/set-model.test.ts', title = "answers Set with the new entry's seq and starts no run; model answers the new model, the next send's one request goes to it with the earlier conversation, and create with the session's id leaves it" }
@@ -1774,131 +1774,3 @@ const rendered = yield* renderRequest(session, cwd, model, entries.slice(), seen
       const request = { ...rendered, model: folded.model ?? model };
 '''
 catcher = { test = 'plugins/loop/src/set-model.test.ts', title = 'leaves a request whose request handlers still run on the model they were given; the next request goes to the new model' }
-
-[[mutant]]
-id = "loop: watch-model leaves out the model's effort"
-file = 'plugins/loop/src/api.ts'
-find = '''
-      input: Schema.Struct({ session: SessionId }),
-      output: SessionModel,
-'''
-replace = '''
-      input: Schema.Struct({ session: SessionId }),
-      output: Schema.Struct({
-        model: Schema.Struct({ provider: Schema.String, model: Schema.String }),
-      }),
-'''
-catcher = { test = 'plugins/loop/src/watch-model.test.ts', title = "first delivers what model answers, then each model set-model sets, with its effort; nothing for a model the session has already or for a switch of another session" }
-
-[[mutant]]
-id = "loop: watch-model waits for a switch before it sends a model"
-file = 'plugins/loop/src/session-model.ts'
-find = '      Stream.succeed(current),'
-replace = '      Stream.empty,'
-catcher = { test = 'plugins/loop/src/watch-model.test.ts', title = "first delivers what model answers, then each model set-model sets, with its effort; nothing for a model the session has already or for a switch of another session" }
-
-[[mutant]]
-id = "loop: watch-model sends the switches of every session"
-file = 'plugins/loop/src/session-model.ts'
-find = 'yield* Actions.subscribe(TranscriptApi.actions.follow, { session, after: last });'
-replace = 'yield* Actions.subscribe(TranscriptApi.actions.tail, {});'
-catcher = { test = 'plugins/loop/src/watch-model.test.ts', title = "first delivers what model answers, then each model set-model sets, with its effort; nothing for a model the session has already or for a switch of another session" }
-
-[[mutant]]
-id = "loop: watch-model sends the models the session had before"
-file = 'plugins/loop/src/session-model.ts'
-find = '{ session, after: last }'
-replace = '{ session }'
-catcher = { test = 'plugins/loop/src/watch-model.test.ts', title = "starts with the model set last, not one the session had before, also after a restart" }
-
-[[mutant]]
-id = "loop: watch-model reads every entry of the session as a model"
-file = 'plugins/loop/src/session-model.ts'
-find = '        Stream.filter(({ kind }) => kind === "model"),'
-replace = ''
-catcher = { test = 'plugins/loop/src/watch-model.test.ts', title = "delivers nothing for the inputs, replies and tool results of a run, also of one before it started" }
-
-[[mutant]]
-id = "loop: watch-model misses a switch between its read and its subscription"
-file = 'plugins/loop/src/session-model.ts'
-find = '''
-    return Stream.concat(
-      Stream.succeed(current),
-      later.pipe(
-        Stream.filter(({ kind }) => kind === "model"),
-'''
-replace = '''
-    const { last: head } = yield* newestModel(session);
-    return Stream.concat(
-      Stream.succeed(current),
-      later.pipe(
-        Stream.filter(({ kind, seq }) => kind === "model" && seq > (head ?? last)),
-'''
-catcher = { test = 'plugins/loop/src/watch-model.test.ts', title = "ends on the new model when set-model runs while the stream starts: before it read the current model, or after it read that and before it follows the changes" }
-
-[[mutant]]
-id = "loop: watch-model skips models a slow reader has not read"
-file = 'plugins/loop/src/session-model.ts'
-find = '      later.pipe('
-replace = '''
-      later.pipe(
-        Stream.buffer({ capacity: 1, strategy: "sliding" }),
-'''
-catcher = { test = 'plugins/loop/src/watch-model.test.ts', title = "delivers each model in the order set to every reader, also to one that reads none until the last is set" }
-
-[[mutant]]
-id = "loop: watch-model ends at once for a session it cannot find"
-file = 'plugins/loop/src/session-model.ts'
-find = 'return yield* ActionFailed.failed(`no session with a model has the id ${session}`);'
-replace = 'return Stream.empty;'
-catcher = { test = 'plugins/loop/src/watch-model.test.ts', title = "fails, naming the session, when no session has the id and when the session has entries but no model" }
-
-[[mutant]]
-id = "loop: watch-model opens on a session that has no model"
-file = 'plugins/loop/src/session-model.ts'
-find = 'if (current === undefined || last === null)'
-replace = 'if (last === null)'
-catcher = { test = 'plugins/loop/src/watch-model.test.ts', title = "fails, naming the session, when no session has the id and when the session has entries but no model" }
-
-[[mutant]]
-id = "loop: watch-model stays open after the session is deleted"
-file = 'plugins/loop/src/session-model.ts'
-find = '      later.pipe('
-replace = '      Stream.concat(later, Stream.never).pipe('
-catcher = { test = 'plugins/loop/src/watch-model.test.ts', title = "ends when the session is deleted, without the model of a session created with its id right after" }
-
-[[mutant]]
-id = "loop: watch-model goes on with a new session that takes the id"
-file = 'plugins/loop/src/session-model.ts'
-find = '      later.pipe('
-replace = '''
-      Stream.concat(
-        later,
-        Stream.unwrap(Actions.subscribe(TranscriptApi.actions.follow, { session })),
-      ).pipe(
-'''
-catcher = { test = 'plugins/loop/src/watch-model.test.ts', title = "ends when the session is deleted, without the model of a session created with its id right after" }
-
-[[mutant]]
-id = "loop: watch-model sends a reader that is behind the model of a new session that took the id"
-file = 'plugins/loop/src/session-model.ts'
-find = '        Stream.mapEffect(modelOf),'
-replace = '''
-        Stream.mapEffect((entry) =>
-          Effect.flatMap(sessionModel(session), (now) =>
-            now === undefined ? modelOf(entry) : Effect.succeed(now),
-          ),
-        ),
-'''
-catcher = { test = 'plugins/loop/src/watch-model.test.ts', title = "ends for a reader that is behind when the session is deleted, after the oldest models set before the delete at most and none of a new session with its id" }
-
-[[mutant]]
-id = "loop: watch-model finishes sending a model after its reader is gone"
-file = 'plugins/loop/src/session-model.ts'
-find = '        Stream.mapEffect(modelOf),'
-replace = '''
-        Stream.mapEffect((entry) =>
-          Effect.uninterruptible(Effect.andThen(Effect.sleep("1 minute"), modelOf(entry))),
-        ),
-'''
-catcher = { test = 'plugins/loop/src/watch-model.test.ts', title = "stops following the session once its reader is gone, also one that left changes unread" }

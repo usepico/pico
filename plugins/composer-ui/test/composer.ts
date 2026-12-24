@@ -1,15 +1,18 @@
 // Shows pico/composer-ui's Composer in a happy-dom element, over a Daemon double that records its
-// pico/loop/send and pico/images/add calls, and gives it files the way the browser does.
+// pico/loop/send and pico/images/add calls and a double of the window's Entries, which the test
+// fills, and gives it files the way the browser does.
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as BrowserHost from "effect/ui/html/BrowserHost";
 import * as Html from "effect/ui/html/Html";
 import { Composer } from "@usepico/composer-ui/api";
-import { composerUi, messageField, sendDouble } from "@usepico/composer-ui/testing";
-import { SessionId } from "@usepico/transcript/api";
-import { Daemon, Layout, UiPlugin } from "@usepico/ui/client";
+import { composerUi, messageField, type SendInput, sendDouble } from "@usepico/composer-ui/testing";
+import { Entry, SessionId } from "@usepico/transcript/api";
+import { Daemon, Entries, type EntriesFailed, Layout, UiPlugin } from "@usepico/ui/client";
 import type { Element as DomElement, Window } from "happy-dom";
 
 const Root = Html.component({
@@ -31,11 +34,59 @@ const Root = Html.component({
     ),
 });
 
-export const daemonDouble = Effect.sync(() => {
+export const daemonDouble = Effect.gen(function* () {
+  const held = yield* SubscriptionRef.make<ReadonlyArray<Entry>>([]);
+  const ended = yield* Deferred.make<never, EntriesFailed>();
+  const reads = { opened: 0, open: 0 };
+  let recordings = 0;
   const { call, ...sends } = sendDouble();
+  const record = ({ session, id, text }: Omit<SendInput, "images">, kind = "input") =>
+    SubscriptionRef.update(held, (entries) => [
+      ...entries,
+      Schema.decodeSync(Entry)({
+        seq: entries.length + 1,
+        session,
+        at: 0,
+        kind,
+        key: id,
+        data: { from: "pico/server", text },
+      }),
+    ]);
   return {
     ...sends,
-    daemon: Daemon.of({ call, subscribe: () => Stream.die("composer-ui follows no action") }),
+    daemon: Daemon.of({
+      call: ((action: { readonly name: string }, input: SendInput) =>
+        Effect.andThen(
+          action.name === "pico/loop/send" && recordings-- > 0 ? record(input) : Effect.void,
+          (call as typeof Daemon.Service.call)(action as never, input as never),
+        )) as never,
+      subscribe: () => Stream.die("composer-ui follows no action"),
+    }),
+    entries: Entries.of({
+      of: () =>
+        Stream.unwrap(
+          Effect.acquireRelease(
+            Effect.sync(() => {
+              reads.opened += 1;
+              reads.open += 1;
+              return SubscriptionRef.changes(held).pipe(
+                Stream.interruptWhen(Deferred.await(ended)),
+              );
+            }),
+            () => Effect.sync(() => void (reads.open -= 1)),
+          ),
+        ),
+      latest: () => Stream.die("composer-ui reads no latest entry"),
+      load: () => Stream.die("composer-ui loads no entry"),
+    }),
+    // How often the session's entries were read, and how many of those reads still go on.
+    reads,
+    // Adds the message to the session's entries, as an input unless kind says otherwise.
+    record,
+    // Records the next message sent before its answer, whatever that is.
+    recordNext: Effect.sync(() => void (recordings = 1)),
+    // Ends the session's entries.
+    end: (why: EntriesFailed) => Deferred.fail(ended, why),
   };
 });
 
@@ -46,6 +97,7 @@ export const show = (double: Effect.Success<typeof daemonDouble>, session: Sessi
   Effect.gen(function* () {
     const services = Layer.mergeAll(
       Layer.succeed(Daemon, double.daemon),
+      Layer.succeed(Entries, double.entries),
       Layout.toLayer(() => Effect.void),
       Layer.succeed(UiPlugin.Loaded, { changes: Stream.never }),
     );

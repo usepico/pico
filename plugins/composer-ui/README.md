@@ -1,6 +1,6 @@
 # @usepico/composer-ui
 
-Shows the field where the user types a message to one session and attaches images to it, sends it, and keeps a message it could not send until the user retries or discards it.
+Shows the field where the user types a message to one session and attaches images to it, sends it, and keeps a message it could not send until the session holds it or the user retries or discards it.
 
 Owns: the Feature `pico/composer-ui/composer` and the term composer, the message field with its attached images and unsent messages.
 

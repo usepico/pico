@@ -3,7 +3,7 @@ id = 'composer-ui: a retry the daemon answers Duplicate stays unsent'
 file = 'plugins/composer-ui/src/ui/commands.ts'
 find = 'if (sent._tag === "NoSession")'
 replace = 'if (sent._tag !== "Sent")'
-catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'clears a retried message that the daemon recorded before the failure, which shows once' }
+catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'clears a retried message that the daemon answers Duplicate for before its entry arrives, which then shows once' }
 
 [[mutant]]
 id = 'composer-ui: sending to a session that does not exist looks sent'
@@ -396,4 +396,85 @@ id = 'composer-ui: a connection that drops while pico adds an image refuses the 
 file = 'plugins/composer-ui/src/ui/commands.ts'
 find = 'Effect.catchTag("Offline", () => Effect.void),'
 replace = 'Effect.mapError((failed) => ({ message: failedText(failed) })),'
-catcher = { test = 'plugins/ui/desktop/src/sent-images.large.test.ts', harness = 'vitest-large', title = 'keeps an image whose connection drops while pico adds it, and a message with it whose connection drops after pico recorded it, which Retry clears without a second entry' }
+catcher = { test = 'plugins/ui/desktop/src/sent-images.large.test.ts', harness = 'vitest-large', title = 'keeps an image whose connection drops while pico adds it, and a message with it whose connection drops after pico recorded it, which is no longer unsent once the window is connected again' }
+
+[[mutant]]
+id = 'composer-ui: a message the session holds stays unsent'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'Stream.take(1),'
+replace = 'Stream.take(0),'
+catcher = { test = 'plugins/composer-ui/src/recorded.test.ts', title = 'is no longer shown as unsent once the session holds it, and its files are given up, while the other unsent messages, the typed text and its images stay' }
+
+[[mutant]]
+id = 'composer-ui: every unsent message goes with the one the session holds'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = '''
+        const dropped = $.model.unsent.filter((each) => each.id === id);
+        return $.evolve({ unsent: (list) => list.filter((each) => each.id !== id) }).run(
+'''
+replace = '''
+        const dropped = $.model.unsent.filter((each) => each.id === id);
+        return $.evolve({ unsent: [] }).run(
+'''
+catcher = { test = 'plugins/composer-ui/src/recorded.test.ts', title = 'is no longer shown as unsent once the session holds it, and its files are given up, while the other unsent messages, the typed text and its images stay' }
+
+[[mutant]]
+id = 'composer-ui: the entries of the session are read while nothing is unsent'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = '''
+      model.unsent.map(({ id }) =>
+'''
+replace = '''
+      [...model.unsent, { id: InputId.make("01KDVDNB2B3W6KX8M3RXZ0Q4QA") }].map(({ id }) =>
+'''
+catcher = { test = 'plugins/composer-ui/src/recorded.test.ts', title = "has the composer read the session's entries only while it is unsent" }
+
+[[mutant]]
+id = 'composer-ui: only the last unsent message is looked for in the session'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = '''
+      model.unsent.map(({ id }) =>
+'''
+replace = '''
+      model.unsent.slice(-1).map(({ id }) =>
+'''
+catcher = { test = 'plugins/composer-ui/src/recorded.test.ts', title = 'is no longer shown as unsent once the session holds it, and its files are given up, while the other unsent messages, the typed text and its images stay' }
+
+[[mutant]]
+id = 'composer-ui: a message that reached the session before its failure stays unsent'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = '''
+    Stream.take(1),
+'''
+replace = '''
+    Stream.drop(1),
+    Stream.take(1),
+'''
+catcher = { test = 'plugins/composer-ui/src/recorded.test.ts', title = 'is not shown as unsent when the session holds it before the failure arrives, on the first send or on a retry' }
+
+[[mutant]]
+id = 'composer-ui: an unsent message goes when the session holds any other input'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'kind === "input" && key === id'
+replace = 'kind === "input"'
+catcher = { test = 'plugins/composer-ui/src/recorded.test.ts', title = 'stays unsent while the session holds only the same text under another id and another kind of entry under its id, and Retry then sends it' }
+
+[[mutant]]
+id = 'composer-ui: an unsent message goes when the session holds another kind of entry under its id'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'kind === "input" && key === id'
+replace = 'key === id'
+catcher = { test = 'plugins/composer-ui/src/recorded.test.ts', title = 'stays unsent while the session holds only the same text under another id and another kind of entry under its id, and Retry then sends it' }
+
+[[mutant]]
+id = 'composer-ui: an unsent message goes when the entries of the session cannot be read'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = '''
+    Stream.take(1),
+    Stream.catch(() => Stream.empty),
+'''
+replace = '''
+    Stream.take(1),
+    Stream.catch(() => Stream.succeed([])),
+'''
+catcher = { test = 'plugins/composer-ui/src/recorded.test.ts', title = "stays unsent when the session's entries cannot be read, and the composer goes on" }

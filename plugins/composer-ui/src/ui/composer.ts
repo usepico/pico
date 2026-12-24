@@ -1,14 +1,17 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import * as Command from "effect/ui/Command";
 import * as Component from "effect/ui/Component";
 import * as Mount from "effect/ui/Mount";
+import * as Subscription from "effect/ui/Subscription";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
 import * as HtmlCommand from "effect/ui/html/HtmlCommand";
 import * as FileDrop from "effect/ui/kit/FileDrop";
 import { InputId } from "@usepico/loop/api";
 import type { SessionId } from "@usepico/transcript/api";
+import { Entries } from "@usepico/ui/client";
 import { newUlid } from "@usepico/ulid";
 import { Composer } from "../api.ts";
 import { accept, isImage, notAnImage, PastedFiles } from "./attaching.ts";
@@ -32,7 +35,7 @@ const ComposerMessage = UiSchema.TaggedEnum({
   Sent: { images: Images },
   FailedSend: { ...Unsent.fields, refused: Schema.Array(Schema.String) },
   Retried: { id: InputId },
-  Discarded: { id: InputId },
+  Cleared: { id: InputId },
 });
 
 const Field = Html.ref("Field", "textarea");
@@ -60,6 +63,13 @@ const sendOf = (session: SessionId, { id, text, images }: typeof Message.Type) =
       onSuccess: () => ComposerMessage.Sent({ images }),
       onFailure: (failed) => ComposerMessage.FailedSend({ id, text, images, ...failed }),
     }),
+  );
+
+const recorded = (session: SessionId, id: InputId) =>
+  Stream.unwrap(Entries.useSync((entries) => entries.of(session))).pipe(
+    Stream.filter((entries) => entries.some(({ kind, key }) => kind === "input" && key === id)),
+    Stream.take(1),
+    Stream.catch(() => Stream.empty),
   );
 
 const releaseOf = (images: ReadonlyArray<Attachment>) =>
@@ -162,13 +172,19 @@ export const ComposerView = Html.component({
           sendOf($.props.session, unsent),
         );
       },
-      Discarded: ($, { id }) => {
+      Cleared: ($, { id }) => {
         const dropped = $.model.unsent.filter((each) => each.id === id);
         return $.evolve({ unsent: (list) => list.filter((each) => each.id !== id) }).run(
           releaseOf(dropped.flatMap(({ images }) => images)),
         );
       },
     },
+    subscriptions: ({ props, model }) =>
+      model.unsent.map(({ id }) =>
+        Subscription.make("recorded", [props.session, id], () =>
+          Stream.as(recorded(props.session, id), ComposerMessage.Cleared({ id })),
+        ),
+      ),
     view: (h, model) =>
       FileDrop.FileDrop(h, {
         key: "drop",
@@ -199,7 +215,7 @@ export const ComposerView = Html.component({
                   h.button
                     .class(styles.secondary)
                     .attr("type", "button")
-                    .on("click", ComposerMessage.Discarded({ id }))
+                    .on("click", ComposerMessage.Cleared({ id }))
                     .children("Discard"),
                 ),
             ),

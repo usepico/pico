@@ -252,7 +252,6 @@ plugin-rebuild = [
   "plugins/**",
   "packages/kernel-api/src/**",
   "packages/kernel-api/package.json",
-  "packages/sqlite/src/**",
   "bun.lock",
 ]
 # runs git and bun build --compile through scripts/build-runtime.ts, then the binary it builds from the

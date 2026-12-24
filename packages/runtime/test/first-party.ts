@@ -81,6 +81,7 @@ const plugins = [
   "models",
   "pi",
   "profiles",
+  "relay",
   "repl",
   "rewind",
   "scratch",
@@ -96,11 +97,16 @@ const plugins = [
   "workspaces-ui",
 ];
 
-export const report = (
-  changed: Readonly<Record<string, readonly [name: string, status: string]>> = {},
-) => [
+type Shown = Readonly<Record<string, readonly [name: string, status: string]>>;
+
+const offByDefault: Shown = { relay: ["pico/relay", "off  off by default"] };
+
+export const report = (changed: Shown = {}) => [
   ...plugins.map((plugin) =>
-    row(`@usepico/${plugin}`, ...(changed[plugin] ?? [`pico/${plugin}`, "on"])),
+    row(
+      `@usepico/${plugin}`,
+      ...(changed[plugin] ?? offByDefault[plugin] ?? ([`pico/${plugin}`, "on"] as const)),
+    ),
   ),
   "pico-daemon ready",
   "",

@@ -9,14 +9,14 @@ find = '''
 replace = '''
   Context.get(host, Host.Report);
 '''
-catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "boots a home with this checkout's plugins installed: reports each on, a client finds pico/server through the home's data dir, and creating a session loads pi-natives from pico/pi's own version directory, writing no addon into the home and nothing under ~/.omp" }
+catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "boots a home with this checkout's plugins installed: reports each on but pico/relay, which is off by default, a client finds pico/server through the home's data dir, and creating a session loads pi-natives from pico/pi's own version directory, writing no addon into the home and nothing under ~/.omp" }
 
 [[mutant]]
 id = 'daemon: the ready line goes to stderr'
 file = 'packages/daemon/src/daemon.ts'
 find = 'yield* Console.log("pico-daemon ready");'
 replace = 'yield* Console.error("pico-daemon ready");'
-catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "boots a home with this checkout's plugins installed: reports each on, a client finds pico/server through the home's data dir, and creating a session loads pi-natives from pico/pi's own version directory, writing no addon into the home and nothing under ~/.omp" }
+catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "boots a home with this checkout's plugins installed: reports each on but pico/relay, which is off by default, a client finds pico/server through the home's data dir, and creating a session loads pi-natives from pico/pi's own version directory, writing no addon into the home and nothing under ~/.omp" }
 
 [[mutant]]
 id = 'daemon: the home lock is never taken'
@@ -163,7 +163,7 @@ id = 'daemon: pico/server is reported under another name'
 file = 'plugins/server/src/api.ts'
 find = 'Plugin.api("pico/server", {'
 replace = 'Plugin.api("pico/serve", {'
-catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "boots a home with this checkout's plugins installed: reports each on, a client finds pico/server through the home's data dir, and creating a session loads pi-natives from pico/pi's own version directory, writing no addon into the home and nothing under ~/.omp" }
+catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "boots a home with this checkout's plugins installed: reports each on but pico/relay, which is off by default, a client finds pico/server through the home's data dir, and creating a session loads pi-natives from pico/pi's own version directory, writing no addon into the home and nothing under ~/.omp" }
 
 [[mutant]]
 id = 'daemon: a failure exits without a line on stderr'
@@ -244,7 +244,7 @@ find = '''
   { package: "@usepico/daemon", definition: daemonPlugin(restart) },
 '''
 replace = ''
-catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "boots a home with this checkout's plugins installed: reports each on, a client finds pico/server through the home's data dir, and creating a session loads pi-natives from pico/pi's own version directory, writing no addon into the home and nothing under ~/.omp" }
+catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "boots a home with this checkout's plugins installed: reports each on but pico/relay, which is off by default, a client finds pico/server through the home's data dir, and creating a session loads pi-natives from pico/pi's own version directory, writing no addon into the home and nothing under ~/.omp" }
 
 [[mutant]]
 id = 'daemon: the restart action answers without restarting'

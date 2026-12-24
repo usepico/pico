@@ -114,12 +114,12 @@ catcher = { test = 'scripts/check-deps.test.ts', title = "passes a plugin's test
 id = 'layer table: plugin tests may not import kernel'
 file = 'scripts/check-deps.ts'
 find = '''
-    imports: ["kernel-api", "sqlite", "fts", "time-text", "ulid", "plugin"],
-    testImports: ["kernel"],
+    imports: ["kernel-api", "sqlite", "fts", "time-text", "ulid", "relay-channel", "plugin"],
+    testImports: ["kernel", "relay-service"],
 '''
 replace = '''
-    imports: ["kernel-api", "sqlite", "fts", "time-text", "ulid", "plugin"],
-    testImports: [],
+    imports: ["kernel-api", "sqlite", "fts", "time-text", "ulid", "relay-channel", "plugin"],
+    testImports: ["relay-service"],
 '''
 catcher = { test = 'scripts/check-deps.test.ts', title = "passes a plugin's tests and test helpers importing @usepico/kernel, which the plugin's code may not" }
 
@@ -133,8 +133,8 @@ catcher = { test = 'scripts/check-deps.test.ts', title = 'fails sqlite importing
 [[mutant]]
 id = 'layer table: plugins may not import kernel-api'
 file = 'scripts/check-deps.ts'
-find = 'imports: ["kernel-api", "sqlite", "fts", "time-text", "ulid", "plugin"]'
-replace = 'imports: ["sqlite", "fts", "time-text", "ulid", "plugin"]'
+find = 'imports: ["kernel-api", "sqlite", "fts", "time-text", "ulid", "relay-channel", "plugin"]'
+replace = 'imports: ["sqlite", "fts", "time-text", "ulid", "relay-channel", "plugin"]'
 catcher = { test = 'scripts/check-deps.test.ts', title = 'passes every import direction the layer table allows' }
 
 [[mutant]]
@@ -497,15 +497,15 @@ catcher = { test = 'scripts/desktop-deps.test.ts', title = 'passes the desktop a
 [[mutant]]
 id = 'layer table: plugins may not import fts'
 file = 'scripts/check-deps.ts'
-find = 'imports: ["kernel-api", "sqlite", "fts", "time-text", "ulid", "plugin"]'
-replace = 'imports: ["kernel-api", "sqlite", "time-text", "ulid", "plugin"]'
+find = 'imports: ["kernel-api", "sqlite", "fts", "time-text", "ulid", "relay-channel", "plugin"]'
+replace = 'imports: ["kernel-api", "sqlite", "time-text", "ulid", "relay-channel", "plugin"]'
 catcher = { test = 'scripts/check-deps.test.ts', title = 'passes every import direction the layer table allows' }
 
 [[mutant]]
 id = 'layer table: plugins may not import time-text'
 file = 'scripts/check-deps.ts'
-find = 'imports: ["kernel-api", "sqlite", "fts", "time-text", "ulid", "plugin"]'
-replace = 'imports: ["kernel-api", "sqlite", "fts", "ulid", "plugin"]'
+find = 'imports: ["kernel-api", "sqlite", "fts", "time-text", "ulid", "relay-channel", "plugin"]'
+replace = 'imports: ["kernel-api", "sqlite", "fts", "ulid", "relay-channel", "plugin"]'
 catcher = { test = 'scripts/check-deps.test.ts', title = 'passes every import direction the layer table allows' }
 
 [[mutant]]
@@ -539,8 +539,8 @@ catcher = { test = 'scripts/check-deps.test.ts', title = 'fails time-text import
 [[mutant]]
 id = 'layer table: plugins may not import ulid'
 file = 'scripts/check-deps.ts'
-find = 'imports: ["kernel-api", "sqlite", "fts", "time-text", "ulid", "plugin"]'
-replace = 'imports: ["kernel-api", "sqlite", "fts", "time-text", "plugin"]'
+find = 'imports: ["kernel-api", "sqlite", "fts", "time-text", "ulid", "relay-channel", "plugin"]'
+replace = 'imports: ["kernel-api", "sqlite", "fts", "time-text", "relay-channel", "plugin"]'
 catcher = { test = 'scripts/check-deps.test.ts', title = 'passes every import direction the layer table allows' }
 
 [[mutant]]
@@ -556,3 +556,17 @@ file = 'scripts/check-deps.ts'
 find = 'ulid: { dir: "packages/ulid", imports: [] }'
 replace = 'ulid: { dir: "packages/ulid", imports: ["kernel-api"] }'
 catcher = { test = 'scripts/check-deps.test.ts', title = 'fails ulid importing' }
+
+[[mutant]]
+id = 'layer table: plugins may not import relay-channel'
+file = 'scripts/check-deps.ts'
+find = '"ulid", "relay-channel", "plugin"]'
+replace = '"ulid", "plugin"]'
+catcher = { test = 'scripts/check-deps.test.ts', title = 'passes every import direction the layer table allows' }
+
+[[mutant]]
+id = 'layer table: plugin tests may not import relay-service'
+file = 'scripts/check-deps.ts'
+find = 'testImports: ["kernel", "relay-service"]'
+replace = 'testImports: ["kernel"]'
+catcher = { test = 'scripts/check-deps.test.ts', title = "passes a plugin's tests importing @usepico/relay-service, which the plugin's code may not" }

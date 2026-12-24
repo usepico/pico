@@ -4,14 +4,19 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
-import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { ui } from "@usepico/ui";
 import { type ConnectionState, ConnectionStatus } from "@usepico/ui-page/api";
 import type { OpenRequest } from "@usepico/ui-page/front-end";
-import { makeDirectory, picoHome, startServer, writeFile } from "@usepico/ui-page/testing";
+import {
+  deviceDbAt,
+  makeDirectory,
+  picoHome,
+  startServer,
+  writeFile,
+} from "@usepico/ui-page/testing";
 import { FrontEnd, type ReadHomeFile } from "@usepico/ui-mobile/front-end";
 import { mirrorHome } from "@usepico/ui-mobile/home-mirror";
 import { StackStore } from "@usepico/ui-mobile/stack-store";
@@ -34,10 +39,10 @@ const advancing = <A, E, R>(take: Effect.Effect<A, E, R>) =>
     TestClock.adjust("1 second").pipe(Effect.andThen(Effect.yieldNow), Effect.forever),
   );
 
-const deviceStore = Layer.build(KeyValueStore.layerMemory);
+const deviceStore = Layer.build(deviceDbAt());
 
 // The app's front end, launched with that home file over a device store, and its connection states.
-const launched = (file: string, store: Context.Context<KeyValueStore.KeyValueStore>) =>
+const launched = (file: string, store: Effect.Success<typeof deviceStore>) =>
   Effect.gen(function* () {
     const context = yield* Layer.build(
       FrontEnd({

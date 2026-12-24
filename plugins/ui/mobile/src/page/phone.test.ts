@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import { launchPhone } from "@usepico/ui-mobile/phone";
+import { deviceDbAt } from "@usepico/ui-page/testing";
 import { phoneDocument, settled, textOf } from "../../test/document.ts";
 
 it.effect(
@@ -13,7 +13,7 @@ it.effect(
       launchPhone({
         readHomeFile: Effect.undefined,
         importBundle: () => Effect.fail("this test imports no bundle"),
-        store: KeyValueStore.layerMemory,
+        store: deviceDbAt(),
       });
       yield* settled(() => textOf("status") !== "" && textOf("pages") !== "");
       expect(document.querySelector("#bar h1")?.textContent).toBe("Sessions");

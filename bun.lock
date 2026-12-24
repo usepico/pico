@@ -686,6 +686,7 @@
         "@acme/todo": "workspace:*",
         "@capacitor/cli": "catalog:",
         "@effect/platform-bun": "catalog:",
+        "@usepico/kernel": "workspace:*",
         "happy-dom": "catalog:",
       },
     },

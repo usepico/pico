@@ -1,11 +1,10 @@
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import type * as KeyValueStore from "effect/persistence/KeyValueStore";
 import * as Queue from "effect/Queue";
 import * as BrowserHost from "effect/ui/html/BrowserHost";
 import { Theme } from "@usepico/ui/client";
-import type { ImportBundle, OpenRequest } from "@usepico/ui-page/front-end";
+import type { DeviceStore, ImportBundle, OpenRequest } from "@usepico/ui-page/front-end";
 import { registerColors, showTheme, writeTokens } from "@usepico/ui-page/theme";
 import { FrontEnd, type ReadHomeFile } from "./service/front-end.ts";
 import { showStack } from "./stack/pages.ts";
@@ -26,7 +25,7 @@ export const launchPhone = ({
 }: {
   readonly readHomeFile: ReadHomeFile;
   readonly importBundle: ImportBundle;
-  readonly store: Layer.Layer<KeyValueStore.KeyValueStore, unknown>;
+  readonly store: DeviceStore;
 }) => {
   const [bar, status, pages] = [elementById("bar"), elementById("status"), elementById("pages")];
   registerColors();

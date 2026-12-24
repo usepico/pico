@@ -1,6 +1,5 @@
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import type * as KeyValueStore from "effect/persistence/KeyValueStore";
 import type * as Queue from "effect/Queue";
 import * as Page from "@usepico/ui-page/front-end";
 import { homeKeys } from "@usepico/ui-page/launch";
@@ -16,7 +15,7 @@ export const FrontEnd = ({
   requests,
 }: {
   readonly readHomeFile: ReadHomeFile;
-  readonly store: Layer.Layer<KeyValueStore.KeyValueStore, unknown>;
+  readonly store: Page.DeviceStore;
   readonly importBundle: Page.ImportBundle;
   readonly requests: Queue.Enqueue<Page.OpenRequest>;
 }) =>

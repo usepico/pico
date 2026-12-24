@@ -1,10 +1,8 @@
 select = [
   '.oxfmtrc.json',
   '.oxlintrc.json',
-  '.shipyard/tests.toml',
   'knip.json',
   'package.json',
-  'scripts/tiers/test-declaration.ts',
   'tsconfig.base.json',
   'tsconfig.json',
   'vitest.config.ts',
@@ -101,6 +99,20 @@ replace = 'include: ["**/*.test.ts"]'
 catcher = { test = 'scripts/test-tiers.test.ts', title = 'collects .test.ts and .test.tsx files and leaves .large.test files out' }
 
 [[mutant]]
+id = 'vitest --changed: a lockfile change selects no test'
+file = 'vitest.config.ts'
+find = '"**/bun.lock",'
+replace = ''
+catcher = { test = 'scripts/test-tiers.test.ts', title = 'and every test for a change to what no import reaches' }
+
+[[mutant]]
+id = 'vitest --changed: every change selects every test'
+file = 'vitest.config.ts'
+find = '"**/patches/**",'
+replace = '"**",'
+catcher = { test = 'scripts/test-tiers.test.ts', title = 'selects with --changed the tests that import a changed file' }
+
+[[mutant]]
 id = 'mocking ban: any name for vi'
 file = '.oxlintrc.json'
 find = '"property": "mock",'
@@ -122,30 +134,6 @@ file = '.oxlintrc.json'
 find = '"files": ["**/*.test.ts", "**/*.test.tsx", "**/test/**"],'
 replace = '"files": ["**/*.test.ts", "**/*.test.tsx"],'
 catcher = { test = 'scripts/oxlint-rules.test.ts', title = 'bans module mocks, spies and assertions that a function was called in tests and their test/ helpers, under any name for vi, and leaves other code alone' }
-
-[[mutant]]
-id = 'declaration: collection check selected by .tsx tests and bun.lock'
-file = '.shipyard/tests.toml'
-find = '''
-  "bun.lock",
-  "vitest.config.ts",
-  "scripts/vitest-text-imports.ts",
-  "**/*.test.{ts,tsx}",'''
-replace = '''
-  "vitest.config.ts",
-  "scripts/vitest-text-imports.ts",
-  "**/*.test.ts",'''
-catcher = { test = 'scripts/test-tiers.test.ts', title = 'selects the collection check on any change to what vitest collects' }
-
-[[mutant]]
-id = 'declaration: collection check not selected by the vitest text-import plugin'
-file = '.shipyard/tests.toml'
-find = '''
-  "vitest.config.ts",
-  "scripts/vitest-text-imports.ts",'''
-replace = '''
-  "vitest.config.ts",'''
-catcher = { test = 'scripts/test-tiers.test.ts', title = 'selects the collection check on any change to what vitest collects' }
 
 [[mutant]]
 id = 'runtime import cycles pass'

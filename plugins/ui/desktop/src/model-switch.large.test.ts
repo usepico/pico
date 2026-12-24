@@ -32,12 +32,7 @@ const rowTexts = (window: Window) =>
   Effect.map(texts(rowsOf(window)), (rows) => rows.map((row) => row.replaceAll(/\s+/gu, " ")));
 
 const shown = (window: Window, text: string) =>
-  promise(() =>
-    rowsOf(window)
-      .filter({ hasText: text })
-      .first()
-      .waitFor({ state: "attached", timeout: 10_000 }),
-  );
+  promise(() => rowsOf(window).filter({ hasText: text }).first().waitFor({ timeout: 10_000 }));
 
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   excludeTestServices: true,

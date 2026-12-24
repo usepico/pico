@@ -1,0 +1,117 @@
+name: daily
+
+on:
+  schedule:
+    # 3:47 at night in Vancouver, all year.
+    - cron: "47 3 * * *"
+      timezone: America/Vancouver
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# The job names must differ from the pull request jobs: a run dispatched on a branch must not satisfy
+# that branch's required checks. The org runs 20 jobs at once, 5 of them on macOS. The 6 suite jobs and
+# max-parallel leave 8 for pull requests.
+jobs:
+  suite:
+    name: daily ${{ matrix.suite }} (${{ matrix.system }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: checks
+            system: ubuntu-latest
+            commands: |
+              bun run fmt:check
+              bun run lint
+              bun run typecheck
+          - suite: tests
+            system: ubuntu-latest
+            commands: bun run test:all
+          - suite: slow tests
+            system: ubuntu-latest
+            commands: bun run test:large
+          - suite: rust
+            system: ubuntu-latest
+            commands: |
+              bun run fmt:check:rust
+              bun run clippy:rust
+              bun run check:rust:windows
+              bun run test:rust
+          - suite: slow tests
+            system: macos-latest
+            commands: bun run test:large
+          - suite: tests and rust
+            system: macos-latest
+            commands: |
+              bun run test:all
+              bun run clippy:rust
+              bun run test:rust
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          rust: true
+          display: ${{ matrix.suite == 'slow tests' }}
+          webkit: ${{ matrix.suite == 'slow tests' }}
+      - uses: ./.github/actions/run-twice
+        with:
+          commands: ${{ matrix.commands }}
+
+  mutants:
+    name: daily mutants ${{ matrix.shard }}
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        shard: [1/12, 2/12, 3/12, 4/12, 5/12, 6/12, 7/12, 8/12, 9/12, 10/12, 11/12, 12/12]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          rust: true
+          display: true
+      - uses: ./.github/actions/run-twice
+        with:
+          commands: bun run mutate run --shard ${{ matrix.shard }}
+
+  report:
+    name: daily report
+    needs: [suite, mutants]
+    # A job that hits its timeout ends as cancelled, which failure() does not see.
+    if: ${{ !cancelled() && (needs.suite.result != 'success' || needs.mutants.result != 'success') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    concurrency:
+      group: daily-report
+    env:
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+      LABEL: daily-failure
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - run: |
+          jobs=$(gh run view "$GITHUB_RUN_ID" --json jobs --jq '.jobs[]
+            | select(.status == "completed" and .conclusion != "success")
+            | "- [\(.name)](\(.url)): " + if .steps == [] then "never started, GitHub had no runner for it" else .conclusion end')
+          body="[Daily run $GITHUB_RUN_NUMBER]($RUN_URL) failed on \`$GITHUB_REF_NAME\` at $GITHUB_SHA:
+
+          $jobs"
+          gh label create "$LABEL" --force --color B60205 --description "The daily run failed"
+          issue=$(gh issue list --label "$LABEL" --state open --limit 1 --json number --jq '.[].number')
+          if [ -n "$issue" ]; then
+            gh issue comment "$issue" --body "$body"
+          else
+            gh issue create --label "$LABEL" --title "Daily tests failed on $(date +%F)" --body "$body"
+          fi

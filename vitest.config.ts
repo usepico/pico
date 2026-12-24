@@ -12,7 +12,15 @@ export default defineConfig({
     include: ["**/*.test.{ts,tsx}"],
     exclude: [...defaultExclude, "repos/**", "**/*.large.test.{ts,tsx}"],
     allowOnly: false,
-    forceRerunTriggers: [],
+    // --changed follows imports, which reach none of these, so a change to one runs every test.
+    forceRerunTriggers: [
+      "**/bun.lock",
+      "**/package.json",
+      "**/patches/**",
+      "**/tsconfig*.json",
+      "**/vitest*.config.ts",
+      "**/scripts/vitest-text-imports.ts",
+    ],
     // pi-ai ships TypeScript source that imports .html files as text; Bun loads it, Vite cannot.
     server: { deps: { external: [/\/@oh-my-pi\//u] } },
   },

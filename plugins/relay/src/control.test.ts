@@ -109,6 +109,7 @@ describe("pico/relay's connection to the relay", { timeout: 20_000 }, () => {
         const relay = yield* scriptedRelay;
         relay.hangUp(4000, 'go "away"\n');
         yield* boot(yield* tempDir, relay.url).pipe(Effect.provide(warningsInto(warnings)));
+        yield* until(() => relay.dials() === 1);
         yield* retries([500, 1000, 2000, 4000], relay.dials);
         expect(warnings).toStrictEqual([
           `pico/relay has no connection to ${relay.url} and keeps trying: it closed the connection with code 4000 and "go \\"away\\"\\n"`,

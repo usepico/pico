@@ -3,18 +3,11 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { checkTestTiers } from "../check-test-tiers.ts";
-import { type Declaration } from "./test-declaration.ts";
 
 const roots: string[] = [];
 
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
-});
-
-const declaration = (parts: Partial<Declaration> = {}): Declaration => ({
-  components: {},
-  tests: { "*": ["test:all"] },
-  ...parts,
 });
 
 const tree = (files: Record<string, string>) => {
@@ -24,24 +17,12 @@ const tree = (files: Record<string, string>) => {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), text);
   }
-  return (parts: Partial<Declaration> = {}) =>
-    checkTestTiers(root, Object.keys(files), declaration(parts));
+  return () => checkTestTiers(root, Object.keys(files));
 };
 
-const medium = (
-  items: Record<string, { readonly tests: readonly string[]; readonly globs: readonly string[] }>,
-): Partial<Declaration> => ({
-  components: Object.fromEntries(Object.entries(items).map(([name, { globs }]) => [name, globs])),
-  tests: {
-    "*": ["test:all"],
-    ...Object.fromEntries(
-      Object.entries(items).map(([name, { tests }]) => [name, [`test:all ${tests.join(" ")}`]]),
-    ),
-  },
-});
-
-const unregistered = (test: string, what: string) =>
-  `${test} spawns a process (${what}): add it to a [tests] entry of the test:all command in .shipyard/tests.toml, under a component whose globs are the code it spawns.`;
+const sleeps = "await Bun.sleep(10);\n";
+const onRealClock = (test: string) =>
+  `${test} is a small test that runs on the real clock (uses Bun.sleep): run it under TestClock with it.effect from @effect/vitest.`;
 
 const browserPlugin = {
   "plugins/browser/package.json": `{ "name": "@usepico/browser", "exports": { ".": "./src/index.ts", "./api": "./src/api.ts" } }\n`,
@@ -70,7 +51,7 @@ it.each([
     ),
   ]);
   expect(check()[0]).toContain(
-    "rename it to plugins/a/src/page.large.test.ts, which only a large command in .shipyard/tests.toml runs",
+    "rename it to plugins/a/src/page.large.test.ts, which only test:large runs",
   );
 });
 
@@ -92,17 +73,20 @@ it.each([
     "imports effect/process/ChildProcess",
     `import * as ChildProcess from "effect/process/ChildProcess";\nChildProcess.make("true");\n`,
   ],
-])("fails an unregistered test that %s", (what, text) => {
-  const check = tree({ "scripts/cli.test.ts": text });
-  expect(check()).toEqual([unregistered("scripts/cli.test.ts", what)]);
+])("lets a test that %s wait on the real clock", (_, text) => {
+  const check = tree({ "scripts/cli.test.ts": text + sleeps });
+  expect(check()).toEqual([]);
 });
 
 it("ignores spawn calls in strings and comments, and other Bun properties", () => {
   const check = tree({
-    "scripts/quoted.test.ts": `// Bun.spawn(["x"])\nconst code = 'Bun.spawnSync(["x"]); Bun.$\`x\`; const { spawn } = Bun';\nexport { code };\n`,
-    "scripts/file.test.ts": `export const text = await Bun.file("x").text();\nexport const home = Bun.env.HOME;\n`,
+    "scripts/quoted.test.ts": `// Bun.spawn(["x"])\nconst code = 'Bun.spawnSync(["x"]); Bun.$\`x\`; const { spawn } = Bun';\nexport { code };\n${sleeps}`,
+    "scripts/file.test.ts": `export const text = await Bun.file("x").text();\nexport const home = Bun.env.HOME;\n${sleeps}`,
   });
-  expect(check()).toEqual([]);
+  expect(check()).toEqual([
+    onRealClock("scripts/quoted.test.ts"),
+    onRealClock("scripts/file.test.ts"),
+  ]);
 });
 
 it("ignores the tier check's marker names written as keys, member names or bindings", () => {
@@ -124,14 +108,16 @@ it("ignores names that contain a marker name, and sees a real spawn beside a bin
       `const __tiers_bun__count = 1;`,
       `export const n = counts.__tiers_spawn__count + __tiers_bun__count;`,
       `export const __tiers_sleep__total = n;`,
+      sleeps,
     ].join("\n"),
     "scripts/beside.test.ts": [
       `const wrap = (__tiers_spawnSync__: number) => __tiers_spawnSync__ + 1;`,
       `wrap(1);`,
       `Bun.spawnSync(["true"]);`,
+      sleeps,
     ].join("\n"),
   });
-  expect(check()).toEqual([unregistered("scripts/beside.test.ts", "uses Bun.spawnSync")]);
+  expect(check()).toEqual([onRealClock("scripts/longer.test.ts")]);
 });
 
 const chrome = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
@@ -217,24 +203,18 @@ it.each([
     `Bun.spawn(["/Applications/Firefox.app/Contents/MacOS/firefox"]);\n`,
     "spawns Firefox",
   ],
-])(
-  "fails a test that launches a browser through %s, registered as medium or not",
-  (_, text, what) => {
-    const check = tree({
-      "scripts/cli.test.ts": text,
-      "scripts/test/launch.ts": `export const launch = () => Bun.spawnSync(["/opt/app", "--remote-debugging-pipe"]);\n`,
-    });
-    const problem = `scripts/cli.test.ts starts a browser or Electron (${what}): rename it to scripts/cli.large.test.ts, which only a large command in .shipyard/tests.toml runs.`;
-    expect(check()).toEqual([problem]);
-    expect(
-      check(medium({ cli: { tests: ["scripts/cli.test.ts"], globs: ["scripts/cli.test.ts"] } })),
-    ).toEqual([problem]);
-  },
-);
+])("fails a test that launches a browser through %s", (_, text, what) => {
+  const check = tree({
+    "scripts/cli.test.ts": text,
+    "scripts/test/launch.ts": `export const launch = () => Bun.spawnSync(["/opt/app", "--remote-debugging-pipe"]);\n`,
+  });
+  const problem = `scripts/cli.test.ts starts a browser or Electron (${what}): rename it to scripts/cli.large.test.ts, which only test:large runs.`;
+  expect(check()).toEqual([problem]);
+});
 
 it("counts a browser name only in the arguments of a spawning call", () => {
   const check = tree({
     "scripts/locate.test.ts": `const chrome = "${chrome}";\nexport const found = [chrome];\nBun.spawn(["sh", "-c", "true"], { cwd: "/" });\nexport const label = "the Chromium installer";\n`,
   });
-  expect(check()).toEqual([unregistered("scripts/locate.test.ts", "uses Bun.spawn")]);
+  expect(check()).toEqual([]);
 });

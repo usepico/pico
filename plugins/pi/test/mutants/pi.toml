@@ -363,7 +363,7 @@ find = '    getCodexClientVersion();'
 replace = '''
     delete Bun.env.PI_AI_CODEX_CLIENT_VERSION;
     getCodexClientVersion();'''
-catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "connects to nothing but the model endpoint when it sends a Codex request, which carries the user's PI_AI_CODEX_CLIENT_VERSION" }
+catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = "connects to nothing but the model endpoint when it sends a Codex request, which carries the user's PI_AI_CODEX_CLIENT_VERSION" }
 
 [[mutant]]
 id = "pi: pi-ai looks up Codex's version on npm"

@@ -1,6 +1,7 @@
 // Runs pico/models and pico/pi on a real kernel beside a test plugin that calls their actions.
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import { vi } from "@effect/vitest";
+import { Database } from "bun:sqlite";
 import type * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -61,6 +62,18 @@ export const authFile = (
     auth.close();
     return file;
   });
+
+// A second omp that keeps the file open: when a database's last connection closes, SQLite deletes its
+// WAL and shared memory on Linux and keeps them on macOS.
+export const heldOpen = (file: string) =>
+  Effect.acquireRelease(
+    Effect.sync(() => {
+      const omp = new Database(file);
+      omp.query("SELECT count(*) FROM sqlite_schema").get();
+      return omp;
+    }),
+    (omp) => Effect.sync(() => omp.close()),
+  );
 
 type ReplyAction = typeof ModelsApi.actions.reply;
 export type ReplyInput = ReplyAction["input"]["Type"];

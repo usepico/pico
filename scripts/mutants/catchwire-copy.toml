@@ -75,3 +75,27 @@ file = 'catchwire.toml'
 find = 'rm -rf "${TMPDIR:-/tmp}/catchwire-targets-$(id -u)/$1" || exit 1'
 replace = 'rm -rf "${TMPDIR:-/tmp}/catchwire-targets-$(id -u)/$1"'
 catcher = { test = 'scripts/catchwire-copy.test.ts', title = 'fails a close that cannot remove its target directory, and keeps the checkout' }
+
+[[mutant]]
+id = 'catchwire copy: a machine without ovnfs opens no copy'
+file = 'catchwire.toml'
+find = 'if command -v ovnfs >/dev/null; then'
+replace = 'if true; then'
+catcher = { test = 'scripts/catchwire-copy.test.ts', title = 'without ovnfs, opens a copy of the folder with cp in place of one an earlier run left, and closes it alone' }
+
+[[mutant]]
+id = 'catchwire copy: without ovnfs, a copy keeps the files of one an earlier run left'
+file = 'catchwire.toml'
+find = '''
+  rm -rf "$copy"
+'''
+replace = '''
+'''
+catcher = { test = 'scripts/catchwire-copy.test.ts', title = 'without ovnfs, opens a copy of the folder with cp in place of one an earlier run left, and closes it alone' }
+
+[[mutant]]
+id = 'catchwire copy: without ovnfs, close leaves the copy'
+file = 'catchwire.toml'
+find = 'exec rm -rf "${TMPDIR:-/tmp}/catchwire-targets-$(id -u)/$1-repo"'
+replace = 'exit 0'
+catcher = { test = 'scripts/catchwire-copy.test.ts', title = 'without ovnfs, opens a copy of the folder with cp in place of one an earlier run left, and closes it alone' }

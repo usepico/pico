@@ -10,7 +10,7 @@ id = 'relay: it is on by default'
 file = 'plugins/relay/src/index.ts'
 find = 'defaultEnabled: false'
 replace = 'defaultEnabled: true'
-catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "boots a home with this checkout's plugins installed: reports each on but pico/relay, which is off by default" }
+catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = "boots a home with this checkout's plugins installed: reports each on but pico/relay, which is off by default" }
 
 [[mutant]]
 id = 'relay: it dials a relay before one is set'

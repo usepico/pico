@@ -3,18 +3,11 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { checkTestTiers } from "../check-test-tiers.ts";
-import { type Declaration } from "./test-declaration.ts";
 
 const roots: string[] = [];
 
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
-});
-
-const declaration = (parts: Partial<Declaration> = {}): Declaration => ({
-  components: {},
-  tests: { "*": ["test:all"] },
-  ...parts,
 });
 
 const tree = (files: Record<string, string>) => {
@@ -24,21 +17,8 @@ const tree = (files: Record<string, string>) => {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), text);
   }
-  return (parts: Partial<Declaration> = {}) =>
-    checkTestTiers(root, Object.keys(files), declaration(parts));
+  return () => checkTestTiers(root, Object.keys(files));
 };
-
-const medium = (
-  items: Record<string, { readonly tests: readonly string[]; readonly globs: readonly string[] }>,
-): Partial<Declaration> => ({
-  components: Object.fromEntries(Object.entries(items).map(([name, { globs }]) => [name, globs])),
-  tests: {
-    "*": ["test:all"],
-    ...Object.fromEntries(
-      Object.entries(items).map(([name, { tests }]) => [name, [`test:all ${tests.join(" ")}`]]),
-    ),
-  },
-});
 
 const realTime = (test: string, what: string) =>
   `${test} is a small test that runs on the real clock (${what}): run it under TestClock with it.effect from @effect/vitest.`;
@@ -119,7 +99,7 @@ it("fails a small test that runs an Effect whose helper under a test/ dir sleeps
   ]);
 });
 
-it("passes TestClock sleeps, Effects run without waiting, real-time words in strings, comments and type names, and medium tests that wait", () => {
+it("passes TestClock sleeps, Effects run without waiting, real-time words in strings, comments and type names, and tests that wait and start a process, also through a repo module", () => {
   const check = tree({
     "packages/kernel/src/clock.test.ts": `import { it } from "@effect/vitest";\nimport * as Effect from "effect/Effect";\n// setTimeout(done, 10)\nit.effect("waits", () => Effect.sleep("10 millis"));\nexport const note = "Bun.sleep(10), Effect.runPromise and it.live are banned";\n`,
     "packages/kernel/src/sync.test.ts": `import { expect, it } from "vitest";\nimport * as Effect from "effect/Effect";\nit("adds", () => expect(Effect.runSync(Effect.succeed(1))).toBe(1));\n`,
@@ -127,11 +107,10 @@ it("passes TestClock sleeps, Effects run without waiting, real-time words in str
     "packages/kernel/src/types.test.ts": `import { expect, it } from "vitest";\nimport * as Effect from "effect/Effect";\nimport { sleep } from "effect/Effect";\ntype Times = { [sleep in "morning" | "evening"]: number };\ntype Box<sleep> = { readonly value: number };\nit("answers", async () => expect(await Effect.runPromise(Effect.succeed(1))).toBe(1));\n`,
     "packages/kernel/src/heritage.test.ts": `import { expect, it } from "vitest";\nimport * as Effect from "effect/Effect";\ninterface Paused extends Effect.sleep {}\nclass Pause implements Effect.sleep {}\nit("answers", async () => expect(await Effect.runPromise(Effect.succeed(1))).toBe(1));\n`,
     "scripts/cli.test.ts": `Bun.spawnSync(["true"]);\nawait Bun.sleep(10);\n`,
-    "scripts/cli.ts": "",
+    "scripts/run.test.ts": `import { run } from "./run.ts";\nrun();\nawait Bun.sleep(10);\n`,
+    "scripts/run.ts": `export const run = () => Bun.spawnSync(["true"]);\n`,
   });
-  expect(
-    check(medium({ cli: { tests: ["scripts/cli.test.ts"], globs: ["scripts/cli.ts"] } })),
-  ).toEqual([]);
+  expect(check()).toEqual([]);
 });
 
 it("pairs a runner only with a wait outside the it.effect bodies, which run on TestClock", () => {

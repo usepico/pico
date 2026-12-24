@@ -7,7 +7,15 @@ import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import { AuthStorage } from "@oh-my-pi/pi-ai/auth-storage";
 import { fakeModel, reply, status } from "../test/fake-model.ts";
-import { authFile, request, copilotKey, startModels, tempDir, user } from "../test/models.ts";
+import {
+  authFile,
+  heldOpen,
+  request,
+  copilotKey,
+  startModels,
+  tempDir,
+  user,
+} from "../test/models.ts";
 
 const opusRef = { provider: "github-copilot", model: "claude-opus-5.5", effort: "high" };
 
@@ -77,6 +85,7 @@ describe("omp's agent.db", () => {
         const file = yield* authFile(yield* tempDir, {
           "github-copilot": "tid=fake;exp=9999999999",
         });
+        yield* heldOpen(file);
         const before = yield* files(file);
         expect(before.map((bytes) => bytes !== undefined)).toEqual([true, true, true]);
         const models = yield* startModels({ authFile: file }, { fakeUrl: fake.url });
@@ -122,15 +131,16 @@ describe("omp's agent.db", () => {
       const fake = yield* fakeModel;
       fake.answer([reply([{ type: "text", text: "Hello." }])]);
       const file = yield* authFile(yield* tempDir, { "github-copilot": copilotKey });
-      yield* Effect.promise(async () => {
+      yield* Effect.sync(() => {
         const omp = new Database(file);
         omp.run("PRAGMA wal_checkpoint(TRUNCATE)");
         omp.close();
-        for (const suffix of ["-wal", "-shm"]) await Bun.file(`${file}${suffix}`).delete();
       });
+      const fs = yield* FileSystem.FileSystem;
+      for (const suffix of ["-wal", "-shm"]) yield* fs.remove(`${file}${suffix}`, { force: true });
       const models = yield* startModels({ authFile: file }, { fakeUrl: fake.url });
       expect(yield* models.reply(request(opusRef, [user("Hi.")]))).toMatchObject({ _tag: "Reply" });
-    }).pipe(Effect.scoped),
+    }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
   );
 
   it.effect("fails a call on an expired login before any request, and renews nothing", () =>
@@ -448,6 +458,7 @@ describe("pico/pi's keys", () => {
       fake.answer([reply([{ type: "text", text: "Hello." }])]);
       const first = yield* authFile(yield* tempDir, { anthropic: "key-AAAA" });
       const second = yield* authFile(yield* tempDir, { anthropic: "key-BBBB" });
+      for (const file of [first, second]) yield* heldOpen(file);
       const models = yield* startModels({ authFile: first }, { fakeUrl: fake.url });
       yield* models.reply(request(fable, [user("Hi.")]));
       const fs = yield* FileSystem.FileSystem;

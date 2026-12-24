@@ -12,6 +12,7 @@ import { Kernel } from "@usepico/kernel-api";
 import { ServerRpcs } from "./protocol.ts";
 import { readLastEndpoint, writeLastEndpoint } from "./last-endpoint.ts";
 import { removeServerFile, writeServerFile } from "./server-file.ts";
+import type { Tickets } from "./tickets.ts";
 import { tokenMatches } from "./token.ts";
 
 const handlers = ServerRpcs.toLayer({
@@ -36,12 +37,15 @@ const route = (
     HttpServerRequest.HttpServerRequest | Scope.Scope
   >,
   token: string,
+  tickets: Tickets,
 ) =>
   Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
     const url = new URL(request.url, "http://127.0.0.1");
-    if (!tokenMatches(token, url.searchParams.get("token")))
-      return HttpServerResponse.empty({ status: 401 });
+    const known =
+      tokenMatches(token, url.searchParams.get("token")) ||
+      (yield* tickets.spend(url.searchParams.get("ticket")));
+    if (!known) return HttpServerResponse.empty({ status: 401 });
     if (url.pathname !== "/rpc") return HttpServerResponse.empty({ status: 404 });
     return yield* rpc;
   }).pipe(Effect.interruptible);
@@ -64,7 +68,8 @@ const listen = (port: number | undefined) =>
         Effect.catchDefect((defect) => (isInUse(defect) ? listenOn(0) : Effect.die(defect))),
       );
 
-export const serve = (dataDir: string) =>
+// Answers the port it listens on.
+export const serve = (dataDir: string, tickets: Tickets) =>
   Effect.gen(function* () {
     const last = yield* readLastEndpoint(dataDir);
     const server = yield* listen(last.port);
@@ -72,9 +77,10 @@ export const serve = (dataDir: string) =>
       return yield* Effect.die("pico/server listens on TCP, not on a Unix socket");
     const served = yield* Layer.build(Layer.merge(handlers, RpcSerialization.layerNdjson));
     const rpc = yield* Effect.provideContext(RpcServer.toHttpEffectWebsocket(ServerRpcs), served);
-    yield* server.serve(route(rpc, last.token));
+    yield* server.serve(route(rpc, last.token, tickets));
     const endpoint = { port: server.address.port, token: last.token };
     yield* writeLastEndpoint(dataDir, endpoint);
     yield* Effect.addFinalizer(() => removeServerFile(dataDir, endpoint));
     yield* writeServerFile(dataDir, endpoint);
+    return endpoint.port;
   });

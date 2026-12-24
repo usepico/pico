@@ -48,14 +48,12 @@ catcher = { test = 'plugins/server/src/serve.test.ts', title = 'answers 401 to a
 id = 'server: an unknown path answers 404 before the token is checked'
 file = 'plugins/server/src/serve.ts'
 find = '''
-    if (!tokenMatches(token, url.searchParams.get("token")))
-      return HttpServerResponse.empty({ status: 401 });
+    if (!known) return HttpServerResponse.empty({ status: 401 });
     if (url.pathname !== "/rpc") return HttpServerResponse.empty({ status: 404 });
 '''
 replace = '''
     if (url.pathname !== "/rpc") return HttpServerResponse.empty({ status: 404 });
-    if (!tokenMatches(token, url.searchParams.get("token")))
-      return HttpServerResponse.empty({ status: 401 });
+    if (!known) return HttpServerResponse.empty({ status: 401 });
 '''
 catcher = { test = 'plugins/server/src/serve.test.ts', title = 'answers 401 to a request without its token or with another, and 404 to its token on a path other than /rpc' }
 
@@ -329,8 +327,8 @@ catcher = { test = 'plugins/server/src/subscribe.test.ts', title = "ends the ser
 [[mutant]]
 id = 'server: the boot returns before server.json is written'
 file = 'plugins/server/src/index.ts'
-find = 'Effect.andThen(Effect.forkIn(serving, scope), Deferred.await(listening))'
-replace = 'Effect.forkIn(serving, scope)'
+find = 'Effect.andThen(Effect.forkIn(serving, scope), Effect.asVoid(Deferred.await(listening)))'
+replace = 'Effect.asVoid(Effect.forkIn(serving, scope))'
 catcher = { test = 'plugins/server/src/serve.test.ts', title = "writes server.json with its port and a 43-character token for its owner only once every plugin is set up, and listens by the time the kernel's boot returns" }
 
 [[mutant]]
@@ -346,7 +344,7 @@ catcher = { test = 'plugins/server/src/restart.test.ts', title = 'fails its star
 id = 'server: a failure to serve passes for success'
 file = 'plugins/server/src/index.ts'
 find = 'Deferred.done(listening, exit)'
-replace = 'Deferred.succeed(listening, undefined)'
+replace = 'Deferred.succeed(listening, 0)'
 catcher = { test = 'plugins/server/src/restart.test.ts', title = 'fails its started handler and listens nowhere when last-endpoint.json cannot be read, leaving it in place, or when it cannot write its endpoint files' }
 
 [[mutant]]
@@ -359,8 +357,8 @@ catcher = { test = 'plugins/server/src/serve.test.ts', title = 'writes server.js
 [[mutant]]
 id = 'server: the started handler never starts the server'
 file = 'plugins/server/src/index.ts'
-find = '        () => Effect.andThen(Effect.forkIn(serving, scope), Deferred.await(listening)),'
-replace = '        () => Effect.void,'
+find = '          Effect.andThen(Effect.forkIn(serving, scope), Effect.asVoid(Deferred.await(listening))),'
+replace = '          Effect.void,'
 catcher = { test = 'plugins/server/src/serve.test.ts', title = "writes server.json with its port and a 43-character token for its owner only once every plugin is set up, and listens by the time the kernel's boot returns" }
 
 [[mutant]]
@@ -440,8 +438,8 @@ catcher = { test = 'plugins/server/src/serve.test.ts', title = 'leaves a server.
 [[mutant]]
 id = 'server: pico/server keeps its endpoint files outside its data dir'
 file = 'plugins/server/src/index.ts'
-find = 'const serving = serve(dataDir).pipe('
-replace = 'const serving = serve(`${dataDir}/missing`).pipe('
+find = 'const serving = serve(dataDir, tickets).pipe('
+replace = 'const serving = serve(`${dataDir}/missing`, tickets).pipe('
 catcher = { test = 'plugins/server/src/restart.test.ts', title = 'listens on the port and token it used last time, which it keeps in last-endpoint.json for its owner only' }
 
 [[mutant]]
@@ -450,3 +448,45 @@ file = 'plugins/server/src/serve.ts'
 find = '    websocket: { perMessageDeflate: true },'
 replace = ''
 catcher = { test = 'plugins/server/src/serve.test.ts', title = 'compresses a long answer and a long subscribed item to a client that offers permessage-deflate' }
+
+[[mutant]]
+id = 'server: a ticket opens any number of connections'
+file = 'plugins/server/src/tickets.ts'
+find = '            expiries.delete(hash);'
+replace = ''
+catcher = { test = 'plugins/server/src/ticket.test.ts', title = 'answers a URL without its token that opens one connection, which works like any other, and 401 the second time' }
+
+[[mutant]]
+id = 'server: a ticket never expires'
+file = 'plugins/server/src/tickets.ts'
+find = 'expiresAt !== undefined && (yield* Clock.currentTimeMillis) < expiresAt'
+replace = 'expiresAt !== undefined'
+catcher = { test = 'plugins/server/src/ticket.test.ts', title = 'answers 401 to a ticket 10 seconds after it was made' }
+
+[[mutant]]
+id = 'server: a ticket expires at once'
+file = 'plugins/server/src/tickets.ts'
+find = 'Duration.seconds(10)'
+replace = 'Duration.seconds(9)'
+catcher = { test = 'plugins/server/src/ticket.test.ts', title = 'answers 401 to a ticket 10 seconds after it was made' }
+
+[[mutant]]
+id = 'server: any ticket is accepted'
+file = 'plugins/server/src/tickets.ts'
+find = 'return expiresAt !== undefined && '
+replace = 'return expiresAt === undefined || '
+catcher = { test = 'plugins/server/src/ticket.test.ts', title = 'answers 401 to a ticket it never made' }
+
+[[mutant]]
+id = 'server: the ticket URL holds the token'
+file = 'plugins/server/src/index.ts'
+find = 'ticket=${yield* tickets.issue}'
+replace = 'ticket=${yield* tickets.issue}&token=${(yield* Effect.orDie(Effect.flatMap(Effect.promise(() => import("./server-file.ts")), (file) => file.readEndpoint(dataDir)))).token}'
+catcher = { test = 'plugins/server/src/ticket.test.ts', title = 'answers a URL without its token that opens one connection, which works like any other, and 401 the second time' }
+
+[[mutant]]
+id = 'server: a ticket asked for before pico/server listens fails'
+file = 'plugins/server/src/index.ts'
+find = 'const port = yield* Deferred.await(listening).pipe('
+replace = 'const port = yield* (Deferred.isDoneUnsafe(listening) ? Deferred.await(listening) : Effect.fail("early")).pipe('
+catcher = { test = 'plugins/server/src/ticket.test.ts', title = 'answers a ticket asked for before it listens once it does, and fails when it could not start to' }

@@ -11,32 +11,43 @@ permissions:
   contents: read
 
 # The job names must differ from the pull request jobs: a run dispatched on a branch must not satisfy
-# that branch's required checks. The org runs 20 jobs at once, and max-parallel keeps 8 of them free for
-# pull requests.
+# that branch's required checks. The org runs 20 jobs at once, 5 of them on macOS. The 6 suite jobs and
+# max-parallel leave 8 for pull requests.
 jobs:
   suite:
     name: daily ${{ matrix.suite }} (${{ matrix.system }})
     strategy:
       fail-fast: false
-      max-parallel: 5
       matrix:
-        system: [ubuntu-latest, macos-latest]
-        suite: [tests, slow tests, rust tests, clippy]
         include:
-          - suite: tests
-            command: bun run test:all
-          - suite: slow tests
-            command: bun run test:large
-          - suite: rust tests
-            command: bun run test:rust
-          - suite: clippy
-            command: bun run clippy:rust
           - suite: checks
             system: ubuntu-latest
-            command: bun run --sequential --no-exit-on-error fmt:check lint typecheck fmt:check:rust
-          - suite: clippy for Windows
+            commands: |
+              bun run fmt:check
+              bun run lint
+              bun run typecheck
+          - suite: tests
             system: ubuntu-latest
-            command: bun run check:rust:windows
+            commands: bun run test:all
+          - suite: slow tests
+            system: ubuntu-latest
+            commands: bun run test:large
+          - suite: rust
+            system: ubuntu-latest
+            commands: |
+              bun run fmt:check:rust
+              bun run clippy:rust
+              bun run check:rust:windows
+              bun run test:rust
+          - suite: slow tests
+            system: macos-latest
+            commands: bun run test:large
+          - suite: tests and rust
+            system: macos-latest
+            commands: |
+              bun run test:all
+              bun run clippy:rust
+              bun run test:rust
     runs-on: ${{ matrix.system }}
     timeout-minutes: 60
     steps:
@@ -50,13 +61,13 @@ jobs:
           webkit: ${{ matrix.suite == 'slow tests' }}
       - uses: ./.github/actions/run-twice
         with:
-          command: ${{ matrix.command }}
+          commands: ${{ matrix.commands }}
 
   mutants:
     name: daily mutants ${{ matrix.shard }}
     strategy:
       fail-fast: false
-      max-parallel: 7
+      max-parallel: 6
       matrix:
         shard: [1/12, 2/12, 3/12, 4/12, 5/12, 6/12, 7/12, 8/12, 9/12, 10/12, 11/12, 12/12]
     runs-on: ubuntu-latest
@@ -71,7 +82,7 @@ jobs:
           display: true
       - uses: ./.github/actions/run-twice
         with:
-          command: bun run mutate run --shard ${{ matrix.shard }}
+          commands: bun run mutate run --shard ${{ matrix.shard }}
 
   report:
     name: daily report
@@ -93,7 +104,7 @@ jobs:
       - run: |
           jobs=$(gh run view "$GITHUB_RUN_ID" --json jobs --jq '.jobs[]
             | select(.status == "completed" and .conclusion != "success")
-            | "- [\(.name)](\(.url)): \(.conclusion)"')
+            | "- [\(.name)](\(.url)): " + if .steps == [] then "never started, GitHub had no runner for it" else .conclusion end')
           body="[Daily run $GITHUB_RUN_NUMBER]($RUN_URL) failed on \`$GITHUB_REF_NAME\` at $GITHUB_SHA:
 
           $jobs"

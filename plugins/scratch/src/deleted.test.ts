@@ -4,7 +4,7 @@ import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
 import { Actions } from "@usepico/kernel-api";
 import { SessionsApi } from "@usepico/sessions/api";
-import { TranscriptApi } from "@usepico/transcript/api";
+import { SessionId, TranscriptApi } from "@usepico/transcript/api";
 import {
   archive,
   asUi,
@@ -30,9 +30,9 @@ import {
   warningsInto,
 } from "../test/scratch.ts";
 
-const untilMovedAway = (dir: string) =>
+const untilMovedAway = (dir: string, session: SessionId) =>
   Effect.repeat(namesIn(`${dir}/scratch`), {
-    until: (names) => names.some((name) => name.startsWith(`${S1}.`)),
+    until: (names) => names.some((name) => name.startsWith(`${session}.`)),
   });
 
 describe("deleting a session", () => {
@@ -159,42 +159,43 @@ describe("deleting a session", () => {
   );
 
   it.effect(
-    "fails and keeps the session when the remove takes longer than 2 minutes, no sooner, and the next delete removes the rest",
+    "fails and keeps the session when the remove takes longer than 2 minutes, no sooner, and the next delete answers once the rest is gone",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
         const seen = yield* asUi(
           dir,
           yield* scriptedModels,
-          Effect.gen(function* () {
-            yield* opened(S1);
-            yield* manyFiles(scratchOf(dir, S1));
-            yield* archive(S1);
-            const deleting = yield* Effect.forkScoped(Effect.result(remove(S1)));
-            yield* untilMovedAway(dir);
-            yield* TestClock.adjust("119 seconds");
-            yield* macrotasks;
-            const early = deleting.pollUnsafe();
-            yield* TestClock.adjust("1 second");
-            const { _tag: first } = yield* Fiber.join(deleting);
-            const kept = yield* Actions.call(TranscriptApi.actions.session, { session: S1 });
-            const { _tag: second } = yield* remove(S1);
-            return {
-              early,
-              first,
-              kept: kept?.id,
-              second,
-              left: yield* namesIn(`${dir}/scratch`),
-            };
-          }),
+          // Two removes of one tree at a time do not clash every time, so one session proves little.
+          Effect.forEach([..."ABCDE"], (last) =>
+            Effect.gen(function* () {
+              const session = SessionId.make(`${S1.slice(0, -1)}${last}`);
+              yield* opened(session);
+              yield* manyFiles(scratchOf(dir, session), 1500);
+              yield* archive(session);
+              const deleting = yield* Effect.forkScoped(Effect.result(remove(session)));
+              yield* untilMovedAway(dir, session);
+              yield* TestClock.adjust("119 seconds");
+              yield* macrotasks;
+              const early = deleting.pollUnsafe();
+              yield* TestClock.adjust("1 second");
+              const { _tag: first } = yield* Fiber.join(deleting);
+              const kept = yield* Actions.call(TranscriptApi.actions.session, { session });
+              const { _tag: second } = yield* remove(session);
+              const left = yield* namesIn(`${dir}/scratch`);
+              return { early, first, kept: kept?.id === session, second, left };
+            }),
+          ),
         );
-        expect(seen).toStrictEqual({
-          early: undefined,
-          first: "Failure",
-          kept: S1,
-          second: "Deleted",
-          left: [],
-        });
+        expect(seen).toStrictEqual(
+          Array.from({ length: 5 }, () => ({
+            early: undefined,
+            first: "Failure",
+            kept: true,
+            second: "Deleted",
+            left: [],
+          })),
+        );
       }).pipe(Effect.scoped),
     60_000,
   );
@@ -210,14 +211,15 @@ describe("deleting a session", () => {
           yield* scriptedModels,
           Effect.gen(function* () {
             yield* opened(S1);
-            yield* manyFiles(scratchOf(dir, S1));
+            yield* manyFiles(scratchOf(dir, S1), 3000);
             yield* archive(S1);
             yield* hours(71);
             yield* TestClock.adjust("1 hour");
-            yield* untilMovedAway(dir);
+            yield* untilMovedAway(dir, S1);
             const { _tag } = yield* remove(S1);
+            const left = yield* namesIn(`${dir}/scratch`);
             yield* swept;
-            return { _tag, left: yield* namesIn(`${dir}/scratch`) };
+            return { _tag, left };
           }),
         ).pipe(Effect.provide(warningsInto(lines)));
         expect(lines).toStrictEqual([]);

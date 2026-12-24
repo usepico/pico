@@ -230,7 +230,7 @@ describe("the hourly sweep of the scratch directories", () => {
           models,
           Effect.gen(function* () {
             yield* opened(S1);
-            yield* manyFiles(scratchOf(dir, S1));
+            yield* manyFiles(scratchOf(dir, S1), 3000);
             yield* archive(S1);
             yield* hours(71);
             holding = true;
@@ -309,38 +309,38 @@ describe("the hourly sweep of the scratch directories", () => {
       }).pipe(Effect.scoped),
   );
 
-  it.effect("holds up no other session's request while it looks a session up", () =>
-    Effect.gen(function* () {
-      const dir = yield* tempDir;
-      const models = yield* scriptedModels;
-      const looking = yield* Deferred.make<void>();
-      const { input } = yield* asUi(
-        dir,
-        models,
-        Effect.gen(function* () {
-          yield* swept;
-          yield* opened(S1);
-          yield* create(S2);
-          yield* TestClock.adjust("1 hour");
-          yield* Deferred.await(looking);
-          yield* send(S2);
-          const request = yield* Effect.forkScoped(nextRequest(models));
-          yield* Effect.raceFirst(
-            Fiber.await(request),
-            TestClock.withLive(Effect.sleep("2 seconds")),
-          );
-          yield* TestClock.adjust("11 seconds");
-          return yield* Fiber.join(request);
-        }),
-        {
-          afterRead: (session) =>
-            session === S1
-              ? Effect.andThen(Deferred.succeed(looking, undefined), Effect.never)
-              : Effect.void,
-        },
-      );
-      expect(input.system).toStrictEqual([naming(dir, S2)]);
-    }).pipe(Effect.scoped),
+  it.effect(
+    "holds up no other session's request while it looks a session up",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const models = yield* scriptedModels;
+        const looking = yield* Deferred.make<void>();
+        const system = yield* asUi(
+          dir,
+          models,
+          Effect.gen(function* () {
+            yield* swept;
+            yield* opened(S1);
+            yield* create(S2);
+            yield* TestClock.adjust("1 hour");
+            yield* Deferred.await(looking);
+            yield* send(S2);
+            return yield* Effect.raceFirst(
+              Effect.map(nextRequest(models), ({ input }) => input.system),
+              TestClock.withLive(Effect.delay(Effect.succeed("held up"), "10 seconds")),
+            );
+          }),
+          {
+            afterRead: (session) =>
+              session === S1
+                ? Effect.andThen(Deferred.succeed(looking, undefined), Effect.never)
+                : Effect.void,
+          },
+        );
+        expect(system).toStrictEqual([naming(dir, S2)]);
+      }).pipe(Effect.scoped),
+    60_000,
   );
 
   it.effect(

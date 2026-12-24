@@ -88,7 +88,7 @@ id = 'scratch: two removes of one directory run at a time'
 file = 'plugins/scratch/src/directories.ts'
 find = 'removal.withPermit(removeTree(fs, `${data}/${name}`))'
 replace = 'removeTree(fs, `${data}/${name}`)'
-catcher = { test = 'plugins/scratch/src/deleted.test.ts', title = "answers Deleted while the hourly sweep removes the same directory" }
+catcher = { test = 'plugins/scratch/src/deleted.test.ts', title = "fails and keeps the session when the remove takes longer than 2 minutes, no sooner" }
 
 [[mutant]]
 id = "scratch: an archived session's directory goes after 2 days"

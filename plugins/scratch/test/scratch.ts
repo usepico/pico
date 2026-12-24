@@ -179,9 +179,9 @@ export const macrotasks = Effect.repeat(
 );
 
 // Fills a directory with so many files that a test acts while pico/scratch still removes them.
-export const manyFiles = (path: string) =>
+export const manyFiles = (path: string, count: number) =>
   Effect.forEach(
-    Array.from({ length: 1500 }, (_, at) => `${path}/${at % 30}/${at}/file`),
+    Array.from({ length: count }, (_, at) => `${path}/${at % 30}/${at}/file`),
     (file) => put(file),
     { concurrency: 32, discard: true },
   );

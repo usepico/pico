@@ -10,7 +10,7 @@ import * as BrowserHost from "effect/ui/html/BrowserHost";
 import * as Html from "effect/ui/html/Html";
 import { ImageRef } from "@usepico/images/api";
 import { Image } from "@usepico/images-ui/api";
-import imagesUi from "@usepico/images-ui/ui";
+import { imagesUi } from "@usepico/images-ui/testing";
 import { Daemon, type DaemonFailed, Layout, UiPlugin } from "@usepico/ui/client";
 import type { Window } from "happy-dom";
 

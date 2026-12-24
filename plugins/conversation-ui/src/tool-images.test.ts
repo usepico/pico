@@ -3,7 +3,7 @@ import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import type * as Schema from "effect/Schema";
 import { sessionId, settled } from "@usepico/composer-ui/testing";
-import imagesUi from "@usepico/images-ui/ui";
+import { imagesUi } from "@usepico/images-ui/testing";
 import { clickText, daemonDouble, entry, show } from "../test/conversation.ts";
 
 const s1 = sessionId(1);

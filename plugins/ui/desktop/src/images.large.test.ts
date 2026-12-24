@@ -114,15 +114,16 @@ const record = ({ page }: Window) =>
     page.evaluate(() => {
       const live = new Set<string>();
       const heights: Array<number> = [];
-      const { createObjectURL, revokeObjectURL } = URL;
-      URL.createObjectURL = (blob) => {
-        const url = createObjectURL.call(URL, blob);
-        live.add(url);
-        return url;
-      };
-      URL.revokeObjectURL = (url) => {
-        revokeObjectURL.call(URL, url);
-        live.delete(url);
+      globalThis.URL = class extends URL {
+        static override createObjectURL(blob: Blob) {
+          const url = super.createObjectURL(blob);
+          live.add(url);
+          return url;
+        }
+        static override revokeObjectURL(url: string) {
+          super.revokeObjectURL(url);
+          live.delete(url);
+        }
       };
       new MutationObserver(() => {
         for (const box of document.querySelectorAll("li span[aria-busy]"))

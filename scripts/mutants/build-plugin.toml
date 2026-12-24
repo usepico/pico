@@ -2,7 +2,7 @@ select = [
   'scripts/build-plugin.ts',
   'scripts/bundle/bundle-inputs.ts',
   'packages/host/test/fixtures/**',
-  'plugins/pi/build/**',
+  'plugins/*/build/**',
 ]
 
 [[mutant]]
@@ -63,14 +63,25 @@ id = "build-plugin: pico/pi's addon lands in the bundle's directory"
 file = 'plugins/pi/build/files.ts'
 find = 'return { [`native/${addon}`]: `${leaf}${addon}` };'
 replace = 'return { [`dist/${addon}`]: `${leaf}${addon}` };'
-catcher = { test = 'scripts/build-plugin.test.ts', title = "builds pico/pi with this platform's pi-natives addon at native/, beside dist/ where its bundle loads pi-natives from, under one version however often it builds" }
+catcher = { test = 'scripts/build-plugin.test.ts', title = "builds pico/pi with this platform's pi-natives addon at native/, beside dist/ where its bundle loads pi-natives from" }
 
 [[mutant]]
 id = "build-plugin: pico/pi's addon path loses the separator after its package's directory"
 file = 'plugins/pi/build/files.ts'
 find = '  Bun.resolveSync(`${name}/${manifest}`, from).slice(0, -manifest.length);'
 replace = '  Bun.resolveSync(`${name}/${manifest}`, from).slice(0, -manifest.length - 1);'
-catcher = { test = 'scripts/build-plugin.test.ts', title = "builds pico/pi with this platform's pi-natives addon at native/, beside dist/ where its bundle loads pi-natives from, under one version however often it builds" }
+catcher = { test = 'scripts/build-plugin.test.ts', title = "builds pico/pi with this platform's pi-natives addon at native/, beside dist/ where its bundle loads pi-natives from" }
+
+[[mutant]]
+id = "build-plugin: pico/repl's files() generates a file that differs in each process that builds it"
+file = 'plugins/repl/build/files.ts'
+find = 'export const files = () => ({ "kernel/main.ts": `${import.meta.dirname}/../kernel/main.ts` });'
+replace = '''
+const main = `${import.meta.dirname}/${crypto.randomUUID()}.ts`;
+await Bun.write(main, `// ${main}`);
+export const files = () => ({ "kernel/main.ts": main });
+'''
+catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds each plugin of this checkout whose package.json names a pico.files hook under one version, in this process and in a new one' }
 
 [[mutant]]
 id = 'build-plugin: the version ignores the tsconfig.json bun compiles the sources with'

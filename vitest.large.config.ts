@@ -5,7 +5,8 @@ import { defaultExclude, defineConfig } from "vitest/config";
 process.env.PI_CONFIG_DIR = `${"../".repeat(32)}dev/null/pico-tests`;
 for (const name of ["XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"]) delete process.env[name];
 
-// Large tests start a browser or Electron; only the test:large command runs them.
+// Large tests start a browser or Electron, or install pico with cargo and bun builds; only the
+// test:large command runs them.
 export default defineConfig({
   test: {
     include: ["**/*.large.test.{ts,tsx}"],

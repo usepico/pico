@@ -458,6 +458,7 @@ find = '"include": ["files", "exports", "types"],'
 replace = '"include": ["files", "exports", "types", "dependencies", "unlisted"],'
 catcher = { test = 'scripts/knip-rules.test.ts', title = 'passes a plugin exported by name and as default' }
 
+[[mutant]]
 id = 'ui rule: the shared front end is open to a view and a ./ui entry'
 file = 'scripts/imports/ui-reaches.ts'
 find = '@usepico\/ui-page|'

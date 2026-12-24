@@ -318,3 +318,45 @@ file = 'plugins/composer-ui/src/ui/held-images.ts'
 find = 'yield* Effect.addFinalizer(() => release([...held.keys()]));'
 replace = ''
 catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'give up their files when the composer goes away' }
+
+[[mutant]]
+id = 'composer-ui: a dropped image is not attached'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'onEmit: ({ files }) => ComposerMessage.Attached({ files }),'
+replace = 'onEmit: () => undefined,'
+catcher = { test = 'plugins/ui/desktop/src/sent-images.large.test.ts', harness = 'vitest-large', title = 'sends a pasted, a dropped and a picked image with the text in one user message, shows them above it within 320 px and the row, also after pico and the window restart, and deletes them with the session' }
+
+[[mutant]]
+id = 'composer-ui: only one file can be picked at a time'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'multiple: "",'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/sent-images.large.test.ts', harness = 'vitest-large', title = 'sends a file as it is up to what one message to pico holds and a larger one scaled down, on the connection it has, and refuses a large file that is no picture' }
+
+[[mutant]]
+id = 'composer-ui: an image too large for one message goes as it is'
+file = 'plugins/composer-ui/src/ui/uploadable.ts'
+find = 'file.size <= uploadLimit ? bytesOf(file) : scaledDown(file);'
+replace = 'bytesOf(file);'
+catcher = { test = 'plugins/ui/desktop/src/sent-images.large.test.ts', harness = 'vitest-large', title = 'sends a file as it is up to what one message to pico holds and a larger one scaled down, on the connection it has, and refuses a large file that is no picture' }
+
+[[mutant]]
+id = 'composer-ui: the upload limit leaves no room for the fields of the call'
+file = 'plugins/composer-ui/src/ui/uploadable.ts'
+find = 'const callFields = 4 * 1024;'
+replace = 'const callFields = 0;'
+catcher = { test = 'plugins/ui/desktop/src/sent-images.large.test.ts', harness = 'vitest-large', title = 'sends a file as it is up to what one message to pico holds and a larger one scaled down, on the connection it has, and refuses a large file that is no picture' }
+
+[[mutant]]
+id = 'composer-ui: a large image is encoded again at its own size'
+file = 'plugins/composer-ui/src/ui/uploadable.ts'
+find = 'Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height))'
+replace = '1'
+catcher = { test = 'plugins/ui/desktop/src/sent-images.large.test.ts', harness = 'vitest-large', title = 'sends a file as it is up to what one message to pico holds and a larger one scaled down, on the connection it has, and refuses a large file that is no picture' }
+
+[[mutant]]
+id = 'composer-ui: a connection that drops while pico adds an image refuses the image'
+file = 'plugins/composer-ui/src/ui/commands.ts'
+find = 'Effect.catchTag("Offline", () => Effect.void),'
+replace = 'Effect.mapError((failed) => ({ message: failedText(failed) })),'
+catcher = { test = 'plugins/ui/desktop/src/sent-images.large.test.ts', harness = 'vitest-large', title = 'keeps an image whose connection drops while pico adds it, and a message with it whose connection drops after pico recorded it, which Retry clears without a second entry' }

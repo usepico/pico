@@ -750,3 +750,24 @@ file = 'plugins/conversation-ui/src/ui/user-row.ts'
 find = 'h.p.class(styles.missing).children("The image is not available")'
 replace = 'h.p.class(styles.missing)'
 catcher = { test = 'plugins/conversation-ui/src/sent-images.test.ts', title = 'says that the image is not available while no plugin draws images' }
+
+[[mutant]]
+id = 'conversation-ui: a sent image is as tall as its width lets it be'
+file = 'plugins/conversation-ui/src/ui/user-row.module.css'
+find = 'max-width: min(80%, var(--image-width));'
+replace = 'max-width: 80%;'
+catcher = { test = 'plugins/ui/desktop/src/sent-images.large.test.ts', harness = 'vitest-large', title = 'sends a pasted, a dropped and a picked image with the text in one user message, shows them above it within 320 px and the row, also after pico and the window restart, and deletes them with the session' }
+
+[[mutant]]
+id = 'conversation-ui: a sent message stands on the left'
+file = 'plugins/conversation-ui/src/ui/user-row.module.css'
+find = 'align-items: flex-end;'
+replace = 'align-items: flex-start;'
+catcher = { test = 'plugins/ui/desktop/src/sent-images.large.test.ts', harness = 'vitest-large', title = 'sends a pasted, a dropped and a picked image with the text in one user message, shows them above it within 320 px and the row, also after pico and the window restart, and deletes them with the session' }
+
+[[mutant]]
+id = 'conversation-ui: the line of an image that could not be loaded is as narrow as the image'
+file = 'plugins/conversation-ui/src/ui/user-row.module.css'
+find = '.image:has([role]) {'
+replace = '.image:has([data-none]) {'
+catcher = { test = 'plugins/ui/desktop/src/sent-images.large.test.ts', harness = 'vitest-large', title = 'keeps a message with an image that was attached and sent while pico is away, and sends it once by Retry when pico is back; an image whose file is gone shows and goes to the model as a line that says so' }

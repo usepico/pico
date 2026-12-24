@@ -13,6 +13,9 @@ import { FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts
 const s1 = "01KDVDNA006WS0A7AS7VS1T4S1";
 const model = { provider: "anthropic", model: "claude-fable-5" };
 
+const jsonOf = (value: unknown) =>
+  Effect.orDie(Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown))(value));
+
 const project = Effect.gen(function* () {
   const home = yield* picoHomeWith();
   const daemon = yield* startDaemon(home);
@@ -34,7 +37,8 @@ const save = (path: string, data: Uint8Array) =>
     path,
   );
 
-// The window with the conversation of s1 open, and the size of each message it sends pico/server.
+// The window, the size of each message it sends pico/server on each connection, and how many of its
+// calls of pico/images/add were answered.
 const launch = (home: string, userData: string) =>
   Effect.gen(function* () {
     const window = yield* openApp(yield* BuiltApp, {
@@ -43,12 +47,25 @@ const launch = (home: string, userData: string) =>
       env: envWith(yield* tempDir),
     });
     const sockets: Array<Array<number>> = [];
+    const adds = { answered: 0 };
     window.page.on("websocket", (socket) => {
       const sizes: Array<number> = [];
       sockets.push(sizes);
-      socket.on("framesent", ({ payload }) => sizes.push(payload.length));
+      const adding = new Set<string>();
+      socket.on("framesent", ({ payload }) => {
+        sizes.push(payload.length);
+        const [, id] =
+          /"id":(\d+),"tag":"Call".*?"action":"pico\/images\/add"/u.exec(
+            String(payload).slice(0, 1_000),
+          ) ?? [];
+        if (id !== undefined) adding.add(id);
+      });
+      socket.on("framereceived", ({ payload }) => {
+        for (const [, id = ""] of String(payload).matchAll(/"_tag":"Exit","requestId":(\d+)/gu))
+          if (adding.has(id)) adds.answered += 1;
+      });
     });
-    return { window, sockets };
+    return { window, sockets, adds };
   });
 
 const openSession = (window: Window) =>
@@ -174,6 +191,19 @@ const padded = (png: Uint8Array, size: number) => {
   return bytes;
 };
 
+// Random pixels, whose PNG is about as large as the pixels are.
+const noise = (width: number, height: number) => {
+  const bytes = new Uint8Array(width * height * 3);
+  for (let at = 0; at < bytes.length; at += 65_536)
+    crypto.getRandomValues(bytes.subarray(at, at + 65_536));
+  const byte = (x: number, y: number, channel: number) => bytes[(y * width + x) * 3 + channel] ?? 0;
+  return {
+    width,
+    height,
+    pixel: (x: number, y: number) => [byte(x, y, 0), byte(x, y, 1), byte(x, y, 2)] as const,
+  };
+};
+
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   excludeTestServices: true,
   timeout: "3 minutes",
@@ -220,7 +250,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           limit: 100,
         })) as { readonly entries: ReadonlyArray<{ readonly kind: string }> };
         const input = entries.find(({ kind }) => kind === "input");
-        expect(Schema.encodeSync(Schema.UnknownFromJsonString)(input).length).toBeLessThan(1_500);
+        expect((yield* jsonOf(input)).length).toBeLessThan(1_500);
 
         yield* quit(window);
         yield* daemon.stop;
@@ -256,19 +286,25 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         expect(sizes()[0]).toBeLessThanOrEqual(message);
 
         const shot = yield* save(`${dir}/shot.png`, padded(png, largest + 1));
-        const noise = yield* save(`${dir}/noise.png`, padded(png.subarray(0, 40), largest + 1));
-        yield* pick(window, [shot, noise]);
+        const grain = yield* save(`${dir}/grain.png`, yield* drawn(noise(2700, 1800)));
+        const torn = yield* save(`${dir}/torn.png`, padded(png.subarray(0, 40), largest + 1));
+        yield* pick(window, [shot, torn, grain]);
         const refusal = window.page.getByText(
-          "noise.png could not be attached: the image could not be decoded",
+          "torn.png could not be attached: the image could not be decoded",
           { exact: true },
         );
         yield* promise(() => refusal.waitFor({ timeout: 20_000 }));
-        yield* settled(attached(window), (names) => names.join() === "fits.png,shot.png");
+        const names = ["fits.png", "shot.png", "grain.png"];
+        yield* settled(attached(window), (shown) => shown.join() === names.join());
         yield* click(window.page.locator("form"), "Send");
-        yield* requested(home.requests, 1);
-        expect(
-          (yield* askedIn(home.requests, 0)).filter((part) => /^\d/u.test(part ?? "")),
-        ).toStrictEqual(["1568x784", "1568x784"]);
+        yield* promise(async () => {
+          while (home.requests.length === 0) await Bun.sleep(50);
+        });
+        expect((yield* askedIn(home.requests, 0)).slice(1)).toStrictEqual([
+          "1568x784",
+          "1568x784",
+          "1568x1045",
+        ]);
         expect(sizes().filter((size) => size > message * 0.9)).toHaveLength(1);
         expect([sockets.length, yield* statusOf(window)]).toStrictEqual([1, "Connected"]);
       }).pipe(Effect.scoped),
@@ -281,7 +317,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
       Effect.gen(function* () {
         const { home, script, dir } = yield* project;
         const proxy = yield* droppingProxy(home.home);
-        const { window } = yield* launch(proxy.home, yield* tempDir);
+        const { window, adds } = yield* launch(proxy.home, yield* tempDir);
         yield* openSession(window);
         const added = exists(`${home.home}/data/@usepico/images/${s1}`);
         yield* proxy.holdAnswers;
@@ -295,7 +331,6 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           0,
         );
 
-        // The image is added again before the answers are held, so that only the send is on its way.
         const inputs = Effect.map(
           script("pico/transcript/read", { session: s1, limit: 100 }),
           (read) =>
@@ -307,10 +342,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* pick(window, [yield* save(`${dir}/tall.png`, yield* drawn(quarters(30, 90)))]);
         yield* settled(attached(window), (names) => names.length === 2);
         yield* click(window.page.locator("form"), "Remove dot.png");
-        const files = promise(async () => [
-          ...new Bun.Glob("*").scanSync(`${home.home}/data/@usepico/images/${s1}`),
-        ]);
-        yield* settled(files, (kept) => kept.length === 2);
+        // The send then waits for no answer to an add, so the one held back is its own.
+        yield* settled(
+          Effect.sync(() => adds.answered),
+          (answered) => answered === 1,
+        );
         yield* proxy.holdAnswers;
         yield* click(window.page.locator("form"), "Send");
         yield* settled(inputs, (count) => count === 1);
@@ -364,10 +400,11 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const line = "The image could not be loaded: the image file is missing or damaged";
         const shown = window.page.getByLabel("User", { exact: true }).getByText(line);
         yield* promise(() => shown.waitFor({ timeout: 10_000 }));
+        expect((yield* boxOf(shown)).width).toBeGreaterThan(200);
         yield* promise(() => fieldOf(window).fill("and now?"));
         yield* promise(() => fieldOf(window).press("Enter"));
         yield* requested(home.requests, 2);
-        expect(Schema.encodeSync(Schema.UnknownFromJsonString)(home.requests[1]?.body)).toContain(
+        expect(yield* jsonOf(home.requests[1]?.body)).toContain(
           "[Image not sent: the image file is missing or damaged.]",
         );
       }).pipe(Effect.scoped),

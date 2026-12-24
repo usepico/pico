@@ -5,7 +5,7 @@ import * as Schema from "effect/Schema";
 import { tempDir } from "@usepico/kernel/testing";
 import { droppingProxy } from "../test/dropping-proxy.ts";
 import { BuiltApp, envWith, openApp, type Window } from "../test/electron.ts";
-import { click, openFromMenu, panels, promise, settled, texts } from "../test/layout-window.ts";
+import { openFromMenu, panels, promise, settled, texts } from "../test/layout-window.ts";
 import { FirstParty, picoHomeWith, replyTo, scriptOn, startDaemon } from "../test/pico.ts";
 
 const session = "01KDVDNA006WS0A7AS7VS1T4S1";
@@ -42,12 +42,15 @@ const callsOf = ({ page }: Window) =>
     return calls;
   });
 
+const statusOf = ({ page }: Window) =>
+  promise(() => page.locator("#root").getByRole("status").innerText());
+
 layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   excludeTestServices: true,
   timeout: "3 minutes",
 })("a conversation whose connection drops in the desktop window", (it) => {
   it.effect(
-    "stays live after a drop with no call open, and after a drop between pico recording a message and the window getting the answer, which shows the message as unsent and leaves it recorded and shown once when it is sent again",
+    "stays live after a drop with no call open, and after a drop between pico recording a message and the window getting the answer, which leaves the message recorded and shown once, and not as unsent once the window is connected again",
     () =>
       Effect.gen(function* () {
         const home = yield* picoHomeWith();
@@ -107,15 +110,15 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => field.press("Enter"));
         yield* settled(recorded, (sent) => sent.length === 4);
         yield* proxy.drop;
+        yield* settled(statusOf(window), (status) => status === "Disconnected");
+        yield* settled(statusOf(window), (status) => status === "Connected");
         const unsent = conversation.getByLabel("Unsent message");
-        yield* promise(() => unsent.getByText("during the drop").waitFor({ timeout: 10_000 }));
+        yield* promise(() => unsent.waitFor({ state: "detached", timeout: 3_000 }));
         yield* answered("during the drop");
+        expect(calls.filter(({ action }) => action === "pico/loop/send")).toStrictEqual([
+          { action: "pico/loop/send", answered: false },
+        ]);
 
-        yield* click(unsent, "Retry");
-        yield* settled(
-          Effect.sync(() => calls.filter(({ action }) => action === "pico/loop/send")),
-          (sends) => sends.length === 2 && sends[1]?.answered === true,
-        );
         yield* sendElsewhere("003", "after the drop");
         yield* answered("after the drop");
         expect(yield* promise(() => unsent.count())).toBe(0);

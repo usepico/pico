@@ -2079,3 +2079,10 @@ replace = '''
 const { plugins } = yield* Effect.orDie(Hooks.run(LoopApi.hooks.off, { session, plugins: [] }));
     yield* Hooks.run(LoopApi.hooks.deleted, { session }, { without: plugins }).pipe('''
 catcher = { test = 'plugins/loop/src/plugins-off.test.ts', title = "still handles the archived and deleted hooks of the session" }
+
+[[mutant]]
+id = "loop: plugins-off answers that no plugin is off"
+file = 'plugins/loop/src/index.ts'
+find = 'run: ({ session }) => pluginsOff(session)'
+replace = 'run: () => Effect.succeed([])'
+catcher = { test = 'plugins/loop/src/plugins-off.test.ts', title = "handles no request, reply or tool call of that session, while other plugins do, and handles those of another session" }

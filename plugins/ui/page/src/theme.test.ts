@@ -24,6 +24,7 @@ const loaded = (
   context: Context.empty(),
   replaces: Context.empty(),
   tabs: [],
+  sidebars: [],
   hooks: theme === undefined ? [] : [Theme.on("filter", theme)],
   stylesheet,
   hold: Effect.succeed(true),

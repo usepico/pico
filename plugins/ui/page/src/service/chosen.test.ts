@@ -21,6 +21,7 @@ const plugin = (
     context: built("features", own),
     replaces: built("replaces", replaces),
     tabs: [],
+    sidebars: [],
     hooks: [],
     stylesheet: "",
     hold: Effect.succeed(true),

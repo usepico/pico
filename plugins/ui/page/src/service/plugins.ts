@@ -22,9 +22,9 @@ import { Daemon, Entries, Layout, type UiHook, UiPlugin } from "@usepico/ui/clie
 import { Connection } from "./connection.ts";
 import { loadedFrom } from "./loaded.ts";
 
-// What the window reads of a Feature a plugin lists in its tabs. Feature.Any takes no Feature whose
+// What the window reads of a Feature a plugin lists in its tabs or sidebars. Feature.Any takes no Feature whose
 // props are required.
-type TabFeature = Pick<Feature.Any, typeof Feature.TypeId | "props">;
+export type OfferedFeature = Pick<Feature.Any, typeof Feature.TypeId | "props">;
 
 type Bundle = (typeof UiApi.actions.list.output.Type)[number];
 
@@ -33,7 +33,8 @@ export type Plugin =
       readonly _tag: "Loaded";
       readonly context: Context.Context<never>;
       readonly replaces: Context.Context<never>;
-      readonly tabs: ReadonlyArray<TabFeature>;
+      readonly tabs: ReadonlyArray<OfferedFeature>;
+      readonly sidebars: ReadonlyArray<OfferedFeature>;
       readonly hooks: ReadonlyArray<UiHook.Handler>;
       readonly stylesheet: string;
       // Keeps the plugin's layer open until the caller's scope closes; false once the plugin has
@@ -223,6 +224,7 @@ export class Plugins extends Context.Service<
               context,
               replaces,
               tabs: ui.tabs,
+              sidebars: ui.sidebars,
               hooks: ui.hooks,
               stylesheet: stylesheetOf(exports),
               hold: lease.hold,

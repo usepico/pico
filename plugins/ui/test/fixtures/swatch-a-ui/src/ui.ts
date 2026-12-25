@@ -26,4 +26,5 @@ const SwatchView = Html.component({
 export default UiPlugin.define(UiPlugin.api("acme/swatch-a-ui", { features: [Swatch] }), {
   features: Swatch.toLayer(SwatchView),
   tabs: [Swatch],
+  sidebars: [Swatch],
 });

@@ -82,6 +82,7 @@ const show = Effect.gen(function* () {
     plugin: "pico/workspaces-ui" as Plugin["plugin"],
     context: Context.empty(),
     tabs: [SessionList],
+    sidebars: [],
   };
   const scope = yield* Scope.make();
   const bar = document.createElement("header");

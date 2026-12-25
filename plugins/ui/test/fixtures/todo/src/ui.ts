@@ -167,4 +167,5 @@ export default UiPlugin.define(TodoUi, {
     TodoEdit.toLayer(Edit),
   ).pipe(Layer.provideMerge(Layer.mergeAll(todos, addTodo))),
   tabs: [TodoList],
+  sidebars: [TodoList],
 });

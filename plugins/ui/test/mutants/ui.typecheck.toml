@@ -130,3 +130,21 @@ replace = ''
 catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'typecheck', lines = [
   "  replaces: Item.toLayer(FancyItem),",
 ] }
+
+[[mutant]]
+id = 'ui client: sidebars may be anything'
+file = 'plugins/ui/src/ui-plugin.ts'
+find = 'readonly sidebars?: ReadonlyArray<Feature.Any>;'
+replace = 'readonly sidebars?: ReadonlyArray<unknown>;'
+catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'typecheck', lines = [
+  '  // @ts-expect-error sidebars that are not Features',
+] }
+
+[[mutant]]
+id = 'ui client: sidebars may need props their menu cannot give'
+file = 'plugins/ui/src/ui-plugin.ts'
+find = 'readonly sidebars?: ReadonlyArray<Feature.Any>;'
+replace = 'readonly sidebars?: ReadonlyArray<Contract>;'
+catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'typecheck', lines = [
+  '  // @ts-expect-error a sidebar whose props need an id, which its menu cannot give',
+] }

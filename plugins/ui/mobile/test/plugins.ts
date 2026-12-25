@@ -35,6 +35,7 @@ export const todoOver = (requests: Queue.Enqueue<OpenRequest>) =>
       context,
       replaces: Context.empty(),
       tabs: TodoUi.default.tabs,
+      sidebars: TodoUi.default.sidebars,
       hooks: [],
       stylesheet: "",
       hold: Effect.succeed(true),

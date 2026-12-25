@@ -215,3 +215,17 @@ replace = '''
       value: Schema.Void,
       onFailure: "fail",'''
 catcher = { test = 'packages/kernel/src/boot/started.test.ts', title = 'skips a handler that fails, throws, or runs past its timeout' }
+
+[[mutant]]
+id = 'kernel: Hooks.run runs the handlers of the plugins in without'
+file = 'packages/kernel/src/hooks/hooks.ts'
+find = '.filter(({ owner }) => !without.includes(owner))'
+replace = ''
+catcher = { test = 'packages/kernel/src/hooks/hooks.test.ts', title = 'runs the handlers of every plugin but those it lists, so one that would fail a fail hook does not, and a name no plugin has changes nothing' }
+
+[[mutant]]
+id = 'kernel: Hooks.run with without runs only the handlers of the plugins it lists'
+file = 'packages/kernel/src/hooks/hooks.ts'
+find = '!without.includes(owner)'
+replace = '(without.length === 0 || without.includes(owner))'
+catcher = { test = 'packages/kernel/src/hooks/hooks.test.ts', title = 'runs the handlers of every plugin but those it lists, so one that would fail a fail hook does not, and a name no plugin has changes nothing' }

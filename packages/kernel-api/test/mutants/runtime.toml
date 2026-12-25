@@ -301,8 +301,15 @@ catcher = { test = 'packages/kernel-api/src/services.test.ts', title = 'hand eac
 [[mutant]]
 id = 'kernel-api: Hooks.run answers with the value it got'
 file = 'packages/kernel-api/src/hooks.ts'
-find = '    Hooks.use((hooks) => hooks.run(hook, value));'
-replace = '    Hooks.useSync(() => value);'
+find = 'Hooks.use((hooks) => hooks.run(hook, value, options));'
+replace = 'Hooks.useSync(() => value);'
+catcher = { test = 'packages/kernel-api/src/services.test.ts', title = 'hand each call' }
+
+[[mutant]]
+id = 'kernel-api: Hooks.run drops its options'
+file = 'packages/kernel-api/src/hooks.ts'
+find = 'Hooks.use((hooks) => hooks.run(hook, value, options));'
+replace = 'Hooks.use((hooks) => hooks.run(hook, value));'
 catcher = { test = 'packages/kernel-api/src/services.test.ts', title = 'hand each call' }
 
 [[mutant]]

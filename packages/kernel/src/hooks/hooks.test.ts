@@ -18,6 +18,7 @@ import {
   Kernel,
   KernelApi,
   Plugin,
+  PluginName,
   type Uses,
 } from "@usepico/kernel-api";
 import { settle, untilSleeps } from "../../test/boot.ts";
@@ -51,6 +52,12 @@ const HostApi = Plugin.api("test/host", {
     check: Action.command({
       description: "Run the vet hook with the text, and return what it returns or how it failed.",
       input: Schema.Struct({ text: Schema.String }),
+      output: Schema.Json,
+    }),
+    without: Action.command({
+      description:
+        "Run the shape hook and the vet hook with the text, each without the handlers of the plugins, and return what each returns.",
+      input: Schema.Struct({ text: Schema.String, plugins: Schema.Array(PluginName) }),
       output: Schema.Json,
     }),
     guard: Action.command({
@@ -113,6 +120,16 @@ const host = Plugin.define(HostApi, {
             Effect.catchTag("HookFailed", ({ _tag, hook, plugin, message }) =>
               Effect.succeed({ _tag, hook, plugin, message }),
             ),
+          ),
+      },
+      without: {
+        run: ({ text, plugins }) =>
+          Effect.mapError(
+            Effect.all([
+              Hooks.run(HostApi.hooks.shape, text, { without: plugins }),
+              Hooks.run(HostApi.hooks.vet, text, { without: plugins }),
+            ]),
+            (error) => ActionFailed.failed(error.message),
           ),
       },
       guard: {
@@ -479,6 +496,56 @@ describe('a plugin-defined hook with onFailure: "fail"', () => {
           stopped(`it ${mismatched}`),
           stopped("it ran longer than 2s"),
           stopped("the disk is full"),
+        ]);
+      }),
+  );
+});
+
+describe("Hooks.run with without", () => {
+  it.effect(
+    "runs the handlers of every plugin but those it lists, so one that would fail a fail hook does not, and a name no plugin has changes nothing",
+    () =>
+      Effect.gen(function* () {
+        const lines: Lines = [];
+        const outcomes = yield* driven(
+          [
+            entry(
+              Plugin.define(A, {
+                setup: () =>
+                  Effect.andThen(
+                    appending(lines, "a")(),
+                    checking(() => Effect.fail("the disk is full"))(),
+                  ),
+              }),
+            ),
+            entry(
+              Plugin.define(B, {
+                setup: () =>
+                  Effect.andThen(appending(lines, "b")(), checkingAppends(lines, "b vets")()),
+              }),
+            ),
+          ],
+          Effect.forEach([[A.name], [], [C.name]], (plugins) =>
+            Kernel.call(HostApi.actions.without.name, { text: "x", plugins }),
+          ),
+        );
+        const failed = {
+          _tag: "Failure",
+          code: "failed",
+          message: `the hook ${HostApi.hooks.vet.name} failed, because the handler of ${A.name} failed; the details are in pico's log`,
+        };
+        expect(outcomes).toStrictEqual([
+          { _tag: "Success", output: ["x b", "x b vets"] },
+          failed,
+          failed,
+        ]);
+        expect(lines).toStrictEqual([
+          "b saw x",
+          "b vets saw x",
+          "a saw x",
+          "b saw x a",
+          "a saw x",
+          "b saw x a",
         ]);
       }),
   );

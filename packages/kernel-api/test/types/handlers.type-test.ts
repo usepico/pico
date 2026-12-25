@@ -214,11 +214,11 @@ export const unknownStage = Hooks.on(
   { stage: "first" },
 );
 
-// Hooks.run takes the hook and its value, and no options.
+// Hooks.run takes without and none of the options of Hooks.on.
 export const runWithOptions = Hooks.run(
   Declared.hooks.text,
   "text",
-  // @ts-expect-error Hooks.run: options
+  // @ts-expect-error Hooks.run: options of Hooks.on
   { stage: "extend", timeout: Duration.seconds(1) },
 );
 

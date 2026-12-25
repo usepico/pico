@@ -31,7 +31,7 @@ const decisionFor = (table: Readonly<Record<string, unknown>>) =>
 
 describe("pico.toml settings of pico/profiles", () => {
   it.effect(
-    "start it with no profiles or the profiles a table names, and turn it off for a profile name with / or none at all, and for a pattern that is neither an action name nor a plugin name and /*",
+    "start it with no profiles or the profiles a table names, and turn it off for a profile name with / or none at all, for a pattern that is neither an action name nor a plugin name and /*, and for an off that names pico/profiles or no plugin",
     () =>
       Effect.gen(function* () {
         const off = (reason: string) => ({ _tag: "Off", reason: `bad settings: ${reason}` });
@@ -41,7 +41,11 @@ describe("pico.toml settings of pico/profiles", () => {
         const named = {
           profiles: {
             worker: { deny: ["pico/shell/*"] },
-            reviewer: { allow: ["pico/files/*"], deny: ["pico/files/write"] },
+            reviewer: {
+              allow: ["pico/files/*"],
+              deny: ["pico/files/write"],
+              off: ["pico/fold", "acme/missing"],
+            },
           },
         };
         const bad = ["pico/*/read", "pico/files*", "pico/*", "pico/files", "*"];
@@ -52,6 +56,8 @@ describe("pico.toml settings of pico/profiles", () => {
           { profiles: { "": {} } },
           ...bad.map((bad) => ({ profiles: { worker: { deny: [bad] } } })),
           { profiles: { worker: { allow: ["pico/Files/read"] } } },
+          { profiles: { worker: { off: ["pico/fold", "pico/profiles"] } } },
+          { profiles: { worker: { off: ["@usepico/fold"] } } },
         ];
         expect(yield* Effect.forEach(tables, decisionFor)).toStrictEqual([
           { _tag: "Start", settings: {} },
@@ -60,6 +66,10 @@ describe("pico.toml settings of pico/profiles", () => {
           off(`profiles.: ${name}`),
           ...bad.map(() => off(`profiles.worker.deny.0: ${pattern}`)),
           off(`profiles.worker.allow.0: ${pattern}`),
+          off(
+            "profiles.worker.off.1: Expected a plugin name other than pico/profiles, which enforces allow and deny",
+          ),
+          off("profiles.worker.off.0: Expected a plugin name, <scope>/<name> in lowercase kebab"),
         ]);
       }),
   );

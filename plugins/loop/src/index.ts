@@ -15,6 +15,7 @@ import { deletion, refusal } from "./deletion.ts";
 import { deliveryOf, entriesOf, notHeld, type Sender } from "./delivery.ts";
 import { type Input, interrupted, newEntry } from "./entry.ts";
 import type { InputId } from "./input-id.ts";
+import { pluginsOff } from "./plugins-off.ts";
 import { recovery } from "./run/recover.ts";
 import { renderSession } from "./request/render.ts";
 import { driveRun } from "./run/run.ts";
@@ -199,6 +200,7 @@ export const loop = Plugin.define(LoopApi, {
             }),
         },
         render: { run: ({ session }) => renderSession(session) },
+        "plugins-off": { run: ({ session }) => pluginsOff(session) },
         "await-input": {
           timeout: ({ timeout }) => Duration.seconds(timeout + 5),
           run: ({ session, timeout }) =>

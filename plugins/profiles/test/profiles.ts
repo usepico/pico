@@ -35,14 +35,14 @@ const inputs = {
 
 type Turn = keyof typeof inputs;
 
-const NotesApi = Plugin.api("acme/notes", {
+export const NotesApi = Plugin.api("acme/notes", {
   actions: {
     read: Action.query({ description: "Read the notes.", output: Schema.String }),
     write: Action.command({ description: "Write a note.", output: Schema.String }),
   },
 });
 
-const ShellApi = Plugin.api("acme/shell", {
+export const ShellApi = Plugin.api("acme/shell", {
   actions: {
     run: Action.command({ description: "Run a command.", output: Schema.String }),
     history: Action.query({ description: "List the commands that ran.", output: Schema.String }),
@@ -67,7 +67,7 @@ const shellGroup: ToolGroup = {
   ],
 };
 
-const exposing = (group: ToolGroup) =>
+export const exposing = (group: ToolGroup) =>
   Hooks.on(
     ToolsApi.hooks.expose,
     (exposed) => Effect.succeed({ ...exposed, groups: [...exposed.groups, group] }),

@@ -13,6 +13,7 @@ import {
   KernelApi,
   type OnFailure,
   type PluginName,
+  type RunOptions,
 } from "@usepico/kernel-api";
 import { issueOf } from "../failure.ts";
 import type { HookRegistry, Registration } from "./hook-registry.ts";
@@ -84,7 +85,11 @@ export const hooksFor = (
           options,
           services: owner.services,
         }),
-      run: <A, F extends OnFailure>(hook: HookDef<A, string, F>, value: A) =>
+      run: <A, F extends OnFailure>(
+        hook: HookDef<A, string, F>,
+        value: A,
+        { without = [] }: RunOptions = {},
+      ) =>
         // own declares the policy F names; comparing own.onFailure narrows the value, not F.
         Effect.suspend(() => {
           const own = Object.values(owner.hooks).find(({ name }) => name === hook.name);
@@ -96,7 +101,7 @@ export const hooksFor = (
           const schema = own.value as Schema.Codec<A, unknown>;
           return runHook(
             { lingering, under: current, check: checkedBy(schema), onFailure: own.onFailure },
-            registry.handlers(hook.name),
+            registry.handlers(hook.name).filter(({ owner }) => !without.includes(owner)),
             value,
           ).pipe(Effect.catch((broken) => Effect.flip(failedBy(own, broken))));
         }) as Effect.Effect<A, F extends "fail" ? HookFailed : never>,

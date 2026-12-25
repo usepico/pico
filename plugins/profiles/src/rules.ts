@@ -4,8 +4,10 @@ import type { Pattern, Profile, Rules } from "./api.ts";
 const matches = (action: ActionName) => (pattern: Pattern) =>
   pattern.endsWith("/*") ? action.startsWith(pattern.slice(0, -1)) : action === pattern;
 
-export const visible = ({ allow, deny = [] }: Rules, action: ActionName) =>
-  (allow === undefined || allow.some(matches(action))) && !deny.some(matches(action));
+export const visible = ({ allow, deny = [], off = [] }: Rules, action: ActionName) =>
+  (allow === undefined || allow.some(matches(action))) &&
+  !deny.some(matches(action)) &&
+  !off.some((plugin) => action.startsWith(`${plugin}/`));
 
 export interface Defined {
   readonly profiles: ReadonlyMap<string, Profile>;

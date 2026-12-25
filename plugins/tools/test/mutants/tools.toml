@@ -409,15 +409,15 @@ catcher = { test = 'plugins/base/src/order.test.ts', title = "go in priority ord
 [[mutant]]
 id = 'tools: expose on a request gets no cwd'
 file = 'plugins/tools/src/index.ts'
-find = 'current(request.session, request.cwd)'
-replace = 'current(request.session, "")'
+find = 'registryFor(request)'
+replace = 'registryFor({ ...request, cwd: "" })'
 catcher = { test = 'plugins/tools/src/request.test.ts', title = 'runs expose with the session and cwd of each model request and each tool call' }
 
 [[mutant]]
 id = 'tools: expose on a tool call gets no cwd'
 file = 'plugins/tools/src/index.ts'
-find = 'current(value.session, value.cwd)'
-replace = 'current(value.session, "")'
+find = 'registryFor(value)'
+replace = 'registryFor({ ...value, cwd: "" })'
 catcher = { test = 'plugins/tools/src/request.test.ts', title = 'runs expose with the session and cwd of each model request and each tool call' }
 
 [[mutant]]
@@ -663,3 +663,58 @@ replace = '''
       description:
         "What the model reads as'''
 catcher = { test = 'plugins/files/src/readers.test.ts', title = "ends with what the readers read, in the order read asks them, and the model's read of a converted file stores its path without a tag" }
+
+# off: mutants of the plugins that are off for a session
+
+[[mutant]]
+id = "tools: expose runs the handlers of plugins that are off"
+file = 'plugins/tools/src/index.ts'
+find = """
+            { without: off },
+"""
+replace = ""
+catcher = { test = 'plugins/tools/src/plugins-off.test.ts', title = "are not in its requests, do not run when its model calls them, and are unknown to run and search, while another plugin's tools stay" }
+
+[[mutant]]
+id = "tools: an off hook that fails turns no plugin off"
+file = 'plugins/tools/src/index.ts'
+find = 'Actions.call(LoopApi.actions["plugins-off"], { session })'
+replace = 'Effect.orElseSucceed(Actions.call(LoopApi.actions["plugins-off"], { session }), () => [])'
+catcher = { test = 'plugins/tools/src/plugins-off.test.ts', title = "stay hidden with every other tool when the off hook fails: run and search fail" }
+
+[[mutant]]
+id = "tools: a request exposes the tools of plugins that are off"
+file = 'plugins/tools/src/index.ts'
+find = 'registryFor(request)'
+replace = 'registryFor({ ...request, off: [] })'
+catcher = { test = 'plugins/tools/src/plugins-off.test.ts', title = "decides a plugin's system text and tools together in a render, which leaves it out" }
+
+[[mutant]]
+id = "tools: a tool call runs the tool of a plugin that is off"
+file = 'plugins/tools/src/index.ts'
+find = 'registryFor(value)'
+replace = 'registryFor({ ...value, off: [] })'
+catcher = { test = 'plugins/tools/src/plugins-off.test.ts', title = "made for a tool call keeps the tool of a plugin it lists from running" }
+
+[[mutant]]
+id = "tools: a request looks up the plugins that are off again"
+file = 'plugins/tools/src/index.ts'
+find = 'registryFor(request)'
+replace = 'current(request.session, request.cwd)'
+catcher = { test = 'plugins/tools/src/plugins-off.test.ts', title = "decides a plugin's system text and tools together in the request a run sends" }
+
+[[mutant]]
+id = "tools: a tool call looks up the plugins that are off again"
+file = 'plugins/tools/src/index.ts'
+find = 'registryFor(value)'
+replace = 'current(value.session, value.cwd)'
+catcher = { test = 'plugins/tools/src/plugins-off.test.ts', title = "made for a tool call keeps the tool of a plugin it lists from running" }
+
+[[mutant]]
+id = "tools: search has 5 seconds"
+file = 'plugins/tools/src/api.ts'
+find = """
+      timeout: Duration.seconds(30),
+"""
+replace = ""
+catcher = { test = 'plugins/profiles/src/define.test.ts', title = "that take 2.9 seconds to arrive reach pico/tools/search" }

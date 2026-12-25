@@ -517,6 +517,20 @@ replace = 'yield* Effect.forkChild(add(session, image), { startImmediately: true
 catcher = { test = 'plugins/composer-ui/src/drafts.test.ts', title = 'says why pico refused an image while another session showed, without the image, and keeps the others' }
 
 [[mutant]]
+id = "composer-ui: a message that fails after its session was deleted brings the draft back"
+file = 'plugins/composer-ui/src/ui/drafts.ts'
+find = 'fail(draft, message.id, failed)'
+replace = 'fail({ ...withoutMessage(draft, message.id), messages: [message] }, message.id, failed)'
+catcher = { test = 'plugins/ui/page/src/service/drafts/deleted.test.ts', title = "stays away when a message of it fails after the deletion, and its id can have a draft again once pico has a session with it" }
+
+[[mutant]]
+id = "composer-ui: an image another plugin wrote anew is refused in silence"
+file = 'plugins/composer-ui/src/ui/drafts.ts'
+find = 'draft.images.some(({ id }) => id === image.id)'
+replace = 'draft.images.includes(image)'
+catcher = { test = 'plugins/composer-ui/src/drafts.test.ts', title = "says why pico refused an image whose draft another plugin wrote anew meanwhile" }
+
+[[mutant]]
 id = 'composer-ui: a key is shown only once the window told of the change'
 file = 'plugins/composer-ui/src/ui/drafts.ts'
 find = 'show([yield* held.update(session, () => next)]);'

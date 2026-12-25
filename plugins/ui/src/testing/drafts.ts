@@ -25,7 +25,7 @@ export const memoryDrafts = (given: ReadonlyArray<Draft> = []) =>
         );
       show();
       const update = (session: SessionId, change: (draft: Draft) => Draft) => {
-        const draft = change(draftOf(session));
+        const draft = { ...change(draftOf(session)), session };
         drafts.set(session, draft);
         show();
         return draft;
@@ -44,7 +44,12 @@ export const memoryDrafts = (given: ReadonlyArray<Draft> = []) =>
             update(session, (draft) => ({ ...draft, images: [...draft.images, ...images] }));
             return images;
           }),
-        image: (_session, id) => Effect.sync(() => files.get(id) ?? null),
+        image: (session, id) =>
+          Effect.sync(() => {
+            const { images, messages } = draftOf(session);
+            const held = [images, ...messages.map((message) => message.images)].flat();
+            return held.some((image) => image.id === id) ? (files.get(id) ?? null) : null;
+          }),
       });
     }),
   );

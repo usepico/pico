@@ -3,9 +3,10 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
+import { composerDrafts, sendDouble } from "@usepico/composer-ui/testing";
 import { s1 } from "@usepico/conversation-ui/testing";
 import { SessionId } from "@usepico/transcript/api";
-import type { Draft } from "@usepico/ui/client";
+import { Daemon, type Draft, Drafts } from "@usepico/ui/client";
 import { deviceDbAt } from "@usepico/ui-page/testing";
 import { makePico, openWindow, quiet, s2, until, withSessions } from "../../../test/entries.ts";
 
@@ -51,7 +52,7 @@ const draftIn = ({ drafts }: Window, session: SessionId) =>
 
 describe("the draft of a deleted session", () => {
   it.effect(
-    "leaves the device with its image, when the session goes in an open window, where what comes later leaves nothing, and when it went while the window was closed; one of an id pico never had stays, also when it was opened",
+    "leaves the device with its image, when the session goes in an open window and when it went while the window was closed; one of an id pico never had stays, also when it was opened",
     () =>
       Effect.gen(function* () {
         const { pico, open, drafts, images } = yield* device;
@@ -68,11 +69,6 @@ describe("the draft of a deleted session", () => {
         expect(yield* holds(images, 2)).toStrictEqual([s2, never]);
         expect(yield* drafts).toStrictEqual([s2, never]);
         expect((yield* window.drafts.of(s1)).text).toBe("");
-        const late = yield* window.drafts.update(s1, typed("a send that failed"));
-        yield* window.drafts.attach(s1, [png]);
-        yield* quiet;
-        expect([late.text, (yield* window.drafts.of(s1)).images]).toStrictEqual(["", []]);
-        expect(yield* drafts).toStrictEqual([s2, never]);
         yield* window.close;
 
         yield* pico.remove(s2);
@@ -82,6 +78,47 @@ describe("the draft of a deleted session", () => {
         expect(yield* images).toStrictEqual([never]);
         expect((yield* next.drafts.of(s2)).text).toBe("");
         expect((yield* next.drafts.of(never)).text).toBe("hello");
+      }).pipe(Effect.scoped),
+    30_000,
+  );
+
+  it.effect(
+    "stays away when a message of it fails after the deletion, and its id can have a draft again once pico has a session with it",
+    () =>
+      Effect.gen(function* () {
+        const { pico, open, drafts, sessions } = yield* device;
+        const window = yield* open;
+        const one = yield* window.read(window.entries.of(s1));
+        yield* until("s1", () => one.seen.length > 0);
+        const daemon = sendDouble();
+        const answer = yield* daemon.holdSendNext;
+        yield* daemon.answerNext({ _tag: "NoSession" });
+        const composer = yield* composerDrafts.pipe(
+          Effect.provideService(Drafts, window.drafts),
+          Effect.provideService(
+            Daemon,
+            Daemon.of({ call: daemon.call, subscribe: () => Effect.die("no action") as never }),
+          ),
+        );
+        yield* composer.type(s1, "hello");
+        yield* composer.submit(s1);
+        yield* until("the send", () => daemon.sent.length === 1);
+        expect(yield* holds(drafts, 1)).toStrictEqual([s1]);
+
+        yield* pico.remove(s1);
+        yield* until("the end", () => one.ended.length > 0);
+        expect(yield* holds(drafts, 0)).toStrictEqual([]);
+        yield* answer;
+        yield* quiet;
+        const empty = { session: s1, text: "", images: [], messages: [] };
+        expect([yield* window.drafts.of(s1), composer.shown(s1)]).toStrictEqual([empty, empty]);
+        expect([yield* drafts, yield* sessions]).toStrictEqual([[], []]);
+
+        yield* one.leave;
+        yield* pico.create(s1);
+        yield* composer.type(s1, "again");
+        expect(yield* holds(drafts, 1)).toStrictEqual([s1]);
+        expect(composer.shown(s1).text).toBe("again");
       }).pipe(Effect.scoped),
     30_000,
   );

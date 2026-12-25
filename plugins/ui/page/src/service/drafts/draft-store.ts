@@ -54,7 +54,7 @@ const leftBehind = ({
 export class DraftStore extends Context.Service<
   DraftStore,
   Context.Service.Shape<typeof Drafts> & {
-    // Removes the drafts of sessions pico deleted, for good: a later change of one does nothing.
+    // Removes the drafts of sessions pico deleted.
     readonly forget: (sessions: ReadonlyArray<SessionId>) => Effect.Effect<void, SqlError.SqlError>;
   }
 >()("pico/ui-page/DraftStore") {
@@ -67,80 +67,70 @@ export class DraftStore extends Context.Service<
         const stored = yield* Effect.catch(table.all, (error) =>
           Effect.as(Effect.logWarning("the stored drafts could not be read", error), []),
         );
-        let drafts: ReadonlyMap<SessionId, Draft> = new Map(
+        const drafts = new Map<SessionId, Draft>(
           stored
             .map(leftBehind)
             .filter((draft) => !isEmpty(draft))
             .map((draft) => [draft.session, draft]),
         );
         const draftOf = (session: SessionId) => drafts.get(session) ?? emptyOf(session);
-        const shown = yield* PubSub.unbounded<ReadonlyArray<Draft>>({ replay: 1 });
-        const show = (next: ReadonlyMap<SessionId, Draft>) => {
-          drafts = next;
-          PubSub.publishUnsafe(shown, [...next.values()]);
-        };
-        show(drafts);
+        // A slow reader gets the newest drafts, not each state before them.
+        const shown = yield* PubSub.sliding<ReadonlyArray<Draft>>({ capacity: 1, replay: 1 });
+        const show = Effect.suspend(() => PubSub.publish(shown, [...drafts.values()]));
+        yield* show;
 
-        // Every draft whose newest state the database has not confirmed.
+        // Every draft whose newest state or images the database does not hold yet, also after a write
+        // that failed.
         const unwritten = new Map<SessionId, Draft>();
         // The images whose bytes the database does not hold yet.
         const files = new Map<DraftImageId, File>();
-        const deleted = new Set<SessionId>();
 
         // One write at a time, in the order of the changes.
-        const writes = yield* Queue.unbounded<Effect.Effect<unknown, SqlError.SqlError>>();
-        yield* Queue.take(writes).pipe(
-          Effect.flatten,
-          Effect.catchCause((cause) => Effect.logWarning("a draft could not be stored", cause)),
-          Effect.forever,
-          Effect.forkScoped,
-        );
-        // Stores the newest state, so the writes of the changes made meanwhile find nothing to do.
-        const write = (session: SessionId) =>
+        const writes = yield* Queue.unbounded<Effect.Effect<unknown>>();
+        yield* Queue.take(writes).pipe(Effect.flatten, Effect.forever, Effect.forkScoped);
+        const store = (draft: Draft) =>
           Effect.gen(function* () {
-            const draft = unwritten.get(session);
-            if (draft === undefined) return;
-            yield* table.save(draft).pipe(
-              Effect.ensuring(
-                Effect.sync(() => {
-                  if (unwritten.get(session) === draft) unwritten.delete(session);
-                }),
-              ),
-            );
+            yield* table.save(draft);
             for (const { id } of imagesOf(draft)) {
               const file = files.get(id);
               if (file === undefined) continue;
               const bytes = yield* Effect.promise(() => file.arrayBuffer());
-              yield* table.addImage(session, id, file.type, new Uint8Array(bytes));
+              yield* table.addImage(draft.session, id, file.type, new Uint8Array(bytes));
               files.delete(id);
             }
+            if (unwritten.get(draft.session) === draft) unwritten.delete(draft.session);
           });
+        // Stores the newest state, so the writes of the changes made meanwhile find nothing to do.
+        const write = Effect.gen(function* () {
+          for (const draft of unwritten.values())
+            yield* Effect.catchCause(store(draft), (cause) =>
+              Effect.logWarning("a draft could not be stored", cause),
+            );
+        });
         yield* leaving.run(() => [...unwritten.values()].map(table.save));
 
         // Nothing here waits, so a caller that sets what it shows next does both in the task of the key.
-        const change = (session: SessionId, to: (draft: Draft) => Draft): Draft => {
-          if (deleted.has(session)) return emptyOf(session);
-          const before = draftOf(session);
-          const draft = to(before);
-          const named = new Set(imagesOf(draft).map(({ id }) => id));
-          for (const { id } of imagesOf(before)) if (!named.has(id)) files.delete(id);
-          const next = new Map(drafts);
-          if (isEmpty(draft)) next.delete(session);
-          else next.set(session, draft);
-          show(next);
-          unwritten.set(session, draft);
-          Queue.offerUnsafe(writes, write(session));
-          return draft;
-        };
+        const change = (session: SessionId, to: (draft: Draft) => Draft) =>
+          Effect.suspend(() => {
+            const before = draftOf(session);
+            const draft = { ...to(before), session };
+            const named = new Set(imagesOf(draft).map(({ id }) => id));
+            for (const { id } of imagesOf(before)) if (!named.has(id)) files.delete(id);
+            if (isEmpty(draft)) drafts.delete(session);
+            else drafts.set(session, draft);
+            unwritten.set(session, draft);
+            Queue.offerUnsafe(writes, write);
+            return Effect.as(show, draft);
+          });
 
         const forget = (sessions: ReadonlyArray<SessionId>) =>
           Effect.gen(function* () {
-            const next = new Map(drafts);
             for (const session of sessions) {
-              deleted.add(session);
-              next.delete(session);
+              for (const { id } of imagesOf(draftOf(session))) files.delete(id);
+              drafts.delete(session);
+              unwritten.delete(session);
             }
-            show(next);
+            yield* show;
             const done = yield* Deferred.make<void, SqlError.SqlError>();
             yield* Queue.offer(writes, Deferred.into(Effect.asVoid(table.forget(sessions)), done));
             yield* Deferred.await(done);
@@ -149,19 +139,23 @@ export class DraftStore extends Context.Service<
         return DraftStore.of({
           all: Stream.fromPubSub(shown),
           of: (session) => Effect.sync(() => draftOf(session)),
-          update: (session, to) => Effect.sync(() => change(session, to)),
+          update: change,
           attach: (session, given) =>
-            Effect.sync(() => {
+            Effect.suspend(() => {
               const images = given.map((file) => {
                 const id = DraftImageId.make(SecureRandom.uuidV4Unsafe());
                 files.set(id, file);
                 return { id, name: file.name };
               });
-              change(session, (draft) => ({ ...draft, images: [...draft.images, ...images] }));
-              return images;
+              return Effect.as(
+                change(session, (draft) => ({ ...draft, images: [...draft.images, ...images] })),
+                images,
+              );
             }),
           image: (session, id) =>
             Effect.suspend(() => {
+              if (!imagesOf(draftOf(session)).some((image) => image.id === id))
+                return Effect.succeed(null);
               const file = files.get(id);
               return file !== undefined
                 ? Effect.succeed(file)

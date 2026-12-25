@@ -15,8 +15,8 @@ import { Change, ChangeDraft, drafts, SessionDraft } from "../ui/drafts.ts";
 
 export { default as composerUi } from "@usepico/composer-ui/ui";
 
-// What the composers of a window change and show its drafts through. type is the body of the Command
-// that a key in the field runs.
+// What the composers of a window change and show its drafts through. type and submit are the bodies of
+// the Commands that a key in the field and Enter run.
 export const composerDrafts = Effect.map(Layer.build(drafts), (context) => ({
   type: (session: SessionId, text: string) =>
     Context.get(
@@ -26,6 +26,11 @@ export const composerDrafts = Effect.map(Layer.build(drafts), (context) => ({
       session,
       change: Change.Typed({ text }),
     }) as Effect.Effect<unknown>,
+  submit: (session: SessionId) =>
+    Context.get(
+      context,
+      ChangeDraft,
+    )({ session, change: Change.Submitted() }) as Effect.Effect<unknown>,
   shown: (session: SessionId) =>
     Context.get(context, AtomRegistry.AtomRegistry).get(SessionDraft.family(session)),
 }));

@@ -213,10 +213,50 @@ describe("the drafts of a window", () => {
         expect(yield* drafts.of(s1)).toStrictEqual({ ...one, text: "" });
       }).pipe(Effect.scoped),
   );
+
+  it.effect("are given as they are now to a reader that was slow, not each as they were", () =>
+    Effect.gen(function* () {
+      const { drafts, stored } = yield* openDrafts(yield* deviceFile);
+      const seen: Array<ReadonlyArray<string>> = [];
+      const slow = yield* Deferred.make<void>();
+      yield* Stream.runForEach(drafts.all, (all) =>
+        Effect.andThen(
+          Effect.sync(() => seen.push(all.map(({ text }) => text))),
+          Deferred.await(slow),
+        ),
+      ).pipe(Effect.forkScoped);
+      yield* stored;
+      for (const text of ["a", "ab", "abc"]) yield* drafts.update(s1, typed(text));
+      yield* stored;
+      yield* Deferred.succeed(slow, undefined);
+      yield* stored;
+      yield* drafts.update(s1, typed("abcd"));
+      yield* stored;
+      expect(seen).toStrictEqual([[], ["abc"], ["abcd"]]);
+    }).pipe(Effect.scoped),
+  );
 });
 
 describe("a change of a draft", () => {
-  it.effect("is all a plugin can make: it cannot forget a session's draft for good", () =>
+  it.effect("stays with its session, also when it answers the draft of another", () =>
+    Effect.gen(function* () {
+      const file = yield* deviceFile;
+      const first = yield* openDrafts(file);
+      yield* first.drafts.update(s1, typed("of s1"));
+      const other = yield* first.drafts.of(s1);
+      expect((yield* first.drafts.update(s2, () => other)).session).toBe(s2);
+      const both = [
+        { session: s1, text: "of s1", images: [], messages: [] },
+        { session: s2, text: "of s1", images: [], messages: [] },
+      ];
+      expect(yield* allOf(first)).toStrictEqual(both);
+      yield* first.stored;
+      yield* first.close;
+      expect(yield* allOf(yield* openDrafts(file))).toStrictEqual(both);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("is all a plugin can make: it cannot forget a session's draft", () =>
     Effect.gen(function* () {
       const { drafts } = yield* openDrafts(yield* deviceFile);
       expect(Object.keys(drafts).toSorted()).toStrictEqual([
@@ -309,10 +349,12 @@ describe("a change of a draft", () => {
           ...draft,
           images: draft.images.filter((image) => image !== a),
         }));
+        expect(yield* textOf(window, s1, a)).toBeNull();
+        expect(yield* textOf(window, s2, b)).toBeNull();
+        expect(yield* textOf(window, s1, b)).toBe("image/png: b");
         yield* stored;
         const left = [b, c].flatMap((image) => image ?? []);
         expect(yield* images).toStrictEqual(ids([...left, ...others]));
-        expect(yield* textOf(window, s1, a)).toBeNull();
 
         yield* drafts.update(s1, submitted);
         yield* stored;
@@ -361,11 +403,93 @@ describe("a device database that fails", () => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect("starts the window with no drafts when what it holds cannot be read", () =>
+  it.effect(
+    "keeps a draft it could not store for the page that goes and for the next change of any session, with its images",
+    () =>
+      Effect.gen(function* () {
+        const file = yield* deviceFile;
+        const window = yield* openDrafts(file);
+        const { drafts, sql, stored, leave, rows, images } = window;
+        const fails = (table: string) =>
+          sql.unsafe(`CREATE TRIGGER full BEFORE INSERT ON ${table}
+            BEGIN SELECT RAISE(ABORT, 'the disk is full'); END`);
+        yield* fails("device_drafts");
+        yield* drafts.update(s1, typed("hello"));
+        const [a] = yield* drafts.attach(s1, [png("a.png", "a")]);
+        yield* stored;
+        yield* sql`DROP TRIGGER full`;
+        expect(yield* rows).toStrictEqual([]);
+        expect(leave().map((statement) => statement.compile()[1].slice(0, 2))).toStrictEqual([
+          ["a/", s1],
+        ]);
+        yield* drafts.update(s2, typed("later"));
+        yield* stored;
+        expect(yield* rows).toHaveLength(2);
+        expect(leave()).toStrictEqual([]);
+
+        yield* fails("device_draft_images");
+        const [b] = yield* drafts.attach(s1, [png("b.png", "b")]);
+        yield* stored;
+        yield* sql`DROP TRIGGER full`;
+        expect(yield* images).toStrictEqual(ids(a === undefined ? [] : [a]));
+        yield* drafts.update(s2, typed("later on"));
+        yield* stored;
+        yield* window.close;
+        const next = yield* openDrafts(file);
+        expect((yield* next.drafts.of(s1)).text).toBe("hello");
+        expect(yield* textOf(next, s1, a)).toBe("image/png: a");
+        expect(yield* textOf(next, s1, b)).toBe("image/png: b");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("stores the draft of a session while that of another cannot be stored", () =>
+    Effect.gen(function* () {
+      const { drafts, sql, stored, rows } = yield* openDrafts(yield* deviceFile);
+      yield* sql.unsafe(`CREATE TRIGGER stuck BEFORE INSERT ON device_drafts WHEN new.session = '${s1}'
+        BEGIN SELECT RAISE(ABORT, 'the row is stuck'); END`);
+      yield* drafts.update(s1, typed("hello"));
+      yield* drafts.update(s2, typed("later"));
+      yield* stored;
+      expect(yield* rows).toStrictEqual([`${s2}{"text":"later","images":[],"messages":[]}`]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "costs a session only the draft that cannot be read, and none of the others, which stay when the window goes on",
+    () =>
+      Effect.gen(function* () {
+        const file = yield* deviceFile;
+        const first = yield* openDrafts(file);
+        yield* first.drafts.update(s1, typed("hello"));
+        yield* first.drafts.update(s2, typed("later"));
+        yield* first.stored;
+        for (const bad of ['{"text":123,"images":[],"messages":[]}', "no JSON"]) {
+          yield* first.sql`DROP TRIGGER IF EXISTS device_drafts_updated`;
+          yield* first.sql`UPDATE device_drafts SET draft = ${bad} WHERE session = ${s1}`;
+          const next = yield* openDrafts(file);
+          expect((yield* allOf(next))?.map(({ session, text }) => [session, text])).toStrictEqual([
+            [s2, "later"],
+          ]);
+          yield* next.close;
+        }
+        const next = yield* openDrafts(file);
+        yield* next.drafts.update(s1, typed("again"));
+        yield* next.stored;
+        yield* next.close;
+        const last = yield* openDrafts(file);
+        expect((yield* allOf(last))?.map(({ text }) => text).toSorted()).toStrictEqual([
+          "again",
+          "later",
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("starts the window with no drafts when they cannot be read at all", () =>
     Effect.gen(function* () {
       const file = yield* deviceFile;
       const first = yield* openDrafts(file);
-      yield* first.sql`INSERT INTO device_drafts VALUES ('a/', ${s1}, '{"text":1}')`;
+      yield* first.sql`DROP TABLE device_drafts`;
+      yield* first.sql`CREATE TABLE device_drafts (other TEXT)`;
       yield* first.close;
       const next = yield* openDrafts(file);
       expect(yield* allOf(next)).toStrictEqual([]);

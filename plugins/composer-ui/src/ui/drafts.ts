@@ -115,7 +115,7 @@ export const drafts = ChangeDraft.toLayer(
           Failed: ({ message }) =>
             Effect.gen(function* () {
               const attached = yield* take(session, (draft) => [
-                draft.images.includes(image),
+                draft.images.some(({ id }) => id === image.id),
                 withoutImage(draft, image.id),
               ]);
               if (attached)

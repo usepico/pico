@@ -53,7 +53,7 @@ export class Drafts extends Context.Service<
       session: SessionId,
       files: ReadonlyArray<File>,
     ) => Effect.Effect<ReadonlyArray<DraftImage>>;
-    // null when the draft no longer holds the image or its bytes cannot be read.
+    // null when the draft does not hold the image or its bytes cannot be read.
     readonly image: (session: SessionId, id: DraftImageId) => Effect.Effect<Blob | null>;
   }
 >()("pico/ui/Drafts") {}

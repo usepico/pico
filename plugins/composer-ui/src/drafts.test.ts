@@ -411,6 +411,27 @@ describe("a draft the window's Drafts holds already", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect("says why pico refused an image whose draft another plugin wrote anew meanwhile", () =>
+    Effect.gen(function* () {
+      const { daemon, drafts, show } = yield* windowWith((draft) => ({ ...draft, images: [] }));
+      const { element } = yield* show(a);
+      const answer = yield* daemon.holdAddNext;
+      yield* daemon.failAddNext(broken);
+      pick(element, [fileOf("b.png")]);
+      yield* settled(() => daemon.added.length === 1);
+      yield* drafts.update(a, (draft) => ({
+        ...draft,
+        images: draft.images.map(({ id, name }) => ({ id, name })),
+      }));
+      yield* answer;
+      yield* idle;
+      expect([attached(element), refusals(element)]).toStrictEqual([
+        [],
+        ["b.png could not be attached: the image could not be decoded"],
+      ]);
+    }).pipe(Effect.scoped),
+  );
+
   it.effect(
     "shows a message whose window closed before pico answered as unsent, sends it again only on Retry, with its id and image, and drops it on Discard",
     () =>

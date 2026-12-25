@@ -59,10 +59,11 @@ describe("the draft of a deleted session", () => {
         const window = yield* open;
         const one = yield* window.read(window.entries.of(s1));
         const two = yield* window.read(window.entries.of(s2));
+        yield* draftIn(window, never);
         const ghost = yield* window.read(window.entries.of(never));
         yield* until("both sessions", () => one.seen.length > 0 && two.seen.length > 0);
         yield* until("the id pico never had", () => ghost.ended.length > 0);
-        for (const session of [s1, s2, never]) yield* draftIn(window, session);
+        for (const session of [s1, s2]) yield* draftIn(window, session);
         expect(yield* holds(images, 3)).toStrictEqual([s1, s2, never]);
 
         yield* pico.remove(s1);

@@ -1,7 +1,7 @@
 import * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
 import { ImageRef } from "@usepico/images/api";
-import { Action, Hook, Plugin } from "@usepico/kernel-api";
+import { Action, Hook, Plugin, PluginName } from "@usepico/kernel-api";
 import { Message, ModelRef, Reply, Tool, ToolCallId, ToolName } from "@usepico/models/api";
 import { Seq, SessionId } from "@usepico/transcript/api";
 import { Answer, LoopEntry, ReplyImage, SessionModel } from "./entry.ts";
@@ -92,6 +92,13 @@ export const LoopApi = Plugin.api("pico/loop", {
       input: Schema.Struct({ session: SessionId }),
       output: Schema.Union([Rendered, NoSession]),
     }),
+    "plugins-off": Action.query({
+      description:
+        "Answer the plugins that are off for a session now, as the off hook lists them; empty when none is. A plugin that runs a hook of its own to shape a session's requests or tool calls passes the list to Hooks.run as without, as pico/tools does for expose. Fails when a handler of the off hook fails; fail too then, since going on with an empty list turns every plugin back on.",
+      timeout: Duration.seconds(15),
+      input: Schema.Struct({ session: SessionId }),
+      output: Schema.Array(PluginName),
+    }),
     "await-input": Action.query({
       description:
         "Wait for an input to the session, sent with send or notify. Answers Arrived with the seq of the oldest input that no model request with a reply has read, or that came in during the call, at once when one exists. Answers TimedOut when none comes in within timeout seconds. The answer carries no text; the model reads the input as a message of the session.",
@@ -127,9 +134,15 @@ export const LoopApi = Plugin.api("pico/loop", {
     }),
   },
   hooks: {
+    off: Hook.define({
+      description:
+        "Runs before each model request and tool call of a run, and for each pico/loop/render and pico/loop/plugins-off, to collect the plugins that are off for the session. plugins starts empty; extend handlers append to it, and filter handlers may drop from it. A plugin it lists runs no handler of the request, reply and tool-call hooks and of pico/tools/expose. Its handlers of every other hook still run, so it still stops its work and deletes its data for the session, and its actions still answer. A reply gets the list its request got. The list may change between requests: once a plugin that hides or shortens entries is off, the next request carries them again. A handler that cannot tell which plugins are off fails: the run then ends Failed without sending the request or running the call, and render and plugins-off fail. A handler must not call plugins-off or render, or run or search of pico/tools, for the session, since each runs this hook again.",
+      value: Schema.Struct({ session: SessionId, plugins: Schema.Array(PluginName) }),
+      onFailure: "fail",
+    }),
     request: Hook.define({
       description:
-        "Runs before each model request of a run, and for each pico/loop/render, which may find no run open. The value is the session, its cwd, fixed for the run, and the request: model, system parts, tools, and entries, which start as the session's entries in seq order up to the newest the request reads, other plugins' kinds included. Init handlers choose the entries the request starts from, as pico/rewind hides rewound ones. Extend handlers append system parts, tools and entries. last is the seq of the session's newest entry when the loop built the request, also when entries stop before it. An entry a handler adds takes a seq above last, so it never shares a seq with an entry of the session, including one an init handler hid; a returned entry at or below last that does not match one of the entries the hook started with by seq, kind and key fails the request: the run ends Failed and pico/loop/render fails. Filter handlers may drop tools, and drop or change entries. A handler that picks entries by kind keeps the kinds it does not know. The loop sends the system parts sorted by priority, lowest first and ties in append order. The returned entries shape only this request's messages: the loop never writes them and decides the run's next step from the transcript alone.",
+        "Runs before each model request of a run, and for each pico/loop/render, which may find no run open. The value is the session, its cwd, fixed for the run, and the request: model, system parts, tools, and entries, which start as the session's entries in seq order up to the newest the request reads, other plugins' kinds included. No handler of a plugin the off hook lists for the session runs. Init handlers choose the entries the request starts from, as pico/rewind hides rewound ones. Extend handlers append system parts, tools and entries. last is the seq of the session's newest entry when the loop built the request, also when entries stop before it. An entry a handler adds takes a seq above last, so it never shares a seq with an entry of the session, including one an init handler hid; a returned entry at or below last that does not match one of the entries the hook started with by seq, kind and key fails the request: the run ends Failed and pico/loop/render fails. Filter handlers may drop tools, and drop or change entries. A handler that picks entries by kind keeps the kinds it does not know. The loop sends the system parts sorted by priority, lowest first and ties in append order. The returned entries shape only this request's messages: the loop never writes them and decides the run's next step from the transcript alone.",
       value: Schema.Struct({
         session: SessionId,
         cwd: Schema.String,
@@ -143,7 +156,7 @@ export const LoopApi = Plugin.api("pico/loop", {
     }),
     reply: Hook.define({
       description:
-        "Runs for each reply of the model, once it is complete and before the loop writes it or runs its tool calls; a model error does not run it. The value is the session, its cwd as the request hook gets it, the reply's content, and images, which starts empty. A handler appends the images the reply's text shows, one item for each distinct path. The loop stores them with the reply for a client that shows it, sends them to no model, and ignores a change to content. Nobody sees the reply until every handler has answered, so a handler limits its own time and leaves out an image it could not finish. Interrupting or archiving the session interrupts the handler and writes the reply at once without images. When pico stops during the hook the reply is lost, and the resumed run asks the model again.",
+        "Runs for each reply of the model, once it is complete and before the loop writes it or runs its tool calls; a model error does not run it. No handler of a plugin the off hook listed for the reply's request runs. The value is the session, its cwd as the request hook gets it, the reply's content, and images, which starts empty. A handler appends the images the reply's text shows, one item for each distinct path. The loop stores them with the reply for a client that shows it, sends them to no model, and ignores a change to content. Nobody sees the reply until every handler has answered, so a handler limits its own time and leaves out an image it could not finish. Interrupting or archiving the session interrupts the handler and writes the reply at once without images. When pico stops during the hook the reply is lost, and the resumed run asks the model again.",
       value: Schema.Struct({
         session: SessionId,
         cwd: Schema.String,
@@ -154,7 +167,7 @@ export const LoopApi = Plugin.api("pico/loop", {
     }),
     "tool-call": Hook.define({
       description:
-        "Runs for each tool call of a model reply, one at a time in the reply's order, before the next model request. The value is the session, its cwd as the request hook gets it, the call, and result, which starts as null. The handler that runs the call sets result: text, what the model reads; failed; action, the action it called, also when the call failed; output, the action's JSON output on success without the fields text and images came from, left out when text is the whole output; and images, references pico/images/add answered, which the model sees after the text. An extend handler leaves a result already set unchanged; a filter handler may change it. Changing text changes neither output nor images, so a filter handler that must remove something, such as a secret, removes it from each. A call still without a result after the last handler fails, as no plugin ran it. Interrupting the run interrupts the handler.",
+        "Runs for each tool call of a model reply, one at a time in the reply's order, before the next model request. No handler of a plugin the off hook lists for the session runs. The value is the session, its cwd as the request hook gets it, the call, and result, which starts as null. The handler that runs the call sets result: text, what the model reads; failed; action, the action it called, also when the call failed; output, the action's JSON output on success without the fields text and images came from, left out when text is the whole output; and images, references pico/images/add answered, which the model sees after the text. An extend handler leaves a result already set unchanged; a filter handler may change it. Changing text changes neither output nor images, so a filter handler that must remove something, such as a secret, removes it from each. A call still without a result after the last handler fails, as no plugin ran it. Interrupting the run interrupts the handler.",
       value: Schema.Struct({
         session: SessionId,
         cwd: Schema.String,

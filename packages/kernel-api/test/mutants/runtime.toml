@@ -306,6 +306,13 @@ replace = 'Hooks.useSync(() => value);'
 catcher = { test = 'packages/kernel-api/src/services.test.ts', title = 'hand each call' }
 
 [[mutant]]
+id = 'kernel-api: Hooks.run drops its options'
+file = 'packages/kernel-api/src/hooks.ts'
+find = 'Hooks.use((hooks) => hooks.run(hook, value, options));'
+replace = 'Hooks.use((hooks) => hooks.run(hook, value));'
+catcher = { test = 'packages/kernel-api/src/services.test.ts', title = 'hand each call' }
+
+[[mutant]]
 id = 'kernel-api: Hooks.on drops its options'
 file = 'packages/kernel-api/src/hooks.ts'
 find = 'Hooks.use((hooks) => hooks.on(hook, handler, options));'

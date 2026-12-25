@@ -1,9 +1,10 @@
 import * as Effect from "effect/Effect";
-import { ActionFailed, Actions, Hooks } from "@usepico/kernel-api";
+import { ActionFailed, Actions, Hooks, type PluginName } from "@usepico/kernel-api";
 import type { ModelRef } from "@usepico/models/api";
 import { type Seq, type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { LoopApi } from "../api.ts";
 import type { LoopEntry } from "../entry.ts";
+import { pluginsOff } from "../plugins-off.ts";
 import { nothingFolded, type OpenRun } from "./fold.ts";
 import { messagesOf } from "./messages.ts";
 import { catchUp } from "./session-reader.ts";
@@ -27,18 +28,15 @@ export const renderRequest = (
   model: ModelRef,
   entries: ReadonlyArray<LoopEntry>,
   last: Seq,
+  without: ReadonlyArray<PluginName>,
 ) =>
   Effect.gen(function* () {
     const passed = identities(entries);
-    const request = yield* Hooks.run(LoopApi.hooks.request, {
-      session,
-      cwd,
-      model,
-      last,
-      system: [],
-      tools: [],
-      entries,
-    });
+    const request = yield* Hooks.run(
+      LoopApi.hooks.request,
+      { session, cwd, model, last, system: [], tools: [], entries },
+      { without },
+    );
     const added = addedBelow(passed, request.entries, last);
     if (added !== undefined)
       return yield* ActionFailed.failed(
@@ -69,12 +67,14 @@ export const renderSession = (session: SessionId) =>
       return { _tag: "NoSession" } as const;
     }
     const through = throughOf(folded.run, last);
+    const off = yield* pluginsOff(session);
     const request = yield* renderRequest(
       session,
       found.cwd,
       model,
       read.filter(({ seq }) => seq <= through),
       last,
+      off,
     );
     return { ...request, through };
   });

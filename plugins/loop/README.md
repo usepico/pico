@@ -2,4 +2,4 @@
 
 Runs a session: sends its inputs and entries to the session's model, runs the tool calls of each reply, and writes each step to the transcript.
 
-Owns: the entry kinds `model`, `input`, `run-start`, `model-result`, `tool-result`, `resume`, `run-end` and `archive`, the hooks `request`, `reply`, `tool-call`, `archived` and `deleted` under `pico/loop/`, and the terms run, input, notice and archived.
+Owns: the entry kinds `model`, `input`, `run-start`, `model-result`, `tool-result`, `resume`, `run-end` and `archive`, the hooks `off`, `request`, `reply`, `tool-call`, `archived` and `deleted` under `pico/loop/`, and the terms run, input, notice and archived.

@@ -1,12 +1,13 @@
 import * as Cause from "effect/Cause";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
-import { Actions, Hooks } from "@usepico/kernel-api";
+import { Actions, Hooks, type PluginName } from "@usepico/kernel-api";
 import { type CallPart, ModelsApi, type Reply } from "@usepico/models/api";
 import { type Seq, TranscriptApi } from "@usepico/transcript/api";
 import { LoopApi } from "../api.ts";
 import { type LoopEntry, newEntry, type RunEnd } from "../entry.ts";
 import { type Folded, hasWaitingInput, nothingFolded, type OpenRun } from "../request/fold.ts";
+import { pluginsOff } from "../plugins-off.ts";
 import { nextStep } from "./next-step.ts";
 import { renderRequest } from "../request/render.ts";
 import type { HeldReplies } from "./held-replies.ts";
@@ -67,12 +68,11 @@ export const driveRun = (run: Run, next: (run: Run) => Effect.Effect<void>, held
 
   const answerCall = (cwd: string, { id, name, input }: CallPart) =>
     Effect.gen(function* () {
-      const { result } = yield* Hooks.run(LoopApi.hooks["tool-call"], {
-        session,
-        cwd,
-        call: { id, name, input },
-        result: null,
-      });
+      const { result } = yield* Hooks.run(
+        LoopApi.hooks["tool-call"],
+        { session, cwd, call: { id, name, input }, result: null },
+        { without: yield* pluginsOff(session) },
+      );
       const { failed, text, action, output, images } = result ?? {
         failed: true,
         text: `no plugin ran the tool ${name}`,
@@ -89,16 +89,15 @@ export const driveRun = (run: Run, next: (run: Run) => Effect.Effect<void>, held
       ]);
     });
 
-  const keepReply = (cwd: string, reply: Reply, seen: Seq) =>
+  const keepReply = (cwd: string, reply: Reply, seen: Seq, without: ReadonlyArray<PluginName>) =>
     held.during(
       { session, start: run.start, reply: { ...reply, seen } },
       Effect.gen(function* () {
-        const { images } = yield* Hooks.run(LoopApi.hooks.reply, {
-          session,
-          cwd,
-          content: reply.content,
-          images: [],
-        });
+        const { images } = yield* Hooks.run(
+          LoopApi.hooks.reply,
+          { session, cwd, content: reply.content, images: [] },
+          { without },
+        );
         yield* write(() => [
           newEntry.modelResult({ ...reply, seen, ...(images.length === 0 ? {} : { images }) }),
         ]);
@@ -129,12 +128,13 @@ export const driveRun = (run: Run, next: (run: Run) => Effect.Effect<void>, held
       if (seen === null) return yield* new RunClosed();
       if (model === undefined)
         return { _tag: "Failed", error: "session has no model" } satisfies RunEnd;
-      const request = yield* renderRequest(session, cwd, model, entries.slice(), seen);
+      const off = yield* pluginsOff(session);
+      const request = yield* renderRequest(session, cwd, model, entries.slice(), seen, off);
       const answer = yield* Effect.result(Actions.call(ModelsApi.actions.reply, request));
       if (answer._tag === "Failure")
         return { _tag: "Failed", error: answer.failure.message } satisfies RunEnd;
       const result = answer.success;
-      if (result._tag === "Reply") yield* keepReply(cwd, result, seen);
+      if (result._tag === "Reply") yield* keepReply(cwd, result, seen, off);
       else yield* write(() => [newEntry.modelResult({ ...result, seen })]);
     }
   });

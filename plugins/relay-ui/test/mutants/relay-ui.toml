@@ -245,7 +245,7 @@ catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'shows the lin
 
 [[mutant]]
 id = 'relay-ui: the lines for pico.toml leave out enabled'
-file = 'plugins/relay-ui/src/ui/phones.ts'
+file = 'plugins/relay-ui/src/ui/settings-help.ts'
 find = '''
 enabled = true
 '''

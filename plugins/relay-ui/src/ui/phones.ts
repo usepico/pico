@@ -17,6 +17,7 @@ import { Code, CopyState, ended, expired, restarted, revoked, whyEnded } from ".
 import { Copy, Link, Offer, Revoke } from "./commands.ts";
 import styles from "./phones.module.css";
 import { qrCode } from "./qr-code.ts";
+import { settingsHelp } from "./settings-help.ts";
 
 const List = UiSchema.TaggedEnum({
   Loading: {},
@@ -78,18 +79,6 @@ type H = Html.H<typeof Message.Type>;
 
 const button = (h: H, label: string, message: typeof Message.Type) =>
   h.button.class(styles.button).attr("type", "button").on("click", message).children(label);
-
-const settings = `[plugins."@usepico/relay"]
-enabled = true
-url = "wss://relay.example"`;
-
-const settingsHelp = (h: H) => [
-  h.p.children(
-    "In user/pico.toml in pico's home, this table must hold these lines, with your relay's address as url:",
-  ),
-  h.pre.class(styles.settings).children(settings),
-  h.p.children("Then restart pico."),
-];
 
 const codeStatus = (code: typeof Code.Type) =>
   code._tag === "Shown"

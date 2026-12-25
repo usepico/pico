@@ -22,6 +22,7 @@ export {
   HookFailed,
   Hooks,
   type OnFailure,
+  type RunOptions,
   Stage,
 } from "./hooks.ts";
 export { ActionName, PluginName } from "./names.ts";

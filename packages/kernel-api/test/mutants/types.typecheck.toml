@@ -97,17 +97,12 @@ catcher = { test = 'packages/kernel-api/test/types/handlers.type-test.ts', harne
 ] }
 
 [[mutant]]
-id = 'kernel-api: (run) Hooks.run takes options'
+id = 'kernel-api: (run) Hooks.run takes the options of Hooks.on'
 file = 'packages/kernel-api/src/hooks.ts'
-find = '  static readonly run = <A, F extends OnFailure>(hook: HookDef<A, string, F>, value: A) =>'
-replace = '''
-  static readonly run = <A, F extends OnFailure>(
-    hook: HookDef<A, string, F>,
-    value: A,
-    _options?: HandlerOptions,
-  ) =>'''
+find = 'export interface RunOptions {'
+replace = 'export interface RunOptions extends Partial<HandlerOptions> {'
 catcher = { test = 'packages/kernel-api/test/types/handlers.type-test.ts', harness = 'typecheck', lines = [
-  '  // @ts-expect-error Hooks.run: options',
+  '  // @ts-expect-error Hooks.run: options of Hooks.on',
 ] }
 
 [[mutant]]

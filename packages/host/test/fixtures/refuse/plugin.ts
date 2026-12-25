@@ -36,7 +36,7 @@ export default Plugin.define(Api, {
         },
         check: {
           run: () =>
-            Hooks.run(Api.hooks.checked, {}).pipe(
+            Hooks.run(Api.hooks.checked, {}, { plugins: "all" }).pipe(
               Effect.catchTag("HookFailed", ({ message }) =>
                 Effect.fail(ActionFailed.failed(message)),
               ),

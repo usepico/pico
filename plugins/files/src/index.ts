@@ -49,7 +49,7 @@ export const files = Plugin.define(FilesApi, {
       yield* Hooks.on(
         ToolsApi.hooks.expose,
         (exposed) =>
-          Effect.map(Hooks.run(FilesApi.hooks.readers, []), (readers) => ({
+          Effect.map(Hooks.run(FilesApi.hooks.readers, [], { plugins: "all" }), (readers) => ({
             ...exposed,
             groups: [...exposed.groups, filesGroup(readers)],
           })),

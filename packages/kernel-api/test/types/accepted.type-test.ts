@@ -142,7 +142,7 @@ export const callsDeclaredFromHandler = Plugin.define(Caller, {
 });
 
 // A handler runs its plugin's hook and gets the value the last hook handler returned.
-const runTextHook = Hooks.run(Caller.hooks.text, "text");
+const runTextHook = Hooks.run(Caller.hooks.text, "text", { plugins: "all" });
 export const hookRunAnswersValue: Types.Equals<Effect.Success<typeof runTextHook>, string> = true;
 
 // A hook's failure policy is in its type: Hooks.run on a "skip" hook cannot fail, and on a "fail"
@@ -151,7 +151,9 @@ export const hookPolicies: Types.Equals<
   [typeof Caller.hooks.text.onFailure, typeof Caller.hooks.checked.onFailure],
   ["skip", "fail"]
 > = true;
-const runCheckedHook = Hooks.run(Caller.hooks.checked, "text");
+const runCheckedHook = Hooks.run(Caller.hooks.checked, "text", {
+  plugins: [PluginName.make("test/declared")],
+});
 export const skipHookRunCannotFail: Types.Equals<Effect.Error<typeof runTextHook>, never> = true;
 export const failHookRunFailsWithHookFailed: Types.Equals<
   Effect.Error<typeof runCheckedHook>,

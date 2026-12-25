@@ -87,8 +87,8 @@ catcher = { test = 'plugins/ui/src/ui.test.ts', title = 'warns once for each plu
 [[mutant]]
 id = 'ui: the bundles hook runs once and its entries are kept'
 file = 'plugins/ui/src/index.ts'
-find = 'const entries = yield* Hooks.run(UiApi.hooks.bundles, []);'
-replace = 'const entries = ((unreadable as any).hooked ??= yield* Hooks.run(UiApi.hooks.bundles, []));'
+find = 'const entries = yield* Hooks.run(UiApi.hooks.bundles, [], { plugins: "all" });'
+replace = 'const entries = ((unreadable as any).hooked ??= yield* Hooks.run(UiApi.hooks.bundles, [], { plugins: "all" }));'
 catcher = { test = 'plugins/ui/src/ui.test.ts', title = 'runs the bundles hook on each call, so after a plugin names another file it lists and serves that file instead' }
 
 [[mutant]]

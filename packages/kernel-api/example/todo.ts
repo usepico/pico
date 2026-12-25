@@ -14,7 +14,9 @@ export const todo = Plugin.define(TodoApi, {
         add: {
           run: ({ text }) =>
             Effect.gen(function* () {
-              const stored = yield* Hooks.run(TodoApi.hooks["before-add"], text);
+              const stored = yield* Hooks.run(TodoApi.hooks["before-add"], text, {
+                plugins: "all",
+              });
               const todo = yield* Ref.modify(todos, (all) => {
                 const next = { id: all.length + 1, text: stored };
                 return [next, [...all, next]];

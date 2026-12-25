@@ -300,7 +300,7 @@ describe("Hooks", () => {
               yield* Hooks.on(Early.hooks.ping, (text) => Effect.succeed(`${text} back`), {
                 stage: "extend",
               });
-              yield* Hooks.run(Early.hooks.ping, "hi");
+              yield* Hooks.run(Early.hooks.ping, "hi", { plugins: "all" });
             }),
         });
         const tooEarly = (plugin: string) =>
@@ -308,10 +308,10 @@ describe("Hooks", () => {
         const plugin = Plugin.define(Hooked, {
           setup: () =>
             Effect.gen(function* () {
-              yield* defect(Hooks.run(KernelApi.hooks.started, undefined));
-              yield* defect(Hooks.run(Other.hooks.ping, "hi"));
-              yield* defect(Hooks.run(Drifted.hooks.pong, "hi"));
-              yield* defect(Hooks.run(Hooked.hooks.ping, "hi"));
+              yield* defect(Hooks.run(KernelApi.hooks.started, undefined, { plugins: "all" }));
+              yield* defect(Hooks.run(Other.hooks.ping, "hi", { plugins: "all" }));
+              yield* defect(Hooks.run(Drifted.hooks.pong, "hi", { plugins: "all" }));
+              yield* defect(Hooks.run(Hooked.hooks.ping, "hi", { plugins: "all" }));
               yield* Hooks.on(
                 KernelApi.hooks.started,
                 () => defect(Hooks.on(Hooked.hooks.ping, Effect.succeed, { stage: "extend" })),

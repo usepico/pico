@@ -22,20 +22,24 @@ export const tools = Plugin.define(ToolsApi, {
           warned.add(warning);
           return Effect.logWarning(warning);
         });
-      const registryFor = ({ session, cwd, off }: Pick<Request, "session" | "cwd" | "off">) =>
+      const registryFor = ({
+        session,
+        cwd,
+        plugins,
+      }: Pick<Request, "session" | "cwd" | "plugins">) =>
         Effect.gen(function* () {
           const { groups } = yield* Hooks.run(
             ToolsApi.hooks.expose,
-            { session, cwd, groups: [] },
-            { without: off },
+            { session, cwd, plugins, groups: [] },
+            { plugins },
           );
           const { registry, warnings } = registryOf(groups, yield* Kernel.catalog);
           yield* Effect.forEach(warnings, warn, { discard: true });
           return registry;
         });
       const current = (session: SessionId, cwd: string) =>
-        Effect.flatMap(Actions.call(LoopApi.actions["plugins-off"], { session }), (off) =>
-          registryFor({ session, cwd, off }),
+        Effect.flatMap(Actions.call(LoopApi.actions["plugins-on"], { session }), (plugins) =>
+          registryFor({ session, cwd, plugins }),
         );
       yield* Hooks.on(
         LoopApi.hooks.request,

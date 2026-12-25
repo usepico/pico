@@ -11,7 +11,7 @@ const cleanupFailed = (session: SessionId, failed: HookFailed) =>
 
 export const deletion = (changed: PubSub.PubSub<SessionId>) => (session: SessionId) =>
   Effect.gen(function* () {
-    yield* Hooks.run(LoopApi.hooks.deleted, { session }).pipe(
+    yield* Hooks.run(LoopApi.hooks.deleted, { session }, { plugins: "all" }).pipe(
       Effect.catchTag("HookFailed", (failed) =>
         ActionFailed.failed(cleanupFailed(session, failed)),
       ),

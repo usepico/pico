@@ -132,13 +132,13 @@ file = 'plugins/models/src/index.ts'
 find = '''
     const collected = Effect.gen(function* () {
       const providers = Map.groupBy(
-        yield* Hooks.run(ModelsApi.hooks.providers, []),
+        yield* Hooks.run(ModelsApi.hooks.providers, [], { plugins: "all" }),
 '''
 replace = '''
     let first;
     const collected = Effect.gen(function* () {
       const providers = Map.groupBy(
-        (first ??= yield* Hooks.run(ModelsApi.hooks.providers, [])),
+        (first ??= yield* Hooks.run(ModelsApi.hooks.providers, [], { plugins: "all" })),
 '''
 catcher = { test = 'plugins/models/src/list.test.ts', title = 'asks the plugins again on each call, so a handler that fails once empties one answer' }
 

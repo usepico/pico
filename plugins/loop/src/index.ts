@@ -15,7 +15,7 @@ import { deletion, refusal } from "./deletion.ts";
 import { deliveryOf, entriesOf, notHeld, type Sender } from "./delivery.ts";
 import { type Input, interrupted, newEntry } from "./entry.ts";
 import type { InputId } from "./input-id.ts";
-import { pluginsOff } from "./plugins-off.ts";
+import { pluginsOn } from "./plugins-on.ts";
 import { recovery } from "./run/recover.ts";
 import { renderSession } from "./request/render.ts";
 import { driveRun } from "./run/run.ts";
@@ -33,7 +33,7 @@ import { sentInput } from "./sent-input.ts";
 import { sessionGates } from "./session-gate.ts";
 
 export const loop = Plugin.define(LoopApi, {
-  requires: [TranscriptApi, ModelsApi],
+  requires: [KernelApi, TranscriptApi, ModelsApi],
   setup: () =>
     Effect.gen(function* () {
       const scope = yield* Scope.Scope;
@@ -200,7 +200,7 @@ export const loop = Plugin.define(LoopApi, {
             }),
         },
         render: { run: ({ session }) => renderSession(session) },
-        "plugins-off": { run: ({ session }) => pluginsOff(session) },
+        "plugins-on": { run: ({ session }) => pluginsOn(session) },
         "await-input": {
           timeout: ({ timeout }) => Duration.seconds(timeout + 5),
           run: ({ session, timeout }) =>

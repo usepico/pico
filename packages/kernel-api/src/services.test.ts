@@ -123,7 +123,7 @@ describe("services", () => {
       const catalog = yield* withoutUses(Kernel.catalog);
       const paths = [yield* Paths.data, yield* Paths.user, yield* Paths.homedir];
       const title = yield* Hooks.run(Notes.hooks.title, "Groceries", {
-        without: [PluginName.make("pico/chat")],
+        plugins: [PluginName.make("pico/chat")],
       });
       yield* Hooks.on(Notes.hooks.title, listener, {
         stage: "extend",
@@ -151,7 +151,7 @@ describe("services", () => {
       ["subscribe by name", "pico/notes/added", {}, { under }],
       ["plugins"],
       ["catalog"],
-      ["run", "pico/notes/title", "Groceries", { without: ["pico/chat"] }],
+      ["run", "pico/notes/title", "Groceries", { plugins: ["pico/chat"] }],
       ["on", "pico/notes/title", listener, { stage: "extend", timeout: Duration.seconds(1) }],
     ]);
   });

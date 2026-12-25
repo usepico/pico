@@ -664,51 +664,53 @@ replace = '''
         "What the model reads as'''
 catcher = { test = 'plugins/files/src/readers.test.ts', title = "ends with what the readers read, in the order read asks them, and the model's read of a converted file stores its path without a tag" }
 
-# off: mutants of the plugins that are off for a session
+# plugins: mutants of the plugins that are on for a session
 
 [[mutant]]
 id = "tools: expose runs the handlers of plugins that are off"
 file = 'plugins/tools/src/index.ts'
 find = """
-            { without: off },
+            { plugins },
 """
-replace = ""
-catcher = { test = 'plugins/tools/src/plugins-off.test.ts', title = "are not in its requests, do not run when its model calls them, and are unknown to run and search, while another plugin's tools stay" }
+replace = """
+            { plugins: "all" },
+"""
+catcher = { test = 'plugins/tools/src/plugins-on.test.ts', title = "are not in its requests, do not run when its model calls them, and are unknown to run and search, while another plugin's tools stay" }
 
 [[mutant]]
-id = "tools: an off hook that fails turns no plugin off"
+id = "tools: a plugins hook that fails leaves a plugin on"
 file = 'plugins/tools/src/index.ts'
-find = 'Actions.call(LoopApi.actions["plugins-off"], { session })'
-replace = 'Effect.orElseSucceed(Actions.call(LoopApi.actions["plugins-off"], { session }), () => [])'
-catcher = { test = 'plugins/tools/src/plugins-off.test.ts', title = "stay hidden with every other tool when the off hook fails: run and search fail" }
+find = 'Actions.call(LoopApi.actions["plugins-on"], { session })'
+replace = 'Effect.orElseSucceed(Actions.call(LoopApi.actions["plugins-on"], { session }), () => ["acme/todo"])'
+catcher = { test = 'plugins/tools/src/plugins-on.test.ts', title = "stay hidden with every other tool when the plugins hook fails: run and search fail" }
 
 [[mutant]]
 id = "tools: a request exposes the tools of plugins that are off"
 file = 'plugins/tools/src/index.ts'
 find = 'registryFor(request)'
-replace = 'registryFor({ ...request, off: [] })'
-catcher = { test = 'plugins/tools/src/plugins-off.test.ts', title = "decides a plugin's system text and tools together in a render, which leaves it out" }
+replace = 'registryFor({ ...request, plugins: [...request.plugins, "acme/todo"] })'
+catcher = { test = 'plugins/tools/src/plugins-on.test.ts', title = "decides a plugin's system text and tools together in a render, which leaves it out" }
 
 [[mutant]]
 id = "tools: a tool call runs the tool of a plugin that is off"
 file = 'plugins/tools/src/index.ts'
 find = 'registryFor(value)'
-replace = 'registryFor({ ...value, off: [] })'
-catcher = { test = 'plugins/tools/src/plugins-off.test.ts', title = "made for a tool call keeps the tool of a plugin it lists from running" }
+replace = 'registryFor({ ...value, plugins: [...value.plugins, "acme/todo"] })'
+catcher = { test = 'plugins/tools/src/plugins-on.test.ts', title = "made for a tool call keeps the tool of a plugin it leaves out from running" }
 
 [[mutant]]
-id = "tools: a request looks up the plugins that are off again"
+id = "tools: a request looks up the plugins that are on again"
 file = 'plugins/tools/src/index.ts'
 find = 'registryFor(request)'
 replace = 'current(request.session, request.cwd)'
-catcher = { test = 'plugins/tools/src/plugins-off.test.ts', title = "decides a plugin's system text and tools together in the request a run sends" }
+catcher = { test = 'plugins/tools/src/plugins-on.test.ts', title = "decides a plugin's system text and tools together in the request a run sends" }
 
 [[mutant]]
-id = "tools: a tool call looks up the plugins that are off again"
+id = "tools: a tool call looks up the plugins that are on again"
 file = 'plugins/tools/src/index.ts'
 find = 'registryFor(value)'
 replace = 'current(value.session, value.cwd)'
-catcher = { test = 'plugins/tools/src/plugins-off.test.ts', title = "made for a tool call keeps the tool of a plugin it lists from running" }
+catcher = { test = 'plugins/tools/src/plugins-on.test.ts', title = "made for a tool call keeps the tool of a plugin it leaves out from running" }
 
 [[mutant]]
 id = "tools: search has 5 seconds"

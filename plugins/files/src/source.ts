@@ -74,7 +74,7 @@ const askedOf = Effect.fnUntraced(function* (
   session: string | undefined,
   { path: given, raw }: Request,
 ): Effect.fn.Return<Source, ActionFailed, Hooks | Kernel | Uses<typeof KernelApi.name>> {
-  const readers = yield* Hooks.run(FilesApi.hooks.readers, []);
+  const readers = yield* Hooks.run(FilesApi.hooks.readers, [], { plugins: "all" });
   const named = yield* targetOf(place, given);
   const answered: Array<ActionName> = [];
   let target = named;

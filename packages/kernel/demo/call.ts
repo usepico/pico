@@ -148,8 +148,9 @@ const notes = Plugin.define(NotesApi, {
     Effect.succeed({
       save: {
         run: ({ text }) =>
-          Effect.mapError(Hooks.run(NotesApi.hooks["before-save"], text), (error) =>
-            ActionFailed.failed(error.message),
+          Effect.mapError(
+            Hooks.run(NotesApi.hooks["before-save"], text, { plugins: "all" }),
+            (error) => ActionFailed.failed(error.message),
           ),
       },
     }),

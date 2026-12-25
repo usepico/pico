@@ -23,7 +23,7 @@ type Registered<R> =
   | (Kernel extends R ? Uses<typeof kernelName & PluginName> : never);
 
 export interface RunOptions {
-  readonly without?: ReadonlyArray<PluginName>;
+  readonly plugins: "all" | ReadonlyArray<PluginName>;
 }
 
 export type OnFailure = "skip" | "fail";
@@ -77,7 +77,7 @@ interface HooksShape {
   readonly run: <A, F extends OnFailure>(
     hook: HookDef<A, string, F>,
     value: A,
-    options?: RunOptions,
+    options: RunOptions,
   ) => Effect.Effect<A, RunError<F>>;
   readonly on: <A, R extends HandlerNeeds>(
     hook: HookDef<A>,
@@ -90,7 +90,7 @@ export class Hooks extends EffectContext.Service<Hooks, HooksShape>()("@usepico/
   static readonly run = <A, F extends OnFailure>(
     hook: HookDef<A, string, F>,
     value: A,
-    options?: RunOptions,
+    options: RunOptions,
   ) => Hooks.use((hooks) => hooks.run(hook, value, options));
   static readonly on = <A, R extends HandlerNeeds>(
     hook: HookDef<A>,

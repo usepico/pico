@@ -184,7 +184,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
 
         yield* promise(() => window.page.getByRole("button", { name: "Open a tab" }).click());
         yield* promise(() => window.page.getByRole("menuitem", { name: tree }).waitFor());
-        expect(yield* texts(window.page.getByRole("menuitem"))).toStrictEqual([tree]);
+        expect(yield* texts(window.page.getByRole("menuitem"))).toStrictEqual([
+          "pico/relay-ui/phones",
+          tree,
+        ]);
         yield* promise(() => window.page.getByRole("menuitem", { name: tree }).click());
         yield* settled(treeShown(window), (shown) => shown.length > 0);
         expect(yield* treeShown(window)).toStrictEqual([["demo", s1, s2]]);

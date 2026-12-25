@@ -29,6 +29,7 @@ import {
 import { endStateOf, periods } from "./periods.ts";
 import { childProfile } from "./profile.ts";
 import { childRows } from "./rows.ts";
+import { settling } from "./settled.ts";
 import { type Child, type Open, openStore } from "./store.ts";
 
 const subAgentPriority = 110;
@@ -272,6 +273,14 @@ export const sessions = Plugin.define(SessionsApi, {
             }),
         },
         children: { run: () => childPairs(store, rows) },
+        settled: {
+          timeout: ({ timeout }) => Duration.seconds(timeout + 5),
+          run: settling({
+            store,
+            childrenOf: (parent) => rows.childrenOf(parent, gone),
+            reportRuns: (child) => locked(child)(reconcile(child)),
+          }),
+        },
         cancel: {
           run: ({ job }) =>
             Effect.gen(function* () {

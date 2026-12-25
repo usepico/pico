@@ -32,6 +32,17 @@ const store = (sql: SqlClient.SqlClient, changed: WakeUps) => {
       readonly child: SessionId;
     }>`SELECT parent, child FROM children ORDER BY child`,
     changed: changed.register,
+    family: (session: SessionId) =>
+      Effect.map(
+        sql<{ readonly member: SessionId }>`
+          WITH RECURSIVE family (member) AS (
+            SELECT ${session}
+            UNION SELECT child FROM children JOIN family ON parent = member
+          )
+          SELECT member FROM family ORDER BY member
+        `,
+        (rows) => rows.map(({ member }) => member),
+      ),
     childrenOf: (parent: SessionId) =>
       Effect.map(
         sql<{ readonly child: SessionId }>`SELECT child FROM children WHERE parent = ${parent}`,

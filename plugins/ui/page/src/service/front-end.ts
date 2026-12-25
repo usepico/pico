@@ -18,6 +18,13 @@ export { DaemonLive } from "./daemon.ts";
 export { EntriesLive } from "./entries/entries.ts";
 export { LayoutLive, type OpenRequest } from "./layout.ts";
 export { loopback } from "./loopback.ts";
+export {
+  type Credential,
+  pairThrough,
+  relayed,
+  type RelayFailure,
+  type RelayRoute,
+} from "./relay.ts";
 export { type ImportBundle, type Plugin, Plugins } from "./plugins.ts";
 
 // What a shell provides the front end with: the layer deviceDb makes.

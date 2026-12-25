@@ -68,9 +68,10 @@ export const DaemonLive = Layer.effect(
               reason: offlineReason(link),
             });
           const outcome = yield* link.client.call(action.name, json).pipe(
-            Effect.mapError((error): DaemonFailed => ({
+            // Its own message names what the socket reported, such as SocketReadError.
+            Effect.mapError((): DaemonFailed => ({
               _tag: "Offline",
-              reason: error.message,
+              reason: "lost the connection to pico/server",
             })),
           );
           if (outcome._tag === "Failure") return yield* Effect.fail(failed(outcome.message));

@@ -1122,3 +1122,74 @@ file = 'plugins/ui/page/src/menu.ts'
 find = 'element("p", "pico-menu-empty", "Nothing to open")'
 replace = 'element("p", "pico-menu-problem", "Nothing to open")'
 catcher = { test = 'plugins/ui/desktop/src/theme.large.test.ts', harness = 'vitest-large', title = 'says in the muted color that the + menu has nothing to open' }
+
+[[mutant]]
+id = "page relay: the end of a connection goes unnoticed"
+file = 'plugins/ui/page/src/service/relay.ts'
+find = '''Deferred.succeed(closed, "the connection through the relay ended")'''
+replace = '''Effect.void'''
+catcher = { test = 'plugins/ui/page/src/service/relay.test.ts', title = "takes a device that pairs with a link, answers it, tells it when the connection ends, and takes it again after a restart" }
+
+[[mutant]]
+id = "page relay: the pairing is made under another name"
+file = 'plugins/ui/page/src/service/relay.ts'
+find = '''dial(route, { _tag: "Pair", secret, deviceName })'''
+replace = '''dial(route, { _tag: "Pair", secret, deviceName: "" })'''
+catcher = { test = 'plugins/ui/page/src/service/relay.test.ts', title = "takes a device that pairs with a link, answers it, tells it when the connection ends, and takes it again after a restart" }
+
+[[mutant]]
+id = "page relay: an expired link reads as a used one"
+file = 'plugins/ui/page/src/service/relay.ts'
+find = '''error.reason === "expired" ? "expired" : "refused"'''
+replace = '''"refused"'''
+catcher = { test = 'plugins/ui/page/src/service/relay.test.ts', title = "refuses to pair with a link that was used or replaced, and one that has expired, and pairs with the next one" }
+
+[[mutant]]
+id = "page relay: a silent pico reads as a relay that is gone"
+file = 'plugins/ui/page/src/service/relay.ts'
+find = '''return "noAnswer";'''
+replace = '''return "unreachable";'''
+catcher = { test = 'plugins/ui/page/src/service/relay.test.ts', title = "is told apart from a relay that is gone and one that hangs up, both when a device pairs and when it comes back" }
+
+[[mutant]]
+id = "page relay: a relay that hangs up reads as one that is gone"
+file = 'plugins/ui/page/src/service/relay.ts'
+find = '''return "dropped";'''
+replace = '''return "unreachable";'''
+catcher = { test = 'plugins/ui/page/src/service/relay.test.ts', title = "is told apart from a relay that is gone and one that hangs up, both when a device pairs and when it comes back" }
+
+[[mutant]]
+id = "page relay: a problem does not name the relay"
+file = 'plugins/ui/page/src/service/relay.ts'
+find = '''messageOf(failure, new URL(route.relay).host)'''
+replace = '''messageOf(failure, "")'''
+catcher = { test = 'plugins/ui/page/src/service/relay.test.ts', title = "is told apart from a relay that is gone and one that hangs up, both when a device pairs and when it comes back" }
+
+[[mutant]]
+id = "page relay: a refused device reads as a lost connection"
+file = 'plugins/ui/page/src/service/relay.ts'
+find = '''return error.reason === "expired" ? "expired" : "refused";'''
+replace = '''return error.reason === "revoked" ? "dropped" : error.reason === "expired" ? "expired" : "refused";'''
+catcher = { test = 'plugins/ui/page/src/service/relay.test.ts', title = "refuses a device it has unpaired, and ends the connection it had" }
+
+[[mutant]]
+id = "page relay: a dial waits for the relay though nobody waits for it"
+file = 'plugins/ui/page/src/service/relay.ts'
+find = '''const client = yield* dial('''
+replace = '''
+yield* Effect.uninterruptible(Effect.ignore(dial(route, { _tag: "Resume", deviceId, token })));
+    const client = yield* dial('''
+catcher = { test = 'plugins/ui/page/src/service/relay.test.ts', title = "ends a dial that a relay leaves unanswered as soon as it is interrupted" }
+
+[[mutant]]
+id = "page Daemon: a lost connection shows what the socket reported"
+file = 'plugins/ui/page/src/service/daemon.ts'
+find = '''
+            Effect.mapError((): DaemonFailed => ({
+              _tag: "Offline",
+              reason: "lost the connection to pico/server",'''
+replace = '''
+            Effect.mapError((error): DaemonFailed => ({
+              _tag: "Offline",
+              reason: error.message,'''
+catcher = { test = 'plugins/ui/page/src/service/daemon.test.ts', title = "fails a call whose connection is lost with Offline, without what the socket reported" }

@@ -3,22 +3,28 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./api": "./src/page/api.ts",
+    "./build": "./scripts/build.ts",
     "./capacitor-env": "./scripts/capacitor-env.ts",
     "./edge-swipe": "./src/page/stack/edge-swipe.ts",
     "./front-end": "./src/page/service/front-end.ts",
     "./home-mirror": "./scripts/home-mirror.ts",
     "./page": "./src/page/page.ts",
     "./pages": "./src/page/stack/pages.ts",
+    "./pair-page": "./src/page/view/pair.ts",
     "./phone": "./src/page/phone.ts",
     "./press": "./src/page/stack/press.ts",
     "./simulator": "./scripts/simulator.ts",
     "./stack": "./src/page/stack/stack.ts",
     "./stack-store": "./src/page/service/stack-store.ts",
-    "./view": "./src/page/view/status.ts"
+    "./view": "./src/page/view/status.ts",
+    "./which-pico": "./src/page/service/which-pico.ts"
   },
   "dependencies": {
     "@capacitor/core": "catalog:",
     "@capacitor/ios": "catalog:",
+    "@usepico/relay": "workspace:*",
+    "@usepico/relay-channel": "workspace:*",
     "@usepico/server": "workspace:*",
     "@usepico/ui": "workspace:*",
     "@usepico/ui-page": "workspace:*",
@@ -29,6 +35,8 @@
     "@capacitor/cli": "catalog:",
     "@effect/platform-bun": "catalog:",
     "@usepico/kernel": "workspace:*",
-    "happy-dom": "catalog:"
+    "@usepico/relay-service": "workspace:*",
+    "happy-dom": "catalog:",
+    "playwright": "catalog:"
   }
 }

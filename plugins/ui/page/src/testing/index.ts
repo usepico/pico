@@ -30,6 +30,7 @@ type Definition = Parameters<typeof Kernel.layer>[0]["plugins"][number]["definit
 export interface Beside {
   readonly name: string;
   readonly definition: Definition;
+  readonly settings?: object;
 }
 
 // Starts pico/server with its data in serverDir, beside plugins, and returns the port in its
@@ -45,9 +46,9 @@ export const startServer = (home: string, serverDir: string, plugins: ReadonlyAr
       Kernel.layer({
         plugins: [
           { definition: server, settings: {}, paths: { data: serverDir, ...user } },
-          ...plugins.map(({ name, definition }) => ({
+          ...plugins.map(({ name, definition, settings = {} }) => ({
             definition,
-            settings: {},
+            settings,
             paths: { data: `${home}/data/${name}`, ...user },
           })),
         ],

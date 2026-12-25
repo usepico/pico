@@ -58,8 +58,8 @@ const layers: Readonly<Record<LayerName, Layer>> = {
   // They come before plugin, whose plugins/* would read them as plugins/ui.
   page: {
     dir: "plugins/ui/page",
-    imports: ["plugin"],
-    testImports: ["kernel"],
+    imports: ["plugin", "relay-channel"],
+    testImports: ["kernel", "relay-service"],
     pluginEntries: "exported",
   },
   desktop: {
@@ -70,8 +70,8 @@ const layers: Readonly<Record<LayerName, Layer>> = {
   },
   mobile: {
     dir: "plugins/ui/mobile",
-    imports: ["page", "plugin"],
-    testImports: ["kernel"],
+    imports: ["page", "plugin", "relay-channel"],
+    testImports: ["kernel", "relay-service"],
     pluginEntries: "exported",
   },
   plugin: {

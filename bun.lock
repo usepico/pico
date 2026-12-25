@@ -813,6 +813,14 @@
         "effect": "catalog:",
       },
     },
+    "plugins/ui/test/fixtures/drafts-ui": {
+      "name": "@acme/drafts-ui",
+      "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
     "plugins/ui/test/fixtures/fallback-ui": {
       "name": "@acme/fallback-ui",
       "dependencies": {
@@ -1046,6 +1054,8 @@
     "@acme/crashing-md-ui": ["@acme/crashing-md-ui@workspace:plugins/ui/test/fixtures/crashing-md-ui"],
 
     "@acme/crashing-row-ui": ["@acme/crashing-row-ui@workspace:plugins/ui/test/fixtures/crashing-row-ui"],
+
+    "@acme/drafts-ui": ["@acme/drafts-ui@workspace:plugins/ui/test/fixtures/drafts-ui"],
 
     "@acme/fallback-ui": ["@acme/fallback-ui@workspace:plugins/ui/test/fixtures/fallback-ui"],
 

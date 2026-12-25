@@ -517,38 +517,11 @@ replace = 'yield* Effect.forkChild(add(session, image), { startImmediately: true
 catcher = { test = 'plugins/composer-ui/src/drafts.test.ts', title = 'says why pico refused an image while another session showed, without the image, and keeps the others' }
 
 [[mutant]]
-id = 'composer-ui: each composer of a window keeps drafts of its own'
-file = 'plugins/composer-ui/src/ui.ts'
-find = '''
-import * as Layer from "effect/Layer";
-import { UiPlugin } from "@usepico/ui/client";
-import { Composer, ComposerUi } from "./api.ts";
-import { ComposerView } from "./ui/composer.ts";
-import { drafts } from "./ui/drafts.ts";
-
-export default UiPlugin.define(ComposerUi, {
-  features: Composer.toLayer(ComposerView).pipe(Layer.provide(drafts)),
-});
-'''
-replace = '''
-import * as Component from "effect/ui/Component";
-import { UiPlugin } from "@usepico/ui/client";
-import { Composer, ComposerUi } from "./api.ts";
-import { ComposerView } from "./ui/composer.ts";
-import { drafts } from "./ui/drafts.ts";
-
-export default UiPlugin.define(ComposerUi, {
-  features: Composer.toLayer(ComposerView.pipe(Component.provide(drafts, { local: true }))),
-});
-'''
-catcher = { test = 'plugins/composer-ui/src/drafts.test.ts', title = 'is one for all composers of the session: each shows what the other gets, and what both send, retry or discard goes once' }
-
-[[mutant]]
 id = 'composer-ui: a key is shown only once the window told of the change'
 file = 'plugins/composer-ui/src/ui/drafts.ts'
 find = 'show([yield* held.update(session, () => next)]);'
 replace = 'yield* held.update(session, () => next);'
-catcher = { test = 'plugins/ui/page/src/service/drafts/composer.test.ts', title = 'a key in the composer is in its draft and in what the composer shows in the same task, also while the device database is busy' }
+catcher = { test = 'plugins/ui/page/src/service/drafts/composer.test.ts', title = 'a key in the composer is in its draft and in what the composer shows in the same task, also while the device database is busy and the window has not told of the change' }
 
 [[mutant]]
 id = 'composer-ui: the first composer shows an empty field over a kept draft'

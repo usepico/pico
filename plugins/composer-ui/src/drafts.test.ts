@@ -3,6 +3,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Stream from "effect/Stream";
 import {
   click,
   messageField,
@@ -54,7 +55,11 @@ const windowWith = (change: (draft: Draft) => Draft) =>
     const drafts = Context.get(context, Drafts);
     yield* drafts.attach(a, [fileOf("a.png")]);
     yield* drafts.update(a, change);
-    const load = openWindow(daemon, undefined, Layer.succeedContext(context));
+    // The window answers a while after it is asked.
+    const late = Stream.unwrap(
+      Effect.as(Effect.repeat(Effect.yieldNow, { times: 100 }), drafts.all),
+    );
+    const load = openWindow(daemon, undefined, Layer.succeed(Drafts, { ...drafts, all: late }));
     const first = yield* load;
     return { live, daemon, drafts, ...first, reload: Effect.andThen(first.unload, load) };
   });

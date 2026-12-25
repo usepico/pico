@@ -26,8 +26,8 @@ const failureOf = <A, E extends { readonly message: string }, R>(call: Effect.Ef
 
 const adding = [called("call_1", "todo_add", { title: "买纸" })];
 
-// acme/todo, which also adds a system part to each request, and an off handler that answers each of
-// lookups in turn, then that no plugin is off.
+// acme/todo, which also adds a system part to each request, and a plugins handler that takes out the
+// plugins each of lookups lists in turn, then none.
 const lookingUp = (...lookups: ReadonlyArray<ReadonlyArray<PluginName> | "fails">) => {
   const { definition, titles } = todoPlugin();
   let ran = 0;
@@ -47,20 +47,23 @@ const lookingUp = (...lookups: ReadonlyArray<ReadonlyArray<PluginName> | "fails"
       ),
   };
   const more = Hooks.on(
-    LoopApi.hooks.off,
+    LoopApi.hooks.plugins,
     (value) =>
       Effect.suspend(() => {
-        const plugins = lookups[ran++] ?? [];
-        return plugins === "fails"
+        const takenOut = lookups[ran++] ?? [];
+        return takenOut === "fails"
           ? Effect.fail("the disk is full")
-          : Effect.succeed({ ...value, plugins });
+          : Effect.succeed({
+              ...value,
+              plugins: value.plugins.filter((plugin) => !takenOut.includes(plugin)),
+            });
       }),
-    { stage: "extend" },
+    { stage: "filter" },
   );
   return { talking, titles, ran: () => ran, more };
 };
 
-describe("one lookup of the plugins that are off", () => {
+describe("one lookup of the plugins that are on", () => {
   it.effect(
     "decides a plugin's system text and tools together in a render, which leaves it out",
     () =>
@@ -101,7 +104,7 @@ describe("one lookup of the plugins that are off", () => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect("made for a tool call keeps the tool of a plugin it lists from running", () =>
+  it.effect("made for a tool call keeps the tool of a plugin it leaves out from running", () =>
     Effect.gen(function* () {
       const { talking, titles, ran, more } = lookingUp([], [TodoApi.name]);
       const { result, bodies } = yield* withKernel(
@@ -143,7 +146,7 @@ describe("one lookup of the plugins that are off", () => {
           end: {
             _tag: "Failed",
             error:
-              "the hook pico/loop/off failed, because the handler of test/ui failed; the details are in pico's log",
+              "the hook pico/loop/plugins failed, because the handler of test/ui failed; the details are in pico's log",
           },
           results: [],
           titles: [],
@@ -192,9 +195,13 @@ describe("the tools of a plugin that is off for a session", () => {
           }),
           {
             more: Hooks.on(
-              LoopApi.hooks.off,
-              (value) => Effect.succeed({ ...value, plugins: [...value.plugins, TodoApi.name] }),
-              { stage: "extend" },
+              LoopApi.hooks.plugins,
+              (value) =>
+                Effect.succeed({
+                  ...value,
+                  plugins: value.plugins.filter((plugin) => plugin !== TodoApi.name),
+                }),
+              { stage: "filter" },
             ),
           },
         );
@@ -208,31 +215,76 @@ describe("the tools of a plugin that is off for a session", () => {
       }).pipe(Effect.scoped),
   );
 
-  it.effect("stay hidden with every other tool when the off hook fails: run and search fail", () =>
-    Effect.gen(function* () {
-      const { definition, titles } = todoPlugin();
-      const { result } = yield* withKernel(
-        [],
-        [definition],
-        Effect.all([
-          failureOf(
-            Actions.call(ToolsApi.actions.run, {
-              ...where,
-              name: "todo_add",
-              input: { title: "买纸" },
-            }),
-          ),
-          failureOf(Actions.call(ToolsApi.actions.search, { ...where, query: "todo" })),
-        ]),
-        {
-          more: Hooks.on(LoopApi.hooks.off, () => Effect.fail("the disk is full"), {
-            stage: "extend",
+  it.effect(
+    "come from a plugin that is missing from plugins of the expose hook, which holds every other plugin that is on, for a request, a tool call, run and search",
+    () =>
+      Effect.gen(function* () {
+        const seen: Array<ReadonlyArray<PluginName>> = [];
+        const { result } = yield* withKernel(
+          [adding, [said("好")]],
+          [todoPlugin().definition, mailPlugin()],
+          Effect.gen(function* () {
+            yield* ask("记一下");
+            yield* until(S1, runEnds(1));
+            yield* Actions.call(ToolsApi.actions.search, { ...where, query: "archive" });
+            yield* failureOf(
+              Actions.call(ToolsApi.actions.run, { ...where, name: "todo_add", input: {} }),
+            );
+            return yield* Actions.call(LoopApi.actions["plugins-on"], { session: S1 });
           }),
-        },
-      );
-      const failed = expect.stringContaining("the hook pico/loop/off failed");
-      expect(result).toStrictEqual([failed, failed]);
-      expect(titles).toStrictEqual([]);
-    }).pipe(Effect.scoped),
+          {
+            more: Effect.andThen(
+              Hooks.on(
+                LoopApi.hooks.plugins,
+                (value) =>
+                  Effect.succeed({
+                    ...value,
+                    plugins: value.plugins.filter((plugin) => plugin !== TodoApi.name),
+                  }),
+                { stage: "filter" },
+              ),
+              Hooks.on(
+                ToolsApi.hooks.expose,
+                (exposed) => Effect.sync(() => (seen.push(exposed.plugins), exposed)),
+                { stage: "filter" },
+              ),
+            ),
+          },
+        );
+        expect(result).not.toContain(TodoApi.name);
+        expect(result).toStrictEqual(expect.arrayContaining([ToolsApi.name, "test/ui"]));
+        // The run's two requests and its tool call, then search and run.
+        expect(seen).toStrictEqual([result, result, result, result, result]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "stay hidden with every other tool when the plugins hook fails: run and search fail",
+    () =>
+      Effect.gen(function* () {
+        const { definition, titles } = todoPlugin();
+        const { result } = yield* withKernel(
+          [],
+          [definition],
+          Effect.all([
+            failureOf(
+              Actions.call(ToolsApi.actions.run, {
+                ...where,
+                name: "todo_add",
+                input: { title: "买纸" },
+              }),
+            ),
+            failureOf(Actions.call(ToolsApi.actions.search, { ...where, query: "todo" })),
+          ]),
+          {
+            more: Hooks.on(LoopApi.hooks.plugins, () => Effect.fail("the disk is full"), {
+              stage: "filter",
+            }),
+          },
+        );
+        const failed = expect.stringContaining("the hook pico/loop/plugins failed");
+        expect(result).toStrictEqual([failed, failed]);
+        expect(titles).toStrictEqual([]);
+      }).pipe(Effect.scoped),
   );
 });

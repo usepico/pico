@@ -36,7 +36,7 @@ export const profiles = Plugin.define(ProfilesApi, {
       yield* Hooks.on(ProfilesApi.hooks.define, (all) => Effect.succeed([...all, ...own]), {
         stage: "extend",
       });
-      const collected = Hooks.run(ProfilesApi.hooks.define, []).pipe(
+      const collected = Hooks.run(ProfilesApi.hooks.define, [], { plugins: "all" }).pipe(
         Effect.map(definedOf),
         Effect.tap(({ shared }) =>
           Effect.forEach(
@@ -76,15 +76,15 @@ export const profiles = Plugin.define(ProfilesApi, {
           return { name, profile: name === undefined ? undefined : profiles.get(name) };
         });
       yield* Hooks.on(
-        LoopApi.hooks.off,
+        LoopApi.hooks.plugins,
         (value) =>
           assigned.has(value.session)
             ? Effect.map(assignedNow(collected, value.session), ({ profile }) => ({
                 ...value,
-                plugins: [...value.plugins, ...(profile?.off ?? [])],
+                plugins: value.plugins.filter((plugin) => !(profile?.off ?? []).includes(plugin)),
               }))
             : Effect.succeed(value),
-        { stage: "extend" },
+        { stage: "filter" },
       );
       yield* Hooks.on(
         ToolsApi.hooks.expose,
@@ -101,9 +101,10 @@ export const profiles = Plugin.define(ProfilesApi, {
             Effect.map(({ profile }) =>
               kept((action) => profile !== undefined && visible(profile, action)),
             ),
-            Effect.catchCause(() =>
-              Effect.succeed({ session: exposed.session, cwd: exposed.cwd, groups: [] }),
-            ),
+            Effect.catchCause(() => {
+              const { session, cwd, plugins } = exposed;
+              return Effect.succeed({ session, cwd, plugins, groups: [] });
+            }),
           );
         },
         { stage: "filter", timeout: filterTimeout },

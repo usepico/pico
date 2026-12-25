@@ -92,7 +92,11 @@ id = 'sessions: the hook runs after the prompt'
 file = 'plugins/sessions/src/index.ts'
 find = '''
           if (!(yield* hasInput(open.child)))
-            yield* Hooks.run(SessionsApi.hooks.spawned, { parent, child: open.child });
+            yield* Hooks.run(
+              SessionsApi.hooks.spawned,
+              { parent, child: open.child },
+              { plugins: "all" },
+            );
           yield* startJob(parent, open);
           if (!(yield* sendTo(parent, open.child, InputId.make(open.job), prompt))) return false;
 '''
@@ -100,7 +104,8 @@ replace = '''
           const first = !(yield* hasInput(open.child));
           yield* startJob(parent, open);
           if (!(yield* sendTo(parent, open.child, InputId.make(open.job), prompt))) return false;
-          if (first) yield* Hooks.run(SessionsApi.hooks.spawned, { parent, child: open.child });
+          if (first)
+            yield* Hooks.run(SessionsApi.hooks.spawned, { parent, child: open.child }, { plugins: "all" });
 '''
 catcher = { test = 'plugins/sessions/src/send.test.ts', title = "to a busy child opens no job, and its runs report as one period; to an idle child it opens a new job that reports on its own; the spawned hook runs once per child, with the parent and the child, before the child has its prompt" }
 

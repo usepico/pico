@@ -29,14 +29,32 @@ catcher = { test = 'packages/kernel-api/test/types/kernel.type-test.ts', harness
 id = "kernel-api: (kernel, instance) a Kernel instance's catalog carries no Uses<pico/kernel>"
 file = 'packages/kernel-api/src/kernel.ts'
 find = '''
+    ReadonlyArray<CatalogEntry>,
     never,
     Uses<typeof kernelName & PluginName>
   >;'''
 replace = '''
+    ReadonlyArray<CatalogEntry>,
     never
   >;'''
 catcher = { test = 'packages/kernel-api/test/types/accepted.type-test.ts', harness = 'typecheck', lines = [
   'export const catalogNeeds: Types.Equals<',
+] }
+
+[[mutant]]
+id = "kernel-api: (kernel, instance) a Kernel instance's plugins carries no Uses<pico/kernel>"
+file = 'packages/kernel-api/src/kernel.ts'
+find = '''
+    ReadonlyArray<PluginName>,
+    never,
+    Uses<typeof kernelName & PluginName>
+  >;'''
+replace = '''
+    ReadonlyArray<PluginName>,
+    never
+  >;'''
+catcher = { test = 'packages/kernel-api/test/types/accepted.type-test.ts', harness = 'typecheck', lines = [
+  'export const pluginsNeeds: Types.Equals<',
 ] }
 
 [[mutant]]

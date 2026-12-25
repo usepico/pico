@@ -172,7 +172,7 @@ describe("the profiles plugins define", () => {
         expect(result.at(-1)?.data).toStrictEqual({
           _tag: "Failed",
           error:
-            "the hook pico/loop/off failed, because the handler of pico/profiles failed; the details are in pico's log",
+            "the hook pico/loop/plugins failed, because the handler of pico/profiles failed; the details are in pico's log",
         });
         expect(requests.map(({ session }) => session)).toStrictEqual([S2]);
         expect(bodies).toHaveLength(1);

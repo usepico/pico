@@ -217,15 +217,22 @@ replace = '''
 catcher = { test = 'packages/kernel/src/boot/started.test.ts', title = 'skips a handler that fails, throws, or runs past its timeout' }
 
 [[mutant]]
-id = 'kernel: Hooks.run runs the handlers of the plugins in without'
+id = 'kernel: Hooks.run runs the handlers of a plugin its list leaves out'
 file = 'packages/kernel/src/hooks/hooks.ts'
-find = '.filter(({ owner }) => !without.includes(owner))'
-replace = ''
-catcher = { test = 'packages/kernel/src/hooks/hooks.test.ts', title = 'runs the handlers of every plugin but those it lists, so one that would fail a fail hook does not, and a name no plugin has changes nothing' }
+find = 'plugins === "all" || plugins.includes(owner)'
+replace = 'true'
+catcher = { test = 'packages/kernel/src/hooks/hooks.test.ts', title = 'runs only the handlers of the plugins it lists, none for an empty list, and those of every plugin for all, so a handler that would fail a fail hook does not when its plugin is not listed, and a name no plugin has changes nothing' }
 
 [[mutant]]
-id = 'kernel: Hooks.run with without runs only the handlers of the plugins it lists'
+id = 'kernel: Hooks.run runs every handler for an empty list'
 file = 'packages/kernel/src/hooks/hooks.ts'
-find = '!without.includes(owner)'
-replace = '(without.length === 0 || without.includes(owner))'
-catcher = { test = 'packages/kernel/src/hooks/hooks.test.ts', title = 'runs the handlers of every plugin but those it lists, so one that would fail a fail hook does not, and a name no plugin has changes nothing' }
+find = 'plugins === "all" || plugins.includes(owner)'
+replace = 'plugins === "all" || plugins.length === 0 || plugins.includes(owner)'
+catcher = { test = 'packages/kernel/src/hooks/hooks.test.ts', title = 'runs only the handlers of the plugins it lists, none for an empty list, and those of every plugin for all, so a handler that would fail a fail hook does not when its plugin is not listed, and a name no plugin has changes nothing' }
+
+[[mutant]]
+id = 'kernel: Hooks.run runs no handler for all'
+file = 'packages/kernel/src/hooks/hooks.ts'
+find = 'plugins === "all" || plugins.includes(owner)'
+replace = 'plugins.includes(owner)'
+catcher = { test = 'packages/kernel/src/hooks/hooks.test.ts', title = 'runs only the handlers of the plugins it lists, none for an empty list, and those of every plugin for all, so a handler that would fail a fail hook does not when its plugin is not listed, and a name no plugin has changes nothing' }

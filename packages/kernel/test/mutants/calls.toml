@@ -28,6 +28,34 @@ replace = '          true'
 catcher = { test = 'packages/kernel/src/calls/subscription.test.ts', title = 'fails with Invalid for an action that does not stream' }
 
 [[mutant]]
+id = 'kernel: Kernel.plugins names the plugins that are off too'
+file = 'packages/kernel/src/boot/boot.ts'
+find = '() => order.filter(isOn).map(({ name }) => name),'
+replace = '() => order.map(({ name }) => name),'
+catcher = { test = 'packages/kernel/src/calls/kernel.test.ts', title = 'names each plugin that is on, one that only handles hooks included, and none whose setup failed or whose requires are not on' }
+
+[[mutant]]
+id = 'kernel: Kernel.plugins names only the plugins with actions'
+file = 'packages/kernel/src/boot/boot.ts'
+find = '() => order.filter(isOn).map(({ name }) => name),'
+replace = '() => [...new Set([...actions.values()].map(({ action }) => action.plugin))],'
+catcher = { test = 'packages/kernel/src/calls/kernel.test.ts', title = 'names each plugin that is on, one that only handles hooks included, and none whose setup failed or whose requires are not on' }
+
+[[mutant]]
+id = 'kernel: Kernel.plugins names the plugins as they were before their setups'
+file = 'packages/kernel/src/calls/dispatch.ts'
+find = 'plugins: Effect.sync(plugins),'
+replace = 'plugins: Effect.succeed(plugins()),'
+catcher = { test = 'packages/kernel/src/calls/kernel.test.ts', title = 'names each plugin that is on, one that only handles hooks included, and none whose setup failed or whose requires are not on' }
+
+[[mutant]]
+id = 'kernel: Kernel.plugins answers the catalog'
+file = 'packages/kernel/src/calls/kernel.ts'
+find = 'plugins: dispatch.plugins,'
+replace = 'plugins: dispatch.catalog as never,'
+catcher = { test = 'packages/kernel/src/calls/kernel.test.ts', title = 'names each plugin that is on, one that only handles hooks included, and none whose setup failed or whose requires are not on' }
+
+[[mutant]]
 id = 'kernel: the catalog lists nothing'
 file = 'packages/kernel/src/calls/dispatch.ts'
 find = '  catalog: Effect.sync(() => catalogOf(actions.values())),'

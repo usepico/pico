@@ -22,7 +22,7 @@ export const archivedRuns = (
       hooking.set(session, ran);
       return yield* detached(
         Effect.ensuring(
-          Hooks.run(LoopApi.hooks.archived, { session, archived }),
+          Hooks.run(LoopApi.hooks.archived, { session, archived }, { plugins: "all" }),
           Effect.andThen(
             Effect.sync(() => hooking.get(session) === ran && hooking.delete(session)),
             Deferred.succeed(ran, undefined),

@@ -1,11 +1,15 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import { files } from "@usepico/files";
+import { FilesApi, ReaderAnswer, ReaderInput } from "@usepico/files/api";
 import { fold } from "@usepico/fold";
 import { FoldApi } from "@usepico/fold/api";
-import { Action, Actions, Plugin, PluginName } from "@usepico/kernel-api";
+import { ImagesApi } from "@usepico/images/api";
+import { drawn, plain } from "@usepico/images/testing";
+import { Action, Actions, Hooks, Plugin, PluginName } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
-import { called, resultsIn, said, systemIn, toolNamesIn } from "@usepico/pi/testing";
+import { called, resultsIn, said, systemIn, toolNamesIn, toolSchemasIn } from "@usepico/pi/testing";
 import { ToolsApi } from "@usepico/tools/api";
 import type { SessionId } from "@usepico/transcript/api";
 import {
@@ -76,7 +80,94 @@ const extraPlugin = Plugin.define(ExtraApi, {
     ),
 });
 
+const WebApi = Plugin.api("acme/web", {
+  actions: {
+    read: Action.query({ description: "Read a page.", input: ReaderInput, output: ReaderAnswer }),
+  },
+});
+
+// acme/web reads http URLs for pico/files, each as the text file page, and keeps the paths it reads.
+const webPlugin = (page: string) => {
+  const fetched: Array<string> = [];
+  const definition = Plugin.define(WebApi, {
+    requires: [FilesApi],
+    setup: () =>
+      Effect.as(
+        Hooks.on(
+          FilesApi.hooks.readers,
+          (readers) =>
+            Effect.succeed([...readers, { reads: "http URLs", read: WebApi.actions.read.name }]),
+          { stage: "extend" },
+        ),
+        {
+          read: {
+            run: ({ path }) =>
+              Effect.sync(() =>
+                path.startsWith("http://") ? (fetched.push(path), { path: page }) : null,
+              ),
+          },
+        },
+      ),
+  });
+  return { definition, fetched };
+};
+
 describe("a plugin in off of a session's profile", () => {
+  it.effect(
+    "reads nothing for the session: read names nothing its reader reads and asks it for nothing, while a session with no profile gets the page and the image",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const url = "http://a.test/page";
+        const image = `${dir}/pic.png`;
+        yield* Effect.promise(() => Bun.write(`${dir}/page.md`, "the page\n"));
+        const png = yield* drawn(plain(8, 6));
+        yield* Effect.promise(() => Bun.write(image, png));
+        const web = webPlugin(`${dir}/page.md`);
+        const both = [
+          called("call_1", "read", { path: url }),
+          called("call_2", "read", { path: image }),
+        ];
+        const { result: fetchedOff, bodies } = yield* withKernel(
+          yield* tempDir,
+          [both, [said("不行")], both, [said("好")]],
+          { profiles: { reader: { off: [WebApi.name, ImagesApi.name] } } },
+          [files, web.definition],
+          Effect.gen(function* () {
+            yield* assign(S1, "reader");
+            yield* turn(S1, 1);
+            const fetched = [...web.fetched];
+            yield* turn(S2, 1);
+            return fetched;
+          }),
+        );
+        const readIn = (body: unknown) =>
+          toolSchemasIn(body).find(({ name }) => name === "read")?.description;
+        expect([readIn(bodies[0]), readIn(bodies[2])]).toStrictEqual([
+          FilesApi.actions.read.description,
+          `${FilesApi.actions.read.description} Also reads: http URLs; PNG, JPEG, GIF and WebP images, shown as images.`,
+        ]);
+        expect(fetchedOff).toStrictEqual([]);
+        expect(resultsIn(bodies[1])).toStrictEqual([
+          {
+            call: "call_1",
+            failed: true,
+            text: expect.stringContaining(`${url} does not exist.`),
+          },
+          {
+            call: "call_2",
+            failed: true,
+            text: expect.stringContaining(`${image} cannot be read as text: it is a PNG image.`),
+          },
+        ]);
+        expect(web.fetched).toStrictEqual([url]);
+        expect(resultsIn(bodies[3])).toStrictEqual([
+          { call: "call_1", failed: false, text: `[${url}]\n1:the page` },
+          { call: "call_2", failed: false, text: "PNG image, 8x6" },
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
   it.effect(
     "changes nothing in the session's request, which renders as it does in a pico without the plugin, while it adds its text and tools and prunes the ended run of a session with no profile",
     () =>

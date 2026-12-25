@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { hashlineFileHash } from "@oh-my-pi/pi-natives";
 import * as Effect from "effect/Effect";
+import type { SessionId } from "@usepico/transcript/api";
 import {
   edit,
   exists,
@@ -8,6 +9,7 @@ import {
   modeOf,
   read,
   readText,
+  S1,
   setMode,
   tempDir,
   withFiles,
@@ -28,18 +30,18 @@ describe("edit", () => {
         const { result } = yield* withFiles(
           dir,
           Effect.gen(function* () {
-            const { tag } = yield* read({ path: "f.txt", cwd, session: "s1" });
+            const { tag } = yield* read({ path: "f.txt", cwd, session: S1 });
             const changed = yield* edit({
               input: `[f.txt#${tag}]\nPUT 2.=3:\n+B\n+C\n`,
               cwd,
-              session: "s1",
+              session: S1,
             });
             const home = yield* edit({
               input: `[~/h.txt#${hashlineFileHash("h\n")}]\nPUT 1.=1:\n+H\n`,
             });
-            const shown = yield* read({ path: "unseen.txt", limit: 1, cwd, session: "s1" });
+            const shown = yield* read({ path: "unseen.txt", limit: 1, cwd, session: S1 });
             const patch = `[unseen.txt#${shown.tag}]\nPUT 3.=3:\n+C\n`;
-            const refused = yield* failureOf(edit({ input: patch, cwd, session: "s1" }));
+            const refused = yield* failureOf(edit({ input: patch, cwd, session: S1 }));
             const unchanged = yield* readText(`${cwd}/unseen.txt`);
             yield* edit({ input: patch, cwd });
             return { changed, home: home.path, refused, unchanged };
@@ -87,7 +89,7 @@ describe("edit", () => {
           "failed.txt": "line 588\n",
           [bracket]: "ONE\ntwo\nthree on disk\n",
         };
-        const s1 = { cwd, session: "s1" };
+        const s1 = { cwd, session: S1 };
         const { result } = yield* withFiles(
           dir,
           Effect.gen(function* () {
@@ -260,7 +262,7 @@ describe("edit", () => {
         yield* writeText(`${cwd}/dest.txt`, "unread 1\nunread 2\n");
         yield* writeText(`${cwd}/bare.txt`, "bare\n");
         yield* writeText(`${cwd}/dir/keep.txt`, "keep\n");
-        const mv = (session: string | undefined, dest: string) =>
+        const mv = (session: SessionId | undefined, dest: string) =>
           edit({
             input: `[source.txt#${hashlineFileHash("source\n")}]\nPUT 1.=1:\n+moved\nMV ${dest}\n`,
             cwd,
@@ -269,18 +271,18 @@ describe("edit", () => {
         const { result } = yield* withFiles(
           dir,
           Effect.gen(function* () {
-            yield* read({ path: "source.txt", cwd, session: "s1" });
-            const unread = yield* failureOf(mv("s1", "dest.txt"));
-            yield* read({ path: "dest.txt", limit: 1, cwd, session: "s1" });
-            const partly = yield* failureOf(mv("s1", "dest.txt"));
+            yield* read({ path: "source.txt", cwd, session: S1 });
+            const unread = yield* failureOf(mv(S1, "dest.txt"));
+            yield* read({ path: "dest.txt", limit: 1, cwd, session: S1 });
+            const partly = yield* failureOf(mv(S1, "dest.txt"));
             const directory = yield* failureOf(mv(undefined, "dir"));
             const files = yield* Effect.all([
               readText(`${cwd}/source.txt`),
               readText(`${cwd}/dest.txt`),
               readText(`${cwd}/dir/keep.txt`),
             ]);
-            yield* read({ path: "dest.txt", cwd, session: "s1" });
-            const moved = yield* mv("s1", "dest.txt");
+            yield* read({ path: "dest.txt", cwd, session: S1 });
+            const moved = yield* mv(S1, "dest.txt");
             const bare = yield* edit({
               input: `[dest.txt#${moved.tag}]\nMV bare.txt\n`,
               cwd,

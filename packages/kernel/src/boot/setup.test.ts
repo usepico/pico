@@ -61,6 +61,7 @@ const callerServices = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
       KernelService.of({
         call: () => Effect.die("the caller's Kernel"),
         subscribe: () => Effect.die("the caller's Kernel") as never,
+        plugins: Effect.succeed([]),
         catalog: Effect.succeed([]),
       }),
     ),

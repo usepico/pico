@@ -1,6 +1,7 @@
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Effect from "effect/Effect";
 import { ActionFailed } from "@usepico/kernel-api";
+import type { SessionId } from "@usepico/transcript/api";
 import { outputLimit, readLimit } from "./limits.ts";
 import { natives } from "./natives.ts";
 import { type Place, shown } from "./paths.ts";
@@ -72,7 +73,7 @@ const opened = (path: string, given: string, start: number, limit: number) =>
 export const read = (
   place: Place,
   { store, asks }: Reads,
-  session: string | undefined,
+  session: SessionId | undefined,
   input: ReadInput,
 ) =>
   Effect.gen(function* () {

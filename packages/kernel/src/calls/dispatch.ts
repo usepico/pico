@@ -41,6 +41,7 @@ export interface Dispatch {
     input: unknown,
     options?: { readonly under?: Call | undefined },
   ) => Effect.Effect<Stream.Stream<Schema.Json, ActionFailed>, ActionFailed, Scope.Scope>;
+  readonly plugins: Effect.Effect<ReadonlyArray<PluginName>>;
   readonly catalog: Effect.Effect<ReadonlyArray<CatalogEntry>>;
   readonly isOn: (plugin: PluginName) => boolean;
 }
@@ -50,6 +51,7 @@ export const dispatcher = (
   registry: CallRegistry,
   checkCall: CheckCall,
   isOn: (plugin: PluginName) => boolean,
+  plugins: () => ReadonlyArray<PluginName>,
 ): Dispatch => ({
   call: (caller, name, input, options = {}) =>
     Effect.uninterruptible(
@@ -89,6 +91,7 @@ export const dispatcher = (
         ),
       ),
     ),
+  plugins: Effect.sync(plugins),
   catalog: Effect.sync(() => catalogOf(actions.values())),
   isOn,
 });

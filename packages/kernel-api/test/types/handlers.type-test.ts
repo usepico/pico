@@ -52,7 +52,7 @@ export const leaksHookFailed = Plugin.define(Caller, {
   setup: () =>
     // @ts-expect-error handler error: HookFailed from a "fail" hook
     Effect.succeed({
-      command: { run: () => Hooks.run(Caller.hooks.checked, "text") },
+      command: { run: () => Hooks.run(Caller.hooks.checked, "text", { plugins: "all" }) },
       stream: streamsText,
     }),
 });
@@ -214,13 +214,16 @@ export const unknownStage = Hooks.on(
   { stage: "first" },
 );
 
-// Hooks.run takes without and none of the options of Hooks.on.
-export const runWithOptions = Hooks.run(
-  Declared.hooks.text,
-  "text",
-  // @ts-expect-error Hooks.run: options of Hooks.on
-  { stage: "extend", timeout: Duration.seconds(1) },
-);
+// Whoever runs a hook names the plugins whose handlers run, and gives none of the options of Hooks.on.
+// @ts-expect-error Hooks.run: no options
+export const runWithoutOptions = Hooks.run(Declared.hooks.text, "text");
+// @ts-expect-error Hooks.run: options without plugins
+export const runWithoutPlugins = Hooks.run(Declared.hooks.text, "text", {});
+export const runWithOptions = Hooks.run(Declared.hooks.text, "text", {
+  plugins: "all",
+  // @ts-expect-error Hooks.run: an option of Hooks.on
+  stage: "extend",
+});
 
 // A hook handler returns the hook's value type.
 export const hookHandlerReturnsOther = Hooks.on(

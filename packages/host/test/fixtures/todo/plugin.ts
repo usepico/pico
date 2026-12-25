@@ -18,7 +18,7 @@ export default Plugin.define(TodoApi, {
           run: ({ title }) =>
             Effect.gen(function* () {
               const all = yield* Ref.updateAndGet(titles, (list) => [...list, title]);
-              yield* Hooks.run(TodoApi.hooks.added, { title });
+              yield* Hooks.run(TodoApi.hooks.added, { title }, { plugins: "all" });
               return { count: all.length };
             }),
         },

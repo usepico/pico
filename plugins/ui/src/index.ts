@@ -9,7 +9,7 @@ const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const readBundles = (unreadable: Map<string, string>) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-    const entries = yield* Hooks.run(UiApi.hooks.bundles, []);
+    const entries = yield* Hooks.run(UiApi.hooks.bundles, [], { plugins: "all" });
     const read = yield* Effect.forEach(entries, ({ plugin, file }) => {
       const key = `${plugin}\0${file}`;
       return fs.readFile(file).pipe(

@@ -182,9 +182,10 @@ catcher = { test = 'plugins/profiles/src/assign.test.ts', title = 'a later assig
 id = 'profiles: a filter that fails shows every tool'
 file = 'plugins/profiles/src/index.ts'
 find = '''
-            Effect.catchCause(() =>
-              Effect.succeed({ session: exposed.session, cwd: exposed.cwd, groups: [] }),
-            ),'''
+            Effect.catchCause(() => {
+              const { session, cwd, plugins } = exposed;
+              return Effect.succeed({ session, cwd, plugins, groups: [] });
+            }),'''
 replace = ''
 catcher = { test = 'plugins/profiles/src/define.test.ts', title = 'leaves a session with a profile no tools when logging that the profiles did not arrive fails' }
 
@@ -192,9 +193,9 @@ catcher = { test = 'plugins/profiles/src/define.test.ts', title = 'leaves a sess
 id = 'profiles: a filter that fails filters the groups that failed it'
 file = 'plugins/profiles/src/index.ts'
 find = '''
-              Effect.succeed({ session: exposed.session, cwd: exposed.cwd, groups: [] }),'''
+              return Effect.succeed({ session, cwd, plugins, groups: [] });'''
 replace = '''
-              Effect.succeed(kept(() => false)),'''
+              return Effect.succeed(kept(() => false));'''
 catcher = { test = 'plugins/profiles/src/filter.test.ts', title = 'shows a session with a profile no tools when the groups it filters cannot be read, and leaves a session with no profile every tool' }
 
 # archive: mutants of archiving and deleting sessions
@@ -262,7 +263,7 @@ catcher = { test = 'plugins/profiles/src/define.test.ts', title = 'lets a filter
 [[mutant]]
 id = "profiles: a profile's off turns no plugin off"
 file = 'plugins/profiles/src/index.ts'
-find = '[...value.plugins, ...(profile?.off ?? [])]'
+find = 'value.plugins.filter((plugin) => !(profile?.off ?? []).includes(plugin))'
 replace = 'value.plugins'
 catcher = { test = 'plugins/profiles/src/off.test.ts', title = "changes nothing in the session's request, which renders as it does in a pico without the plugin, while it adds its text and tools and prunes the ended run of a session with no profile" }
 

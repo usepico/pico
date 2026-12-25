@@ -30,24 +30,19 @@ describe("the workspaces tools", () => {
     () =>
       Effect.gen(function* () {
         const exposed = yield* Effect.forEach([{ tools: true }, {}, { tools: false }], exposedWith);
-        const none = [{ session: S1, cwd: "/w", groups: [] }];
-        expect(exposed).toStrictEqual([
+        expect(exposed.map((runs) => runs.map(({ groups }) => groups))).toStrictEqual([
           [
-            {
-              session: S1,
-              cwd: "/w",
-              groups: [
-                {
-                  group: "workspaces",
-                  description:
-                    "Create, list and change workspaces: named groups of sessions, each with the project folders its sessions work on.",
-                  tools: [tool("create"), tool("list"), tool("patch")],
-                },
-              ],
-            },
+            [
+              {
+                group: "workspaces",
+                description:
+                  "Create, list and change workspaces: named groups of sessions, each with the project folders its sessions work on.",
+                tools: [tool("create"), tool("list"), tool("patch")],
+              },
+            ],
           ],
-          none,
-          none,
+          [[]],
+          [[]],
         ]);
       }).pipe(Effect.scoped),
   );

@@ -15,7 +15,7 @@ export const models = Plugin.define(ModelsApi, {
     const warned = new Set<string>();
     const collected = Effect.gen(function* () {
       const providers = Map.groupBy(
-        yield* Hooks.run(ModelsApi.hooks.providers, []),
+        yield* Hooks.run(ModelsApi.hooks.providers, [], { plugins: "all" }),
         ({ provider }) => provider,
       );
       for (const [name, registered] of providers) {

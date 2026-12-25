@@ -3,6 +3,8 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
+import { FetchApi } from "@usepico/fetch/api";
+import { Actions } from "@usepico/kernel-api";
 import {
   converters,
   create,
@@ -166,7 +168,11 @@ describe("the files of pico/fetch", { timeout: 30_000 }, () => {
             yield* textOf(`${at}/a`);
             const untouched = (yield* kept(dir)).filter((name) => name.startsWith("shared"));
             yield* read({ path: `${at}/a` });
-            yield* read({ path: `${at}/a`, session: "../../escaped" });
+            yield* Actions.call(FetchApi.actions.read, {
+              path: `${at}/a`,
+              raw: false,
+              session: "../../escaped",
+            });
             return { untouched, files: yield* kept(dir) };
           }),
         );

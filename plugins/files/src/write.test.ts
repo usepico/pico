@@ -1,7 +1,17 @@
 import { describe, expect, it } from "@effect/vitest";
 import { hashlineFileHash } from "@oh-my-pi/pi-natives";
 import * as Effect from "effect/Effect";
-import { failureOf, read, readText, tempDir, withFiles, write, writeText } from "../test/files.ts";
+import {
+  failureOf,
+  read,
+  readText,
+  S1,
+  S2,
+  tempDir,
+  withFiles,
+  write,
+  writeText,
+} from "../test/files.ts";
 
 const notRead = (name: string) =>
   `${name} already exists and this session has not read its current version. Show it with \`read\`, then write again, or change part of it with \`edit\`.`;
@@ -14,7 +24,7 @@ describe("write", () => {
       const content = "første linje\nsecond\n";
       const { result } = yield* withFiles(
         dir,
-        write({ path: "a/b/new.txt", content, cwd, session: "s1" }),
+        write({ path: "a/b/new.txt", content, cwd, session: S1 }),
       );
       expect(yield* readText(`${cwd}/a/b/new.txt`)).toBe(content);
       const tag = hashlineFileHash(content);
@@ -39,26 +49,26 @@ describe("write", () => {
         const { result } = yield* withFiles(
           dir,
           Effect.gen(function* () {
-            yield* read({ path: "g.txt", cwd, session: "s1" });
+            yield* read({ path: "g.txt", cwd, session: S1 });
             yield* writeText(`${cwd}/g.txt`, "line 588\n");
             const changed = yield* failureOf(
-              write({ path: "g.txt", content: "mine\n", cwd, session: "s1" }),
+              write({ path: "g.txt", content: "mine\n", cwd, session: S1 }),
             );
             const unread = yield* failureOf(
-              write({ path: "f.txt", content: "s1\n", cwd, session: "s1" }),
+              write({ path: "f.txt", content: "s1\n", cwd, session: S1 }),
             );
             const afterUnread = yield* readText(`${cwd}/f.txt`);
-            yield* read({ path: "f.txt", limit: 1, cwd, session: "s1" });
+            yield* read({ path: "f.txt", limit: 1, cwd, session: S1 });
             const partly = yield* failureOf(
-              write({ path: "f.txt", content: "s1\n", cwd, session: "s1" }),
+              write({ path: "f.txt", content: "s1\n", cwd, session: S1 }),
             );
             const afterPartly = yield* readText(`${cwd}/f.txt`);
-            yield* read({ path: "f.txt", cwd, session: "s1" });
+            yield* read({ path: "f.txt", cwd, session: S1 });
             const otherSession = yield* failureOf(
-              write({ path: "f.txt", content: "s2\n", cwd, session: "s2" }),
+              write({ path: "f.txt", content: "s2\n", cwd, session: S2 }),
             );
             const afterOther = yield* readText(`${cwd}/f.txt`);
-            const written = yield* write({ path: "f.txt", content: "s1\n", cwd, session: "s1" });
+            const written = yield* write({ path: "f.txt", content: "s1\n", cwd, session: S1 });
             const afterWritten = yield* readText(`${cwd}/f.txt`);
             const direct = yield* write({ path: "f.txt", content: "direct\n", cwd });
             return {
@@ -104,7 +114,7 @@ describe("write", () => {
             failureOf(write({ path: "~/notes", content: "n\n" })),
             // /dev/null comes first: before the device check, a session's write to /dev/zero never ends.
             failureOf(write({ path: "/dev/null", content: "x\n" })),
-            failureOf(write({ path: "/dev/zero", content: "x\n", session: "s1" })),
+            failureOf(write({ path: "/dev/zero", content: "x\n", session: S1 })),
           ]),
         );
         expect(result[0].path).toBe(`${dir}/home/notes/n.txt`);

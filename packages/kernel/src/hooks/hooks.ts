@@ -88,7 +88,7 @@ export const hooksFor = (
       run: <A, F extends OnFailure>(
         hook: HookDef<A, string, F>,
         value: A,
-        { without = [] }: RunOptions = {},
+        { plugins }: RunOptions,
       ) =>
         // own declares the policy F names; comparing own.onFailure narrows the value, not F.
         Effect.suspend(() => {
@@ -101,7 +101,9 @@ export const hooksFor = (
           const schema = own.value as Schema.Codec<A, unknown>;
           return runHook(
             { lingering, under: current, check: checkedBy(schema), onFailure: own.onFailure },
-            registry.handlers(hook.name).filter(({ owner }) => !without.includes(owner)),
+            registry
+              .handlers(hook.name)
+              .filter(({ owner }) => plugins === "all" || plugins.includes(owner)),
             value,
           ).pipe(Effect.catch((broken) => Effect.flip(failedBy(own, broken))));
         }) as Effect.Effect<A, F extends "fail" ? HookFailed : never>,

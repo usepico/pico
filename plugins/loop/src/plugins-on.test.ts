@@ -6,7 +6,8 @@ import * as TestClock from "effect/testing/TestClock";
 import { Actions, Hooks, Plugin, type PluginName } from "@usepico/kernel-api";
 import { ImageHash } from "@usepico/images/api";
 import { LoopApi, type ReplyImage } from "@usepico/loop/api";
-import type { SessionId } from "@usepico/transcript/api";
+import { ModelsApi } from "@usepico/models/api";
+import { type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import {
   answer,
   asUi,
@@ -29,7 +30,7 @@ import {
 
 const { archive, create, render, send } = LoopApi.actions;
 const remove = LoopApi.actions.delete;
-const pluginsOff = LoopApi.actions["plugins-off"];
+const pluginsOn = LoopApi.actions["plugins-on"];
 
 const PrintApi = Plugin.api("acme/print", {});
 
@@ -83,30 +84,31 @@ const printPlugin = () => {
   return { plugin: { definition, settings: {} }, cleaned };
 };
 
-type Off = Effect.Effect<ReadonlyArray<PluginName>, string>;
+type TakenOut = Effect.Effect<ReadonlyArray<PluginName>, string>;
 
-// An off handler of test/ui that appends what `now` holds for the session, beside a request handler
-// of test/ui that adds a system part. told keeps off of each request and tool call test/ui handles.
+// A plugins handler of test/ui that takes out what `now` holds for the session, beside a request
+// handler of test/ui that adds a system part. told keeps plugins, sorted, of each request and tool
+// call test/ui handles.
 const switching = () => {
-  const now = new Map<SessionId, Off>();
+  const now = new Map<SessionId, TakenOut>();
   const told: Array<ReadonlyArray<PluginName>> = [];
   const more = () =>
     Effect.all(
       [
         Hooks.on(
-          LoopApi.hooks.off,
+          LoopApi.hooks.plugins,
           (value) =>
-            Effect.map(now.get(value.session) ?? Effect.succeed([]), (off) => ({
+            Effect.map(now.get(value.session) ?? Effect.succeed([]), (takenOut) => ({
               ...value,
-              plugins: [...value.plugins, ...off],
+              plugins: value.plugins.filter((plugin) => !takenOut.includes(plugin)),
             })),
-          { stage: "extend" },
+          { stage: "filter" },
         ),
         Hooks.on(
           LoopApi.hooks.request,
           (request) =>
             Effect.sync(() => {
-              told.push(request.off);
+              told.push(request.plugins.toSorted());
               return {
                 ...request,
                 system: [...request.system, { priority: 200, text: "Be brief." }],
@@ -116,7 +118,7 @@ const switching = () => {
         ),
         Hooks.on(
           LoopApi.hooks["tool-call"],
-          (value) => Effect.sync(() => (told.push(value.off), value)),
+          (value) => Effect.sync(() => (told.push(value.plugins.toSorted()), value)),
           { stage: "extend" },
         ),
       ],
@@ -125,8 +127,8 @@ const switching = () => {
   return { now, told, more };
 };
 
-const printOff: Off = Effect.succeed([PrintApi.name]);
-const unknown: Off = Effect.fail("the profiles are gone");
+const noPrint: TakenOut = Effect.succeed([PrintApi.name]);
+const unknown: TakenOut = Effect.fail("the profiles are gone");
 
 const say = (session: SessionId, id: typeof I1) =>
   Effect.gen(function* () {
@@ -146,17 +148,20 @@ const failureOf = <A, E extends { readonly message: string }, R>(call: Effect.Ef
     result._tag === "Failure" ? result.failure.message : "answered",
   );
 
-const offFailed =
-  "the hook pico/loop/off failed, because the handler of test/ui failed; the details are in pico's log";
+const others = [LoopApi.name, ModelsApi.name, TranscriptApi.name, "test/ui"].toSorted();
+const every = [PrintApi.name, ...others];
 
-describe("a plugin the off hook lists for a session", () => {
+const listFailed =
+  "the hook pico/loop/plugins failed, because the handler of test/ui failed; the details are in pico's log";
+
+describe("a plugin the plugins hook takes out for a session", () => {
   it.effect(
     "handles no request, reply or tool call of that session, while other plugins do, and handles those of another session",
     () =>
       Effect.gen(function* () {
         const models = yield* scriptedModels;
         const { now, more } = switching();
-        now.set(S1, printOff);
+        now.set(S1, noPrint);
         const run = (session: SessionId, id: typeof I1) =>
           Effect.gen(function* () {
             yield* say(session, id);
@@ -165,7 +170,7 @@ describe("a plugin the off hook lists for a session", () => {
             const [printed, called, said] = after(yield* until(session, runEnds(1)));
             const rendered = yield* Actions.call(render, { session });
             return {
-              listed: yield* Actions.call(pluginsOff, { session }),
+              listed: (yield* Actions.call(pluginsOn, { session })).toSorted(),
               sent: input.system,
               rendered: "system" in rendered ? rendered.system : rendered,
               printed,
@@ -179,7 +184,7 @@ describe("a plugin the off hook lists for a session", () => {
         });
         expect(seen).toStrictEqual([
           {
-            listed: ["acme/print"],
+            listed: others,
             sent: ["Be brief."],
             rendered: ["Be brief."],
             printed: expect.not.objectContaining({ images: expect.anything() }),
@@ -187,7 +192,7 @@ describe("a plugin the off hook lists for a session", () => {
             said: expect.not.objectContaining({ images: expect.anything() }),
           },
           {
-            listed: [],
+            listed: every,
             sent: ["You can print.", "Be brief."],
             rendered: ["You can print.", "Be brief."],
             printed: expect.objectContaining({ images: [shot(S2)] }),
@@ -199,7 +204,7 @@ describe("a plugin the off hook lists for a session", () => {
   );
 
   it.effect(
-    "handles the reply of a request sent before the hook listed it, and not that reply's tool calls or the next request",
+    "handles the reply of a request sent before the hook took it out, and not that reply's tool calls or the next request",
     () =>
       Effect.gen(function* () {
         const models = yield* scriptedModels;
@@ -209,7 +214,7 @@ describe("a plugin the off hook lists for a session", () => {
           Effect.gen(function* () {
             yield* say(S1, I1);
             const first = yield* nextRequest(models);
-            now.set(S1, printOff);
+            now.set(S1, noPrint);
             yield* reply(first, print);
             const { input } = yield* answer(models, text("好"));
             return { entries: after(yield* until(S1, runEnds(1))), next: input };
@@ -225,7 +230,7 @@ describe("a plugin the off hook lists for a session", () => {
   );
 
   it.effect(
-    "is in off of the request and the tool call other plugins handle, and off is in neither the request the model gets nor a render",
+    "is missing from plugins of the request and the tool call other plugins handle, which hold every other plugin that is on, and plugins is in neither the request the model gets nor a render",
     () =>
       Effect.gen(function* () {
         const models = yield* scriptedModels;
@@ -235,15 +240,15 @@ describe("a plugin the off hook lists for a session", () => {
           Effect.gen(function* () {
             yield* say(S1, I1);
             const first = yield* nextRequest(models);
-            now.set(S1, printOff);
+            now.set(S1, noPrint);
             yield* reply(first, print);
             const { input } = yield* answer(models, text("好"));
             yield* until(S1, runEnds(1));
             return { sent: input, rendered: yield* Actions.call(render, { session: S1 }) };
           }),
-          { more },
+          { acme: printPlugin().plugin, more },
         );
-        expect(told).toStrictEqual([[], ["acme/print"], ["acme/print"], ["acme/print"]]);
+        expect(told).toStrictEqual([every, others, others, others]);
         const keys = ["cacheKey", "messages", "model", "system", "tools"];
         expect(Object.keys(sent).toSorted()).toStrictEqual(keys);
         expect(Object.keys(rendered).toSorted()).toStrictEqual([...keys, "through"].toSorted());
@@ -254,7 +259,7 @@ describe("a plugin the off hook lists for a session", () => {
     Effect.gen(function* () {
       const models = yield* scriptedModels;
       const { now, more } = switching();
-      now.set(S1, printOff);
+      now.set(S1, noPrint);
       const { plugin, cleaned } = printPlugin();
       yield* asUi(
         models,
@@ -270,9 +275,9 @@ describe("a plugin the off hook lists for a session", () => {
   );
 });
 
-describe("an off hook that fails", () => {
+describe("a plugins hook that fails", () => {
   it.effect(
-    "ends the run Failed with an error that names the hook and the plugin before a request goes out, and fails a render and plugins-off with it",
+    "ends the run Failed with an error that names the hook and the plugin before a request goes out, and fails a render and plugins-on with it",
     () =>
       Effect.gen(function* () {
         const models = yield* scriptedModels;
@@ -285,15 +290,15 @@ describe("an off hook that fails", () => {
             return {
               entries: after(yield* until(S1, runEnds(1))),
               render: yield* failureOf(Actions.call(render, { session: S1 })),
-              listed: yield* failureOf(Actions.call(pluginsOff, { session: S1 })),
+              listed: yield* failureOf(Actions.call(pluginsOn, { session: S1 })),
             };
           }),
           { acme: printPlugin().plugin, more },
         );
         expect(seen).toStrictEqual({
-          entries: [{ _tag: "Failed", error: offFailed }],
-          render: offFailed,
-          listed: offFailed,
+          entries: [{ _tag: "Failed", error: listFailed }],
+          render: listFailed,
+          listed: listFailed,
         });
         expect(models.seen).toStrictEqual([]);
       }).pipe(Effect.scoped),
@@ -319,13 +324,13 @@ describe("an off hook that fails", () => {
         );
         expect(after(entries)).toStrictEqual([
           expect.objectContaining({ content: print.content, images: [shot(S1)] }),
-          { _tag: "Failed", error: offFailed },
+          { _tag: "Failed", error: listFailed },
         ]);
       }).pipe(Effect.scoped),
   );
 });
 
-describe("pico/loop/plugins-off", () => {
+describe("pico/loop/plugins-on", () => {
   it.effect("waits for a handler that takes 9 seconds, within the 10 a handler has", () =>
     Effect.gen(function* () {
       const models = yield* scriptedModels;
@@ -333,20 +338,20 @@ describe("pico/loop/plugins-off", () => {
       const asked = yield* Deferred.make<void>();
       now.set(
         S1,
-        Effect.andThen(Deferred.succeed(asked, undefined), Effect.delay(printOff, "9 seconds")),
+        Effect.andThen(Deferred.succeed(asked, undefined), Effect.delay(noPrint, "9 seconds")),
       );
       const listed = yield* asUi(
         models,
         Effect.gen(function* () {
-          const call = yield* Effect.forkChild(Actions.call(pluginsOff, { session: S1 }));
+          const call = yield* Effect.forkChild(Actions.call(pluginsOn, { session: S1 }));
           yield* Deferred.await(asked);
           yield* untilSleeping(9000);
           yield* TestClock.adjust("9 seconds");
           return yield* Fiber.join(call);
         }),
-        { more },
+        { acme: printPlugin().plugin, more },
       );
-      expect(listed).toStrictEqual(["acme/print"]);
+      expect(listed.toSorted()).toStrictEqual(others);
     }).pipe(Effect.scoped),
   );
 });

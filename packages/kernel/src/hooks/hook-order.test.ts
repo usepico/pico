@@ -32,7 +32,10 @@ const ListApi = Plugin.api("acme/list", {
 });
 
 const list = Plugin.define(ListApi, {
-  setup: () => Effect.succeed({ run: { run: () => Hooks.run(ListApi.hooks.letters, []) } }),
+  setup: () =>
+    Effect.succeed({
+      run: { run: () => Hooks.run(ListApi.hooks.letters, [], { plugins: "all" }) },
+    }),
 });
 
 const appending = (stage: Stage, ...letters: ReadonlyArray<string>) =>

@@ -93,6 +93,7 @@ export const boot = (enabled: ReadonlyArray<Enabled>, onBootStep: OnBootStep) =>
           input,
         ),
       on,
+      () => order.filter(isOn).map(({ name }) => name),
     );
     const offForRequires = (plugin: Plugin) =>
       Effect.suspend(() => {

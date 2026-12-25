@@ -6,6 +6,7 @@ import {
   failureOf,
   read,
   readText,
+  S1,
   tempDir,
   withFiles,
   write,
@@ -31,7 +32,7 @@ describe("a file larger than 4 MiB", () => {
         const { result } = yield* withFiles(
           dir,
           Effect.all([
-            read({ path: "big.log", offset: 1, limit: 10, cwd: dir, session: "s1" }),
+            read({ path: "big.log", offset: 1, limit: 10, cwd: dir, session: S1 }),
             read({ path: "big.log", offset: 250_000, limit: 3, cwd: dir }),
             read({ path: "big.log", offset: 250_000, cwd: dir }),
             read({ path: "big.log", offset: 499_999, cwd: dir }),
@@ -155,18 +156,18 @@ describe("a file larger than 4 MiB", () => {
         const { result } = yield* withFiles(
           dir,
           Effect.gen(function* () {
-            const { tag } = yield* read({ path: "big.log", limit: 1, cwd: dir, session: "s1" });
-            const small = yield* read({ path: "small.txt", cwd: dir, session: "s1" });
+            const { tag } = yield* read({ path: "big.log", limit: 1, cwd: dir, session: S1 });
+            const small = yield* read({ path: "small.txt", cwd: dir, session: S1 });
             return yield* Effect.all([
               failureOf(
-                edit({ input: `[big.log#${tag}]\nPUT 1.=1:\n+x\n`, cwd: dir, session: "s1" }),
+                edit({ input: `[big.log#${tag}]\nPUT 1.=1:\n+x\n`, cwd: dir, session: S1 }),
               ),
               failureOf(edit({ input: `[big.log#${tag}]\nPUT 1.=1:\n+x\n`, cwd: dir })),
-              failureOf(edit({ input: `[big.log#${tag}]\nREM\n`, cwd: dir, session: "s1" })),
+              failureOf(edit({ input: `[big.log#${tag}]\nREM\n`, cwd: dir, session: S1 })),
               failureOf(
-                edit({ input: `[small.txt#${small.tag}]\nMV big.log\n`, cwd: dir, session: "s1" }),
+                edit({ input: `[small.txt#${small.tag}]\nMV big.log\n`, cwd: dir, session: S1 }),
               ),
-              failureOf(write({ path: "big.log", content: "x\n", cwd: dir, session: "s1" })),
+              failureOf(write({ path: "big.log", content: "x\n", cwd: dir, session: S1 })),
             ]);
           }),
         );
@@ -192,12 +193,12 @@ describe("a file larger than 4 MiB", () => {
         const { result } = yield* withFiles(
           dir,
           Effect.gen(function* () {
-            const first = yield* read({ path: "huge.log", limit: 2, cwd: dir, session: "s1" });
+            const first = yield* read({ path: "huge.log", limit: 2, cwd: dir, session: S1 });
             const refused = yield* failureOf(
-              edit({ input: `[huge.log#${first.tag}]\nPUT 1.=1:\n+x\n`, cwd: dir, session: "s1" }),
+              edit({ input: `[huge.log#${first.tag}]\nPUT 1.=1:\n+x\n`, cwd: dir, session: S1 }),
             );
             yield* writeText(`${dir}/huge.log`, `${text}one more\n`);
-            const second = yield* read({ path: "huge.log", limit: 2, cwd: dir, session: "s1" });
+            const second = yield* read({ path: "huge.log", limit: 2, cwd: dir, session: S1 });
             return { first, refused, second };
           }),
         );

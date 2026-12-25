@@ -54,10 +54,13 @@ const HostApi = Plugin.api("test/host", {
       input: Schema.Struct({ text: Schema.String }),
       output: Schema.Json,
     }),
-    without: Action.command({
+    among: Action.command({
       description:
-        "Run the shape hook and the vet hook with the text, each without the handlers of the plugins, and return what each returns.",
-      input: Schema.Struct({ text: Schema.String, plugins: Schema.Array(PluginName) }),
+        "Run the shape hook and the vet hook with the text, each with the handlers of the plugins, and return what each returns.",
+      input: Schema.Struct({
+        text: Schema.String,
+        plugins: Schema.Union([Schema.Literal("all"), Schema.Array(PluginName)]),
+      }),
       output: Schema.Json,
     }),
     guard: Action.command({
@@ -98,43 +101,45 @@ const host = Plugin.define(HostApi, {
   requires: [KernelApi],
   setup: () =>
     Effect.succeed({
-      run: { run: ({ text }) => Hooks.run(HostApi.hooks.shape, text) },
+      run: { run: ({ text }) => Hooks.run(HostApi.hooks.shape, text, { plugins: "all" }) },
       nest: {
         run: ({ left }) =>
           left === 0
-            ? Hooks.run(HostApi.hooks.shape, "who")
+            ? Hooks.run(HostApi.hooks.shape, "who", { plugins: "all" })
             : Effect.as(Kernel.call(HostApi.actions.nest.name, { left: left - 1 }), "nested"),
       },
-      sign: { run: (record) => Hooks.run(HostApi.hooks.stamp, record) },
+      sign: { run: (record) => Hooks.run(HostApi.hooks.stamp, record, { plugins: "all" }) },
       loose: {
         run: ({ text }) =>
           Effect.all([
-            ended(Hooks.run({ ...HostApi.hooks.vet, onFailure: "skip" }, text)),
-            ended(Hooks.run({ ...HostApi.hooks.shape, onFailure: "fail" }, text)),
+            ended(Hooks.run({ ...HostApi.hooks.vet, onFailure: "skip" }, text, { plugins: "all" })),
+            ended(
+              Hooks.run({ ...HostApi.hooks.shape, onFailure: "fail" }, text, { plugins: "all" }),
+            ),
           ]),
       },
       check: {
         run: ({ text }) =>
-          Hooks.run(HostApi.hooks.vet, text).pipe(
+          Hooks.run(HostApi.hooks.vet, text, { plugins: "all" }).pipe(
             Effect.map((value): Schema.Json => ({ value })),
             Effect.catchTag("HookFailed", ({ _tag, hook, plugin, message }) =>
               Effect.succeed({ _tag, hook, plugin, message }),
             ),
           ),
       },
-      without: {
+      among: {
         run: ({ text, plugins }) =>
           Effect.mapError(
             Effect.all([
-              Hooks.run(HostApi.hooks.shape, text, { without: plugins }),
-              Hooks.run(HostApi.hooks.vet, text, { without: plugins }),
+              Hooks.run(HostApi.hooks.shape, text, { plugins }),
+              Hooks.run(HostApi.hooks.vet, text, { plugins }),
             ]),
             (error) => ActionFailed.failed(error.message),
           ),
       },
       guard: {
         run: ({ text }) =>
-          Effect.mapError(Hooks.run(HostApi.hooks.vet, text), (error) =>
+          Effect.mapError(Hooks.run(HostApi.hooks.vet, text, { plugins: "all" }), (error) =>
             ActionFailed.failed(error.message),
           ),
       },
@@ -501,9 +506,9 @@ describe('a plugin-defined hook with onFailure: "fail"', () => {
   );
 });
 
-describe("Hooks.run with without", () => {
+describe("the plugins option of Hooks.run", () => {
   it.effect(
-    "runs the handlers of every plugin but those it lists, so one that would fail a fail hook does not, and a name no plugin has changes nothing",
+    "runs only the handlers of the plugins it lists, none for an empty list, and those of every plugin for all, so a handler that would fail a fail hook does not when its plugin is not listed, and a name no plugin has changes nothing",
     () =>
       Effect.gen(function* () {
         const lines: Lines = [];
@@ -525,8 +530,8 @@ describe("Hooks.run with without", () => {
               }),
             ),
           ],
-          Effect.forEach([[A.name], [], [C.name]], (plugins) =>
-            Kernel.call(HostApi.actions.without.name, { text: "x", plugins }),
+          Effect.forEach([[B.name], [], [C.name, B.name], "all", [A.name, B.name]], (plugins) =>
+            Kernel.call(HostApi.actions.among.name, { text: "x", plugins }),
           ),
         );
         const failed = {
@@ -536,10 +541,14 @@ describe("Hooks.run with without", () => {
         };
         expect(outcomes).toStrictEqual([
           { _tag: "Success", output: ["x b", "x b vets"] },
+          { _tag: "Success", output: ["x", "x"] },
+          { _tag: "Success", output: ["x b", "x b vets"] },
           failed,
           failed,
         ]);
         expect(lines).toStrictEqual([
+          "b saw x",
+          "b vets saw x",
           "b saw x",
           "b vets saw x",
           "a saw x",

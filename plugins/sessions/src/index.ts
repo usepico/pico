@@ -101,7 +101,11 @@ export const sessions = Plugin.define(SessionsApi, {
       const deliver = (parent: SessionId, open: Open, prompt: string) =>
         Effect.gen(function* () {
           if (!(yield* hasInput(open.child)))
-            yield* Hooks.run(SessionsApi.hooks.spawned, { parent, child: open.child });
+            yield* Hooks.run(
+              SessionsApi.hooks.spawned,
+              { parent, child: open.child },
+              { plugins: "all" },
+            );
           yield* startJob(parent, open);
           if (!(yield* sendTo(parent, open.child, InputId.make(open.job), prompt))) return false;
           yield* Effect.orDie(store.delivered(open.job));

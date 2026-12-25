@@ -91,7 +91,7 @@ describe("the request hook's entries", () => {
           "entries",
           "last",
           "model",
-          "off",
+          "plugins",
           "session",
           "system",
           "tools",

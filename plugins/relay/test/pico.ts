@@ -17,7 +17,7 @@ import { relay } from "@usepico/relay";
 import { DeviceId, OfferLink, RelayApi } from "@usepico/relay/api";
 import { type AuthFrame, connect } from "@usepico/relay-channel";
 import { server } from "@usepico/server";
-import { clientOver } from "@usepico/server/testing";
+import { connectOver } from "@usepico/server/testing";
 import { serve } from "@usepico/relay-service/local";
 import { makeProbe } from "./probe.ts";
 import { relayProxy } from "./proxy.ts";
@@ -120,7 +120,7 @@ const recorded = (socket: Socket.Socket, frames: Array<string>) =>
 // A phone's client library over the channel, with every frame it receives.
 const using = Effect.fnUntraced(function* (socket: Socket.Socket) {
   const frames: Array<string> = [];
-  return { ...(yield* clientOver(recorded(socket, frames))), frames };
+  return { ...(yield* connectOver(recorded(socket, frames))), frames };
 });
 
 export const pair = (link: string, deviceName = "phone") =>

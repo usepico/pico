@@ -282,10 +282,7 @@ catcher = { test = 'plugins/server/src/serve.test.ts', title = 'removes server.j
 id = 'server: connect waits for the answer to Initialize without a bound'
 file = 'plugins/server/src/connect.ts'
 find = '''
-      Effect.timeoutOrElse({
-        duration: answerWithin,
-        orElse: () => Effect.fail(new NotRunning({ reason: noAnswer(endpoint) })),
-      }),
+      Effect.timeoutOrElse({ duration: answerWithin, orElse: () => Effect.fail(unanswered) }),
 '''
 replace = ''
 catcher = { test = 'plugins/server/src/client.test.ts', title = 'fail with NotRunning, NoAnswer, when the server keeps answering pings but never answers Initialize' }
@@ -518,3 +515,47 @@ file = 'plugins/server/src/serve.ts'
 find = 'url.pathname === "/rpc" && request.headers["upgrade"]?.toLowerCase() === "websocket"'
 replace = 'request.headers["upgrade"]?.toLowerCase() === "websocket"'
 catcher = { test = 'plugins/server/src/ticket.test.ts', title = 'answers 401 to a ticket on a request that opens no websocket at /rpc, and leaves it for the one that does' }
+
+[[mutant]]
+id = 'server: a client over an open websocket gives up on an answer that takes over 10 seconds to arrive'
+file = 'plugins/server/src/connect.ts'
+find = '''
+      pingTimeout: silenceLimit,
+'''
+replace = ''
+catcher = { test = 'plugins/server/src/connect-over.test.ts', title = 'gets an answer that arrives after 40 seconds of silence' }
+
+[[mutant]]
+id = 'server: a client over an open websocket waits a minute for a silent server'
+file = 'plugins/server/src/connect.ts'
+find = 'Duration.seconds(40)'
+replace = 'Duration.seconds(60)'
+catcher = { test = 'plugins/server/src/connect-over.test.ts', title = 'ends its calls with Disconnected once the websocket has been silent for 45 seconds' }
+
+[[mutant]]
+id = 'server: a client over an open websocket does not say how long it waited for the first answer'
+file = 'plugins/server/src/connect.ts'
+find = 'detail: `it did not answer within ${Duration.format(answerWithin)}`,'
+replace = 'detail: "it did not answer",'
+catcher = { test = 'plugins/server/src/connect-over.test.ts', title = 'fails with Disconnected when the server does not answer within 10 seconds' }
+
+[[mutant]]
+id = 'server: a client waits 10 seconds when the websocket closed before it read'
+file = 'plugins/server/src/connect.ts'
+find = '    yield* Effect.yieldNow;'
+replace = ''
+catcher = { test = 'plugins/server/src/connect-over.test.ts', title = 'connectWith tells the close code of a websocket that closed before it read' }
+
+[[mutant]]
+id = 'server: a client does not tell the close code of a websocket that closed before the first answer'
+file = 'plugins/server/src/connect.ts'
+find = 'closed with code ${reason.code} before'
+replace = 'closed before'
+catcher = { test = 'plugins/server/src/connect-over.test.ts', title = 'connectOver tells the close code of a websocket that closed before it read' }
+
+[[mutant]]
+id = 'server: a client cannot read an answer larger than 16 MiB'
+file = 'plugins/server/src/connect.ts'
+find = 'RpcSerialization.layerNdjsonWith({ maxBufferSize: "unbounded" })'
+replace = 'RpcSerialization.layerNdjson'
+catcher = { test = 'plugins/server/src/connect-over.test.ts', title = 'gets an item larger than 16 MiB whole' }

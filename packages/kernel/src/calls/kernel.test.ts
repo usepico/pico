@@ -6,10 +6,12 @@ import {
   Action,
   CallId,
   type CatalogEntry,
+  Hooks,
   Kernel,
   KernelApi,
   type Outcome,
   Plugin,
+  type PluginName,
 } from "@usepico/kernel-api";
 import { DriverApi, drive, forkOnStart } from "../../test/drive.ts";
 import { errors } from "../../test/errors.ts";
@@ -155,6 +157,36 @@ describe("Kernel.catalog", () => {
           },
         ]);
         expect(catalog.find(({ name }) => name === WorkApi.actions.ticks.name)?.stream).toBe(true);
+      }),
+  );
+});
+
+describe("Kernel.plugins", () => {
+  it.effect(
+    "names each plugin that is on, one that only handles hooks included, and none whose setup failed or whose requires are not on",
+    () =>
+      Effect.gen(function* () {
+        const quiet = Plugin.define(Plugin.api("test/quiet", {}), {
+          setup: () => Hooks.on(KernelApi.hooks.started, () => Effect.void, { stage: "extend" }),
+        });
+        const broken = Plugin.define(Plugin.api("test/broken", {}), {
+          setup: () => Effect.die(new Error("no disk")),
+        });
+        const Lacking = Plugin.api("test/lacking", {});
+        const lacking = requiring(
+          Plugin.define(Lacking, { setup: () => Effect.succeed({}) }),
+          Missing,
+        );
+        const done = yield* Deferred.make<ReadonlyArray<PluginName>>();
+        const driver = Plugin.define(DriverApi, {
+          requires: [KernelApi],
+          setup: forkOnStart(Effect.flatMap(Kernel.plugins, (all) => Deferred.succeed(done, all))),
+        });
+        const plugins = yield* drive(
+          [entry(quiet), entry(broken), entry(lacking), entry(work([])), entry(driver)],
+          done,
+        );
+        expect(plugins.toSorted()).toStrictEqual([DriverApi.name, "test/quiet", WorkApi.name]);
       }),
   );
 });

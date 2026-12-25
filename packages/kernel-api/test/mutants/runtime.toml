@@ -271,6 +271,13 @@ replace = 'Kernel.use((kernel) => kernel.subscribe(name, input))'
 catcher = { test = 'packages/kernel-api/src/services.test.ts', title = 'hand each call' }
 
 [[mutant]]
+id = 'kernel-api: Kernel.plugins is empty'
+file = 'packages/kernel-api/src/kernel.ts'
+find = '  static readonly plugins = Kernel.use((kernel) => kernel.plugins);'
+replace = '  static readonly plugins = Kernel.useSync((): ReadonlyArray<PluginName> => []);'
+catcher = { test = 'packages/kernel-api/src/services.test.ts', title = 'hand each call' }
+
+[[mutant]]
 id = 'kernel-api: Kernel.catalog is empty'
 file = 'packages/kernel-api/src/kernel.ts'
 find = '  static readonly catalog = Kernel.use((kernel) => kernel.catalog);'

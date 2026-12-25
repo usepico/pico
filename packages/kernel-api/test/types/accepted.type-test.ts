@@ -380,6 +380,10 @@ export const followByNameNeeds: Types.Equals<
   Effect.Services<ReturnType<typeof Kernel.subscribe>>,
   Kernel | Uses<typeof KernelApi.name> | Scope.Scope
 > = true;
+export const pluginsNeeds: Types.Equals<
+  Effect.Services<typeof Kernel.plugins>,
+  Kernel | Uses<typeof KernelApi.name>
+> = true;
 export const catalogNeeds: Types.Equals<
   Effect.Services<typeof Kernel.catalog>,
   Kernel | Uses<typeof KernelApi.name>
@@ -397,6 +401,10 @@ export const instanceByNameNeverFails: Types.Equals<
   never
 > = true;
 
+export const pluginsListsNames: Types.Equals<
+  Effect.Success<typeof Kernel.plugins>,
+  ReadonlyArray<PluginName>
+> = true;
 export const catalogListsEntries: Types.Equals<
   Effect.Success<typeof Kernel.catalog>,
   ReadonlyArray<CatalogEntry>

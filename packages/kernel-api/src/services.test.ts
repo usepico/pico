@@ -78,6 +78,7 @@ const kernel = Layer.mergeAll(
       ),
     subscribe: (name, input, options) =>
       Effect.as(receive("subscribe by name", name, input, options), Stream.make(6)),
+    plugins: Effect.as(receive("plugins"), [PluginName.make("pico/chat")]),
     catalog: Effect.as(receive("catalog"), []),
   }),
   Layer.succeed(Paths, { data: "/data/notes", user: "/home/user", homedir: "/users/ada" }),
@@ -118,6 +119,7 @@ describe("services", () => {
       const byName = yield* Stream.runCollect(
         Stream.unwrap(withoutUses(Kernel.subscribe("pico/notes/added", {}, { under }))),
       );
+      const plugins = yield* withoutUses(Kernel.plugins);
       const catalog = yield* withoutUses(Kernel.catalog);
       const paths = [yield* Paths.data, yield* Paths.user, yield* Paths.homedir];
       const title = yield* Hooks.run(Notes.hooks.title, "Groceries", {
@@ -127,7 +129,7 @@ describe("services", () => {
         stage: "extend",
         timeout: Duration.seconds(1),
       });
-      return [counted, foundCount, followed, outcome, byName, catalog, paths, title];
+      return [counted, foundCount, followed, outcome, byName, plugins, catalog, paths, title];
     }).pipe(Effect.provide(kernel), Effect.runSync);
 
     expect(answers).toStrictEqual([
@@ -136,6 +138,7 @@ describe("services", () => {
       [{ text: "buy milk" }],
       { _tag: "Success", output: 5 },
       [6],
+      ["pico/chat"],
       [],
       ["/data/notes", "/home/user", "/users/ada"],
       "Groceries",
@@ -146,6 +149,7 @@ describe("services", () => {
       ["subscribe", "pico/notes/added", {}],
       ["call by name", "pico/notes/count", { tag: "c" }, "c9", under, Duration.seconds(5)],
       ["subscribe by name", "pico/notes/added", {}, { under }],
+      ["plugins"],
       ["catalog"],
       ["run", "pico/notes/title", "Groceries", { without: ["pico/chat"] }],
       ["on", "pico/notes/title", listener, { stage: "extend", timeout: Duration.seconds(1) }],

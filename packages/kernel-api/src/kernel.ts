@@ -64,6 +64,11 @@ interface KernelShape {
     ActionFailed,
     Uses<typeof kernelName & PluginName> | Scope.Scope
   >;
+  readonly plugins: Effect.Effect<
+    ReadonlyArray<PluginName>,
+    never,
+    Uses<typeof kernelName & PluginName>
+  >;
   readonly catalog: Effect.Effect<
     ReadonlyArray<CatalogEntry>,
     never,
@@ -82,5 +87,6 @@ export class Kernel extends EffectContext.Service<Kernel, KernelShape>()(
     input: Schema.Json,
     options?: SubscribeByNameOptions,
   ) => Kernel.use((kernel) => kernel.subscribe(name, input, options));
+  static readonly plugins = Kernel.use((kernel) => kernel.plugins);
   static readonly catalog = Kernel.use((kernel) => kernel.catalog);
 }

@@ -9,6 +9,7 @@ export const kernelFor = (caller: Caller, dispatch: Dispatch): Context.Context<K
     Kernel.of({
       call: (name, input, options) => dispatch.call(caller, name, input, options),
       subscribe: (name, input, options) => dispatch.subscribe(caller, name, input, options),
+      plugins: dispatch.plugins,
       catalog: dispatch.catalog,
     }),
   );

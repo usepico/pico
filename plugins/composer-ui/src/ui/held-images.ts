@@ -1,7 +1,6 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
 import * as SynchronizedRef from "effect/SynchronizedRef";
 import { type ImageRef, ImagesApi } from "@usepico/images/api";
@@ -9,8 +8,10 @@ import type { SessionId } from "@usepico/transcript/api";
 import { Daemon, type DaemonFailed } from "@usepico/ui/client";
 import { uploadable } from "./uploadable.ts";
 
-export const Attachment = Schema.Struct({ name: Schema.String, url: Schema.String });
-export type Attachment = typeof Attachment.Type;
+export interface Attachment {
+  readonly name: string;
+  readonly url: string;
+}
 
 interface Held {
   readonly file: File;

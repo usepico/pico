@@ -36,11 +36,8 @@ const broken = { _tag: "Failed", message: "the image could not be decoded" } as 
 const composer = Effect.gen(function* () {
   const live = yield* objectUrls;
   const daemon = yield* daemonDouble;
-  const { element, close } = yield* show(daemon, s1);
-  yield* settled(() => messageField(element) !== null);
-  const field = messageField(element);
-  if (field === null) throw new Error("no message field");
-  return { live, daemon, element, close, field, send: () => pressEnter(field, {}) };
+  const { element, close, unload, field } = yield* show(daemon, s1);
+  return { live, daemon, element, close, unload, field, send: () => pressEnter(field, {}) };
 });
 
 const holds = (element: Element, names: ReadonlyArray<string>) =>
@@ -345,10 +342,10 @@ describe("images in the composer", () => {
   );
 
   it.effect(
-    "still go with their messages in order when the composer goes away while pico adds them, and their files are given up",
+    "still go with their messages in order when pico/composer-ui leaves the window while pico adds them, and their files are given up",
     () =>
       Effect.gen(function* () {
-        const { live, daemon, element, close, field, send } = yield* composer;
+        const { live, daemon, element, close, unload, field, send } = yield* composer;
         const answerAdd = yield* daemon.holdAddNext;
         for (const name of ["a.png", "b.png"]) {
           pick(element, [fileOf(name)]);
@@ -364,8 +361,10 @@ describe("images in the composer", () => {
           field,
         ]);
         close();
+        yield* unload;
+        expect(live.size).toBe(0);
         yield* answerAdd;
-        yield* settled(() => daemon.sent.length === 2 && live.size === 0);
+        yield* settled(() => daemon.sent.length === 2);
         expect(messageField(element)).toBe(null);
         expect(daemon.sent).toStrictEqual([
           { session: s1, id: ulid, text: "look at a.png", images: refs("a.png") },
@@ -375,20 +374,24 @@ describe("images in the composer", () => {
       }).pipe(Effect.scoped),
   );
 
-  it.effect("give up their files when the composer goes away", () =>
-    Effect.gen(function* () {
-      const { live, daemon, element, close, send } = yield* composer;
-      yield* daemon.answerNext(offline);
-      pick(element, [fileOf("a.png")]);
-      yield* holds(element, ["a.png"]);
-      send();
-      yield* settled(() => unsent(element).length === 1);
-      pick(element, [fileOf("b.png")]);
-      yield* holds(element, ["b.png"]);
-      expect([...live.values()]).toStrictEqual(["a.png", "b.png"]);
-      close();
-      yield* settled(() => live.size === 0);
-      expect(live.size).toBe(0);
-    }).pipe(Effect.scoped),
+  it.effect(
+    "keep their files when the composer goes away, and give them up when pico/composer-ui leaves the window",
+    () =>
+      Effect.gen(function* () {
+        const { live, daemon, element, close, unload, send } = yield* composer;
+        yield* daemon.answerNext(offline);
+        pick(element, [fileOf("a.png")]);
+        yield* holds(element, ["a.png"]);
+        send();
+        yield* settled(() => unsent(element).length === 1);
+        pick(element, [fileOf("b.png")]);
+        yield* holds(element, ["b.png"]);
+        expect([...live.values()]).toStrictEqual(["a.png", "b.png"]);
+        close();
+        yield* settled(() => false);
+        expect([...live.values()]).toStrictEqual(["a.png", "b.png"]);
+        yield* unload;
+        expect(live.size).toBe(0);
+      }).pipe(Effect.scoped),
   );
 });

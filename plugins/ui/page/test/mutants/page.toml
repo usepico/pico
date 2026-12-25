@@ -100,11 +100,11 @@ catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest
 id = 'page device db: a failed worker waits on the interruption of the client it never readied'
 file = 'plugins/ui/page/src/service/device-db.ts'
 find = '''
-          ).pipe(Effect.forkDetach);
-          return yield* Effect.raceFirst(Fiber.join(client), Deferred.await(failed));'''
+    ).pipe(Effect.forkDetach);
+    return yield* Effect.raceFirst(Fiber.join(client), Deferred.await(failed));'''
 replace = '''
-          ).pipe(Effect.raceFirst(Deferred.await(failed)));
-          return client;'''
+    ).pipe(Effect.raceFirst(Deferred.await(failed)));
+    return client;'''
 catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = 'says the device database could not open, rather than staying blank, when another window of the app holds it' }
 
 [[mutant]]
@@ -555,7 +555,8 @@ id = 'page front end: it runs no plugins'
 file = 'plugins/ui/page/src/service/front-end.ts'
 find = '''
     Plugins.layer(importBundle, keyPrefix).pipe(
-      Layer.provide([EntriesLive(keyPrefix), LayoutLive(requests)]),
+      Layer.provide([DraftsLive, EntriesLive(keyPrefix), LayoutLive(requests)]),
+      Layer.provide(DraftStore.layer(keyPrefix)),
     ),'''
 replace = '    Layer.succeed(Plugins, Plugins.of({ plugins: Stream.make([]) })),'
 catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = "opens on one Space holding one empty Panel, lists in a Panel's + menu the Features a plugin offers that need no props and why a plugin offers none, and focuses a tab opened twice" }
@@ -1224,3 +1225,246 @@ file = 'plugins/ui/page/src/tab.ts'
 find = 'Schema.decodeUnknownOption(Tab)'
 replace = 'Schema.decodeUnknownOption(Schema.Struct({ ...Tab.fields, id: Schema.String }))'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "opens from a Panel's + menu, opened before the plugins arrive, a Feature with the props its schema decodes from none, as the tab Layout.open opens with those props, and offers no Feature whose props need a field" }
+
+[[mutant]]
+id = 'page drafts: a message on its way still shows as sending after a restart'
+file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+find = 'message.state._tag === "Sending" ? DraftMessageState.Interrupted() : message.state'
+replace = 'message.state'
+catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = 'hold a message on its way when the window closed as interrupted, under its id' }
+
+[[mutant]]
+id = 'page drafts: an image without bytes comes back after a restart'
+file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+find = 'images.filter(({ id }) => stored.includes(id))'
+replace = 'images'
+catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = 'lose an image whose bytes the last window had not stored, and a message with nothing else' }
+
+[[mutant]]
+id = 'page drafts: a message with nothing left comes back after a restart'
+file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+find = 'text !== "" || images.length > 0'
+replace = 'images !== undefined || text !== ""'
+catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = 'lose an image whose bytes the last window had not stored, and a message with nothing else' }
+
+[[mutant]]
+id = 'page drafts: each change is written behind the others'
+file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+find = 'Queue.offerUnsafe(writes, write(session));'
+replace = 'Queue.offerUnsafe(writes, table.save(draft));'
+catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = 'is there in the same task, also while the database is busy, and the writes behind a slow one are one' }
+
+[[mutant]]
+id = 'page drafts: a change waits for the database'
+file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+find = 'update: (session, to) => Effect.sync(() => change(session, to)),'
+replace = 'update: (session, to) => Effect.as(Effect.ignore(table.all), change(session, to)),'
+catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = 'is there in the same task, also while the database is busy, and the writes behind a slow one are one' }
+
+[[mutant]]
+id = 'page drafts: a page that goes loses the write under way'
+file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+find = 'if (draft === undefined) return;'
+replace = '''
+if (draft === undefined) return;
+            unwritten.delete(session);'''
+catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = 'is there in the same task, also while the database is busy, and the writes behind a slow one are one' }
+
+[[mutant]]
+id = 'page drafts: a stored image is written again with each change'
+file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+find = '''
+              files.delete(id);
+            }
+          });'''
+replace = '''
+            }
+          });'''
+catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = 'writes the bytes of each image once, whatever is typed after' }
+
+[[mutant]]
+id = 'page drafts: a dropped image can still be read'
+file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+find = 'if (!named.has(id)) files.delete(id);'
+replace = 'if (!named.has(id)) named.add(id);'
+catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = 'that drops an image before its bytes are stored stores none' }
+
+[[mutant]]
+id = 'page drafts: a draft that holds nothing is listed'
+file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+find = '''
+if (isEmpty(draft)) next.delete(session);
+          else next.set(session, draft);'''
+replace = 'next.set(session, draft);'
+catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = 'are read as all drafts that hold something, again after each change, without the bytes of an image' }
+
+[[mutant]]
+id = 'page drafts: a failed write ends all writes'
+file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+find = '''
+          Effect.catchCause((cause) => Effect.logWarning("a draft could not be stored", cause)),
+          Effect.forever,'''
+replace = '''
+          Effect.forever,
+          Effect.catchCause((cause) => Effect.logWarning("a draft could not be stored", cause)),'''
+catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = 'costs no draft while the window is open, and the next change is stored whole' }
+
+[[mutant]]
+id = 'page drafts: a window whose drafts cannot be read does not start'
+file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+find = '''
+Effect.catch(table.all, (error) =>
+          Effect.as(Effect.logWarning("the stored drafts could not be read", error), []),
+        )'''
+replace = 'Effect.orDie(table.all)'
+catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = 'starts the window with no drafts when what it holds cannot be read' }
+
+[[mutant]]
+id = "page drafts: a deleted session's draft comes back with a late change"
+file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+find = 'if (deleted.has(session)) return emptyOf(session);'
+replace = ''
+catcher = { test = 'plugins/ui/page/src/service/drafts/deleted.test.ts', title = 'leaves the device with its image, when the session goes in an open window, where what comes later leaves nothing, and when it went while the window was closed; one of an id pico never had stays, also when it was opened' }
+
+[[mutant]]
+id = "page drafts: the window goes on showing a deleted session's draft"
+file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+find = '''
+              deleted.add(session);
+              next.delete(session);'''
+replace = '              deleted.add(session);'
+catcher = { test = 'plugins/ui/page/src/service/drafts/deleted.test.ts', title = 'leaves the device with its image, when the session goes in an open window, where what comes later leaves nothing, and when it went while the window was closed; one of an id pico never had stays, also when it was opened' }
+
+[[mutant]]
+id = 'page drafts: a plugin can forget drafts'
+file = 'plugins/ui/page/src/service/drafts/drafts.ts'
+find = 'Struct.omit(store, ["forget"])'
+replace = 'store'
+catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = "is all a plugin can make: it cannot forget a session's draft for good" }
+
+[[mutant]]
+id = 'page drafts: every pico shows the drafts of all'
+file = 'plugins/ui/page/src/service/drafts/device-drafts.ts'
+find = '''
+FROM device_drafts WHERE pico = ${pico}
+  `'''
+replace = '''
+FROM device_drafts
+  `'''
+catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = "are in the next window as they were, each with its session's text, images and failed messages, and those of another pico are not" }
+
+[[mutant]]
+id = 'page drafts: an emptied draft keeps its row'
+file = 'plugins/ui/page/src/service/drafts/device-drafts.ts'
+find = '''
+isEmpty(draft)
+'''
+replace = '''
+isEmpty({ ...draft, text: "kept" })
+'''
+catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = 'that drops an image before its bytes are stored stores none' }
+
+[[mutant]]
+id = 'page drafts: a sent image leaves the device before its message does'
+file = 'plugins/ui/page/src/service/drafts/migrations/0001-drafts.ts'
+find = '''
+    UNION ALL
+    SELECT image.value ->> 'id'
+    FROM json_each(new.draft, '$.messages') AS message,
+      json_each(message.value, '$.images') AS image
+'''
+replace = ''
+catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = 'that drops an image takes its bytes off the device, keeps those a message took along, and an emptied draft leaves nothing' }
+
+[[mutant]]
+id = 'page drafts: a dropped image keeps its bytes'
+file = 'plugins/ui/page/src/service/drafts/migrations/0001-drafts.ts'
+find = 'AFTER UPDATE ON device_drafts BEGIN'
+replace = 'AFTER UPDATE ON device_drafts WHEN false BEGIN'
+catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = 'that drops an image takes its bytes off the device, keeps those a message took along, and an emptied draft leaves nothing' }
+
+[[mutant]]
+id = 'page drafts: an emptied draft keeps the bytes of its images'
+file = 'plugins/ui/page/src/service/drafts/migrations/0001-drafts.ts'
+find = 'AFTER DELETE ON device_drafts BEGIN'
+replace = 'AFTER DELETE ON device_drafts WHEN false BEGIN'
+catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = 'that drops an image takes its bytes off the device, keeps those a message took along, and an emptied draft leaves nothing' }
+
+[[mutant]]
+id = 'page entries: the draft of an id pico never had goes'
+file = 'plugins/ui/page/src/service/entries/entries.ts'
+find = 'drafts.forget(stored.filter((session) => sessions.includes(session)))'
+replace = 'drafts.forget(sessions.concat(stored.slice(stored.length)))'
+catcher = { test = 'plugins/ui/page/src/service/drafts/deleted.test.ts', title = 'leaves the device with its image, when the session goes in an open window, where what comes later leaves nothing, and when it went while the window was closed; one of an id pico never had stays, also when it was opened' }
+
+[[mutant]]
+id = "page entries: a session's row goes though its draft is stuck"
+file = 'plugins/ui/page/src/service/entries/entries.ts'
+find = 'drafts.forget(stored.filter((session) => sessions.includes(session)))'
+replace = 'Effect.ignore(drafts.forget(stored.filter((session) => sessions.includes(session))))'
+catcher = { test = 'plugins/ui/page/src/service/drafts/deleted.test.ts', title = "keeps the session's row while it cannot be removed, so the next connection asks for the session and removes both" }
+
+[[mutant]]
+id = "page leaving: another writer's transaction takes the last statements with it"
+file = 'plugins/ui/page/src/service/leaving.ts'
+find = 'if (last.length > 0) hand("ROLLBACK", []);'
+replace = ''
+catcher = { test = 'plugins/ui/page/src/service/device-db.test.ts', title = "are kept beside another writer's open transaction, of which nothing stays, and leave it alone when there are none" }
+
+[[mutant]]
+id = "page leaving: a page with nothing to store cuts another writer's transaction"
+file = 'plugins/ui/page/src/service/leaving.ts'
+find = 'if (last.length > 0) hand'
+replace = 'hand'
+catcher = { test = 'plugins/ui/page/src/service/device-db.test.ts', title = "are kept beside another writer's open transaction, of which nothing stays, and leave it alone when there are none" }
+
+[[mutant]]
+id = 'page leaving: the statements run after their owner is gone'
+file = 'plugins/ui/page/src/service/leaving.ts'
+find = '(leave) => Effect.sync(() => removeEventListener("pagehide", leave)),'
+replace = '() => Effect.void,'
+catcher = { test = 'plugins/ui/page/src/service/device-db.test.ts', title = 'run as they are then, each kept, and none once their owner is gone' }
+
+[[mutant]]
+id = 'page device db: it does not open while the page before still writes'
+file = 'plugins/ui/page/src/service/device-db.ts'
+find = 'while: isHeld,'
+replace = 'while: () => false,'
+catcher = { test = 'plugins/ui/page/src/service/device-db.test.ts', title = 'opens once the worker of the reloaded page let its files go, with one worker at a time' }
+
+[[mutant]]
+id = 'page device db: it tries again whatever the reason'
+file = 'plugins/ui/page/src/service/device-db.ts'
+find = 'while: isHeld,'
+replace = ''
+catcher = { test = 'plugins/ui/page/src/service/device-db.test.ts', title = 'says at once why it did not open for any other reason' }
+
+[[mutant]]
+id = 'page device db: a worker that failed goes on beside the next'
+file = 'plugins/ui/page/src/service/device-db.ts'
+find = '''
+        worker.terminate();
+        fail'''
+replace = '        fail'
+catcher = { test = 'plugins/ui/page/src/service/device-db.test.ts', title = 'opens once the worker of the reloaded page let its files go, with one worker at a time' }
+
+[[mutant]]
+id = 'page device db: it waits for another window for ever'
+file = 'plugins/ui/page/src/service/device-db.ts'
+find = '.pipe(Schedule.upTo({ duration: "3 seconds" }))'
+replace = ''
+catcher = { test = 'plugins/ui/page/src/service/device-db.test.ts', title = 'says why it did not open when another window has its files for 3 s' }
+
+[[mutant]]
+id = 'page bundles: a bundle gets no Drafts'
+file = 'plugins/ui/page/src/service/plugins.ts'
+find = '''
+            Drafts,
+            Entries,
+            Layout,
+          )('''
+replace = '''
+            Entries,
+            Layout,
+          )('''
+catcher = { test = 'plugins/ui/page/src/service/bundle-context.test.ts', title = "gives a bundle's layer and its queries the window's services for plugins, and nothing through which they reach the device database" }

@@ -677,6 +677,7 @@
       "dependencies": {
         "@effect/platform-bun": "catalog:",
         "@usepico/kernel-api": "workspace:*",
+        "@usepico/loop": "workspace:*",
         "@usepico/transcript": "workspace:*",
         "effect": "catalog:",
       },

@@ -16,7 +16,7 @@ import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
 import * as TodoUi from "@acme/todo/ui";
 import { Daemon, Entries, Layout, UiPlugin } from "@usepico/ui/client";
-import { noEntries } from "@usepico/ui/testing";
+import { memoryDrafts, noEntries } from "@usepico/ui/testing";
 import {
   Connection,
   FrontEnd,
@@ -50,6 +50,7 @@ const todoFrom = (
                 Query.layer(),
                 Layer.succeed(UiPlugin.Loaded, { changes: Stream.never }),
                 noEntries,
+                memoryDrafts(),
                 LayoutLive(sent),
                 Layer.succeed(Daemon, {
                   call: () => Effect.never,
@@ -470,6 +471,7 @@ describe("the content of a tab", () => {
           Layer.succeed(UiPlugin.Loaded, { changes: Stream.never }),
           Layer.succeed(Daemon, {} as never),
           noEntries,
+          memoryDrafts(),
         );
         const greet = yield* pluginFrom("acme/greet", {
           features: Hello.toLayer(Asking).pipe(Layer.provide(services)),

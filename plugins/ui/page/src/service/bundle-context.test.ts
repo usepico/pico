@@ -11,7 +11,8 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
 import * as Query from "effect/ui/Query";
 import { naming } from "@acme/naming";
-import { Daemon, Entries, Layout, UiPlugin } from "@usepico/ui/client";
+import { Daemon, Drafts, Entries, Layout, UiPlugin } from "@usepico/ui/client";
+import { Leaving } from "@usepico/ui-page/front-end";
 import { deviceDbAt, picoHome, startServer, writeFile } from "@usepico/ui-page/testing";
 import {
   Review,
@@ -93,14 +94,21 @@ describe("what the window gives a bundle", () => {
         const named = (context: Context.Context<never>) =>
           Object.entries({
             Daemon,
+            Drafts,
             Entries,
             Layout,
             Loaded: UiPlugin.Loaded,
             SqlClient: SqlClient.SqlClient,
             SqliteClient: SqliteClient.SqliteClient,
             KeyValueStore: KeyValueStore.KeyValueStore,
+            Leaving,
           }).flatMap(([name, { key }]) => (context.mapUnsafe.has(key) ? [name] : []));
-        expect(named(held)).toStrictEqual(["SqlClient", "SqliteClient", "KeyValueStore"]);
+        expect(named(held)).toStrictEqual([
+          "SqlClient",
+          "SqliteClient",
+          "KeyValueStore",
+          "Leaving",
+        ]);
         const given: Array<ReadonlyArray<string>> = [];
         class Asked extends Query.Service<Asked>()("acme/todo/asked", {
           success: Schema.Array(Schema.String),
@@ -120,7 +128,7 @@ describe("what the window gives a bundle", () => {
         });
         const { until } = yield* pluginsWith(serverDir, held, importBundle);
         const [plugin] = yield* until(loaded("acme/todo", sha256Of(textA)));
-        const services = ["Daemon", "Entries", "Layout", "Loaded"];
+        const services = ["Daemon", "Drafts", "Entries", "Layout", "Loaded"];
         expect(given).toStrictEqual([services]);
         expect(yield* reviewOf(plugin)).toStrictEqual(services);
       }).pipe(Effect.scoped),

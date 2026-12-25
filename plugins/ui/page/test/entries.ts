@@ -16,8 +16,15 @@ import { s1Entries } from "@usepico/conversation-ui/testing";
 import transcript from "@usepico/transcript";
 import { SessionId, TranscriptApi } from "@usepico/transcript/api";
 import ui from "@usepico/ui";
-import { Daemon, Entries } from "@usepico/ui/client";
-import { Connection, DaemonLive, EntriesLive } from "@usepico/ui-page/front-end";
+import { Daemon, Drafts, Entries } from "@usepico/ui/client";
+import {
+  Connection,
+  DaemonLive,
+  DraftsLive,
+  DraftStore,
+  EntriesLive,
+  type Leaving,
+} from "@usepico/ui-page/front-end";
 import { deviceDbAt, makeDirectory, picoHome, startServer } from "@usepico/ui-page/testing";
 import { retryNow, serverFileIn } from "./source.ts";
 
@@ -96,7 +103,7 @@ interface Asked {
   readonly input: Schema.Json;
 }
 
-type Database = Layer.Layer<KeyValueStore.KeyValueStore | SqlClient.SqlClient>;
+type Database = Layer.Layer<KeyValueStore.KeyValueStore | SqlClient.SqlClient | Leaving>;
 
 export const openWindow = (
   { serverDir }: Pick<Pico, "serverDir">,
@@ -160,6 +167,8 @@ export const openWindow = (
     const context = yield* Layer.buildWithScope(
       EntriesLive(keyPrefix).pipe(
         Layer.provide(DaemonLive),
+        Layer.provideMerge(DraftsLive),
+        Layer.provide(DraftStore.layer(keyPrefix)),
         Layer.provideMerge(
           Layer.effect(
             Connection,
@@ -187,6 +196,7 @@ export const openWindow = (
         .map(({ input }) => input);
     return {
       entries: Context.get(context, Entries),
+      drafts: Context.get(context, Drafts),
       close,
       gates,
       asked: (name: string) => of(asked, name),

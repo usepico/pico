@@ -22,6 +22,7 @@ import {
 import { ModelPicker } from "@usepico/models-ui/api";
 import { Entry, SessionId } from "@usepico/transcript/api";
 import { Daemon, Entries, type EntriesFailed, Layout, UiPlugin } from "@usepico/ui/client";
+import { memoryDrafts } from "@usepico/ui/testing";
 import type { Element as DomElement, Window } from "happy-dom";
 
 const Root = Html.component({
@@ -137,6 +138,7 @@ export const openWindow = (
     const services = Layer.mergeAll(
       Layer.succeed(Daemon, double.daemon),
       Layer.succeed(Entries, double.entries),
+      memoryDrafts(),
       Layout.toLayer(() => Effect.void),
       Layer.succeed(UiPlugin.Loaded, { changes: Stream.never }),
     );

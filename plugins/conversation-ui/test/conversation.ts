@@ -31,6 +31,7 @@ import {
   Layout,
   UiPlugin,
 } from "@usepico/ui/client";
+import { memoryDrafts } from "@usepico/ui/testing";
 import type { Element as DomElement, Window } from "happy-dom";
 
 export type DetailsInput = {
@@ -249,6 +250,7 @@ export const show = (
       Query.layer(),
       Layer.succeed(Daemon, double.daemon),
       Layer.succeed(Entries, double.entries),
+      memoryDrafts(),
       Layout.toLayer(() => Effect.void),
       Layer.succeed(UiPlugin.Loaded, { changes: SubscriptionRef.changes(loaded) }),
     );

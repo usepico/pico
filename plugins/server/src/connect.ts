@@ -93,7 +93,11 @@ const opened = <E>({ socket, pingTimeout, unanswered, failed }: Connecting<E>) =
         retryPolicy: Schedule.recurs(0),
         pingTimeout,
         onPingTimeout: Ref.set(pingTimedOut, true),
-      }).pipe(Layer.provide(socket), Layer.provide(RpcSerialization.layerNdjson)),
+      }).pipe(
+        Layer.provide(socket),
+        // The 16 MiB default bounds an incomplete frame, but a websocket has already read all of it.
+        Layer.provide(RpcSerialization.layerNdjsonWith({ maxBufferSize: "unbounded" })),
+      ),
     );
     const rpc = yield* Effect.provideContext(RpcClient.make(ServerRpcs), protocol);
     yield* rpc.Initialize().pipe(

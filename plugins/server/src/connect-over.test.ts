@@ -1,9 +1,12 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Latch from "effect/Latch";
+import * as PubSub from "effect/PubSub";
 import * as Socket from "effect/socket/Socket";
+import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { connectOver, Disconnected, type Endpoint } from "@usepico/server/protocol";
 import { silentDouble, withProbe } from "../test/server.ts";
@@ -45,6 +48,19 @@ const elapse = (duration: Duration.Input) =>
   });
 
 describe("a client over a websocket its caller opened", () => {
+  it.effect("gets an item larger than 16 MiB whole", () =>
+    Effect.gen(function* () {
+      const { endpoint, state } = yield* withProbe;
+      yield* Deferred.succeed(state.gate, undefined);
+      const client = yield* connectOver(yield* openTo(endpoint));
+      const items = yield* client.subscribe("test/probe/feed", { name: "large" });
+      const text = "x".repeat(17 * 1024 * 1024);
+      yield* PubSub.publish(state.published, text);
+      const [item] = yield* Stream.runCollect(Stream.take(items, 1));
+      expect(item === `large: ${text}`).toBe(true);
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("gets an answer that arrives after 40 seconds of silence", () =>
     Effect.gen(function* () {
       const { endpoint } = yield* withProbe;

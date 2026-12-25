@@ -538,3 +538,10 @@ file = 'plugins/server/src/connect.ts'
 find = 'detail: `it did not answer within ${Duration.format(answerWithin)}`,'
 replace = 'detail: "it did not answer",'
 catcher = { test = 'plugins/server/src/connect-over.test.ts', title = 'fails with Disconnected when the server does not answer within 10 seconds' }
+
+[[mutant]]
+id = 'server: a client cannot read an answer larger than 16 MiB'
+file = 'plugins/server/src/connect.ts'
+find = 'RpcSerialization.layerNdjsonWith({ maxBufferSize: "unbounded" })'
+replace = 'RpcSerialization.layerNdjson'
+catcher = { test = 'plugins/server/src/connect-over.test.ts', title = 'gets an item larger than 16 MiB whole' }

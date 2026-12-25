@@ -148,9 +148,7 @@ describe("pico.toml settings of pico/profiles", () => {
           safe: [],
           notice: notice("reader"),
           safeNotice: notice("safe"),
-          warnings: [
-            `${inPicoToml}${reason}; ignoring it, so a session assigned a profile it was to define has no tools`,
-          ],
+          warnings: [`${inPicoToml}${reason}; ignoring it, so it defines no profile`],
         });
       }).pipe(Effect.scoped),
   );
@@ -193,7 +191,7 @@ describe("pico.toml settings of pico/profiles", () => {
           `${inPicoToml}${reason}; ignoring the profile ${profile}, so a session assigned ${profile} has no tools`;
         expect(warnings.filter((line) => line.startsWith("pico.toml")).toSorted()).toStrictEqual(
           [
-            `${inPicoToml}profile: Expected no excess property; ignoring it, so a session assigned a profile it was to define has no tools`,
+            `${inPicoToml}profile: Expected no excess property; ignoring it, so it defines no profile`,
             warned(`profiles.team/worker: ${name}`, "team/worker"),
             warned(`profiles.: ${name}`, ""),
             warned(

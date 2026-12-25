@@ -3,7 +3,7 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import type * as Schema from "effect/Schema";
+import * as Schema from "effect/Schema";
 import * as Socket from "effect/socket/Socket";
 import * as Stream from "effect/Stream";
 import { tempDir } from "@usepico/kernel/testing";
@@ -11,36 +11,32 @@ import { connectWith, type Transport, unopened } from "@usepico/server/protocol"
 import { ui } from "@usepico/ui";
 import type { Beside } from "@usepico/ui-page/testing";
 
-const root = `${import.meta.dirname}/../../../..`;
-const fixtures = `${import.meta.dirname}/../../test/fixtures`;
-
-const built = (fixture: string, name: string) =>
-  Effect.gen(function* () {
-    const out = yield* tempDir;
-    const version = yield* Effect.promise(async () => {
-      const build = Bun.spawn(
-        [
-          process.execPath,
-          `${root}/scripts/build-plugin.ts`,
-          `${fixtures}/${fixture}`,
-          "--out",
-          out,
-        ],
-        { stdout: "pipe", stderr: "pipe" },
-      );
-      const [code, stdout, stderr] = await Promise.all([
-        build.exited,
-        new Response(build.stdout).text(),
-        new Response(build.stderr).text(),
-      ]);
-      if (code !== 0) throw new Error(`building ${fixture} exited ${code}: ${stderr}`);
-      return stdout.trim();
+export const finished = (script: string, ...args: ReadonlyArray<string>) =>
+  Effect.promise(async () => {
+    const child = Bun.spawn([process.execPath, script, ...args], {
+      cwd: `${import.meta.dirname}/../../../..`,
+      stdout: "pipe",
+      stderr: "pipe",
     });
-    const module: { readonly default: Beside["definition"] } = yield* Effect.promise(
-      () => import(`${out}/${version}/dist/index.js`),
-    );
-    return { name, definition: module.default } satisfies Beside;
+    const [code, stdout, stderr] = await Promise.all([
+      child.exited,
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+    ]);
+    if (code !== 0) throw new Error(`${script} exited ${code}: ${stderr}`);
+    return stdout;
   });
+
+export const Versions = Schema.fromJsonString(Schema.Record(Schema.String, Schema.String));
+
+// Builds the fixtures in one process: with one process each, a window that another test file opens
+// meanwhile can take over 5 seconds to show anything on a 4-core runner.
+export const builtInto = (out: string, fixtures: ReadonlyArray<string>) =>
+  finished(
+    "scripts/test/build-plugins.ts",
+    out,
+    ...fixtures.map((fixture) => `plugins/ui/test/fixtures/${fixture}`),
+  ).pipe(Effect.flatMap(Schema.decodeEffect(Versions)), Effect.orDie);
 
 export class Fixtures extends Context.Service<
   Fixtures,
@@ -55,16 +51,22 @@ export class Fixtures extends Context.Service<
   static readonly layer = Layer.effect(
     Fixtures,
     Effect.gen(function* () {
-      const [todo, badUi, fallbackUi, swatchUi] = yield* Effect.all(
-        [
-          built("todo", "@acme/todo"),
-          built("bad-ui", "@acme/bad-ui"),
-          built("fallback-ui", "@acme/fallback-ui"),
-          built("swatch-a-ui", "@acme/swatch-a-ui"),
-        ],
-        { concurrency: "unbounded" },
-      );
-      return { ui: { name: "@usepico/ui", definition: ui }, todo, badUi, fallbackUi, swatchUi };
+      const out = yield* tempDir;
+      const versions = yield* builtInto(out, ["todo", "bad-ui", "fallback-ui", "swatch-a-ui"]);
+      const built = (name: string) =>
+        Effect.gen(function* () {
+          const module: { readonly default: Beside["definition"] } = yield* Effect.promise(
+            () => import(`${out}/${name}/${versions[name]}/dist/index.js`),
+          );
+          return { name, definition: module.default } satisfies Beside;
+        });
+      return {
+        ui: { name: "@usepico/ui", definition: ui },
+        todo: yield* built("@acme/todo"),
+        badUi: yield* built("@acme/bad-ui"),
+        fallbackUi: yield* built("@acme/fallback-ui"),
+        swatchUi: yield* built("@acme/swatch-a-ui"),
+      };
     }),
   );
 }

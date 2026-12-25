@@ -5,7 +5,9 @@
   "typescript": { "entry": ["test/types/*.type-test.ts"] },
   "vitest": { "config": [], "entry": ["**/*.test.{ts,tsx}"] },
   "workspaces": {
-    ".": { "entry": ["vitest.config.ts", "vitest.large.config.ts"] },
+    ".": {
+      "entry": ["vitest.config.ts", "vitest.large.config.ts", "scripts/test/build-plugins.ts"]
+    },
     "packages/*": { "entry": [] },
     "packages/host": {
       "entry": [

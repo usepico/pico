@@ -13,25 +13,9 @@ import { authFile, called, fakeAnthropic, type Reply, said, serve } from "@usepi
 import { connectWith } from "@usepico/server/protocol";
 import { EndpointJson, readFile, writeFile } from "@usepico/ui-page/testing";
 import { exists } from "./daemon.ts";
-import { transport } from "./plugins.ts";
+import { builtInto, finished, transport, Versions } from "./plugins.ts";
 
 const root = `${import.meta.dirname}/../../../..`;
-
-const finished = (command: ReadonlyArray<string>) =>
-  Effect.promise(async () => {
-    const child = Bun.spawn([...command], {
-      cwd: root,
-      stdout: "pipe",
-      stderr: "pipe",
-    });
-    const [code, stdout, stderr] = await Promise.all([
-      child.exited,
-      new Response(child.stdout).text(),
-      new Response(child.stderr).text(),
-    ]);
-    if (code !== 0) throw new Error(`${command.join(" ")} exited ${code}: ${stderr}`);
-    return stdout;
-  });
 
 // The fixtures of plugins/ui/test/fixtures that a home holds beside this checkout's plugins, each
 // off until its home's pico.toml turns it on.
@@ -58,8 +42,6 @@ const fixtures = [
   "token-thief-ui",
 ];
 
-const Versions = Schema.fromJsonString(Schema.Record(Schema.String, Schema.String));
-
 // The directory install-plugins installed every plugin of this checkout into, as plugins/ and
 // state/plugins.json, with the fixtures built by scripts/build-plugin.ts beside them.
 export class FirstParty extends Context.Service<FirstParty, string>()("test/FirstParty") {
@@ -67,29 +49,13 @@ export class FirstParty extends Context.Service<FirstParty, string>()("test/Firs
     FirstParty,
     Effect.gen(function* () {
       const dir = yield* tempDir;
-      yield* finished([process.execPath, `${root}/scripts/install-plugins.ts`, "--home", dir]);
-      const built = yield* Effect.forEach(
-        fixtures,
-        (fixture) =>
-          Effect.map(
-            finished([
-              process.execPath,
-              `${root}/scripts/build-plugin.ts`,
-              `${root}/plugins/ui/test/fixtures/${fixture}`,
-              "--out",
-              `${dir}/plugins/@acme/${fixture}`,
-            ]),
-            (version) => [`@acme/${fixture}`, version.trim()] as const,
-          ),
-        { concurrency: "unbounded" },
-      );
+      yield* finished("scripts/install-plugins.ts", "--home", dir);
+      const built = yield* builtInto(`${dir}/plugins`, fixtures);
       const json = `${dir}/state/plugins.json`;
       const installed = yield* Effect.orDie(Schema.decodeEffect(Versions)(yield* readFile(json)));
       yield* writeFile(
         json,
-        yield* Effect.orDie(
-          Schema.encodeEffect(Versions)({ ...installed, ...Object.fromEntries(built) }),
-        ),
+        yield* Effect.orDie(Schema.encodeEffect(Versions)({ ...installed, ...built })),
       );
       return dir;
     }),

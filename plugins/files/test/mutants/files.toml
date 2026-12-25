@@ -613,9 +613,9 @@ catcher = { test = 'plugins/files/src/write.test.ts', title = 'creates a file an
 id = 'files: the expose handler drops the session and cwd'
 file = 'plugins/files/src/index.ts'
 find = '''
-            ...exposed,
-            groups: [...exposed.groups, filesGroup(readers)],'''
-replace = '            groups: [...exposed.groups, filesGroup(readers)],'
+              ...exposed,
+              groups: [...exposed.groups, filesGroup(readers)],'''
+replace = '              groups: [...exposed.groups, filesGroup(readers)],'
 catcher = { test = 'plugins/files/src/loop.test.ts', title = 'shows the model read, edit and write without cwd, session or a maximum line, and describes edit as one file per call that may delete that file, in its text and its grammar' }
 
 [[mutant]]
@@ -956,3 +956,40 @@ file = 'plugins/files/src/api.ts'
 find = "; or anything \\`Also reads:\\` in this tool's description lists"
 replace = "; or an http(s) URL"
 catcher = { test = 'plugins/fetch/src/model.test.ts', title = 'names no URL with pico/fetch off, and fails on one as on a missing file, without a request' }
+
+# plugins: mutants of the plugins that are on for a session
+
+[[mutant]]
+id = "files: read's description names the readers of plugins that are off"
+file = 'plugins/files/src/index.ts'
+find = '{ plugins: exposed.plugins }'
+replace = '{ plugins: "all" }'
+catcher = { test = 'plugins/files/src/plugins-on.test.ts', title = "are not in read's description, and neither the model's read nor a direct one asks them, while a read for another session or without one does" }
+
+[[mutant]]
+id = "files: read asks the readers of plugins that are off"
+file = 'plugins/files/src/source.ts'
+find = 'Hooks.run(FilesApi.hooks.readers, [], { plugins })'
+replace = 'Hooks.run(FilesApi.hooks.readers, [], { plugins: "all" })'
+catcher = { test = 'plugins/files/src/plugins-on.test.ts', title = "are not in read's description, and neither the model's read nor a direct one asks them, while a read for another session or without one does" }
+
+[[mutant]]
+id = "files: read asks no reader without a session"
+file = 'plugins/files/src/source.ts'
+find = '? "all"'
+replace = '? []'
+catcher = { test = 'plugins/files/src/plugins-on.test.ts', title = "are not in read's description, and neither the model's read nor a direct one asks them, while a read for another session or without one does" }
+
+[[mutant]]
+id = "files: read asks every reader when the plugins hook fails"
+file = 'plugins/files/src/source.ts'
+find = 'yield* Actions.call(LoopApi.actions["plugins-on"], { session })'
+replace = 'yield* Effect.orElseSucceed(Actions.call(LoopApi.actions["plugins-on"], { session }), () => "all" as const)'
+catcher = { test = 'plugins/files/src/plugins-on.test.ts', title = "fail its read when the plugins hook fails, so no reader is asked, and are not looked up for a read without a session" }
+
+[[mutant]]
+id = "files: a later page looks up the plugins that are on"
+file = 'plugins/files/src/source.ts'
+find = 'const { copy } = mine;'
+replace = 'const { copy } = mine; if (session !== undefined) yield* Actions.call(LoopApi.actions["plugins-on"], { session });'
+catcher = { test = 'plugins/files/src/plugins-on.test.ts', title = "are not looked up for a later page of a conversion" }

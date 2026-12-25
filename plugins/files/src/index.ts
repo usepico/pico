@@ -1,6 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Semaphore from "effect/Semaphore";
 import { Hooks, KernelApi, Paths, Plugin } from "@usepico/kernel-api";
+import { LoopApi } from "@usepico/loop/api";
 import { type ToolGroup, ToolsApi } from "@usepico/tools/api";
 import { FilesApi, type Reader } from "./api.ts";
 import { edit } from "./edit.ts";
@@ -38,7 +39,7 @@ const filesGroup = (readers: ReadonlyArray<Reader>): ToolGroup => ({
 });
 
 export const files = Plugin.define(FilesApi, {
-  requires: [KernelApi, ToolsApi],
+  requires: [KernelApi, LoopApi, ToolsApi],
   setup: () =>
     Effect.gen(function* () {
       const home = yield* Paths.homedir;
@@ -49,10 +50,13 @@ export const files = Plugin.define(FilesApi, {
       yield* Hooks.on(
         ToolsApi.hooks.expose,
         (exposed) =>
-          Effect.map(Hooks.run(FilesApi.hooks.readers, [], { plugins: "all" }), (readers) => ({
-            ...exposed,
-            groups: [...exposed.groups, filesGroup(readers)],
-          })),
+          Effect.map(
+            Hooks.run(FilesApi.hooks.readers, [], { plugins: exposed.plugins }),
+            (readers) => ({
+              ...exposed,
+              groups: [...exposed.groups, filesGroup(readers)],
+            }),
+          ),
         {
           stage: "extend",
         },

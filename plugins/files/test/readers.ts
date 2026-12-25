@@ -28,6 +28,8 @@ const ReadersApi = Plugin.api("acme/readers", {
   actions: { chain: read, demo: read, pdf: read, web: read },
 });
 
+export const readersPlugin = ReadersApi.name;
+
 type Key = keyof typeof ReadersApi.actions;
 
 export interface TestReader {

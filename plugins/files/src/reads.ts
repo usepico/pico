@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import type * as Scope from "effect/Scope";
 import { Hooks } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
+import type { SessionId } from "@usepico/transcript/api";
 import { natives } from "./natives.ts";
 import type { Asked } from "./source.ts";
 
@@ -19,11 +20,11 @@ const newReads = (checked: boolean): Reads => ({
 });
 
 export const sessionReads: Effect.Effect<
-  (session: string | undefined) => Effect.Effect<Reads, never, Scope.Scope>,
+  (session: SessionId | undefined) => Effect.Effect<Reads, never, Scope.Scope>,
   never,
   Hooks | Scope.Scope
 > = Effect.gen(function* () {
-  const sessions = new Map<string, Reads>();
+  const sessions = new Map<SessionId, Reads>();
   yield* Effect.addFinalizer(() =>
     Effect.sync(() => {
       for (const { store } of sessions.values()) store.close();

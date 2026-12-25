@@ -5,11 +5,14 @@ import type { ImageRef } from "@usepico/images/api";
 import {
   ActionFailed,
   type ActionName,
+  Actions,
   Hooks,
   Kernel,
   type KernelApi,
   type Uses,
 } from "@usepico/kernel-api";
+import { LoopApi } from "@usepico/loop/api";
+import type { SessionId } from "@usepico/transcript/api";
 import { FilesApi } from "./api.ts";
 import { answerLimit, copyLimit } from "./limits.ts";
 import { localOf, type Place, resolve } from "./paths.ts";
@@ -71,10 +74,16 @@ const targetOf = (place: Place, text: string) =>
 
 const askedOf = Effect.fnUntraced(function* (
   place: Place,
-  session: string | undefined,
+  session: SessionId | undefined,
   { path: given, raw }: Request,
-): Effect.fn.Return<Source, ActionFailed, Hooks | Kernel | Uses<typeof KernelApi.name>> {
-  const readers = yield* Hooks.run(FilesApi.hooks.readers, [], { plugins: "all" });
+): Effect.fn.Return<
+  Source,
+  ActionFailed,
+  Actions | Hooks | Kernel | Uses<typeof KernelApi.name | typeof LoopApi.name>
+> {
+  const plugins =
+    session === undefined ? "all" : yield* Actions.call(LoopApi.actions["plugins-on"], { session });
+  const readers = yield* Hooks.run(FilesApi.hooks.readers, [], { plugins });
   const named = yield* targetOf(place, given);
   const answered: Array<ActionName> = [];
   let target = named;
@@ -111,7 +120,7 @@ export interface Asked {
 export const openedSource = Effect.fnUntraced(function* <A, E, R>(
   place: Place,
   asks: Map<string, Asked>,
-  session: string | undefined,
+  session: SessionId | undefined,
   request: Request,
   open: (path: string) => Effect.Effect<A, E, R>,
 ) {

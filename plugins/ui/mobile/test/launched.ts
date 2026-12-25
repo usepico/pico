@@ -1,0 +1,60 @@
+// The app's front end over a phone shell and a device store, with its connection states.
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Queue from "effect/Queue";
+import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
+import { type ConnectionState, ConnectionStatus } from "@usepico/ui-page/api";
+import type { OpenRequest } from "@usepico/ui-page/front-end";
+import { deviceDbAt } from "@usepico/ui-page/testing";
+import { FrontEnd } from "@usepico/ui-mobile/front-end";
+import { StackStore } from "@usepico/ui-mobile/stack-store";
+import { WhichPico } from "@usepico/ui-mobile/which-pico";
+
+type Shell = Parameters<typeof WhichPico.layer>[0];
+
+// One turn of the event loop, in which sockets deliver what has arrived.
+export const turn = Effect.promise(() => new Promise<void>((resolve) => setImmediate(resolve)));
+
+// Moves the test clock on a second at a time, letting other fibers and sockets run in between, until
+// take ends.
+const advancing = <A, E, R>(take: Effect.Effect<A, E, R>) =>
+  Effect.raceFirst(take, TestClock.adjust("1 second").pipe(Effect.andThen(turn), Effect.forever));
+
+export const deviceStore = Layer.build(deviceDbAt());
+
+export const isConnected = (state: ConnectionState) => state._tag === "Connected";
+export const isDisconnected = (state: ConnectionState) => state._tag === "Disconnected";
+
+export const whichPico = (shell: Shell) =>
+  Effect.map(Layer.build(WhichPico.layer(shell)), (context) => Context.get(context, WhichPico));
+
+export const launched = (shell: Shell, store: Effect.Success<typeof deviceStore>) =>
+  Effect.gen(function* () {
+    const which = yield* whichPico(shell);
+    const pico = yield* which.now;
+    if (pico._tag === "None" || pico._tag === "Unreadable")
+      return yield* Effect.die(`the app shows no pico: ${pico._tag}`);
+    const context = yield* Layer.build(
+      FrontEnd({
+        pico,
+        shell,
+        store: Layer.succeedContext(store),
+        importBundle: () => Effect.fail("this test imports no bundle"),
+        requests: yield* Queue.unbounded<OpenRequest>(),
+      }).pipe(Layer.provide(Layer.succeed(WhichPico, which))),
+    );
+    const states = yield* Queue.unbounded<ConnectionState>();
+    yield* Context.get(
+      context,
+      ConnectionStatus,
+    )({}).pipe(
+      Stream.runForEach((state) => Queue.offer(states, state)),
+      Effect.provideContext(context),
+      Effect.forkScoped,
+    );
+    const until = (check: (state: ConnectionState) => boolean) =>
+      advancing(Queue.take(states).pipe(Effect.repeat({ until: check })));
+    return { until, which, stack: Context.get(context, StackStore) };
+  });

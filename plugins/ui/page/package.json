@@ -15,12 +15,14 @@
     "./roots": "./src/roots.ts",
     "./tab": "./src/tab.ts",
     "./testing": "./src/testing/index.ts",
+    "./testing/relay": "./src/testing/relay.ts",
     "./theme": "./src/theme.ts"
   },
   "dependencies": {
     "@effect/sql-sqlite-wasm": "catalog:",
     "@effect/wa-sqlite": "catalog:",
     "@usepico/conversation-ui": "workspace:*",
+    "@usepico/relay-channel": "workspace:*",
     "@usepico/server": "workspace:*",
     "@usepico/transcript": "workspace:*",
     "@usepico/ui": "workspace:*",
@@ -32,6 +34,8 @@
     "@effect/platform-bun": "catalog:",
     "@effect/sql-sqlite-bun": "catalog:",
     "@usepico/kernel": "workspace:*",
+    "@usepico/relay": "workspace:*",
+    "@usepico/relay-service": "workspace:*",
     "happy-dom": "catalog:"
   }
 }

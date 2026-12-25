@@ -1,7 +1,7 @@
 import { stat } from "node:fs/promises";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { mirrorHome } from "@usepico/ui-mobile/home-mirror";
+import { mirrorHome, mirrorHomeUntil } from "@usepico/ui-mobile/home-mirror";
 import { picoHome, readFile, writeFile } from "@usepico/ui-page/testing";
 
 const inodeOf = (file: string) => Effect.promise(async () => (await stat(file)).ino);
@@ -30,4 +30,20 @@ it.effect(
       yield* mirrored;
       expect(yield* inodeOf(file)).toBe(inode);
     }).pipe(Effect.scoped),
+);
+
+it.effect("keeps the file until it is stopped, and then removes it", () =>
+  Effect.gen(function* () {
+    const { home, serverDir } = yield* picoHome;
+    const file = `${home}/pico-home.json`;
+    yield* Effect.promise(async () => {
+      const there = () => Bun.file(file).exists();
+      const stop = new AbortController();
+      const mirroring = mirrorHomeUntil(stop.signal, serverDir, file);
+      while (!(await there())) await new Promise((resolve) => setImmediate(resolve));
+      stop.abort();
+      await mirroring;
+      expect(await there()).toBe(false);
+    });
+  }).pipe(Effect.scoped),
 );

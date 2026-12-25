@@ -78,6 +78,17 @@ describe("desktop layer", () => {
   });
 });
 
+const relays = {
+  "packages/relay-channel/package.json": {
+    name: "@usepico/relay-channel",
+    exports: { ".": "./src/index.ts" },
+  },
+  "packages/relay-service/package.json": {
+    name: "@usepico/relay-service",
+    exports: { "./local": "./src/local.ts" },
+  },
+};
+
 describe("mobile layer", () => {
   it("passes the phone app importing the entries pico/server and the shared front end export, and its tests importing the kernel", () => {
     expect(
@@ -92,8 +103,9 @@ describe("mobile layer", () => {
   });
 
   it("fails the phone app importing the desktop app or the kernel, and the desktop app importing the phone app", () => {
-    const only = (layer: string) =>
-      `layer ${layer} imports only page, plugins' exported entries ${table}`;
+    const only = (layer: string, more = "") =>
+      `layer ${layer} imports only page, plugins' exported entries${more} ${table}`;
+    const mobile = only("mobile", ", relay-channel");
     expect(
       messages({
         ...server,
@@ -103,8 +115,38 @@ describe("mobile layer", () => {
       }),
     ).toEqual([
       `plugins/ui/desktop/src/page/page.ts:1 imports @usepico/ui-mobile/stack: it is layer mobile, and ${only("desktop")}`,
-      `plugins/ui/mobile/src/page/page.ts:1 imports @usepico/kernel: it is layer kernel, and ${only("mobile")}`,
-      `plugins/ui/mobile/src/page/page.ts:2 imports @usepico/ui-desktop/api: it is layer desktop, and ${only("mobile")}`,
+      `plugins/ui/mobile/src/page/page.ts:1 imports @usepico/kernel: it is layer kernel, and ${mobile}`,
+      `plugins/ui/mobile/src/page/page.ts:2 imports @usepico/ui-desktop/api: it is layer desktop, and ${mobile}`,
+    ]);
+  });
+});
+
+describe("the relay in the page and mobile layers", () => {
+  it("passes both importing @usepico/relay-channel, and their tests importing @usepico/relay-service, which their code may not, and fails the desktop app importing either", () => {
+    const [channel, service] = [
+      'import "@usepico/relay-channel";\n',
+      'import "@usepico/relay-service/local";\n',
+    ];
+    const only = (layer: string, imports: string) =>
+      `and layer ${layer} imports only ${imports} ${table}`;
+    expect(
+      messages({
+        ...server,
+        ...relays,
+        "plugins/ui/desktop/src/page/relay.test.ts": service,
+        "plugins/ui/desktop/src/page/relay.ts": channel,
+        "plugins/ui/mobile/src/page/pico.test.ts": service,
+        "plugins/ui/mobile/src/page/pico.ts": channel,
+        "plugins/ui/mobile/src/page/serve.ts": service,
+        "plugins/ui/page/src/service/relay.test.ts": service,
+        "plugins/ui/page/src/service/relay.ts": channel,
+        "plugins/ui/page/src/service/serve.ts": service,
+      }),
+    ).toEqual([
+      `plugins/ui/desktop/src/page/relay.test.ts:1 imports @usepico/relay-service/local: it is layer relay-service, ${only("desktop", "page, plugins' exported entries")}`,
+      `plugins/ui/desktop/src/page/relay.ts:1 imports @usepico/relay-channel: it is layer relay-channel, ${only("desktop", "page, plugins' exported entries")}`,
+      `plugins/ui/mobile/src/page/serve.ts:1 imports @usepico/relay-service/local: it is layer relay-service, ${only("mobile", "page, plugins' exported entries, relay-channel")}`,
+      `plugins/ui/page/src/service/serve.ts:1 imports @usepico/relay-service/local: it is layer relay-service, ${only("page", "plugins' exported entries, relay-channel")}`,
     ]);
   });
 });
@@ -126,7 +168,7 @@ describe("page layer", () => {
   });
 
   it("fails the shared front end importing the desktop app, in code or in a test, or the kernel in code", () => {
-    const only = `layer page imports only plugins' exported entries ${table}`;
+    const only = `layer page imports only plugins' exported entries, relay-channel ${table}`;
     expect(
       messages({
         ...server,

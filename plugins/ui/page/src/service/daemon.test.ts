@@ -7,6 +7,7 @@ import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import todo from "@acme/todo";
 import { TodoApi } from "@acme/todo/api";
+import { Disconnected } from "@usepico/server/protocol";
 import { Daemon } from "@usepico/ui/client";
 import { Connection, DaemonLive } from "@usepico/ui-page/front-end";
 import { picoHome, startServer } from "@usepico/ui-page/testing";
@@ -138,6 +139,38 @@ describe("Daemon in the window", () => {
         expect(watching.pollUnsafe()).toBeUndefined();
       }).pipe(Effect.scoped),
     30_000,
+  );
+
+  it.effect(
+    "fails a call whose connection is lost with Offline, without what the socket reported",
+    () =>
+      Effect.gen(function* () {
+        const lost = new Disconnected({
+          detail: "SocketReadError: An error occurred during Read",
+        });
+        const client = { call: () => Effect.fail(lost), subscribe: () => Effect.fail(lost) };
+        const context = yield* Layer.build(
+          DaemonLive.pipe(
+            Layer.provideMerge(
+              Connection.layer(
+                Effect.succeed({
+                  id: "a",
+                  open: Effect.succeed({ client, closed: Effect.never }),
+                }),
+              ),
+            ),
+          ),
+        );
+        yield* Context.get(context, Connection).links.pipe(
+          Stream.filter(({ _tag }) => _tag === "Connected"),
+          Stream.runHead,
+        );
+        expect(
+          yield* Effect.flip(
+            Context.get(context, Daemon).call(TodoApi.actions.add, { text: "buy milk" }),
+          ),
+        ).toStrictEqual({ _tag: "Offline", reason: "lost the connection to pico/server" });
+      }).pipe(Effect.scoped),
   );
 
   it.effect("fails a subscription with Failed when pico/server answers it with a failure", () =>

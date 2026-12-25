@@ -1,4 +1,5 @@
-import { readFile, rename, writeFile } from "node:fs/promises";
+import { readFile, rename, rm, writeFile } from "node:fs/promises";
+import { setTimeout } from "node:timers/promises";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { HomeFile } from "../src/home-file.ts";
@@ -24,4 +25,17 @@ export const mirrorHome = async (serverDir: string, file: string) => {
   const temp = `${file}.new`;
   await writeFile(temp, text, { mode: 0o600 });
   await rename(temp, file);
+};
+
+// Keeps the app's home file up to date until stopped, and then removes it: an app that finds one runs on
+// that home and not on the pico it is paired with.
+export const mirrorHomeUntil = async (stopped: AbortSignal, serverDir: string, file: string) => {
+  try {
+    while (!stopped.aborted) {
+      await mirrorHome(serverDir, file);
+      await setTimeout(500, undefined, { signal: stopped }).catch(() => {});
+    }
+  } finally {
+    await rm(file, { force: true });
+  }
 };

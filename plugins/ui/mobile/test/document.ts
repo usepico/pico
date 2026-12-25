@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 // Answers the names of the registered ones.
 export const phoneDocument = () => {
   document.body.innerHTML =
-    '<header id="bar"></header><div id="status"></div><main id="pages"></main>';
+    '<header id="bar"></header><div id="status"></div><main id="pages"></main><div id="pair"></div>';
   const registered: Array<string> = [];
   Object.defineProperty(globalThis, "CSS", {
     configurable: true,

@@ -3,33 +3,59 @@ import * as Layer from "effect/Layer";
 import type * as Queue from "effect/Queue";
 import * as Page from "@usepico/ui-page/front-end";
 import { homeKeys } from "@usepico/ui-page/launch";
-import { fromHomeFile, launchFrom, type ReadHomeFile } from "./home-file.ts";
+import { fromHomeFile } from "./home-file.ts";
 import { StackStore } from "./stack-store.ts";
+import { type Pico, type Shell, WhichPico } from "./which-pico.ts";
 
-export { type ReadHomeFile } from "./home-file.ts";
+// The states of WhichPico with something to show.
+export type ShownPico = Extract<Pico, { readonly _tag: "HomeFile" | "Paired" | "Unpaired" }>;
+
+const unpaired = { message: "pico no longer accepts this phone: pair it again" };
+
+// The pico the phone is paired with, through its relay, until it unpairs the phone. From then on nothing
+// dials the relay.
+const fromPairing = Effect.map(WhichPico, (which): Page.ConnectionSource =>
+  Effect.flatMap(which.now, (pico) => {
+    if (pico._tag !== "Paired") return Effect.fail(unpaired);
+    const { open, ...target } = Page.relayed(pico, pico);
+    return Effect.succeed({
+      ...target,
+      open: open.pipe(
+        Effect.catchIf(
+          ({ failure }) => failure === "refused",
+          () => Effect.andThen(which.unpaired, Effect.fail(unpaired)),
+        ),
+      ),
+    });
+  }),
+);
+
+const connectionOf = (pico: ShownPico, shell: Shell) =>
+  pico._tag === "HomeFile"
+    ? Effect.succeed({
+        source: fromHomeFile(pico.launch, shell.readHomeFile),
+        keyPrefix: homeKeys(pico.launch),
+      })
+    : Effect.map(fromPairing, (source) => ({ source, keyPrefix: `paired:${pico.serverId}/` }));
 
 export const FrontEnd = ({
-  readHomeFile,
+  pico,
+  shell,
   store,
   importBundle,
   requests,
 }: {
-  readonly readHomeFile: ReadHomeFile;
+  readonly pico: ShownPico;
+  readonly shell: Shell;
   readonly store: Page.DeviceStore;
   readonly importBundle: Page.ImportBundle;
   readonly requests: Queue.Enqueue<Page.OpenRequest>;
 }) =>
   Layer.unwrap(
-    Effect.map(launchFrom(readHomeFile), (launch) => {
-      const keyPrefix = homeKeys(launch);
-      return Layer.merge(
+    Effect.map(connectionOf(pico, shell), ({ source, keyPrefix }) =>
+      Layer.merge(
         StackStore.layer(keyPrefix),
-        Page.FrontEnd({
-          source: fromHomeFile(launch, readHomeFile),
-          keyPrefix,
-          importBundle,
-          requests,
-        }),
-      );
-    }),
+        Page.FrontEnd({ source, keyPrefix, importBundle, requests }),
+      ),
+    ),
   ).pipe(Layer.provide(store));

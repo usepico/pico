@@ -10,21 +10,22 @@ import { HomeFile } from "../../home-file.ts";
 // Reads the home file's text, or undefined while there is none.
 export type ReadHomeFile = Effect.Effect<string | undefined, string>;
 
-const noHome = "could not find a home: run bun run mobile -- --home <dir> on the Mac";
+const stopped = "bun run mobile has stopped: start it again, or close the app and open it again";
 
 const read = (readHomeFile: ReadHomeFile) =>
   Effect.flatMap(readHomeFile, (text) =>
     text === undefined
-      ? Effect.fail(noHome)
+      ? Effect.undefined
       : Schema.decodeEffect(HomeFile)(text).pipe(
           Effect.mapError((error) => `the home file is damaged: ${error.message}`),
         ),
   );
 
-export const launchFrom = (readHomeFile: ReadHomeFile): Effect.Effect<Launch> =>
+// The home the app runs on, or undefined when bun run mobile did not start it.
+export const launchFrom = (readHomeFile: ReadHomeFile): Effect.Effect<Launch | undefined> =>
   Effect.match(read(readHomeFile), {
     onFailure: (problem) => ({ _tag: "NoHome", problem }),
-    onSuccess: ({ serverDir }) => ({ _tag: "Home", serverDir }),
+    onSuccess: (file) => file && { _tag: "Home", serverDir: file.serverDir },
   });
 
 const filesOf = ({ serverJson }: typeof HomeFile.Type) =>
@@ -49,6 +50,9 @@ export const fromHomeFile = (launch: Launch, readHomeFile: ReadHomeFile): Connec
   launch._tag === "NoHome"
     ? Effect.fail({ message: launch.problem })
     : read(readHomeFile).pipe(
+        Effect.flatMap((file) =>
+          file === undefined ? Effect.fail(stopped) : Effect.succeed(file),
+        ),
         Effect.mapError((message) => ({ message })),
         Effect.filterOrFail(
           ({ serverDir }) => serverDir === launch.serverDir,

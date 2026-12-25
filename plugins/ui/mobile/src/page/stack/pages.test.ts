@@ -87,7 +87,7 @@ const show = Effect.gen(function* () {
   const bar = document.createElement("header");
   const pages = document.createElement("main");
   document.body.replaceChildren(bar, pages);
-  yield* showStack({ bar, pages }, requests).pipe(
+  yield* showStack({ bar, pages, pair: () => {} }, requests).pipe(
     Effect.provideService(Plugins, Plugins.of({ plugins: Stream.make([workspaces, todo]) })),
     Scope.provide(scope),
   );
@@ -169,7 +169,11 @@ describe("the phone's stack of pages", () => {
         phone.button("acme/todo/list")?.click();
         phone.endSlides();
         yield* settled(() => phone.pages.querySelector("input") !== null);
-        expect([phone.title(), phone.button("Open a page")]).toStrictEqual(["list", undefined]);
+        expect([phone.title(), phone.button("Open a page"), phone.button("Pair")]).toStrictEqual([
+          "list",
+          undefined,
+          undefined,
+        ]);
         expect(phone.inView()).toStrictEqual([phone.shown()[1]]);
 
         phone.button("Back")?.click();

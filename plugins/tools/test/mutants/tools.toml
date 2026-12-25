@@ -678,6 +678,24 @@ replace = """
 catcher = { test = 'plugins/tools/src/plugins-on.test.ts', title = "are not in its requests, do not run when its model calls them, and are unknown to run and search, while another plugin's tools stay" }
 
 [[mutant]]
+id = "tools: the expose hook's value holds a plugin that is off"
+file = 'plugins/tools/src/index.ts'
+find = '{ session, cwd, plugins, groups: [] }'
+replace = '{ session, cwd, plugins: [...plugins, "acme/todo"], groups: [] }'
+catcher = { test = 'plugins/tools/src/plugins-on.test.ts', title = "come from a plugin that is missing from plugins of the expose hook, which holds every other plugin that is on, for a request, a tool call, run and search" }
+
+[[mutant]]
+id = "tools: the expose hook's value has no plugins"
+file = 'plugins/tools/src/api.ts'
+find = """
+        plugins: Schema.Array(PluginName),
+"""
+replace = ""
+catcher = { test = 'plugins/tools/src/plugins-on.test.ts', harness = 'typecheck', lines = [
+  '                (exposed) => Effect.sync(() => (seen.push(exposed.plugins), exposed)),',
+] }
+
+[[mutant]]
 id = "tools: a plugins hook that fails leaves a plugin on"
 file = 'plugins/tools/src/index.ts'
 find = 'Actions.call(LoopApi.actions["plugins-on"], { session })'

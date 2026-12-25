@@ -42,6 +42,20 @@ replace = '() => [...new Set([...actions.values()].map(({ action }) => action.pl
 catcher = { test = 'packages/kernel/src/calls/kernel.test.ts', title = 'names each plugin that is on, one that only handles hooks included, and none whose setup failed or whose requires are not on' }
 
 [[mutant]]
+id = 'kernel: Kernel.plugins names the plugins as they were before their setups'
+file = 'packages/kernel/src/calls/dispatch.ts'
+find = 'plugins: Effect.sync(plugins),'
+replace = 'plugins: Effect.succeed(plugins()),'
+catcher = { test = 'packages/kernel/src/calls/kernel.test.ts', title = 'names each plugin that is on, one that only handles hooks included, and none whose setup failed or whose requires are not on' }
+
+[[mutant]]
+id = 'kernel: Kernel.plugins answers the catalog'
+file = 'packages/kernel/src/calls/kernel.ts'
+find = 'plugins: dispatch.plugins,'
+replace = 'plugins: dispatch.catalog as never,'
+catcher = { test = 'packages/kernel/src/calls/kernel.test.ts', title = 'names each plugin that is on, one that only handles hooks included, and none whose setup failed or whose requires are not on' }
+
+[[mutant]]
 id = 'kernel: the catalog lists nothing'
 file = 'packages/kernel/src/calls/dispatch.ts'
 find = '  catalog: Effect.sync(() => catalogOf(actions.values())),'

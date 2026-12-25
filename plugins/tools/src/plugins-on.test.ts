@@ -216,6 +216,49 @@ describe("the tools of a plugin that is off for a session", () => {
   );
 
   it.effect(
+    "come from a plugin that is missing from plugins of the expose hook, which holds every other plugin that is on, for a request, a tool call, run and search",
+    () =>
+      Effect.gen(function* () {
+        const seen: Array<ReadonlyArray<PluginName>> = [];
+        const { result } = yield* withKernel(
+          [adding, [said("好")]],
+          [todoPlugin().definition, mailPlugin()],
+          Effect.gen(function* () {
+            yield* ask("记一下");
+            yield* until(S1, runEnds(1));
+            yield* Actions.call(ToolsApi.actions.search, { ...where, query: "archive" });
+            yield* failureOf(
+              Actions.call(ToolsApi.actions.run, { ...where, name: "todo_add", input: {} }),
+            );
+            return yield* Actions.call(LoopApi.actions["plugins-on"], { session: S1 });
+          }),
+          {
+            more: Effect.andThen(
+              Hooks.on(
+                LoopApi.hooks.plugins,
+                (value) =>
+                  Effect.succeed({
+                    ...value,
+                    plugins: value.plugins.filter((plugin) => plugin !== TodoApi.name),
+                  }),
+                { stage: "filter" },
+              ),
+              Hooks.on(
+                ToolsApi.hooks.expose,
+                (exposed) => Effect.sync(() => (seen.push(exposed.plugins), exposed)),
+                { stage: "filter" },
+              ),
+            ),
+          },
+        );
+        expect(result).not.toContain(TodoApi.name);
+        expect(result).toStrictEqual(expect.arrayContaining([ToolsApi.name, "test/ui"]));
+        // The run's two requests and its tool call, then search and run.
+        expect(seen).toStrictEqual([result, result, result, result, result]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
     "stay hidden with every other tool when the plugins hook fails: run and search fail",
     () =>
       Effect.gen(function* () {

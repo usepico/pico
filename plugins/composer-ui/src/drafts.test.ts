@@ -193,6 +193,41 @@ describe("the draft of a session", () => {
   );
 
   it.effect(
+    "shows a message again whose Retry failed after its composer closed, and the next Retry sends it",
+    () =>
+      Effect.gen(function* () {
+        const { live, daemon, show } = yield* window;
+        yield* daemon.answerNext(offline);
+        const first = yield* show(a);
+        pick(first.element, [fileOf("a.png")]);
+        typeInto(first.field, "hi");
+        pressEnter(first.field, {});
+        yield* settled(() => unsent(first.element).length === 1);
+
+        const answerRetry = yield* daemon.holdSendNext;
+        yield* daemon.answerNext(broken);
+        click(first.element, retry);
+        yield* settled(() => daemon.sent.length === 2);
+        first.close();
+        yield* idle;
+        yield* answerRetry;
+        yield* idle;
+
+        const { element } = yield* show(a);
+        expect([unsent(element), [...live.values()]]).toStrictEqual([
+          [{ lines: [`Sending failed: ${broken.message}`, "hi"], images: ["a.png"] }],
+          ["a.png"],
+        ]);
+        click(element, retry);
+        yield* settled(() => daemon.sent.length === 3 && live.size === 0);
+        yield* idle;
+        expect(daemon.sent).toStrictEqual([daemon.sent[0], daemon.sent[0], daemon.sent[0]]);
+        expect(daemon.sent[0]?.images).toStrictEqual([refOf("a.png")]);
+        expect([unsent(element), live.size]).toStrictEqual([[], 0]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
     "no longer has an unsent message that reached the session while another one showed",
     () =>
       Effect.gen(function* () {

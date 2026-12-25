@@ -573,6 +573,17 @@ replace = 'const unsent = yield* take(session, (draft) => [takeUnsent(draft, id)
 catcher = { test = 'plugins/composer-ui/src/drafts.test.ts', title = 'is one for all composers of the session: each shows what the other gets, and what both send, retry or discard goes once' }
 
 [[mutant]]
+id = 'composer-ui: a message sent again is lost with its composer'
+file = 'plugins/composer-ui/src/ui/drafts.ts'
+find = '''
+            if (unsent !== undefined) yield* deliver(session, unsent);
+          }).pipe(Effect.forkDetach({ startImmediately: true }), Effect.asVoid),'''
+replace = '''
+            if (unsent !== undefined) yield* deliver(session, unsent);
+          }),'''
+catcher = { test = 'plugins/composer-ui/src/drafts.test.ts', title = 'shows a message again whose Retry failed after its composer closed, and the next Retry sends it' }
+
+[[mutant]]
 id = 'composer-ui: an image is no longer added once its composer is gone'
 file = 'plugins/composer-ui/src/ui/drafts.ts'
 find = 'yield* Effect.forkIn(add(session, image), scope, { startImmediately: true });'

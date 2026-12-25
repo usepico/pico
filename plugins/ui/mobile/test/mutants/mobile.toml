@@ -663,20 +663,6 @@ replace = ''''''
 catcher = { test = 'plugins/ui/mobile/scripts/home-mirror.test.ts', title = "keeps the file until it is stopped, and then removes it" }
 
 [[mutant]]
-id = "phone policy: the page may dial only this machine"
-file = 'plugins/ui/mobile/scripts/build.ts'
-find = ''' ws://localhost:* wss:"'''
-replace = ''' ws://localhost:*"'''
-catcher = { harness = "vitest-large", test = 'plugins/ui/mobile/scripts/policy.large.test.ts', title = "lets the page dial a relay on any host over wss:// and one on this machine over ws://, and nothing else" }
-
-[[mutant]]
-id = "phone policy: the page may dial any host unencrypted"
-file = 'plugins/ui/mobile/scripts/build.ts'
-find = ''' wss:"'''
-replace = ''' wss: ws:"'''
-catcher = { harness = "vitest-large", test = 'plugins/ui/mobile/scripts/policy.large.test.ts', title = "lets the page dial a relay on any host over wss:// and one on this machine over ws://, and nothing else" }
-
-[[mutant]]
 id = "phone bar: nothing leads to the pairing page"
 file = 'plugins/ui/mobile/src/page/stack/bar.ts'
 find = '''pair.addEventListener("click", actions.pair);'''

@@ -299,3 +299,56 @@ file = 'plugins/jobs/src/api.ts'
 find = "job: Schema.String.annotate({ description: \"The job's id, as jobs shows it\" }),"
 replace = "job: JobId.annotate({ description: \"The job's id, as jobs shows it\" }),"
 catcher = { test = 'plugins/jobs/src/cancel.test.ts', title = "calls the owner's cancel action with the job's id, and the owner's cancelled report follows the result; when the owner's cancel action fails, ends the job as cancelled with the reason and delivers it once, and the owner's late finish answers AlreadyEnded; fails for a job of another session, an id no job has, an id that is not a ULID and a job that already ended, and calls no cancel action" }
+
+[[mutant]]
+id = 'jobs: pending leaves out a job whose report is on its way'
+file = 'plugins/jobs/src/store.ts'
+find = '''
+AND (state = 'running' OR delivered = 0)
+'''
+replace = '''
+AND state = 'running'
+'''
+catcher = { test = 'plugins/jobs/src/pending.test.ts', title = "streams the session's jobs that run or whose report pico/loop has not taken, first the list now and then each new list, and nothing for another session's job" }
+
+[[mutant]]
+id = 'jobs: pending shows the jobs of every session'
+file = 'plugins/jobs/src/store.ts'
+find = 'WHERE session = ${session} AND (state'
+replace = "WHERE session <> '' AND (state"
+catcher = { test = 'plugins/jobs/src/pending.test.ts', title = "streams the session's jobs that run or whose report pico/loop has not taken, first the list now and then each new list, and nothing for another session's job" }
+
+[[mutant]]
+id = 'jobs: pending streams no change'
+file = 'plugins/jobs/src/store.ts'
+find = 'Effect.uninterruptible(mutation(["jobs"], write))'
+replace = 'Effect.uninterruptible(write)'
+catcher = { test = 'plugins/jobs/src/pending.test.ts', title = "streams the session's jobs that run or whose report pico/loop has not taken, first the list now and then each new list, and nothing for another session's job" }
+
+[[mutant]]
+id = 'jobs: pending does not stream that a report was delivered'
+file = 'plugins/jobs/src/store.ts'
+find = 'writing(sql`UPDATE jobs SET delivered = 1 WHERE id = ${id}`)'
+replace = 'sql`UPDATE jobs SET delivered = 1 WHERE id = ${id}`'
+catcher = { test = 'plugins/jobs/src/pending.test.ts', title = "streams the session's jobs that run or whose report pico/loop has not taken, first the list now and then each new list, and nothing for another session's job" }
+
+[[mutant]]
+id = 'jobs: pending repeats a list that did not change'
+file = 'plugins/jobs/src/store.ts'
+find = 'Stream.changes(Stream.fromQueue(reads))'
+replace = 'Stream.fromQueue(reads)'
+catcher = { test = 'plugins/jobs/src/pending.test.ts', title = "streams the session's jobs that run or whose report pico/loop has not taken, first the list now and then each new list, and nothing for another session's job" }
+
+[[mutant]]
+id = 'jobs: pending lists no more than the ids'
+file = 'plugins/jobs/src/api.ts'
+find = 'output: Schema.Array(Job),'
+replace = 'output: Schema.Array(Schema.Struct({ id: JobId })),'
+catcher = { test = 'plugins/jobs/src/pending.test.ts', title = "streams the session's jobs that run or whose report pico/loop has not taken, first the list now and then each new list, and nothing for another session's job" }
+
+[[mutant]]
+id = 'jobs: pending ends after its first list'
+file = 'plugins/jobs/src/index.ts'
+find = 'Effect.map(store.pending(session), Stream.orDie)'
+replace = 'Effect.map(store.pending(session), (lists) => Stream.orDie(Stream.take(lists, 1)))'
+catcher = { test = 'plugins/jobs/src/pending.test.ts', title = "streams the session's jobs that run or whose report pico/loop has not taken, first the list now and then each new list, and nothing for another session's job" }

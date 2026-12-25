@@ -60,6 +60,13 @@ export const JobsApi = Plugin.api("pico/jobs", {
         text: Schema.String,
       }),
     }),
+    pending: Action.query({
+      description:
+        "Stream the jobs of a session that still run or whose report has not reached the session yet, oldest first. The first item is the current list; after a job starts, ends or has its report delivered, the next item is the whole new list. Two changes close together may come as one item, and no item equals the one before it.",
+      stream: true,
+      input: Schema.Struct({ session: SessionId }),
+      output: Schema.Array(Job),
+    }),
     wait: Action.query({
       description: [
         "Wait for new input to this session: a job's report, a message from the user, or another notice.",

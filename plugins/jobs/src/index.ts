@@ -3,6 +3,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import * as Scope from "effect/Scope";
+import * as Stream from "effect/Stream";
 import {
   ActionFailed,
   Actions,
@@ -168,6 +169,9 @@ export const jobs = Plugin.define(JobsApi, {
               const older = endedCount - ended.length;
               return { jobs: shown, older, text: listText(shown, older, now) };
             }),
+        },
+        pending: {
+          run: ({ session }) => Effect.map(store.pending(session), Stream.orDie),
         },
         wait: {
           timeout: ({ timeout = maxWait }) => Duration.seconds(timeout + 10),

@@ -1,0 +1,352 @@
+select = ['plugins/relay-ui/**', '!plugins/relay-ui/test/mutants/**']
+
+[[mutant]]
+id = 'relay-ui: a code is not the link'
+file = 'plugins/relay-ui/src/ui/qr-code.ts'
+find = 'generate(Redacted.value(link),'
+replace = 'generate(String(link),'
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = "is made only when New code is pressed, shows until when it lasts, and leaves the link out of the page's markup" }
+
+[[mutant]]
+id = 'relay-ui: the page writes the link in the markup'
+file = 'plugins/relay-ui/src/ui/qr-code.ts'
+find = '"aria-label": "Pairing QR code",'
+replace = '"aria-label": Redacted.value(link),'
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = "is made only when New code is pressed, shows until when it lasts, and leaves the link out of the page's markup" }
+
+[[mutant]]
+id = 'relay-ui: a code is made when the page opens'
+file = 'plugins/relay-ui/src/ui/phones.ts'
+find = 'code: Code.None(), asking: null, revoking: [] }),'
+replace = 'code: Code.Making({ ended: null }), asking: null, revoking: [] }),'
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = "is made only when New code is pressed, shows until when it lasts, and leaves the link out of the page's markup" }
+
+[[mutant]]
+id = 'relay-ui: the time a code expires is not shown'
+file = 'plugins/relay-ui/src/ui/phones.ts'
+find = '? `Expires at ${shortTime.format(code.expiresAt)}`'
+replace = '? ""'
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = "is made only when New code is pressed, shows until when it lasts, and leaves the link out of the page's markup" }
+
+[[mutant]]
+id = 'relay-ui: a code cannot be made'
+file = 'plugins/relay-ui/src/ui/phones.ts'
+find = 'Message.PressedNewCode()'
+replace = 'Message.Cancelled()'
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = "is made only when New code is pressed, shows until when it lasts, and leaves the link out of the page's markup" }
+
+[[mutant]]
+id = 'relay-ui: a new code is not made while one shows'
+file = 'plugins/relay-ui/src/ui/phones.ts'
+find = '''
+$.model.code._tag === "Making"
+        ? $.model'''
+replace = '''
+$.model.code._tag === "Making" || $.model.code._tag === "Shown"
+        ? $.model'''
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'is replaced by a new one, whose link Copy link puts on the clipboard' }
+
+[[mutant]]
+id = 'relay-ui: Copy link copies nothing'
+file = 'plugins/relay-ui/src/ui/commands.ts'
+find = 'navigator.clipboard.writeText(Redacted.value(link))'
+replace = 'Promise.resolve()'
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'is replaced by a new one, whose link Copy link puts on the clipboard' }
+
+[[mutant]]
+id = 'relay-ui: Copy link copies the hidden form of the link'
+file = 'plugins/relay-ui/src/ui/commands.ts'
+find = 'writeText(Redacted.value(link))'
+replace = 'writeText(String(link))'
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'is replaced by a new one, whose link Copy link puts on the clipboard' }
+
+[[mutant]]
+id = 'relay-ui: a copy that worked is not shown'
+file = 'plugins/relay-ui/src/ui/phones.ts'
+find = 'copy: CopyState.Copied() }'
+replace = 'copy: CopyState.NotCopied() }'
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'is replaced by a new one, whose link Copy link puts on the clipboard' }
+
+[[mutant]]
+id = 'relay-ui: a copy that failed says it worked'
+file = 'plugins/relay-ui/src/ui/phones.ts'
+find = 'Message.EndedCopy({ expiresAt, copy: CopyState.FailedCopy({ reason }) })'
+replace = 'Message.EndedCopy({ expiresAt, copy: CopyState.Copied() })'
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'stays and says why when the link could not be copied' }
+
+[[mutant]]
+id = 'relay-ui: a copy that failed says nothing'
+file = 'plugins/relay-ui/src/ui/phones.ts'
+find = '.children(`The link was not copied: ${code.copy.reason}`)'
+replace = ''
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'stays and says why when the link could not be copied' }
+
+[[mutant]]
+id = 'relay-ui: a code stays once it expires'
+file = 'plugins/relay-ui/src/ui/phones.ts'
+find = 'code._tag === "Shown" ? [Subscription.make("expiry", code.expiresAt, expiryOf)] : []'
+replace = '[]'
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'goes with its Copy link once it expires, and the page says so and makes another' }
+
+[[mutant]]
+id = 'relay-ui: a code goes at once'
+file = 'plugins/relay-ui/src/ui/phones.ts'
+find = 'Effect.repeat({ until: (left) => left <= 0 }),'
+replace = ''
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'goes with its Copy link once it expires, and the page says so and makes another' }
+
+[[mutant]]
+id = 'relay-ui: an expired code gives no reason'
+file = 'plugins/relay-ui/src/ui/code.ts'
+find = 'export const expired = "The code expired.";'
+replace = 'export const expired = "";'
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'goes with its Copy link once it expires, and the page says so and makes another' }
+
+[[mutant]]
+id = 'relay-ui: a used code stays'
+file = 'plugins/relay-ui/src/ui/phones.ts'
+find = 'code: (code) => ended(code, why),'
+replace = ''
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'goes when a phone pairs, which the page then lists and names' }
+
+[[mutant]]
+id = 'relay-ui: a phone that paired is not named'
+file = 'plugins/relay-ui/src/ui/code.ts'
+find = 'if (paired !== undefined) return'
+replace = 'if (paired !== undefined && before.length === 0) return'
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'goes when a phone pairs, which the page then lists and names' }
+
+[[mutant]]
+id = 'relay-ui: a phone revoked elsewhere is taken for a restart'
+file = 'plugins/relay-ui/src/ui/code.ts'
+find = 'before.some(({ id }) => after.every((phone) => phone.id !== id)) ? revoked : restarted'
+replace = 'before.length < after.length ? revoked : restarted'
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'goes when a phone is revoked elsewhere, which voids it' }
+
+[[mutant]]
+id = 'relay-ui: a code stays when the same list comes again'
+file = 'plugins/relay-ui/src/ui/phones.ts'
+find = 'code: (code) => ended(code, why),'
+replace = 'code: (code) => (list._tag === "Listed" && list.phones.length === phones.length ? code : ended(code, why)),'
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'goes when the same list comes again, as from a pico that restarted' }
+
+[[mutant]]
+id = 'relay-ui: a code voided while it was made is shown'
+file = 'plugins/relay-ui/src/ui/code.ts'
+find = 'return Code.Making({ ended: why });'
+replace = 'return code;'
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'is not shown when the list changed while it was made, and is asked for once however often New code is pressed meanwhile' }
+
+[[mutant]]
+id = 'relay-ui: a second press makes a second code'
+file = 'plugins/relay-ui/src/ui/phones.ts'
+find = '''
+$.model.code._tag === "Making"
+        ? $.model
+        : '''
+replace = ''
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'is not shown when the list changed while it was made, and is asked for once however often New code is pressed meanwhile' }
+
+[[mutant]]
+id = 'relay-ui: phones have no time'
+file = 'plugins/relay-ui/src/ui/phones.ts'
+find = 'h.span.class(styles.muted).children(`Paired ${dayAndTime.format(pairedAt)}`),'
+replace = ''
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = "show each phone's name and when it was paired, or that there is none" }
+
+[[mutant]]
+id = 'relay-ui: no phones is an empty list'
+file = 'plugins/relay-ui/src/ui/phones.ts'
+find = '? h.p.class(styles.muted).children("No phones paired")'
+replace = '? null'
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = "show each phone's name and when it was paired, or that there is none" }
+
+[[mutant]]
+id = 'relay-ui: Revoke shows no question'
+file = 'plugins/relay-ui/src/ui/phones.ts'
+find = 'Message.PressedRevoke({ id }))'
+replace = 'Message.Confirmed({ id }))'
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'are revoked only once the question that names the phone is answered with Revoke, which also ends the code shown' }
+
+[[mutant]]
+id = 'relay-ui: the question names no phone'
+file = 'plugins/relay-ui/src/ui/phones.ts'
+find = '`Revoke ${name}? It is cut off at once'
+replace = '`Revoke this phone? It is cut off at once'
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'are revoked only once the question that names the phone is answered with Revoke, which also ends the code shown' }
+
+[[mutant]]
+id = 'relay-ui: the question leaves the focus where it was'
+file = 'plugins/relay-ui/src/ui/phones.ts'
+find = '.run(HtmlCommand.focus(Cancel, () => Component.noop))'
+replace = ''
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'are revoked only once the question that names the phone is answered with Revoke, which also ends the code shown' }
+
+[[mutant]]
+id = 'relay-ui: Cancel leaves the question'
+file = 'plugins/relay-ui/src/ui/phones.ts'
+find = 'Cancelled: ($) => $.evolve({ asking: () => null }),'
+replace = 'Cancelled: ($) => $.model,'
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'are revoked only once the question that names the phone is answered with Revoke, which also ends the code shown' }
+
+[[mutant]]
+id = 'relay-ui: a revoke leaves the code it voided until the list comes'
+file = 'plugins/relay-ui/src/ui/phones.ts'
+find = 'Revoked: ($) => $.evolve({ code: (code) => ended(code, revoked) }),'
+replace = 'Revoked: ($) => $.model,'
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'are revoked only once the question that names the phone is answered with Revoke, which also ends the code shown' }
+
+[[mutant]]
+id = 'relay-ui: a revoke that failed says nothing'
+file = 'plugins/relay-ui/src/ui/phones.ts'
+find = '.children(`${name} was not revoked: ${revoke.failed}`)'
+replace = ''
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'keep a phone whose revoke failed, say why, and ask again' }
+
+[[mutant]]
+id = 'relay-ui: a revoke cannot be tried again'
+file = 'plugins/relay-ui/src/ui/phones.ts'
+find = 'each.id === id && each.failed === null)'
+replace = 'each.id === id)'
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'keep a phone whose revoke failed, say why, and ask again' }
+
+[[mutant]]
+id = 'relay-ui: a revoke not answered yet is asked about again'
+file = 'plugins/relay-ui/src/ui/phones.ts'
+find = 'each.id === id && each.failed === null)'
+replace = 'each.id === id && each.failed !== null)'
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'send one revoke while it is not answered, which goes on when the page closes' }
+
+[[mutant]]
+id = 'relay-ui: a closed page stops its revoke'
+file = 'plugins/relay-ui/src/ui/commands.ts'
+find = '''
+          Effect.forkDetach({ startImmediately: true }),
+          Effect.flatMap(Fiber.join),
+'''
+replace = ''
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'send one revoke while it is not answered, which goes on when the page closes' }
+
+[[mutant]]
+id = 'relay-ui: the page stays on Loading while pico/relay is off'
+file = 'plugins/relay-ui/src/ui/phones.ts'
+find = 'Stream.catch(() => Stream.succeed(Message.FailedList())),'
+replace = 'Stream.catch(() => Stream.empty),'
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'shows the lines for pico.toml and no button while pico/relay is off, and the phones once it is on' }
+
+[[mutant]]
+id = 'relay-ui: the page never looks again for pico/relay'
+file = 'plugins/relay-ui/src/ui/phones.ts'
+find = '''
+  Stream.repeat(Schedule.spaced("2 seconds")),
+'''
+replace = ''
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'shows the lines for pico.toml and no button while pico/relay is off, and the phones once it is on' }
+
+[[mutant]]
+id = 'relay-ui: the lines for pico.toml leave out enabled'
+file = 'plugins/relay-ui/src/ui/phones.ts'
+find = '''
+enabled = true
+'''
+replace = ''
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'shows the lines for pico.toml and no button while pico/relay is off, and the phones once it is on' }
+
+[[mutant]]
+id = 'relay-ui: a code comes back once pico/relay is on again'
+file = 'plugins/relay-ui/src/ui/phones.ts'
+find = '''
+        code: (code) => ended(code, restarted),
+'''
+replace = ''
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'shows no code again when pico/relay went off and on while one was shown' }
+
+[[mutant]]
+id = 'relay-ui: a code that was not made shows no lines for pico.toml'
+file = 'plugins/relay-ui/src/ui/phones.ts'
+find = '''
+settingsHelp(h, "A code needs the relay's address."),'''
+replace = 'null,'
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = "shows pico/relay's own reason and the lines for pico.toml when it makes no code, until pico comes back" }
+
+[[mutant]]
+id = "relay-ui: a code that was not made hides pico/relay's reason"
+file = 'plugins/relay-ui/src/ui/phones.ts'
+find = '`No code was made: ${code.reason}`'
+replace = '"No code was made"'
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = "shows pico/relay's own reason and the lines for pico.toml when it makes no code, until pico comes back" }
+
+[[mutant]]
+id = 'relay-ui: the reason for no code stays once pico comes back'
+file = 'plugins/relay-ui/src/ui/code.ts'
+find = 'return Code.None();'
+replace = 'return code;'
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = "shows pico/relay's own reason and the lines for pico.toml when it makes no code, until pico comes back" }
+
+[[mutant]]
+id = 'relay-ui: a stopped pico shows the lines for pico.toml'
+file = 'plugins/relay-ui/src/ui/phones.ts'
+find = '!code.offline &&'
+replace = ''
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'says pico is not connected when New code or Revoke is pressed while it is stopped' }
+
+[[mutant]]
+id = 'relay-ui: a stopped pico is not named'
+file = 'plugins/relay-ui/src/ui/commands.ts'
+find = 'reason: "pico is not connected"'
+replace = 'reason: failed.reason'
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'says pico is not connected when New code or Revoke is pressed while it is stopped' }
+
+[[mutant]]
+id = 'relay-ui: the page needs pico/relay on'
+file = 'plugins/relay-ui/src/index.ts'
+find = '''
+import { RelayUiApi } from "./api.ts";
+
+// The build writes dist/ui.js beside dist/index.js, which this module is bundled into.
+const file = AbsolutePath.make(Bun.fileURLToPath(new URL("./ui.js", import.meta.url)));
+
+export const relayUi = Plugin.define(RelayUiApi, {
+  requires: [UiApi],
+'''
+replace = '''
+import { RelayUiApi } from "./api.ts";
+import { RelayApi } from "@usepico/relay/api";
+
+// The build writes dist/ui.js beside dist/index.js, which this module is bundled into.
+const file = AbsolutePath.make(Bun.fileURLToPath(new URL("./ui.js", import.meta.url)));
+
+export const relayUi = Plugin.define(RelayUiApi, {
+  requires: [UiApi, RelayApi],
+'''
+catcher = { test = 'plugins/relay-ui/src/requires.test.ts', title = 'is on beside pico/ui also without pico/relay, and off without pico/ui' }
+
+[[mutant]]
+id = 'relay-ui: the page stays on without pico/ui'
+file = 'plugins/relay-ui/src/index.ts'
+find = 'requires: [UiApi],'
+replace = ''
+catcher = { test = 'plugins/relay-ui/src/requires.test.ts', title = 'is on beside pico/ui also without pico/relay, and off without pico/ui' }
+
+[[mutant]]
+id = 'relay-ui: pico/relay-ui offers no bundle'
+file = 'plugins/relay-ui/src/index.ts'
+find = 'Effect.succeed([...bundles, { plugin: RelayUiApi.name, file }])'
+replace = 'Effect.succeed(bundles)'
+catcher = { test = 'plugins/ui/desktop/src/relay-ui.large.test.ts', harness = 'vitest-large', title = 'is offered in the + menu while pico/relay is off, offers a code without a reload once pico restarts with a relay, copies its link, drops it when pico restarts again, and asks for none when the window reloads' }
+
+[[mutant]]
+id = 'relay-ui: the + menu offers no page'
+file = 'plugins/relay-ui/src/ui.ts'
+find = '''
+  tabs: [Phones],
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/relay-ui.large.test.ts', harness = 'vitest-large', title = 'is offered in the + menu while pico/relay is off, offers a code without a reload once pico restarts with a relay, copies its link, drops it when pico restarts again, and asks for none when the window reloads' }
+
+[[mutant]]
+id = 'relay-ui: the page has another name'
+file = 'plugins/relay-ui/src/api.ts'
+find = '("pico/relay-ui/phones", {'
+replace = '("pico/relay-ui/devices", {'
+catcher = { test = 'plugins/ui/desktop/src/relay-ui.large.test.ts', harness = 'vitest-large', title = 'is offered in the + menu while pico/relay is off, offers a code without a reload once pico restarts with a relay, copies its link, drops it when pico restarts again, and asks for none when the window reloads' }

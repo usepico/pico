@@ -540,6 +540,20 @@ replace = 'detail: "it did not answer",'
 catcher = { test = 'plugins/server/src/connect-over.test.ts', title = 'fails with Disconnected when the server does not answer within 10 seconds' }
 
 [[mutant]]
+id = 'server: a client waits 10 seconds when the websocket closed before it read'
+file = 'plugins/server/src/connect.ts'
+find = '    yield* Effect.yieldNow;'
+replace = ''
+catcher = { test = 'plugins/server/src/connect-over.test.ts', title = 'connectWith tells the close code of a websocket that closed before it read' }
+
+[[mutant]]
+id = 'server: a client does not tell the close code of a websocket that closed before the first answer'
+file = 'plugins/server/src/connect.ts'
+find = 'closed with code ${reason.code} before'
+replace = 'closed before'
+catcher = { test = 'plugins/server/src/connect-over.test.ts', title = 'connectOver tells the close code of a websocket that closed before it read' }
+
+[[mutant]]
 id = 'server: a client cannot read an answer larger than 16 MiB'
 file = 'plugins/server/src/connect.ts'
 find = 'RpcSerialization.layerNdjsonWith({ maxBufferSize: "unbounded" })'

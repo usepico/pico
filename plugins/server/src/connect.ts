@@ -100,6 +100,8 @@ const opened = <E>({ socket, pingTimeout, unanswered, failed }: Connecting<E>) =
       ),
     );
     const rpc = yield* Effect.provideContext(RpcClient.make(ServerRpcs), protocol);
+    // RpcClient.make registers in a fiber it forks, and a socket error read before that ends no request.
+    yield* Effect.yieldNow;
     yield* rpc.Initialize().pipe(
       Effect.catch((error) =>
         Effect.gen(function* () {

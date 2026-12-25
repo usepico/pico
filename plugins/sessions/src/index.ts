@@ -2,7 +2,6 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Schedule from "effect/Schedule";
 import * as Scope from "effect/Scope";
-import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import { ActionFailed, Actions, Hooks, KernelApi, Paths, Plugin } from "@usepico/kernel-api";
 import { type EndState, JobId, JobsApi } from "@usepico/jobs/api";
@@ -15,6 +14,7 @@ import { archiving } from "./archive.ts";
 import { childPairs } from "./children.ts";
 import { isDirectory } from "./cwd.ts";
 import { sessionsGroup } from "./group.ts";
+import { sessionLocks } from "./locks.ts";
 import { archivedAt, marksAfter, wroteInput } from "./marks.ts";
 import {
   archivedReport,
@@ -43,15 +43,7 @@ export const sessions = Plugin.define(SessionsApi, {
       const store = yield* openStore(yield* Paths.data);
       const children = new Set((yield* Effect.orDie(store.children)).map(({ child }) => child));
       const rows = childRows(store, children);
-      const locks = new Map<SessionId, Semaphore.Semaphore>();
-      const locked =
-        (child: SessionId) =>
-        <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-          Effect.suspend(() => {
-            const lock = locks.get(child) ?? Semaphore.makeUnsafe(1);
-            locks.set(child, lock);
-            return lock.withPermit(effect);
-          });
+      const locked = sessionLocks();
       const freshJob = Effect.map(newUlid, (id) => JobId.make(id));
       const startJob = (parent: SessionId, { child, job }: Open) =>
         Actions.call(JobsApi.actions.start, {

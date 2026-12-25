@@ -56,12 +56,13 @@ const longestName = 64;
 const Step = Schema.Union([
   Schema.TaggedStruct("Editing", {}),
   Schema.TaggedStruct("Confirming", {}),
-  Schema.TaggedStruct("Pairing", { link: Schema.String }),
+  Schema.TaggedStruct("Pairing", {}),
   // pico has paired the phone, and the phone could not save it.
   Schema.TaggedStruct("Unsaved", { problem: Schema.String, saving: Schema.Boolean }),
 ]);
 const editing = Step.make({ _tag: "Editing" });
 const confirming = Step.make({ _tag: "Confirming" });
+const pairing = Step.make({ _tag: "Pairing" });
 const isBusy = ({ _tag }: typeof Step.Type) => _tag === "Pairing" || _tag === "Unsaved";
 
 const replacesText =
@@ -104,14 +105,9 @@ export const PairPage = Html.component({
   }),
   update: {
     Asked: ($, { ask: { link } }) =>
-      link === null
+      link === null || isBusy($.model.step)
         ? $.evolve({ open: true })
-        : $.evolve({
-            open: true,
-            link,
-            problem: null,
-            step: (step) => (step._tag === "Confirming" ? editing : step),
-          }),
+        : $.evolve({ open: true, link, problem: null, step: editing }),
     Closed: ($) =>
       $.props.alone || $.model.step._tag === "Pairing"
         ? $.model
@@ -129,7 +125,7 @@ export const PairPage = Html.component({
       const pico = Option.getOrUndefined(AsyncResult.value($.queries.pico));
       const replaces = pico?._tag !== "None" && pico?._tag !== "Unpaired";
       if (replaces && !confirmed) return $.evolve({ step: confirming, problem: null });
-      return $.evolve({ step: Step.make({ _tag: "Pairing", link }), problem: null }).run(
+      return $.evolve({ step: pairing, problem: null }).run(
         Pair.make({ offer, deviceName: name.trim() || "iPhone" }).pipe(
           Command.match({
             onSuccess: () => Component.noop,
@@ -139,16 +135,12 @@ export const PairPage = Html.component({
       );
     },
     Declined: ($) => $.evolve({ step: editing }),
-    FailedPair: ($, { problem }) => {
-      const { step, link } = $.model;
-      if (problem._tag === "NotSaved")
-        return $.evolve({
-          step: Step.make({ _tag: "Unsaved", problem: problem.problem, saving: false }),
-        });
-      // A link that was opened meanwhile is in the field now, and this says nothing about that one.
-      const same = step._tag === "Pairing" && step.link === link;
-      return $.evolve({ step: editing, problem: same ? failureTexts[problem.failure] : null });
-    },
+    FailedPair: ($, { problem }) =>
+      problem._tag === "NotSaved"
+        ? $.evolve({
+            step: Step.make({ _tag: "Unsaved", problem: problem.problem, saving: false }),
+          })
+        : $.evolve({ step: editing, problem: failureTexts[problem.failure] }),
     PressedSave: ($) =>
       $.evolve({
         step: (step) => (step._tag === "Unsaved" ? { ...step, saving: true } : step),
@@ -170,7 +162,9 @@ export const PairPage = Html.component({
         ),
       ),
     Scanned: ($, { text }) =>
-      text === null ? $.model : $.evolve({ link: text, problem: null, step: editing }),
+      text === null || isBusy($.model.step)
+        ? $.model
+        : $.evolve({ link: text, problem: null, step: editing }),
     FailedScan: ($, { reason }) => $.evolve({ problem: reason }),
     PressedStartAgain: ($) => $.run(StartAgain.make().pipe(Command.asNoop)),
   },

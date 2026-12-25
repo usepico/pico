@@ -66,11 +66,15 @@ final class ShellPlugin: CAPPlugin, CAPBridgedPlugin {
         AVCaptureDevice.requestAccess(for: .video) { granted in
             guard granted else { return call.reject("camera access is off", "denied") }
             DispatchQueue.main.async {
+                // A second tap lands here while the first one's scanner is open or on its way.
+                guard let page = self.bridge?.viewController, page.presentedViewController == nil else {
+                    return call.resolve()
+                }
                 do {
                     let scanner = try ScannerViewController(camera: camera) { text in
                         if let text { call.resolve(["text": text]) } else { call.resolve() }
                     }
-                    self.bridge?.viewController?.present(scanner, animated: true)
+                    page.present(scanner, animated: true)
                 } catch {
                     call.reject(error.localizedDescription)
                 }

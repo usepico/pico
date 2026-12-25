@@ -210,22 +210,37 @@ describe("the pairing page of a phone that has a pico", () => {
     }),
   );
 
-  it.effect("says nothing of a link that arrived while an earlier one failed to pair", () =>
-    Effect.gen(function* () {
-      const scene = yield* over("Unpaired");
-      scene
-        .loaded("asked", { nth: 1, link })
-        .click(button("Pair"))
-        .loaded("asked", { nth: 2, link: other })
-        .expect(button("Close"))
-        .toBeDisabled()
-        .fail(Pair, { _tag: "NotPaired", failure: "expired" })
-        .expect(Locator.text("has expired"))
-        .toBeAbsent()
-        .expect(linkField)
-        .toHaveValue(other);
-      expect(scene).toBeDefined();
-    }),
+  it.effect(
+    "goes on naming the pico it pairs with or saves when another link or a scanned code arrives meanwhile",
+    () =>
+      Effect.gen(function* () {
+        const scene = yield* over("Unpaired");
+        scene
+          .loaded("asked", { nth: 1, link })
+          .click(button("Scan the QR code"))
+          .keepPending(ScanCode)
+          .click(button("Pair"))
+          .expect(button("Close"))
+          .toBeDisabled()
+          .loaded("asked", { nth: 2, link: other })
+          .expect(linkField)
+          .toHaveValue(link)
+          .resolve(ScanCode, other)
+          .expect(linkField)
+          .toHaveValue(link)
+          .expect(button("Pairing…"))
+          .toBeDisabled()
+          .fail(Pair, { _tag: "NotSaved", problem: "the keychain is locked" })
+          .click(button("Close"))
+          .loaded("asked", { nth: 3, link: other })
+          .expect(button("Save again"))
+          .toExist()
+          .expect(linkField)
+          .toHaveValue(link)
+          .expect(Locator.text("Relay: relay.example"))
+          .toExist();
+        expect(scene).toBeDefined();
+      }),
   );
 
   it.effect(

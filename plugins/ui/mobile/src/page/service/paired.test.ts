@@ -104,6 +104,31 @@ describe("the phone app and the pico it is paired with", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect("forgets the token at its next start when the keychain did not take that before", () =>
+    Effect.gen(function* () {
+      const relay = yield* localRelay;
+      const pico = yield* picoBehind(relay.url);
+      const phone = yield* phoneShell();
+      yield* pairedWith(phone, pico);
+      const token = tokenIn(phone.keychain.saved);
+      const store = yield* deviceStore;
+      yield* Effect.gen(function* () {
+        const app = yield* launched(phone.shell, store);
+        yield* app.until(isConnected);
+        phone.keychain.broken = "the keychain is locked";
+        yield* revokeAll(pico);
+        yield* app.until((state) => isDisconnected(state) && state.reason === unpaired.reason);
+      }).pipe(Effect.scoped);
+      expect(phone.keychain.saved).toContain(token);
+      phone.keychain.broken = undefined;
+      const { size } = relay.dialed;
+      const app = yield* launched(phone.shell, store);
+      expect(yield* app.until(isDisconnected)).toStrictEqual(unpaired);
+      expect(phone.keychain.saved).not.toContain(token);
+      expect(relay.dialed.size).toBe(size + 1);
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("keeps the pages of two picos apart", () =>
     Effect.gen(function* () {
       const relay = yield* localRelay;

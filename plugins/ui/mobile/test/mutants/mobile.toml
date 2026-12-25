@@ -501,6 +501,15 @@ replace = '''yield* write(now).pipe('''
 catcher = { test = 'plugins/ui/mobile/src/page/service/paired.test.ts', title = "says that the pico unpaired it, forgets the token but not which pico it was, and dials the relay no more, now or after a restart" }
 
 [[mutant]]
+id = "which pico: a phone that could not forget its token does not say it was unpaired"
+file = 'plugins/ui/mobile/src/page/service/which-pico.ts'
+find = '''Effect.catch((problem) =>
+                Effect.logWarning(`the unpaired pico could not be saved: ${problem}`),
+              ),'''
+replace = '''Effect.orDie,'''
+catcher = { test = 'plugins/ui/mobile/src/page/service/paired.test.ts', title = "forgets the token at its next start when the keychain did not take that before" }
+
+[[mutant]]
 id = "which pico: an unpaired phone forgets which pico it was"
 file = 'plugins/ui/mobile/src/page/service/which-pico.ts'
 find = '''const next = { _tag: "Unpaired", serverId: now.serverId } as const;'''
@@ -582,18 +591,30 @@ catcher = { test = 'plugins/ui/mobile/src/page/pair-page.test.ts', title = "open
 [[mutant]]
 id = "pairing page: the answer to the question holds for another link"
 file = 'plugins/ui/mobile/src/page/view/pair.ts'
-find = '''
-step: (step) => (step._tag === "Confirming" ? editing : step),
-'''
-replace = ''''''
+find = '''$.evolve({ open: true, link, problem: null, step: editing })'''
+replace = '''$.evolve({ open: true, link, problem: null })'''
 catcher = { test = 'plugins/ui/mobile/src/page/pair-page.test.ts', title = "asks again when another link arrives after the question" }
 
 [[mutant]]
-id = "pairing page: a failure is told of the link that came after"
+id = "pairing page: an opened link renames the pico being paired"
 file = 'plugins/ui/mobile/src/page/view/pair.ts'
-find = '''problem: same ? failureTexts[problem.failure] : null'''
-replace = '''problem: same || !same ? failureTexts[problem.failure] : null'''
-catcher = { test = 'plugins/ui/mobile/src/page/pair-page.test.ts', title = "says nothing of a link that arrived while an earlier one failed to pair" }
+find = '''link === null || isBusy($.model.step)'''
+replace = '''link === null || $.model.step._tag === "Unsaved"'''
+catcher = { test = 'plugins/ui/mobile/src/page/pair-page.test.ts', title = "goes on naming the pico it pairs with or saves when another link or a scanned code arrives meanwhile" }
+
+[[mutant]]
+id = "pairing page: an opened link renames the pico being saved"
+file = 'plugins/ui/mobile/src/page/view/pair.ts'
+find = '''link === null || isBusy($.model.step)'''
+replace = '''link === null || $.model.step._tag === "Pairing"'''
+catcher = { test = 'plugins/ui/mobile/src/page/pair-page.test.ts', title = "goes on naming the pico it pairs with or saves when another link or a scanned code arrives meanwhile" }
+
+[[mutant]]
+id = "pairing page: a late scan renames the pico being paired"
+file = 'plugins/ui/mobile/src/page/view/pair.ts'
+find = '''text === null || isBusy($.model.step)'''
+replace = '''text === null'''
+catcher = { test = 'plugins/ui/mobile/src/page/pair-page.test.ts', title = "goes on naming the pico it pairs with or saves when another link or a scanned code arrives meanwhile" }
 
 [[mutant]]
 id = "pairing page: a pasted link keeps its line break"
@@ -612,19 +633,20 @@ catcher = { test = 'plugins/ui/mobile/src/page/pair-page.test.ts', title = "says
 [[mutant]]
 id = "pairing page: a pairing that could not be saved asks for a new link"
 file = 'plugins/ui/mobile/src/page/view/pair.ts'
-find = '''
-if (problem._tag === "NotSaved")
-        return $.evolve({
-          step: Step.make({ _tag: "Unsaved", problem: problem.problem, saving: false }),
-        });'''
-replace = '''if (problem._tag === "NotSaved") return $.evolve({ step: editing });'''
+find = '''problem._tag === "NotSaved"
+        ?'''
+replace = '''problem._tag === "NotSaved" ? $.evolve({ step: editing }) : false
+        ?'''
 catcher = { test = 'plugins/ui/mobile/src/page/pair-page.test.ts', title = "says that pico paired the phone when the pairing could not be saved, and saves it again without another link" }
 
 [[mutant]]
 id = "pairing page: a cancelled scan empties the form"
 file = 'plugins/ui/mobile/src/page/view/pair.ts'
-find = '''text === null ? $.model :'''
-replace = '''text === null ? $.evolve({ link: "" }) :'''
+find = '''
+text === null || isBusy($.model.step)
+        ?'''
+replace = '''text === null ? $.evolve({ link: "" }) : isBusy($.model.step)
+        ?'''
 catcher = { test = 'plugins/ui/mobile/src/page/pair-page.test.ts', title = "puts a scanned code in the form like a paste, and keeps the form without a camera" }
 
 [[mutant]]

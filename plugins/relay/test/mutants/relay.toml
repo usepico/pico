@@ -163,8 +163,8 @@ catcher = { test = 'plugins/relay/src/devices.test.ts', title = 'lets it in agai
 [[mutant]]
 id = "relay: a phone's name is lost"
 file = 'plugins/relay/src/devices.ts'
-find = 'store.insert({ id, name,'
-replace = 'store.insert({ id, name: "phone",'
+find = '.insert({ id, name,'
+replace = '.insert({ id, name: "phone",'
 catcher = { test = 'plugins/relay/src/pairing.test.ts', title = "admits the first phone that shows the link's secret and lists it with its name and times, and rejects the secret as unknown the second time" }
 
 [[mutant]]
@@ -662,3 +662,31 @@ file = 'plugins/relay/src/index.ts'
 find = 'Effect.forkIn(holdControl(route, connections), scope)'
 replace = 'Effect.forkDetach(holdControl(route, connections))'
 catcher = { test = 'plugins/relay/src/stop.test.ts', title = "closes its connection to the relay and every phone's" }
+
+[[mutant]]
+id = 'relay: a phone that pairs sends watch no list'
+file = 'plugins/relay/src/devices.ts'
+find = '.pipe(Effect.andThen(changed), Effect.uninterruptible)'
+replace = ''
+catcher = { test = 'plugins/relay/src/devices.test.ts', title = 'answers a reader that fell behind once for each phone that paired or was revoked, also when the lists are equal' }
+
+[[mutant]]
+id = 'relay: a phone that is revoked sends watch no list'
+file = 'plugins/relay/src/devices.ts'
+find = 'if (removed) yield* changed;'
+replace = ''
+catcher = { test = 'plugins/relay/src/devices.test.ts', title = 'answers a reader that fell behind once for each phone that paired or was revoked, also when the lists are equal' }
+
+[[mutant]]
+id = 'relay: a revoke that changes nothing sends watch a list'
+file = 'plugins/relay/src/devices.ts'
+find = 'if (removed) yield* changed;'
+replace = 'yield* changed;'
+catcher = { test = 'plugins/relay/src/devices.test.ts', title = 'first answers the paired phones, then the whole list once for each phone that pairs or is revoked, and nothing for a phone that connects again, a link that is made or a revoke that changes nothing' }
+
+[[mutant]]
+id = 'relay: watch leaves out a list equal to the last one'
+file = 'plugins/relay/src/devices.ts'
+find = 'watch: Stream.mapEffect(SubscriptionRef.changes(changes), () => store.list),'
+replace = 'watch: Stream.changes(Stream.mapEffect(SubscriptionRef.changes(changes), () => store.list)),'
+catcher = { test = 'plugins/relay/src/devices.test.ts', title = 'answers a reader that fell behind once for each phone that paired or was revoked, also when the lists are equal' }

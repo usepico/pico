@@ -2,9 +2,11 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
+import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
-import { OfferLink, RelayApi } from "@usepico/relay/api";
+import { type Device, OfferLink, RelayApi } from "@usepico/relay/api";
 import { filesIn } from "../test/files.ts";
 import { boot, pair, paired, pairClient, rejection, resume, resumeClient } from "../test/pico.ts";
 import { holdingHashes } from "../test/hashes.ts";
@@ -163,5 +165,62 @@ describe("pico/relay/revoke", { timeout: 20_000 }, () => {
       expect(Exit.isFailure(yield* Fiber.await(phone))).toBe(true);
       expect(pico.probe.echoed).toStrictEqual([]);
     }).pipe(Effect.scoped),
+  );
+});
+
+describe("pico/relay/watch", { timeout: 20_000 }, () => {
+  it.effect(
+    "first answers the paired phones, then the whole list once for each phone that pairs or is revoked, and nothing for a phone that connects again, a link that is made or a revoke that changes nothing",
+    () =>
+      Effect.gen(function* () {
+        const { pico } = yield* paired;
+        const link = yield* pico.link;
+        const { credential: one } = yield* pair(link, "one");
+        const lists = yield* Queue.unbounded<ReadonlyArray<Device>>();
+        yield* Effect.forkScoped(
+          Stream.runForEach(yield* pico.watch, (list) => Queue.offer(lists, list)),
+        );
+        const next = Effect.map(Queue.take(lists), (list) =>
+          list.map(({ id, name, pairedAt }) => ({ id, name, pairedAt })),
+        );
+        const first = { id: one.deviceId, name: "one", pairedAt: 0 };
+        expect(yield* next).toStrictEqual([first]);
+
+        yield* TestClock.adjust("1 seconds");
+        yield* resume(link, one);
+        yield* pico.revoke("01KDVDP000000000000000000Z");
+        const { credential: two } = yield* pair(yield* pico.link, "two");
+        const second = { id: two.deviceId, name: "two", pairedAt: 1000 };
+        expect(yield* next).toStrictEqual([first, second]);
+
+        yield* pico.revoke(one.deviceId);
+        expect(yield* next).toStrictEqual([second]);
+        yield* pico.revoke(one.deviceId);
+        yield* settled;
+        expect(yield* Queue.size(lists)).toBe(0);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "answers a reader that fell behind once for each phone that paired or was revoked, also when the lists are equal",
+    () =>
+      Effect.gen(function* () {
+        const { pico } = yield* paired;
+        const next = yield* Stream.toPull(yield* pico.watch);
+        expect(yield* next).toStrictEqual([[]]);
+        for (let times = 0; times < 2; times++) {
+          const { credential } = yield* pair(yield* pico.link);
+          yield* pico.revoke(credential.deviceId);
+        }
+        const lists: Array<ReadonlyArray<Device>> = [];
+        yield* next.pipe(
+          Effect.tap((some) => Effect.sync(() => lists.push(...some))),
+          Effect.forever,
+          Effect.forkScoped,
+        );
+        yield* settled;
+        expect(lists).toHaveLength(4);
+        expect(lists.slice(-2)).toStrictEqual([[], []]);
+      }).pipe(Effect.scoped),
   );
 });

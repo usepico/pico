@@ -6,6 +6,8 @@ import * as Effect from "effect/Effect";
 import * as Base64Url from "effect/encoding/Base64Url";
 import * as Fiber from "effect/Fiber";
 import type * as Scope from "effect/Scope";
+import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 import type { Admission, AuthFrame, RejectReason } from "@usepico/relay-channel";
 import { newUlid } from "@usepico/ulid";
 import { type Device, DeviceId } from "./api.ts";
@@ -24,6 +26,7 @@ type Verdict = Admission | { readonly _tag: "Rejected"; readonly reason: RejectR
 export interface Devices {
   readonly offer: Effect.Effect<{ readonly secret: string; readonly expiresAt: number }>;
   readonly list: Effect.Effect<ReadonlyArray<Device>>;
+  readonly watch: Stream.Stream<ReadonlyArray<Device>>;
   readonly revoke: (id: DeviceId) => Effect.Effect<void>;
   // For before any phone can connect: it ends no connection.
   readonly unpairAll: Effect.Effect<void>;
@@ -42,6 +45,8 @@ export const openDevices = (dir: string) =>
     const random = yield* SecureRandom.SecureRandom;
     const digest = yield* Digest.Digest;
     let offered: Offered | undefined;
+    const changes = yield* SubscriptionRef.make(0);
+    const changed = SubscriptionRef.update(changes, (count) => count + 1);
     // Each device's connections. The proven ones are in the order they were proven in.
     const live = new Map<string, Map<Fiber.Fiber<unknown, unknown>, "checking" | "proven">>();
 
@@ -80,7 +85,9 @@ export const openDevices = (dir: string) =>
       const id = DeviceId.make(yield* newUlid);
       const token = yield* newSecret;
       const proven = yield* track(id);
-      yield* store.insert({ id, name, pairedAt: now, lastSeenAt: now }, yield* hash(token));
+      yield* store
+        .insert({ id, name, pairedAt: now, lastSeenAt: now }, yield* hash(token))
+        .pipe(Effect.andThen(changed), Effect.uninterruptible);
       yield* proven;
       return { _tag: "Paired", deviceId: id, token } satisfies Verdict;
     });
@@ -103,6 +110,7 @@ export const openDevices = (dir: string) =>
         return { secret, expiresAt };
       }),
       list: store.list,
+      watch: Stream.mapEffect(SubscriptionRef.changes(changes), () => store.list),
       // A phone may revoke itself: its connection's end interrupts this call, which must still
       // finish, and waits for no more than that connection to let go of its sockets.
       revoke: (id) =>
@@ -112,6 +120,8 @@ export const openDevices = (dir: string) =>
             yield* Fiber.interruptAll(live.get(id)?.keys() ?? []);
             // The phone may have made the link, and is sent no other now that it is cut off.
             if (removed) offered = undefined;
+            // Once the link is void, so that one made on seeing the new list stays valid.
+            if (removed) yield* changed;
           }),
         ),
       unpairAll: store.clear,

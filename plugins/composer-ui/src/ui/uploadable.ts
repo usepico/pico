@@ -8,7 +8,7 @@ interface Bitmap {
   readonly height: number;
   readonly close: () => void;
 }
-declare const createImageBitmap: (file: File) => Promise<Bitmap>;
+declare const createImageBitmap: (image: Blob) => Promise<Bitmap>;
 declare const OffscreenCanvas: new (
   width: number,
   height: number,
@@ -43,23 +43,23 @@ const bytesOf = (blob: Blob) =>
 
 // A bitmap holds only the first frame, so pico/images/add could not refuse an animated WebP that
 // was scaled here.
-const isAnimatedWebp = (file: File) =>
-  Effect.map(bytesOf(file.slice(0, 21)), (header) => {
+const isAnimatedWebp = (image: Blob) =>
+  Effect.map(bytesOf(image.slice(0, 21)), (header) => {
     const text = String.fromCharCode(...header);
     return (
       text.startsWith("RIFF") && text.startsWith("WEBPVP8X", 8) && ((header[20] ?? 0) & 0x02) !== 0
     );
   });
 
-const scaledDown = (file: File) =>
+const scaledDown = (image: Blob) =>
   Effect.gen(function* () {
-    if (yield* isAnimatedWebp(file))
+    if (yield* isAnimatedWebp(image))
       return yield* Effect.fail(
         refused("is an animated WebP, which pico cannot decode; convert it to PNG first"),
       );
     const png = yield* Effect.tryPromise({
       try: async () => {
-        const bitmap = await createImageBitmap(file);
+        const bitmap = await createImageBitmap(image);
         const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
         const canvas = new OffscreenCanvas(
           Math.max(1, Math.round(bitmap.width * scale)),
@@ -77,5 +77,10 @@ const scaledDown = (file: File) =>
     return yield* bytesOf(png);
   });
 
-export const uploadable = (file: File) =>
-  file.size <= uploadLimit ? bytesOf(file) : scaledDown(file);
+// null is an image whose bytes the device no longer has.
+export const uploadable = (image: Blob | null) =>
+  image === null
+    ? Effect.fail(refused("could not be read"))
+    : image.size <= uploadLimit
+      ? bytesOf(image)
+      : scaledDown(image);

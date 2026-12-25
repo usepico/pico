@@ -745,6 +745,7 @@
         "@acme/todo": "workspace:*",
         "@effect/platform-bun": "catalog:",
         "@effect/sql-sqlite-bun": "catalog:",
+        "@usepico/composer-ui": "workspace:*",
         "@usepico/kernel": "workspace:*",
         "@usepico/relay": "workspace:*",
         "@usepico/relay-service": "workspace:*",

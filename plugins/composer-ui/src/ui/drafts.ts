@@ -1,6 +1,8 @@
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Scheduler from "effect/Scheduler";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import * as Command from "effect/ui/Command";
@@ -8,97 +10,133 @@ import * as UiAtom from "effect/ui/UiAtom";
 import * as UiSchema from "effect/ui/UiSchema";
 import { InputId } from "@usepico/loop/api";
 import { SessionId } from "@usepico/transcript/api";
+import {
+  type Draft,
+  type DraftImage,
+  DraftImageId,
+  type DraftMessage,
+  Drafts,
+} from "@usepico/ui/client";
 import { newUlid } from "@usepico/ulid";
 import { isImage, notAnImage, notAttached } from "./attaching.ts";
-import {
-  attach,
-  type Draft,
-  empty,
-  isEmpty,
-  keepUnsent,
-  type Message,
-  refuseImage,
-  takeContent,
-  takeImage,
-  takeUnsent,
-} from "./draft.ts";
-import { type Attachment, HeldImages } from "./held-images.ts";
+import { fail, isEmpty, retry, submit, withoutImage, withoutMessage } from "./draft.ts";
 import { makeSend } from "./sending.ts";
+import { makeUpload } from "./uploads.ts";
 
 const Files = Schema.Array(Schema.instanceOf(File));
 
 export const changes = {
   Typed: { text: Schema.String },
   Attached: { files: Files },
-  Removed: { url: Schema.String },
+  Removed: { id: DraftImageId },
   Submitted: {},
   Retried: { id: InputId },
   Cleared: { id: InputId },
 };
 
-const Change = UiSchema.TaggedEnum(changes);
+export const Change = UiSchema.TaggedEnum(changes);
 
 export class ChangeDraft extends Command.Service<ChangeDraft>()("pico/composer-ui/ChangeDraft", {
   args: { session: SessionId, change: Change },
 }) {}
 
-const all = Atom.make<ReadonlyMap<SessionId, Draft>>(new Map()).pipe(Atom.keepAlive);
+const shown = Atom.make<ReadonlyMap<SessionId, Draft>>(new Map()).pipe(Atom.keepAlive);
+
+const refusals = Atom.make<ReadonlyMap<SessionId, ReadonlyArray<string>>>(new Map()).pipe(
+  Atom.keepAlive,
+);
+
+const noRefusals: ReadonlyArray<string> = [];
 
 export const SessionDraft = UiAtom.family(
-  Atom.family((session: SessionId) => Atom.make((get) => get(all).get(session) ?? empty)),
+  Atom.family((session: SessionId) => {
+    const empty: Draft = { session, text: "", images: [], messages: [] };
+    return Atom.make((get) => get(shown).get(session) ?? empty);
+  }),
   { name: "SessionDraft" },
 );
 
-// The drafts live as long as this layer, which the window builds once for all its tabs, so a composer
-// that goes away leaves its session's draft, and the composers of one session share it.
+export const SessionRefusals = UiAtom.family(
+  Atom.family((session: SessionId) => Atom.make((get) => get(refusals).get(session) ?? noRefusals)),
+  { name: "SessionRefusals" },
+);
+
+// The field shows what Drafts holds, through an Atom set in the task that reads or changes it: a key
+// typed between the two would be written over with the text before it.
+const inOneTask = Effect.provideService(Scheduler.PreventSchedulerYield, true);
+
 export const drafts = ChangeDraft.toLayer(
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
-    const held = yield* HeldImages;
-    const send = yield* makeSend;
+    const held = yield* Drafts;
+    const upload = yield* makeUpload;
+    const send = yield* makeSend(upload);
     const scope = yield* Effect.scope;
 
+    const show = (changed: ReadonlyArray<Draft>) =>
+      registry.update(shown, (before) => {
+        const next = new Map(before);
+        for (const draft of changed)
+          if (isEmpty(draft)) next.delete(draft.session);
+          else next.set(draft.session, draft);
+        return next;
+      });
+    const follow = (all: ReadonlyArray<Draft>) =>
+      Effect.forEach(
+        new Set([...registry.get(shown).keys(), ...all.map(({ session }) => session)]),
+        held.of,
+      ).pipe(Effect.map(show), inOneTask);
+    // The first composer shows only once this is done, so nobody types into a field without its text.
+    yield* held.all.pipe(Stream.take(1), Stream.runForEach(follow));
+    yield* held.all.pipe(Stream.runForEach(follow), Effect.forkScoped);
+
     const take = <A>(session: SessionId, f: (draft: Draft) => readonly [A, Draft]) =>
-      Effect.sync(() =>
-        registry.modify(all, (before) => {
-          const [taken, draft] = f(before.get(session) ?? empty);
-          const next = new Map(before);
-          if (isEmpty(draft)) next.delete(session);
-          else next.set(session, draft);
-          return [taken, next];
-        }),
-      );
+      Effect.gen(function* () {
+        const [taken, next] = f(yield* held.of(session));
+        show([yield* held.update(session, () => next)]);
+        return taken;
+      }).pipe(inOneTask);
     const update = (session: SessionId, f: (draft: Draft) => Draft) =>
       take(session, (draft) => [undefined, f(draft)]);
 
-    const release = (images: ReadonlyArray<Attachment>) =>
-      held.release(images.map(({ url }) => url));
+    const refuse = (
+      session: SessionId,
+      f: (before: ReadonlyArray<string>) => ReadonlyArray<string>,
+    ) =>
+      Effect.sync(() =>
+        registry.update(refusals, (all) => new Map(all).set(session, f(all.get(session) ?? []))),
+      );
 
-    const add = (session: SessionId, { name, url }: Attachment) =>
-      held.reference(session, url).pipe(
+    const add = (session: SessionId, image: DraftImage) =>
+      upload(session, image).pipe(
         Effect.asVoid,
         Effect.catchTags({
           Offline: () => Effect.void,
           Failed: ({ message }) =>
-            Effect.flatMap(
-              take(session, (draft) => refuseImage(draft, url, notAttached(name, message))),
-              release,
-            ),
+            Effect.gen(function* () {
+              const attached = yield* take(session, (draft) => [
+                draft.images.includes(image),
+                withoutImage(draft, image.id),
+              ]);
+              if (attached)
+                yield* refuse(session, (before) => [...before, notAttached(image.name, message)]);
+            }),
         }),
       );
 
     // A retry sends the same id, so pico/loop/send records a message the daemon got before the
     // failure once.
-    const deliver = (session: SessionId, message: Message) =>
+    const deliver = (session: SessionId, message: DraftMessage) =>
       send(session, message).pipe(
         Effect.matchEffect({
-          onSuccess: () => release(message.images),
+          onSuccess: () => update(session, (draft) => withoutMessage(draft, message.id)),
           onFailure: (failed) =>
-            Effect.andThen(
-              update(session, (draft) => keepUnsent(draft, message, failed)),
-              held.release(failed.refusedUrls),
-            ),
+            Effect.gen(function* () {
+              const kept = yield* take(session, (draft) => fail(draft, message.id, failed));
+              if (!kept) yield* refuse(session, (before) => [...before, failed.reason]);
+            }),
         }),
+        Effect.forkDetach({ startImmediately: true }),
       );
 
     return ({ session, change }) =>
@@ -106,33 +144,28 @@ export const drafts = ChangeDraft.toLayer(
         Typed: ({ text }) => update(session, (draft) => ({ ...draft, text })),
         Attached: ({ files }) =>
           Effect.gen(function* () {
-            const images = yield* held.hold(files.filter(isImage));
-            const refusals = files.filter((file) => !isImage(file)).map(notAnImage);
-            yield* update(session, (draft) => attach(draft, images, refusals));
+            yield* refuse(session, () => files.filter((file) => !isImage(file)).map(notAnImage));
+            const images = yield* held.attach(session, files.filter(isImage)).pipe(
+              Effect.tap(() => Effect.map(held.of(session), (draft) => show([draft]))),
+              inOneTask,
+            );
             for (const image of images)
               yield* Effect.forkIn(add(session, image), scope, { startImmediately: true });
           }),
-        Removed: ({ url }) =>
-          Effect.flatMap(
-            take(session, (draft) => takeImage(draft, url)),
-            release,
-          ),
+        Removed: ({ id }) => update(session, (draft) => withoutImage(draft, id)),
         Submitted: () =>
           Effect.gen(function* () {
-            const content = yield* take(session, takeContent);
-            if (content === undefined) return;
-            yield* deliver(session, { id: InputId.make(yield* newUlid), ...content });
-          }).pipe(Effect.forkDetach({ startImmediately: true }), Effect.asVoid),
+            yield* refuse(session, () => []);
+            const id = InputId.make(yield* newUlid);
+            const message = yield* take(session, (draft) => submit(draft, id));
+            if (message !== undefined) yield* deliver(session, message);
+          }),
         Retried: ({ id }) =>
           Effect.gen(function* () {
-            const unsent = yield* take(session, (draft) => takeUnsent(draft, id));
-            if (unsent !== undefined) yield* deliver(session, unsent);
-          }).pipe(Effect.forkDetach({ startImmediately: true }), Effect.asVoid),
-        Cleared: ({ id }) =>
-          Effect.flatMap(
-            take(session, (draft) => takeUnsent(draft, id)),
-            (unsent) => release(unsent?.images ?? []),
-          ),
+            const message = yield* take(session, (draft) => retry(draft, id));
+            if (message !== undefined) yield* deliver(session, message);
+          }),
+        Cleared: ({ id }) => update(session, (draft) => withoutMessage(draft, id)),
       });
   }),
-).pipe(Layer.provideMerge(AtomRegistry.layer), Layer.provide(HeldImages.layer));
+).pipe(Layer.provideMerge(AtomRegistry.layer));

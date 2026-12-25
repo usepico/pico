@@ -1,14 +1,34 @@
 // Drives pico/composer-ui's message field in a happy-dom element, over a double of pico/loop/send
 // and pico/images/add that records each call and gives the answers a test queues.
+import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import * as TestClock from "effect/testing/TestClock";
 import { ImageHash } from "@usepico/images/api";
 import { SessionId } from "@usepico/transcript/api";
 import type { DaemonFailed } from "@usepico/ui/client";
 import type { Element as DomElement, HTMLTextAreaElement, Window } from "happy-dom";
 
+import { Change, ChangeDraft, drafts, SessionDraft } from "../ui/drafts.ts";
+
 export { default as composerUi } from "@usepico/composer-ui/ui";
+
+// What the composers of a window change and show its drafts through. type is the body of the Command
+// that a key in the field runs.
+export const composerDrafts = Effect.map(Layer.build(drafts), (context) => ({
+  type: (session: SessionId, text: string) =>
+    Context.get(
+      context,
+      ChangeDraft,
+    )({
+      session,
+      change: Change.Typed({ text }),
+    }) as Effect.Effect<unknown>,
+  shown: (session: SessionId) =>
+    Context.get(context, AtomRegistry.AtomRegistry).get(SessionDraft.family(session)),
+}));
 
 export type SendInput = {
   readonly session: string;

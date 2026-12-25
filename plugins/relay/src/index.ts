@@ -62,6 +62,7 @@ export const relay = Plugin.define(RelayApi, {
             }),
         },
         devices: { run: () => devices.list },
+        watch: { run: () => Effect.succeed(devices.watch) },
         revoke: { run: ({ id }) => Effect.as(devices.revoke(id), null) },
       };
     }),

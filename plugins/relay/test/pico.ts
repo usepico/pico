@@ -78,6 +78,9 @@ export const boot = (root: string, url: string | undefined, picoServer = server)
       offer: desk.run(Actions.call(RelayApi.actions.offer, {})),
       link: desk.run(Effect.map(Actions.call(RelayApi.actions.offer, {}), ({ link }) => link)),
       devices: desk.run(Actions.call(RelayApi.actions.devices, {})),
+      watch: Effect.flatMap(Effect.scope, (scope) =>
+        desk.run(Actions.subscribe(RelayApi.actions.watch, {}).pipe(Scope.provide(scope))),
+      ),
       revoke: (id: string) =>
         desk.run(Actions.call(RelayApi.actions.revoke, { id: DeviceId.make(id) })),
       stop: Scope.close(scope, Exit.void),

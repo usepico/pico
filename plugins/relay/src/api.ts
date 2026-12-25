@@ -33,6 +33,12 @@ export const RelayApi = Plugin.api("pico/relay", {
       description: "List the paired phones, in the order they paired.",
       output: Schema.Array(Device),
     }),
+    watch: Action.query({
+      description:
+        "Stream the paired phones, in the order they paired. The first item is the current list; each time a phone pairs or is revoked, the next item is the whole new list, which equals the one before it when a phone paired and was revoked in between. A phone that connects again sends no item, so lastSeenAt can be old: call devices for the current one.",
+      stream: true,
+      output: Schema.Array(Device),
+    }),
     revoke: Action.command({
       description:
         "Unpair a phone, end its connections, and void the latest link if no phone has used it, because the revoked phone may have made it. The phone needs a new link to pair again. Revoking an id that is not paired changes nothing.",

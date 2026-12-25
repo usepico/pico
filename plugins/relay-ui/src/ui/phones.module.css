@@ -1,0 +1,96 @@
+.page,
+.part {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.page {
+  gap: 20px;
+}
+
+.page p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.heading {
+  margin: 0;
+  font-size: 14px;
+}
+
+.code {
+  max-width: 100%;
+  height: auto;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.button {
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) - 2px);
+  background: var(--background);
+  cursor: pointer;
+}
+
+.button:hover {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.button[aria-disabled="true"] {
+  color: var(--muted-foreground);
+  background: var(--muted);
+  cursor: default;
+}
+
+.settings {
+  margin: 0;
+  padding: 8px 12px;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-x: auto;
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--card-foreground);
+  font: 12px/1.5 var(--font-mono);
+}
+
+.phones {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.phone {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.name {
+  overflow-wrap: anywhere;
+}
+
+.muted {
+  color: var(--muted-foreground);
+}
+
+.alert {
+  color: var(--destructive);
+}

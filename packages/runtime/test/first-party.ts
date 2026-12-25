@@ -85,6 +85,7 @@ const plugins = [
   "pi",
   "profiles",
   "relay",
+  "relay-ui",
   "repl",
   "rewind",
   "scratch",

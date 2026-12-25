@@ -1,0 +1,126 @@
+import { describe, expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import { nth, world } from "../test/pico.ts";
+
+const pico = Effect.flatMap(world(), (each) => each.pico());
+
+describe("interrupt", () => {
+  it.effect(
+    "a parent and the child it waits for both end interrupted: the child's step stops, the parent's compensation runs once, and other executions go on",
+    () =>
+      Effect.gen(function* () {
+        const { start, hold, release, until, interrupt, ended, childOf, did } = yield* pico;
+        yield* hold("run-tests");
+        yield* start(nth(1), "acme/ci/check", { repo: "pico" });
+        yield* start(nth(2), "acme/ci/check", { repo: "other" });
+        yield* until("run-tests head-of-pico starts");
+        yield* until("run-tests head-of-other starts");
+        const answers = [yield* interrupt(nth(1)), yield* interrupt(nth(1))];
+        const parent = yield* ended(nth(1));
+        const child = yield* ended(yield* childOf(nth(1)));
+        yield* release("run-tests");
+        const other = yield* ended(nth(2));
+        expect(answers).toEqual([{ _tag: "Interrupting" }, { _tag: "Interrupting" }]);
+        expect([parent, child, other].map(({ status }) => status)).toEqual([
+          "interrupted",
+          "interrupted",
+          "succeeded",
+        ]);
+        expect(parent.steps.map(({ name, status }) => [name, status])).toEqual([
+          ["read-head", "succeeded"],
+          ["undo-head", "succeeded"],
+        ]);
+        expect(child.steps.map(({ name, status }) => [name, status])).toEqual([
+          ["run-tests", "interrupted"],
+        ]);
+        const lines = yield* did;
+        expect(lines).not.toContain("run-tests head-of-pico ends");
+        expect(lines.filter((line) => line.startsWith("undo-head"))).toEqual([
+          "undo-head pico starts",
+          "undo-head pico ends",
+        ]);
+        expect(yield* interrupt(nth(1))).toEqual({ _tag: "AlreadyEnded", status: "interrupted" });
+        expect(yield* interrupt(nth(9))).toEqual({ _tag: "NotFound" });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("a child interrupted on its own fails its parent with a message that names it", () =>
+    Effect.gen(function* () {
+      const { start, hold, until, interrupt, ended, childOf } = yield* pico;
+      yield* hold("run-tests");
+      yield* start(nth(1), "acme/ci/check", { repo: "pico" });
+      yield* until("run-tests head-of-pico starts");
+      const child = yield* childOf(nth(1));
+      yield* interrupt(child);
+      const parent = yield* ended(nth(1));
+      expect((yield* ended(child)).status).toBe("interrupted");
+      expect(parent).toMatchObject({
+        status: "failed",
+        error: `acme/tests/run execution ${child} was interrupted`,
+      });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("an execution that already undoes a failure finishes that once and stays failed", () =>
+    Effect.gen(function* () {
+      const { quiet, pico } = yield* world();
+      const { start, hold, release, until, interrupt, ended, did } = yield* pico();
+      yield* hold("unmount");
+      yield* start(nth(1), "acme/ci/rollback", { name: "a" });
+      yield* until("unmount starts");
+      yield* interrupt(nth(1));
+      yield* quiet;
+      yield* release("unmount");
+      const end = yield* ended(nth(1));
+      expect(end).toMatchObject({ status: "failed", error: "no disk" });
+      expect(yield* did).toEqual(
+        ["grow", "mount", "unmount", "shrink"].flatMap((n) => [`${n} starts`, `${n} ends`]),
+      );
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "a compensation that runs a child finishes it, also when an interrupt comes again",
+    () =>
+      Effect.gen(function* () {
+        const { start, hold, release, until, interrupt, ended, childOf } = yield* pico;
+        yield* hold("verify");
+        yield* hold("run-tests");
+        yield* start(nth(1), "acme/ci/outer", { name: "a" });
+        yield* until("verify starts");
+        const undone = yield* childOf(nth(1));
+        yield* interrupt(undone);
+        yield* until("run-tests a starts");
+        yield* interrupt(undone);
+        yield* interrupt(nth(1));
+        yield* release("run-tests");
+        expect((yield* ended(undone)).status).toBe("interrupted");
+        expect((yield* ended(yield* childOf(undone))).status).toBe("succeeded");
+        expect((yield* ended(nth(1))).status).toBe("interrupted");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "a child started without waiting stops with its parent, and a detached one goes on",
+    () =>
+      Effect.gen(function* () {
+        const { start, hold, release, until, interrupt, ended, list } = yield* pico;
+        yield* hold("watch");
+        yield* hold("run-tests");
+        yield* start(nth(1), "acme/ci/scatter", { name: "a" });
+        yield* until("run-tests a-linked starts");
+        yield* until("run-tests a-detached starts");
+        yield* interrupt(nth(1));
+        yield* ended(nth(1));
+        yield* release("run-tests");
+        const tests = yield* list({ automation: "acme/tests/run" });
+        const ends = yield* Effect.forEach(tests, ({ id }) => ended(id));
+        expect(
+          ends.map(({ payload, parent, status }) => ({ payload, parent, status })).toReversed(),
+        ).toEqual([
+          { payload: { sha: "a-linked" }, parent: nth(1), status: "interrupted" },
+          { payload: { sha: "a-detached" }, parent: null, status: "succeeded" },
+        ]);
+      }).pipe(Effect.scoped),
+  );
+});

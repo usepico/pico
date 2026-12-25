@@ -1,0 +1,182 @@
+// Runs pico/automation on a real kernel with acme/tests and acme/ci. A call goes through a plugin of
+// its own, so it reaches the actions the way any plugin's call does.
+import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
+import { Database } from "bun:sqlite";
+import * as Clock from "effect/Clock";
+import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import * as Scope from "effect/Scope";
+import * as KernelLayer from "@usepico/kernel";
+import { Hooks, Kernel, KernelApi, type Outcome, Plugin, type Uses } from "@usepico/kernel-api";
+import { automation } from "@usepico/automation";
+import { AutomationApi, type Execution } from "@usepico/automation/api";
+import { ci, type CiOptions, tests } from "./acme.ts";
+import { handClock } from "./hand-clock.ts";
+
+export type Call = (action: string, input: Schema.Json) => Effect.Effect<Outcome>;
+
+export const CallRequest = Schema.fromJsonString(
+  Schema.Struct({ action: Schema.String, input: Schema.Json }),
+);
+
+// A ULID for the nth execution a test starts.
+export const nth = (n: number) => `01KDVDNA006WS0A7AS7VS1T${String(n).padStart(3, "0")}`;
+
+export interface PicoOptions extends CiOptions {
+  readonly off?: ReadonlyArray<"tests" | "ci">;
+}
+
+const files = <A, E, R>(use: (fs: FileSystem.FileSystem) => Effect.Effect<A, E, R>) =>
+  Effect.orDie(Effect.provide(Effect.flatMap(FileSystem.FileSystem, use), BunFileSystem.layer));
+
+const { start, get, list, interrupt } = AutomationApi.actions;
+
+// What a test asks pico/automation, over any way to call an action, and what the bodies traced. A
+// wait looks again after each tick.
+export const clientOf = (dir: string, call: Call, tick: Effect.Effect<void>) => {
+  const asked =
+    <D extends (typeof AutomationApi.actions)[keyof typeof AutomationApi.actions]>(action: D) =>
+    (input: D["input"]["Encoded"]): Effect.Effect<D["output"]["Type"]> =>
+      Effect.flatMap(call(action.name, input), (outcome) =>
+        outcome._tag === "Success"
+          ? Effect.orDie(Schema.decodeUnknownEffect(action.output)(outcome.output))
+          : Effect.die(new Error(`${action.name} ${outcome.code}: ${outcome.message}`)),
+      );
+  const execution = (id: string) =>
+    Effect.flatMap(asked(get)({ execution: id }), (found) =>
+      found === null ? Effect.die(new Error(`no execution ${id}`)) : Effect.succeed(found),
+    );
+  const ended: (id: string) => Effect.Effect<Execution> = (id) =>
+    Effect.flatMap(execution(id), (found) =>
+      found.ended === null ? Effect.andThen(tick, ended(id)) : Effect.succeed(found),
+    );
+  return {
+    call,
+    start: (id: string, automation: string, payload: Schema.Json) =>
+      asked(start)({ id, automation, payload }),
+    execution,
+    ended,
+    list: asked(list),
+    childOf: (parent: string) =>
+      Effect.flatMap(asked(list)({}), (all) => {
+        const child = all.find((each) => each.parent === parent);
+        return child === undefined
+          ? Effect.die(new Error(`${parent} started no child`))
+          : Effect.succeed(child.id);
+      }),
+    interrupt: (id: string) => asked(interrupt)({ execution: id }),
+    ...traceIn(dir, tick),
+  };
+};
+
+export type Client = ReturnType<typeof clientOf>;
+
+const traceIn = (dir: string, tick: Effect.Effect<void>) => {
+  const lines = files((fs) =>
+    Effect.gen(function* () {
+      if (!(yield* fs.exists(`${dir}/trace`))) return [];
+      const text = yield* fs.readFileString(`${dir}/trace`);
+      return text
+        .trimEnd()
+        .split("\n")
+        .map((line) => ({ at: Number(line.split(" ", 1)[0]), did: line.replace(/^\d+ /u, "") }));
+    }),
+  );
+  const did = Effect.map(lines, (all) => all.map((line) => line.did));
+  const until: (line: string) => Effect.Effect<void> = (line) =>
+    Effect.flatMap(did, (all) =>
+      all.includes(line) ? Effect.void : Effect.andThen(tick, until(line)),
+    );
+  return {
+    lines,
+    did,
+    until,
+    hold: (step: string) => files((fs) => fs.writeFileString(`${dir}/hold-${step}`, "")),
+    release: (step: string) => files((fs) => fs.remove(`${dir}/hold-${step}`)),
+  };
+};
+
+export const tempDir = files((fs) => fs.makeTempDirectoryScoped({ prefix: "pico-automation-" }));
+
+type Services = Kernel | Uses<typeof KernelApi.name>;
+
+export const booted = (dir: string, { off = [], ...options }: PicoOptions = {}) =>
+  Effect.gen(function* () {
+    const ready = yield* Deferred.make<Context.Context<Services>>();
+    const caller = Plugin.define(Plugin.api("acme/caller", {}), {
+      requires: [KernelApi],
+      setup: () =>
+        Hooks.on(
+          KernelApi.hooks.started,
+          () => Effect.flatMap(Effect.context<Services>(), (own) => Deferred.succeed(ready, own)),
+          { stage: "extend" },
+        ),
+    });
+    const all = { automation, tests, ci: ci(options), caller };
+    const plugins = yield* Effect.forEach(
+      Object.entries(all).filter(([name]) => !off.some((each) => each === name)),
+      ([name, definition]) =>
+        files((fs) =>
+          Effect.as(fs.makeDirectory(`${dir}/${name}`, { recursive: true }), {
+            definition,
+            settings: {},
+            paths: { data: `${dir}/${name}`, user: dir, homedir: dir },
+          }),
+        ),
+    );
+    yield* Layer.build(KernelLayer.layer({ plugins }));
+    const own = yield* Deferred.await(ready);
+    const call: Call = (action, input) => Effect.provideContext(Kernel.call(action, input), own);
+    return call;
+  });
+
+const newYear = 1_767_283_200_000;
+
+// A directory to run pico on, one after another, on a clock the test moves.
+export const world = (from = newYear) =>
+  Effect.gen(function* () {
+    const dir = yield* tempDir;
+    const { clock, moveTo, now, sleeping } = handClock(from);
+    // Reading the disk lets the work that pico has under way get on.
+    const pass = (millis: number) =>
+      Effect.andThen(
+        files((fs) => fs.exists(dir)),
+        Effect.suspend(() => moveTo(now() + millis)),
+      );
+    const tick = pass(10);
+    return {
+      now,
+      moveTo,
+      sleeping,
+      // Time for what should not happen to happen.
+      quiet: Effect.repeat(tick, { times: 30 }),
+      sql: (statement: string) =>
+        Effect.sync(() => {
+          const database = new Database(`${dir}/automation/automation.db`);
+          database.run(statement);
+          database.close();
+        }),
+      // Answers once the engine and the crons run, and runs until its scope closes.
+      pico: (options: PicoOptions = {}) =>
+        Effect.gen(function* () {
+          const scope = yield* Scope.make();
+          yield* Effect.addFinalizer((exit) =>
+            Effect.raceFirst(
+              Scope.close(scope, exit),
+              Effect.interruptible(Effect.forever(pass(100))),
+            ),
+          );
+          const call = yield* booted(dir, options).pipe(
+            Scope.provide(scope),
+            Effect.provideService(Clock.Clock, clock),
+          );
+          const client = clientOf(dir, call, tick);
+          yield* client.start(nth(0), "acme/ci/none", {});
+          return client;
+        }),
+    };
+  });

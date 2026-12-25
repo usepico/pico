@@ -1,0 +1,182 @@
+import * as Effect from "effect/Effect";
+import * as FiberSet from "effect/FiberSet";
+import * as Queue from "effect/Queue";
+import * as Stream from "effect/Stream";
+import * as Feature from "effect/ui/Feature";
+import { type OpenRequest, type Plugin, Plugins } from "@usepico/ui-page/front-end";
+import { makeMenu } from "@usepico/ui-page/menu";
+import { makeTabRoots } from "@usepico/ui-page/roots";
+import { StackStore } from "../service/stack-store.ts";
+import { makeBar } from "./bar.ts";
+import { down, goesBack, moved, none, type Point, progress, type Swipe } from "./edge-swipe.ts";
+import { keepPresses } from "./press.ts";
+import { makeSlide } from "./slide.ts";
+import { back, opened, type Page, restored, type Stack, start, topOf } from "./stack.ts";
+
+// The plugins as the menu lists them on home: without home itself.
+const besidesHome = (plugins: ReadonlyArray<Plugin>): ReadonlyArray<Plugin> =>
+  plugins.map((plugin) =>
+    plugin._tag === "Broken"
+      ? plugin
+      : {
+          ...plugin,
+          tabs: plugin.tabs.filter(
+            (feature) => feature[Feature.TypeId].name !== start[0].tab.feature,
+          ),
+        },
+  );
+
+// The stack of pages in container under the bar, with the Layout.open requests of plugin components
+// carried out on it in order. Every change is saved to the device database, and the saved stack is
+// shown at start.
+export const showStack = (
+  { bar: header, pages: container }: { readonly bar: HTMLElement; readonly pages: HTMLElement },
+  requests: Queue.Dequeue<OpenRequest>,
+) =>
+  Effect.gen(function* () {
+    const roots = yield* makeTabRoots;
+    const store = yield* StackStore;
+    const { plugins } = yield* Plugins;
+    const run = yield* FiberSet.makeRuntime<never, unknown, never>();
+    const slide = makeSlide();
+    const menu = makeMenu(header);
+
+    // Ids are never reused, so a closed page's content cannot come back under a new page.
+    let made = 0;
+    const newId = () => {
+      made += 1;
+      return `page-${made}`;
+    };
+
+    let stack: Stack = start;
+    let swipe: Swipe = none;
+    // The closed page that still slides off the screen.
+    let leaving: Page | undefined;
+
+    const elementOf = (page: Page) => roots.elementOf(page.id);
+
+    const bar = makeBar(header, {
+      back: () => goTo(back(stack)),
+      menu: (button) =>
+        menu.show(button, (feature, props) => open({ feature, props, where: "tab", caller: null })),
+    });
+
+    const giveTouchesToTop = (pages: Stack) => {
+      const top = topOf(stack);
+      for (const page of pages) elementOf(page).inert = page !== top;
+    };
+
+    const settle = () => {
+      leaving = undefined;
+      const top = topOf(stack);
+      const elements = new Set<Element>(stack.map(elementOf));
+      for (const element of container.querySelectorAll(".pico-tab"))
+        if (!elements.has(element)) element.remove();
+      for (const page of stack) elementOf(page).classList.toggle("pico-covered", page !== top);
+      run(roots.keepOnly((id) => [...stack, leaving].some((page) => page?.id === id)));
+    };
+
+    const swiped = () => ({ top: elementOf(topOf(stack)), under: elementOf(topOf(back(stack))) });
+
+    // Shows next. The page in view slides off when it closes and uncovers another, from where the finger
+    // left it, and a new page slides in over it.
+    const goTo = (next: Stack, from?: number) => {
+      if (swipe._tag === "Dragging") slide.clear(swiped());
+      swipe = none;
+      slide.finish();
+      const before = stack;
+      const [old, top] = [topOf(before), topOf(next)];
+      stack = next;
+      if (old === top) return;
+      for (const page of next)
+        if (!before.includes(page)) {
+          container.append(elementOf(page));
+          run(roots.show(page.id, page.tab));
+        }
+      giveTouchesToTop(before);
+      store.save(next.slice(1).map(({ tab }) => tab));
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      bar.show(next);
+      if (next.includes(old))
+        slide.move(
+          { top: elementOf(top), under: elementOf(old) },
+          { from: 1, to: 0, ended: settle },
+        );
+      else if (before.includes(top)) {
+        leaving = old;
+        slide.move(
+          { top: elementOf(old), under: elementOf(top) },
+          { from: from ?? 0, to: 1, ended: settle },
+        );
+      } else settle();
+    };
+
+    const open = (request: OpenRequest) => goTo(opened(stack, request, newId()));
+
+    const pointOf = (event: TouchEvent): Point | undefined => {
+      const touch = event.touches[0];
+      return touch === undefined
+        ? undefined
+        : { x: touch.clientX, y: touch.clientY, at: event.timeStamp };
+    };
+    const letGo = (event: TouchEvent) => {
+      const ended = swipe;
+      swipe = none;
+      if (ended._tag !== "Dragging") return;
+      const width = container.clientWidth;
+      const from = progress(ended, width);
+      if (event.type === "touchend" && goesBack(ended, { width, at: event.timeStamp }))
+        goTo(back(stack), from);
+      else slide.move(swiped(), { from, to: 0, ended: settle });
+    };
+    container.addEventListener(
+      "touchstart",
+      (event) => {
+        const point = pointOf(event);
+        if (point === undefined || stack.length < 2) return;
+        // A second finger ends the swipe of the first.
+        if (event.touches.length > 1) return letGo(event);
+        slide.finish();
+        swipe = down(point);
+      },
+      { passive: true },
+    );
+    container.addEventListener(
+      "touchmove",
+      (event) => {
+        const point = pointOf(event);
+        if (point === undefined) return;
+        swipe = moved(swipe, point);
+        if (swipe._tag !== "Dragging") return;
+        event.preventDefault();
+        slide.place(swiped(), progress(swipe, container.clientWidth));
+      },
+      { passive: false },
+    );
+    container.addEventListener("touchend", letGo);
+    container.addEventListener("touchcancel", letGo);
+    keepPresses(container, run);
+
+    stack = restored(yield* store.load, newId);
+    for (const page of stack) {
+      container.append(elementOf(page));
+      yield* roots.show(page.id, page.tab);
+    }
+    bar.show(stack);
+    giveTouchesToTop(stack);
+    settle();
+
+    yield* Effect.forkScoped(
+      Effect.forever(
+        Effect.flatMap(Queue.take(requests), (request) => Effect.sync(() => open(request))),
+      ),
+    );
+    yield* Effect.forkScoped(
+      Stream.runForEach(plugins, (list) =>
+        Effect.andThen(
+          Effect.sync(() => menu.update(besidesHome(list))),
+          roots.showPlugins(list),
+        ),
+      ),
+    );
+  });

@@ -1,0 +1,20 @@
+{
+  "appId": "com.usepico.pico",
+  "appName": "pico",
+  "webDir": "dist/page",
+  "loggingBehavior": "none",
+  "server": {
+    "iosScheme": "app",
+    "hostname": "pico"
+  },
+  "ios": {
+    "scrollEnabled": false
+  },
+  "experimental": {
+    "ios": {
+      "spm": {
+        "swiftToolsVersion": "6.0"
+      }
+    }
+  }
+}

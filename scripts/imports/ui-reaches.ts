@@ -6,7 +6,7 @@ import { importTargets, publishedIn } from "./package-exports.ts";
 import { sourceFile, testFile } from "./test-import-rules.ts";
 
 const uiRule =
-  "a plugin's ./ui entry and the window's views reach pico/server only through Daemon from @usepico/ui/client and keep their data in Query and Command services, and a view imports no entry of @usepico/ui-page but @usepico/ui-page/api; the service/ code of plugins/ui/page and plugins/ui/desktop owns the connection, the worker and the device database (the ui rule in scripts/check-deps.ts)";
+  "a plugin's ./ui entry and the window's views reach pico/server only through Daemon from @usepico/ui/client and keep their data in Query and Command services, and a view imports no entry of @usepico/ui-page but @usepico/ui-page/api; the service/ code of plugins/ui/page, plugins/ui/desktop and plugins/ui/mobile owns the connection, the worker and the device database (the ui rule in scripts/check-deps.ts)";
 
 const aliasProblem =
   "the ui rule does not follow package.json \"imports\" aliases, so a plugin's ./ui entry and the window's views import their modules by relative path or package name (the ui rule in scripts/check-deps.ts)";
@@ -14,11 +14,15 @@ const aliasProblem =
 const moduleFile = /\.[cm]?[jt]sx?$/u;
 
 const bannedImport =
-  /^(?:(?:@usepico\/server|@usepico\/ui-page|@usepico\/ui-desktop|@effect\/sql-sqlite-wasm|@effect\/wa-sqlite)(?:\/|$)|effect\/(?:sql|socket|persistence)\/)/u;
+  /^(?:(?:@usepico\/server|@usepico\/ui-page|@usepico\/ui-desktop|@usepico\/ui-mobile|@effect\/sql-sqlite-wasm|@effect\/wa-sqlite)(?:\/|$)|effect\/(?:sql|socket|persistence)\/)/u;
 
 const shellQueries = "@usepico/ui-page/api";
 
-const pages = ["plugins/ui/page/src/", "plugins/ui/desktop/src/page/"];
+const pages = [
+  "plugins/ui/page/src/",
+  "plugins/ui/desktop/src/page/",
+  "plugins/ui/mobile/src/page/",
+];
 const bannedFile = (file: string) =>
   pages.some((page) => file.startsWith(`${page}service/`) || file === `${page}worker.ts`);
 

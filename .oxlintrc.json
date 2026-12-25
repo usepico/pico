@@ -61,14 +61,20 @@
       "files": [
         "plugins/ui/desktop/scripts/**",
         "plugins/ui/desktop/src/main/**",
-        "plugins/ui/page/scripts/**"
+        "plugins/ui/mobile/scripts/**",
+        "plugins/ui/page/scripts/**",
+        "plugins/ui/page/src/home.ts"
       ],
       "rules": {
         "import/no-nodejs-modules": "off"
       }
     },
     {
-      "files": ["plugins/ui/page/src/view/**", "plugins/ui/desktop/src/page/view/**"],
+      "files": [
+        "plugins/ui/page/src/view/**",
+        "plugins/ui/desktop/src/page/view/**",
+        "plugins/ui/mobile/src/page/view/**"
+      ],
       "rules": {
         "eslint/no-restricted-imports": [
           "error",
@@ -125,6 +131,8 @@
                   "@usepico/ui-page/*",
                   "@usepico/ui-desktop",
                   "@usepico/ui-desktop/*",
+                  "@usepico/ui-mobile",
+                  "@usepico/ui-mobile/*",
                   "@effect/sql-sqlite-wasm",
                   "@effect/sql-sqlite-wasm/*",
                   "@effect/wa-sqlite",

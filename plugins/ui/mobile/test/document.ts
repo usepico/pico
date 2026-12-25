@@ -1,0 +1,22 @@
+import * as Effect from "effect/Effect";
+
+// The body of index.html, in a document that registers custom properties, which happy-dom's does not.
+// Answers the names of the registered ones.
+export const phoneDocument = () => {
+  document.body.innerHTML =
+    '<header id="bar"></header><div id="status"></div><main id="pages"></main>';
+  const registered: Array<string> = [];
+  Object.defineProperty(globalThis, "CSS", {
+    configurable: true,
+    value: {
+      supports: () => true,
+      registerProperty: ({ name }: PropertyDefinition) => registered.push(name),
+    },
+  });
+  return registered;
+};
+
+export const textOf = (id: string) => document.getElementById(id)?.textContent ?? "";
+
+export const settled = (check: () => boolean) =>
+  Effect.yieldNow.pipe(Effect.repeat({ until: check, times: 10_000 }));

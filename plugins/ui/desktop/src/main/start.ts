@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 import type * as Electron from "electron";
+import { launchFrom } from "@usepico/ui-page/home";
 import { layoutWritten, pageUrl, scheme } from "../launch.ts";
-import { launchFrom } from "./home.ts";
 import { respond } from "./routes.ts";
 
 // The parts of Electron the main process uses, so a test can pass fakes.

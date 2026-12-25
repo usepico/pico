@@ -1,5 +1,5 @@
 import { join, resolve } from "node:path";
-import type { Launch } from "../launch.ts";
+import type { Launch } from "./launch.ts";
 
 type HomeOption =
   | { readonly _tag: "Given"; readonly dir: string }

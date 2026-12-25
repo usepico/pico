@@ -1,14 +1,15 @@
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Feature from "effect/ui/Feature";
-import { chooseFeatures, type Plugin } from "@usepico/ui-page/front-end";
 import { element } from "./element.ts";
+import { chooseFeatures } from "./service/chosen.ts";
+import type { Plugin } from "./service/plugins.ts";
 
-// The + menu of a Panel: what the window says about the Features it chose, then each Feature a plugin
+// The menu a shell opens Features from: what the window says about the Features it chose, then each Feature a plugin
 // lists in its tabs whose props decode from none, with those props encoded again as Layout.open
 // encodes them, in plugin list order, and why a plugin whose ui module did not load offers none. An
 // open menu follows the plugins as they change, keeping focus on the entry it was on, and stays
-// inside the window: below its + button, above it when there is no room below, or scrolled.
+// inside the window: below its button, above it when there is no room below, or scrolled.
 export const makeMenu = (parent: HTMLElement) => {
   const menu = element("div", "pico-menu");
   menu.setAttribute("role", "menu");

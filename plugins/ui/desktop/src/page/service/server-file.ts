@@ -5,7 +5,8 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as PlatformError from "effect/PlatformError";
 import { type Endpoint, type NotRunning, readServerFile } from "@usepico/server/protocol";
 import { type ConnectionSource, loopback } from "@usepico/ui-page/front-end";
-import { type Launch, serverJsonRoute } from "../../launch.ts";
+import type { Launch } from "@usepico/ui-page/launch";
+import { serverJsonRoute } from "../../launch.ts";
 
 const failed = (path: string, tag: PlatformError.SystemErrorTag, code?: string) =>
   PlatformError.systemError({

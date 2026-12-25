@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import * as Predicate from "effect/Predicate";
-import type { Launch } from "../launch.ts";
+import type { Launch } from "@usepico/ui-page/launch";
 import { serverJsonRoute } from "../launch.ts";
 
 // The files the window loads, by route, with the content type each needs: the sqlite worker

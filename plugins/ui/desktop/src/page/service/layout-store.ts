@@ -9,7 +9,8 @@ import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import { homeKeys, type Launch, layoutWritten } from "../../launch.ts";
+import { homeKeys, type Launch } from "@usepico/ui-page/launch";
+import { layoutWritten } from "../../launch.ts";
 
 // dockview checks the rest of a layout when it loads one and throws on what it cannot use.
 const Dock = Schema.declare(

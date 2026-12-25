@@ -1,5 +1,5 @@
 import { getPanelData } from "dockview";
-import { element } from "./element.ts";
+import { element } from "@usepico/ui-page/element";
 
 export interface StripActions {
   readonly switchTo: (space: string) => void;

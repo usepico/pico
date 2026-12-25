@@ -43,6 +43,10 @@ const server = {
       "./testing": "./src/testing/index.ts",
     },
   },
+  "plugins/ui/mobile/package.json": {
+    name: "@usepico/ui-mobile",
+    exports: { "./stack": "./src/page/stack/stack.ts" },
+  },
 };
 
 const table = "(the layer table in scripts/check-deps.ts)";
@@ -70,6 +74,37 @@ describe("desktop layer", () => {
     ).toEqual([
       `plugins/ui/desktop/src/page/page.ts:1 imports @usepico/kernel: it is layer kernel, and layer desktop imports only page, plugins' exported entries ${table}`,
       `plugins/ui/src/index.ts:1 imports @usepico/server/protocol: a plugin reaches another plugin only through its /api entry, @usepico/server/api ${table}`,
+    ]);
+  });
+});
+
+describe("mobile layer", () => {
+  it("passes the phone app importing the entries pico/server and the shared front end export, and its tests importing the kernel", () => {
+    expect(
+      messages({
+        ...server,
+        "plugins/ui/mobile/src/page/phone.ts":
+          'import "@usepico/server/protocol";\nimport "@usepico/ui-page/front-end";\n',
+        "plugins/ui/mobile/src/page/phone.test.ts":
+          'import "@usepico/kernel/testing";\nimport "@usepico/ui-mobile/stack";\n',
+      }),
+    ).toEqual([]);
+  });
+
+  it("fails the phone app importing the desktop app or the kernel, and the desktop app importing the phone app", () => {
+    const only = (layer: string) =>
+      `layer ${layer} imports only page, plugins' exported entries ${table}`;
+    expect(
+      messages({
+        ...server,
+        "plugins/ui/mobile/src/page/page.ts":
+          'import "@usepico/kernel";\nimport "@usepico/ui-desktop/api";\n',
+        "plugins/ui/desktop/src/page/page.ts": 'import "@usepico/ui-mobile/stack";\n',
+      }),
+    ).toEqual([
+      `plugins/ui/desktop/src/page/page.ts:1 imports @usepico/ui-mobile/stack: it is layer mobile, and ${only("desktop")}`,
+      `plugins/ui/mobile/src/page/page.ts:1 imports @usepico/kernel: it is layer kernel, and ${only("mobile")}`,
+      `plugins/ui/mobile/src/page/page.ts:2 imports @usepico/ui-desktop/api: it is layer desktop, and ${only("mobile")}`,
     ]);
   });
 });
@@ -199,9 +234,50 @@ describe("desktop-only rule", () => {
   });
 });
 
+describe("mobile-only rule", () => {
+  const rule =
+    "only code under plugins/ui/mobile/ uses @capacitor (the owner table in scripts/imports/package-owners.ts)";
+  const desktopRule =
+    "only code under plugins/ui/desktop/ uses electron and dockview (the owner table in scripts/imports/package-owners.ts)";
+
+  it("passes the phone app depending on and importing Capacitor", () => {
+    expect(
+      messages({
+        "plugins/ui/mobile/package.json": {
+          name: "@usepico/ui-mobile",
+          dependencies: { "@capacitor/core": "9.2.1", "@capacitor/ios": "9.2.1" },
+        },
+        "plugins/ui/mobile/src/page/page.ts": 'import "@capacitor/core";\n',
+      }),
+    ).toEqual([]);
+  });
+
+  it("fails the phone app using electron or dockview, and the desktop app, the shared front end or a UI plugin using Capacitor", () => {
+    expect(
+      messages({
+        "plugins/ui/mobile/src/page/page.ts": 'import "electron";\nimport "dockview";\n',
+        "plugins/ui/desktop/package.json": {
+          name: "@usepico/ui-desktop",
+          dependencies: { "@capacitor/core": "9.2.1" },
+        },
+        "plugins/ui/desktop/src/page/page.ts": 'import "@capacitor/core";\n',
+        "plugins/ui/page/src/roots.ts": 'import "@capacitor/core";\n',
+        "plugins/todo-ui/src/ui.ts": 'import "@capacitor/keyboard";\n',
+      }),
+    ).toEqual([
+      `plugins/todo-ui/src/ui.ts:1 imports @capacitor/keyboard: ${rule}`,
+      `plugins/ui/desktop/package.json depends on @capacitor/core: ${rule}`,
+      `plugins/ui/desktop/src/page/page.ts:1 imports @capacitor/core: ${rule}`,
+      `plugins/ui/mobile/src/page/page.ts:1 imports electron: ${desktopRule}`,
+      `plugins/ui/mobile/src/page/page.ts:2 imports dockview: ${desktopRule}`,
+      `plugins/ui/page/src/roots.ts:1 imports @capacitor/core: ${rule}`,
+    ]);
+  });
+});
+
 describe("ui rule", () => {
   const uiRule =
-    "a plugin's ./ui entry and the window's views reach pico/server only through Daemon from @usepico/ui/client and keep their data in Query and Command services, and a view imports no entry of @usepico/ui-page but @usepico/ui-page/api; the service/ code of plugins/ui/page and plugins/ui/desktop owns the connection, the worker and the device database (the ui rule in scripts/check-deps.ts)";
+    "a plugin's ./ui entry and the window's views reach pico/server only through Daemon from @usepico/ui/client and keep their data in Query and Command services, and a view imports no entry of @usepico/ui-page but @usepico/ui-page/api; the service/ code of plugins/ui/page, plugins/ui/desktop and plugins/ui/mobile owns the connection, the worker and the device database (the ui rule in scripts/check-deps.ts)";
   const uiPackages = {
     "plugins/ui/package.json": {
       name: "@usepico/ui",
@@ -281,6 +357,26 @@ describe("ui rule", () => {
       `plugins/ui/desktop/src/page/view/helper.ts:1 imports ../service/device-db.ts, which plugins/ui/desktop/src/page/view/helper.ts reaches (plugins/ui/desktop/src/page/view/helper.ts -> ../service/device-db.ts): ${uiRule}`,
       `plugins/ui/test/fixtures/todo/src/store.ts:1 imports effect/persistence/KeyValueStore, which plugins/ui/test/fixtures/todo/src/ui.ts reaches (plugins/ui/test/fixtures/todo/src/ui.ts -> plugins/ui/test/fixtures/todo/src/store.ts -> effect/persistence/KeyValueStore): ${uiRule}`,
       `plugins/ui/test/fixtures/todo/src/net.ts:1 imports effect/socket/Socket, which plugins/ui/test/fixtures/todo/src/ui.ts reaches (plugins/ui/test/fixtures/todo/src/ui.ts -> plugins/ui/test/fixtures/todo/src/net.ts -> effect/socket/Socket): ${uiRule}`,
+    ]);
+  });
+
+  it("fails a view of the phone app that imports its service, and a plugin's ./ui entry that imports the phone app", () => {
+    const view = "plugins/ui/mobile/src/page/view/status.ts";
+    const todo = "plugins/ui/test/fixtures/todo/src/ui.ts";
+    expect(
+      messages({
+        ...uiPackages,
+        "plugins/ui/mobile/package.json": {
+          name: "@usepico/ui-mobile",
+          exports: { "./front-end": "./src/page/service/front-end.ts" },
+        },
+        "plugins/ui/mobile/src/page/service/front-end.ts": "export const front = 1;\n",
+        [view]: 'import "../service/front-end.ts";\n',
+        [todo]: 'import "@usepico/ui-mobile/front-end";\n',
+      }).filter((message) => message.endsWith(uiRule)),
+    ).toEqual([
+      `${view}:1 imports ../service/front-end.ts, which ${view} reaches (${view} -> ../service/front-end.ts): ${uiRule}`,
+      `${todo}:1 imports @usepico/ui-mobile/front-end, which ${todo} reaches (${todo} -> @usepico/ui-mobile/front-end): ${uiRule}`,
     ]);
   });
 

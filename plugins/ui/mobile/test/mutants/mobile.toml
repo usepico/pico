@@ -1,0 +1,494 @@
+[[mutant]]
+id = "phone stack: a page already in the stack is pushed again"
+file = 'plugins/ui/mobile/src/page/stack/stack.ts'
+find = 'if (same !== -1)'
+replace = 'if (false)'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/stack.test.ts', title = "ends at the page that already shows the tab, also when the tab was to replace another" }
+
+[[mutant]]
+id = "phone stack: returning to a page keeps the ones above it"
+file = 'plugins/ui/mobile/src/page/stack/stack.ts'
+find = 'return lowest(stack, same + 1);'
+replace = 'return stack;'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/stack.test.ts', title = "ends at the page that already shows the tab, also when the tab was to replace another" }
+
+[[mutant]]
+id = "phone stack: replace pushes"
+file = 'plugins/ui/mobile/src/page/stack/stack.ts'
+find = 'where === "replace" ? stack.findIndex((page) => page.id === caller) : -1'
+replace = '-1'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/stack.test.ts', title = "has the page in the place of the one that asked for replace, without the pages above that one" }
+
+[[mutant]]
+id = "phone stack: every page takes its caller's place"
+file = 'plugins/ui/mobile/src/page/stack/stack.ts'
+find = 'where === "replace" ? stack.findIndex((page) => page.id === caller) : -1'
+replace = 'stack.findIndex((page) => page.id === caller)'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/stack.test.ts', title = "has the page on top, whether it was asked for as a tab, beside or in a space" }
+
+[[mutant]]
+id = "phone stack: replace takes the page in view when no page asks"
+file = 'plugins/ui/mobile/src/page/stack/stack.ts'
+find = 'asked === -1 ? stack.length : asked'
+replace = 'asked === -1 ? stack.length - 1 : asked'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/stack.test.ts', title = "keeps the session list when it asks for replace, and pushes when the page that asks is gone or none" }
+
+[[mutant]]
+id = "phone stack: back closes every page"
+file = 'plugins/ui/mobile/src/page/stack/stack.ts'
+find = 'lowest(stack, stack.length - 1)'
+replace = 'start'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/stack.test.ts', title = "goes back one page at a time, and stays on the session list" }
+
+[[mutant]]
+id = "phone stack: stored tabs come back in the order they close"
+file = 'plugins/ui/mobile/src/page/stack/stack.ts'
+find = 'tabs.reduce<Stack>('
+replace = 'tabs.toReversed().reduce<Stack>('
+catcher = { test = 'plugins/ui/mobile/src/page/stack/stack.test.ts', title = "comes back from stored tabs as the same pages, each tab once and the session list only at the bottom" }
+
+[[mutant]]
+id = "phone swipe: starts anywhere on the page"
+file = 'plugins/ui/mobile/src/page/stack/edge-swipe.ts'
+find = 'point.x <= edge ? '
+replace = 'true ? '
+catcher = { test = 'plugins/ui/mobile/src/page/stack/edge-swipe.test.ts', title = "is a swipe back when it starts within 50 px of the left edge and first moves to the right by 10 px" }
+
+[[mutant]]
+id = "phone swipe: starts with the first touch move"
+file = 'plugins/ui/mobile/src/page/stack/edge-swipe.ts'
+find = 'if (Math.max(Math.abs(x), y) < slop) return { _tag: "Watching", trail };'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/page/stack/edge-swipe.test.ts', title = "is a swipe back when it starts within 50 px of the left edge and first moves to the right by 10 px" }
+
+[[mutant]]
+id = "phone swipe: a scroll from the edge takes the page along"
+file = 'plugins/ui/mobile/src/page/stack/edge-swipe.ts'
+find = 'return x > y ? '
+replace = 'return x > 0 ? '
+catcher = { test = 'plugins/ui/mobile/src/page/stack/edge-swipe.test.ts', title = "stays a scroll once it first moved more up or down than right, or to the left, wherever it goes next" }
+
+[[mutant]]
+id = "phone swipe: the page goes past its place"
+file = 'plugins/ui/mobile/src/page/stack/edge-swipe.ts'
+find = 'Math.max(0, (lastOf(swipe).x - swipe.trail[0].x - slop) / width)'
+replace = '(lastOf(swipe).x - swipe.trail[0].x - slop) / width'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/edge-swipe.test.ts', title = "moves the page by as much as the finger moved after its first 10 px, no further than the page's own place and width" }
+
+[[mutant]]
+id = "phone swipe: distance alone never goes back"
+file = 'plugins/ui/mobile/src/page/stack/edge-swipe.ts'
+find = 'Math.abs(velocity) > fast ? velocity > 0 : progress(swipe, width) > 0.5'
+replace = 'velocity > fast'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/edge-swipe.test.ts', title = "goes back past half the width, however slow, and not before" }
+
+[[mutant]]
+id = "phone swipe: speed alone never goes back"
+file = 'plugins/ui/mobile/src/page/stack/edge-swipe.ts'
+find = 'Math.abs(velocity) > fast ? velocity > 0 : progress(swipe, width) > 0.5'
+replace = 'progress(swipe, width) > 0.5'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/edge-swipe.test.ts', title = "goes back before half the width when it is faster than 0.2 px/ms, unless the finger rested before it left" }
+
+[[mutant]]
+id = "phone swipe: a finger that rested keeps its last speed"
+file = 'plugins/ui/mobile/src/page/stack/edge-swipe.ts'
+find = 'at - lastOf(swipe).at > rested ? 0 : velocityOf(swipe)'
+replace = 'velocityOf(swipe)'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/edge-swipe.test.ts', title = "goes back before half the width when it is faster than 0.2 px/ms, unless the finger rested before it left" }
+
+[[mutant]]
+id = "phone swipe: a finger on its way back still goes back"
+file = 'plugins/ui/mobile/src/page/stack/edge-swipe.ts'
+find = 'Math.abs(velocity) > fast ? velocity > 0 :'
+replace = 'velocity > fast ? true :'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/edge-swipe.test.ts', title = "does not go back when the finger was moving to the left" }
+
+[[mutant]]
+id = "phone bar: home has no menu"
+file = 'plugins/ui/mobile/src/page/stack/bar.ts'
+find = 'menu.hidden = !atHome;'
+replace = 'menu.hidden = true;'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "starts on the session list with the menu, pushes the page a plugin offers there, and goes back to the list, which kept its element" }
+
+[[mutant]]
+id = "phone bar: a page has the title of the list"
+file = 'plugins/ui/mobile/src/page/stack/bar.ts'
+find = 'atHome ? "Sessions" : (topOf(stack).tab.feature.split("/").at(-1) ?? "")'
+replace = '"Sessions"'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "puts a page a component opens on top of its own, and one it opens with replace in its own place, so back leaves out the replaced one" }
+
+[[mutant]]
+id = "phone pages: a closed page keeps its content"
+file = 'plugins/ui/mobile/src/page/stack/pages.ts'
+find = 'run(roots.keepOnly((id) => [...stack, leaving].some((page) => page?.id === id)));'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "lets go of the plugin a page used once the page is closed" }
+
+[[mutant]]
+id = "phone pages: a covered page takes touches"
+file = 'plugins/ui/mobile/src/page/stack/pages.ts'
+find = 'elementOf(page).inert = page !== top;'
+replace = 'elementOf(page).inert = false;'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "starts on the session list with the menu, pushes the page a plugin offers there, and goes back to the list, which kept its element" }
+
+[[mutant]]
+id = "phone pages: a page is not saved"
+file = 'plugins/ui/mobile/src/page/stack/pages.ts'
+find = 'store.save(next.slice(1).map(({ tab }) => tab));'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "shows the same stack when it starts again, the top page in view, with why a page whose plugin is gone shows nothing" }
+
+[[mutant]]
+id = "phone pages: the stored pages are not shown at start"
+file = 'plugins/ui/mobile/src/page/stack/pages.ts'
+find = 'stack = restored(yield* store.load, newId);'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "shows the same stack when it starts again, the top page in view, with why a page whose plugin is gone shows nothing" }
+
+[[mutant]]
+id = "phone pages: a swipe also scrolls the page"
+file = 'plugins/ui/mobile/src/page/stack/pages.ts'
+find = 'event.preventDefault();'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "takes the page with the finger over the one below, and goes back from where the finger left it" }
+
+[[mutant]]
+id = "phone pages: a swipe that goes back starts its slide over"
+file = 'plugins/ui/mobile/src/page/stack/pages.ts'
+find = 'from: from ?? 0'
+replace = 'from: 0'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "takes the page with the finger over the one below, and goes back from where the finger left it" }
+
+[[mutant]]
+id = "phone pages: a touch iOS takes away goes back"
+file = 'plugins/ui/mobile/src/page/stack/pages.ts'
+find = 'event.type === "touchend" && '
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "puts the page back when it ends early or iOS takes the touch away, and leaves a scroll and the session list alone" }
+
+[[mutant]]
+id = "phone pages: the session list can be swiped away"
+file = 'plugins/ui/mobile/src/page/stack/pages.ts'
+find = ' || stack.length < 2) return;'
+replace = ') return;'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "puts the page back when it ends early or iOS takes the touch away, and leaves a scroll and the session list alone" }
+
+[[mutant]]
+id = "phone slide: reduced motion is ignored"
+file = 'plugins/ui/mobile/src/page/stack/slide.ts'
+find = 'if (still()) return end();'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "moves no page when the phone asks for reduced motion" }
+
+[[mutant]]
+id = "phone slide: the page below stays still"
+file = 'plugins/ui/mobile/src/page/stack/slide.ts'
+find = '`translateX(${(at - 1) * 30}%)`'
+replace = '"none"'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "slides a new page in from the right and a closed one out to the right, and keeps the closed one until it is off the screen" }
+
+[[mutant]]
+id = "phone slide: a page keeps the place its slide gave it"
+file = 'plugins/ui/mobile/src/page/stack/slide.ts'
+find = 'page.style.transform = "";'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "slides a new page in from the right and a closed one out to the right, and keeps the closed one until it is off the screen" }
+
+[[mutant]]
+id = "phone stack store: a damaged stack stops the app"
+file = 'plugins/ui/mobile/src/page/service/stack-store.ts'
+find = '''
+Effect.catchCause((cause) =>
+              Effect.as('''
+replace = '''
+Effect.tapCause((cause) =>
+              Effect.as('''
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "starts on the session list when the stored stack cannot be read" }
+
+[[mutant]]
+id = "phone home file: a missing server.json is a file that cannot be read"
+file = 'plugins/ui/mobile/src/page/service/home-file.ts'
+find = 'serverJson.code === "ENOENT" ? "NotFound" : "Unknown"'
+replace = '"Unknown"'
+catcher = { test = 'plugins/ui/mobile/src/page/service/front-end.test.ts', title = "connects to the pico the home file names, says why once that pico is gone, and finds the next one on its own port" }
+
+[[mutant]]
+id = "phone home file: why server.json could not be read is not said"
+file = 'plugins/ui/mobile/src/page/service/home-file.ts'
+find = 'cause: { code: serverJson.code },'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/page/service/front-end.test.ts', title = "says why it has no pico when it has no home file, a damaged one, or one whose server.json could not be read" }
+
+[[mutant]]
+id = "phone home file: the app follows another home with the first one's stored data"
+file = 'plugins/ui/mobile/src/page/service/home-file.ts'
+find = '({ serverDir }) => serverDir === launch.serverDir,'
+replace = '() => true,'
+catcher = { test = 'plugins/ui/mobile/src/page/service/front-end.test.ts', title = "keeps the pages of two homes apart, also while their picos are stopped, and follows no home but the one it was launched for" }
+
+[[mutant]]
+id = "phone front end: every home has the same stored pages"
+file = 'plugins/ui/mobile/src/page/service/front-end.ts'
+find = 'StackStore.layer(keyPrefix)'
+replace = 'StackStore.layer("")'
+catcher = { test = 'plugins/ui/mobile/src/page/service/front-end.test.ts', title = "keeps the pages of two homes apart, also while their picos are stopped, and follows no home but the one it was launched for" }
+
+[[mutant]]
+id = "phone status: nothing says why the app is disconnected"
+file = 'plugins/ui/mobile/src/page/view/status.ts'
+find = '.children(h.p.attr("role", "status").children("Disconnected"), h.p(state.reason));'
+replace = '.children(h.p.attr("role", "status").children("Disconnected"));'
+catcher = { test = 'plugins/ui/mobile/src/page/status.test.ts', title = "says that the app connects or why it is disconnected, and nothing while it is connected" }
+
+[[mutant]]
+id = "phone start: a failed start leaves an empty page"
+file = 'plugins/ui/mobile/src/page/phone.ts'
+find = 'pages.textContent = `pico could not start: ${Cause.pretty(cause)}`;'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/page/page.test.ts', title = "shows why the app could not start when its device database cannot open" }
+
+[[mutant]]
+id = "phone start: the theme's colors are not registered as colors"
+file = 'plugins/ui/mobile/src/page/phone.ts'
+find = '  registerColors();'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "shows the bar, why there is no pico, and the session list's page in the default theme's colors" }
+
+[[mutant]]
+id = "phone page: the app keeps nothing on the device"
+file = 'plugins/ui/mobile/src/page/page.ts'
+find = 'store: deviceDb,'
+replace = 'store: undefined as never,'
+catcher = { test = 'plugins/ui/mobile/src/page/page.test.ts', title = "shows why the app could not start when its device database cannot open" }
+
+[[mutant]]
+id = "phone home file: anyone on the machine can read the token"
+file = 'plugins/ui/mobile/scripts/home-mirror.ts'
+find = '{ mode: 0o600 }'
+replace = '{ mode: 0o644 }'
+catcher = { test = 'plugins/ui/mobile/scripts/home-mirror.test.ts', title = "keeps a file only its owner reads, with the home's server.json as it is or the code reading it failed with, and leaves the file alone while nothing changed" }
+
+[[mutant]]
+id = "phone home file: it is written again on every look"
+file = 'plugins/ui/mobile/scripts/home-mirror.ts'
+find = 'if (held._tag === "Read" && held.text === text) return;'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/scripts/home-mirror.test.ts', title = "keeps a file only its owner reads, with the home's server.json as it is or the code reading it failed with, and leaves the file alone while nothing changed" }
+
+[[mutant]]
+id = "phone build: the Capacitor CLI reports its runs"
+file = 'plugins/ui/mobile/scripts/capacitor-env.ts'
+find = 'CAP_TELEMETRY_DISABLED: "1"'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/scripts/capacitor-env.test.ts', title = "runs the Capacitor CLI so that it reports nothing, also for a user who turned its reports on" }
+
+[[mutant]]
+id = "phone slide: a slide ends as it starts"
+file = 'plugins/ui/mobile/src/page/stack/slide.ts'
+find = 'running = { end: stop };'
+replace = 'stop();'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "slides a new page in from the right and a closed one out to the right, and keeps the closed one until it is off the screen" }
+
+[[mutant]]
+id = "phone slide: a page that opens during a slide waits for its end"
+file = 'plugins/ui/mobile/src/page/stack/pages.ts'
+find = '''
+      swipe = none;
+      slide.finish();
+      const before'''
+replace = '''
+      swipe = none;
+      const before'''
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "ends a slide that still runs when another page opens or closes" }
+
+[[mutant]]
+id = "phone pages: a page that opens under the finger leaves the others where they were dragged"
+file = 'plugins/ui/mobile/src/page/stack/pages.ts'
+find = 'if (swipe._tag === "Dragging") slide.clear(swiped());'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "ends where the page is when another page opens under the finger" }
+
+[[mutant]]
+id = "phone home file: it can say only that server.json is missing"
+file = 'plugins/ui/mobile/src/home-file.ts'
+find = 'Schema.TaggedStruct("Failed", { code: Schema.String })'
+replace = 'Schema.TaggedStruct("Failed", { code: Schema.Literal("ENOENT") })'
+catcher = { test = 'plugins/ui/mobile/src/page/service/front-end.test.ts', title = "says why it has no pico when it has no home file, a damaged one, or one whose server.json could not be read" }
+
+[[mutant]]
+id = "phone swipe: a finger that slips to the left as it leaves cancels the swipe"
+file = 'plugins/ui/mobile/src/page/stack/edge-swipe.ts'
+find = 'Math.max(recent, last.at - before.at)'
+replace = '(last.at - before.at)'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/edge-swipe.test.ts', title = "goes back past half the width when the finger slipped to the left by a pixel or two as it left" }
+
+[[mutant]]
+id = "phone simulator: any simulator with the name of start.ts's own is taken over"
+file = 'plugins/ui/mobile/scripts/simulator.ts'
+find = '.catch(() => "")) === udid;'
+replace = '.catch(() => udid)) === udid;'
+catcher = { test = 'plugins/ui/mobile/scripts/simulator.test.ts', title = "makes a simulator of its own beside others with its name, a clone of its own included, and finds that one again" }
+
+[[mutant]]
+id = "phone simulator: a clone of start.ts's own is taken over"
+file = 'plugins/ui/mobile/scripts/simulator.ts'
+find = '.catch(() => "")) === udid;'
+replace = '.catch(() => "")) !== "";'
+catcher = { test = 'plugins/ui/mobile/scripts/simulator.test.ts', title = "makes a simulator of its own beside others with its name, a clone of its own included, and finds that one again" }
+
+[[mutant]]
+id = "phone simulator: every start makes a simulator"
+file = 'plugins/ui/mobile/scripts/simulator.ts'
+find = 'await writeFile(madeFile(made.dataPath), made.udid);'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/scripts/simulator.test.ts', title = "makes a simulator of its own beside others with its name, a clone of its own included, and finds that one again" }
+
+[[mutant]]
+id = "phone simulator: two starts run in one simulator"
+file = 'plugins/ui/mobile/scripts/simulator.ts'
+find = 'const release = hold(device);'
+replace = 'const release = () => {};'
+catcher = { test = 'plugins/ui/mobile/scripts/simulator.test.ts', title = "refuses a simulator another start runs in, before it touches it, and gets it once that start ended" }
+
+[[mutant]]
+id = "phone swipe: only the last touch event tells which way a finger moves"
+file = 'plugins/ui/mobile/src/page/stack/edge-swipe.ts'
+find = ' || at >= last.at - recent'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/page/stack/edge-swipe.test.ts', title = "does not go back when the finger was moving to the left" }
+
+[[mutant]]
+id = "phone swipe: speed leaves out where the finger came down"
+file = 'plugins/ui/mobile/src/page/stack/edge-swipe.ts'
+find = 'const since = trail.filter('
+replace = 'const since = trail.slice(1).filter('
+catcher = { test = 'plugins/ui/mobile/src/page/stack/edge-swipe.test.ts', title = "goes back after a flick from the edge of the screen that made one touch move" }
+
+[[mutant]]
+id = "phone swipe: a finger that turned back still has the speed it had to the right"
+file = 'plugins/ui/mobile/src/page/stack/edge-swipe.ts'
+find = 'farthest.x - last.x > slop ? farthest : (since[0] ?? last)'
+replace = 'since[0] ?? last'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/edge-swipe.test.ts', title = "does not go back when the finger turned quickly to the left just before it left" }
+
+[[mutant]]
+id = "phone swipe: a slip at the end of a flick is a turn"
+file = 'plugins/ui/mobile/src/page/stack/edge-swipe.ts'
+find = 'farthest.x - last.x > slop'
+replace = 'farthest.x > last.x'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/edge-swipe.test.ts', title = "does not go back when the finger turned quickly to the left just before it left" }
+
+[[mutant]]
+id = "phone pages: the menu on the session list offers the session list"
+file = 'plugins/ui/mobile/src/page/stack/pages.ts'
+find = 'menu.update(besidesHome(list))'
+replace = 'menu.update(list)'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "offers in the menu what the plugins list, without the session list it opens from" }
+
+[[mutant]]
+id = "phone swipe: the page falls behind the finger by all of its first touch move"
+file = 'plugins/ui/mobile/src/page/stack/edge-swipe.ts'
+find = 'swipe.trail[0].x - slop'
+replace = '(swipe.trail[1] ?? swipe.trail[0]).x'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/edge-swipe.test.ts', title = "moves the page by as much as the finger moved after its first 10 px, no further than the page's own place and width" }
+
+[[mutant]]
+id = "phone pages: a page that closes before its plugin is ready vanishes in its slide"
+file = 'plugins/ui/mobile/src/page/stack/pages.ts'
+find = 'leaving = old;'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "keeps a page that closes before its plugin is ready until it is off the screen" }
+
+[[mutant]]
+id = "phone pages: a second finger that lifts goes back"
+file = 'plugins/ui/mobile/src/page/stack/pages.ts'
+find = 'if (event.touches.length > 1) return letGo(event);'
+replace = 'if (event.touches.length > 1) return;'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "puts the page back when a second finger comes down, and stays when that one lifts" }
+
+[[mutant]]
+id = "phone pages: a page that slides off takes touches"
+file = 'plugins/ui/mobile/src/page/stack/pages.ts'
+find = 'giveTouchesToTop(before);'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "gives touches to the page that comes into view alone, from the start of its slide" }
+
+[[mutant]]
+id = "phone pages: a closed page comes back over the list while a plugin is not ready"
+file = 'plugins/ui/mobile/src/page/stack/pages.ts'
+find = 'if (!elements.has(element)) element.remove();'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "takes a closed page away as its slide ends, though a plugin that is not ready holds up its cleanup" }
+
+[[mutant]]
+id = "phone pages: the keyboard loses a press"
+file = 'plugins/ui/mobile/src/page/stack/pages.ts'
+find = 'keepPresses(container, run);'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "presses the button a finger went down on, though the keyboard moved it away before the finger left" }
+
+[[mutant]]
+id = "phone press: the browser also clicks what came under the finger"
+file = 'plugins/ui/mobile/src/page/stack/press.ts'
+find = """
+      event.preventDefault();
+      return click(ended);"""
+replace = """
+      return click(ended);"""
+catcher = { test = 'plugins/ui/mobile/src/page/stack/press.test.ts', title = "clicks the button once, in place of the browser, when the page moved before the finger left" }
+
+[[mutant]]
+id = "phone press: the field keeps the focus"
+file = 'plugins/ui/mobile/src/page/stack/press.ts'
+find = 'if (document.activeElement instanceof HTMLElement) document.activeElement.blur();'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/page/stack/press.test.ts', title = "clicks the button once, in place of the browser, when the page moved before the finger left" }
+
+[[mutant]]
+id = "phone press: a click on what came under the finger goes through"
+file = 'plugins/ui/mobile/src/page/stack/press.ts'
+find = 'event.stopPropagation();'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/page/stack/press.test.ts', title = "clicks the button, and not what came under the finger, when the page moved as the finger left" }
+
+[[mutant]]
+id = "phone press: a press the browser drops is lost when the page moves after the finger left"
+file = 'plugins/ui/mobile/src/page/stack/press.ts'
+find = 'if (keyboardMoved(ended)) click(ended);'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/page/stack/press.test.ts', title = "clicks the button when the page moved as the finger left and the browser clicks nothing" }
+
+[[mutant]]
+id = "phone press: the browser's own click on the button is replaced"
+file = 'plugins/ui/mobile/src/page/stack/press.ts'
+find = 'if (event.target instanceof Node && ended.target.contains(event.target)) return;'
+replace = 'if (ended.target === event.target) return;'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/press.test.ts', title = "leaves the click to the browser when the browser finds the button, or the page did not move" }
+
+[[mutant]]
+id = "phone press: a scroll that comes back presses"
+file = 'plugins/ui/mobile/src/page/stack/press.ts'
+find = '> slop) press = undefined;'
+replace = '> slop) return;'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/press.test.ts', title = "clicks nothing after a scroll, a second finger, or a touch iOS took away" }
+
+[[mutant]]
+id = "phone press: a second finger presses"
+file = 'plugins/ui/mobile/src/page/stack/press.ts'
+find = ' || touches.length > 1'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/page/stack/press.test.ts', title = "clicks nothing after a scroll, a second finger, or a touch iOS took away" }
+
+[[mutant]]
+id = "phone press: a touch iOS took away presses"
+file = 'plugins/ui/mobile/src/page/stack/press.ts'
+find = 'container.addEventListener("touchcancel", () => void (press = undefined));'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/src/page/stack/press.test.ts', title = "clicks nothing after a scroll, a second finger, or a touch iOS took away" }
+
+[[mutant]]
+id = "phone pages: a replaced page shows over the list after back while a plugin is not ready"
+file = 'plugins/ui/mobile/src/page/stack/pages.ts'
+find = 'if (!elements.has(element)) element.remove();'
+replace = 'if (element === container.lastElementChild && !elements.has(element)) element.remove();'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "goes back to the list from a page that took another's place, though a plugin that is not ready holds up the cleanup of both" }

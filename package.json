@@ -10,9 +10,13 @@
       "plugins/*",
       "plugins/ui/test/fixtures/*",
       "plugins/ui/page",
-      "plugins/ui/desktop"
+      "plugins/ui/desktop",
+      "plugins/ui/mobile"
     ],
     "catalog": {
+      "@capacitor/cli": "9.2.1",
+      "@capacitor/core": "9.2.1",
+      "@capacitor/ios": "9.2.1",
       "@effect/platform-bun": "4.2.0",
       "@effect/sql-sqlite-bun": "4.2.0",
       "@effect/sql-sqlite-wasm": "4.2.0",
@@ -66,10 +70,11 @@
     "lint:layout": "bun scripts/check-layout.ts",
     "lint:exports": "knip",
     "lint:mutants": "catchwire check",
+    "mobile": "bun plugins/ui/mobile/scripts/start.ts",
     "mutate": "catchwire",
     "mutate:sweep": "bun scripts/mutate-sweep.ts",
     "split-proof": "bun scripts/split-proof.ts",
-    "typecheck": "sh -c 'effect-tsgo tsc --noEmit -p tsconfig.json \"$@\" && effect-tsgo tsc --noEmit -p plugins/ui/page/tsconfig.json \"$@\" && effect-tsgo tsc --noEmit -p plugins/ui/desktop/tsconfig.json \"$@\"' typecheck",
+    "typecheck": "sh -c 'effect-tsgo tsc --noEmit -p tsconfig.json \"$@\" && effect-tsgo tsc --noEmit -p plugins/ui/page/tsconfig.json \"$@\" && effect-tsgo tsc --noEmit -p plugins/ui/desktop/tsconfig.json \"$@\" && effect-tsgo tsc --noEmit -p plugins/ui/mobile/tsconfig.json \"$@\"' typecheck",
     "test": "bun --bun run vitest run --changed origin/main --maxWorkers=2",
     "test:all": "bun --bun run vitest run",
     "test:large": "bun --bun run vitest run --config vitest.large.config.ts",

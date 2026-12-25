@@ -6,6 +6,8 @@ import { chromium, webkit } from "playwright";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { build } from "@usepico/ui-mobile/build";
 
+declare const refuse: (url: string) => void;
+
 let dir = "";
 beforeAll(async () => {
   dir = await mkdtemp(join(tmpdir(), "mobile-policy-"));
@@ -28,11 +30,12 @@ it("lets the page dial a relay on any host over wss:// and one on this machine o
       route.fulfill({ contentType: "text/javascript", body: "" }),
     );
     await page.goto(site.url.href);
-    const refused = await page.evaluate(
-      async (urls) => {
-        const found: Array<string> = [];
+    const refused: Array<string> = [];
+    await page.exposeFunction("refuse", (url: string) => refused.push(new URL(url).origin));
+    await page.evaluate(
+      (urls) => {
         document.addEventListener("securitypolicyviolation", ({ blockedURI }) =>
-          found.push(new URL(blockedURI).origin),
+          refuse(blockedURI),
         );
         for (const url of urls)
           try {
@@ -40,8 +43,6 @@ it("lets the page dial a relay on any host over wss:// and one on this machine o
           } catch {
             // WebKit throws for a refused URL, and Chromium does not.
           }
-        await new Promise((resolve) => setTimeout(resolve, 500));
-        return found;
       },
       [
         "wss://relay.invalid",
@@ -52,6 +53,7 @@ it("lets the page dial a relay on any host over wss:// and one on this machine o
         "ws://192.0.2.1:8787",
       ],
     );
+    await page.waitForTimeout(500);
     expect(refused).toStrictEqual(["ws://relay.invalid", "ws://192.0.2.1:8787"]);
   } finally {
     await site.stop(true);

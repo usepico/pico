@@ -44,7 +44,7 @@ const failureTexts: Record<
   expired:
     "This link has expired. A pairing link lasts 10 minutes. Make a new one in pico on your computer.",
   refused:
-    "This link no longer works: it was used, a newer link replaced it, or pico restarted. Make a new one in pico on your computer.",
+    "This link no longer works: it was used, or a newer link, a restart of pico or a revoked phone has voided it. Make a new one in pico on your computer.",
 };
 
 const notALink =

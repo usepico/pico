@@ -1,0 +1,21 @@
+{
+  "name": "@usepico/relay-ui",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts",
+    "./ui": "./src/ui.ts"
+  },
+  "dependencies": {
+    "@usepico/kernel-api": "workspace:*",
+    "@usepico/relay": "workspace:*",
+    "@usepico/ui": "workspace:*",
+    "effect": "catalog:",
+    "lean-qr": "catalog:"
+  },
+  "devDependencies": {
+    "@usepico/kernel": "workspace:*",
+    "happy-dom": "catalog:"
+  }
+}

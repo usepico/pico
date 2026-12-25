@@ -217,6 +217,8 @@ layer(Layer.mergeAll(BuiltTestApp.layer, FirstParty.layer), {
             yield* click(conversation(window, b).unsent, "Retry");
           }
           yield* promise(() => conversation(window, b).unsent.waitFor({ state: "detached" }));
+          // A retried message also leaves the notice while it is on its way.
+          yield* settled(kept(window), ({ drafts }) => drafts.length === 0);
         }
         expect(yield* inputsOf(home.home, b)).toStrictEqual(["recorded +0", "not recorded +0"]);
         expect(yield* inputsOf(home.home, a)).toStrictEqual(["hi +0"]);

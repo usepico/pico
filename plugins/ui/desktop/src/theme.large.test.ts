@@ -277,14 +277,18 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "says in the muted color that the + menu has nothing to open",
     () =>
       Effect.gen(function* () {
-        const { home } = yield* demoHome(enabled("@usepico/workspaces-ui", false));
+        const toml = ["@usepico/relay-ui", "@usepico/workspaces-ui"]
+          .map((name) => enabled(name, false))
+          .join("");
+        const { home } = yield* demoHome(toml);
         const window = yield* launch(home.home);
         yield* appearance(window, "light");
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* promise(() => window.page.getByRole("button", { name: "Open a tab" }).click());
         yield* promise(() => window.page.getByText("Nothing to open").waitFor());
-        expect(yield* computed(window, ".pico-menu-empty", "color")).toBe(
-          rgbOf(defaults["muted-foreground"]?.light ?? ""),
+        yield* settled(
+          computed(window, ".pico-menu-empty", "color"),
+          (color) => color === rgbOf(defaults["muted-foreground"]?.light ?? ""),
         );
       }).pipe(Effect.scoped),
     180_000,

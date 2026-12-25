@@ -3,6 +3,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import {
   click,
+  messageField,
   pressEnter,
   referenceOf,
   sessionId,
@@ -55,6 +56,42 @@ describe("the draft of a session", () => {
         other.close();
         expect((yield* show(a)).field.value).toBe("hello");
         expect((yield* show(b)).field.value).toBe("for b");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "is the one a mounted composer shows once it is given the session, with a message whose sending failed meanwhile",
+    () =>
+      Effect.gen(function* () {
+        const { daemon, show } = yield* window;
+        const answerSend = yield* daemon.holdSendNext;
+        yield* daemon.answerNext(offline);
+        const { element, field, switchTo } = yield* show(a);
+        const shown = () => [messageField(element)?.value, attached(element), unsent(element)];
+        typeInto(field, "hi");
+        pressEnter(field, {});
+        yield* settled(() => daemon.sent.length === 1);
+        typeInto(field, "next");
+        pick(element, [fileOf("a.png")]);
+        yield* settled(() => attached(element).length === 1);
+
+        switchTo(b);
+        yield* idle;
+        expect(shown()).toStrictEqual(["", [], []]);
+        yield* answerSend;
+        yield* idle;
+        expect(shown()).toStrictEqual(["", [], []]);
+        const current = messageField(element);
+        if (current === null) throw new Error("no message field");
+        typeInto(current, "for b");
+
+        const failed = { lines: ["Sending failed: pico/server stopped", "hi"], images: [] };
+        switchTo(a);
+        yield* idle;
+        expect(shown()).toStrictEqual(["next", ["a.png"], [failed]]);
+        switchTo(b);
+        yield* idle;
+        expect(shown()).toStrictEqual(["for b", [], []]);
       }).pipe(Effect.scoped),
   );
 

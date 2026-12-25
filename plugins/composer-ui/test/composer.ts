@@ -162,7 +162,12 @@ export const openWindow = (
           yield* settled(() => messageField(element) !== null);
           const field = messageField(element);
           if (field === null) throw new Error("no message field");
-          return { element, field, close: () => root.setProps({ session: null }) };
+          return {
+            element,
+            field,
+            close: () => root.setProps({ session: null }),
+            switchTo: (session: SessionId) => root.setProps({ session }),
+          };
         }),
       unload: Scope.close(plugin, Exit.void),
     };

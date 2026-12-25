@@ -519,6 +519,25 @@ replace = '[...get(all).values()][0] ?? empty'
 catcher = { test = 'plugins/composer-ui/src/drafts.test.ts', title = 'is still there when its session shows again, and another session shown meanwhile has its own' }
 
 [[mutant]]
+id = 'composer-ui: a composer given another session goes on showing the draft of the first'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = '''
+  model: Schema.Struct({ modelProblem: Schema.NullOr(Schema.String) }),
+  message: ComposerMessage,
+  reads: { draft: { owner: SessionDraft, select: (_model, { session }) => session } },
+}).make({
+  init: () => ({ modelProblem: null }),
+'''
+replace = '''
+  model: Schema.Struct({ modelProblem: Schema.NullOr(Schema.String), first: SessionId }),
+  message: ComposerMessage,
+  reads: { draft: { owner: SessionDraft, select: ({ first }) => first } },
+}).make({
+  init: ($) => $.set({ modelProblem: null, first: $.props.session }),
+'''
+catcher = { test = 'plugins/composer-ui/src/drafts.test.ts', title = 'is the one a mounted composer shows once it is given the session, with a message whose sending failed meanwhile' }
+
+[[mutant]]
 id = 'composer-ui: a draft with only a text is dropped'
 file = 'plugins/composer-ui/src/ui/draft.ts'
 find = 'text === "" && images.length === 0 && refusals'

@@ -11,10 +11,8 @@ export const Link = Schema.Redacted(Schema.String);
 
 const Refusal = Schema.Struct({ offline: Schema.Boolean, reason: Schema.String });
 
-const refusalOf = (failed: DaemonFailed): typeof Refusal.Type =>
-  failed._tag === "Offline"
-    ? { offline: true, reason: "pico is not connected" }
-    : { offline: false, reason: failed.message };
+export const reasonOf = (failed: DaemonFailed) =>
+  failed._tag === "Offline" ? "pico is not connected" : failed.message;
 
 export class Offer extends Command.Service<Offer>()("pico/relay-ui/Offer", {
   success: Schema.Struct({ link: Link, expiresAt: Schema.Int }),
@@ -26,7 +24,10 @@ const offer = Offer.toLayer(
     (daemon) => () =>
       daemon.call(RelayApi.actions.offer, {}).pipe(
         Effect.map(({ link, expiresAt }) => ({ link: Redacted.make(link), expiresAt })),
-        Effect.mapError(refusalOf),
+        Effect.mapError((failed) => ({
+          offline: failed._tag === "Offline",
+          reason: reasonOf(failed),
+        })),
       ),
   ),
 );
@@ -42,12 +43,14 @@ const revoke = Revoke.toLayer(
   Daemon.useSync(
     (daemon) =>
       ({ id }) =>
-        daemon.call(RelayApi.actions.revoke, { id }).pipe(
-          Effect.asVoid,
-          Effect.mapError((failed) => refusalOf(failed).reason),
-          Effect.forkDetach({ startImmediately: true }),
-          Effect.flatMap(Fiber.join),
-        ),
+        daemon
+          .call(RelayApi.actions.revoke, { id })
+          .pipe(
+            Effect.asVoid,
+            Effect.mapError(reasonOf),
+            Effect.forkDetach({ startImmediately: true }),
+            Effect.flatMap(Fiber.join),
+          ),
   ),
 );
 

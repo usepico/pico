@@ -57,6 +57,18 @@ describe("the pairing code", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect("says Copied in a status that was there before, which a screen reader reads out", () =>
+    Effect.gen(function* () {
+      yield* clipboard();
+      const page = yield* show(picoDouble().layer);
+      yield* page.press("New code");
+      const before = page.statusElements();
+      yield* page.press("Copy link");
+      const copied = page.statusElements().find(({ textContent }) => textContent === "Copied");
+      expect(before.some((element) => element === copied)).toBe(true);
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("stays and says why when the link could not be copied", () =>
     Effect.gen(function* () {
       yield* clipboard(() => Promise.reject(new Error("Document is not focused.")));
@@ -168,12 +180,11 @@ describe("the paired phones", () => {
   );
 
   it.effect(
-    "are revoked only once the question that names the phone is answered with Revoke, which also ends the code shown",
+    "are revoked only once the question that names the phone is answered with Revoke, and the focus stays in the page",
     () =>
       Effect.gen(function* () {
         const pico = picoDouble([one, phone(2, "Other phone")]);
         const page = yield* show(pico.layer);
-        yield* page.press("New code");
         yield* page.press("Revoke Other phone");
         expect(page.question()).toBe(
           "Revoke Other phone? It is cut off at once and needs a new code to pair again.",
@@ -181,20 +192,18 @@ describe("the paired phones", () => {
         expect(page.focused()).toBe("Cancel");
         yield* page.press("Cancel");
         expect(page.question()).toBeNull();
-        expect(pico.calls).toStrictEqual(["pico/relay/offer"]);
-        expect(page.code()).not.toBeNull();
+        expect(page.focused()).toBe("Revoke Other phone");
+        expect(pico.calls).toStrictEqual([]);
 
         yield* page.press("Revoke Other phone");
         yield* page.press("Revoke");
-        expect(pico.calls).toStrictEqual([
-          "pico/relay/offer",
-          `pico/relay/revoke ${phone(2, "").id}`,
-        ]);
+        expect(pico.calls).toStrictEqual([`pico/relay/revoke ${phone(2, "").id}`]);
         expect(page.question()).toBeNull();
-        expect(page.code()).toBeNull();
+        expect(page.focused()).toBe("Paired phones");
         yield* pico.lists([one]);
         yield* settled();
         expect(page.phones()).toStrictEqual(["Test iPhone"]);
+        expect(page.focused()).toBe("Paired phones");
       }).pipe(Effect.scoped),
   );
 
@@ -210,6 +219,32 @@ describe("the paired phones", () => {
       yield* page.press("Revoke Test iPhone");
       expect(page.alerts()).toStrictEqual([]);
       expect(page.question()).not.toBeNull();
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("keep the reason a revoke failed until that phone leaves the list", () =>
+    Effect.gen(function* () {
+      const other = phone(2, "Other phone");
+      const pico = picoDouble([one]);
+      const page = yield* show(pico.layer);
+      const reason = ["Test iPhone was not revoked: the disk is full"];
+      pico.answers.revoke = Effect.fail(failed("the disk is full"));
+      yield* page.press("Revoke Test iPhone");
+      yield* page.press("Revoke");
+      yield* pico.lists([one, other]);
+      yield* settled();
+      expect(page.phones()).toStrictEqual(["Test iPhone", "Other phone"]);
+      expect(page.alerts()).toStrictEqual(reason);
+      yield* pico.failWatch("the disk is full");
+      yield* settled();
+      expect(page.phones()).toStrictEqual([]);
+      yield* pico.lists([one, other]);
+      yield* TestClock.adjust("2 seconds");
+      yield* settled();
+      expect(page.alerts()).toStrictEqual(reason);
+      yield* pico.lists([other]);
+      yield* settled();
+      expect(page.alerts()).toStrictEqual([]);
     }).pipe(Effect.scoped),
   );
 
@@ -247,7 +282,10 @@ describe("without a relay or without pico", () => {
         const pico = picoDouble("relay off");
         const page = yield* show(pico.layer);
         expect(page.settings()).toBe(block);
-        expect(page.text()).toContain("pico/relay is not on");
+        expect(page.alerts()).toStrictEqual([
+          "The paired phones could not be read: action pico/relay/watch not found",
+        ]);
+        expect(page.text()).toContain("If pico/relay is off");
         expect(page.text()).toContain("user/pico.toml");
         expect(page.text()).toContain("restart pico");
         expect(page.buttons()).toStrictEqual([]);
@@ -256,6 +294,26 @@ describe("without a relay or without pico", () => {
         yield* settled();
         expect(page.settings()).toBeNull();
         expect(page.phones()).toStrictEqual(["Test iPhone"]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "says pico is not connected when it opens without pico, and lists the phones once pico starts",
+    () =>
+      Effect.gen(function* () {
+        const pico = picoDouble("stopped");
+        const page = yield* show(pico.layer);
+        expect(page.text()).toBe("Loading…");
+        yield* TestClock.adjust("1 second");
+        yield* settled();
+        expect(page.statuses()).toStrictEqual([
+          "pico is not connected. The paired phones show here once it is.",
+        ]);
+        expect(page.settings()).toBeNull();
+        yield* pico.lists([one]);
+        yield* settled();
+        expect(page.phones()).toStrictEqual(["Test iPhone"]);
+        expect(page.text()).not.toContain("not connected");
       }).pipe(Effect.scoped),
   );
 

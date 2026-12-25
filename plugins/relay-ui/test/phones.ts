@@ -44,10 +44,12 @@ const Root = Html.component({
 
 type Answer = Exit.Exit<ReadonlyArray<Device>, DaemonFailed>;
 
-export const picoDouble = (phones: ReadonlyArray<Device> | "relay off" = []) => {
+export const picoDouble = (phones: ReadonlyArray<Device> | "relay off" | "stopped" = []) => {
   const readers = new Set<Queue.Queue<Answer>>();
   const off: Answer = Exit.fail(failed("action pico/relay/watch not found"));
-  let answer: Answer = phones === "relay off" ? off : Exit.succeed(phones);
+  // Null while pico is stopped, when a subscription sends nothing and does not fail.
+  let answer: Answer | null =
+    phones === "stopped" ? null : phones === "relay off" ? off : Exit.succeed(phones);
   const answers = {
     offer: Effect.succeed({
       link: "usepico://pair?offer=first",
@@ -67,6 +69,8 @@ export const picoDouble = (phones: ReadonlyArray<Device> | "relay off" = []) => 
               return answers.offer;
             case "pico/relay/revoke":
               return answers.revoke;
+            case "pico/relay/devices":
+              return answer ?? Effect.fail(offline);
             default:
               return Effect.die(`the double answers no ${action.name}`);
           }
@@ -79,7 +83,7 @@ export const picoDouble = (phones: ReadonlyArray<Device> | "relay off" = []) => 
                 Effect.acquireRelease(
                   Effect.tap(Queue.unbounded<Answer>(), (reader) => {
                     readers.add(reader);
-                    return Queue.offer(reader, answer);
+                    return answer === null ? Effect.void : Queue.offer(reader, answer);
                   }),
                   (reader) => Effect.sync(() => readers.delete(reader)),
                 ),
@@ -99,6 +103,7 @@ export const picoDouble = (phones: ReadonlyArray<Device> | "relay off" = []) => 
     // Sends the page this list, as pico/relay/watch does after a change and on each new connection.
     lists: (next: ReadonlyArray<Device>) => say(Exit.succeed(next)),
     turnRelayOff: say(off),
+    failWatch: (message: string) => say(Exit.fail(failed(message))),
     layer: relayUi.features.pipe(
       Layer.provide(
         Layer.mergeAll(
@@ -137,9 +142,13 @@ export const show = (built: Layer.Layer<never>) =>
     return {
       html: () => element.innerHTML,
       text: () => element.textContent,
-      focused: () => dom.document.activeElement?.textContent,
+      focused: () => {
+        const { activeElement } = dom.document;
+        return activeElement === null ? null : labelOf(activeElement);
+      },
       code: () => element.querySelector('svg[role="img"] path')?.getAttribute("d") ?? null,
       statuses: () => texts(all('[role="status"]')),
+      statusElements: () => all('[role="status"]'),
       alerts: () => texts(all('[role="alert"]')),
       phones: () =>
         all('section[aria-label="Paired phones"] li > div:first-child > span:first-child').map(

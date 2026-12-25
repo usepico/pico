@@ -34,7 +34,7 @@ export const ended = (code: Code, why: string): Code => {
 };
 
 export const expired = "The code expired.";
-export const revoked = "The code was removed: revoking a phone voids it too.";
+const revoked = "The code was removed: revoking a phone voids it too.";
 export const restarted = "The code was removed: pico may have restarted, which voids it.";
 
 export const whyEnded = (before: ReadonlyArray<Device>, after: ReadonlyArray<Device>): string => {

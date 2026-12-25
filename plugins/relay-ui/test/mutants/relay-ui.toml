@@ -32,7 +32,7 @@ catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = "is made only 
 id = 'relay-ui: a code cannot be made'
 file = 'plugins/relay-ui/src/ui/phones.ts'
 find = 'Message.PressedNewCode()'
-replace = 'Message.Cancelled()'
+replace = 'Message.PressedCopy()'
 catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = "is made only when New code is pressed, shows until when it lasts, and leaves the link out of the page's markup" }
 
 [[mutant]]
@@ -166,35 +166,96 @@ id = 'relay-ui: Revoke shows no question'
 file = 'plugins/relay-ui/src/ui/phones.ts'
 find = 'Message.PressedRevoke({ id }))'
 replace = 'Message.Confirmed({ id }))'
-catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'are revoked only once the question that names the phone is answered with Revoke, which also ends the code shown' }
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'are revoked only once the question that names the phone is answered with Revoke, and the focus stays in the page' }
 
 [[mutant]]
 id = 'relay-ui: the question names no phone'
 file = 'plugins/relay-ui/src/ui/phones.ts'
 find = '`Revoke ${name}? It is cut off at once'
 replace = '`Revoke this phone? It is cut off at once'
-catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'are revoked only once the question that names the phone is answered with Revoke, which also ends the code shown' }
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'are revoked only once the question that names the phone is answered with Revoke, and the focus stays in the page' }
 
 [[mutant]]
 id = 'relay-ui: the question leaves the focus where it was'
 file = 'plugins/relay-ui/src/ui/phones.ts'
 find = '.run(HtmlCommand.focus(Cancel, () => Component.noop))'
 replace = ''
-catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'are revoked only once the question that names the phone is answered with Revoke, which also ends the code shown' }
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'are revoked only once the question that names the phone is answered with Revoke, and the focus stays in the page' }
 
 [[mutant]]
 id = 'relay-ui: Cancel leaves the question'
 file = 'plugins/relay-ui/src/ui/phones.ts'
-find = 'Cancelled: ($) => $.evolve({ asking: () => null }),'
-replace = 'Cancelled: ($) => $.model,'
-catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'are revoked only once the question that names the phone is answered with Revoke, which also ends the code shown' }
+find = '''
+$.evolve({ asking: () => null }).run(
+'''
+replace = '''
+$.run(
+'''
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'are revoked only once the question that names the phone is answered with Revoke, and the focus stays in the page' }
 
 [[mutant]]
-id = 'relay-ui: a revoke leaves the code it voided until the list comes'
+id = 'relay-ui: Cancel drops the focus'
 file = 'plugins/relay-ui/src/ui/phones.ts'
-find = 'Revoked: ($) => $.evolve({ code: (code) => ended(code, revoked) }),'
-replace = 'Revoked: ($) => $.model,'
-catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'are revoked only once the question that names the phone is answered with Revoke, which also ends the code shown' }
+find = 'HtmlCommand.focus(RevokeButton.at(id), () => Component.noop),'
+replace = ''
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'are revoked only once the question that names the phone is answered with Revoke, and the focus stays in the page' }
+
+[[mutant]]
+id = 'relay-ui: a confirmed revoke drops the focus'
+file = 'plugins/relay-ui/src/ui/phones.ts'
+find = '''
+            HtmlCommand.focus(PhonesHeading, () => Component.noop),
+'''
+replace = ''
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'are revoked only once the question that names the phone is answered with Revoke, and the focus stays in the page' }
+
+[[mutant]]
+id = 'relay-ui: the reason a revoke failed goes with the next list'
+file = 'plugins/relay-ui/src/ui/phones.ts'
+find = 'all.filter(({ id }) => has(id))'
+replace = 'all.filter(({ id, failed }) => failed === null && has(id))'
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'keep the reason a revoke failed until that phone leaves the list' }
+
+[[mutant]]
+id = 'relay-ui: the reason a revoke failed goes when the list fails'
+file = 'plugins/relay-ui/src/ui/phones.ts'
+find = 'list: () => List.Failed({ reason }), asking: () => null }'
+replace = 'list: () => List.Failed({ reason }), asking: () => null, revoking: () => [] }'
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'keep the reason a revoke failed until that phone leaves the list' }
+
+[[mutant]]
+id = 'relay-ui: Copied comes in a new status'
+file = 'plugins/relay-ui/src/ui/phones.ts'
+find = '''
+          code._tag === "Shown" &&
+            h.span.attr("role", "status")'''
+replace = '''
+          code._tag === "Shown" && code.copy._tag === "Copied" &&
+            h.span.attr("role", "status")'''
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'says Copied in a status that was there before, which a screen reader reads out' }
+
+[[mutant]]
+id = 'relay-ui: the page stays on Loading while pico is stopped'
+file = 'plugins/relay-ui/src/ui/phones.ts'
+find = 'list._tag === "Loading" ? [Subscription.make("not connected", notConnected)] : []'
+replace = '[]'
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'says pico is not connected when it opens without pico, and lists the phones once pico starts' }
+
+[[mutant]]
+id = 'relay-ui: the page takes a pico it is still connecting to for a stopped one'
+file = 'plugins/relay-ui/src/ui/phones.ts'
+find = '''
+  Effect.delay("1 second"),
+'''
+replace = ''
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'says pico is not connected when it opens without pico, and lists the phones once pico starts' }
+
+[[mutant]]
+id = 'relay-ui: the page hides why the list failed'
+file = 'plugins/relay-ui/src/ui/phones.ts'
+find = '`The paired phones could not be read: ${reason}`'
+replace = '"The paired phones could not be read"'
+catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'shows the lines for pico.toml and no button while pico/relay is off, and the phones once it is on' }
 
 [[mutant]]
 id = 'relay-ui: a revoke that failed says nothing'
@@ -221,8 +282,8 @@ catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'send one revo
 id = 'relay-ui: a closed page stops its revoke'
 file = 'plugins/relay-ui/src/ui/commands.ts'
 find = '''
-          Effect.forkDetach({ startImmediately: true }),
-          Effect.flatMap(Fiber.join),
+            Effect.forkDetach({ startImmediately: true }),
+            Effect.flatMap(Fiber.join),
 '''
 replace = ''
 catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'send one revoke while it is not answered, which goes on when the page closes' }
@@ -230,7 +291,7 @@ catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'send one revo
 [[mutant]]
 id = 'relay-ui: the page stays on Loading while pico/relay is off'
 file = 'plugins/relay-ui/src/ui/phones.ts'
-find = 'Stream.catch(() => Stream.succeed(Message.FailedList())),'
+find = 'Stream.catch((failed) => Stream.succeed(Message.FailedList({ reason: reasonOf(failed) }))),'
 replace = 'Stream.catch(() => Stream.empty),'
 catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'shows the lines for pico.toml and no button while pico/relay is off, and the phones once it is on' }
 
@@ -287,8 +348,8 @@ catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'says pico is 
 [[mutant]]
 id = 'relay-ui: a stopped pico is not named'
 file = 'plugins/relay-ui/src/ui/commands.ts'
-find = 'reason: "pico is not connected"'
-replace = 'reason: failed.reason'
+find = '? "pico is not connected" :'
+replace = '? failed.reason :'
 catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'says pico is not connected when New code or Revoke is pressed while it is stopped' }
 
 [[mutant]]

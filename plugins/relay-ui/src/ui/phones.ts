@@ -13,15 +13,16 @@ import * as HtmlCommand from "effect/ui/html/HtmlCommand";
 import { Device, DeviceId, RelayApi } from "@usepico/relay/api";
 import { Daemon } from "@usepico/ui/client";
 import { Phones } from "../api.ts";
-import { Code, CopyState, ended, expired, restarted, revoked, whyEnded } from "./code.ts";
-import { Copy, Link, Offer, Revoke } from "./commands.ts";
+import { Code, CopyState, ended, expired, restarted, whyEnded } from "./code.ts";
+import { Copy, Link, Offer, reasonOf, Revoke } from "./commands.ts";
 import styles from "./phones.module.css";
 import { qrCode } from "./qr-code.ts";
 import { settingsHelp } from "./settings-help.ts";
 
 const List = UiSchema.TaggedEnum({
   Loading: {},
-  RelayOff: {},
+  NotConnected: {},
+  Failed: { reason: Schema.String },
   Listed: { phones: Schema.Array(Device) },
 });
 
@@ -37,7 +38,8 @@ const Model = Schema.Struct({
 
 const Message = UiSchema.TaggedEnum({
   Listed: { phones: Schema.Array(Device) },
-  FailedList: {},
+  NotConnected: {},
+  FailedList: { reason: Schema.String },
   PressedNewCode: {},
   Offered: { link: Link, expiresAt: Schema.Int },
   FailedOffer: { offline: Schema.Boolean, reason: Schema.String },
@@ -45,21 +47,31 @@ const Message = UiSchema.TaggedEnum({
   PressedCopy: {},
   EndedCopy: { expiresAt: Schema.Int, copy: CopyState },
   PressedRevoke: { id: DeviceId },
-  Cancelled: {},
+  Cancelled: { id: DeviceId },
   Confirmed: { id: DeviceId },
-  Revoked: {},
   FailedRevoke: { id: DeviceId, reason: Schema.String },
 });
 
 const Cancel = Html.ref("Cancel", "button");
+const RevokeButton = Html.ref("Revoke", "button");
+const PhonesHeading = Html.ref("PhonesHeading", "h2");
 
-// While pico/relay is off the subscription fails, which ends it also for a later connection.
+// A subscription that failed, as while pico/relay is off, starts again on no later connection.
 const lists = Stream.unwrap(
   Daemon.useSync((daemon) => daemon.subscribe(RelayApi.actions.watch, {})),
 ).pipe(
   Stream.map((phones) => Message.Listed({ phones })),
-  Stream.catch(() => Stream.succeed(Message.FailedList())),
+  Stream.catch((failed) => Stream.succeed(Message.FailedList({ reason: reasonOf(failed) }))),
   Stream.repeat(Schedule.spaced("2 seconds")),
+);
+
+// A subscription sends nothing while pico is not connected, but a call says so.
+const notConnected = Daemon.use((daemon) => daemon.call(RelayApi.actions.devices, {})).pipe(
+  Effect.delay("1 second"),
+  Effect.match({ onSuccess: () => false, onFailure: ({ _tag }) => _tag === "Offline" }),
+  Effect.repeat({ until: (offline) => offline }),
+  Effect.as(Message.NotConnected()),
+  Stream.fromEffect,
 );
 
 // Looks at the clock each second, because a single long timer fires late once a Mac has slept.
@@ -105,8 +117,7 @@ const pairing = (h: H, code: typeof Code.Type) =>
           ),
           code._tag === "Shown" && button(h, "Copy link", Message.PressedCopy()),
           code._tag === "Shown" &&
-            code.copy._tag === "Copied" &&
-            h.span.attr("role", "status").children("Copied"),
+            h.span.attr("role", "status").children(code.copy._tag === "Copied" ? "Copied" : ""),
         ),
       code._tag === "Shown" &&
         code.copy._tag === "FailedCopy" &&
@@ -134,6 +145,7 @@ const phoneItem = (
         h.span.class(styles.name).children(name),
         h.span.class(styles.muted).children(`Paired ${dayAndTime.format(pairedAt)}`),
         button(h, waiting ? "Revoking…" : "Revoke", Message.PressedRevoke({ id }))
+          .ref(RevokeButton.at(id))
           .attr("aria-label", waiting ? `Revoking ${name}` : `Revoke ${name}`)
           .attr("aria-disabled", waiting ? "true" : "false"),
       ),
@@ -147,7 +159,7 @@ const phoneItem = (
               .children(
                 `Revoke ${name}? It is cut off at once and needs a new code to pair again.`,
               ),
-            button(h, "Cancel", Message.Cancelled()).ref(Cancel),
+            button(h, "Cancel", Message.Cancelled({ id })).ref(Cancel),
             button(h, "Revoke", Message.Confirmed({ id })),
           ),
       typeof revoke?.failed === "string" &&
@@ -174,15 +186,12 @@ export const PhonesView = Html.component({
         list: () => List.Listed({ phones }),
         code: (code) => ended(code, why),
         asking: () => (asking !== null && has(asking) ? asking : null),
-        revoking: (all) => all.filter(({ id, failed }) => failed === null && has(id)),
+        revoking: (all) => all.filter(({ id }) => has(id)),
       });
     },
-    FailedList: ($) =>
-      $.evolve({
-        list: () => List.RelayOff(),
-        asking: () => null,
-        revoking: () => [],
-      }),
+    NotConnected: ($) => $.evolve({ list: () => List.NotConnected() }),
+    FailedList: ($, { reason }) =>
+      $.evolve({ list: () => List.Failed({ reason }), asking: () => null }),
     PressedNewCode: ($) =>
       $.model.code._tag === "Making"
         ? $.model
@@ -235,37 +244,49 @@ export const PhonesView = Html.component({
             asking: () => id,
             revoking: (all) => all.filter((each) => each.id !== id),
           }).run(HtmlCommand.focus(Cancel, () => Component.noop)),
-    Cancelled: ($) => $.evolve({ asking: () => null }),
+    Cancelled: ($, { id }) =>
+      $.evolve({ asking: () => null }).run(
+        HtmlCommand.focus(RevokeButton.at(id), () => Component.noop),
+      ),
     Confirmed: ($, { id }) =>
       $.model.asking === id
         ? $.evolve({
             asking: () => null,
             revoking: (all) => [...all, { id, failed: null }],
           }).run(
+            HtmlCommand.focus(PhonesHeading, () => Component.noop),
             Revoke.make({ id }).pipe(
               Command.match({
-                onSuccess: () => Message.Revoked(),
+                onSuccess: () => Component.noop,
                 onFailure: (reason) => Message.FailedRevoke({ id, reason }),
               }),
             ),
           )
         : $.model,
-    Revoked: ($) => $.evolve({ code: (code) => ended(code, revoked) }),
     FailedRevoke: ($, { id, reason }) =>
       $.evolve({
         revoking: (all) => all.map((each) => (each.id === id ? { id, failed: reason } : each)),
       }),
   },
-  subscriptions: ({ model: { code } }) => [
+  subscriptions: ({ model: { list, code } }) => [
     Subscription.make("lists", lists),
+    ...(list._tag === "Loading" ? [Subscription.make("not connected", notConnected)] : []),
     ...(code._tag === "Shown" ? [Subscription.make("expiry", code.expiresAt, expiryOf)] : []),
   ],
   view: (h, model) =>
     h.div.class(styles.page).children(
       List.match(model.list, {
         Loading: () => h.p.class(styles.muted).children("Loading…"),
-        RelayOff: () => [
-          h.p.children("A phone reaches pico through a relay, and pico/relay is not on."),
+        NotConnected: () =>
+          h.p
+            .attr("role", "status")
+            .children("pico is not connected. The paired phones show here once it is."),
+        Failed: ({ reason }) => [
+          h.p
+            .class(styles.alert)
+            .attr("role", "alert")
+            .children(`The paired phones could not be read: ${reason}`),
+          h.p.children("A phone reaches pico through a relay. If pico/relay is off, turn it on."),
           ...settingsHelp(h),
         ],
         Listed: ({ phones }) => [
@@ -274,7 +295,11 @@ export const PhonesView = Html.component({
             .class(styles.part)
             .attr("aria-label", "Paired phones")
             .children(
-              h.h2.class(styles.heading).children("Paired phones"),
+              h.h2
+                .class(styles.heading)
+                .attr("tabindex", "-1")
+                .ref(PhonesHeading)
+                .children("Paired phones"),
               phones.length === 0
                 ? h.p.class(styles.muted).children("No phones paired")
                 : h.ul

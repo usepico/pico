@@ -18,6 +18,9 @@
 		9575E847302683C1004C1ED7 /* CapacitorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E846302683BC004C1ED7 /* CapacitorView.swift */; };
 		9575E849302683D7004C1ED7 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E848302683D5004C1ED7 /* SceneDelegate.swift */; };
 		9575E851302683D7004C1ED7 /* ShellPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E850302683D5004C1ED7 /* ShellPlugin.swift */; };
+		9575E853302683D7004C1ED7 /* SavedPairing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E852302683D5004C1ED7 /* SavedPairing.swift */; };
+		9575E855302683D7004C1ED7 /* QRReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E854302683D5004C1ED7 /* QRReader.swift */; };
+		9575E857302683D7004C1ED7 /* ScannerViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E856302683D5004C1ED7 /* ScannerViewController.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -33,6 +36,9 @@
 		9575E846302683BC004C1ED7 /* CapacitorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CapacitorView.swift; sourceTree = "<group>"; };
 		9575E848302683D5004C1ED7 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		9575E850302683D5004C1ED7 /* ShellPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShellPlugin.swift; sourceTree = "<group>"; };
+		9575E852302683D5004C1ED7 /* SavedPairing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedPairing.swift; sourceTree = "<group>"; };
+		9575E854302683D5004C1ED7 /* QRReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QRReader.swift; sourceTree = "<group>"; };
+		9575E856302683D5004C1ED7 /* ScannerViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScannerViewController.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -72,6 +78,9 @@
 				504EC3071FED79650016851F /* AppDelegate.swift */,
 				9575E848302683D5004C1ED7 /* SceneDelegate.swift */,
 				9575E850302683D5004C1ED7 /* ShellPlugin.swift */,
+				9575E852302683D5004C1ED7 /* SavedPairing.swift */,
+				9575E854302683D5004C1ED7 /* QRReader.swift */,
+				9575E856302683D5004C1ED7 /* ScannerViewController.swift */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
 				504EC3101FED79650016851F /* LaunchScreen.storyboard */,
 				504EC3131FED79650016851F /* Info.plist */,
@@ -166,6 +175,9 @@
 				9575E847302683C1004C1ED7 /* CapacitorView.swift in Sources */,
 				9575E849302683D7004C1ED7 /* SceneDelegate.swift in Sources */,
 				9575E851302683D7004C1ED7 /* ShellPlugin.swift in Sources */,
+				9575E857302683D7004C1ED7 /* ScannerViewController.swift in Sources */,
+				9575E855302683D7004C1ED7 /* QRReader.swift in Sources */,
+				9575E853302683D7004C1ED7 /* SavedPairing.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

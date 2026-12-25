@@ -44,6 +44,13 @@ const widths = (window: Window) =>
     };
   });
 
+// dockview places the sidebar's content a frame after the Panels.
+const widthsAre = (window: Window, sidebar: number, panel: number) =>
+  settled(
+    widths(window),
+    (now) => now.sidebar === sidebar && now.at === sidebar && now.panel === panel,
+  );
+
 const dragEdge = (window: Window, to: number) =>
   Effect.flatMap(boxOf(sidebar(window)), ({ x, y, width, height }) =>
     promise(async () => {
@@ -84,30 +91,22 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
         yield* resize(first, 1000, 700);
         yield* pickSidebar(first, list);
         yield* promise(() => todoList(sidebar(first)).waitFor());
-        yield* settled(widths(first), ({ at }) => at === 264);
-        expect(yield* widths(first)).toStrictEqual({ sidebar: 264, at: 264, panel: 736 });
+        yield* widthsAre(first, 264, 736);
         yield* resize(first, 1280, 700);
-        yield* settled(widths(first), (now) => now.panel === 1016);
-        expect(yield* widths(first)).toStrictEqual({ sidebar: 264, at: 264, panel: 1016 });
+        yield* widthsAre(first, 264, 1016);
         yield* resize(first, 1000, 700);
-        yield* settled(widths(first), (now) => now.panel === 736);
+        yield* widthsAre(first, 264, 736);
         for (const [to, width] of [
           [100, 220],
           [700, 420],
           [310, 310],
         ] as const) {
           yield* dragEdge(first, to);
-          yield* settled(widths(first), (now) => now.sidebar === width);
-          expect(yield* widths(first)).toStrictEqual({
-            sidebar: width,
-            at: width,
-            panel: 1000 - width,
-          });
+          yield* widthsAre(first, width, 1000 - width);
         }
 
         const second = yield* relaunched(first);
-        yield* settled(widths(second), ({ panel }) => panel === 690);
-        expect(yield* widths(second)).toStrictEqual({ sidebar: 310, at: 310, panel: 690 });
+        yield* widthsAre(second, 310, 690);
         yield* promise(() => sidebar(second).getByRole("textbox", { name: "New todo" }).focus());
         yield* shortcut(second);
         yield* settled(shown(second), (is) => !is);
@@ -118,7 +117,7 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
         yield* settled(boxOf(panel(third, 0)), ({ width }) => width === 1000);
         expect(yield* promise(() => sidebar(third).count())).toBe(0);
         yield* promise(() => sidebarToggle(third).click());
-        yield* settled(widths(third), ({ at }) => at === 310);
+        yield* widthsAre(third, 310, 690);
         yield* promise(() => todoList(sidebar(third)).waitFor());
       }).pipe(Effect.scoped),
     120_000,
@@ -135,10 +134,11 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
         const window = yield* launch(home, yield* tempDir);
         yield* resize(window, 1000, 700);
         yield* pickSidebar(window, list);
+        yield* widthsAre(window, 264, 736);
         yield* dragEdge(window, 310);
         yield* click(sidebar(window), "buy milk");
         yield* settled(panels(window), (all) => all[0]?.length === 1);
-        yield* settled(widths(window), ({ sidebar: width }) => width === 310);
+        yield* widthsAre(window, 310, 690);
         const before = yield* layoutOf(window);
         yield* sidebarMenu(window, swatch);
         yield* promise(() => sidebar(window).getByLabel("Swatch A").waitFor());
@@ -158,7 +158,7 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
         yield* without.stop;
         yield* startServer(home, serverDir, [ui, todo, swatchUi]);
         yield* settled(shown(window), (is) => is);
-        yield* settled(widths(window), ({ at }) => at === 310);
+        yield* widthsAre(window, 310, 690);
         yield* promise(() => sidebar(window).getByLabel("Swatch A").waitFor());
 
         yield* promise(() => name.click());
@@ -186,7 +186,7 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
         const one = [[`${swatch} *`]];
 
         yield* pickSidebar(window, list);
-        yield* settled(widths(window), ({ at }) => at === 264);
+        yield* widthsAre(window, 264, 736);
         expect(yield* promise(() => close.isVisible())).toBe(false);
         for (const x of [132, 2]) {
           yield* dropAt(x);
@@ -209,7 +209,7 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
         });
         yield* settled(spaces(window), (titles) => titles[1] === "Space 2 *");
         expect(yield* panels(window)).toStrictEqual(one);
-        expect(yield* promise(() => todoList(sidebar(window)).isVisible())).toBe(true);
+        yield* promise(() => todoList(sidebar(window)).waitFor());
 
         yield* sidebarMenu(window, "Move to a Panel");
         yield* settled(panels(window), (all) => all[0]?.length === 2);
@@ -224,6 +224,7 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
         expect(yield* panels(window)).toStrictEqual([[`${swatch} *`], [`${list} *`]]);
 
         yield* pickSidebar(window, list);
+        yield* promise(() => todoList(sidebar(window)).waitFor());
         yield* settled(
           promise(() => close.count()),
           (n) => n === 2,

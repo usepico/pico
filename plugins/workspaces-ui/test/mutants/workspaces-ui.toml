@@ -122,4 +122,4 @@ id = "workspaces-ui: the tree is offered as no sidebar"
 file = 'plugins/workspaces-ui/src/ui.ts'
 find = '  sidebars: [SessionTree],'
 replace = ''
-catcher = { test = 'plugins/ui/desktop/src/session-tree.large.test.ts', harness = 'vitest-large', title = "opens in a tab beside the sidebar that offers the tree, then in the place of the last conversation, whichever tab has focus, and takes no other tab's place, the tree's own in a Panel included" }
+catcher = { test = 'plugins/ui/desktop/src/session-tree.large.test.ts', harness = 'vitest-large', title = "opens in a tab beside the sidebar that offers the tree, then in the place of the last conversation, whose draft and image are there again after a click back, whichever tab has focus, and takes no other tab's place, the tree's own in a Panel included" }

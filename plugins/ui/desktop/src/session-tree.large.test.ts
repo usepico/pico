@@ -1,6 +1,7 @@
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { drawn, quarters } from "@usepico/images/testing";
 import { tempDir } from "@usepico/kernel/testing";
 import { BuiltApp, envWith, openApp } from "../test/electron.ts";
 import {
@@ -28,7 +29,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   timeout: "3 minutes",
 })("a session clicked in the session tree of the desktop window", (it) => {
   it.effect(
-    "opens in a tab beside the sidebar that offers the tree, then in the place of the last conversation, whichever tab has focus, and takes no other tab's place, the tree's own in a Panel included",
+    "opens in a tab beside the sidebar that offers the tree, then in the place of the last conversation, whose draft and image are there again after a click back, whichever tab has focus, and takes no other tab's place, the tree's own in a Panel included",
     () =>
       Effect.gen(function* () {
         const home = yield* picoHomeWith();
@@ -65,15 +66,31 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* openFromMenu(window, 0, phones);
         yield* clicked(s1);
         expect(yield* panels(window)).toStrictEqual([[phones, `${conversation} *`]]);
+        const field = conversationOf(s1).getByRole("textbox", { name: "Message" });
+        const image = conversationOf(s1).getByLabel("Attached images").locator("img");
+        const png = yield* drawn(quarters(640, 400));
+        yield* promise(async () => {
+          await field.fill("why is the shelf crooked?");
+          await conversationOf(s1)
+            .getByLabel("Attach images", { exact: true })
+            .setInputFiles({ name: "shelf.png", mimeType: "image/png", buffer: Buffer.from(png) });
+          await image.waitFor();
+        });
         yield* promise(() => tabIn(window, 0, phones).click());
         yield* settled(panels(window), (all) => all[0]?.[0] === `${phones} *`);
         yield* clicked(s2);
         expect(yield* panels(window)).toStrictEqual([[phones, `${conversation} *`]]);
         expect(yield* promise(() => conversationOf(s1).count())).toBe(0);
+        yield* clicked(s1);
+        expect(yield* promise(() => field.inputValue())).toBe("why is the shelf crooked?");
+        yield* settled(
+          promise(() => image.evaluate((shown) => (shown as HTMLImageElement).naturalWidth)),
+          (width) => width === 640,
+        );
 
         yield* sidebarMenu(window, "Move to a Panel");
         yield* settled(panels(window), (all) => all[0]?.length === 3);
-        yield* clicked(s1);
+        yield* clicked(s2);
         expect(yield* panels(window)).toStrictEqual([[phones, `${conversation} *`, tree]]);
       }).pipe(Effect.scoped),
     180_000,

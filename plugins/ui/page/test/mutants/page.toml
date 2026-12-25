@@ -1202,21 +1202,21 @@ id = "page menu: a choice among several looks like any entry"
 file = 'plugins/ui/page/src/menu.ts'
 find = 'row._tag === "Item" ? "menuitem" : "menuitemradio"'
 replace = '"menuitem"'
-catcher = { test = 'plugins/ui/desktop/src/session-tree.large.test.ts', harness = 'vitest-large', title = "opens in a tab beside the sidebar that offers the tree, then in the place of the last conversation, whichever tab has focus, and takes no other tab's place, the tree's own in a Panel included" }
+catcher = { test = 'plugins/ui/desktop/src/session-tree.large.test.ts', harness = 'vitest-large', title = "opens in a tab beside the sidebar that offers the tree, then in the place of the last conversation, whose draft and image are there again after a click back, whichever tab has focus, and takes no other tab's place, the tree's own in a Panel included" }
 
 [[mutant]]
 id = "page menu: every tab a plugin offers is a sidebar too"
 file = 'plugins/ui/page/src/menu.ts'
 find = 'offered(plugin.sidebars)'
 replace = 'offered(plugin.tabs)'
-catcher = { test = 'plugins/ui/desktop/src/session-tree.large.test.ts', harness = 'vitest-large', title = "opens in a tab beside the sidebar that offers the tree, then in the place of the last conversation, whichever tab has focus, and takes no other tab's place, the tree's own in a Panel included" }
+catcher = { test = 'plugins/ui/desktop/src/session-tree.large.test.ts', harness = 'vitest-large', title = "opens in a tab beside the sidebar that offers the tree, then in the place of the last conversation, whose draft and image are there again after a click back, whichever tab has focus, and takes no other tab's place, the tree's own in a Panel included" }
 
 [[mutant]]
 id = "page plugins: a loaded plugin offers no sidebar"
 file = 'plugins/ui/page/src/service/plugins.ts'
 find = 'sidebars: ui.sidebars,'
 replace = 'sidebars: [],'
-catcher = { test = 'plugins/ui/desktop/src/session-tree.large.test.ts', harness = 'vitest-large', title = "opens in a tab beside the sidebar that offers the tree, then in the place of the last conversation, whichever tab has focus, and takes no other tab's place, the tree's own in a Panel included" }
+catcher = { test = 'plugins/ui/desktop/src/session-tree.large.test.ts', harness = 'vitest-large', title = "opens in a tab beside the sidebar that offers the tree, then in the place of the last conversation, whose draft and image are there again after a click back, whichever tab has focus, and takes no other tab's place, the tree's own in a Panel included" }
 
 [[mutant]]
 id = "page tab: a stored tab does not decode"

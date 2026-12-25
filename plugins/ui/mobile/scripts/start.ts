@@ -5,7 +5,7 @@ import { parseArgs } from "node:util";
 import { launchFrom } from "@usepico/ui-page/home";
 import { homeFilePath } from "../src/home-file.ts";
 import { buildApp, bundleId } from "./app.ts";
-import { mirrorHome } from "./home-mirror.ts";
+import { mirrorHome, mirrorHomeUntil } from "./home-mirror.ts";
 import { simctl } from "./simctl.ts";
 import { heldSimulator } from "./simulator.ts";
 
@@ -31,16 +31,21 @@ const start = async () => {
   await simctl("install", simulator, app);
   const container = await simctl("get_app_container", simulator, bundleId, "data");
   const file = join(container, homeFilePath);
+  const stop = new AbortController();
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.once(signal, () => stop.abort());
   await mirrorHome(launch.serverDir, file);
-  await simctl("launch", simulator, bundleId);
-  if (values.background !== true)
-    Bun.spawnSync(["open", "-a", "Simulator", "--args", "-CurrentDeviceUDID", simulator]);
-  process.stdout.write(
-    `pico runs in the simulator ${simulator}, on the pico at ${launch.serverDir}\n`,
-  );
-  for (;;) {
-    await Bun.sleep(500);
-    await mirrorHome(launch.serverDir, file);
+  const mirroring = mirrorHomeUntil(stop.signal, launch.serverDir, file);
+  try {
+    await simctl("launch", simulator, bundleId);
+    if (values.background !== true)
+      Bun.spawnSync(["open", "-a", "Simulator", "--args", "-CurrentDeviceUDID", simulator]);
+    process.stdout.write(
+      `pico runs in the simulator ${simulator}, on the pico at ${launch.serverDir}\n`,
+    );
+    await mirroring;
+  } finally {
+    stop.abort();
+    await mirroring;
   }
 };
 

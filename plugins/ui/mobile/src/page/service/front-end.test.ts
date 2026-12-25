@@ -1,28 +1,15 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
-import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
-import * as Layer from "effect/Layer";
-import * as Queue from "effect/Queue";
-import * as Stream from "effect/Stream";
-import * as TestClock from "effect/testing/TestClock";
 import { ui } from "@usepico/ui";
-import { type ConnectionState, ConnectionStatus } from "@usepico/ui-page/api";
-import type { OpenRequest } from "@usepico/ui-page/front-end";
-import {
-  deviceDbAt,
-  makeDirectory,
-  picoHome,
-  startServer,
-  writeFile,
-} from "@usepico/ui-page/testing";
-import { FrontEnd, type ReadHomeFile } from "@usepico/ui-mobile/front-end";
+import { makeDirectory, picoHome, startServer, writeFile } from "@usepico/ui-page/testing";
 import { mirrorHome } from "@usepico/ui-mobile/home-mirror";
-import { StackStore } from "@usepico/ui-mobile/stack-store";
+import { deviceStore, isConnected, isDisconnected, launched } from "../../../test/launched.ts";
+import { phoneShell } from "../../../test/shell.ts";
 
 // The home file as ShellPlugin.swift reads it.
-const reading = (file: string): ReadHomeFile =>
+const reading = (file: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     return (yield* fs.exists(file)) ? yield* fs.readFileString(file) : undefined;
@@ -31,43 +18,8 @@ const reading = (file: string): ReadHomeFile =>
 const mirrored = (serverDir: string, file: string) =>
   Effect.promise(() => mirrorHome(serverDir, file));
 
-// Moves the test clock on a second at a time, letting other fibers and sockets run in between, until
-// take ends.
-const advancing = <A, E, R>(take: Effect.Effect<A, E, R>) =>
-  Effect.raceFirst(
-    take,
-    TestClock.adjust("1 second").pipe(Effect.andThen(Effect.yieldNow), Effect.forever),
-  );
-
-const deviceStore = Layer.build(deviceDbAt());
-
-// The app's front end, launched with that home file over a device store, and its connection states.
-const launched = (file: string, store: Effect.Success<typeof deviceStore>) =>
-  Effect.gen(function* () {
-    const context = yield* Layer.build(
-      FrontEnd({
-        readHomeFile: reading(file),
-        store: Layer.succeedContext(store),
-        importBundle: () => Effect.fail("this test imports no bundle"),
-        requests: yield* Queue.unbounded<OpenRequest>(),
-      }),
-    );
-    const states = yield* Queue.unbounded<ConnectionState>();
-    yield* Context.get(
-      context,
-      ConnectionStatus,
-    )({}).pipe(
-      Stream.runForEach((state) => Queue.offer(states, state)),
-      Effect.provideContext(context),
-      Effect.forkScoped,
-    );
-    const until = (check: (state: ConnectionState) => boolean) =>
-      advancing(Queue.take(states).pipe(Effect.repeat({ until: check })));
-    return { until, stack: Context.get(context, StackStore) };
-  });
-
-const isConnected = (state: ConnectionState) => state._tag === "Connected";
-const isDisconnected = (state: ConnectionState) => state._tag === "Disconnected";
+const onFile = (file: string, store: Effect.Success<typeof deviceStore>) =>
+  Effect.flatMap(phoneShell(reading(file)), ({ shell }) => launched(shell, store));
 
 const plugins = [{ name: "@usepico/ui", definition: ui }];
 
@@ -80,7 +32,7 @@ describe("the phone app and the pico of its home", () => {
         const file = `${home}/pico-home.json`;
         const first = yield* startServer(home, serverDir, plugins);
         yield* mirrored(serverDir, file);
-        const app = yield* launched(file, yield* deviceStore);
+        const app = yield* onFile(file, yield* deviceStore);
         expect(yield* app.until(isConnected)).toStrictEqual({
           _tag: "Connected",
           port: first.port,
@@ -111,21 +63,18 @@ describe("the phone app and the pico of its home", () => {
   );
 
   it.effect(
-    "says why it has no pico when it has no home file, a damaged one, or one whose server.json could not be read",
+    "says why it has no pico when its home file is damaged, names a server.json that could not be read, or went away with bun run mobile",
     () =>
       Effect.gen(function* () {
         const { home, serverDir } = yield* picoHome;
         const reasonWith = (file: string) =>
           Effect.scoped(
             Effect.gen(function* () {
-              const app = yield* launched(file, yield* deviceStore);
+              const app = yield* onFile(file, yield* deviceStore);
               const state = yield* app.until(isDisconnected);
               return state._tag === "Disconnected" ? state.reason : "";
             }),
           );
-        expect(yield* reasonWith(`${home}/none.json`)).toBe(
-          "could not find a home: run bun run mobile -- --home <dir> on the Mac",
-        );
         yield* writeFile(`${home}/damaged.json`, "{");
         expect(yield* reasonWith(`${home}/damaged.json`)).toMatch(/^the home file is damaged: /u);
         yield* makeDirectory(`${serverDir}/server.json`);
@@ -133,6 +82,17 @@ describe("the phone app and the pico of its home", () => {
         expect(yield* reasonWith(`${home}/unreadable.json`)).toBe(
           `cannot reach pico/server: reading ${serverDir}/server.json failed with EISDIR`,
         );
+        const app = yield* onFile(`${home}/unreadable.json`, yield* deviceStore);
+        yield* app.until(isDisconnected);
+        yield* Effect.flatMap(FileSystem.FileSystem, (fs) =>
+          fs.remove(`${home}/unreadable.json`),
+        ).pipe(Effect.provide(BunFileSystem.layer));
+        expect(
+          yield* app.until((state) => isDisconnected(state) && state.reason.includes("stopped")),
+        ).toStrictEqual({
+          _tag: "Disconnected",
+          reason: "bun run mobile has stopped: start it again, or close the app and open it again",
+        });
       }).pipe(Effect.scoped),
   );
 
@@ -149,13 +109,13 @@ describe("the phone app and the pico of its home", () => {
           Effect.scoped(
             Effect.gen(function* () {
               yield* mirrored(serverDir, file);
-              return yield* (yield* launched(file, store)).stack.load;
+              return yield* (yield* onFile(file, store)).stack.load;
             }),
           );
         yield* Effect.scoped(
           Effect.gen(function* () {
             yield* mirrored(a.serverDir, file);
-            const app = yield* launched(file, store);
+            const app = yield* onFile(file, store);
             app.stack.save(tabs);
             yield* app.stack.load.pipe(
               Effect.tap(() => Effect.yieldNow),

@@ -217,7 +217,7 @@ id = "phone home file: why server.json could not be read is not said"
 file = 'plugins/ui/mobile/src/page/service/home-file.ts'
 find = 'cause: { code: serverJson.code },'
 replace = ''
-catcher = { test = 'plugins/ui/mobile/src/page/service/front-end.test.ts', title = "says why it has no pico when it has no home file, a damaged one, or one whose server.json could not be read" }
+catcher = { test = 'plugins/ui/mobile/src/page/service/front-end.test.ts', title = "says why it has no pico when its home file is damaged, names a server.json that could not be read, or went away with bun run mobile" }
 
 [[mutant]]
 id = "phone home file: the app follows another home with the first one's stored data"
@@ -252,7 +252,7 @@ id = "phone start: the theme's colors are not registered as colors"
 file = 'plugins/ui/mobile/src/page/phone.ts'
 find = '  registerColors();'
 replace = ''
-catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "shows the bar, why there is no pico, and the session list's page in the default theme's colors" }
+catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "shows only the pairing page while it has neither a home file nor a pairing" }
 
 [[mutant]]
 id = "phone page: the app keeps nothing on the device"
@@ -313,7 +313,7 @@ id = "phone home file: it can say only that server.json is missing"
 file = 'plugins/ui/mobile/src/home-file.ts'
 find = 'Schema.TaggedStruct("Failed", { code: Schema.String })'
 replace = 'Schema.TaggedStruct("Failed", { code: Schema.Literal("ENOENT") })'
-catcher = { test = 'plugins/ui/mobile/src/page/service/front-end.test.ts', title = "says why it has no pico when it has no home file, a damaged one, or one whose server.json could not be read" }
+catcher = { test = 'plugins/ui/mobile/src/page/service/front-end.test.ts', title = "says why it has no pico when its home file is damaged, names a server.json that could not be read, or went away with bun run mobile" }
 
 [[mutant]]
 id = "phone swipe: a finger that slips to the left as it leaves cancels the swipe"
@@ -492,3 +492,225 @@ file = 'plugins/ui/mobile/src/page/stack/pages.ts'
 find = 'if (!elements.has(element)) element.remove();'
 replace = 'if (element === container.lastElementChild && !elements.has(element)) element.remove();'
 catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "goes back to the list from a page that took another's place, though a plugin that is not ready holds up the cleanup of both" }
+
+[[mutant]]
+id = "which pico: an unpaired phone keeps its token"
+file = 'plugins/ui/mobile/src/page/service/which-pico.ts'
+find = '''yield* write(next).pipe('''
+replace = '''yield* write(now).pipe('''
+catcher = { test = 'plugins/ui/mobile/src/page/service/paired.test.ts', title = "says that the pico unpaired it, forgets the token but not which pico it was, and dials the relay no more, now or after a restart" }
+
+[[mutant]]
+id = "which pico: an unpaired phone forgets which pico it was"
+file = 'plugins/ui/mobile/src/page/service/which-pico.ts'
+find = '''const next = { _tag: "Unpaired", serverId: now.serverId } as const;'''
+replace = '''const next = { _tag: "Unpaired", serverId: ServerId.make("none") } as const;'''
+catcher = { test = 'plugins/ui/mobile/src/page/service/paired.test.ts', title = "says that the pico unpaired it, forgets the token but not which pico it was, and dials the relay no more, now or after a restart" }
+
+[[mutant]]
+id = "which pico: the old pico overwrites the pairing with the new one"
+file = 'plugins/ui/mobile/src/page/service/which-pico.ts'
+find = '''if (replaced) return;'''
+replace = ''''''
+catcher = { test = 'plugins/ui/mobile/src/page/service/paired.test.ts', title = "stays the old one until a new pairing has succeeded, also when the old pico unpairs the phone just then" }
+
+[[mutant]]
+id = "which pico: a damaged pairing shows its text"
+file = 'plugins/ui/mobile/src/page/service/which-pico.ts'
+find = '''Effect.mapError(() => "it is damaged"),'''
+replace = '''Effect.mapError(() => text),'''
+catcher = { test = 'plugins/ui/mobile/src/page/service/paired.test.ts', title = "is told apart from none when it cannot be read or is damaged, without a word of what it holds" }
+
+[[mutant]]
+id = "which pico: an unreadable pairing reads as none"
+file = 'plugins/ui/mobile/src/page/service/which-pico.ts'
+find = '''Effect.succeed<Pico>({ _tag: "Unreadable", problem })'''
+replace = '''Effect.succeed<Pico>(problem === "" ? { _tag: "Unreadable", problem } : { _tag: "None" })'''
+catcher = { test = 'plugins/ui/mobile/src/page/service/paired.test.ts', title = "is told apart from none when it cannot be read or is damaged, without a word of what it holds" }
+
+[[mutant]]
+id = "which pico: the saved pairing wins over the home file"
+file = 'plugins/ui/mobile/src/page/service/which-pico.ts'
+find = '''launch === undefined ? yield* saved(shell) : { _tag: "HomeFile", launch }'''
+replace = '''(yield* shell.readPairing.pipe(Effect.orElseSucceed(() => undefined))) !== undefined || launch === undefined ? yield* saved(shell) : { _tag: "HomeFile", launch }'''
+catcher = { test = 'plugins/ui/mobile/src/page/service/paired.test.ts', title = "is left alone while a home file says which pico the app runs on" }
+
+[[mutant]]
+id = "which pico: a pairing that could not be saved is lost"
+file = 'plugins/ui/mobile/src/page/service/which-pico.ts'
+find = '''
+latest = keep({ _tag: "Paired", ...route, ...credential });
+                return latest;'''
+replace = '''return keep({ _tag: "Paired", ...route, ...credential });'''
+catcher = { test = 'plugins/ui/mobile/src/page/service/paired.test.ts', title = "can be saved again without a new link when the keychain did not take it, and the old one stays until then" }
+
+[[mutant]]
+id = "which pico: the page goes on with the old pico after a pairing"
+file = 'plugins/ui/mobile/src/page/service/which-pico.ts'
+find = '''Effect.andThen(shell.reload),'''
+replace = ''''''
+catcher = { test = 'plugins/ui/mobile/src/page/service/paired.test.ts', title = "connects to that pico each time it starts, and again by itself after the pico restarts" }
+
+[[mutant]]
+id = "phone front end: a phone the pico refused dials again"
+file = 'plugins/ui/mobile/src/page/service/front-end.ts'
+find = '''() => Effect.andThen(which.unpaired, Effect.fail(unpaired)),'''
+replace = '''() => Effect.fail(unpaired),'''
+catcher = { test = 'plugins/ui/mobile/src/page/service/paired.test.ts', title = "says that the pico unpaired it, forgets the token but not which pico it was, and dials the relay no more, now or after a restart" }
+
+[[mutant]]
+id = "phone front end: two paired picos share their stored pages"
+file = 'plugins/ui/mobile/src/page/service/front-end.ts'
+find = '''`paired:${pico.serverId}/`'''
+replace = '''`paired:/`'''
+catcher = { test = 'plugins/ui/mobile/src/page/service/paired.test.ts', title = "keeps the pages of two picos apart" }
+
+[[mutant]]
+id = "pairing page: a new pairing replaces the saved one unasked"
+file = 'plugins/ui/mobile/src/page/view/pair.ts'
+find = '''if (replaces && !confirmed)'''
+replace = '''if (false)'''
+catcher = { test = 'plugins/ui/mobile/src/page/pair-page.test.ts', title = "opens with a link the app was opened with and pairs only after it has asked whether to replace the pairing" }
+
+[[mutant]]
+id = "pairing page: Go on the keyboard answers the question"
+file = 'plugins/ui/mobile/src/page/view/pair.ts'
+find = '''.on("submit", Message.Submitted({ confirmed: false }))'''
+replace = '''.on("submit", Message.Submitted({ confirmed: model.step._tag === "Confirming" }))'''
+catcher = { test = 'plugins/ui/mobile/src/page/pair-page.test.ts', title = "opens with a link the app was opened with and pairs only after it has asked whether to replace the pairing" }
+
+[[mutant]]
+id = "pairing page: the answer to the question holds for another link"
+file = 'plugins/ui/mobile/src/page/view/pair.ts'
+find = '''
+step: (step) => (step._tag === "Confirming" ? editing : step),
+'''
+replace = ''''''
+catcher = { test = 'plugins/ui/mobile/src/page/pair-page.test.ts', title = "asks again when another link arrives after the question" }
+
+[[mutant]]
+id = "pairing page: a failure is told of the link that came after"
+file = 'plugins/ui/mobile/src/page/view/pair.ts'
+find = '''problem: same ? failureTexts[problem.failure] : null'''
+replace = '''problem: same || !same ? failureTexts[problem.failure] : null'''
+catcher = { test = 'plugins/ui/mobile/src/page/pair-page.test.ts', title = "says nothing of a link that arrived while an earlier one failed to pair" }
+
+[[mutant]]
+id = "pairing page: a pasted link keeps its line break"
+file = 'plugins/ui/mobile/src/page/api.ts'
+find = '''(link.trim())'''
+replace = '''(link)'''
+catcher = { test = 'plugins/ui/mobile/src/page/pair-page.test.ts', title = "pairs with a pasted link under the phone's name after a press on Pair, and shows the relay's host before that" }
+
+[[mutant]]
+id = "pairing page: a text that is no link goes unsaid"
+file = 'plugins/ui/mobile/src/page/view/pair.ts'
+find = '''link.trim() !== "" &&'''
+replace = '''false &&'''
+catcher = { test = 'plugins/ui/mobile/src/page/pair-page.test.ts', title = "says that a text is no pairing link and cannot pair with it" }
+
+[[mutant]]
+id = "pairing page: a pairing that could not be saved asks for a new link"
+file = 'plugins/ui/mobile/src/page/view/pair.ts'
+find = '''
+if (problem._tag === "NotSaved")
+        return $.evolve({
+          step: Step.make({ _tag: "Unsaved", problem: problem.problem, saving: false }),
+        });'''
+replace = '''if (problem._tag === "NotSaved") return $.evolve({ step: editing });'''
+catcher = { test = 'plugins/ui/mobile/src/page/pair-page.test.ts', title = "says that pico paired the phone when the pairing could not be saved, and saves it again without another link" }
+
+[[mutant]]
+id = "pairing page: a cancelled scan empties the form"
+file = 'plugins/ui/mobile/src/page/view/pair.ts'
+find = '''text === null ? $.model :'''
+replace = '''text === null ? $.evolve({ link: "" }) :'''
+catcher = { test = 'plugins/ui/mobile/src/page/pair-page.test.ts', title = "puts a scanned code in the form like a paste, and keeps the form without a camera" }
+
+[[mutant]]
+id = "pairing page: it offers a form while a home file rules"
+file = 'plugins/ui/mobile/src/page/view/pair.ts'
+find = '''if (pico?._tag === "HomeFile")'''
+replace = '''if (false)'''
+catcher = { test = 'plugins/ui/mobile/src/page/pair-page.test.ts', title = "has no form while bun run mobile says which pico the app runs on" }
+
+[[mutant]]
+id = "phone: a link that opened the app is dropped"
+file = 'plugins/ui/mobile/src/page/service/pairing.ts'
+find = '''askPairing(asked, link))'''
+replace = '''Effect.asVoid(Effect.succeed(link)))'''
+catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "puts the link that started it in the form" }
+
+[[mutant]]
+id = "phone: the front end starts without a pico"
+file = 'plugins/ui/mobile/src/page/phone.ts'
+find = '''const alone = pico._tag === "None" || pico._tag === "Unreadable";'''
+replace = '''const alone = false;'''
+catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "shows only the pairing page while it has neither a home file nor a pairing" }
+
+[[mutant]]
+id = "phone status: an unpaired phone reads as disconnected"
+file = 'plugins/ui/mobile/src/page/view/status.ts'
+find = '''({ _tag }) => _tag === "Unpaired"'''
+replace = '''({ _tag }) => _tag === "None"'''
+catcher = { test = 'plugins/ui/mobile/src/page/status.test.ts', title = "says that the phone was unpaired and leads to the pairing page" }
+
+[[mutant]]
+id = "home file: it stays when bun run mobile stops"
+file = 'plugins/ui/mobile/scripts/home-mirror.ts'
+find = '''await rm(file, { force: true });'''
+replace = ''''''
+catcher = { test = 'plugins/ui/mobile/scripts/home-mirror.test.ts', title = "keeps the file until it is stopped, and then removes it" }
+
+[[mutant]]
+id = "phone policy: the page may dial only this machine"
+file = 'plugins/ui/mobile/scripts/build.ts'
+find = ''' ws://localhost:* wss:"'''
+replace = ''' ws://localhost:*"'''
+catcher = { harness = "vitest-large", test = 'plugins/ui/mobile/scripts/policy.large.test.ts', title = "lets the page dial a relay on any host over wss:// and one on this machine over ws://, and nothing else" }
+
+[[mutant]]
+id = "phone policy: the page may dial any host unencrypted"
+file = 'plugins/ui/mobile/scripts/build.ts'
+find = ''' wss:"'''
+replace = ''' wss: ws:"'''
+catcher = { harness = "vitest-large", test = 'plugins/ui/mobile/scripts/policy.large.test.ts', title = "lets the page dial a relay on any host over wss:// and one on this machine over ws://, and nothing else" }
+
+[[mutant]]
+id = "phone bar: nothing leads to the pairing page"
+file = 'plugins/ui/mobile/src/page/stack/bar.ts'
+find = '''pair.addEventListener("click", actions.pair);'''
+replace = ''''''
+catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "shows the bar, why there is no pico, and the session list's page when it runs on a home file, and the way to the pairing page" }
+
+[[mutant]]
+id = "phone bar: every page leads to the pairing page"
+file = 'plugins/ui/mobile/src/page/stack/bar.ts'
+find = '''pair.hidden = !atHome;'''
+replace = ''''''
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "starts on the session list with the menu, pushes the page a plugin offers there, and goes back to the list, which kept its element" }
+
+[[mutant]]
+id = "phone pages: the way to the pairing page leads nowhere"
+file = 'plugins/ui/mobile/src/page/stack/pages.ts'
+find = '''
+      pair,
+      menu'''
+replace = '''
+      pair: () => {},
+      menu'''
+catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "shows the bar, why there is no pico, and the session list's page when it runs on a home file, and the way to the pairing page" }
+
+[[mutant]]
+id = "phone app: a home file that went away reads as one that is damaged"
+file = 'plugins/ui/mobile/src/page/service/home-file.ts'
+find = '''file === undefined ? Effect.fail(stopped)'''
+replace = '''file === undefined ? Effect.fail("the home file is damaged")'''
+catcher = { test = 'plugins/ui/mobile/src/page/service/front-end.test.ts', title = "says why it has no pico when its home file is damaged, names a server.json that could not be read, or went away with bun run mobile" }
+
+[[mutant]]
+id = "phone page: the app does not start when the phone does not tell its name"
+file = 'plugins/ui/mobile/src/page/page.ts'
+find = 'Effect.orElseSucceed(() => "iPhone"),'
+replace = 'Effect.orDie,'
+catcher = { test = 'plugins/ui/mobile/src/page/page.test.ts', title = "shows why the app could not start when its device database cannot open" }

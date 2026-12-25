@@ -30,7 +30,11 @@ const besidesHome = (plugins: ReadonlyArray<Plugin>): ReadonlyArray<Plugin> =>
 // carried out on it in order. Every change is saved to the device database, and the saved stack is
 // shown at start.
 export const showStack = (
-  { bar: header, pages: container }: { readonly bar: HTMLElement; readonly pages: HTMLElement },
+  {
+    bar: header,
+    pages: container,
+    pair,
+  }: { readonly bar: HTMLElement; readonly pages: HTMLElement; readonly pair: () => void },
   requests: Queue.Dequeue<OpenRequest>,
 ) =>
   Effect.gen(function* () {
@@ -57,6 +61,7 @@ export const showStack = (
 
     const bar = makeBar(header, {
       back: () => goTo(back(stack)),
+      pair,
       menu: (button) =>
         menu.show(button, (feature, props) => open({ feature, props, where: "tab", caller: null })),
     });

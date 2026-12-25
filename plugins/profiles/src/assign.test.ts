@@ -16,6 +16,7 @@ import {
   profileOf,
   S1,
   S2,
+  ShellApi,
   shellPlugin,
   toolResults,
   turn,
@@ -89,9 +90,17 @@ describe("assign and of", () => {
       }).pipe(Effect.scoped),
   );
 
-  it.effect(
-    "a later assign that returns while a tool call waits for the profiles applies to that call",
-    () =>
+  it.effect.each([
+    ["deny after a profile with no rules", {}, { deny: ["acme/shell/*"] }],
+    ["off after a profile with no rules", {}, { off: [ShellApi.name] }],
+    [
+      "off after a profile that denies the tool",
+      { deny: ["acme/shell/*"] },
+      { off: [ShellApi.name] },
+    ],
+  ] as const)(
+    "a later assign that returns while a tool call waits for the profiles applies to that call: %s",
+    ([, first, later]) =>
       Effect.gen(function* () {
         const waiting = yield* Deferred.make<void>();
         const go = yield* Deferred.make<void>();
@@ -130,13 +139,13 @@ describe("assign and of", () => {
         const { result } = yield* withKernel(
           yield* tempDir,
           [[called("call_1", "shell_run", {})], [said("好")]],
-          { profiles: { open: {}, worker: { deny: ["acme/shell/*"] } } },
+          { profiles: { first, later } },
           [gate, notesPlugin, shell.definition],
           Effect.gen(function* () {
-            yield* assign(S1, "open");
+            yield* assign(S1, "first");
             const running = yield* Effect.forkChild(turn(S1, 1));
             yield* Deferred.await(waiting);
-            expect(yield* assign(S1, "worker")).toStrictEqual({ _tag: "Assigned" });
+            expect(yield* assign(S1, "later")).toStrictEqual({ _tag: "Assigned" });
             yield* Deferred.succeed(go, undefined);
             return yield* Fiber.join(running);
           }),

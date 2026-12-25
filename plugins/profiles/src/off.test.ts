@@ -1,8 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import { fold } from "@usepico/fold";
 import { FoldApi } from "@usepico/fold/api";
-import { Actions, PluginName } from "@usepico/kernel-api";
+import { Action, Actions, Plugin, PluginName } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { called, resultsIn, said, systemIn, toolNamesIn } from "@usepico/pi/testing";
 import { ToolsApi } from "@usepico/tools/api";
@@ -10,6 +11,7 @@ import type { SessionId } from "@usepico/transcript/api";
 import {
   appending,
   assign,
+  exposing,
   kitPlugin,
   NotesApi,
   notesPlugin,
@@ -53,6 +55,26 @@ const folded = {
   notices: 0,
 };
 const unfolded = { system: 0, tools: [], results: 1, notices: 0 };
+
+const ExtraApi = Plugin.api("acme/shell-extra", {
+  actions: { look: Action.query({ description: "Look around.", output: Schema.String }) },
+});
+
+const extraPlugin = Plugin.define(ExtraApi, {
+  requires: [ToolsApi],
+  setup: () =>
+    Effect.as(
+      exposing({
+        group: "extra",
+        description: "Look around and run commands.",
+        tools: [
+          { tool: "extra_look", action: ExtraApi.actions.look.name, mode: "eager" },
+          { tool: "extra_shell", action: ShellApi.actions.run.name, mode: "eager" },
+        ],
+      }),
+      { look: { run: () => Effect.succeed("nothing") } },
+    ),
+});
 
 describe("a plugin in off of a session's profile", () => {
   it.effect(
@@ -180,6 +202,28 @@ describe("a plugin in off of a session's profile", () => {
         expect(resultsIn(bodies[2])).toStrictEqual([
           { call: "call_1", failed: false, text: "no notes" },
         ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "has no action the session's model may call through a tool another plugin exposes, which keeps its own tools though its name starts with the name of the plugin that is off",
+    () =>
+      Effect.gen(function* () {
+        const { bodies } = yield* withKernel(
+          yield* tempDir,
+          [[said("好")], [said("好")]],
+          { profiles: { reader: { off: [ShellApi.name] } } },
+          [shellPlugin().definition, extraPlugin],
+          Effect.gen(function* () {
+            yield* assign(S1, "reader");
+            yield* turn(S1, 1);
+            yield* turn(S2, 1);
+          }),
+        );
+        expect(toolNamesIn(bodies[0])).toStrictEqual(["extra_look"]);
+        expect(toolNamesIn(bodies[1])).toStrictEqual(
+          expect.arrayContaining(["extra_look", "extra_shell"]),
+        );
       }).pipe(Effect.scoped),
   );
 

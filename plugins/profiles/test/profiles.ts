@@ -67,7 +67,7 @@ const shellGroup: ToolGroup = {
   ],
 };
 
-const exposing = (group: ToolGroup) =>
+export const exposing = (group: ToolGroup) =>
   Hooks.on(
     ToolsApi.hooks.expose,
     (exposed) => Effect.succeed({ ...exposed, groups: [...exposed.groups, group] }),

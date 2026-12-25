@@ -3,8 +3,8 @@ select = ['plugins/profiles/**', '!plugins/profiles/test/mutants/**']
 [[mutant]]
 id = 'profiles: deny leaves every tool'
 file = 'plugins/profiles/src/rules.ts'
-find = '&& !deny.some(matches(action))'
-replace = '&& true'
+find = '!deny.some(matches(action))'
+replace = 'true'
 catcher = { test = 'plugins/profiles/src/filter.test.ts', title = 'leaves out the tools whose action a deny pattern matches, eager and deferred, and shows a session with no profile every tool; a call to a tool it leaves out, by its name or through tool_run, fails and runs no action' }
 
 [[mutant]]
@@ -176,7 +176,7 @@ replace = '''
             name,
             profile: name === undefined ? undefined : profiles.get(name),
           })))(assigned.get(session));'''
-catcher = { test = 'plugins/profiles/src/assign.test.ts', title = 'a later assign that returns while a tool call waits for the profiles applies to that call' }
+catcher = { test = 'plugins/profiles/src/assign.test.ts', title = 'a later assign that returns while a tool call waits for the profiles applies to that call: deny after a profile with no rules' }
 
 [[mutant]]
 id = 'profiles: a filter that fails shows every tool'
@@ -264,7 +264,7 @@ id = "profiles: a profile's off turns no plugin off"
 file = 'plugins/profiles/src/index.ts'
 find = '[...value.plugins, ...(profile?.off ?? [])]'
 replace = 'value.plugins'
-catcher = { test = 'plugins/profiles/src/off.test.ts', title = "offers the session no tool: a call of one fails and runs nothing, and pico/tools/run and search do not find it, while a session with no profile runs it" }
+catcher = { test = 'plugins/profiles/src/off.test.ts', title = "changes nothing in the session's request, which renders as it does in a pico without the plugin, while it adds its text and tools and prunes the ended run of a session with no profile" }
 
 [[mutant]]
 id = "profiles: a session whose profiles arrive late runs with no plugin off"
@@ -293,3 +293,17 @@ file = 'plugins/profiles/src/api.ts'
 find = 'plugin !== profilesName'
 replace = 'true'
 catcher = { test = 'plugins/profiles/src/off.test.ts', title = "turns off the plugins it names, and is not defined when it names pico/profiles, so a session assigned it sees no tools" }
+
+[[mutant]]
+id = "profiles: a tool whose action belongs to a plugin in off stays"
+file = 'plugins/profiles/src/rules.ts'
+find = '!off.some((plugin) => action.startsWith(`${plugin}/`))'
+replace = 'true'
+catcher = { test = 'plugins/profiles/src/assign.test.ts', title = "a later assign that returns while a tool call waits for the profiles applies to that call: off after a profile that denies the tool" }
+
+[[mutant]]
+id = "profiles: off hides the tools of a plugin whose name starts with the name it lists"
+file = 'plugins/profiles/src/rules.ts'
+find = 'action.startsWith(`${plugin}/`)'
+replace = 'action.startsWith(plugin)'
+catcher = { test = 'plugins/profiles/src/off.test.ts', title = "has no action the session's model may call through a tool another plugin exposes, which keeps its own tools though its name starts with the name of the plugin that is off" }

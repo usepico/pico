@@ -135,6 +135,35 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     180_000,
   );
 
+  // While the keys arrive, 3 ms pass between any two times the window reads its clock, so the 5 ms its
+  // fibers may run for end inside the work of the first key.
+  it.effect(
+    "keeps every letter when the keys arrive in a window that is too slow for them",
+    () =>
+      Effect.gen(function* () {
+        const { window } = yield* project;
+        const { field } = conversation(window, a);
+        yield* open(window, a);
+        const text = "why is the shelf crooked?";
+        yield* promise(() =>
+          field.evaluate(async (element, keys) => {
+            const area = element as HTMLTextAreaElement;
+            const now = performance.now.bind(performance);
+            let slow = 0;
+            performance.now = () => now() + (slow += 3);
+            for (const key of keys) {
+              area.setRangeText(key, area.selectionStart, area.selectionEnd, "end");
+              area.dispatchEvent(new InputEvent("input", { bubbles: true, data: key }));
+              await Promise.resolve();
+            }
+            performance.now = now;
+          }, text.split("")),
+        );
+        expect(yield* promise(() => field.inputValue())).toBe(text);
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
   it.effect(
     "shows a message whose sending failed after its tab closed, and Retry records it once",
     () =>

@@ -450,7 +450,7 @@ id = 'page roots: a tab is shown again when pico/server comes back with the same
 file = 'plugins/ui/page/src/roots.ts'
 find = 'if (entry.root?.key === plan.key) return;'
 replace = 'if (entry.root?.key === plan.key && entry.root === undefined) return;'
-catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness = 'vitest-large', title = "brings back the tree and both conversations after a relaunch, and shows each message once and keeps an unsent draft in the same field while pico stops and starts again" }
+catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness = 'vitest-large', title = "brings back the tree and the conversation after a relaunch, and shows each message once and keeps an unsent draft in the same field while pico stops and starts again" }
 
 [[mutant]]
 id = 'page roots: a tab keeps its content after its plugin leaves'
@@ -1030,8 +1030,7 @@ catcher = { test = 'plugins/ui/page/src/home.test.ts', title = "takes the home f
 [[mutant]]
 id = "page menu: the + menu says nothing of the Features the window chose"
 file = 'plugins/ui/page/src/menu.ts'
-find = '''      ...notices,
-'''
+find = '''...chooseFeatures(plugins).notices.map((text): Row => ({ _tag: "Note", tone: "notice", text })),'''
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness = 'vitest-large', title = "shows pico/conversation-ui's own conversation while acme/fancy-chat-ui and acme/rival-chat-ui both replace it, and names both in the + menu" }
 
@@ -1045,25 +1044,25 @@ catcher = { test = 'plugins/ui/desktop/src/page/service/layout-store.test.ts', t
 [[mutant]]
 id = 'page menu: the + menu lists Features that need props'
 file = 'plugins/ui/page/src/menu.ts'
-find = '''              Option.flatMap(
-                Schema.decodeOption(feature.props)({}),
-                Schema.encodeUnknownOption(feature.props),
-              ),'''
-replace = '              Option.some<unknown>({}),'
+find = '''      Option.flatMap(
+        Schema.decodeOption(feature.props)({}),
+        Schema.encodeUnknownOption(feature.props),
+      ),'''
+replace = '      Option.some<unknown>({}),'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "opens from a Panel's + menu, opened before the plugins arrive, a Feature with the props its schema decodes from none, as the tab Layout.open opens with those props, and offers no Feature whose props need a field" }
 
 [[mutant]]
 id = 'page menu: the + menu hides why a plugin offers no tabs'
 file = 'plugins/ui/page/src/menu.ts'
-find = '? [element("p", "pico-menu-problem", plugin.problem)]'
+find = '? [{ _tag: "Note", tone: "problem", text: plugin.problem }]'
 replace = '? []'
 catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = "opens on one Space holding one empty Panel, lists in a Panel's + menu the Features a plugin offers that need no props and why a plugin offers none, and focuses a tab opened twice" }
 
 [[mutant]]
 id = 'page menu: the + menu opens a Feature with the props it decodes from'
 file = 'plugins/ui/page/src/menu.ts'
-find = 'choose(name, props);'
-replace = 'choose(name, {});'
+find = 'choose: () => choose(feature, props),'
+replace = 'choose: () => choose(feature, {}),'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "opens from a Panel's + menu, opened before the plugins arrive, a Feature with the props its schema decodes from none, as the tab Layout.open opens with those props, and offers no Feature whose props need a field" }
 
 [[mutant]]
@@ -1098,29 +1097,26 @@ catcher = { test = 'plugins/ui/desktop/src/menu.large.test.ts', harness = 'vites
 [[mutant]]
 id = 'page menu: the + menu drops keyboard focus when the plugin list changes'
 file = 'plugins/ui/page/src/menu.ts'
-find = '''    if (focused !== null)
-      (
-        items.find((item) => item.textContent === focused.textContent) ??
-        menu.querySelector("button")
-      )?.focus();'''
+find = '''
+      (items.find((item) => item.textContent === focused.textContent) ?? items[0])?.focus();'''
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "keeps keyboard focus on the + menu entry it was on when the plugin list changes, or on the first entry once that one is gone" }
 
 [[mutant]]
 id = 'page menu: the + menu opens a Feature with its decoded props, not encoded as Layout.open does'
 file = 'plugins/ui/page/src/menu.ts'
-find = '''              Option.flatMap(
-                Schema.decodeOption(feature.props)({}),
-                Schema.encodeUnknownOption(feature.props),
-              ),'''
-replace = '''              Option.flatMap(Schema.decodeOption(feature.props)({}), (props) => Option.some<unknown>(props)),'''
+find = '''      Option.flatMap(
+        Schema.decodeOption(feature.props)({}),
+        Schema.encodeUnknownOption(feature.props),
+      ),'''
+replace = '''      Option.flatMap(Schema.decodeOption(feature.props)({}), (props) => Option.some<unknown>(props)),'''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "opens from a Panel's + menu, opened before the plugins arrive, a Feature with the props its schema decodes from none, as the tab Layout.open opens with those props, and offers no Feature whose props need a field" }
 
 [[mutant]]
 id = 'page menu: an empty menu says so as a problem'
 file = 'plugins/ui/page/src/menu.ts'
-find = 'element("p", "pico-menu-empty", "Nothing to open")'
-replace = 'element("p", "pico-menu-problem", "Nothing to open")'
+find = 'tone: "empty", text: "Nothing to open"'
+replace = 'tone: "problem", text: "Nothing to open"'
 catcher = { test = 'plugins/ui/desktop/src/theme.large.test.ts', harness = 'vitest-large', title = 'says in the muted color that the + menu has nothing to open' }
 
 [[mutant]]
@@ -1193,3 +1189,38 @@ replace = '''
               _tag: "Offline",
               reason: error.message,'''
 catcher = { test = 'plugins/ui/page/src/service/daemon.test.ts', title = "fails a call whose connection is lost with Offline, without what the socket reported" }
+
+[[mutant]]
+id = "page menu: one whose rows are gone stays open"
+file = 'plugins/ui/page/src/menu.ts'
+find = 'if (rows.length === 0 && anchor !== undefined) menu.hidePopover();'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/sidebar.large.test.ts', harness = 'vitest-large', title = "keeps its width, and the Panels their tabs and sizes, when another sidebar takes its place, leaves while no plugin offers one, and comes back at its width once one does" }
+
+[[mutant]]
+id = "page menu: a choice among several looks like any entry"
+file = 'plugins/ui/page/src/menu.ts'
+find = 'row._tag === "Item" ? "menuitem" : "menuitemradio"'
+replace = '"menuitem"'
+catcher = { test = 'plugins/ui/desktop/src/session-tree.large.test.ts', harness = 'vitest-large', title = "opens in a tab beside the sidebar that offers the tree, then in the place of the last conversation, whichever tab has focus, and takes no other tab's place, the tree's own in a Panel included" }
+
+[[mutant]]
+id = "page menu: every tab a plugin offers is a sidebar too"
+file = 'plugins/ui/page/src/menu.ts'
+find = 'offered(plugin.sidebars)'
+replace = 'offered(plugin.tabs)'
+catcher = { test = 'plugins/ui/desktop/src/session-tree.large.test.ts', harness = 'vitest-large', title = "opens in a tab beside the sidebar that offers the tree, then in the place of the last conversation, whichever tab has focus, and takes no other tab's place, the tree's own in a Panel included" }
+
+[[mutant]]
+id = "page plugins: a loaded plugin offers no sidebar"
+file = 'plugins/ui/page/src/service/plugins.ts'
+find = 'sidebars: ui.sidebars,'
+replace = 'sidebars: [],'
+catcher = { test = 'plugins/ui/desktop/src/session-tree.large.test.ts', harness = 'vitest-large', title = "opens in a tab beside the sidebar that offers the tree, then in the place of the last conversation, whichever tab has focus, and takes no other tab's place, the tree's own in a Panel included" }
+
+[[mutant]]
+id = "page tab: a stored tab does not decode"
+file = 'plugins/ui/page/src/tab.ts'
+find = 'Schema.decodeUnknownOption(Tab)'
+replace = 'Schema.decodeUnknownOption(Schema.Struct({ ...Tab.fields, id: Schema.String }))'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "opens from a Panel's + menu, opened before the plugins arrive, a Feature with the props its schema decodes from none, as the tab Layout.open opens with those props, and offers no Feature whose props need a field" }

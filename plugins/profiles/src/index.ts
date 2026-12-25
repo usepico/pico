@@ -1,13 +1,12 @@
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
 import * as Semaphore from "effect/Semaphore";
 import { type ActionName, Hooks, Paths, Plugin } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { ToolsApi } from "@usepico/tools/api";
 import type { SessionId } from "@usepico/transcript/api";
 import { type Profile, ProfilesApi } from "./api.ts";
-import { lateWarning, sharedWarning, undefinedNotice } from "./model-text.ts";
+import { lateError, sharedWarning, undefinedNotice } from "./model-text.ts";
 import { definedOf, visible } from "./rules.ts";
 import { Settings } from "./settings.ts";
 import { openStore } from "./store.ts";
@@ -37,10 +36,7 @@ export const profiles = Plugin.define(ProfilesApi, {
       yield* Hooks.on(ProfilesApi.hooks.define, (all) => Effect.succeed([...all, ...own]), {
         stage: "extend",
       });
-      const defined: Effect.Effect<ReadonlyMap<string, Profile>, never, Hooks> = Hooks.run(
-        ProfilesApi.hooks.define,
-        [],
-      ).pipe(
+      const collected = Hooks.run(ProfilesApi.hooks.define, []).pipe(
         Effect.map(definedOf),
         Effect.tap(({ shared }) =>
           Effect.forEach(
@@ -53,14 +49,13 @@ export const profiles = Plugin.define(ProfilesApi, {
             { discard: true },
           ),
         ),
-        Effect.timeoutOption(defineWithin),
-        Effect.flatMap(
-          Option.match({
-            onNone: () =>
-              Effect.as(Effect.logWarning(lateWarning(Duration.toSeconds(defineWithin))), none),
-            onSome: ({ profiles }) => Effect.succeed(profiles),
-          }),
-        ),
+        Effect.map(({ profiles }) => profiles),
+        Effect.timeoutOrElse({
+          duration: defineWithin,
+          orElse: () => Effect.fail(lateError(Duration.toSeconds(defineWithin))),
+        }),
+      );
+      const defined = collected.pipe(
         Effect.catchCause((cause) =>
           Effect.as(
             Effect.logWarning(
@@ -72,11 +67,25 @@ export const profiles = Plugin.define(ProfilesApi, {
         ),
       );
       // assign may replace the session's profile while the profiles arrive, so the name is read after.
-      const assignedNow = (session: SessionId) =>
-        Effect.map(defined, (profiles) => {
+      const assignedNow = <E>(
+        arriving: Effect.Effect<ReadonlyMap<string, Profile>, E, Hooks>,
+        session: SessionId,
+      ) =>
+        Effect.map(arriving, (profiles) => {
           const name = assigned.get(session);
           return { name, profile: name === undefined ? undefined : profiles.get(name) };
         });
+      yield* Hooks.on(
+        LoopApi.hooks.off,
+        (value) =>
+          assigned.has(value.session)
+            ? Effect.map(assignedNow(collected, value.session), ({ profile }) => ({
+                ...value,
+                plugins: [...value.plugins, ...(profile?.off ?? [])],
+              }))
+            : Effect.succeed(value),
+        { stage: "extend" },
+      );
       yield* Hooks.on(
         ToolsApi.hooks.expose,
         (exposed) => {
@@ -88,7 +97,7 @@ export const profiles = Plugin.define(ProfilesApi, {
               tools: group.tools.filter(({ action }) => keep(action)),
             })),
           });
-          return assignedNow(exposed.session).pipe(
+          return assignedNow(defined, exposed.session).pipe(
             Effect.map(({ profile }) =>
               kept((action) => profile !== undefined && visible(profile, action)),
             ),
@@ -103,7 +112,7 @@ export const profiles = Plugin.define(ProfilesApi, {
         LoopApi.hooks.request,
         (request) => {
           if (!assigned.has(request.session)) return Effect.succeed(request);
-          return Effect.map(assignedNow(request.session), ({ name, profile }) =>
+          return Effect.map(assignedNow(defined, request.session), ({ name, profile }) =>
             name === undefined || profile !== undefined
               ? request
               : {

@@ -6,6 +6,7 @@ import { Hooks, Plugin } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { ProfilesApi } from "@usepico/profiles/api";
 import { called, said, toolNamesIn } from "@usepico/pi/testing";
+import { ToolsApi } from "@usepico/tools/api";
 import {
   appending,
   assign,
@@ -94,10 +95,11 @@ describe("assign and of", () => {
       Effect.gen(function* () {
         const waiting = yield* Deferred.make<void>();
         const go = yield* Deferred.make<void>();
-        // Once a request has its tools, acme/gate holds the next run of define, the tool call's.
+        // Once a request has its tools, acme/gate holds the run of define that filters the tool call's.
+        let requested = false;
         let armed = false;
         const gate = Plugin.define(Plugin.api("acme/gate", {}), {
-          requires: [ProfilesApi, LoopApi],
+          requires: [ProfilesApi, LoopApi, ToolsApi],
           setup: () =>
             Effect.gen(function* () {
               yield* Hooks.on(
@@ -114,8 +116,13 @@ describe("assign and of", () => {
               );
               yield* Hooks.on(
                 LoopApi.hooks.request,
-                (request) => Effect.sync(() => ((armed = true), request)),
+                (request) => Effect.sync(() => ((requested = true), request)),
                 { stage: "final" },
+              );
+              yield* Hooks.on(
+                ToolsApi.hooks.expose,
+                (exposed) => Effect.sync(() => ((armed = requested), exposed)),
+                { stage: "extend" },
               );
             }),
         });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import { JobsApi } from "@usepico/jobs/api";
 import { ProfilesApi } from "@usepico/profiles/api";
 import {
   answer,
@@ -68,6 +69,41 @@ describe("the profile of a child session", () => {
           expect(tools).not.toEqual(expect.arrayContaining(["session_send"]));
         }
         expect(seen.profiles).toStrictEqual({ named: "worker", plain: null, inherited: "worker" });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "turns its off plugins off for the child, whether spawn names it or the child gets it from the parent",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const models = yield* scriptedModels;
+        const seen = yield* asUi(
+          dir,
+          models,
+          Effect.gen(function* () {
+            const spawned = (session: typeof R1, profile?: string) =>
+              Effect.gen(function* () {
+                yield* started(session, dir);
+                const parent = toolNames(yield* models.next(session));
+                const child = yield* spawnDirectly({
+                  prompt: "Say ok",
+                  cwd: dir,
+                  session,
+                  ...(profile === undefined ? {} : { profile }),
+                });
+                if (child._tag !== "Spawned") return yield* Effect.die(child._tag);
+                return { parent, child: toolNames(yield* models.next(child.session)) };
+              });
+            yield* found(ProfilesApi.actions.assign, { session: R2, profile: "jobless" });
+            return { named: yield* spawned(R1, "jobless"), inherited: yield* spawned(R2) };
+          }),
+          { profiles: { profiles: { jobless: { off: [JobsApi.name] } } } },
+        );
+        const jobTools = ["jobs", "wait", "cancel"];
+        expect(seen.named.parent).toEqual(expect.arrayContaining([...jobTools, ...sessionTools]));
+        for (const tools of [seen.named.child, seen.inherited.parent, seen.inherited.child])
+          expect(tools.toSorted()).toStrictEqual(sessionTools.toSorted());
       }).pipe(Effect.scoped),
   );
 });

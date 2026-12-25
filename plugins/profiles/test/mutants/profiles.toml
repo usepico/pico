@@ -83,7 +83,7 @@ id = 'profiles: the filter waits for define past its own timeout'
 file = 'plugins/profiles/src/index.ts'
 find = 'const defineWithin = Duration.seconds(3);'
 replace = 'const defineWithin = Duration.seconds(30);'
-catcher = { test = 'plugins/profiles/src/define.test.ts', title = 'leaves a session with a profile no tools while a define handler runs longer than 3 seconds, and shows one without a profile every tool' }
+catcher = { test = 'plugins/profiles/src/define.test.ts', title = 'leaves a session with a profile no tools when a define handler runs longer than 3 seconds while its tools are filtered, and shows one without a profile every tool' }
 
 [[mutant]]
 id = 'profiles: pico.toml profiles are not defined'
@@ -132,14 +132,14 @@ id = 'profiles: a pico.toml profile name may hold /'
 file = 'plugins/profiles/src/settings.ts'
 find = 'name === "" || name.includes("/")'
 replace = 'name === ""'
-catcher = { test = 'plugins/profiles/src/settings.test.ts', title = 'start it with no profiles or the profiles a table names, and turn it off for a profile name with / or none at all, and for a pattern that is neither an action name nor a plugin name and /*' }
+catcher = { test = 'plugins/profiles/src/settings.test.ts', title = 'start it with no profiles or the profiles a table names, and turn it off for a profile name with / or none at all, for a pattern that is neither an action name nor a plugin name and /*, and for an off that names pico/profiles or no plugin' }
 
 [[mutant]]
 id = 'profiles: a pattern may end in * anywhere'
 file = 'plugins/profiles/src/api.ts'
 find = '(pattern.endsWith("/*") && isPlugin(pattern.slice(0, -2)))'
 replace = 'pattern.endsWith("*")'
-catcher = { test = 'plugins/profiles/src/settings.test.ts', title = 'start it with no profiles or the profiles a table names, and turn it off for a profile name with / or none at all, and for a pattern that is neither an action name nor a plugin name and /*' }
+catcher = { test = 'plugins/profiles/src/settings.test.ts', title = 'start it with no profiles or the profiles a table names, and turn it off for a profile name with / or none at all, for a pattern that is neither an action name nor a plugin name and /*, and for an off that names pico/profiles or no plugin' }
 
 [[mutant]]
 id = 'profiles: the notice does not ask the model to tell the user'
@@ -160,19 +160,19 @@ id = 'profiles: the kernel skips the filter before define times out'
 file = 'plugins/profiles/src/index.ts'
 find = 'const filterTimeout = Duration.seconds(5);'
 replace = 'const filterTimeout = Duration.seconds(2);'
-catcher = { test = 'plugins/profiles/src/define.test.ts', title = 'leaves a session with a profile no tools while a define handler runs longer than 3 seconds, and shows one without a profile every tool' }
+catcher = { test = 'plugins/profiles/src/define.test.ts', title = 'leaves a session with a profile no tools when a define handler runs longer than 3 seconds while its tools are filtered, and shows one without a profile every tool' }
 
 [[mutant]]
 id = 'profiles: the filter reads the profile from before the profiles arrived'
 file = 'plugins/profiles/src/index.ts'
 find = '''
-        Effect.map(defined, (profiles) => {
+        Effect.map(arriving, (profiles) => {
           const name = assigned.get(session);
           return { name, profile: name === undefined ? undefined : profiles.get(name) };
         });'''
 replace = '''
         ((name) =>
-          Effect.map(defined, (profiles) => ({
+          Effect.map(arriving, (profiles) => ({
             name,
             profile: name === undefined ? undefined : profiles.get(name),
           })))(assigned.get(session));'''
@@ -256,3 +256,40 @@ file = 'plugins/profiles/src/index.ts'
 find = 'stage: "extend",'
 replace = 'stage: "filter",'
 catcher = { test = 'plugins/profiles/src/define.test.ts', title = 'lets a filter handler remove a pico.toml profile' }
+
+# off: mutants of the plugins a profile turns off
+
+[[mutant]]
+id = "profiles: a profile's off turns no plugin off"
+file = 'plugins/profiles/src/index.ts'
+find = '[...value.plugins, ...(profile?.off ?? [])]'
+replace = 'value.plugins'
+catcher = { test = 'plugins/profiles/src/off.test.ts', title = "offers the session no tool: a call of one fails and runs nothing, and pico/tools/run and search do not find it, while a session with no profile runs it" }
+
+[[mutant]]
+id = "profiles: a session whose profiles arrive late runs with no plugin off"
+file = 'plugins/profiles/src/index.ts'
+find = 'assignedNow(collected, value.session)'
+replace = 'assignedNow(defined, value.session)'
+catcher = { test = 'plugins/profiles/src/define.test.ts', title = "that do not arrive within 3 seconds end the run of a session with a profile Failed before a request goes out, though a pico.toml profile is assigned to it, and a session without one runs" }
+
+[[mutant]]
+id = "profiles: a session with no profile waits for the profiles to know which plugins are off"
+file = 'plugins/profiles/src/index.ts'
+find = 'assigned.has(value.session)'
+replace = 'true'
+catcher = { test = 'plugins/profiles/src/define.test.ts', title = "that do not arrive within 3 seconds end the run of a session with a profile Failed before a request goes out, though a pico.toml profile is assigned to it, and a session without one runs" }
+
+[[mutant]]
+id = "profiles: a pico.toml profile may turn pico/profiles off"
+file = 'plugins/profiles/src/api.ts'
+find = 'plugin !== profilesName'
+replace = 'true'
+catcher = { test = 'plugins/profiles/src/settings.test.ts', title = "start it with no profiles or the profiles a table names, and turn it off for a profile name with / or none at all, for a pattern that is neither an action name nor a plugin name and /*, and for an off that names pico/profiles or no plugin" }
+
+[[mutant]]
+id = "profiles: a define handler's profile may turn pico/profiles off"
+file = 'plugins/profiles/src/api.ts'
+find = 'plugin !== profilesName'
+replace = 'true'
+catcher = { test = 'plugins/profiles/src/off.test.ts', title = "turns off the plugins it names, and is not defined when it names pico/profiles, so a session assigned it sees no tools" }

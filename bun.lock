@@ -479,6 +479,7 @@
       },
       "devDependencies": {
         "@usepico/files": "workspace:*",
+        "@usepico/fold": "workspace:*",
         "@usepico/images": "workspace:*",
         "@usepico/kernel": "workspace:*",
         "@usepico/models": "workspace:*",

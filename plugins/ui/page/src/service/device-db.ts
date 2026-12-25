@@ -23,8 +23,10 @@ class DeviceDbUnavailable extends Data.TaggedError("DeviceDbUnavailable")<{
 const isWorkerFailed = Schema.is(WorkerFailed);
 
 // What a worker says while the worker of the page that was reloaded, or another window, has the files.
+// WebKit up to iOS 18 names it InvalidStateError.
 const isHeld = (error: unknown) =>
-  error instanceof DeviceDbUnavailable && error.reason.startsWith("NoModificationAllowedError");
+  error instanceof DeviceDbUnavailable &&
+  /^(?:NoModificationAllowedError|InvalidStateError):/u.test(error.reason);
 
 const watchedWorker = (
   url: string,

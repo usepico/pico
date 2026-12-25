@@ -1475,3 +1475,10 @@ file = 'plugins/ui/page/src/service/front-end.ts'
 find = 'DraftStore.layer(keyPrefix)'
 replace = 'DraftStore.layer("")'
 catcher = { test = 'plugins/ui/desktop/src/drafts-kept.large.test.ts', harness = 'vitest-large', title = "stays when the window loads another build of pico/composer-ui, is no other home's, and is read by a plugin beside the composer, which sees it come and go" }
+
+[[mutant]]
+id = "page device db: it does not open on a phone while the page before still writes"
+file = 'plugins/ui/page/src/service/device-db.ts'
+find = '(?:NoModificationAllowedError|InvalidStateError)'
+replace = '(?:NoModificationAllowedError)'
+catcher = { test = 'plugins/ui/page/src/service/device-db.test.ts', title = 'opens once the worker of the reloaded page let its files go, with one worker at a time' }

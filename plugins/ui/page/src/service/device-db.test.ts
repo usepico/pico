@@ -13,6 +13,7 @@ import { deviceDb } from "@usepico/ui-page/browser";
 import { Leaving } from "@usepico/ui-page/front-end";
 
 const held = "NoModificationAllowedError: Failed to execute 'createSyncAccessHandle'";
+const heldInWebKit = "InvalidStateError: The object is in an invalid state.";
 
 // The browser's Worker, as a database worker that says what it cannot open with, one reason for each
 // worker started, and once none is left runs the statements it is handed on SQLite.
@@ -66,7 +67,7 @@ describe("the device database", () => {
     "opens once the worker of the reloaded page let its files go, with one worker at a time",
     () =>
       Effect.gen(function* () {
-        const { seen } = yield* workers([held, held]);
+        const { seen } = yield* workers([held, heldInWebKit]);
         const opening = yield* Effect.forkChild(Layer.build(deviceDb));
         yield* TestClock.adjust("100 millis");
         const sql = Context.get(yield* Fiber.join(opening), SqlClient.SqlClient);

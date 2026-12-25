@@ -31,11 +31,13 @@
     "effect": "catalog:"
   },
   "devDependencies": {
+    "@acme/naming": "workspace:*",
     "@acme/todo": "workspace:*",
     "@capacitor/cli": "catalog:",
     "@effect/platform-bun": "catalog:",
     "@usepico/kernel": "workspace:*",
     "@usepico/relay-service": "workspace:*",
+    "@usepico/transcript": "workspace:*",
     "happy-dom": "catalog:",
     "playwright": "catalog:"
   }

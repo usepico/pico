@@ -22,22 +22,25 @@ export const tools = Plugin.define(ToolsApi, {
           warned.add(warning);
           return Effect.logWarning(warning);
         });
-      const current = (session: SessionId, cwd: string) =>
+      const registryFor = ({ session, cwd, off }: Pick<Request, "session" | "cwd" | "off">) =>
         Effect.gen(function* () {
-          const without = yield* Actions.call(LoopApi.actions["plugins-off"], { session });
           const { groups } = yield* Hooks.run(
             ToolsApi.hooks.expose,
             { session, cwd, groups: [] },
-            { without },
+            { without: off },
           );
           const { registry, warnings } = registryOf(groups, yield* Kernel.catalog);
           yield* Effect.forEach(warnings, warn, { discard: true });
           return registry;
         });
+      const current = (session: SessionId, cwd: string) =>
+        Effect.flatMap(Actions.call(LoopApi.actions["plugins-off"], { session }), (off) =>
+          registryFor({ session, cwd, off }),
+        );
       yield* Hooks.on(
         LoopApi.hooks.request,
         (request) =>
-          Effect.map(current(request.session, request.cwd), (registry): Request => {
+          Effect.map(registryFor(request), (registry): Request => {
             const eager = registry.tools
               .filter(({ mode }) => mode === "eager")
               .map(({ tool, description, input }) => ({ name: tool, description, input }));
@@ -63,9 +66,7 @@ export const tools = Plugin.define(ToolsApi, {
           value.result !== null
             ? Effect.succeed(value)
             : Effect.map(
-                Effect.flatMap(current(value.session, value.cwd), (registry) =>
-                  answer(registry, value, warn),
-                ),
+                Effect.flatMap(registryFor(value), (registry) => answer(registry, value, warn)),
                 (result) => ({ ...value, result }),
               ),
         { stage: "extend", timeout: Duration.hours(1) },

@@ -150,12 +150,14 @@ describe("a Reply with tool calls", () => {
           {
             session: S1,
             cwd: "/tmp/w",
+            off: [],
             call: { id: "call_1", name: "lpstat", input: { printer: "hp" } },
             result: null,
           },
           {
             session: S1,
             cwd: "/tmp/w",
+            off: [],
             call: { id: "call_2", name: "cancel", input: {} },
             result: null,
           },
@@ -495,6 +497,7 @@ describe("the request hook", () => {
           cwd: "/tmp/w",
           model: fable,
           last: values[0]?.entries.at(-1)?.seq,
+          off: [],
           system: [],
           tools: [],
           entries: [],

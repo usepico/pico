@@ -28,14 +28,14 @@ export const renderRequest = (
   model: ModelRef,
   entries: ReadonlyArray<LoopEntry>,
   last: Seq,
-  without: ReadonlyArray<PluginName>,
+  off: ReadonlyArray<PluginName>,
 ) =>
   Effect.gen(function* () {
     const passed = identities(entries);
     const request = yield* Hooks.run(
       LoopApi.hooks.request,
-      { session, cwd, model, last, system: [], tools: [], entries },
-      { without },
+      { session, cwd, model, last, off, system: [], tools: [], entries },
+      { without: off },
     );
     const added = addedBelow(passed, request.entries, last);
     if (added !== undefined)

@@ -68,10 +68,11 @@ export const driveRun = (run: Run, next: (run: Run) => Effect.Effect<void>, held
 
   const answerCall = (cwd: string, { id, name, input }: CallPart) =>
     Effect.gen(function* () {
+      const off = yield* pluginsOff(session);
       const { result } = yield* Hooks.run(
         LoopApi.hooks["tool-call"],
-        { session, cwd, call: { id, name, input }, result: null },
-        { without: yield* pluginsOff(session) },
+        { session, cwd, off, call: { id, name, input }, result: null },
+        { without: off },
       );
       const { failed, text, action, output, images } = result ?? {
         failed: true,

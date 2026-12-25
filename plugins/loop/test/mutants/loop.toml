@@ -526,8 +526,8 @@ catcher = { test = 'plugins/loop/src/run/tool-calls.test.ts', title = "carry the
 [[mutant]]
 id = "loop: the tool-call hook gets no cwd"
 file = 'plugins/loop/src/run/run.ts'
-find = '{ session, cwd, call: { id, name, input }, result: null }'
-replace = '{ session, cwd: "", call: { id, name, input }, result: null }'
+find = '{ session, cwd, off, call: { id, name, input }, result: null }'
+replace = '{ session, cwd: "", off, call: { id, name, input }, result: null }'
 catcher = { test = 'plugins/loop/src/run/tool-calls.test.ts', title = "carry the session's working directory as cwd on every request and call of a run, and of the run a restart resumes" }
 
 [[mutant]]
@@ -589,8 +589,10 @@ id = "loop: the tool-call hook's value has no cwd"
 file = 'plugins/loop/src/api.ts'
 find = '''
         cwd: Schema.String,
+        off: Schema.Array(PluginName),
         call: Schema.Struct({ id: ToolCallId, name: ToolName, input: Schema.Json }),'''
 replace = '''
+        off: Schema.Array(PluginName),
         call: Schema.Struct({ id: ToolCallId, name: ToolName, input: Schema.Json }),'''
 catcher = { test = 'plugins/loop/src/run/tool-calls.test.ts', harness = 'typecheck', lines = [
   '                  seen.push(["tool-call", value.cwd]);',
@@ -1326,12 +1328,12 @@ file = 'plugins/loop/src/request/render.ts'
 find = '''
     const request = yield* Hooks.run(
       LoopApi.hooks.request,
-      { session, cwd, model, last, system: [], tools: [], entries },
-      { without },
+      { session, cwd, model, last, off, system: [], tools: [], entries },
+      { without: off },
     );'''
 replace = '''
     const request = yield* Effect.succeed(
-      { session, cwd, model, last, system: [], tools: [], entries },
+      { session, cwd, model, last, off, system: [], tools: [], entries },
     );'''
 catcher = { test = 'plugins/loop/src/request/render.test.ts', title = 'renders what the next run sends: its request has the same model, system, tools and cache key, and the rendered messages then the new input' }
 
@@ -1393,8 +1395,8 @@ catcher = { test = 'plugins/loop/src/request/render.test.ts', title = 'answers N
 [[mutant]]
 id = "loop: the request hook's last is one below the session's newest seq"
 file = 'plugins/loop/src/request/render.ts'
-find = '{ session, cwd, model, last, system: [], tools: [], entries }'
-replace = '{ session, cwd, model, last: (last - 1) as Seq, system: [], tools: [], entries }'
+find = '{ session, cwd, model, last, off, system: [], tools: [], entries }'
+replace = '{ session, cwd, model, last: (last - 1) as Seq, off, system: [], tools: [], entries }'
 catcher = { test = 'plugins/loop/src/request/request.test.ts', title = "are the session's loop entries in the transcript, in seq order, last is the newest one's seq, and the value has no messages" }
 
 [[mutant]]
@@ -1971,7 +1973,7 @@ catcher = { test = 'plugins/loop/src/send-images.test.ts', title = 'writes the r
 id = "loop: a request runs the handlers of plugins that are off"
 file = 'plugins/loop/src/request/render.ts'
 find = '''
-      { without },
+      { without: off },
 '''
 replace = ''
 catcher = { test = 'plugins/loop/src/plugins-off.test.ts', title = "handles no request, reply or tool call of that session, while other plugins do, and handles those of another session" }
@@ -2001,7 +2003,7 @@ catcher = { test = 'plugins/loop/src/plugins-off.test.ts', title = "handles no r
 [[mutant]]
 id = "loop: the tool-call hook runs the handlers of plugins that are off"
 file = 'plugins/loop/src/run/run.ts'
-find = '{ without: yield* pluginsOff(session) },'
+find = '{ without: off },'
 replace = '{},'
 catcher = { test = 'plugins/loop/src/plugins-off.test.ts', title = "handles no request, reply or tool call of that session, while other plugins do, and handles those of another session" }
 
@@ -2086,3 +2088,26 @@ file = 'plugins/loop/src/index.ts'
 find = 'run: ({ session }) => pluginsOff(session)'
 replace = 'run: () => Effect.succeed([])'
 catcher = { test = 'plugins/loop/src/plugins-off.test.ts', title = "handles no request, reply or tool call of that session, while other plugins do, and handles those of another session" }
+
+[[mutant]]
+id = "loop: the request hook's value says no plugin is off"
+file = 'plugins/loop/src/request/render.ts'
+find = '{ session, cwd, model, last, off, system: [], tools: [], entries }'
+replace = '{ session, cwd, model, last, off: [], system: [], tools: [], entries }'
+catcher = { test = 'plugins/loop/src/plugins-off.test.ts', title = "is in off of the request and the tool call other plugins handle, and off is in neither the request the model gets nor a render" }
+
+[[mutant]]
+id = "loop: the tool-call hook's value says no plugin is off"
+file = 'plugins/loop/src/run/run.ts'
+find = '{ session, cwd, off, call: { id, name, input }, result: null }'
+replace = '{ session, cwd, off: [], call: { id, name, input }, result: null }'
+catcher = { test = 'plugins/loop/src/plugins-off.test.ts', title = "is in off of the request and the tool call other plugins handle, and off is in neither the request the model gets nor a render" }
+
+[[mutant]]
+id = "loop: render has 5 seconds"
+file = 'plugins/loop/src/api.ts'
+find = """
+      timeout: Duration.seconds(30),
+"""
+replace = ""
+catcher = { test = 'plugins/profiles/src/define.test.ts', title = "that take 2.9 seconds to arrive reach pico/loop/render" }

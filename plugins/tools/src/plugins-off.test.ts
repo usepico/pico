@@ -1,8 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { Actions, Hooks } from "@usepico/kernel-api";
+import { Actions, Hooks, type PluginName } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
-import { called, said, toolNamesIn } from "@usepico/pi/testing";
+import { fable } from "@usepico/models/testing";
+import { called, said, systemIn, toolNamesIn } from "@usepico/pi/testing";
 import { ToolsApi } from "@usepico/tools/api";
 import {
   ask,
@@ -23,6 +24,144 @@ const failureOf = <A, E extends { readonly message: string }, R>(call: Effect.Ef
     result._tag === "Failure" ? result.failure.message : "answered",
   );
 
+const adding = [called("call_1", "todo_add", { title: "买纸" })];
+
+// acme/todo, which also adds a system part to each request, and an off handler that answers each of
+// lookups in turn, then that no plugin is off.
+const lookingUp = (...lookups: ReadonlyArray<ReadonlyArray<PluginName> | "fails">) => {
+  const { definition, titles } = todoPlugin();
+  let ran = 0;
+  const talking: typeof definition = {
+    ...definition,
+    setup: (settings) =>
+      Effect.tap(definition.setup(settings), () =>
+        Hooks.on(
+          LoopApi.hooks.request,
+          (request) =>
+            Effect.succeed({
+              ...request,
+              system: [...request.system, { priority: 100, text: "Keep the todos." }],
+            }),
+          { stage: "extend" },
+        ),
+      ),
+  };
+  const more = Hooks.on(
+    LoopApi.hooks.off,
+    (value) =>
+      Effect.suspend(() => {
+        const plugins = lookups[ran++] ?? [];
+        return plugins === "fails"
+          ? Effect.fail("the disk is full")
+          : Effect.succeed({ ...value, plugins });
+      }),
+    { stage: "extend" },
+  );
+  return { talking, titles, ran: () => ran, more };
+};
+
+describe("one lookup of the plugins that are off", () => {
+  it.effect(
+    "decides a plugin's system text and tools together in a render, which leaves it out",
+    () =>
+      Effect.gen(function* () {
+        const { talking, ran, more } = lookingUp([TodoApi.name]);
+        const { result } = yield* withKernel(
+          [],
+          [talking],
+          Effect.gen(function* () {
+            yield* Actions.call(LoopApi.actions.create, { id: S1, cwd: "/tmp/w", model: fable });
+            return yield* Actions.call(LoopApi.actions.render, { session: S1 });
+          }),
+          { more },
+        );
+        expect(result).toStrictEqual({
+          model: fable,
+          system: [],
+          tools: [],
+          messages: [],
+          cacheKey: S1,
+          through: expect.any(Number),
+        });
+        expect(ran()).toBe(1);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("decides a plugin's system text and tools together in the request a run sends", () =>
+    Effect.gen(function* () {
+      const { talking, ran, more } = lookingUp([TodoApi.name]);
+      const { bodies } = yield* withKernel(
+        [[said("好")]],
+        [talking],
+        Effect.andThen(ask("记一下"), until(S1, runEnds(1))),
+        { more },
+      );
+      expect(bodies.map((body) => [systemIn(body), toolNamesIn(body)])).toStrictEqual([[[], []]]);
+      expect(ran()).toBe(1);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("made for a tool call keeps the tool of a plugin it lists from running", () =>
+    Effect.gen(function* () {
+      const { talking, titles, ran, more } = lookingUp([], [TodoApi.name]);
+      const { result, bodies } = yield* withKernel(
+        [adding, [said("不行")]],
+        [talking],
+        Effect.andThen(ask("记一下"), until(S1, runEnds(1))),
+        { more },
+      );
+      expect(bodies.map(toolNamesIn)).toStrictEqual([
+        ["todo_add", "tool_search", "tool_run"],
+        ["todo_add", "tool_search", "tool_run"],
+      ]);
+      expect(toolResults(result)).toStrictEqual([
+        { call: "call_1", failed: true, text: expect.stringContaining("todo_add") },
+      ]);
+      expect(titles).toStrictEqual([]);
+      expect(ran()).toBe(3);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "that fails ends the run Failed: before a request goes out when it is the request's, and before the tool runs when it is the call's",
+    () =>
+      Effect.gen(function* () {
+        const running = ({ talking, more, titles, ran }: ReturnType<typeof lookingUp>) =>
+          Effect.map(
+            withKernel([adding], [talking], Effect.andThen(ask("记一下"), until(S1, runEnds(1))), {
+              more,
+            }),
+            ({ result, bodies }) => ({
+              end: result.at(-1)?.data,
+              results: toolResults(result),
+              requests: bodies.length,
+              titles,
+              ran: ran(),
+            }),
+          );
+        const failed = {
+          end: {
+            _tag: "Failed",
+            error:
+              "the hook pico/loop/off failed, because the handler of test/ui failed; the details are in pico's log",
+          },
+          results: [],
+          titles: [],
+        };
+        expect(yield* running(lookingUp("fails"))).toStrictEqual({
+          ...failed,
+          requests: 0,
+          ran: 1,
+        });
+        expect(yield* running(lookingUp([], "fails"))).toStrictEqual({
+          ...failed,
+          requests: 1,
+          ran: 2,
+        });
+      }).pipe(Effect.scoped),
+  );
+});
+
 describe("the tools of a plugin that is off for a session", () => {
   it.effect(
     "are not in its requests, do not run when its model calls them, and are unknown to run and search, while another plugin's tools stay",
@@ -30,7 +169,7 @@ describe("the tools of a plugin that is off for a session", () => {
       Effect.gen(function* () {
         const { definition, titles } = todoPlugin();
         const { result, bodies } = yield* withKernel(
-          [[called("call_1", "todo_add", { title: "买纸" })], [said("好")]],
+          [adding, [said("好")]],
           [definition, mailPlugin()],
           Effect.gen(function* () {
             yield* ask("记一下");

@@ -76,6 +76,7 @@ export const ToolsApi = Plugin.api("pico/tools", {
     search: Action.query({
       description:
         "Search a session's tools, the ones run takes, by words. Answers every match, best first, each with its name, description and input JSON Schema without context fields; a tool named exactly the query comes first. tool_search covers only the deferred ones and answers the first 5.",
+      timeout: Duration.seconds(30),
       input: Schema.Struct({
         ...Where,
         query: Schema.String,
@@ -86,7 +87,7 @@ export const ToolsApi = Plugin.api("pico/tools", {
   hooks: {
     expose: Hook.define({
       description:
-        "Runs for each model request and tool call of a session, and each run, search and pico/loop/render, to collect the tools the session's model may call, as groups; groups starts empty. No handler of a plugin pico/loop/plugins-off lists for the session runs. A tool takes its input schema from its action, and its description too unless it gives its own, so describe the action for the model that calls it. Extend handlers append groups of their own tools; filter handlers may drop groups, or tools from a group. A tool name that another tool has, that is not valid, or that is tool_search or tool_run is renamed after its action, and a repeated group name gets a number.",
+        "Runs for each model request and tool call of a session, and each run, search and pico/loop/render, to collect the tools the session's model may call, as groups; groups starts empty. No handler of a plugin that is off for the session runs: off of the request or tool-call hook's value lists those plugins, and pico/loop/plugins-off for run and search. A tool takes its input schema from its action, and its description too unless it gives its own, so describe the action for the model that calls it. Extend handlers append groups of their own tools; filter handlers may drop groups, or tools from a group. A tool name that another tool has, that is not valid, or that is tool_search or tool_run is renamed after its action, and a repeated group name gets a number.",
       value: Schema.Struct({
         session: SessionId,
         cwd: Schema.String,

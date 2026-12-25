@@ -4,7 +4,9 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Logger from "effect/Logger";
 import * as TestClock from "effect/testing/TestClock";
-import { Hooks, Plugin } from "@usepico/kernel-api";
+import type { Script } from "@usepico/kernel/testing";
+import { Actions, Hooks, Plugin } from "@usepico/kernel-api";
+import { LoopApi } from "@usepico/loop/api";
 import { said, toolNamesIn } from "@usepico/pi/testing";
 import { ProfilesApi } from "@usepico/profiles/api";
 import { ToolsApi } from "@usepico/tools/api";
@@ -59,6 +61,28 @@ const hangingKit = (when: "always" | "while filtering") =>
         }),
     });
     return { definition, hanging };
+  });
+
+// Assigns S1 a profile that hides the tools of acme/shell and runs call, while each run of the define
+// hook takes 2.9 seconds.
+const waitingFor = <A>(call: Script<A>) =>
+  Effect.gen(function* () {
+    const passing = Effect.andThen(untilSleeping(2900), TestClock.adjust(2900));
+    const patiently = <A>(script: Script<A>) =>
+      Effect.flatMap(Effect.forkChild(script), (answer) =>
+        Effect.raceFirst(Fiber.join(answer), Effect.forever(passing)),
+      );
+    return yield* withKernel(
+      yield* tempDir,
+      [[said("好")]],
+      { profiles: { worker: { deny: ["acme/shell/*"] } } },
+      [kitPlugin((all) => Effect.delay(Effect.succeed(all), 2900)), ...withTools],
+      Effect.gen(function* () {
+        yield* turn(S1, 1);
+        yield* patiently(assign(S1, "worker"));
+        return yield* patiently(call);
+      }),
+    );
   });
 
 describe("the profiles plugins define", () => {
@@ -153,6 +177,29 @@ describe("the profiles plugins define", () => {
         expect(requests.map(({ session }) => session)).toStrictEqual([S2]);
         expect(bodies).toHaveLength(1);
       }).pipe(Effect.scoped),
+  );
+
+  it.effect("that take 2.9 seconds to arrive reach pico/loop/render", () =>
+    Effect.gen(function* () {
+      const { result } = yield* waitingFor(Actions.call(LoopApi.actions.render, { session: S1 }));
+      expect(result).toMatchObject({ tools: [{ name: "notes_read" }, { name: "notes_write" }] });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("that take 2.9 seconds to arrive reach pico/tools/search", () =>
+    Effect.gen(function* () {
+      const { result } = yield* waitingFor(
+        Actions.call(ToolsApi.actions.search, {
+          session: S1,
+          cwd: "/tmp/w",
+          query: "notes shell",
+        }),
+      );
+      expect(result.map(({ name }) => name).toSorted()).toStrictEqual([
+        "notes_read",
+        "notes_write",
+      ]);
+    }).pipe(Effect.scoped),
   );
 
   it.effect(

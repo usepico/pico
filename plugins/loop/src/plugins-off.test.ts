@@ -86,31 +86,43 @@ const printPlugin = () => {
 type Off = Effect.Effect<ReadonlyArray<PluginName>, string>;
 
 // An off handler of test/ui that appends what `now` holds for the session, beside a request handler
-// of test/ui that adds a system part.
+// of test/ui that adds a system part. told keeps off of each request and tool call test/ui handles.
 const switching = () => {
   const now = new Map<SessionId, Off>();
+  const told: Array<ReadonlyArray<PluginName>> = [];
   const more = () =>
-    Effect.andThen(
-      Hooks.on(
-        LoopApi.hooks.off,
-        (value) =>
-          Effect.map(now.get(value.session) ?? Effect.succeed([]), (off) => ({
-            ...value,
-            plugins: [...value.plugins, ...off],
-          })),
-        { stage: "extend" },
-      ),
-      Hooks.on(
-        LoopApi.hooks.request,
-        (request) =>
-          Effect.succeed({
-            ...request,
-            system: [...request.system, { priority: 200, text: "Be brief." }],
-          }),
-        { stage: "extend" },
-      ),
+    Effect.all(
+      [
+        Hooks.on(
+          LoopApi.hooks.off,
+          (value) =>
+            Effect.map(now.get(value.session) ?? Effect.succeed([]), (off) => ({
+              ...value,
+              plugins: [...value.plugins, ...off],
+            })),
+          { stage: "extend" },
+        ),
+        Hooks.on(
+          LoopApi.hooks.request,
+          (request) =>
+            Effect.sync(() => {
+              told.push(request.off);
+              return {
+                ...request,
+                system: [...request.system, { priority: 200, text: "Be brief." }],
+              };
+            }),
+          { stage: "extend" },
+        ),
+        Hooks.on(
+          LoopApi.hooks["tool-call"],
+          (value) => Effect.sync(() => (told.push(value.off), value)),
+          { stage: "extend" },
+        ),
+      ],
+      { discard: true },
     );
-  return { now, more };
+  return { now, told, more };
 };
 
 const printOff: Off = Effect.succeed([PrintApi.name]);
@@ -209,6 +221,32 @@ describe("a plugin the off hook lists for a session", () => {
           { call: "call_1", failed: true, text: "no plugin ran the tool print" },
         ]);
         expect(next.system).toStrictEqual(["Be brief."]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "is in off of the request and the tool call other plugins handle, and off is in neither the request the model gets nor a render",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        const { now, told, more } = switching();
+        const { sent, rendered } = yield* asUi(
+          models,
+          Effect.gen(function* () {
+            yield* say(S1, I1);
+            const first = yield* nextRequest(models);
+            now.set(S1, printOff);
+            yield* reply(first, print);
+            const { input } = yield* answer(models, text("好"));
+            yield* until(S1, runEnds(1));
+            return { sent: input, rendered: yield* Actions.call(render, { session: S1 }) };
+          }),
+          { more },
+        );
+        expect(told).toStrictEqual([[], ["acme/print"], ["acme/print"], ["acme/print"]]);
+        const keys = ["cacheKey", "messages", "model", "system", "tools"];
+        expect(Object.keys(sent).toSorted()).toStrictEqual(keys);
+        expect(Object.keys(rendered).toSorted()).toStrictEqual([...keys, "through"].toSorted());
       }).pipe(Effect.scoped),
   );
 

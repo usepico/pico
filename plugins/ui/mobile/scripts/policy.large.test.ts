@@ -1,7 +1,8 @@
+import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { webkit } from "playwright";
+import { chromium, webkit } from "playwright";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { build } from "@usepico/ui-mobile/build";
 
@@ -13,7 +14,9 @@ beforeAll(async () => {
 afterAll(() => rm(dir, { recursive: true, force: true }));
 
 it("lets the page dial a relay on any host over wss:// and one on this machine over ws://, and nothing else", async () => {
-  await using browser = await webkit.launch();
+  // Not every CI job installs WebKit, the engine of the app.
+  const engine = existsSync(webkit.executablePath()) ? webkit : chromium;
+  await using browser = await engine.launch();
   const site = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
@@ -26,15 +29,20 @@ it("lets the page dial a relay on any host over wss:// and one on this machine o
     );
     await page.goto(site.url.href);
     const refused = await page.evaluate(
-      (urls) =>
-        urls.filter((url) => {
+      async (urls) => {
+        const found: Array<string> = [];
+        document.addEventListener("securitypolicyviolation", ({ blockedURI }) =>
+          found.push(new URL(blockedURI).origin),
+        );
+        for (const url of urls)
           try {
             new WebSocket(url);
-            return false;
           } catch {
-            return true;
+            // WebKit throws for a refused URL, and Chromium does not.
           }
-        }),
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        return found;
+      },
       [
         "wss://relay.invalid",
         "wss://relay.invalid:8443",

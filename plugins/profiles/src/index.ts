@@ -6,7 +6,7 @@ import { ActionFailed, Hooks, Paths, Plugin } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { ToolsApi } from "@usepico/tools/api";
 import type { SessionId } from "@usepico/transcript/api";
-import { ProfilesApi } from "./api.ts";
+import { type Profile, ProfilesApi } from "./api.ts";
 import {
   ignoredWarning,
   invalidNotice,
@@ -62,55 +62,55 @@ export const profiles = Plugin.define(ProfilesApi, {
         }),
         Effect.cachedWithTTL((exit) => (Exit.isSuccess(exit) ? Duration.infinity : Duration.zero)),
       );
+      // The session may be assigned another profile, or deleted, while the profiles arrive.
+      const withProfile = <A>(
+        session: SessionId,
+        value: A,
+        change: (name: string, profile: Profile | undefined) => A,
+      ) => {
+        if (!assigned.has(session)) return Effect.succeed(value);
+        return Effect.map(collected, (profiles) => {
+          const name = assigned.get(session);
+          return name === undefined ? value : change(name, profiles.get(name));
+        });
+      };
       yield* Hooks.on(
         LoopApi.hooks.plugins,
-        (value) => {
-          const name = assigned.get(value.session);
-          if (name === undefined) return Effect.succeed(value);
-          return Effect.map(collected, (profiles) => {
-            const off = profiles.get(name)?.off ?? [];
+        (value) =>
+          withProfile(value.session, value, (_name, profile) => {
+            const off = profile?.off ?? [];
             return { ...value, plugins: value.plugins.filter((plugin) => !off.includes(plugin)) };
-          });
-        },
+          }),
         { stage: "filter" },
       );
       yield* Hooks.on(
         ToolsApi.hooks.expose,
-        (exposed) => {
-          const name = assigned.get(exposed.session);
-          if (name === undefined) return Effect.succeed(exposed);
-          return Effect.map(collected, (profiles): Exposed => {
-            const profile = profiles.get(name);
-            return {
-              ...exposed,
-              groups: exposed.groups.map((group) => ({
-                ...group,
-                tools: group.tools.filter(
-                  ({ action }) => profile !== undefined && visible(profile, action),
-                ),
-              })),
-            };
-          }).pipe(
+        (exposed) =>
+          withProfile<Exposed>(exposed.session, exposed, (_name, profile) => ({
+            ...exposed,
+            groups: exposed.groups.map((group) => ({
+              ...group,
+              tools: group.tools.filter(
+                ({ action }) => profile !== undefined && visible(profile, action),
+              ),
+            })),
+          })).pipe(
             Effect.catchCause(() => {
               const { session, cwd, plugins } = exposed;
               return Effect.succeed({ session, cwd, plugins, groups: [] });
             }),
-          );
-        },
+          ),
         { stage: "filter" },
       );
       yield* Hooks.on(
         LoopApi.hooks.request,
-        (request) => {
-          const name = assigned.get(request.session);
-          if (name === undefined) return Effect.succeed(request);
-          return Effect.map(collected, (profiles) => {
-            if (profiles.has(name)) return request;
+        (request) =>
+          withProfile(request.session, request, (name, profile) => {
+            if (profile !== undefined) return request;
             const reason = invalid.get(name);
             const text = reason === undefined ? undefinedNotice(name) : invalidNotice(name, reason);
             return { ...request, system: [...request.system, { priority: noticePriority, text }] };
-          });
-        },
+          }),
         { stage: "extend" },
       );
       yield* Hooks.on(

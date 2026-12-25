@@ -39,8 +39,12 @@ catcher = { test = 'plugins/profiles/src/filter.test.ts', title = 'keeps only th
 id = 'profiles: a session with no profile is filtered'
 file = 'plugins/profiles/src/index.ts'
 find = '''
-          if (name === undefined) return Effect.succeed(exposed);'''
-replace = ''
+        if (!assigned.has(session)) return Effect.succeed(value);
+        return Effect.map(collected, (profiles) => {
+          const name = assigned.get(session);'''
+replace = '''
+        return Effect.map(collected, (profiles) => {
+          const name = assigned.get(session) ?? "";'''
 catcher = { test = 'plugins/profiles/src/filter.test.ts', title = 'leaves out the tools whose action a deny pattern matches, eager and deferred, and shows a session with no profile every tool; a call to a tool it leaves out, by its name or through tool_run, fails and runs no action' }
 
 [[mutant]]
@@ -53,7 +57,7 @@ catcher = { test = 'plugins/profiles/src/define.test.ts', title = 'filters like 
 [[mutant]]
 id = 'profiles: a profile that is not defined gets no notice'
 file = 'plugins/profiles/src/index.ts'
-find = 'if (profiles.has(name)) return request;'
+find = 'if (profile !== undefined) return request;'
 replace = 'return request;'
 catcher = { test = 'plugins/profiles/src/define.test.ts', title = 'filters like a pico.toml profile while the plugin that appends it is on, and leaves the session no tools and a notice while it is off' }
 
@@ -248,18 +252,14 @@ catcher = { test = 'plugins/profiles/src/off.test.ts', title = "changes nothing 
 [[mutant]]
 id = "profiles: a session whose profiles arrive late runs with no plugin off"
 file = 'plugins/profiles/src/index.ts'
-find = '''
-          return Effect.map(collected, (profiles) => {
-            const off ='''
-replace = '''
-          return Effect.map(Effect.orElseSucceed(collected, () => new Map()), (profiles) => {
-            const off ='''
+find = 'return Effect.map(collected, (profiles) => {'
+replace = 'return Effect.map(Effect.orElseSucceed(collected, () => new Map()), (profiles) => {'
 catcher = { test = 'plugins/profiles/src/once.test.ts', title = 'again after they did not arrive within 3 seconds, which ends the run of a session with a profile Failed before a request goes out, while a session without one runs' }
 
 [[mutant]]
 id = "profiles: a session with no profile waits for the profiles to know which plugins are off"
 file = 'plugins/profiles/src/index.ts'
-find = 'if (name === undefined) return Effect.succeed(value);'
+find = 'if (!assigned.has(session)) return Effect.succeed(value);'
 replace = ''
 catcher = { test = 'plugins/profiles/src/once.test.ts', title = 'once in the life of a pico, for every assign, request, tool call, render and search, and not at all for a session with no profile' }
 
@@ -320,6 +320,28 @@ file = 'plugins/profiles/src/index.ts'
 find = 'const profiles = yield* collected;'
 replace = 'const profiles = yield* Effect.orElseSucceed(collected, () => new Map());'
 catcher = { test = 'plugins/profiles/src/once.test.ts', title = 'again after they did not arrive within 3 seconds, which fails an assign with that reason and gives the session no profile' }
+
+[[mutant]]
+id = 'profiles: the filter reads the profile from before the profiles arrived'
+file = 'plugins/profiles/src/index.ts'
+find = '''
+        return Effect.map(collected, (profiles) => {
+          const name = assigned.get(session);'''
+replace = '''
+        const name = assigned.get(session);
+        return Effect.map(collected, (profiles) => {'''
+catcher = { test = 'plugins/profiles/src/once.test.ts', title = 'once, and a call that waits for them goes by the profile assigned to its session meanwhile' }
+
+[[mutant]]
+id = 'profiles: a session deleted before the profiles arrived is filtered'
+file = 'plugins/profiles/src/index.ts'
+find = '''
+        return Effect.map(collected, (profiles) => {
+          const name = assigned.get(session);'''
+replace = '''
+        const name = assigned.get(session);
+        return Effect.map(collected, (profiles) => {'''
+catcher = { test = 'plugins/profiles/src/once.test.ts', title = 'once, and a call that waits for them goes by no profile when its session is deleted meanwhile' }
 
 # invalid: mutants of a table in pico.toml that is written wrong
 

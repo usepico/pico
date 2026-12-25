@@ -5,11 +5,14 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
+import type { Script } from "@usepico/kernel/testing";
 import { Action, Actions, Hooks, Plugin } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
+import { fable } from "@usepico/models/testing";
 import { called, said, toolNamesIn } from "@usepico/pi/testing";
 import { ProfilesApi } from "@usepico/profiles/api";
 import { ToolsApi } from "@usepico/tools/api";
+import type { SessionId } from "@usepico/transcript/api";
 import {
   assign,
   countingKit,
@@ -45,6 +48,51 @@ const assignedBefore = Effect.gen(function* () {
   );
   return dir;
 });
+
+const pluginsOn = (session: SessionId) => Actions.call(LoopApi.actions["plugins-on"], { session });
+
+// Starts a call for S1, whose handler of pico/profiles the kernel gives 10 seconds, and waits until it
+// waits for the profiles.
+const asking = Effect.tap(Effect.forkChild(pluginsOn(S1)), () => untilSleeping(10_000));
+
+// Runs script in a pico where S1 has the profile `had` and a call for S2 has asked for the profiles,
+// which `arrive` lets arrive.
+const whileArriving = <A>(had: string, script: (arrive: Effect.Effect<unknown>) => Script<A>) =>
+  Effect.gen(function* () {
+    const dir = yield* tempDir;
+    const table = { profiles: { ...settings.profiles, open: {} } };
+    yield* withKernel(
+      dir,
+      [],
+      table,
+      [],
+      Effect.gen(function* () {
+        yield* Actions.call(LoopApi.actions.create, { id: S1, cwd: "/tmp/w", model: fable });
+        yield* Actions.call(LoopApi.actions.archive, { session: S1, archived: true });
+        yield* assign(S1, had);
+        yield* assign(S2, had);
+      }),
+    );
+    const collecting = yield* Deferred.make<void>();
+    const go = yield* Deferred.make<void>();
+    const kit = countingKit(() =>
+      Effect.andThen(Deferred.succeed(collecting, undefined), Deferred.await(go)),
+    );
+    yield* withKernel(
+      dir,
+      [],
+      table,
+      [kit.definition, ...withTools],
+      Effect.gen(function* () {
+        const first = yield* Effect.forkChild(pluginsOn(S2));
+        yield* Deferred.await(collecting);
+        yield* TestClock.adjust("1 second");
+        yield* script(Deferred.succeed(go, undefined));
+        yield* Fiber.join(first);
+      }),
+    );
+    expect(kit.runs()).toBe(1);
+  }).pipe(Effect.scoped);
 
 const briefly = { timeout: Duration.seconds(1) };
 
@@ -206,6 +254,37 @@ describe("the profiles are collected", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "once, and a call that waits for them goes by the profile assigned to its session meanwhile",
+    () =>
+      whileArriving("open", (arrive) =>
+        Effect.gen(function* () {
+          const assigning = yield* Effect.forkChild(assign(S1, "worker"));
+          // An assign has 5 seconds.
+          yield* untilSleeping(5000);
+          yield* Effect.yieldNow;
+          const asked = yield* asking;
+          yield* arrive;
+          expect(yield* Fiber.join(assigning)).toStrictEqual({ _tag: "Assigned" });
+          expect(yield* Fiber.join(asked)).not.toContain(ShellApi.name);
+        }),
+      ),
+  );
+
+  it.effect(
+    "once, and a call that waits for them goes by no profile when its session is deleted meanwhile",
+    () =>
+      whileArriving("worker", (arrive) =>
+        Effect.gen(function* () {
+          const asked = yield* asking;
+          const deleted = yield* Actions.call(LoopApi.actions.delete, { session: S1 });
+          expect(deleted).toStrictEqual({ _tag: "Deleted" });
+          yield* arrive;
+          expect(yield* Fiber.join(asked)).toContain(ShellApi.name);
+        }),
+      ),
+  );
+
   it.effect("again for the next assign when the only one that waited for them has timed out", () =>
     Effect.gen(function* () {
       const waiting = yield* Deferred.make<void>();
@@ -257,6 +336,7 @@ describe("a define handler that calls an action", () => {
       Effect.gen(function* () {
         const loading = yield* Deferred.make<void>();
         const go = yield* Deferred.make<void>();
+        let runs = 0;
         const loader = Plugin.define(LoaderApi, {
           requires: [ProfilesApi],
           setup: () =>
@@ -264,10 +344,13 @@ describe("a define handler that calls an action", () => {
               Hooks.on(
                 ProfilesApi.hooks.define,
                 (all) =>
-                  Effect.map(Actions.call(LoaderApi.actions.load, {}), (name) => [
-                    ...all,
-                    { ...readOnly, name },
-                  ]),
+                  Effect.suspend(() => {
+                    runs++;
+                    return Effect.map(Actions.call(LoaderApi.actions.load, {}), (name) => [
+                      ...all,
+                      { ...readOnly, name },
+                    ]);
+                  }),
                 { stage: "extend" },
               ),
               {
@@ -307,6 +390,7 @@ describe("a define handler that calls an action", () => {
           }),
         );
         expect(result).toStrictEqual([timedOut, { _tag: "Assigned" }, { _tag: "Assigned" }]);
+        expect(runs).toBe(1);
       }).pipe(Effect.scoped),
   );
 });

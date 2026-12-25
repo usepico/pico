@@ -184,7 +184,7 @@ layer(Layer.mergeAll(BuiltTestApp.layer, FirstParty.layer), {
         yield* settled(statusOf(next), (status) => status === "Connected");
         yield* click(conversation(next, a).unsent, "Retry");
         yield* promise(() => conversation(next, a).unsent.waitFor({ state: "detached" }));
-        yield* settled(inputsOf(home.home, a), (inputs) => inputs.length === 1);
+        yield* settled(kept(next), ({ drafts }) => drafts.length === 0);
         yield* quit(next);
 
         const proxy = yield* droppingProxy(home.home);

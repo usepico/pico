@@ -1,6 +1,6 @@
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import { Hooks, Kernel, KernelApi, Plugin } from "@usepico/kernel-api";
+import { Actions, Hooks, Kernel, KernelApi, Plugin } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import type { SessionId } from "@usepico/transcript/api";
 import { answer } from "./answer.ts";
@@ -12,7 +12,7 @@ import { runByName, searchAll } from "./run.ts";
 type Request = typeof LoopApi.hooks.request.value.Type;
 
 export const tools = Plugin.define(ToolsApi, {
-  requires: [KernelApi],
+  requires: [KernelApi, LoopApi],
   setup: () =>
     Effect.gen(function* () {
       const warned = new Set<string>();
@@ -24,7 +24,12 @@ export const tools = Plugin.define(ToolsApi, {
         });
       const current = (session: SessionId, cwd: string) =>
         Effect.gen(function* () {
-          const { groups } = yield* Hooks.run(ToolsApi.hooks.expose, { session, cwd, groups: [] });
+          const without = yield* Actions.call(LoopApi.actions["plugins-off"], { session });
+          const { groups } = yield* Hooks.run(
+            ToolsApi.hooks.expose,
+            { session, cwd, groups: [] },
+            { without },
+          );
           const { registry, warnings } = registryOf(groups, yield* Kernel.catalog);
           yield* Effect.forEach(warnings, warn, { discard: true });
           return registry;

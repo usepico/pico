@@ -663,3 +663,21 @@ replace = '''
       description:
         "What the model reads as'''
 catcher = { test = 'plugins/files/src/readers.test.ts', title = "ends with what the readers read, in the order read asks them, and the model's read of a converted file stores its path without a tag" }
+
+# off: mutants of the plugins that are off for a session
+
+[[mutant]]
+id = "tools: expose runs the handlers of plugins that are off"
+file = 'plugins/tools/src/index.ts'
+find = """
+            { without },
+"""
+replace = ""
+catcher = { test = 'plugins/tools/src/plugins-off.test.ts', title = "are not in its requests, do not run when its model calls them, and are unknown to run and search, while another plugin's tools stay" }
+
+[[mutant]]
+id = "tools: an off hook that fails turns no plugin off"
+file = 'plugins/tools/src/index.ts'
+find = 'yield* Actions.call(LoopApi.actions["plugins-off"], { session })'
+replace = 'yield* Effect.orElseSucceed(Actions.call(LoopApi.actions["plugins-off"], { session }), () => [])'
+catcher = { test = 'plugins/tools/src/plugins-off.test.ts', title = "stay hidden with every other tool when the off hook fails: run and search fail" }

@@ -1,0 +1,163 @@
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import type * as Workflow from "effect/workflow/Workflow";
+import {
+  Action,
+  type HandlerServices,
+  Hook,
+  Hooks,
+  type Kernel,
+  Plugin,
+  type Uses,
+} from "@usepico/kernel-api";
+import {
+  type EngineServices,
+  type PayloadSchema,
+  type PlainSchema,
+  Registration,
+} from "./registration.ts";
+
+export const listLimit = 100;
+
+const Ulid = Schema.String.check(
+  Schema.isPattern(/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/u, {
+    expected: "a ULID, 26 uppercase Crockford base32 characters starting with 0-7",
+  }),
+);
+
+const EndStatus = Schema.Literals(["succeeded", "failed", "interrupted"]);
+export type EndStatus = typeof EndStatus.Type;
+
+const Status = Schema.Union([Schema.Literal("running"), EndStatus]);
+
+const times = {
+  started: Schema.Int.annotate({ description: "In epoch milliseconds" }),
+  ended: Schema.NullOr(Schema.Int).annotate({
+    description: "In epoch milliseconds; null while it is running",
+  }),
+};
+
+const outcome = {
+  status: Status,
+  result: Schema.Json,
+  error: Schema.Json.annotate({
+    description:
+      "Why it failed: the error its schema declares, or the message of any other failure; null when it did not fail",
+  }),
+  ...times,
+};
+
+const Step = Schema.Struct({ name: Schema.String, attempt: Schema.Int, ...outcome });
+export type Step = typeof Step.Type;
+
+const Summary = Schema.Struct({
+  id: Schema.String,
+  automation: Schema.String,
+  parent: Schema.NullOr(Schema.String),
+  status: Status,
+  ...times,
+});
+export type Summary = typeof Summary.Type;
+
+const Execution = Schema.Struct({
+  ...Summary.fields,
+  ...outcome,
+  payload: Schema.Json,
+  steps: Schema.Array(Step),
+});
+export type Execution = typeof Execution.Type;
+
+const Started = Schema.TaggedStruct("Started", {});
+const Duplicate = Schema.TaggedStruct("Duplicate", {});
+const NoAutomation = Schema.TaggedStruct("NoAutomation", {});
+const Interrupting = Schema.TaggedStruct("Interrupting", {});
+const AlreadyEnded = Schema.TaggedStruct("AlreadyEnded", { status: EndStatus });
+const NotFound = Schema.TaggedStruct("NotFound", {});
+
+export const AutomationApi = Plugin.api("pico/automation", {
+  hooks: {
+    define: Hook.define({
+      description: [
+        "Runs once when pico starts, to collect the automations plugins register. Register with Automation.define in setup, which appends to the value; the value holds functions, since pico/automation runs the bodies.",
+        "An automation is an Effect Workflow, its body and its crons. The workflow's tag, <your plugin>/<name> such as acme/ci/check, is the automation's name.",
+        "A second registration of a name, or a cron expression that does not parse or never comes due, is logged and refuses that registration; the others stand.",
+        "The body runs as your plugin: it may call the actions of the plugins yours requires, and it reaches other plugins only through actions, except that it runs another automation as a child with that workflow's own execute.",
+        "The body starts from the top again after a restart and after each wait for a DurableClock or a child. An Activity that finished then answers its saved result, found by its name, so do every effect in an Activity and give each a fixed name of its own.",
+        "An Activity that was cut by a crash or a stop of pico runs again from its start, and so does one still running beside a wait that ends; put a long Activity in a child to keep it from that.",
+        "A DurableClock wakes at the time it was set for, or when pico starts after it, up to half a second late.",
+        "A cron counts in the machine's time zone, and its payload function gets the due time. It first runs at the first due time after it is registered. When pico was off at later ones, it runs once, for the latest, when pico starts. A due time is skipped while the automation's cron run before it is still running.",
+      ].join(" "),
+      value: Schema.Array(Registration),
+      onFailure: "skip",
+    }),
+  },
+  actions: {
+    start: Action.command({
+      description:
+        "Start an execution of an automation. id is a ULID you choose: starting an id again starts nothing and answers Duplicate, so starting it again after a restart is safe, and a new id runs the automation again also for the same payload. Answers Started once the execution is saved, without waiting for its end, which get shows, and NoAutomation when no plugin that is on registers the automation. Fails when the payload does not match the automation's payload schema. Waits until pico/automation has started, so a handler of pico/kernel/started must fork this call.",
+      input: Schema.Struct({
+        id: Ulid,
+        automation: Schema.String.annotate({
+          description: "The tag of its workflow, such as acme/ci/check",
+        }),
+        payload: Schema.Json,
+      }),
+      output: Schema.Union([Started, Duplicate, NoAutomation]),
+    }),
+    get: Action.query({
+      description:
+        "Read one execution with its payload, result and steps, or null when no execution has this id. A step is one attempt of an Activity; steps come in the order they first started. An execution whose automation no plugin that is on registers stays running until the plugin is back.",
+      input: Schema.Struct({ execution: Schema.String }),
+      output: Schema.NullOr(Execution),
+    }),
+    list: Action.query({
+      description: `List the ${listLimit} newest executions, newest first, of every automation or of one. Children are in the list, with the id of the execution that started them as parent. The id of a cron run is <automation>@<its due time>.`,
+      input: Schema.Struct({ automation: Schema.optionalKey(Schema.String) }),
+      output: Schema.Array(Summary),
+    }),
+    interrupt: Action.command({
+      description:
+        "Stop an execution and every execution it started, also indirectly, except those started detached. Answers Interrupting once the request is saved, also when it was asked before, without waiting for the end: running steps are cut, the compensations of finished steps run, and the execution ends interrupted. One whose automation no plugin that is on registers stops when the plugin is back. An execution that ends before the request reaches it keeps that end.",
+      input: Schema.Struct({ execution: Schema.String }),
+      output: Schema.Union([Interrupting, AlreadyEnded, NotFound]),
+    }),
+  },
+});
+
+export interface Cron<Payload> {
+  readonly expression: string;
+  readonly payload: (at: Date) => Payload;
+}
+
+type PluginServices = HandlerServices | Kernel | Uses<string>;
+
+const define = <
+  Tag extends string,
+  Payload extends PayloadSchema,
+  Success extends PlainSchema,
+  Error extends PlainSchema,
+  R extends PluginServices | EngineServices | Workflow.Execution<Tag>,
+>(
+  workflow: Workflow.Workflow<Tag, Payload, Success, Error>,
+  run: (
+    payload: Payload["Type"],
+    execution: string,
+  ) => Effect.Effect<Success["Type"], Error["Type"], R>,
+  options: { readonly crons?: ReadonlyArray<Cron<Payload["Type"]>> } = {},
+) =>
+  Hooks.on(
+    AutomationApi.hooks.define,
+    (all) =>
+      Effect.map(Effect.context<Extract<R, PluginServices>>(), (own) => [
+        ...all,
+        {
+          workflow,
+          run: (payload: object, execution: string) =>
+            Effect.provideContext(run(payload, execution), own),
+          crons: options.crons ?? [],
+        } as unknown as Registration,
+      ]),
+    { stage: "extend" },
+  );
+
+export const Automation = { define };

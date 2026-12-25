@@ -52,8 +52,7 @@ const Message = UiSchema.TaggedEnum({
 
 const Cancel = Html.ref("Cancel", "button");
 
-// pico/server refuses the subscription while pico/relay is off, and Daemon starts a refused one again
-// only when asked to.
+// While pico/relay is off the subscription fails, which ends it also for a later connection.
 const lists = Stream.unwrap(
   Daemon.useSync((daemon) => daemon.subscribe(RelayApi.actions.watch, {})),
 ).pipe(
@@ -84,8 +83,7 @@ const settings = `[plugins."@usepico/relay"]
 enabled = true
 url = "wss://relay.example"`;
 
-const settingsHelp = (h: H, missing: string) => [
-  h.p.children(missing),
+const settingsHelp = (h: H) => [
   h.p.children(
     "In user/pico.toml in pico's home, this table must hold these lines, with your relay's address as url:",
   ),
@@ -129,9 +127,7 @@ const pairing = (h: H, code: typeof Code.Type) =>
           .children(`The link was not copied: ${code.copy.reason}`),
       code._tag === "Refused" &&
         h.p.class(styles.alert).attr("role", "alert").children(`No code was made: ${code.reason}`),
-      code._tag === "Refused" &&
-        !code.offline &&
-        settingsHelp(h, "A code needs the relay's address."),
+      code._tag === "Refused" && !code.offline && settingsHelp(h),
     );
 
 const phoneItem = (
@@ -279,8 +275,10 @@ export const PhonesView = Html.component({
     h.div.class(styles.page).children(
       List.match(model.list, {
         Loading: () => h.p.class(styles.muted).children("Loading…"),
-        RelayOff: () =>
-          settingsHelp(h, "A phone reaches pico through a relay, and pico/relay is not on."),
+        RelayOff: () => [
+          h.p.children("A phone reaches pico through a relay, and pico/relay is not on."),
+          ...settingsHelp(h),
+        ],
         Listed: ({ phones }) => [
           pairing(h, model.code),
           h.section

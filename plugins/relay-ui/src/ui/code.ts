@@ -3,7 +3,7 @@ import * as UiSchema from "effect/ui/UiSchema";
 import type { Device } from "@usepico/relay/api";
 import { Link } from "./commands.ts";
 
-const CopyState = UiSchema.TaggedEnum({
+export const CopyState = UiSchema.TaggedEnum({
   NotCopied: {},
   Copied: {},
   FailedCopy: { reason: Schema.String },
@@ -18,8 +18,6 @@ export const Code = UiSchema.TaggedEnum({
   Refused: { offline: Schema.Boolean, reason: Schema.String },
 });
 type Code = typeof Code.Type;
-
-export { CopyState };
 
 export const ended = (code: Code, why: string): Code => {
   switch (code._tag) {

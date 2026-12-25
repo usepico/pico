@@ -256,8 +256,11 @@ catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'shows the lin
 id = 'relay-ui: a code that was not made shows no lines for pico.toml'
 file = 'plugins/relay-ui/src/ui/phones.ts'
 find = '''
-settingsHelp(h, "A code needs the relay's address."),'''
-replace = 'null,'
+settingsHelp(h),
+    );'''
+replace = '''
+null,
+    );'''
 catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = "shows pico/relay's own reason and the lines for pico.toml when it makes no code, until pico comes back" }
 
 [[mutant]]

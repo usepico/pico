@@ -705,7 +705,7 @@ replace = ''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "is picked from the button's menu among the Features plugins offer that need no props, shows apart from the Panels, and changes to another from the menu of its name, which checks the one shown" }
 
 [[mutant]]
-id = "desktop build: a hidden sidebar is still drawn"
+id = "desktop build: Tab and a screen reader still reach a hidden sidebar"
 file = 'plugins/ui/desktop/scripts/build.ts'
 find = '''
   .pico-sidebar[hidden] { display: none; }

@@ -33,6 +33,13 @@ const swatch = "acme/swatch-a-ui/swatch";
 
 const shown = (window: Window) => promise(() => sidebar(window).isVisible());
 
+// A sidebar 0 px wide is not visible to Playwright, but Tab and a screen reader still reach it.
+const gone = (window: Window) =>
+  settled(
+    promise(() => sidebar(window).count()),
+    (n) => n === 0,
+  );
+
 // The width of the sidebar and of the first Panel, and where that Panel starts.
 const widths = (window: Window) =>
   Effect.gen(function* () {
@@ -49,6 +56,14 @@ const widthsAre = (window: Window, sidebar: number, panel: number) =>
   settled(
     widths(window),
     (now) => now.sidebar === sidebar && now.at === sidebar && now.panel === panel,
+  );
+
+// dockview hears of a new size in one frame and lays out for it in the next.
+const laidOut = ({ page }: Window) =>
+  promise(() =>
+    page.evaluate(async () => {
+      for (const _ of [1, 2]) await new Promise(requestAnimationFrame);
+    }),
   );
 
 const dragEdge = (window: Window, to: number) =>
@@ -109,13 +124,13 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
         yield* widthsAre(second, 310, 690);
         yield* promise(() => sidebar(second).getByRole("textbox", { name: "New todo" }).focus());
         yield* shortcut(second);
-        yield* settled(shown(second), (is) => !is);
+        yield* gone(second);
         yield* settled(boxOf(panel(second, 0)), ({ width }) => width === 1000);
         expect(yield* onToggle(second)).toBe(true);
 
         const third = yield* relaunched(second);
         yield* settled(boxOf(panel(third, 0)), ({ width }) => width === 1000);
-        expect(yield* promise(() => sidebar(third).count())).toBe(0);
+        yield* gone(third);
         yield* promise(() => sidebarToggle(third).click());
         yield* widthsAre(third, 310, 690);
         yield* promise(() => todoList(sidebar(third)).waitFor());
@@ -151,7 +166,7 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
         yield* promise(() => menu.waitFor());
         yield* server.stop;
         const without = yield* startServer(home, serverDir, [ui]);
-        yield* settled(shown(window), (is) => !is);
+        yield* gone(window);
         expect(yield* promise(() => menu.isVisible())).toBe(false);
         expect(yield* promise(() => sidebarToggle(window).isVisible())).toBe(false);
         yield* settled(boxOf(panel(window, 0)), ({ width }) => width === 1000);
@@ -164,7 +179,7 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
         yield* promise(() => name.click());
         yield* promise(() => menu.waitFor());
         yield* shortcut(window);
-        yield* settled(shown(window), (is) => !is);
+        yield* gone(window);
         expect(yield* promise(() => menu.isVisible())).toBe(false);
         expect(yield* onToggle(window)).toBe(true);
       }).pipe(Effect.scoped),
@@ -200,6 +215,7 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
           "dv-active-group",
         );
         yield* click(window.page.locator(".pico-spaces"), "Space 1");
+        yield* laidOut(window);
         const chip = yield* boxOf(
           window.page.getByRole("button", { name: "Space 2", exact: true }),
         );
@@ -214,7 +230,8 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
         yield* sidebarMenu(window, "Move to a Panel");
         yield* settled(panels(window), (all) => all[0]?.length === 2);
         expect(yield* panels(window)).toStrictEqual([[swatch, `${list} *`]]);
-        expect(yield* shown(window)).toBe(false);
+        yield* gone(window);
+        yield* laidOut(window);
         const content = yield* contentOf(window, 0);
         yield* drag(window, tabIn(window, 0, list), {
           x: content.x + content.width - 10,

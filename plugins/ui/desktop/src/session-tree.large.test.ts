@@ -10,7 +10,6 @@ import {
   pickSidebar,
   promise,
   settled,
-  sidebarMenu,
   sidebarToggle,
   tabIn,
   texts,
@@ -88,7 +87,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
           (width) => width === 640,
         );
 
-        yield* sidebarMenu(window, "Move to a Panel");
+        yield* openFromMenu(window, 0, tree);
+        yield* promise(() => sidebarToggle(window).click());
         yield* settled(panels(window), (all) => all[0]?.length === 3);
         yield* clicked(s2);
         expect(yield* panels(window)).toStrictEqual([[phones, `${conversation} *`, tree]]);

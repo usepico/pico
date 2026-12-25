@@ -27,8 +27,6 @@ export const addSidebar = ({ api }: Space, id: string, tab: Tab) => {
   group.locked = "no-drop-target";
 };
 
-export const removeSidebar = ({ api }: Space) => api.removeEdgeGroup(edge);
-
 // Shows the sidebar, or takes it out of view, and answers whether that took keyboard focus away.
 export const setSidebarShown = (space: Space, shown: boolean): boolean => {
   const content = sidebarOf(space)?.view.content.element;

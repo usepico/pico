@@ -2,9 +2,9 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { element } from "@usepico/ui-page/element";
 import type { Plugin } from "@usepico/ui-page/front-end";
-import { type makeMenu, type Row, sidebarsOf } from "@usepico/ui-page/menu";
+import { type makeMenu, sidebarsOf } from "@usepico/ui-page/menu";
 import { identityOf, type Tab } from "@usepico/ui-page/tab";
-import { addSidebar, removeSidebar, setSidebarShown, sidebarOf } from "./sidebar.ts";
+import { addSidebar, setSidebarShown, sidebarOf } from "./sidebar.ts";
 import { type Space, tabOf } from "./space.ts";
 
 const isShortcut = (event: KeyboardEvent) => {
@@ -18,22 +18,19 @@ const isShortcut = (event: KeyboardEvent) => {
   );
 };
 
-// What the user picks, hides and moves the Spaces' sidebars with: a button and a shortcut for the
+// What the user picks and hides the Spaces' sidebars with: a button and a shortcut for the
 // current Space, and the menu of each sidebar's name.
 export const makeSidebarControls = ({
   spaces,
   current,
   menu,
   newId,
-  openTab,
   changed,
 }: {
   readonly spaces: () => ReadonlyArray<Space>;
   readonly current: () => Space | undefined;
   readonly menu: ReturnType<typeof makeMenu>;
   readonly newId: () => string;
-  // Opens tab in a Panel of space, with the content the tab called id had.
-  readonly openTab: (space: Space, tab: Tab, id: string) => void;
   readonly changed: () => void;
 }) =>
   Effect.gen(function* () {
@@ -75,35 +72,16 @@ export const makeSidebarControls = ({
       setHidden(space, false);
     };
 
-    const moveToPanel = (space: Space, { id }: { readonly id: string }, tab: Tab) => {
-      removeSidebar(space);
-      refresh();
-      button.focus();
-      openTab(space, tab, id);
-    };
-
     const showMenu = (space: Space, anchor: HTMLElement) =>
       menu.showRows(anchor, () => {
         const panel = sidebarOf(space);
         const shown = panel === undefined ? undefined : Option.getOrUndefined(tabOf(panel));
-        const choices = (offered ?? []).map((tab): Row => ({
-          _tag: "Choice",
+        return (offered ?? []).map((tab) => ({
+          _tag: "Item",
           label: tab.feature,
           checked: shown !== undefined && identityOf(shown) === identityOf(tab),
           choose: () => choose(space, tab),
         }));
-        return choices.length === 0 || panel === undefined || shown === undefined
-          ? choices
-          : [
-              ...choices,
-              { _tag: "Separator" },
-              {
-                _tag: "Item",
-                label: "Move to a Panel",
-                choose: () => moveToPanel(space, panel, shown),
-              },
-              { _tag: "Item", label: "Hide", choose: () => setHidden(space, true) },
-            ];
       });
 
     const toggle = () => {

@@ -86,7 +86,6 @@ const styles = `
   .pico-menu-item:hover, .pico-menu-item:focus { background: var(--accent); color: var(--accent-foreground); outline: none; }
   .pico-menu-item[role="menuitemradio"] { position: relative; padding-left: 26px; }
   .pico-menu-item[aria-checked="true"]::before { content: "✓"; position: absolute; left: 9px; }
-  .pico-menu-separator { height: 1px; margin: 4px; background: var(--border); }
   .pico-menu-problem, .pico-menu-notice, .pico-menu-empty { margin: 4px 8px; max-width: 320px; font-size: 12px; }
   .pico-menu-notice, .pico-menu-empty { color: var(--muted-foreground); }
   .pico-menu-problem { color: var(--destructive); }

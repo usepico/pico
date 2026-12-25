@@ -7,15 +7,13 @@ import type { OfferedFeature, Plugin } from "./service/plugins.ts";
 import type { Tab } from "./tab.ts";
 
 export type Row =
-  | { readonly _tag: "Item"; readonly label: string; readonly choose: () => void }
-  // One of several, of which the checked one is in use.
   | {
-      readonly _tag: "Choice";
+      readonly _tag: "Item";
       readonly label: string;
-      readonly checked: boolean;
+      // Given for one of several choices, and true for the one in use.
+      readonly checked?: boolean;
       readonly choose: () => void;
     }
-  | { readonly _tag: "Separator" }
   | {
       readonly _tag: "Note";
       readonly tone: "notice" | "problem" | "empty";
@@ -97,16 +95,10 @@ export const makeMenu = (parent: HTMLElement) => {
     switch (row._tag) {
       case "Note":
         return element("p", `pico-menu-${row.tone}`, row.text);
-      case "Separator": {
-        const line = element("div", "pico-menu-separator");
-        line.setAttribute("role", "separator");
-        return line;
-      }
-      case "Item":
-      case "Choice": {
+      case "Item": {
         const item = element("button", "pico-menu-item", row.label);
-        item.setAttribute("role", row._tag === "Item" ? "menuitem" : "menuitemradio");
-        if (row._tag === "Choice") item.setAttribute("aria-checked", String(row.checked));
+        item.setAttribute("role", row.checked === undefined ? "menuitem" : "menuitemradio");
+        if (row.checked !== undefined) item.setAttribute("aria-checked", String(row.checked));
         item.addEventListener("click", () => {
           menu.hidePopover();
           row.choose();

@@ -1200,7 +1200,7 @@ catcher = { test = 'plugins/ui/desktop/src/sidebar.large.test.ts', harness = 'vi
 [[mutant]]
 id = "page menu: a choice among several looks like any entry"
 file = 'plugins/ui/page/src/menu.ts'
-find = 'row._tag === "Item" ? "menuitem" : "menuitemradio"'
+find = 'row.checked === undefined ? "menuitem" : "menuitemradio"'
 replace = '"menuitem"'
 catcher = { test = 'plugins/ui/desktop/src/session-tree.large.test.ts', harness = 'vitest-large', title = "opens in a tab beside the sidebar that offers the tree, then in the place of the last conversation, whose draft and image are there again after a click back, whichever tab has focus, and takes no other tab's place, the tree's own in a Panel included" }
 

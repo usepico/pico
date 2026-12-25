@@ -500,14 +500,14 @@ id = "desktop sidebar: it counts as a Panel"
 file = 'plugins/ui/desktop/src/page/layout/space.ts'
 find = 'space.api.groups.filter(isPanel)'
 replace = 'space.api.groups'
-catcher = { test = 'plugins/ui/desktop/src/sidebar.large.test.ts', harness = 'vitest-large', title = "takes no dragged tab, though a click has just been in it, counts as no Panel, and moves to a Panel as a tab that drags like any other" }
+catcher = { test = 'plugins/ui/desktop/src/sidebar.large.test.ts', harness = 'vitest-large', title = "takes no dragged tab, though a click has just been in it, counts as no Panel, and stays while its Feature opens from a Panel's + menu as a tab that drags like any other" }
 
 [[mutant]]
 id = "desktop sidebar: a click in it leaves no Panel marked as the focused one"
 file = 'plugins/ui/desktop/src/page/layout/space.ts'
 find = '        ?.api.setActive();'
 replace = '        ?.api;'
-catcher = { test = 'plugins/ui/desktop/src/sidebar.large.test.ts', harness = 'vitest-large', title = "takes no dragged tab, though a click has just been in it, counts as no Panel, and moves to a Panel as a tab that drags like any other" }
+catcher = { test = 'plugins/ui/desktop/src/sidebar.large.test.ts', harness = 'vitest-large', title = "takes no dragged tab, though a click has just been in it, counts as no Panel, and stays while its Feature opens from a Panel's + menu as a tab that drags like any other" }
 
 [[mutant]]
 id = "desktop sidebar: a dragged width is not saved"
@@ -542,7 +542,7 @@ id = "desktop sidebar: it takes a dropped tab"
 file = 'plugins/ui/desktop/src/page/layout/sidebar.ts'
 find = '  group.locked = "no-drop-target";'
 replace = ''
-catcher = { test = 'plugins/ui/desktop/src/sidebar.large.test.ts', harness = 'vitest-large', title = "takes no dragged tab, though a click has just been in it, counts as no Panel, and moves to a Panel as a tab that drags like any other" }
+catcher = { test = 'plugins/ui/desktop/src/sidebar.large.test.ts', harness = 'vitest-large', title = "takes no dragged tab, though a click has just been in it, counts as no Panel, and stays while its Feature opens from a Panel's + menu as a tab that drags like any other" }
 
 [[mutant]]
 id = "desktop sidebar: it has a tab bar"
@@ -666,22 +666,6 @@ file = 'plugins/ui/desktop/src/page/layout/sidebar-controls.ts'
 find = '        panel.api.updateParameters(tab);'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "is picked from the button's menu among the Features plugins offer that need no props, shows apart from the Panels, and changes to another from the menu of its name, which checks the one shown" }
-
-[[mutant]]
-id = "desktop sidebar: it stays when moved to a Panel"
-file = 'plugins/ui/desktop/src/page/layout/sidebar-controls.ts'
-find = '''
-      removeSidebar(space);
-      refresh();'''
-replace = '      refresh();'
-catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "moves with its content into the most recently focused Panel as a tab, or gives way to the tab there that shows the same, and leaves the Space without a sidebar" }
-
-[[mutant]]
-id = "desktop sidebar: its content starts over in the Panel it moves to"
-file = 'plugins/ui/desktop/src/page/layout/sidebar-controls.ts'
-find = 'openTab(space, tab, id);'
-replace = 'openTab(space, tab, `${id}0`);'
-catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "moves with its content into the most recently focused Panel as a tab, or gives way to the tab there that shows the same, and leaves the Space without a sidebar" }
 
 [[mutant]]
 id = "desktop sidebar: its menu stays open when the shortcut hides it"

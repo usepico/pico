@@ -187,7 +187,7 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
   );
 
   it.effect(
-    "takes no dragged tab, though a click has just been in it, counts as no Panel, and moves to a Panel as a tab that drags like any other",
+    "takes no dragged tab, though a click has just been in it, counts as no Panel, and stays while its Feature opens from a Panel's + menu as a tab that drags like any other",
     () =>
       Effect.gen(function* () {
         const { home, serverDir } = yield* picoHome;
@@ -227,10 +227,9 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
         expect(yield* panels(window)).toStrictEqual(one);
         yield* promise(() => todoList(sidebar(window)).waitFor());
 
-        yield* sidebarMenu(window, "Move to a Panel");
+        yield* openFromMenu(window, 0, list);
         yield* settled(panels(window), (all) => all[0]?.length === 2);
         expect(yield* panels(window)).toStrictEqual([[swatch, `${list} *`]]);
-        yield* gone(window);
         yield* laidOut(window);
         const content = yield* contentOf(window, 0);
         yield* drag(window, tabIn(window, 0, list), {
@@ -239,9 +238,8 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
         });
         yield* settled(panels(window), (all) => all.length === 2);
         expect(yield* panels(window)).toStrictEqual([[`${swatch} *`], [`${list} *`]]);
-
-        yield* pickSidebar(window, list);
         yield* promise(() => todoList(sidebar(window)).waitFor());
+
         yield* settled(
           promise(() => close.count()),
           (n) => n === 2,

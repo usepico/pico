@@ -390,12 +390,7 @@ describe("a Space's sidebar", () => {
         expect(toggle.getAttribute("aria-pressed")).toBe("true");
 
         nameIn(container)?.click();
-        expect(entriesIn(container)).toStrictEqual([
-          todoList,
-          `${hello} *`,
-          "Move to a Panel",
-          "Hide",
-        ]);
+        expect(entriesIn(container)).toStrictEqual([todoList, `${hello} *`]);
         pick(container, todoList);
         yield* settled(() => sidebarIn(container)?.[1]?.includes("Loading…") === true);
         expect(sidebarIn(container)?.[0]).toBe(todoList);
@@ -538,46 +533,7 @@ describe("a Space's sidebar", () => {
         yield* Queue.offer(lists, plugins.slice(0, 1));
         yield* settled(() => sidebarIn(container)?.[1] === `no plugin provides ${hello}`);
         expect(sidebarIn(container)).toStrictEqual([hello, `no plugin provides ${hello}`]);
-        expect(entriesIn(container)).toStrictEqual([todoList, "Move to a Panel", "Hide"]);
-      }).pipe(Effect.provide(deviceStore), Effect.scoped),
-  );
-
-  it.effect(
-    "moves with its content into the most recently focused Panel as a tab, or gives way to the tab there that shows the same, and leaves the Space without a sidebar",
-    () =>
-      Effect.gen(function* () {
-        const { container } = yield* show;
-        yield* settled(() => !toggleIn(container).hidden);
-        const [toggle, addTab] = [
-          toggleIn(container),
-          container.querySelector<HTMLElement>('[aria-label="Open a tab"]'),
-        ];
-        const choose = () => {
-          toggle.click();
-          pick(container, hello);
-        };
-        const move = () => {
-          nameIn(container)?.click();
-          pick(container, "Move to a Panel");
-        };
-        addTab?.click();
-        pick(container, todoList);
-        choose();
-        yield* settled(() => sidebarIn(container)?.[1] === "Hello anonymous");
-        const shown = container.querySelector(".pico-sidebar p");
-        move();
-        expect(sidebarIn(container)).toBeNull();
-        expect(shownIn(container).panels).toStrictEqual([[todoList, hello]]);
-        expect(shown?.isConnected).toBe(true);
-        expect(toggle.getAttribute("aria-haspopup")).toBe("menu");
-        expect(document.activeElement).toBe(toggle);
-
-        choose();
-        move();
-        expect(sidebarIn(container)).toBeNull();
-        expect(shownIn(container).panels).toStrictEqual([[todoList, hello]]);
-        yield* settled(() => document.querySelectorAll(".pico-tab").length === 2);
-        expect(document.querySelectorAll(".pico-tab").length).toBe(2);
+        expect(entriesIn(container)).toStrictEqual([todoList]);
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 });

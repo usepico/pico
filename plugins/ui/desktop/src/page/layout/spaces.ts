@@ -69,7 +69,6 @@ export const showLayout = (container: HTMLElement, requests: Queue.Dequeue<OpenR
       current: currentSpace,
       menu,
       newId: () => newId("tab"),
-      openTab: (space, tab, id) => run(open(space, { ...tab, where: "tab", caller: null }, { id })),
       changed: save,
     });
     bar.append(sidebars.button, strip);
@@ -101,7 +100,7 @@ export const showLayout = (container: HTMLElement, requests: Queue.Dequeue<OpenR
         show: (tab, shown) => run(roots.show(tab, shown)),
         menu: (target, group, anchor) =>
           menu.show(anchor, (feature, props) =>
-            run(open(target, { feature, props, where: "tab", caller: null }, { into: group.id })),
+            run(open(target, { feature, props, where: "tab", caller: null }, group.id)),
           ),
         sidebarMenu: sidebars.showMenu,
         changed: save,
@@ -117,13 +116,8 @@ export const showLayout = (container: HTMLElement, requests: Queue.Dequeue<OpenR
     const addTab = (
       space: Space,
       tab: Tab,
-      {
-        id = newId("tab"),
-        position,
-      }: {
-        readonly id?: string | undefined;
-        readonly position?: AddPanelPositionOptions | undefined;
-      } = {},
+      position?: AddPanelPositionOptions,
+      id = newId("tab"),
     ) =>
       space.api.addPanel({
         id,
@@ -188,18 +182,11 @@ export const showLayout = (container: HTMLElement, requests: Queue.Dequeue<OpenR
       if (target === undefined) return;
       source.api.removePanel(panel);
       const into = panelsOf(target)?.[0].id;
-      addTab(target, tab, {
-        id,
-        position: into === undefined ? undefined : { referenceGroup: into },
-      });
+      addTab(target, tab, into === undefined ? undefined : { referenceGroup: into }, id);
       switchTo(target);
     };
 
-    const open = (
-      space: Space,
-      request: OpenRequest,
-      { into, id }: { readonly into?: string; readonly id?: string | undefined } = {},
-    ) =>
+    const open = (space: Space, request: OpenRequest, into?: string) =>
       Effect.gen(function* () {
         const tab: Tab = { feature: request.feature, props: request.props };
         const panels = panelsOf(space);
@@ -215,13 +202,10 @@ export const showLayout = (container: HTMLElement, requests: Queue.Dequeue<OpenR
           case "Focus":
             return space.api.getPanel(decision.tab)?.api.setActive();
           case "Add":
-            addTab(space, tab, { id, position: { referenceGroup: decision.panel } });
+            addTab(space, tab, { referenceGroup: decision.panel });
             return;
           case "SplitRight":
-            addTab(space, tab, {
-              id,
-              position: { referenceGroup: decision.panel, direction: "right" },
-            });
+            addTab(space, tab, { referenceGroup: decision.panel, direction: "right" });
             return;
           case "Replace": {
             const panel = space.api.getPanel(decision.tab);

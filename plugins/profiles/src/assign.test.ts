@@ -4,7 +4,6 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import { Hooks, Plugin } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
-import { ProfilesApi } from "@usepico/profiles/api";
 import { called, said, toolNamesIn } from "@usepico/pi/testing";
 import { ToolsApi } from "@usepico/tools/api";
 import {
@@ -29,7 +28,7 @@ const settings = {
 
 describe("assign and of", () => {
   it.effect(
-    "assign answers ProfileNotFound with the names defined now for a name none has, and keeps the profile the session had",
+    "assign answers ProfileNotFound with the names of the defined profiles for a name none has, and keeps the profile the session had",
     () =>
       Effect.gen(function* () {
         const { result } = yield* withKernel(
@@ -99,30 +98,17 @@ describe("assign and of", () => {
       { off: [ShellApi.name] },
     ],
   ] as const)(
-    "a later assign that returns while a tool call waits for the profiles applies to that call: %s",
+    "a later assign that returns while a tool call collects its tools applies to that call: %s",
     ([, first, later]) =>
       Effect.gen(function* () {
         const waiting = yield* Deferred.make<void>();
         const go = yield* Deferred.make<void>();
-        // Once a request has its tools, acme/gate holds the run of define that filters the tool call's.
+        // Once a request has its tools, acme/gate holds the expose hook of the tool call.
         let requested = false;
-        let armed = false;
         const gate = Plugin.define(Plugin.api("acme/gate", {}), {
-          requires: [ProfilesApi, LoopApi, ToolsApi],
+          requires: [LoopApi, ToolsApi],
           setup: () =>
             Effect.gen(function* () {
-              yield* Hooks.on(
-                ProfilesApi.hooks.define,
-                (all) => {
-                  if (!armed) return Effect.succeed(all);
-                  armed = false;
-                  return Effect.as(
-                    Effect.andThen(Deferred.succeed(waiting, undefined), Deferred.await(go)),
-                    all,
-                  );
-                },
-                { stage: "extend" },
-              );
               yield* Hooks.on(
                 LoopApi.hooks.request,
                 (request) => Effect.sync(() => ((requested = true), request)),
@@ -130,7 +116,13 @@ describe("assign and of", () => {
               );
               yield* Hooks.on(
                 ToolsApi.hooks.expose,
-                (exposed) => Effect.sync(() => ((armed = requested), exposed)),
+                (exposed) =>
+                  requested
+                    ? Effect.as(
+                        Effect.andThen(Deferred.succeed(waiting, undefined), Deferred.await(go)),
+                        exposed,
+                      )
+                    : Effect.succeed(exposed),
                 { stage: "extend" },
               );
             }),

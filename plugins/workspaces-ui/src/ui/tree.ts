@@ -42,7 +42,7 @@ export const Tree = Html.component({
   init: () => ({}),
   update: {
     ClickedSession: ($, { session }) =>
-      $.run(Layout.open(Conversation, { session }, { where: "beside" })),
+      $.run(Layout.open(Conversation, { session }, { where: "reuse" })),
   },
   view: (h) =>
     h.nav

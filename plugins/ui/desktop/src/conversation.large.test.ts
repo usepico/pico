@@ -222,18 +222,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settled(panels(window), (layout) => layout.length === 2);
         expect(yield* panels(window)).toStrictEqual([[`${tree} *`], [`${conversation} *`]]);
         yield* clickSession(window, s1);
-        yield* clickSession(window, s2);
-        yield* settled(panels(window), (layout) => layout[1]?.length === 2);
-        expect(yield* panels(window)).toStrictEqual([
-          [`${tree} *`],
-          [conversation, `${conversation} *`],
-        ]);
-        yield* clickSession(window, s1);
-        yield* settled(panels(window), (layout) => layout[1]?.[0] === `${conversation} *`);
-        expect(yield* panels(window)).toStrictEqual([
-          [`${tree} *`],
-          [`${conversation} *`, conversation],
-        ]);
+        expect(yield* panels(window)).toStrictEqual([[`${tree} *`], [`${conversation} *`]]);
 
         yield* shownWithin(window, s1, replyTo("first"), 5_000);
         const field = conversationOf(window, s1).getByRole("textbox", { name: "Message" });
@@ -491,25 +480,18 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
-    "brings back the tree and both conversations after a relaunch, and shows each message once and keeps an unsent draft in the same field while pico stops and starts again",
+    "brings back the tree and the conversation after a relaunch, and shows each message once and keeps an unsent draft in the same field while pico stops and starts again",
     () =>
       Effect.gen(function* () {
         const { home, daemon } = yield* demoHome();
         const userData = yield* tempDir;
         const first = yield* launch(home.home, userData);
         yield* openS1(first);
-        yield* clickSession(first, s2);
-        yield* settled(panels(first), (layout) => layout[1]?.length === 2);
-        yield* clickSession(first, s1);
-        yield* settled(panels(first), (layout) => layout[1]?.[0] === `${conversation} *`);
         yield* quit(first);
 
         const window = yield* launch(home.home, userData);
         yield* settled(panels(window), (layout) => layout.length === 2);
-        expect(yield* panels(window)).toStrictEqual([
-          [`${tree} *`],
-          [`${conversation} *`, conversation],
-        ]);
+        expect(yield* panels(window)).toStrictEqual([[`${tree} *`], [`${conversation} *`]]);
         yield* shownWithin(window, s1, replyTo("first"), 5_000);
         const held = yield* rowsShown(window, s1);
         const field = conversationOf(window, s1).getByRole("textbox", { name: "Message" });

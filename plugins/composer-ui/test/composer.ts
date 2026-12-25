@@ -1,16 +1,24 @@
-// Shows pico/composer-ui's Composer in a happy-dom element, over a Daemon double that records its
+// Shows pico/composer-ui's Composer in happy-dom elements, over a Daemon double that records its
 // pico/loop/send and pico/images/add calls and a double of the window's Entries, which the test
 // fills, and gives it files the way the browser does.
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as BrowserHost from "effect/ui/html/BrowserHost";
 import * as Html from "effect/ui/html/Html";
 import { Composer } from "@usepico/composer-ui/api";
-import { composerUi, messageField, type SendInput, sendDouble } from "@usepico/composer-ui/testing";
+import {
+  composerUi,
+  messageField,
+  type SendInput,
+  sendDouble,
+  settled,
+} from "@usepico/composer-ui/testing";
 import { ModelPicker } from "@usepico/models-ui/api";
 import { Entry, SessionId } from "@usepico/transcript/api";
 import { Daemon, Entries, type EntriesFailed, Layout, UiPlugin } from "@usepico/ui/client";
@@ -119,9 +127,10 @@ export const ownPicker = ModelPicker.toLayer(
 // The test environment's happy-dom window, which the root tsconfig's types leave out.
 const dom = globalThis as unknown as Window;
 
-export const show = (
+// One window's pico/composer-ui, whose layer outlives the composers it shows. unload closes that layer,
+// as the window does when the plugin leaves it.
+export const openWindow = (
   double: Effect.Success<typeof daemonDouble>,
-  session: SessionId,
   picker: Layer.Layer<ModelPicker> | Layer.Layer<never> = Layer.empty,
 ) =>
   Effect.gen(function* () {
@@ -131,19 +140,42 @@ export const show = (
       Layout.toLayer(() => Effect.void),
       Layer.succeed(UiPlugin.Loaded, { changes: Stream.never }),
     );
-    const context = yield* Layer.build(
+    const plugin = yield* Scope.fork(yield* Effect.scope);
+    const context = yield* Layer.buildWithScope(
       Layer.merge(
         composerUi.features.pipe(Layer.provide(services)) as Layer.Layer<Composer>,
         picker,
       ),
+      plugin,
     );
-    const element = dom.document.createElement("div");
-    dom.document.body.append(element);
-    yield* Effect.addFinalizer(() => Effect.sync(() => element.remove()));
-    const root = yield* BrowserHost.mountEffect(Root, { session }, element as never, {
-      head: false,
-    }).pipe(Effect.provideContext(context));
-    return { element, close: () => root.setProps({ session: null }) };
+    let roots = 0;
+    return {
+      show: (session: SessionId) =>
+        Effect.gen(function* () {
+          const element = dom.document.createElement("div");
+          dom.document.body.append(element);
+          yield* Effect.addFinalizer(() => Effect.sync(() => element.remove()));
+          const root = yield* BrowserHost.mountEffect(Root, { session }, element as never, {
+            head: false,
+            key: `root-${++roots}`,
+          }).pipe(Effect.provideContext(context));
+          yield* settled(() => messageField(element) !== null);
+          const field = messageField(element);
+          if (field === null) throw new Error("no message field");
+          return { element, field, close: () => root.setProps({ session: null }) };
+        }),
+      unload: Scope.close(plugin, Exit.void),
+    };
+  });
+
+export const show = (
+  double: Effect.Success<typeof daemonDouble>,
+  session: SessionId,
+  picker?: Layer.Layer<ModelPicker>,
+) =>
+  Effect.gen(function* () {
+    const { show, unload } = yield* openWindow(double, picker);
+    return { ...(yield* show(session)), unload };
   });
 
 // The name of the file behind each object URL the page made and did not revoke yet.

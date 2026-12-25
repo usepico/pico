@@ -41,10 +41,13 @@ export const sendDouble = () => {
   const answers: Array<SendAnswer> = [];
   const failures: Array<DaemonFailed> = [];
   const holds: Array<Deferred.Deferred<void>> = [];
+  const sendHolds: Array<Deferred.Deferred<void>> = [];
   const send = (input: SendInput) => {
     sent.push(input);
-    const answer = answers.shift() ?? { _tag: "Sent", seq: 1 };
-    return "message" in answer || "reason" in answer ? Effect.fail(answer) : Effect.succeed(answer);
+    const hold = sendHolds.shift();
+    const next = answers.shift() ?? { _tag: "Sent", seq: 1 };
+    const answer = "message" in next || "reason" in next ? Effect.fail(next) : Effect.succeed(next);
+    return hold === undefined ? answer : Effect.andThen(Deferred.await(hold), answer);
   };
   // Adds the image whose bytes are the text, which added holds.
   const add = (input: AddInput) => {
@@ -61,6 +64,11 @@ export const sendDouble = () => {
     sent,
     added,
     answerNext: (answer: SendAnswer) => Effect.sync(() => void answers.push(answer)),
+    // Holds back the answer to the next send until the effect it gives runs.
+    holdSendNext: Effect.map(Deferred.make<void>(), (hold) => {
+      sendHolds.push(hold);
+      return Deferred.succeed(hold, undefined);
+    }),
     // Holds back the answer to the next add until the effect it gives runs.
     holdAddNext: Effect.map(Deferred.make<void>(), (hold) => {
       holds.push(hold);

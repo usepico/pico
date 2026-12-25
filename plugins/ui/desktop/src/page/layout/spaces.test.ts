@@ -507,6 +507,24 @@ describe("a Space's sidebar", () => {
   );
 
   it.effect(
+    "gives the focus inside it to the current Space's chip when it leaves because no plugin offers one",
+    () =>
+      Effect.gen(function* () {
+        const lists = yield* Queue.unbounded<ReadonlyArray<Plugin>>();
+        const { container, plugins } = yield* showWith(() => Stream.fromQueue(lists));
+        yield* Queue.offer(lists, plugins);
+        yield* settled(() => !toggleIn(container).hidden);
+        container.querySelector<HTMLElement>('[aria-label="New Space"]')?.click();
+        toggleIn(container).click();
+        pick(container, hello);
+        nameIn(container)?.focus();
+        yield* Queue.offer(lists, []);
+        yield* settled(() => toggleIn(container).hidden === true);
+        expect(document.activeElement?.textContent).toBe("Space 2");
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
     "stays when its own plugin is gone but another offers one, says that no plugin provides it, and its menu checks none",
     () =>
       Effect.gen(function* () {

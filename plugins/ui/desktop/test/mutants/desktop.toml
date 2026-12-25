@@ -621,9 +621,16 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = 
 [[mutant]]
 id = "desktop sidebar: focus is lost when it hides"
 file = 'plugins/ui/desktop/src/page/layout/sidebar-controls.ts'
-find = '      if (tookFocus.includes(true)) button.focus();'
+find = '      if (tookFocus.includes(true)) (button.hidden ? chip : button)?.focus();'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "hides and shows for its own Space alone by the button and the shortcut, taking focus from inside it to the button, and a new Space has none, where both open the menu" }
+
+[[mutant]]
+id = "desktop sidebar: focus is lost when no plugin offers one any more"
+file = 'plugins/ui/desktop/src/page/layout/sidebar-controls.ts'
+find = '(button.hidden ? chip : button)?.focus();'
+replace = 'button.focus();'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "gives the focus inside it to the current Space's chip when it leaves because no plugin offers one" }
 
 [[mutant]]
 id = "desktop sidebar: its button does not say whether it shows"

@@ -55,7 +55,8 @@ export const makeSidebarControls = ({
       button.hidden = !canShow(space);
       button.setAttribute("aria-pressed", String(has && !space.sidebarHidden));
       button.setAttribute("aria-haspopup", has ? "false" : "menu");
-      if (tookFocus.includes(true)) button.focus();
+      const chip = document.querySelector<HTMLElement>('.pico-spaces [aria-pressed="true"]');
+      if (tookFocus.includes(true)) (button.hidden ? chip : button)?.focus();
     };
 
     const setHidden = (space: Space, hidden: boolean) => {

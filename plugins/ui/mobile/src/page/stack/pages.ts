@@ -67,9 +67,11 @@ export const showStack = (
     };
 
     const settle = () => {
-      if (leaving !== undefined) elementOf(leaving).remove();
       leaving = undefined;
       const top = topOf(stack);
+      const elements = new Set<Element>(stack.map(elementOf));
+      for (const element of container.querySelectorAll(".pico-tab"))
+        if (!elements.has(element)) element.remove();
       for (const page of stack) elementOf(page).classList.toggle("pico-covered", page !== top);
       run(roots.keepOnly((id) => [...stack, leaving].some((page) => page?.id === id)));
     };

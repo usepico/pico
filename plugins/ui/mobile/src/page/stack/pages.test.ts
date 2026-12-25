@@ -360,6 +360,24 @@ describe("the phone's stack of pages", () => {
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 
+  it.effect(
+    "goes back to the list from a page that took another's place, though a plugin that is not ready holds up the cleanup of both",
+    () =>
+      Effect.gen(function* () {
+        const phone = yield* show;
+        const [home] = phone.shown();
+        yield* phone.open(item("1"));
+        yield* settled(() => phone.button("Edit here") !== undefined);
+        todoHeld = Effect.never;
+        phone.button("Edit here")?.click();
+        yield* settled(() => phone.title() === "edit");
+        phone.button("Back")?.click();
+        phone.endSlides();
+        expect(phone.title()).toBe("Sessions");
+        expect(phone.shown()).toStrictEqual([home]);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
   it.effect("lets go of the plugin a page used once the page is closed", () =>
     Effect.gen(function* () {
       const released = yield* Deferred.make<void>();

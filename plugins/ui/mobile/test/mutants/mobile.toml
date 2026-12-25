@@ -416,7 +416,7 @@ catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "gi
 [[mutant]]
 id = "phone pages: a closed page comes back over the list while a plugin is not ready"
 file = 'plugins/ui/mobile/src/page/stack/pages.ts'
-find = 'if (leaving !== undefined) elementOf(leaving).remove();'
+find = 'if (!elements.has(element)) element.remove();'
 replace = ''
 catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "takes a closed page away as its slide ends, though a plugin that is not ready holds up its cleanup" }
 
@@ -485,3 +485,10 @@ file = 'plugins/ui/mobile/src/page/stack/press.ts'
 find = 'container.addEventListener("touchcancel", () => void (press = undefined));'
 replace = ''
 catcher = { test = 'plugins/ui/mobile/src/page/stack/press.test.ts', title = "clicks nothing after a scroll, a second finger, or a touch iOS took away" }
+
+[[mutant]]
+id = "phone pages: a replaced page shows over the list after back while a plugin is not ready"
+file = 'plugins/ui/mobile/src/page/stack/pages.ts'
+find = 'if (!elements.has(element)) element.remove();'
+replace = 'if (element === container.lastElementChild && !elements.has(element)) element.remove();'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "goes back to the list from a page that took another's place, though a plugin that is not ready holds up the cleanup of both" }

@@ -317,7 +317,7 @@ describe("pico-runtime daemon", () => {
   );
 
   it.live(
-    "runs with a plugin its settings turn off, and the report says why",
+    "runs with a plugin its settings turn off, and the report says why, while pico/profiles stays on with an invalid profile and an unknown key and logs why",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
@@ -329,21 +329,20 @@ describe("pico-runtime daemon", () => {
             "authFile = 3",
             '[plugins."@usepico/profiles".profiles."team/worker"]',
             'deny = ["pico/shell/*"]',
+            '[plugins."@usepico/profiles".profile.worker]',
+            'deny = ["pico/shell/*"]',
             "",
           ].join("\n"),
         );
         const daemon = yield* started(root, home);
-        const off = (plugin: string, reason: string) =>
-          [`pico/${plugin}`, `off  ${reason}`] as const;
         expect(daemon.stdout().split("\n")).toEqual(
-          report({
-            pi: off("pi", "bad settings: authFile: Expected string"),
-            profiles: off(
-              "profiles",
-              "bad settings: profiles.team/worker: Expected a profile name that is not empty and has no /",
-            ),
-          }),
+          report({ pi: ["pico/pi", "off  bad settings: authFile: Expected string"] }),
         );
+        for (const reason of [
+          "profiles.team/worker: Expected a profile name that is not empty and has no /",
+          "profile: Expected no excess property",
+        ])
+          expect(daemon.stderr().split(reason)).toHaveLength(2);
         const client = yield* clientOf(home);
         expect(yield* client.call("pico/transcript/list", {})).toStrictEqual(listed);
       }),

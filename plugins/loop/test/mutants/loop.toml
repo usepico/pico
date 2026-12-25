@@ -2118,4 +2118,4 @@ find = """
       timeout: Duration.seconds(30),
 """
 replace = ""
-catcher = { test = 'plugins/profiles/src/define.test.ts', title = "that take 2.9 seconds to arrive reach pico/loop/render" }
+catcher = { test = 'plugins/profiles/src/define.test.ts', title = "that take 2.9 seconds to arrive reach pico/loop/render, though its tools take 2.9 more" }

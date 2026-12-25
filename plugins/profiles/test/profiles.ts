@@ -1,9 +1,12 @@
 // Runs pico/profiles on a real kernel with the real pico/transcript, pico/models and pico/pi, whose
 // requests a fetch double of Anthropic's endpoint answers, pico/loop and pico/tools, beside test
 // plugins that expose tools or define profiles, and a test plugin that calls the loop's and
-// profiles' actions.
+// profiles' actions. As the host does, it leaves pico/profiles out when its table in pico.toml does
+// not decode with the plugin's settings.
 import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import * as SchemaParser from "effect/SchemaParser";
 import type * as Kernel from "@usepico/kernel";
 import { type Script, withKernel as boot } from "@usepico/kernel/testing";
 import { Action, Actions, Hooks, Plugin, type Stage } from "@usepico/kernel-api";
@@ -106,6 +109,18 @@ export const kitPlugin = (
     setup: () => Hooks.on(ProfilesApi.hooks.define, define, { stage }),
   });
 
+export const readOnly = { name: "acme/ro", allow: ["acme/notes/*"], deny: ["acme/notes/write"] };
+
+// acme/kit, which defines acme/ro, does before(n) first when define runs for the nth time, and counts
+// those runs.
+export const countingKit = (before: (run: number) => Effect.Effect<void> = () => Effect.void) => {
+  let runs = 0;
+  const definition = kitPlugin((all) =>
+    Effect.suspend(() => Effect.as(before(++runs), [...all, readOnly])),
+  );
+  return { definition, runs: () => runs };
+};
+
 export const appending =
   (...more: ReadonlyArray<Profile>) =>
   (all: ReadonlyArray<Profile>) =>
@@ -115,7 +130,19 @@ type Request = typeof LoopApi.hooks.request.value.Type;
 
 type Definition = Kernel.Enabled["definition"];
 
-export type Settings = Parameters<typeof profiles.setup>[0];
+export type Table = Readonly<Record<string, unknown>>;
+
+// Decodes the plugin's table in pico.toml with the options the host decodes settings with.
+export const decodedAsHost = (table: Table) =>
+  SchemaParser.decodeResult(profiles.settings ?? Schema.Never, {
+    onExcessProperty: "error",
+    errors: "all",
+  })(table);
+
+const profilesWith = (table: Table) => {
+  const decoded = decodedAsHost(table);
+  return Result.isSuccess(decoded) ? [["profiles", profiles, decoded.success] as const] : [];
+};
 
 const keeping = (requests: Array<Request>) =>
   Hooks.on(
@@ -126,14 +153,14 @@ const keeping = (requests: Array<Request>) =>
     },
   );
 
-// Starts a kernel on dir with pico/transcript, pico/models, pico/loop, pico/tools, pico/profiles set up
-// with `settings`, and `plugins`, the model endpoint answering `replies`, runs script once every
-// plugin is up, and stops the kernel when the script ends. Each request is kept as the last handler
-// of the request hook sees it.
+// Starts a kernel on dir with pico/transcript, pico/models, pico/loop, pico/tools, pico/profiles with
+// `table` as its table in pico.toml, and `plugins`, the model endpoint answering `replies`, runs
+// script once every plugin is up, and stops the kernel when the script ends. Each request is kept as
+// the last handler of the request hook sees it.
 export const withKernel = <A>(
   dir: string,
   replies: ReadonlyArray<Reply>,
-  settings: Settings,
+  table: Table,
   plugins: ReadonlyArray<Definition>,
   script: Script<A>,
 ) =>
@@ -149,7 +176,7 @@ export const withKernel = <A>(
         ["pi", pi.definition, pi.settings],
         ["loop", loop],
         ["tools", tools],
-        ["profiles", profiles, settings],
+        ...profilesWith(table),
         ...plugins.map((plugin, at) => [`plugin-${at}`, plugin] as const),
       ],
       script,

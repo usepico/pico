@@ -14,9 +14,13 @@ export interface Defined {
   readonly shared: ReadonlyArray<string>;
 }
 
-export const definedOf = (all: ReadonlyArray<Profile>): Defined => {
+export const definedOf = (
+  all: ReadonlyArray<Profile>,
+  invalid: ReadonlyMap<string, string>,
+): Defined => {
   const counts = new Map<string, number>();
-  for (const { name } of all) counts.set(name, (counts.get(name) ?? 0) + 1);
+  for (const name of [...all.map(({ name }) => name), ...invalid.keys()])
+    counts.set(name, (counts.get(name) ?? 0) + 1);
   return {
     profiles: new Map(
       all.filter(({ name }) => counts.get(name) === 1).map((profile) => [profile.name, profile]),

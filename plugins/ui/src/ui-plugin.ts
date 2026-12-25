@@ -47,11 +47,12 @@ type FeaturesOf<A extends Api> = [FeatureIds<A>] extends [never]
   ? { readonly features?: Layer.Layer<never, never, Services | Rendered> }
   : { readonly features: Layer.Layer<FeatureIds<A>, never, Services | Rendered> };
 
-// tabs are the Features the + menu offers, so each must open with no props; other Features open
-// only through Layout.open.
+// tabs are the Features the + menu offers and sidebars those a Space's sidebar can show, so each must
+// open with no props; other Features open only through Layout.open.
 export type Implementation<A extends Api> = FeaturesOf<A> & {
   readonly replaces?: Layer.Layer<never, never, Services | Rendered>;
   readonly tabs?: ReadonlyArray<Feature.Any>;
+  readonly sidebars?: ReadonlyArray<Feature.Any>;
   readonly hooks?: ReadonlyArray<Handler>;
 };
 
@@ -61,6 +62,7 @@ export interface Defined<A extends Api = Api> {
   readonly features: Layer.Layer<never, never, Services>;
   readonly replaces: Layer.Layer<never, never, Services>;
   readonly tabs: ReadonlyArray<Feature.Any>;
+  readonly sidebars: ReadonlyArray<Feature.Any>;
   readonly hooks: ReadonlyArray<Handler>;
 }
 
@@ -103,6 +105,7 @@ export const define = <A extends Api>(api: A, implementation: Implementation<A>)
   features: (implementation.features ?? Layer.empty) as Layer.Layer<never, never, Services>,
   replaces: (implementation.replaces ?? Layer.empty) as Layer.Layer<never, never, Services>,
   tabs: implementation.tabs ?? [],
+  sidebars: implementation.sidebars ?? [],
   hooks: implementation.hooks ?? [],
 });
 

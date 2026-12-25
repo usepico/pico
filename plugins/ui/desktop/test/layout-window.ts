@@ -30,7 +30,8 @@ export const settled = <A>(read: Effect.Effect<A>, check: (value: A) => boolean)
     }),
   );
 
-const panelsOf = ({ page }: Window) => page.locator(".pico-space-dock:not([hidden]) .dv-groupview");
+const panelGroup = ".dv-groupview:not(.dv-edge-group)";
+const panelsOf = ({ page }: Window) => page.locator(`.pico-space-dock:not([hidden]) ${panelGroup}`);
 export const panel = (window: Window, n: number) => panelsOf(window).nth(n);
 export const tabIn = (window: Window, n: number, title: string) =>
   panel(window, n).getByRole("tab", { name: title, exact: true });
@@ -66,27 +67,60 @@ export const panels = (window: Window) =>
 // Every Space, shown or not: its title, whether it is shown, and each Panel's size and tabs.
 export const layoutOf = ({ page }: Window) =>
   promise(() =>
-    page.evaluate(() =>
-      [...document.querySelectorAll<HTMLElement>(".pico-space-dock")].map((dock, at) => ({
-        title: document.querySelectorAll(".pico-space-title")[at]?.textContent,
-        shown: !dock.hidden,
-        panels: [...dock.querySelectorAll<HTMLElement>(".dv-groupview")].map((group) => ({
-          width: group.parentElement?.style.width,
-          height: group.parentElement?.style.height,
-          tabs: [...group.querySelectorAll(".dv-tab")].map(
-            (tab) =>
-              `${tab.getAttribute("aria-label")}${tab.classList.contains("dv-active-tab") ? " *" : ""}`,
-          ),
+    page.evaluate(
+      (panelGroups) =>
+        [...document.querySelectorAll<HTMLElement>(".pico-space-dock")].map((dock, at) => ({
+          title: document.querySelectorAll(".pico-space-title")[at]?.textContent,
+          shown: !dock.hidden,
+          panels: [...dock.querySelectorAll<HTMLElement>(panelGroups)].map((group) => ({
+            width: group.parentElement?.style.width,
+            height: group.parentElement?.style.height,
+            tabs: [...group.querySelectorAll(".dv-tab")].map(
+              (tab) =>
+                `${tab.getAttribute("aria-label")}${tab.classList.contains("dv-active-tab") ? " *" : ""}`,
+            ),
+          })),
         })),
-      })),
+      panelGroup,
     ),
   );
+
+export const resize = ({ app }: Window, width: number, height: number) =>
+  promise(() =>
+    app.evaluate(
+      ({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0]?.setContentSize(...size),
+      [width, height] as const,
+    ),
+  );
+
+export const sidebarToggle = ({ page }: Window) =>
+  page.getByRole("button", { name: "Toggle sidebar" });
+
+export const sidebar = ({ page }: Window) =>
+  page.locator(".pico-space-dock:not([hidden])").getByRole("region", { name: "Sidebar" });
+
+// Picks the current Space's first sidebar.
+export const pickSidebar = (window: Window, feature: string) =>
+  promise(async () => {
+    await sidebarToggle(window).click();
+    await window.page.getByRole("menuitemradio", { name: feature, exact: true }).click();
+  });
+
+// Presses an entry of the menu that the name of the current Space's sidebar opens.
+export const sidebarMenu = (window: Window, entry: string) =>
+  promise(async () => {
+    await sidebar(window).getByRole("button").first().click();
+    await window.page.getByRole("menu").getByText(entry, { exact: true }).click();
+  });
 
 export const openFromMenu = (window: Window, n: number, feature: string) =>
   promise(async () => {
     await panel(window, n).getByRole("button", { name: "Open a tab" }).click();
     await window.page.getByRole("menuitem", { name: feature }).click();
   });
+
+export const newSpace = ({ page }: Window) =>
+  promise(() => page.getByRole("button", { name: "New Space", exact: true }).click());
 
 // The content of the tab active in the current Space's Panel n, which dockview draws over the Panel.
 export const shownIn = (window: Window, n: number) =>

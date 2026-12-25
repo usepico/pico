@@ -53,5 +53,6 @@ const lists = Lists.toLayer(
 
 export default UiPlugin.define(WorkspacesUi, {
   features: SessionTree.toLayer(Tree).pipe(Layer.provide(lists)),
+  sidebars: [SessionTree],
   tabs: [SessionTree],
 });

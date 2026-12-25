@@ -7,11 +7,11 @@ import {
   themeLight,
 } from "dockview";
 import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
 import { element } from "@usepico/ui-page/element";
 import type { TabRoots } from "@usepico/ui-page/roots";
-import { identityOf, Tab } from "@usepico/ui-page/tab";
+import { decodeTab, identityOf, type Tab } from "@usepico/ui-page/tab";
 import type { PanelState } from "./open.ts";
+import { hidSidebar, sidebarComponent, sidebarContent } from "./sidebar.ts";
 
 // A Space is a dockview of Panels, which dockview calls groups, each holding tabs, which it calls
 // panels. A tab's dockview panel id is the tab's id and its params are the tab.
@@ -22,28 +22,34 @@ export interface Space {
   readonly api: DockviewApi;
   // The ids of its Panels, most recently focused first.
   recent: ReadonlyArray<string>;
+  // Whether the user hid its sidebar, which can be out of view for another reason too.
+  sidebarHidden: boolean;
 }
 
 export const tabComponent = "tab";
 
-const decodeTab = Schema.decodeUnknownOption(Tab);
-
 export const tabOf = (panel: IDockviewPanel) => decodeTab(panel.params);
 
-// The Panels of space, most recently focused first, with the identity of each tab.
+const isPanel = (group: DockviewGroupPanel) => group.api.location.type === "grid";
+
+// Its Panels alone: dockview counts the sidebar among its groups.
+const groupsOf = (space: Space) => space.api.groups.filter(isPanel);
+
+// The Panels of space, most recently focused first, with the Feature and identity of each tab.
 export const panelsOf = (space: Space): readonly [PanelState, ...Array<PanelState>] | undefined => {
   const rank = (group: DockviewGroupPanel) => {
     const at = space.recent.indexOf(group.id);
     return at === -1 ? space.recent.length : at;
   };
-  const [first, ...rest] = space.api.groups
+  const [first, ...rest] = groupsOf(space)
     .toSorted((a, b) => rank(a) - rank(b))
     .map((group) => ({
       id: group.id,
+      active: group.activePanel?.id,
       tabs: group.panels.flatMap((panel) =>
         Option.match(tabOf(panel), {
           onNone: () => [],
-          onSome: (tab) => [{ id: panel.id, identity: identityOf(tab) }],
+          onSome: (tab) => [{ id: panel.id, feature: tab.feature, identity: identityOf(tab) }],
         }),
       ),
     }));
@@ -52,8 +58,9 @@ export const panelsOf = (space: Space): readonly [PanelState, ...Array<PanelStat
 
 // Makes a Space in parent, laid out from saved when given. Each tab shows its content from roots;
 // each Panel has a + button that calls menu and, while the Space has more than one Panel, a button
-// that closes it. changed runs after every change dockview makes, a change of focused Panel among
-// them, and removed after a tab leaves.
+// that closes it; the sidebar has a button with its Feature's name that calls sidebarMenu. changed
+// runs after every change dockview makes, a change of focused Panel among them, and removed after a
+// tab leaves.
 export const makeSpace = ({
   id,
   title,
@@ -61,6 +68,7 @@ export const makeSpace = ({
   roots,
   show,
   menu,
+  sidebarMenu,
   changed,
   removed,
   saved,
@@ -71,6 +79,7 @@ export const makeSpace = ({
   readonly roots: TabRoots;
   readonly show: (tab: string, shown: Tab) => void;
   readonly menu: (space: Space, group: DockviewGroupPanel, anchor: HTMLElement) => void;
+  readonly sidebarMenu: (space: Space, anchor: HTMLElement) => void;
   readonly changed: () => void;
   readonly removed: () => void;
   readonly saved?:
@@ -85,18 +94,26 @@ export const makeSpace = ({
     title,
     element: holder,
     recent: [],
+    sidebarHidden: saved !== undefined && hidSidebar(saved.dock),
     api: createDockview(holder, {
       theme: themeLight,
       defaultRenderer: "always",
       closeEmptyGroups: false,
       disableFloatingGroups: true,
       noPanelsOverlay: "emptyGroup",
-      createComponent: ({ id: tab }) => ({
-        element: roots.elementOf(tab),
-        init: ({ params }) => {
-          Option.map(decodeTab(params), (shown) => show(tab, shown));
-        },
-      }),
+      createComponent: ({ id: tab, name }) =>
+        name === sidebarComponent
+          ? sidebarContent({
+              content: roots.elementOf(tab),
+              show: (shown) => show(tab, shown),
+              menu: (anchor) => sidebarMenu(space, anchor),
+            })
+          : {
+              element: roots.elementOf(tab),
+              init: ({ params }) => {
+                Option.map(decodeTab(params), (shown) => show(tab, shown));
+              },
+            },
       createLeftHeaderActionComponent: (group) => {
         const add = element("button", "pico-panel-add", "+");
         add.setAttribute("aria-label", "Open a tab");
@@ -108,10 +125,10 @@ export const makeSpace = ({
         const close = element("button", "pico-panel-close", "×");
         close.setAttribute("aria-label", "Close Panel");
         close.addEventListener("click", () => {
-          if (space.api.groups.length > 1) space.api.removeGroup(group);
+          if (groupsOf(space).length > 1) space.api.removeGroup(group);
         });
         const shown = () => {
-          close.hidden = space.api.groups.length < 2;
+          close.hidden = groupsOf(space).length < 2;
         };
         const watching = space.api.onDidLayoutChange(shown);
         shown();
@@ -120,14 +137,24 @@ export const makeSpace = ({
     }),
   };
   space.api.onDidActiveGroupChange((group) => {
-    if (group !== undefined)
+    if (group === undefined) return;
+    if (isPanel(group))
       space.recent = [group.id, ...space.recent.filter((each) => each !== group.id)];
+    // Where a tab opens next stays marked while the user works in the sidebar.
+    else
+      groupsOf(space)
+        .find((each) => each.id === space.recent[0])
+        ?.api.setActive();
   });
   space.api.onDidRemoveGroup((group) => {
     space.recent = space.recent.filter((each) => each !== group.id);
   });
   space.api.onDidRemovePanel(removed);
   space.api.onDidLayoutChange(changed);
+  // dockview reports no layout change when the sidebar's edge is dragged.
+  space.api.onDidAddGroup((group) => {
+    if (!isPanel(group)) group.api.onDidDimensionsChange(changed);
+  });
   if (saved !== undefined) {
     try {
       space.api.fromJSON(saved.dock);
@@ -136,7 +163,7 @@ export const makeSpace = ({
       holder.remove();
       throw error;
     }
-    const groups = new Set(space.api.groups.map((group) => group.id));
+    const groups = new Set(groupsOf(space).map((group) => group.id));
     space.recent = saved.recent.filter((group) => groups.has(group));
   }
   return space;

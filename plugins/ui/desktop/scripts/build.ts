@@ -28,7 +28,17 @@ const styles = `
   #root p { margin: 0; }
   #root button { border: 1px solid var(--border); border-radius: calc(var(--radius) - 2px); background: var(--background); padding: 0 6px; cursor: pointer; }
   #root [role="alert"] { color: var(--destructive); }
-  .pico-spaces { display: flex; gap: 4px; align-items: center; padding: 6px 8px; background: var(--muted); border-bottom: 1px solid var(--border); }
+  .pico-bar { display: flex; gap: 4px; align-items: center; padding: 6px 8px; background: var(--muted); border-bottom: 1px solid var(--border); }
+  .pico-spaces { flex: 1; min-width: 0; display: flex; gap: 4px; align-items: center; }
+  .pico-sidebar-toggle { flex: none; display: flex; padding: 6px; border: 0; background: none; border-radius: calc(var(--radius) - 2px); color: var(--muted-foreground); cursor: pointer; }
+  .pico-sidebar-toggle[hidden] { display: none; }
+  .pico-sidebar-toggle:hover, .pico-sidebar-toggle[aria-pressed="true"] { color: var(--foreground); }
+  .pico-sidebar-toggle::before { content: ""; width: 16px; height: 13px; box-sizing: border-box; border: 1.5px solid; border-radius: 3px; background: linear-gradient(currentColor, currentColor) 3px 0 / 1.5px 100% no-repeat; }
+  .pico-sidebar { height: 100%; display: flex; flex-direction: column; }
+  .pico-sidebar[hidden] { display: none; }
+  .pico-sidebar > .pico-tab { flex: 1; min-height: 0; }
+  .pico-sidebar-name { flex: none; position: relative; box-sizing: border-box; height: var(--dv-tabs-and-actions-container-height); padding: 0 28px 0 12px; border: 0; border-bottom: 1px solid var(--border); background: var(--muted); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+  .pico-sidebar-name::after { content: ""; position: absolute; right: 14px; top: calc(50% - 5px); width: 5px; height: 5px; border: solid var(--muted-foreground); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
   .pico-space-chips { display: flex; gap: 4px; align-items: center; min-width: 0; padding: 2px; overflow-x: auto; scrollbar-width: none; }
   .pico-space { flex: none; display: flex; align-items: center; border: 1px solid transparent; border-radius: calc(var(--radius) - 2px); color: var(--muted-foreground); }
   .pico-space-title, .pico-space-close, .pico-space-add { border: 1px solid transparent; background: none; border-radius: calc(var(--radius) - 2px); padding: 3px 10px; cursor: pointer; }
@@ -64,6 +74,7 @@ const styles = `
   }
   .pico-docks .dv-groupview.dv-active-group > .dv-tabs-and-actions-container .dv-tab.dv-active-tab { box-shadow: inset 0 -2px var(--primary); }
   .pico-docks .dv-tabs-and-actions-container { border-bottom: 1px solid var(--border); box-sizing: border-box; }
+  .pico-docks .dv-view:not(.visible) + .dv-view::before { content: none; }
   .pico-space-dock { position: absolute; inset: 0; }
   .pico-space-dock[hidden] { display: none; }
   .pico-panel-add, .pico-panel-close { border: 0; background: none; height: 100%; padding: 0 8px; cursor: pointer; color: var(--muted-foreground); }
@@ -73,6 +84,8 @@ const styles = `
   .pico-menu { position: fixed; inset: auto; margin: 0; padding: 4px; min-width: 200px; max-width: calc(100vw - 8px); max-height: calc(100vh - 8px); overflow: auto; box-sizing: border-box; background: var(--popover); color: var(--popover-foreground); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 4px 16px color-mix(in oklab, var(--foreground) 12%, transparent); }
   .pico-menu-item { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 5px 8px; border-radius: calc(var(--radius) - 2px); cursor: pointer; }
   .pico-menu-item:hover, .pico-menu-item:focus { background: var(--accent); color: var(--accent-foreground); outline: none; }
+  .pico-menu-item[role="menuitemradio"] { position: relative; padding-left: 26px; }
+  .pico-menu-item[aria-checked="true"]::before { content: "✓"; position: absolute; left: 9px; }
   .pico-menu-problem, .pico-menu-notice, .pico-menu-empty { margin: 4px 8px; max-width: 320px; font-size: 12px; }
   .pico-menu-notice, .pico-menu-empty { color: var(--muted-foreground); }
   .pico-menu-problem { color: var(--destructive); }

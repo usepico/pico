@@ -12,19 +12,12 @@ import {
   panel,
   panels,
   promise,
+  resize,
   settled,
   shownIn,
   todoList,
 } from "../test/layout-window.ts";
 import { agentAt, Fixtures } from "../test/plugins.ts";
-
-const resize = ({ app }: Window, width: number, height: number) =>
-  promise(() =>
-    app.evaluate(
-      ({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0]?.setContentSize(...size),
-      [width, height] as const,
-    ),
-  );
 
 // How far the open menu reaches past each edge of the window, 0 where it stays inside.
 const overflow = ({ page }: Window) =>

@@ -11,7 +11,7 @@ import { drawn, plain, quarters } from "@usepico/images/testing";
 import { tempDir } from "@usepico/kernel/testing";
 import { makeDirectory } from "@usepico/ui-page/testing";
 import { BuiltApp, envWith, openApp, quit, type Window } from "../test/electron.ts";
-import { openFromMenu, panels, promise, settled } from "../test/layout-window.ts";
+import { newSpace, openFromMenu, panels, promise, settled } from "../test/layout-window.ts";
 import {
   FirstParty,
   picoHomeWith,
@@ -34,7 +34,7 @@ interface Entry {
 const conversationOf = ({ page }: Window, session: string) =>
   page.locator(`section[aria-label="Session ${session}"]`);
 
-const tree = ({ page }: Window) => page.locator('nav[aria-label="Sessions"]');
+const tree = ({ page }: Window) => page.getByRole("navigation", { name: "Sessions" });
 
 const shows = (where: Locator, text: string) =>
   promise(() => where.getByText(text).first().waitFor({ timeout: 15_000 }));
@@ -148,6 +148,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* click(batchesOf(conversationOf(first, s2)), /^Worked for/u);
         yield* click(conversationOf(first, s2), "read");
         yield* promise(() => pictures(first).nth(2).waitFor());
+        // A click here would put s1 in the place of s2.
+        yield* newSpace(first);
+        yield* openFromMenu(first, 0, "pico/workspaces-ui/tree");
         yield* click(tree(first), s1);
         const one = conversationOf(first, s1);
         yield* shows(one, "done two");
@@ -200,7 +203,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* checkOffline(last);
         expect(yield* runsUpdate(last)).toBe(true);
         const again = conversationOf(last, s1);
-        yield* click(tree(last), s2);
+        yield* click(last.page.locator(".pico-spaces"), "Space 1");
         const two = conversationOf(last, s2);
         yield* shows(two, toolDone);
         yield* shows(two, "Here:");
@@ -223,7 +226,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         });
         yield* promise(() => pictures(last).nth(2).waitFor({ timeout: 15_000 }));
         expect(yield* promise(() => waiting.count())).toBe(0);
-        yield* click(tree(last), s1);
+        yield* click(last.page.locator(".pico-spaces"), "Space 2");
         yield* shows(again, "Model: claude-sonnet-5");
         yield* shows(again, "new one");
         yield* shows(batchesOf(again).nth(1), "OUT-15");

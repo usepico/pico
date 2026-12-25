@@ -130,7 +130,7 @@ describe("the session tree", () => {
       }).pipe(Effect.scoped),
   );
 
-  it.effect("opens a clicked session's conversation beside the tree", () =>
+  it.effect("opens a clicked session's conversation in the place of the last one shown", () =>
     Effect.gen(function* () {
       const daemon = yield* daemonDouble;
       const demo = workspace(1, "demo");
@@ -142,7 +142,7 @@ describe("the session tree", () => {
       click(element, "nav button");
       yield* settled(() => daemon.opened.length > 0);
       expect(daemon.opened).toStrictEqual([
-        { feature: "pico/conversation-ui/conversation", props: { session: s0 }, where: "beside" },
+        { feature: "pico/conversation-ui/conversation", props: { session: s0 }, where: "reuse" },
       ]);
     }).pipe(Effect.scoped),
   );

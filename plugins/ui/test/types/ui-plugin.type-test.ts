@@ -39,6 +39,7 @@ const TodoUi = UiPlugin.api("acme/todo", {
 export const accepted = UiPlugin.define(TodoUi, {
   features: Layer.mergeAll(item, list, search),
   tabs: [List, Search],
+  sidebars: [List, Search],
   hooks: [TodoUi.hooks.items.on("filter", (items) => items.filter((text) => text !== ""))],
 });
 
@@ -103,10 +104,22 @@ export const notFeatures = UiPlugin.define(TodoUi, {
   tabs: ["acme/todo/list"],
 });
 
+export const itemSidebar = UiPlugin.define(TodoUi, {
+  features: Layer.mergeAll(item, list, search),
+  // @ts-expect-error a sidebar whose props need an id, which its menu cannot give
+  sidebars: [Item],
+});
+
+export const notSidebars = UiPlugin.define(TodoUi, {
+  features: Layer.mergeAll(item, list, search),
+  // @ts-expect-error sidebars that are not Features
+  sidebars: ["acme/todo/list"],
+});
+
 export const opensItem = Layout.open(Item, { id: "1" }, { where: "beside" });
 // @ts-expect-error props without the id the Feature's schema needs
 export const missingId = Layout.open(Item, {});
-// @ts-expect-error a place to open that is not tab, beside, replace or space
+// @ts-expect-error a place to open that is not tab, beside, replace, reuse or space
 export const nowhere = Layout.open(Item, { id: "1" }, { where: "window" });
 
 // @ts-expect-error an api that lists a Feature named under another plugin

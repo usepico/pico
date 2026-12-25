@@ -4,6 +4,8 @@ import * as Schema from "effect/Schema";
 export const Tab = Schema.Struct({ feature: Schema.String, props: Schema.Unknown });
 export type Tab = typeof Tab.Type;
 
+export const decodeTab = Schema.decodeUnknownOption(Tab);
+
 const canonical = (value: unknown): unknown =>
   Array.isArray(value)
     ? value.map(canonical)

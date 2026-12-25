@@ -2,7 +2,7 @@ import * as Schema from "effect/Schema";
 import * as Command from "effect/ui/Command";
 import * as Feature from "effect/ui/Feature";
 
-const Where = Schema.Literals(["tab", "beside", "replace", "space"]);
+const Where = Schema.Literals(["tab", "beside", "replace", "reuse", "space"]);
 
 export class Layout extends Command.Service<Layout>()("pico/ui/Layout", {
   args: { feature: Schema.String, props: Schema.Unknown, where: Where },

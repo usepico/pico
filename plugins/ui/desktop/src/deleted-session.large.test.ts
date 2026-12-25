@@ -6,7 +6,7 @@ import { tempDir } from "@usepico/kernel/testing";
 import { makeDirectory } from "@usepico/ui-page/testing";
 import { BuiltTestApp, quit, type Window } from "../test/electron.ts";
 import type { Hooks } from "../test/layout-page.ts";
-import { launch, openFromMenu, panels, promise, settled } from "../test/layout-window.ts";
+import { launch, newSpace, openFromMenu, panels, promise, settled } from "../test/layout-window.ts";
 import { FirstParty, picoHomeWith, replyTo, scriptOn, startDaemon } from "../test/pico.ts";
 
 const model = { provider: "anthropic", model: "claude-fable-5" };
@@ -53,12 +53,14 @@ const homeWith = (sessions: ReadonlyArray<string>) =>
     return { home, daemon, script, project };
   });
 
+// Opens each session in a Space of its own, as a click in one Space puts it in the last one's place.
 const openAll = (window: Window, sessions: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     yield* settled(panels(window), (shown) => shown.length === 1);
-    yield* openFromMenu(window, 0, "pico/workspaces-ui/tree");
-    const nav = window.page.locator('nav[aria-label="Sessions"]');
-    for (const session of sessions) {
+    const nav = window.page.getByRole("navigation", { name: "Sessions" });
+    for (const [at, session] of sessions.entries()) {
+      if (at > 0) yield* newSpace(window);
+      yield* openFromMenu(window, 0, "pico/workspaces-ui/tree");
       yield* promise(() => nav.getByRole("button", { name: session }).click());
       yield* promise(() =>
         conversationOf(window, session)

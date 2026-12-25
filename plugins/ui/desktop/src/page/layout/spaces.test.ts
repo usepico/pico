@@ -47,6 +47,7 @@ const todo = Effect.map(
     context,
     replaces: Context.empty(),
     tabs: TodoUi.default.tabs,
+    sidebars: TodoUi.default.sidebars,
     hooks: [],
     stylesheet: "",
     hold: Effect.succeed(true),
@@ -84,6 +85,7 @@ const greeting = Effect.map(Layer.build(Greeting.toLayer(Hello)), (context): Plu
   context,
   replaces: Context.empty(),
   tabs: [Greeting, Letter],
+  sidebars: [Greeting, Letter],
   hooks: [],
   stylesheet: "",
   hold: Effect.succeed(true),
@@ -114,7 +116,7 @@ const requestOf = (command: { readonly args: unknown }): OpenRequest => ({
     Schema.Struct({
       feature: Schema.String,
       props: Schema.Unknown,
-      where: Schema.Literals(["tab", "beside", "replace", "space"]),
+      where: Schema.Literals(["tab", "beside", "replace", "reuse", "space"]),
     }),
   )(command.args),
   caller: null,
@@ -130,10 +132,72 @@ const shownIn = (container: HTMLElement) => ({
   spaces: [...container.querySelectorAll(".pico-space-title")].map(
     (title) => `${title.textContent}${title.getAttribute("aria-pressed") === "true" ? " *" : ""}`,
   ),
-  panels: [...container.querySelectorAll(".pico-space-dock:not([hidden]) .dv-groupview")].map(
-    (group) => [...group.querySelectorAll(".dv-tab")].map((tab) => tab.getAttribute("aria-label")),
+  panels: [
+    ...container.querySelectorAll(
+      ".pico-space-dock:not([hidden]) .dv-groupview:not(.dv-edge-group)",
+    ),
+  ].map((group) =>
+    [...group.querySelectorAll(".dv-tab")].map((tab) => tab.getAttribute("aria-label")),
   ),
 });
+
+// The current Space's sidebar as its name and text, null while none is in view.
+const sidebarIn = (container: HTMLElement) => {
+  const sidebar = container.querySelector<HTMLElement>(
+    ".pico-space-dock:not([hidden]) .pico-sidebar:not([hidden])",
+  );
+  return sidebar === null
+    ? null
+    : [
+        sidebar.querySelector("button")?.textContent,
+        sidebar.querySelector(".pico-tab")?.textContent,
+      ];
+};
+
+const toggleIn = (container: HTMLElement) => {
+  const button = container.querySelector<HTMLElement>('[aria-label="Toggle sidebar"]');
+  if (button === null) throw new Error("the window has no sidebar button");
+  return button;
+};
+
+const nameIn = (container: HTMLElement) =>
+  container.querySelector<HTMLElement>(
+    ".pico-space-dock:not([hidden]) .pico-sidebar:not([hidden]) > button",
+  );
+
+// The entries of the menu shown last, a checked one marked.
+const entriesIn = (container: HTMLElement) =>
+  [...container.querySelectorAll('[role="menu"] button')].map(
+    (item) => `${item.textContent}${item.getAttribute("aria-checked") === "true" ? " *" : ""}`,
+  );
+
+const pick = (container: HTMLElement, label: string) =>
+  [...container.querySelectorAll<HTMLElement>('[role="menu"] button')]
+    .find((item) => item.textContent === label)
+    ?.click();
+
+const press = (keys: KeyboardEventInit) => {
+  const event = new KeyboardEvent("keydown", {
+    key: "b",
+    bubbles: true,
+    cancelable: true,
+    ...keys,
+  });
+  document.dispatchEvent(event);
+  return event.defaultPrevented;
+};
+
+const platform = (name: "MacIntel" | "Win32") =>
+  Effect.acquireRelease(
+    Effect.sync(() =>
+      Object.defineProperty(navigator, "platform", { value: name, configurable: true }),
+    ),
+    () => Effect.sync(() => Reflect.deleteProperty(navigator, "platform")),
+  );
+
+const [todoList, hello] = ["acme/todo/list", "acme/greet/hello"];
+
+const savedLayout = Effect.flatMap(KeyValueStore.KeyValueStore, (store) => store.get(layoutKey));
 
 // Waits until the device store holds a layout that check accepts.
 const stored = (check: (layout: string) => boolean) =>
@@ -155,6 +219,10 @@ const unreadables = [
   `{"current":"space-9","spaces":[{"id":"space-1","title":"Space 2","dock":${emptyDock},"recent":[]}]}`,
   '{"current":"space-1","spaces":[{"id":"space-1","title":"Space 2","dock":{"grid":{},"panels":{}},"recent":[]}]}',
 ];
+
+// happy-dom has no popover; the menu only needs the calls to exist.
+HTMLElement.prototype.showPopover = () => {};
+HTMLElement.prototype.hidePopover = () => {};
 
 describe("the window's layout", () => {
   it.effect(
@@ -225,9 +293,6 @@ describe("the window's layout", () => {
     "opens from a Panel's + menu, opened before the plugins arrive, a Feature with the props its schema decodes from none, as the tab Layout.open opens with those props, and offers no Feature whose props need a field",
     () =>
       Effect.gen(function* () {
-        // happy-dom has no popover; the menu only needs the calls to exist.
-        HTMLElement.prototype.showPopover = () => {};
-        HTMLElement.prototype.hidePopover = () => {};
         const { container, requests } = yield* show;
         const menuItems = () => [...container.querySelectorAll<HTMLElement>('[role="menuitem"]')];
         container.querySelector<HTMLElement>('[aria-label="Open a tab"]')?.click();
@@ -254,8 +319,6 @@ describe("the window's layout", () => {
     "keeps keyboard focus on the + menu entry it was on when the plugin list changes, or on the first entry once that one is gone",
     () =>
       Effect.gen(function* () {
-        HTMLElement.prototype.showPopover = () => {};
-        HTMLElement.prototype.hidePopover = () => {};
         const lists = yield* Queue.unbounded<ReadonlyArray<Plugin>>();
         const { container, plugins } = yield* showWith(() => Stream.fromQueue(lists));
         const [todoPlugin] = plugins;
@@ -304,6 +367,173 @@ describe("the window's layout", () => {
         yield* settled(() => shownIn(container).spaces.length === 1);
         expect(shownIn(container).spaces).toStrictEqual(["Space 2 *"]);
         expect(focused()).toBe("Space 2");
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+});
+
+describe("a Space's sidebar", () => {
+  it.effect(
+    "is picked from the button's menu among the Features plugins offer that need no props, shows apart from the Panels, and changes to another from the menu of its name, which checks the one shown",
+    () =>
+      Effect.gen(function* () {
+        const { container } = yield* show;
+        const toggle = toggleIn(container);
+        yield* settled(() => !toggle.hidden);
+        expect(sidebarIn(container)).toBeNull();
+        expect(toggle.getAttribute("aria-pressed")).toBe("false");
+        toggle.click();
+        expect(entriesIn(container)).toStrictEqual([todoList, hello]);
+        pick(container, hello);
+        yield* settled(() => sidebarIn(container)?.[1] === "Hello anonymous");
+        expect(sidebarIn(container)).toStrictEqual([hello, "Hello anonymous"]);
+        expect(shownIn(container).panels).toStrictEqual([[]]);
+        expect(toggle.getAttribute("aria-pressed")).toBe("true");
+
+        nameIn(container)?.click();
+        expect(entriesIn(container)).toStrictEqual([todoList, `${hello} *`]);
+        pick(container, todoList);
+        yield* settled(() => sidebarIn(container)?.[1]?.includes("Loading…") === true);
+        expect(sidebarIn(container)?.[0]).toBe(todoList);
+        expect(document.querySelectorAll(".pico-tab").length).toBe(1);
+        nameIn(container)?.click();
+        expect(entriesIn(container).slice(0, 2)).toStrictEqual([`${todoList} *`, hello]);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
+    "hides and shows for its own Space alone by the button and the shortcut, taking focus from inside it to the button, and a new Space has none, where both open the menu",
+    () =>
+      Effect.gen(function* () {
+        yield* platform("MacIntel");
+        const { container } = yield* show;
+        const toggle = toggleIn(container);
+        yield* settled(() => !toggle.hidden);
+        expect(press({ metaKey: true })).toBe(true);
+        expect(entriesIn(container)).toStrictEqual([todoList, hello]);
+        pick(container, hello);
+        expect(sidebarIn(container)?.[0]).toBe(hello);
+
+        nameIn(container)?.focus();
+        press({ metaKey: true });
+        expect(sidebarIn(container)).toBeNull();
+        expect(document.activeElement).toBe(toggle);
+        expect(toggle.getAttribute("aria-pressed")).toBe("false");
+        toggle.click();
+        expect(sidebarIn(container)?.[0]).toBe(hello);
+
+        container.querySelector<HTMLElement>('[aria-label="New Space"]')?.click();
+        expect(sidebarIn(container)).toBeNull();
+        expect(toggle.getAttribute("aria-haspopup")).toBe("menu");
+        press({ metaKey: true });
+        expect(entriesIn(container)).toStrictEqual([todoList, hello]);
+        pick(container, todoList);
+        press({ metaKey: true });
+        expect(sidebarIn(container)).toBeNull();
+        container.querySelector<HTMLElement>(".pico-space-title")?.click();
+        expect(sidebarIn(container)?.[0]).toBe(hello);
+        expect(toggle.getAttribute("aria-pressed")).toBe("true");
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
+    "answers Command+B on a Mac, where Control+B stays the text field's, and Control+B elsewhere, and neither with another modifier",
+    () =>
+      Effect.gen(function* () {
+        const { container } = yield* show;
+        yield* settled(() => !toggleIn(container).hidden);
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            yield* platform("MacIntel");
+            expect(press({ metaKey: true })).toBe(true);
+            expect(press({ ctrlKey: true })).toBe(false);
+            expect(press({ metaKey: true, shiftKey: true })).toBe(false);
+            expect(press({ metaKey: true, altKey: true })).toBe(false);
+            expect(press({ metaKey: true, key: "n" })).toBe(false);
+          }),
+        );
+        yield* platform("Win32");
+        expect(press({ ctrlKey: true })).toBe(true);
+        expect(press({ metaKey: true })).toBe(false);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
+    "shows as saved until the first plugin list, leaves with its button while no plugin offers one, and is saved then as the user left it",
+    () =>
+      Effect.gen(function* () {
+        const visible = (shown: boolean) => (json: string) => json.includes(`"visible":${shown}`);
+        for (const hidden of [false, true] as const) {
+          const first = yield* show;
+          yield* settled(() => !toggleIn(first.container).hidden);
+          if (sidebarIn(first.container) === null) {
+            toggleIn(first.container).click();
+            pick(first.container, hello);
+          }
+          if (hidden) toggleIn(first.container).click();
+          yield* stored(visible(!hidden));
+          yield* first.close;
+
+          const lists = yield* Queue.unbounded<ReadonlyArray<Plugin>>();
+          const { container, plugins, close } = yield* showWith(() => Stream.fromQueue(lists));
+          const shown = () => ({
+            sidebar: sidebarIn(container)?.[0],
+            button: !toggleIn(container).hidden,
+          });
+          const asLeft = { sidebar: hidden ? undefined : hello, button: true };
+          expect(shown()).toStrictEqual(asLeft);
+          toggleIn(container).click();
+          toggleIn(container).click();
+          yield* Queue.offer(lists, []);
+          yield* settled(() => toggleIn(container).hidden === true);
+          expect(shown()).toStrictEqual({ sidebar: undefined, button: false });
+          press({ metaKey: true });
+          press({ ctrlKey: true });
+          container.querySelector<HTMLElement>('[aria-label="New Space"]')?.click();
+          yield* stored((json) => json.includes("Space 2"));
+          expect(yield* savedLayout).toContain(`"visible":${!hidden}`);
+          container.querySelector<HTMLElement>('[aria-label="Close Space 2"]')?.click();
+          yield* Queue.offer(lists, plugins);
+          yield* settled(() => !toggleIn(container).hidden);
+          expect(shown()).toStrictEqual(asLeft);
+          yield* stored((json) => !json.includes("Space 2"));
+          yield* close;
+        }
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
+    "gives the focus inside it to the current Space's chip when it leaves because no plugin offers one",
+    () =>
+      Effect.gen(function* () {
+        const lists = yield* Queue.unbounded<ReadonlyArray<Plugin>>();
+        const { container, plugins } = yield* showWith(() => Stream.fromQueue(lists));
+        yield* Queue.offer(lists, plugins);
+        yield* settled(() => !toggleIn(container).hidden);
+        container.querySelector<HTMLElement>('[aria-label="New Space"]')?.click();
+        toggleIn(container).click();
+        pick(container, hello);
+        nameIn(container)?.focus();
+        yield* Queue.offer(lists, []);
+        yield* settled(() => toggleIn(container).hidden === true);
+        expect(document.activeElement?.textContent).toBe("Space 2");
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
+    "stays when its own plugin is gone but another offers one, says that no plugin provides it, and its menu checks none",
+    () =>
+      Effect.gen(function* () {
+        const lists = yield* Queue.unbounded<ReadonlyArray<Plugin>>();
+        const { container, plugins } = yield* showWith(() => Stream.fromQueue(lists));
+        yield* Queue.offer(lists, plugins);
+        yield* settled(() => !toggleIn(container).hidden);
+        toggleIn(container).click();
+        pick(container, hello);
+        nameIn(container)?.click();
+        yield* Queue.offer(lists, plugins.slice(0, 1));
+        yield* settled(() => sidebarIn(container)?.[1] === `no plugin provides ${hello}`);
+        expect(sidebarIn(container)).toStrictEqual([hello, `no plugin provides ${hello}`]);
+        expect(entriesIn(container)).toStrictEqual([todoList]);
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 });

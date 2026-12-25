@@ -49,20 +49,22 @@ export class Fixtures extends Context.Service<
     readonly todo: Beside;
     readonly badUi: Beside;
     readonly fallbackUi: Beside;
+    readonly swatchUi: Beside;
   }
 >()("test/Fixtures") {
   static readonly layer = Layer.effect(
     Fixtures,
     Effect.gen(function* () {
-      const [todo, badUi, fallbackUi] = yield* Effect.all(
+      const [todo, badUi, fallbackUi, swatchUi] = yield* Effect.all(
         [
           built("todo", "@acme/todo"),
           built("bad-ui", "@acme/bad-ui"),
           built("fallback-ui", "@acme/fallback-ui"),
+          built("swatch-a-ui", "@acme/swatch-a-ui"),
         ],
         { concurrency: "unbounded" },
       );
-      return { ui: { name: "@usepico/ui", definition: ui }, todo, badUi, fallbackUi };
+      return { ui: { name: "@usepico/ui", definition: ui }, todo, badUi, fallbackUi, swatchUi };
     }),
   );
 }

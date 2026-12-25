@@ -22,8 +22,8 @@ import { Daemon, Entries, Layout, type UiHook, UiPlugin } from "@usepico/ui/clie
 import { Connection } from "./connection.ts";
 import { loadedFrom } from "./loaded.ts";
 
-// What the window reads of a Feature a plugin lists in its tabs or sidebars. Feature.Any takes no Feature whose
-// props are required.
+// What the window reads of a Feature a plugin lists in its tabs or sidebars. Feature.Any takes no
+// Feature whose props are required.
 export type OfferedFeature = Pick<Feature.Any, typeof Feature.TypeId | "props">;
 
 type Bundle = (typeof UiApi.actions.list.output.Type)[number];

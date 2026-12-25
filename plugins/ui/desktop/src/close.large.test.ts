@@ -5,7 +5,7 @@ import { tempDir } from "@usepico/kernel/testing";
 import { picoHome, startServer } from "@usepico/ui-page/testing";
 import { BuiltTestApp, quit, type Window } from "../test/electron.ts";
 import type { Hooks } from "../test/layout-page.ts";
-import { launch, panels, promise, settled, spaces } from "../test/layout-window.ts";
+import { launch, newSpace, panels, promise, settled, spaces } from "../test/layout-window.ts";
 import { Fixtures } from "../test/plugins.ts";
 
 const delayWrites = ({ page }: Window, millis: number | "forever") =>
@@ -15,9 +15,6 @@ const delayWrites = ({ page }: Window, millis: number | "forever") =>
       millis,
     ),
   );
-
-const newSpace = ({ page }: Window) =>
-  promise(() => page.getByRole("button", { name: "New Space", exact: true }).click());
 
 layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
   excludeTestServices: true,

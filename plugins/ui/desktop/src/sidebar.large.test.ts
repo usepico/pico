@@ -1,0 +1,239 @@
+import { expect, layer } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { tempDir } from "@usepico/kernel/testing";
+import { picoHome, startServer } from "@usepico/ui-page/testing";
+import { BuiltTestApp, quit, type Window } from "../test/electron.ts";
+import {
+  boxOf,
+  click,
+  contentOf,
+  drag,
+  launch,
+  layoutOf,
+  newSpace,
+  openFromMenu,
+  panel,
+  panels,
+  pickSidebar,
+  promise,
+  resize,
+  settled,
+  sidebar,
+  sidebarMenu,
+  sidebarToggle,
+  spaces,
+  tabIn,
+  todoList,
+} from "../test/layout-window.ts";
+import { agentAt, Fixtures } from "../test/plugins.ts";
+
+const list = "acme/todo/list";
+const swatch = "acme/swatch-a-ui/swatch";
+
+const shown = (window: Window) => promise(() => sidebar(window).isVisible());
+
+// The width of the sidebar and of the first Panel, and where that Panel starts.
+const widths = (window: Window) =>
+  Effect.gen(function* () {
+    const [side, first] = [yield* boxOf(sidebar(window)), yield* boxOf(panel(window, 0))];
+    return {
+      sidebar: Math.round(side.width),
+      at: Math.round(first.x),
+      panel: Math.round(first.width),
+    };
+  });
+
+const dragEdge = (window: Window, to: number) =>
+  Effect.flatMap(boxOf(sidebar(window)), ({ x, y, width, height }) =>
+    promise(async () => {
+      const { mouse } = window.page;
+      await mouse.move(x + width, y + height / 2);
+      await mouse.down();
+      await mouse.move(to, y + height / 2, { steps: 10 });
+      await mouse.up();
+    }),
+  );
+
+const shortcut = ({ page }: Window) => promise(() => page.keyboard.press("ControlOrMeta+b"));
+
+const onToggle = (window: Window) =>
+  promise(() => sidebarToggle(window).evaluate((button) => button === document.activeElement));
+
+layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
+  excludeTestServices: true,
+  timeout: "2 minutes",
+})("the sidebar of a Space in the desktop window", (it) => {
+  it.effect(
+    "is 264 px wide beside the Panels whatever the window's width, drags between 220 and 420 px, gives its room to the Panels while hidden, and comes back after a quit as it was left, shown or hidden",
+    () =>
+      Effect.gen(function* () {
+        const userData = yield* tempDir;
+        const { home, serverDir } = yield* picoHome;
+        const { ui, todo, swatchUi } = yield* Fixtures;
+        yield* startServer(home, serverDir, [ui, todo, swatchUi]);
+        const relaunched = Effect.fn(function* (window: Window) {
+          yield* quit(window);
+          const again = yield* launch(home, userData);
+          yield* resize(again, 1000, 700);
+          yield* settled(panels(again), (all) => all.length === 1);
+          yield* promise(() => sidebarToggle(again).waitFor());
+          return again;
+        });
+        const first = yield* launch(home, userData);
+        yield* resize(first, 1000, 700);
+        yield* pickSidebar(first, list);
+        yield* promise(() => todoList(sidebar(first)).waitFor());
+        yield* settled(widths(first), ({ at }) => at === 264);
+        expect(yield* widths(first)).toStrictEqual({ sidebar: 264, at: 264, panel: 736 });
+        yield* resize(first, 1280, 700);
+        yield* settled(widths(first), (now) => now.panel === 1016);
+        expect(yield* widths(first)).toStrictEqual({ sidebar: 264, at: 264, panel: 1016 });
+        yield* resize(first, 1000, 700);
+        yield* settled(widths(first), (now) => now.panel === 736);
+        for (const [to, width] of [
+          [100, 220],
+          [700, 420],
+          [310, 310],
+        ] as const) {
+          yield* dragEdge(first, to);
+          yield* settled(widths(first), (now) => now.sidebar === width);
+          expect(yield* widths(first)).toStrictEqual({
+            sidebar: width,
+            at: width,
+            panel: 1000 - width,
+          });
+        }
+
+        const second = yield* relaunched(first);
+        yield* settled(widths(second), ({ panel }) => panel === 690);
+        expect(yield* widths(second)).toStrictEqual({ sidebar: 310, at: 310, panel: 690 });
+        yield* promise(() => sidebar(second).getByRole("textbox", { name: "New todo" }).focus());
+        yield* shortcut(second);
+        yield* settled(shown(second), (is) => !is);
+        yield* settled(boxOf(panel(second, 0)), ({ width }) => width === 1000);
+        expect(yield* onToggle(second)).toBe(true);
+
+        const third = yield* relaunched(second);
+        yield* settled(boxOf(panel(third, 0)), ({ width }) => width === 1000);
+        expect(yield* promise(() => sidebar(third).count())).toBe(0);
+        yield* promise(() => sidebarToggle(third).click());
+        yield* settled(widths(third), ({ at }) => at === 310);
+        yield* promise(() => todoList(sidebar(third)).waitFor());
+      }).pipe(Effect.scoped),
+    120_000,
+  );
+
+  it.effect(
+    "keeps its width, and the Panels their tabs and sizes, when another sidebar takes its place, leaves while no plugin offers one, and comes back at its width once one does",
+    () =>
+      Effect.gen(function* () {
+        const { home, serverDir } = yield* picoHome;
+        const { ui, todo, swatchUi } = yield* Fixtures;
+        const server = yield* startServer(home, serverDir, [ui, todo, swatchUi]);
+        yield* (yield* agentAt(server)).add("buy milk");
+        const window = yield* launch(home, yield* tempDir);
+        yield* resize(window, 1000, 700);
+        yield* pickSidebar(window, list);
+        yield* dragEdge(window, 310);
+        yield* click(sidebar(window), "buy milk");
+        yield* settled(panels(window), (all) => all[0]?.length === 1);
+        yield* settled(widths(window), ({ sidebar: width }) => width === 310);
+        const before = yield* layoutOf(window);
+        yield* sidebarMenu(window, swatch);
+        yield* promise(() => sidebar(window).getByLabel("Swatch A").waitFor());
+        expect(yield* layoutOf(window)).toStrictEqual(before);
+        expect((yield* widths(window)).sidebar).toBe(310);
+
+        const name = sidebar(window).getByRole("button", { name: swatch });
+        const menu = window.page.getByRole("menu");
+        yield* promise(() => name.click());
+        yield* promise(() => menu.waitFor());
+        yield* server.stop;
+        const without = yield* startServer(home, serverDir, [ui]);
+        yield* settled(shown(window), (is) => !is);
+        expect(yield* promise(() => menu.isVisible())).toBe(false);
+        expect(yield* promise(() => sidebarToggle(window).isVisible())).toBe(false);
+        yield* settled(boxOf(panel(window, 0)), ({ width }) => width === 1000);
+        yield* without.stop;
+        yield* startServer(home, serverDir, [ui, todo, swatchUi]);
+        yield* settled(shown(window), (is) => is);
+        yield* settled(widths(window), ({ at }) => at === 310);
+        yield* promise(() => sidebar(window).getByLabel("Swatch A").waitFor());
+
+        yield* promise(() => name.click());
+        yield* promise(() => menu.waitFor());
+        yield* shortcut(window);
+        yield* settled(shown(window), (is) => !is);
+        expect(yield* promise(() => menu.isVisible())).toBe(false);
+        expect(yield* onToggle(window)).toBe(true);
+      }).pipe(Effect.scoped),
+    120_000,
+  );
+
+  it.effect(
+    "takes no dragged tab, though a click has just been in it, counts as no Panel, and moves to a Panel as a tab that drags like any other",
+    () =>
+      Effect.gen(function* () {
+        const { home, serverDir } = yield* picoHome;
+        const { ui, todo, swatchUi } = yield* Fixtures;
+        yield* startServer(home, serverDir, [ui, todo, swatchUi]);
+        const window = yield* launch(home, yield* tempDir);
+        yield* resize(window, 1000, 700);
+        yield* openFromMenu(window, 0, swatch);
+        const close = window.page.getByRole("button", { name: "Close Panel" });
+        const dropAt = (x: number) => drag(window, tabIn(window, 0, swatch), { x, y: 300 });
+        const one = [[`${swatch} *`]];
+
+        yield* pickSidebar(window, list);
+        yield* settled(widths(window), ({ at }) => at === 264);
+        expect(yield* promise(() => close.isVisible())).toBe(false);
+        for (const x of [132, 2]) {
+          yield* dropAt(x);
+          expect(yield* panels(window)).toStrictEqual(one);
+        }
+
+        yield* newSpace(window);
+        yield* pickSidebar(window, list);
+        yield* promise(() => sidebar(window).getByRole("textbox", { name: "New todo" }).click());
+        expect(yield* promise(() => panel(window, 0).getAttribute("class"))).toContain(
+          "dv-active-group",
+        );
+        yield* click(window.page.locator(".pico-spaces"), "Space 1");
+        const chip = yield* boxOf(
+          window.page.getByRole("button", { name: "Space 2", exact: true }),
+        );
+        yield* drag(window, tabIn(window, 0, swatch), {
+          x: chip.x + chip.width / 2,
+          y: chip.y + chip.height / 2,
+        });
+        yield* settled(spaces(window), (titles) => titles[1] === "Space 2 *");
+        expect(yield* panels(window)).toStrictEqual(one);
+        expect(yield* promise(() => todoList(sidebar(window)).isVisible())).toBe(true);
+
+        yield* sidebarMenu(window, "Move to a Panel");
+        yield* settled(panels(window), (all) => all[0]?.length === 2);
+        expect(yield* panels(window)).toStrictEqual([[swatch, `${list} *`]]);
+        expect(yield* shown(window)).toBe(false);
+        const content = yield* contentOf(window, 0);
+        yield* drag(window, tabIn(window, 0, list), {
+          x: content.x + content.width - 10,
+          y: content.y + content.height / 2,
+        });
+        yield* settled(panels(window), (all) => all.length === 2);
+        expect(yield* panels(window)).toStrictEqual([[`${swatch} *`], [`${list} *`]]);
+
+        yield* pickSidebar(window, list);
+        yield* settled(
+          promise(() => close.count()),
+          (n) => n === 2,
+        );
+        yield* promise(() => close.last().click());
+        yield* settled(panels(window), (all) => all.length === 1);
+        expect(yield* panels(window)).toStrictEqual(one);
+        expect(yield* shown(window)).toBe(true);
+        expect(yield* promise(() => close.isVisible())).toBe(false);
+      }).pipe(Effect.scoped),
+    120_000,
+  );
+});

@@ -11,6 +11,8 @@ import { makeTabRoots } from "@usepico/ui-page/roots";
 import { identityOf, type Tab } from "@usepico/ui-page/tab";
 import { LayoutStore, type Saved } from "../service/layout-store.ts";
 import { decide } from "./open.ts";
+import { savedDock } from "./sidebar.ts";
+import { makeSidebarControls } from "./sidebar-controls.ts";
 import { makeSpace, panelsOf, type Space, tabComponent, tabOf } from "./space.ts";
 import { showStrip } from "./strip.ts";
 
@@ -20,9 +22,9 @@ const firstFree = (titles: ReadonlyArray<string>) => {
   return `Space ${n}`;
 };
 
-// The window's Spaces, a strip to switch, add, close and drop tabs on them, and the Layout.open
-// requests of plugin components carried out in the current Space, in order. Every change is saved to the
-// device database, and the saved layout is shown at start.
+// The window's Spaces, a strip to switch, add, close and drop tabs on them, the controls of their
+// sidebars, and the Layout.open requests of plugin components carried out in the current Space, in
+// order. Every change is saved to the device database, and the saved layout is shown at start.
 export const showLayout = (container: HTMLElement, requests: Queue.Dequeue<OpenRequest>) =>
   Effect.gen(function* () {
     const roots = yield* makeTabRoots;
@@ -42,22 +44,35 @@ export const showLayout = (container: HTMLElement, requests: Queue.Dequeue<OpenR
 
     const strip = element("nav", "pico-spaces");
     strip.setAttribute("aria-label", "Spaces");
+    const bar = element("div", "pico-bar");
     const docks = element("div", "pico-docks");
-    container.replaceChildren(strip, docks);
+    container.replaceChildren(bar, docks);
     const menu = makeMenu(container);
+
+    const currentSpace = () => spaces.find((space) => space.id === current);
 
     const spaceOfTab = (id: string) => spaces.find((space) => space.api.getPanel(id) !== undefined);
 
     const save = () => {
       if (loading) return;
-      const [first, ...rest] = spaces.map(({ id, title, api, recent }) => ({
-        id,
-        title,
-        dock: api.toJSON(),
-        recent,
+      const [first, ...rest] = spaces.map((space) => ({
+        id: space.id,
+        title: space.title,
+        dock: savedDock(space),
+        recent: space.recent,
       }));
       if (first !== undefined) store.save({ current, spaces: [first, ...rest] });
     };
+
+    const sidebars = yield* makeSidebarControls({
+      spaces: () => spaces,
+      current: currentSpace,
+      menu,
+      newId: () => newId("tab"),
+      openTab: (space, tab, id) => run(open(space, { ...tab, where: "tab", caller: null }, { id })),
+      changed: save,
+    });
+    bar.append(sidebars.button, strip);
 
     // A tab's content leaves with the last Space that holds it; a tab moved between Spaces is held
     // again by the time this runs.
@@ -86,8 +101,9 @@ export const showLayout = (container: HTMLElement, requests: Queue.Dequeue<OpenR
         show: (tab, shown) => run(roots.show(tab, shown)),
         menu: (target, group, anchor) =>
           menu.show(anchor, (feature, props) =>
-            run(open(target, { feature, props, where: "tab", caller: null }, group.id)),
+            run(open(target, { feature, props, where: "tab", caller: null }, { into: group.id })),
           ),
+        sidebarMenu: sidebars.showMenu,
         changed: save,
         removed: dropClosedTabs,
       });
@@ -97,9 +113,20 @@ export const showLayout = (container: HTMLElement, requests: Queue.Dequeue<OpenR
 
     const newSpace = () => addSpace(firstFree(spaces.map(({ title }) => title)));
 
-    const addTab = (space: Space, tab: Tab, position?: AddPanelPositionOptions) =>
+    // The tab keeps the content it has elsewhere when given its id.
+    const addTab = (
+      space: Space,
+      tab: Tab,
+      {
+        id = newId("tab"),
+        position,
+      }: {
+        readonly id?: string | undefined;
+        readonly position?: AddPanelPositionOptions | undefined;
+      } = {},
+    ) =>
       space.api.addPanel({
-        id: newId("tab"),
+        id,
         component: tabComponent,
         title: tab.feature,
         params: tab,
@@ -123,6 +150,7 @@ export const showLayout = (container: HTMLElement, requests: Queue.Dequeue<OpenR
         },
         drop: moveTab,
       });
+      sidebars.refresh();
     };
 
     const switchTo = (space: Space | undefined) => {
@@ -159,43 +187,42 @@ export const showLayout = (container: HTMLElement, requests: Queue.Dequeue<OpenR
       const target = to === "new" ? newSpace() : spaces.find((space) => space.id === to.space);
       if (target === undefined) return;
       source.api.removePanel(panel);
-      const group = target.api.groups.find((each) => each.id === target.recent[0]);
-      target.api.addPanel({
+      const into = panelsOf(target)?.[0].id;
+      addTab(target, tab, {
         id,
-        component: tabComponent,
-        title: tab.feature,
-        params: tab,
-        ...(group === undefined ? {} : { position: { referenceGroup: group } }),
+        position: into === undefined ? undefined : { referenceGroup: into },
       });
       switchTo(target);
     };
 
-    const open = (space: Space, request: OpenRequest, into?: string) =>
+    const open = (
+      space: Space,
+      request: OpenRequest,
+      { into, id }: { readonly into?: string; readonly id?: string | undefined } = {},
+    ) =>
       Effect.gen(function* () {
         const tab: Tab = { feature: request.feature, props: request.props };
         const panels = panelsOf(space);
         if (panels === undefined) return;
         const decision = decide(panels, {
+          feature: tab.feature,
           identity: identityOf(tab),
           where: request.where,
           caller: request.caller,
           into,
         });
-        const groupOf = (id: string) => space.api.groups.find((group) => group.id === id);
         switch (decision._tag) {
           case "Focus":
             return space.api.getPanel(decision.tab)?.api.setActive();
-          case "Add": {
-            const group = groupOf(decision.panel);
-            addTab(space, tab, group === undefined ? undefined : { referenceGroup: group });
+          case "Add":
+            addTab(space, tab, { id, position: { referenceGroup: decision.panel } });
             return;
-          }
-          case "SplitRight": {
-            const group = groupOf(decision.panel);
-            const at = group === undefined ? undefined : { referenceGroup: group };
-            addTab(space, tab, at === undefined ? undefined : { ...at, direction: "right" });
+          case "SplitRight":
+            addTab(space, tab, {
+              id,
+              position: { referenceGroup: decision.panel, direction: "right" },
+            });
             return;
-          }
           case "Replace": {
             const panel = space.api.getPanel(decision.tab);
             if (panel === undefined) return;
@@ -257,7 +284,7 @@ export const showLayout = (container: HTMLElement, requests: Queue.Dequeue<OpenR
     yield* Effect.forkScoped(
       Effect.forever(
         Effect.flatMap(Queue.take(requests), (request) => {
-          const space = spaces.find(({ id }) => id === current);
+          const space = currentSpace();
           return space === undefined ? Effect.void : open(space, request);
         }),
       ),
@@ -265,7 +292,10 @@ export const showLayout = (container: HTMLElement, requests: Queue.Dequeue<OpenR
     yield* Effect.forkScoped(
       Stream.runForEach(pluginLists, (list) =>
         Effect.andThen(
-          Effect.sync(() => menu.update(list)),
+          Effect.sync(() => {
+            sidebars.offer(list);
+            menu.update(list);
+          }),
           roots.showPlugins(list),
         ),
       ),

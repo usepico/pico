@@ -24,8 +24,15 @@ const read = Action.query({
   output: Schema.Json,
 });
 
+const slow = Action.query({
+  description: "Read for a test, for as long as a reader may.",
+  timeout: Duration.minutes(1),
+  input: ReaderInput,
+  output: Schema.Json,
+});
+
 const ReadersApi = Plugin.api("acme/readers", {
-  actions: { chain: read, demo: read, pdf: read, web: read },
+  actions: { chain: read, demo: read, pdf: read, slow, web: read },
 });
 
 export const readersPlugin = ReadersApi.name;
@@ -77,6 +84,7 @@ export const withReaders = (...readers: ReadonlyArray<TestReader>): Mounted => {
             chain: { run: run("chain") },
             demo: { run: run("demo") },
             pdf: { run: run("pdf") },
+            slow: { run: run("slow") },
             web: { run: run("web") },
           };
         }),

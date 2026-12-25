@@ -2,6 +2,7 @@ import * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
 import { ImageRef } from "@usepico/images/api";
 import { Action, Hook, Plugin } from "@usepico/kernel-api";
+import { LoopApi } from "@usepico/loop/api";
 import { SessionId } from "@usepico/transcript/api";
 import { editGrammarText, editText } from "./edit-text.ts";
 import { answerLimit, outputLimit, readLimit } from "./limits.ts";
@@ -37,7 +38,7 @@ export const FilesApi = Plugin.api("pico/files", {
         "Text converted from another format shows under `[path]`, without a tag, and cannot be edited.",
         `One call shows at most ${readLimit} lines and ${outputLimit} characters; continue with \`offset\` and \`limit\`.`,
       ].join(" "),
-      timeout,
+      timeout: Duration.sum(LoopApi.actions["plugins-on"].timeout, timeout),
       input: Schema.Struct({
         path: Schema.String.annotate({
           description: `${pathForms}; or anything \`Also reads:\` in this tool's description lists`,
@@ -104,7 +105,7 @@ export const FilesApi = Plugin.api("pico/files", {
   },
   hooks: {
     readers: Hook.define({
-      description: `Runs for each pico/files/read, except one that continues in an earlier conversion, and each time pico/tools collects the tools, to collect the readers, each of which reads something in place of pico/files, such as a PDF, an image, a text file to convert or a URL; the value starts as an empty array. Only the readers of plugins that are on for the session, as pico/loop/plugins-on answers them, are asked and named to the model; a read without a session asks those of every plugin. Extend handlers append their own readers, and a later stage may reorder them. pico/files/read asks the readers in order whether a path is theirs, and shows it as a text file when every one answers null. read names the action that answers: declare it with ReaderInput and ReaderAnswer of @usepico/files/api, and with the timeout it needs, within the minute pico/files/read has. It answers null for every path that is not its own, its own output included: after a path answer pico/files/read asks every reader about the new path, from the first, and fails when one read gets more than ${answerLimit} path answers. A path in it that does not start with / is no file, so look for none in the daemon's working directory. To convert, write the text to a new file on each call and answer its path: pico/files/read shows it page by page under the name it was given, and a later page continues in the same file, or asks the readers again when the file is gone. When the action fails, the read fails with its message, so name the path as the input has it; pico/files puts the name read was given in its place. A handler that fails or runs past its timeout adds no reader.`,
+      description: `Runs for each pico/files/read, except one that continues in an earlier conversion, and each time pico/tools collects the tools, to collect the readers, each of which reads something in place of pico/files, such as a PDF, an image, a text file to convert or a URL; the value starts as an empty array. Only the readers of plugins that are on for the session, as pico/loop/plugins-on answers them, are asked and named to the model; a read without a session asks those of every plugin. Extend handlers append their own readers, and a later stage may reorder them. pico/files/read asks the readers in order whether a path is theirs, and shows it as a text file when every one answers null. read names the action that answers: declare it with ReaderInput and ReaderAnswer of @usepico/files/api, and with the timeout it needs, within the minute pico/files/read has for its readers. It answers null for every path that is not its own, its own output included: after a path answer pico/files/read asks every reader about the new path, from the first, and fails when one read gets more than ${answerLimit} path answers. A path in it that does not start with / is no file, so look for none in the daemon's working directory. To convert, write the text to a new file on each call and answer its path: pico/files/read shows it page by page under the name it was given, and a later page continues in the same file, or asks the readers again when the file is gone. When the action fails, the read fails with its message, so name the path as the input has it; pico/files puts the name read was given in its place. A handler that fails or runs past its timeout adds no reader.`,
       value: Schema.Array(Reader),
       onFailure: "skip",
     }),

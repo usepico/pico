@@ -1,7 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as TestClock from "effect/testing/TestClock";
 import { FilesApi } from "@usepico/files/api";
-import type { Mounted } from "@usepico/kernel/testing";
+import { type Mounted, untilSleeping } from "@usepico/kernel/testing";
 import { Hooks, Plugin, type PluginName } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { called, resultsIn, said, toolSchemasIn } from "@usepico/pi/testing";
@@ -20,8 +23,11 @@ import { pdfReader, reader, readersPlugin, rowsOf, textOf, withReaders } from ".
 const SwitchApi = Plugin.api("acme/switch", {});
 
 // The plugin acme/switch, which takes the plugins now lists out for S1, or fails when it is "fails",
-// and counts the times it is asked.
-const switching = (now: { takesOut: ReadonlyArray<PluginName> | "fails" }) => {
+// after the time given, and counts the times it is asked.
+const switching = (
+  now: { takesOut: ReadonlyArray<PluginName> | "fails" },
+  after = Duration.zero,
+) => {
   let asked = 0;
   const plugin: Mounted = [
     "acme-switch",
@@ -40,8 +46,8 @@ const switching = (now: { takesOut: ReadonlyArray<PluginName> | "fails" }) => {
                   ? { ...value, plugins: value.plugins.filter((each) => !takesOut.includes(each)) }
                   : value,
               );
-            }),
-          { stage: "filter" },
+            }).pipe(Effect.delay(after)),
+          { stage: "filter", timeout: Duration.minutes(1) },
         ),
     }),
   ];
@@ -125,6 +131,33 @@ describe("the plugins that are on for a session", () => {
           asked: 1,
         });
       }).pipe(Effect.scoped),
+  );
+
+  it.effect("take none of the minute read's readers have when their lookup is slow", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      yield* writeText(`${dir}/page.md`, "the page\n");
+      const [lookup, reading] = [Duration.seconds(14), Duration.seconds(59)];
+      const pages = reader("slow", "demo: addresses", ({ path }) =>
+        path.startsWith("demo://")
+          ? Effect.delay(Effect.succeed({ path: `${dir}/page.md` }), reading)
+          : Effect.succeed(null),
+      );
+      const { result } = yield* withFiles(
+        dir,
+        Effect.gen(function* () {
+          const read = yield* Effect.forkChild(textOf({ path: "demo://page", session: S1 }));
+          for (const wait of [lookup, reading]) {
+            yield* untilSleeping(Duration.toMillis(wait));
+            yield* TestClock.adjust(wait);
+          }
+          return yield* Fiber.join(read);
+        }),
+        [],
+        [withReaders(pages), switching({ takesOut: [] }, lookup).plugin],
+      );
+      expect(result).toBe("[demo://page]\n1:the page");
+    }).pipe(Effect.scoped),
   );
 
   it.effect("are not looked up for a later page of a conversion", () =>

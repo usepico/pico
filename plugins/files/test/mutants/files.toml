@@ -993,3 +993,10 @@ file = 'plugins/files/src/source.ts'
 find = 'const { copy } = mine;'
 replace = 'const { copy } = mine; if (session !== undefined) yield* Actions.call(LoopApi.actions["plugins-on"], { session });'
 catcher = { test = 'plugins/files/src/plugins-on.test.ts', title = "are not looked up for a later page of a conversion" }
+
+[[mutant]]
+id = "files: read's lookup of the plugins that are on takes from its readers' minute"
+file = 'plugins/files/src/api.ts'
+find = 'timeout: Duration.sum(LoopApi.actions["plugins-on"].timeout, timeout),'
+replace = 'timeout,'
+catcher = { test = 'plugins/files/src/plugins-on.test.ts', title = "take none of the minute read's readers have when their lookup is slow" }

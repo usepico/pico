@@ -7,7 +7,7 @@ import { tempDir } from "@usepico/kernel/testing";
 import { Plugin } from "@usepico/kernel-api";
 import { serve } from "@usepico/relay-service/local";
 import { ServerApi } from "@usepico/server/api";
-import { clientOver } from "@usepico/server/testing";
+import { connectOver } from "@usepico/server/testing";
 import { secretsIn } from "../test/files.ts";
 import { boot, pair, paired, pairClient } from "../test/pico.ts";
 import { ProbeApi } from "../test/probe.ts";
@@ -85,7 +85,7 @@ describe("a paired phone", { timeout: 20_000 }, () => {
       const gate = yield* pico.probe.shut;
       const { socket } = yield* pair(link);
       const sent = yield* Effect.forkChild(
-        Effect.flatMap(clientOver(socket), (phone) => phone.call(echo.name, { text: "early" })),
+        Effect.flatMap(connectOver(socket), (phone) => phone.call(echo.name, { text: "early" })),
       );
       yield* gate.reached;
       yield* settled;

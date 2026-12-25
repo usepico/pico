@@ -11,7 +11,7 @@ import * as RpcSerialization from "effect/rpc/RpcSerialization";
 import * as Schedule from "effect/Schedule";
 import type * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
-import type * as Socket from "effect/socket/Socket";
+import * as Socket from "effect/socket/Socket";
 import * as Stream from "effect/Stream";
 import type { ActionFailed, Outcome } from "@usepico/kernel-api";
 import { Disconnected } from "./disconnected.ts";
@@ -42,37 +42,23 @@ export interface Transport {
   readonly unopened: (endpoint: Endpoint) => Effect.Effect<NotRunningReason>;
 }
 
-const other = (endpoint: Endpoint, detail: string) =>
-  Effect.fail(new NotRunning({ reason: { _tag: "Other", port: endpoint.port, detail } }));
+type Failure = Exclude<RpcClientError.RpcClientError["reason"], RpcClientError.RpcClientDefect>;
 
-const unreachable = (
-  transport: Transport,
-  endpoint: Endpoint,
-  error: RpcClientError.RpcClientError,
-  pingTimedOut: boolean,
-) => {
-  if (pingTimedOut) return Effect.fail(new NotRunning({ reason: noAnswer(endpoint) }));
-  switch (error.reason._tag) {
-    case "RpcClientDefect":
-      return Effect.die(error);
-    case "SocketOpenError":
-      return Effect.flatMap(
-        error.reason.kind === "Timeout"
-          ? Effect.succeed(noAnswer(endpoint))
-          : transport.unopened(endpoint),
-        (reason) => Effect.fail(new NotRunning({ reason })),
-      );
-    case "SocketCloseError":
-      return other(
-        endpoint,
-        `the connection closed with code ${error.reason.code} before pico/server answered`,
-      );
-    default:
-      return other(
-        endpoint,
-        `the connection failed with ${error.reason._tag} before pico/server answered`,
-      );
-  }
+const beforeAnswer = (reason: Failure) =>
+  reason._tag === "SocketCloseError"
+    ? `the connection closed with code ${reason.code} before pico/server answered`
+    : `the connection failed with ${reason._tag} before pico/server answered`;
+
+const notRunning = (transport: Transport, endpoint: Endpoint, reason: Failure) => {
+  if (reason._tag !== "SocketOpenError")
+    return Effect.succeed<NotRunningReason>({
+      _tag: "Other",
+      port: endpoint.port,
+      detail: beforeAnswer(reason),
+    });
+  return reason.kind === "Timeout"
+    ? Effect.succeed(noAnswer(endpoint))
+    : transport.unopened(endpoint);
 };
 
 const inChildScope = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
@@ -91,30 +77,36 @@ const disconnected = (error: RpcClientError.RpcClientError) =>
 
 const closed = new Disconnected({ detail: "the connection closed" });
 
-const opened = (transport: Transport, endpoint: Endpoint) =>
+interface Connecting<E> {
+  readonly socket: Layer.Layer<Socket.Socket>;
+  readonly pingTimeout?: Duration.Duration;
+  readonly unanswered: E;
+  readonly failed: (reason: Failure) => Effect.Effect<E>;
+}
+
+const opened = <E>({ socket, pingTimeout, unanswered, failed }: Connecting<E>) =>
   Effect.gen(function* () {
     const scope = yield* Effect.scope;
     const pingTimedOut = yield* Ref.make(false);
     const protocol = yield* Layer.build(
       RpcClient.layerProtocolSocket({
         retryPolicy: Schedule.recurs(0),
+        pingTimeout,
         onPingTimeout: Ref.set(pingTimedOut, true),
-      }).pipe(
-        Layer.provide(transport.socket(socketUrl(endpoint), answerWithin)),
-        Layer.provide(RpcSerialization.layerNdjson),
-      ),
+      }).pipe(Layer.provide(socket), Layer.provide(RpcSerialization.layerNdjson)),
     );
     const rpc = yield* Effect.provideContext(RpcClient.make(ServerRpcs), protocol);
     yield* rpc.Initialize().pipe(
       Effect.catch((error) =>
-        Effect.flatMap(Ref.get(pingTimedOut), (silent) =>
-          unreachable(transport, endpoint, error, silent),
-        ),
+        Effect.gen(function* () {
+          const { reason } = error;
+          if (reason._tag === "RpcClientDefect") return yield* Effect.die(error);
+          return yield* Effect.fail(
+            (yield* Ref.get(pingTimedOut)) ? unanswered : yield* failed(reason),
+          );
+        }),
       ),
-      Effect.timeoutOrElse({
-        duration: answerWithin,
-        orElse: () => Effect.fail(new NotRunning({ reason: noAnswer(endpoint) })),
-      }),
+      Effect.timeoutOrElse({ duration: answerWithin, orElse: () => Effect.fail(unanswered) }),
     );
     // When its scope closes, the RPC client interrupts requests whose callers nothing interrupted.
     const isClosed = <E>(cause: Cause.Cause<E>) =>
@@ -167,4 +159,32 @@ const opened = (transport: Transport, endpoint: Endpoint) =>
 export const connectWith = (
   transport: Transport,
   endpoint: Endpoint,
-): Effect.Effect<Client, NotRunning, Scope.Scope> => inChildScope(opened(transport, endpoint));
+): Effect.Effect<Client, NotRunning, Scope.Scope> =>
+  inChildScope(
+    opened({
+      socket: transport.socket(socketUrl(endpoint), answerWithin),
+      unanswered: new NotRunning({ reason: noAnswer(endpoint) }),
+      failed: (failure) =>
+        Effect.map(
+          notRunning(transport, endpoint, failure),
+          (reason) => new NotRunning({ reason }),
+        ),
+    }),
+  );
+
+// Pongs wait behind a large answer, and a websocket shows a message only once it is whole.
+const silenceLimit = Duration.seconds(40);
+
+export const connectOver = (
+  socket: Socket.Socket,
+): Effect.Effect<Client, Disconnected, Scope.Scope> =>
+  inChildScope(
+    opened({
+      socket: Layer.succeed(Socket.Socket, socket),
+      pingTimeout: silenceLimit,
+      unanswered: new Disconnected({
+        detail: `it did not answer within ${Duration.format(answerWithin)}`,
+      }),
+      failed: (failure) => Effect.succeed(new Disconnected({ detail: beforeAnswer(failure) })),
+    }),
+  );

@@ -7,7 +7,7 @@ import type { ActionFailed } from "@usepico/kernel-api";
 import { Actions, Hooks, KernelApi, Plugin } from "@usepico/kernel-api";
 import { ServerApi } from "@usepico/server/api";
 import type { Client } from "@usepico/server/client";
-import { clientOver } from "@usepico/server/testing";
+import { connectOver } from "@usepico/server/protocol";
 
 export const ticketUrl = (client: Client) =>
   Effect.gen(function* () {
@@ -23,7 +23,7 @@ export const clientAt = (url: string) =>
       (ws) => Effect.sync(() => ws.terminate()),
     ),
     { disableReconnects: true },
-  ).pipe(Effect.flatMap(clientOver));
+  ).pipe(Effect.flatMap(connectOver));
 
 // The status pico/server answers a websocket's opening request with, which is 101 when it takes it.
 export const upgradeStatus = (url: string) =>

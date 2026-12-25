@@ -690,3 +690,21 @@ file = 'plugins/relay/src/devices.ts'
 find = 'watch: Stream.mapEffect(SubscriptionRef.changes(changes), () => store.list),'
 replace = 'watch: Stream.changes(Stream.mapEffect(SubscriptionRef.changes(changes), () => store.list)),'
 catcher = { test = 'plugins/relay/src/devices.test.ts', title = 'answers a reader that fell behind once for each phone that paired or was revoked, also when the lists are equal' }
+
+[[mutant]]
+id = 'relay: watch fails while no relay is set'
+file = 'plugins/relay/src/index.ts'
+find = 'watch: { run: () => Effect.succeed(devices.watch) },'
+replace = 'watch: { run: () => (url === undefined ? ActionFailed.failed(noRelay) : Effect.succeed(devices.watch)) },'
+catcher = { test = 'plugins/relay/src/devices.test.ts', title = 'answers also while no relay is set' }
+
+[[mutant]]
+id = 'relay: watch leaves out when a phone paired'
+file = 'plugins/relay/src/api.ts'
+find = '''
+      stream: true,
+      output: Schema.Array(Device),'''
+replace = '''
+      stream: true,
+      output: Schema.Array(Schema.Struct({ id: DeviceId, name: Schema.String })),'''
+catcher = { test = 'plugins/relay/src/devices.test.ts', title = 'first answers the paired phones, then the whole list once for each phone that pairs or is revoked, and nothing for a phone that connects again, a link that is made or a revoke that changes nothing' }

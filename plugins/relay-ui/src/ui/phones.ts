@@ -195,7 +195,6 @@ export const PhonesView = Html.component({
     FailedList: ($) =>
       $.evolve({
         list: () => List.RelayOff(),
-        code: (code) => ended(code, restarted),
         asking: () => null,
         revoking: () => [],
       }),

@@ -253,15 +253,6 @@ replace = ''
 catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'shows the lines for pico.toml and no button while pico/relay is off, and the phones once it is on' }
 
 [[mutant]]
-id = 'relay-ui: a code comes back once pico/relay is on again'
-file = 'plugins/relay-ui/src/ui/phones.ts'
-find = '''
-        code: (code) => ended(code, restarted),
-'''
-replace = ''
-catcher = { test = 'plugins/relay-ui/src/phones.test.ts', title = 'shows no code again when pico/relay went off and on while one was shown' }
-
-[[mutant]]
 id = 'relay-ui: a code that was not made shows no lines for pico.toml'
 file = 'plugins/relay-ui/src/ui/phones.ts'
 find = '''

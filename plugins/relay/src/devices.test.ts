@@ -2,10 +2,12 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
+import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
+import { tempDir } from "@usepico/kernel/testing";
 import { type Device, OfferLink, RelayApi } from "@usepico/relay/api";
 import { filesIn } from "../test/files.ts";
 import { boot, pair, paired, pairClient, rejection, resume, resumeClient } from "../test/pico.ts";
@@ -199,6 +201,13 @@ describe("pico/relay/watch", { timeout: 20_000 }, () => {
         yield* settled;
         expect(yield* Queue.size(lists)).toBe(0);
       }).pipe(Effect.scoped),
+  );
+
+  it.effect("answers also while no relay is set", () =>
+    Effect.gen(function* () {
+      const pico = yield* boot(yield* tempDir, undefined);
+      expect(yield* Stream.runHead(yield* pico.watch)).toStrictEqual(Option.some([]));
+    }).pipe(Effect.scoped),
   );
 
   it.effect(

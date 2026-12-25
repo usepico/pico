@@ -24,7 +24,7 @@ id = "phone stack: every page takes its caller's place"
 file = 'plugins/ui/mobile/src/page/stack/stack.ts'
 find = 'where === "replace" ? stack.findIndex((page) => page.id === caller) : -1'
 replace = 'stack.findIndex((page) => page.id === caller)'
-catcher = { test = 'plugins/ui/mobile/src/page/stack/stack.test.ts', title = "has the page on top, whether it was asked for as a tab, beside or in a space" }
+catcher = { test = 'plugins/ui/mobile/src/page/stack/stack.test.ts', title = "has the page on top, whether it was asked for as a tab, beside, in the place of the last one alike or in a space" }
 
 [[mutant]]
 id = "phone stack: replace takes the page in view when no page asks"

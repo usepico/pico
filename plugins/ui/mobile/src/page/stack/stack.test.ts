@@ -21,12 +21,13 @@ const shown = (stack: Stack) =>
 const s1s2 = opened(opened(start, asked(chat("S1")), "a"), asked(chat("S2")), "b");
 
 describe("the stack after a Layout.open", () => {
-  it("has the page on top, whether it was asked for as a tab, beside or in a space", () => {
+  it("has the page on top, whether it was asked for as a tab, beside, in the place of the last one alike or in a space", () => {
     expect(
-      (["tab", "beside", "space"] as const).map((where) =>
+      (["tab", "beside", "reuse", "space"] as const).map((where) =>
         shown(opened(s1s2, asked(chat("S3"), where, "a"), "c")),
       ),
     ).toStrictEqual([
+      ["a S1", "b S2", "c S3"],
       ["a S1", "b S2", "c S3"],
       ["a S1", "b S2", "c S3"],
       ["a S1", "b S2", "c S3"],

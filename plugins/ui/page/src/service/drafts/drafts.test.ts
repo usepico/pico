@@ -304,6 +304,35 @@ describe("a change of a draft", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "that waits for a busy database is handed to the page that goes, the texts of all sessions ahead of any image, and does no harm once it was stored",
+    () =>
+      Effect.gen(function* () {
+        const window = yield* openDrafts(yield* deviceFile);
+        const { drafts, sql, stored, leave, rows, images } = window;
+        const busy = yield* Deferred.make<void>();
+        yield* sql.withTransaction(Deferred.await(busy)).pipe(Effect.forkScoped);
+        yield* Effect.yieldNow;
+        const [a] = yield* drafts.attach(s1, [png("a.png", "a")]);
+        const [b] = yield* drafts.attach(s2, [png("b.png", "b")]);
+        const both = [a, b].flatMap((image) => image ?? []);
+        yield* stored;
+        const last = leave();
+        yield* Deferred.succeed(busy, undefined);
+        yield* stored;
+        expect(leave()).toStrictEqual([]);
+        for (const statement of last) yield* statement;
+        expect(yield* images).toStrictEqual(ids(both));
+
+        yield* sql`DELETE FROM device_drafts`;
+        for (const statement of last.slice(0, 2)) yield* statement;
+        expect([yield* rows, yield* images]).toMatchObject([{ length: 2 }, []]);
+        for (const statement of last.slice(2)) yield* statement;
+        expect(yield* textOf(window, s1, a)).toBe("image/png: a");
+        expect(yield* textOf(window, s2, b)).toBe("image/png: b");
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("writes the bytes of each image once, whatever is typed after", () =>
     Effect.gen(function* () {
       const spans: Array<Tracer.NativeSpan> = [];
@@ -421,6 +450,7 @@ describe("a device database that fails", () => {
         expect(yield* rows).toStrictEqual([]);
         expect(leave().map((statement) => statement.compile()[1].slice(0, 2))).toStrictEqual([
           ["a/", s1],
+          ["a/", s1],
         ]);
         yield* drafts.update(s2, typed("later"));
         yield* stored;
@@ -440,6 +470,29 @@ describe("a device database that fails", () => {
         expect(yield* textOf(next, s1, a)).toBe("image/png: a");
         expect(yield* textOf(next, s1, b)).toBe("image/png: b");
       }).pipe(Effect.scoped),
+  );
+
+  it.effect("hands an image it could not store to the page that goes, though nothing changed", () =>
+    Effect.gen(function* () {
+      const file = yield* deviceFile;
+      const window = yield* openDrafts(file);
+      const { drafts, sql, stored, leave, images } = window;
+      yield* sql`CREATE TRIGGER full BEFORE INSERT ON device_draft_images
+        BEGIN SELECT RAISE(ABORT, 'the disk is full'); END`;
+      yield* drafts.update(s1, typed("hello"));
+      const [image] = yield* drafts.attach(s1, [png("a.png", "a")]);
+      yield* stored;
+      yield* sql`DROP TRIGGER full`;
+      expect(yield* images).toStrictEqual([]);
+      const last = leave();
+      yield* window.close;
+      const next = yield* openDrafts(file);
+      for (const statement of last) yield* next.sql.unsafe(...statement.compile());
+      yield* next.close;
+      const later = yield* openDrafts(file);
+      expect(yield* later.drafts.of(s1)).toMatchObject({ text: "hello", images: [image] });
+      expect(yield* textOf(later, s1, image)).toBe("image/png: a");
+    }).pipe(Effect.scoped),
   );
 
   it.effect("stores the draft of a session while that of another cannot be stored", () =>

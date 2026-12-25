@@ -51,9 +51,11 @@ const over = (sql: SqlClient.SqlClient, pico: string) => ({
           VALUES (${pico}, ${draft.session}, ${encodeDraft(draft)})
           ON CONFLICT (pico, session) DO UPDATE SET draft = excluded.draft
         `,
+  // The page that goes adds an image again that a write under way may have added.
   addImage: (session: SessionId, image: DraftImageId, type: string, bytes: Uint8Array) => sql`
     INSERT INTO device_draft_images (pico, session, image, type, bytes)
     VALUES (${pico}, ${session}, ${image}, ${type}, ${bytes})
+    ON CONFLICT DO NOTHING
   `,
   image: (session: SessionId, image: DraftImageId) =>
     sql`

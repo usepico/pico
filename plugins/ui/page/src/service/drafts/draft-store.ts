@@ -2,6 +2,8 @@ import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
@@ -82,8 +84,12 @@ export class DraftStore extends Context.Service<
         // Every draft whose newest state or images the database does not hold yet, also after a write
         // that failed.
         const unwritten = new Map<SessionId, Draft>();
-        // The images whose bytes the database does not hold yet.
-        const files = new Map<DraftImageId, File>();
+        // The images whose bytes the database does not hold yet, each read as soon as it is attached: a
+        // page that goes has no time to read one.
+        const files = new Map<
+          DraftImageId,
+          { readonly file: File; readonly bytes: Fiber.Fiber<Uint8Array> }
+        >();
 
         // One write at a time, in the order of the changes.
         const writes = yield* Queue.unbounded<Effect.Effect<unknown>>();
@@ -92,10 +98,10 @@ export class DraftStore extends Context.Service<
           Effect.gen(function* () {
             yield* table.save(draft);
             for (const { id } of imagesOf(draft)) {
-              const file = files.get(id);
-              if (file === undefined) continue;
-              const bytes = yield* Effect.promise(() => file.arrayBuffer());
-              yield* table.addImage(draft.session, id, file.type, new Uint8Array(bytes));
+              const image = files.get(id);
+              if (image === undefined) continue;
+              const bytes = yield* Fiber.join(image.bytes);
+              yield* table.addImage(draft.session, id, image.file.type, bytes);
               files.delete(id);
             }
             if (unwritten.get(draft.session) === draft) unwritten.delete(draft.session);
@@ -107,7 +113,19 @@ export class DraftStore extends Context.Service<
               Effect.logWarning("a draft could not be stored", cause),
             );
         });
-        yield* leaving.run(() => [...unwritten.values()].map(table.save));
+        const addRead = (draft: Draft) =>
+          imagesOf(draft).flatMap(({ id }) => {
+            const image = files.get(id);
+            const read = image?.bytes.pollUnsafe();
+            return image !== undefined && read !== undefined && Exit.isSuccess(read)
+              ? [table.addImage(draft.session, id, image.file.type, read.value)]
+              : [];
+          });
+        // Every text goes ahead of the images, which take the worker longer.
+        yield* leaving.run(() => {
+          const last = [...unwritten.values()];
+          return [...last.map(table.save), ...last.flatMap(addRead)];
+        });
 
         // Nothing here waits, so a caller that sets what it shows next does both in the task of the key.
         const change = (session: SessionId, to: (draft: Draft) => Draft) =>
@@ -141,24 +159,30 @@ export class DraftStore extends Context.Service<
           of: (session) => Effect.sync(() => draftOf(session)),
           update: change,
           attach: (session, given) =>
-            Effect.suspend(() => {
-              const images = given.map((file) => {
+            Effect.gen(function* () {
+              const images: Array<DraftImage> = [];
+              for (const file of given) {
                 const id = DraftImageId.make(SecureRandom.uuidV4Unsafe());
-                files.set(id, file);
-                return { id, name: file.name };
-              });
-              return Effect.as(
-                change(session, (draft) => ({ ...draft, images: [...draft.images, ...images] })),
-                images,
-              );
+                const bytes = yield* Effect.promise(() => file.arrayBuffer()).pipe(
+                  Effect.map((buffer) => new Uint8Array(buffer)),
+                  Effect.forkDetach({ startImmediately: true }),
+                );
+                files.set(id, { file, bytes });
+                images.push({ id, name: file.name });
+              }
+              yield* change(session, (draft) => ({
+                ...draft,
+                images: [...draft.images, ...images],
+              }));
+              return images;
             }),
           image: (session, id) =>
             Effect.suspend(() => {
               if (!imagesOf(draftOf(session)).some((image) => image.id === id))
                 return Effect.succeed(null);
-              const file = files.get(id);
-              return file !== undefined
-                ? Effect.succeed(file)
+              const image = files.get(id);
+              return image !== undefined
+                ? Effect.succeed(image.file)
                 : Effect.catch(table.image(session, id), (error) =>
                     Effect.as(
                       Effect.logWarning("an image of a draft could not be read", error),

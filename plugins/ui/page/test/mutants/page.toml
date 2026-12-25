@@ -1382,6 +1382,34 @@ yield* Effect.tapCause(table.save(draft), () =>
 catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = "keeps a draft it could not store for the page that goes and for the next change of any session, with its images" }
 
 [[mutant]]
+id = "page drafts: a page that goes loses the images it had read"
+file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+find = ', ...last.flatMap(addRead)]'
+replace = ']'
+catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = "hands an image it could not store to the page that goes, though nothing changed" }
+
+[[mutant]]
+id = "page drafts: an image holds up the texts of a page that goes"
+file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+find = '[...last.map(table.save), ...last.flatMap(addRead)]'
+replace = 'last.flatMap((draft) => [table.save(draft), ...addRead(draft)])'
+catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = "that waits for a busy database is handed to the page that goes, the texts of all sessions ahead of any image, and does no harm once it was stored" }
+
+[[mutant]]
+id = "page drafts: an image is read only once the database is free"
+file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+find = 'Effect.promise(() => file.arrayBuffer())'
+replace = 'Effect.andThen(Effect.ignore(table.all), Effect.promise(() => file.arrayBuffer()))'
+catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = "that waits for a busy database is handed to the page that goes, the texts of all sessions ahead of any image, and does no harm once it was stored" }
+
+[[mutant]]
+id = "page drafts: an image that was stored fails when the page that goes adds it again"
+file = 'plugins/ui/page/src/service/drafts/device-drafts.ts'
+find = 'ON CONFLICT DO NOTHING'
+replace = ''
+catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = "that waits for a busy database is handed to the page that goes, the texts of all sessions ahead of any image, and does no harm once it was stored" }
+
+[[mutant]]
 id = 'page drafts: a window whose drafts cannot be read does not start'
 file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
 find = '''

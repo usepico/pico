@@ -200,6 +200,31 @@ describe("settled", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect("answers Interrupted when the run is interrupted before it read the message", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      const models = yield* scriptedModels;
+      const seen = yield* asUi(
+        dir,
+        models,
+        Effect.gen(function* () {
+          yield* started(R1, dir);
+          yield* models.next(R1);
+          const after = yield* seqOf(
+            Actions.call(LoopApi.actions.send, { session: R1, id: I2, text: "只跑单元测试" }),
+          );
+          const early = yield* settledInASecond(after);
+          yield* Actions.call(LoopApi.actions.interrupt, { session: R1 });
+          return { early, answered: yield* settledInASecond(after) };
+        }),
+      );
+      expect(seen).toStrictEqual({
+        early: { _tag: "TimedOut" },
+        answered: { _tag: "Settled", end: { _tag: "Interrupted" }, reply: null },
+      });
+    }).pipe(Effect.scoped),
+  );
+
   it.effect(
     "answers Failed with the failure pico/loop recorded, and called right after a send waits for that message's run, not the one that ended before",
     () =>

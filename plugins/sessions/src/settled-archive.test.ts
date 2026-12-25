@@ -3,8 +3,9 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import type { Script } from "@usepico/kernel/testing";
 import { ActionFailed, Actions, Hooks, Plugin } from "@usepico/kernel-api";
-import { LoopApi } from "@usepico/loop/api";
+import { InputId, LoopApi } from "@usepico/loop/api";
 import { Seq, type SessionId, TranscriptApi } from "@usepico/transcript/api";
+import { newUlid } from "@usepico/ulid";
 import {
   answer,
   archive,
@@ -43,6 +44,14 @@ const replied = (models: ScriptedModels, dir: string, reply: string) =>
 
 const hasReport = (session: SessionId, count: number) =>
   until(session, (entries) => inputsFrom(entries, "pico/jobs").length === count);
+
+const diskNotice = Effect.flatMap(newUlid, (id) =>
+  Actions.call(LoopApi.actions.notify, {
+    session: R1,
+    id: InputId.make(id),
+    text: "The disk is almost full.",
+  }),
+);
 
 const refusesDeletes = Plugin.define(Plugin.api("acme/keeper", {}), {
   setup: () =>
@@ -92,7 +101,7 @@ describe("settled of a session that is archived or deleted", () => {
   );
 
   it.effect(
-    "answers Archived at once when it is archived while its job runs, again once the job's report is held, and again once it is unarchived, until a new message's run ends",
+    "answers Archived at once when it is archived while its job runs, again once the job's report is held behind 200 other notices, and again once it is unarchived, until a new message's run ends",
     () =>
       Effect.gen(function* () {
         const seen = yield* run((models, dir) =>
@@ -106,6 +115,7 @@ describe("settled of a session that is archived or deleted", () => {
             yield* archive(R1);
             const waited = yield* Fiber.join(waiting);
             const jobRuns = yield* settled(after);
+            yield* Effect.repeat(diskNotice, { times: 199 });
             yield* end("cancelled");
             yield* hasReport(R1, 1);
             const reportHeld = yield* settled(after);
@@ -137,7 +147,7 @@ describe("settled of a session that is archived or deleted", () => {
   );
 
   it.effect(
-    "answers Archived, first and later, when it is archived while only its child's job runs, until a new message's run ends",
+    "answers Archived, first and later, when it is archived while only its child's job runs, also once the child alone is unarchived, until a new message's run ends",
     () =>
       Effect.gen(function* () {
         const seen = yield* run((models, dir) =>
@@ -158,11 +168,20 @@ describe("settled of a session that is archived or deleted", () => {
             yield* end("cancelled");
             yield* hasReport(child, 1);
             const reportHeld = yield* settled(after);
+            yield* archive(child, false);
+            const childUnarchived = yield* settled(after);
             const next = yield* seqOf(
               Actions.call(LoopApi.actions.send, { session: R1, id: I2, text: "继续" }),
             );
             yield* answer(models, R1, text("好了"));
-            return { early, waited, jobRuns, reportHeld, next: yield* settled(next) };
+            return {
+              early,
+              waited,
+              jobRuns,
+              reportHeld,
+              childUnarchived,
+              next: yield* settled(next),
+            };
           }),
         );
         expect(seen).toStrictEqual({
@@ -170,6 +189,7 @@ describe("settled of a session that is archived or deleted", () => {
           waited: archived,
           jobRuns: archived,
           reportHeld: archived,
+          childUnarchived: archived,
           next: done("好了"),
         });
       }).pipe(Effect.scoped),
@@ -198,8 +218,7 @@ describe("settled of a session that is archived or deleted", () => {
             const after = yield* replied(models, dir, "ok");
             yield* archive(R1);
             const first = yield* settled(after);
-            const notice = { session: R1, id: I2, text: "The disk is almost full." };
-            const held = yield* Actions.call(LoopApi.actions.notify, notice);
+            const held = yield* diskNotice;
             return { first, held: held._tag, later: yield* settled(after) };
           }),
         );

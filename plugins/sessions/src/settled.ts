@@ -7,7 +7,13 @@ import { JobsApi } from "@usepico/jobs/api";
 import type { LoopApi } from "@usepico/loop/api";
 import { type Seq, type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import type { SessionsApi } from "./api.ts";
-import { holdsReport, marksAfter, newestArchive, newestRunMark } from "./marks.ts";
+import {
+  archivedByParentAfter,
+  holdsReport,
+  marksAfter,
+  newestArchive,
+  newestRunMark,
+} from "./marks.ts";
 import { periods } from "./periods.ts";
 import type { Store } from "./store.ts";
 
@@ -74,8 +80,7 @@ export const settling = ({ store, childrenOf, reportRuns }: Family) => {
       if (last.end === undefined) return "going on";
       const work = yield* workOf(child, last.seq);
       if (work !== "cut short") return work;
-      const since = (yield* newestArchive(child))?.since;
-      return since !== undefined && since > parentEnded ? "cut short" : "none";
+      return (yield* archivedByParentAfter(child, last.seq, parentEnded)) ? "cut short" : "none";
     });
   const look = (session: SessionId, after: Seq) =>
     Effect.gen(function* () {

@@ -370,7 +370,7 @@ describe("pico-runtime daemon", () => {
   );
 
   it.live(
-    "keeps server.json and daemon.lock its owner's to read and write under a umask that strips the owner's bits, so the next daemon takes the home",
+    "keeps server.json, daemon.lock and plugins-off.json its owner's to read and write under a umask that strips the owner's bits, so the next daemon takes the home",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
@@ -386,10 +386,27 @@ describe("pico-runtime daemon", () => {
           yield* endpointOf(home);
           expect(yield* modeOf(serverFile(home))).toBe(0o600);
           expect(yield* modeOf(lock)).toBe(0o600);
+          expect(yield* modeOf(`${home}/state/plugins-off.json`)).toBe(0o600);
           yield* daemon.signal("SIGTERM");
           expect(yield* daemon.exited).toBe(0);
           expect(yield* exists(serverFile(home))).toBe(false);
         }
+      }),
+    60_000,
+  );
+
+  it.live(
+    "starts, and logs why, when it cannot write plugins-off.json",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const home = `${root}/home`;
+        yield* writeFile(`${home}/state/plugins-off.json/in-the-way`, "");
+        const daemon = yield* started(root, home);
+        yield* endpointOf(home);
+        expect(`${daemon.stdout()}${daemon.stderr()}`).toContain(
+          "state/plugins-off.json was not written",
+        );
       }),
     60_000,
   );

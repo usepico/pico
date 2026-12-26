@@ -108,7 +108,7 @@ find = '''
     yield* fs.chmod(lock, 0o600);
 '''
 replace = ''
-catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = "keeps server.json and daemon.lock its owner's to read and write under a umask that strips the owner's bits, so the next daemon takes the home" }
+catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = "keeps server.json, daemon.lock and plugins-off.json its owner's to read and write under a umask that strips the owner's bits, so the next daemon takes the home" }
 
 [[mutant]]
 id = 'daemon: a reason keeps its line breaks on stderr'
@@ -155,7 +155,7 @@ find = '''
 replace = '''
     yield* fs.rename(temp, file).pipe(
 '''
-catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = "keeps server.json and daemon.lock its owner's to read and write under a umask that strips the owner's bits, so the next daemon takes the home" }
+catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = "keeps server.json, daemon.lock and plugins-off.json its owner's to read and write under a umask that strips the owner's bits, so the next daemon takes the home" }
 
 [[mutant]]
 id = 'daemon: pico/server is reported under another name'
@@ -385,3 +385,24 @@ file = 'packages/daemon/src/plugins-off.ts'
 find = ' && status.problem'
 replace = ''
 catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = 'start lists each plugin that a problem turned off in the start of the daemon that runs, one line each, also when pico runs already and after a restart, and none that pico.toml turns off' }
+
+[[mutant]]
+id = 'daemon: a list of plugins that cannot be written stops the start'
+file = 'packages/daemon/src/plugins-off.ts'
+find = 'Effect.ignore({ log: true, message: "state/plugins-off.json was not written" })'
+replace = 'Effect.orDie'
+catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'starts, and logs why, when it cannot write plugins-off.json' }
+
+[[mutant]]
+id = 'daemon: a list of plugins that cannot be written is not logged'
+file = 'packages/daemon/src/plugins-off.ts'
+find = 'log: true'
+replace = 'log: false'
+catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'starts, and logs why, when it cannot write plugins-off.json' }
+
+[[mutant]]
+id = 'daemon: plugins-off.json keeps the mode the umask leaves'
+file = 'packages/daemon/src/plugins-off.ts'
+find = 'yield* fs.chmod(next, 0o600);'
+replace = ''
+catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = "keeps server.json, daemon.lock and plugins-off.json its owner's to read and write under a umask that strips the owner's bits, so the next daemon takes the home" }

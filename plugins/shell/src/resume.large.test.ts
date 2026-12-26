@@ -5,7 +5,8 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Queue from "effect/Queue";
-import { Actions, Hooks, KernelApi } from "@usepico/kernel-api";
+import * as Schema from "effect/Schema";
+import { Hooks, Kernel, KernelApi } from "@usepico/kernel-api";
 import { ShellApi } from "@usepico/shell/api";
 import type { SessionId } from "@usepico/transcript/api";
 import {
@@ -35,6 +36,9 @@ import {
   toolResults,
   until,
 } from "../test/shell.ts";
+
+const json = Schema.fromJsonString(Schema.Unknown);
+const toJson = Schema.encodeSync(json);
 
 const answering = (models: ScriptedModels) =>
   Effect.forkScoped(
@@ -414,9 +418,10 @@ describe("a bash call that lost its result in a restart", () => {
         yield* stoppedDuring(dir, cwd, models, bash(counting("done")));
         const [command] = yield* commandDirs(dir);
         const job = firstLine(command?.path ?? "");
-        const meta = JSON.parse(yield* fs.readFileString(`${command?.path}/meta.json`));
-        delete meta.call;
-        yield* fs.writeFileString(`${command?.path}/meta.json`, JSON.stringify(meta));
+        const { call: _call, ...meta } = Schema.decodeUnknownSync(
+          Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown)),
+        )(yield* fs.readFileString(`${command?.path}/meta.json`));
+        yield* fs.writeFileString(`${command?.path}/meta.json`, toJson(meta));
         const entries = yield* restarted(dir, models, 1, released(cwd));
         expect(toolResults(entries)).toStrictEqual([
           {
@@ -450,7 +455,7 @@ describe("a bash call that lost its result in a restart", () => {
         yield* fs.writeFileString(`${path}/pid`, "999999\n");
         yield* fs.writeFileString(
           `${path}/meta.json`,
-          JSON.stringify({
+          toJson({
             command: "echo a",
             cwd,
             timeout: 300,
@@ -465,22 +470,22 @@ describe("a bash call that lost its result in a restart", () => {
           models,
           Effect.gen(function* () {
             const from = yield* Clock.currentTimeMillis;
-            const failure = yield* Effect.flip(
-              Actions.call(ShellApi.actions.resume, {
-                command: "echo a",
-                cwd,
-                session: S1,
-                call: "call_1",
-              }),
-            );
+            const failure = yield* Kernel.call(ShellApi.actions.resume.name, {
+              command: "echo a",
+              cwd,
+              session: S1,
+              call: "call_1",
+            });
             return { failure, waited: (yield* Clock.currentTimeMillis) - from };
           }),
           { jobs: hanging.definition },
         );
         expect(answered.waited).toBeGreaterThanOrEqual(40_000);
-        expect(answered.failure.message).toBe(
-          "pico/shell could not tell in time whether this command started or how it ended. Check before running it again.",
-        );
+        expect(answered.failure).toMatchObject({
+          _tag: "Failure",
+          message:
+            "pico/shell could not tell in time whether this command started or how it ended. Check before running it again.",
+        });
       }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
     120_000,
   );

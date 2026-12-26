@@ -3,10 +3,14 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Schema from "effect/Schema";
+import type { Script } from "@usepico/kernel/testing";
 import { Actions, Kernel } from "@usepico/kernel-api";
 import { JobsApi } from "@usepico/jobs/api";
 import { ShellApi } from "@usepico/shell/api";
 import { asUi, S1, scriptedModels, tempDir } from "../test/shell.ts";
+
+const toJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 
 const id = (n: number) => `01KDVDNB00000000000000000${n}`;
 
@@ -33,7 +37,7 @@ const plant = (dir: string, cwd: string, commands: ReadonlyArray<Planted>) =>
       const started = (yield* Clock.currentTimeMillis) - (each.startedAgo ?? 0);
       yield* fs.writeFileString(
         `${path}/meta.json`,
-        JSON.stringify({
+        toJson({
           command: each.command,
           cwd,
           timeout: 300,
@@ -63,10 +67,7 @@ const resume = (cwd: string, command: string, call: string) =>
     (outcome) => (outcome._tag === "Success" ? outcome.output : { failed: outcome.message }),
   );
 
-const resumedWith = <A>(
-  commands: ReadonlyArray<Planted>,
-  check: (cwd: string) => Effect.Effect<A>,
-) =>
+const resumedWith = <A>(commands: ReadonlyArray<Planted>, check: (cwd: string) => Script<A>) =>
   Effect.gen(function* () {
     const dir = yield* tempDir;
     const cwd = yield* tempDir;
@@ -174,10 +175,11 @@ describe("pico/shell/resume", () => {
           ],
           (cwd) => Effect.all([resume(cwd, "echo a", "call_1"), resume(cwd, "echo b", "call_1")]),
         );
-        expect(result.map((each) => ("text" in each ? each.text : each))).toStrictEqual([
-          "new\n[exit code 3]",
-          "b\n[exit code 2]",
-        ]);
+        expect(
+          result.map((each) =>
+            typeof each === "object" && each !== null && "text" in each ? each.text : each,
+          ),
+        ).toStrictEqual(["new\n[exit code 3]", "b\n[exit code 2]"]);
       }).pipe(Effect.scoped),
   );
 

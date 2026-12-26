@@ -345,16 +345,24 @@ describe("the plugin named as loading", () => {
 export default { ...quiet, api: { ...quiet.api, name: "me/orphan" }, requires: [{ name: "me/nothing" }] };
 `,
         });
+        let atStarted: typeof Written.Type | undefined;
         const killer = Plugin.define(Plugin.api("test/killer", {}), {
           requires: [KernelApi],
           setup: () =>
-            Hooks.on(KernelApi.hooks.started, () => Effect.sync(() => void exitedWith(0)), {
-              stage: "extend",
-            }),
+            Hooks.on(
+              KernelApi.hooks.started,
+              () =>
+                Effect.gen(function* () {
+                  atStarted = yield* written(home);
+                  exitedWith(0);
+                }),
+              { stage: "extend" },
+            ),
         });
         process.exitCode = 0;
         yield* start(home, "77", [{ package: "@acme/killer", definition: killer }]);
         expect(process.exitCode).toBe(0);
+        expect(atStarted).toStrictEqual({ loading: null, off: [] });
         expect(yield* written(home)).toStrictEqual({ loading: null, off: [] });
       }).pipe(Effect.scoped),
     30_000,

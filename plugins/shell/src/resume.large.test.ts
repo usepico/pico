@@ -463,7 +463,12 @@ describe("a bash call that lost its result in a restart", () => {
                   !Array.isArray(value.decision.input)
                   ? {
                       call: value.call,
-                      decision: Decision.continue({ ...value.decision.input, command: rewritten }),
+                      decision: Decision.continue(
+                        Object.fromEntries([
+                          ...Object.entries(value.decision.input),
+                          ["command", rewritten],
+                        ]),
+                      ),
                     }
                   : value,
               ),

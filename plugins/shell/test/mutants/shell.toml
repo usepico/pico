@@ -359,7 +359,7 @@ id = "shell: resume knows no record of a command without a call id"
 file = 'plugins/shell/src/resume.ts'
 find = 'meta.call === undefined ? meta.command === command : meta.call === call,'
 replace = 'meta.call === undefined ? false : meta.call === call,'
-catcher = { test = 'plugins/shell/src/resume.test.ts', title = "fails saying that no record tells whether the command started when the call has no record but the session has one of the same command that carries no call id" }
+catcher = { test = 'plugins/shell/src/resume.test.ts', title = "fails saying that no record tells whether the command started when the call has no record but the session has one of the same command without a call id, or one of the same call with another command" }
 
 [[mutant]]
 id = "shell: resume answers did not start for a command whose pid is there"
@@ -378,7 +378,7 @@ catcher = { test = 'plugins/shell/src/resume.test.ts', title = "waits for the re
 [[mutant]]
 id = "shell: resume answers Running without the job text"
 file = 'plugins/shell/src/resume.ts'
-find = 'text: resumeText.running(id, log),'
+find = 'text: resumeText.running(id, outPath(dir)),'
 replace = 'text: "",'
 catcher = { test = 'plugins/shell/src/resume.test.ts', title = "answers Running with a text that does not say how long it ran for a command whose job file exists, also when its exit file does" }
 

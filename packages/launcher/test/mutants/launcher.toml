@@ -86,7 +86,7 @@ id = 'a stable run that ends in a restart keeps the delays growing'
 file = 'packages/launcher/src/launcher.rs'
 find = 'self.backoff.ran_for(up_for, &self.timing);'
 replace = '''
-        if !matches!(exit::after(ended, attempt.is_some()), Next::RespawnNow) {
+        if !matches!(exit::after(ended, Run::Normal), Next::RespawnNow) {
             self.backoff.ran_for(up_for, &self.timing);
         }'''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_stable_run_that_ends_with_exit_3_starts_the_delays_over' }

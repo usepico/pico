@@ -107,6 +107,18 @@ describe("a draft in the session tree", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect("has its whole name and the id of its session in the tooltip", () =>
+    Effect.gen(function* () {
+      const { element, drafts } = yield* tree;
+      yield* drafts.begin(s2, demo.id);
+      yield* drafts.update(s2, typed(`${"a long name ".repeat(20)}ends\nlater`));
+      yield* settled(() => element.querySelectorAll("nav li").length === 2);
+      expect(element.querySelector("nav li button")?.getAttribute("title")).toBe(
+        `${"a long name ".repeat(20)}ends\n${s2}`,
+      );
+    }).pipe(Effect.scoped),
+  );
+
   it.effect(
     "stays where it was while the lists do not have the workspace it moved to, and stands apart once they came without it",
     () =>

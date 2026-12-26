@@ -449,9 +449,16 @@ catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = 'names a 
 [[mutant]]
 id = 'workspaces-ui: a row has no tooltip with the id of its session'
 file = 'plugins/workspaces-ui/src/ui/tree.ts'
-find = '.attr("title", `${title}\n${id}`)'
-replace = '.attr("title", title)'
+find = '`${title}\n${session}`'
+replace = 'title'
 catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'shows a session by its title, with the whole title and the id in the tooltip' }
+
+[[mutant]]
+id = "workspaces-ui: the tooltip of a draft does not have its name"
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = 'openerOf(h, id, name)'
+replace = 'openerOf(h, id, "")'
+catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = 'has its whole name and the id of its session in the tooltip' }
 
 [[mutant]]
 id = "workspaces-ui: no draft keeps its title once pico has its message"

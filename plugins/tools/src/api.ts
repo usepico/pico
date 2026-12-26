@@ -62,7 +62,7 @@ const FoundTool = Schema.Struct({
 
 export const ToolsApi = Plugin.api("pico/tools", {
   actions: {
-    run: Action.command({
+    run: Action.define({
       description:
         "Run one of a session's tools by name, as its model would call it, with the tool's context fields filled from session and cwd, and answer the action's output whole. The tools are those the expose hook gives the session, less those its profile hides; tool_search and tool_run are not among them. Fails when no tool has the name, listing the closest names or a renamed tool's new names, when the action fails, with the tool, the code and the action's message, and when pico/loop/plugins-on fails.",
       timeout: Duration.hours(1),
@@ -73,7 +73,7 @@ export const ToolsApi = Plugin.api("pico/tools", {
       }),
       output: Schema.Json,
     }),
-    search: Action.query({
+    search: Action.define({
       description:
         "Search a session's tools, the ones run takes, by words. Answers every match, best first, each with its name, description and input JSON Schema without context fields; a tool named exactly the query comes first. tool_search covers only the deferred ones and answers the first 5.",
       timeout: Duration.seconds(30),

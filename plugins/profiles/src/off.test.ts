@@ -61,7 +61,7 @@ const folded = {
 const unfolded = { system: 0, tools: [], results: 1, notices: 0 };
 
 const ExtraApi = Plugin.api("acme/shell-extra", {
-  actions: { look: Action.query({ description: "Look around.", output: Schema.String }) },
+  actions: { look: Action.define({ description: "Look around.", output: Schema.String }) },
 });
 
 const extraPlugin = Plugin.define(ExtraApi, {
@@ -82,7 +82,7 @@ const extraPlugin = Plugin.define(ExtraApi, {
 
 const WebApi = Plugin.api("acme/web", {
   actions: {
-    read: Action.query({ description: "Read a page.", input: ReaderInput, output: ReaderAnswer }),
+    read: Action.define({ description: "Read a page.", input: ReaderInput, output: ReaderAnswer }),
   },
 });
 

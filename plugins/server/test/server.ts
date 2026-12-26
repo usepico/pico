@@ -28,22 +28,22 @@ import { connectWith, unopened } from "@usepico/server/protocol";
 
 const ProbeApi = Plugin.api("test/probe", {
   actions: {
-    echo: Action.query({
+    echo: Action.define({
       description: "Answers the text it gets.",
       input: Schema.Struct({ text: Schema.String }),
       output: Schema.Struct({ text: Schema.String }),
     }),
-    slow: Action.command({
+    slow: Action.define({
       description: "Runs until it is interrupted.",
       output: Schema.Null,
     }),
-    feed: Action.query({
+    feed: Action.define({
       description: "Streams each value the test publishes, once the test opens the gate.",
       input: Schema.Struct({ name: Schema.String }),
       stream: true,
       output: Schema.String,
     }),
-    secret: Action.query({
+    secret: Action.define({
       description: "Denied by the probe's own action-call handler.",
       stream: true,
       output: Schema.String,

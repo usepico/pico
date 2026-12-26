@@ -17,7 +17,7 @@ import { type Definition, entry } from "../../test/plugins.ts";
 
 const ListApi = Plugin.api("acme/list", {
   actions: {
-    run: Action.command({
+    run: Action.define({
       description: "Run the letters hook with no letters, and return what it returns.",
       output: Schema.Array(Schema.String),
     }),

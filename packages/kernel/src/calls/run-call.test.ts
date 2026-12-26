@@ -92,12 +92,12 @@ describe("a call's timeout", () => {
 
 const LogApi = Plugin.api("test/log", {
   actions: {
-    run: Action.command({
+    run: Action.define({
       description: "Call the action by name, record its outcome, and return it.",
       input: Schema.Struct({ name: Schema.String }),
       output: Outcome,
     }),
-    record: Action.command({
+    record: Action.define({
       description: "Record an outcome, in 1 second.",
       input: Schema.Struct({ name: Schema.String, outcome: Outcome }),
       output: Schema.String,
@@ -303,7 +303,7 @@ describe("a caller interrupted while the kernel encodes the output", () => {
         );
         const SlowApi = Plugin.api("test/slow", {
           actions: {
-            echo: Action.query({ description: "Return hi; encoding it waits.", output: Slow }),
+            echo: Action.define({ description: "Return hi; encoding it waits.", output: Slow }),
           },
         });
         const slow = Plugin.define(SlowApi, {
@@ -347,7 +347,7 @@ describe("a handler that ends with its own result after the kernel stopped it", 
       Effect.gen(function* () {
         const Obstinate = Plugin.api("test/obstinate", {
           actions: {
-            refuse: Action.command({
+            refuse: Action.define({
               description: "Fail after 5 seconds without interruption.",
               output: Schema.String,
             }),
@@ -409,12 +409,12 @@ describe("a call whose schema interrupts itself", () => {
       Effect.gen(function* () {
         const Balky = Plugin.api("test/balky", {
           actions: {
-            take: Action.command({
+            take: Action.define({
               description: "Return the text; decoding the text interrupts itself.",
               input: Schema.Struct({ text: interrupting("decode") }),
               output: Schema.String,
             }),
-            give: Action.query({
+            give: Action.define({
               description: "Return hi; encoding it interrupts itself.",
               output: interrupting("encode"),
             }),

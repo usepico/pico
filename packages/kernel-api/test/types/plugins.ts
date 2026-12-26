@@ -6,17 +6,17 @@ import { Action, ActionFailed, Hook, Kernel, type Outcome, Plugin } from "@usepi
 
 const targetParts = {
   actions: {
-    query: Action.query({
+    query: Action.define({
       description: "Answer with the text it was given.",
       input: Schema.Struct({ text: Schema.String }),
       output: Schema.String,
     }),
-    record: Action.command({
+    record: Action.define({
       description: "Record an entry, such as a text or a call's outcome.",
       input: Schema.Struct({ entry: Schema.Json }),
       output: Schema.Struct({}),
     }),
-    stream: Action.query({
+    stream: Action.define({
       description: "Stream a fixed set of texts, then end.",
       stream: true,
       output: Schema.String,
@@ -36,8 +36,8 @@ export const Undeclared = Plugin.api("test/undeclared", targetParts);
 
 export const Caller = Plugin.api("test/caller", {
   actions: {
-    command: Action.command({ description: "Answer with a text.", output: Schema.String }),
-    stream: Action.query({ description: "Stream texts.", stream: true, output: Schema.String }),
+    command: Action.define({ description: "Answer with a text.", output: Schema.String }),
+    stream: Action.define({ description: "Stream texts.", stream: true, output: Schema.String }),
   },
   hooks: {
     text: Hook.define({

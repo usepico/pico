@@ -5,16 +5,10 @@ import { Action, Hook, Plugin } from "@usepico/kernel-api";
 
 const Text = Schema.Struct({ text: Schema.String });
 
-// An action spec has description, timeout, input, output and, for a query, stream; nothing else.
-export const specWithExtraField = Action.query({
+// An action spec has description, timeout, input, output and stream; nothing else.
+export const specWithExtraField = Action.define({
   description: "Answer.",
   // @ts-expect-error spec field: extra
-  extra: true,
-  output: Text,
-});
-export const commandSpecWithExtraField = Action.command({
-  description: "Answer.",
-  // @ts-expect-error command spec field: extra
   extra: true,
   output: Text,
 });
@@ -25,7 +19,7 @@ interface TextSpec {
 }
 declare const specMaybeExtra: TextSpec | (TextSpec & { readonly extra: true });
 // @ts-expect-error spec field: in one member of a union, extra
-export const unionSpecWithExtraField = Action.query(specMaybeExtra);
+export const unionSpecWithExtraField = Action.define(specMaybeExtra);
 
 // A hook spec has a description, a value schema and a failure policy, and nothing else.
 // @ts-expect-error hook spec: no description
@@ -56,7 +50,7 @@ export const hookWithUnknownOnFailure = Hook.define({
 });
 
 // An input is an object with at least one field; an action that takes nothing leaves input out.
-export const emptyStructInput = Action.command({
+export const emptyStructInput = Action.define({
   description: "Answer.",
   // @ts-expect-error input: an empty Struct
   input: Schema.Struct({}),
@@ -64,22 +58,16 @@ export const emptyStructInput = Action.command({
 });
 
 // A fixed timeout is a Duration.
-export const numberTimeout = Action.command({
+export const numberTimeout = Action.define({
   description: "Answer.",
   // @ts-expect-error spec timeout: a number
   timeout: 1_800_000,
   output: Text,
 });
 
-// Only a query streams, and a stream query has no timeout.
-export const streamingCommand = Action.command({
-  description: "Answer.",
-  // @ts-expect-error stream: a command
-  stream: true,
-  output: Text,
-});
+// A stream has no timeout.
 // @ts-expect-error stream: a fixed timeout
-export const timedStreamQuery = Action.query({
+export const timedStream = Action.define({
   description: "Answer.",
   stream: true,
   timeout: Duration.minutes(5),
@@ -93,7 +81,7 @@ declare const goodOrBadName: "test/good" | "Test/bad";
 // @ts-expect-error plugin name: one bad member of a union
 export const unionName = Plugin.api(goodOrBadName, {});
 
-const answer = Action.query({ description: "Answer.", output: Text });
+const answer = Action.define({ description: "Answer.", output: Text });
 const textHook = Hook.define({
   description: "Runs with a text.",
   value: Schema.String,
@@ -134,7 +122,7 @@ export const sharedKey = Plugin.api("test/keys", {
 });
 
 // An action map or a hook map has keys known at compile time, and is not a choice between maps.
-const command = Action.command({ description: "Answer.", output: Schema.String });
+const command = Action.define({ description: "Answer.", output: Schema.String });
 declare const commandOrQuery:
   | { readonly command: typeof command }
   | { readonly query: typeof answer };

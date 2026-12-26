@@ -5,7 +5,6 @@ import type * as JsonSchema from "effect/JsonSchema";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import type * as Stream from "effect/Stream";
-import type { ActionKind } from "./action.ts";
 import { ActionCall } from "./action-call.ts";
 import type { ActionFailed, Call, CallId, Outcome } from "./call.ts";
 import { Hook } from "./hooks.ts";
@@ -33,7 +32,6 @@ export const KernelApi = Plugin.api(kernelName, {
 export interface CatalogEntry {
   readonly name: ActionName;
   readonly plugin: PluginName;
-  readonly kind: ActionKind;
   readonly description: string;
   readonly input: JsonSchema.JsonSchema;
   readonly stream: boolean;

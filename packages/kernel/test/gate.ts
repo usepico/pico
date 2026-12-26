@@ -79,19 +79,19 @@ const slow = (gate: Gate) =>
 const gateApi = (gate: Gate) =>
   Plugin.api("test/gate", {
     actions: {
-      take: Action.command({
+      take: Action.define({
         description:
           "Return the text; the text wait waits until the gate opens, in its decoding or, for a gate in a handler, in the action-call handler of test/gate-guard, without interruption when the gate is stubborn.",
         input: Schema.Struct({ text: slow(gate) }),
         output: Schema.String,
       }),
-      watch: Action.query({
+      watch: Action.define({
         description: "Stream the text; decoding the text wait waits until the gate opens.",
         stream: true,
         input: Schema.Struct({ text: slow(gate) }),
         output: Schema.String,
       }),
-      spawn: Action.command({
+      spawn: Action.define({
         description:
           "Start take with the text wait and the id kid from a fiber in the plugin's scope, and return once it waits at the gate.",
         output: Schema.String,

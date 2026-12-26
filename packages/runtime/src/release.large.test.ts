@@ -102,7 +102,7 @@ import * as Schema from "effect/Schema";
 import { Action, Plugin } from "@usepico/kernel-api";
 
 const ProbeApi = Plugin.api("test/probe", {
-  actions: { effect: Action.query({ description: "Compare effect.", output: Schema.Struct({ same: Schema.Boolean, copies: Schema.Finite }) }) },
+  actions: { effect: Action.define({ description: "Compare effect.", output: Schema.Struct({ same: Schema.Boolean, copies: Schema.Finite }) }) },
 });
 
 export default Plugin.define(ProbeApi, {

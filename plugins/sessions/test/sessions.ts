@@ -90,17 +90,17 @@ export const answer = (models: ScriptedModels, session: SessionId, output: Reply
 
 export const WorkApi = Plugin.api("acme/work", {
   actions: {
-    begin: Action.command({
+    begin: Action.define({
       description: "Start a job for a session.",
       input: Schema.Struct({ id: JobId, session: SessionId }),
       output: Schema.Null,
     }),
-    end: Action.command({
+    end: Action.define({
       description: "Finish a job as done.",
       input: Schema.Struct({ id: JobId, report: Schema.String }),
       output: Schema.Null,
     }),
-    stop: Action.command({
+    stop: Action.define({
       description: "Stop a job.",
       input: Schema.Struct({ job: JobId }),
       output: Schema.Null,

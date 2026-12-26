@@ -6,7 +6,7 @@ import { definitionOf, imported } from "@usepico/host/plugin-module";
 
 const NotesApi = Plugin.api("acme/notes", {
   actions: {
-    list: Action.query({ description: "List the notes.", output: Schema.Array(Schema.String) }),
+    list: Action.define({ description: "List the notes.", output: Schema.Array(Schema.String) }),
   },
   hooks: {
     added: Hook.define({

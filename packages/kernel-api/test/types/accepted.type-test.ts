@@ -69,16 +69,16 @@ export const setupServices: Types.Equals<SetupServices, Paths | Hooks> = true;
 
 const Recorder = Plugin.api("test/recorder", {
   actions: {
-    record: Action.command({
+    record: Action.define({
       description: "Record a text.",
       input: Schema.Struct({ text: Schema.String }),
       output: Schema.Struct({}),
     }),
-    texts: Action.query({
+    texts: Action.define({
       description: "List the recorded texts.",
       output: Schema.Array(Schema.String),
     }),
-    count: Action.query({ description: "Count the recorded texts.", output: Schema.Int }),
+    count: Action.define({ description: "Count the recorded texts.", output: Schema.Int }),
   },
   hooks: {
     text: Hook.define({
@@ -415,7 +415,7 @@ export const catalogListsEntries: Types.Equals<
 // A catalog entry is plain data.
 export const catalogEntryIsData: Types.Equals<
   keyof CatalogEntry,
-  "name" | "plugin" | "kind" | "description" | "input" | "stream"
+  "name" | "plugin" | "description" | "input" | "stream"
 > = true;
 
 // A call carries its id, its action, the plugin that made it, and the chain of calls above it.

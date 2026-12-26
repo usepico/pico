@@ -6,20 +6,20 @@ const Todo = Schema.Struct({ title: Schema.String });
 
 export const TodoApi = Plugin.api("acme/todo", {
   actions: {
-    add: Action.command({
+    add: Action.define({
       description: "Add a todo.",
       timeout: Duration.seconds(5),
       input: Todo,
       output: Schema.Struct({ count: Schema.Int }),
     }),
-    list: Action.query({
+    list: Action.define({
       description: "List the todos and the limit the plugin was set up with.",
       output: Schema.Struct({
         titles: Schema.Array(Schema.String),
         limit: Schema.NullOr(Schema.Int),
       }),
     }),
-    count: Action.query({
+    count: Action.define({
       description: "Count from 1 to n.",
       stream: true,
       input: Schema.Struct({ n: Schema.FiniteFromString }),

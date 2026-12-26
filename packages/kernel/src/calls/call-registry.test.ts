@@ -207,7 +207,7 @@ describe("the call chain", () => {
         );
         const GateApi = Plugin.api("test/gate", {
           actions: {
-            take: Action.command({
+            take: Action.define({
               description: "Return the text, once its decoding is let through.",
               input: Schema.Struct({ text: Slow }),
               output: Schema.String,

@@ -25,7 +25,7 @@ const failed = (message: string) => ({ _tag: "Failure", code: "failed", message 
 
 describe("Kernel.call", () => {
   it.effect(
-    "returns every outcome as a value: success, invalid for an unknown name, a stream query or an input that does not decode, failed for a handler's failure, defect, an output that does not encode, or one that JSON cannot represent",
+    "returns every outcome as a value: success, invalid for an unknown name, a stream action or an input that does not decode, failed for a handler's failure, defect, an output that does not encode, or one that JSON cannot represent",
     () =>
       Effect.gen(function* () {
         const logs: Lines = [];
@@ -93,12 +93,12 @@ describe("Kernel.catalog", () => {
       Effect.gen(function* () {
         const Late = Plugin.api("test/late", {
           actions: {
-            zap: Action.command({
+            zap: Action.define({
               description: "Zap.",
               input: Schema.Struct({ target: Schema.String }),
               output: Schema.String,
             }),
-            ask: Action.query({ description: "Ask.", output: Schema.String }),
+            ask: Action.define({ description: "Ask.", output: Schema.String }),
           },
         });
         const late = Plugin.define(Late, {
@@ -109,7 +109,7 @@ describe("Kernel.catalog", () => {
             }),
         });
         const Off = Plugin.api("test/off", {
-          actions: { ping: Action.query({ description: "Ping.", output: Schema.String }) },
+          actions: { ping: Action.define({ description: "Ping.", output: Schema.String }) },
         });
         const off = requiring(
           Plugin.define(Off, {
@@ -137,7 +137,6 @@ describe("Kernel.catalog", () => {
           {
             name: "test/late/ask",
             plugin: "test/late",
-            kind: "query",
             description: "Ask.",
             input: { type: "object", additionalProperties: false },
             stream: false,
@@ -145,7 +144,6 @@ describe("Kernel.catalog", () => {
           {
             name: "test/late/zap",
             plugin: "test/late",
-            kind: "command",
             description: "Zap.",
             input: {
               type: "object",

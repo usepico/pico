@@ -6,16 +6,16 @@ export type Todo = typeof Todo.Type;
 
 export const TodoApi = Plugin.api("acme/todo", {
   actions: {
-    add: Action.command({
+    add: Action.define({
       description: "Add a todo with the given text, and return the new todo's id.",
       input: Schema.Struct({ text: Schema.String }),
       output: Schema.Struct({ id: Schema.Int }),
     }),
-    list: Action.query({
+    list: Action.define({
       description: "List every todo, oldest first.",
       output: Schema.Array(Todo),
     }),
-    changes: Action.query({
+    changes: Action.define({
       description: "Each todo as it is added, starting with the next one.",
       stream: true,
       output: Todo,

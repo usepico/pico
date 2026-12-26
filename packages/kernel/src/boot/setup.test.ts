@@ -388,12 +388,12 @@ describe("a setup", () => {
 describe("the handlers a setup returns", () => {
   const Todo = Plugin.api("test/todo", {
     actions: {
-      add: Action.command({
+      add: Action.define({
         description: "Add a todo.",
         input: Schema.Struct({ text: Schema.String }),
         output: Schema.Struct({}),
       }),
-      list: Action.query({
+      list: Action.define({
         description: "List the todos.",
         output: Schema.Array(Schema.String),
       }),

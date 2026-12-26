@@ -19,7 +19,8 @@ export type Decision =
 
 // Where Layout.open puts a tab in the current Space, whose Panels come most recently focused first.
 // into is the Panel whose + menu asked, if one did. reuse takes a tab of the same Feature, the active
-// one of its Panel before the last one there.
+// one of its Panel before the last one there, and beside starts from that tab's Panel when its caller
+// is in none.
 export const decide = (
   panels: readonly [PanelState, ...Array<PanelState>],
   request: Pick<OpenRequest, "feature" | "where" | "caller"> & {
@@ -32,28 +33,27 @@ export const decide = (
     .flatMap((panel) => panel.tabs)
     .find((tab) => tab.identity === request.identity);
   if (same !== undefined) return { _tag: "Focus", tab: same.id };
-  if (request.where === "reuse") {
-    const alike = panels
-      .map(({ active, tabs }) => {
-        const same = tabs.filter((tab) => tab.feature === request.feature);
-        return same.find((tab) => tab.id === active) ?? same.at(-1);
-      })
-      .find((tab) => tab !== undefined);
-    if (alike !== undefined) return { _tag: "Replace", tab: alike.id };
-  }
+  const [alike] = panels.flatMap((panel) => {
+    const same = panel.tabs.filter((tab) => tab.feature === request.feature);
+    const tab = same.find((each) => each.id === panel.active) ?? same.at(-1);
+    return tab === undefined ? [] : [{ panel, tab: tab.id }];
+  });
   const callerPanel = panels.find((panel) => panel.tabs.some((tab) => tab.id === request.caller));
+  const beside = (start: PanelState): Decision => {
+    const other = panels.find((panel) => panel !== start);
+    if (other !== undefined) return { _tag: "Add", panel: other.id };
+    return { _tag: start.tabs.length === 0 ? "Add" : "SplitRight", panel: start.id };
+  };
   switch (request.where) {
     case "replace":
       return request.caller !== null && callerPanel !== undefined
         ? { _tag: "Replace", tab: request.caller }
         : { _tag: "Add", panel: panels[0].id };
     case "reuse":
-    case "beside": {
-      const other = panels.find((panel) => panel !== callerPanel);
-      return other === undefined
-        ? { _tag: "SplitRight", panel: panels[0].id }
-        : { _tag: "Add", panel: other.id };
-    }
+      if (alike !== undefined) return { _tag: "Replace", tab: alike.tab };
+      return callerPanel === undefined ? { _tag: "Add", panel: panels[0].id } : beside(callerPanel);
+    case "beside":
+      return beside(callerPanel ?? alike?.panel ?? panels[0]);
     case "tab":
       return { _tag: "Add", panel: request.into ?? panels[0].id };
   }

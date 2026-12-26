@@ -44,7 +44,19 @@ describe("where Layout.open puts a tab", () => {
       _tag: "SplitRight",
       panel: "left",
     });
-    expect(decide([right, left], { ...dog, where: "beside", caller: null })).toStrictEqual({
+  });
+
+  it("puts a tab beside the Panel with a tab of its Feature, or beside the most recently focused Panel when none has one, for a caller in no Panel, and fills the only Panel while it is empty", () => {
+    const beside = (panels: Parameters<typeof decide>[0]) =>
+      decide(panels, { ...dog, where: "beside", caller: null });
+    expect(beside([right, left])).toStrictEqual({ _tag: "Add", panel: "left" });
+    expect(beside([left, right])).toStrictEqual({ _tag: "Add", panel: "left" });
+    expect(beside([left, empty])).toStrictEqual({ _tag: "Add", panel: "empty" });
+    expect(beside([right])).toStrictEqual({ _tag: "SplitRight", panel: "right" });
+    expect(beside([left])).toStrictEqual({ _tag: "SplitRight", panel: "left" });
+    expect(beside([empty])).toStrictEqual({ _tag: "Add", panel: "empty" });
+    const eggs = { id: "t-eggs", ...tabOf("acme/todo/item", { id: "3" }) };
+    expect(beside([{ id: "far", active: "t-eggs", tabs: [eggs] }, right, left])).toStrictEqual({
       _tag: "Add",
       panel: "right",
     });
@@ -81,5 +93,13 @@ describe("where Layout.open puts a tab", () => {
     });
     expect(reuse([left, empty])).toStrictEqual({ _tag: "Add", panel: "empty" });
     expect(reuse([left])).toStrictEqual({ _tag: "SplitRight", panel: "left" });
+  });
+
+  it("adds a tab asked for with reuse to the most recently focused Panel when no tab has its Feature and its caller is in no Panel", () => {
+    for (const panels of [[left], [left, empty], [empty]] as const)
+      expect(decide(panels, { ...dog, where: "reuse", caller: null })).toStrictEqual({
+        _tag: "Add",
+        panel: panels[0].id,
+      });
   });
 });

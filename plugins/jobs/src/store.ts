@@ -55,7 +55,12 @@ const watchedTable = ({ mutation, query }: Reactivity.Reactivity) => ({
   writing: <A, E, R>(write: Effect.Effect<A, E, R>) =>
     Effect.uninterruptible(mutation(["jobs"], write)),
   watching: <A, E, R>(read: Effect.Effect<A, E, R>) =>
-    Effect.map(query(["jobs"], read), (reads) => Stream.changes(Stream.fromQueue(reads))),
+    Effect.map(query(["jobs"], read), (reads) =>
+      Stream.fromQueue(reads).pipe(
+        Stream.buffer({ capacity: 1, strategy: "sliding" }),
+        Stream.changes,
+      ),
+    ),
 });
 
 const store = (

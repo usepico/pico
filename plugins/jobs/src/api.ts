@@ -62,7 +62,7 @@ export const JobsApi = Plugin.api("pico/jobs", {
     }),
     pending: Action.query({
       description:
-        "Stream the jobs of a session that still run or whose report has not reached the session yet, oldest first. The first item is the current list; after a job starts, ends or has its report delivered, the next item is the whole new list. Two changes close together may come as one item, and no item equals the one before it.",
+        "Stream the jobs of a session that still run or whose report has not reached the session yet, oldest first. The first item is the current list; after a job starts, ends or has its report delivered, the next item is the whole new list. Two changes close together may come as one item, a reader that falls behind gets the newest list, not each list in between, and no item equals the one before it.",
       stream: true,
       input: Schema.Struct({ session: SessionId }),
       output: Schema.Array(Job),

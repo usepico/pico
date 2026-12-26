@@ -335,9 +335,21 @@ catcher = { test = 'plugins/jobs/src/pending.test.ts', title = "streams the sess
 [[mutant]]
 id = 'jobs: pending repeats a list that did not change'
 file = 'plugins/jobs/src/store.ts'
-find = 'Stream.changes(Stream.fromQueue(reads))'
-replace = 'Stream.fromQueue(reads)'
+find = '''
+        Stream.buffer({ capacity: 1, strategy: "sliding" }),
+        Stream.changes,
+'''
+replace = '''
+        Stream.buffer({ capacity: 1, strategy: "sliding" }),
+'''
 catcher = { test = 'plugins/jobs/src/pending.test.ts', title = "streams the session's jobs that run or whose report pico/loop has not taken, first the list now and then each new list, and nothing for another session's job" }
+
+[[mutant]]
+id = 'jobs: pending keeps every list for a reader that falls behind'
+file = 'plugins/jobs/src/store.ts'
+find = 'Stream.buffer({ capacity: 1, strategy: "sliding" }),'
+replace = 'Stream.buffer({ capacity: "unbounded" }),'
+catcher = { test = 'plugins/jobs/src/pending.test.ts', title = "gives a reader that falls behind the newest list, not each list in between" }
 
 [[mutant]]
 id = 'jobs: pending lists no more than the ids'

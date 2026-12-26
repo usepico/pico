@@ -16,6 +16,7 @@ import {
   S1,
   S2,
   scriptedModels,
+  settle,
   watchedLoop,
 } from "../test/jobs.ts";
 
@@ -123,5 +124,32 @@ describe("pending", () => {
       );
       expect(shown).toStrictEqual(ids.map(() => "Some"));
     }).pipe(Effect.scoped, Effect.provideService(Scheduler.MaxOpsBeforeYield, 1)),
+  );
+
+  it.effect("gives a reader that falls behind the newest list, not each list in between", () =>
+    Effect.gen(function* () {
+      const models = yield* scriptedModels;
+      const ids = Array.from({ length: 20 }, (_, n) =>
+        JobId.make(`01KDVDP00000000000000000${String(n).padStart(2, "0")}`),
+      );
+      const read = yield* asUi(
+        models,
+        Effect.gen(function* () {
+          yield* create(S1);
+          const next = Effect.orDie(yield* Stream.toPull(yield* pending));
+          const first = yield* next;
+          for (const id of ids) {
+            yield* begin({ id, session: S1, title: "bun test" });
+            yield* settle;
+          }
+          const late: Array<Jobs> = [];
+          while (late.at(-1)?.length !== ids.length) late.push(...(yield* next));
+          return { first, late };
+        }),
+      );
+      expect(read.first).toStrictEqual([[]]);
+      expect(read.late.at(-1)?.map(({ id }) => id)).toStrictEqual(ids);
+      expect(read.late.length).toBeLessThan(ids.length / 2);
+    }).pipe(Effect.scoped),
   );
 });

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
 import type * as Electron from "electron";
-import { type ElectronParts, start } from "@usepico/ui-desktop/main";
+import { start } from "@usepico/ui-desktop/main";
+
+type Parts = Parameters<typeof start>[0];
 
 // Electron's app, protocol and BrowserWindow as far as the main process uses them, recording what
 // the app was told in order, with "ready" where whenReady resolved, and each window's options.
@@ -10,7 +12,12 @@ const fakeElectron = (switches: ReadonlyArray<string>) => {
   const opened: Array<string> = [];
   const openHandlers: Array<(details: { readonly url: string }) => { readonly action: "deny" }> =
     [];
-  const parts: ElectronParts = {
+  const asks: Array<(event: { readonly senderFrame: unknown }) => Promise<unknown>> = [];
+  const dialogs: Array<{ window: unknown; options: Electron.OpenDialogOptions }> = [];
+  const made: Array<unknown> = [];
+  const dialogsLeft: Array<Promise<{ canceled: boolean; filePaths: Array<string> }>> = [];
+  const mainFrame = {};
+  const parts: Parts = {
     app: {
       commandLine: { hasSwitch: (name) => switches.includes(name) },
       setActivationPolicy: (policy) => void events.push(`policy ${policy}`),
@@ -22,19 +29,42 @@ const fakeElectron = (switches: ReadonlyArray<string>) => {
     openExternal: (url) => Promise.resolve(void opened.push(url)),
     openWindow: (options) => {
       windows.push(options);
-      return {
+      const window = {
         webContents: {
           on: () => {},
           setWindowOpenHandler: (handler) => void openHandlers.push(handler),
           executeJavaScript: () => Promise.resolve(),
+          mainFrame,
+          ipc: {
+            handle: (channel, ask) => {
+              if (channel === "pico:choose-folder") asks.push(ask);
+            },
+          },
         },
         on: () => {},
         close: () => {},
         loadURL: () => Promise.resolve(),
-      };
+      } satisfies ReturnType<Parts["openWindow"]>;
+      made.push(window);
+      return window;
+    },
+    showOpenDialog: (window, options) => {
+      dialogs.push({ window, options });
+      return dialogsLeft.shift() ?? Promise.reject(new Error("no GTK portal"));
     },
   };
-  return { parts, events, windows, opened, openHandlers };
+  return {
+    parts,
+    events,
+    windows,
+    opened,
+    openHandlers,
+    made,
+    dialogs,
+    dialogsLeft,
+    // Asks for a folder as the page itself does, or as another frame.
+    ask: (senderFrame: unknown = mainFrame) => asks[0]?.({ senderFrame }),
+  };
 };
 
 const launched = async (switches: ReadonlyArray<string>, platform: NodeJS.Platform) => {
@@ -81,5 +111,36 @@ describe("the desktop app's main process", () => {
       actions: urls.map(() => ({ action: "deny" })),
       opened: ["https://example.com/a?b=1", "http://example.com/", "mailto:a@example.com"],
     });
+  });
+
+  it("answers the page that asks for a folder with the one the user chose in the system's dialog of its window, that the user cancelled, or why there was no dialog", async () => {
+    const electron = fakeElectron([]);
+    await start(electron.parts, {
+      argv: [],
+      env: { PICO_HOME: "/homes/a" },
+      dir: "/app",
+      platform: "darwin",
+    });
+    const { promise: first, resolve } = Promise.withResolvers<{
+      canceled: boolean;
+      filePaths: Array<string>;
+    }>();
+    electron.dialogsLeft.push(first, Promise.resolve({ canceled: true, filePaths: [] }));
+    const chosen = electron.ask();
+    const whileOpen = await electron.ask();
+    resolve({ canceled: false, filePaths: ["/a/demo"] });
+    const answers = [await chosen, whileOpen, await electron.ask(), await electron.ask()];
+    expect(answers).toStrictEqual([
+      { _tag: "Chosen", path: "/a/demo" },
+      { _tag: "Cancelled" },
+      { _tag: "Cancelled" },
+      { _tag: "Failed", reason: "no GTK portal" },
+    ]);
+    const options = { properties: ["openDirectory", "createDirectory"] };
+    expect(electron.dialogs).toStrictEqual(
+      Array.from({ length: 3 }, () => ({ window: electron.made[0], options })),
+    );
+    await expect(electron.ask({})).rejects.toThrow();
+    expect(electron.dialogs).toHaveLength(3);
   });
 });

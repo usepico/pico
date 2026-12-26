@@ -1,11 +1,14 @@
+import { join } from "node:path";
 import * as Effect from "effect/Effect";
 import type * as Electron from "electron";
 import { launchFrom } from "@usepico/ui-page/home";
+import { chooseFolderChannel } from "../bridge.ts";
 import { pageUrl, pageWritten, scheme } from "../launch.ts";
+import { folderDialog, type ShowFolderDialog } from "./folder-dialog.ts";
 import { respond } from "./routes.ts";
 
 // The parts of Electron the main process uses, so a test can pass fakes.
-export interface ElectronParts {
+export interface ElectronParts<W extends AppWindow> {
   readonly app: {
     readonly commandLine: { readonly hasSwitch: (name: string) => boolean };
     readonly setActivationPolicy: (policy: "accessory") => void;
@@ -15,7 +18,11 @@ export interface ElectronParts {
   };
   readonly protocol: Pick<Electron.Protocol, "registerSchemesAsPrivileged" | "handle">;
   readonly openExternal: (url: string) => Promise<void>;
-  readonly openWindow: (options: Electron.BrowserWindowConstructorOptions) => AppWindow;
+  readonly openWindow: (options: Electron.BrowserWindowConstructorOptions) => W;
+  readonly showOpenDialog: (
+    window: W,
+    options: Parameters<ShowFolderDialog>[0],
+  ) => ReturnType<ShowFolderDialog>;
 }
 
 interface AppWindow {
@@ -28,6 +35,13 @@ interface AppWindow {
       handler: (details: { readonly url: string }) => { readonly action: "deny" },
     ) => void;
     readonly executeJavaScript: (code: string) => Promise<unknown>;
+    readonly mainFrame: unknown;
+    readonly ipc: {
+      readonly handle: (
+        channel: string,
+        listener: (event: { readonly senderFrame: unknown }) => Promise<unknown>,
+      ) => void;
+    };
   };
   readonly on: (
     event: "close",
@@ -72,7 +86,7 @@ const closeOncePageWritten = (window: AppWindow) => {
 const external = new Set(["http:", "https:", "mailto:"]);
 
 const openOutside =
-  (openExternal: ElectronParts["openExternal"]) =>
+  (openExternal: ElectronParts<AppWindow>["openExternal"]) =>
   ({ url }: { readonly url: string }) => {
     const parsed = URL.parse(url);
     if (parsed !== null && external.has(parsed.protocol))
@@ -82,8 +96,8 @@ const openOutside =
     return { action: "deny" } as const;
   };
 
-export const start = (
-  { app, protocol, openExternal, openWindow }: ElectronParts,
+export const start = <W extends AppWindow>(
+  { app, protocol, openExternal, openWindow, showOpenDialog }: ElectronParts<W>,
   { argv, env, dir, platform }: Process,
 ) => {
   // A standard, secure scheme gives the page an origin of its own, which OPFS and module workers
@@ -105,6 +119,7 @@ export const start = (
       title: "pico",
       // Electron's spellchecker downloads its dictionaries from Google on Windows and Linux.
       webPreferences: {
+        preload: join(dir, "preload.cjs"),
         contextIsolation: true,
         sandbox: true,
         nodeIntegration: false,
@@ -113,6 +128,12 @@ export const start = (
     });
     window.webContents.on("will-navigate", (event) => event.preventDefault());
     window.webContents.setWindowOpenHandler(openOutside(openExternal));
+    const chooseFolder = folderDialog((options) => showOpenDialog(window, options));
+    window.webContents.ipc.handle(chooseFolderChannel, async ({ senderFrame }) => {
+      if (senderFrame !== window.webContents.mainFrame)
+        throw new Error("only the page itself may ask for a folder");
+      return chooseFolder();
+    });
     closeOncePageWritten(window);
     return window.loadURL(pageUrl(launch));
   });

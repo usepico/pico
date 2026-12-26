@@ -53,6 +53,35 @@ index 1929a2de4592f5395c7ec5304cfd38da9252468c..65c836e34ab11740f3eaaf02dbb429f2
      component = found.component;
      env = {
        ctx: Context.merge(ctx, found.context),
+diff --git a/dist/ui/internal/fork.js b/dist/ui/internal/fork.js
+index 012609a027d0999c62448c0a528a8b57dd76ad66..d62d0529cb2783e58a07061fcb58dfc51ef43c93 100644
+--- a/dist/ui/internal/fork.js
++++ b/dist/ui/internal/fork.js
+@@ -9,18 +9,21 @@ export const now = f => f();
+  *
+  * @internal
+  */
+-export let inline = 0;
++// One count for every copy of effect in the page: a plugin bundle's copy starts a Command in a tree the window's copy runs.
++export const inline = globalThis[Symbol.for("effect/ui/inline")] ??= {
++  depth: 0
++};
+ /**
+  * Runs fiber work in this task until it waits or reaches the op limit.
+  *
+  * @internal
+  */
+ export const inlined = f => {
+-  inline++;
++  inline.depth++;
+   try {
+     return f();
+   } finally {
+-    inline--;
++    inline.depth--;
+   }
+ };
+ /** @internal */
 diff --git a/dist/ui/internal/kernel.js b/dist/ui/internal/kernel.js
 index 9c2ce431c3c970a043ce6efdf1e04ce267e50308..85dd3fd1814f07841b889a5cea0ab6c8864a92df 100644
 --- a/dist/ui/internal/kernel.js
@@ -136,3 +165,16 @@ index 9c2ce431c3c970a043ce6efdf1e04ce267e50308..85dd3fd1814f07841b889a5cea0ab6c8
      return old;
    }
    const changed = applyProps(child, view.props);
+diff --git a/dist/ui/internal/runtime.js b/dist/ui/internal/runtime.js
+index 1aa5aa255eaadb4d2eab81735c32e2c9069f4233..e2945e01af24f7b6e8b3fe9ed6e955e3bce58aff 100644
+--- a/dist/ui/internal/runtime.js
++++ b/dist/ui/internal/runtime.js
+@@ -655,7 +655,7 @@ const onScheduler = (ctx, callers = Context.get(ctx, Scheduler.Scheduler)) => {
+   let dispatcher;
+   return Context.add(ctx, Scheduler.Scheduler, Context.get(ctx, Executor.CurrentExecutor).scheduler ?? {
+     executionMode: callers.executionMode,
+-    shouldYield: fiber => inline > 0 ? fiber.currentOpCount >= fiber.cache.maxOpsBeforeYield : callers.shouldYield(fiber),
++    shouldYield: fiber => inline.depth > 0 ? fiber.currentOpCount >= fiber.cache.maxOpsBeforeYield : callers.shouldYield(fiber),
+     makeDispatcher: () => dispatcher ??= callers.makeDispatcher()
+   });
+ };

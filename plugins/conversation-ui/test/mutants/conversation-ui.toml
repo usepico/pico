@@ -302,15 +302,19 @@ catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'v
 [[mutant]]
 id = 'conversation-ui: the composer gets another session than the rows'
 file = 'plugins/conversation-ui/src/ui/conversation.ts'
-find = '          props: { session: h.props.session },'
-replace = '          props: { session: SessionId.make("01KDVDNA006WS0A7AS7VS1T4T9") },'
+find = '''
+            props: { session },
+            fallback'''
+replace = '''
+            props: { session: SessionId.make("01KDVDNA006WS0A7AS7VS1T4T9") },
+            fallback'''
 catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "gives the composer the session it shows, so a message goes to that session" }
 
 [[mutant]]
 id = 'conversation-ui: nothing says that the message field is missing while no plugin provides the composer'
 file = 'plugins/conversation-ui/src/ui/conversation.ts'
-find = '          fallback: () => h.p.class(styles.status).children("The message field is not available"),'
-replace = '          fallback: () => null,'
+find = 'fallback: () => status("The message field is not available"),'
+replace = 'fallback: () => null,'
 catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = "shows the rows and one line that says the message field is not available while no plugin provides the composer" }
 
 [[mutant]]
@@ -738,10 +742,10 @@ id = 'conversation-ui: a deleted session counts as one that could not be loaded'
 file = 'plugins/conversation-ui/src/ui/conversation.ts'
 find = '''
 failed._tag === "Deleted"
-                  ?'''
+              ?'''
 replace = '''
 false
-                  ?'''
+              ?'''
 catcher = { test = 'plugins/conversation-ui/src/conversation.test.ts', title = 'says that the session was deleted in place of its rows and the message field once it is, and that it could not be loaded, with the reason, above the message field when that failed' }
 
 [[mutant]]
@@ -764,3 +768,70 @@ file = 'plugins/conversation-ui/src/ui/model-switch.ts'
 find = 'Option.getOrElse(AsyncResult.value(h.queries.name), () => model)'
 replace = 'model'
 catcher = { test = 'plugins/conversation-ui/src/model-switch.test.ts', title = "says the name pico/models lists for the provider's model and the effort's label, or the id and the effort as they are stored when it knows no name or label, for ten switches with one list of the ready models" }
+
+[[mutant]]
+id = "conversation-ui: a session pico does not have shows as a conversation"
+file = 'plugins/conversation-ui/src/ui/page.ts'
+find = 'draft === undefined || draft.start === null'
+replace = 'draft === undefined || draft !== null'
+catcher = { test = 'plugins/conversation-ui/src/new-session.test.ts', title = "asks what to do in the draft's workspace, says that the session starts once the message is on its way, and then is the conversation, all with one message field that keeps its focus and its text" }
+
+[[mutant]]
+id = "conversation-ui: the page of a new session does not say that it starts"
+file = 'plugins/conversation-ui/src/ui/page.ts'
+find = 'state._tag === "Sending"'
+replace = 'state._tag === undefined'
+catcher = { test = 'plugins/conversation-ui/src/new-session.test.ts', title = "asks what to do in the draft's workspace, says that the session starts once the message is on its way, and then is the conversation, all with one message field that keeps its focus and its text" }
+
+[[mutant]]
+id = "conversation-ui: the message field starts anew when the page becomes the conversation"
+file = 'plugins/conversation-ui/src/ui/conversation.ts'
+find = '            key: "composer",'
+replace = '            key: page._tag,'
+catcher = { test = 'plugins/conversation-ui/src/new-session.test.ts', title = "asks what to do in the draft's workspace, says that the session starts once the message is on its way, and then is the conversation, all with one message field that keeps its focus and its text" }
+
+[[mutant]]
+id = "conversation-ui: a discarded draft shows as a conversation"
+file = 'plugins/conversation-ui/src/ui/page.ts'
+find = 'draft === undefined && discarded.some((each) => each.session === session)'
+replace = 'draft === undefined && discarded === undefined'
+catcher = { test = 'plugins/conversation-ui/src/new-session.test.ts', title = "says that the draft was discarded, without a message field, and Undo brings the page back and asks the window to go to its message field" }
+
+[[mutant]]
+id = "conversation-ui: a discarded draft has a message field"
+file = 'plugins/conversation-ui/src/ui/conversation.ts'
+find = 'page._tag !== "Discarded" &&'
+replace = 'page._tag !== undefined &&'
+catcher = { test = 'plugins/conversation-ui/src/new-session.test.ts', title = "says that the draft was discarded, without a message field, and Undo brings the page back and asks the window to go to its message field" }
+
+[[mutant]]
+id = "conversation-ui: Undo does not go to the message field"
+file = 'plugins/conversation-ui/src/ui/conversation.ts'
+find = '$.run(Layout.open(Conversation, { session: $.props.session }, { where: "replace" })),'
+replace = '$.model,'
+catcher = { test = 'plugins/conversation-ui/src/new-session.test.ts', title = "says that the draft was discarded, without a message field, and Undo brings the page back and asks the window to go to its message field" }
+
+[[mutant]]
+id = "conversation-ui: the chosen workspace is not in the draft"
+file = 'plugins/conversation-ui/src/ui/new-page.ts'
+find = 'draft.start === null ? draft : { ...draft, start: { ...draft.start, workspace } }'
+replace = 'workspace === undefined ? draft : draft'
+catcher = { test = 'plugins/conversation-ui/src/new-session.test.ts', title = "lets the user choose the workspace by its name, beside the folder of the chosen one, and asks for another one while the draft's is not open" }
+
+[[mutant]]
+id = "conversation-ui: a workspace that is not open is left without a word"
+file = 'plugins/conversation-ui/src/ui/new-page.ts'
+find = '''
+          chosen === undefined &&
+'''
+replace = '''
+          chosen !== undefined &&
+'''
+catcher = { test = 'plugins/conversation-ui/src/new-session.test.ts', title = "lets the user choose the workspace by its name, beside the folder of the chosen one, and asks for another one while the draft's is not open" }
+
+[[mutant]]
+id = "conversation-ui: the workspaces to choose from are not read"
+file = 'plugins/conversation-ui/src/ui.ts'
+find = 'restore, choose, workspaces]'
+replace = 'restore, choose, workspaces].slice(0, -1) as [typeof pages]'
+catcher = { test = 'plugins/conversation-ui/src/new-session.test.ts', title = "lets the user choose the workspace by its name, beside the folder of the chosen one, and asks for another one while the draft's is not open" }

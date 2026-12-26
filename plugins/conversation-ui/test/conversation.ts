@@ -24,6 +24,7 @@ import type { ModelsApi } from "@usepico/models/api";
 import { Entry, SessionId } from "@usepico/transcript/api";
 import {
   Daemon,
+  type Drafts,
   type DaemonFailed,
   Entries,
   type EntriesFailed,
@@ -31,7 +32,7 @@ import {
   Layout,
   UiPlugin,
 } from "@usepico/ui/client";
-import { memoryDrafts } from "@usepico/ui/testing";
+import { memoryDrafts, memoryTabs } from "@usepico/ui/testing";
 import type { Element as DomElement, Window } from "happy-dom";
 
 export type DetailsInput = {
@@ -242,16 +243,19 @@ export const show = (
   session: SessionId,
   others: ReadonlyArray<UiPlugin.Defined> = [],
   without: ReadonlyArray<{ readonly key: string }> = [],
+  drafts: Layer.Layer<Drafts> = memoryDrafts(),
 ) =>
   Effect.gen(function* () {
     const all = [conversationUi, composerUi, ...others];
+    const opened: Array<Parameters<typeof Layout.make>[0]> = [];
     const loaded = yield* SubscriptionRef.make(contributionsOf(all));
     const services = Layer.mergeAll(
       Query.layer(),
       Layer.succeed(Daemon, double.daemon),
       Layer.succeed(Entries, double.entries),
-      memoryDrafts(),
-      Layout.toLayer(() => Effect.void),
+      drafts,
+      memoryTabs(),
+      Layout.toLayer((args) => Effect.sync(() => void opened.push(args))),
       Layer.succeed(UiPlugin.Loaded, { changes: SubscriptionRef.changes(loaded) }),
     );
     const contexts = yield* Effect.forEach(all, (plugin) =>
@@ -273,6 +277,7 @@ export const show = (
     );
     return {
       element,
+      opened,
       load: (plugins: ReadonlyArray<UiPlugin.Defined>) =>
         SubscriptionRef.set(loaded, contributionsOf([conversationUi, ...plugins])),
     };

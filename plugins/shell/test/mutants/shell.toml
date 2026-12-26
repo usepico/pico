@@ -339,3 +339,100 @@ file = 'plugins/shell/src/index.ts'
 find = '            yield* inBackground(adopt);'
 replace = ''
 catcher = { test = 'plugins/shell/src/restart.large.test.ts', harness = 'vitest-large', title = 'keeps a command in the foreground and one in the background running' }
+
+[[mutant]]
+id = "shell: resume takes the record of a call whatever its command"
+file = 'plugins/shell/src/resume.ts'
+find = '(meta) => meta.call === call && meta.command === command,'
+replace = '(meta) => meta.call === call,'
+catcher = { test = 'plugins/shell/src/resume.test.ts', title = "answers about the command the call ran when the session reuses its id for other commands, and takes the newest record of that command" }
+
+[[mutant]]
+id = "shell: resume takes the oldest record of a command"
+file = 'plugins/shell/src/commands.ts'
+find = '.toSorted().toReversed()'
+replace = '.toSorted()'
+catcher = { test = 'plugins/shell/src/resume.test.ts', title = "answers about the command the call ran when the session reuses its id for other commands, and takes the newest record of that command" }
+
+[[mutant]]
+id = "shell: resume knows no record of a command without a call id"
+file = 'plugins/shell/src/resume.ts'
+find = '(meta) => meta.call === undefined && meta.command === command,'
+replace = '() => false,'
+catcher = { test = 'plugins/shell/src/resume.test.ts', title = "fails saying that no record tells whether the command started when the call has no record but the session has one of the same command that carries no call id" }
+
+[[mutant]]
+id = "shell: resume answers did not start for a command whose pid is there"
+file = 'plugins/shell/src/resume.ts'
+find = '((yield* commands.pid(dir)) === undefined ? undefined : lost)'
+replace = 'undefined'
+catcher = { test = 'plugins/shell/src/resume.test.ts', title = "answers Done with run's text and the exit file's ending for a command that is no job and has no live entry, and Done with the Lost ending when only its pid is there, and changes nothing on disk" }
+
+[[mutant]]
+id = "shell: resume does not wait for a command with a live entry"
+file = 'plugins/shell/src/resume.ts'
+find = 'if (!live) {'
+replace = 'if (true) {'
+catcher = { test = 'plugins/shell/src/resume.test.ts', title = "waits for the recovery of a command with a live entry: it answers Running once pico/shell made it a job, and 'did not start' once it let a command go that never showed a wrapper" }
+
+[[mutant]]
+id = "shell: resume answers Running without the job text"
+file = 'plugins/shell/src/resume.ts'
+find = 'text: resumeText.running(id, log),'
+replace = 'text: "",'
+catcher = { test = 'plugins/shell/src/resume.test.ts', title = "answers Running with a text that does not say how long it ran for a command whose job file exists, also when its exit file does" }
+
+[[mutant]]
+id = "shell: resume answers did not start when it could not tell in time"
+file = 'plugins/shell/src/resume.ts'
+find = 'yield* ActionFailed.failed(resumeText.unsettled)'
+replace = 'yield* ActionFailed.failed(resumeText.unstarted)'
+catcher = { test = 'plugins/shell/src/resume.large.test.ts', title = "does not claim the command did not start when recovery has not decided within the wait, and says to check before running it again", harness = 'vitest-large' }
+
+[[mutant]]
+id = "shell: resume waits 1 second for recovery"
+file = 'plugins/shell/src/limits.ts'
+find = 'export const resumeWait ='
+replace = '''
+export const resumeWait = Duration.seconds(1);
+const unusedResumeWait ='''
+catcher = { test = 'plugins/shell/src/resume.large.test.ts', title = "does not claim the command did not start when recovery has not decided within the wait, and says to check before running it again", harness = 'vitest-large' }
+
+[[mutant]]
+id = "shell: resume has the default 5 second timeout"
+file = 'plugins/shell/src/index.ts'
+find = '''
+          timeout: () => Duration.sum(resumeWait, callMargin),
+'''
+replace = ''
+catcher = { test = 'plugins/shell/src/resume.large.test.ts', title = "does not claim the command did not start when recovery has not decided within the wait, and says to check before running it again", harness = 'vitest-large' }
+
+[[mutant]]
+id = "shell: a command does not store its call"
+file = 'plugins/shell/src/index.ts'
+find = '...(call === undefined ? {} : { call }),'
+replace = ''
+catcher = { test = 'plugins/shell/src/resume.large.test.ts', title = "answers with the job of a command still running at the start, and the command runs once and reports once; pico stopping again during the answer changes nothing", harness = 'vitest-large' }
+
+[[mutant]]
+id = "shell: a meta.json needs a call"
+file = 'plugins/shell/src/commands.ts'
+find = 'call: Schema.optionalKey(Schema.String),'
+replace = 'call: Schema.String,'
+catcher = { test = 'plugins/shell/src/resume.large.test.ts', title = "recovers a running command whose meta.json has no call id, reports once, and answers that no record tells whether it started, not that it did not", harness = 'vitest-large' }
+
+[[mutant]]
+id = "shell: the bash tool takes no call"
+file = 'plugins/shell/src/index.ts'
+find = 'context: ["cwd", "session", "call"],'
+replace = 'context: ["cwd", "session"],'
+catcher = { test = 'plugins/shell/src/resume.large.test.ts', title = "answers with the job of a command still running at the start, and the command runs once and reports once; pico stopping again during the answer changes nothing", harness = 'vitest-large' }
+
+[[mutant]]
+id = "shell: the bash tool has no resume"
+file = 'plugins/shell/src/index.ts'
+find = '''
+      resume: ShellApi.actions.resume.name,
+'''
+replace = ''
+catcher = { test = 'plugins/shell/src/resume.large.test.ts', title = "answers with the job of a command still running at the start, and the command runs once and reports once; pico stopping again during the answer changes nothing", harness = 'vitest-large' }

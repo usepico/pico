@@ -35,7 +35,7 @@ const searchLimit = 5;
 
 const failed = (text: string): Answer => ({ failed: true, text });
 
-export interface ContextValues {
+interface ContextValues {
   readonly cwd: string;
   readonly session: string;
   readonly call?: string;

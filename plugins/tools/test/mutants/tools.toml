@@ -829,3 +829,24 @@ file = 'plugins/tools/src/answer.ts'
 find = 'succeeded(tool, action, outcome.output, warn)'
 replace = 'succeeded(tool, tool.action, outcome.output, warn)'
 catcher = { test = 'plugins/tools/src/resume.test.ts', title = "warns with the resume action's name when its output lacks the outputField" }
+
+[[mutant]]
+id = "tools: expose takes no context field call"
+file = 'plugins/tools/src/api.ts'
+find = 'Schema.Array(Schema.Literals(["cwd", "session", "call"]))'
+replace = 'Schema.Array(Schema.Literals(["cwd", "session"]))'
+catcher = { test = 'plugins/tools/src/context.test.ts', title = "fills call with the id of the tool call, replacing the one the model gives, takes it from the tool_run call for a deferred tool, and leaves it out of the schema the model sees" }
+
+[[mutant]]
+id = "tools: a call context field is not filled"
+file = 'plugins/tools/src/answer.ts'
+find = '        call: value.call.id,\n'
+replace = ''
+catcher = { test = 'plugins/tools/src/context.test.ts', title = "fills call with the id of the tool call, replacing the one the model gives, takes it from the tool_run call for a deferred tool, and leaves it out of the schema the model sees" }
+
+[[mutant]]
+id = "tools: a context field the caller has no value for keeps the one the input gives"
+file = 'plugins/tools/src/answer.ts'
+find = 'Object.entries(input).filter(([field]) => !tool.context.some((each) => each === field)),'
+replace = 'Object.entries(input),'
+catcher = { test = 'plugins/tools/src/context.test.ts', title = "pico/tools/run leaves call out of the action's input, also one the caller gives" }

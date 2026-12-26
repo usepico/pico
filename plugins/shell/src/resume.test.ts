@@ -82,7 +82,7 @@ describe("pico/shell/resume", () => {
     "answers Done with run's text and the exit file's ending for a command that is no job and has no live entry, and Done with the Lost ending when only its pid is there, and changes nothing on disk",
     () =>
       Effect.gen(function* () {
-        const { result, dir, before, after } = yield* resumedWith(
+        const { result, before, after } = yield* resumedWith(
           [
             { id: 1, command: "echo a; exit 3", call: "call_1", exit: "exited 3\n", out: "a\n" },
             { id: 2, command: "sleep 9", call: "call_2", pid: 999_999, out: "begun\n" },
@@ -107,7 +107,6 @@ describe("pico/shell/resume", () => {
           },
         ]);
         expect(after).toStrictEqual(before);
-        expect(dir).not.toBe("");
       }).pipe(Effect.scoped),
   );
 

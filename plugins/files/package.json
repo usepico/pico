@@ -20,8 +20,5 @@
     "@usepico/kernel": "workspace:*",
     "@usepico/models": "workspace:*",
     "@usepico/pi": "workspace:*"
-  },
-  "pico": {
-    "files": "./build/files.ts"
   }
 }

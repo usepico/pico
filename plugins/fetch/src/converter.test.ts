@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 
-const program = Bun.fileURLToPath(new URL("index.ts", import.meta.url));
+const program = Bun.fileURLToPath(new URL("converter/main.ts", import.meta.url));
 
 describe("a converter", { timeout: 30_000 }, () => {
   it.effect("ends when pico has died, though the page it converts takes minutes", () =>

@@ -318,3 +318,17 @@ file = 'plugins/repl/src/model-text.ts'
 find = 'const cut = from > 0 && (text.codePointAt(from - 1) ?? 0) > 0xffff ? from + 1 : from;'
 replace = 'const cut = from;'
 catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'answers what it printed and the value of its last expression, awaited when it is a promise, or the error it throws, keeping the last 30000 characters of them together, cut between whole characters, and shows the value of a trailing assignment but not of a trailing declaration' }
+
+[[mutant]]
+id = "repl: a cell's kernel runs the project's bunfig.toml"
+file = 'plugins/repl/src/kernel-process.ts'
+find = ', "--config=/dev/null"'
+replace = ''
+catcher = { test = 'plugins/repl/src/cells.test.ts', title = "runs in a project whose bunfig.toml preloads a module that fails, and does not see the project's .env" }
+
+[[mutant]]
+id = "repl: a cell's kernel reads the project's .env"
+file = 'plugins/repl/src/kernel-process.ts'
+find = '"--no-env-file", '
+replace = ''
+catcher = { test = 'plugins/repl/src/cells.test.ts', title = "runs in a project whose bunfig.toml preloads a module that fails, and does not see the project's .env" }

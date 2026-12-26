@@ -43,6 +43,25 @@ describe("a cell", () => {
   );
 
   it.live(
+    "runs in a project whose bunfig.toml preloads a module that fails, and does not see the project's .env",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const fs = yield* FileSystem.FileSystem;
+        yield* fs.writeFileString(`${dir}/bunfig.toml`, 'preload = ["./preload.ts"]\n');
+        yield* fs.writeFileString(`${dir}/preload.ts`, 'throw new Error("preloaded");\n');
+        yield* fs.writeFileString(`${dir}/.env`, "FROM_DOTENV=1\n");
+        const { result } = yield* withKernel(
+          dir,
+          [],
+          [],
+          cell(S1, dir, "process.env.FROM_DOTENV ?? 2"),
+        );
+        expect(result).toStrictEqual({ failed: false, text: "2\n[ok]" });
+      }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
+  );
+
+  it.live(
     "answers what it printed and the value of its last expression, awaited when it is a promise, or the error it throws, keeping the last 30000 characters of them together, cut between whole characters, and shows the value of a trailing assignment but not of a trailing declaration",
     () =>
       Effect.gen(function* () {

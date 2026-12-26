@@ -297,7 +297,7 @@ catcher = { test = 'plugins/fetch/src/files.test.ts', title = 'shows text as it 
 id = 'fetch: a converter outlives pico'
 file = 'plugins/fetch/src/converter/main.ts'
 find = '''
-  endWith(Number(pico));
+endWith(Number(pico));
 '''
 replace = ''
 catcher = { test = 'plugins/fetch/src/converter.test.ts', title = 'ends when pico has died, though the page it converts takes minutes' }

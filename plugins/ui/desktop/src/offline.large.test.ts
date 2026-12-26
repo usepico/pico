@@ -186,10 +186,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* checkOffline(offline);
         yield* quit(offline);
 
-        yield* updateUi(home.home, "@usepico/conversation-ui");
+        const next = yield* updateUi(home, "conversation-ui");
         const runsUpdate = ({ page }: Window) =>
           promise(() => page.evaluate(() => "updated" in globalThis));
-        const updated = yield* startDaemon(home);
+        const updated = yield* startDaemon(next);
         const online = yield* launch(home.home, userData);
         yield* settled(runsUpdate(online), Boolean);
         yield* shows(conversationOf(online, s1), "done two");
@@ -214,7 +214,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* promise(() => waiting.nth(2).waitFor());
 
         const outlines = yield* outlinesOf(last);
-        yield* startDaemon(home);
+        yield* startDaemon(next);
         const back = yield* scriptOn(home.home);
         const written = (yield* back("pico/transcript/write", {
           session: s1,

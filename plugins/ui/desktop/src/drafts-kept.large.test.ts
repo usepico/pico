@@ -361,8 +361,7 @@ layer(Layer.mergeAll(BuiltTestApp.layer, FirstParty.layer), {
         yield* open(window, a);
 
         yield* daemon.stop;
-        yield* updateUi(home.home, "@usepico/composer-ui");
-        yield* startDaemon(home);
+        yield* startDaemon(yield* updateUi(home, "composer-ui"));
         yield* promise(() => window.page.waitForFunction(() => "updated" in globalThis));
         yield* promise(() => conversation(window, a).field.waitFor());
         expect(yield* valueOf(window, a)).toBe("hello");

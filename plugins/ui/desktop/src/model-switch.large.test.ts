@@ -99,6 +99,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* shown(second, "Switched to Claude Sonnet 5");
         expect(yield* rowTexts(second)).toStrictEqual(named);
 
+        // The window saves the list of models one second after it came.
+        yield* Effect.sleep("1500 millis");
         yield* restarted.stop;
         const file = `${home.home}/user/pico.toml`;
         const off = '[plugins."@usepico/models"]\nenabled = false\n';

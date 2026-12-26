@@ -6,7 +6,6 @@ import {
   entries,
   exists,
   fileText,
-  finished,
   spawned,
   writeFile,
 } from "../../test/runtime-process.ts";
@@ -49,7 +48,7 @@ describe("pico update --checkout", () => {
         expect(after.running).toBe("v1");
         expect(after.launcher?.daemon?.ready).toBe(true);
         const out = lines(updated.stdout);
-        expect(out[0]).toBe(`building pico-runtime from ${checkout}`);
+        expect(out[0]).toBe(`building pico from ${checkout}`);
         expect(out).toContain("staged v1");
         expect(out).toContain(`stopping pico for ${home}`);
         expect(out.at(-1)).toBe("pico updated to v1 (from dev)");
@@ -98,7 +97,7 @@ describe("pico update --checkout", () => {
         yield* willBuild(checkout, { version: "v1" });
         const updated = yield* update;
         expect(updated.code, updated.stderr).toBe(0);
-        expect(lines(updated.stdout)[0]).toBe(`building pico-runtime from ${checkout}`);
+        expect(lines(updated.stdout)[0]).toBe(`building pico from ${checkout}`);
         expect(lines(updated.stdout).slice(-2)).toEqual([
           "staged v1",
           `pico is not running for ${home}; the next \`pico start\` runs v1 (now dev)`,
@@ -156,10 +155,10 @@ describe("pico update --checkout", () => {
         const plain = `${root}/plain`;
         yield* writeFile(`${plain}/notes.txt`, "");
         const copied = `${root}/copied`;
-        yield* writeFile(`${copied}/scripts/build-runtime.ts`, "");
+        yield* writeFile(`${copied}/scripts/release.ts`, "");
         yield* writeFile(`${copied}/package.json`, '{"name":"pico"}');
         const probe = `${root}/probe`;
-        yield* writeFile(`${probe}/scripts/build-runtime.ts`, "");
+        yield* writeFile(`${probe}/scripts/release.ts`, "");
         Bun.spawnSync(["git", "init", "--quiet"], { cwd: probe });
         const files = yield* entries(home, { recursive: true });
         const update = (checkout: string) => run(["update", "--checkout", checkout]);
@@ -171,7 +170,7 @@ describe("pico update --checkout", () => {
         expect(yield* update(plain)).toEqual({
           code: 1,
           stdout: "",
-          stderr: `pico: ${plain} does not contain scripts/build-runtime.ts; --checkout takes the root of a usepico/pico checkout\n`,
+          stderr: `pico: ${plain} does not contain scripts/release.ts; --checkout takes the root of a usepico/pico checkout\n`,
         });
         expect(yield* update(probe)).toEqual({
           code: 1,
@@ -194,28 +193,17 @@ describe("pico update --checkout", () => {
   );
 
   it.live(
-    "a build, a plugin install or a dependency install that fails shows its error, stages nothing, removes its build and leaves pico running as it was, with its plugins as they were and the checkout's lockfile kept, though it is out of date",
+    "a build or a dependency install that fails shows its error, stages nothing, removes its build and leaves pico running as it was, with the checkout's lockfile kept, though it is out of date",
     () =>
       Effect.gen(function* () {
         const { home, run, status, checkout, update } = yield* updating(built);
         expect((yield* run(["start"])).code).toBe(0);
         const before = status();
-        const pluginsJson = '{"@acme/plugin-x": "v0"}\n';
-        yield* writeFile(`${home}/state/plugins.json`, pluginsJson);
-        yield* writeFile(`${home}/plugins/@acme/plugin-x/v0/package.json`, "{}\n");
-        const plugins = yield* entries(`${home}/plugins`, { recursive: true });
         const lockfile = yield* fileText(`${checkout}/bun.lock`);
         const failures = [
           [
-            willBuild(checkout, {
-              fail: "error: Unexpected ;",
-              plugins: { "@acme/plugin-x": "v1" },
-            }),
-            "error: Unexpected ;\npico: could not build pico-runtime (bun exited with code 1)\n",
-          ],
-          [
-            willBuild(checkout, { version: "v1", pluginsFail: "no plugins/ here" }),
-            "no plugins/ here\npico: could not install the checkout's plugins (bun exited with code 1)\n",
+            willBuild(checkout, { fail: "error: Unexpected ;" }),
+            "error: Unexpected ;\npico: could not build pico (bun exited with code 1)\n",
           ],
           [
             Effect.andThen(willBuild(checkout, { version: "v1" }), withoutDependencies(checkout)),
@@ -228,8 +216,6 @@ describe("pico update --checkout", () => {
           expect(updated.code, updated.stderr).toBe(1);
           expect(updated.stderr).toContain(error);
           expect(status()).toEqual(before);
-          expect(yield* fileText(`${home}/state/plugins.json`)).toBe(pluginsJson);
-          expect(yield* entries(`${home}/plugins`, { recursive: true })).toEqual(plugins);
           expect(yield* entries(`${home}/cache/build`)).toEqual([]);
         }
         expect(yield* fileText(`${checkout}/bun.lock`)).toBe(lockfile);
@@ -244,16 +230,16 @@ describe("pico update --checkout", () => {
         const { home, run, status, checkout, update } = yield* updating(built);
         expect((yield* run(["start"])).code).toBe(0);
         const before = status();
-        yield* willBuild(checkout, { plugins: { "@acme/plugin-x": "v1" } });
+        yield* willBuild(checkout, { version: "v1", check: "fails" });
         const unversioned = yield* update;
-        expect(unversioned.code, unversioned.stderr).toBe(1);
+        expect(unversioned.code, unversioned.stderr).toBe(65);
         expect(unversioned.stderr).toMatch(
           new RegExp(
-            `^pico: the build failed its check: ${RegExp.escape(home)}/cache/build/\\d+/pico-runtime --home ${RegExp.escape(home)} version exited with code 1\npico: no version in this build\n$`,
+            `^no version in this build\npico-launcher: ${RegExp.escape(home)}/cache/build/\\d+/release: the version check exited with code 1\n$`,
             "u",
           ),
         );
-        expect(yield* exists(`${home}/state/plugins.json`)).toBe(false);
+        expect(status()).toEqual(before);
         yield* willBuild(checkout, { version: "V1" });
         const refused = yield* update;
         expect(refused.code, refused.stderr).toBe(65);
@@ -261,36 +247,6 @@ describe("pico update --checkout", () => {
         expect(lines(refused.stdout)).not.toContain(`stopping pico for ${home}`);
         expect(status()).toEqual(before);
       }).pipe(Effect.scoped),
-    120_000,
-  );
-
-  it.live(
-    "a build that prints no version within 30 seconds is killed, and update fails saying so, stages nothing and removes its build",
-    () =>
-      Effect.gen(function* () {
-        const { root, home, binaries, status, checkout } = yield* updating(built);
-        const pidFile = `${root}/silent.pid`;
-        yield* willBuild(checkout, { silent: pidFile });
-        const before = status();
-        // The update ends well within a minute, or it waited for the build it should have killed.
-        const silent = yield* finished({
-          runtime: [binaries.pico],
-          args: ["--home", home, "update", "--checkout", checkout],
-          root,
-          env: {},
-        }).pipe(Effect.timeout("60 seconds"));
-        expect(silent.code, silent.stderr).toBe(1);
-        expect(silent.stderr).toMatch(
-          new RegExp(
-            `^pico: the build failed its check: ${RegExp.escape(home)}/cache/build/\\d+/pico-runtime --home ${RegExp.escape(home)} version printed no version within 30s; killed it\n$`,
-            "u",
-          ),
-        );
-        const pid = Number((yield* Effect.promise(() => Bun.file(pidFile).text())).trim());
-        expect(isAlive(pid)).toBe(false);
-        expect(status()).toEqual(before);
-        expect(yield* entries(`${home}/cache/build`)).toEqual([]);
-      }),
     120_000,
   );
 
@@ -337,7 +293,7 @@ describe("pico update --checkout", () => {
         yield* killed.signal("SIGKILL");
         const leftover = yield* entries(`${home}/cache/build`);
         expect(leftover).toHaveLength(1);
-        expect(yield* entries(`${home}/cache/build/${leftover[0]}`)).toContain("pico-runtime");
+        expect(yield* entries(`${home}/cache/build/${leftover[0]}`)).toEqual(["release"]);
 
         const other = Bun.spawn(["sleep", "60"], { stdin: "ignore" });
         yield* Effect.addFinalizer(() => Effect.sync(() => other.kill("SIGKILL")));

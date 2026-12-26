@@ -10,7 +10,6 @@ import {
   tempDir,
   writeFile,
 } from "../test/runtime-process.ts";
-import { installed } from "../test/disk-plugins.ts";
 
 const listed = { _tag: "Success", output: [] };
 const restarting = { _tag: "Success", output: { _tag: "Restarting" } };
@@ -53,7 +52,6 @@ describe("pico-runtime daemon stops", () => {
       Effect.gen(function* () {
         const root = yield* tempDir;
         const home = `${root}/home`;
-        yield* installed(root, home, {});
         const daemon = yield* spawned({ args: ["--home", home, "daemon"], root });
         yield* daemon.ready;
         const clients = yield* Effect.all([clientOf(home), clientOf(home)], { concurrency: 2 });
@@ -88,7 +86,6 @@ describe("pico-runtime daemon stops", () => {
       Effect.gen(function* () {
         const root = yield* tempDir;
         const home = `${root}/home`;
-        yield* installed(root, home, {});
         const daemon = yield* spawned({
           args: ["--home", home, "daemon"],
           root,
@@ -111,7 +108,6 @@ describe("pico-runtime daemon stops", () => {
       Effect.gen(function* () {
         const root = yield* tempDir;
         const home = `${root}/home`;
-        yield* installed(root, home, {});
         const picoToml = `${home}/user/pico.toml`;
         yield* writeFile(`${home}/user/.keep`, "");
         Bun.spawnSync(["mkfifo", picoToml]);
@@ -165,7 +161,6 @@ describe("pico-runtime daemon stops", () => {
         while (!state().trim().startsWith("Z")) yield* Effect.sleep("10 millis");
         for (const launcher of [String(reaped.pid), zombie]) {
           const home = `${root}/home-${launcher}`;
-          yield* installed(root, home, {});
           const daemon = yield* spawned({
             args: ["--home", home, "daemon"],
             root,
@@ -202,7 +197,6 @@ describe("pico-runtime daemon stops", () => {
         const daemons = yield* Effect.forEach(cases, ({ stdin, env }, index) =>
           Effect.gen(function* () {
             const home = `${root}/home-${index}`;
-            yield* installed(root, home, {});
             const daemon = yield* spawned({ args: ["--home", home, "daemon"], root, stdin, env });
             yield* daemon.ready;
             return { home, daemon };

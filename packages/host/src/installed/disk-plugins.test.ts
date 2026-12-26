@@ -3,9 +3,9 @@ import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Host from "@usepico/host";
-import { counted, reportOf, tempHome, writeFile, writeToml } from "../test/host.ts";
+import { counted, reportOf, tempHome, writeFile, writeToml } from "../../test/host.ts";
 
-const builtin = counted().plugin;
+const own = counted().plugin;
 
 const off = (reason: string) => ({ _tag: "Off", reason }) as const;
 
@@ -55,7 +55,8 @@ const entries: ReadonlyArray<{
     key: "@usepico/test-counted",
     version: "v1",
     manifest: plugin("@usepico/test-counted"),
-    reason: () => "a builtin plugin also has the package @usepico/test-counted",
+    reason: (home) =>
+      `${home}/plugins/@usepico/test-counted/v1 is not loaded: the package name @usepico/test-counted is already in use by pico's own plugin`,
   },
   {
     key: "@acme/missing",
@@ -129,7 +130,7 @@ const pluginsJson = JSON.stringify(
 
 describe("plugins installed on disk", () => {
   it.effect(
-    "turns off each plugin plugins.json installs that the host cannot load, naming why, reads pico.toml's enabled before the disk, and boots the builtins",
+    "turns off each plugin plugins.json installs that the host cannot load, naming why, reads pico.toml's enabled before the disk, and boots pico's own",
     () =>
       Effect.gen(function* () {
         const home = yield* tempHome;
@@ -141,7 +142,7 @@ describe("plugins installed on disk", () => {
               `${home}/plugins/${key}/${version}/${manifest === "" ? "index.js" : "package.json"}`,
               manifest,
             );
-        const report = yield* reportOf(home, [builtin]);
+        const report = yield* reportOf(home, [own]);
         expect(report).toStrictEqual({
           plugins: [
             { package: "@usepico/test-counted", name: "test/counted", status: { _tag: "On" } },

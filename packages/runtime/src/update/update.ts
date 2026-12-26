@@ -8,10 +8,10 @@ import { logOf } from "../lifecycle/start.ts";
 import { ExitCode, failWith, type Target } from "../lifecycle/target.ts";
 import { type Built, builtFrom } from "./checkout.ts";
 
-const staged = (target: Target, file: string) =>
+const staged = (target: Target, release: string) =>
   ChildProcessSpawner.ChildProcessSpawner.use((spawner) =>
     spawner.exitCode(
-      ChildProcess.make(target.launcher, ["stage", "--home", target.home, file], {
+      ChildProcess.make(target.launcher, ["stage", "--home", target.home, release], {
         detached: false,
         stdin: "ignore",
         stdout: "inherit",
@@ -36,34 +36,26 @@ const alreadyAt = (version: string, status: LauncherStatus) => {
 
 const installed = (target: Target, built: Built) =>
   Effect.gen(function* () {
+    const { release, version } = built;
     const status = yield* launcherStatus(target);
+    const already = alreadyAt(version, status);
+    if (already !== undefined) return yield* Console.log(already);
     const old = status.running ?? status.current ?? "none";
-    const already = alreadyAt(built.version, status);
-    if (already !== undefined && built.pluginsLoaded) return yield* Console.log(already);
-    if (already === undefined) yield* staged(target, built.file);
+    yield* staged(target, release);
     if (status.launcher === null)
       return yield* Console.log(
-        already === undefined
-          ? `pico is not running for ${target.home}; the next \`pico start\` runs ${built.version} (now ${old})`
-          : `${already}; pico is not running for ${target.home}, and the next \`pico start\` loads the new plugins`,
+        `pico is not running for ${target.home}; the next \`pico start\` runs ${version} (now ${old})`,
       );
-    const expected =
-      already === undefined ? built.version : (status.staged?.version ?? status.running);
-    if (expected !== built.version && expected !== status.running) yield* Console.log(already);
     yield* lifecycle.restart.run(target);
     const after = yield* launcherStatus(target);
-    if (after.running !== expected) {
+    if (after.running !== version) {
       const log = yield* logOf(target.home);
       return yield* failWith(
         ExitCode.failure,
-        `${expected} did not start, so pico-launcher runs ${after.running ?? "nothing"} instead; see ${log}`,
+        `${version} did not start, so pico-launcher runs ${after.running ?? "nothing"} instead; see ${log}`,
       );
     }
-    yield* Console.log(
-      already === undefined
-        ? `pico updated to ${built.version} (from ${old})`
-        : `pico restarted on ${expected} with the new plugins`,
-    );
+    yield* Console.log(`pico updated to ${version} (from ${old})`);
   });
 
 export const update = (target: Target, checkout: string) =>

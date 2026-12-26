@@ -4,69 +4,50 @@ import { writeFile } from "./runtime-process.ts";
 
 const main = `${import.meta.dirname}/../src/main.ts`;
 
-// What the fake checkout's plugins script does: write `plugins` as the home's state/plugins.json, or
-// fail with `pluginsFail` on stderr. What its build script does: build a pico-runtime that answers `version` with
-// `version`, or with the checkout's name from the real build script when `named`, or fails it
-// without either, fail with `fail` on stderr, build one whose daemon exits 1, build one that writes
-// its pid to `silent` and never answers `version`, or write part of its output, record its pid and
-// PICO_BUILD_PARENT in `hang` and wait for a file named `hang` plus `.done` before it finishes.
+// What the fake checkout's scripts/release.ts does: write a release that answers `version` with
+// `version`, or with the checkout's name from the real script when `named`, fail with `fail` on
+// stderr, write one whose daemon exits 1, or one that fails its version check, or write part of its
+// output, record its pid and PICO_BUILD_PARENT in `hang` and wait for a file named `hang` plus
+// `.done` before it finishes.
 export interface FakeBuild {
-  readonly plugins?: Readonly<Record<string, string>>;
-  readonly pluginsFail?: string;
   readonly version?: string;
   readonly named?: true;
   readonly fail?: string;
   readonly daemon?: "crashes";
-  readonly silent?: string;
+  readonly check?: "fails";
   readonly hang?: string;
 }
 
 // The build script imports a package that only `bun install` puts in node_modules, by its path, since
 // bun would install a missing package by name itself.
-const buildScript = `import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+const buildScript = `import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { runtimeScript } from "../node_modules/fake-runtime/index.js";
-import { runtimeVersion } from ${JSON.stringify(`${import.meta.dirname}/../../../scripts/build-runtime.ts`)};
+import { releaseVersion } from ${JSON.stringify(`${import.meta.dirname}/../../../scripts/release/version.ts`)};
 
-const { values } = parseArgs({ options: { outfile: { type: "string" } } });
-const outfile = values.outfile;
+const { values } = parseArgs({ options: { out: { type: "string" } } });
 const build = JSON.parse(readFileSync(\`\${import.meta.dirname}/../build.json\`, "utf8"));
-if (build.named) build.version = runtimeVersion(\`\${import.meta.dirname}/..\`);
+if (build.named) build.version = releaseVersion(\`\${import.meta.dirname}/..\`);
 if (build.fail !== undefined) {
   console.error(build.fail);
   process.exit(1);
 }
+mkdirSync(values.out);
+const runtime = \`\${values.out}/pico-runtime\`;
 if (build.hang !== undefined) {
-  writeFileSync(outfile, "#!/bin/sh\\n");
+  writeFileSync(runtime, "#!/bin/sh\\n");
   writeFileSync(build.hang, \`\${process.pid} \${process.env.PICO_BUILD_PARENT}\`);
   while (!existsSync(\`\${build.hang}.done\`)) await Bun.sleep(20);
-  writeFileSync(outfile, runtimeScript(build));
-} else {
-  writeFileSync(outfile, runtimeScript(build));
-  chmodSync(outfile, 0o755);
 }
-`;
-
-const pluginsScript = `import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { parseArgs } from "node:util";
-
-const { values } = parseArgs({ options: { home: { type: "string" } } });
-const build = JSON.parse(readFileSync(\`\${import.meta.dirname}/../build.json\`, "utf8"));
-if (build.pluginsFail !== undefined) {
-  console.error(build.pluginsFail);
-  process.exit(1);
-}
-if (build.plugins !== undefined) {
-  mkdirSync(\`\${values.home}/state\`, { recursive: true });
-  writeFileSync(\`\${values.home}/state/plugins.json\`, JSON.stringify(build.plugins));
-}
+writeFileSync(runtime, runtimeScript(build));
+chmodSync(runtime, 0o755);
+writeFileSync(\`\${values.out}/release.json\`, JSON.stringify({ version: build.version }));
 `;
 
 const runtimeModule = `export const runtimeScript = (build) => [
   "#!/bin/sh",
-  build.silent !== undefined
-    ? \`for arg; do [ "$arg" = version ] && echo $$ > "\${build.silent}" && exec sleep 90; done\`
-    : build.version === undefined
+  "shift 4",
+  build.check === "fails"
     ? 'for arg; do [ "$arg" = version ] && echo "no version in this build" >&2 && exit 1; done'
     : \`for arg; do [ "$arg" = version ] && echo \${build.version} && exit 0; done\`,
   ...(build.daemon === "crashes" ? ['for arg; do [ "$arg" = daemon ] && exit 1; done'] : []),
@@ -101,8 +82,7 @@ const fakeCheckout = (root: string) =>
     yield* writeFile(`${checkout}/package.json`, packageJson);
     yield* writeFile(`${checkout}/fake-runtime/package.json`, runtimePackageJson);
     yield* writeFile(`${checkout}/fake-runtime/index.js`, runtimeModule);
-    yield* writeFile(`${checkout}/scripts/build-runtime.ts`, buildScript);
-    yield* writeFile(`${checkout}/scripts/install-plugins.ts`, pluginsScript);
+    yield* writeFile(`${checkout}/scripts/release.ts`, buildScript);
     yield* writeFile(`${checkout}/.gitignore`, "node_modules/\nbuild.json\n");
     const install = Bun.spawnSync(["bun", "install"], { cwd: checkout, stderr: "pipe" });
     if (install.exitCode !== 0) throw new Error(`bun install: ${install.stderr.toString()}`);

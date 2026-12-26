@@ -8,9 +8,11 @@
     "./plan": "./src/plan.ts"
   },
   "dependencies": {
+    "@types/bun": "catalog:",
     "@usepico/kernel": "workspace:*",
     "@usepico/kernel-api": "workspace:*",
-    "effect": "catalog:"
+    "effect": "catalog:",
+    "typescript": "catalog:"
   },
   "devDependencies": {
     "@effect/platform-bun": "catalog:",

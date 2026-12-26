@@ -130,7 +130,7 @@ describe("Host.layer", () => {
             { package: "@acme/probe", definition: probe },
             { package: "@acme/caller", definition: caller },
           ],
-          homedir,
+          { homedir },
         );
         const expected = [`${home}/data/@acme/probe`, `${home}/user`, homedir];
         expect(atSetup).toStrictEqual(expected);

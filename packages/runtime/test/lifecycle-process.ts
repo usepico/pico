@@ -20,7 +20,8 @@ const stopAfter = (root: string, wait: string) => `for arg; do
 done
 `;
 
-// A source build named dev: the launcher runs it as a home's pico-runtime, as it would a compiled one.
+// A release named dev whose pico-runtime runs this checkout's main.ts, with the arguments the launcher
+// passes after the four that have Bun run the release's own.
 // A held-boot daemon starts once <root>/boot exists, so a test can see it before it is ready. A
 // never-ready daemon reads its stdin until the launcher goes and never prints the ready line. A
 // slow-stop daemon stops two seconds after SIGTERM, and a held-stop one once <root>/stop exists.
@@ -37,11 +38,14 @@ type Daemon = keyof ReturnType<typeof daemons>;
 const installed = (root: string, binaries: Built, daemon: Daemon = "plain") =>
   Effect.gen(function* () {
     const home = `${root}/home`;
-    const runtime = `${root}/build/pico-runtime`;
+    const release = `${root}/release`;
     const wait = daemons(root)[daemon];
-    yield* writeFile(runtime, `#!/bin/sh\n${wait}exec "${process.execPath}" "${main}" "$@"\n`);
-    Bun.spawnSync(["chmod", "+x", runtime]);
-    const stage = Bun.spawnSync([binaries.launcher, "stage", "--home", home, runtime]);
+    yield* writeFile(
+      `${release}/pico-runtime`,
+      `#!/bin/sh\nshift 4\n${wait}exec "${process.execPath}" "${main}" "$@"\n`,
+    );
+    Bun.spawnSync(["chmod", "+x", `${release}/pico-runtime`]);
+    const stage = Bun.spawnSync([binaries.launcher, "stage", "--home", home, release]);
     if (stage.exitCode !== 0) throw new Error(`stage failed: ${stage.stderr.toString()}`);
     return home;
   });

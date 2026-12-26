@@ -2,157 +2,157 @@ select = ['packages/host/**', '!packages/host/test/mutants/**']
 
 [[mutant]]
 id = "host: a missing plugins.json fails the boot"
-file = 'packages/host/src/plugins-json.ts'
+file = 'packages/host/src/installed/plugins-json.ts'
 find = "(error) => error.reason._tag === \"NotFound\","
 replace = "() => false,"
 catcher = { test = "packages/host/src/boot.test.ts", title = "boots every plugin from a home with no pico.toml, keeps each one's data under data/<package>, and writes no pico.toml" }
 
 [[mutant]]
 id = "host: a plugins.json that is not JSON installs nothing"
-file = 'packages/host/src/plugins-json.ts'
+file = 'packages/host/src/installed/plugins-json.ts'
 find = "if (Result.isFailure(json)) return bad(json.failure);"
 replace = "if (Result.isFailure(json)) return Result.succeed(new Map());"
-catcher = { test = "packages/host/src/disk-plugins.test.ts", title = "fails with BadConfig naming plugins.json when it is not JSON, before any setup" }
+catcher = { test = "packages/host/src/installed/disk-plugins.test.ts", title = "fails with BadConfig naming plugins.json when it is not JSON, before any setup" }
 
 [[mutant]]
 id = "host: plugins.json may be an array"
-file = 'packages/host/src/plugins-json.ts'
+file = 'packages/host/src/installed/plugins-json.ts'
 find = "if (!Predicate.isObject(value))"
 replace = "if (!Predicate.isObjectOrArray(value))"
-catcher = { test = "packages/host/src/disk-plugins.test.ts", title = "fails with BadConfig naming plugins.json when it is an array, before any setup" }
+catcher = { test = "packages/host/src/installed/disk-plugins.test.ts", title = "fails with BadConfig naming plugins.json when it is an array, before any setup" }
 
 [[mutant]]
 id = "host: a version in plugins.json may be any value"
-file = 'packages/host/src/plugins-json.ts'
+file = 'packages/host/src/installed/plugins-json.ts'
 find = "if (!Predicate.isString(version))"
 replace = "if (false)"
-catcher = { test = "packages/host/src/disk-plugins.test.ts", title = "fails with BadConfig naming plugins.json when it is a map to a number, before any setup" }
+catcher = { test = "packages/host/src/installed/disk-plugins.test.ts", title = "fails with BadConfig naming plugins.json when it is a map to a number, before any setup" }
 
 [[mutant]]
 id = "host: plugins.json is read from the home's root"
 file = 'packages/host/src/layer.ts'
 find = "${options.home}/state/plugins.json"
 replace = "${options.home}/plugins.json"
-catcher = { test = "packages/runtime/src/disk-plugins.large.test.ts", harness = "vitest-large", title = "loads each plugin state/plugins.json installs beside the builtins, reports why each other one is off, and a client calls their actions and streams: a hook runs from one disk plugin into another, a disk plugin calls a builtin, and a pico.toml setting reaches a plugin bundled with an older effect, decoded" }
+catcher = { test = "packages/runtime/src/disk-plugins.large.test.ts", harness = "vitest-large", title = "loads each plugin state/plugins.json installs beside pico's own, reports why each other one is off, and a client calls their actions and streams: a hook runs from one disk plugin into another, a disk plugin calls one of pico's own, and a pico.toml setting reaches a plugin bundled with an older effect, decoded" }
 
 [[mutant]]
 id = "host: the disk plugins never reach the plan"
 file = 'packages/host/src/layer.ts'
-find = "[...options.plugins, ...disk.loaded]"
-replace = "options.plugins"
-catcher = { test = "packages/runtime/src/disk-plugins.large.test.ts", harness = "vitest-large", title = "loads each plugin state/plugins.json installs beside the builtins, reports why each other one is off, and a client calls their actions and streams: a hook runs from one disk plugin into another, a disk plugin calls a builtin, and a pico.toml setting reaches a plugin bundled with an older effect, decoded" }
+find = "[...on, ...disk.loaded]"
+replace = "on"
+catcher = { test = "packages/runtime/src/disk-plugins.large.test.ts", harness = "vitest-large", title = "loads each plugin state/plugins.json installs beside pico's own, reports why each other one is off, and a client calls their actions and streams: a hook runs from one disk plugin into another, a disk plugin calls one of pico's own, and a pico.toml setting reaches a plugin bundled with an older effect, decoded" }
 
 [[mutant]]
 id = "host: a disk plugin's package may be any path"
-file = 'packages/host/src/disk-plugins.ts'
+file = 'packages/host/src/installed/disk-plugins.ts'
 find = "if (!isPackageName(pkg))"
 replace = "if (false)"
-catcher = { test = "packages/host/src/disk-plugins.test.ts", title = "turns off each plugin plugins.json installs that the host cannot load, naming why, reads pico.toml's enabled before the disk, and boots the builtins" }
+catcher = { test = "packages/host/src/installed/disk-plugins.test.ts", title = "turns off each plugin plugins.json installs that the host cannot load, naming why, reads pico.toml's enabled before the disk, and boots pico's own" }
 
 [[mutant]]
 id = "host: a version name may hold any character"
-file = 'packages/host/src/installed.ts'
+file = 'packages/host/src/installed/located.ts'
 find = "if (!/^[a-z0-9._+-]+$/u.test(name)) return"
 replace = "if (false) return"
-catcher = { test = "packages/host/src/disk-plugins.test.ts", title = "turns off each plugin plugins.json installs that the host cannot load, naming why, reads pico.toml's enabled before the disk, and boots the builtins" }
+catcher = { test = "packages/host/src/installed/disk-plugins.test.ts", title = "turns off each plugin plugins.json installs that the host cannot load, naming why, reads pico.toml's enabled before the disk, and boots pico's own" }
 
 [[mutant]]
 id = "host: a version name may be empty"
-file = 'packages/host/src/installed.ts'
+file = 'packages/host/src/installed/located.ts'
 find = "  if (name === \"\") return \"it is empty\";\n"
 replace = ""
-catcher = { test = "packages/host/src/disk-plugins.test.ts", title = "turns off each plugin plugins.json installs that the host cannot load, naming why, reads pico.toml's enabled before the disk, and boots the builtins" }
+catcher = { test = "packages/host/src/installed/disk-plugins.test.ts", title = "turns off each plugin plugins.json installs that the host cannot load, naming why, reads pico.toml's enabled before the disk, and boots pico's own" }
 
 [[mutant]]
 id = "host: a version name may end with a dot"
-file = 'packages/host/src/installed.ts'
+file = 'packages/host/src/installed/located.ts'
 find = "  if (name.endsWith(\".\")) return \"it may not end with '.'\";\n"
 replace = ""
-catcher = { test = "packages/host/src/disk-plugins.test.ts", title = "turns off each plugin plugins.json installs that the host cannot load, naming why, reads pico.toml's enabled before the disk, and boots the builtins" }
+catcher = { test = "packages/host/src/installed/disk-plugins.test.ts", title = "turns off each plugin plugins.json installs that the host cannot load, naming why, reads pico.toml's enabled before the disk, and boots pico's own" }
 
 [[mutant]]
 id = "host: a version name may be a Windows device"
-file = 'packages/host/src/installed.ts'
+file = 'packages/host/src/installed/located.ts'
 find = "windowsDevices.includes(stem) || "
 replace = ""
-catcher = { test = "packages/host/src/disk-plugins.test.ts", title = "turns off each plugin plugins.json installs that the host cannot load, naming why, reads pico.toml's enabled before the disk, and boots the builtins" }
+catcher = { test = "packages/host/src/installed/disk-plugins.test.ts", title = "turns off each plugin plugins.json installs that the host cannot load, naming why, reads pico.toml's enabled before the disk, and boots pico's own" }
 
 [[mutant]]
 id = "host: a version name may be a numbered Windows device"
-file = 'packages/host/src/installed.ts'
+file = 'packages/host/src/installed/located.ts'
 find = "/^(?:com|lpt)[0-9]$/u.test(stem)"
 replace = "false"
-catcher = { test = "packages/host/src/disk-plugins.test.ts", title = "turns off each plugin plugins.json installs that the host cannot load, naming why, reads pico.toml's enabled before the disk, and boots the builtins" }
+catcher = { test = "packages/host/src/installed/disk-plugins.test.ts", title = "turns off each plugin plugins.json installs that the host cannot load, naming why, reads pico.toml's enabled before the disk, and boots pico's own" }
 
 [[mutant]]
-id = "host: a disk plugin may have a builtin's package"
-file = 'packages/host/src/disk-plugins.ts'
-find = "if (builtinPackages.has(pkg))"
+id = "host: a disk plugin may have the package of one of pico's own"
+file = 'packages/host/src/installed/disk-plugins.ts'
+find = "if (ownPackages.has(pkg))"
 replace = "if (false)"
-catcher = { test = "packages/host/src/disk-plugins.test.ts", title = "turns off each plugin plugins.json installs that the host cannot load, naming why, reads pico.toml's enabled before the disk, and boots the builtins" }
+catcher = { test = "packages/host/src/installed/disk-plugins.test.ts", title = "turns off each plugin plugins.json installs that the host cannot load, naming why, reads pico.toml's enabled before the disk, and boots pico's own" }
 
 [[mutant]]
-id = "host: a disk plugin may be named like a builtin"
-file = 'packages/host/src/disk-plugins.ts'
-find = "if (builtinNames.has(definition.api.name))"
+id = "host: a disk plugin may be named like one of pico's own"
+file = 'packages/host/src/installed/disk-plugins.ts'
+find = "if (owner !== undefined)"
 replace = "if (false)"
-catcher = { test = "packages/runtime/src/disk-plugins.large.test.ts", harness = "vitest-large", title = "loads each plugin state/plugins.json installs beside the builtins, reports why each other one is off, and a client calls their actions and streams: a hook runs from one disk plugin into another, a disk plugin calls a builtin, and a pico.toml setting reaches a plugin bundled with an older effect, decoded" }
+catcher = { test = "packages/runtime/src/disk-plugins.large.test.ts", harness = "vitest-large", title = "loads each plugin state/plugins.json installs beside pico's own, reports why each other one is off, and a client calls their actions and streams: a hook runs from one disk plugin into another, a disk plugin calls one of pico's own, and a pico.toml setting reaches a plugin bundled with an older effect, decoded" }
 
 [[mutant]]
 id = "host: a disabled disk plugin is imported"
-file = 'packages/host/src/disk-plugins.ts'
-find = "        if (switched !== undefined) return yield* Effect.fail(switched);\n"
+file = 'packages/host/src/installed/disk-plugins.ts'
+find = "      if (switched !== undefined) return yield* Effect.fail(switched);\n"
 replace = ""
 catcher = { test = "packages/runtime/src/disk-plugins.large.test.ts", harness = "vitest-large", title = "never imports a disk plugin that pico.toml disables" }
 
 [[mutant]]
 id = "host: disk plugins load one at a time"
-file = 'packages/host/src/disk-plugins.ts'
+file = 'packages/host/src/load-plugins.ts'
 find = "{ concurrency: \"unbounded\" }"
 replace = "{ concurrency: 1 }"
 catcher = { test = "packages/runtime/src/disk-plugins.large.test.ts", harness = "vitest-large", title = "goes on without the disk plugins whose modules never finish loading, waiting one import timeout for all of them" }
 
 [[mutant]]
 id = "host: a missing version directory reads as a missing package.json"
-file = 'packages/host/src/installed.ts'
+file = 'packages/host/src/installed/located.ts'
 find = "    yield* fs.stat(dir).pipe(Effect.mapError(missing(`not installed: ${dir} does not exist`)));\n"
 replace = ""
-catcher = { test = "packages/host/src/disk-plugins.test.ts", title = "turns off each plugin plugins.json installs that the host cannot load, naming why, reads pico.toml's enabled before the disk, and boots the builtins" }
+catcher = { test = "packages/host/src/installed/disk-plugins.test.ts", title = "turns off each plugin plugins.json installs that the host cannot load, naming why, reads pico.toml's enabled before the disk, and boots pico's own" }
 
 [[mutant]]
 id = "host: a package.json that is not JSON is taken as no pico field"
-file = 'packages/host/src/installed.ts'
+file = 'packages/host/src/installed/located.ts'
 find = "if (Result.isFailure(json)) return yield* Effect.fail(`${file}: ${json.failure}`);"
 replace = "if (Result.isFailure(json)) return yield* Effect.fail(`${file}: pico: Missing key`);"
-catcher = { test = "packages/host/src/disk-plugins.test.ts", title = "turns off each plugin plugins.json installs that the host cannot load, naming why, reads pico.toml's enabled before the disk, and boots the builtins" }
+catcher = { test = "packages/host/src/installed/disk-plugins.test.ts", title = "turns off each plugin plugins.json installs that the host cannot load, naming why, reads pico.toml's enabled before the disk, and boots pico's own" }
 
 [[mutant]]
 id = "host: package.json may name another package"
-file = 'packages/host/src/installed.ts'
+file = 'packages/host/src/installed/located.ts'
 find = "if (name !== pkg)"
 replace = "if (false)"
-catcher = { test = "packages/host/src/disk-plugins.test.ts", title = "turns off each plugin plugins.json installs that the host cannot load, naming why, reads pico.toml's enabled before the disk, and boots the builtins" }
+catcher = { test = "packages/host/src/installed/disk-plugins.test.ts", title = "turns off each plugin plugins.json installs that the host cannot load, naming why, reads pico.toml's enabled before the disk, and boots pico's own" }
 
 [[mutant]]
 id = "host: pico.entry may climb out of the version directory"
-file = 'packages/host/src/installed.ts'
+file = 'packages/host/src/installed/located.ts'
 find = " || entry.split(\"/\").includes(\"..\")"
 replace = ""
-catcher = { test = "packages/host/src/disk-plugins.test.ts", title = "turns off each plugin plugins.json installs that the host cannot load, naming why, reads pico.toml's enabled before the disk, and boots the builtins" }
+catcher = { test = "packages/host/src/installed/disk-plugins.test.ts", title = "turns off each plugin plugins.json installs that the host cannot load, naming why, reads pico.toml's enabled before the disk, and boots pico's own" }
 
 [[mutant]]
 id = "host: pico.entry may be an absolute path"
-file = 'packages/host/src/installed.ts'
+file = 'packages/host/src/installed/located.ts'
 find = " || entry.startsWith(\"/\")"
 replace = ""
-catcher = { test = "packages/host/src/disk-plugins.test.ts", title = "turns off each plugin plugins.json installs that the host cannot load, naming why, reads pico.toml's enabled before the disk, and boots the builtins" }
+catcher = { test = "packages/host/src/installed/disk-plugins.test.ts", title = "turns off each plugin plugins.json installs that the host cannot load, naming why, reads pico.toml's enabled before the disk, and boots pico's own" }
 
 [[mutant]]
 id = "host: an import that throws is reported without its error"
 file = 'packages/host/src/plugin-module.ts'
 find = "catch: (error) => `its module failed to load: ${failure(error)}`,"
 replace = "catch: () => \"its module failed to load\","
-catcher = { test = "packages/runtime/src/disk-plugins.large.test.ts", harness = "vitest-large", title = "loads each plugin state/plugins.json installs beside the builtins, reports why each other one is off, and a client calls their actions and streams: a hook runs from one disk plugin into another, a disk plugin calls a builtin, and a pico.toml setting reaches a plugin bundled with an older effect, decoded" }
+catcher = { test = "packages/runtime/src/disk-plugins.large.test.ts", harness = "vitest-large", title = "loads each plugin state/plugins.json installs beside pico's own, reports why each other one is off, and a client calls their actions and streams: a hook runs from one disk plugin into another, a disk plugin calls one of pico's own, and a pico.toml setting reaches a plugin bundled with an older effect, decoded" }
 
 [[mutant]]
 id = "host: an import that never ends holds the boot"
@@ -166,28 +166,28 @@ id = "host: any default export passes for a plugin definition"
 file = 'packages/host/src/plugin-module.ts'
 find = "    yield* SchemaParser.decodeUnknownEffect(Definition, { errors: \"all\" })(exported).pipe(\n      Effect.mapError(\n        (issue) => `its default export is not a plugin definition: ${messageOf(issue)}`,\n      ),\n    );\n"
 replace = ""
-catcher = { test = "packages/runtime/src/disk-plugins.large.test.ts", harness = "vitest-large", title = "loads each plugin state/plugins.json installs beside the builtins, reports why each other one is off, and a client calls their actions and streams: a hook runs from one disk plugin into another, a disk plugin calls a builtin, and a pico.toml setting reaches a plugin bundled with an older effect, decoded" }
+catcher = { test = "packages/runtime/src/disk-plugins.large.test.ts", harness = "vitest-large", title = "loads each plugin state/plugins.json installs beside pico's own, reports why each other one is off, and a client calls their actions and streams: a hook runs from one disk plugin into another, a disk plugin calls one of pico's own, and a pico.toml setting reaches a plugin bundled with an older effect, decoded" }
 
 [[mutant]]
 id = "host: a table for a disk plugin that cannot load warns that it matches no plugin"
 file = 'packages/host/src/plan.ts'
 find = "new Set([...plugins, ...unloaded].map("
 replace = "new Set([...plugins].map("
-catcher = { test = "packages/host/src/disk-plugins.test.ts", title = "turns off each plugin plugins.json installs that the host cannot load, naming why, reads pico.toml's enabled before the disk, and boots the builtins" }
+catcher = { test = "packages/host/src/installed/disk-plugins.test.ts", title = "turns off each plugin plugins.json installs that the host cannot load, naming why, reads pico.toml's enabled before the disk, and boots pico's own" }
 
 [[mutant]]
 id = "host: the report leaves out the disk plugins that did not load"
 file = 'packages/host/src/report.ts'
 find = "plugins: Arr.sort([...rows, ...unloaded], byPackage)"
 replace = "plugins: Arr.sort(rows, byPackage)"
-catcher = { test = "packages/host/src/disk-plugins.test.ts", title = "turns off each plugin plugins.json installs that the host cannot load, naming why, reads pico.toml's enabled before the disk, and boots the builtins" }
+catcher = { test = "packages/host/src/installed/disk-plugins.test.ts", title = "turns off each plugin plugins.json installs that the host cannot load, naming why, reads pico.toml's enabled before the disk, and boots pico's own" }
 
 [[mutant]]
 id = "host: report text leaves the name of a plugin that did not load blank"
 file = 'packages/host/src/report.ts'
 find = "row.name ?? \"-\""
 replace = "row.name ?? \"\""
-catcher = { test = "packages/runtime/src/disk-plugins.large.test.ts", harness = "vitest-large", title = "loads each plugin state/plugins.json installs beside the builtins, reports why each other one is off, and a client calls their actions and streams: a hook runs from one disk plugin into another, a disk plugin calls a builtin, and a pico.toml setting reaches a plugin bundled with an older effect, decoded" }
+catcher = { test = "packages/runtime/src/disk-plugins.large.test.ts", harness = "vitest-large", title = "loads each plugin state/plugins.json installs beside pico's own, reports why each other one is off, and a client calls their actions and streams: a hook runs from one disk plugin into another, a disk plugin calls one of pico's own, and a pico.toml setting reaches a plugin bundled with an older effect, decoded" }
 
 [[mutant]]
 id = "host: a schema issue's message leaves out its path"
@@ -201,14 +201,14 @@ id = "host: a JSON parse error loses the parser's message"
 file = 'packages/host/src/parsed-json.ts'
 find = "error instanceof Error ? error.message : String(error)"
 replace = "\"not JSON\""
-catcher = { test = "packages/host/src/disk-plugins.test.ts", title = "fails with BadConfig naming plugins.json when it is not JSON, before any setup" }
+catcher = { test = "packages/host/src/installed/disk-plugins.test.ts", title = "fails with BadConfig naming plugins.json when it is not JSON, before any setup" }
 
 [[mutant]]
 id = "host: a disk plugin's actions and hooks may carry any names"
 file = 'packages/host/src/plugin-module.ts'
 find = "  }).check(Schema.makeFilter(owned)),"
 replace = "  }),"
-catcher = { test = "packages/runtime/src/disk-plugins.large.test.ts", harness = "vitest-large", title = "loads each plugin state/plugins.json installs beside the builtins, reports why each other one is off, and a client calls their actions and streams: a hook runs from one disk plugin into another, a disk plugin calls a builtin, and a pico.toml setting reaches a plugin bundled with an older effect, decoded" }
+catcher = { test = "packages/runtime/src/disk-plugins.large.test.ts", harness = "vitest-large", title = "loads each plugin state/plugins.json installs beside pico's own, reports why each other one is off, and a client calls their actions and streams: a hook runs from one disk plugin into another, a disk plugin calls one of pico's own, and a pico.toml setting reaches a plugin bundled with an older effect, decoded" }
 
 [[mutant]]
 id = "host: an action's name need not be its plugin's name and its key"
@@ -250,7 +250,7 @@ id = "host: a default export that throws while it is read fails the boot"
 file = 'packages/host/src/plugin-module.ts'
 find = "    Effect.catchDefect((defect) =>\n      Effect.fail(`reading its default export failed: ${failure(defect)}`),\n    ),\n"
 replace = ""
-catcher = { test = "packages/runtime/src/disk-plugins.large.test.ts", harness = "vitest-large", title = "loads each plugin state/plugins.json installs beside the builtins, reports why each other one is off, and a client calls their actions and streams: a hook runs from one disk plugin into another, a disk plugin calls a builtin, and a pico.toml setting reaches a plugin bundled with an older effect, decoded" }
+catcher = { test = "packages/runtime/src/disk-plugins.large.test.ts", harness = "vitest-large", title = "loads each plugin state/plugins.json installs beside pico's own, reports why each other one is off, and a client calls their actions and streams: a hook runs from one disk plugin into another, a disk plugin calls one of pico's own, and a pico.toml setting reaches a plugin bundled with an older effect, decoded" }
 
 [[mutant]]
 id = "host: an action or hook key may be any string"
@@ -285,18 +285,53 @@ id = "host: a disk plugin's setup result reaches the kernel unchecked"
 file = 'packages/host/src/plugin-module.ts'
 find = "return { ...definition, setup: checkedSetup(definition) };"
 replace = "return definition;"
-catcher = { test = "packages/runtime/src/disk-plugins.large.test.ts", harness = "vitest-large", title = "loads each plugin state/plugins.json installs beside the builtins, reports why each other one is off, and a client calls their actions and streams: a hook runs from one disk plugin into another, a disk plugin calls a builtin, and a pico.toml setting reaches a plugin bundled with an older effect, decoded" }
+catcher = { test = "packages/runtime/src/disk-plugins.large.test.ts", harness = "vitest-large", title = "loads each plugin state/plugins.json installs beside pico's own, reports why each other one is off, and a client calls their actions and streams: a hook runs from one disk plugin into another, a disk plugin calls one of pico's own, and a pico.toml setting reaches a plugin bundled with an older effect, decoded" }
 
 [[mutant]]
 id = "host: a setup result that is not a handler for each action passes the check"
 file = 'packages/host/src/plugin-module.ts'
 find = 'SchemaParser.decodeUnknownEffect(handlers, { errors: "all" })(result).pipe('
 replace = 'SchemaParser.decodeUnknownEffect(handlers, { errors: "all" })(result).pipe(Effect.ignore,'
-catcher = { test = "packages/runtime/src/disk-plugins.large.test.ts", harness = "vitest-large", title = "loads each plugin state/plugins.json installs beside the builtins, reports why each other one is off, and a client calls their actions and streams: a hook runs from one disk plugin into another, a disk plugin calls a builtin, and a pico.toml setting reaches a plugin bundled with an older effect, decoded" }
+catcher = { test = "packages/runtime/src/disk-plugins.large.test.ts", harness = "vitest-large", title = "loads each plugin state/plugins.json installs beside pico's own, reports why each other one is off, and a client calls their actions and streams: a hook runs from one disk plugin into another, a disk plugin calls one of pico's own, and a pico.toml setting reaches a plugin bundled with an older effect, decoded" }
 
 [[mutant]]
 id = "host: a disk plugin with no actions must return a handler map"
 file = 'packages/host/src/plugin-module.ts'
 find = "if (Record.isEmptyRecord(actions)) return definition.setup;"
 replace = ""
-catcher = { test = "packages/runtime/src/disk-plugins.large.test.ts", harness = "vitest-large", title = "loads each plugin state/plugins.json installs beside the builtins, reports why each other one is off, and a client calls their actions and streams: a hook runs from one disk plugin into another, a disk plugin calls a builtin, and a pico.toml setting reaches a plugin bundled with an older effect, decoded" }
+catcher = { test = "packages/runtime/src/disk-plugins.large.test.ts", harness = "vitest-large", title = "loads each plugin state/plugins.json installs beside pico's own, reports why each other one is off, and a client calls their actions and streams: a hook runs from one disk plugin into another, a disk plugin calls one of pico's own, and a pico.toml setting reaches a plugin bundled with an older effect, decoded" }
+
+[[mutant]]
+id = "host: a disk plugin takes the package of one of pico's own that is off"
+file = 'packages/host/src/installed/disk-plugins.ts'
+find = '[...on, ...off]'
+replace = '[...on]'
+catcher = { test = 'packages/host/src/own-plugins.test.ts', title = "keep their package name: a package installed in plugins/ under it is off, naming both, while pico's own is off" }
+
+[[mutant]]
+id = "host: pico's own plugins never reach the plan"
+file = 'packages/host/src/layer.ts'
+find = '[...options.plugins, ...own.loaded]'
+replace = 'options.plugins'
+catcher = { test = 'packages/host/src/own-plugins.test.ts', title = "load from the source that the . export of each package in the release's plugins/ names, and one that throws while it loads is off with its reason" }
+
+[[mutant]]
+id = "host: the report leaves out those of pico's own that did not load"
+file = 'packages/host/src/layer.ts'
+find = '[...own.unloaded, ...disk.unloaded]'
+replace = 'disk.unloaded'
+catcher = { test = 'packages/host/src/own-plugins.test.ts', title = "load from the source that the . export of each package in the release's plugins/ names, and one that throws while it loads is off with its reason" }
+
+[[mutant]]
+id = "host: a directory of a release's plugins/ without a package.json fails the boot"
+file = 'packages/host/src/own-plugins.ts'
+find = 'fs.exists(`${dir}/package.json`)'
+replace = 'Effect.succeed(dir !== "")'
+catcher = { test = 'packages/host/src/own-plugins.test.ts', title = 'leave out a directory of plugins/ without a package.json' }
+
+[[mutant]]
+id = "host: one of pico's own that pico.toml turns off is imported"
+file = 'packages/host/src/own-plugins.ts'
+find = 'switched === undefined ? imported(main)'
+replace = 'true ? imported(main)'
+catcher = { test = 'packages/host/src/own-plugins.test.ts', title = 'are not imported when pico.toml turns them off' }

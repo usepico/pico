@@ -6,11 +6,9 @@ import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 import * as Host from "@usepico/host";
 import { authFile, fakeAnthropic, runCommands, serve } from "@usepico/pi/testing";
-import { withFirstParty } from "../../test/first-party.ts";
 import { built, leftRunning, pico } from "../../test/lifecycle-process.ts";
-import { clientOf, created, finished, tempDir, writeFile } from "../../test/runtime-process.ts";
-
-const repo = `${import.meta.dirname}/../../../..`;
+import { builtRelease } from "../../test/release.ts";
+import { clientOf, created, tempDir, writeFile } from "../../test/runtime-process.ts";
 
 const sessions = {
   first: "01KDVDNA006WS0A7AS7VS1T4T1",
@@ -65,26 +63,19 @@ const diagnosis = (home: string) =>
     );
   });
 
-describe("pico/shell on a compiled runtime under pico start, restart and stop", () => {
+describe("pico/shell in a release under pico start, restart and stop", () => {
   it.live(
     "commands in the foreground and the background keep running across pico restart and pico stop; after the next start each command's job ends with one report, and one whose processes were killed while pico was stopped ends failed",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
         const binaries = yield* built;
-        const runtime = `${root}/build/pico-runtime`;
-        const build = yield* finished({
-          runtime: [process.execPath, `${repo}/scripts/build-runtime.ts`],
-          args: ["--outfile", runtime],
-          root,
-          env: { BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0" },
-        });
-        expect(build.code).toBe(0);
+        const release = `${root}/release`;
+        yield* builtRelease(root, release);
         const home = `${root}/home`;
         yield* Effect.gen(function* () {
-          const stage = Bun.spawnSync([binaries.launcher, "stage", "--home", home, runtime]);
+          const stage = Bun.spawnSync([binaries.launcher, "stage", "--home", home, release]);
           expect(stage.exitCode).toBe(0);
-          yield* withFirstParty(home);
           yield* Effect.addFinalizer(() => leftRunning(binaries, home));
           const auth = yield* authFile(`${root}/auth/agent.db`, "sk-ant-test-0123456789");
           yield* writeFile(

@@ -152,7 +152,7 @@ export const clientOf = (home: string) => Effect.flatMap(endpointOf(home), conne
 
 export const createdOutcome = { _tag: "Success", output: { _tag: "Created" } };
 
-// Creating a session loads pi-ai and pi-natives, which a compiled binary extracts on the first create.
+// Creating a session loads pi-ai and pi-natives.
 export const created = (home: string, id: string, cwd: string) =>
   Effect.flatMap(clientOf(home), (client) =>
     client.call(
@@ -177,8 +177,8 @@ export const writeFile = (path: string, text: string) =>
     yield* fs.writeFileString(path, text);
   }).pipe(Effect.provide(BunFileSystem.layer));
 
-export const removed = (path: string) =>
-  Effect.flatMap(FileSystem.FileSystem, (fs) => fs.remove(path)).pipe(
+export const removed = (path: string, recursive = false) =>
+  Effect.flatMap(FileSystem.FileSystem, (fs) => fs.remove(path, { recursive })).pipe(
     Effect.provide(BunFileSystem.layer),
   );
 

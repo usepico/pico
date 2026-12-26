@@ -8,18 +8,16 @@ import * as Path from "effect/Path";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Schema from "effect/Schema";
-import { loadsInstalled } from "@usepico/daemon/loaded-plugins";
 import { ran } from "../lifecycle/launcher.ts";
 import { ExitCode, failWith } from "../lifecycle/target.ts";
+import { versionOf } from "../release.ts";
 
 export interface Built {
-  readonly file: string;
+  readonly release: string;
   readonly version: string;
-  readonly pluginsLoaded: boolean;
 }
 
-const buildScript = "scripts/build-runtime.ts";
-const pluginsScript = "scripts/install-plugins.ts";
+const buildScript = "scripts/release.ts";
 
 const decodePackage = Schema.decodeUnknownEffect(
   Schema.fromJsonString(Schema.Struct({ name: Schema.Literal("pico") })),
@@ -134,36 +132,10 @@ const checked = (checkout: string) =>
       );
   });
 
-// pico-launcher's stage gives its own version check as long.
-const versionTimeout = Duration.seconds(30);
-
-const versionOf = (file: string, home: string) =>
-  Effect.gen(function* () {
-    const check = `${file} --home ${home} version`;
-    const run = yield* ran(
-      ChildProcess.make(file, ["--home", home, "version"], {
-        stdin: "ignore",
-        killSignal: "SIGKILL",
-      }),
-    ).pipe(Effect.timeoutOption(versionTimeout));
-    if (Option.isNone(run))
-      return yield* failWith(
-        ExitCode.failure,
-        `the build failed its check: ${check} printed no version within ${Duration.toSeconds(versionTimeout)}s; killed it`,
-      );
-    if (run.value.code !== 0)
-      return yield* failWith(
-        ExitCode.failure,
-        `the build failed its check: ${check} exited with code ${run.value.code}`,
-        ...(run.value.stderr === "" ? [] : [run.value.stderr.trimEnd()]),
-      );
-    return run.value.stdout.trim();
-  });
-
 export const builtFrom = (checkout: string, home: string) =>
   Effect.gen(function* () {
     yield* checked(checkout);
-    yield* Console.log(`building pico-runtime from ${checkout}`);
+    yield* Console.log(`building pico from ${checkout}`);
     yield* step(
       "bun",
       ["install", "--frozen-lockfile"],
@@ -171,19 +143,10 @@ export const builtFrom = (checkout: string, home: string) =>
       "could not install the checkout's dependencies",
     );
     const dir = yield* buildDir(home);
-    const file = yield* Path.Path.useSync((path) =>
-      path.join(dir, process.platform === "win32" ? "pico-runtime.exe" : "pico-runtime"),
+    const release = yield* Path.Path.useSync((path) => path.join(dir, "release"));
+    yield* step("bun", [buildScript, "--out", release], checkout, "could not build pico");
+    const version = yield* versionOf(release).pipe(
+      Effect.catch((error) => failWith(ExitCode.failure, error.message)),
     );
-    yield* step("bun", [buildScript, "--outfile", file], checkout, "could not build pico-runtime");
-    const version = yield* versionOf(file, home);
-    yield* step(
-      "bun",
-      [pluginsScript, "--home", home],
-      checkout,
-      "could not install the checkout's plugins",
-    );
-    const pluginsLoaded = yield* loadsInstalled(home).pipe(
-      Effect.catchTag("PlatformError", (error) => failWith(ExitCode.failure, error.message)),
-    );
-    return { file, version, pluginsLoaded } satisfies Built;
+    return { release, version } satisfies Built;
   });

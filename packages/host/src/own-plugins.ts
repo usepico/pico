@@ -1,0 +1,44 @@
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Schema from "effect/Schema";
+import { loadPlugins } from "./load-plugins.ts";
+import type { PicoToml } from "./pico-toml.ts";
+import { switchedOff } from "./plan.ts";
+import { imported } from "./plugin-module.ts";
+
+const decodeManifest = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(
+    Schema.Struct({ name: Schema.String, exports: Schema.Struct({ ".": Schema.String }) }),
+  ),
+);
+
+// Each package in the release's plugins/, with its entry module. git leaves the ignored node_modules
+// of a plugin a checkout no longer has, a directory with no package.json.
+const ownPackages = (release: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const dirs = (yield* fs.readDirectory(`${release}/plugins`)).map(
+      (name) => `${release}/plugins/${name}`,
+    );
+    const packages = yield* Effect.filter(dirs, (dir) => fs.exists(`${dir}/package.json`));
+    return yield* Effect.forEach(packages, (dir) =>
+      Effect.gen(function* () {
+        const manifest = yield* decodeManifest(yield* fs.readFileString(`${dir}/package.json`));
+        return { package: manifest.name, main: `${dir}/${manifest.exports["."]}` };
+      }),
+    );
+  }).pipe(Effect.orDie);
+
+// Loads pico's own plugins from the source in the release, but none that pico.toml turns off.
+export const ownPlugins = (release: string, toml: PicoToml) =>
+  Effect.flatMap(ownPackages(release), (packages) =>
+    loadPlugins(
+      packages.map(({ package: pkg, main }) => {
+        const switched = switchedOff(toml.plugins.get(pkg) ?? {});
+        return {
+          package: pkg,
+          definition: switched === undefined ? imported(main) : Effect.fail(switched),
+        };
+      }),
+    ),
+  );

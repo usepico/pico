@@ -116,9 +116,13 @@ describe("a call of automation_start that is stopped before it answers", () => {
             yield* hold(dir);
             const called = yield* Deferred.make<void>();
             const open = yield* Deferred.make<void>();
+            const asked = yield* Deferred.make<void>();
             const gate = Effect.andThen(Deferred.succeed(called, undefined), Deferred.await(open));
             const late = around(automation, "start", (run) =>
               when === "before" ? Effect.andThen(gate, run) : Effect.tap(run, () => gate),
+            );
+            const watched = around(late, "interrupt", (run) =>
+              Effect.tap(run, () => Deferred.succeed(asked, undefined)),
             );
             return yield* pico(
               dir,
@@ -127,6 +131,7 @@ describe("a call of automation_start that is stopped before it answers", () => {
                 yield* say(`automation_start {"automation":"${check}","payload":{"repo":"pico"}}`);
                 yield* Deferred.await(called);
                 yield* Actions.call(LoopApi.actions.interrupt, { session: S1 });
+                yield* Deferred.await(asked);
                 yield* Deferred.succeed(open, undefined);
                 yield* noticed();
                 yield* settled(dir);
@@ -135,7 +140,7 @@ describe("a call of automation_start that is stopped before it answers", () => {
                   all: (yield* executions).map(({ status }) => status),
                 };
               }),
-              { automation: late },
+              { automation: watched },
             );
           }).pipe(Effect.scoped);
         const left = { jobs: ["cancelled"], all: ["interrupted"] };

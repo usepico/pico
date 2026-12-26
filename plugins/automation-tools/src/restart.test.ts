@@ -120,6 +120,7 @@ describe("after a stop of pico", () => {
   it.live("a start it cut goes on when pico is on again, and is not undone", () =>
     Effect.gen(function* () {
       const dir = yield* tempDir;
+      yield* hold(dir);
       const called = yield* Deferred.make<void>();
       yield* livePico(
         dir,
@@ -141,6 +142,8 @@ describe("after a stop of pico", () => {
           yield* settled(dir);
           return yield* report;
         }),
+        // By the wait, a start that was to be undone has been interrupted.
+        { automation: around(automation, "wait", (run) => Effect.andThen(release(dir), run)) },
       );
       expect(seen).toEqual(doneOnce(seen.all[0]?.id ?? ""));
     }).pipe(Effect.scoped),

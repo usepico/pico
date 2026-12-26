@@ -100,7 +100,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             )
             .waitFor({ timeout: 5_000 }),
         );
-        yield* openFromMenu(window, 0, "pico/workspaces-ui/tree");
+        yield* openFromMenu(window, 0, "Sessions");
         const tree = yield* shownIn(window, 0);
         yield* promise(() => tree.getByText("demo").waitFor({ timeout: 5_000 }));
 

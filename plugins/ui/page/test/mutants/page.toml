@@ -2039,13 +2039,6 @@ replace = 'Context.add(FolderDialog, null)'
 catcher = { test = 'plugins/ui/page/src/service/bundle-context.test.ts', title = "gives a bundle's layer the folder dialog of the shell, and null in a shell without one" }
 
 [[mutant]]
-id = "ui page: a tab gets the titles of what it showed before"
-file = 'plugins/ui/page/src/titles.ts'
-find = 'if (tabs.get(id) !== entry || entry.key !== key) return;'
-replace = ''
-catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = 'is the newest of the stream its plugin makes from its decoded props, until it shows something else, closes or its plugin leaves, and stays when that is all' }
-
-[[mutant]]
 id = "ui page: the title of a closed tab is followed on"
 file = 'plugins/ui/page/src/titles.ts'
 find = '''

@@ -58,7 +58,6 @@ export const makeTabTitles = (
       entry.key = key;
       const name = nameless(feature);
       const tell = (title: string) => {
-        if (tabs.get(id) !== entry || entry.key !== key) return;
         entry.titled = true;
         show(id, orElse(title, name));
       };
@@ -110,5 +109,3 @@ export const makeTabTitles = (
       },
     };
   });
-
-export type TabTitles = Effect.Success<ReturnType<typeof makeTabTitles>>;

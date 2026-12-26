@@ -130,7 +130,7 @@ id = 'workspaces-ui: the tree has another name'
 file = 'plugins/workspaces-ui/src/api.ts'
 find = '("pico/workspaces-ui/tree", {'
 replace = '("pico/workspaces-ui/sessions", {'
-catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness = 'vitest-large', title = "offers the session tree in the + menu and keeps it live without child sessions, opens a clicked session's conversation beside it or focuses the one open, and shows a sent message and the model's reply" }
+catcher = { test = 'plugins/ui/mobile/src/page/stack/new-session.test.ts', title = "a new session on the phone starts from the tree or the menu, is typed and sent on a page of its own, which takes no focus by itself, and an empty one goes with Back" }
 
 [[mutant]]
 id = 'workspaces-ui: a session row has no style of its own'
@@ -452,3 +452,17 @@ file = 'plugins/workspaces-ui/src/ui/tree.ts'
 find = '.attr("title", `${title}\n${id}`)'
 replace = '.attr("title", title)'
 catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'shows a session by its title, with the whole title and the id in the tooltip' }
+
+[[mutant]]
+id = "workspaces-ui: no draft keeps its title once pico has its message"
+file = 'plugins/workspaces-ui/src/ui/draft-rows.ts'
+find = 'titlesAfter(before.titles, all)'
+replace = 'titlesAfter(new Map(), all)'
+catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = 'keeps its name as its message goes to pico, in every order of what pico and the device tell of it, until the session has its title, also when the send fails once the session is there' }
+
+[[mutant]]
+id = "workspaces-ui: the session tree goes by its Feature's name"
+file = 'plugins/workspaces-ui/src/ui.ts'
+find = 'titles: [UiPlugin.title(SessionTree, "Sessions")],'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness = 'vitest-large', title = "offers the session tree in the + menu and keeps it live without child sessions, opens a clicked session's conversation beside it or focuses the one open, and shows a sent message and the model's reply" }

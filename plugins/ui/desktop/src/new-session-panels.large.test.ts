@@ -13,11 +13,13 @@ import {
   promise,
   settled,
   shownIn,
+  showsPanels,
   tabIn,
 } from "../test/layout-window.ts";
 import {
   focusedName,
   newPage,
+  newButton,
   rowsOf,
   sessionsOf,
   showSidebarTree,
@@ -26,8 +28,8 @@ import {
 } from "../test/new-session.ts";
 import { FirstParty, replyTo } from "../test/pico.ts";
 
-const title = "pico/conversation-ui/conversation";
-const phones = "pico/relay-ui/phones";
+const title = "New session";
+const phones = "Phones";
 
 const withSessions = Effect.gen(function* () {
   const pico = yield* twoWorkspaces;
@@ -96,7 +98,7 @@ layer(Layer.mergeAll(BuiltTestApp.layer, FirstParty.layer), {
         yield* plus;
         const three = [[`${title} *`], [phones, title, `${title} *`]];
         yield* settled(panels(window), (all) => all[1]?.length === 3);
-        expect(yield* panels(window)).toStrictEqual(three);
+        yield* showsPanels(window, three);
         expect(yield* promise(() => conversation(window, a).section.count())).toBe(1);
         expect(yield* promise(() => conversation(window, b).section.count())).toBe(1);
         const right = yield* shownIn(window, 1);
@@ -104,27 +106,19 @@ layer(Layer.mergeAll(BuiltTestApp.layer, FirstParty.layer), {
           right.getByRole("heading", { name: "What should we do in site?" }).waitFor(),
         );
         yield* plus;
-        expect(yield* panels(window)).toStrictEqual(three);
+        yield* showsPanels(window, three);
         expect((yield* kept(window)).drafts).toHaveLength(1);
 
         yield* promise(() => window.page.keyboard.type("in the right"));
         yield* promise(() => tabIn(window, 0, title).click());
         yield* settled(focusedPanel(window), (at) => at === 0);
-        yield* promise(() =>
-          window.page
-            .getByRole("navigation", { name: "Sessions" })
-            .getByRole("button", { name: "New session" })
-            .click(),
-        );
+        yield* promise(() => newButton(window).click());
         const left = yield* shownIn(window, 0);
         yield* promise(() => left.getByRole("heading").waitFor());
         yield* settled(kept(window), ({ drafts }) => drafts.length === 2);
         yield* plus;
         yield* settled(panels(window), (all) => all[1]?.length === 4);
-        expect(yield* panels(window)).toStrictEqual([
-          [`${title} *`],
-          [phones, title, title, `${title} *`],
-        ]);
+        yield* showsPanels(window, [[`${title} *`], [phones, title, "in the right", `${title} *`]]);
         yield* settled(kept(window), ({ drafts }) => drafts.length === 3);
       }).pipe(Effect.scoped),
     180_000,
@@ -138,8 +132,10 @@ layer(Layer.mergeAll(BuiltTestApp.layer, FirstParty.layer), {
         const window = yield* launch(home.home, yield* tempDir);
         yield* showSidebarTree(window);
         const tree = window.page.getByRole("navigation", { name: "Sessions" });
-        const modClick = (name: string | RegExp) =>
-          promise(() => tree.getByRole("button", { name }).click({ modifiers: ["ControlOrMeta"] }));
+        const named = (name: string) =>
+          name === "New session" ? newButton(window) : tree.getByRole("button", { name });
+        const modClick = (name: string) =>
+          promise(() => named(name).click({ modifiers: ["ControlOrMeta"] }));
         const shows = (n: number, wanted: string) =>
           settled(
             Effect.flatMap(shownIn(window, n), (tab) =>
@@ -153,13 +149,13 @@ layer(Layer.mergeAll(BuiltTestApp.layer, FirstParty.layer), {
         yield* promise(() => conversation(window, a).field.fill("typed in a"));
         yield* modClick("New session");
         yield* settled(panels(window), (all) => all.length === 2);
-        expect(yield* panels(window)).toStrictEqual([[`${title} *`], [`${title} *`]]);
+        yield* showsPanels(window, [["typed in a *"], [`${title} *`]]);
         yield* shows(0, `Session ${a}`);
         yield* shows(1, "New session");
         yield* messageFocused;
         yield* modClick("New session");
         yield* messageFocused;
-        expect(yield* panels(window)).toStrictEqual([[`${title} *`], [`${title} *`]]);
+        yield* showsPanels(window, [["typed in a *"], [`${title} *`]]);
         expect((yield* kept(window)).drafts.filter((id) => id !== a)).toHaveLength(1);
         yield* promise(() => window.page.keyboard.type("a draft"));
         yield* settled(rowsOf(window), ([demo]) => demo?.[1] === "a draft Draft");
@@ -177,19 +173,17 @@ layer(Layer.mergeAll(BuiltTestApp.layer, FirstParty.layer), {
         yield* modClick("New session");
         yield* settled(panels(window), (all) => all[1]?.length === 3);
         yield* messageFocused;
-        const all = [[`${title} *`], [title, title, `${title} *`]];
-        expect(yield* panels(window)).toStrictEqual(all);
+        const all = [["typed in a *"], [title, "a draft", `${title} *`]];
+        yield* showsPanels(window, all);
         yield* modClick("a draft Draft");
-        yield* settled(panels(window), ([, right]) => right?.[1] === `${title} *`);
-        expect(yield* panels(window)).toStrictEqual([[`${title} *`], [title, `${title} *`, title]]);
+        yield* settled(panels(window), ([, right]) => right?.[1] === "a draft *");
+        yield* showsPanels(window, [["typed in a *"], [title, "a draft *", title]]);
         expect(yield* promise(() => conversation(window, a).field.inputValue())).toBe("typed in a");
 
         if (process.platform !== "darwin") return;
         const before = yield* rowsOf(window);
         for (const name of ["New session", "a draft Draft"])
-          yield* promise(() =>
-            tree.getByRole("button", { name }).click({ modifiers: ["Control"] }),
-          );
+          yield* promise(() => named(name).click({ modifiers: ["Control"] }));
         yield* Effect.sleep("300 millis");
         expect(yield* rowsOf(window)).toStrictEqual(before);
         expect((yield* panels(window)).flat()).toHaveLength(4);

@@ -211,9 +211,10 @@ describe("a draft in the session tree", () => {
 
   // What the row of s2 says from the send of its first message on, whatever pico and this device tell in
   // what order: that the workspace has the session, that the session is there and then its title, and what
-  // becomes of the draft, whose field has the next message already.
+  // becomes of the draft, whose field has next in it by then.
   const sentIn = (
     order: ReadonlyArray<string>,
+    next: string,
     changes: Readonly<
       Record<string, (window: Effect.Success<typeof tree>) => Effect.Effect<unknown>>
     >,
@@ -233,7 +234,7 @@ describe("a draft in the session tree", () => {
       });
       observer.observe(element as never, { subtree: true, childList: true, characterData: true });
       yield* drafts.update(s2, withMessage("Sending"));
-      yield* drafts.update(s2, typed("next"));
+      yield* drafts.update(s2, typed(next));
       const turns = settled(() => false, 40);
       yield* turns;
       for (const each of order) {
@@ -251,8 +252,8 @@ describe("a draft in the session tree", () => {
     started: ({ drafts }) => drafts.update(s2, (draft) => ({ ...draft, start: null })),
     sent: ({ drafts }) => drafts.update(s2, (draft) => ({ ...draft, messages: [] })),
     failed: ({ drafts }) =>
-      drafts.update(s2, (draft) => ({ ...withMessage("Failed")(draft), text: "next" })),
-  } satisfies Parameters<typeof sentIn>[1];
+      drafts.update(s2, (draft) => ({ ...withMessage("Failed")(draft), text: draft.text })),
+  } satisfies Parameters<typeof sentIn>[2];
 
   it.effect(
     "keeps its name as its message goes to pico, in every order of what pico and the device tell of it, until the session has its title, also when the send fails once the session is there",
@@ -263,14 +264,19 @@ describe("a draft in the session tree", () => {
           ...interleaved([["opened"], ["created"], ["started", "failed"]]),
         ];
         expect(orders).toHaveLength(42);
-        for (const order of orders) {
-          const { seen, row } = yield* sentIn(order, change);
+        const sends = orders.flatMap((order) =>
+          ["", "the next message"].map((next) => ({ order, next })),
+        );
+        for (const { order, next } of sends) {
+          const { seen, row } = yield* sentIn(order, next, change);
           expect({
             order,
+            next,
             seen: new Set([...seen, "site,hello Sending", "site,hello"]),
             row,
           }).toStrictEqual({
             order,
+            next,
             seen: new Set(["site,hello Sending", "site,hello"]),
             row: ["site", "hello"],
           });

@@ -1026,8 +1026,8 @@ replace = 'title: tab.feature }));'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/titles.test.ts', title = "name a Feature with one title for all its tabs in the + menu, and in the sidebar's menu and above it, from the start of the next window on, and leave the name of one whose tabs differ" }
 
 [[mutant]]
-id = "desktop: the sidebar shows the name of its Feature until the plugins are there"
-file = 'plugins/ui/desktop/src/page/layout/sidebar.ts'
-find = 'name.textContent = title;'
-replace = 'name.textContent = "";'
-catcher = { test = 'plugins/ui/desktop/src/page/layout/titles.test.ts', title = "name a Feature with one title for all its tabs in the + menu, and in the sidebar's menu and above it, from the start of the next window on, and leave the name of one whose tabs differ" }
+id = "desktop: a long title pushes the button that closes its tab out of the Panel"
+file = 'plugins/ui/desktop/scripts/build.ts'
+find = '.dv-tab { max-width: 220px; }'
+replace = '.dv-tab { max-width: none; }'
+catcher = { test = 'plugins/ui/desktop/src/session-tree.large.test.ts', harness = 'vitest-large', title = "opens in a tab beside the sidebar that offers the tree, then in the place of the last conversation, whose draft and image are there again after a click back, whichever tab has focus, and takes no other tab's place, the tree's own in a Panel included" }

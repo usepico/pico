@@ -89,4 +89,5 @@ export default UiPlugin.define(WorkspacesUi, {
   openers,
   sidebars: [SessionTree],
   tabs: [SessionTree],
+  titles: [UiPlugin.title(SessionTree, "Sessions")],
 });

@@ -7,7 +7,7 @@ import { BuiltApp, envWith, openApp, type Window } from "../test/electron.ts";
 import { openFromMenu, panels, promise, settled } from "../test/layout-window.ts";
 import { FirstParty, picoHomeWith, startDaemon } from "../test/pico.ts";
 
-const phones = "pico/relay-ui/phones";
+const phones = "Phones";
 
 // Nothing listens there: pico/relay makes a link without its relay.
 const relayOn = `

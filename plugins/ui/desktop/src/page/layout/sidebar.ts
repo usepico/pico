@@ -69,8 +69,7 @@ export const sidebarContent = ({
   };
   return {
     element: sidebar,
-    init: ({ api, params, title }) => {
-      name.textContent = title;
+    init: ({ api, params }) => {
       api.onDidTitleChange((changed) => {
         name.textContent = changed.title;
       });

@@ -11,7 +11,15 @@ import { drawn, plain, quarters } from "@usepico/images/testing";
 import { tempDir } from "@usepico/kernel/testing";
 import { makeDirectory } from "@usepico/ui-page/testing";
 import { BuiltApp, envWith, openApp, quit, type Window } from "../test/electron.ts";
-import { newSpace, openFromMenu, panels, promise, settled } from "../test/layout-window.ts";
+import {
+  layoutOf,
+  newSpace,
+  openFromMenu,
+  panels,
+  promise,
+  sessionRow,
+  settled,
+} from "../test/layout-window.ts";
 import {
   FirstParty,
   picoHomeWith,
@@ -33,8 +41,6 @@ interface Entry {
 
 const conversationOf = ({ page }: Window, session: string) =>
   page.locator(`section[aria-label="Session ${session}"]`);
-
-const tree = ({ page }: Window) => page.getByRole("navigation", { name: "Sessions" });
 
 const shows = (where: Locator, text: string) =>
   promise(() => where.getByText(text).first().waitFor({ timeout: 15_000 }));
@@ -142,16 +148,16 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const userData = yield* tempDir;
         const first = yield* launch(home.home, userData);
         yield* settled(panels(first), (shown) => shown.length === 1);
-        yield* openFromMenu(first, 0, "pico/workspaces-ui/tree");
-        yield* click(tree(first), s2);
+        yield* openFromMenu(first, 0, "Sessions");
+        yield* promise(() => sessionRow(first, s2).click());
         const pictures = (window: Window) => conversationOf(window, s2).locator("img");
         yield* click(batchesOf(conversationOf(first, s2)), /^Worked for/u);
         yield* click(conversationOf(first, s2), "read");
         yield* promise(() => pictures(first).nth(2).waitFor());
         // A click here would put s1 in the place of s2.
         yield* newSpace(first);
-        yield* openFromMenu(first, 0, "pico/workspaces-ui/tree");
-        yield* click(tree(first), s1);
+        yield* openFromMenu(first, 0, "Sessions");
+        yield* promise(() => sessionRow(first, s1).click());
         const one = conversationOf(first, s1);
         yield* shows(one, "done two");
         yield* click(batchesOf(one).nth(0), /^Worked for/u);
@@ -168,7 +174,12 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const checkOffline = Effect.fn(function* (window: Window) {
           const again = conversationOf(window, s1);
           yield* shows(window.page.locator("#root"), "Disconnected");
-          for (const session of [s1, s2]) yield* shows(tree(window), session);
+          for (const session of [s1, s2])
+            yield* promise(() => sessionRow(window, session).waitFor({ timeout: 15_000 }));
+          expect(yield* promise(() => sessionRow(window, s2).innerText())).toBe(reading(read));
+          expect(
+            (yield* layoutOf(window)).flatMap(({ panels }) => panels.flatMap(({ tabs }) => tabs)),
+          ).toContain("fix login *");
           yield* shows(again, "done one");
           yield* shows(again, "done two");
           yield* shows(again, "Model: claude-opus-5-5");

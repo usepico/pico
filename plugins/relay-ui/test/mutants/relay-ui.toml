@@ -400,8 +400,8 @@ replace = ''
 catcher = { test = 'plugins/ui/desktop/src/relay-ui.large.test.ts', harness = 'vitest-large', title = 'is offered in the + menu while pico/relay is off, offers a code without a reload once pico restarts with a relay, copies its link, drops it when pico restarts again, and asks for none when the window reloads' }
 
 [[mutant]]
-id = 'relay-ui: the page has another name'
-file = 'plugins/relay-ui/src/api.ts'
-find = '("pico/relay-ui/phones", {'
-replace = '("pico/relay-ui/devices", {'
+id = "relay-ui: the page of the phones goes by its Feature's name"
+file = 'plugins/relay-ui/src/ui.ts'
+find = 'titles: [UiPlugin.title(Phones, "Phones")],'
+replace = ''
 catcher = { test = 'plugins/ui/desktop/src/relay-ui.large.test.ts', harness = 'vitest-large', title = 'is offered in the + menu while pico/relay is off, offers a code without a reload once pico restarts with a relay, copies its link, drops it when pico restarts again, and asks for none when the window reloads' }

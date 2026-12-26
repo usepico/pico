@@ -64,8 +64,8 @@ layer(Layer.mergeAll(BuiltTestApp.layer, FirstParty.layer), {
         yield* promise(() => conversation.getByText(replyTo("hello")).waitFor());
         yield* promise(() => conversation.getByText("hello", { exact: true }).waitFor());
         expect(yield* tabTitles(window)).toStrictEqual(tabs);
-        yield* settled(rowsOf(window), ([, site]) => site?.[1] === "session");
-        expect(yield* rowsOf(window)).toStrictEqual([["demo"], ["site", "session"]]);
+        yield* settled(rowsOf(window), ([, site]) => site?.[1] === "hello");
+        expect(yield* rowsOf(window)).toStrictEqual([["demo"], ["site", "hello"]]);
         expect(yield* sessionsOf(home.home)).toStrictEqual(["site | claude-sonnet-5 | hello +1"]);
         yield* settled(kept(window), ({ drafts }) => drafts.length === 0);
         expect(yield* kept(window)).toStrictEqual(nothing);
@@ -141,7 +141,7 @@ layer(Layer.mergeAll(BuiltTestApp.layer, FirstParty.layer), {
           yield* settled(rowsOf(window), ([demo]) => demo?.length === at + 2);
           expect((yield* rowsOf(window))[0]).toStrictEqual([
             "demo",
-            ...calls.slice(0, at + 1).map(() => "session"),
+            ...calls.slice(0, at + 1).map((each) => `after ${each}`),
           ]);
         }
         expect(yield* sessionsOf(home.home)).toStrictEqual(
@@ -218,8 +218,8 @@ layer(Layer.mergeAll(BuiltTestApp.layer, FirstParty.layer), {
           "Sending failed: pico already put this session in the workspace shown now. Retry sends it there.",
           "hello",
         ]);
-        yield* settled(rowsOf(window), ([demo]) => demo?.[1] === "session");
-        expect(yield* rowsOf(window)).toStrictEqual([["demo", "session"], ["site"]]);
+        yield* settled(rowsOf(window), ([demo]) => demo?.[1] === "hello");
+        expect(yield* rowsOf(window)).toStrictEqual([["demo", "hello"], ["site"]]);
         yield* click(unsent, "Retry");
         yield* promise(() => conversation.getByText(replyTo("hello")).waitFor());
         expect(yield* sessionsOf(home.home)).toStrictEqual(["demo | claude-fable-5 | hello +0"]);
@@ -281,12 +281,12 @@ layer(Layer.mergeAll(BuiltTestApp.layer, FirstParty.layer), {
         yield* promise(() => keyboard.type("the second", { delay: 10 }));
         yield* pico.release;
         yield* promise(() => keyboard.type(" keeps every letter", { delay: 30 }));
-        yield* settled(rowsOf(window), ([demo]) => demo?.[2] === "session");
+        yield* settled(rowsOf(window), ([demo]) => demo?.[2] === "first");
         expect((yield* shownDraft(window))[0]).toBe("the second keeps every letter");
         expect((yield* rowsOf(window))[0]).toStrictEqual([
           "demo",
           "the second keeps every letter Draft",
-          "session",
+          "first",
         ]);
 
         yield* pico.hold("pico/loop/create");

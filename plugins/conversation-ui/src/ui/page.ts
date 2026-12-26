@@ -21,7 +21,7 @@ export class PageOf extends Query.StreamService<PageOf>()("pico/conversation-ui/
   success: Page,
 }) {}
 
-const pageOf = (
+export const pageOf = (
   session: SessionId,
   drafts: ReadonlyArray<Draft>,
   discarded: ReadonlyArray<Draft>,

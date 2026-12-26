@@ -76,6 +76,8 @@ const styles = `
     --dv-floating-box-shadow: 0 8px 32px color-mix(in oklab, var(--foreground) 12%, transparent);
   }
   .pico-docks .dv-groupview.dv-active-group > .dv-tabs-and-actions-container .dv-tab.dv-active-tab { box-shadow: inset 0 -2px var(--primary); }
+  .pico-docks .dv-tab { max-width: 220px; }
+  .pico-docks .dv-default-tab-content { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .pico-docks .dv-tabs-and-actions-container { border-bottom: 1px solid var(--border); box-sizing: border-box; }
   .pico-docks .dv-view:not(.visible) + .dv-view::before { content: none; }
   .pico-space-dock { position: absolute; inset: 0; }

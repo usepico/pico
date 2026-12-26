@@ -15,6 +15,7 @@ import {
   panels,
   promise,
   settled,
+  showsPanels,
   spaces,
   tabIn,
   texts,
@@ -113,21 +114,21 @@ layer(Layer.mergeAll(BuiltTestApp.layer, FirstParty.layer), {
         yield* showSidebarTree(window);
         yield* open(window, a);
         yield* pressNew(window);
-        expect(yield* panels(window)).toStrictEqual([["pico/conversation-ui/conversation *"]]);
+        yield* showsPanels(window, [["New session *"]]);
         yield* settled(kept(window), ({ drafts }) => drafts.length === 1);
         const drafts = yield* kept(window);
-        expect((yield* rowsOf(window))[0]).toStrictEqual(["demo", "session"]);
+        expect((yield* rowsOf(window))[0]).toStrictEqual(["demo", "New session"]);
 
         const page = newPage(window);
         yield* Effect.sleep("300 millis");
         yield* promise(() => window.page.reload());
         yield* promise(() => page.heading.waitFor());
-        const title = "pico/conversation-ui/conversation";
+        const title = "New session";
         const strip = window.page.getByRole("button", { name: "New Space", exact: true });
         const add = yield* boxOf(strip);
         yield* drag(window, tabIn(window, 0, title), { x: add.x + 8, y: add.y + 8 });
         yield* settled(spaces(window), (all) => all.length === 2);
-        yield* openFromMenu(window, 0, "pico/relay-ui/phones");
+        yield* openFromMenu(window, 0, "Phones");
         const content = yield* contentOf(window, 0);
         yield* drag(window, tabIn(window, 0, title), {
           x: content.x + content.width - 20,
@@ -149,12 +150,12 @@ layer(Layer.mergeAll(BuiltTestApp.layer, FirstParty.layer), {
         yield* promise(() => page.field.fill(""));
         yield* open(window, a);
         yield* settled(kept(window), (all) => all.drafts.length === 0);
-        expect((yield* rowsOf(window))[0]).toStrictEqual(["demo", "session"]);
+        expect((yield* rowsOf(window))[0]).toStrictEqual(["demo", "New session"]);
         yield* quit(window);
         const next = yield* launch(home.home, userData);
         yield* treeShown(next);
         yield* settled(rowsOf(next), ([rows]) => rows?.length === 2);
-        expect((yield* rowsOf(next))[0]).toStrictEqual(["demo", "session"]);
+        expect((yield* rowsOf(next))[0]).toStrictEqual(["demo", "New session"]);
         expect(yield* kept(next)).toStrictEqual({ drafts: [], images: [] });
       }).pipe(Effect.scoped),
     180_000,

@@ -9,6 +9,7 @@ import { newWorkspace } from "./ui/new-workspace.ts";
 import { pages } from "./ui/page.ts";
 import { RowListView } from "./ui/row-list.ts";
 import { rowViews } from "./ui/row-views.ts";
+import { conversationTitle } from "./ui/title.ts";
 import { workspaces } from "./ui/workspaces.ts";
 
 export default UiPlugin.define(ConversationUi, {
@@ -22,5 +23,6 @@ export default UiPlugin.define(ConversationUi, {
     Layer.provideMerge(Layer.provideMerge(rows, HeldEntries.layer)),
     Layer.merge(newWorkspace.pipe(Layer.provide(workspaces))),
   ),
+  titles: [UiPlugin.title(Conversation, conversationTitle)],
   hooks: [ConversationUi.hooks.rows.on("init", foldRows)],
 });

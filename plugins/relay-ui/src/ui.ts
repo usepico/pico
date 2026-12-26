@@ -7,4 +7,5 @@ import { PhonesView } from "./ui/phones.ts";
 export default UiPlugin.define(RelayUi, {
   features: Phones.toLayer(PhonesView).pipe(Layer.provide(commands)),
   tabs: [Phones],
+  titles: [UiPlugin.title(Phones, "Phones")],
 });

@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { Window } from "./electron.ts";
 import type { Hooks } from "./layout-page.ts";
-import { click, openFromMenu, panels, promise, settled } from "./layout-window.ts";
+import { closeTab, openFromMenu, panels, promise, sessionRow, settled } from "./layout-window.ts";
 import { picoHomeWith, scriptOn, startDaemon } from "./pico.ts";
 
 export const a = "01KDVDNA006WS0A7AS7VS1T4S1";
@@ -59,7 +59,7 @@ export const inputsOf = (home: string, session: string) =>
 export const showTree = (window: Window) =>
   Effect.andThen(
     settled(panels(window), (shown) => shown.length === 1),
-    openFromMenu(window, 0, "pico/workspaces-ui/tree"),
+    openFromMenu(window, 0, "Sessions"),
   );
 
 export const conversation = ({ page }: Window, session: string) => {
@@ -74,14 +74,13 @@ export const conversation = ({ page }: Window, session: string) => {
 
 export const open = (window: Window, session: string) =>
   promise(async () => {
-    const sessions = window.page.locator('nav[aria-label="Sessions"]');
-    await sessions.getByRole("button", { name: session }).click();
+    await sessionRow(window, session).click();
     await conversation(window, session).field.waitFor();
   });
 
 export const close = (window: Window, session: string) =>
   Effect.andThen(
-    click(window.page.locator("body"), "Close pico/conversation-ui/conversation"),
+    closeTab(window, conversation(window, session).section),
     promise(() => conversation(window, session).section.waitFor({ state: "detached" })),
   );
 

@@ -5,7 +5,7 @@ import * as Schema from "effect/Schema";
 import { tempDir } from "@usepico/kernel/testing";
 import { droppingProxy } from "../test/dropping-proxy.ts";
 import { BuiltApp, envWith, openApp, type Window } from "../test/electron.ts";
-import { openFromMenu, panels, promise, settled, texts } from "../test/layout-window.ts";
+import { openFromTree, panels, promise, settled, texts } from "../test/layout-window.ts";
 import { FirstParty, picoHomeWith, replyTo, scriptOn, startDaemon } from "../test/pico.ts";
 
 const session = "01KDVDNA006WS0A7AS7VS1T4S1";
@@ -81,9 +81,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         });
         const calls = yield* callsOf(window);
         yield* settled(panels(window), (shown) => shown.length === 1);
-        yield* openFromMenu(window, 0, "pico/workspaces-ui/tree");
-        const sessions = window.page.locator('nav[aria-label="Sessions"]');
-        yield* promise(() => sessions.getByRole("button", { name: session }).click());
+        yield* openFromTree(window, session);
         const conversation = window.page.locator(`section[aria-label="Session ${session}"]`);
         const rows = conversation.locator('[aria-label="Conversation"] > ol > li');
         const answered = (text: string) =>

@@ -7,7 +7,7 @@ import { drawn, plain, quarters } from "@usepico/images/testing";
 import { tempDir } from "@usepico/kernel/testing";
 import { makeDirectory } from "@usepico/ui-page/testing";
 import { BuiltApp, envWith, openApp, type Window } from "../test/electron.ts";
-import { openFromMenu, panels, promise, settled } from "../test/layout-window.ts";
+import { openFromTree, panels, promise, settled } from "../test/layout-window.ts";
 import { FirstParty, picoHomeWith, saying, scriptOn, startDaemon } from "../test/pico.ts";
 
 const s1 = "01KDVDNA006WS0A7AS7VS1T4S1";
@@ -41,9 +41,7 @@ const launch = (home: string) =>
       env: envWith(yield* tempDir),
     });
     yield* settled(panels(window), (shown) => shown.length === 1);
-    yield* openFromMenu(window, 0, "pico/workspaces-ui/tree");
-    const nav = window.page.locator('nav[aria-label="Sessions"]');
-    yield* promise(() => nav.getByRole("button", { name: s1 }).click());
+    yield* openFromTree(window, s1);
     return window;
   });
 

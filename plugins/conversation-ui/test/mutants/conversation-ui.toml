@@ -1016,3 +1016,45 @@ file = 'plugins/conversation-ui/src/ui/new-workspace.ts'
 find = 'key === "Enter" && repeat ? Message.HeldEnter() : undefined'
 replace = 'key === "Escape" && repeat ? Message.HeldEnter() : undefined'
 catcher = { test = 'plugins/ui/desktop/src/new-workspace.large.test.ts', harness = 'vitest-large', title = 'is made again after a lost answer only by a new press: an Enter that stays down in a field or on Create acts once' }
+
+[[mutant]]
+id = "conversation-ui: a notice names the tab"
+file = 'plugins/conversation-ui/src/ui/title.ts'
+find = 'input.value.notice !== true'
+replace = 'input.value !== undefined'
+catcher = { test = 'plugins/conversation-ui/src/title.test.ts', title = "is the first line of the session's first input that is not a notice, which later inputs and the draft leave, once the device has read the entries, and Deleted session once pico deleted it" }
+
+[[mutant]]
+id = "conversation-ui: a draft names the tab before the device has read the session"
+file = 'plugins/conversation-ui/src/ui/title.ts'
+find = 'if (page._tag === "Session" && read._tag === "Unread") return undefined;'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/title.test.ts', title = "is the first line of the session's first input that is not a notice, which later inputs and the draft leave, once the device has read the entries, and Deleted session once pico deleted it" }
+
+[[mutant]]
+id = "conversation-ui: the tab of a deleted session keeps its text"
+file = 'plugins/conversation-ui/src/ui/title.ts'
+find = 'return "Deleted session";'
+replace = 'return draft ?? undefined;'
+catcher = { test = 'plugins/conversation-ui/src/title.test.ts', title = "is the first line of the session's first input that is not a notice, which later inputs and the draft leave, once the device has read the entries, and Deleted session once pico deleted it" }
+
+[[mutant]]
+id = "conversation-ui: the tab of a discarded draft keeps its text"
+file = 'plugins/conversation-ui/src/ui/title.ts'
+find = 'if (page._tag === "Discarded") return "Discarded draft";'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/title.test.ts', title = 'is New session while nothing names it, follows the draft, and is Discarded draft while that can come back' }
+
+[[mutant]]
+id = "conversation-ui: the tab forgets the message that just went to pico"
+file = 'plugins/conversation-ui/src/ui/title.ts'
+find = '?? nothing, last)'
+replace = '?? nothing)'
+catcher = { test = 'plugins/conversation-ui/src/title.test.ts', title = 'stays as its first message goes to pico, in every order of what the draft and the entries tell of it, also when the send fails' }
+
+[[mutant]]
+id = "conversation-ui: the tab of a conversation has no title"
+file = 'plugins/conversation-ui/src/ui.ts'
+find = 'titles: [UiPlugin.title(Conversation, conversationTitle)],'
+replace = ''
+catcher = { test = 'plugins/conversation-ui/src/title.test.ts', title = 'is New session for a session without an input' }

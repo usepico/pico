@@ -1,6 +1,6 @@
 import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import * as Schema from "effect/Schema";
@@ -69,6 +69,7 @@ export const bundlesThrough = (importBundle: ImportBundle, keyPrefix: string) =>
     Effect.gen(function* () {
       const store = KeyValueStore.prefix(yield* KeyValueStore.KeyValueStore, keyPrefix);
       const daemon = yield* Daemon;
+      const scope = yield* Effect.scope;
 
       const kept = (bundle: Bundle) =>
         store.get(textKey(bundle.sha256)).pipe(
@@ -95,23 +96,36 @@ export const bundlesThrough = (importBundle: ImportBundle, keyPrefix: string) =>
         );
 
       // Each import of a text runs its top level, which cannot be undone.
-      const imported = new Map<string, Exit.Exit<unknown, string>>();
-      const code =
-        (textOf: (bundle: Bundle) => Effect.Effect<string, string>) =>
-        (bundle: Bundle): PluginCode => ({
-          _tag: "Code",
-          plugin: bundle.plugin,
-          id: bundle.sha256,
-          load: Effect.suspend(() => {
-            const known = imported.get(bundle.sha256);
-            return known === undefined
-              ? textOf(bundle).pipe(
-                  Effect.flatMap((text) => Effect.exit(importBundle(text))),
-                  Effect.tap((exit) => Effect.sync(() => imported.set(bundle.sha256, exit))),
-                )
-              : Effect.succeed(known);
-          }).pipe(Effect.flatMap(Effect.mapError(notLoaded(bundle.plugin)))),
+      const imported = new Map<string, Deferred.Deferred<unknown, string>>();
+      const importOnce = ({ sha256 }: Bundle, text: string) =>
+        Effect.suspend(() => {
+          const known = imported.get(sha256);
+          if (known !== undefined) return Deferred.await(known);
+          const exports = Deferred.makeUnsafe<unknown, string>();
+          imported.set(sha256, exports);
+          return Effect.andThen(
+            Effect.forkIn(Deferred.into(importBundle(text), exports), scope),
+            Deferred.await(exports),
+          );
         });
+      // Reads each text before the window starts to wait for the plugins, as one may come over a slow network.
+      const codes = (
+        listed: ReadonlyArray<Bundle>,
+        textOf: (bundle: Bundle) => Effect.Effect<string, string>,
+      ) =>
+        Effect.forEach(listed, (bundle) =>
+          Effect.map(
+            Effect.exit(imported.has(bundle.sha256) ? Effect.succeed("") : textOf(bundle)),
+            (text): PluginCode => ({
+              _tag: "Code",
+              plugin: bundle.plugin,
+              id: bundle.sha256,
+              load: Effect.flatMap(text, (code) =>
+                Effect.mapError(importOnce(bundle, code), notLoaded(bundle.plugin)),
+              ),
+            }),
+          ),
+        );
 
       return PluginSource.of({
         now: Effect.gen(function* () {
@@ -128,14 +142,14 @@ export const bundlesThrough = (importBundle: ImportBundle, keyPrefix: string) =>
                 if (key.startsWith(textKey("")) && !wanted.has(key)) yield* store.remove(key);
             }),
           );
-          return listed.map(code(fetched));
+          return yield* codes(listed, fetched);
         }),
         last: store.get(listKey).pipe(
           Effect.flatMap((json) =>
             json === undefined ? Effect.succeed([]) : Schema.decodeEffect(ListJson)(json),
           ),
           Effect.orElseSucceed(() => []),
-          Effect.map((listed) => listed.map(code(kept))),
+          Effect.flatMap((listed) => codes(listed, kept)),
         ),
       });
     }),

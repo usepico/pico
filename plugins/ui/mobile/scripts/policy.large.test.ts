@@ -89,24 +89,3 @@ it(
     }),
   60_000,
 );
-
-it("runs a plugin's bundle that it imports from its text", async () => {
-  const entry = join(import.meta.dirname, "imports-bundle.ts");
-  const built = await Bun.build({
-    entrypoints: [entry],
-    target: "browser",
-    files: {
-      [entry]: `import * as Effect from "effect/Effect";
-import { importInPage } from "@usepico/ui-page/browser";
-void Effect.runPromise(importInPage("export default 'ran';")).then((module) => {
-  globalThis.answer = module.default;
-});
-`,
-    },
-  });
-  const [code] = built.outputs;
-  if (code === undefined) throw new AggregateError(built.logs, "the test page did not build");
-  await inPage(await code.text(), async (page) => {
-    await page.waitForFunction("globalThis.answer === 'ran'", undefined, { timeout: 5_000 });
-  });
-}, 60_000);

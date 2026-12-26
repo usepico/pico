@@ -5,6 +5,8 @@ import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
+import * as FiberHandle from "effect/FiberHandle";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
@@ -92,6 +94,13 @@ const uiPluginOf = (plugin: string, exports: unknown): UiPlugin.Defined | string
 
 type Loaded = Extract<Plugin, { readonly _tag: "Loaded" }>;
 
+// How long the plugins that have loaded wait for the rest. Every root starts again when a plugin with a
+// Feature joins later, so they show together, and the late ones together after them.
+const together = Duration.millis(500);
+
+// How long a plugin has to load before the window goes on without it.
+const limit = Duration.seconds(10);
+
 export const loadedByName = (plugins: ReadonlyArray<Plugin>): ReadonlyArray<Loaded> =>
   plugins
     .filter((plugin) => plugin._tag === "Loaded")
@@ -132,16 +141,30 @@ export class Plugins extends Context.Service<
         const outer = yield* Effect.scope;
         const leases = new Map<
           string,
-          { readonly leave: Effect.Effect<void>; readonly close: Effect.Effect<void> }
+          {
+            readonly plugin: string;
+            readonly leave: Effect.Effect<void>;
+            readonly close: Effect.Effect<void>;
+          }
         >();
+        // The end of the last layer of each plugin that left, which its next one waits for.
+        const closing = new Map<string, Fiber.Fiber<void>>();
 
-        const load = (code: PluginCode) =>
+        const build = ({
+          code,
+          exports,
+          ui,
+          scope,
+        }: {
+          readonly code: PluginCode;
+          readonly exports: unknown;
+          readonly ui: UiPlugin.Defined;
+          readonly scope: Scope.Closeable;
+        }) =>
           Effect.gen(function* () {
             const { plugin, id } = code;
-            const exports = yield* code.load;
-            const ui = uiPluginOf(plugin, exports);
-            if (typeof ui === "string") return yield* Effect.fail(ui);
-            const scope = yield* Scope.fork(outer, "sequential");
+            const last = closing.get(plugin);
+            if (last !== undefined) yield* Fiber.await(last);
             const [context, replaces, openers] = yield* Effect.flatMap(
               Layer.buildWithScope(queriesOf(code, store), scope),
               (queries) => {
@@ -158,14 +181,11 @@ export class Plugins extends Context.Service<
             ).pipe(
               Effect.setContext(services),
               Effect.catchCause((cause) =>
-                Effect.andThen(
-                  Scope.close(scope, Exit.failCause(cause)),
-                  Effect.fail(`the ui layer of ${plugin} failed to build: ${Cause.pretty(cause)}`),
-                ),
+                Effect.fail(`the ui layer of ${plugin} failed to build: ${Cause.pretty(cause)}`),
               ),
             );
             const lease = yield* leaseOn(scope);
-            leases.set(keyOf(code), lease);
+            leases.set(keyOf(code), { plugin, ...lease });
             return {
               _tag: "Loaded",
               plugin,
@@ -179,41 +199,91 @@ export class Plugins extends Context.Service<
               stylesheet: stylesheetOf(exports),
               hold: lease.hold,
             } satisfies Plugin;
+          }).pipe(Effect.onError((cause) => Scope.close(scope, Exit.failCause(cause))));
+
+        const load = (code: PluginCode) =>
+          Effect.gen(function* () {
+            const exports = yield* code.load;
+            const ui = uiPluginOf(code.plugin, exports);
+            if (typeof ui === "string") return yield* Effect.fail(ui);
+            const scope = yield* Scope.fork(outer, "sequential");
+            return yield* build({ code, exports, ui, scope });
           }).pipe(
             Effect.catch((problem) =>
               Effect.succeed<Plugin>({ _tag: "Broken", plugin: code.plugin, problem }),
             ),
           );
 
-        // Keeps each listed plugin loaded from the same code and tries the rest again. A plugin that
-        // leaves is published as gone first, and its layer closes once its roots let go, before any new
-        // layer builds.
-        const show = (given: ReadonlyArray<Listed>) =>
+        // Ends as soon as it is interrupted, while what a plugin's code holds on to ends behind it.
+        const loadApart = (code: PluginCode) =>
+          Effect.uninterruptibleMask((restore) =>
+            Effect.flatMap(Effect.forkIn(load(code), outer), (fiber) =>
+              restore(Fiber.join(fiber)).pipe(
+                Effect.onInterrupt(() => Effect.sync(() => fiber.interruptUnsafe())),
+              ),
+            ),
+          );
+
+        // Keeps each listed plugin loaded from the same code and tries the rest again, all at once. A
+        // plugin that leaves is published as gone first, and its layer closes once its roots let go.
+        const shown = (given: ReadonlyArray<Listed>) =>
           Effect.gen(function* () {
             const listed = Arr.dedupeWith(
               given,
               (a, b) => isCode(a) && isCode(b) && keyOf(a) === keyOf(b),
             );
-            const wanted = new Set(listed.filter(isCode).map(keyOf));
+            const codes = listed.filter(isCode);
+            const wanted = new Set(codes.map(keyOf));
             const kept = ((yield* SubscriptionRef.get(state)) ?? []).filter(
               (plugin): plugin is Loaded => plugin._tag === "Loaded" && wanted.has(keyOf(plugin)),
             );
-            const leaving = [...leases].filter(
-              ([key]) => !kept.some((loaded) => keyOf(loaded) === key),
+            const loaded = new Map<string, Plugin>(kept.map((plugin) => [keyOf(plugin), plugin]));
+            const leaving = [...leases].filter(([key]) => !loaded.has(key));
+            yield* Effect.uninterruptible(
+              Effect.forEach(leaving, ([key, lease]) => {
+                leases.delete(key);
+                return Effect.andThen(
+                  lease.leave,
+                  Effect.map(Effect.forkIn(lease.close, outer), (closed) =>
+                    closing.set(lease.plugin, closed),
+                  ),
+                );
+              }),
             );
-            for (const [key, lease] of leaving) {
-              leases.delete(key);
-              yield* lease.leave;
-            }
             if (leaving.length > 0) yield* SubscriptionRef.set(state, kept);
-            for (const [, lease] of leaving) yield* lease.close;
-            const next = yield* Effect.forEach(listed, (each) => {
-              if (each._tag === "Broken") return Effect.succeed(each);
-              const loaded = kept.find((plugin) => keyOf(plugin) === keyOf(each));
-              return loaded === undefined ? load(each) : Effect.succeed(loaded);
-            });
-            yield* SubscriptionRef.set(state, next);
+            const publish = (late: string) =>
+              SubscriptionRef.set(
+                state,
+                listed.map((each) =>
+                  each._tag === "Broken"
+                    ? each
+                    : (loaded.get(keyOf(each)) ?? {
+                        _tag: "Broken",
+                        plugin: each.plugin,
+                        problem: `the ui module of ${each.plugin} ${late}`,
+                      }),
+                ),
+              );
+            yield* Effect.scoped(
+              Effect.gen(function* () {
+                const loading = yield* Effect.forEach(
+                  codes.filter((code) => !loaded.has(keyOf(code))),
+                  (code) =>
+                    Effect.map(loadApart(code), (plugin) => loaded.set(keyOf(code), plugin)),
+                  { concurrency: "unbounded", discard: true },
+                ).pipe(Effect.forkScoped);
+                const all = Fiber.await(loading);
+                if (Option.isSome(yield* Effect.timeoutOption(all, together))) return;
+                yield* publish("is still loading");
+                yield* Effect.timeoutOption(all, Duration.subtract(limit, together));
+              }),
+            );
+            yield* publish(`did not finish loading within ${Duration.format(limit)}`);
           });
+
+        // Loads go on beside the window's connection, until the next list takes their place.
+        const showing = yield* FiberHandle.make();
+        const show = (given: ReadonlyArray<Listed>) => FiberHandle.run(showing, shown(given));
 
         const fromLast = Effect.flatMap(source.last, show);
 
@@ -223,8 +293,8 @@ export class Plugins extends Context.Service<
             failed._tag === "Failed" && failed.mayHaveRun !== true
               ? Effect.logWarning(`pico did not list its plugins: ${failed.message}`)
               : // pico went before it answered, as one whose start failed does.
-                Effect.flatMap(SubscriptionRef.get(state), (shown) =>
-                  shown === undefined ? fromLast : Effect.void,
+                Effect.flatMap(SubscriptionRef.get(state), (list) =>
+                  list === undefined ? fromLast : Effect.void,
                 ),
           ),
         );

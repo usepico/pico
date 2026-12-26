@@ -73,8 +73,8 @@ const modules: Readonly<Record<string, unknown>> = {
   "notes.js": { default: UiPlugin.define(UiPlugin.api("me/notes", {}), {}) },
 };
 
-// The front end of a window that has the page mine, with the page halves of @me/clock, @me/notes and
-// @me/torn, whose module throws. It runs what a person would see as lists of plugins, and records its imports
+// The front end of a window that has the page mine, with the page halves of @me/clock, @me/notes,
+// @me/torn, whose module throws, and @me/stuck, whose module never finishes loading. It runs what a person would see as lists of plugins, and records its imports
 // and reloads in the order they came.
 const windowOn = (serverDir: string) =>
   Effect.gen(function* () {
@@ -91,7 +91,7 @@ const windowOn = (serverDir: string) =>
         store: Layer.succeedContext(database),
         content: {
           id: mine,
-          plugins: ["clock", "notes", "torn"].map((name) => ({
+          plugins: ["clock", "notes", "torn", "stuck"].map((name) => ({
             package: `@me/${name}`,
             entry: `${name}.js`,
             id: name,
@@ -100,6 +100,7 @@ const windowOn = (serverDir: string) =>
         importEntry: (entry) =>
           Effect.suspend(() => {
             events.push(`import ${entry}`);
+            if (entry === "stuck.js") return Effect.never;
             return entry in modules ? Effect.succeed(modules[entry]) : Effect.fail("Error: boom");
           }),
         reload: () => void events.push("reload"),
@@ -221,6 +222,25 @@ describe("the plugins of the window's page", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect("give way to pico's next page also while one of them never finishes loading", () =>
+    Effect.gen(function* () {
+      const { home, serverDir } = yield* picoHome;
+      const stuck = [on("me/clock"), on("me/stuck")];
+      const first = yield* pico(home, serverDir, Effect.succeed(started(mine, stuck)));
+      const window = yield* windowOn(serverDir);
+      while (window.events.length < 2) yield* turns;
+      yield* first.stop;
+      yield* window.linked("Disconnected");
+      yield* ready(home, started(other, stuck));
+      yield* pico(home, serverDir, Effect.succeed(started(other, stuck)));
+      yield* again;
+      yield* window.linked("Connected");
+      yield* window.readDisk;
+      while (window.events.length < 3) yield* turns;
+      expect(window.events.at(-1)).toBe("reload");
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("give way to pico's page 3 seconds later when a draft cannot be written", () =>
     Effect.gen(function* () {
       const { home, serverDir } = yield* picoHome;
@@ -246,7 +266,7 @@ describe("the plugins of the window's page", () => {
       Effect.gen(function* () {
         const { home, serverDir } = yield* picoHome;
         yield* ready(home, started(mine, [on("me/clock")]));
-        const problem = `This window shows the page ${mine}, but pico runs with the page ${other}, which its home does not have. Run \`pico restart\`.`;
+        const problem = `This window shows the page ${mine}, but pico runs with the page ${other}, which its home does not have. Restart pico to build it again.`;
         const first = yield* pico(home, serverDir, Effect.succeed(started(other, rows)));
         const fresh = yield* windowOn(serverDir);
         expect(yield* fresh.until(() => true)).toStrictEqual([problem]);

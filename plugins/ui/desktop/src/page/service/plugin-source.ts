@@ -82,7 +82,7 @@ export const pagePlugins = ({
             {
               _tag: "Broken",
               plugin: DaemonApi.name,
-              problem: `This window shows the page ${content.id}, but pico runs with the page ${started.page}, which its home does not have. Run \`pico restart\`.`,
+              problem: `This window shows the page ${content.id}, but pico runs with the page ${started.page}, which its home does not have. Restart pico to build it again.`,
             },
           ];
         }),

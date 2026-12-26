@@ -120,6 +120,7 @@ export const pluginsWith = (
         Stream.runHead,
       );
     return {
+      plugins,
       // The first list of plugins the window publishes.
       first: plugins.pipe(Stream.runHead, Effect.map(Option.getOrThrow)),
       // Waits for the first list of plugins that passes check.

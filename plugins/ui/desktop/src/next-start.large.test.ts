@@ -262,4 +262,52 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
       }).pipe(Effect.scoped),
     240_000,
   );
+
+  it.effect(
+    "shows every other tab beside plugins whose page halves never finish loading, names those in the + menu, and opens the page of the start that has them fixed",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* picoHomeWith();
+        const never = {
+          waits: { imports: "await new Promise(() => {});" },
+          builds: { contributes: "replaces: Layer.effectDiscard(Effect.never)," },
+        };
+        yield* written(home.home, "clock", panel("clock"));
+        for (const [name, code] of Object.entries(never))
+          yield* written(home.home, name, panel(name, code));
+        const daemon = yield* startDaemon(home);
+        const window = yield* launch(home.home, yield* tempDir);
+        yield* connected(window);
+        yield* settled(panels(window), (shown) => shown.length === 1);
+        yield* openFromMenu(window, 0, "me/clock/panel");
+        const clock = yield* shownIn(window, 0);
+        yield* click(clock, "Ask");
+        yield* shows(clock, "asked 1");
+        yield* click(window.page.locator(".pico-space-dock:not([hidden])"), "Open a tab");
+        for (const name of Object.keys(never))
+          yield* promise(() =>
+            window.page
+              .getByRole("menu")
+              .getByText(`the ui module of me/${name} did not finish loading within 10s`)
+              .waitFor({ timeout: 15_000 }),
+          );
+        yield* promise(() =>
+          window.page.getByRole("menuitem", { name: "pico/workspaces-ui/tree" }).waitFor(),
+        );
+        yield* promise(() => window.page.keyboard.press("Escape"));
+        yield* shows(clock, "asked 1");
+
+        yield* daemon.stop;
+        for (const name of Object.keys(never)) yield* written(home.home, name, panel(name));
+        yield* startDaemon(home);
+        yield* promise(() =>
+          window.page.waitForFunction(() => "me/waits" in (Reflect.get(globalThis, "got") ?? {})),
+        );
+        for (const name of Object.keys(never)) {
+          yield* openFromMenu(window, 0, `me/${name}/panel`);
+          yield* shows(yield* shownIn(window, 0), `${name} works`);
+        }
+      }).pipe(Effect.scoped),
+    240_000,
+  );
 });

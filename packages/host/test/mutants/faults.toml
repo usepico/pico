@@ -103,7 +103,7 @@ catcher = { test = 'packages/runtime/src/plugin-exits.large.test.ts', harness = 
 id = 'host: a throw or rejection is not blamed on its plugin'
 file = 'packages/host/src/user-plugins/faults.ts'
 find = 'if (frame !== undefined) blame(frame.package, reason(text, frame.at));'
-replace = 'void reason;'
+replace = 'if (frame !== undefined) void reason;'
 catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "names it whatever its folder or the home holds, in each form Bun prints a frame" }
 
 [[mutant]]
@@ -121,7 +121,7 @@ Effect.ensuring(faults.done(pkg)),
           Effect.map((definition) => ({
 '''
 replace = 'Effect.map((definition) => ({'
-catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "is none once its own setup has ended, whatever a started handler does later" }
+catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "is none once its own module and setup have ended, whatever a started handler does later" }
 
 [[mutant]]
 id = 'host: the setup phase keeps naming its plugin once the setup has ended'
@@ -132,7 +132,7 @@ definition.setup(settings)).pipe(
               ),
 '''
 replace = 'definition.setup(settings)),'
-catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "is none once its own setup has ended, whatever a started handler does later" }
+catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "is none once its own module and setup have ended, whatever a started handler does later" }
 
 [[mutant]]
 id = 'host: a late end of a setup clears the plugin that loads now'

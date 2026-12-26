@@ -334,11 +334,17 @@ export default { ...quiet, api: { ...quiet.api, name: "me/loud" }, setup: (s: ne
 
 describe("the plugin named as loading", () => {
   it.live(
-    "is none once its own setup has ended, whatever a started handler does later",
+    "is none once its own module and setup have ended, whatever a started handler does later",
     () =>
       Effect.gen(function* () {
         const home = yield* tempHome;
         yield* plugin(home, "good");
+        yield* plugin(home, "orphan", {
+          "package.json": manifest("@me/orphan"),
+          "index.ts": `import quiet from "${fixture("plugin-quiet")}/src/index.ts";
+export default { ...quiet, api: { ...quiet.api, name: "me/orphan" }, requires: [{ name: "me/nothing" }] };
+`,
+        });
         const killer = Plugin.define(Plugin.api("test/killer", {}), {
           requires: [KernelApi],
           setup: () =>

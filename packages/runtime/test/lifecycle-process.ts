@@ -47,7 +47,10 @@ const installed = (root: string, binaries: Built, daemon: Daemon = "plain", buil
         `#!/bin/sh\nshift 4\n${wait}exec "${process.execPath}" "${main}" "$@"\n`,
       );
       Bun.spawnSync(["chmod", "+x", `${release}/pico-runtime`]);
-    } else Bun.spawnSync(["cp", "-cR", built, release]);
+    } else {
+      const copy = Bun.spawnSync(["cp", "-R", built, release]);
+      if (copy.exitCode !== 0) throw new Error(`copy failed: ${copy.stderr.toString()}`);
+    }
     const stage = Bun.spawnSync([binaries.launcher, "stage", "--home", home, release]);
     if (stage.exitCode !== 0) throw new Error(`stage failed: ${stage.stderr.toString()}`);
     return home;

@@ -70,8 +70,6 @@ export const checkedPlugins = (options: {
     });
   });
 
-// The plugins in user/plugins/ when none of them may load: each is off for `reason`, or for what
-// pico.toml chose, and nothing of it is read or checked.
 export const unchecked = (
   folders: ReadonlyArray<UserFolder>,
   toml: PicoToml,

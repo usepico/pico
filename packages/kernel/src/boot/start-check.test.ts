@@ -2,13 +2,16 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
+import * as TestClock from "effect/testing/TestClock";
 import { Hooks, KernelApi, type PluginName, Plugin } from "@usepico/kernel-api";
-import { statusesOf } from "../../test/boot.ts";
+import { settle, statusesOf } from "../../test/boot.ts";
 import { entry, type Lines, traced } from "../../test/plugins.ts";
 import { warnings } from "../../test/warnings.ts";
 
 const A = Plugin.api("test/a", {});
 const B = Plugin.api("test/b", {});
+const C = Plugin.api("test/c", {});
 
 const reporting = (lines: Lines, name: PluginName, message: string | undefined) => () =>
   Effect.gen(function* () {
@@ -95,6 +98,38 @@ describe("pico/kernel/start-check", () => {
       expect(refusal(exit)).toMatchObject({
         _tag: "StartRefused",
         problems: [{ plugins: [A.name], message: "a is wrong" }],
+      });
+    }),
+  );
+
+  it.effect("keeps the problems on both sides of a handler that runs past its timeout", () =>
+    Effect.gen(function* () {
+      const lines: Lines = [];
+      const fiber = yield* Effect.forkChild(
+        statusesOf(
+          [
+            entry(Plugin.define(A, { setup: reporting(lines, A.name, "a is wrong") })),
+            entry(
+              Plugin.define(B, {
+                setup: () =>
+                  Hooks.on(KernelApi.hooks["start-check"], () => Effect.never, {
+                    stage: "extend",
+                  }),
+              }),
+            ),
+            entry(Plugin.define(C, { setup: reporting(lines, C.name, "c is wrong") })),
+          ],
+          lines,
+        ).pipe(Effect.provide(warnings([]))),
+      );
+      yield* settle;
+      yield* TestClock.adjust("10 seconds");
+      expect(refusal(yield* Fiber.await(fiber))).toMatchObject({
+        _tag: "StartRefused",
+        problems: [
+          { plugins: [A.name], message: "a is wrong" },
+          { plugins: [C.name], message: "c is wrong" },
+        ],
       });
     }),
   );

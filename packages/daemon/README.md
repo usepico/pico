@@ -6,4 +6,4 @@ Owns: the `pico/daemon` plugin, the line `pico-daemon ready` it prints once the 
 
 Rules for other plugins:
 
-- The daemon exits 79 when a `pico/kernel/start-check` handler left a problem, and writes the problems to `state/start-refused.json`, written whole or not at all and removed first, so an older refusal is never shown. `daemon --restricted` reads that file for the reason its user plugins are off, and starts no user plugin.
+- The daemon exits 79 when a `pico/kernel/start-check` handler left a problem, and writes the problems to `state/start-refused.json`, with mode 0600, replaced by rename or else overwritten in place. `daemon --restricted` reads that file for the reason its user plugins are off, and starts no user plugin.

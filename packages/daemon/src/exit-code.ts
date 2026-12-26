@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import type * as Runtime from "effect/Runtime";
 import * as Host from "@usepico/host";
+import type { StartProblem } from "@usepico/kernel-api";
 import { HomeLocked } from "./home-lock.ts";
 import { NoHomedir } from "./homedir.ts";
 import { Restart } from "./restart.ts";
@@ -45,7 +46,7 @@ export const teardown: Runtime.Teardown = (exit, onExit) =>
       : failureCode(Cause.squash(exit.cause)),
   );
 
-const refusal = ({ problems }: Host.StartRefused) =>
+export const refusal = ({ problems }: { readonly problems: ReadonlyArray<StartProblem> }) =>
   [
     `pico-daemon: the start was refused, ${problems.length === 1 ? "1 problem" : `${problems.length} problems`}:`,
     ...problems.map(({ message }) => `pico-daemon:   ${oneLine(message)}`),

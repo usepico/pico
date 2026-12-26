@@ -132,7 +132,7 @@ describe("pico start, stop, restart and status", () => {
   );
 
   it.live(
-    "start lists each plugin that a problem turned off in the start of the daemon that runs, a line each, and a reason that spans lines on as many, also when pico runs already and after a restart, and none that pico.toml turns off",
+    "start lists each plugin that a problem turned off in the start of the daemon that runs, a line each, and a plugin whose reason spans lines on a line of its own with the reason below, also when pico runs already and after a restart, and none that pico.toml turns off",
     () =>
       Effect.gen(function* () {
         const { home, run } = yield* homeWith(built);
@@ -154,8 +154,9 @@ describe("pico start, stop, restart and status", () => {
           code: 0,
           list: [
             "2 plugins are off:",
-            `  @me/bare          ${bare}`,
-            '  user/plugins/odd  package.json: "two',
+            `  @me/bare  ${bare}`,
+            "  user/plugins/odd",
+            '    package.json: "two',
             '    lines" is not a valid npm package name',
             "",
           ],

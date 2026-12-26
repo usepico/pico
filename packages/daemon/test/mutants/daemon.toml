@@ -226,7 +226,7 @@ catcher = { test = 'packages/runtime/src/stop.large.test.ts', harness = 'vitest-
 id = 'daemon: pico/daemon is missing from the builtins'
 file = 'packages/daemon/src/builtins.ts'
 find = '''
-  { package: "@usepico/daemon", definition: daemonPlugin(restart, started) },
+  { package: "@usepico/daemon", definition: daemonPlugin(restart, started, refuseStart) },
 '''
 replace = ''
 catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = "boots an empty home with pico's own plugins: reports each on but pico/relay, which is off by default, a client finds pico/server through the home's data dir, and creating a session loads pi-natives, writing no addon into the home and nothing under ~/.omp" }
@@ -363,14 +363,14 @@ find = '''
 replace = '''
 
 '''
-catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = 'start lists each plugin that a problem turned off in the start of the daemon that runs, a line each, and a reason that spans lines on as many, also when pico runs already and after a restart, and none that pico.toml turns off' }
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = 'start lists each plugin that a problem turned off in the start of the daemon that runs, a line each, and a plugin whose reason spans lines on a line of its own with the reason below, also when pico runs already and after a restart, and none that pico.toml turns off' }
 
 [[mutant]]
 id = 'daemon: pico start hears of the plugins pico.toml turned off too'
 file = 'packages/daemon/src/plugins-off.ts'
 find = ' && status.problem'
 replace = ''
-catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = 'start lists each plugin that a problem turned off in the start of the daemon that runs, a line each, and a reason that spans lines on as many, also when pico runs already and after a restart, and none that pico.toml turns off' }
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = 'start lists each plugin that a problem turned off in the start of the daemon that runs, a line each, and a plugin whose reason spans lines on a line of its own with the reason below, also when pico runs already and after a restart, and none that pico.toml turns off' }
 
 [[mutant]]
 id = 'daemon: a refused start exits 1'
@@ -381,10 +381,17 @@ catcher = { test = 'packages/runtime/src/start-check.large.test.ts', harness = '
 
 [[mutant]]
 id = 'daemon: a refused start hands no problems to the restricted start'
-file = 'packages/daemon/src/daemon.ts'
-find = 'defect instanceof Host.StartRefused ? writeRefusal(home, defect.problems) : Effect.void'
+file = 'packages/daemon/src/restart.ts'
+find = 'value.problems.length > 0 ? refuseStart(value.problems) : Effect.void'
 replace = 'Effect.void'
 catcher = { test = 'packages/runtime/src/start-check.large.test.ts', harness = 'vitest-large', title = "runs again with only pico's own plugins, which lists the user plugins as off with the problem, loads none of them, and a restart after the fix starts them all, without a second restricted start" }
+
+[[mutant]]
+id = 'daemon: a refused start whose cleanup never returns does not exit'
+file = 'packages/daemon/src/start-refused.ts'
+find = 'process.exit(ExitCode.startRefused);'
+replace = ''
+catcher = { test = 'packages/runtime/src/start-check.large.test.ts', harness = 'vitest-large', title = "ends with exit 79 and starts the restricted daemon when a plugin's cleanup never returns" }
 
 [[mutant]]
 id = 'daemon: daemon --restricted loads the user plugins'
@@ -394,11 +401,18 @@ replace = 'undefined'
 catcher = { test = 'packages/runtime/src/start-check.large.test.ts', harness = 'vitest-large', title = "runs again with only pico's own plugins, which lists the user plugins as off with the problem, loads none of them, and a restart after the fix starts them all, without a second restricted start" }
 
 [[mutant]]
-id = 'daemon: a newer refusal that cannot be written leaves the older one'
+id = 'daemon: a newer refusal is not written in place when the state directory takes no new file'
 file = 'packages/daemon/src/start-refused.ts'
-find = 'yield* fs.remove(file, { force: true });'
-replace = ''
-catcher = { test = 'packages/daemon/src/start-refused.test.ts', title = "never show an older refusal's problems when the newer one cannot be written" }
+find = 'Effect.catch(() => fs.writeFileString(file, text)),'
+replace = 'Effect.catch(() => Effect.void),'
+catcher = { test = 'packages/daemon/src/start-refused.test.ts', title = "replace an older refusal even when the state directory takes no new file" }
+
+[[mutant]]
+id = 'daemon: the refusal file takes the umask mode'
+file = 'packages/daemon/src/start-refused.ts'
+find = 'text, { mode: 0o600 }'
+replace = 'text'
+catcher = { test = 'packages/daemon/src/start-refused.test.ts', title = "are readable by the owner only" }
 
 [[mutant]]
 id = 'daemon: the reason runs the problems together'
@@ -406,3 +420,17 @@ file = 'packages/daemon/src/start-refused.ts'
 find = '...problems.map(({ message }) => bullet(message)),'
 replace = 'bullet(problems.map(({ message }) => message).join("; ")),'
 catcher = { test = 'packages/daemon/src/start-refused.test.ts', title = "are the reason, one line each, with how to try again, and a newer refusal replaces them" }
+
+[[mutant]]
+id = 'start: a reason that spans lines is printed as one line'
+file = 'packages/daemon/src/plugins-off-text.ts'
+find = 'lines: linesOf(reason),'
+replace = 'lines: [reason],'
+catcher = { test = 'packages/daemon/src/plugins-off-text.test.ts', title = "keeps the relative indent of a reason that spans lines, below the plugin's name" }
+
+[[mutant]]
+id = 'start: plugins that share a reason are listed one by one'
+file = 'packages/daemon/src/plugins-off-text.ts'
+find = 'Map.groupBy(plugins, ({ reason }) => reason)'
+replace = 'Map.groupBy(plugins, ({ package: pkg }) => pkg)'
+catcher = { test = 'packages/daemon/src/plugins-off-text.test.ts', title = "names the plugins that share a reason on one line, with the reason indented below" }

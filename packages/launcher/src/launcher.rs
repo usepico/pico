@@ -66,6 +66,7 @@ impl Phase {
 struct Pick {
     version: Version,
     attempt: Option<u32>,
+    restricted: bool,
 }
 
 struct Launcher {
@@ -125,7 +126,7 @@ pub fn run(home: PathBuf, timing: Timing) -> u8 {
         launches: 0,
         quit: None,
     };
-    let first = launcher.pick(&json).map(|pick| (pick, false));
+    let first = launcher.pick(&json);
     drop(json);
     let code = launcher.supervise(first, &events);
     launcher.clear_running();
@@ -147,11 +148,13 @@ fn choose(state: &mut State) -> Option<(Pick, Option<Staged>)> {
             Pick {
                 version: staged.version.clone(),
                 attempt: Some(staged.attempts),
+                restricted: false,
             }
         }
         None => Pick {
             version: current,
             attempt: None,
+            restricted: false,
         },
     };
     state.running = Some(pick.version.clone());
@@ -163,7 +166,7 @@ fn is_last(attempt: Option<u32>) -> bool {
 }
 
 impl Launcher {
-    fn supervise(&mut self, first: Result<(Pick, bool), Error>, events: &Receiver<Event>) -> u8 {
+    fn supervise(&mut self, first: Result<Pick, Error>, events: &Receiver<Event>) -> u8 {
         let mut phase = match self.start(first) {
             Continue(phase) => phase,
             Break(code) => return code,
@@ -227,16 +230,20 @@ impl Launcher {
     fn spawn(&mut self, restricted: bool) -> ControlFlow<u8, Phase> {
         let picked = launch_json::lock(&self.home, launch_json::LOCK_WAIT)
             .and_then(|lock| self.pick(&lock))
-            .map(|pick| (pick, restricted));
+            .map(|pick| Pick {
+                restricted: restricted && pick.attempt.is_none(),
+                ..pick
+            });
         self.start(picked)
     }
 
-    fn start(&mut self, picked: Result<(Pick, bool), Error>) -> ControlFlow<u8, Phase> {
-        let (Pick { version, attempt }, restricted) = match picked {
-            Ok((pick, restricted)) => {
-                let restricted = restricted && pick.attempt.is_none();
-                (pick, restricted)
-            }
+    fn start(&mut self, picked: Result<Pick, Error>) -> ControlFlow<u8, Phase> {
+        let Pick {
+            version,
+            attempt,
+            restricted,
+        } = match picked {
+            Ok(pick) => pick,
             Err(error @ Error::Invalid(_)) => {
                 self.output.note(format!("pico-launcher: {error}"));
                 return Break(exit::CONFIG);

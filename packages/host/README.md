@@ -15,4 +15,4 @@ Rules for other plugins:
 - A plugin's settings are its `[plugins."<package>"]` table in `pico.toml`, without `enabled`. A plugin that sets `defaultEnabled: false` starts only with `enabled = true`.
 - Edit a plugin while pico is stopped, or restart after it: a lazy `import()` in a running plugin loads the edited file.
 - Code outside a plugin finds the plugin's files under `<home>/data/<package>/`, as the desktop app finds `@usepico/server`'s `server.json`.
-- With `userPluginsOff`, no folder in `user/plugins/` is read, checked or imported: each is off for that reason, or for what `pico.toml` chose for it.
+- With `userPluginsOff`, no folder in `user/plugins/` is type-checked, imported or given a page half: each is off for that reason, or for what `pico.toml` chose for it. Each folder's `package.json` is still read, for its package name.

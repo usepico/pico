@@ -55,15 +55,26 @@ describe("the problems a refused start hands to the restricted start", () => {
     }).pipe(Effect.provide(BunFileSystem.layer), Effect.scoped),
   );
 
-  it.effect("never show an older refusal's problems when the newer one cannot be written", () =>
+  it.effect("replace an older refusal even when the state directory takes no new file", () =>
     Effect.gen(function* () {
       const dir = yield* home;
       const fs = yield* FileSystem.FileSystem;
       yield* writeRefusal(dir, [problem("old problem")]);
-      expect(yield* reasonAfter(dir)).toContain("old problem");
-      yield* fs.makeDirectory(`${dir}/state/start-refused.json.${process.pid}`);
+      yield* fs.chmod(`${dir}/state`, 0o555);
       yield* writeRefusal(dir, [problem("new problem")]);
-      expect(yield* reasonAfter(dir)).toBe(general);
+      yield* fs.chmod(`${dir}/state`, 0o755);
+      const reason = yield* reasonAfter(dir);
+      expect(reason).toContain("new problem");
+      expect(reason).not.toContain("old problem");
+    }).pipe(Effect.provide(BunFileSystem.layer), Effect.scoped),
+  );
+
+  it.effect("are readable by the owner only", () =>
+    Effect.gen(function* () {
+      const dir = yield* home;
+      const fs = yield* FileSystem.FileSystem;
+      yield* writeRefusal(dir, [problem("a is wrong")]);
+      expect((yield* fs.stat(`${dir}/state/start-refused.json`)).mode & 0o777).toBe(0o600);
     }).pipe(Effect.provide(BunFileSystem.layer), Effect.scoped),
   );
 });

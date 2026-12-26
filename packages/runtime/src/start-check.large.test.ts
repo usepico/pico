@@ -19,14 +19,14 @@ const shared = sharedRelease();
 
 const message = 'tool "read" is in both pico/files and me/notes';
 
-const reporting = (problem: boolean): Folder => ({
+const reporting = (problem: boolean, hangingCleanup = false): Folder => ({
   "package.json": manifest("@me/notes"),
   "src/index.ts": `import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Hooks, KernelApi, Plugin, PluginName } from "@usepico/kernel-api";
 export default Plugin.define(Plugin.api("me/notes", {}), {
   setup: () =>
-    ${
+    ${hangingCleanup ? "Effect.andThen(Effect.addFinalizer(() => Effect.never), " : ""}${
       problem
         ? `Hooks.on(
       KernelApi.hooks["start-check"],
@@ -43,7 +43,7 @@ export default Plugin.define(Plugin.api("me/notes", {}), {
       { stage: "extend" },
     )`
         : "Effect.void"
-    },
+    }${hangingCleanup ? ")" : ""},
 });
 `,
 });
@@ -91,7 +91,8 @@ describe("a start that a plugin refuses", () => {
           [
             "pico is running: launcher pid <pid>, daemon pid <pid>, version <version>",
             "2 plugins are off:",
-            "  @me/imports, @me/notes  pico runs without user plugins because its start with them was refused:",
+            "  @me/imports, @me/notes",
+            "    pico runs without user plugins because its start with them was refused:",
             `    - ${message}`,
             "    Fix the problem, then run `pico restart` to try a normal start again.",
             "",
@@ -130,7 +131,8 @@ describe("a start that a plugin refuses", () => {
         const { home, run, status } = yield* homeWith(built, "plain", shared());
         yield* written(home, { notes: reporting(true) });
         expect((yield* run(["start"])).code).toBe(0);
-        const restricted = status().launcher?.daemon?.pid ?? 0;
+        const restricted = status().launcher?.daemon?.pid;
+        if (restricted === undefined) throw new Error("the restricted daemon has no pid");
         process.kill(restricted, "SIGKILL");
         const log = yield* waitFor("the second restricted start", () => {
           const lines = events(
@@ -215,5 +217,24 @@ describe("a start that a plugin refuses", () => {
         expect(json(provider.bodies.at(-1))).toContain("the answer is 42");
       }).pipe(Effect.scoped),
     240_000,
+  );
+
+  it.live(
+    "ends with exit 79 and starts the restricted daemon when a plugin's cleanup never returns",
+    () =>
+      Effect.gen(function* () {
+        const { home, run } = yield* homeWith(built, "plain", shared());
+        yield* written(home, { notes: reporting(true, true) });
+        const started = yield* run(["start"]);
+        expect(started.code).toBe(0);
+        expect(started.stdout).toContain(message);
+        expect(events(yield* launchLog(home))).toEqual([
+          "event=spawn",
+          "event=exit code=79",
+          "event=spawn restricted=true",
+          "event=ready",
+        ]);
+      }).pipe(Effect.scoped),
+    180_000,
   );
 });

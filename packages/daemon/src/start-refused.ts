@@ -1,7 +1,9 @@
+import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 import { StartProblem } from "@usepico/kernel-api";
+import { ExitCode, refusal } from "./exit-code.ts";
 
 const Refusal = Schema.Struct({ problems: Schema.Array(StartProblem) });
 
@@ -10,17 +12,43 @@ const File = Schema.fromJsonString(Refusal);
 const fileOf = (home: string) => `${home}/state/start-refused.json`;
 
 // The restricted daemon is a new process. This file is how it learns what the refused daemon found.
-// The old file goes first, so a refusal whose write fails never shows an older one's problems.
+// A state directory that cannot take a new file still lets the file be overwritten in place. A write
+// that fails halfway leaves a file that does not parse, and the general reason applies.
 export const writeRefusal = (home: string, problems: ReadonlyArray<StartProblem>) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const file = fileOf(home);
-    yield* fs.remove(file, { force: true });
     yield* fs.makeDirectory(`${home}/state`, { recursive: true });
+    const text = yield* Schema.encodeEffect(File)({ problems });
     const partial = `${file}.${process.pid}`;
-    yield* fs.writeFileString(partial, yield* Schema.encodeEffect(File)({ problems }));
-    yield* fs.rename(partial, file);
+    yield* Effect.gen(function* () {
+      yield* fs.writeFileString(partial, text, { mode: 0o600 });
+      yield* fs.rename(partial, file);
+    }).pipe(
+      Effect.tapError(() => fs.remove(partial, { force: true }).pipe(Effect.ignore)),
+      Effect.catch(() => fs.writeFileString(file, text)),
+    );
   }).pipe(Effect.ignore({ log: true }));
+
+// pico-launcher kills a daemon that is not ready 90 seconds after it started, and starts it normally
+// again. A refused start must end with exit 79 before that, also when a plugin's cleanup never returns.
+const cleanupMillis = 10_000;
+
+// Runs when the start-check hook is finished with problems, before the kernel cleans up the plugins.
+export const refuseStart =
+  (home: string, fs: FileSystem.FileSystem) => (problems: ReadonlyArray<StartProblem>) =>
+    writeRefusal(home, problems).pipe(
+      Effect.provideService(FileSystem.FileSystem, fs),
+      Effect.andThen(
+        Effect.sync(() =>
+          setTimeout(() => {
+            Effect.runSync(Console.error(refusal({ problems })));
+            process.exit(ExitCode.startRefused);
+          }, cleanupMillis),
+        ),
+      ),
+      Effect.asVoid,
+    );
 
 const how = "Fix the problem, then run `pico restart` to try a normal start again.";
 
@@ -30,7 +58,7 @@ export const withoutUserPlugins = (home: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const text = yield* fs.readFileString(fileOf(home));
-    const { problems } = yield* Schema.decodeUnknownEffect(File)(text);
+    const { problems } = yield* Schema.decodeEffect(File)(text);
     return [
       "pico runs without user plugins because its start with them was refused:",
       ...problems.map(({ message }) => bullet(message)),

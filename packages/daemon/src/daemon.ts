@@ -2,6 +2,7 @@ import * as Console from "effect/Console";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as ChildProcess from "effect/process/ChildProcess";
@@ -16,7 +17,7 @@ import { ExitCode, reported } from "./exit-code.ts";
 import { holdHomeLock } from "./home-lock.ts";
 import { userHome } from "./homedir.ts";
 import { Restart } from "./restart.ts";
-import { withoutUserPlugins, writeRefusal } from "./start-refused.ts";
+import { refuseStart, withoutUserPlugins } from "./start-refused.ts";
 
 type Stop = "restart" | "launcher gone";
 
@@ -66,6 +67,7 @@ export const daemon = (
   Effect.gen(function* () {
     yield* holdHomeLock(home);
     const homedir = yield* userHome;
+    const fs = yield* FileSystem.FileSystem;
     const stop = yield* Deferred.make<Stop>();
     yield* Effect.forkScoped(Effect.andThen(launcherGone, Deferred.succeed(stop, "launcher gone")));
     const scope = yield* Effect.scope;
@@ -82,13 +84,9 @@ export const daemon = (
           homedir,
           release,
           version,
-          plugins: builtins(Effect.asVoid(restart), Deferred.await(started)),
+          plugins: builtins(Effect.asVoid(restart), Deferred.await(started), refuseStart(home, fs)),
           ...(userPluginsOff === undefined ? {} : { userPluginsOff }),
         }),
-      ).pipe(
-        Effect.tapDefect((defect) =>
-          defect instanceof Host.StartRefused ? writeRefusal(home, defect.problems) : Effect.void,
-        ),
       );
       const report = Context.get(host, Host.Report);
       const { page, plugins } = report;

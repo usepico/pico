@@ -6,7 +6,7 @@ import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { type ConnectionState, ConnectionStatus } from "@usepico/ui-page/api";
-import type { ImportBundle, OpenRequest } from "@usepico/ui-page/front-end";
+import { type ImportBundle, type OpenRequest, shownTabs } from "@usepico/ui-page/front-end";
 import { deviceDbAt } from "@usepico/ui-page/testing";
 import { FrontEnd } from "@usepico/ui-mobile/front-end";
 import { StackStore } from "@usepico/ui-mobile/stack-store";
@@ -47,6 +47,7 @@ export const launched = (
         store: Layer.succeedContext(store),
         importBundle,
         requests: yield* Queue.unbounded<OpenRequest>(),
+        tabs: yield* shownTabs,
       }).pipe(Layer.provide(Layer.succeed(WhichPico, which))),
     );
     const states = yield* Queue.unbounded<ConnectionState>();

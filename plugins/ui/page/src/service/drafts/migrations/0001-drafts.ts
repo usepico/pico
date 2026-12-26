@@ -19,6 +19,10 @@ export default Effect.gen(function* () {
   bytes BLOB NOT NULL,
   PRIMARY KEY (pico, session, image)
 ) STRICT`;
+  yield* sql`CREATE TABLE IF NOT EXISTS device_last_models (
+  pico TEXT PRIMARY KEY,
+  model TEXT NOT NULL
+) STRICT`;
   yield* sql`CREATE TRIGGER IF NOT EXISTS device_drafts_updated AFTER UPDATE ON device_drafts BEGIN
   DELETE FROM device_draft_images
   WHERE pico = new.pico AND session = new.session AND image NOT IN (

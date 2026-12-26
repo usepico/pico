@@ -11,6 +11,7 @@ import type { Entry, SessionId } from "@usepico/transcript/api";
 import {
   Daemon,
   type DaemonFailed,
+  type Draft,
   Entries,
   EntriesFailed,
   EntriesLoading,
@@ -91,9 +92,14 @@ export const EntriesLive = (pico: string) =>
 
       const open = new Set<LiveCopy>();
       const known = new Set<SessionId>();
+      const grown = yield* SubscriptionRef.make(0);
+      const learn = (sessions: ReadonlyArray<SessionId>) => {
+        const added = sessions.filter((session) => !known.has(session));
+        for (const session of added) known.add(session);
+        return added.length === 0 ? Effect.void : SubscriptionRef.update(grown, (n) => n + 1);
+      };
       // Deleted sessions whose rows the database would not remove.
       const unremoved = new Set<SessionId>();
-      const grown = yield* SubscriptionRef.make(0);
       const held = table.sessions.pipe(
         Effect.catch((error) =>
           Effect.as(Effect.logWarning("the stored conversations could not be read", error), []),
@@ -104,16 +110,8 @@ export const EntriesLive = (pico: string) =>
         }),
       );
 
-      // pico also answers gone for an id it never had, whose draft stays. A session with a row here was
-      // in pico, and the row goes last, so a removal that stops halfway starts again on the next
-      // connection.
       const forget = (sessions: ReadonlyArray<SessionId>) =>
-        table.sessions.pipe(
-          Effect.flatMap((stored) =>
-            drafts.forget(stored.filter((session) => sessions.includes(session))),
-          ),
-          Effect.andThen(table.forget(sessions)),
-        );
+        Effect.andThen(drafts.forget(sessions), table.forget(sessions));
 
       const lost = (sessions: ReadonlyArray<SessionId>) =>
         turn(
@@ -138,6 +136,11 @@ export const EntriesLive = (pico: string) =>
             });
           }),
         );
+
+      // A draft without a start is of a session that was in pico, so gone alone decides when it goes.
+      const learnDrafts = (all: ReadonlyArray<Draft>) =>
+        learn(all.flatMap(({ session, start }) => (start === null ? [session] : [])));
+      yield* drafts.all.pipe(Stream.runForEach(learnDrafts), Effect.forkScoped);
 
       yield* SubscriptionRef.changes(grown).pipe(
         Stream.switchMap(() =>
@@ -170,10 +173,7 @@ export const EntriesLive = (pico: string) =>
               ),
               (copy) => Effect.sync(() => open.delete(copy)),
             );
-            if (!known.has(session)) {
-              known.add(session);
-              yield* SubscriptionRef.update(grown, (count) => count + 1);
-            }
+            yield* learn([session]);
             const input = Stream.fromEffect(
               Effect.flatMap(copy.start, (after) => encoded(outline, { session, after })),
             );
@@ -200,11 +200,16 @@ export const EntriesLive = (pico: string) =>
           }),
       });
 
+      // pico answers Deleted for a session it does not have yet, and a reader that got that never gets the
+      // session, so each waits until the session was started.
+      const copyOf = (session: SessionId) =>
+        Effect.andThen(drafts.started(session), RcMap.get(copies, session));
+
       return Entries.of({
         of: (session) =>
           Stream.unwrap(
             Effect.gen(function* () {
-              const copy = yield* RcMap.get(copies, session);
+              const copy = yield* copyOf(session);
               const { held, changes } = yield* copy.read<ReadonlyArray<Entry>>(
                 table.all,
                 (entries) => entries,
@@ -218,7 +223,7 @@ export const EntriesLive = (pico: string) =>
         latest: (session, kind) =>
           Stream.unwrap(
             Effect.gen(function* () {
-              const copy = yield* RcMap.get(copies, session);
+              const copy = yield* copyOf(session);
               const { held, changes } = yield* copy.read<Entry | null>(
                 (id) => table.latest(id, kind),
                 (entries) => entries.findLast((entry) => entry.kind === kind) ?? null,
@@ -240,7 +245,7 @@ export const EntriesLive = (pico: string) =>
           ),
         load: (session, seqs) =>
           Stream.unwrap(
-            Effect.map(RcMap.get(copies, session), (copy) => {
+            Effect.map(copyOf(session), (copy) => {
               const wanted = Arr.dedupe(seqs);
               const answer = Effect.gen(function* () {
                 const entries = yield* daemon.call(details, { session, seqs: wanted });

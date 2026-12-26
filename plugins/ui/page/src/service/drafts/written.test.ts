@@ -3,12 +3,15 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Scheduler from "effect/Scheduler";
+import { SessionId } from "@usepico/transcript/api";
+import { WorkspaceId } from "@usepico/workspaces/api";
 import {
   allOf,
   deviceFile,
   ids,
   openDrafts,
   png,
+  reload,
   s1,
   s2,
   textOf,
@@ -89,6 +92,55 @@ describe("a wait for the drafts to be written", () => {
   );
 
   it.effect(
+    "ends once what the user chose, discarded and brought back in the drafts of new sessions is stored, and the model chosen last",
+    () =>
+      Effect.gen(function* () {
+        const file = yield* deviceFile;
+        const window = yield* openDrafts(file);
+        const { drafts, sql, stored, written } = window;
+        const s3 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4T3");
+        const s4 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4T4");
+        const demo = WorkspaceId.make("01KDVDNA006WS0A7AS7VS1W0W1");
+        const site = WorkspaceId.make("01KDVDNA006WS0A7AS7VS1W0W2");
+        const fable = { provider: "acme", model: "fable", effort: "high" };
+        for (const session of [s1, s2, s3]) {
+          yield* drafts.begin(session, demo);
+          yield* drafts.attach(session, [png("a.png", session)]);
+        }
+        yield* drafts.discard(s3);
+        yield* written;
+        const busy = yield* Deferred.make<void>();
+        yield* sql.withTransaction(Deferred.await(busy)).pipe(Effect.forkScoped);
+        yield* Effect.yieldNow;
+        yield* drafts.update(s1, (draft) => ({
+          ...draft,
+          start: { workspace: site, model: fable },
+        }));
+        yield* drafts.discard(s2);
+        yield* drafts.restore(s3);
+        yield* drafts.begin(s4, site);
+        yield* drafts.chose(fable);
+        const waiting = yield* Effect.forkChild(written);
+        yield* stored;
+        expect(waiting.pollUnsafe()).toBeUndefined();
+        yield* Deferred.succeed(busy, undefined);
+        yield* Fiber.join(waiting);
+        yield* window.close;
+
+        const next = yield* openDrafts(file);
+        const all = (yield* allOf(next)) ?? [];
+        expect(all.map(({ session, start }) => [session, start])).toStrictEqual([
+          [s1, { workspace: site, model: fable }],
+          [s3, { workspace: demo, model: null }],
+          [s4, { workspace: site, model: null }],
+        ]);
+        expect(yield* textOf(next, s3, all[1]?.images[0])).toBe(`image/png: ${s3}`);
+        expect(yield* next.images).toHaveLength(2);
+        expect((yield* next.drafts.begin(s2, demo)).start?.model).toStrictEqual(fable);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
     "tries again what could not be stored before, and ends when it fails again, with what can be stored stored",
     () =>
       Effect.gen(function* () {
@@ -117,6 +169,46 @@ describe("a wait for the drafts to be written", () => {
         yield* written;
         expect((yield* rows).join()).toContain("hello");
         expect(yield* images).toHaveLength(3);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "tries again to store the model chosen last, which the page that reloads hands over too while the database is busy",
+    () =>
+      Effect.gen(function* () {
+        const file = yield* deviceFile;
+        const window = yield* openDrafts(file);
+        const { drafts, sql, stored } = window;
+        const workspace = WorkspaceId.make("01KDVDNA006WS0A7AS7VS1W0W1");
+        const [low, high] = ["low", "high"].map((effort) => ({
+          provider: "acme",
+          model: "fable",
+          effort,
+        }));
+        if (low === undefined || high === undefined) return;
+        const nextModel = Effect.gen(function* () {
+          const next = yield* openDrafts(file);
+          return (yield* next.drafts.begin(s1, workspace)).start?.model;
+        });
+        const busy = yield* Deferred.make<void>();
+        yield* sql.withTransaction(Deferred.await(busy)).pipe(Effect.forkScoped);
+        yield* Effect.yieldNow;
+        yield* drafts.chose(high);
+        yield* drafts.chose(low);
+        yield* stored;
+        yield* reload(window, file);
+        expect(yield* nextModel).toStrictEqual(low);
+
+        const other = yield* openDrafts(file);
+        yield* other.sql`CREATE TRIGGER full BEFORE INSERT ON device_last_models
+          BEGIN SELECT RAISE(ABORT, 'the disk is full'); END`;
+        yield* other.drafts.chose(high);
+        yield* other.stored;
+        yield* other.sql`DROP TRIGGER full`;
+        expect(other.leave()).toHaveLength(1);
+        yield* other.written;
+        expect(other.leave()).toStrictEqual([]);
+        expect(yield* nextModel).toStrictEqual(high);
       }).pipe(Effect.scoped),
   );
 

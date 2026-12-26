@@ -1,115 +1,26 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "@effect/vitest";
-import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
-import * as Layer from "effect/Layer";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
-import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
-import * as Feature from "effect/ui/Feature";
-import * as Query from "effect/ui/Query";
-import * as Html from "effect/ui/html/Html";
-import * as TodoUi from "@acme/todo/ui";
-import { Daemon, Layout, UiPlugin } from "@usepico/ui/client";
-import { memoryDrafts, noEntries } from "@usepico/ui/testing";
-import { LayoutStore } from "@usepico/ui-desktop/front-end";
-import { showLayout } from "@usepico/ui-desktop/layout";
-import { LayoutLive, type OpenRequest, type Plugin, Plugins } from "@usepico/ui-page/front-end";
-
-const home = { _tag: "Home", serverDir: "/home/a/server" } as const;
-const layoutKey = `${home.serverDir}/pico/ui/layout`;
-
-// The todo fixture's ui module as a loaded Plugin, over a Daemon that never answers.
-const todo = Effect.map(
-  Layer.build(
-    TodoUi.default.features.pipe(
-      Layer.provide(
-        Layer.mergeAll(
-          Query.layer(),
-          Layer.succeed(UiPlugin.Loaded, { changes: Stream.never }),
-          noEntries,
-          memoryDrafts(),
-          LayoutLive(Effect.runSync(Queue.unbounded<OpenRequest>())),
-          Layer.succeed(Daemon, {
-            call: () => Effect.never,
-            subscribe: () => Stream.never,
-          } as never),
-        ),
-      ),
-    ),
-  ),
-  (context): Plugin => ({
-    _tag: "Loaded",
-    plugin: "acme/todo" as Plugin["plugin"],
-    sha256: "a".repeat(64) as Plugin["sha256"],
-    context,
-    replaces: Context.empty(),
-    tabs: TodoUi.default.tabs,
-    sidebars: TodoUi.default.sidebars,
-    hooks: [],
-    stylesheet: "",
-    hold: Effect.succeed(true),
-  }),
-);
-
-// Its props decode from {} to defaults, and encode a number as a string.
-class Greeting extends Feature.Service<Greeting>()("acme/greet/hello", {
-  props: Schema.Struct({
-    name: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed("anonymous"))),
-    times: Schema.FiniteFromString.pipe(Schema.withDecodingDefaultKey(Effect.succeed("1"))),
-  }),
-}) {}
-
-// Listed in the greet plugin's tabs without UiPlugin.define's type, which would reject it.
-class Letter extends Feature.Service<Letter>()("acme/greet/letter", {
-  props: Schema.Struct({ to: Schema.String }),
-}) {}
-
-const Hello = Html.component({
-  name: "Hello",
-  props: Greeting.props,
-  model: Schema.Struct({}),
-  message: Schema.Never,
-}).make({
-  init: () => ({}),
-  update: ($) => $.model,
-  view: (h) => h.p(`Hello ${h.props.name}`),
-});
-
-const greeting = Effect.map(Layer.build(Greeting.toLayer(Hello)), (context): Plugin => ({
-  _tag: "Loaded",
-  plugin: "acme/greet" as Plugin["plugin"],
-  sha256: "b".repeat(64) as Plugin["sha256"],
-  context,
-  replaces: Context.empty(),
-  tabs: [Greeting, Letter],
-  sidebars: [Greeting, Letter],
-  hooks: [],
-  stylesheet: "",
-  hold: Effect.succeed(true),
-}));
-
-// Shows the window's layout in a fresh document until the returned close, over the device store of
-// the caller's context, carrying out the requests offered to the returned requests.
-const showWith = (
-  lists: (plugins: ReadonlyArray<Plugin>) => Stream.Stream<ReadonlyArray<Plugin>>,
-) =>
-  Effect.gen(function* () {
-    const requests = yield* Queue.unbounded<OpenRequest>();
-    const plugins = [yield* todo, yield* greeting];
-    const scope = yield* Scope.make();
-    document.body.replaceChildren();
-    const container = document.createElement("div");
-    document.body.append(container);
-    yield* showLayout(container, requests).pipe(
-      Effect.provideService(Plugins, Plugins.of({ plugins: lists(plugins) })),
-      Scope.provide(scope),
-    );
-    return { container, requests, plugins, close: Scope.close(scope, Exit.void) };
-  });
+import { Layout } from "@usepico/ui/client";
+import type { OpenRequest, Plugin } from "@usepico/ui-page/front-end";
+import {
+  Greeting,
+  deviceStore,
+  entriesIn,
+  hello,
+  layoutKey,
+  pick,
+  settled,
+  show,
+  showWith,
+  shownIn,
+  stored,
+  todoList,
+} from "../../../test/spaces.ts";
 
 // What the window's layout is asked when a component in no tab runs the Layout.open command.
 const requestOf = (command: { readonly args: unknown }): OpenRequest => ({
@@ -121,25 +32,6 @@ const requestOf = (command: { readonly args: unknown }): OpenRequest => ({
     }),
   )(command.args),
   caller: null,
-});
-
-const show = showWith((plugins) => Stream.make(plugins));
-
-const settled = (check: () => boolean) =>
-  Effect.yieldNow.pipe(Effect.repeat({ until: check, times: 1_000 }));
-
-// Each Space's title, the current one marked, and each Panel of the current Space as its tabs.
-const shownIn = (container: HTMLElement) => ({
-  spaces: [...container.querySelectorAll(".pico-space-title")].map(
-    (title) => `${title.textContent}${title.getAttribute("aria-pressed") === "true" ? " *" : ""}`,
-  ),
-  panels: [
-    ...container.querySelectorAll(
-      ".pico-space-dock:not([hidden]) .dv-groupview:not(.dv-edge-group)",
-    ),
-  ].map((group) =>
-    [...group.querySelectorAll(".dv-tab")].map((tab) => tab.getAttribute("aria-label")),
-  ),
 });
 
 // The current Space's sidebar as its name and text, null while none is in view.
@@ -166,17 +58,6 @@ const nameIn = (container: HTMLElement) =>
     ".pico-space-dock:not([hidden]) .pico-sidebar:not([hidden]) > button",
   );
 
-// The entries of the menu shown last, a checked one marked.
-const entriesIn = (container: HTMLElement) =>
-  [...container.querySelectorAll('[role="menu"] button')].map(
-    (item) => `${item.textContent}${item.getAttribute("aria-checked") === "true" ? " *" : ""}`,
-  );
-
-const pick = (container: HTMLElement, label: string) =>
-  [...container.querySelectorAll<HTMLElement>('[role="menu"] button')]
-    .find((item) => item.textContent === label)
-    ?.click();
-
 const press = (keys: KeyboardEventInit) => {
   const event = new KeyboardEvent("keydown", {
     key: "b",
@@ -196,20 +77,7 @@ const platform = (name: "MacIntel" | "Win32") =>
     () => Effect.sync(() => Reflect.deleteProperty(navigator, "platform")),
   );
 
-const [todoList, hello] = ["acme/todo/list", "acme/greet/hello"];
-
 const savedLayout = Effect.flatMap(KeyValueStore.KeyValueStore, (store) => store.get(layoutKey));
-
-// Waits until the device store holds a layout that check accepts.
-const stored = (check: (layout: string) => boolean) =>
-  Effect.gen(function* () {
-    const store = yield* KeyValueStore.KeyValueStore;
-    yield* Effect.andThen(Effect.yieldNow, store.get(layoutKey)).pipe(
-      Effect.repeat({ until: (json) => json !== undefined && check(json), times: 1_000 }),
-    );
-  });
-
-const deviceStore = LayoutStore.layer(home).pipe(Layer.provideMerge(KeyValueStore.layerMemory));
 
 const emptyDock =
   '{"grid":{"root":{"type":"branch","data":[{"type":"leaf","data":{"views":[],"id":"1"},"size":100}],"size":100},"width":100,"height":100,"orientation":"HORIZONTAL"},"panels":{},"activeGroup":"1"}';
@@ -220,10 +88,6 @@ const unreadables = [
   `{"current":"space-9","spaces":[{"id":"space-1","title":"Space 2","dock":${emptyDock},"recent":[]}]}`,
   '{"current":"space-1","spaces":[{"id":"space-1","title":"Space 2","dock":{"grid":{},"panels":{}},"recent":[]}]}',
 ];
-
-// happy-dom has no popover; the menu only needs the calls to exist.
-HTMLElement.prototype.showPopover = () => {};
-HTMLElement.prototype.hidePopover = () => {};
 
 describe("the window's layout", () => {
   it.effect(

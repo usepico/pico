@@ -2,7 +2,6 @@ import * as Arr from "effect/Array";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
-import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -18,8 +17,9 @@ import * as Feature from "effect/ui/Feature";
 import * as Query from "effect/ui/Query";
 import * as QueryPersistence from "effect/ui/QueryPersistence";
 import { UiApi } from "@usepico/ui/api";
-import { Daemon, Drafts, Entries, Layout, type UiHook, UiPlugin } from "@usepico/ui/client";
+import { Daemon, Drafts, Entries, Layout, Tabs, type UiHook, UiPlugin } from "@usepico/ui/client";
 import { Connection } from "./connection.ts";
+import { leaseOn } from "./lease.ts";
 import { loadedFrom } from "./loaded.ts";
 
 // What the window reads of a Feature a plugin lists in its tabs or sidebars. Feature.Any takes no
@@ -34,6 +34,7 @@ export type Plugin =
       readonly context: Context.Context<never>;
       readonly replaces: Context.Context<never>;
       readonly tabs: ReadonlyArray<OfferedFeature>;
+      readonly openers: Stream.Stream<ReadonlyArray<UiPlugin.Opener>>;
       readonly sidebars: ReadonlyArray<OfferedFeature>;
       readonly hooks: ReadonlyArray<UiHook.Handler>;
       readonly stylesheet: string;
@@ -86,41 +87,6 @@ const checked = (bundle: Bundle) => (text: string) =>
 const notLoaded = (bundle: Bundle) => (problem: string) =>
   `the ui module of ${bundle.plugin} failed to load: ${problem}`;
 
-// The roots of a plugin hold its layer; once the plugin has left the list no new root may, and the
-// layer closes after the last root let go, so no root runs on a closed layer.
-const leaseOn = (scope: Scope.Closeable) =>
-  Effect.map(Deferred.make<void>(), (idle) => {
-    let listed = true;
-    let holders = 0;
-    const settle = Effect.suspend(() =>
-      !listed && holders === 0 ? Deferred.succeed(idle, undefined) : Effect.void,
-    );
-    return {
-      hold: Effect.acquireRelease(
-        Effect.sync(() => {
-          if (listed) holders += 1;
-          return listed;
-        }),
-        (held) =>
-          held
-            ? Effect.andThen(
-                Effect.sync(() => {
-                  holders -= 1;
-                }),
-                settle,
-              )
-            : Effect.void,
-      ),
-      leave: Effect.andThen(
-        Effect.sync(() => {
-          listed = false;
-        }),
-        settle,
-      ),
-      close: Effect.andThen(Deferred.await(idle), Scope.close(scope, Exit.void)),
-    };
-  });
-
 // scripts/build-plugin.ts exports the CSS of the CSS Modules a ./ui imports under this name.
 const stylesheetOf = (exports: unknown) =>
   Predicate.hasProperty(exports, "pico/ui/stylesheet") &&
@@ -171,7 +137,8 @@ export class Plugins extends Context.Service<
             Drafts,
             Entries,
             Layout,
-          )(yield* Effect.context<Daemon | Drafts | Entries | Layout>()),
+            Tabs,
+          )(yield* Effect.context<Daemon | Drafts | Entries | Layout | Tabs>()),
           loadedFrom(published),
         );
         const daemon = yield* Daemon;
@@ -202,12 +169,18 @@ export class Plugins extends Context.Service<
             const ui = uiPluginOf(bundle.plugin, exports);
             if (typeof ui === "string") return yield* Effect.fail(ui);
             const scope = yield* Scope.fork(outer, "sequential");
-            const [context, replaces] = yield* Effect.flatMap(
+            const [context, replaces, openers] = yield* Effect.flatMap(
               Layer.buildWithScope(queriesOf(bundle, store), scope),
               (queries) => {
                 const built = (layer: Layer.Layer<never, never, UiPlugin.Services>) =>
                   Layer.buildWithScope(layer, scope).pipe(Effect.provideContext(queries));
-                return Effect.all([built(ui.features), built(ui.replaces)]);
+                return Effect.all([
+                  built(ui.features),
+                  built(ui.replaces),
+                  Effect.succeed(
+                    Stream.provideContext(ui.openers, Context.merge(services, queries)),
+                  ),
+                ]);
               },
             ).pipe(
               Effect.setContext(services),
@@ -228,6 +201,7 @@ export class Plugins extends Context.Service<
               context,
               replaces,
               tabs: ui.tabs,
+              openers,
               sidebars: ui.sidebars,
               hooks: ui.hooks,
               stylesheet: stylesheetOf(exports),

@@ -1,6 +1,9 @@
+import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import * as Feature from "effect/ui/Feature";
+import type { UiPlugin } from "@usepico/ui/client";
 import { element } from "./element.ts";
 import { chooseFeatures } from "./service/chosen.ts";
 import type { OfferedFeature, Plugin } from "./service/plugins.ts";
@@ -39,21 +42,60 @@ const offered = (features: ReadonlyArray<OfferedFeature>): ReadonlyArray<Tab> =>
 export const sidebarsOf = (plugins: ReadonlyArray<Plugin>): ReadonlyArray<Tab> =>
   plugins.flatMap((plugin) => (plugin._tag === "Loaded" ? offered(plugin.sidebars) : []));
 
-// What the window says about the Features it chose, then each Feature a plugin offers as a tab, in
-// plugin list order, and why a plugin whose ui module did not load offers none.
-const tabRows = (
-  plugins: ReadonlyArray<Plugin>,
-  choose: (feature: string, props: unknown) => void,
-): ReadonlyArray<Row> => {
-  const rows = plugins.flatMap((plugin): ReadonlyArray<Row> =>
-    plugin._tag === "Broken"
-      ? [{ _tag: "Note", tone: "problem", text: plugin.problem }]
-      : offered(plugin.tabs).map(({ feature, props }) => ({
-          _tag: "Item",
-          label: feature,
-          choose: () => choose(feature, props),
-        })),
+// What the + menu offers: the plugins, and their openers in plugin list order.
+interface Offer {
+  readonly plugins: ReadonlyArray<Plugin>;
+  readonly openers: ReadonlyArray<UiPlugin.Opener>;
+}
+
+// The openers of a plugin until they fail, which leaves the menu the entries of the others.
+const openersOf = ({ plugin, openers, hold }: Extract<Plugin, { readonly _tag: "Loaded" }>) =>
+  Stream.concat(Stream.succeed<Offer["openers"]>([]), openers).pipe(
+    Stream.map((all) =>
+      all.map(({ label, open }): UiPlugin.Opener => ({
+        label,
+        open: (panel) =>
+          Effect.tapDefect(
+            Effect.scoped(Effect.flatMap(hold, (held) => (held ? open(panel) : Effect.interrupt))),
+            (defect) => Effect.logWarning(`${plugin} could not open "${label}"`, defect),
+          ),
+      })),
+    ),
+    Stream.catchCause((cause) =>
+      Stream.fromEffect(Effect.as(Effect.logWarning(`the openers of ${plugin} failed`, cause), [])),
+    ),
   );
+
+// The offer of each list, again after each change of its openers.
+export const offersOf = <E, R>(lists: Stream.Stream<ReadonlyArray<Plugin>, E, R>) =>
+  Stream.switchMap(lists, (plugins) =>
+    Stream.zipLatestAll(
+      ...plugins.flatMap((plugin) => (plugin._tag === "Loaded" ? [openersOf(plugin)] : [])),
+      Stream.succeed<Offer["openers"]>([]),
+    ).pipe(Stream.map((each): Offer => ({ plugins, openers: each.flat() }))),
+  );
+
+// What the window says about the Features it chose, then each opener, then each Feature a plugin offers
+// as a tab, in plugin list order, and why a plugin whose ui module did not load offers none.
+const tabRows = (
+  { plugins, openers }: Offer,
+  choose: (open: UiPlugin.Opener["open"]) => void,
+): ReadonlyArray<Row> => {
+  const item = ({ label, open }: UiPlugin.Opener): Row => ({
+    _tag: "Item",
+    label,
+    choose: () => choose(open),
+  });
+  const rows = [
+    ...openers.map(item),
+    ...plugins.flatMap((plugin): ReadonlyArray<Row> =>
+      plugin._tag === "Broken"
+        ? [{ _tag: "Note", tone: "problem", text: plugin.problem }]
+        : offered(plugin.tabs).map((tab) =>
+            item({ label: tab.feature, open: () => Effect.succeed(tab) }),
+          ),
+    ),
+  ];
   return [
     ...chooseFeatures(plugins).notices.map((text): Row => ({ _tag: "Note", tone: "notice", text })),
     ...(rows.length > 0
@@ -70,8 +112,8 @@ export const makeMenu = (parent: HTMLElement) => {
   menu.setAttribute("role", "menu");
   menu.popover = "auto";
   parent.append(menu);
-  let plugins: ReadonlyArray<Plugin> = [];
-  let rowsOf: (plugins: ReadonlyArray<Plugin>) => ReadonlyArray<Row> = () => [];
+  let offer: Offer = { plugins: [], openers: [] };
+  let rowsOf: (offer: Offer) => ReadonlyArray<Row> = () => [];
   let anchor: HTMLElement | undefined;
   const margin = 4;
   const place = () => {
@@ -109,7 +151,7 @@ export const makeMenu = (parent: HTMLElement) => {
   };
   const render = () => {
     const focused = menu.contains(document.activeElement) ? document.activeElement : null;
-    const rows = rowsOf(plugins);
+    const rows = rowsOf(offer);
     if (rows.length === 0 && anchor !== undefined) menu.hidePopover();
     menu.replaceChildren(...rows.map(drawn));
     place();
@@ -126,12 +168,12 @@ export const makeMenu = (parent: HTMLElement) => {
     menu.querySelector("button")?.focus();
   };
   return {
-    update: (list: ReadonlyArray<Plugin>) => {
-      plugins = list;
+    update: (next: Offer) => {
+      offer = next;
       render();
     },
-    show: (button: HTMLElement, chosen: (feature: string, props: unknown) => void) =>
-      open(button, (list) => tabRows(list, chosen)),
+    show: (button: HTMLElement, chosen: (open: UiPlugin.Opener["open"]) => void) =>
+      open(button, (offered) => tabRows(offered, chosen)),
     showRows: (button: HTMLElement, rows: () => ReadonlyArray<Row>) => open(button, rows),
     hide: () => menu.hidePopover(),
   };

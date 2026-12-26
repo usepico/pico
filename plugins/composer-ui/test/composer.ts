@@ -29,7 +29,7 @@ import {
   Layout,
   UiPlugin,
 } from "@usepico/ui/client";
-import { memoryDrafts } from "@usepico/ui/testing";
+import { memoryDrafts, memoryTabs } from "@usepico/ui/testing";
 import type { Element as DomElement, Window } from "happy-dom";
 
 const Root = Html.component({
@@ -147,6 +147,7 @@ export const openWindow = (
       Layer.succeed(Daemon, double.daemon),
       Layer.succeed(Entries, double.entries),
       drafts,
+      memoryTabs(),
       Layout.toLayer(() => Effect.void),
       Layer.succeed(UiPlugin.Loaded, { changes: Stream.never }),
     );

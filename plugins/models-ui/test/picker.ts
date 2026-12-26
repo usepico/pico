@@ -20,8 +20,8 @@ import type { ModelRef, ModelsApi } from "@usepico/models/api";
 import { ModelPicker } from "@usepico/models-ui/api";
 import { modelsUi } from "@usepico/models-ui/testing";
 import { Entry, SessionId } from "@usepico/transcript/api";
-import { Daemon, type DaemonFailed, Entries, Layout, UiPlugin } from "@usepico/ui/client";
-import { memoryDrafts } from "@usepico/ui/testing";
+import { Daemon, type DaemonFailed, Drafts, Entries, Layout, UiPlugin } from "@usepico/ui/client";
+import { memoryDrafts, memoryTabs } from "@usepico/ui/testing";
 import type {
   Element as DomElement,
   HTMLElement as DomHtmlElement,
@@ -130,7 +130,9 @@ export const picoDouble = Effect.gen(function* () {
     "pico/models/list": list,
     "pico/loop/set-model": setModel,
   };
+  const drafts = yield* Layer.build(memoryDrafts());
   return {
+    drafts: Context.get(drafts, Drafts),
     daemon: Daemon.of({
       call: ((action: { readonly name: string }, input: never) =>
         Effect.flatMap(SubscriptionRef.get(online), (connected) =>
@@ -189,7 +191,8 @@ export const show = (pico: Effect.Success<typeof picoDouble>, session = s1) =>
       ),
       Layer.succeed(Daemon, pico.daemon),
       Layer.succeed(Entries, pico.entries),
-      memoryDrafts(),
+      Layer.succeed(Drafts, pico.drafts),
+      memoryTabs(),
       Layout.toLayer(() => Effect.void),
       Layer.succeed(UiPlugin.Loaded, { changes: Stream.never }),
     );

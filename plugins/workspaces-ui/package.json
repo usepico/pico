@@ -13,11 +13,13 @@
     "@usepico/sessions": "workspace:*",
     "@usepico/transcript": "workspace:*",
     "@usepico/ui": "workspace:*",
+    "@usepico/ulid": "workspace:*",
     "@usepico/workspaces": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {
     "@usepico/kernel": "workspace:*",
+    "@usepico/loop": "workspace:*",
     "happy-dom": "catalog:"
   }
 }

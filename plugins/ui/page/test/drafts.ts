@@ -69,6 +69,16 @@ export const openDrafts = (file: string, pico = "a/") =>
     };
   });
 
+// Closes the window as a reload does: the worker still runs what the page handed it as it went.
+export const reload = (window: Window, file: string) =>
+  Effect.gen(function* () {
+    const last = window.leave();
+    yield* window.close;
+    const database = yield* Layer.build(Layer.orDie(deviceDbAt(file)));
+    const sql = Context.get(database, SqlClient.SqlClient);
+    for (const statement of last) yield* sql.unsafe(...statement.compile());
+  }).pipe(Effect.scoped);
+
 export type Window = Effect.Success<ReturnType<typeof openDrafts>>;
 
 export const textOf = ({ drafts }: Window, session: SessionId, image: DraftImage | undefined) =>

@@ -4,7 +4,12 @@ import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
 import * as BrowserHost from "effect/ui/html/BrowserHost";
 import { Theme } from "@usepico/ui/client";
-import type { DeviceStore, ImportBundle, OpenRequest } from "@usepico/ui-page/front-end";
+import {
+  type DeviceStore,
+  type ImportBundle,
+  type OpenRequest,
+  shownTabs,
+} from "@usepico/ui-page/front-end";
 import { registerColors, showTheme, writeTokens } from "@usepico/ui-page/theme";
 import { launchIn } from "../launch.ts";
 import { showLayout } from "./layout/spaces.ts";
@@ -32,10 +37,10 @@ export const launchWindow = ({
   const written = writeTokens(document.documentElement, Theme.defaults);
   Layer.launch(
     Layer.unwrap(
-      Effect.map(Queue.unbounded<OpenRequest>(), (requests) =>
+      Effect.map(Effect.all([Queue.unbounded<OpenRequest>(), shownTabs]), ([requests, tabs]) =>
         Layer.mergeAll(
           BrowserHost.mount(Shell, {}, root),
-          Layer.effectDiscard(showLayout(layout, requests)),
+          Layer.effectDiscard(showLayout(layout, requests, tabs)),
           Layer.effectDiscard(showTheme(document.documentElement, written)),
         ).pipe(
           Layer.provide(
@@ -45,6 +50,7 @@ export const launchWindow = ({
               store,
               importBundle,
               requests,
+              tabs,
             }),
           ),
         ),

@@ -1,0 +1,185 @@
+// Shows the window's Spaces in a happy-dom document, over the todo fixture and a plugin with a greeting, and
+// reads what a person sees of them.
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Layer from "effect/Layer";
+import * as KeyValueStore from "effect/persistence/KeyValueStore";
+import * as Queue from "effect/Queue";
+import * as Schema from "effect/Schema";
+import * as Scope from "effect/Scope";
+import * as Stream from "effect/Stream";
+import * as Feature from "effect/ui/Feature";
+import * as Query from "effect/ui/Query";
+import * as Html from "effect/ui/html/Html";
+import * as TodoUi from "@acme/todo/ui";
+import { Daemon, type ShownTabs, UiPlugin } from "@usepico/ui/client";
+import { memoryDrafts, noEntries, memoryTabs } from "@usepico/ui/testing";
+import { LayoutStore } from "@usepico/ui-desktop/front-end";
+import { showLayout } from "@usepico/ui-desktop/layout";
+import {
+  LayoutLive,
+  type OpenRequest,
+  type Plugin,
+  Plugins,
+  shownTabs,
+} from "@usepico/ui-page/front-end";
+
+const home = { _tag: "Home", serverDir: "/home/a/server" } as const;
+export const layoutKey = `${home.serverDir}/pico/ui/layout`;
+
+// The todo fixture's ui module as a loaded Plugin, over a Daemon that never answers.
+const todo = Effect.map(
+  Layer.build(
+    TodoUi.default.features.pipe(
+      Layer.provide(
+        Layer.mergeAll(
+          Query.layer(),
+          Layer.succeed(UiPlugin.Loaded, { changes: Stream.never }),
+          noEntries,
+          memoryDrafts(),
+          memoryTabs(),
+          LayoutLive(Effect.runSync(Queue.unbounded<OpenRequest>())),
+          Layer.succeed(Daemon, {
+            call: () => Effect.never,
+            subscribe: () => Stream.never,
+          } as never),
+        ),
+      ),
+    ),
+  ),
+  (context): Plugin => ({
+    _tag: "Loaded",
+    plugin: "acme/todo" as Plugin["plugin"],
+    sha256: "a".repeat(64) as Plugin["sha256"],
+    context,
+    replaces: Context.empty(),
+    tabs: TodoUi.default.tabs,
+    openers: Stream.empty,
+    sidebars: TodoUi.default.sidebars,
+    hooks: [],
+    stylesheet: "",
+    hold: Effect.succeed(true),
+  }),
+);
+
+// Its props decode from {} to defaults, and encode a number as a string.
+export class Greeting extends Feature.Service<Greeting>()("acme/greet/hello", {
+  props: Schema.Struct({
+    name: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed("anonymous"))),
+    times: Schema.FiniteFromString.pipe(Schema.withDecodingDefaultKey(Effect.succeed("1"))),
+  }),
+}) {}
+
+// Listed in the greet plugin's tabs without UiPlugin.define's type, which would reject it.
+class Letter extends Feature.Service<Letter>()("acme/greet/letter", {
+  props: Schema.Struct({ to: Schema.String }),
+}) {}
+
+const Hello = Html.component({
+  name: "Hello",
+  props: Greeting.props,
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: ($) => $.model,
+  view: (h) =>
+    h.div(
+      h.p(`Hello ${h.props.name}`),
+      h.input.attrs({ "aria-label": "Greeting", "data-autofocus": "" }),
+    ),
+});
+
+const greeting = Effect.map(Layer.build(Greeting.toLayer(Hello)), (context): Plugin => ({
+  _tag: "Loaded",
+  plugin: "acme/greet" as Plugin["plugin"],
+  sha256: "b".repeat(64) as Plugin["sha256"],
+  context,
+  replaces: Context.empty(),
+  tabs: [Greeting, Letter],
+  openers: Stream.empty,
+  sidebars: [Greeting, Letter],
+  hooks: [],
+  stylesheet: "",
+  hold: Effect.succeed(true),
+}));
+
+// Shows the window's layout in a fresh document until the returned close, over the device store of
+// the caller's context, carrying out the requests offered to the returned requests.
+export const showWith = (
+  lists: (plugins: ReadonlyArray<Plugin>) => Stream.Stream<ReadonlyArray<Plugin>>,
+) =>
+  Effect.gen(function* () {
+    const requests = yield* Queue.unbounded<OpenRequest>();
+    const plugins = [yield* todo, yield* greeting];
+    const scope = yield* Scope.make();
+    document.body.replaceChildren();
+    const container = document.createElement("div");
+    document.body.append(container);
+    const tabs = yield* shownTabs;
+    const told: Array<ShownTabs> = [];
+    yield* Stream.runForEach(Stream.fromPubSub(tabs), (each) =>
+      Effect.sync(() => told.push(each)),
+    ).pipe(Effect.forkScoped);
+    yield* showLayout(container, requests, tabs).pipe(
+      Effect.provideService(
+        Plugins,
+        Plugins.of({
+          plugins: lists(plugins),
+        }),
+      ),
+      Scope.provide(scope),
+    );
+    return { container, requests, plugins, tabs, told, close: Scope.close(scope, Exit.void) };
+  });
+
+export const show = showWith((plugins) => Stream.make(plugins));
+
+export const settled = (check: () => boolean) =>
+  Effect.yieldNow.pipe(Effect.repeat({ until: check, times: 1_000 }));
+
+// Each Space's title, the current one marked, and each Panel of the current Space as its tabs.
+export const shownIn = (container: HTMLElement) => ({
+  spaces: [...container.querySelectorAll(".pico-space-title")].map(
+    (title) => `${title.textContent}${title.getAttribute("aria-pressed") === "true" ? " *" : ""}`,
+  ),
+  panels: [
+    ...container.querySelectorAll(
+      ".pico-space-dock:not([hidden]) .dv-groupview:not(.dv-edge-group)",
+    ),
+  ].map((group) =>
+    [...group.querySelectorAll(".dv-tab")].map((tab) => tab.getAttribute("aria-label")),
+  ),
+});
+
+// The entries of the menu shown last, a checked one marked.
+export const entriesIn = (container: HTMLElement) =>
+  [...container.querySelectorAll('[role="menu"] button')].map(
+    (item) => `${item.textContent}${item.getAttribute("aria-checked") === "true" ? " *" : ""}`,
+  );
+
+export const pick = (container: HTMLElement, label: string) =>
+  [...container.querySelectorAll<HTMLElement>('[role="menu"] button')]
+    .find((item) => item.textContent === label)
+    ?.click();
+
+export const [todoList, hello] = ["acme/todo/list", "acme/greet/hello"];
+
+// Waits until the device store holds a layout that check accepts.
+export const stored = (check: (layout: string) => boolean) =>
+  Effect.gen(function* () {
+    const store = yield* KeyValueStore.KeyValueStore;
+    yield* Effect.andThen(Effect.yieldNow, store.get(layoutKey)).pipe(
+      Effect.repeat({ until: (json) => json !== undefined && check(json), times: 1_000 }),
+    );
+  });
+
+export const deviceStore = LayoutStore.layer(home).pipe(
+  Layer.provideMerge(KeyValueStore.layerMemory),
+);
+
+// happy-dom has no popover; the menu only needs the calls to exist.
+HTMLElement.prototype.showPopover = () => {};
+HTMLElement.prototype.hidePopover = () => {};
+Object.assign(navigator, { userActivation: { isActive: false } });

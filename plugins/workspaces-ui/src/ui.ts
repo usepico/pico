@@ -1,12 +1,17 @@
+import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Stream from "effect/Stream";
+import type * as Query from "effect/ui/Query";
 import { SessionsApi } from "@usepico/sessions/api";
 import { type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { Daemon, type DaemonFailed, UiPlugin } from "@usepico/ui/client";
 import { type Workspace, WorkspacesApi } from "@usepico/workspaces/api";
 import { SessionTree, WorkspacesUi } from "./api.ts";
+import { conversationOf, discardLeft, hasWorkspace, newSession } from "./new-session.ts";
 import type { SessionLists } from "./tree.ts";
-import { Lists, Tree } from "./ui/tree.ts";
+import { draftRows, Lists } from "./ui/draft-rows.ts";
+import { commands, discarded, Tree } from "./ui/tree.ts";
 
 const failedText = (failed: DaemonFailed) =>
   failed._tag === "Failed" ? failed.message : failed.reason;
@@ -51,8 +56,36 @@ const lists = Lists.toLayer(
   }),
 );
 
+// An open menu draws its entries anew for each list of them, and a press that is under way is lost, so
+// only the first workspace and the last bring another list.
+const openers = Stream.unwrap(
+  Effect.gen(function* () {
+    const open = yield* newSession;
+    const cache = yield* Effect.context<Query.Cache>();
+    const opener: UiPlugin.Opener = {
+      label: "New session",
+      open: (panel) =>
+        Effect.flatMap(open(panel), (session) =>
+          // The last workspace went as the user pressed, so nothing opens.
+          session === null ? Effect.interrupt : Effect.succeed(conversationOf(session)),
+        ).pipe(Effect.provideContext(cache)),
+    };
+    return Lists.changes({}).pipe(
+      Stream.map((lists) =>
+        hasWorkspace(AsyncResult.getOrElse(lists, () => null)?.workspaces ?? []),
+      ),
+      Stream.changes,
+      Stream.map((offered) => (offered ? [opener] : [])),
+    );
+  }),
+).pipe(Stream.provide(lists));
+
 export default UiPlugin.define(WorkspacesUi, {
-  features: SessionTree.toLayer(Tree).pipe(Layer.provide(lists)),
+  features: SessionTree.toLayer(Tree).pipe(
+    Layer.provide([Layer.provideMerge(Layer.merge(draftRows, commands), lists), discarded]),
+    Layer.merge(Layer.effectDiscard(Effect.forkScoped(discardLeft))),
+  ),
+  openers,
   sidebars: [SessionTree],
   tabs: [SessionTree],
 });

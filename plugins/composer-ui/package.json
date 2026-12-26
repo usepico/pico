@@ -12,10 +12,12 @@
     "@usepico/images": "workspace:*",
     "@usepico/kernel-api": "workspace:*",
     "@usepico/loop": "workspace:*",
+    "@usepico/models": "workspace:*",
     "@usepico/models-ui": "workspace:*",
     "@usepico/transcript": "workspace:*",
     "@usepico/ui": "workspace:*",
     "@usepico/ulid": "workspace:*",
+    "@usepico/workspaces": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

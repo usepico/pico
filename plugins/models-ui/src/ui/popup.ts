@@ -31,9 +31,9 @@ const emptyText = (list: List, query: string) => {
   });
 };
 
-const hintOf = (asked: ListedModel | undefined, current: ModelRef) => {
+const hintOf = (asked: ListedModel | undefined, current: ModelRef | null) => {
   if (asked === undefined) return "↑↓ model · ←→ effort · ↵ select";
-  return current.effort === undefined
+  return current?.effort === undefined
     ? `Pick an effort for ${asked.name}.`
     : `${asked.name} has no ${effortLabel(current.effort)} effort. Pick one to switch.`;
 };
@@ -109,7 +109,7 @@ export const popup = (
                     ambiguous: ambiguous.has(each),
                     level: levelOf(each, open.levels, current),
                     active: each === active,
-                    chosen: sameModel(each, current),
+                    chosen: current !== null && sameModel(each, current),
                   }),
                 ),
               ),

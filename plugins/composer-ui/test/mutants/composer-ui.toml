@@ -145,12 +145,8 @@ catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'are each r
 [[mutant]]
 id = 'composer-ui: an image without a text is not sent'
 file = 'plugins/composer-ui/src/ui/draft.ts'
-find = '''
-text === "" && draft.images.length === 0
-'''
-replace = '''
-text === ""
-'''
+find = '(text === "" && draft.images.length === 0)'
+replace = 'text === ""'
 catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'go without a text, and a text of only spaces beside them goes as an empty one' }
 
 [[mutant]]
@@ -607,3 +603,114 @@ file = 'plugins/composer-ui/src/ui/uploadable.ts'
 find = '? Effect.fail(refused("could not be read"))'
 replace = '? Effect.succeed(new Uint8Array())'
 catcher = { test = 'plugins/composer-ui/src/drafts.test.ts', title = 'says which image of a message can no longer be read, and keeps the rest to retry' }
+
+[[mutant]]
+id = "composer-ui: an image of a session pico does not have is added to pico/images at once"
+file = 'plugins/composer-ui/src/ui/drafts.ts'
+find = 'start === null ? images : []'
+replace = 'start === undefined ? [] : images'
+catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = "goes once pico has the session in the draft's workspace with its model, and then its images, which stay on the device until that" }
+
+[[mutant]]
+id = "composer-ui: a first message goes without making its session"
+file = 'plugins/composer-ui/src/ui/sending.ts'
+find = '''
+        yield* start(session);
+'''
+replace = ''
+catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = "goes once pico has the session in the draft's workspace with its model, and then its images, which stay on the device until that" }
+
+[[mutant]]
+id = "composer-ui: a first message's images are added before pico has the session"
+file = 'plugins/composer-ui/src/ui/sending.ts'
+find = '''
+          Stream.filter(isStarted(session)),
+'''
+replace = ''
+catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = "goes once pico has the session in the draft's workspace with its model, and then its images, which stay on the device until that" }
+
+[[mutant]]
+id = "composer-ui: a message can be sent without a model"
+file = 'plugins/composer-ui/src/ui/draft.ts'
+find = 'needsModel(draft) || ('
+replace = '('
+catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = "waits for a model, on Send and on Enter, and both say so, which ends once one is chosen" }
+
+[[mutant]]
+id = "composer-ui: Send looks usable without a model"
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'disabled: noModel === undefined ? undefined : "",'
+replace = ''
+catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = "waits for a model, on Send and on Enter, and both say so, which ends once one is chosen" }
+
+[[mutant]]
+id = "composer-ui: the message field does not say why nothing is sent without a model"
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = '''
+                  "aria-label": "Message",
+                  "aria-describedby": noModel,
+'''
+replace = '''
+                  "aria-label": "Message",
+'''
+catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = "waits for a model, on Send and on Enter, and both say so, which ends once one is chosen" }
+
+[[mutant]]
+id = "composer-ui: a model chosen while pico makes the session is lost"
+file = 'plugins/composer-ui/src/ui/starting.ts'
+find = 'model !== null && Equal.equals(draft.start?.model, model) ? { ...draft, start: null } : draft'
+replace = 'model !== undefined ? { ...draft, start: null } : draft'
+catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = "goes to the model chosen last, also when the user changes it while pico makes the session and again while pico changes it" }
+
+[[mutant]]
+id = "composer-ui: a session that was there keeps another model than its draft"
+file = 'plugins/composer-ui/src/ui/starting.ts'
+find = 'created._tag === "Created" ? model : null'
+replace = 'model'
+catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = "finds its session once pico lists it, though no answer of its making ever came, and is sent only by a Retry" }
+
+[[mutant]]
+id = "composer-ui: a draft stays in the workspace pico refused for another one"
+file = 'plugins/composer-ui/src/ui/starting.ts'
+find = 'if (opened._tag === "SessionInOtherWorkspace")'
+replace = 'if (opened._tag === undefined)'
+catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = "keeps its draft when pico refuses the workspace or the model, says why, and goes with the ones chosen then" }
+
+[[mutant]]
+id = "composer-ui: a session whose making was never answered stays a draft"
+file = 'plugins/composer-ui/src/ui/drafts.ts'
+find = '''
+    yield* Effect.forkScoped(startListed(start));
+'''
+replace = ''
+catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = "finds its session once pico lists it, though no answer of its making ever came, and is sent only by a Retry" }
+
+[[mutant]]
+id = "composer-ui: a session is made again while it is being made"
+file = 'plugins/composer-ui/src/ui/starting.ts'
+find = '''
+draft.messages.length > 0 && !isSending(draft)'''
+replace = '''
+draft.messages.length > 0'''
+catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = "goes to the model chosen last, also when the user changes it while pico makes the session and again while pico changes it" }
+
+[[mutant]]
+id = "composer-ui: the message field of a new session does not ask for the focus"
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'draft.start === null ? undefined : ""'
+replace = 'undefined'
+catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = "a message field asks for the focus only while pico does not have the session" }
+
+[[mutant]]
+id = "composer-ui: a draft goes back to pico's workspace without a word"
+file = 'plugins/composer-ui/src/ui/starting.ts'
+find = 'message.state._tag === "Sending" ? message : { ...message, state: inOther }'
+replace = 'message'
+catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = "says that pico has its session in another workspace than the one chosen meanwhile, also when nobody retried, and then goes there" }
+
+[[mutant]]
+id = "composer-ui: a message on its way is shown as failed when the one before it fails"
+file = 'plugins/composer-ui/src/ui/starting.ts'
+find = 'message.state._tag === "Sending" ? message : { ...message, state: inOther }'
+replace = '({ ...message, state: inOther })'
+catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = "says so of the message it failed for, and not of one sent after it that is still on its way" }

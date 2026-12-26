@@ -45,22 +45,28 @@ catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'groups eac
 [[mutant]]
 id = "workspaces-ui: each clicked session opens another tab"
 file = 'plugins/workspaces-ui/src/ui/tree.ts'
-find = '$.run(Layout.open(Conversation, { session }, { where })),'
-replace = '$.run(Layout.open(Conversation, { session }, { where: "tab" })),'
+find = '''
+.run(Layout.open(Conversation, { session }, { where })),
+    ClickedNew'''
+replace = '''
+.run(
+        Layout.open(Conversation, { session }, { where: "tab" }),
+      ),
+    ClickedNew'''
 catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = "opens a clicked session's conversation in the place of the last one shown" }
 
 [[mutant]]
 id = "workspaces-ui: a click with the Mod key opens in the place of the last conversation"
 file = 'plugins/workspaces-ui/src/ui/tree.ts'
-find = 'if (isMod(keys)) return TreeMessage.ClickedSession({ session, where: "beside" });'
-replace = 'if (isMod(keys)) return TreeMessage.ClickedSession({ session, where: "reuse" });'
+find = 'return message({ where: "beside" });'
+replace = 'return message({ where: "reuse" });'
 catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = "opens the conversation of a session clicked with Command on a Mac, or with Control elsewhere, beside the one in use, and nothing on Control+click on a Mac" }
 
 [[mutant]]
 id = "workspaces-ui: Control+click on a Mac opens the session"
 file = 'plugins/workspaces-ui/src/ui/tree.ts'
-find = 'return keys.ctrl ? undefined : TreeMessage'
-replace = 'return TreeMessage'
+find = 'return keys.ctrl ? undefined : message'
+replace = 'return message'
 catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = "opens the conversation of a session clicked with Command on a Mac, or with Control elsewhere, beside the one in use, and nothing on Control+click on a Mac" }
 
 [[mutant]]
@@ -158,3 +164,223 @@ file = 'plugins/workspaces-ui/src/ui.ts'
 find = '  sidebars: [SessionTree],'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/session-tree.large.test.ts', harness = 'vitest-large', title = "opens in a tab beside the sidebar that offers the tree, then in the place of the last conversation, whose draft and image are there again after a click back, whichever tab has focus, and takes no other tab's place, the tree's own in a Panel included" }
+
+[[mutant]]
+id = "workspaces-ui: an empty draft is a row"
+file = 'plugins/workspaces-ui/src/tree.ts'
+find = 'draft.start === null || isBlank(draft)'
+replace = 'draft.start === null'
+catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "is a row above the sessions of its workspace, newest first, named by the first line of its text or its images, unless it is empty or of a session pico has, and stands apart once its workspace is not open" }
+
+[[mutant]]
+id = "workspaces-ui: drafts are listed oldest first"
+file = 'plugins/workspaces-ui/src/tree.ts'
+find = 'a.id < b.id ? 1 : -1'
+replace = 'a.id < b.id ? -1 : 1'
+catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "is a row above the sessions of its workspace, newest first, named by the first line of its text or its images, unless it is empty or of a session pico has, and stands apart once its workspace is not open" }
+
+[[mutant]]
+id = "workspaces-ui: a draft of images has no name"
+file = 'plugins/workspaces-ui/src/tree.ts'
+find = '?? `${count} ${count === 1 ? "image" : "images"}`'
+replace = '?? `${count === 1 ? "" : ""}`'
+catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "is a row above the sessions of its workspace, newest first, named by the first line of its text or its images, unless it is empty or of a session pico has, and stands apart once its workspace is not open" }
+
+[[mutant]]
+id = "workspaces-ui: a draft of a workspace that is not open has no row"
+file = 'plugins/workspaces-ui/src/tree.ts'
+find = 'return homeless.length === 0'
+replace = 'return homeless.length < 9'
+catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "is a row above the sessions of its workspace, newest first, named by the first line of its text or its images, unless it is empty or of a session pico has, and stands apart once its workspace is not open" }
+
+[[mutant]]
+id = "workspaces-ui: New is offered without a workspace"
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = 'value.workspaces.length === 0'
+replace = 'value.workspaces.length < 0'
+catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "is a row above the sessions of its workspace, newest first, named by the first line of its text or its images, unless it is empty or of a session pico has, and stands apart once its workspace is not open" }
+
+[[mutant]]
+id = "workspaces-ui: a session on its way has no row until the lists have it"
+file = 'plugins/workspaces-ui/src/tree.ts'
+find = '(draft === undefined ? node.sending : draft.start === null) &&'
+replace = 'draft === undefined && node.id === "" &&'
+catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "is one row all the way of its first message, from the draft to the session, whatever comes first, and cannot be discarded on that way" }
+
+[[mutant]]
+id = "workspaces-ui: a session on its way shows twice once the lists have it"
+file = 'plugins/workspaces-ui/src/tree.ts'
+find = 'const unlisted = drafts.filter((node) => !isListed(lists, node));'
+replace = 'const unlisted = drafts;'
+catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "is one row when pico has its session though this device never heard of it, and leaves none when that session is deleted before the lists had it" }
+
+[[mutant]]
+id = "workspaces-ui: a draft on its way comes back once its session is deleted"
+file = 'plugins/workspaces-ui/src/tree.ts'
+find = '(lists === null || !isListed(lists, node))'
+replace = '(lists === null || node !== null)'
+catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "is one row all the way of its first message, from the draft to the session, whatever comes first, and cannot be discarded on that way" }
+
+[[mutant]]
+id = "workspaces-ui: the row of a session deleted at once stays"
+file = 'plugins/workspaces-ui/src/tree.ts'
+find = '!gone.has(node.id) &&'
+replace = '(gone.has(node.id) || node !== null) &&'
+catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "is one row when pico has its session though this device never heard of it, and leaves none when that session is deleted before the lists had it" }
+
+[[mutant]]
+id = "workspaces-ui: a draft on its way can be discarded"
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = '''
+      !sending &&
+'''
+replace = '''
+      sending !== undefined &&
+'''
+catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "is one row all the way of its first message, from the draft to the session, whatever comes first, and cannot be discarded on that way" }
+
+[[mutant]]
+id = "workspaces-ui: a discarded draft leaves the focus nowhere"
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = '''
+.run(
+            HtmlCommand.focus(Undo, () => Component.noop),
+          )'''
+replace = '''
+'''
+catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "is discarded by its button, whose Undo below the tree brings it back, each with the focus on what the user needs next, until the next click in the tree or until the draft is back" }
+
+[[mutant]]
+id = "workspaces-ui: a restored draft leaves the focus nowhere"
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = '''
+      restored ? row.onMount(TakeFocus().pipe(Mount.map(() => TreeMessage.TookFocus()))) : row,
+'''
+replace = '''
+      row,
+'''
+catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "is discarded by its button, whose Undo below the tree brings it back, each with the focus on what the user needs next, until the next click in the tree or until the draft is back" }
+
+[[mutant]]
+id = "workspaces-ui: Undo stays after its draft came back another way"
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = '$.model.undo === null || sessions.includes($.model.undo)'
+replace = '$.model.undo === null || sessions !== undefined'
+catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "is discarded by its button, whose Undo below the tree brings it back, each with the focus on what the user needs next, until the next click in the tree or until the draft is back" }
+
+[[mutant]]
+id = "workspaces-ui: New makes a second empty draft"
+file = 'plugins/workspaces-ui/src/new-session.ts'
+find = 'if (draft !== undefined && draft.start !== null && isBlank(draft)) return draft.session;'
+replace = ''
+catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "opens a new draft in the workspace of the conversation in use, a session's or a draft's, or else the first one, and the same draft while the one in use is empty" }
+
+[[mutant]]
+id = "workspaces-ui: New always starts in the first workspace"
+file = 'plugins/workspaces-ui/src/new-session.ts'
+find = '? workspace.id === draft.start.workspace'
+replace = '? workspace.name === draft.start.workspace'
+catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "opens a new draft in the workspace of the conversation in use, a session's or a draft's, or else the first one, and the same draft while the one in use is empty" }
+
+[[mutant]]
+id = "workspaces-ui: a Panel's + goes by the tabs of the window"
+file = 'plugins/workspaces-ui/src/ui.ts'
+find = '''
+open(panel), (session)'''
+replace = '''
+open(panel.slice(panel.length)), (session)'''
+catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "is one entry of the + menu for as long as a workspace is open, and goes by the conversation of that Panel and the newest lists" }
+
+[[mutant]]
+id = "workspaces-ui: the + menu offers a new session without a workspace"
+file = 'plugins/workspaces-ui/src/new-session.ts'
+find = 'workspaces.length > 0'
+replace = 'workspaces.length >= 0'
+catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "is one entry of the + menu for as long as a workspace is open, and goes by the conversation of that Panel and the newest lists" }
+
+[[mutant]]
+id = "workspaces-ui: an empty draft stays when its tab is gone"
+file = 'plugins/workspaces-ui/src/new-session.ts'
+find = '''
+            yield* drafts.discard(session);
+'''
+replace = '''
+            yield* Effect.void;
+'''
+catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "goes once no tab shows it any more, or when it is emptied after that, while one that never had a tab, one with something in it and one in another Space stay" }
+
+[[mutant]]
+id = "workspaces-ui: an empty draft goes while a tab in another Space shows it"
+file = 'plugins/workspaces-ui/src/new-session.ts'
+find = 'sessionsIn([...near, ...others])'
+replace = 'sessionsIn(others.length < 0 ? others : near)'
+catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "goes once no tab shows it any more, or when it is emptied after that, while one that never had a tab, one with something in it and one in another Space stay" }
+
+[[mutant]]
+id = "workspaces-ui: a draft goes before its tab is there"
+file = 'plugins/workspaces-ui/src/new-session.ts'
+find = 'seen.has(session) && !shown.has(session)'
+replace = '!shown.has(session)'
+catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "goes once no tab shows it any more, or when it is emptied after that, while one that never had a tab, one with something in it and one in another Space stay" }
+
+[[mutant]]
+id = "workspaces-ui: an empty draft of the last window stays"
+file = 'plugins/workspaces-ui/src/new-session.ts'
+find = 'Effect.sync(() => all.forEach(({ session }) => seen.add(session)))'
+replace = 'Effect.sync(() => void all)'
+catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "goes at the start of a window whose tabs do not show it" }
+
+[[mutant]]
+id = "workspaces-ui: a session deleted before the lists had it is not noticed"
+file = 'plugins/workspaces-ui/src/ui/draft-rows.ts'
+find = 'why._tag === "Deleted" ? Stream.succeed(session)'
+replace = 'why._tag === undefined ? Stream.succeed(session)'
+catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "is one row when pico has its session though this device never heard of it, and leaves none when that session is deleted before the lists had it" }
+
+[[mutant]]
+id = "workspaces-ui: the + menu gets a new entry at each change of the lists"
+file = 'plugins/workspaces-ui/src/ui.ts'
+find = '''
+      Stream.changes,
+'''
+replace = '''
+'''
+catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "is one entry of the + menu for as long as a workspace is open, and goes by the conversation of that Panel and the newest lists" }
+
+[[mutant]]
+id = "workspaces-ui: New opens another tab"
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = '$.model : $.run(Layout.open(Conversation, { session }, { where })),'
+replace = '$.model : $.run(Layout.open(Conversation, { session }, { where: "tab" })),'
+catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "opens a new draft in the workspace of the conversation in use, a session's or a draft's, or else the first one, and the same draft while the one in use is empty" }
+
+[[mutant]]
+id = "workspaces-ui: a restored draft takes the focus each time its row comes back"
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = '''
+$.evolve({ restored: null })'''
+replace = '''
+$.model'''
+catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "is discarded by its button, whose Undo below the tree brings it back, each with the focus on what the user needs next, until the next click in the tree or until the draft is back" }
+
+[[mutant]]
+id = "workspaces-ui: Undo is offered for a draft that was not discarded"
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = '''
+{ session, restorable }) =>
+      restorable
+'''
+replace = '''
+{ session, restorable }) =>
+      restorable || session !== ""
+'''
+catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "leaves one whose message is on its way again, and offers no Undo for it" }
+
+[[mutant]]
+id = "workspaces-ui: the + menu opens a tab though the last workspace is gone"
+file = 'plugins/workspaces-ui/src/ui.ts'
+find = '''
+session === null ? Effect.interrupt'''
+replace = '''
+session === null ? Effect.succeed({ feature: "", props: {} })'''
+catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "is one entry of the + menu for as long as a workspace is open, and goes by the conversation of that Panel and the newest lists" }

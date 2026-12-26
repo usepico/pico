@@ -2,19 +2,27 @@ import type { AddPanelPositionOptions, SerializedDockview } from "dockview";
 import * as Effect from "effect/Effect";
 import * as FiberSet from "effect/FiberSet";
 import * as Option from "effect/Option";
+import type * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
+import type { ShownTab, ShownTabs } from "@usepico/ui/client";
 import { element } from "@usepico/ui-page/element";
-import { type OpenRequest, Plugins } from "@usepico/ui-page/front-end";
-import { makeMenu } from "@usepico/ui-page/menu";
+import { type OpenRequest, Plugins, tellTabs } from "@usepico/ui-page/front-end";
+import { makeMenu, offersOf } from "@usepico/ui-page/menu";
 import { makeTabRoots } from "@usepico/ui-page/roots";
 import { identityOf, type Tab } from "@usepico/ui-page/tab";
 import { LayoutStore, type Saved } from "../service/layout-store.ts";
-import { decide } from "./open.ts";
+import { focusOpened } from "./focus.ts";
+import { decide, inOrder } from "./open.ts";
 import { savedDock } from "./sidebar.ts";
 import { makeSidebarControls } from "./sidebar-controls.ts";
 import { makeSpace, panelsOf, type Space, tabComponent, tabOf } from "./space.ts";
 import { showStrip } from "./strip.ts";
+
+const shownIn = (
+  panels: ReadonlyArray<NonNullable<ReturnType<typeof panelsOf>>[number]>,
+): ReadonlyArray<ShownTab> =>
+  panels.flatMap(inOrder).map(({ feature, props }) => ({ feature, props }));
 
 const firstFree = (titles: ReadonlyArray<string>) => {
   let n = 1;
@@ -24,8 +32,13 @@ const firstFree = (titles: ReadonlyArray<string>) => {
 
 // The window's Spaces, a strip to switch, add, close and drop tabs on them, the controls of their
 // sidebars, and the Layout.open requests of plugin components carried out in the current Space, in
-// order. Every change is saved to the device database, and the saved layout is shown at start.
-export const showLayout = (container: HTMLElement, requests: Queue.Dequeue<OpenRequest>) =>
+// order. Every change is saved to the device database, and the saved layout is shown at start. shown gets
+// the tabs from then on.
+export const showLayout = (
+  container: HTMLElement,
+  requests: Queue.Dequeue<OpenRequest>,
+  shown: PubSub.PubSub<ShownTabs>,
+) =>
   Effect.gen(function* () {
     const roots = yield* makeTabRoots;
     const store = yield* LayoutStore;
@@ -53,8 +66,16 @@ export const showLayout = (container: HTMLElement, requests: Queue.Dequeue<OpenR
 
     const spaceOfTab = (id: string) => spaces.find((space) => space.api.getPanel(id) !== undefined);
 
+    const tabsOf = (each: ReadonlyArray<Space>) =>
+      each.flatMap((space) => shownIn(panelsOf(space) ?? []));
+
+    // dockview tells of a change once the task that made it ends, so a tab that moves is always in a Space.
     const save = () => {
       if (loading) return;
+      tellTabs(shown, {
+        near: tabsOf(spaces.filter(({ id }) => id === current)),
+        others: tabsOf(spaces.filter(({ id }) => id !== current)),
+      });
       const [first, ...rest] = spaces.map((space) => ({
         id: space.id,
         title: space.title,
@@ -99,8 +120,13 @@ export const showLayout = (container: HTMLElement, requests: Queue.Dequeue<OpenR
         saved,
         show: (tab, shown) => run(roots.show(tab, shown)),
         menu: (target, group, anchor) =>
-          menu.show(anchor, (feature, props) =>
-            run(open(target, { feature, props, where: "tab", caller: null }, group.id)),
+          menu.show(anchor, (make) =>
+            run(
+              Effect.flatMap(
+                make(shownIn((panelsOf(target) ?? []).filter(({ id }) => id === group.id))),
+                (tab) => open(target, { ...tab, where: "tab", caller: null }, group.id),
+              ),
+            ),
           ),
         sidebarMenu: sidebars.showMenu,
         changed: save,
@@ -200,13 +226,12 @@ export const showLayout = (container: HTMLElement, requests: Queue.Dequeue<OpenR
         });
         switch (decision._tag) {
           case "Focus":
-            return space.api.getPanel(decision.tab)?.api.setActive();
+            space.api.getPanel(decision.tab)?.api.setActive();
+            return decision.tab;
           case "Add":
-            addTab(space, tab, { referenceGroup: decision.panel });
-            return;
+            return addTab(space, tab, { referenceGroup: decision.panel }).id;
           case "SplitRight":
-            addTab(space, tab, { referenceGroup: decision.panel, direction: "right" });
-            return;
+            return addTab(space, tab, { referenceGroup: decision.panel, direction: "right" }).id;
           case "Replace": {
             const panel = space.api.getPanel(decision.tab);
             if (panel === undefined) return;
@@ -215,16 +240,19 @@ export const showLayout = (container: HTMLElement, requests: Queue.Dequeue<OpenR
             panel.api.setActive();
             yield* roots.show(panel.id, tab);
             save();
-            return;
+            return panel.id;
           }
           case "NewSpace": {
             const added = newSpace();
-            addTab(added, tab);
+            const { id } = addTab(added, tab);
             switchTo(added);
-            return;
+            return id;
           }
         }
       }).pipe(
+        Effect.map((id) => {
+          if (id !== undefined) run(focusOpened(roots.elementOf(id)));
+        }),
         Effect.catchCause((cause) => Effect.logWarning(`could not open ${request.feature}`, cause)),
       );
 
@@ -273,15 +301,18 @@ export const showLayout = (container: HTMLElement, requests: Queue.Dequeue<OpenR
         }),
       ),
     );
-    yield* Effect.forkScoped(
-      Stream.runForEach(pluginLists, (list) =>
-        Effect.andThen(
-          Effect.sync(() => {
-            sidebars.offer(list);
-            menu.update(list);
-          }),
-          roots.showPlugins(list),
-        ),
+    // Each list reaches the tabs ahead of the openers. Behind them, a tab would show for a moment what is left
+    // of the last list, and then be built again.
+    const shownLists = Stream.tap(pluginLists, (plugins) =>
+      Effect.andThen(
+        Effect.sync(() => {
+          sidebars.offer(plugins);
+          menu.update({ plugins, openers: [] });
+        }),
+        roots.showPlugins(plugins),
       ),
+    );
+    yield* Effect.forkScoped(
+      Stream.runForEach(offersOf(shownLists), (offer) => Effect.sync(() => menu.update(offer))),
     );
   });

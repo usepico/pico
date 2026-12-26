@@ -112,7 +112,7 @@ describe("the drafts of a window", () => {
         yield* first.close;
         const next = yield* openDrafts(file);
         expect(yield* allOf(next)).toStrictEqual([
-          { session: s1, text: "hello", images: kept, messages: [] },
+          { session: s1, start: null, text: "hello", images: kept, messages: [] },
         ]);
       }).pipe(Effect.scoped),
   );
@@ -135,8 +135,8 @@ describe("the drafts of a window", () => {
         yield* shows(3);
         yield* drafts.update(s1, typed(""));
         yield* shows(4);
-        const one = { session: s1, text: "a", images: [], messages: [] };
-        const two = { session: s2, text: "", images, messages: [] };
+        const one = { session: s1, start: null, text: "a", images: [], messages: [] };
+        const two = { session: s2, start: null, text: "", images, messages: [] };
         expect(seen).toStrictEqual([[], [one], [one, two], [two]]);
         expect(images).toStrictEqual([{ id: expect.any(String), name: "a.png" }]);
         expect(yield* drafts.of(s1)).toStrictEqual({ ...one, text: "" });
@@ -175,8 +175,8 @@ describe("a change of a draft", () => {
       const other = yield* first.drafts.of(s1);
       expect((yield* first.drafts.update(s2, () => other)).session).toBe(s2);
       const both = [
-        { session: s1, text: "of s1", images: [], messages: [] },
-        { session: s2, text: "of s1", images: [], messages: [] },
+        { session: s1, start: null, text: "of s1", images: [], messages: [] },
+        { session: s2, start: null, text: "of s1", images: [], messages: [] },
       ];
       expect(yield* allOf(first)).toStrictEqual(both);
       yield* first.stored;
@@ -191,8 +191,13 @@ describe("a change of a draft", () => {
       expect(Object.keys(drafts).toSorted()).toStrictEqual([
         "all",
         "attach",
+        "begin",
+        "chose",
+        "discard",
+        "discarded",
         "image",
         "of",
+        "restore",
         "update",
       ]);
     }).pipe(Effect.scoped),
@@ -223,7 +228,7 @@ describe("a change of a draft", () => {
         // What the page hands the worker as it goes: the newest state, once.
         yield* stored;
         expect(leave().map((statement) => statement.compile()[1])).toStrictEqual([
-          ["a/", s1, '{"text":"a sentence","images":[],"messages":[]}'],
+          ["a/", s1, '{"start":null,"text":"a sentence","images":[],"messages":[]}'],
         ]);
         yield* Deferred.succeed(busy, undefined);
         yield* stored;
@@ -329,7 +334,13 @@ describe("a change of a draft", () => {
       const window = yield* openDrafts(yield* deviceFile);
       const { drafts, stored, images, rows } = window;
       const [image] = yield* drafts.attach(s1, [png("a.png", "a")]);
-      yield* drafts.update(s1, () => ({ session: s1, text: "", images: [], messages: [] }));
+      yield* drafts.update(s1, () => ({
+        session: s1,
+        start: null,
+        text: "",
+        images: [],
+        messages: [],
+      }));
       expect(yield* textOf(window, s1, image)).toBeNull();
       yield* stored;
       expect([yield* images, yield* rows]).toStrictEqual([[], []]);
@@ -432,7 +443,9 @@ describe("a device database that fails", () => {
       yield* drafts.update(s1, typed("hello"));
       yield* drafts.update(s2, typed("later"));
       yield* stored;
-      expect(yield* rows).toStrictEqual([`${s2}{"text":"later","images":[],"messages":[]}`]);
+      expect(yield* rows).toStrictEqual([
+        `${s2}{"start":null,"text":"later","images":[],"messages":[]}`,
+      ]);
     }).pipe(Effect.scoped),
   );
 
@@ -445,7 +458,7 @@ describe("a device database that fails", () => {
         yield* first.drafts.update(s1, typed("hello"));
         yield* first.drafts.update(s2, typed("later"));
         yield* first.stored;
-        for (const bad of ['{"text":123,"images":[],"messages":[]}', "no JSON"]) {
+        for (const bad of ['{"start":null,"text":123,"images":[],"messages":[]}', "no JSON"]) {
           yield* first.sql`DROP TRIGGER IF EXISTS device_drafts_updated`;
           yield* first.sql`UPDATE device_drafts SET draft = ${bad} WHERE session = ${s1}`;
           const next = yield* openDrafts(file);

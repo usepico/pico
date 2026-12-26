@@ -21,6 +21,7 @@ import { newUlid } from "@usepico/ulid";
 import { isImage, notAnImage, notAttached } from "./attaching.ts";
 import { fail, isEmpty, retry, submit, withoutImage, withoutMessage } from "./draft.ts";
 import { makeSend } from "./sending.ts";
+import { makeStart, startListed } from "./starting.ts";
 import { makeUpload } from "./uploads.ts";
 
 const Files = Schema.Array(Schema.instanceOf(File));
@@ -50,7 +51,7 @@ const noRefusals: ReadonlyArray<string> = [];
 
 export const SessionDraft = UiAtom.family(
   Atom.family((session: SessionId) => {
-    const empty: Draft = { session, text: "", images: [], messages: [] };
+    const empty: Draft = { session, start: null, text: "", images: [], messages: [] };
     return Atom.make((get) => get(shown).get(session) ?? empty);
   }),
   { name: "SessionDraft" },
@@ -70,8 +71,10 @@ export const drafts = ChangeDraft.toLayer(
     const registry = yield* AtomRegistry.AtomRegistry;
     const held = yield* Drafts;
     const upload = yield* makeUpload;
-    const send = yield* makeSend(upload);
+    const start = yield* makeStart;
+    const send = yield* makeSend(upload, start);
     const scope = yield* Effect.scope;
+    yield* Effect.forkScoped(startListed(start));
 
     const show = (changed: ReadonlyArray<Draft>) =>
       registry.update(shown, (before) => {
@@ -149,7 +152,9 @@ export const drafts = ChangeDraft.toLayer(
               Effect.tap(() => Effect.map(held.of(session), (draft) => show([draft]))),
               inOneTask,
             );
-            for (const image of images)
+            // pico keeps the images of an id that never becomes a session for ever.
+            const { start } = yield* held.of(session);
+            for (const image of start === null ? images : [])
               yield* Effect.forkIn(add(session, image), scope, { startImmediately: true });
           }),
         Removed: ({ id }) => update(session, (draft) => withoutImage(draft, id)),

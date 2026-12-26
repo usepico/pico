@@ -381,8 +381,8 @@ catcher = { test = 'plugins/ui/mobile/src/page/stack/edge-swipe.test.ts', title 
 [[mutant]]
 id = "phone pages: the menu on the session list offers the session list"
 file = 'plugins/ui/mobile/src/page/stack/pages.ts'
-find = 'menu.update(besidesHome(list))'
-replace = 'menu.update(list)'
+find = 'plugins: besidesHome(plugins)'
+replace = 'plugins'
 catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "offers in the menu what the plugins list, without the session list it opens from" }
 
 [[mutant]]
@@ -745,3 +745,58 @@ file = 'plugins/ui/mobile/scripts/build.ts'
 find = 'plugins: [effectOfTheWindow(mobile)],'
 replace = ''
 catcher = { test = 'plugins/ui/mobile/scripts/build.test.ts', title = "leaves every import of effect in the phone's page.js to the import map, whose files are beside it" }
+
+[[mutant]]
+id = "mobile pages: plugins do not hear which pages there are"
+file = 'plugins/ui/mobile/src/page/stack/pages.ts'
+find = 'tellTabs(shown, {'
+replace = 'void ({'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/new-session.test.ts', title = "a new session on the phone starts from the tree or the menu, is typed and sent on a page of its own, which takes no focus by itself, and an empty one goes with Back" }
+
+[[mutant]]
+id = "mobile pages: the menu leaves out the openers"
+file = 'plugins/ui/mobile/src/page/stack/pages.ts'
+find = 'besidesHome(plugins), openers });'
+replace = 'besidesHome(plugins), openers: openers.slice(9) });'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/new-session.test.ts', title = "a new session on the phone starts from the tree or the menu, is typed and sent on a page of its own, which takes no focus by itself, and an empty one goes with Back" }
+
+[[mutant]]
+id = "mobile app: the plugins hear of no pages"
+file = 'plugins/ui/mobile/src/page/phone.ts'
+find = '''
+            requests,
+            tabs,
+'''
+replace = '''
+            requests,
+            Effect.runSync(shownTabs),
+'''
+catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "tells the plugins it runs which pages it has" }
+
+[[mutant]]
+id = "mobile app: the front end gets no pages to tell the plugins"
+file = 'plugins/ui/mobile/src/page/service/front-end.ts'
+find = 'importBundle, requests, tabs })'
+replace = 'importBundle, requests, tabs: Effect.runSync(Page.shownTabs) })'
+catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "tells the plugins it runs which pages it has" }
+
+[[mutant]]
+id = "mobile pages: plugins hear of a page that slides away as one that is gone"
+file = 'plugins/ui/mobile/src/page/stack/pages.ts'
+find = '''
+others: leaving === undefined ? [] : [leaving.tab],'''
+replace = '''
+others: [],'''
+catcher = { test = 'plugins/ui/mobile/src/page/stack/new-session.test.ts', title = "New pressed while an empty new session still slides away starts another one, which stays, and the one that slides keeps its page until it is gone" }
+
+[[mutant]]
+id = "mobile pages: plugins hear that a page closed only once it has slid off"
+file = 'plugins/ui/mobile/src/page/stack/pages.ts'
+find = '''
+        leaving = old;
+        tell();
+'''
+replace = '''
+        leaving = old;
+'''
+catcher = { test = 'plugins/ui/mobile/src/page/stack/new-session.test.ts', title = "New pressed while an empty new session still slides away starts another one, which stays, and the one that slides keeps its page until it is gone" }

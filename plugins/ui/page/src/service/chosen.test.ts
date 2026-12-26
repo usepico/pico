@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Stream from "effect/Stream";
 import { chooseFeatures, type Plugin } from "@usepico/ui-page/front-end";
 
 // A loaded plugin whose features layer built own and whose replaces layer built replaces, each
@@ -21,6 +22,7 @@ const plugin = (
     context: built("features", own),
     replaces: built("replaces", replaces),
     tabs: [],
+    openers: Stream.empty,
     sidebars: [],
     hooks: [],
     stylesheet: "",

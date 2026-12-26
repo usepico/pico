@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 import { SessionId } from "@usepico/transcript/api";
-import { Workspace } from "@usepico/workspaces/api";
+import { type Draft, isBlank, isSending } from "@usepico/ui/client";
+import { Workspace, WorkspaceId } from "@usepico/workspaces/api";
 
 export const SessionLists = Schema.Struct({
   workspaces: Schema.Array(
@@ -16,21 +17,99 @@ export interface SessionNode {
   readonly cwd: string;
 }
 
+// A new session that pico's lists do not have yet.
+export const DraftNode = Schema.Struct({
+  id: SessionId,
+  workspace: WorkspaceId,
+  name: Schema.String,
+  sending: Schema.Boolean,
+});
+export type DraftNode = typeof DraftNode.Type;
+
 export interface SessionGroup {
   readonly key: string;
   readonly name: string;
+  readonly drafts: ReadonlyArray<DraftNode>;
   readonly sessions: ReadonlyArray<SessionNode>;
 }
 
-export const treeOf = ({ workspaces, children, sessions }: SessionLists) => {
+const nameOf = ({ text, images, messages }: Draft) => {
+  const parts = [...messages, { text, images }];
+  const written = parts.map((part) => part.text.trim()).find((each) => each !== "");
+  const count = parts.flatMap((part) => part.images).length;
+  return written?.split("\n")[0]?.trimEnd() ?? `${count} ${count === 1 ? "image" : "images"}`;
+};
+
+const isListed = ({ workspaces, sessions }: SessionLists, { id, workspace }: DraftNode) =>
+  sessions.some((session) => session.id === id) &&
+  (workspaces.some((each) => each.sessions.includes(id)) ||
+    !workspaces.some((each) => each.workspace.id === workspace));
+
+// The drafts to show as rows, newest first. One on its way loses its start and then its message before the
+// lists have its session, so a row shown before stays until they do, or until its session is gone.
+export const draftNodes = (
+  before: ReadonlyArray<DraftNode>,
+  {
+    drafts,
+    lists,
+    gone,
+  }: {
+    readonly drafts: ReadonlyArray<Draft>;
+    readonly lists: SessionLists | null;
+    readonly gone: ReadonlySet<SessionId>;
+  },
+): ReadonlyArray<DraftNode> => {
+  const starting = drafts.flatMap((draft): ReadonlyArray<DraftNode> =>
+    draft.start === null || isBlank(draft)
+      ? []
+      : [
+          {
+            id: draft.session,
+            workspace: draft.start.workspace,
+            name: nameOf(draft),
+            sending: isSending(draft),
+          },
+        ],
+  );
+  const started = before.filter((node) => {
+    const draft = drafts.find(({ session }) => session === node.id);
+    return (
+      (draft === undefined ? node.sending : draft.start === null) &&
+      !gone.has(node.id) &&
+      (lists === null || !isListed(lists, node))
+    );
+  });
+  return [...starting, ...started.map((node) => ({ ...node, sending: true }))].toSorted((a, b) =>
+    a.id < b.id ? 1 : -1,
+  );
+};
+
+export const treeOf = (lists: SessionLists, drafts: ReadonlyArray<DraftNode>) => {
+  const { workspaces, children, sessions } = lists;
   const cwds = new Map(sessions.map(({ id, cwd }) => [id, cwd]));
   const isChild = new Set(children.map(({ child }) => child));
-  return workspaces.map(({ workspace, sessions: ids }): SessionGroup => ({
+  const unlisted = drafts.filter((node) => !isListed(lists, node));
+  const groups = workspaces.map(({ workspace, sessions: ids }): SessionGroup => ({
     key: workspace.id,
     name: workspace.name,
+    drafts: unlisted.filter((node) => node.workspace === workspace.id),
     sessions: ids.flatMap((id) => {
       const cwd = cwds.get(id);
       return cwd === undefined || isChild.has(id) ? [] : [{ id, cwd }];
     }),
   }));
+  const homeless = unlisted.filter(
+    (node) => !workspaces.some(({ workspace }) => workspace.id === node.workspace),
+  );
+  return homeless.length === 0
+    ? groups
+    : [
+        ...groups,
+        {
+          key: "homeless",
+          name: "Archived or missing workspace",
+          drafts: homeless,
+          sessions: [],
+        },
+      ];
 };

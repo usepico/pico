@@ -1,10 +1,12 @@
 import * as Effect from "effect/Effect";
 import * as FiberSet from "effect/FiberSet";
+import type * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as Feature from "effect/ui/Feature";
-import { type OpenRequest, type Plugin, Plugins } from "@usepico/ui-page/front-end";
-import { makeMenu } from "@usepico/ui-page/menu";
+import type { ShownTabs } from "@usepico/ui/client";
+import { type OpenRequest, type Plugin, Plugins, tellTabs } from "@usepico/ui-page/front-end";
+import { makeMenu, offersOf } from "@usepico/ui-page/menu";
 import { makeTabRoots } from "@usepico/ui-page/roots";
 import { StackStore } from "../service/stack-store.ts";
 import { makeBar } from "./bar.ts";
@@ -28,7 +30,7 @@ const besidesHome = (plugins: ReadonlyArray<Plugin>): ReadonlyArray<Plugin> =>
 
 // The stack of pages in container under the bar, with the Layout.open requests of plugin components
 // carried out on it in order. Every change is saved to the device database, and the saved stack is
-// shown at start.
+// shown at start. shown gets the pages from then on, a closed one among others until it has slid off.
 export const showStack = (
   {
     bar: header,
@@ -36,6 +38,7 @@ export const showStack = (
     pair,
   }: { readonly bar: HTMLElement; readonly pages: HTMLElement; readonly pair: () => void },
   requests: Queue.Dequeue<OpenRequest>,
+  shown: PubSub.PubSub<ShownTabs>,
 ) =>
   Effect.gen(function* () {
     const roots = yield* makeTabRoots;
@@ -63,12 +66,25 @@ export const showStack = (
       back: () => goTo(back(stack)),
       pair,
       menu: (button) =>
-        menu.show(button, (feature, props) => open({ feature, props, where: "tab", caller: null })),
+        menu.show(button, (make) =>
+          run(
+            Effect.map(make([topOf(stack).tab]), (tab) =>
+              open({ ...tab, where: "tab", caller: null }),
+            ),
+          ),
+        ),
     });
 
     const giveTouchesToTop = (pages: Stack) => {
       const top = topOf(stack);
       for (const page of pages) elementOf(page).inert = page !== top;
+    };
+
+    const tell = () => {
+      tellTabs(shown, {
+        near: stack.toReversed().map(({ tab }) => tab),
+        others: leaving === undefined ? [] : [leaving.tab],
+      });
     };
 
     const settle = () => {
@@ -79,6 +95,7 @@ export const showStack = (
         if (!elements.has(element)) element.remove();
       for (const page of stack) elementOf(page).classList.toggle("pico-covered", page !== top);
       run(roots.keepOnly((id) => [...stack, leaving].some((page) => page?.id === id)));
+      tell();
     };
 
     const swiped = () => ({ top: elementOf(topOf(stack)), under: elementOf(topOf(back(stack))) });
@@ -109,6 +126,7 @@ export const showStack = (
         );
       else if (before.includes(top)) {
         leaving = old;
+        tell();
         slide.move(
           { top: elementOf(old), under: elementOf(top) },
           { from: from ?? 0, to: 1, ended: settle },
@@ -176,12 +194,16 @@ export const showStack = (
         Effect.flatMap(Queue.take(requests), (request) => Effect.sync(() => open(request))),
       ),
     );
-    yield* Effect.forkScoped(
-      Stream.runForEach(plugins, (list) =>
-        Effect.andThen(
-          Effect.sync(() => menu.update(besidesHome(list))),
-          roots.showPlugins(list),
-        ),
+    const showOffer = ({ plugins, openers }: Parameters<typeof menu.update>[0]) =>
+      menu.update({ plugins: besidesHome(plugins), openers });
+    // Each list reaches the pages ahead of the openers, or a page would be built twice.
+    const shownLists = Stream.tap(plugins, (list) =>
+      Effect.andThen(
+        Effect.sync(() => showOffer({ plugins: list, openers: [] })),
+        roots.showPlugins(list),
       ),
+    );
+    yield* Effect.forkScoped(
+      Stream.runForEach(offersOf(shownLists), (offer) => Effect.sync(() => showOffer(offer))),
     );
   });

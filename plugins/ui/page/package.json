@@ -23,6 +23,7 @@
     "@effect/sql-sqlite-wasm": "catalog:",
     "@effect/wa-sqlite": "catalog:",
     "@usepico/conversation-ui": "workspace:*",
+    "@usepico/models": "workspace:*",
     "@usepico/relay-channel": "workspace:*",
     "@usepico/server": "workspace:*",
     "@usepico/transcript": "workspace:*",
@@ -38,6 +39,7 @@
     "@usepico/kernel": "workspace:*",
     "@usepico/relay": "workspace:*",
     "@usepico/relay-service": "workspace:*",
+    "@usepico/workspaces": "workspace:*",
     "happy-dom": "catalog:"
   }
 }

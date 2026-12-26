@@ -14,6 +14,7 @@ import { type Draft, type DraftImage, DraftImageId, Drafts, Entries } from "@use
 import { Composer } from "../api.ts";
 import { accept, PastedFiles } from "./attaching.ts";
 import styles from "./composer.module.css";
+import { needsModel } from "./draft.ts";
 import { ChangeDraft, changes, SessionDraft, SessionRefusals } from "./drafts.ts";
 
 const ComposerMessage = UiSchema.TaggedEnum({
@@ -108,6 +109,7 @@ export const ComposerView = Html.component({
   view: (h, { modelProblem }) => {
     const { draft, refusals } = h.reads;
     const { session } = h.props;
+    const noModel = needsModel(draft) ? h.id("no-model") : undefined;
     return FileDrop.FileDrop(h, {
       key: "drop",
       props: { multiple: true },
@@ -176,9 +178,13 @@ export const ComposerView = Html.component({
               h.textarea
                 .ref(Field)
                 .class(styles.field)
-                .attr("aria-label", "Message")
-                .attr("placeholder", "Message")
-                .attr("rows", "2")
+                .attrs({
+                  "aria-label": "Message",
+                  "aria-describedby": noModel,
+                  "data-autofocus": draft.start === null ? undefined : "",
+                  placeholder: "Message",
+                  rows: "2",
+                })
                 .value(draft.text)
                 .on("input", ({ value }) => ComposerMessage.Typed({ text: value }))
                 .on(
@@ -212,8 +218,20 @@ export const ComposerView = Html.component({
                   onEmit: ({ problem }) => ComposerMessage.ModelReported({ problem }),
                   fallback: () => h.span(),
                 }),
-                h.button.class(styles.send).attr("type", "submit").children("Send"),
+                h.button
+                  .class(styles.send)
+                  .attrs({
+                    type: "submit",
+                    disabled: noModel === undefined ? undefined : "",
+                    "aria-describedby": noModel,
+                  })
+                  .children("Send"),
               ),
+              noModel !== undefined &&
+                h.p
+                  .class(styles.note)
+                  .attr("id", noModel)
+                  .children("Select a model to send the first message."),
             ),
         ),
     });

@@ -17,6 +17,7 @@ import {
   loopback,
   type OpenRequest,
   Plugins,
+  shownTabs,
 } from "@usepico/ui-page/front-end";
 import { deviceDbAt, picoHome, startServer, writeFile } from "@usepico/ui-page/testing";
 import { retryNow } from "../../test/source.ts";
@@ -53,6 +54,7 @@ const frontEnd = (
         importBundle: (text) =>
           text === notesText ? Effect.succeed(notes) : Effect.fail(`no module ${text}`),
         requests: yield* Queue.unbounded<OpenRequest>(),
+        tabs: yield* shownTabs,
       }).pipe(Layer.provide(Layer.succeedContext(store))),
     );
     const states = yield* Queue.unbounded<ConnectionState>();

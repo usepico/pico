@@ -1,6 +1,8 @@
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import type * as PubSub from "effect/PubSub";
 import type * as Queue from "effect/Queue";
+import type { ShownTabs } from "@usepico/ui/client";
 import * as Page from "@usepico/ui-page/front-end";
 import { homeKeys } from "@usepico/ui-page/launch";
 import { fromHomeFile } from "./home-file.ts";
@@ -44,18 +46,20 @@ export const FrontEnd = ({
   store,
   importBundle,
   requests,
+  tabs,
 }: {
   readonly pico: ShownPico;
   readonly shell: Shell;
   readonly store: Page.DeviceStore;
   readonly importBundle: Page.ImportBundle;
   readonly requests: Queue.Enqueue<Page.OpenRequest>;
+  readonly tabs: PubSub.PubSub<ShownTabs>;
 }) =>
   Layer.unwrap(
     Effect.map(connectionOf(pico, shell), ({ source, keyPrefix }) =>
       Layer.merge(
         StackStore.layer(keyPrefix),
-        Page.FrontEnd({ source, keyPrefix, importBundle, requests }),
+        Page.FrontEnd({ source, keyPrefix, importBundle, requests, tabs }),
       ),
     ),
   ).pipe(Layer.provide(store));

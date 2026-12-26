@@ -224,10 +224,10 @@ id = 'models-ui: two switches reach pico at once'
 file = 'plugins/models-ui/src/ui/commands.ts'
 find = '''
 turnOf(session)
-          .withPermit(set)
+          .withPermit(choose)
 '''
 replace = '''
-set
+choose
 '''
 catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "reaches pico after the one chosen before it, shows once pico stored it, and takes away the reason the one before it failed" }
 
@@ -243,12 +243,12 @@ id = 'models-ui: a switch that waits for another one ends with the panel it was 
 file = 'plugins/models-ui/src/ui/commands.ts'
 find = '''
 turnOf(session)
-          .withPermit(set)
+          .withPermit(choose)
           .pipe(Effect.forkDetach({ startImmediately: true }), Effect.flatMap(Fiber.join));
 '''
 replace = '''
 turnOf(session).withPermit(
-          set.pipe(Effect.forkDetach({ startImmediately: true }), Effect.flatMap(Fiber.join)),
+          choose.pipe(Effect.forkDetach({ startImmediately: true }), Effect.flatMap(Fiber.join)),
         );
 '''
 catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "that waits for another one reaches pico also when its panel closes, in the order of the choices, before one made in the session's next panel and beside one in another session" }
@@ -431,10 +431,10 @@ catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = 'makes 
 id = 'models-ui: the question names no effort the model lacks'
 file = 'plugins/models-ui/src/ui/popup.ts'
 find = '''
-current.effort === undefined
+current?.effort === undefined
     ?'''
 replace = '''
-true
+current === null || current !== undefined
     ?'''
 catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "asks for an effort before it switches to a model that lacks the session's, and switches at once to one that takes none" }
 
@@ -514,3 +514,64 @@ file = 'plugins/models-ui/src/ui/model-picker.module.css'
 find = 'min(380px, calc(100vw - 24px))'
 replace = '380px'
 catcher = { test = 'plugins/ui/desktop/src/model-picker.large.test.ts', harness = 'vitest-large', title = "keeps the whole picker in a window as wide as a phone, and once pico/models-ui is off the composer sends without it" }
+
+[[mutant]]
+id = "models-ui: a session pico does not have shows no model picker"
+file = 'plugins/models-ui/src/ui/current-model.ts'
+find = '(start === null ? null : { model: start.model })'
+replace = '(start === null ? null : null)'
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "is chosen in its draft without a call to pico, from a chip that asks for one while there is none, and each new draft starts with it" }
+
+[[mutant]]
+id = "models-ui: the model of a draft is sent to pico"
+file = 'plugins/models-ui/src/ui/commands.ts'
+find = 'if (start === null) yield* set;'
+replace = 'yield* set;'
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "is chosen in its draft without a call to pico, from a chip that asks for one while there is none, and each new draft starts with it" }
+
+[[mutant]]
+id = "models-ui: the next new session does not start with the chosen model"
+file = 'plugins/models-ui/src/ui/commands.ts'
+find = '''
+          yield* drafts.chose(model);
+'''
+replace = ''
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "is chosen in its draft without a call to pico, from a chip that asks for one while there is none, and each new draft starts with it" }
+
+[[mutant]]
+id = "models-ui: a model pico refused is the one new sessions start with"
+file = 'plugins/models-ui/src/ui/commands.ts'
+find = '''
+          if (start === null) yield* set;
+          yield* drafts.chose(model);
+'''
+replace = '''
+          yield* drafts.chose(model);
+          if (start === null) yield* set;
+'''
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "is the one last switched to in a session pico has, but not one pico refused" }
+
+[[mutant]]
+id = "models-ui: a draft's model stays on show once pico has the session"
+file = 'plugins/models-ui/src/ui/current-model.ts'
+find = '''
+        Stream.changesWith((a, b) => Equal.equals(a, b)),
+'''
+replace = '''
+        Stream.take(1),
+'''
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "is the session's own from the moment pico has it" }
+
+[[mutant]]
+id = "models-ui: the picker does not open on the model of the session"
+file = 'plugins/models-ui/src/ui/choices.ts'
+find = 'const id = wanted ?? current;'
+replace = 'const id = wanted;'
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "is the session's own from the moment pico has it" }
+
+[[mutant]]
+id = "models-ui: nothing asks for a model while there is none"
+file = 'plugins/models-ui/src/ui/model-picker.ts'
+find = 'current.model === null ? "Select model"'
+replace = 'current.model === null ? ""'
+catcher = { test = 'plugins/models-ui/src/model-picker.test.ts', title = "is chosen in its draft without a call to pico, from a chip that asks for one while there is none, and each new draft starts with it" }

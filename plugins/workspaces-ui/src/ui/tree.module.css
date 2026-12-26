@@ -2,6 +2,23 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
+  min-height: 100%;
+}
+
+.new {
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) - 2px);
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.new:hover {
+  background: var(--accent);
+  color: var(--accent-foreground);
 }
 
 .group {
@@ -47,7 +64,10 @@
   background: var(--muted);
 }
 
-.session:focus-visible {
+.session:focus-visible,
+.new:focus-visible,
+.discard:focus-visible,
+.undoButton:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
@@ -82,4 +102,73 @@
 .alert {
   margin: 0 6px;
   color: var(--destructive);
+}
+
+.draftItem {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.draft {
+  flex: 1;
+  flex-direction: row;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mark {
+  flex: none;
+  margin-left: auto;
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+
+.discard {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: calc(var(--radius) - 2px);
+  background: none;
+  color: var(--muted-foreground);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.discard:hover {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+.undo {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+  padding: 4px 6px;
+  border-top: 1px solid var(--border);
+  background: var(--background);
+  color: var(--foreground);
+}
+
+.undoButton {
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) - 2px);
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+  cursor: pointer;
 }

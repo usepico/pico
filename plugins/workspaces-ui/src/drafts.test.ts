@@ -1,0 +1,362 @@
+// @vitest-environment happy-dom
+import { describe, expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
+import { InputId } from "@usepico/loop/api";
+import { SessionId } from "@usepico/transcript/api";
+import { type Draft, DraftImageId, DraftMessageState, type UiPlugin } from "@usepico/ui/client";
+import type { Element as DomElement, Window } from "happy-dom";
+import {
+  click,
+  daemonDouble,
+  platform,
+  send,
+  sessionId,
+  settled,
+  show,
+  treeOf,
+  workspace,
+} from "../test/tree.ts";
+
+const [s1, s2, s3, s4] = [sessionId(1), sessionId(2), sessionId(3), sessionId(4)];
+const [demo, site] = [workspace(1, "demo"), workspace(2, "site")];
+
+const tab = (session: string) => ({
+  feature: "pico/conversation-ui/conversation",
+  props: { session },
+});
+const phones = { feature: "pico/relay-ui/phones", props: {} };
+
+const typed = (text: string) => (draft: Draft) => ({ ...draft, text });
+const image = { id: DraftImageId.make("a"), name: "a.png" };
+const withMessage = (tag: "Sending" | "Failed") => (draft: Draft) => ({
+  ...draft,
+  text: "",
+  messages: [
+    {
+      id: InputId.make("01KDVDNAZ9GMVY4WD7SY5WV001"),
+      text: "hello",
+      images: [],
+      state:
+        tag === "Sending"
+          ? DraftMessageState.Sending()
+          : DraftMessageState.Failed({ reason: "pico/server stopped" }),
+    },
+  ],
+});
+
+const decodeProps = Schema.decodeUnknownSync(Schema.Struct({ session: SessionId }));
+const sessionIn = (props: unknown) => decodeProps(props).session;
+
+const idle = settled(() => false);
+const dom = globalThis as unknown as Window;
+const focused = () => dom.document.activeElement?.textContent;
+
+// The tree of a pico with the workspaces demo, with s1 in it, and site.
+const tree = Effect.gen(function* () {
+  const daemon = yield* daemonDouble;
+  yield* daemon.set.workspaces([demo, site]);
+  yield* daemon.set.members(demo.id, [s1]);
+  yield* daemon.set.sessions([{ id: s1, cwd: "/tmp/demo" }]);
+  const element = yield* show(daemon.layer);
+  yield* settled(() => treeOf(element).length === 2);
+  return { ...daemon, element };
+});
+
+const shows = (element: DomElement, wanted: ReturnType<typeof treeOf>) =>
+  Effect.gen(function* () {
+    yield* settled(() => JSON.stringify(treeOf(element)) === JSON.stringify(wanted));
+    expect(treeOf(element)).toStrictEqual(wanted);
+  });
+
+const own = `${s1} /tmp/demo`;
+
+describe("a draft in the session tree", () => {
+  it.effect(
+    "is a row above the sessions of its workspace, newest first, named by the first line of its text or its images, unless it is empty or of a session pico has, and stands apart once its workspace is not open",
+    () =>
+      Effect.gen(function* () {
+        const { element, drafts, set } = yield* tree;
+        for (const id of [s2, s3, s4]) yield* drafts.begin(id, demo.id);
+        yield* drafts.update(s1, typed("of a session"));
+        yield* drafts.update(s2, typed("\n  first draft \nsecond line"));
+        yield* drafts.update(s3, (draft) => ({ ...draft, images: [image] }));
+        yield* drafts.update(s4, typed("   "));
+        yield* shows(element, [["demo", "1 image Draft", "first draft Draft", own], ["site"]]);
+        yield* drafts.update(s3, (draft) => ({ ...draft, images: [image, image] }));
+        yield* drafts.update(s2, (draft) => ({
+          ...draft,
+          start: { workspace: site.id, model: null },
+        }));
+        yield* shows(element, [
+          ["demo", "2 images Draft", own],
+          ["site", "first draft Draft"],
+        ]);
+        yield* set.workspaces([demo]);
+        yield* shows(element, [
+          ["demo", "2 images Draft", own],
+          ["Archived or missing workspace", "first draft Draft"],
+        ]);
+        yield* set.workspaces([]);
+        yield* settled(() => element.textContent?.includes("No workspaces yet") === true);
+        expect(element.textContent).toContain("No workspaces yet");
+        expect(element.textContent).not.toContain("New session");
+        expect(treeOf(element)).toStrictEqual([
+          ["Archived or missing workspace", "2 images Draft", "first draft Draft"],
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "is one row all the way of its first message, from the draft to the session, whatever comes first, and cannot be discarded on that way",
+    () =>
+      Effect.gen(function* () {
+        const { element, drafts, set } = yield* tree;
+        yield* drafts.begin(s2, site.id);
+        yield* drafts.update(s2, withMessage("Failed"));
+        yield* shows(element, [
+          ["demo", own],
+          ["site", "hello Draft"],
+        ]);
+        const rows: Array<string> = [];
+        const observer = new dom.MutationObserver(() => {
+          rows.push(String(treeOf(element)[1]));
+        });
+        observer.observe(element as never, { subtree: true, childList: true, characterData: true });
+        yield* drafts.update(s2, withMessage("Sending"));
+        yield* shows(element, [
+          ["demo", own],
+          ["site", "hello Sending"],
+        ]);
+        expect(element.querySelector('[aria-label^="Discard draft"]')).toBeNull();
+        yield* set.members(site.id, [s2]);
+        yield* idle;
+        yield* drafts.update(s2, (draft) => ({ ...draft, start: null }));
+        yield* idle;
+        yield* drafts.update(s2, (draft) => ({ ...draft, messages: [] }));
+        yield* idle;
+        expect(treeOf(element)[1]).toStrictEqual(["site", "hello Sending"]);
+        yield* set.sessions([
+          { id: s1, cwd: "/tmp/demo" },
+          { id: s2, cwd: "/tmp/site" },
+        ]);
+        yield* shows(element, [
+          ["demo", own],
+          ["site", `${s2} /tmp/site`],
+        ]);
+        yield* idle;
+        observer.disconnect();
+        expect([...new Set(rows)]).toStrictEqual(["site,hello Sending", `site,${s2} /tmp/site`]);
+        yield* set.sessions([{ id: s1, cwd: "/tmp/demo" }]);
+        yield* shows(element, [["demo", own], ["site"]]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "is one row when pico has its session though this device never heard of it, and leaves none when that session is deleted before the lists had it",
+    () =>
+      Effect.gen(function* () {
+        const { element, drafts, set } = yield* tree;
+        yield* drafts.begin(s2, site.id);
+        yield* drafts.update(s2, withMessage("Failed"));
+        yield* set.members(demo.id, [s1, s2]);
+        yield* set.sessions([
+          { id: s1, cwd: "/tmp/demo" },
+          { id: s2, cwd: "/tmp/demo" },
+        ]);
+        yield* shows(element, [["demo", own, `${s2} /tmp/demo`], ["site"]]);
+
+        yield* drafts.begin(s3, site.id);
+        yield* drafts.update(s3, withMessage("Sending"));
+        yield* settled(() => treeOf(element)[1]?.length === 2);
+        yield* drafts.update(s3, (draft) => ({ ...draft, start: null, messages: [] }));
+        yield* idle;
+        expect(treeOf(element)[1]).toStrictEqual(["site", "hello Sending"]);
+        yield* set.deleted([s3]);
+        yield* settled(() => treeOf(element)[1]?.length === 1);
+        expect(treeOf(element)[1]).toStrictEqual(["site"]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "is discarded by its button, whose Undo below the tree brings it back, each with the focus on what the user needs next, until the next click in the tree or until the draft is back",
+    () =>
+      Effect.gen(function* () {
+        const { element, drafts } = yield* tree;
+        yield* drafts.begin(s2, demo.id);
+        yield* drafts.update(s2, typed("first draft"));
+        const row = ["demo", "first draft Draft", own];
+        const discard = Effect.gen(function* () {
+          yield* shows(element, [row, ["site"]]);
+          click(element, '[aria-label="Discard draft first draft"]');
+          yield* shows(element, [["demo", own], ["site"]]);
+          yield* settled(() => focused() === "Undo");
+          expect(focused()).toBe("Undo");
+        });
+        const status = () => element.querySelector('[role="status"]')?.textContent;
+        expect(status()).toBe("");
+        yield* discard;
+        expect(status()).toBe("Draft discarded");
+        (dom.document.activeElement as unknown as { click: () => void }).click();
+        yield* shows(element, [row, ["site"]]);
+        yield* settled(() => focused() === "first draft Draft");
+        expect([focused(), status()]).toStrictEqual(["first draft Draft", ""]);
+
+        yield* discard;
+        yield* drafts.restore(s2);
+        yield* settled(() => status() === "");
+        expect(status()).toBe("");
+        yield* discard;
+        click(element, "nav li button");
+        yield* settled(() => status() === "");
+        expect(status()).toBe("");
+      }).pipe(Effect.scoped),
+  );
+});
+
+describe("New in the session tree", () => {
+  const pressNew = ({
+    element,
+    opened,
+  }: {
+    readonly element: DomElement;
+    readonly opened: Array<{ readonly props: unknown; readonly where: string }>;
+  }) =>
+    Effect.gen(function* () {
+      opened.length = 0;
+      click(element, "nav > button");
+      yield* settled(() => opened.length > 0);
+      expect(opened).toMatchObject([
+        { feature: "pico/conversation-ui/conversation", where: "reuse" },
+      ]);
+      return sessionIn(opened[0]?.props);
+    });
+
+  it.effect(
+    "opens a new draft in the workspace of the conversation in use, a session's or a draft's, or else the first one, and the same draft while the one in use is empty",
+    () =>
+      Effect.gen(function* () {
+        const window = yield* tree;
+        const { drafts, set } = window;
+        yield* set.members(site.id, [s2]);
+        yield* idle;
+        const workspaceOf = (session: typeof s1) =>
+          Effect.map(drafts.of(session), ({ start }) => start?.workspace);
+        const first = yield* pressNew(window);
+        expect(yield* workspaceOf(first)).toBe(demo.id);
+        yield* set.tabs([phones, tab(first)]);
+        expect(yield* pressNew(window)).toBe(first);
+        yield* drafts.update(first, typed("hello"));
+        yield* set.tabs([phones, tab(s2), tab(first)]);
+        const second = yield* pressNew(window);
+        expect(second).not.toBe(first);
+        expect(yield* workspaceOf(second)).toBe(site.id);
+        yield* drafts.update(second, typed("later"));
+        yield* set.tabs([tab(second)], [tab(s1)]);
+        expect(yield* workspaceOf(yield* pressNew(window))).toBe(site.id);
+        yield* set.workspaces([demo]);
+        yield* idle;
+        expect(yield* workspaceOf(yield* pressNew(window))).toBe(demo.id);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "opens beside with the key that a click on a session takes for it, as a draft does",
+    () =>
+      Effect.gen(function* () {
+        yield* platform("MacIntel");
+        const { element, opened, drafts } = yield* tree;
+        yield* drafts.begin(s2, demo.id);
+        yield* drafts.update(s2, typed("hello"));
+        yield* settled(() => treeOf(element)[0]?.length === 3);
+        for (const selector of ["nav > button", "nav li button"]) {
+          opened.length = 0;
+          send(element, selector, "click", { ctrlKey: true });
+          yield* idle;
+          expect(opened).toStrictEqual([]);
+          send(element, selector, "click", { metaKey: true });
+          yield* settled(() => opened.length > 0);
+          expect(opened.map(({ where }) => where)).toStrictEqual(["beside"]);
+        }
+        expect(opened).toMatchObject([{ props: { session: s2 } }]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "is one entry of the + menu for as long as a workspace is open, and goes by the conversation of that Panel and the newest lists",
+    () =>
+      Effect.gen(function* () {
+        const { openers, drafts, set } = yield* daemonDouble;
+        const offered: Array<ReadonlyArray<UiPlugin.Opener>> = [];
+        yield* Stream.runForEach(openers, (all) => Effect.sync(() => offered.push(all))).pipe(
+          Effect.forkScoped,
+        );
+        yield* idle;
+        expect(offered).toStrictEqual([]);
+        yield* set.workspaces([demo]);
+        yield* idle;
+        yield* set.workspaces([demo, site]);
+        yield* set.members(site.id, [s1]);
+        yield* idle;
+        expect(offered.map((all) => all.map(({ label }) => label))).toStrictEqual([
+          ["New session"],
+        ]);
+        const opener = offered[0]?.[0];
+        if (opener === undefined) return yield* Effect.die("nothing is offered");
+        yield* drafts.begin(s2, demo.id);
+        yield* set.tabs([tab(s2), tab(s1)]);
+        const opened = yield* opener.open([tab(s1)]);
+        const session = sessionIn(opened.props);
+        expect(opened).toStrictEqual(tab(session));
+        expect(session).not.toBe(s2);
+        expect((yield* drafts.of(session)).start?.workspace).toBe(site.id);
+        expect(yield* opener.open([phones, tab(s2)])).toStrictEqual(tab(s2));
+        yield* set.workspaces([]);
+        yield* idle;
+        expect(offered.at(-1)).toStrictEqual([]);
+      }).pipe(Effect.scoped),
+  );
+});
+
+describe("an empty draft", () => {
+  it.effect(
+    "goes once no tab shows it any more, or when it is emptied after that, while one that never had a tab, one with something in it and one in another Space stay",
+    () =>
+      Effect.gen(function* () {
+        const { drafts, set } = yield* tree;
+        const kept = Effect.map(
+          drafts.all.pipe(Stream.take(1), Stream.runHead),
+          Option.match({ onNone: () => [], onSome: (all) => all.map(({ session }) => session) }),
+        );
+        for (const id of [s1, s2, s3, s4]) yield* drafts.begin(id, demo.id);
+        yield* drafts.update(s2, typed("hello"));
+        yield* drafts.update(s1, typed("  "));
+        yield* set.tabs([tab(s3)]);
+        yield* idle;
+        yield* set.tabs([tab(s1), tab(s2)], [tab(s3)]);
+        yield* idle;
+        expect(yield* kept).toStrictEqual([s1, s2, s3, s4]);
+        yield* set.tabs([tab(s3)]);
+        yield* idle;
+        expect(yield* kept).toStrictEqual([s2, s3, s4]);
+        yield* drafts.update(s2, typed(""));
+        yield* idle;
+        expect(yield* kept).toStrictEqual([s3, s4]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("goes at the start of a window whose tabs do not show it", () =>
+    Effect.gen(function* () {
+      const daemon = yield* daemonDouble;
+      yield* daemon.drafts.begin(s1, demo.id);
+      yield* daemon.drafts.begin(s2, demo.id);
+      yield* daemon.set.tabs([tab(s2)]);
+      yield* show(daemon.layer);
+      yield* idle;
+      expect((yield* daemon.drafts.of(s1)).start).toBeNull();
+      expect((yield* daemon.drafts.of(s2)).start).not.toBeNull();
+    }).pipe(Effect.scoped),
+  );
+});

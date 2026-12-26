@@ -35,7 +35,7 @@ const oneSession = Effect.gen(function* () {
   yield* daemon.set.members(demo.id, [s0]);
   yield* daemon.set.sessions([{ id: s0, cwd: "/tmp/demo" }]);
   const element = yield* show(daemon.layer);
-  yield* settled(() => element.querySelector("nav button") !== null);
+  yield* settled(() => element.querySelector("nav li button") !== null);
   return { opened: daemon.opened, element };
 });
 
@@ -150,7 +150,7 @@ describe("the session tree", () => {
   it.effect("opens a clicked session's conversation in the place of the last one shown", () =>
     Effect.gen(function* () {
       const { opened, element } = yield* oneSession;
-      click(element, "nav button");
+      click(element, "nav li button");
       yield* settled(() => opened.length > 0);
       expect(opened).toStrictEqual([inPlace]);
     }).pipe(Effect.scoped),
@@ -165,7 +165,7 @@ describe("the session tree", () => {
           Effect.gen(function* () {
             yield* platform(name);
             opened.length = 0;
-            send(element, "nav button", "click", keys);
+            send(element, "nav li button", "click", keys);
             yield* settled(() => opened.length > 0);
             return [...opened];
           }).pipe(Effect.scoped);
@@ -186,7 +186,7 @@ describe("the session tree", () => {
         yield* platform("MacIntel");
         const { opened, element } = yield* oneSession;
         const press = (key: string, keys: { ctrlKey?: boolean; metaKey?: boolean }) =>
-          send(element, "nav button", "keydown", { key, ...keys });
+          send(element, "nav li button", "keydown", { key, ...keys });
         expect(press("Enter", {})).toBe("left to the browser");
         expect(press("Enter", { ctrlKey: true })).toBe("left to the browser");
         expect(press("c", { metaKey: true })).toBe("left to the browser");

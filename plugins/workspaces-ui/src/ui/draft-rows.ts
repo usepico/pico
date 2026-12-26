@@ -1,0 +1,84 @@
+import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
+import * as Option from "effect/Option";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
+import * as Query from "effect/ui/Query";
+import type { SessionId } from "@usepico/transcript/api";
+import { Drafts, Entries } from "@usepico/ui/client";
+import { DraftNode, draftNodes, SessionLists } from "../tree.ts";
+
+export class Lists extends Query.StreamService<Lists>()("pico/workspaces-ui/Lists", {
+  success: SessionLists,
+  error: Schema.String,
+  persist: true,
+}) {}
+
+export class DraftRows extends Query.StreamService<DraftRows>()("pico/workspaces-ui/DraftRows", {
+  success: Schema.Array(DraftNode),
+}) {}
+
+const none: ReadonlyArray<DraftNode> = [];
+
+export const draftRows = DraftRows.toLayer(
+  Effect.gen(function* () {
+    const drafts = yield* Drafts;
+    const entries = yield* Entries;
+    // The sessions that were deleted while the lists did not have them.
+    const goneOf = (ids: Stream.Stream<ReadonlyArray<SessionId>>) =>
+      ids.pipe(
+        Stream.changesWith((a, b) => Equal.equals(a, b)),
+        Stream.switchMap((sessions) =>
+          Stream.mergeAll(
+            sessions.map((session) =>
+              entries.of(session).pipe(
+                Stream.drain,
+                Stream.catch((why) =>
+                  why._tag === "Deleted" ? Stream.succeed(session) : Stream.empty,
+                ),
+              ),
+            ),
+            { concurrency: "unbounded" },
+          ),
+        ),
+        Stream.scan(
+          (): ReadonlySet<SessionId> => new Set(),
+          (gone, session) => new Set([...gone, session]),
+        ),
+      );
+    return () =>
+      Stream.unwrap(
+        Effect.gen(function* () {
+          const started = yield* SubscriptionRef.make<ReadonlyArray<SessionId>>([]);
+          return Stream.zipLatestAll(
+            drafts.all,
+            Lists.changes({}),
+            goneOf(SubscriptionRef.changes(started)),
+          ).pipe(
+            Stream.mapAccumEffect(
+              () => none,
+              (before, [all, lists, gone]) => {
+                const rows = draftNodes(before, {
+                  drafts: all,
+                  lists: Option.getOrNull(AsyncResult.value(lists)),
+                  gone,
+                });
+                const starting = new Set(
+                  all.flatMap(({ session, start }) => (start === null ? [] : [session])),
+                );
+                return Effect.as(
+                  SubscriptionRef.set(
+                    started,
+                    rows.map(({ id }) => id).filter((id) => !starting.has(id)),
+                  ),
+                  [rows, [rows]] as const,
+                );
+              },
+            ),
+          );
+        }),
+      );
+  }),
+);

@@ -1,6 +1,6 @@
 // Shows pico/workspaces-ui's session tree from its ./ui module in a happy-dom element, over a Daemon
 // double whose streams the test feeds, and a Layout that records each open.
-import type * as Context from "effect/Context";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
@@ -11,8 +11,17 @@ import * as Query from "effect/ui/Query";
 import * as BrowserHost from "effect/ui/html/BrowserHost";
 import * as Html from "effect/ui/html/Html";
 import { SessionId } from "@usepico/transcript/api";
-import { Daemon, Layout, UiPlugin } from "@usepico/ui/client";
-import { memoryDrafts, noEntries } from "@usepico/ui/testing";
+import {
+  Daemon,
+  Drafts,
+  Entries,
+  EntriesFailed,
+  Layout,
+  type ShownTab,
+  type ShownTabs,
+  UiPlugin,
+} from "@usepico/ui/client";
+import { memoryDrafts, memoryTabs } from "@usepico/ui/testing";
 import { SessionTree } from "@usepico/workspaces-ui/api";
 import workspacesUi from "@usepico/workspaces-ui/ui";
 import { Workspace } from "@usepico/workspaces/api";
@@ -51,11 +60,25 @@ export const daemonDouble = Effect.gen(function* () {
   const children = yield* SubscriptionRef.make<ReadonlyArray<Pair>>([]);
   const sessions = yield* SubscriptionRef.make<ReadonlyArray<Listed>>([]);
   const opened: Array<Opened> = [];
-  const services = yield* Effect.context();
+  const shown = yield* SubscriptionRef.make<ShownTabs>({ near: [], others: [] });
+  const drafts = yield* Layer.build(memoryDrafts());
+  // The sessions pico said were deleted.
+  const deleted = yield* SubscriptionRef.make<ReadonlySet<SessionId>>(new Set());
+  const entries = Entries.of({
+    of: (session) =>
+      SubscriptionRef.changes(deleted).pipe(
+        Stream.filter((ids) => ids.has(session)),
+        Stream.take(1),
+        Stream.flatMap(() => Stream.fail(EntriesFailed.Deleted())),
+      ),
+    latest: () => Stream.never,
+    load: () => Stream.never,
+  });
+  const outer = yield* Effect.context();
   const membersOf = (id: string) => {
     const found = members.get(id);
     if (found !== undefined) return found;
-    const made = Effect.runSyncWith(services)(SubscriptionRef.make<ReadonlyArray<SessionId>>([]));
+    const made = Effect.runSyncWith(outer)(SubscriptionRef.make<ReadonlyArray<SessionId>>([]));
     members.set(id, made);
     return made;
   };
@@ -82,6 +105,15 @@ export const daemonDouble = Effect.gen(function* () {
     }),
   );
   const layout = Layout.toLayer((args) => Effect.sync(() => void opened.push(args)));
+  const services = Layer.mergeAll(
+    Query.layer(),
+    daemon,
+    layout,
+    Layer.succeed(UiPlugin.Loaded, { changes: Stream.never }),
+    Layer.succeed(Entries, entries),
+    Layer.succeedContext(drafts),
+    memoryTabs(SubscriptionRef.changes(shown)),
+  );
   return {
     set: {
       workspaces: (list: ReadonlyArray<Workspace>) =>
@@ -99,20 +131,15 @@ export const daemonDouble = Effect.gen(function* () {
         SubscriptionRef.set(membersOf(id), ids),
       children: (pairs: ReadonlyArray<Pair>) => SubscriptionRef.set(children, pairs),
       sessions: (list: ReadonlyArray<Listed>) => SubscriptionRef.set(sessions, list),
+      tabs: (near: ReadonlyArray<ShownTab>, others: ReadonlyArray<ShownTab> = []) =>
+        SubscriptionRef.set(shown, { near, others }),
+      deleted: (ids: ReadonlyArray<SessionId>) => SubscriptionRef.set(deleted, new Set(ids)),
     },
     opened,
-    layer: workspacesUi.features.pipe(
-      Layer.provide(
-        Layer.mergeAll(
-          Query.layer(),
-          daemon,
-          layout,
-          Layer.succeed(UiPlugin.Loaded, { changes: Stream.never }),
-          noEntries,
-          memoryDrafts(),
-        ),
-      ),
-    ),
+    drafts: Context.get(drafts, Drafts),
+    // The openers the plugin offers now.
+    openers: workspacesUi.openers.pipe(Stream.provide(services)),
+    layer: workspacesUi.features.pipe(Layer.provide(services)),
   };
 });
 
@@ -163,7 +190,8 @@ export const labelsSeen = (element: DomElement) =>
     Effect.sync(() => {
       const seen = new Set<string>();
       const record = () => {
-        for (const button of element.querySelectorAll("nav button")) seen.add(button.textContent);
+        for (const button of element.querySelectorAll("nav li > button"))
+          seen.add(button.textContent);
       };
       const observer = new dom.MutationObserver(record);
       observer.observe(element as never, { subtree: true, childList: true, characterData: true });

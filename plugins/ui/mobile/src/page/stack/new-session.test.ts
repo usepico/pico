@@ -110,8 +110,8 @@ const phone = Effect.gen(function* () {
     (ui) =>
       Effect.map(Layer.build(ui.features.pipe(Layer.provide(services))), (context): Plugin => ({
         _tag: "Loaded",
-        plugin: ui.api.name as Plugin["plugin"],
-        sha256: "a".repeat(64) as Plugin["sha256"],
+        plugin: ui.api.name,
+        id: "a".repeat(64),
         context,
         replaces: Context.empty(),
         tabs: ui.tabs,

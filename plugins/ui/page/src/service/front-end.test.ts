@@ -12,6 +12,7 @@ import { ui } from "@usepico/ui";
 import { UiPlugin } from "@usepico/ui/client";
 import { type ConnectionState, ConnectionStatus } from "@usepico/ui-page/api";
 import {
+  bundlesThrough,
   type ConnectionSource,
   FrontEnd,
   loopback,
@@ -51,8 +52,10 @@ const frontEnd = (
       FrontEnd({
         source,
         keyPrefix,
-        importBundle: (text) =>
-          text === notesText ? Effect.succeed(notes) : Effect.fail(`no module ${text}`),
+        plugins: bundlesThrough(
+          (text) => (text === notesText ? Effect.succeed(notes) : Effect.fail(`no module ${text}`)),
+          keyPrefix,
+        ),
         requests: yield* Queue.unbounded<OpenRequest>(),
         tabs: yield* shownTabs,
       }).pipe(Layer.provide(Layer.succeedContext(store))),

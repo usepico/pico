@@ -116,6 +116,20 @@ const tsconfig = JSON.stringify({
   },
 });
 
+// The least a page can be built from.
+const shell: Readonly<Record<string, string>> = {
+  "page.ts": 'document.title = "pico";\n',
+  "worker.ts": "postMessage(1);\n",
+  "shell.ts": `const here = import.meta.dirname;
+export default {
+  page: \`\${here}/page.ts\`,
+  worker: \`\${here}/worker.ts\`,
+  files: {},
+  html: async (content) => JSON.stringify(content),
+};
+`,
+};
+
 // A release with plugins/, which holds each package under its name there, and what checks a user's
 // plugin: the tsconfig.json and either TypeScript or a script that stands in for its tsc.
 const releaseWith = (packages: Readonly<Record<string, string>>, tsc?: string) =>
@@ -126,6 +140,9 @@ const releaseWith = (packages: Readonly<Record<string, string>>, tsc?: string) =
     for (const [name, dir] of Object.entries(packages))
       yield* fs.symlink(dir, `${release}/plugins/${name}`);
     yield* writeFile(`${release}/tsconfig.json`, tsconfig);
+    yield* writeFile(`${release}/bunfig.toml`, "");
+    for (const [name, text] of Object.entries(shell))
+      yield* writeFile(`${release}/plugins/ui/desktop/src/${name}`, text);
     yield* writeFile(`${release}/plugins/wrong.ts`, 'export const wrong: number = "5";\n');
     const modules = `${release}/packages/host/node_modules`;
     yield* fs.makeDirectory(modules, { recursive: true });
@@ -155,7 +172,13 @@ export const booted = (
 ) =>
   Effect.flatMap(releaseWith(options.own ?? {}, options.tsc), (release) =>
     Layer.build(
-      Host.layer({ home, homedir: options.homedir ?? `${home}/homedir`, release, plugins }),
+      Host.layer({
+        home,
+        homedir: options.homedir ?? `${home}/homedir`,
+        release,
+        version: "test",
+        plugins,
+      }),
     ),
   ).pipe(Effect.provide(BunServices.layer));
 

@@ -129,7 +129,6 @@ describe("install:home", () => {
     expect(first.stdout).toContain(`installed ${version} as current\n`);
     expect(readdirSync(home).toSorted()).toEqual(["bin", "cache", "state", "versions"]);
     expect(readdirSync(join(home, "versions"))).toEqual([version]);
-    expect(existsSync(join(home, "state", "plugins.json"))).toBe(false);
     expect(first.stdout).toContain(
       `\nAdd ${bin} to PATH, for example in ~/.zshrc or ~/.bashrc:\n  export PATH="${bin}:$PATH"\n`,
     );

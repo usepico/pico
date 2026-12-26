@@ -4,7 +4,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import { tempDir } from "@usepico/kernel/testing";
 import { makeDirectory } from "@usepico/ui-page/testing";
-import { BuiltTestApp, quit, type Window } from "../test/electron.ts";
+import { BuiltApp, quit, type Window } from "../test/electron.ts";
 import type { Hooks } from "../test/layout-page.ts";
 import { launch, newSpace, openFromTree, panels, promise, settled } from "../test/layout-window.ts";
 import { FirstParty, picoHomeWith, replyTo, scriptOn, startDaemon } from "../test/pico.ts";
@@ -74,7 +74,7 @@ const remove = (script: Effect.Success<ReturnType<typeof homeWith>>["script"], s
     script("pico/loop/delete", { session }),
   );
 
-layer(Layer.mergeAll(BuiltTestApp.layer, FirstParty.layer), {
+layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
   excludeTestServices: true,
   timeout: "3 minutes",
 })("a session deleted in pico", (it) => {

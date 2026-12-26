@@ -5,7 +5,7 @@ import * as Layer from "effect/Layer";
 import * as Order from "effect/Order";
 import * as Kernel from "@usepico/kernel";
 import type { HostPlugin } from "./host-plugin.ts";
-import { type Off, type Plan, problem } from "./plan.ts";
+import type { Off, Plan } from "./plan.ts";
 
 export type Status = { readonly _tag: "On" } | ({ readonly _tag: "Off" } & Off);
 
@@ -17,21 +17,61 @@ export interface Row {
 
 export class Report extends Context.Service<
   Report,
-  { readonly plugins: ReadonlyArray<Row>; readonly warnings: ReadonlyArray<string> }
+  {
+    readonly page: string;
+    readonly plugins: ReadonlyArray<Row>;
+    readonly warnings: ReadonlyArray<string>;
+  }
 >()("@usepico/host/Report") {}
 
 const byPackage = Order.mapInput(Order.String, (row: Row) => row.package);
 
-const kernelStatus = (status: Kernel.PluginStatus): Status =>
-  status._tag === "On" ? status : { _tag: "Off", ...problem(Kernel.offMessage(status.reason)) };
+const packageOfOwn = (name: string) => `@usepico/${name.replace(/^pico\//u, "")}`;
 
-export const reportLayer = (plan: Plan, started: ReadonlyMap<HostPlugin, Kernel.Enabled>) =>
+export const reportLayer = ({
+  own,
+  page,
+  plan,
+  started,
+}: {
+  readonly page: string;
+  readonly plan: Plan;
+  readonly started: ReadonlyMap<HostPlugin, Kernel.Enabled>;
+  // The packages of pico's own plugins.
+  readonly own: ReadonlySet<string>;
+}) =>
   Layer.effect(
     Report,
     Effect.gen(function* () {
       const statuses = new Map(
         (yield* Kernel.PluginStatuses).map(({ plugin, status }) => [plugin, status] as const),
       );
+      const statusOf = (plugin: HostPlugin) => {
+        const entry = started.get(plugin);
+        return entry === undefined ? undefined : statuses.get(entry);
+      };
+      const chosen = new Set(
+        [
+          ...plan.unloaded.map((off) => ({ package: off.package, off })),
+          ...plan.plugins.flatMap(({ plugin, decision }) =>
+            decision._tag === "Off" ? [{ package: plugin.package, off: decision }] : [],
+          ),
+        ].flatMap((plugin) => (plugin.off.problem ? [] : [plugin.package])),
+      );
+      const loaded = new Map(plan.plugins.map(({ plugin }) => [plugin.package, plugin]));
+      // Switching one of pico's own plugins off is also the choice to go without those of its own that
+      // need it. A plugin pico.toml turns off is not loaded, so only its package tells which it is.
+      const isChosen = (pkg: string): boolean => {
+        if (!own.has(pkg)) return false;
+        if (chosen.has(pkg)) return true;
+        const plugin = loaded.get(pkg);
+        const status = plugin === undefined ? undefined : statusOf(plugin);
+        return (
+          status?._tag === "Off" &&
+          status.reason._tag === "Requires" &&
+          status.reason.plugins.every((name) => isChosen(packageOfOwn(name)))
+        );
+      };
       const rows = yield* Effect.forEach(plan.plugins, ({ plugin, decision }) => {
         const row = (status: Status): Row => ({
           package: plugin.package,
@@ -39,11 +79,20 @@ export const reportLayer = (plan: Plan, started: ReadonlyMap<HostPlugin, Kernel.
           status,
         });
         if (decision._tag === "Off") return Effect.succeed(row(decision));
-        const entry = started.get(plugin);
-        const status = entry === undefined ? undefined : statuses.get(entry);
-        return status === undefined
-          ? Effect.die(`the kernel reported no status for ${plugin.package}`)
-          : Effect.succeed(row(kernelStatus(status)));
+        const status = statusOf(plugin);
+        if (status === undefined)
+          return Effect.die(`the kernel reported no status for ${plugin.package}`);
+        return Effect.succeed(
+          row(
+            status._tag === "On"
+              ? status
+              : {
+                  _tag: "Off",
+                  reason: Kernel.offMessage(status.reason),
+                  problem: !isChosen(plugin.package),
+                },
+          ),
+        );
       });
       const unloaded = plan.unloaded.map(({ package: pkg, ...off }): Row => ({
         package: pkg,
@@ -51,6 +100,7 @@ export const reportLayer = (plan: Plan, started: ReadonlyMap<HostPlugin, Kernel.
         status: { _tag: "Off", ...off },
       }));
       return Report.of({
+        page,
         plugins: Arr.sort([...rows, ...unloaded], byPackage),
         warnings: plan.warnings,
       });

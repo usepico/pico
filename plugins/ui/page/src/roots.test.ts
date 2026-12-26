@@ -24,6 +24,7 @@ import {
   type OpenRequest,
   type Plugin,
   Plugins,
+  PluginSource,
   shownTabs,
 } from "@usepico/ui-page/front-end";
 import { makeTabRoots, planRoot } from "@usepico/ui-page/roots";
@@ -31,11 +32,11 @@ import { deviceDbAt } from "@usepico/ui-page/testing";
 
 const sha = (digit: string) => digit.repeat(64);
 
-// The todo fixture's ui module, loaded from sha256 as a Plugin, over a Daemon whose acme/todo/watch
+// The todo fixture's ui module, loaded as id into a Plugin, over a Daemon whose acme/todo/watch
 // answers todos once, with the window's Layout sending its requests to requests, and with hold as
 // the hold of its layer.
 const todoFrom = (
-  sha256: string,
+  id: string,
   hold: Effect.Effect<boolean, never, Scope.Scope> = Effect.succeed(true),
   todos: ReadonlyArray<{ readonly id: string; readonly text: string }> = [],
   requests?: Queue.Enqueue<OpenRequest>,
@@ -65,8 +66,8 @@ const todoFrom = (
     ),
     (context): Plugin => ({
       _tag: "Loaded",
-      plugin: "acme/todo" as Plugin["plugin"],
-      sha256: sha256 as Plugin["sha256"],
+      plugin: "acme/todo",
+      id,
       context,
       replaces: Context.empty(),
       tabs: TodoUi.default.tabs,
@@ -96,7 +97,7 @@ const pluginFrom = (
     readonly features?: Layer.Layer<never>;
     readonly replaces?: Layer.Layer<never>;
   },
-  sha256 = sha("b"),
+  id = sha("b"),
 ) =>
   Effect.map(
     Effect.all([
@@ -105,8 +106,8 @@ const pluginFrom = (
     ]),
     ([context, replaces]): Plugin => ({
       _tag: "Loaded",
-      plugin: plugin as Plugin["plugin"],
-      sha256: sha256 as Plugin["sha256"],
+      plugin: plugin,
+      id,
       context: context as Context.Context<never>,
       replaces: replaces as Context.Context<never>,
       tabs: [],
@@ -120,8 +121,8 @@ const pluginFrom = (
   );
 
 // acme/greet, whose acme/greet/hello says word.
-const greetFrom = (word: string, sha256 = sha("b")) =>
-  pluginFrom("acme/greet", { features: Hello.toLayer(saying(word)) }, sha256);
+const greetFrom = (word: string, id = sha("b")) =>
+  pluginFrom("acme/greet", { features: Hello.toLayer(saying(word)) }, id);
 
 // A plugin that replaces acme/greet/hello with a header above the original.
 const Original = UiPlugin.original(Hello);
@@ -170,8 +171,8 @@ const frameLayer = Frame.toLayer(
 
 const frame = Effect.map(Layer.build(frameLayer), (context): Plugin => ({
   _tag: "Loaded",
-  plugin: "acme/frame" as Plugin["plugin"],
-  sha256: sha("f") as Plugin["sha256"],
+  plugin: "acme/frame",
+  id: sha("f"),
   context: context as Context.Context<never>,
   replaces: Context.empty(),
   tabs: [],
@@ -226,7 +227,7 @@ describe("the content of a tab", () => {
   );
 
   it.effect(
-    "keeps its key while the plugins whose Features it has keep their sha256s, and changes it when any of them changes, comes or goes",
+    "keeps its key while the plugins whose Features it has keep their code, and changes it when any of them changes, comes or goes",
     () =>
       Effect.gen(function* () {
         const tab = { feature: "acme/todo/item", props: { id: "1" } };
@@ -499,7 +500,7 @@ describe("the content of a tab", () => {
             FrontEnd({
               source: Effect.fail({ message: "pico is not running" }),
               keyPrefix: "a/",
-              importBundle: () => Effect.fail("this test imports no bundle"),
+              plugins: Layer.succeed(PluginSource, { now: Effect.never, last: Effect.succeed([]) }),
               requests: yield* Queue.unbounded<OpenRequest>(),
               tabs: yield* shownTabs,
             }),

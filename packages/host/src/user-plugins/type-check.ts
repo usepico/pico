@@ -3,9 +3,9 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
-import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Stream from "effect/Stream";
+import { endsWithParent } from "@usepico/page-build/ends-with-parent";
 import { isPackageName } from "../package-name.ts";
 import type { UserPlugin } from "./user-folders.ts";
 
@@ -15,11 +15,6 @@ const limit = Duration.seconds(20);
 
 // tsc uses every core and about 250 MB, so more at once take the memory and save no time.
 const atOnce = 4;
-
-// A killed pico cannot stop its tsc. Its end of the pipe to this shell's stdin closes then, so a second
-// shell waits for that and kills their process group, which detached makes one of its own.
-const endsWithStdin =
-  'exec 3<&0; { read -r line; kill -9 0; } <&3 >/dev/null 2>&1 & exec "$@" 3<&- </dev/null';
 
 const text = <E>(stream: Stream.Stream<Uint8Array, E>) =>
   Stream.mkString(Stream.decodeText(stream));
@@ -132,19 +127,12 @@ const problemOf = (tsc: string, config: string, release: string, check: Check) =
     const { stdout, stderr, exitStatus } = yield* ChildProcessSpawner.ChildProcessSpawner.use(
       (spawner) =>
         spawner.spawn(
-          ChildProcess.make(
-            "/bin/sh",
-            ["-c", endsWithStdin, "sh", tsc, "-p", config, "--pretty", "false"],
-            {
-              cwd: check.plugin.dir,
-              // tsc names files from PWD when that is a link to its working directory, as it is for a pico
-              // started from a linked plugin folder.
-              env: { PWD: check.plugin.dir },
-              extendEnv: true,
-              detached: true,
-              killSignal: "SIGKILL",
-            },
-          ),
+          endsWithParent([tsc, "-p", config, "--pretty", "false"], {
+            cwd: check.plugin.dir,
+            // tsc names files from PWD when that is a link to its working directory, as it is for a pico
+            // started from a linked plugin folder.
+            env: { PWD: check.plugin.dir },
+          }),
         ),
     );
     const [out, err, status] = yield* Effect.all([text(stdout), text(stderr), exitStatus], {

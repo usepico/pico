@@ -214,7 +214,7 @@ id = 'conversation-ui: pico/conversation-ui offers no bundle'
 file = 'plugins/conversation-ui/src/index.ts'
 find = '(bundles) => Effect.succeed([...bundles, { plugin: ConversationUiApi.name, file }]),'
 replace = '(bundles) => Effect.succeed(bundles),'
-catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness = 'vitest-large', title = "offers the session tree in the + menu and keeps it live without child sessions, opens a clicked session's conversation beside it or focuses the one open, and shows a sent message and the model's reply" }
+catcher = { test = 'packages/runtime/src/release.large.test.ts', harness = 'vitest-large', title = 'gives the phone app the front end of each of its own UI plugins, as one module of its own' }
 
 [[mutant]]
 id = 'conversation-ui: pico/conversation-ui stays on without pico/ui'

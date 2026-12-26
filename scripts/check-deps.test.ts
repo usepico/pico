@@ -330,9 +330,9 @@ describe("layer table", () => {
       writeFileSync(join(root, path), content);
     }
     expect(checkDeps(root, Object.keys(files)).map(({ message }) => message)).toEqual([
-      "packages/daemon/src/daemon.ts:1 imports @usepico/runtime: it is layer runtime, and layer daemon imports only host, kernel-api (the layer table in scripts/check-deps.ts)",
-      "packages/daemon/src/exit-code.ts:1 imports ../../runtime/src/main.ts: it is layer runtime, and layer daemon imports only host, kernel-api (the layer table in scripts/check-deps.ts)",
-      "packages/host/src/layer.ts:1 imports @usepico/runtime: it is layer runtime, and layer host imports only kernel-api, kernel (the layer table in scripts/check-deps.ts)",
+      "packages/daemon/src/daemon.ts:1 imports @usepico/runtime: it is layer runtime, and layer daemon imports only host, kernel-api, page-build (the layer table in scripts/check-deps.ts)",
+      "packages/daemon/src/exit-code.ts:1 imports ../../runtime/src/main.ts: it is layer runtime, and layer daemon imports only host, kernel-api, page-build (the layer table in scripts/check-deps.ts)",
+      "packages/host/src/layer.ts:1 imports @usepico/runtime: it is layer runtime, and layer host imports only kernel-api, kernel, page-build (the layer table in scripts/check-deps.ts)",
     ]);
   });
 

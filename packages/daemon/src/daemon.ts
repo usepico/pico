@@ -9,11 +9,12 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Stdio from "effect/Stdio";
 import * as Stream from "effect/Stream";
 import * as Host from "@usepico/host";
+import { openPage } from "@usepico/page-build";
+import type { Started } from "@usepico/page-build/page";
 import { builtins } from "./builtins.ts";
 import { ExitCode, reported } from "./exit-code.ts";
 import { holdHomeLock } from "./home-lock.ts";
 import { userHome } from "./homedir.ts";
-import { writePluginsOff } from "./plugins-off.ts";
 import { Restart } from "./restart.ts";
 
 type Stop = "restart" | "launcher gone";
@@ -55,7 +56,7 @@ const launcherGone = Effect.gen(function* () {
   yield* Stream.runDrain(stdio.stdin).pipe(Effect.ignore({ log: true }));
 });
 
-export const daemon = (home: string, release: string) =>
+export const daemon = (home: string, release: string, version: string) =>
   Effect.gen(function* () {
     yield* holdHomeLock(home);
     const homedir = yield* userHome;
@@ -67,11 +68,24 @@ export const daemon = (home: string, release: string) =>
       Effect.forkIn(Effect.andThen(Fiber.await(handler), Deferred.succeed(stop, "restart")), scope),
     );
     const serve = Effect.gen(function* () {
+      const started = yield* Deferred.make<Started>();
       const host = yield* Layer.build(
-        Host.layer({ home, homedir, release, plugins: builtins(Effect.asVoid(restart)) }),
+        Host.layer({
+          home,
+          homedir,
+          release,
+          version,
+          plugins: builtins(Effect.asVoid(restart), Deferred.await(started)),
+        }),
       );
       const report = Context.get(host, Host.Report);
-      yield* writePluginsOff(home, report);
+      const { page, plugins } = report;
+      const answer = {
+        page,
+        plugins: plugins.map((row) => ({ ...row, name: row.name ?? null })),
+      };
+      yield* openPage(home, answer);
+      yield* Deferred.succeed(started, answer);
       yield* Console.log(Host.reportText(report));
       yield* Console.log("pico-daemon ready");
       return yield* Effect.never;

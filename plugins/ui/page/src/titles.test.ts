@@ -35,8 +35,8 @@ const plugin = (
   more: Partial<Loaded> = {},
 ): Loaded => ({
   _tag: "Loaded",
-  plugin: name as Plugin["plugin"],
-  sha256: "a".repeat(64) as Plugin["sha256"],
+  plugin: name,
+  id: "a",
   context: Context.empty(),
   replaces: Context.empty(),
   tabs: [],
@@ -172,7 +172,7 @@ describe("the title of a tab", () => {
           "Plan",
         ]);
         shown["tab-3"] = [];
-        yield* list(plugin("acme/board", [], { sha256: "b".repeat(64) as Plugin["sha256"] }));
+        yield* list(plugin("acme/board", [], { id: "b" }));
         expect(shown["tab-3"]).toStrictEqual([boardName]);
       }).pipe(Effect.scoped),
   );

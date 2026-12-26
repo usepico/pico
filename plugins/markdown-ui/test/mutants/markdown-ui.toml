@@ -152,7 +152,7 @@ id = 'markdown-ui: the daemon offers no bundle'
 file = 'plugins/markdown-ui/src/index.ts'
 find = '(bundles) => Effect.succeed([...bundles, { plugin: MarkdownUiApi.name, file }]),'
 replace = '(bundles) => Effect.succeed(bundles),'
-catcher = { test = 'plugins/ui/desktop/src/markdown.large.test.ts', harness = 'vitest-large', title = "draws a reply's heading, list, table in its columns' alignment and ts code block with no # or | of its markdown left, and colors const with --syntax-keyword in the light and then the dark appearance" }
+catcher = { test = 'packages/runtime/src/release.large.test.ts', harness = 'vitest-large', title = 'gives the phone app the front end of each of its own UI plugins, as one module of its own' }
 
 [[mutant]]
 id = "markdown-ui: a table column ignores its alignment"

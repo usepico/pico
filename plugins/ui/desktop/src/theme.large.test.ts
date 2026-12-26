@@ -183,8 +183,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
             enabled("@acme/solarized-ui", false),
           ),
         );
+        const opened = window.page.waitForEvent("load");
         yield* startDaemon(home);
-        yield* settled(statusOf(window), (status) => status === "Connected");
+        yield* promise(() => opened);
         yield* settled(
           token(window, "card"),
           (card) => card === rgbOf(defaults["card"]?.dark ?? ""),

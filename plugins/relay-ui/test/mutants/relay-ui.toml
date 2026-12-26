@@ -358,7 +358,7 @@ file = 'plugins/relay-ui/src/index.ts'
 find = '''
 import { RelayUiApi } from "./api.ts";
 
-// The build writes dist/ui.js beside dist/index.js, which this module is bundled into.
+// scripts/release.ts writes ui.js beside this file, for the phone app.
 const file = AbsolutePath.make(Bun.fileURLToPath(new URL("./ui.js", import.meta.url)));
 
 export const relayUi = Plugin.define(RelayUiApi, {
@@ -368,7 +368,7 @@ replace = '''
 import { RelayUiApi } from "./api.ts";
 import { RelayApi } from "@usepico/relay/api";
 
-// The build writes dist/ui.js beside dist/index.js, which this module is bundled into.
+// scripts/release.ts writes ui.js beside this file, for the phone app.
 const file = AbsolutePath.make(Bun.fileURLToPath(new URL("./ui.js", import.meta.url)));
 
 export const relayUi = Plugin.define(RelayUiApi, {
@@ -388,7 +388,7 @@ id = 'relay-ui: pico/relay-ui offers no bundle'
 file = 'plugins/relay-ui/src/index.ts'
 find = 'Effect.succeed([...bundles, { plugin: RelayUiApi.name, file }])'
 replace = 'Effect.succeed(bundles)'
-catcher = { test = 'plugins/ui/desktop/src/relay-ui.large.test.ts', harness = 'vitest-large', title = 'is offered in the + menu while pico/relay is off, offers a code without a reload once pico restarts with a relay, copies its link, drops it when pico restarts again, and asks for none when the window reloads' }
+catcher = { test = 'packages/runtime/src/release.large.test.ts', harness = 'vitest-large', title = 'gives the phone app the front end of each of its own UI plugins, as one module of its own' }
 
 [[mutant]]
 id = 'relay-ui: the + menu offers no page'

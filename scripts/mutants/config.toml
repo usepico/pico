@@ -556,3 +556,10 @@ find = '''
         "plugins/ui/page/scripts/**",'''
 replace = ''
 catcher = { test = 'scripts/oxlint-rules.test.ts', title = "lets the shared front end's build scripts and what finds a home use Node built-ins, and not its page" }
+
+[[mutant]]
+id = "typecheck: UI plugins are checked without the browser's types"
+file = 'tsconfig.ui.json'
+find = '"lib": ["ESNext", "DOM", "DOM.Iterable"]'
+replace = '"lib": ["ESNext"]'
+catcher = { test = 'scripts/typecheck-rules.test.ts', title = "checks a UI plugin with the browser's types, as pico checks a user's when it starts" }

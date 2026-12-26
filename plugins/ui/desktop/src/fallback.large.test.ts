@@ -2,8 +2,8 @@ import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
-import { picoHome, startServer } from "@usepico/ui-page/testing";
-import { BuiltTestApp } from "../test/electron.ts";
+import { picoHome } from "@usepico/ui-page/testing";
+import { BuiltApp } from "../test/electron.ts";
 import {
   click,
   launch,
@@ -13,7 +13,7 @@ import {
   settled,
   shownIn,
 } from "../test/layout-window.ts";
-import { Fixtures } from "../test/plugins.ts";
+import { Fixtures, startPico } from "../test/plugins.ts";
 
 // A tab of acme/fallback-ui, whose Next button starts its next turn, and a way to read the texts of
 // the fallbacks below it.
@@ -21,7 +21,7 @@ const fallbacksOf = (feature: string) =>
   Effect.gen(function* () {
     const { home, serverDir } = yield* picoHome;
     const { ui, fallbackUi } = yield* Fixtures;
-    yield* startServer(home, serverDir, [ui, fallbackUi]);
+    yield* startPico(home, serverDir, [ui, fallbackUi]);
     const window = yield* launch(home, yield* tempDir);
     yield* settled(panels(window), (shown) => shown.length === 1);
     yield* openFromMenu(window, 0, feature);
@@ -34,7 +34,7 @@ const fallbacksOf = (feature: string) =>
     return { tab, texts };
   });
 
-layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
+layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
   excludeTestServices: true,
   timeout: "2 minutes",
 })("a Feature's fallback in the desktop window", (it) => {

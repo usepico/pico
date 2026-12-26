@@ -1,5 +1,5 @@
 // Runs pico the way a user's home does: a release of this checkout written once per test file by
-// scripts/release.ts, its daemon in a process of its own on a home that also holds the fixtures, and
+// scripts/release.ts, its daemon in a process of its own on a home with fixtures as the user's plugins, and
 // Anthropic replaced by a local fake that answers each user message with "Reply to: <message>".
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Context from "effect/Context";
@@ -12,50 +12,39 @@ import { authFile, called, fakeAnthropic, type Reply, said, serve } from "@usepi
 import { connectWith } from "@usepico/server/protocol";
 import { EndpointJson, readFile, writeFile } from "@usepico/ui-page/testing";
 import { exists } from "./daemon.ts";
-import { builtInto, finished, transport, Versions } from "./plugins.ts";
+import { finished, transport } from "./plugins.ts";
 
-// The fixtures of plugins/ui/test/fixtures that a home holds beside pico's own plugins, each
-// off until its home's pico.toml turns it on.
-const fixtures = [
-  "bad-ui",
-  "bare-ui",
-  "broken-md-ui",
-  "broken-ui",
-  "bubbles-ui",
-  "crashing-md-ui",
-  "crashing-row-ui",
-  "drafts-ui",
-  "fancy-chat-ui",
-  "liar-ui",
-  "model-ui",
-  "notes-ui",
-  "picker-ui",
-  "read-only-ui",
-  "rival-chat-ui",
-  "solarized-ui",
-  "squatter-md-ui",
-  "squatter-ui",
-  "swatch-a-ui",
-  "swatch-b-ui",
-  "thief-ui",
-  "token-thief-ui",
-];
+const fixtures = `${import.meta.dirname}/../../test/fixtures`;
 
-// A directory with a release of this checkout as release/ and the fixtures scripts/build-plugin.ts
-// built as plugins/, and versions, the state/plugins.json that names them.
-export class FirstParty extends Context.Service<
-  FirstParty,
-  { readonly dir: string; readonly versions: string }
->()("test/FirstParty") {
+const desktop = "plugins/ui/desktop";
+
+// A release of this checkout.
+export class FirstParty extends Context.Service<FirstParty, string>()("test/FirstParty") {
   static readonly layer = Layer.effect(
     FirstParty,
     Effect.gen(function* () {
-      const dir = yield* tempDir;
-      yield* finished("scripts/release.ts", "--out", `${dir}/release`);
-      const built = yield* builtInto(`${dir}/plugins`, fixtures);
-      return { dir, versions: yield* Effect.orDie(Schema.encodeEffect(Versions)(built)) };
+      const release = `${yield* tempDir}/release`;
+      yield* finished("scripts/release.ts", "--out", release);
+      return release;
     }),
   );
+
+  // One whose window runs test/layout-page.ts.
+  static readonly hooked = Layer.effect(
+    FirstParty,
+    Effect.gen(function* () {
+      const release = yield* FirstParty;
+      const page = "test/layout-page.ts";
+      yield* writeFile(
+        `${release}/${desktop}/src/hooked.ts`,
+        yield* readFile(`${import.meta.dirname}/../${page}`),
+      );
+      const shell = `${release}/${desktop}/src/shell.ts`;
+      const text = yield* readFile(shell);
+      yield* writeFile(shell, text.replace("/page/page.ts`", "/hooked.ts`"));
+      return release;
+    }),
+  ).pipe(Layer.provide(FirstParty.layer));
 }
 
 const textOf = (body: unknown): string => {
@@ -103,66 +92,57 @@ const scripted = (body: unknown, at: number): Reply => {
   return [said(text === "" ? toolDone : replyTo(text))];
 };
 
-// A home of the release, whose pico/pi calls the fake, and pico.toml's extra
-// tables after its own. requests holds what the fake was asked.
+// A home of the release, whose pico/pi calls the fake, with extraToml after pico/pi's own table in
+// pico.toml and each fixture that extraToml names in user/plugins/. requests holds what the fake was asked.
 export const picoHomeWith = (extraToml = "") =>
   Effect.gen(function* () {
-    const { dir: built, versions } = yield* FirstParty;
+    const release = yield* FirstParty;
     const dir = yield* tempDir;
     const home = `${dir}/home`;
     const fake = fakeAnthropic(scripted);
     const base = yield* serve(fake);
     const auth = yield* authFile(`${dir}/agent.db`, "sk-ant-test-0123456789");
-    yield* Effect.flatMap(FileSystem.FileSystem, (fs) =>
-      Effect.andThen(
-        fs.makeDirectory(`${home}/user`, { recursive: true }),
-        fs.makeDirectory(`${home}/state`, { recursive: true }),
-      ).pipe(Effect.andThen(fs.symlink(`${built}/plugins`, `${home}/plugins`))),
-    ).pipe(Effect.provide(BunFileSystem.layer), Effect.orDie);
+    const fs = yield* FileSystem.FileSystem;
+    yield* fs.makeDirectory(`${home}/user/plugins`, { recursive: true });
+    for (const folder of yield* fs.readDirectory(fixtures)) {
+      if (!extraToml.includes(`"@acme/${folder}"`)) continue;
+      for (const each of ["package.json", "src"])
+        yield* fs.copy(`${fixtures}/${folder}/${each}`, `${home}/user/plugins/${folder}/${each}`);
+    }
     yield* writeFile(
       `${home}/user/pico.toml`,
       `[plugins."@usepico/pi"]\nauthFile = "${auth}"\n${extraToml}`,
     );
-    yield* writeFile(`${home}/state/plugins.json`, versions);
     return {
       dir,
       home,
-      release: `${built}/release`,
+      release,
       env: { ANTHROPIC_BASE_URL: base, HOME: dir },
       requests: fake.requests,
     };
-  });
-
-// Installs another build of the fixture in the home for the next daemon, whose dist/ui.js change gives.
-export const changeUi = (home: string, plugin: string, change: (ui: string) => string) =>
-  Effect.gen(function* () {
-    const json = `${home}/state/plugins.json`;
-    const versions = yield* Schema.decodeEffect(Versions)(yield* readFile(json));
-    const dir = `${home}/plugins/${plugin}`;
-    const fs = yield* FileSystem.FileSystem;
-    const code = change(yield* fs.readFileString(`${dir}/${versions[plugin]}/dist/ui.js`));
-    // Every home of a test file links to one plugins directory, so each change needs its own version.
-    const next = new Bun.CryptoHasher("sha256").update(code).digest("hex").slice(0, 12);
-    yield* fs.copy(`${dir}/${versions[plugin]}`, `${dir}/${next}`);
-    yield* fs.writeFileString(`${dir}/${next}/dist/ui.js`, code);
-    yield* writeFile(json, yield* Schema.encodeEffect(Versions)({ ...versions, [plugin]: next }));
   }).pipe(Effect.provide(BunFileSystem.layer), Effect.orDie);
 
-// The home with a release of its own for the next daemon, where the ui module of the plugin in
-// plugins/<name> has another sha256 and sets updated on the page it runs in.
+// Changes the source of the user's plugin in user/plugins/<folder>/src/ui.ts for the next daemon.
+export const changeUi = (home: string, folder: string, change: (source: string) => string) => {
+  const file = `${home}/user/plugins/${folder}/src/ui.ts`;
+  return Effect.flatMap(readFile(file), (source) => writeFile(file, change(source)));
+};
+
+// The home with a release of its own for the next daemon, of another version, where the front end of the
+// plugin in plugins/<name> sets updated on the page it runs in.
 export const updateUi = <A extends { readonly dir: string; readonly release: string }>(
   home: A,
   name: string,
 ) =>
   Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
     const release = `${home.dir}/release`;
     const copy = Bun.spawnSync(["cp", "-R", home.release, release]);
     if (copy.exitCode !== 0) return yield* Effect.die(`cp -R: ${copy.stderr.toString()}`);
-    const ui = `${release}/plugins/${name}/src/ui.js`;
-    yield* fs.writeFileString(ui, `${yield* fs.readFileString(ui)}\nglobalThis.updated = true;\n`);
+    const ui = `${release}/plugins/${name}/src/ui.ts`;
+    yield* writeFile(ui, `${yield* readFile(ui)}\nReflect.set(globalThis, "updated", true);\n`);
+    yield* writeFile(`${release}/release.json`, '{"version":"next"}\n');
     return { ...home, release };
-  }).pipe(Effect.provide(BunFileSystem.layer), Effect.orDie);
+  });
 
 const readyLine = /^pico-daemon ready$/mu;
 

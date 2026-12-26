@@ -2,11 +2,11 @@ import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
-import { picoHome, startServer } from "@usepico/ui-page/testing";
-import { BuiltTestApp, quit, type Window } from "../test/electron.ts";
+import { picoHome } from "@usepico/ui-page/testing";
+import { BuiltApp, quit, type Window } from "../test/electron.ts";
 import type { Hooks } from "../test/layout-page.ts";
 import { launch, newSpace, panels, promise, settled, spaces } from "../test/layout-window.ts";
-import { Fixtures } from "../test/plugins.ts";
+import { Fixtures, startPico } from "../test/plugins.ts";
 
 const delayWrites = ({ page }: Window, millis: number | "forever") =>
   promise(() =>
@@ -16,7 +16,7 @@ const delayWrites = ({ page }: Window, millis: number | "forever") =>
     ),
   );
 
-layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
+layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
   excludeTestServices: true,
   timeout: "2 minutes",
 })("closing the desktop window while its layout is being written", (it) => {
@@ -27,7 +27,7 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
         const userData = yield* tempDir;
         const { home, serverDir } = yield* picoHome;
         const { ui, todo } = yield* Fixtures;
-        yield* startServer(home, serverDir, [ui, todo]);
+        yield* startPico(home, serverDir, [ui, todo]);
         yield* Effect.scoped(
           Effect.gen(function* () {
             const window = yield* launch(home, userData);
@@ -51,7 +51,7 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
       Effect.gen(function* () {
         const { home, serverDir } = yield* picoHome;
         const { ui, todo } = yield* Fixtures;
-        yield* startServer(home, serverDir, [ui, todo]);
+        yield* startPico(home, serverDir, [ui, todo]);
         const window = yield* launch(home, yield* tempDir);
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* delayWrites(window, "forever");
@@ -68,7 +68,7 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
       Effect.gen(function* () {
         const { home, serverDir } = yield* picoHome;
         const { ui, todo } = yield* Fixtures;
-        yield* startServer(home, serverDir, [ui, todo]);
+        yield* startPico(home, serverDir, [ui, todo]);
         const window = yield* launch(home, yield* tempDir);
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* promise(() =>

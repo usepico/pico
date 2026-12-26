@@ -11,6 +11,7 @@ import * as TodoUi from "@acme/todo/ui";
 import { ui } from "@usepico/ui";
 import { Daemon, UiPlugin } from "@usepico/ui/client";
 import {
+  bundlesThrough,
   Connection,
   DaemonLive,
   LayoutLive,
@@ -102,7 +103,8 @@ export const pluginsWith = (
 ) =>
   Effect.gen(function* () {
     const context = yield* Layer.build(
-      Plugins.layer(importBundle, `${serverDir}/`).pipe(
+      Plugins.layer(`${serverDir}/`).pipe(
+        Layer.provide(bundlesThrough(importBundle, `${serverDir}/`)),
         Layer.provide(Layer.effect(Daemon, Daemon.useSync(daemon)).pipe(Layer.provide(DaemonLive))),
         Layer.provide([noEntries, memoryDrafts(), memoryTabs()]),
         Layer.provide(Layer.unwrap(Effect.map(Queue.unbounded<OpenRequest>(), LayoutLive))),
@@ -118,6 +120,7 @@ export const pluginsWith = (
         Stream.runHead,
       );
     return {
+      plugins,
       // The first list of plugins the window publishes.
       first: plugins.pipe(Stream.runHead, Effect.map(Option.getOrThrow)),
       // Waits for the first list of plugins that passes check.
@@ -142,7 +145,7 @@ export const settled = (check: () => boolean) =>
   Effect.yieldNow.pipe(Effect.repeat({ until: check, times: 1_000 }));
 
 export const loadedFrom = (plugin: string, sha256: string) => (plugins: ReadonlyArray<Plugin>) =>
-  plugins.find((p) => p.plugin === plugin && p.sha256 === sha256 && p._tag === "Loaded");
+  plugins.find((p) => p.plugin === plugin && p._tag === "Loaded" && p.id === sha256);
 
 export const loaded = (plugin: string, sha256: string) => (plugins: ReadonlyArray<Plugin>) =>
   loadedFrom(plugin, sha256)(plugins) !== undefined;

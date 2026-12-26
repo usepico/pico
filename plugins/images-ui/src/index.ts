@@ -4,7 +4,7 @@ import { Hooks, Plugin } from "@usepico/kernel-api";
 import { AbsolutePath, UiApi } from "@usepico/ui/api";
 import { ImagesUiApi } from "./api.ts";
 
-// The build writes dist/ui.js beside dist/index.js, which this module is bundled into.
+// scripts/release.ts writes ui.js beside this file, for the phone app.
 const file = AbsolutePath.make(Bun.fileURLToPath(new URL("./ui.js", import.meta.url)));
 
 export const imagesUi = Plugin.define(ImagesUiApi, {

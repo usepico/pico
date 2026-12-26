@@ -16,6 +16,9 @@ const fakeElectron = (switches: ReadonlyArray<string>) => {
   const dialogs: Array<{ window: unknown; options: Electron.OpenDialogOptions }> = [];
   const made: Array<unknown> = [];
   const dialogsLeft: Array<Promise<{ canceled: boolean; filePaths: Array<string> }>> = [];
+  const navigations: Array<Parameters<ReturnType<Parts["openWindow"]>["webContents"]["on"]>[1]> =
+    [];
+  const loaded: Array<string> = [];
   const mainFrame = {};
   const parts: Parts = {
     app: {
@@ -31,7 +34,7 @@ const fakeElectron = (switches: ReadonlyArray<string>) => {
       windows.push(options);
       const window = {
         webContents: {
-          on: () => {},
+          on: (_, listener) => void navigations.push(listener),
           setWindowOpenHandler: (handler) => void openHandlers.push(handler),
           executeJavaScript: () => Promise.resolve(),
           mainFrame,
@@ -43,7 +46,7 @@ const fakeElectron = (switches: ReadonlyArray<string>) => {
         },
         on: () => {},
         close: () => {},
-        loadURL: () => Promise.resolve(),
+        loadURL: (url) => Promise.resolve(void loaded.push(url)),
       } satisfies ReturnType<Parts["openWindow"]>;
       made.push(window);
       return window;
@@ -59,6 +62,8 @@ const fakeElectron = (switches: ReadonlyArray<string>) => {
     windows,
     opened,
     openHandlers,
+    navigations,
+    loaded,
     made,
     dialogs,
     dialogsLeft,
@@ -84,6 +89,29 @@ describe("the desktop app's main process", () => {
       show: [false],
     });
     expect(await launched([], "darwin")).toStrictEqual({ events: ["ready"], show: [true] });
+  });
+
+  it("lets the window open its own page again, and leave it for no other", async () => {
+    const electron = fakeElectron([]);
+    await start(electron.parts, {
+      argv: [],
+      env: { PICO_HOME: "/homes/a" },
+      dir: "/app",
+      platform: "darwin",
+    });
+    const [page = ""] = electron.loaded;
+    const stopped = [page, "https://example.com/", "app://pico/index.html"].map((url) => {
+      let prevented = false;
+      for (const listener of electron.navigations)
+        listener({
+          url,
+          preventDefault: () => {
+            prevented = true;
+          },
+        });
+      return prevented;
+    });
+    expect(stopped).toStrictEqual([false, true, true]);
   });
 
   it("opens an http, https or mailto URL the window would open in a new window with the system's app for it, any other URL nowhere, and never a window", async () => {

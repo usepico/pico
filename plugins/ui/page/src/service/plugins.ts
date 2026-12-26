@@ -5,18 +5,18 @@ import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
+import * as FiberHandle from "effect/FiberHandle";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
-import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as Feature from "effect/ui/Feature";
 import * as Query from "effect/ui/Query";
 import * as QueryPersistence from "effect/ui/QueryPersistence";
-import { UiApi } from "@usepico/ui/api";
 import {
   Daemon,
   Drafts,
@@ -30,17 +30,24 @@ import {
 import { Connection } from "./connection.ts";
 import { leaseOn } from "./lease.ts";
 import { loadedFrom } from "./loaded.ts";
-import { type OwnTitle, titlesIn } from "./titles.ts";
+import { type Listed, type PluginCode, PluginSource } from "./plugin-source.ts";
 
 // What the window reads of a Feature a plugin lists in its tabs or sidebars. Feature.Any takes no
 // Feature whose props are required.
 export type OfferedFeature = Pick<Feature.Any, typeof Feature.TypeId | "props">;
 
-type Bundle = (typeof UiApi.actions.list.output.Type)[number];
+// A title of a loaded plugin, with all its stream needs.
+interface OwnTitle {
+  readonly key: string;
+  readonly of: string | ((props: unknown) => Stream.Stream<string, unknown>);
+}
 
 export type Plugin =
-  | (Bundle & {
+  | {
       readonly _tag: "Loaded";
+      readonly plugin: string;
+      // Names the plugin's code, and stays while the code does.
+      readonly id: string;
       readonly context: Context.Context<never>;
       readonly replaces: Context.Context<never>;
       readonly tabs: ReadonlyArray<OfferedFeature>;
@@ -52,53 +59,31 @@ export type Plugin =
       // Keeps the plugin's layer open until the caller's scope closes; false once the plugin has
       // left the list, when its layer is closing.
       readonly hold: Effect.Effect<boolean, never, Scope.Scope>;
-    })
-  | (Bundle & { readonly _tag: "Broken"; readonly problem: string });
+    }
+  | { readonly _tag: "Broken"; readonly plugin: string; readonly problem: string };
 
-// Imports a bundle's text as an ES module and answers its exports.
-export type ImportBundle = (text: string) => Effect.Effect<unknown, string>;
+const keyOf = ({ plugin, id }: { readonly plugin: string; readonly id: string }) =>
+  `${plugin} ${id}`;
 
-const Listed = Schema.fromJsonString(UiApi.actions.list.output);
-const listKey = "bundles";
-const textKey = (sha256: string) => `bundle/${sha256}`;
-const keyOf = (bundle: Bundle) => `${bundle.plugin} ${bundle.sha256}`;
+const isCode = (listed: Listed): listed is PluginCode => listed._tag === "Code";
 
 // Each load of a plugin gets a query cache of its own: a cache keeps the first definition of each
-// query name, so a changed bundle in a shared one would get the old bundle's answers and schemas.
+// query name, so changed code in a shared one would get the old code's answers and schemas.
 // Its persisted answers stay on the device without a limit, so a window that starts while pico/server
 // is down shows what it showed last. The cache runs each query with the context it is built in, so
 // only the persistence gets the store.
-const queriesOf = (bundle: Bundle, store: KeyValueStore.KeyValueStore) =>
+const queriesOf = ({ plugin, id }: PluginCode, store: KeyValueStore.KeyValueStore) =>
   Query.layer().pipe(
     Layer.provide(
       QueryPersistence.layerKvs({
-        prefix: bundle.plugin,
+        prefix: plugin,
         maxAge: Duration.infinity,
-        version: bundle.sha256,
+        version: id,
       }).pipe(Layer.provide(Layer.succeed(KeyValueStore.KeyValueStore, store))),
     ),
   );
 
-const sha256Of = (text: string) =>
-  Effect.promise(() => crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))).pipe(
-    Effect.map((digest) =>
-      Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join(""),
-    ),
-  );
-
-const checked = (bundle: Bundle) => (text: string) =>
-  Effect.flatMap(sha256Of(text), (actual) =>
-    actual === bundle.sha256
-      ? Effect.succeed(text)
-      : Effect.fail(
-          `the bundle of ${bundle.plugin} failed its checksum: wanted sha256 ${bundle.sha256} but got ${actual}`,
-        ),
-  );
-
-const notLoaded = (bundle: Bundle) => (problem: string) =>
-  `the ui module of ${bundle.plugin} failed to load: ${problem}`;
-
-// scripts/build-plugin.ts exports the CSS of the CSS Modules a ./ui imports under this name.
+// The build of a ./ui exports the CSS of its CSS Modules under this name.
 const stylesheetOf = (exports: unknown) =>
   Predicate.hasProperty(exports, "pico/ui/stylesheet") &&
   typeof exports["pico/ui/stylesheet"] === "string"
@@ -116,21 +101,27 @@ const uiPluginOf = (plugin: string, exports: unknown): UiPlugin.Defined | string
 
 type Loaded = Extract<Plugin, { readonly _tag: "Loaded" }>;
 
+// How long the plugins that have loaded wait for the rest. Every root starts again when a plugin with a
+// Feature joins later, so they show together, and the late ones together after them.
+const together = Duration.millis(500);
+
+// How long a plugin has to load before the window goes on without it.
+const limit = Duration.seconds(10);
+
 export const loadedByName = (plugins: ReadonlyArray<Plugin>): ReadonlyArray<Loaded> =>
   plugins
     .filter((plugin) => plugin._tag === "Loaded")
     .toSorted((a, b) => (a.plugin < b.plugin ? -1 : a.plugin > b.plugin ? 1 : 0));
 
-// The plugins whose front-end code the window runs: the bundles pico/ui/list answers, each checked
-// against its sha256, imported, and its layer built once for every root that shows its Features.
-// The last list, each bundle's text and the plugins' persisted answers stay in the device store
-// under keyPrefix, so a window that starts while pico/server is down shows the plugins it showed
-// before under the same prefix. The stream starts at the first list the window has.
+// The plugins whose front-end code the window runs: those the shell's source lists, each imported, and
+// its layer built once for every root that shows its Features. Their persisted answers stay in the device
+// store under keyPrefix, so a window that starts while pico/server is down shows what it showed before
+// under the same prefix. The stream starts at the first list the window has.
 export class Plugins extends Context.Service<
   Plugins,
   { readonly plugins: Stream.Stream<ReadonlyArray<Plugin>> }
 >()("pico/ui-page/Plugins") {
-  static readonly layer = (importBundle: ImportBundle, keyPrefix: string) =>
+  static readonly layer = (keyPrefix: string) =>
     Layer.effect(
       Plugins,
       Effect.gen(function* () {
@@ -139,8 +130,8 @@ export class Plugins extends Context.Service<
         const published = SubscriptionRef.changes(state).pipe(
           Stream.filter(Predicate.isNotUndefined),
         );
-        // All a bundle's layer is built with. The rest of this layer's context holds the device
-        // store, which would let a bundle change or delete what any plugin or session keeps there.
+        // All a plugin's layer is built with. The rest of this layer's context holds the device
+        // store, which would let a plugin change or delete what any plugin or session keeps there.
         const services: Context.Context<UiPlugin.Services> = Context.merge(
           Context.pick(
             Clock.Clock,
@@ -152,64 +143,68 @@ export class Plugins extends Context.Service<
           )(yield* Effect.context<Daemon | Drafts | Entries | Layout | Tabs>()),
           loadedFrom(published),
         ).pipe(Context.add(FolderDialog, yield* FolderDialog));
-        const daemon = yield* Daemon;
+        const source = yield* PluginSource;
         const connection = yield* Connection;
         const outer = yield* Effect.scope;
         const leases = new Map<
           string,
-          { readonly leave: Effect.Effect<void>; readonly close: Effect.Effect<void> }
+          {
+            readonly plugin: string;
+            readonly leave: Effect.Effect<void>;
+            readonly close: Effect.Effect<void>;
+          }
         >();
+        // The end of the last layer of each plugin that left, which its next one waits for.
+        const closing = new Map<string, Fiber.Fiber<void>>();
 
-        // Importing a module runs its top level, so each sha256 is imported once per window and a
-        // retry only builds the layer again.
-        const imported = new Map<string, Exit.Exit<unknown, string>>();
-        const exportsOf = (bundle: Bundle, text: Effect.Effect<string, string>) =>
-          Effect.suspend(() => {
-            const known = imported.get(bundle.sha256);
-            return known === undefined
-              ? text.pipe(
-                  Effect.flatMap((checkedText) => Effect.exit(importBundle(checkedText))),
-                  Effect.tap((exit) => Effect.sync(() => imported.set(bundle.sha256, exit))),
-                )
-              : Effect.succeed(known);
-          }).pipe(Effect.flatMap(Effect.mapError(notLoaded(bundle))));
-
-        const load = (bundle: Bundle, text: Effect.Effect<string, string>) =>
+        const build = ({
+          code,
+          exports,
+          ui,
+          scope,
+        }: {
+          readonly code: PluginCode;
+          readonly exports: unknown;
+          readonly ui: UiPlugin.Defined;
+          readonly scope: Scope.Closeable;
+        }) =>
           Effect.gen(function* () {
-            const exports = yield* exportsOf(bundle, text);
-            const ui = uiPluginOf(bundle.plugin, exports);
-            if (typeof ui === "string") return yield* Effect.fail(ui);
-            const scope = yield* Scope.fork(outer, "sequential");
+            const { plugin, id } = code;
+            const last = closing.get(plugin);
+            if (last !== undefined) yield* Fiber.await(last);
             const [context, replaces, openers, titles] = yield* Effect.flatMap(
-              Layer.buildWithScope(queriesOf(bundle, store), scope),
+              Layer.buildWithScope(queriesOf(code, store), scope),
               (queries) => {
                 const built = (layer: Layer.Layer<never, never, UiPlugin.Services>) =>
                   Layer.buildWithScope(layer, scope).pipe(Effect.provideContext(queries));
+                const own = Context.merge(services, queries);
                 return Effect.all([
                   built(ui.features),
                   built(ui.replaces),
+                  Effect.succeed(Stream.provideContext(ui.openers, own)),
                   Effect.succeed(
-                    Stream.provideContext(ui.openers, Context.merge(services, queries)),
+                    ui.titles.map(({ key, of }): OwnTitle => ({
+                      key,
+                      of:
+                        typeof of === "string"
+                          ? of
+                          : (props) => Stream.provideContext(of(props), own),
+                    })),
                   ),
-                  Effect.succeed(titlesIn(ui.titles, Context.merge(services, queries))),
                 ]);
               },
             ).pipe(
               Effect.setContext(services),
               Effect.catchCause((cause) =>
-                Effect.andThen(
-                  Scope.close(scope, Exit.failCause(cause)),
-                  Effect.fail(
-                    `the ui layer of ${bundle.plugin} failed to build: ${Cause.pretty(cause)}`,
-                  ),
-                ),
+                Effect.fail(`the ui layer of ${plugin} failed to build: ${Cause.pretty(cause)}`),
               ),
             );
             const lease = yield* leaseOn(scope);
-            leases.set(keyOf(bundle), lease);
+            leases.set(keyOf(code), { plugin, ...lease });
             return {
-              ...bundle,
               _tag: "Loaded",
+              plugin,
+              id,
               context,
               replaces,
               tabs: ui.tabs,
@@ -220,98 +215,108 @@ export class Plugins extends Context.Service<
               stylesheet: stylesheetOf(exports),
               hold: lease.hold,
             } satisfies Plugin;
+          }).pipe(Effect.onError((cause) => Scope.close(scope, Exit.failCause(cause))));
+
+        const load = (code: PluginCode) =>
+          Effect.gen(function* () {
+            const exports = yield* code.load;
+            const ui = uiPluginOf(code.plugin, exports);
+            if (typeof ui === "string") return yield* Effect.fail(ui);
+            const scope = yield* Scope.fork(outer, "sequential");
+            return yield* build({ code, exports, ui, scope });
           }).pipe(
             Effect.catch((problem) =>
-              Effect.succeed<Plugin>({ ...bundle, _tag: "Broken", problem }),
+              Effect.succeed<Plugin>({ _tag: "Broken", plugin: code.plugin, problem }),
             ),
           );
 
-        // Keeps each listed plugin loaded from the same sha256 and tries the rest again. A plugin
-        // that leaves is published as gone first, and its layer closes once its roots let go, before
-        // any new layer builds.
-        const show = (
-          given: ReadonlyArray<Bundle>,
-          textOf: (bundle: Bundle) => Effect.Effect<string, string>,
-        ) =>
-          Effect.gen(function* () {
-            const listed = Arr.dedupeWith(given, (a, b) => keyOf(a) === keyOf(b));
-            const kept = ((yield* SubscriptionRef.get(state)) ?? []).filter(
-              (plugin) =>
-                plugin._tag === "Loaded" &&
-                listed.some((bundle) => keyOf(bundle) === keyOf(plugin)),
-            );
-            const leaving = [...leases].filter(
-              ([key]) => !kept.some((loaded) => keyOf(loaded) === key),
-            );
-            for (const [key, lease] of leaving) {
-              leases.delete(key);
-              yield* lease.leave;
-            }
-            if (leaving.length > 0) yield* SubscriptionRef.set(state, kept);
-            for (const [, lease] of leaving) yield* lease.close;
-            const next = yield* Effect.forEach(listed, (bundle) => {
-              const loaded = kept.find((plugin) => keyOf(plugin) === keyOf(bundle));
-              return loaded === undefined ? load(bundle, textOf(bundle)) : Effect.succeed(loaded);
-            });
-            yield* SubscriptionRef.set(state, next);
-          });
-
-        const cachedText = (bundle: Bundle) =>
-          store.get(textKey(bundle.sha256)).pipe(
-            Effect.mapError((error) => error.message),
-            Effect.flatMap((text) =>
-              text === undefined
-                ? Effect.fail(`the bundle of ${bundle.plugin} is not on this device`)
-                : checked(bundle)(text),
-            ),
-          );
-
-        // A stored text that fails its checksum is replaced by the daemon's, checked in turn.
-        const fetchedText = (bundle: Bundle) =>
-          cachedText(bundle).pipe(
-            Effect.catch(() =>
-              daemon.call(UiApi.actions.source, { sha256: bundle.sha256 }).pipe(
-                Effect.mapError((failed) =>
-                  failed._tag === "Failed" ? failed.message : failed.reason,
-                ),
-                Effect.flatMap(checked(bundle)),
-                Effect.tap((text) => Effect.ignore(store.set(textKey(bundle.sha256), text))),
+        // Ends as soon as it is interrupted, while what a plugin's code holds on to ends behind it.
+        const loadApart = (code: PluginCode) =>
+          Effect.uninterruptibleMask((restore) =>
+            Effect.flatMap(Effect.forkIn(load(code), outer), (fiber) =>
+              restore(Fiber.join(fiber)).pipe(
+                Effect.onInterrupt(() => Effect.sync(() => fiber.interruptUnsafe())),
               ),
             ),
           );
 
-        const fromDevice = store.get(listKey).pipe(
-          Effect.flatMap((json) =>
-            json === undefined ? Effect.succeed([]) : Schema.decodeEffect(Listed)(json),
-          ),
-          Effect.orElseSucceed(() => []),
-          Effect.flatMap((listed) => show(listed, cachedText)),
-        );
+        // Keeps each listed plugin loaded from the same code and tries the rest again, all at once. A
+        // plugin that leaves is published as gone first, and its layer closes once its roots let go.
+        const shown = (given: ReadonlyArray<Listed>) =>
+          Effect.gen(function* () {
+            const listed = Arr.dedupeWith(
+              given,
+              (a, b) => isCode(a) && isCode(b) && keyOf(a) === keyOf(b),
+            );
+            const codes = listed.filter(isCode);
+            const wanted = new Set(codes.map(keyOf));
+            const kept = ((yield* SubscriptionRef.get(state)) ?? []).filter(
+              (plugin): plugin is Loaded => plugin._tag === "Loaded" && wanted.has(keyOf(plugin)),
+            );
+            const loaded = new Map<string, Plugin>(kept.map((plugin) => [keyOf(plugin), plugin]));
+            const leaving = [...leases].filter(([key]) => !loaded.has(key));
+            yield* Effect.uninterruptible(
+              Effect.forEach(leaving, ([key, lease]) => {
+                leases.delete(key);
+                return Effect.andThen(
+                  lease.leave,
+                  Effect.map(Effect.forkIn(lease.close, outer), (closed) =>
+                    closing.set(lease.plugin, closed),
+                  ),
+                );
+              }),
+            );
+            if (leaving.length > 0) yield* SubscriptionRef.set(state, kept);
+            const publish = (late: string) =>
+              SubscriptionRef.set(
+                state,
+                listed.map((each) =>
+                  each._tag === "Broken"
+                    ? each
+                    : (loaded.get(keyOf(each)) ?? {
+                        _tag: "Broken",
+                        plugin: each.plugin,
+                        problem: `the ui module of ${each.plugin} ${late}`,
+                      }),
+                ),
+              );
+            yield* Effect.scoped(
+              Effect.gen(function* () {
+                const loading = yield* Effect.forEach(
+                  codes.filter((code) => !loaded.has(keyOf(code))),
+                  (code) =>
+                    Effect.map(loadApart(code), (plugin) => loaded.set(keyOf(code), plugin)),
+                  { concurrency: "unbounded", discard: true },
+                ).pipe(Effect.forkScoped);
+                const all = Fiber.await(loading);
+                if (Option.isSome(yield* Effect.timeoutOption(all, together))) return;
+                yield* publish("is still loading");
+                yield* Effect.timeoutOption(all, Duration.subtract(limit, together));
+              }),
+            );
+            yield* publish(`did not finish loading within ${Duration.format(limit)}`);
+          });
 
-        const fromDaemon = Effect.gen(function* () {
-          const listed = yield* daemon.call(UiApi.actions.list, {});
-          yield* Effect.ignore(
-            Effect.flatMap(Schema.encodeEffect(Listed)(listed), (json) => store.set(listKey, json)),
-          );
-          yield* show(listed, fetchedText);
-          yield* Effect.ignore(
-            Effect.gen(function* () {
-              const wanted = new Set(listed.map(({ sha256 }) => textKey(sha256)));
-              for (const key of yield* store.keys)
-                if (key.startsWith(textKey("")) && !wanted.has(key)) yield* store.remove(key);
-            }),
-          );
-        }).pipe(
+        // Loads go on beside the window's connection, until the next list takes their place.
+        const showing = yield* FiberHandle.make();
+        const show = (given: ReadonlyArray<Listed>) => FiberHandle.run(showing, shown(given));
+
+        const fromLast = Effect.flatMap(source.last, show);
+
+        const fromPico = source.now.pipe(
+          Effect.flatMap(show),
           Effect.catch((failed) =>
-            Effect.logWarning(
-              `pico/ui/list failed: ${failed._tag === "Failed" ? failed.message : failed.reason}`,
-            ),
+            failed._tag === "Failed" && failed.mayHaveRun !== true
+              ? Effect.logWarning(`pico did not list its plugins: ${failed.message}`)
+              : // pico went before it answered, as one whose start failed does.
+                Effect.flatMap(SubscriptionRef.get(state), (list) =>
+                  list === undefined ? fromLast : Effect.void,
+                ),
           ),
         );
 
-        // The stored list runs only in a window that starts without pico/server: once connected,
-        // pico/server's list decides which modules run at all, as a module's top level cannot be
-        // undone.
+        // The last plugins run only in a window that starts without pico/server: once connected,
+        // pico decides which modules run at all, as a module's top level cannot be undone.
         const startsOffline = connection.links.pipe(
           Stream.filter((link) => link._tag !== "Connecting"),
           Stream.runHead,
@@ -319,11 +324,11 @@ export class Plugins extends Context.Service<
         );
 
         yield* startsOffline.pipe(
-          Effect.flatMap((offline) => (offline ? fromDevice : Effect.void)),
+          Effect.flatMap((offline) => (offline ? fromLast : Effect.void)),
           Effect.andThen(
             connection.links.pipe(
               Stream.filter((link) => link._tag === "Connected"),
-              Stream.runForEach(() => fromDaemon),
+              Stream.runForEach(() => fromPico),
             ),
           ),
           Effect.forkScoped,

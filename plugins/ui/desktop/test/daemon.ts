@@ -4,9 +4,10 @@ import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as TestClock from "effect/testing/TestClock";
+import type { fromServerJson } from "@usepico/ui-desktop/front-end";
 import { respond } from "@usepico/ui-desktop/routes";
 
-type Launch = Parameters<typeof respond>[1]["launch"];
+type Launch = Parameters<typeof fromServerJson>[0];
 
 // Moves the test clock on a second at a time, letting other fibers and sockets run in between, until
 // take ends.
@@ -81,14 +82,26 @@ export const occupy = (port: number) =>
   );
 
 // The main process's routes at an http origin, as the window sees them at app://pico.
-export const serveRoutes = (launch: Launch) =>
+export const serveRoutes = (launch: Launch, asked: (path: string) => void = () => {}) =>
   Effect.map(
     Effect.acquireRelease(
       Effect.sync(() =>
         Bun.serve({
           hostname: "127.0.0.1",
           port: 0,
-          fetch: (request) => respond(request, { pageDir: "/nonexistent", launch }),
+          fetch: (request) => {
+            asked(new URL(request.url).pathname);
+            return respond(
+              request,
+              launch._tag === "NoHome"
+                ? launch
+                : {
+                    _tag: "Home",
+                    dir: launch.serverDir.replace(/\/data\/@usepico\/server$/u, ""),
+                    isDefault: false,
+                  },
+            );
+          },
         }),
       ),
       (routes) => Effect.promise(() => routes.stop(true)),

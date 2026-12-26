@@ -20,8 +20,8 @@ const loaded = (
   }: { readonly stylesheet?: string; readonly theme?: (tokens: Tokens) => Tokens },
 ): Plugin => ({
   _tag: "Loaded",
-  plugin: plugin as Plugin["plugin"],
-  sha256: "a".repeat(64) as Plugin["sha256"],
+  plugin: plugin,
+  id: "a".repeat(64),
   context: Context.empty(),
   replaces: Context.empty(),
   tabs: [],
@@ -35,8 +35,7 @@ const loaded = (
 
 const broken = (plugin: string): Plugin => ({
   _tag: "Broken",
-  plugin: plugin as Plugin["plugin"],
-  sha256: "b".repeat(64) as Plugin["sha256"],
+  plugin: plugin,
   problem: "it failed",
 });
 

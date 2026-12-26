@@ -17,8 +17,8 @@ const plugin = (
     );
   return {
     _tag: "Loaded",
-    plugin: name as Plugin["plugin"],
-    sha256: "a".repeat(64) as Plugin["sha256"],
+    plugin: name,
+    id: "a".repeat(64),
     context: built("features", own),
     replaces: built("replaces", replaces),
     tabs: [],

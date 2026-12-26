@@ -53,7 +53,7 @@ export const makeTabTitles = (
       }
       const { feature, props } = entry.tab;
       const owner = ownerOf(plugins, feature);
-      const key = owner && `${owner.sha256} ${identityOf(entry.tab)}`;
+      const key = owner && `${owner.id} ${identityOf(entry.tab)}`;
       if (entry.key === key) return;
       entry.key = key;
       const name = nameless(feature);

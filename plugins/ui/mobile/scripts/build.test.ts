@@ -18,15 +18,23 @@ afterAll(() => rm(dir, { recursive: true, force: true }));
 const inlineScripts = () =>
   [...html.matchAll(/<script(?![^>]* src=)[^>]*>(.*?)<\/script>/gsu)].map(([, text = ""]) => text);
 
-it("leaves every import of effect in the phone's page.js to the import map, whose files are beside it", async () => {
+// The file beside the page that its import map gives an import of name.
+const fileOf = (name: string) => {
   const [map = '{"imports":{}}'] = inlineScripts();
   const { imports }: { readonly imports: Readonly<Record<string, string>> } = JSON.parse(map);
+  return join(dir, imports[name] ?? "not in the map");
+};
+
+it("leaves every import of effect in the phone's page.js to the import map, whose files are beside it", async () => {
   const code = await Bun.file(join(dir, "page.js")).text();
   const imported = new Bun.Transpiler({ loader: "js" }).scanImports(code).map(({ path }) => path);
   expect(imported).toContain("effect/Effect");
-  expect(
-    imported.filter((name) => !existsSync(join(dir, imports[name] ?? "not in the map"))),
-  ).toEqual([]);
+  expect(imported.filter((name) => !existsSync(fileOf(name)))).toEqual([]);
+});
+
+it("gives a bundle effect's barrels too, that of effect itself and those of its areas", () => {
+  for (const name of ["effect", "effect/ui", "effect/sql"])
+    expect(existsSync(fileOf(name))).toBe(true);
 });
 
 it("lets the phone's page run its import map and no other inline script", () => {

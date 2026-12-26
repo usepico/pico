@@ -212,7 +212,7 @@ id = 'build-plugin: the ./ui bundle is not written'
 file = 'scripts/build-plugin.ts'
 find = '    if (uiCode !== undefined) writeFileSync(join(temp, uiEntry), uiCode);'
 replace = ''
-catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'bundles the ./ui export into dist/ui.js beside dist/index.js, one browser module that imports nothing and holds the effect copy its own directory resolves' }
+catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'bundles the ./ui export into dist/ui.js beside dist/index.js, one browser module that leaves every import of effect to the window' }
 
 [[mutant]]
 id = 'build-plugin: the ./ui export is bundled for bun'
@@ -224,15 +224,18 @@ catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'bundles for a bro
 [[mutant]]
 id = 'build-plugin: the ./ui bundle may hold a polyfill of a module built into Node'
 file = 'scripts/build-plugin.ts'
-find = '.filter(({ path, external }) => external === true || builtin.test(path))'
-replace = '.filter(({ external }) => external === true)'
+find = '''
+            (external === true && (kind === "require-call" || !effectImport.test(path))) ||
+            builtin.test(path),'''
+replace = '''
+            external === true && (kind === "require-call" || !effectImport.test(path)),'''
 catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'refuses a ./ui export that imports events, which bun would replace with a polyfill, naming the package, the importing file and the module, and writes no version' }
 
 [[mutant]]
 id = 'build-plugin: the ./ui bundle may leave imports out'
 file = 'scripts/build-plugin.ts'
-find = '.filter(({ path, external }) => external === true || builtin.test(path))'
-replace = '.filter(({ path }) => builtin.test(path))'
+find = '(external === true && (kind === "require-call" || !effectImport.test(path))) ||'
+replace = '(external === true && kind === "require-call") ||'
 catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'refuses a ./ui export that imports fs, which bun would replace with an empty object, naming the package, the importing file and the module, and writes no version' }
 
 [[mutant]]
@@ -373,3 +376,17 @@ file = 'scripts/build-plugin.ts'
 find = ': `${relative(root, file)}\0${createHash("sha256").update(readFileSync(file)).digest("hex")}`;'
 replace = ': relative(root, file);'
 catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'builds the same version from copies of the same scripts at any depth, and a new one when the CSS compiler or the version of lightningcss changes' }
+
+[[mutant]]
+id = "build-plugin: the ./ui bundle holds its own copy of effect"
+file = 'scripts/build-plugin.ts'
+find = '...(target === "browser" ? [effectOfTheWindow(dir)] : []),'
+replace = ''
+catcher = { test = 'scripts/build-plugin-ui.test.ts', title = "bundles the ./ui export into dist/ui.js beside dist/index.js, one browser module that leaves every import of effect to the window" }
+
+[[mutant]]
+id = "build-plugin: the ./ui bundle may require() effect"
+file = 'scripts/build-plugin.ts'
+find = '(kind === "require-call" || !effectImport.test(path))'
+replace = '!effectImport.test(path)'
+catcher = { test = 'scripts/build-plugin-ui.test.ts', title = "refuses a ./ui export that imports effect with require(), which a browser does not have, naming the package, the importing file and the module, and writes no version" }

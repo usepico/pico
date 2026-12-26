@@ -1,12 +1,14 @@
 // The window's page with hooks for a test: it counts each build of a plugin's layer and records
 // how many todo lists the window still shows when one closes, it lets the test read and write the
 // stored layout of the window's home and list the sessions the device database holds, query it, or write
-// it halfway, and it lets the test make every later write of the window's own take longer, or never end.
+// it halfway, it gives the functions of effect the window runs on, and it lets the test make every later
+// write of the window's own take longer, or never end.
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import * as Predicate from "effect/Predicate";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as Html from "effect/ui/html/Html";
 import { UiPlugin } from "@usepico/ui/client";
 import { launchIn } from "@usepico/ui-desktop/front-end";
 import { launchWindow } from "@usepico/ui-desktop/window";
@@ -29,6 +31,7 @@ export interface Hooks {
   // Runs the SQL in a transaction that never ends, as one the page leaves half written.
   readonly leaveOpen: (sql: string) => Promise<void>;
   readonly delayWrites: (millis: number | "forever") => void;
+  readonly effect: Readonly<Record<string, unknown>>;
 }
 
 const layers = { builds: 0, todoListsAtClose: new Array<number>() };
@@ -97,6 +100,7 @@ launchWindow({
         delayWrites: (millis) => {
           delay = millis;
         },
+        effect: { succeed: Effect.succeed, component: Html.component },
       };
       Object.assign(globalThis, { hooks });
       return KeyValueStore.KeyValueStore.of({

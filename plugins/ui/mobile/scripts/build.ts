@@ -1,20 +1,23 @@
-// Builds the page the iOS app shows into one directory: index.html, page.js, worker.js and wa-sqlite.wasm.
+// Builds the page the iOS app shows into one directory: index.html, page.js, effect/,
+// worker.js and wa-sqlite.wasm.
 import { join } from "node:path";
 import { buildDeviceDb } from "@usepico/ui-page/build";
+import { buildSharedEffect, effectOfTheWindow } from "@usepico/ui-page/shared-effect";
 
 const mobile = join(import.meta.dirname, "..");
 
-const contentSecurityPolicy = [
-  "default-src 'none'",
-  // Plugin bundles are imported from blob: URLs. Only code already running in the page can make
-  // one, and every module the page imports itself is checked against its sha256 first.
-  "script-src 'self' 'wasm-unsafe-eval' blob:",
-  "worker-src 'self'",
-  // pico/server or a relay on this machine, and the relay of a pairing link, which may be on any host.
-  "connect-src 'self' ws://127.0.0.1:* ws://localhost:* wss:",
-  "style-src 'unsafe-inline'",
-  "img-src blob:",
-].join("; ");
+const contentSecurityPolicy = (importMap: string) =>
+  [
+    "default-src 'none'",
+    // Plugin bundles are imported from blob: URLs. Only code already running in the page can make
+    // one, and every module the page imports itself is checked against its sha256 first.
+    `script-src 'self' 'wasm-unsafe-eval' blob: ${importMap}`,
+    "worker-src 'self'",
+    // pico/server or a relay on this machine, and the relay of a pairing link, which may be on any host.
+    "connect-src 'self' ws://127.0.0.1:* ws://localhost:* wss:",
+    "style-src 'unsafe-inline'",
+    "img-src blob:",
+  ].join("; ");
 
 const styles = `
   :root { color-scheme: light dark; }
@@ -52,11 +55,13 @@ const styles = `
   .pico-menu-problem { color: var(--destructive); }
 `;
 
-const html = `<!doctype html>
+type SharedEffect = Awaited<ReturnType<typeof buildSharedEffect>>;
+
+const html = (effect: SharedEffect) => `<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta http-equiv="Content-Security-Policy" content="${contentSecurityPolicy}" />
+    <meta http-equiv="Content-Security-Policy" content="${contentSecurityPolicy(effect.csp)}" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
     <title>pico</title>
     <style>${styles}</style>
@@ -66,6 +71,7 @@ const html = `<!doctype html>
     <div id="status"></div>
     <main id="pages"></main>
     <div id="pair"></div>
+    ${effect.tag}
     <script type="module" src="page.js"></script>
   </body>
 </html>
@@ -79,8 +85,9 @@ export const build = async (out: string) => {
     format: "esm",
     naming: "page.js",
     minify: true,
+    plugins: [effectOfTheWindow(mobile)],
   });
   if (!result.success) throw new AggregateError(result.logs, "the phone page build failed");
   await buildDeviceDb(out);
-  await Bun.write(join(out, "index.html"), html);
+  await Bun.write(join(out, "index.html"), html(await buildSharedEffect(out)));
 };

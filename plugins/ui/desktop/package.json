@@ -25,6 +25,7 @@
     "effect": "catalog:"
   },
   "devDependencies": {
+    "@acme/naming": "workspace:*",
     "@acme/todo": "workspace:*",
     "@effect/platform-bun": "catalog:",
     "@usepico/conversation-ui": "workspace:*",

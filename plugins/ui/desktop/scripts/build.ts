@@ -1,21 +1,23 @@
 // Builds the desktop app into one directory that `electron <dir>` runs: main.js for Electron's main
-// process, and index.html, page.js, worker.js and wa-sqlite.wasm for the window.
+// process, and index.html, page.js, effect/, worker.js and wa-sqlite.wasm for the window.
 // Usage: bun plugins/ui/desktop/scripts/build.ts [--out <dir>]
 import { join } from "node:path";
 import { buildDeviceDb } from "@usepico/ui-page/build";
+import { buildSharedEffect, effectOfTheWindow } from "@usepico/ui-page/shared-effect";
 
 const desktop = join(import.meta.dirname, "..");
 
-const contentSecurityPolicy = [
-  "default-src 'none'",
-  // Plugin bundles are imported from blob: URLs. Only code already running in the window can make
-  // one, and every module the window imports itself is checked against its sha256 first.
-  "script-src 'self' 'wasm-unsafe-eval' blob:",
-  "worker-src 'self'",
-  "connect-src 'self' ws://127.0.0.1:*",
-  "style-src 'unsafe-inline'",
-  "img-src blob:",
-].join("; ");
+const contentSecurityPolicy = (importMap: string) =>
+  [
+    "default-src 'none'",
+    // Plugin bundles are imported from blob: URLs. Only code already running in the window can make
+    // one, and every module the window imports itself is checked against its sha256 first.
+    `script-src 'self' 'wasm-unsafe-eval' blob: ${importMap}`,
+    "worker-src 'self'",
+    "connect-src 'self' ws://127.0.0.1:*",
+    "style-src 'unsafe-inline'",
+    "img-src blob:",
+  ].join("; ");
 
 const styles = `
   :root { color-scheme: light dark; }
@@ -91,11 +93,13 @@ const styles = `
   .pico-menu-problem { color: var(--destructive); }
 `;
 
-const html = (dockviewCss: string) => `<!doctype html>
+type SharedEffect = Awaited<ReturnType<typeof buildSharedEffect>>;
+
+const html = (dockviewCss: string, effect: SharedEffect) => `<!doctype html>
 <html>
   <head>
     <meta charset="utf-8" />
-    <meta http-equiv="Content-Security-Policy" content="${contentSecurityPolicy}" />
+    <meta http-equiv="Content-Security-Policy" content="${contentSecurityPolicy(effect.csp)}" />
     <title>pico</title>
     <style>${dockviewCss}</style>
     <style>${styles}</style>
@@ -103,6 +107,7 @@ const html = (dockviewCss: string) => `<!doctype html>
   <body>
     <div id="layout"></div>
     <div id="root"></div>
+    ${effect.tag}
     <script type="module" src="page.js"></script>
   </body>
 </html>
@@ -129,12 +134,13 @@ export const build = async (out: string) => {
     format: "esm",
     naming: "page.js",
     minify: true,
+    plugins: [effectOfTheWindow(desktop)],
   });
   await buildDeviceDb(out);
   const dockviewCss = await Bun.file(
     Bun.resolveSync("dockview/dist/styles/dockview.css", desktop),
   ).text();
-  await Bun.write(join(out, "index.html"), html(dockviewCss));
+  await Bun.write(join(out, "index.html"), html(dockviewCss, await buildSharedEffect(out)));
   await Bun.write(
     join(out, "package.json"),
     `${JSON.stringify({ name: "@usepico/ui-desktop", type: "module", main: "main.js" })}\n`,

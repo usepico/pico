@@ -11,6 +11,7 @@ import electronPath from "electron";
 import { _electron, type ElectronApplication, type Page } from "playwright";
 import { tempDir } from "@usepico/kernel/testing";
 import { build } from "@usepico/ui-desktop/build";
+import { effectOfTheWindow } from "@usepico/ui-page/shared-effect";
 
 // Outside Electron, the electron package's main export is the path of its binary.
 const binary: unknown = electronPath;
@@ -138,6 +139,7 @@ export class BuiltTestApp extends Context.Service<BuiltTestApp, string>()("test/
           target: "browser",
           format: "esm",
           naming: "page.js",
+          plugins: [effectOfTheWindow(import.meta.dirname)],
         });
         if (!page.success) throw new AggregateError(page.logs, "the test page build failed");
       });

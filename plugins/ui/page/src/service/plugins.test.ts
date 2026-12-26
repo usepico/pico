@@ -333,10 +333,33 @@ describe("the plugins the window runs", () => {
         const plugins = yield* until(loaded("acme/todo", sha256Of(textA)));
         expect(problems(plugins).toSorted()).toStrictEqual([
           "Loaded",
-          `no module ${badText}`,
+          `the ui module of acme/bad failed to load: no module ${badText}`,
           "the ui module of acme/notes does not provide a default export made by UiPlugin.define",
         ]);
         expect(served.imported.toSorted()).toStrictEqual([badText, notesText, textA].toSorted());
+      }).pipe(Effect.scoped),
+    30_000,
+  );
+
+  it.effect(
+    "imports a bundle that two plugins share once, and names each of them when the import failed",
+    () =>
+      Effect.gen(function* () {
+        const { home, serverDir } = yield* picoHome;
+        const badText = "// throws when imported\n";
+        yield* writeFile(`${home}/bad.js`, badText);
+        yield* startServer(home, serverDir, [
+          withUi,
+          naming("notes", `${home}/bad.js`),
+          naming("bad", `${home}/bad.js`),
+        ]);
+        const served = bundles([]);
+        const { first } = yield* pluginsWith(serverDir, yield* deviceStore, served.importBundle);
+        expect(problems(yield* first).toSorted()).toStrictEqual([
+          `the ui module of acme/bad failed to load: no module ${badText}`,
+          `the ui module of acme/notes failed to load: no module ${badText}`,
+        ]);
+        expect(served.imported).toStrictEqual([badText]);
       }).pipe(Effect.scoped),
     30_000,
   );

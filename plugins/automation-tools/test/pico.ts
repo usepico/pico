@@ -159,14 +159,15 @@ export const idIn = (said: string) => /[0-7][0-9A-HJKMNP-TV-Z]{25}/u.exec(said)?
 const files = <A, E>(use: (fs: FileSystem.FileSystem) => Effect.Effect<A, E>) =>
   Effect.orDie(Effect.provide(Effect.flatMap(FileSystem.FileSystem, use), BunFileSystem.layer));
 
-export const hold = (dir: string) =>
+export const hold = (dir: string, file = "hold") =>
   files((fs) =>
     Effect.andThen(
       fs.makeDirectory(`${dir}/user`, { recursive: true }),
-      fs.writeFileString(`${dir}/user/hold`, ""),
+      fs.writeFileString(`${dir}/user/${file}`, ""),
     ),
   );
-export const release = (dir: string) => files((fs) => fs.remove(`${dir}/user/hold`));
+export const release = (dir: string, file = "hold") =>
+  files((fs) => fs.remove(`${dir}/user/${file}`));
 
 export const ran = (dir: string) =>
   files((fs) =>
@@ -182,8 +183,13 @@ const eventually = <E, R>(holds: Effect.Effect<boolean, E, R>) =>
     while (!(yield* holds)) yield* Effect.sleep("10 millis");
   });
 
-export const testing = (dir: string, repo: string) =>
-  eventually(Effect.map(ran(dir), (lines) => lines.includes(`testing ${repo}`)));
+export const did = (dir: string, line: string) =>
+  eventually(Effect.map(ran(dir), (lines) => lines.includes(line)));
+
+export const testing = (dir: string, repo: string) => did(dir, `testing ${repo}`);
+
+// Time for what should not happen to happen, on the clock of pico().
+export const quiet = Effect.sleep("2 seconds");
 
 const query = (file: string, statement: string) =>
   Effect.sync(() => {

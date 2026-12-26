@@ -217,3 +217,30 @@ file = 'plugins/automation-tools/src/model-text.ts'
 find = '...(crons.length === 0 ? [] : [`crons: ${crons.join(", ")}`]),'
 replace = ''
 catcher = { test = 'plugins/automation-tools/src/read.test.ts', title = "shows each automation's description, payload schema and crons" }
+
+[[mutant]]
+id = 'automation-tools: automation_get hides the slots an execution waits for'
+file = 'plugins/automation-tools/src/model-text.ts'
+find = 'JSON.stringify(execution, null, 2)'
+replace = 'JSON.stringify({ ...execution, slots: undefined }, null, 2)'
+catcher = { test = 'plugins/automation-tools/src/cancel.test.ts', title = 'that waits for a slot ends it without its turn, and until then automation_get shows it in line' }
+
+[[mutant]]
+id = 'automation-tools: a cancelled job ends before its execution has'
+file = 'plugins/automation-tools/src/keeper.ts'
+find = '''
+      yield* retried(interrupt(id));
+      return true;
+'''
+replace = '''
+      yield* retried(interrupt(id));
+      yield* retried(
+        Actions.call(JobsApi.actions.finish, {
+          id,
+          state: "cancelled",
+          report: "The execution was interrupted.",
+        }),
+      );
+      return true;
+'''
+catcher = { test = 'plugins/automation-tools/src/cancel.test.ts', title = 'that cleans up slowly and waits for a child answers at once, and its job ends with one notice after both' }

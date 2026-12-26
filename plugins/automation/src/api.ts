@@ -83,16 +83,32 @@ export type Execution = typeof Execution.Type;
 const Started = Schema.TaggedStruct("Started", {});
 const Duplicate = Schema.TaggedStruct("Duplicate", {});
 const NoAutomation = Schema.TaggedStruct("NoAutomation", {});
+const InvalidPayload = Schema.TaggedStruct("InvalidPayload", { message: Schema.String });
 const Interrupting = Schema.TaggedStruct("Interrupting", {});
 const AlreadyEnded = Schema.TaggedStruct("AlreadyEnded", { status: EndStatus });
 const NotFound = Schema.TaggedStruct("NotFound", {});
+const Ended = Schema.TaggedStruct("Ended", {
+  status: EndStatus,
+  result: outcome.result,
+  error: outcome.error,
+});
+const TimedOut = Schema.TaggedStruct("TimedOut", {});
+
+const Registered = Schema.Struct({
+  name: Schema.String,
+  description: Schema.String,
+  payload: Schema.Record(Schema.String, Schema.Json).annotate({
+    description: "The JSON Schema of the payload",
+  }),
+  crons: Schema.Array(Schema.String).annotate({ description: "Cron expressions" }),
+});
 
 export const AutomationApi = Plugin.api("pico/automation", {
   hooks: {
     define: Hook.define({
       description: [
         "Runs once when pico starts, to collect the automations plugins register. Register with Automation.define in setup, which appends to the value; the value holds functions, since pico/automation runs the bodies.",
-        "An automation is an Effect Workflow, its body and its crons. The workflow's tag, <your plugin>/<name> such as acme/ci/check, is the automation's name.",
+        "An automation is an Effect Workflow, its body, a description and its crons. The workflow's tag, <your plugin>/<name> such as acme/ci/check, is the automation's name. The description says what a run does, in a sentence or two; whoever starts an automation picks it by this.",
         "A second registration of a name, or a cron expression that does not parse or never comes due, is logged and refuses that registration; the others stand.",
         "The body runs as your plugin: it may call the actions of the plugins yours requires, and it reaches other plugins only through actions, except that it runs another automation as a child with that workflow's own execute.",
         "The body starts from the top again after a restart and after each wait for a DurableClock or a child. An Activity that finished then answers its saved result, found by its name, so do every effect in an Activity and give each a fixed name of its own.",
@@ -108,9 +124,14 @@ export const AutomationApi = Plugin.api("pico/automation", {
     }),
   },
   actions: {
+    automations: Action.query({
+      description:
+        "List the automations that plugins that are on register, with what start takes for each. A registration pico/automation refused is not in it. Waits until pico/automation has started, so a handler of pico/kernel/started must fork this call.",
+      output: Schema.Array(Registered),
+    }),
     start: Action.command({
       description:
-        "Start an execution of an automation. id is a ULID you choose: starting an id again starts nothing and answers Duplicate, so starting it again after a restart is safe, and a new id runs the automation again also for the same payload. Answers Started once the execution is saved, without waiting for its end, which get shows, and NoAutomation when no plugin that is on registers the automation. Fails when the payload does not match the automation's payload schema. Waits until pico/automation has started, so a handler of pico/kernel/started must fork this call.",
+        "Start an execution of an automation. id is a ULID you choose: starting an id again starts nothing and answers Duplicate, so starting it again after a restart is safe, and a new id runs the automation again also for the same payload. Answers Started once the execution is saved, without waiting for its end, which wait answers; NoAutomation when no plugin that is on registers the automation; and InvalidPayload when the payload does not match the automation's payload schema. Waits until pico/automation has started, so a handler of pico/kernel/started must fork this call.",
       input: Schema.Struct({
         id: Ulid,
         automation: Schema.String.annotate({
@@ -118,7 +139,7 @@ export const AutomationApi = Plugin.api("pico/automation", {
         }),
         payload: Schema.Json,
       }),
-      output: Schema.Union([Started, Duplicate, NoAutomation]),
+      output: Schema.Union([Started, Duplicate, NoAutomation, InvalidPayload]),
     }),
     get: Action.query({
       description:
@@ -130,6 +151,17 @@ export const AutomationApi = Plugin.api("pico/automation", {
       description: `List the ${listLimit} newest executions, newest first, of every automation or of one. Children are in the list, with the id of the execution that started them as parent. The id of a cron run is <automation>@<its due time>.`,
       input: Schema.Struct({ automation: Schema.optionalKey(Schema.String) }),
       output: Schema.Array(Summary),
+    }),
+    wait: Action.query({
+      description:
+        "Wait until an execution ends, and answer how: Ended with its status, result and error, at once when it has ended already. Answers TimedOut after timeout seconds, stopping nothing, and NotFound when no execution has this id. Repeat the same wait after TimedOut or a restart. An execution whose automation no plugin that is on registers does not end until the plugin is back.",
+      input: Schema.Struct({
+        execution: Schema.String,
+        timeout: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 86_400 })).annotate({
+          description: "Seconds to wait",
+        }),
+      }),
+      output: Schema.Union([Ended, TimedOut, NotFound]),
     }),
     interrupt: Action.command({
       description:
@@ -159,7 +191,10 @@ const define = <
     payload: Payload["Type"],
     execution: string,
   ) => Effect.Effect<Success["Type"], Error["Type"], R>,
-  options: { readonly crons?: ReadonlyArray<Cron<Payload["Type"]>> } = {},
+  options: {
+    readonly description: string;
+    readonly crons?: ReadonlyArray<Cron<Payload["Type"]>>;
+  },
 ) =>
   Hooks.on(
     AutomationApi.hooks.define,
@@ -170,6 +205,7 @@ const define = <
           workflow,
           run: (payload: object, execution: string) =>
             Effect.provideContext(run(payload, execution), own),
+          description: options.description,
           crons: options.crons ?? [],
         } as unknown as Registration,
       ]),

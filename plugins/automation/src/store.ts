@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import * as Reactivity from "effect/reactivity/Reactivity";
 import type * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
@@ -53,7 +54,7 @@ const encoded = (value: Schema.Json) => JSON.stringify(value);
 const decoded = (text: string): Schema.Json => JSON.parse(text);
 const some = (rows: ReadonlyArray<unknown>) => rows.length > 0;
 
-const store = (sql: SqlClient.SqlClient) => {
+const store = (sql: SqlClient.SqlClient, ends: Reactivity.Reactivity) => {
   const insert = (
     { id, automation, parent, compensates, payload, started }: NewExecution,
     unless: Statement.Fragment,
@@ -147,6 +148,19 @@ const store = (sql: SqlClient.SqlClient) => {
           };
         }),
       ),
+    // How the execution stands now, and again once its end is saved; undefined when there is none.
+    outcomes: (id: string) =>
+      ends.stream(
+        [id],
+        Effect.orDie(
+          Effect.map(
+            sql<AsText<Pick<Execution, "status" | "result" | "error">, "result" | "error">>`
+              SELECT status, result, error FROM executions WHERE id = ${id}
+            `,
+            ([row]) => row && { ...row, result: decoded(row.result), error: decoded(row.error) },
+          ),
+        ),
+      ),
     list: (automation: string | undefined) =>
       Effect.orDie(sql<Summary>`
         SELECT ${sql.literal(summary)} FROM executions
@@ -202,7 +216,7 @@ const store = (sql: SqlClient.SqlClient) => {
           `,
           sql`DELETE FROM slots WHERE execution = ${id}`,
         ]),
-      ),
+      ).pipe((saved) => ends.mutation([id], saved)),
     startStep: ({ execution, name, attempt }: StepKey, at: number) =>
       Effect.orDie(sql`
         INSERT INTO steps (execution, name, attempt, started)
@@ -269,10 +283,9 @@ const store = (sql: SqlClient.SqlClient) => {
 export type Store = ReturnType<typeof store>;
 
 export const openStore = (dir: string) =>
-  Effect.map(
-    Sqlite.open(`${dir}/automation.db`, { "0001_automation": automationTables }),
-    (sql) => ({
-      sql,
-      store: store(sql),
-    }),
-  );
+  Effect.gen(function* () {
+    const sql = yield* Sqlite.open(`${dir}/automation.db`, {
+      "0001_automation": automationTables,
+    });
+    return { sql, store: store(sql, yield* Reactivity.make) };
+  });

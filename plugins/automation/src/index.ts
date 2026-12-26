@@ -1,9 +1,13 @@
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
-import { ActionFailed, Hooks, KernelApi, Paths, Plugin } from "@usepico/kernel-api";
+import * as Stream from "effect/Stream";
+import { Hooks, KernelApi, Paths, Plugin } from "@usepico/kernel-api";
 import { AutomationApi } from "./api.ts";
 import { runCrons } from "./crons.ts";
 import { type Engine, openEngine } from "./engine.ts";
@@ -21,6 +25,13 @@ const Settings = Schema.Struct({
     Schema.Record(Schema.String, Schema.Int.check(Schema.isGreaterThan(0))),
   ),
 });
+
+const jsonSchema = (payload: Schema.Constraint) => {
+  const { schema, definitions } = Schema.toJsonSchemaDocument(payload);
+  const whole = Object.keys(definitions).length === 0 ? schema : { ...schema, $defs: definitions };
+  // Effect types a JSON Schema as a record of unknown.
+  return whole as Readonly<Record<string, Schema.Json>>;
+};
 
 export const automation = Plugin.define(AutomationApi, {
   settings: Settings,
@@ -53,6 +64,17 @@ export const automation = Plugin.define(AutomationApi, {
         { stage: "extend" },
       );
       return {
+        automations: {
+          run: () =>
+            Effect.map(Deferred.await(running), (pico) =>
+              [...(pico?.registrations.values() ?? [])].map(({ workflow, description, crons }) => ({
+                name: workflow._tag,
+                description,
+                payload: jsonSchema(workflow.payloadSchema),
+                crons: crons.map(({ expression }) => expression),
+              })),
+            ),
+        },
         start: {
           run: ({ id, automation: name, payload }) =>
             Effect.gen(function* () {
@@ -61,9 +83,13 @@ export const automation = Plugin.define(AutomationApi, {
               const registration = pico?.registrations.get(name);
               if (pico === undefined || registration === undefined)
                 return { _tag: "NoAutomation" } as const;
-              yield* Schema.decodeEffect(Schema.toCodecJson(registration.workflow.payloadSchema))(
-                payload,
-              ).pipe(Effect.mapError(({ message }) => ActionFailed.failed(message)));
+              const checked = yield* Effect.result(
+                Schema.decodeEffect(Schema.toCodecJson(registration.workflow.payloadSchema))(
+                  payload,
+                ),
+              );
+              if (Result.isFailure(checked))
+                return { _tag: "InvalidPayload", message: checked.failure.message } as const;
               const started = yield* Clock.currentTimeMillis;
               const execution = {
                 id,
@@ -83,6 +109,25 @@ export const automation = Plugin.define(AutomationApi, {
         },
         get: { run: ({ execution }) => store.get(execution) },
         list: { run: ({ automation: name }) => store.list(name) },
+        wait: {
+          timeout: ({ timeout }) => Duration.seconds(timeout + 5),
+          run: ({ execution, timeout }) =>
+            store.outcomes(execution).pipe(
+              Stream.map((found) => {
+                if (found === undefined) return { _tag: "NotFound" } as const;
+                const { status, result, error } = found;
+                return status === "running"
+                  ? undefined
+                  : ({ _tag: "Ended", status, result, error } as const);
+              }),
+              Stream.filter((answer) => answer !== undefined),
+              Stream.runHead,
+              Effect.timeoutOption(Duration.seconds(timeout)),
+              Effect.map((answered) =>
+                Option.getOrElse(Option.flatten(answered), () => ({ _tag: "TimedOut" }) as const),
+              ),
+            ),
+        },
         interrupt: {
           run: ({ execution }) =>
             Effect.gen(function* () {

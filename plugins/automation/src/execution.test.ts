@@ -172,16 +172,14 @@ describe("an execution", () => {
 
   it.effect("does not start for an automation nobody registered or a payload it refuses", () =>
     Effect.gen(function* () {
-      const { start, call, list } = yield* pico;
+      const { start, list } = yield* pico;
       const unknown = yield* start(nth(1), "acme/ci/other", {});
-      const refused = yield* call("pico/automation/start", {
-        id: nth(1),
-        automation: "acme/ci/check",
-        payload: { repo: 7 },
-      });
+      const refused = yield* start(nth(1), "acme/ci/check", { repo: 7 });
       expect(unknown).toEqual({ _tag: "NoAutomation" });
-      expect(refused).toMatchObject({ _tag: "Failure", code: "failed" });
-      expect(refused).toHaveProperty("message", expect.stringContaining('["repo"]'));
+      expect(refused).toEqual({
+        _tag: "InvalidPayload",
+        message: expect.stringContaining('["repo"]'),
+      });
       expect(yield* list({})).toEqual([]);
     }).pipe(Effect.scoped),
   );

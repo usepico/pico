@@ -166,6 +166,25 @@
         "@usepico/kernel": "workspace:*",
       },
     },
+    "plugins/automation-tools": {
+      "name": "@usepico/automation-tools",
+      "dependencies": {
+        "@usepico/automation": "workspace:*",
+        "@usepico/jobs": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/sqlite": "workspace:*",
+        "@usepico/tools": "workspace:*",
+        "@usepico/transcript": "workspace:*",
+        "@usepico/ulid": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@effect/platform-bun": "catalog:",
+        "@usepico/kernel": "workspace:*",
+        "@usepico/loop": "workspace:*",
+        "@usepico/models": "workspace:*",
+      },
+    },
     "plugins/base": {
       "name": "@usepico/base",
       "dependencies": {
@@ -1632,6 +1651,8 @@
     "@usepico/aside": ["@usepico/aside@workspace:plugins/aside"],
 
     "@usepico/automation": ["@usepico/automation@workspace:plugins/automation"],
+
+    "@usepico/automation-tools": ["@usepico/automation-tools@workspace:plugins/automation-tools"],
 
     "@usepico/base": ["@usepico/base@workspace:plugins/base"],
 

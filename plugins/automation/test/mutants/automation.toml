@@ -322,8 +322,8 @@ catcher = { test = 'plugins/automation/src/registration.test.ts', title = 'waits
 [[mutant]]
 id = 'automation: start saves a payload the workflow refuses'
 file = 'plugins/automation/src/index.ts'
-find = 'Effect.mapError(({ message }) => ActionFailed.failed(message))'
-replace = 'Effect.ignore'
+find = 'if (Result.isFailure(checked))'
+replace = 'if (false)'
 catcher = { test = 'plugins/automation/src/execution.test.ts', title = 'does not start for an automation nobody registered or a payload it refuses' }
 
 [[mutant]]
@@ -549,3 +549,54 @@ replace = '''
         yield* effect.execute(workflow, { executionId: id, payload, discard: true, detached });
 '''
 catcher = { test = 'plugins/automation/src/interrupt.test.ts', title = 'an execution that waits for a sleeping child another one started leaves it asleep' }
+
+[[mutant]]
+id = 'automation: a registration needs no description'
+file = 'plugins/automation/src/registration.ts'
+find = '''
+  description: Schema.String,
+'''
+replace = ''
+catcher = { test = 'plugins/automation/src/registration.test.ts', title = 'without a description is dropped, and the other automations are listed' }
+
+[[mutant]]
+id = 'automation: define leaves out the description'
+file = 'plugins/automation/src/api.ts'
+find = 'description: options.description,'
+replace = 'description: "",'
+catcher = { test = 'plugins/automation/src/automations.test.ts', title = 'answers each automation with its description, the JSON Schema of its payload and its crons, and leaves out a refused registration' }
+
+[[mutant]]
+id = 'automation: a payload schema loses the schemas it refers to'
+file = 'plugins/automation/src/index.ts'
+find = '{ ...schema, $defs: definitions }'
+replace = 'schema'
+catcher = { test = 'plugins/automation/src/automations.test.ts', title = "carries the schemas that a payload's schema refers to" }
+
+[[mutant]]
+id = 'automation: a wait does not hear of an end that comes later'
+file = 'plugins/automation/src/store.ts'
+find = '.pipe((saved) => ends.mutation([id], saved))'
+replace = ''
+catcher = { test = 'plugins/automation/src/wait.test.ts', title = 'answers the end once it is saved, for each of the ends, and the same at once when it is asked again, also after a restart' }
+
+[[mutant]]
+id = 'automation: a wait answers while the execution runs'
+file = 'plugins/automation/src/index.ts'
+find = 'Stream.filter((answer) => answer !== undefined),'
+replace = ''
+catcher = { test = 'plugins/automation/src/wait.test.ts', title = 'answers the end once it is saved, for each of the ends, and the same at once when it is asked again, also after a restart' }
+
+[[mutant]]
+id = 'automation: a wait gets the usual 5 seconds'
+file = 'plugins/automation/src/index.ts'
+find = 'timeout: ({ timeout }) => Duration.seconds(timeout + 5),'
+replace = ''
+catcher = { test = 'plugins/automation/src/wait.test.ts', title = 'answers TimedOut after its timeout and stops nothing' }
+
+[[mutant]]
+id = 'automation: a wait for an unknown execution lasts its whole timeout'
+file = 'plugins/automation/src/index.ts'
+find = 'if (found === undefined) return { _tag: "NotFound" } as const;'
+replace = 'if (found === undefined) return undefined;'
+catcher = { test = 'plugins/automation/src/wait.test.ts', title = 'answers NotFound for an id no execution has' }

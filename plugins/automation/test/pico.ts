@@ -39,7 +39,7 @@ export interface PicoOptions extends CiOptions {
 const files = <A, E, R>(use: (fs: FileSystem.FileSystem) => Effect.Effect<A, E, R>) =>
   Effect.orDie(Effect.provide(Effect.flatMap(FileSystem.FileSystem, use), BunFileSystem.layer));
 
-const { start, get, list, interrupt } = AutomationApi.actions;
+const { automations, start, get, list, wait, interrupt } = AutomationApi.actions;
 
 // What a test asks pico/automation, over any way to call an action, and what the bodies traced. A
 // wait looks again after each tick.
@@ -62,6 +62,7 @@ export const clientOf = (dir: string, call: Call, tick: Effect.Effect<void>) => 
     );
   return {
     call,
+    automations: asked(automations)({}),
     start: (id: string, automation: string, payload: Schema.Json) =>
       asked(start)({ id, automation, payload }),
     execution,
@@ -72,6 +73,7 @@ export const clientOf = (dir: string, call: Call, tick: Effect.Effect<void>) => 
         until: ({ slots }) => slots.some((slot) => slot.state === state),
       }),
     list: asked(list),
+    wait: (id: string, timeout: number) => asked(wait)({ execution: id, timeout }),
     childOf: (parent: string) =>
       Effect.flatMap(asked(list)({}), (all) => {
         const child = all.find((each) => each.parent === parent);

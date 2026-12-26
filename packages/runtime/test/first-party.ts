@@ -65,6 +65,7 @@ export const withFirstParty = (home: string) =>
 const plugins = [
   "aside",
   "automation",
+  "automation-tools",
   "base",
   "compaction",
   "composer-ui",

@@ -7,8 +7,7 @@ import { SessionId } from "@usepico/transcript/api";
 import { type Draft, Drafts, isSending } from "@usepico/ui/client";
 import { WorkspaceId } from "@usepico/workspaces/api";
 
-// What a conversation shows above its message field. New, Starting and Discarded are of a session that
-// pico does not have yet.
+// What a conversation shows above its message field.
 export const Page = UiSchema.TaggedEnum({
   Session: {},
   New: { workspace: WorkspaceId },

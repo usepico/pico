@@ -50,7 +50,9 @@ describe("a refused registration", () => {
     Effect.gen(function* () {
       const { start, ended, errors } = yield* withErrors({ twice: true });
       yield* start(nth(1), "acme/ci/check", { repo: "pico" });
+      yield* start(nth(2), "acme/tests/run", { sha: "a" });
       expect((yield* ended(nth(1))).status).toBe("succeeded");
+      expect((yield* ended(nth(2))).status).toBe("succeeded");
       expect(errors).toEqual([expect.stringContaining("acme/ci/check")]);
     }).pipe(Effect.scoped),
   );

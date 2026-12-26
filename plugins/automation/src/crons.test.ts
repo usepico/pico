@@ -57,10 +57,11 @@ describe("a cron", () => {
             yield* jumpTo(6, 3);
             yield* quiet;
             expect(yield* runs(client)).toEqual([runAt(6, 3)]);
-            yield* client.ended(runAt(6, 3));
+            const succeeded = { status: "succeeded", payload: { repo: "pico" } };
+            expect(yield* client.ended(runAt(6, 3))).toMatchObject(succeeded);
             yield* jumpTo(7, 3);
             yield* quiet;
-            expect((yield* client.ended(runAt(7, 3))).status).toBe("succeeded");
+            expect(yield* client.ended(runAt(7, 3))).toMatchObject(succeeded);
           }).pipe(Effect.scoped);
           const client = yield* pico({ crons: [nightly] });
           yield* quiet;
@@ -93,6 +94,33 @@ describe("a cron", () => {
           expect(yield* runs(client)).toEqual([runAt(6, 3), runAt(9, 3)]);
         }),
       ),
+  );
+
+  it.effect("runs only at the times of its new expression once pico starts with that one", () =>
+    scenario(({ jumpTo, quiet, pico }) =>
+      Effect.gen(function* () {
+        yield* Effect.gen(function* () {
+          const client = yield* pico({ crons: [nightly] });
+          yield* jumpTo(6, 3);
+          yield* quiet;
+          yield* client.ended(runAt(6, 3));
+        }).pipe(Effect.scoped);
+        yield* jumpTo(6, 3, 30);
+        const client = yield* pico({ crons: [{ ...nightly, expression: "0 4 * * *" }] });
+        yield* quiet;
+        expect(yield* runs(client)).toEqual([runAt(6, 3)]);
+        yield* jumpTo(6, 4);
+        yield* quiet;
+        expect(yield* runs(client)).toEqual([runAt(6, 3), runAt(6, 4)]);
+        yield* client.ended(runAt(6, 4));
+        yield* jumpTo(7, 3);
+        yield* quiet;
+        expect(yield* runs(client)).toEqual([runAt(6, 3), runAt(6, 4)]);
+        yield* jumpTo(7, 4);
+        yield* quiet;
+        expect(yield* runs(client)).toEqual([runAt(6, 3), runAt(6, 4), runAt(7, 4)]);
+      }),
+    ),
   );
 
   it.effect("runs for a due time pico was off at before its first run, once per start", () =>

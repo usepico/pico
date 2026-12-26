@@ -9,13 +9,18 @@ import type { HostPlugin } from "./host-plugin.ts";
 import { messageOf } from "./issue-message.ts";
 import { isTable, type PicoToml, type Table } from "./pico-toml.ts";
 
+// Why a plugin is off, and whether that is a problem rather than what pico.toml or the plugin chose.
+export interface Off {
+  readonly reason: string;
+  readonly problem: boolean;
+}
+
 export type Decision =
   | { readonly _tag: "Start"; readonly settings: unknown }
-  | { readonly _tag: "Off"; readonly reason: string };
+  | ({ readonly _tag: "Off" } & Off);
 
-export interface Unloaded {
+export interface Unloaded extends Off {
   readonly package: string;
-  readonly reason: string;
 }
 
 export interface Plan {
@@ -67,25 +72,29 @@ const settingsOf = (
     ),
   );
 
-const off = (reason: string): Decision => ({ _tag: "Off", reason });
+export const problem = (reason: string): Off => ({ reason, problem: true });
+
+const chosen = (reason: string): Off => ({ reason, problem: false });
 
 // What a table's enabled alone decides, which the host reads before it imports a plugin from disk.
-export const switchedOff = (table: Table): string | undefined => {
+export const switchedOff = (table: Table): Off | undefined => {
   const onOff = SchemaParser.decodeResult(Switch)(table);
-  if (Result.isFailure(onOff)) return `bad settings: ${messageOf(onOff.failure)}`;
-  if (onOff.success.enabled === false) return "disabled in pico.toml";
+  if (Result.isFailure(onOff)) return problem(`bad settings: ${messageOf(onOff.failure)}`);
+  if (onOff.success.enabled === false) return chosen("disabled in pico.toml");
   return undefined;
 };
+
+const off = (why: Off): Decision => ({ _tag: "Off", ...why });
 
 const decide = ({ definition }: HostPlugin, table: Table): Effect.Effect<Decision> => {
   const switched = switchedOff(table);
   if (switched !== undefined) return Effect.succeed(off(switched));
   const { enabled, ...settings } = table;
   if (enabled === undefined && !definition.defaultEnabled)
-    return Effect.succeed(off("off by default"));
+    return Effect.succeed(off(chosen("off by default")));
   return settingsOf(definition.settings ?? NoSettings, settings).pipe(
     Effect.match({
-      onFailure: (message) => off(`bad settings: ${message}`),
+      onFailure: (message) => off(problem(`bad settings: ${message}`)),
       onSuccess: (decoded): Decision => ({ _tag: "Start", settings: decoded }),
     }),
   );

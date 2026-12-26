@@ -3,11 +3,17 @@ import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Host from "@usepico/host";
-import { counted, reportOf, tempHome, writeFile, writeToml } from "../../test/host.ts";
+import {
+  chosenOff,
+  counted,
+  off,
+  reportOf,
+  tempHome,
+  writeFile,
+  writeToml,
+} from "../../test/host.ts";
 
 const own = counted().plugin;
-
-const off = (reason: string) => ({ _tag: "Off", reason }) as const;
 
 const plugin = (pkg: string, pico: Readonly<Record<string, unknown>> = {}, name = pkg) =>
   `${JSON.stringify({ name, type: "module", pico: { entry: "index.js", ...pico } })}\n`;
@@ -18,6 +24,7 @@ const entries: ReadonlyArray<{
   readonly key: string;
   readonly version: string;
   readonly manifest?: string;
+  readonly chosen?: true;
   readonly reason: (home: string) => string;
 }> = [
   {
@@ -112,6 +119,7 @@ const entries: ReadonlyArray<{
   {
     key: "@acme/disabled",
     version: "v1",
+    chosen: true,
     reason: () => "disabled in pico.toml",
   },
   {
@@ -146,10 +154,10 @@ describe("plugins installed on disk", () => {
         expect(report).toStrictEqual({
           plugins: [
             { package: "@usepico/test-counted", name: "test/counted", status: { _tag: "On" } },
-            ...entries.map(({ key, reason }) => ({
+            ...entries.map(({ key, chosen, reason }) => ({
               package: key,
               name: undefined,
-              status: off(reason(home)),
+              status: (chosen === true ? chosenOff : off)(reason(home)),
             })),
           ].toSorted((a, b) => (a.package < b.package ? -1 : a.package > b.package ? 1 : 0)),
           warnings: [],

@@ -1,5 +1,6 @@
 // Boots Host.layer on a temporary home with test plugins.
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
+import * as BunServices from "@effect/platform-bun/BunServices";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -81,38 +82,91 @@ const requirerDefinition = Plugin.define(Plugin.api("test/requirer", {}), {
 });
 export const requirer = { package: "@usepico/test-requirer", definition: requirerDefinition };
 
+export const on = { _tag: "On" } as const;
+
+// Off because something is wrong.
+export const off = (reason: string) => ({ _tag: "Off", reason, problem: true }) as const;
+
+// Off because pico.toml or the plugin itself says so.
+export const chosenOff = (reason: string) => ({ _tag: "Off", reason, problem: false }) as const;
+
 export const statuses = (report: Host.Report["Service"]) =>
   Object.fromEntries(report.plugins.map((row) => [row.package, row.status]));
 
 export const fixture = (name: string) => `${import.meta.dirname}/fixtures/${name}`;
 
-// A release with nothing but plugins/, which holds each package under its name there.
-const releaseWith = (packages: Readonly<Record<string, string>>) =>
+const checkout = `${import.meta.dirname}/../../..`;
+
+const tsconfig = JSON.stringify({
+  compilerOptions: {
+    target: "ESNext",
+    module: "Preserve",
+    moduleResolution: "Bundler",
+    noEmit: true,
+    allowImportingTsExtensions: true,
+    strict: true,
+    skipLibCheck: true,
+    types: ["bun"],
+    typeRoots: [`${checkout}/packages/host/node_modules/@types`],
+    paths: {
+      "effect/*": [`${checkout}/packages/host/node_modules/effect/dist/*`],
+      "@usepico/kernel-api": [`${checkout}/packages/kernel-api/src/index.ts`],
+      "@usepico/wrong": ["./plugins/wrong.ts"],
+    },
+  },
+});
+
+// A release with plugins/, which holds each package under its name there, and what checks a user's
+// plugin: the tsconfig.json and either TypeScript or a script that stands in for its tsc.
+const releaseWith = (packages: Readonly<Record<string, string>>, tsc?: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const release = yield* fs.makeTempDirectoryScoped();
     yield* fs.makeDirectory(`${release}/plugins`);
     for (const [name, dir] of Object.entries(packages))
       yield* fs.symlink(dir, `${release}/plugins/${name}`);
+    yield* writeFile(`${release}/tsconfig.json`, tsconfig);
+    yield* writeFile(`${release}/plugins/wrong.ts`, 'export const wrong: number = "5";\n');
+    const modules = `${release}/packages/host/node_modules`;
+    yield* fs.makeDirectory(modules, { recursive: true });
+    if (tsc === undefined)
+      yield* fs.symlink(
+        `${checkout}/packages/host/node_modules/typescript`,
+        `${modules}/typescript`,
+      );
+    else {
+      const native = `${modules}/@typescript/typescript-${process.platform}-${process.arch}`;
+      yield* writeFile(`${modules}/typescript/package.json`, "{}");
+      yield* writeFile(`${native}/package.json`, "{}");
+      yield* writeFile(`${native}/lib/tsc`, `#!/bin/sh\n${tsc}\n`);
+      yield* fs.chmod(`${native}/lib/tsc`, 0o755);
+    }
     return release;
   }).pipe(Effect.provide(BunFileSystem.layer));
 
 export const booted = (
   home: string,
   plugins: ReadonlyArray<Host.HostPlugin>,
-  options: { readonly homedir?: string; readonly own?: Readonly<Record<string, string>> } = {},
+  options: {
+    readonly homedir?: string;
+    readonly own?: Readonly<Record<string, string>>;
+    readonly tsc?: string;
+  } = {},
 ) =>
-  Effect.flatMap(releaseWith(options.own ?? {}), (release) =>
+  Effect.flatMap(releaseWith(options.own ?? {}, options.tsc), (release) =>
     Layer.build(
       Host.layer({ home, homedir: options.homedir ?? `${home}/homedir`, release, plugins }),
     ),
-  ).pipe(Effect.provide(BunFileSystem.layer));
+  ).pipe(Effect.provide(BunServices.layer));
 
 export const reportOf = (
   home: string,
   plugins: ReadonlyArray<Host.HostPlugin>,
   own: Readonly<Record<string, string>> = {},
+  tsc?: string,
 ) =>
   Effect.scoped(
-    Effect.map(booted(home, plugins, { own }), (context) => Context.get(context, Host.Report)),
+    Effect.map(booted(home, plugins, tsc === undefined ? { own } : { own, tsc }), (context) =>
+      Context.get(context, Host.Report),
+    ),
   );

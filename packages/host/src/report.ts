@@ -5,9 +5,9 @@ import * as Layer from "effect/Layer";
 import * as Order from "effect/Order";
 import * as Kernel from "@usepico/kernel";
 import type { HostPlugin } from "./host-plugin.ts";
-import type { Plan } from "./plan.ts";
+import { type Off, type Plan, problem } from "./plan.ts";
 
-export type Status = { readonly _tag: "On" } | { readonly _tag: "Off"; readonly reason: string };
+export type Status = { readonly _tag: "On" } | ({ readonly _tag: "Off" } & Off);
 
 export interface Row {
   readonly package: string;
@@ -23,7 +23,7 @@ export class Report extends Context.Service<
 const byPackage = Order.mapInput(Order.String, (row: Row) => row.package);
 
 const kernelStatus = (status: Kernel.PluginStatus): Status =>
-  status._tag === "On" ? status : { _tag: "Off", reason: Kernel.offMessage(status.reason) };
+  status._tag === "On" ? status : { _tag: "Off", ...problem(Kernel.offMessage(status.reason)) };
 
 export const reportLayer = (plan: Plan, started: ReadonlyMap<HostPlugin, Kernel.Enabled>) =>
   Layer.effect(
@@ -38,18 +38,17 @@ export const reportLayer = (plan: Plan, started: ReadonlyMap<HostPlugin, Kernel.
           name: plugin.definition.api.name,
           status,
         });
-        if (decision._tag === "Off")
-          return Effect.succeed(row({ _tag: "Off", reason: decision.reason }));
+        if (decision._tag === "Off") return Effect.succeed(row(decision));
         const entry = started.get(plugin);
         const status = entry === undefined ? undefined : statuses.get(entry);
         return status === undefined
           ? Effect.die(`the kernel reported no status for ${plugin.package}`)
           : Effect.succeed(row(kernelStatus(status)));
       });
-      const unloaded = plan.unloaded.map(({ package: pkg, reason }): Row => ({
+      const unloaded = plan.unloaded.map(({ package: pkg, ...off }): Row => ({
         package: pkg,
         name: undefined,
-        status: { _tag: "Off", reason },
+        status: { _tag: "Off", ...off },
       }));
       return Report.of({
         plugins: Arr.sort([...rows, ...unloaded], byPackage),

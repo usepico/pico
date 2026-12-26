@@ -10,7 +10,14 @@ import {
   processesOf,
   withoutPids,
 } from "../../test/lifecycle-process.ts";
-import { exists, finished, spawned, tempDir, writeFile } from "../../test/runtime-process.ts";
+import {
+  exists,
+  finished,
+  removed,
+  spawned,
+  tempDir,
+  writeFile,
+} from "../../test/runtime-process.ts";
 
 const running = [
   "starting pico for <home>",
@@ -120,6 +127,48 @@ describe("pico start, stop, restart and status", () => {
         const on = yield* lifecycle("on");
         const off = yield* lifecycle("off");
         expect(off).toEqual(on);
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.live(
+    "start lists each plugin that a problem turned off in the start of the daemon that runs, one line each, also when pico runs already and after a restart, and none that pico.toml turns off",
+    () =>
+      Effect.gen(function* () {
+        const { home, run } = yield* homeWith(built);
+        const packageJson = (folder: string, text: string) =>
+          writeFile(`${home}/user/plugins/${folder}/package.json`, text);
+        yield* packageJson("asleep", '{ "name": "@me/asleep" }');
+        yield* packageJson("bare", '{ "name": "@me/bare" }');
+        yield* packageJson("odd", '{ "name": "two\\nlines" }');
+        yield* writeFile(`${home}/user/pico.toml`, '[plugins."@me/asleep"]\nenabled = false\n');
+        const list = (...args: ReadonlyArray<string>) =>
+          Effect.map(run(args), ({ code, stdout }) => {
+            const lines = stdout.split("\n");
+            const at = lines.findIndex((line) => line.startsWith("pico is running: "));
+            return { code, list: lines.slice(at + 1) };
+          });
+        const bare =
+          'package.json: exports["."] must be the path of a .ts or .tsx file in the folder, such as "./src/index.ts"';
+        const both = {
+          code: 0,
+          list: [
+            "2 plugins are off:",
+            `  @me/bare          ${bare}`,
+            '  user/plugins/odd  package.json: "two lines" is not a valid npm package name',
+            "",
+          ],
+        };
+        expect(yield* list("start")).toEqual(both);
+        expect(yield* list("start")).toEqual(both);
+        yield* removed(`${home}/user/plugins/odd`, true);
+        expect(yield* list("start")).toEqual(both);
+        expect(yield* list("restart")).toEqual({
+          code: 0,
+          list: ["1 plugin is off:", `  @me/bare  ${bare}`, ""],
+        });
+        yield* removed(`${home}/user/plugins/bare`, true);
+        expect(yield* list("restart")).toEqual({ code: 0, list: [""] });
       }).pipe(Effect.scoped),
     180_000,
   );

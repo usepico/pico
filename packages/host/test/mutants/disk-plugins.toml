@@ -31,15 +31,15 @@ catcher = { test = "packages/host/src/installed/disk-plugins.test.ts", title = "
 [[mutant]]
 id = "host: plugins.json is read from the home's root"
 file = 'packages/host/src/layer.ts'
-find = "${options.home}/state/plugins.json"
-replace = "${options.home}/plugins.json"
+find = "${home}/state/plugins.json"
+replace = "${home}/plugins.json"
 catcher = { test = "packages/runtime/src/disk-plugins.large.test.ts", harness = "vitest-large", title = "loads each plugin state/plugins.json installs beside pico's own, reports why each other one is off, and a client calls their actions and streams: a hook runs from one disk plugin into another, a disk plugin calls one of pico's own, and a pico.toml setting reaches a plugin bundled with an older effect, decoded" }
 
 [[mutant]]
 id = "host: the disk plugins never reach the plan"
 file = 'packages/host/src/layer.ts'
-find = "[...on, ...disk.loaded]"
-replace = "on"
+find = "loadPlugins([...disk, ...user])"
+replace = "loadPlugins(user)"
 catcher = { test = "packages/runtime/src/disk-plugins.large.test.ts", harness = "vitest-large", title = "loads each plugin state/plugins.json installs beside pico's own, reports why each other one is off, and a client calls their actions and streams: a hook runs from one disk plugin into another, a disk plugin calls one of pico's own, and a pico.toml setting reaches a plugin bundled with an older effect, decoded" }
 
 [[mutant]]
@@ -87,15 +87,15 @@ catcher = { test = "packages/host/src/installed/disk-plugins.test.ts", title = "
 [[mutant]]
 id = "host: a disk plugin may have the package of one of pico's own"
 file = 'packages/host/src/installed/disk-plugins.ts'
-find = "if (ownPackages.has(pkg))"
+find = "if (options.ownPackages.has(pkg))"
 replace = "if (false)"
 catcher = { test = "packages/host/src/installed/disk-plugins.test.ts", title = "turns off each plugin plugins.json installs that the host cannot load, naming why, reads pico.toml's enabled before the disk, and boots pico's own" }
 
 [[mutant]]
 id = "host: a disk plugin may be named like one of pico's own"
-file = 'packages/host/src/installed/disk-plugins.ts'
-find = "if (owner !== undefined)"
-replace = "if (false)"
+file = 'packages/host/src/layer.ts'
+find = "owners.has(definition.api.name)"
+replace = "false"
 catcher = { test = "packages/runtime/src/disk-plugins.large.test.ts", harness = "vitest-large", title = "loads each plugin state/plugins.json installs beside pico's own, reports why each other one is off, and a client calls their actions and streams: a hook runs from one disk plugin into another, a disk plugin calls one of pico's own, and a pico.toml setting reaches a plugin bundled with an older effect, decoded" }
 
 [[mutant]]
@@ -303,9 +303,9 @@ catcher = { test = "packages/runtime/src/disk-plugins.large.test.ts", harness = 
 
 [[mutant]]
 id = "host: a disk plugin takes the package of one of pico's own that is off"
-file = 'packages/host/src/installed/disk-plugins.ts'
-find = '[...on, ...off]'
-replace = '[...on]'
+file = 'packages/host/src/layer.ts'
+find = 'const ownPackages = new Set(packages);'
+replace = 'const ownPackages = new Set(packages.filter((name) => toml.plugins.get(name)?.enabled !== false));'
 catcher = { test = 'packages/host/src/own-plugins.test.ts', title = "keep their package name: a package installed in plugins/ under it is off, naming both, while pico's own is off" }
 
 [[mutant]]
@@ -318,8 +318,8 @@ catcher = { test = 'packages/host/src/own-plugins.test.ts', title = "load from t
 [[mutant]]
 id = "host: the report leaves out those of pico's own that did not load"
 file = 'packages/host/src/layer.ts'
-find = '[...own.unloaded, ...disk.unloaded]'
-replace = 'disk.unloaded'
+find = '[...own.unloaded, ...others.unloaded]'
+replace = 'others.unloaded'
 catcher = { test = 'packages/host/src/own-plugins.test.ts', title = "load from the source that the . export of each package in the release's plugins/ names, and one that throws while it loads is off with its reason" }
 
 [[mutant]]
@@ -339,27 +339,27 @@ catcher = { test = 'packages/host/src/own-plugins.test.ts', title = 'leave out a
 [[mutant]]
 id = "host: one of pico's own that pico.toml turns off is imported"
 file = 'packages/host/src/own-plugins.ts'
-find = 'switched === undefined ? imported(main)'
-replace = 'true ? imported(main)'
+find = 'switched === undefined'
+replace = 'true'
 catcher = { test = 'packages/host/src/own-plugins.test.ts', title = 'are not imported when pico.toml turns them off' }
 
 [[mutant]]
 id = "host: pico's own plugin keeps its plugin name while pico.toml turns it off"
-file = 'packages/host/src/installed/disk-plugins.ts'
-find = 'if (owner !== undefined)'
-replace = 'if (owner !== undefined || off.length > 0)'
+file = 'packages/host/src/layer.ts'
+find = 'withoutOwnNames(yield* loadPlugins([...disk, ...user]), on)'
+replace = 'withoutOwnNames(yield* loadPlugins([...disk, ...user]), own.unloaded.length > 0 ? (yield* loadPlugins(yield* ownPlugins(release, { ...toml, plugins: new Map() }))).loaded : on)'
 catcher = { test = 'packages/host/src/own-plugins.test.ts', title = "keep their plugin name unless pico.toml turns them off: another package's plugin of that name loads only then, here with pico's own off in pico.toml" }
 
 [[mutant]]
 id = "host: a plugin takes the plugin name of one of pico's own that is on"
-file = 'packages/host/src/installed/disk-plugins.ts'
-find = 'if (owner !== undefined)'
-replace = 'if (false)'
+file = 'packages/host/src/layer.ts'
+find = 'owners.has(definition.api.name)'
+replace = 'false'
 catcher = { test = 'packages/host/src/own-plugins.test.ts', title = "keep their plugin name unless pico.toml turns them off: another package's plugin of that name loads only then, here with pico's own on" }
 
 [[mutant]]
 id = "host: a plugin takes the plugin name of one of pico's own that is off by default"
-file = 'packages/host/src/installed/disk-plugins.ts'
-find = 'on.map((plugin) => [plugin.definition.api.name'
-replace = 'on.filter((plugin) => plugin.definition.defaultEnabled).map((plugin) => [plugin.definition.api.name'
+file = 'packages/host/src/layer.ts'
+find = 'new Map(own.map('
+replace = 'new Map(own.filter((plugin) => plugin.definition.defaultEnabled).map('
 catcher = { test = 'packages/host/src/own-plugins.test.ts', title = "keep their plugin name unless pico.toml turns them off: another package's plugin of that name loads only then, here with pico's own off by default" }

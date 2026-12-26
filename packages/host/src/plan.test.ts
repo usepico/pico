@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import { Plugin } from "@usepico/kernel-api";
 import type { HostPlugin } from "@usepico/host";
 import { planOf } from "@usepico/host/plan";
+import { chosenOff, off } from "../test/host.ts";
 
 const greeter = Plugin.define(Plugin.api("test/greeter", {}), {
   settings: Schema.Struct({
@@ -39,7 +40,6 @@ const planFor = (tables: Tables, unknownKeys: ReadonlyArray<string> = []) =>
   );
 
 const start = (settings: unknown) => ({ _tag: "Start", settings });
-const off = (reason: string) => ({ _tag: "Off", reason });
 
 describe("planOf", () => {
   it.effect(
@@ -51,7 +51,7 @@ describe("planOf", () => {
             "@test/greeter": start({}),
             "@test/greeter-too": start({}),
             "@test/plain": start({}),
-            "@test/shy": off("off by default"),
+            "@test/shy": chosenOff("off by default"),
           },
           warnings: [],
         });
@@ -71,8 +71,8 @@ describe("planOf", () => {
           })).decisions,
         ).toStrictEqual({
           "@test/greeter": start({ greeting: "hi" }),
-          "@test/greeter-too": off("disabled in pico.toml"),
-          "@test/plain": off("disabled in pico.toml"),
+          "@test/greeter-too": chosenOff("disabled in pico.toml"),
+          "@test/plain": chosenOff("disabled in pico.toml"),
           "@test/shy": start({}),
         });
       }),

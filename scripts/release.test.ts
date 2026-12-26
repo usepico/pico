@@ -55,6 +55,8 @@ const checkout = (more: Readonly<Record<string, string>> = {}) => {
     ".gitignore": "node_modules\nnotes.txt\n",
     "bunfig.toml": '[install]\nauto = "disable"\n',
     LICENSE: "pico's terms\n",
+    "css-modules.d.ts": "// CSS Modules\n",
+    "text-imports.d.ts": "// text imports\n",
     "packages/runtime/package.json":
       '{ "name": "@usepico/runtime", "type": "module", "dependencies": { "@usepico/kit": "workspace:*" } }',
     "packages/runtime/src/main.ts":
@@ -83,7 +85,7 @@ const checkout = (more: Readonly<Record<string, string>> = {}) => {
       '{ "name": "deep", "type": "module", "main": "index.js" }',
     [`${store}/deep@1.0.0/node_modules/deep/index.js`]: 'export const half = "half";\n',
     [`${store}/effect@4.0.0/node_modules/effect/package.json`]:
-      '{ "name": "effect", "type": "module", "exports": { "./*": "./dist/*.js", "./internal/*": null } }',
+      '{ "name": "effect", "type": "module", "exports": { "./package.json": "./package.json", "./*": "./dist/*.js", "./internal/*": null } }',
     [`${store}/effect@4.0.0/node_modules/effect/dist/One.js`]: 'export const one = "one";\n',
     [`${store}/only-dev@1.0.0/node_modules/only-dev/package.json`]: '{ "name": "only-dev" }',
     ...more,
@@ -121,12 +123,15 @@ describe("writeRelease", () => {
     expect(readdirSync(out).toSorted()).toEqual([
       "LICENSE",
       "bunfig.toml",
+      "no-such-module.d.in-pico.ts",
+      "no-such-module.in-pico.js",
       "node_modules",
       "packages",
       "pico-runtime",
       "plugins",
       "release.json",
       "tsconfig.json",
+      "types",
     ]);
     expect(readdirSync(join(out, "packages")).toSorted()).toEqual(["kit", "runtime"]);
     expect(shipped("packages/kit/src")).toEqual(["index.ts", "more.ts"]);
@@ -188,7 +193,7 @@ describe("writeRelease", () => {
     expect(halves[0]).toContain("// plugins/board/src/title.ts");
   });
 
-  it("maps every export of effect and of pico's packages to the release's copy, and no npm package's", async () => {
+  it("maps every export of effect and of pico's packages to the release's copy, any other name in them to a module that is none, and no npm package's", async () => {
     const root = checkout();
     const out = join(dirname(root), "out");
     await writeRelease(root, out);
@@ -198,8 +203,18 @@ describe("writeRelease", () => {
       "@usepico/kit/more": ["./packages/kit/src/more.ts"],
       "@usepico/board": ["./plugins/board/src/daemon/index.ts"],
       "@usepico/board/ui": ["./plugins/board/src/ui.ts"],
-      "effect/*": [`./${store}/effect@4.0.0/node_modules/effect/dist/*`],
+      "effect/package.json": [`./${store}/effect@4.0.0/node_modules/effect/package.json`],
+      "effect/*": [
+        `./${store}/effect@4.0.0/node_modules/effect/dist/*`,
+        "./no-such-module.in-pico",
+      ],
+      "@usepico/*": ["./no-such-module.in-pico"],
     });
+    expect(compilerOptions.types).toEqual(["bun", "css-modules", "text-imports"]);
+    expect(filesUnder(join(out, "types"))).toEqual([
+      "css-modules/index.d.ts",
+      "text-imports/index.d.ts",
+    ]);
   });
 
   it("fails naming a dependency that is not installed", async () => {

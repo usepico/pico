@@ -39,6 +39,7 @@ const homeFlag = pathFlag("home", "Path to the pico home");
 const checkoutFlag = pathFlag("checkout", "Path to a usepico/pico checkout to build pico from");
 
 const restricted = Flag.Boolean("restricted").pipe(
+  Flag.withDefault(false),
   Flag.withDescription(
     "Start only pico's own plugins and turn the user's off; pico-launcher passes this after a refused start",
   ),

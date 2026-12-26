@@ -260,6 +260,28 @@ describe("the registry", () => {
     ]);
   });
 
+  it("keeps a resume action that exists, and keeps the tool without it, with a warning, when no plugin defines it or it is a stream", () => {
+    const tools = ["ok", "gone", "watch"].map((tool) => ({
+      tool,
+      action: ActionName.make("acme/fs/read"),
+      resume: ActionName.make(`acme/fs/${tool === "ok" ? "read" : tool}`),
+      mode: "eager" as const,
+    }));
+    const { registry, warnings } = registryOf(
+      [{ group: "fs", description: "Files.", tools }],
+      [entry("acme/fs/read"), entry("acme/fs/watch", true)],
+    );
+    expect(registry.tools.map(({ tool, resume }) => [tool, resume])).toStrictEqual([
+      ["gone", undefined],
+      ["ok", "acme/fs/read"],
+      ["watch", undefined],
+    ]);
+    expect(warnings).toStrictEqual([
+      "the tool gone of the group fs has no resume: no plugin defines its action acme/fs/gone",
+      "the tool watch of the group fs has no resume: its action acme/fs/watch is a stream, which a tool cannot call",
+    ]);
+  });
+
   it("leaves out a tool whose action no plugin defines or is a stream, with a warning each, and keeps the rest of its group", () => {
     const groups = [
       group("fs", [

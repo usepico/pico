@@ -328,7 +328,7 @@ id = "tools: a successful answer names no action"
 file = 'plugins/tools/src/answer.ts'
 find = '''
             failed: false,
-            action: tool.action,'''
+            action,'''
 replace = '''
             failed: false,'''
 catcher = { test = 'plugins/tools/src/context.test.ts', title = 'as a deferred tool, tool_search shows its schema without cwd and session, and tool_run replaces the cwd and session the model gives and stores the action it ran' }
@@ -337,10 +337,10 @@ catcher = { test = 'plugins/tools/src/context.test.ts', title = 'as a deferred t
 id = "tools: a failed answer names no action"
 file = 'plugins/tools/src/answer.ts'
 find = '''
-            ...failed(failedText(tool, outcome.code, outcome.message)),
-            action: tool.action,'''
+            ...failed(failedText({ ...tool, action }, outcome.code, outcome.message)),
+            action,'''
 replace = '''
-            ...failed(failedText(tool, outcome.code, outcome.message)),'''
+            ...failed(failedText({ ...tool, action }, outcome.code, outcome.message)),'''
 catcher = { test = 'plugins/tools/src/tool-call.test.ts', title = "answers an action's failure as failed with the tool, the action, the code and the kernel's message: invalid input, a timeout, and a call the action-call hook blocks" }
 
 [[mutant]]
@@ -738,3 +738,58 @@ find = """
 """
 replace = ""
 catcher = { test = 'plugins/profiles/src/define.test.ts', title = "that take 2.9 seconds to arrive reach pico/tools/search, though its tools take 2.9 more" }
+
+[[mutant]]
+id = 'tools: a resume call runs the tool action'
+file = 'plugins/tools/src/answer.ts'
+find = 'const action = how === "run" ? tool.action : tool.resume;'
+replace = 'const action = tool.action;'
+catcher = { test = 'plugins/tools/src/resume.test.ts', title = "answers with the action resume names, and runs the tool's own action once" }
+
+[[mutant]]
+id = 'tools: a tool without resume answers a resumed call by running its action'
+file = 'plugins/tools/src/answer.ts'
+find = 'const action = how === "run" ? tool.action : tool.resume;'
+replace = 'const action = how === "run" ? tool.action : (tool.resume ?? tool.action);'
+catcher = { test = 'plugins/tools/src/resume.test.ts', title = 'tells the model no result was recorded for a tool without resume, and runs it once' }
+
+[[mutant]]
+id = 'tools: pico/tools answers no resumed call'
+file = 'plugins/tools/src/index.ts'
+find = '        [LoopApi.hooks["resume-tool-call"], "resume"],'
+replace = ''
+catcher = { test = 'plugins/tools/src/resume.test.ts', title = "answers with the action resume names, and runs the tool's own action once" }
+
+[[mutant]]
+id = 'tools: a failed resume action is named after the tool action'
+file = 'plugins/tools/src/answer.ts'
+find = '...failed(failedText({ ...tool, action }, outcome.code, outcome.message)),'
+replace = '...failed(failedText(tool, outcome.code, outcome.message)),'
+catcher = { test = 'plugins/tools/src/resume.test.ts', title = "tells the model a failed resume action's failure in the form of any failed action" }
+
+[[mutant]]
+id = 'tools: a resume action that is a stream is kept'
+file = 'plugins/tools/src/registry.ts'
+find = 'const resume = resumeEntry === undefined || resumeEntry.stream ? undefined : each.resume;'
+replace = 'const resume = resumeEntry === undefined ? undefined : each.resume;'
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'keeps a resume action that exists, and keeps the tool without it, with a warning, when no plugin defines it or it is a stream' }
+
+[[mutant]]
+id = 'tools: a resume action no plugin defines is kept'
+file = 'plugins/tools/src/registry.ts'
+find = 'const resume = resumeEntry === undefined || resumeEntry.stream ? undefined : each.resume;'
+replace = 'const resume = resumeEntry?.stream ? undefined : each.resume;'
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'keeps a resume action that exists, and keeps the tool without it, with a warning, when no plugin defines it or it is a stream' }
+
+[[mutant]]
+id = 'tools: an exposed tool has no resume field'
+file = 'plugins/tools/src/api.ts'
+find = '''
+  resume: Schema.optionalKey(
+    ActionName.annotate({'''
+replace = '''
+  resumeUnused: Schema.optionalKey(
+    ActionName.annotate({'''
+catcher = { test = 'plugins/tools/src/resume.test.ts', harness = 'typecheck', lines = [
+  '            { ...first, group: { ...slow(), resume: "acme/ledger/missing" as never } },',
+] }

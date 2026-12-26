@@ -19,12 +19,19 @@ const resolved = (name: string, from: string) => {
   }
 };
 
+// The name an import gives the module at path in effect's dist, and its URL beside the page. A path has
+// backslashes on Windows.
+export const moduleAt = (path: string) => {
+  const file = `effect/${path.replaceAll("\\", "/")}`;
+  return { name: file.replace(/\/index\.js$|\.js$/u, ""), url: `./${file}` };
+};
+
 // The file of each module that dir's effect exports, by the name an import gives it.
 const modulesFrom = (dir: string): ReadonlyMap<string, string> => {
   const dist = join(rootFrom(dir), "dist");
   return new Map(
     [...new Bun.Glob("**/*.js").scanSync(dist)].toSorted().flatMap((path) => {
-      const name = join("effect", path.replace(/(?:^|\/)index\.js$|\.js$/u, ""));
+      const { name } = moduleAt(path);
       const file = join(dist, path);
       return resolved(name, dir) === file ? [[name, file] as const] : [];
     }),
@@ -98,7 +105,7 @@ export const buildSharedEffect = async (out: string) => {
   if (!result.success) throw new AggregateError(result.logs, "the shared effect build failed");
   const map = JSON.stringify({
     imports: Object.fromEntries(
-      modules.map(([name, file]) => [name, `./effect/${relative(dist, file)}`]),
+      modules.map(([name, file]) => [name, moduleAt(relative(dist, file)).url]),
     ),
   });
   return {

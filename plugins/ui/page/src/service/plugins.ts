@@ -186,17 +186,15 @@ export class Plugins extends Context.Service<
         // retry only builds the layer again.
         const imported = new Map<string, Exit.Exit<unknown, string>>();
         const exportsOf = (bundle: Bundle, text: Effect.Effect<string, string>) =>
-          Effect.suspend(
-            () =>
-              imported.get(bundle.sha256) ??
-              text.pipe(
-                Effect.flatMap((checkedText) =>
-                  Effect.exit(Effect.mapError(importBundle(checkedText), notLoaded(bundle))),
-                ),
-                Effect.tap((exit) => Effect.sync(() => imported.set(bundle.sha256, exit))),
-                Effect.flatten,
-              ),
-          );
+          Effect.suspend(() => {
+            const known = imported.get(bundle.sha256);
+            return known === undefined
+              ? text.pipe(
+                  Effect.flatMap((checkedText) => Effect.exit(importBundle(checkedText))),
+                  Effect.tap((exit) => Effect.sync(() => imported.set(bundle.sha256, exit))),
+                )
+              : Effect.succeed(known);
+          }).pipe(Effect.flatMap(Effect.mapError(notLoaded(bundle))));
 
         const load = (bundle: Bundle, text: Effect.Effect<string, string>) =>
           Effect.gen(function* () {

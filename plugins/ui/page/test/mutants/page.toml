@@ -163,8 +163,8 @@ catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "opene
 [[mutant]]
 id = "page plugins: a retry imports the bundle again"
 file = 'plugins/ui/page/src/service/plugins.ts'
-find = 'imported.get(bundle.sha256) ??'
-replace = 'undefined ??'
+find = 'known === undefined'
+replace = 'known !== null'
 catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "imports each bundle once per window: across three reconnects it imports again neither a bundle whose import failed, nor a ui module that is not valid, nor one whose layer failed to build, and builds that layer again until it builds" }
 
 [[mutant]]
@@ -1709,3 +1709,31 @@ file = 'plugins/ui/page/src/service/plugins.ts'
 find = '`the ui module of ${bundle.plugin} failed to load: ${problem}`'
 replace = 'problem'
 catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "imports each bundle once per window: across three reconnects it imports again neither a bundle whose import failed, nor a ui module that is not valid, nor one whose layer failed to build, and builds that layer again until it builds" }
+
+[[mutant]]
+id = "page plugins: a failed import names the first plugin that had the bundle"
+file = 'plugins/ui/page/src/service/plugins.ts'
+find = 'imported.set(bundle.sha256, exit)'
+replace = 'imported.set(bundle.sha256, Exit.mapError(exit, notLoaded(bundle)))'
+catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "imports a bundle that two plugins share once, and names each of them when the import failed" }
+
+[[mutant]]
+id = "shared effect: a module's name and URL keep the backslashes of Windows"
+file = 'plugins/ui/page/scripts/shared-effect.ts'
+find = 'path.replaceAll("\\", "/")'
+replace = 'path'
+catcher = { test = 'plugins/ui/page/scripts/shared-effect.test.ts', title = 'gives the module of effect at ui\html\HtmlFiles.js its import name and its URL, both with forward slashes' }
+
+[[mutant]]
+id = "shared effect: the page gets the modules that need Node"
+file = 'plugins/ui/page/scripts/shared-effect.ts'
+find = '.filter(([, file]) => nodePathOf(file) === undefined)'
+replace = ''
+catcher = { test = 'plugins/ui/page/scripts/shared-effect.test.ts', title = "are those a browser can run, and one that needs Node is neither written nor in the import map" }
+
+[[mutant]]
+id = "shared effect: each module holds a state of its own"
+file = 'plugins/ui/page/scripts/shared-effect.ts'
+find = 'splitting: true,'
+replace = 'splitting: false,'
+catcher = { test = 'plugins/ui/page/scripts/shared-effect.test.ts', title = "hold one copy of effect between them: a barrel gives the functions of the module it exports" }

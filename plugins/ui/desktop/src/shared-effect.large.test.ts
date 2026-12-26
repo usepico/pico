@@ -119,7 +119,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
   );
 
   it.effect(
-    "shares a page that runs no inline script but its import map, and no script from another origin",
+    "shares a page that runs no script added inline and none from another origin",
     () =>
       Effect.gen(function* () {
         const elsewhere = yield* Effect.acquireRelease(

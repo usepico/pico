@@ -728,7 +728,7 @@ id = "phone build: the page may run any inline script"
 file = 'plugins/ui/mobile/scripts/build.ts'
 find = 'blob: ${importMap}'
 replace = "blob: 'unsafe-inline'"
-catcher = { test = 'plugins/ui/mobile/scripts/policy.large.test.ts', harness = 'vitest-large', title = "gives the page effect through its import map, the one inline script it runs" }
+catcher = { test = 'plugins/ui/mobile/scripts/build.test.ts', title = "lets the phone's page run its import map and no other inline script" }
 
 [[mutant]]
 id = "phone build: the page has no import map"
@@ -737,4 +737,11 @@ find = '''
     ${effect.tag}
 '''
 replace = ''
-catcher = { test = 'plugins/ui/mobile/scripts/policy.large.test.ts', harness = 'vitest-large', title = "gives the page effect through its import map, the one inline script it runs" }
+catcher = { test = 'plugins/ui/mobile/scripts/build.test.ts', title = "leaves every import of effect in the phone's page.js to the import map, whose files are beside it" }
+
+[[mutant]]
+id = "phone build: the page runs on a copy of effect of its own"
+file = 'plugins/ui/mobile/scripts/build.ts'
+find = 'plugins: [effectOfTheWindow(mobile)],'
+replace = ''
+catcher = { test = 'plugins/ui/mobile/scripts/build.test.ts', title = "leaves every import of effect in the phone's page.js to the import map, whose files are beside it" }

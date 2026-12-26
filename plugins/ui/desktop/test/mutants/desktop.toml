@@ -777,7 +777,7 @@ id = "desktop build: the page may run any inline script"
 file = 'plugins/ui/desktop/scripts/build.ts'
 find = 'blob: ${importMap}'
 replace = '''blob: 'unsafe-inline''''
-catcher = { test = 'plugins/ui/desktop/src/shared-effect.large.test.ts', harness = 'vitest-large', title = "shares a page that runs no inline script but its import map, and no script from another origin" }
+catcher = { test = 'plugins/ui/desktop/src/shared-effect.large.test.ts', harness = 'vitest-large', title = "shares a page that runs no script added inline and none from another origin" }
 
 [[mutant]]
 id = "a UI plugin on its own copy of effect cannot open the file picker"
@@ -806,3 +806,12 @@ file = 'scripts/build-plugin.ts'
 find = '...(target === "browser" ? [effectOfTheWindow(dir)] : []),'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/conversation-crash.large.test.ts', harness = 'vitest-large', title = "shows a row whose view throws and a row no plugin draws as one line of text each, and the replies as plain text while the replacement of Markdown does not start, with every other row drawn, also in a second tab of the conversation" }
+
+[[mutant]]
+id = "desktop build: the page has no import map"
+file = 'plugins/ui/desktop/scripts/build.ts'
+find = '''
+    ${effect.tag}
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/shared-effect.large.test.ts', harness = 'vitest-large', title = "opens the browser's file picker with HtmlFiles.pick and shows the file the user chose" }

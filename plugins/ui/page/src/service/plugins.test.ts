@@ -342,6 +342,29 @@ describe("the plugins the window runs", () => {
   );
 
   it.effect(
+    "imports a bundle that two plugins share once, and names each of them when the import failed",
+    () =>
+      Effect.gen(function* () {
+        const { home, serverDir } = yield* picoHome;
+        const badText = "// throws when imported\n";
+        yield* writeFile(`${home}/bad.js`, badText);
+        yield* startServer(home, serverDir, [
+          withUi,
+          naming("notes", `${home}/bad.js`),
+          naming("bad", `${home}/bad.js`),
+        ]);
+        const served = bundles([]);
+        const { first } = yield* pluginsWith(serverDir, yield* deviceStore, served.importBundle);
+        expect(problems(yield* first).toSorted()).toStrictEqual([
+          `the ui module of acme/bad failed to load: no module ${badText}`,
+          `the ui module of acme/notes failed to load: no module ${badText}`,
+        ]);
+        expect(served.imported).toStrictEqual([badText]);
+      }).pipe(Effect.scoped),
+    30_000,
+  );
+
+  it.effect(
     "opened while pico/server is up, runs only the plugins pico/server lists, never one the device store kept from before",
     () =>
       Effect.gen(function* () {

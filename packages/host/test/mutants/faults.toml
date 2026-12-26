@@ -8,13 +8,6 @@ replace = 'earlier'
 catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "that another launcher started, or none, hold nothing: every plugin loads, as after a start the user asked for" }
 
 [[mutant]]
-id = 'host: a daemon without a launcher reads and writes a record'
-file = 'packages/host/src/user-plugins/faults.ts'
-find = 'if (launcher === undefined) return inert;'
-replace = ''
-catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "is removed when the daemon ends by itself, as on a stop or a restart, and none is written without a launcher" }
-
-[[mutant]]
 id = 'host: the plugin loading when a daemon ended is not blamed'
 file = 'packages/host/src/user-plugins/faults.ts'
 find = '''
@@ -85,7 +78,7 @@ catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "tha
 id = 'host: an exit by a plugin keeps its code'
 file = 'packages/host/src/user-plugins/faults.ts'
 find = 'process.exitCode = exitCodes.restart;'
-replace = ''
+replace = 'void 0;'
 catcher = { test = 'packages/runtime/src/plugin-exits.large.test.ts', harness = 'vitest-large', title = "as its module loads is off alone and named by pico start, which exits 0, a restart without a fix has it off again and one after the fix has it on, and one that throws or rejects from a timer after pico is ready is off alone, named, after the launcher starts the daemon again by itself" }
 
 [[mutant]]

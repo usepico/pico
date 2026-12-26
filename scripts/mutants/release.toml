@@ -89,14 +89,14 @@ id = "release: only pico's packages are mapped, so a plugin's own effect is a se
 file = 'scripts/release/tsconfig.ts'
 find = 'own || manifest.name === "effect"'
 replace = 'own'
-catcher = { test = 'scripts/release.test.ts', title = "maps every export of effect and of pico's packages to the release's copy, and no npm package's" }
+catcher = { test = 'scripts/release.test.ts', title = "maps every export of effect and of pico's packages to the release's copy, any other name in them to an empty module, and no npm package's" }
 
 [[mutant]]
 id = 'release: npm packages are mapped too'
 file = 'scripts/release/tsconfig.ts'
 find = 'packages.filter(mapped)'
 replace = 'packages'
-catcher = { test = 'scripts/release.test.ts', title = "maps every export of effect and of pico's packages to the release's copy, and no npm package's" }
+catcher = { test = 'scripts/release.test.ts', title = "maps every export of effect and of pico's packages to the release's copy, any other name in them to an empty module, and no npm package's" }
 
 [[mutant]]
 id = 'release: effect is mapped to JavaScript, whose types tsc does not find'
@@ -170,3 +170,46 @@ file = 'scripts/release/version.ts'
 find = 'listed(join(top, path), unignored)'
 replace = 'listed(join(top, path), ["--cached", "--others"])'
 catcher = { test = 'scripts/release.test.ts', title = 'ships a repository nested in plugins/ that git does not track, and one nested in a plugin, without their node_modules' }
+
+[[mutant]]
+id = "release: a module only the author's newer effect has loads that effect"
+file = 'scripts/release/tsconfig.ts'
+find = '[...(paths["effect/*"] ?? []), `./${noSuchModule}`]'
+replace = 'paths["effect/*"]'
+catcher = { test = 'packages/runtime/src/user-plugins.large.test.ts', harness = 'vitest-large', title = "run on the release's one effect whatever effect and tsconfig.json their own folder holds, and one that only the newer effect in its folder fits is off, naming the line" }
+
+[[mutant]]
+id = 'release: a pico package the release lacks is looked for beside the plugin'
+file = 'scripts/release/tsconfig.ts'
+find = '''
+    "@usepico/*": [`./${noSuchModule}`],
+'''
+replace = '''
+
+'''
+catcher = { test = 'scripts/release.test.ts', title = "maps every export of effect and of pico's packages to the release's copy, any other name in them to an empty module, and no npm package's" }
+
+[[mutant]]
+id = 'release: the empty module is not written'
+file = 'scripts/release.ts'
+find = 'writeFileSync(join(out, noSuchModule), "export {};\n");'
+replace = ''
+catcher = { test = 'scripts/release.test.ts', title = "maps every export of effect and of pico's packages to the release's copy, any other name in them to an empty module, and no npm package's" }
+
+[[mutant]]
+id = "release: a page half's CSS Module and a text import have no types"
+file = 'scripts/release/tsconfig.ts'
+find = 'types: ["bun", ...importTypes]'
+replace = 'types: ["bun"]'
+catcher = { test = 'packages/runtime/src/user-plugins.large.test.ts', harness = 'vitest-large', title = "may hold a page half written as pico's own are, with a CSS Module, or one with JSX, and an editor's tsc on user/plugins reports the error the start does" }
+
+[[mutant]]
+id = 'release: a page half with JSX does not pass the check'
+file = 'scripts/release/tsconfig.ts'
+find = '''
+    jsx: "react-jsx",
+'''
+replace = '''
+
+'''
+catcher = { test = 'packages/runtime/src/user-plugins.large.test.ts', harness = 'vitest-large', title = "may hold a page half written as pico's own are, with a CSS Module, or one with JSX, and an editor's tsc on user/plugins reports the error the start does" }

@@ -13,7 +13,7 @@ import { parseArgs } from "node:util";
 import { buildUi } from "./build-plugin.ts";
 import { publishedIn } from "./imports/package-exports.ts";
 import { shippedFrom } from "./release/shipped.ts";
-import { tsconfigOf } from "./release/tsconfig.ts";
+import { importTypes, noSuchModule, tsconfigOf } from "./release/tsconfig.ts";
 import { checkoutFiles, countedAsChange, releaseVersion } from "./release/version.ts";
 
 const repoRoot = dirname(import.meta.dirname);
@@ -86,6 +86,9 @@ export const writeRelease = async (checkout: string, to: string) => {
     join(out, "tsconfig.json"),
     `${JSON.stringify(tsconfigOf(root, packages), null, 2)}\n`,
   );
+  writeFileSync(join(out, noSuchModule), "export {};\n");
+  for (const name of importTypes)
+    copied(join(root, `${name}.d.ts`), join(out, "types", name, "index.d.ts"));
   // Bun names each module in a bundle by its path from the working directory, and a window keeps a
   // page half under its sha256, so the same source must give the same bytes in every version.
   const cwd = process.cwd();

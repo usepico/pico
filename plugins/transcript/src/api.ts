@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 import { Action, Plugin } from "@usepico/kernel-api";
-import { Entry, Key, NewEntries } from "./entry.ts";
+import { Entry, Key, Kind, NewEntries } from "./entry.ts";
 import { Seq, SessionId } from "./ids.ts";
 import { pageSize } from "./page-size.ts";
 import { Where } from "./where.ts";
@@ -58,6 +58,12 @@ export const TranscriptApi = Plugin.api("pico/transcript", {
         where: Schema.optionalKey(Where),
       }),
       output: Schema.Struct({ entries: Schema.Array(Entry), last: Schema.NullOr(Seq) }),
+    }),
+    first: Action.query({
+      description:
+        "Read the oldest entry of a kind of many sessions at once, such as each session's first input. Answers them in the order of sessions and leaves out a session without such an entry or that does not exist. For one session, use read with where, order asc and limit 1.",
+      input: Schema.Struct({ sessions: Schema.Array(SessionId), kind: Kind }),
+      output: Schema.Array(Entry),
     }),
     tail: Action.query({
       description:

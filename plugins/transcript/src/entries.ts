@@ -26,6 +26,7 @@ const encodeRows = Schema.encodeEffect(
 const encodeValues = Schema.encodeEffect(Schema.fromJsonString(Schema.Array(Schema.String)));
 
 type Range = typeof TranscriptApi.actions.read.input.Type;
+type First = typeof TranscriptApi.actions.first.input.Type;
 type Write = typeof TranscriptApi.actions.write.input.Type;
 
 export const entries = (sql: SqlClient.SqlClient, wakeUps: WakeUps) => {
@@ -68,6 +69,22 @@ export const entries = (sql: SqlClient.SqlClient, wakeUps: WakeUps) => {
             entries: Effect.flatMap(selected, decoded),
             last: lastOf(session),
           }),
+        );
+      }),
+    first: ({ sessions, kind }: First) =>
+      Effect.gen(function* () {
+        const ids = yield* Effect.orDie(encodeValues(sessions));
+        return yield* Effect.flatMap(
+          sql`
+            SELECT e.seq, e.session_id AS session, e.created_at AS at, e.kind, e.key, e.data
+            FROM json_each(${ids}) AS wanted
+            CROSS JOIN entries AS e ON e.seq = (
+              SELECT MIN(seq) FROM entries INDEXED BY entries_session_kind_seq
+              WHERE session_id = wanted.value AND kind = ${kind}
+            )
+            ORDER BY wanted.key
+          `,
+          decoded,
         );
       }),
     head: Effect.map(

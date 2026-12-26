@@ -1379,7 +1379,10 @@ fn only_the_spawn_right_after_a_refusal_is_restricted() {
     let _launcher = sandbox.launch(&["--backoff-ms", "300"]);
 
     let log = sandbox.wait_log("three spawns", |log| Sandbox::spawns(log).len() == 3);
-    assert_eq!(daemon_args(&sandbox, "v1"), ["", "--restricted", ""]);
+    let args = wait_for("the third daemon to start", WAIT, || {
+        Some(daemon_args(&sandbox, "v1")).filter(|args| args.len() == 3)
+    });
+    assert_eq!(args, ["", "--restricted", ""]);
     let delays = restart_delays(&log);
     assert!(delays[0] < 200, "{delays:?}");
     assert!(delays[1] >= 298, "{delays:?}");

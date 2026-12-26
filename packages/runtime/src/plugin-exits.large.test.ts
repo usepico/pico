@@ -1,12 +1,20 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { built, leftRunning, pico, withoutPids } from "../test/lifecycle-process.ts";
-import { sharedRelease } from "../test/release.ts";
+import { runtimeOf, sharedRelease } from "../test/release.ts";
 import { exists, removed, spawned, tempDir } from "../test/runtime-process.ts";
 import { bare, type Folder } from "../test/user-plugins.ts";
 import { writeFile } from "../test/runtime-process.ts";
 
-const release = sharedRelease();
+const shared = sharedRelease();
+
+// Staging moves a release into the home, so each test works on its own copy.
+const release = (root: string) => {
+  const copy = `${root}/release`;
+  const made = Bun.spawnSync(["cp", "-R", shared(), copy]);
+  if (made.exitCode !== 0) throw new Error(`cp failed: ${made.stderr.toString()}`);
+  return copy;
+};
 
 // A release under the real pico-launcher, so that a daemon the launcher starts again is the daemon
 // that the user's pico runs.
@@ -14,7 +22,7 @@ const home = Effect.gen(function* () {
   const root = yield* tempDir;
   const binaries = yield* built;
   const home = `${root}/home`;
-  const stage = Bun.spawnSync([binaries.launcher, "stage", "--home", home, release()]);
+  const stage = Bun.spawnSync([binaries.launcher, "stage", "--home", home, release(root)]);
   if (stage.exitCode !== 0) throw new Error(`stage failed: ${stage.stderr.toString()}`);
   yield* Effect.addFinalizer(() => leftRunning(binaries, home));
   const status = () =>
@@ -130,6 +138,7 @@ describe("a daemon that no launcher started", () => {
         for (const [path, text] of Object.entries(bare("exits", "process.exit(0);\n")))
           yield* writeFile(`${home}/user/plugins/exits/${path}`, text);
         const daemon = yield* spawned({
+          runtime: runtimeOf(release(root)),
           args: ["--home", home, "daemon"],
           root,
           stdin: "pipe",

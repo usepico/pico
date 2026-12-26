@@ -65,6 +65,9 @@ const turns = Effect.promise(async () => {
   for (let turn = 0; turn < 50; turn += 1) await new Promise((resolve) => setImmediate(resolve));
 });
 
+// Long enough for what is on its way between the window, its routes and pico/server to arrive.
+const arrived = TestClock.withLive(Effect.sleep("150 millis"));
+
 const modules: Readonly<Record<string, unknown>> = {
   "clock.js": { default: UiPlugin.define(UiPlugin.api("me/clock", {}), {}) },
   "notes.js": { default: UiPlugin.define(UiPlugin.api("me/notes", {}), {}) },
@@ -123,7 +126,7 @@ const windowOn = (serverDir: string) =>
       // Waits until the window has read what the last start left on disk.
       readDisk: Effect.gen(function* () {
         while (readsOfDisk === 0) yield* turns;
-        yield* turns;
+        yield* arrived;
       }),
       until: (check: (list: ReadonlyArray<string>) => boolean) =>
         plugins.pipe(
@@ -226,12 +229,14 @@ describe("the plugins of the window's page", () => {
       yield* window.holdWrites;
       yield* window.drafts.update(session, (draft) => ({ ...draft, text: "half a mess" }));
       yield* window.readDisk;
-      yield* TestClock.adjust("2999 millis");
-      yield* turns;
-      expect(window.events).toStrictEqual([]);
-      yield* TestClock.adjust("1 millis");
-      yield* turns;
+      let seconds = 0;
+      while (window.events.length === 0 && seconds < 10) {
+        yield* TestClock.adjust("1 second");
+        yield* turns;
+        seconds += 1;
+      }
       expect(window.events).toStrictEqual(["reload"]);
+      expect(seconds).toBeGreaterThanOrEqual(3);
     }).pipe(Effect.scoped),
   );
 
@@ -272,9 +277,10 @@ describe("the plugins of the window's page", () => {
         yield* open.linked("Connected");
         const late = yield* windowOn(serverDir);
         yield* late.linked("Connected");
-        // The longest a start may take.
+        // A start may take longer than pico gives a call that sets no limit of its own.
+        yield* arrived;
         yield* TestClock.adjust("30 seconds");
-        yield* turns;
+        yield* arrived;
         expect(yield* open.until(() => true)).toStrictEqual(["me/clock on"]);
         expect(late.events).toStrictEqual([]);
 

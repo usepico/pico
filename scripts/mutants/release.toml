@@ -1,4 +1,4 @@
-select = ['scripts/release.ts', 'scripts/release/**']
+select = ['scripts/release.ts', 'scripts/release/**', 'bunfig.toml']
 
 [[mutant]]
 id = "release: pico's tests ship"
@@ -213,3 +213,10 @@ replace = '''
 
 '''
 catcher = { test = 'packages/runtime/src/user-plugins.large.test.ts', harness = 'vitest-large', title = "may hold a page half written as pico's own are, with a CSS Module, or one with JSX, and an editor's tsc on user/plugins reports the error the start does" }
+
+[[mutant]]
+id = "release: Bun fetches the npm package a user's plugin lacks"
+file = 'bunfig.toml'
+find = 'auto = "disable"'
+replace = 'auto = "fallback"'
+catcher = { test = 'packages/runtime/src/user-plugins.large.test.ts', harness = 'vitest-large', title = 'are each off with their own reason beside one that answers, and a missing package is asked of no registry, also when @ts-ignore hides it' }

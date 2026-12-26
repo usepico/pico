@@ -8,7 +8,7 @@ Rules for other plugins:
 
 - A folder in `user/plugins/`, or a link to one, is a plugin when it has a `package.json`: a `name`, and `exports` with the `.ts` or `.tsx` file of `.` and, for a page half, of `./ui`. It runs from source at the next start. A page half is checked but not shown yet.
 - `effect` and `@usepico/*` come from the release, whatever the folder's `node_modules` holds. The user installs every other npm package in the folder; pico installs none.
-- Each start type-checks what the `exports` reach, with the release's options and not the folder's `tsconfig.json`. An error in a file outside `node_modules` turns that plugin off alone. pico writes `user/plugins/tsconfig.json`, so an editor shows the same errors, and those of files no export reaches.
+- Each start type-checks what the `exports` reach, with the release's options and not the folder's `tsconfig.json`. An error in a file outside `node_modules` turns that plugin off alone. pico writes `user/plugins/tsconfig.json`, so an editor that opens the folder there shows the same errors, and those of files no export reaches, unless the folder has a `tsconfig.json` of its own.
 - Two plugins with one package name are both off. One with the package name of pico's own plugin is always off; one with its plugin name is off unless `pico.toml` sets `enabled = false` for pico's own, also when pico's own is off by default.
 - A plugin's settings are its `[plugins."<package>"]` table in `pico.toml`, without `enabled`. A plugin that sets `defaultEnabled: false` starts only with `enabled = true`.
 - Edit a plugin while pico is stopped, or restart after it: a lazy `import()` in a running plugin loads the edited file.

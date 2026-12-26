@@ -17,7 +17,7 @@ const limit = Duration.seconds(20);
 const atOnce = 4;
 
 // A killed pico cannot stop its tsc. Its end of the pipe to this shell's stdin closes then, so a second
-// shell waits for that and kills the process group, which tsc leads once it has replaced the first.
+// shell waits for that and kills their process group, which detached makes one of its own.
 const endsWithStdin =
   'exec 3<&0; { read -r line; kill -9 0; } <&3 >/dev/null 2>&1 & exec "$@" 3<&- </dev/null';
 
@@ -100,7 +100,7 @@ const problemOf = (tsc: string, config: string, release: string, check: Check) =
           ChildProcess.make(
             "/bin/sh",
             ["-c", endsWithStdin, "sh", tsc, "-p", config, "--pretty", "false"],
-            { cwd: check.plugin.dir, killSignal: "SIGKILL" },
+            { cwd: check.plugin.dir, detached: true, killSignal: "SIGKILL" },
           ),
         ),
     );

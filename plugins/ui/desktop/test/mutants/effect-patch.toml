@@ -78,6 +78,13 @@ replace = '{'
 catcher = { test = 'plugins/ui/desktop/src/drafts.large.test.ts', harness = 'vitest-large', title = "keeps every letter when the keys arrive in a window that is too slow for them" }
 
 [[mutant]]
+id = "effect patch: the window puts off a Mount of an element that another copy of effect built"
+file = 'node_modules/effect/dist/ui/internal/fork.js'
+find = 'globalThis[Symbol.for("effect/ui/inline")] ??= {'
+replace = '{'
+catcher = { test = 'plugins/ui/desktop/src/effect-copies.test.ts', title = "with a copy of its own, has done its work when the render that adds its element returns, though the page's time budget is spent" }
+
+[[mutant]]
 id = "effect patch: a Command that another copy of effect issued holds the window to its end"
 file = 'node_modules/effect/dist/ui/internal/runtime.js'
 find = 'inline.depth > 0 ? fiber.currentOpCount >= fiber.cache.maxOpsBeforeYield :'

@@ -3,7 +3,9 @@ import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Scheduler from "effect/Scheduler";
+import type * as Component from "effect/ui/Component";
 import * as BrowserHost from "effect/ui/html/BrowserHost";
+import type * as Html from "effect/ui/html/Html";
 import * as HtmlScheduler from "effect/ui/html/HtmlScheduler";
 import { Window } from "happy-dom";
 import { tempDir } from "@usepico/kernel/testing";
@@ -46,12 +48,24 @@ const spentPage = Effect.gen(function* () {
         { discard: true },
       ).pipe(Effect.andThen(Deferred.succeed(done, undefined)), Effect.asVoid),
     // Shows the component, and answers what clicks its button.
-    show: (component: ReturnType<typeof page.commandButton>) =>
+    show: <Model>(
+      component: Component.Component<
+        string,
+        {},
+        Model,
+        { readonly _tag: "Clicked" },
+        never,
+        never,
+        Html.Elements
+      >,
+    ) =>
       Effect.gen(function* () {
         const element = new Window().document.createElement("div");
         yield* BrowserHost.mountEffect(component, {}, element as never, { head: false });
         return () => element.querySelector("button")?.click();
       }).pipe(Effect.provideService(Scheduler.Scheduler, scheduler)),
+    // Waits until no fiber of the page has work left: a fiber at priority 1 runs only then.
+    settled: Effect.provideService(Effect.yieldNowWith(1), Scheduler.Scheduler, scheduler),
     otherWaits: () =>
       Effect.runForkWith(Context.make(Scheduler.Scheduler, scheduler))(
         Effect.andThen(
@@ -100,7 +114,12 @@ describe("a Command of a component that uses effect from its own bundle", () => 
   );
 
   it.effect.each([
-    ["throws", Effect.die(new Error("the body threw"))],
+    [
+      "throws",
+      Effect.sync(() => {
+        throw new Error("the body threw");
+      }),
+    ],
     ["is interrupted", Effect.interrupt],
   ] as const)(
     "whose body %s leaves a fiber started outside an event on the page's time budget",
@@ -114,6 +133,39 @@ describe("a Command of a component that uses effect from its own bundle", () => 
         otherWaits();
         yield* done;
         expect(ran.stepsBeforeOther ?? ran.steps).toBeLessThan(ran.steps);
+      }),
+  );
+});
+
+const renders = [
+  ["adds its element", "added", 0],
+  ["gives it new args", "changed", 1],
+  ["removes its element", "removed", 2],
+] as const;
+
+describe("a Mount of a component that uses effect from its own bundle", () => {
+  it.effect.each(
+    copies.flatMap(([name, copy]) => renders.map((render) => [name, ...render, copy] as const)),
+  )(
+    "with %s, has done its work when the render that %s returns, though the page's time budget is spent",
+    ([, , work, clicksBefore, copy]) =>
+      Effect.gen(function* () {
+        const { mountButton } = yield* copy;
+        const { ran, settled, show, steps } = yield* spentPage;
+        const idle = { added: Effect.void, changed: Effect.void, removed: Effect.void };
+        const click = yield* show(mountButton({ ...idle, [work]: steps(100) }));
+        for (let clicks = 0; clicks < clicksBefore; clicks++) {
+          click();
+          yield* settled;
+        }
+        expect(ran.steps).toBe(0);
+        // The click renders in a microtask, and a fiber that gave way goes on in a later task.
+        const stepsAfterRender = yield* Effect.promise(async () => {
+          click();
+          await Promise.resolve();
+          return ran.steps;
+        });
+        expect(stepsAfterRender).toBe(100);
       }),
   );
 });

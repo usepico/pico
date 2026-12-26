@@ -186,10 +186,10 @@ describe("a page that a start builds again", () => {
   );
 });
 
-const pair = (first: string, second: string) => ({
+const pair = (chosen: string) => ({
   "node_modules/pair/package.json": JSON.stringify({
     name: "pair",
-    exports: { "./first": `./${first}.js`, "./second": `./${second}.js` },
+    exports: { "./a": "./a.js", "./b": "./b.js", "./chosen": `./${chosen}.js` },
   }),
 });
 
@@ -201,12 +201,12 @@ describe("the id of a page", () => {
         const { build, edit, user } = yield* setup;
         const note = yield* user("note", {
           ...lib("exports.lib = 1;\n"),
-          ...pair("a", "b"),
+          ...pair("a"),
           "node_modules/pair/a.js": 'export default "a";\n',
           "node_modules/pair/b.js": 'export default "b";\n',
           "index.ts": "export default 1;\n",
           "ui.ts":
-            'import "./note.module.css";\nimport { lib } from "lib";\nimport first from "pair/first";\nimport second from "pair/second";\nimport words from "./words.md" with { type: "text" };\nexport default [lib, first, second, words];\n',
+            'import "./note.module.css";\nimport { lib } from "lib";\nimport a from "pair/a";\nimport b from "pair/b";\nimport chosen from "pair/chosen";\nimport words from "./words.md" with { type: "text" };\nexport default [lib, a, b, chosen, words];\n',
           "note.module.css": ".a { order: 1 }",
           "words.md": "one",
         });
@@ -220,7 +220,7 @@ describe("the id of a page", () => {
           { "words.md": "two" },
           { "note.module.css": ".a { order: 2 }" },
           { "node_modules/lib/index.js": "exports.lib = 2;\n" },
-          pair("b", "a"),
+          pair("b"),
         ]) {
           yield* edit("note", change);
           ids.push(yield* idOf([note]));

@@ -5,8 +5,8 @@ import type { Home } from "@usepico/ui-page/home";
 import { currentRoute, type Waiting } from "../launch.ts";
 
 // A path as its user would type it.
-const typed = (path: string, userDir = homedir()) => {
-  const inside = relative(userDir, path);
+const typed = (path: string) => {
+  const inside = relative(homedir(), path);
   return inside === "" || inside.startsWith("..") ? path : `~/${inside}`;
 };
 

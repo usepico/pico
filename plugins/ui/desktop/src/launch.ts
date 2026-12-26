@@ -14,8 +14,10 @@ export const serverJsonRoute = "/server.json";
 export const currentRoute = "/current.json";
 
 // Why there is no page to open, and what to run in a terminal for one.
-export const Waiting = Schema.Struct({ why: Schema.String, command: Schema.NullOr(Schema.String) });
-export type Waiting = typeof Waiting.Type;
+export interface Waiting {
+  readonly why: string;
+  readonly command: string | null;
+}
 
 export const pageWritten = "picoPageWritten";
 

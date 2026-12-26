@@ -5,10 +5,13 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
+import * as Schema from "effect/Schema";
 import type * as SqlError from "effect/sql/SqlError";
 import * as Stream from "effect/Stream";
+import { ModelRef } from "@usepico/models/api";
 import type { SessionId } from "@usepico/transcript/api";
 import {
   type Draft,
@@ -16,11 +19,21 @@ import {
   DraftImageId,
   DraftMessageState,
   type Drafts,
+  isBlank,
 } from "@usepico/ui/client";
 import { Leaving } from "../leaving.ts";
 import { deviceDrafts, isEmpty } from "./device-drafts.ts";
 
-const emptyOf = (session: SessionId): Draft => ({ session, text: "", images: [], messages: [] });
+const emptyOf = (session: SessionId): Draft => ({
+  session,
+  start: null,
+  text: "",
+  images: [],
+  messages: [],
+});
+
+const modelKey = "pico/ui/model";
+const ModelJson = Schema.fromJsonString(ModelRef);
 
 const imagesOf = ({ images, messages }: Draft) => [
   ...images,
@@ -56,10 +69,13 @@ const leftBehind = ({
 export class DraftStore extends Context.Service<
   DraftStore,
   Context.Service.Shape<typeof Drafts> & {
+    // Waits until the session is no longer one that only this device knows, by a start or as discarded.
+    readonly started: (session: SessionId) => Effect.Effect<void>;
     // Removes the drafts of sessions pico deleted.
     readonly forget: (sessions: ReadonlyArray<SessionId>) => Effect.Effect<void, SqlError.SqlError>;
-    // Ends once each draft and image was written, those that failed before included. A write that
-    // fails now does not hold it up: a full disk seldom clears while a window closes.
+    // Ends once each draft and image was written, those that failed before included, and the model
+    // chosen last. A write that fails now does not hold it up: a full disk seldom clears while a window
+    // closes.
     readonly written: Effect.Effect<void>;
   }
 >()("pico/ui-page/DraftStore") {
@@ -68,6 +84,7 @@ export class DraftStore extends Context.Service<
       DraftStore,
       Effect.gen(function* () {
         const table = yield* deviceDrafts(pico);
+        const values = KeyValueStore.prefix(yield* KeyValueStore.KeyValueStore, pico);
         const leaving = yield* Leaving;
         const stored = yield* Effect.catch(table.all, (error) =>
           Effect.as(Effect.logWarning("the stored drafts could not be read", error), []),
@@ -78,11 +95,22 @@ export class DraftStore extends Context.Service<
             .filter((draft) => !isEmpty(draft))
             .map((draft) => [draft.session, draft]),
         );
+        const discarded = new Map<SessionId, Draft>();
+        let lastModel = yield* values.get(modelKey).pipe(
+          Effect.flatMap((json) =>
+            json === undefined ? Effect.succeed(null) : Schema.decodeEffect(ModelJson)(json),
+          ),
+          Effect.catch((error) =>
+            Effect.as(Effect.logWarning("the last chosen model could not be read", error), null),
+          ),
+        );
         const draftOf = (session: SessionId) => drafts.get(session) ?? emptyOf(session);
         // A slow reader gets the newest drafts, not each state before them.
-        const shown = yield* PubSub.sliding<ReadonlyArray<Draft>>({ capacity: 1, replay: 1 });
+        const newest = PubSub.sliding<ReadonlyArray<Draft>>({ capacity: 1, replay: 1 });
+        const [shown, taken] = [yield* newest, yield* newest];
         const show = Effect.suspend(() => PubSub.publish(shown, [...drafts.values()]));
-        yield* show;
+        const showTaken = Effect.suspend(() => PubSub.publish(taken, [...discarded.values()]));
+        yield* Effect.andThen(show, showTaken);
 
         // Every draft whose newest state the database does not hold yet, also after a write that failed.
         const unwritten = new Map<SessionId, Draft>();
@@ -96,22 +124,49 @@ export class DraftStore extends Context.Service<
             readonly bytes: Fiber.Fiber<Uint8Array>;
           }
         >();
+        // Without those a discarded draft keeps for its restore.
+        const toStore = () => [...files].filter(([, { session }]) => !discarded.has(session));
+        const keep = (session: SessionId, id: DraftImageId, file: File): Effect.Effect<void> =>
+          Effect.promise(() => file.arrayBuffer()).pipe(
+            Effect.map((buffer) => new Uint8Array(buffer)),
+            Effect.tapCause((cause) =>
+              Effect.logWarning("an attached image could not be read", cause),
+            ),
+            Effect.forkDetach({ startImmediately: true }),
+            Effect.map((bytes) => {
+              files.set(id, { session, file, bytes });
+              bytes.addObserver(() => Queue.offerUnsafe(writes, write));
+            }),
+          );
+        // The row of a discarded draft takes its images along, which a restore needs.
+        const keepDiscarded = ({ session }: Draft) =>
+          Effect.suspend(() =>
+            Effect.forEach(imagesOf(discarded.get(session) ?? emptyOf(session)), ({ id, name }) =>
+              Effect.gen(function* () {
+                const image = files.has(id) ? null : yield* table.image(session, id);
+                if (image !== null)
+                  yield* keep(session, id, new File([image], name, { type: image.type }));
+              }),
+            ),
+          );
         const texts = () =>
           [...unwritten.values()].map((draft) => ({
             key: draft,
+            before: keepDiscarded(draft),
             statement: table.save(draft),
             stored: () => {
               if (unwritten.get(draft.session) === draft) unwritten.delete(draft.session);
             },
           }));
         const readImages = () =>
-          [...files].flatMap(([id, { session, file, bytes }]) => {
+          toStore().flatMap(([id, { session, file, bytes }]) => {
             const read = bytes.pollUnsafe();
             return read !== undefined && Exit.isSuccess(read)
               ? [
                   {
                     key: id,
                     session,
+                    before: Effect.void,
                     statement: table.addImage(session, id, file.type, read.value),
                     stored: () => void files.delete(id),
                   },
@@ -139,11 +194,12 @@ export class DraftStore extends Context.Service<
               texts().find(({ key }) => !tried.has(key)) ??
               readImages().find(({ key, session }) => !tried.has(key) && !unwritten.has(session));
             if (next === undefined)
-              return [...files.values()]
-                .filter(({ session, bytes }) => !bytes.pollUnsafe() && !unwritten.has(session))
-                .map(({ bytes }) => bytes);
+              return toStore()
+                .filter(([, { session, bytes }]) => !bytes.pollUnsafe() && !unwritten.has(session))
+                .map(([, { bytes }]) => bytes);
             tried.add(next.key);
-            yield* next.statement.pipe(
+            yield* next.before.pipe(
+              Effect.andThen(next.statement),
               Effect.andThen(Effect.sync(next.stored)),
               Effect.catchCause((cause) => Effect.logWarning("a draft could not be stored", cause)),
             );
@@ -157,6 +213,12 @@ export class DraftStore extends Context.Service<
         });
         yield* leaving.run(() => [...texts(), ...readImages()].map(({ statement }) => statement));
 
+        const enqueue = (draft: Draft) => {
+          unwritten.set(draft.session, draft);
+          Queue.offerUnsafe(writes, write);
+          return show;
+        };
+
         // Nothing here waits, so a caller that sets what it shows next does both in the task of the key.
         const change = (session: SessionId, to: (draft: Draft) => Draft) =>
           Effect.suspend(() => {
@@ -166,9 +228,7 @@ export class DraftStore extends Context.Service<
             for (const { id } of imagesOf(before)) if (!named.has(id)) files.delete(id);
             if (isEmpty(draft)) drafts.delete(session);
             else drafts.set(session, draft);
-            unwritten.set(session, draft);
-            Queue.offerUnsafe(writes, write);
-            return Effect.as(show, draft);
+            return Effect.as(enqueue(draft), draft);
           });
 
         const forget = (sessions: ReadonlyArray<SessionId>) =>
@@ -191,15 +251,7 @@ export class DraftStore extends Context.Service<
               const images: Array<DraftImage> = [];
               for (const file of given) {
                 const id = DraftImageId.make(SecureRandom.uuidV4Unsafe());
-                const bytes = yield* Effect.promise(() => file.arrayBuffer()).pipe(
-                  Effect.map((buffer) => new Uint8Array(buffer)),
-                  Effect.tapCause((cause) =>
-                    Effect.logWarning("an attached image could not be read", cause),
-                  ),
-                  Effect.forkDetach({ startImmediately: true }),
-                );
-                files.set(id, { session, file, bytes });
-                bytes.addObserver(() => Queue.offerUnsafe(writes, write));
+                yield* keep(session, id, file);
                 images.push({ id, name: file.name });
               }
               yield* change(session, (draft) => ({
@@ -222,6 +274,44 @@ export class DraftStore extends Context.Service<
                     ),
                   );
             }),
+          begin: (session, workspace) =>
+            change(session, (draft) => ({ ...draft, start: { workspace, model: lastModel } })),
+          chose: (model) =>
+            Effect.suspend(() => {
+              lastModel = model;
+              return Queue.offer(
+                writes,
+                Schema.encodeEffect(ModelJson)(model).pipe(
+                  Effect.flatMap((json) => values.set(modelKey, json)),
+                  Effect.catch((error) =>
+                    Effect.logWarning("the last chosen model could not be stored", error),
+                  ),
+                ),
+              );
+            }),
+          discard: (session) =>
+            Effect.suspend(() => {
+              const draft = draftOf(session);
+              if (draft.start === null) return Effect.void;
+              drafts.delete(session);
+              if (!isBlank(draft)) discarded.set(session, draft);
+              return Effect.andThen(showTaken, enqueue(emptyOf(session)));
+            }),
+          restore: (session) =>
+            Effect.suspend(() => {
+              const draft = discarded.get(session);
+              if (draft === undefined) return Effect.void;
+              discarded.delete(session);
+              drafts.set(session, draft);
+              return Effect.andThen(showTaken, enqueue(draft));
+            }),
+          discarded: Stream.fromPubSub(taken),
+          started: (session) =>
+            Stream.fromPubSub(shown).pipe(
+              Stream.filter(() => draftOf(session).start === null && !discarded.has(session)),
+              Stream.runHead,
+              Effect.asVoid,
+            ),
           forget,
           written,
         });

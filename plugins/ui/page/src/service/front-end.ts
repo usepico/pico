@@ -1,10 +1,12 @@
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type * as KeyValueStore from "effect/persistence/KeyValueStore";
+import type * as PubSub from "effect/PubSub";
 import type * as Queue from "effect/Queue";
 import type * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 import * as Query from "effect/ui/Query";
+import type { ShownTabs } from "@usepico/ui/client";
 import { type ConnectionState, ConnectionStatus } from "../api.ts";
 import { Connection, type ConnectionSource, type Link } from "./connection.ts";
 import { DaemonLive } from "./daemon.ts";
@@ -14,6 +16,7 @@ import { EntriesLive } from "./entries/entries.ts";
 import { LayoutLive, type OpenRequest } from "./layout.ts";
 import type { Leaving } from "./leaving.ts";
 import { type ImportBundle, Plugins } from "./plugins.ts";
+import { TabsLive } from "./tabs.ts";
 
 export { chooseFeatures } from "./chosen.ts";
 export { Connection, type ConnectionSource } from "./connection.ts";
@@ -32,6 +35,7 @@ export {
   type RelayRoute,
 } from "./relay.ts";
 export { type ImportBundle, type Plugin, Plugins } from "./plugins.ts";
+export { shownTabs, TabsLive } from "./tabs.ts";
 
 // What a shell provides the front end with: the layer deviceDb makes.
 export type DeviceStore = Layer.Layer<
@@ -56,16 +60,18 @@ export const FrontEnd = ({
   keyPrefix,
   importBundle,
   requests,
+  tabs,
 }: {
   readonly source: ConnectionSource;
   readonly keyPrefix: string;
   readonly importBundle: ImportBundle;
   readonly requests: Queue.Enqueue<OpenRequest>;
+  readonly tabs: PubSub.PubSub<ShownTabs>;
 }) =>
   Layer.merge(
     connectionStatus,
     Plugins.layer(importBundle, keyPrefix).pipe(
-      Layer.provide([DraftsLive, EntriesLive(keyPrefix), LayoutLive(requests)]),
+      Layer.provide([DraftsLive, EntriesLive(keyPrefix), LayoutLive(requests), TabsLive(tabs)]),
       Layer.provideMerge(DraftStore.layer(keyPrefix)),
     ),
   ).pipe(

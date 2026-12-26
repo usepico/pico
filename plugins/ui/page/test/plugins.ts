@@ -18,7 +18,7 @@ import {
   type Plugin,
   Plugins,
 } from "@usepico/ui-page/front-end";
-import { memoryDrafts, noEntries } from "@usepico/ui/testing";
+import { memoryDrafts, noEntries, memoryTabs } from "@usepico/ui/testing";
 import { retryNow, serverFileIn } from "./source.ts";
 
 export const sha256Of = (text: string) => new Bun.CryptoHasher("sha256").update(text).digest("hex");
@@ -79,10 +79,12 @@ export const uiModule = (
   plugin: string,
   features: Layer.Layer<never, never, UiPlugin.Services | Query.Cache>,
   tabs: UiPlugin.Implementation<UiPlugin.Api>["tabs"] = [],
+  openers: NonNullable<UiPlugin.Implementation<UiPlugin.Api>["openers"]> = Stream.empty,
 ) => ({
   default: UiPlugin.define(UiPlugin.api(plugin, {}), {
     features: features as Layer.Layer<never, never, UiPlugin.Services>,
     tabs,
+    openers,
   }),
 });
 
@@ -102,7 +104,7 @@ export const pluginsWith = (
     const context = yield* Layer.build(
       Plugins.layer(importBundle, `${serverDir}/`).pipe(
         Layer.provide(Layer.effect(Daemon, Daemon.useSync(daemon)).pipe(Layer.provide(DaemonLive))),
-        Layer.provide([noEntries, memoryDrafts()]),
+        Layer.provide([noEntries, memoryDrafts(), memoryTabs()]),
         Layer.provide(Layer.unwrap(Effect.map(Queue.unbounded<OpenRequest>(), LayoutLive))),
         Layer.provideMerge(Connection.layer(serverFileIn(serverDir))),
         Layer.provide(Layer.succeedContext(store)),

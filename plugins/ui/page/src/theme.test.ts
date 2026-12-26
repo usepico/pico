@@ -2,6 +2,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Stream from "effect/Stream";
 import * as Exit from "effect/Exit";
 import * as Scope from "effect/Scope";
 import * as SubscriptionRef from "effect/SubscriptionRef";
@@ -24,6 +25,7 @@ const loaded = (
   context: Context.empty(),
   replaces: Context.empty(),
   tabs: [],
+  openers: Stream.empty,
   sidebars: [],
   hooks: theme === undefined ? [] : [Theme.on("filter", theme)],
   stylesheet,

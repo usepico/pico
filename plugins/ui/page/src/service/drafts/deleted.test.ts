@@ -3,13 +3,18 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
+import { InputId } from "@usepico/loop/api";
 import { composerDrafts, sendDouble } from "@usepico/composer-ui/testing";
 import { s1 } from "@usepico/conversation-ui/testing";
 import { SessionId } from "@usepico/transcript/api";
-import { Daemon, type Draft, Drafts } from "@usepico/ui/client";
+import { WorkspaceId } from "@usepico/workspaces/api";
+import { Daemon, type Draft, DraftMessageState, Drafts } from "@usepico/ui/client";
 import { deviceDbAt } from "@usepico/ui-page/testing";
 import { makePico, openWindow, quiet, s2, until, withSessions } from "../../../test/entries.ts";
 
+const workspace = WorkspaceId.make("01KDVDNA006WS0A7AS7VS1W0W1");
+const inputId = InputId.make("01KDVDNAZ9GMVY4WD7SY5WV001");
+const wiped = SessionId.make("01KDVDNA006WS0A7AS7VS1T4T8");
 const never = SessionId.make("01KDVDNA006WS0A7AS7VS1T4T9");
 
 const png = new File(["bytes"], "a.png", { type: "image/png" });
@@ -52,17 +57,18 @@ const draftIn = ({ drafts }: Window, session: SessionId) =>
 
 describe("the draft of a deleted session", () => {
   it.effect(
-    "leaves the device with its image, when the session goes in an open window and when it went while the window was closed; one of an id pico never had stays, also when it was opened",
+    "leaves the device with its image, when the session goes in an open window, when it went while the window was closed, and when this device never got its content; one with a start stays, as pico never had its session",
     () =>
       Effect.gen(function* () {
         const { pico, open, drafts, images } = yield* device;
         const window = yield* open;
         const one = yield* window.read(window.entries.of(s1));
         const two = yield* window.read(window.entries.of(s2));
+        yield* window.drafts.begin(never, workspace);
         yield* draftIn(window, never);
-        const ghost = yield* window.read(window.entries.of(never));
+        const unborn = yield* window.read(window.entries.of(never));
         yield* until("both sessions", () => one.seen.length > 0 && two.seen.length > 0);
-        yield* until("the id pico never had", () => ghost.ended.length > 0);
+        yield* draftIn(window, wiped);
         for (const session of [s1, s2]) yield* draftIn(window, session);
         expect(yield* holds(images, 3)).toStrictEqual([s1, s2, never]);
 
@@ -70,6 +76,7 @@ describe("the draft of a deleted session", () => {
         expect(yield* holds(images, 2)).toStrictEqual([s2, never]);
         expect(yield* drafts).toStrictEqual([s2, never]);
         expect((yield* window.drafts.of(s1)).text).toBe("");
+        expect(unborn).toMatchObject({ seen: [], ended: [] });
         yield* window.close;
 
         yield* pico.remove(s2);
@@ -79,6 +86,37 @@ describe("the draft of a deleted session", () => {
         expect(yield* images).toStrictEqual([never]);
         expect((yield* next.drafts.of(s2)).text).toBe("");
         expect((yield* next.drafts.of(never)).text).toBe("hello");
+      }).pipe(Effect.scoped),
+    30_000,
+  );
+
+  it.effect(
+    "is asked about only once pico has the session, so the draft of a first message on its way stays",
+    () =>
+      Effect.gen(function* () {
+        const { pico, open } = yield* device;
+        const window = yield* open;
+        yield* window.linked("Connected");
+        yield* window.drafts.begin(never, workspace);
+        yield* window.drafts.update(never, (draft) => ({
+          ...draft,
+          messages: [{ id: inputId, text: "hi", images: [], state: DraftMessageState.Sending() }],
+        }));
+        const early = yield* window.read(window.entries.of(s1));
+        yield* until("s1", () => early.seen.length > 0);
+        const asked = () => window.asked("gone").map((input) => JSON.stringify(input));
+        expect(asked().some((each) => each.includes(never))).toBe(false);
+        yield* pico.create(never);
+        yield* window.drafts.update(never, (draft) => ({ ...draft, start: null }));
+        yield* until("the question", () => asked().some((each) => each.includes(never)));
+        yield* quiet;
+        expect((yield* window.drafts.of(never)).messages).toHaveLength(1);
+        yield* pico.remove(never);
+        yield* until("the end", () =>
+          window.received("gone").some((each) => JSON.stringify(each).includes(never)),
+        );
+        yield* quiet;
+        expect((yield* window.drafts.of(never)).messages).toStrictEqual([]);
       }).pipe(Effect.scoped),
     30_000,
   );
@@ -109,9 +147,11 @@ describe("the draft of a deleted session", () => {
         yield* pico.remove(s1);
         yield* until("the end", () => one.ended.length > 0);
         expect(yield* holds(drafts, 0)).toStrictEqual([]);
+        const later = yield* window.read(window.drafts.all);
         yield* answer;
         yield* quiet;
-        const empty = { session: s1, text: "", images: [], messages: [] };
+        expect(later.seen.flat()).toStrictEqual([]);
+        const empty = { session: s1, start: null, text: "", images: [], messages: [] };
         expect([yield* window.drafts.of(s1), composer.shown(s1)]).toStrictEqual([empty, empty]);
         expect([yield* drafts, yield* sessions]).toStrictEqual([[], []]);
 

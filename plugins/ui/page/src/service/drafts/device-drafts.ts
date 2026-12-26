@@ -20,8 +20,8 @@ const decodeImages = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ type: Schema.String, bytes: Schema.instanceOf(Uint8Array) })),
 );
 
-export const isEmpty = ({ text, images, messages }: Draft) =>
-  text === "" && images.length === 0 && messages.length === 0;
+export const isEmpty = ({ start, text, images, messages }: Draft) =>
+  start === null && text === "" && images.length === 0 && messages.length === 0;
 
 const over = (sql: SqlClient.SqlClient, pico: string) => ({
   // Each draft that can be read, with the ids of its images whose bytes are here.

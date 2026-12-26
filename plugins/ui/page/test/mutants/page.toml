@@ -329,8 +329,14 @@ catcher = { test = 'plugins/ui/page/src/service/chosen.test.ts', title = "gives 
 [[mutant]]
 id = "page plugins: a plugin's replaces are built as its features"
 file = 'plugins/ui/page/src/service/plugins.ts'
-find = 'return Effect.all([built(ui.features), built(ui.replaces)]);'
-replace = 'return Effect.all([built(Layer.merge(ui.features, ui.replaces)), built(Layer.empty)]);'
+find = '''
+                  built(ui.features),
+                  built(ui.replaces),
+'''
+replace = '''
+                  built(Layer.merge(ui.features, ui.replaces)),
+                  built(Layer.empty),
+'''
 catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness = 'vitest-large', title = "shows the conversation inside the replacement acme/fancy-chat-ui gives it and the user's messages as acme/bubbles-ui replaces them, leaves out the conversation acme/thief-ui provides outside its name, and says so in the + menu" }
 
 [[mutant]]
@@ -555,7 +561,7 @@ id = 'page front end: it runs no plugins'
 file = 'plugins/ui/page/src/service/front-end.ts'
 find = '''
     Plugins.layer(importBundle, keyPrefix).pipe(
-      Layer.provide([DraftsLive, EntriesLive(keyPrefix), LayoutLive(requests)]),
+      Layer.provide([DraftsLive, EntriesLive(keyPrefix), LayoutLive(requests), TabsLive(tabs)]),
       Layer.provideMerge(DraftStore.layer(keyPrefix)),
     ),'''
 replace = '    Layer.succeed(Plugins, Plugins.of({ plugins: Stream.make([]) })),'
@@ -797,7 +803,7 @@ catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title 
 id = 'page entries: a session opened after the connect is not asked about'
 file = 'plugins/ui/page/src/service/entries/entries.ts'
 find = '''
-              yield* SubscriptionRef.update(grown, (count) => count + 1);
+            yield* learn([session]);
 '''
 replace = ''
 catcher = { test = 'plugins/ui/page/src/service/entries/entries.test.ts', title = 'ends its readers as deleted, and leaves the device, when it goes while the window is connected, also when it was opened after the window connected, and when it was gone before it was opened' }
@@ -1062,16 +1068,20 @@ catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vit
 [[mutant]]
 id = 'page menu: the + menu opens a Feature with the props it decodes from'
 file = 'plugins/ui/page/src/menu.ts'
-find = 'choose: () => choose(feature, props),'
-replace = 'choose: () => choose(feature, {}),'
+find = 'open: () => Effect.succeed(tab)'
+replace = 'open: () => Effect.succeed({ ...tab, props: {} })'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "opens from a Panel's + menu, opened before the plugins arrive, a Feature with the props its schema decodes from none, as the tab Layout.open opens with those props, and offers no Feature whose props need a field" }
 
 [[mutant]]
 id = 'page menu: an open + menu keeps the plugins it opened with'
 file = 'plugins/ui/page/src/menu.ts'
-find = '''      plugins = list;
-      render();'''
-replace = '      plugins = list;'
+find = '''
+      offer = next;
+      render();
+'''
+replace = '''
+      offer = next;
+'''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "opens from a Panel's + menu, opened before the plugins arrive, a Feature with the props its schema decodes from none, as the tab Layout.open opens with those props, and offers no Feature whose props need a field" }
 
 [[mutant]]
@@ -1437,15 +1447,13 @@ find = '''
               drafts.delete(session);
               unwritten.delete(session);'''
 replace = '              unwritten.delete(session);'
-catcher = { test = 'plugins/ui/page/src/service/drafts/deleted.test.ts', title = 'leaves the device with its image, when the session goes in an open window and when it went while the window was closed; one of an id pico never had stays, also when it was opened' }
+catcher = { test = 'plugins/ui/page/src/service/drafts/deleted.test.ts', title = 'leaves the device with its image, when the session goes in an open window, when it went while the window was closed, and when this device never got its content; one with a start stays, as pico never had its session' }
 
 [[mutant]]
 id = "page drafts: a plugin can forget drafts"
 file = 'plugins/ui/page/src/service/drafts/drafts.ts'
-find = '''
-["forget", "written"]'''
-replace = '''
-["written"]'''
+find = '["forget", "started", "written"]'
+replace = '["started", "written"]'
 catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = "is all a plugin can make: it cannot forget a session's draft" }
 
 [[mutant]]
@@ -1497,17 +1505,10 @@ replace = 'AFTER DELETE ON device_drafts WHEN false BEGIN'
 catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = 'that drops an image takes its bytes off the device, keeps those a message took along, and an emptied draft leaves nothing' }
 
 [[mutant]]
-id = 'page entries: the draft of an id pico never had goes'
-file = 'plugins/ui/page/src/service/entries/entries.ts'
-find = 'drafts.forget(stored.filter((session) => sessions.includes(session)))'
-replace = 'drafts.forget(sessions.concat(stored.slice(stored.length)))'
-catcher = { test = 'plugins/ui/page/src/service/drafts/deleted.test.ts', title = 'leaves the device with its image, when the session goes in an open window and when it went while the window was closed; one of an id pico never had stays, also when it was opened' }
-
-[[mutant]]
 id = "page entries: a session's row goes though its draft is stuck"
 file = 'plugins/ui/page/src/service/entries/entries.ts'
-find = 'drafts.forget(stored.filter((session) => sessions.includes(session)))'
-replace = 'Effect.ignore(drafts.forget(stored.filter((session) => sessions.includes(session))))'
+find = 'Effect.andThen(drafts.forget(sessions), table.forget(sessions))'
+replace = 'Effect.andThen(Effect.ignore(drafts.forget(sessions)), table.forget(sessions))'
 catcher = { test = 'plugins/ui/page/src/service/drafts/deleted.test.ts', title = "keeps the session's row while it cannot be removed, so the next connection asks for the session and removes both" }
 
 [[mutant]]
@@ -1568,10 +1569,12 @@ find = '''
             Drafts,
             Entries,
             Layout,
+            Tabs,
           )('''
 replace = '''
             Entries,
             Layout,
+            Tabs,
           )('''
 catcher = { test = 'plugins/ui/page/src/service/bundle-context.test.ts', title = "gives a bundle's layer and its queries the window's services for plugins, and nothing through which they reach the device database" }
 
@@ -1676,10 +1679,8 @@ catcher = { test = 'plugins/ui/page/src/service/drafts/written.test.ts', title =
 [[mutant]]
 id = "page drafts: a plugin can wait for the drafts"
 file = 'plugins/ui/page/src/service/drafts/drafts.ts'
-find = '''
-["forget", "written"]'''
-replace = '''
-["forget"]'''
+find = '["forget", "started", "written"]'
+replace = '["forget", "started"]'
 catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = "is all a plugin can make: it cannot forget a session's draft" }
 
 [[mutant]]
@@ -1737,3 +1738,140 @@ file = 'plugins/ui/page/scripts/shared-effect.ts'
 find = 'splitting: true,'
 replace = 'splitting: false,'
 catcher = { test = 'plugins/ui/page/scripts/shared-effect.test.ts', title = "hold one copy of effect between them: a barrel gives the functions of the module it exports" }
+
+[[mutant]]
+id = "page drafts: a new draft starts without the model chosen last"
+file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+find = 'start: { workspace, model: lastModel }'
+replace = 'start: { workspace, model: null }'
+catcher = { test = 'plugins/ui/page/src/service/drafts/start.test.ts', title = "starts with the model last chosen on this device for this pico, in this window or the last, and is there from the start, also in the next window" }
+
+[[mutant]]
+id = "page drafts: the model chosen last is forgotten with the window"
+file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+find = 'Effect.flatMap((json) => values.set(modelKey, json)),'
+replace = 'Effect.asVoid,'
+catcher = { test = 'plugins/ui/page/src/service/drafts/start.test.ts', title = "starts with the model last chosen on this device for this pico, in this window or the last, and is there from the start, also in the next window" }
+
+[[mutant]]
+id = "page drafts: every pico starts drafts with the same model"
+file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+find = 'KeyValueStore.prefix(yield* KeyValueStore.KeyValueStore, pico)'
+replace = 'yield* KeyValueStore.KeyValueStore'
+catcher = { test = 'plugins/ui/page/src/service/drafts/start.test.ts', title = "starts with the model last chosen on this device for this pico, in this window or the last, and is there from the start, also in the next window" }
+
+[[mutant]]
+id = "page drafts: a draft with only a start is not kept"
+file = 'plugins/ui/page/src/service/drafts/device-drafts.ts'
+find = 'start === null && text === ""'
+replace = 'text === ""'
+catcher = { test = 'plugins/ui/page/src/service/drafts/start.test.ts', title = "starts with the model last chosen on this device for this pico, in this window or the last, and is there from the start, also in the next window" }
+
+[[mutant]]
+id = "page drafts: a restored draft has lost the images the device held"
+file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+find = 'discarded.get(session) ?? emptyOf(session)'
+replace = 'emptyOf(session)'
+catcher = { test = 'plugins/ui/page/src/service/drafts/start.test.ts', title = "leaves the device with its images when it is discarded, and is back as it was once restored, also in the database, with images that were stored and one that was not yet" }
+
+[[mutant]]
+id = "page drafts: the images kept for a restore are stored again"
+file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+find = '[...files].filter(([, { session }]) => !discarded.has(session))'
+replace = '[...files]'
+catcher = { test = 'plugins/ui/page/src/service/drafts/start.test.ts', title = "leaves the device with its images when it is discarded, and is back as it was once restored, also in the database, with images that were stored and one that was not yet" }
+
+[[mutant]]
+id = "page drafts: a wait for the drafts misses the model chosen last"
+file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+find = """
+              return Queue.offer(
+                writes,
+"""
+replace = """
+              return ((_: unknown, later: Effect.Effect<void>) =>
+                Effect.forkDetach(Effect.delay(later, "1 second")))(
+                writes,
+"""
+catcher = { test = 'plugins/ui/page/src/service/drafts/written.test.ts', title = "ends once what the user chose, discarded and brought back in the drafts of new sessions is stored, and the model chosen last" }
+
+[[mutant]]
+id = "page drafts: a discarded draft stays on the device"
+file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+find = 'return Effect.andThen(showTaken, enqueue(emptyOf(session)));'
+replace = 'return Effect.andThen(showTaken, show);'
+catcher = { test = 'plugins/ui/page/src/service/drafts/start.test.ts', title = "leaves the device with its images when it is discarded, and is back as it was once restored, also in the database, with images that were stored and one that was not yet" }
+
+[[mutant]]
+id = "page drafts: a restored draft is not stored again"
+file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+find = 'return Effect.andThen(showTaken, enqueue(draft));'
+replace = 'return Effect.andThen(showTaken, show);'
+catcher = { test = 'plugins/ui/page/src/service/drafts/start.test.ts', title = "leaves the device with its images when it is discarded, and is back as it was once restored, also in the database, with images that were stored and one that was not yet" }
+
+[[mutant]]
+id = "page drafts: a blank draft can be brought back"
+file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+find = 'if (!isBlank(draft)) discarded.set(session, draft);'
+replace = 'discarded.set(session, draft);'
+catcher = { test = 'plugins/ui/page/src/service/drafts/start.test.ts', title = "cannot come back when it was discarded blank, and one of a session pico has is not discarded" }
+
+[[mutant]]
+id = "page drafts: the draft of a session pico has can be discarded"
+file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+find = 'if (draft.start === null) return Effect.void;'
+replace = ''
+catcher = { test = 'plugins/ui/page/src/service/drafts/start.test.ts', title = "cannot come back when it was discarded blank, and one of a session pico has is not discarded" }
+
+[[mutant]]
+id = "page entries: a session that has only a draft is asked for"
+file = 'plugins/ui/page/src/service/entries/entries.ts'
+find = 'Effect.andThen(drafts.started(session), RcMap.get(copies, session))'
+replace = 'RcMap.get(copies, session)'
+catcher = { test = 'plugins/ui/page/src/service/entries/unstarted.test.ts', title = "the entries of a session that has only a draft wait, while it is discarded too, and come to every reader that was there once pico has the session" }
+
+[[mutant]]
+id = "page entries: a session whose draft was discarded is asked for"
+file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+find = 'draftOf(session).start === null && !discarded.has(session)'
+replace = 'draftOf(session).start === null'
+catcher = { test = 'plugins/ui/page/src/service/entries/unstarted.test.ts', title = "the entries of a session that has only a draft wait, while it is discarded too, and come to every reader that was there once pico has the session" }
+
+[[mutant]]
+id = "page entries: the draft of a session this device never got the content of stays when pico deletes it"
+file = 'plugins/ui/page/src/service/entries/entries.ts'
+find = '''
+      yield* drafts.all.pipe(Stream.runForEach(learnDrafts), Effect.forkScoped);
+'''
+replace = ''
+catcher = { test = 'plugins/ui/page/src/service/drafts/deleted.test.ts', title = "leaves the device with its image, when the session goes in an open window, when it went while the window was closed, and when this device never got its content; one with a start stays, as pico never had its session" }
+
+[[mutant]]
+id = "page entries: pico is asked whether a session it does not have yet is gone"
+file = 'plugins/ui/page/src/service/entries/entries.ts'
+find = '(start === null ? [session] : [])'
+replace = '(start === undefined ? [] : [session])'
+catcher = { test = 'plugins/ui/page/src/service/drafts/deleted.test.ts', title = "is asked about only once pico has the session, so the draft of a first message on its way stays" }
+
+[[mutant]]
+id = "page plugins: the openers of a plugin get none of its services"
+file = 'plugins/ui/page/src/service/plugins.ts'
+find = 'Stream.provideContext(ui.openers, Context.merge(services, queries))'
+replace = 'Stream.provideContext(ui.openers, queries as never)'
+catcher = { test = 'plugins/ui/page/src/service/openers.test.ts', title = "the openers of a loaded plugin read the window's services, and what they offer comes again after each change" }
+
+[[mutant]]
+id = "page menu: the + menu leaves out the openers"
+file = 'plugins/ui/page/src/menu.ts'
+find = '''
+    ...openers.map(item),
+'''
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "goes to an opener for its Panel alone, whose entry stands above the Features for as long as the plugin offers it and opens what it answers in that Panel" }
+
+[[mutant]]
+id = "page tabs: the plugins never hear of them"
+file = 'plugins/ui/page/src/service/tabs.ts'
+find = 'Stream.fromPubSub(shown)'
+replace = '(shown === undefined ? Stream.fromPubSub(shown) : Stream.never)'
+catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "tells the plugins it runs which pages it has" }

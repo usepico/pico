@@ -16,7 +16,7 @@ import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
 import * as TodoUi from "@acme/todo/ui";
 import { Daemon, Entries, Layout, UiPlugin } from "@usepico/ui/client";
-import { memoryDrafts, noEntries } from "@usepico/ui/testing";
+import { memoryDrafts, noEntries, memoryTabs } from "@usepico/ui/testing";
 import {
   Connection,
   FrontEnd,
@@ -24,6 +24,7 @@ import {
   type OpenRequest,
   type Plugin,
   Plugins,
+  shownTabs,
 } from "@usepico/ui-page/front-end";
 import { makeTabRoots, planRoot } from "@usepico/ui-page/roots";
 import { deviceDbAt } from "@usepico/ui-page/testing";
@@ -51,6 +52,7 @@ const todoFrom = (
                 Layer.succeed(UiPlugin.Loaded, { changes: Stream.never }),
                 noEntries,
                 memoryDrafts(),
+                memoryTabs(),
                 LayoutLive(sent),
                 Layer.succeed(Daemon, {
                   call: () => Effect.never,
@@ -68,6 +70,7 @@ const todoFrom = (
       context,
       replaces: Context.empty(),
       tabs: TodoUi.default.tabs,
+      openers: Stream.empty,
       sidebars: TodoUi.default.sidebars,
       hooks: [],
       stylesheet: "",
@@ -106,6 +109,7 @@ const pluginFrom = (
       context: context as Context.Context<never>,
       replaces: replaces as Context.Context<never>,
       tabs: [],
+      openers: Stream.empty,
       sidebars: [],
       hooks: [],
       stylesheet: "",
@@ -169,6 +173,7 @@ const frame = Effect.map(Layer.build(frameLayer), (context): Plugin => ({
   context: context as Context.Context<never>,
   replaces: Context.empty(),
   tabs: [],
+  openers: Stream.empty,
   sidebars: [],
   hooks: [],
   stylesheet: "",
@@ -472,6 +477,7 @@ describe("the content of a tab", () => {
           Layer.succeed(Daemon, {} as never),
           noEntries,
           memoryDrafts(),
+          memoryTabs(),
         );
         const greet = yield* pluginFrom("acme/greet", {
           features: Hello.toLayer(Asking).pipe(Layer.provide(services)),
@@ -492,6 +498,7 @@ describe("the content of a tab", () => {
               keyPrefix: "a/",
               importBundle: () => Effect.fail("this test imports no bundle"),
               requests: yield* Queue.unbounded<OpenRequest>(),
+              tabs: yield* shownTabs,
             }),
           ),
           Layer.provide(deviceDbAt()),

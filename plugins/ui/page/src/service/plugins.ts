@@ -17,7 +17,7 @@ import * as Feature from "effect/ui/Feature";
 import * as Query from "effect/ui/Query";
 import * as QueryPersistence from "effect/ui/QueryPersistence";
 import { UiApi } from "@usepico/ui/api";
-import { Daemon, Drafts, Entries, Layout, type UiHook, UiPlugin } from "@usepico/ui/client";
+import { Daemon, Drafts, Entries, Layout, Tabs, type UiHook, UiPlugin } from "@usepico/ui/client";
 import { Connection } from "./connection.ts";
 import { leaseOn } from "./lease.ts";
 import { loadedFrom } from "./loaded.ts";
@@ -34,6 +34,7 @@ export type Plugin =
       readonly context: Context.Context<never>;
       readonly replaces: Context.Context<never>;
       readonly tabs: ReadonlyArray<OfferedFeature>;
+      readonly openers: Stream.Stream<ReadonlyArray<UiPlugin.Opener>>;
       readonly sidebars: ReadonlyArray<OfferedFeature>;
       readonly hooks: ReadonlyArray<UiHook.Handler>;
       readonly stylesheet: string;
@@ -136,7 +137,8 @@ export class Plugins extends Context.Service<
             Drafts,
             Entries,
             Layout,
-          )(yield* Effect.context<Daemon | Drafts | Entries | Layout>()),
+            Tabs,
+          )(yield* Effect.context<Daemon | Drafts | Entries | Layout | Tabs>()),
           loadedFrom(published),
         );
         const daemon = yield* Daemon;
@@ -167,12 +169,18 @@ export class Plugins extends Context.Service<
             const ui = uiPluginOf(bundle.plugin, exports);
             if (typeof ui === "string") return yield* Effect.fail(ui);
             const scope = yield* Scope.fork(outer, "sequential");
-            const [context, replaces] = yield* Effect.flatMap(
+            const [context, replaces, openers] = yield* Effect.flatMap(
               Layer.buildWithScope(queriesOf(bundle, store), scope),
               (queries) => {
                 const built = (layer: Layer.Layer<never, never, UiPlugin.Services>) =>
                   Layer.buildWithScope(layer, scope).pipe(Effect.provideContext(queries));
-                return Effect.all([built(ui.features), built(ui.replaces)]);
+                return Effect.all([
+                  built(ui.features),
+                  built(ui.replaces),
+                  Effect.succeed(
+                    Stream.provideContext(ui.openers, Context.merge(services, queries)),
+                  ),
+                ]);
               },
             ).pipe(
               Effect.setContext(services),
@@ -193,6 +201,7 @@ export class Plugins extends Context.Service<
               context,
               replaces,
               tabs: ui.tabs,
+              openers,
               sidebars: ui.sidebars,
               hooks: ui.hooks,
               stylesheet: stylesheetOf(exports),

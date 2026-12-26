@@ -34,6 +34,7 @@ export const R1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 export const R2 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TS");
 const I1 = InputId.make("01KDVDNAZ9GMVY4WD7SY5WWXHK");
 export const I2 = InputId.make("01KDVDNAZFKHP1DQ6EJXHTHPZS");
+export const I3 = InputId.make("01KDVDNB02ZXW1S5TTKEWWQ4B9");
 export const W1 = JobId.make("01KDVDP000000000000000000A");
 
 interface Request {
@@ -308,7 +309,7 @@ export const stopAfterFinish = (plugin: string): typeof jobs => ({
     })),
 });
 
-interface Gate {
+export interface Gate {
   readonly reached: Deferred.Deferred<void>;
   readonly release: Deferred.Deferred<void>;
 }
@@ -318,7 +319,7 @@ export const makeGate: Effect.Effect<Gate> = Effect.all({
   release: Deferred.make<void>(),
 });
 
-const through =
+export const through =
   (gate: Gate | undefined, plugin: string) =>
   <A, E, R>(by: string, effect: Effect.Effect<A, E, R>) =>
     gate === undefined || by !== plugin

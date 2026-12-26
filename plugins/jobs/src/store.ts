@@ -1,4 +1,6 @@
 import * as Effect from "effect/Effect";
+import * as Reactivity from "effect/reactivity/Reactivity";
+import * as Stream from "effect/Stream";
 import type * as SqlClient from "effect/sql/SqlClient";
 import type { PluginName } from "@usepico/kernel-api";
 import { Sqlite } from "@usepico/sqlite";
@@ -42,15 +44,37 @@ const endedCount = (sql: SqlClient.SqlClient, session: SessionId) =>
     ([row]) => row?.count ?? 0,
   );
 
-const store = (sql: SqlClient.SqlClient) => ({
+const pending = (sql: SqlClient.SqlClient, session: SessionId) =>
+  sql<Job>`
+    SELECT ${sql.literal(columns)} FROM jobs
+    WHERE session = ${session} AND (state = 'running' OR delivered = 0)
+    ORDER BY started, id
+  `;
+
+const watchedTable = ({ mutation, query }: Reactivity.Reactivity) => ({
+  writing: <A, E, R>(write: Effect.Effect<A, E, R>) =>
+    Effect.uninterruptible(mutation(["jobs"], write)),
+  watching: <A, E, R>(read: Effect.Effect<A, E, R>) =>
+    Effect.map(query(["jobs"], read), (reads) =>
+      Stream.fromQueue(reads).pipe(
+        Stream.buffer({ capacity: 1, strategy: "sliding" }),
+        Stream.changes,
+      ),
+    ),
+});
+
+const store = (
+  sql: SqlClient.SqlClient,
+  { writing, watching }: ReturnType<typeof watchedTable>,
+) => ({
   insert: (job: Job) =>
     Effect.map(
-      sql`
+      writing(sql`
         INSERT INTO jobs (id, session, owner, title, cancel, state, started)
         VALUES (${job.id}, ${job.session}, ${job.owner}, ${job.title}, ${job.cancel}, 'running', ${job.started})
         ON CONFLICT (id) DO NOTHING
         RETURNING id
-      `,
+      `),
       (rows) => rows.length > 0,
     ),
   find: (id: string) =>
@@ -61,15 +85,16 @@ const store = (sql: SqlClient.SqlClient) => ({
     owner?: PluginName,
   ) =>
     Effect.map(
-      sql<Row>`
+      writing(sql<Row>`
         UPDATE jobs SET state = ${end.state}, report = ${end.report}, ended = ${end.at}
         WHERE id = ${id} AND state = 'running'
         ${owner === undefined ? sql.literal("") : sql`AND owner = ${owner}`}
         RETURNING ${sql.literal(columns)}, report
-      `,
+      `),
       ([row]) => (row === undefined ? undefined : endedOf(row)),
     ),
-  delivered: (id: JobId) => sql`UPDATE jobs SET delivered = 1 WHERE id = ${id}`,
+  delivered: (id: JobId) => writing(sql`UPDATE jobs SET delivered = 1 WHERE id = ${id}`),
+  pending: (session: SessionId) => watching(pending(sql, session)),
   undelivered: Effect.map(
     sql<Row>`
       SELECT ${sql.literal(columns)}, report FROM jobs
@@ -90,4 +115,7 @@ const store = (sql: SqlClient.SqlClient) => ({
 });
 
 export const openStore = (dir: string) =>
-  Effect.map(Sqlite.open(`${dir}/jobs.db`, { "0001_jobs": jobsTable }), store);
+  Effect.gen(function* () {
+    const sql = yield* Sqlite.open(`${dir}/jobs.db`, { "0001_jobs": jobsTable });
+    return store(sql, watchedTable(yield* Reactivity.make));
+  });

@@ -5,6 +5,7 @@ import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import { InputId } from "@usepico/loop/api";
+import type { SessionId } from "@usepico/transcript/api";
 import { type Draft, DraftImageId, DraftMessageState, type UiPlugin } from "@usepico/ui/client";
 import type { Workspace } from "@usepico/workspaces/api";
 import type { Element as DomElement, Window } from "happy-dom";
@@ -278,6 +279,30 @@ describe("a draft in the session tree", () => {
         }
       }),
     30_000,
+  );
+
+  it.effect(
+    "lends its name to its session until that has a title or is deleted, so a later session with the same id gets none of it",
+    () =>
+      Effect.gen(function* () {
+        const { element, drafts, set } = yield* tree;
+        const listed = (session: SessionId, title: string | null) =>
+          set.titles([titled(s1), { session, title }]);
+        yield* set.members(demo.id, [s1, s2, s3]);
+        for (const id of [s2, s3]) {
+          yield* drafts.begin(id, demo.id);
+          yield* drafts.update(id, withMessage("Sending"));
+          yield* idle;
+          yield* drafts.update(id, (draft) => ({ ...draft, start: null, messages: [] }));
+          yield* listed(id, null);
+          yield* shows(element, [["demo", own, "hello"], ["site"]]);
+          if (id === s2) yield* listed(id, "hello");
+          else yield* set.titles([titled(s1)]);
+          yield* idle;
+          yield* listed(id, null);
+          yield* shows(element, [["demo", own, "New session"], ["site"]]);
+        }
+      }).pipe(Effect.scoped),
   );
 
   it.effect(

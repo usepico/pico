@@ -45,13 +45,34 @@ const untitled = "New session";
 
 type Titles = ReadonlyMap<SessionId, DraftTitle>;
 
-export const titlesAfter = (before: Titles, drafts: ReadonlyArray<Draft>): Titles =>
-  new Map([
-    ...[...before].filter(([, { sending }]) => sending !== null),
-    ...drafts.map(
-      (draft) => [draft.session, draftTitle(draft, before.get(draft.session))] as const,
-    ),
-  ]);
+// The title of a message on its way stays after its draft, until the lists have one for the session or the
+// session is gone.
+export const titlesAfter = (
+  before: { readonly titles: Titles; readonly lists: SessionLists | null },
+  {
+    drafts,
+    lists,
+    gone,
+  }: {
+    readonly drafts: ReadonlyArray<Draft>;
+    readonly lists: SessionLists | null;
+    readonly gone: ReadonlySet<SessionId>;
+  },
+): Titles => {
+  const titleIn = (from: SessionLists | null, id: SessionId) =>
+    from?.titles.find(({ session }) => session === id)?.title;
+  const isOver = (id: SessionId) => {
+    const title = titleIn(lists, id);
+    return title === undefined
+      ? gone.has(id) || titleIn(before.lists, id) !== undefined
+      : title !== null;
+  };
+  const kept = new Map(
+    [...before.titles].filter(([id, { sending }]) => sending !== null && !isOver(id)),
+  );
+  for (const draft of drafts) kept.set(draft.session, draftTitle(draft, kept.get(draft.session)));
+  return kept;
+};
 
 export const titlesMissingIn = (lists: SessionLists | null, titles: Titles): DraftTitles => {
   const titled = new Set(

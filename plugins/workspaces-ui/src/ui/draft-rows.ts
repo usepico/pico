@@ -30,7 +30,7 @@ export class DraftRows extends Query.StreamService<DraftRows>()("pico/workspaces
 interface Shown {
   readonly rows: ReadonlyArray<DraftNode>;
   readonly titles: ReturnType<typeof titlesAfter>;
-  readonly workspaces: SessionLists["workspaces"] | undefined;
+  readonly lists: SessionLists | null;
 }
 
 // Each answer of pico/workspaces/watch is decoded into new objects, which the members that change around
@@ -38,7 +38,7 @@ interface Shown {
 const isOneAnswer = (a: SessionLists["workspaces"] = [], b: SessionLists["workspaces"] = []) =>
   a.length === b.length && a.every(({ workspace }, nth) => workspace === b[nth]?.workspace);
 
-const none: Shown = { rows: [], titles: new Map(), workspaces: undefined };
+const none: Shown = { rows: [], titles: new Map(), lists: null };
 
 export const draftRows = DraftRows.toLayer(
   Effect.gen(function* () {
@@ -79,13 +79,12 @@ export const draftRows = DraftRows.toLayer(
               () => none,
               (before, [all, result, gone]) => {
                 const lists = Option.getOrNull(AsyncResult.value(result));
-                const workspaces = lists?.workspaces;
-                const titles = titlesAfter(before.titles, all);
+                const titles = titlesAfter(before, { drafts: all, lists, gone });
                 const rows = draftNodes(before.rows, {
                   drafts: all,
                   titles,
                   lists,
-                  listed: !isOneAnswer(workspaces, before.workspaces),
+                  listed: !isOneAnswer(lists?.workspaces, before.lists?.workspaces),
                   gone,
                 });
                 const starting = new Set(
@@ -97,7 +96,7 @@ export const draftRows = DraftRows.toLayer(
                     rows.map(({ id }) => id).filter((id) => !starting.has(id)),
                   ),
                   [
-                    { rows, titles, workspaces },
+                    { rows, titles, lists },
                     [{ rows, titles: titlesMissingIn(lists, titles) }],
                   ] as const,
                 );

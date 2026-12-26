@@ -381,8 +381,8 @@ catcher = { test = 'plugins/ui/mobile/src/page/stack/edge-swipe.test.ts', title 
 [[mutant]]
 id = "phone pages: the menu on the session list offers the session list"
 file = 'plugins/ui/mobile/src/page/stack/pages.ts'
-find = 'plugins: besidesHome(offer.plugins)'
-replace = 'plugins: offer.plugins'
+find = 'plugins: besidesHome(plugins)'
+replace = 'plugins'
 catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "offers in the menu what the plugins list, without the session list it opens from" }
 
 [[mutant]]
@@ -758,8 +758,8 @@ catcher = { test = 'plugins/ui/mobile/src/page/stack/new-session.test.ts', title
 [[mutant]]
 id = "mobile pages: the menu leaves out the openers"
 file = 'plugins/ui/mobile/src/page/stack/pages.ts'
-find = 'menu.update({ ...offer,'
-replace = 'menu.update({ openers: [],'
+find = 'besidesHome(plugins), openers });'
+replace = 'besidesHome(plugins), openers: openers.slice(9) });'
 catcher = { test = 'plugins/ui/mobile/src/page/stack/new-session.test.ts', title = "a new session on the phone starts from the tree or the menu, is typed and sent on a page of its own, which takes no focus by itself, and an empty one goes with Back" }
 
 [[mutant]]

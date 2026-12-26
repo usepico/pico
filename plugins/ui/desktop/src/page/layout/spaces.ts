@@ -301,15 +301,18 @@ export const showLayout = (
         }),
       ),
     );
-    yield* Effect.forkScoped(
-      Stream.runForEach(offersOf(pluginLists), (offer) =>
-        Effect.andThen(
-          Effect.sync(() => {
-            sidebars.offer(offer.plugins);
-            menu.update(offer);
-          }),
-          roots.showPlugins(offer.plugins),
-        ),
+    // Each list reaches the tabs ahead of the openers. Behind them, a tab would show for a moment what is left
+    // of the last list, and then be built again.
+    const shownLists = Stream.tap(pluginLists, (plugins) =>
+      Effect.andThen(
+        Effect.sync(() => {
+          sidebars.offer(plugins);
+          menu.update({ plugins, openers: [] });
+        }),
+        roots.showPlugins(plugins),
       ),
+    );
+    yield* Effect.forkScoped(
+      Stream.runForEach(offersOf(shownLists), (offer) => Effect.sync(() => menu.update(offer))),
     );
   });

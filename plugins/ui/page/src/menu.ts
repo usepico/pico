@@ -48,15 +48,29 @@ interface Offer {
   readonly openers: ReadonlyArray<UiPlugin.Opener>;
 }
 
+// The openers of a plugin until they fail, which leaves the menu the entries of the others.
+const openersOf = ({ plugin, openers }: Extract<Plugin, { readonly _tag: "Loaded" }>) =>
+  Stream.concat(Stream.succeed<Offer["openers"]>([]), openers).pipe(
+    Stream.map((all) =>
+      all.map(({ label, open }): UiPlugin.Opener => ({
+        label,
+        open: (panel) =>
+          Effect.tapDefect(
+            Effect.suspend(() => open(panel)),
+            (defect) => Effect.logWarning(`${plugin} could not open "${label}"`, defect),
+          ),
+      })),
+    ),
+    Stream.catchCause((cause) =>
+      Stream.fromEffect(Effect.as(Effect.logWarning(`the openers of ${plugin} failed`, cause), [])),
+    ),
+  );
+
 // The offer of each list, again after each change of its openers.
 export const offersOf = <E, R>(lists: Stream.Stream<ReadonlyArray<Plugin>, E, R>) =>
   Stream.switchMap(lists, (plugins) =>
     Stream.zipLatestAll(
-      ...plugins.flatMap((plugin) =>
-        plugin._tag === "Loaded"
-          ? [Stream.concat(Stream.succeed<Offer["openers"]>([]), plugin.openers)]
-          : [],
-      ),
+      ...plugins.flatMap((plugin) => (plugin._tag === "Loaded" ? [openersOf(plugin)] : [])),
       Stream.succeed<Offer["openers"]>([]),
     ).pipe(Stream.map((each): Offer => ({ plugins, openers: each.flat() }))),
   );

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import * as Queue from "effect/Queue";
@@ -103,6 +104,62 @@ describe("what plugins hear of the window's tabs", () => {
         yield* Queue.offer(openers, []);
         yield* settled(() => menuItems().length === 2);
         expect(menuItems()).toStrictEqual([todoList, hello]);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
+    "keeps the entries of the other plugins, follows the plugin list and opens the next entry pressed when the openers of one plugin or an entry of it fail",
+    () =>
+      Effect.gen(function* () {
+        const opener = (label: string, open: UiPlugin.Opener["open"]) => ({ label, open });
+        const thrown = () => {
+          throw new Error("the entry is broken");
+        };
+        const failing = yield* Deferred.make<void>();
+        const lists = yield* Queue.unbounded<ReadonlyArray<Plugin>>();
+        const { container, plugins } = yield* showWith(() => Stream.fromQueue(lists));
+        const withOpeners = plugins.map((plugin) =>
+          plugin._tag === "Broken"
+            ? plugin
+            : {
+                ...plugin,
+                openers:
+                  plugin.plugin === "acme/greet"
+                    ? Stream.concat(
+                        Stream.make([
+                          opener("Throws", thrown),
+                          opener("Dies", () => Effect.sync(thrown)),
+                        ]),
+                        Stream.fromEffect(
+                          Effect.andThen(Deferred.await(failing), Effect.die("it broke")),
+                        ),
+                      )
+                    : Stream.make([opener("New todo list", () => Effect.succeed(todos))]),
+              },
+        );
+        const items = () =>
+          [...container.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent);
+        yield* Queue.offer(lists, withOpeners);
+        container.querySelector<HTMLElement>('[aria-label="Open a tab"]')?.click();
+        yield* settled(() => items().length === 5);
+        expect(items()).toStrictEqual(["New todo list", "Throws", "Dies", todoList, hello]);
+        for (const label of ["Throws", "Dies"]) {
+          pick(container, label);
+          yield* settled(() => false);
+        }
+        pick(container, "New todo list");
+        yield* settled(() => shownIn(container).panels[0]?.length === 1);
+        expect(shownIn(container).panels).toStrictEqual([[todoList]]);
+
+        yield* Deferred.succeed(failing, undefined);
+        yield* settled(() => items().length === 3);
+        expect(items()).toStrictEqual(["New todo list", todoList, hello]);
+        yield* Queue.offer(
+          lists,
+          withOpeners.filter(({ plugin }) => plugin !== "acme/greet"),
+        );
+        yield* settled(() => items().length === 2);
+        expect(items()).toStrictEqual(["New todo list", todoList]);
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 });

@@ -186,12 +186,16 @@ export const showStack = (
         Effect.flatMap(Queue.take(requests), (request) => Effect.sync(() => open(request))),
       ),
     );
-    yield* Effect.forkScoped(
-      Stream.runForEach(offersOf(plugins), (offer) =>
-        Effect.andThen(
-          Effect.sync(() => menu.update({ ...offer, plugins: besidesHome(offer.plugins) })),
-          roots.showPlugins(offer.plugins),
-        ),
+    const showOffer = ({ plugins, openers }: Parameters<typeof menu.update>[0]) =>
+      menu.update({ plugins: besidesHome(plugins), openers });
+    // Each list reaches the pages ahead of the openers, or a page would be built twice.
+    const shownLists = Stream.tap(plugins, (list) =>
+      Effect.andThen(
+        Effect.sync(() => showOffer({ plugins: list, openers: [] })),
+        roots.showPlugins(list),
       ),
+    );
+    yield* Effect.forkScoped(
+      Stream.runForEach(offersOf(shownLists), (offer) => Effect.sync(() => showOffer(offer))),
     );
   });

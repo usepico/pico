@@ -151,14 +151,27 @@ describe("the window while it loads its plugins", () => {
         const served = bundles([textA], { [lateText]: uiModule("acme/bad", Layer.empty) });
         const notes = yield* Deferred.make<void>();
         const late = yield* Deferred.make<void>();
-        const window = yield* pluginsWith(serverDir, yield* deviceStore, (text) =>
-          Effect.tap(served.importBundle(text), () =>
-            text === notesText
-              ? Deferred.await(notes)
-              : text === lateText
-                ? Deferred.await(late)
-                : Effect.void,
-          ),
+        let answered = 0;
+        const window = yield* pluginsWith(
+          serverDir,
+          yield* deviceStore,
+          (text) =>
+            Effect.tap(served.importBundle(text), () =>
+              text === notesText
+                ? Deferred.await(notes)
+                : text === lateText
+                  ? Deferred.await(late)
+                  : Effect.void,
+            ),
+          (real) => ({
+            ...real,
+            call: (action, input) =>
+              Effect.tap(real.call(action, input), () =>
+                Effect.sync(() => {
+                  if (action.name === UiApi.actions.list.name) answered += 1;
+                }),
+              ),
+          }),
         );
         const lists: Array<ReadonlyArray<string>> = [];
         yield* window.plugins.pipe(
@@ -169,22 +182,24 @@ describe("the window while it loads its plugins", () => {
         yield* TestClock.adjust("500 millis");
         yield* server.stop;
         yield* window.reconnect(startServer(home, serverDir, listed));
-        yield* TestClock.withLive(Effect.sleep("50 millis"));
-        yield* TestClock.adjust("500 millis");
+        while (answered < 2) yield* TestClock.withLive(Effect.sleep("5 millis"));
+        while (lists.length < 2) {
+          yield* TestClock.withLive(Effect.sleep("5 millis"));
+          yield* TestClock.adjust("100 millis");
+        }
         const waiting = [
           "Loaded",
           "the ui module of acme/bad is still loading",
           "the ui module of acme/notes is still loading",
         ];
-        const count = lists.length;
-        expect(lists).toStrictEqual(Array.from({ length: count }, () => waiting));
+        expect(lists).toStrictEqual([waiting, waiting]);
         yield* Deferred.succeed(notes, undefined);
-        yield* settled(() => lists.length > count);
-        expect(lists).toHaveLength(count);
+        yield* settled(() => lists.length > 2);
+        expect(lists).toHaveLength(2);
         yield* Deferred.succeed(late, undefined);
         yield* window.until((list) => list.every((plugin) => plugin._tag === "Loaded"));
-        yield* settled(() => lists.length > count + 1);
-        expect(lists.slice(count)).toStrictEqual([["Loaded", "Loaded", "Loaded"]]);
+        yield* settled(() => lists.length > 3);
+        expect(lists.slice(2)).toStrictEqual([["Loaded", "Loaded", "Loaded"]]);
         expect(served.imported.toSorted()).toStrictEqual([lateText, notesText, textA].toSorted());
         expect(served.events).toStrictEqual(["build A"]);
       }).pipe(Effect.scoped),

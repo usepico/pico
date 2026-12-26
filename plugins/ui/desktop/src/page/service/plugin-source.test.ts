@@ -49,6 +49,7 @@ const started = (page: string, plugins: Started["plugins"]): Started => ({ page,
 const ready = (home: string, { page, plugins }: Started) =>
   Effect.gen(function* () {
     yield* makeDirectory(`${home}/page/${page}/desktop`);
+    yield* writeFile(`${home}/page/${page}/desktop/index.html`, "");
     yield* writeFile(
       `${home}/page/${page}/page.json`,
       yield* Effect.orDie(
@@ -299,7 +300,11 @@ describe("the plugins of the window's page", () => {
         yield* late.linked("Connected");
         // A start may take longer than pico gives a call that sets no limit of its own.
         yield* arrived;
-        yield* TestClock.adjust("30 seconds");
+        // By the second, so that pico answers what asks whether it is still there.
+        for (let second = 0; second < 30; second += 1) {
+          yield* TestClock.adjust("1 second");
+          yield* turns;
+        }
         yield* arrived;
         expect(yield* open.until(() => true)).toStrictEqual(["me/clock on"]);
         expect(late.events).toStrictEqual([]);

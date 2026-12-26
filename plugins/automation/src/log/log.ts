@@ -9,7 +9,6 @@ import type { NewLine } from "./store.ts";
 import type { Retried } from "../retried.ts";
 import type { StepKey, Store } from "../store.ts";
 
-// How many lines wait while they cannot be saved. Those that come then are dropped.
 const waitingLimit = 10_000;
 
 interface LineSource extends Pick<NewLine, "execution" | "step" | "attempt"> {

@@ -153,7 +153,7 @@ export const AutomationApi = Plugin.api("pico/automation", {
     }),
     start: Action.command({
       description:
-        "Start an execution of an automation. id is a ULID you choose: starting an id again starts nothing and answers Duplicate, so starting it again after a restart is safe, and a new id runs the automation again also for the same payload. Answers Started once the execution is saved, without waiting for its end, which wait answers; Expired, starting nothing, for an id made no later than the end of an execution that was deleted, since it may have run and been deleted too; NoAutomation when no plugin that is on registers the automation; and InvalidPayload when the payload does not match the automation's payload schema. Waits until pico/automation has started, so a handler of pico/kernel/started must fork this call.",
+        "Start an execution of an automation. id is a ULID you choose: starting an id again starts nothing and answers Duplicate, so starting it again after a restart is safe, and a new id runs the automation again also for the same payload. Answers Started once the execution is saved, without waiting for its end, which wait answers; Expired, starting nothing, for an id made no later than the id of an execution that was deleted, since it may have run and been deleted too; NoAutomation when no plugin that is on registers the automation; and InvalidPayload when the payload does not match the automation's payload schema. Waits until pico/automation has started, so a handler of pico/kernel/started must fork this call.",
       input: Schema.Struct({
         id: Ulid,
         automation: Schema.String.annotate({
@@ -187,7 +187,7 @@ export const AutomationApi = Plugin.api("pico/automation", {
     }),
     log: Action.query({
       description:
-        "Read what the body and the steps of an execution logged, oldest first. after is an exclusive seq: to read on, pass the seq of the last line you hold; more says whether there are more lines now. A line is there within about a second, and all are there once the execution has ended, unless pico could not save them: those come once it can, or are lost when pico stops before or too many wait. A step that a crash cut logs again when it runs again, with the same attempt and a later time. An execution that does not exist reads as no lines.",
+        "Read what the body and the steps of an execution logged, oldest first. after is an exclusive seq: to read on, pass the seq of the last line you hold; more says whether there are more lines now. A line is there within about a second, and those logged before the execution ended are there once it has, unless pico could not save them: those come once it can, or are lost when pico stops before or too many wait. A step that a crash cut logs again when it runs again, with the same attempt and a later time. An execution that does not exist reads as no lines.",
       input: Schema.Struct({
         execution: Schema.String,
         after: Schema.optionalKey(Schema.Int),

@@ -80,8 +80,8 @@ catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title =
 [[mutant]]
 id = 'automation: a child that is used meanwhile is deleted'
 file = 'plugins/automation/src/retention/store.ts'
-find = 'WHERE id = ${id} AND ${isOver(cutoff)} RETURNING ended'
-replace = 'WHERE id = ${id} RETURNING ended'
+find = 'WHERE id = ${id} AND ${isOver(cutoff)} RETURNING id'
+replace = 'WHERE id = ${id} RETURNING id'
 catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'spares a child that an execution begins to use meanwhile' }
 
 [[mutant]]
@@ -120,24 +120,10 @@ replace = 'ON DELETE CASCADE'
 catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'stays for one that only used it, after the execution that started it was deleted' }
 
 [[mutant]]
-id = 'automation: the id of a deleted execution starts again when its time is after the end'
-file = 'plugins/automation/src/retention/store.ts'
-find = 'Math.max(deleted.ended, timeOf(id))'
-replace = 'deleted.ended'
-catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'starts nothing when it was made with a time later than its start' }
-
-[[mutant]]
-id = 'automation: an id made while a deleted execution ran starts'
-file = 'plugins/automation/src/retention/store.ts'
-find = 'Math.max(deleted.ended, timeOf(id))'
-replace = 'timeOf(id)'
-catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'starts nothing any more, also when the retention is longer by then' }
-
-[[mutant]]
 id = 'automation: no id starts until the cutoff of a clock that was ahead'
 file = 'plugins/automation/src/retention/store.ts'
-find = 'Math.max(deleted.ended, timeOf(id))'
-replace = 'cutoff'
+find = 'const time = timeOf(id);'
+replace = 'const time = cutoff;'
 catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'holds up no new one after the clock of the machine was ahead for a while' }
 
 [[mutant]]
@@ -146,3 +132,36 @@ file = 'plugins/automation/src/retention/id-time.ts'
 find = 'if (!isUlid(id)) return 0;'
 replace = ''
 catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'leaves nothing behind once it is deleted: the end of a child and an interrupt it never got, with [] off' }
+
+[[mutant]]
+id = 'automation: the end of a deleted execution holds up the ids made while it ran'
+file = 'plugins/automation/src/retention/store.ts'
+find = '''
+            DELETE FROM executions WHERE id = ${id} AND ${isOver(cutoff)} RETURNING id
+          `;
+          if (deleted === undefined) return;
+          yield* more;
+          const time = timeOf(id);
+'''
+replace = '''
+            DELETE FROM executions WHERE id = ${id} AND ${isOver(cutoff)} RETURNING ended
+          `;
+          if (deleted === undefined) return;
+          yield* more;
+          const time = Math.max(Number(deleted["ended"]), timeOf(id));
+'''
+catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'holds up no new one that was made while the deleted one ran' }
+
+[[mutant]]
+id = 'automation: a deleted cron run or child holds up an id'
+file = 'plugins/automation/src/retention/store.ts'
+find = 'if (time === 0) return;'
+replace = ''
+catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'holds up no id once its runs and their children are deleted' }
+
+[[mutant]]
+id = 'automation: a deleted execution takes the replies of the others along'
+file = 'plugins/automation/src/retention/store.ts'
+find = 'yield* more;'
+replace = 'yield* more; yield* sql`DELETE FROM cluster_replies`;'
+catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'is deleted once it ended longer ago than the retention, with all that is kept of it' }

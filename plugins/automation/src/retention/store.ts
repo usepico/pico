@@ -30,14 +30,15 @@ export const retentionStore = (sql: SqlClient.SqlClient, atomically: Atomically)
     remove: (id: string, cutoff: number, more: Effect.Effect<void, unknown>) =>
       atomically(
         Effect.gen(function* () {
-          const [deleted] = yield* sql<{ readonly ended: number }>`
-            DELETE FROM executions WHERE id = ${id} AND ${isOver(cutoff)} RETURNING ended
+          const [deleted] = yield* sql`
+            DELETE FROM executions WHERE id = ${id} AND ${isOver(cutoff)} RETURNING id
           `;
           if (deleted === undefined) return;
           yield* more;
+          const time = timeOf(id);
+          if (time === 0) return;
           yield* sql`
-            INSERT INTO retention (id, newest_deleted)
-            VALUES (1, ${Math.max(deleted.ended, timeOf(id))})
+            INSERT INTO retention (id, newest_deleted) VALUES (1, ${time})
             ON CONFLICT (id) DO UPDATE
             SET newest_deleted = max(newest_deleted, excluded.newest_deleted)
           `;

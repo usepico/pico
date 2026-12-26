@@ -146,7 +146,8 @@ const queryIn = (dir: string) => (query: string) =>
     return rows;
   });
 
-// How many rows of each table of automation.db hold the text, in any column.
+// How many rows of each table of automation.db hold the text, in any column. A reply names only its
+// message, by a number, so it counts with that.
 const rowsIn = (dir: string) => (text: string) =>
   Effect.gen(function* () {
     const query = queryIn(dir);
@@ -154,9 +155,11 @@ const rowsIn = (dir: string) => (text: string) =>
     for (const { name } of yield* query("SELECT name FROM sqlite_master WHERE type = 'table'")) {
       const columns = yield* query(`SELECT name FROM pragma_table_info('${String(name)}')`);
       const holds = columns.map((column) => `instr("${String(column["name"])}", '${text}') > 0`);
-      const [row] = yield* query(
-        `SELECT count(*) AS count FROM "${String(name)}" WHERE ${holds.join(" OR ")}`,
-      );
+      const where =
+        name === "cluster_replies"
+          ? `request_id IN (SELECT id FROM cluster_messages WHERE entity_id = '${text}')`
+          : holds.join(" OR ");
+      const [row] = yield* query(`SELECT count(*) AS count FROM "${String(name)}" WHERE ${where}`);
       if (row !== undefined && row["count"] !== 0) counts[String(name)] = row["count"];
     }
     return counts;

@@ -12,7 +12,7 @@ export type End = Exclude<
   { readonly _tag: "TimedOut" }
 >;
 
-export const describe = {
+export const descriptions = {
   list: "List the automations you can start: each one's name, what it does, the JSON Schema of its payload, and the cron expressions it also runs by.",
   start:
     "Start an automation as a background job of this session. Answers at once with the id of the execution, which is also the job's id; the job's report, with the result or the error, arrives as a notice when the execution ends. Each call runs the automation again, also with the same payload. Cancelling the job interrupts the execution. A call that is stopped or times out before it answers is undone: if its execution had started, it is interrupted.",

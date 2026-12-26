@@ -576,8 +576,8 @@ catcher = { test = 'plugins/automation/src/automations.test.ts', title = "carrie
 [[mutant]]
 id = 'automation: a wait does not hear of an end that comes later'
 file = 'plugins/automation/src/store.ts'
-find = 'ends.mutation('
-replace = '((_: ReadonlyArray<string>, end: Effect.Effect<unknown>) => end)('
+find = '.pipe((saved) => ends.mutation([id], saved))'
+replace = ''
 catcher = { test = 'plugins/automation/src/wait.test.ts', title = 'answers the end once it is saved, for each of the ends, and the same at once when it is asked again, also after a restart' }
 
 [[mutant]]

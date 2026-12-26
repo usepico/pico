@@ -7,6 +7,7 @@ pub const USAGE: u8 = 64;
 pub const REJECTED: u8 = 65;
 pub const LOCKED: u8 = 75;
 pub const CONFIG: u8 = 78;
+pub const START_REFUSED: u8 = 79;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Ended {
@@ -43,19 +44,30 @@ impl fmt::Display for Ended {
     }
 }
 
+// How the daemon that ended was started.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Run {
+    Normal,
+    Trial,
+    Restricted,
+}
+
 #[derive(Debug, PartialEq)]
 pub enum Next {
     Quit(u8),
     RespawnNow,
+    RespawnRestricted,
     Backoff,
 }
 
-pub fn after(ended: Ended, on_trial: bool) -> Next {
+pub fn after(ended: Ended, run: Run) -> Next {
     match ended {
-        Ended::Code(code) => match u8::try_from(code) {
-            Ok(OK | USAGE | CONFIG) if on_trial => Next::Backoff,
-            Ok(code @ (OK | USAGE | CONFIG)) => Next::Quit(code),
-            Ok(RESTART) => Next::RespawnNow,
+        Ended::Code(code) => match (u8::try_from(code), run) {
+            (Ok(OK | USAGE | CONFIG), Run::Trial) => Next::Backoff,
+            (Ok(code @ (OK | USAGE | CONFIG)), _) => Next::Quit(code),
+            (Ok(RESTART), _) => Next::RespawnNow,
+            (Ok(START_REFUSED), Run::Normal) => Next::RespawnRestricted,
+            (Ok(START_REFUSED), Run::Restricted) => Next::Quit(START_REFUSED),
             _ => Next::Backoff,
         },
         Ended::Signal(_) => Next::Backoff,
@@ -73,6 +85,7 @@ mod tests {
             (Ended::Code(64), Next::Quit(64)),
             (Ended::Code(78), Next::Quit(78)),
             (Ended::Code(3), Next::RespawnNow),
+            (Ended::Code(79), Next::RespawnRestricted),
             (Ended::Code(75), Next::Backoff),
             (Ended::Code(1), Next::Backoff),
             (Ended::Code(2), Next::Backoff),
@@ -82,7 +95,7 @@ mod tests {
             (Ended::Signal(15), Next::Backoff),
         ];
         for (ended, next) in cases {
-            assert_eq!(after(ended, false), next, "{ended}");
+            assert_eq!(after(ended, Run::Normal), next, "{ended}");
         }
     }
 
@@ -93,12 +106,29 @@ mod tests {
             (Ended::Code(64), Next::Backoff),
             (Ended::Code(78), Next::Backoff),
             (Ended::Code(3), Next::RespawnNow),
+            (Ended::Code(79), Next::Backoff),
             (Ended::Code(75), Next::Backoff),
             (Ended::Code(1), Next::Backoff),
             (Ended::Signal(9), Next::Backoff),
         ];
         for (ended, next) in cases {
-            assert_eq!(after(ended, true), next, "{ended}");
+            assert_eq!(after(ended, Run::Trial), next, "{ended}");
+        }
+    }
+
+    #[test]
+    fn a_restricted_daemon_is_not_restricted_again_and_quits_with_its_code() {
+        let cases = [
+            (Ended::Code(0), Next::Quit(0)),
+            (Ended::Code(78), Next::Quit(78)),
+            (Ended::Code(3), Next::RespawnNow),
+            (Ended::Code(79), Next::Quit(79)),
+            (Ended::Code(75), Next::Backoff),
+            (Ended::Code(1), Next::Backoff),
+            (Ended::Signal(9), Next::Backoff),
+        ];
+        for (ended, next) in cases {
+            assert_eq!(after(ended, Run::Restricted), next, "{ended}");
         }
     }
 }

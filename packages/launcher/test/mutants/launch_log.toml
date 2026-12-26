@@ -32,3 +32,10 @@ file = 'packages/launcher/src/launch_log.rs'
 find = 'Entry::Ready { pid } => format!("{at} version={version} pid={pid} event=ready\n"),'
 replace = 'Entry::Ready { pid } => format!("{at} version={version} pid={pid} event=up\n"),'
 catcher = { test = 'packages/launcher/src/launch_log.rs', harness = 'nextest', title = 'launch_log::tests::each_entry_is_one_line_with_a_utc_millisecond_timestamp' }
+
+[[mutant]]
+id = 'a restricted spawn is not marked in launch.log'
+file = 'packages/launcher/src/launch_log.rs'
+find = 'let restricted = if *restricted { " restricted=true" } else { "" };'
+replace = 'let restricted = "";'
+catcher = { test = 'packages/launcher/src/launch_log.rs', harness = 'nextest', title = 'launch_log::tests::each_entry_is_one_line_with_a_utc_millisecond_timestamp' }

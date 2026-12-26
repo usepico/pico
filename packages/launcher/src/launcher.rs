@@ -9,7 +9,7 @@ use std::{
 
 use crate::{
     daemon::{Daemon, Output},
-    exit::{self, Ended, Next},
+    exit::{self, Ended, Next, Run},
     home::Home,
     launch_json::{self, Error, Staged, State, Version},
     launch_log::{self, Entry},
@@ -40,6 +40,7 @@ struct Running {
     launch: u64,
     life: Life,
     attempt: Option<u32>,
+    restricted: bool,
     promote_at: Option<Instant>,
 }
 
@@ -124,7 +125,7 @@ pub fn run(home: PathBuf, timing: Timing) -> u8 {
         launches: 0,
         quit: None,
     };
-    let first = launcher.pick(&json);
+    let first = launcher.pick(&json).map(|pick| (pick, false));
     drop(json);
     let code = launcher.supervise(first, &events);
     launcher.clear_running();
@@ -162,7 +163,7 @@ fn is_last(attempt: Option<u32>) -> bool {
 }
 
 impl Launcher {
-    fn supervise(&mut self, first: Result<Pick, Error>, events: &Receiver<Event>) -> u8 {
+    fn supervise(&mut self, first: Result<(Pick, bool), Error>, events: &Receiver<Event>) -> u8 {
         let mut phase = match self.start(first) {
             Continue(phase) => phase,
             Break(code) => return code,
@@ -222,15 +223,20 @@ impl Launcher {
         });
     }
 
-    fn spawn(&mut self) -> ControlFlow<u8, Phase> {
-        let picked =
-            launch_json::lock(&self.home, launch_json::LOCK_WAIT).and_then(|lock| self.pick(&lock));
+    // A version on trial always starts normally: restricted applies only to a pick with no attempt.
+    fn spawn(&mut self, restricted: bool) -> ControlFlow<u8, Phase> {
+        let picked = launch_json::lock(&self.home, launch_json::LOCK_WAIT)
+            .and_then(|lock| self.pick(&lock))
+            .map(|pick| (pick, restricted));
         self.start(picked)
     }
 
-    fn start(&mut self, picked: Result<Pick, Error>) -> ControlFlow<u8, Phase> {
-        let Pick { version, attempt } = match picked {
-            Ok(pick) => pick,
+    fn start(&mut self, picked: Result<(Pick, bool), Error>) -> ControlFlow<u8, Phase> {
+        let (Pick { version, attempt }, restricted) = match picked {
+            Ok((pick, restricted)) => {
+                let restricted = restricted && pick.attempt.is_none();
+                (pick, restricted)
+            }
             Err(error @ Error::Invalid(_)) => {
                 self.output.note(format!("pico-launcher: {error}"));
                 return Break(exit::CONFIG);
@@ -245,6 +251,7 @@ impl Launcher {
             self.launches,
             &self.events,
             &self.output,
+            restricted,
         ) {
             Ok(daemon) => {
                 self.log(
@@ -252,6 +259,7 @@ impl Launcher {
                     &Entry::Spawn {
                         pid: daemon.pid(),
                         attempt,
+                        restricted,
                     },
                 );
                 self.record(Some(DaemonFacts {
@@ -266,6 +274,7 @@ impl Launcher {
                         deadline: Instant::now() + self.timing.ready_timeout,
                     },
                     attempt,
+                    restricted,
                     promote_at: None,
                 }))
             }
@@ -286,7 +295,7 @@ impl Launcher {
 
     fn roll_back_now(&mut self) -> ControlFlow<u8, Phase> {
         self.backoff = Backoff::default();
-        self.spawn()
+        self.spawn(false)
     }
 
     fn retry_later(&mut self, why: &str) -> Phase {
@@ -377,7 +386,7 @@ impl Launcher {
         }
         match (phase, event) {
             (Phase::Waiting { .. }, Some(Event::Stop)) => Break(self.quit.unwrap_or(exit::OK)),
-            (Phase::Waiting { until }, None) if Instant::now() >= until => self.spawn(),
+            (Phase::Waiting { until }, None) if Instant::now() >= until => self.spawn(false),
             (Phase::Running(running), Some(Event::Exited { launch, at }))
                 if launch == running.launch =>
             {
@@ -455,6 +464,7 @@ impl Launcher {
             version,
             life,
             attempt,
+            restricted,
             ..
         } = running;
         let pid = daemon.pid();
@@ -482,9 +492,20 @@ impl Launcher {
             return self.roll_back_now();
         }
         self.backoff.ran_for(up_for, &self.timing);
-        match exit::after(ended, attempt.is_some()) {
+        let run = match (attempt, restricted) {
+            (Some(_), _) => Run::Trial,
+            (None, true) => Run::Restricted,
+            (None, false) => Run::Normal,
+        };
+        match exit::after(ended, run) {
             Next::Quit(code) => Break(code),
-            Next::RespawnNow => self.spawn(),
+            Next::RespawnNow => self.spawn(false),
+            Next::RespawnRestricted => {
+                self.output.note(format!(
+                    "pico-launcher: {version} (pid {pid}) refused its start; starting it again with only pico's own plugins"
+                ));
+                self.spawn(true)
+            }
             Next::Backoff => {
                 let delay = self.backoff.next_delay(&self.timing);
                 self.output.note(format!(

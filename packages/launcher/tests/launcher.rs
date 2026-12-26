@@ -1328,6 +1328,101 @@ fn on_trial_exit_3_respawns_at_once_and_exit_0_and_64_back_off_instead_of_ending
     assert!(launcher.running());
 }
 
+fn daemon_args(sandbox: &Sandbox, version: &str) -> Vec<String> {
+    sandbox
+        .events(version)
+        .lines()
+        .filter(|line| line.starts_with("start "))
+        .map(|line| line.split_once(" daemon").unwrap().1.trim().to_owned())
+        .collect()
+}
+
+fn launch_log_text(sandbox: &Sandbox) -> String {
+    fs::read_to_string(sandbox.home.join("state/launch.log")).unwrap()
+}
+
+#[test]
+fn exit_79_starts_the_same_version_again_at_once_with_daemon_restricted_and_a_second_79_ends_the_launcher()
+ {
+    let sandbox = Sandbox::new("refused-twice");
+    sandbox.install("v1", &["exit=79", "exit=79"]);
+    sandbox.set_current("v1");
+    let mut launcher = sandbox.launch(&["--backoff-ms", "5000"]);
+
+    let log = sandbox.wait_log("two exits", |log| log.len() == 4);
+    assert_eq!(
+        trail(&log),
+        [
+            ("v1", "spawn", None),
+            ("v1", "exit", None),
+            ("v1", "spawn", None),
+            ("v1", "exit", None),
+        ]
+    );
+    assert!(millis_between(&log[1], &log[2]) < 1000, "{log:?}");
+    assert_eq!(daemon_args(&sandbox, "v1"), ["", "--restricted"]);
+    assert_eq!(launcher.exit_code(), 79);
+    let text = launch_log_text(&sandbox);
+    let spawns: Vec<_> = text
+        .lines()
+        .filter(|line| line.contains("event=spawn"))
+        .collect();
+    assert!(!spawns[0].contains("restricted"), "{text}");
+    assert!(spawns[1].ends_with(" restricted=true"), "{text}");
+}
+
+#[test]
+fn only_the_spawn_right_after_a_refusal_is_restricted() {
+    let sandbox = Sandbox::new("refused-once");
+    sandbox.install("v1", &["exit=79", "exit=1", "ready"]);
+    sandbox.set_current("v1");
+    let _launcher = sandbox.launch(&["--backoff-ms", "300"]);
+
+    let log = sandbox.wait_log("three spawns", |log| Sandbox::spawns(log).len() == 3);
+    assert_eq!(daemon_args(&sandbox, "v1"), ["", "--restricted", ""]);
+    let delays = restart_delays(&log);
+    assert!(delays[0] < 200, "{delays:?}");
+    assert!(delays[1] >= 298, "{delays:?}");
+}
+
+#[test]
+fn a_version_on_trial_that_exits_79_is_tried_three_times_without_restricted_and_rolled_back() {
+    let sandbox = Sandbox::new("trial-refused");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    sandbox.stage(&sandbox.candidate("v3", "print=v3"), &[]);
+    sandbox.plan("v3", &["exit=79"]);
+    let _launcher = sandbox.launch(&["--backoff-ms", "50"]);
+
+    let log = sandbox.wait_log("the v1 spawn", |log| log.len() == 8);
+    assert_eq!(
+        trail(&log)[6..],
+        [("v3", "rolled-back", Some(3)), ("v1", "spawn", None)]
+    );
+    assert!(!launch_log_text(&sandbox).contains("restricted"));
+}
+
+#[test]
+fn a_version_staged_while_the_refused_one_ran_starts_normally_on_trial_not_restricted() {
+    let sandbox = Sandbox::new("refused-then-staged");
+    sandbox.install("v1", &["ready await=go exit=79"]);
+    sandbox.set_current("v1");
+    let launcher = sandbox.launch(&["--backoff-ms", "5000"]);
+    wait_for("the ready line", WAIT, || {
+        Some(launcher.stdout()).filter(|out| out.contains("pico-daemon ready\n"))
+    });
+    sandbox.stage(&sandbox.candidate("v2", "print=v2"), &[]);
+    sandbox.plan("v2", &["ready"]);
+
+    fs::write(sandbox.version_dir("v1").join("go"), "").unwrap();
+    let log = sandbox.wait_log("the v2 spawn", |log| Sandbox::spawns(log).len() == 2);
+    assert_eq!(trail(&log)[2], ("v2", "spawn", Some(1)));
+    wait_for("v2 to start", WAIT, || {
+        Some(daemon_args(&sandbox, "v2")).filter(|args| !args.is_empty())
+    });
+    assert_eq!(daemon_args(&sandbox, "v2"), [""]);
+}
+
 #[test]
 fn a_trial_with_no_attempts_left_is_rolled_back_when_the_launcher_starts() {
     let sandbox = Sandbox::new("roll-back-at-start");

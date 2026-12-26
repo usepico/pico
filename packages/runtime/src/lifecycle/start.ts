@@ -131,17 +131,27 @@ const waitReady = (
     }
   });
 
-const oneLine = (text: string) => text.replaceAll(/\s*[\r\n]+\s*/gu, " ");
+const reasonLines = (reason: string) => reason.split(/\s*[\r\n]+\s*/u);
 
+// Plugins with the same reason are listed together, and the reason is printed once, as many lines as
+// it has.
 const showPluginsOff = (home: string, daemon: number) =>
   Effect.gen(function* () {
     const plugins = yield* pluginsOff(home, daemon);
     if (plugins.length === 0) return;
-    const width = Math.max(...plugins.map((plugin) => plugin.package.length));
+    const byReason = Map.groupBy(plugins, ({ reason }) => reason);
+    const rows = [...byReason].map(([reason, group]) => ({
+      names: group.map(({ package: pkg }) => pkg).join(", "),
+      lines: reasonLines(reason),
+    }));
+    const width = Math.max(...rows.map(({ names }) => names.length));
     yield* Console.log(
       [
         plugins.length === 1 ? "1 plugin is off:" : `${plugins.length} plugins are off:`,
-        ...plugins.map(({ package: pkg, reason }) => `  ${pkg.padEnd(width)}  ${oneLine(reason)}`),
+        ...rows.flatMap(({ names, lines: [first = "", ...rest] }) => [
+          `  ${names.padEnd(width)}  ${first}`,
+          ...rest.map((line) => `    ${line}`),
+        ]),
       ].join("\n"),
     );
   });

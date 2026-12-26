@@ -721,16 +721,23 @@ catcher = { test = 'plugins/ui/desktop/src/sidebar.large.test.ts', harness = 'vi
 [[mutant]]
 id = "desktop closing: the window closes before its drafts are written"
 file = 'plugins/ui/desktop/src/page/service/closing.ts'
-find = '[layout.written, drafts.written]'
-replace = '[layout.written]'
+find = 'Effect.andThen(drafts.written, layout.written)'
+replace = 'layout.written'
 catcher = { test = 'plugins/ui/desktop/src/page/service/closing.test.ts', title = "the page answers the main process once its layout and its drafts are both written, and has no answer once its services are gone" }
 
 [[mutant]]
 id = "desktop closing: the window closes before its layout is written"
 file = 'plugins/ui/desktop/src/page/service/closing.ts'
-find = '[layout.written, drafts.written]'
-replace = '[drafts.written]'
+find = 'Effect.andThen(drafts.written, layout.written)'
+replace = 'drafts.written'
 catcher = { test = 'plugins/ui/desktop/src/page/service/closing.test.ts', title = "the page answers the main process once its layout and its drafts are both written, and has no answer once its services are gone" }
+
+[[mutant]]
+id = "desktop closing: the window closes before a layout that changed during the write of its drafts is written"
+file = 'plugins/ui/desktop/src/page/service/closing.ts'
+find = 'Effect.andThen(drafts.written, layout.written)'
+replace = 'Effect.andThen(layout.written, drafts.written)'
+catcher = { test = 'plugins/ui/desktop/src/page/service/closing.test.ts', title = "the page's answer waits also for a layout that changed while an image of a draft was still being read" }
 
 [[mutant]]
 id = "desktop closing: the page still answers once its services are gone"

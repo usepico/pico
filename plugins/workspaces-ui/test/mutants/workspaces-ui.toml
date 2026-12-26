@@ -45,14 +45,8 @@ catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'groups eac
 [[mutant]]
 id = "workspaces-ui: each clicked session opens another tab"
 file = 'plugins/workspaces-ui/src/ui/tree.ts'
-find = '''
-.run(Layout.open(Conversation, { session }, { where })),
-    ClickedNew'''
-replace = '''
-.run(
-        Layout.open(Conversation, { session }, { where: "tab" }),
-      ),
-    ClickedNew'''
+find = 'Layout.open(Conversation, { session }, { where }),'
+replace = 'Layout.open(Conversation, { session }, { where: "tab" }),'
 catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = "opens a clicked session's conversation in the place of the last one shown" }
 
 [[mutant]]
@@ -191,13 +185,6 @@ id = "workspaces-ui: a draft of a workspace that is not open has no row"
 file = 'plugins/workspaces-ui/src/tree.ts'
 find = 'return homeless.length === 0'
 replace = 'return homeless.length < 9'
-catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "is a row above the sessions of its workspace, newest first, named by the first line of its text or its images, unless it is empty or of a session pico has, and stands apart once its workspace is not open" }
-
-[[mutant]]
-id = "workspaces-ui: New is offered without a workspace"
-file = 'plugins/workspaces-ui/src/ui/tree.ts'
-find = 'value.workspaces.length === 0'
-replace = 'value.workspaces.length < 0'
 catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "is a row above the sessions of its workspace, newest first, named by the first line of its text or its images, unless it is empty or of a session pico has, and stands apart once its workspace is not open" }
 
 [[mutant]]
@@ -384,3 +371,63 @@ session === null ? Effect.interrupt'''
 replace = '''
 session === null ? Effect.succeed({ feature: "", props: {} })'''
 catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "is one entry of the + menu for as long as a workspace is open, and goes by the conversation of that Panel and the newest lists" }
+
+[[mutant]]
+id = 'workspaces-ui: the tree offers New session without a workspace'
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = 'hasWorkspace(value.workspaces) ? "New session" : "New workspace"'
+replace = 'value === null ? "New workspace" : "New session"'
+catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = 'takes the place of New session while no workspace is open, and the workspace that its form made gets a new session at once' }
+
+[[mutant]]
+id = 'workspaces-ui: the session after New workspace is in no workspace'
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = 'yield* drafts.begin(session, workspace);'
+replace = 'yield* drafts.begin(session, WorkspaceId.make(session));'
+catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = 'takes the place of New session while no workspace is open, and the workspace that its form made gets a new session at once' }
+
+[[mutant]]
+id = 'workspaces-ui: the first workspace from elsewhere takes away the button the form returns to'
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = '''
+.key("new")
+'''
+replace = '''
+.key(hasWorkspace(value.workspaces) ? "new" : "first")
+'''
+catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = 'keeps its form when the first workspace comes from elsewhere meanwhile' }
+
+[[mutant]]
+id = 'workspaces-ui: a tree without the form for a workspace says nothing'
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = '.children("The form for a new workspace is not available")'
+replace = '.children("")'
+catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = 'says that there is no form while no plugin provides one' }
+
+[[mutant]]
+id = 'workspaces-ui: a draft moved to a new workspace flashes as one without a workspace'
+file = 'plugins/workspaces-ui/src/tree.ts'
+find = 'isOpen(last) && !isOpen(workspace) ? last : workspace'
+replace = 'isOpen(last) && !isOpen(workspace) ? workspace : workspace'
+catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = 'stays where it was while the lists do not have the workspace it moved to, and stands apart once they came without it' }
+
+[[mutant]]
+id = 'workspaces-ui: a draft whose new workspace never comes stays where it was'
+file = 'plugins/workspaces-ui/src/ui/draft-rows.ts'
+find = 'listed: !isOneAnswer(workspaces, before.workspaces),'
+replace = 'listed: false,'
+catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = 'stays where it was while the lists do not have the workspace it moved to, and stands apart once they came without it' }
+
+[[mutant]]
+id = 'workspaces-ui: a new member of a workspace reads as a new list of workspaces'
+file = 'plugins/workspaces-ui/src/ui/draft-rows.ts'
+find = 'listed: !isOneAnswer(workspaces, before.workspaces),'
+replace = 'listed: workspaces !== before.workspaces,'
+catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = 'stays where it was while the lists do not have the workspace it moved to, and stands apart once they came without it' }
+
+[[mutant]]
+id = 'workspaces-ui: the first session of a new workspace always takes the place of the one in use'
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = 'TreeMessage.CreatedWorkspace({ workspace, where: creating })'
+replace = 'TreeMessage.CreatedWorkspace({ workspace, where: "reuse" })'
+catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = 'opens the first session of the workspace beside the conversation in use when it was clicked with the key for that' }

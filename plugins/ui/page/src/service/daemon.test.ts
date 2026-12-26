@@ -142,13 +142,23 @@ describe("Daemon in the window", () => {
   );
 
   it.effect(
-    "fails a call whose connection is lost with Offline, without what the socket reported",
+    "says that the action may have run when its answer was lost, could not be read or came too late, and not when pico refused or failed it",
     () =>
       Effect.gen(function* () {
         const lost = new Disconnected({
           detail: "SocketReadError: An error occurred during Read",
         });
-        const client = { call: () => Effect.fail(lost), subscribe: () => Effect.fail(lost) };
+        const answers = [
+          Effect.fail(lost),
+          ...(["timeout", "interrupted", "failed", "denied", "invalid"] as const).map((code) =>
+            Effect.succeed({ _tag: "Failure" as const, code, message: code }),
+          ),
+          Effect.succeed({ _tag: "Success" as const, output: "not a number" }),
+        ];
+        const client = {
+          call: () => answers.shift() ?? Effect.die("no answer is left"),
+          subscribe: () => Effect.fail(lost),
+        };
         const context = yield* Layer.build(
           DaemonLive.pipe(
             Layer.provideMerge(
@@ -165,11 +175,22 @@ describe("Daemon in the window", () => {
           Stream.filter(({ _tag }) => _tag === "Connected"),
           Stream.runHead,
         );
-        expect(
-          yield* Effect.flip(
-            Context.get(context, Daemon).call(TodoApi.actions.add, { text: "buy milk" }),
-          ),
-        ).toStrictEqual({ _tag: "Offline", reason: "lost the connection to pico/server" });
+        const failures = yield* Effect.forEach(answers.slice(), () =>
+          Effect.flip(Context.get(context, Daemon).call(TodoApi.actions.add, { text: "buy milk" })),
+        );
+        expect(failures).toStrictEqual([
+          { _tag: "Offline", reason: "lost the connection to pico/server", mayHaveRun: true },
+          { _tag: "Failed", message: "timeout", mayHaveRun: true },
+          { _tag: "Failed", message: "interrupted", mayHaveRun: true },
+          { _tag: "Failed", message: "failed" },
+          { _tag: "Failed", message: "denied" },
+          { _tag: "Failed", message: "invalid" },
+          {
+            _tag: "Failed",
+            message: expect.stringContaining("invalid output from acme/todo/add"),
+            mayHaveRun: true,
+          },
+        ]);
       }).pipe(Effect.scoped),
   );
 

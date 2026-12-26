@@ -9,6 +9,7 @@ Rules:
 - Only this package uses electron and dockview.
 - Views under `src/page/view/` reach pico/server and the device database only through the queries and commands in `src/page/api.ts` and `@usepico/ui-page/api`.
 - The window finds pico/server through the server.json of its home, which the main process serves to it, and keeps what it stores for each home under that home's keys in the device database.
+- What the page asks of the main process, other than its files, goes through `src/main/preload.ts`, which no frame in the page gets. A route of the app's scheme answers every frame, and cannot tell which one asked.
 - The window never leaves its page or opens a window of its own. A URL a page opens in a new window, such as an `<a target="_blank">` link, opens in the system's browser or mail app when its scheme is http, https or mailto, and nowhere otherwise.
 - The window loads an image only from a `blob:` URL, never from the web.
 - A Space has at most one sidebar, at its left, which shows a Feature a plugin lists in `sidebars`. It is no Panel: it holds no tabs, and `Layout.open` never opens or replaces anything in it. While no loaded plugin offers a sidebar, none shows, and each Space keeps its own for when one does.

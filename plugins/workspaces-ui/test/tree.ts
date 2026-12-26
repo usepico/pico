@@ -10,6 +10,7 @@ import * as TestClock from "effect/testing/TestClock";
 import * as Query from "effect/ui/Query";
 import * as BrowserHost from "effect/ui/html/BrowserHost";
 import * as Html from "effect/ui/html/Html";
+import { NewWorkspace, NewWorkspaceEvent } from "@usepico/conversation-ui/api";
 import { SessionId } from "@usepico/transcript/api";
 import {
   Daemon,
@@ -146,13 +147,41 @@ export const daemonDouble = Effect.gen(function* () {
 // The test environment's happy-dom window, which the root tsconfig's types leave out.
 const dom = globalThis as unknown as Window;
 
+// Stands in for the form of pico/conversation-ui, and ends as one that made the workspace, or as one the
+// user gave up.
+export const formMaking = (workspace: Workspace) =>
+  NewWorkspace.toLayer(
+    Html.component({
+      name: "FakeForm",
+      props: NewWorkspace.props,
+      model: Schema.Struct({}),
+      message: NewWorkspaceEvent,
+      events: NewWorkspaceEvent,
+    }).make({
+      init: () => ({}),
+      update: {
+        Created: ($, event) => $.emit(event),
+        Closed: ($, event) => $.emit(event),
+      },
+      view: (h) =>
+        h.form.children(
+          h.button
+            .on("click", NewWorkspaceEvent.Created({ workspace: workspace.id }))
+            .children("Create"),
+          h.button.on("click", NewWorkspaceEvent.Closed()).children("Cancel"),
+        ),
+    }),
+  );
+
 // Shows the tree in a new element of the document.
-export const show = (built: Layer.Layer<never>) =>
+export const show = (built: Layer.Layer<never>, form: Layer.Layer<NewWorkspace> | null = null) =>
   Effect.gen(function* () {
     const element = dom.document.createElement("div");
     dom.document.body.append(element);
     yield* Effect.addFinalizer(() => Effect.sync(() => element.remove()));
-    const context = (yield* Layer.build(built)) as Context.Context<SessionTree>;
+    const context = (yield* Layer.build(
+      form === null ? built : Layer.merge(built, form),
+    )) as Context.Context<SessionTree>;
     yield* BrowserHost.mountEffect(Root, {}, element as never, { head: false }).pipe(
       Effect.provideContext(context),
     );

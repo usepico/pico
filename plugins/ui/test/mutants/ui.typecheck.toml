@@ -1,7 +1,9 @@
 select = [
   'plugins/ui/src/ui-plugin.ts',
   'plugins/ui/src/hook.ts',
-  'plugins/ui/src/layout.ts',
+  'plugins/ui/src/tabs/layout.ts',
+  'plugins/ui/src/daemon.ts',
+  'plugins/ui/src/folder-dialog.ts',
   'plugins/ui/test/types/**',
 ]
 
@@ -61,7 +63,7 @@ catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'ty
 
 [[mutant]]
 id = 'ui client: Layout.open takes any props'
-file = 'plugins/ui/src/layout.ts'
+file = 'plugins/ui/src/tabs/layout.ts'
 find = 'props: F["props"]["Type"],'
 replace = 'props: unknown,'
 catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'typecheck', lines = [
@@ -147,4 +149,26 @@ find = 'readonly sidebars?: ReadonlyArray<Feature.Any>;'
 replace = 'readonly sidebars?: ReadonlyArray<Contract>;'
 catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'typecheck', lines = [
   '  // @ts-expect-error a sidebar whose props need an id, which its menu cannot give',
+] }
+
+[[mutant]]
+id = "ui client: every failure of a call has to say that the action may have run"
+file = 'plugins/ui/src/daemon.ts'
+find = 'readonly mayHaveRun?: true'
+replace = 'readonly mayHaveRun: true'
+catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'typecheck', lines = [
+  'export const refused: DaemonFailed = { _tag: "Failed", message: "the disk is full" };',
+] }
+
+[[mutant]]
+id = "ui client: a plugin may ask for a folder in a shell without a dialog"
+file = 'plugins/ui/src/folder-dialog.ts'
+find = '''
+Context.Reference<FolderDialog | null>("pico/ui/FolderDialog", {
+  defaultValue: () => null,'''
+replace = '''
+Context.Reference<FolderDialog>("pico/ui/FolderDialog", {
+  defaultValue: () => ({}) as never,'''
+catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'typecheck', lines = [
+  '// @ts-expect-error a folder asked for without a look whether the shell has a dialog',
 ] }

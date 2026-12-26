@@ -1,10 +1,18 @@
 // Compiled by `bun run typecheck` and never run.
 import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Feature from "effect/ui/Feature";
 import * as Html from "effect/ui/html/Html";
-import { Daemon, Layout, UiHook, UiPlugin } from "@usepico/ui/client";
+import {
+  Daemon,
+  type DaemonFailed,
+  FolderDialog,
+  Layout,
+  UiHook,
+  UiPlugin,
+} from "@usepico/ui/client";
 
 class Clock extends Context.Service<Clock, { readonly now: number }>()("test/Clock") {}
 
@@ -165,3 +173,8 @@ class FooOriginal extends Feature.Service<FooOriginal>()("acme/nested/foo/origin
 export const listsOriginal = UiPlugin.api("acme/nested", { features: [Foo, FooOriginal] });
 export const listsFoo = UiPlugin.api("acme/nested", { features: [Foo] });
 export const fooNames: "acme/nested" = listsFoo.name;
+
+export const refused: DaemonFailed = { _tag: "Failed", message: "the disk is full" };
+
+// @ts-expect-error a folder asked for without a look whether the shell has a dialog
+export const chosen = Effect.flatMap(FolderDialog, (dialog) => dialog.choose);

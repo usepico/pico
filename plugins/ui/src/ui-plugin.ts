@@ -10,9 +10,9 @@ import type { Daemon } from "./daemon.ts";
 import type { Drafts } from "./drafts.ts";
 import type { Entries } from "./entries.ts";
 import { bind, type Handler, type Hook, type Spec } from "./hook.ts";
-import type { Layout } from "./layout.ts";
+import type { Layout } from "./tabs/layout.ts";
 import type { Loaded } from "./loaded.ts";
-import type { ShownTab, Tabs } from "./tabs.ts";
+import type { ShownTab, Tabs } from "./tabs/tabs.ts";
 
 export { type Contributions, Loaded } from "./loaded.ts";
 

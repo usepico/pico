@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
-import { LayoutStore, layoutWritten, type Saved } from "@usepico/ui-desktop/front-end";
+import { LayoutStore, type Saved } from "@usepico/ui-desktop/front-end";
 
 const saved: Saved = {
   current: "space-1",
@@ -27,18 +27,17 @@ const saved: Saved = {
   ],
 };
 
-// What the main process sees when it asks the page before closing the window.
-const askedBeforeClose = () =>
-  Effect.promise(async () => {
-    const answer = Reflect.get(globalThis, layoutWritten);
-    if (typeof answer !== "function") throw new Error(`the page has no ${layoutWritten}`);
-    const answered = { yet: false };
-    void Promise.resolve(answer()).then(() => {
-      answered.yet = true;
-    });
-    for (let turn = 0; turn < 50; turn += 1) await new Promise((resolve) => setImmediate(resolve));
-    return answered.yet;
-  });
+const turns = Effect.promise(async () => {
+  for (let turn = 0; turn < 50; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+});
+
+// Whether the layout store says it is written once the turns it needs for that have passed.
+const isWritten = Effect.gen(function* () {
+  const { written } = yield* LayoutStore;
+  const fiber = yield* Effect.forkChild(written);
+  yield* turns;
+  return fiber.pollUnsafe() !== undefined;
+});
 
 type Launch = Parameters<typeof LayoutStore.layer>[0];
 
@@ -85,20 +84,18 @@ const release = (writes: Writes) =>
     return held === undefined ? Effect.die("no write is held") : Deferred.succeed(held, undefined);
   });
 
-const written = () => Effect.andThen(askedBeforeClose(), Effect.void);
-
 describe("the window's layout store", () => {
   it.effect(
-    "answers the main process once the last layout it was given has been written or has failed to be, and not while its write is pending",
+    "is written once the last layout it was given has been written or has failed to be, and not while its write is pending",
     () =>
       Effect.gen(function* () {
         const writes: Writes = { next: "save", held: [] };
         yield* Effect.gen(function* () {
           const layout = yield* LayoutStore;
-          expect(yield* askedBeforeClose()).toBe(true);
+          expect(yield* isWritten).toBe(true);
 
           layout.save(saved);
-          expect(yield* askedBeforeClose()).toBe(true);
+          expect(yield* isWritten).toBe(true);
           expect(
             yield* Effect.flatMap(KeyValueStore.KeyValueStore, (store) =>
               store.get(`${homeA.serverDir}/pico/ui/layout`),
@@ -107,18 +104,17 @@ describe("the window's layout store", () => {
 
           writes.next = "fail";
           layout.save(saved);
-          expect(yield* askedBeforeClose()).toBe(true);
+          expect(yield* isWritten).toBe(true);
 
           writes.next = "hold";
           layout.save(saved);
-          expect(yield* askedBeforeClose()).toBe(false);
+          expect(yield* isWritten).toBe(false);
         }).pipe(Effect.provide(deviceStore(writes).pipe(Layer.provide(KeyValueStore.layerMemory))));
-        expect(Reflect.has(globalThis, layoutWritten)).toBe(false);
       }),
   );
 
   it.effect(
-    "answers a close that waits on one write only once a layout given while it waits is written too",
+    "keeps who waits on one write waiting until a layout given meanwhile is written too",
     () =>
       Effect.gen(function* () {
         const writes: Writes = { next: "hold", held: [] };
@@ -126,22 +122,18 @@ describe("the window's layout store", () => {
           const layout = yield* LayoutStore;
           layout.save(saved);
           yield* Effect.yieldNow;
-          const answered = { yet: false };
-          const answer = Reflect.get(globalThis, layoutWritten) as () => Promise<void>;
-          void answer().then(() => {
-            answered.yet = true;
-          });
-          yield* written();
-          expect(answered.yet).toBe(false);
+          const waiting = yield* Effect.forkChild(layout.written);
+          yield* turns;
+          expect(waiting.pollUnsafe()).toBeUndefined();
 
           layout.save({ ...saved, spaces: [{ ...saved.spaces[0], title: "Space 2" }] });
           yield* release(writes);
-          yield* written();
-          expect(answered.yet).toBe(false);
+          yield* turns;
+          expect(waiting.pollUnsafe()).toBeUndefined();
 
           yield* release(writes);
-          yield* written();
-          expect(answered.yet).toBe(true);
+          yield* turns;
+          expect(waiting.pollUnsafe()).toBeDefined();
         }).pipe(Effect.provide(deviceStore(writes).pipe(Layer.provide(KeyValueStore.layerMemory))));
       }),
   );
@@ -153,8 +145,9 @@ describe("the window's layout store", () => {
       const inHome = (home: Launch) =>
         Effect.provide(deviceStore(writes, home).pipe(Layer.provide(Layer.succeedContext(shared))));
       yield* Effect.gen(function* () {
-        (yield* LayoutStore).save(saved);
-        yield* written();
+        const layout = yield* LayoutStore;
+        layout.save(saved);
+        yield* layout.written;
       }).pipe(inHome(homeA));
       expect(
         yield* Effect.flatMap(LayoutStore, (store) => store.load).pipe(inHome(homeB)),

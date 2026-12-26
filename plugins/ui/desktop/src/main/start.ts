@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 import type * as Electron from "electron";
 import { launchFrom } from "@usepico/ui-page/home";
-import { layoutWritten, pageUrl, scheme } from "../launch.ts";
+import { pageUrl, pageWritten, scheme } from "../launch.ts";
 import { respond } from "./routes.ts";
 
 // The parts of Electron the main process uses, so a test can pass fakes.
@@ -46,7 +46,7 @@ export interface Process {
 
 // A quit closes each window first, and a window that cancels its close cancels the quit; the last
 // window to close quits the app through window-all-closed.
-const closeOnceLayoutWritten = (window: AppWindow) => {
+const closeOncePageWritten = (window: AppWindow) => {
   let closing: "no" | "waiting" | "now" = "no";
   window.on("close", (event) => {
     if (closing === "now") return;
@@ -54,7 +54,7 @@ const closeOnceLayoutWritten = (window: AppWindow) => {
     if (closing === "waiting") return;
     closing = "waiting";
     Effect.tryPromise(() =>
-      window.webContents.executeJavaScript(`globalThis.${layoutWritten}?.()`),
+      window.webContents.executeJavaScript(`globalThis.${pageWritten}?.()`),
     ).pipe(
       Effect.timeout("3 seconds"),
       Effect.ignore(),
@@ -113,7 +113,7 @@ export const start = (
     });
     window.webContents.on("will-navigate", (event) => event.preventDefault());
     window.webContents.setWindowOpenHandler(openOutside(openExternal));
-    closeOnceLayoutWritten(window);
+    closeOncePageWritten(window);
     return window.loadURL(pageUrl(launch));
   });
 };

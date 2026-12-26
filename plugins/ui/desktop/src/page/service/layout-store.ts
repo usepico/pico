@@ -10,7 +10,6 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { homeKeys, type Launch } from "@usepico/ui-page/launch";
-import { layoutWritten } from "../../launch.ts";
 
 // dockview checks the rest of a layout when it loads one and throws on what it cannot use.
 const Dock = Schema.declare(
@@ -45,6 +44,8 @@ export class LayoutStore extends Context.Service<
   {
     readonly load: Effect.Effect<Option.Option<Saved>>;
     readonly save: (saved: Saved) => void;
+    // Ends once the last layout given to save has been written, or has failed to be.
+    readonly written: Effect.Effect<void>;
   }
 >()("pico/ui-desktop/LayoutStore") {
   static readonly layer = (launch: Launch) =>
@@ -62,17 +63,9 @@ export class LayoutStore extends Context.Service<
             Effect.andThen(SubscriptionRef.set(lastEnded, version)),
           );
         yield* Effect.forkScoped(Effect.forever(Effect.flatMap(Queue.take(latest), write)));
-        const offeredEnded = SubscriptionRef.changes(lastEnded).pipe(
+        const written = SubscriptionRef.changes(lastEnded).pipe(
           Stream.takeUntil((ended) => ended >= offered),
           Stream.runDrain,
-        );
-        yield* Effect.acquireRelease(
-          Effect.map(Effect.context(), (services) =>
-            Object.assign(globalThis, {
-              [layoutWritten]: () => Effect.runPromiseWith(services)(offeredEnded),
-            }),
-          ),
-          () => Effect.sync(() => Reflect.deleteProperty(globalThis, layoutWritten)),
         );
         return LayoutStore.of({
           load: store.get(layoutKey).pipe(
@@ -92,6 +85,7 @@ export class LayoutStore extends Context.Service<
             offered += 1;
             Queue.offerUnsafe(latest, { saved, version: offered });
           },
+          written,
         });
       }),
     );

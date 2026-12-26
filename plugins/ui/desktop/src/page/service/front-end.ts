@@ -6,10 +6,11 @@ import * as Random from "effect/Random";
 import * as Page from "@usepico/ui-page/front-end";
 import { homeKeys, type Launch } from "@usepico/ui-page/launch";
 import { Probe, probeKey, WriteProbe } from "../api.ts";
+import { Closing } from "./closing.ts";
 import { LayoutStore } from "./layout-store.ts";
 import { fromServerJson } from "./server-file.ts";
 
-export { launchIn, layoutWritten } from "../../launch.ts";
+export { launchIn, pageWritten } from "../../launch.ts";
 export { LayoutStore, type Saved } from "./layout-store.ts";
 export { fromServerJson } from "./server-file.ts";
 
@@ -48,7 +49,8 @@ export const FrontEnd = ({
   readonly importBundle: Page.ImportBundle;
   readonly requests: Queue.Enqueue<Page.OpenRequest>;
 }) =>
-  Layer.mergeAll(probe, writeProbe, LayoutStore.layer(launch)).pipe(
+  Layer.mergeAll(probe, writeProbe, Closing).pipe(
+    Layer.provideMerge(LayoutStore.layer(launch)),
     Layer.provideMerge(
       Page.FrontEnd({
         source: fromServerJson(launch, origin),

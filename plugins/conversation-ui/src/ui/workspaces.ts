@@ -10,6 +10,11 @@ import { Workspace, WorkspaceId, WorkspacesApi } from "@usepico/workspaces/api";
 
 type List = ReadonlyArray<Workspace>;
 
+interface Known {
+  readonly listed: boolean;
+  readonly list: List;
+}
+
 export class Workspaces extends Query.StreamService<Workspaces>()(
   "pico/conversation-ui/Workspaces",
   { success: Schema.Array(Workspace), error: Schema.String, persist: true },
@@ -24,6 +29,9 @@ export class CreateWorkspace extends Command.Service<CreateWorkspace>()(
   },
 ) {}
 
+const withMade = (list: List, workspace: Workspace): List =>
+  list.some(({ id }) => id === workspace.id) ? list : [...list, workspace];
+
 const notCreated = (failed: DaemonFailed) => {
   if (failed.mayHaveRun)
     return "pico did not answer, so the workspace may or may not have been created. Look for it in the list of workspaces before you create it again.";
@@ -34,29 +42,34 @@ const notCreated = (failed: DaemonFailed) => {
 
 // A workspace this window made is in the list from the answer that it was made until the next list of pico,
 // which can be a moment later or come only with the next connection. A list that came before the answer can
-// have it already, as pico has it now.
+// have it already, as pico has it now. Until pico's first list the kept one shows, so a workspace made by then
+// waits for it.
 export const workspaces = Layer.unwrap(
   Effect.gen(function* () {
     const daemon = yield* Daemon;
     const made = yield* PubSub.unbounded<Workspace>();
     const lists = daemon.subscribe(WorkspacesApi.actions.watch, {}).pipe(
       Stream.mapError((failed) => (failed._tag === "Failed" ? failed.message : failed.reason)),
-      Stream.map((list) => () => list),
+      Stream.map((list) => ({ listed, list: early }: Known) => ({
+        listed: true,
+        list: listed ? list : early.reduce(withMade, list),
+      })),
     );
     const additions = Stream.fromPubSub(made).pipe(
-      Stream.map(
-        (workspace) => (list: List) =>
-          list.some(({ id }) => id === workspace.id) ? list : [...list, workspace],
-      ),
+      Stream.map((workspace) => ({ listed, list }: Known) => ({
+        listed,
+        list: withMade(list, workspace),
+      })),
     );
     return Layer.merge(
       Workspaces.toLayer(() =>
         Stream.merge(lists, additions).pipe(
           Stream.scan(
-            (): List => [],
-            (list, change) => change(list),
+            (): Known => ({ listed: false, list: [] }),
+            (known, change) => change(known),
           ),
-          Stream.drop(1),
+          Stream.filter(({ listed }) => listed),
+          Stream.map(({ list }) => list),
         ),
       ),
       CreateWorkspace.toLayer(({ name, projects }) =>

@@ -3,9 +3,12 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as KeyValueStore from "effect/persistence/KeyValueStore";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
+import * as QueryPersistence from "effect/ui/QueryPersistence";
 import { settled } from "@usepico/composer-ui/testing";
 import { s1 } from "@usepico/conversation-ui/testing";
 import { Daemon, type DaemonFailed, Drafts, type FolderDialog } from "@usepico/ui/client";
@@ -26,15 +29,17 @@ const [demo, shop] = [workspace(1, "demo"), workspace(2, "shop")];
 const dom = globalThis as unknown as Window;
 
 // The form for a new workspace, opened from the menu of the page of s1, which has a draft in demo, or as
-// the tree does beside a page that shows no workspace, and what pico was asked to create. pico answers each creation with the next of answers.
+// the tree does beside a page that shows no workspace, and what pico was asked to create. pico answers each
+// creation with the next of answers, and has sent the list listed, or none yet.
 const form = (
   answers: ReadonlyArray<typeof shop.id | DaemonFailed>,
   dialog: FolderDialog | null = null,
   from: "menu" | "tree" = "menu",
+  listed: ReadonlyArray<Workspace> | null = [demo],
 ) =>
   Effect.gen(function* () {
     const double = yield* daemonDouble;
-    const workspaces = yield* SubscriptionRef.make([demo]);
+    const workspaces = yield* SubscriptionRef.make(listed);
     const created: Array<unknown> = [];
     const left = [...answers];
     const daemon = Daemon.of({
@@ -48,7 +53,7 @@ const form = (
       }) as never,
       subscribe: ((action: { readonly name: string }) =>
         action.name === "pico/workspaces/watch"
-          ? SubscriptionRef.changes(workspaces)
+          ? SubscriptionRef.changes(workspaces).pipe(Stream.filter(Predicate.isNotNull))
           : Stream.never) as never,
     });
     const context = yield* Layer.build(memoryDrafts());
@@ -295,6 +300,42 @@ describe("the form for a new workspace", () => {
         yield* settled(() => false);
         expect(window.heading()).toBe("What should we do in website?");
       }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "keeps the workspaces that the device kept while pico has sent no list yet, and adds the one it made to pico's first",
+    () =>
+      Effect.gen(function* () {
+        yield* form([]).pipe(Effect.scoped);
+        const { element, type, create, workspaces, opened, heading } = yield* form(
+          [shop.id],
+          null,
+          "menu",
+          null,
+        );
+        const choices = Effect.gen(function* () {
+          press(element, '[aria-haspopup="menu"]');
+          yield* settled(() => element.querySelector('[role="menu"][data-open]') !== null);
+          return [...element.querySelectorAll('[role="menuitemradio"]')].map(
+            ({ textContent }) => textContent,
+          );
+        });
+        type("Name", "shop");
+        create();
+        yield* settled(() => opened.length > 0);
+        expect(yield* choices).toStrictEqual(["demo"]);
+        yield* SubscriptionRef.set(workspaces, [demo]);
+        yield* settled(() => heading() === "What should we do in shop?");
+        expect(heading()).toBe("What should we do in shop?");
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(
+          Layer.provide(
+            QueryPersistence.layerKvs({ prefix: "device", maxAge: "1 day" }),
+            KeyValueStore.layerMemory,
+          ),
+        ),
+      ),
   );
 
   it.effect(

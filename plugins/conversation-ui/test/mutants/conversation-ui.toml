@@ -865,8 +865,8 @@ catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = 
 [[mutant]]
 id = "conversation-ui: a made workspace stays in the list after pico's list left it out"
 file = 'plugins/conversation-ui/src/ui/workspaces.ts'
-find = 'Stream.map((list) => () => list),'
-replace = 'Stream.map((list) => (last: List) => [...last, ...list]),'
+find = 'list: listed ? list : early.reduce(withMade, list),'
+replace = 'list: early.reduce(withMade, list),'
 catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = "without a folder dialog, as on the phone, takes a typed path alone, and its workspace gets the draft and the focus, before pico's list has it and until a list of pico leaves it out" }
 
 [[mutant]]
@@ -995,3 +995,17 @@ file = 'plugins/conversation-ui/src/ui/workspaces.ts'
 find = 'list.some(({ id }) => id === workspace.id) ? list : [...list, workspace]'
 replace = '[...list.filter(({ id }) => id !== workspace.id), workspace]'
 catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = 'shows the workspace it made as the list of pico that came before the answer has it' }
+
+[[mutant]]
+id = "conversation-ui: a workspace made before pico's first list hides the kept ones"
+file = 'plugins/conversation-ui/src/ui/workspaces.ts'
+find = 'Stream.filter(({ listed }) => listed),'
+replace = 'Stream.filter(({ listed, list }) => listed || list.length > 0),'
+catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = "keeps the workspaces that the device kept while pico has sent no list yet, and adds the one it made to pico's first" }
+
+[[mutant]]
+id = "conversation-ui: a workspace made before pico's first list is not added to it"
+file = 'plugins/conversation-ui/src/ui/workspaces.ts'
+find = 'list: listed ? list : early.reduce(withMade, list),'
+replace = 'list: listed ? list : early.slice(0, 0).reduce(withMade, list),'
+catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = "keeps the workspaces that the device kept while pico has sent no list yet, and adds the one it made to pico's first" }

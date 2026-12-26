@@ -14,3 +14,7 @@ export const jobRetry = Schedule.concat(
   Schedule.spaced(Duration.seconds(5)).pipe(Schedule.upTo({ times: 60 })),
   Schedule.spaced(Duration.seconds(60)),
 );
+export const resumeWait = Duration.sum(
+  launchBound,
+  Duration.sum(Duration.times(jobCallTimeout, 2), Duration.seconds(5)),
+);

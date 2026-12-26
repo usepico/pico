@@ -1,6 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import type { ToolGroup } from "@usepico/tools/api";
+import * as Schema from "effect/Schema";
+import { Action, Actions, Hooks, Plugin } from "@usepico/kernel-api";
+import { type ToolGroup, ToolsApi } from "@usepico/tools/api";
 import { called, resultsIn, said, toolSchemasIn } from "@usepico/pi/testing";
 import {
   ask,
@@ -13,6 +15,62 @@ import {
   warningsInto,
   withKernel,
 } from "../test/tools.ts";
+
+const CallerApi = Plugin.api("acme/caller", {
+  actions: {
+    note: Action.define({
+      description: "Answer the input it got.",
+      input: Schema.Struct({
+        path: Schema.String,
+        call: Schema.optionalKey(Schema.String),
+      }),
+      output: Schema.Struct({ text: Schema.String }),
+    }),
+  },
+});
+
+const callerPlugin = (mode: "eager" | "deferred") => {
+  const inputs: Array<unknown> = [];
+  const definition = Plugin.define(CallerApi, {
+    setup: () =>
+      Effect.gen(function* () {
+        yield* Hooks.on(
+          ToolsApi.hooks.expose,
+          (exposed) =>
+            Effect.succeed({
+              ...exposed,
+              groups: [
+                ...exposed.groups,
+                {
+                  group: "caller",
+                  description: "Notes calls.",
+                  tools: [
+                    {
+                      tool: "note",
+                      action: CallerApi.actions.note.name,
+                      mode,
+                      context: ["call"],
+                      outputField: "text",
+                    },
+                  ],
+                },
+              ],
+            }),
+          { stage: "extend" },
+        );
+        return {
+          note: {
+            run: (input) =>
+              Effect.sync(() => {
+                inputs.push(input);
+                return { text: "noted" };
+              }),
+          },
+        };
+      }),
+  });
+  return { definition, inputs };
+};
 
 const echoGroup = (mode: "eager" | "deferred"): ToolGroup => ({
   group: "echo",
@@ -239,5 +297,64 @@ describe("a tool with context and outputField", () => {
           "the tool hi_text of acme/echo/hi answered no string field text: the model reads its whole output",
         ]);
       }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "fills call with the id of the tool call, replacing the one the model gives, takes it from the tool_run call for a deferred tool, and leaves it out of the schema the model sees",
+    () =>
+      Effect.gen(function* () {
+        const eager = callerPlugin("eager");
+        const { result: entries, bodies } = yield* withKernel(
+          [[called("toolu_1", "note", { path: "a", call: "toolu_evil" })], [said("好")]],
+          [eager.definition],
+          Effect.andThen(ask("note", "/tmp/proj"), until(S1, runEnds(1))),
+        );
+        expect(eager.inputs).toStrictEqual([{ path: "a", call: "toolu_1" }]);
+        expect(toolSchemasIn(bodies[0]).map(({ name, input }) => ({ name, input }))).toStrictEqual([
+          { name: "note", input: pathOnly },
+        ]);
+        expect(toolResults(entries)).toStrictEqual([
+          {
+            call: "toolu_1",
+            failed: false,
+            text: "noted",
+            action: "acme/caller/note",
+            output: {},
+          },
+        ]);
+        const deferred = callerPlugin("deferred");
+        yield* withKernel(
+          [
+            [
+              called("toolu_2", "tool_run", {
+                name: "note",
+                args: { path: "b", call: "toolu_evil" },
+              }),
+            ],
+            [said("好")],
+          ],
+          [deferred.definition],
+          Effect.andThen(ask("note", "/tmp/proj"), until(S1, runEnds(1))),
+        );
+        expect(deferred.inputs).toStrictEqual([{ path: "b", call: "toolu_2" }]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("pico/tools/run leaves call out of the action's input, also one the caller gives", () =>
+    Effect.gen(function* () {
+      const caller = callerPlugin("eager");
+      const { result } = yield* withKernel(
+        [],
+        [caller.definition],
+        Actions.call(ToolsApi.actions.run, {
+          session: S1,
+          cwd: "/tmp/proj",
+          name: "note",
+          input: { path: "c", call: "toolu_evil" },
+        }),
+      );
+      expect(result).toStrictEqual({ text: "noted" });
+      expect(caller.inputs).toStrictEqual([{ path: "c" }]);
+    }).pipe(Effect.scoped),
   );
 });

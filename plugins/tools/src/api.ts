@@ -23,9 +23,9 @@ export const ExposedTool = Schema.Struct({
     }),
   ),
   context: Schema.optionalKey(
-    Schema.Array(Schema.Literals(["cwd", "session"])).annotate({
+    Schema.Array(Schema.Literals(["cwd", "session", "call"])).annotate({
       description:
-        "Input fields pico/tools fills from the tool call, replacing any value the model gave. The action declares each one as an input field of that name, and a caller that runs the action directly fills it itself. The schema the model sees leaves them out.",
+        "Input fields pico/tools fills from the tool call, replacing any value the model gave. The action declares each one as an input field of that name, and a caller that runs the action directly fills it itself. The schema the model sees leaves them out. call is the id of the tool call, which a call through tool_run takes from the tool_run call; pico/tools/run has no tool call, so there call is left out, and an action that lists call declares it optional.",
     }),
   ),
   outputField: Schema.optionalKey(

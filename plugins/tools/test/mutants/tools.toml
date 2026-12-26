@@ -246,8 +246,11 @@ id = "tools: context fields are not filled into the action's input"
 file = 'plugins/tools/src/answer.ts'
 find = '''
     : Object.fromEntries([
-        ...Object.entries(input),
-        ...tool.context.map((field) => [field, value[field]]),
+        ...Object.entries(input).filter(([field]) => !tool.context.some((each) => each === field)),
+        ...tool.context.flatMap((field) => {
+          const value = values[field];
+          return value === undefined ? [] : [[field, value]];
+        }),
       ]);'''
 replace = '''
     : input;'''
@@ -257,10 +260,16 @@ catcher = { test = 'plugins/tools/src/context.test.ts', title = "fills cwd and s
 id = "tools: the cwd and session the model gives win over the session's"
 file = 'plugins/tools/src/answer.ts'
 find = '''
-        ...Object.entries(input),
-        ...tool.context.map((field) => [field, value[field]]),'''
+        ...Object.entries(input).filter(([field]) => !tool.context.some((each) => each === field)),
+        ...tool.context.flatMap((field) => {
+          const value = values[field];
+          return value === undefined ? [] : [[field, value]];
+        }),'''
 replace = '''
-        ...tool.context.map((field) => [field, value[field]]),
+        ...tool.context.flatMap((field) => {
+          const value = values[field];
+          return value === undefined ? [] : [[field, value]];
+        }),
         ...Object.entries(input),'''
 catcher = { test = 'plugins/tools/src/context.test.ts', title = 'as a deferred tool, tool_search shows its schema without cwd and session, and tool_run replaces the cwd and session the model gives and stores the action it ran' }
 
@@ -354,8 +363,8 @@ catcher = { test = 'plugins/tools/src/context.test.ts', title = "ignores a conte
 [[mutant]]
 id = "tools: expose takes no context field session"
 file = 'plugins/tools/src/api.ts'
-find = 'Schema.Array(Schema.Literals(["cwd", "session"]))'
-replace = 'Schema.Array(Schema.Literals(["cwd"]))'
+find = 'Schema.Array(Schema.Literals(["cwd", "session", "call"]))'
+replace = 'Schema.Array(Schema.Literals(["cwd", "call"]))'
 catcher = { test = 'plugins/tools/src/context.test.ts', title = "fills cwd and session into the action's input, shows the model a schema without them, and stores the action and its output without the outputField" }
 
 [[mutant]]
@@ -524,14 +533,22 @@ id = "tools: a tool's input copy drops an own __proto__ key"
 file = 'plugins/tools/src/answer.ts'
 find = '''
     : Object.fromEntries([
-        ...Object.entries(input),
-        ...tool.context.map((field) => [field, value[field]]),
+        ...Object.entries(input).filter(([field]) => !tool.context.some((each) => each === field)),
+        ...tool.context.flatMap((field) => {
+          const value = values[field];
+          return value === undefined ? [] : [[field, value]];
+        }),
       ]);'''
 replace = '''
     : Object.assign(
         {},
         input,
-        Object.fromEntries(tool.context.map((field) => [field, value[field]])),
+        Object.fromEntries(
+          tool.context.flatMap((field) => {
+            const value = values[field];
+            return value === undefined ? [] : [[field, value]];
+          }),
+        ),
       );'''
 catcher = { test = 'plugins/tools/src/run.test.ts', title = 'passes an own __proto__ key of the input to the action, of a tool with context fields and of one without' }
 
@@ -829,3 +846,19 @@ file = 'plugins/tools/src/answer.ts'
 find = 'succeeded(tool, action, outcome.output, warn)'
 replace = 'succeeded(tool, tool.action, outcome.output, warn)'
 catcher = { test = 'plugins/tools/src/resume.test.ts', title = "warns with the resume action's name when its output lacks the outputField" }
+
+[[mutant]]
+id = "tools: a call context field is not filled"
+file = 'plugins/tools/src/answer.ts'
+find = '''
+        call: value.call.id,
+'''
+replace = ''
+catcher = { test = 'plugins/tools/src/context.test.ts', title = "fills call with the id of the tool call, replacing the one the model gives, takes it from the tool_run call for a deferred tool, and leaves it out of the schema the model sees" }
+
+[[mutant]]
+id = "tools: a context field the caller has no value for keeps the one the input gives"
+file = 'plugins/tools/src/answer.ts'
+find = 'Object.entries(input).filter(([field]) => !tool.context.some((each) => each === field)),'
+replace = 'Object.entries(input),'
+catcher = { test = 'plugins/tools/src/context.test.ts', title = "pico/tools/run leaves call out of the action's input, also one the caller gives" }

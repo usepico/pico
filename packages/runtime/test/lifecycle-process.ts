@@ -35,16 +35,19 @@ const daemons = (root: string) => ({
 
 type Daemon = keyof ReturnType<typeof daemons>;
 
-const installed = (root: string, binaries: Built, daemon: Daemon = "plain") =>
+// A built release is copied, since a stage moves the release it gets.
+const installed = (root: string, binaries: Built, daemon: Daemon = "plain", built?: string) =>
   Effect.gen(function* () {
     const home = `${root}/home`;
     const release = `${root}/release`;
     const wait = daemons(root)[daemon];
-    yield* writeFile(
-      `${release}/pico-runtime`,
-      `#!/bin/sh\nshift 4\n${wait}exec "${process.execPath}" "${main}" "$@"\n`,
-    );
-    Bun.spawnSync(["chmod", "+x", `${release}/pico-runtime`]);
+    if (built === undefined) {
+      yield* writeFile(
+        `${release}/pico-runtime`,
+        `#!/bin/sh\nshift 4\n${wait}exec "${process.execPath}" "${main}" "$@"\n`,
+      );
+      Bun.spawnSync(["chmod", "+x", `${release}/pico-runtime`]);
+    } else Bun.spawnSync(["cp", "-cR", built, release]);
     const stage = Bun.spawnSync([binaries.launcher, "stage", "--home", home, release]);
     if (stage.exitCode !== 0) throw new Error(`stage failed: ${stage.stderr.toString()}`);
     return home;
@@ -121,11 +124,11 @@ export const leftRunning = (binaries: Built, home: string) =>
 export const withoutPids = (text: string, home: string) =>
   text.replaceAll(home, "<home>").replaceAll(/pid \d+/gu, "pid <pid>");
 
-export const homeWith = (build: Effect.Effect<Built>, daemon: Daemon = "plain") =>
+export const homeWith = (build: Effect.Effect<Built>, daemon: Daemon = "plain", release?: string) =>
   Effect.gen(function* () {
     const root = yield* tempDir;
     const binaries = yield* build;
-    const home = yield* installed(root, binaries, daemon);
+    const home = yield* installed(root, binaries, daemon, release);
     yield* Effect.addFinalizer(() => leftRunning(binaries, home));
     return {
       root,

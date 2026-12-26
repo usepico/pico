@@ -503,18 +503,39 @@ id = 'start: the plugins that a problem turned off are not listed'
 file = 'packages/runtime/src/lifecycle/start.ts'
 find = 'if (daemon != null) yield* showPluginsOff(target.home, daemon.pid);'
 replace = ''
-catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = 'start lists each plugin that a problem turned off in the start of the daemon that runs, one line each, also when pico runs already and after a restart, and none that pico.toml turns off' }
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = 'start lists each plugin that a problem turned off in the start of the daemon that runs, a line each, and a reason that spans lines on as many, also when pico runs already and after a restart, and none that pico.toml turns off' }
 
 [[mutant]]
-id = 'start: a reason that spans lines breaks the list'
+id = 'start: a reason that spans lines is printed as one line'
 file = 'packages/runtime/src/lifecycle/start.ts'
-find = 'oneLine(reason)'
-replace = 'reason'
-catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = 'start lists each plugin that a problem turned off in the start of the daemon that runs, one line each, also when pico runs already and after a restart, and none that pico.toml turns off' }
+find = 'lines: reasonLines(reason),'
+replace = 'lines: [reason],'
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = 'start lists each plugin that a problem turned off in the start of the daemon that runs, a line each, and a reason that spans lines on as many, also when pico runs already and after a restart, and none that pico.toml turns off' }
 
 [[mutant]]
 id = 'start: an empty list is printed'
 file = 'packages/runtime/src/lifecycle/start.ts'
 find = 'if (plugins.length === 0) return;'
 replace = ''
-catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = 'start lists each plugin that a problem turned off in the start of the daemon that runs, one line each, also when pico runs already and after a restart, and none that pico.toml turns off' }
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = 'start lists each plugin that a problem turned off in the start of the daemon that runs, a line each, and a reason that spans lines on as many, also when pico runs already and after a restart, and none that pico.toml turns off' }
+
+[[mutant]]
+id = 'runtime: daemon needs --restricted'
+file = 'packages/runtime/src/main.ts'
+find = 'Flag.withDefault(false),'
+replace = ''
+catcher = { test = 'packages/runtime/src/start-check.large.test.ts', harness = 'vitest-large', title = "runs again with only pico's own plugins, which lists the user plugins as off with the problem, loads none of them, and a restart after the fix starts them all, without a second restricted start" }
+
+[[mutant]]
+id = 'runtime: daemon ignores --restricted'
+file = 'packages/runtime/src/main.ts'
+find = 'run.daemon(home, restricted)'
+replace = 'run.daemon(home, false)'
+catcher = { test = 'packages/runtime/src/start-check.large.test.ts', harness = 'vitest-large', title = "runs again with only pico's own plugins, which lists the user plugins as off with the problem, loads none of them, and a restart after the fix starts them all, without a second restricted start" }
+
+[[mutant]]
+id = 'start: plugins that share a reason are listed one by one'
+file = 'packages/runtime/src/lifecycle/start.ts'
+find = 'Map.groupBy(plugins, ({ reason }) => reason)'
+replace = 'Map.groupBy(plugins, ({ package: pkg }) => pkg)'
+catcher = { test = 'packages/runtime/src/start-check.large.test.ts', harness = 'vitest-large', title = "runs again with only pico's own plugins, which lists the user plugins as off with the problem, loads none of them, and a restart after the fix starts them all, without a second restricted start" }

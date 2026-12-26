@@ -62,23 +62,15 @@ catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vites
 [[mutant]]
 id = 'daemon: a clean shutdown prints its interrupt'
 file = 'packages/daemon/src/exit-code.ts'
-find = '''
-  Cause.hasInterruptsOnly(cause)
-    ? Effect.void
-    : Console.error'''
-replace = '''
-  Console.error'''
+find = 'if (Cause.hasInterruptsOnly(cause)) return Effect.void;'
+replace = ''
 catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'shuts down on SIGTERM: exits 0, removes server.json, stops listening and frees the home for the next daemon' }
 
 [[mutant]]
 id = 'daemon: a broken pico.toml exits 1'
 file = 'packages/daemon/src/exit-code.ts'
-find = '''
-      ? ExitCode.badConfig
-'''
-replace = '''
-      ? 1
-'''
+find = '? ExitCode.badConfig'
+replace = '? 1'
 catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, keeping a reason that spans lines on its line, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home or its page/ cannot be made' }
 
 [[mutant]]
@@ -91,14 +83,8 @@ catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vites
 [[mutant]]
 id = 'daemon: every other failure exits 78'
 file = 'packages/daemon/src/exit-code.ts'
-find = '''
-        ? ExitCode.badConfig
-        : ExitCode.failure;
-'''
-replace = '''
-        ? ExitCode.badConfig
-        : ExitCode.badConfig;
-'''
+find = ': ExitCode.failure;'
+replace = ': ExitCode.badConfig;'
 catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, keeping a reason that spans lines on its line, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home or its page/ cannot be made' }
 
 [[mutant]]
@@ -113,8 +99,8 @@ catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vites
 [[mutant]]
 id = 'daemon: a reason keeps its line breaks on stderr'
 file = 'packages/daemon/src/exit-code.ts'
-find = '${oneLine(reason(Cause.squash(cause)))}'
-replace = '${reason(Cause.squash(cause))}'
+find = '${oneLine(reason(failure))}'
+replace = '${reason(failure)}'
 catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, keeping a reason that spans lines on its line, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home or its page/ cannot be made' }
 
 [[mutant]]
@@ -385,3 +371,38 @@ file = 'packages/daemon/src/plugins-off.ts'
 find = ' && status.problem'
 replace = ''
 catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = 'start lists each plugin that a problem turned off in the start of the daemon that runs, one line each, also when pico runs already and after a restart, and none that pico.toml turns off' }
+
+[[mutant]]
+id = 'daemon: a refused start exits 1'
+file = 'packages/daemon/src/exit-code.ts'
+find = '? ExitCode.startRefused'
+replace = '? 1'
+catcher = { test = 'packages/runtime/src/start-check.large.test.ts', harness = 'vitest-large', title = "runs again with only pico's own plugins, which lists the user plugins as off with the problem, loads none of them, and a restart after the fix starts them all, without a second restricted start" }
+
+[[mutant]]
+id = 'daemon: a refused start hands no problems to the restricted start'
+file = 'packages/daemon/src/daemon.ts'
+find = 'defect instanceof Host.StartRefused ? writeRefusal(home, defect.problems) : Effect.void'
+replace = 'Effect.void'
+catcher = { test = 'packages/runtime/src/start-check.large.test.ts', harness = 'vitest-large', title = "runs again with only pico's own plugins, which lists the user plugins as off with the problem, loads none of them, and a restart after the fix starts them all, without a second restricted start" }
+
+[[mutant]]
+id = 'daemon: daemon --restricted loads the user plugins'
+file = 'packages/daemon/src/daemon.ts'
+find = 'options.restricted ? yield* withoutUserPlugins(home) : undefined'
+replace = 'undefined'
+catcher = { test = 'packages/runtime/src/start-check.large.test.ts', harness = 'vitest-large', title = "runs again with only pico's own plugins, which lists the user plugins as off with the problem, loads none of them, and a restart after the fix starts them all, without a second restricted start" }
+
+[[mutant]]
+id = 'daemon: a newer refusal that cannot be written leaves the older one'
+file = 'packages/daemon/src/start-refused.ts'
+find = 'yield* fs.remove(file, { force: true });'
+replace = ''
+catcher = { test = 'packages/daemon/src/start-refused.test.ts', title = "never show an older refusal's problems when the newer one cannot be written" }
+
+[[mutant]]
+id = 'daemon: the reason runs the problems together'
+file = 'packages/daemon/src/start-refused.ts'
+find = '...problems.map(({ message }) => bullet(message)),'
+replace = 'bullet(problems.map(({ message }) => message).join("; ")),'
+catcher = { test = 'packages/daemon/src/start-refused.test.ts', title = "are the reason, one line each, with how to try again, and a newer refusal replaces them" }

@@ -7,6 +7,7 @@
     "./api": "./src/api.ts",
     "./exit-code": "./src/exit-code.ts",
     "./plugin": "./src/restart.ts",
+    "./start-refused": "./src/start-refused.ts",
     "./plugins-off": "./src/plugins-off.ts"
   },
   "dependencies": {
@@ -14,5 +15,8 @@
     "@usepico/kernel-api": "workspace:*",
     "@usepico/page-build": "workspace:*",
     "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/platform-bun": "catalog:"
   }
 }

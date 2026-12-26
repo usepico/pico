@@ -340,3 +340,24 @@ replace = '''
         yield* Effect.logInfo(`${plugin.name} set up in ${(yield* Clock.currentTimeMillis) - since} ms`);
 '''
 catcher = { test = 'packages/kernel/src/boot/setup.test.ts', title = 'that ends, on or failed, logs once at Info how long it took, naming its plugin; a setup past its deadline or a plugin turned off before its setup logs no time' }
+
+[[mutant]]
+id = 'kernel: a problem found by start-check does not refuse the start'
+file = 'packages/kernel/src/boot/boot.ts'
+find = 'if (problems.length > 0) return yield* Effect.die(new StartRefused({ problems }));'
+replace = ''
+catcher = { test = 'packages/kernel/src/boot/start-check.test.ts', title = 'refuses the start with every problem in handler order, runs no started handler and cleans up every setup' }
+
+[[mutant]]
+id = 'kernel: start-check runs no handler'
+file = 'packages/kernel/src/boot/boot.ts'
+find = 'registry.handlers(KernelApi.hooks["start-check"].name),'
+replace = '[],'
+catcher = { test = 'packages/kernel/src/boot/start-check.test.ts', title = 'refuses the start with every problem in handler order, runs no started handler and cleans up every setup' }
+
+[[mutant]]
+id = 'kernel: a start-check handler that fails ends the start'
+file = 'packages/kernel/src/boot/boot.ts'
+find = 'onFailure: KernelApi.hooks["start-check"].onFailure,'
+replace = 'onFailure: "fail" as const,'
+catcher = { test = 'packages/kernel/src/boot/start-check.test.ts', title = 'starts when no handler reports a problem, also when another handler fails, and runs started once after it' }

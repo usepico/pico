@@ -37,15 +37,15 @@ replace = '*slot = Some(path);'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_home_through_a_symlink_and_dot_dot_is_the_one_the_runtime_resolves_lexically' }
 
 [[mutant]]
-id = 'stage takes a second file in place of the first'
+id = 'stage takes a second release in place of the first'
 file = 'packages/launcher/src/args.rs'
-find = '(Mode::Stage, _) if file.is_none() => {'
+find = '(Mode::Stage, _) if release.is_none() => {'
 replace = '(Mode::Stage, _) => {'
 catcher = { test = 'packages/launcher/src/args.rs', harness = 'nextest', title = 'args::tests::usage_errors_name_the_argument' }
 
 [[mutant]]
-id = 'a relative stage file is passed on as given'
+id = 'a relative release is passed on as given'
 file = 'packages/launcher/src/args.rs'
-find = 'file = Some(std::path::absolute(&arg).map_err(|error| {'
-replace = 'file = Some(Ok::<_, std::io::Error>(PathBuf::from(&arg)).map_err(|error| {'
-catcher = { test = 'packages/launcher/src/args.rs', harness = 'nextest', title = 'args::tests::stage_takes_a_file_relative_to_the_working_directory_and_its_own_timing_flags' }
+find = 'release = Some(std::path::absolute(&arg).map_err(|error| {'
+replace = 'release = Some(Ok::<_, std::io::Error>(PathBuf::from(&arg)).map_err(|error| {'
+catcher = { test = 'packages/launcher/src/args.rs', harness = 'nextest', title = 'args::tests::stage_takes_a_release_relative_to_the_working_directory_and_its_own_timing_flags' }

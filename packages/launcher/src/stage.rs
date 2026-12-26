@@ -1,8 +1,8 @@
 use std::{
     fs::{self, File},
-    io::{self, Read},
-    path::{Path, PathBuf},
-    process::{self, Child, Command, Stdio},
+    io::Read,
+    path::Path,
+    process::{Child, Stdio},
     sync::mpsc,
     thread,
     time::{Duration, Instant},
@@ -12,17 +12,13 @@ use crate::{
     args::Stage,
     daemon,
     exit::{self, Ended},
-    home::{Home, RUNTIME},
-    launch_json::{self, Error, Staged, State, Version},
-    lock, versions,
+    home::Home,
+    launch_json::{self, Error, Staged, Version},
+    lock, release, versions,
 };
 
 pub const SELF_CHECK_TIMEOUT: Duration = Duration::from_secs(30);
-const COPY_TIME: Duration = Duration::from_secs(30);
-pub const STAGE_WAIT: Duration = COPY_TIME
-    .saturating_add(SELF_CHECK_TIMEOUT)
-    .saturating_add(launch_json::LOCK_WAIT);
-const TEMP_PREFIX: &str = ".stage-";
+pub const STAGE_WAIT: Duration = SELF_CHECK_TIMEOUT.saturating_add(launch_json::LOCK_WAIT);
 const VERSION_BYTES: u64 = 4096;
 const POLL: Duration = Duration::from_millis(10);
 
@@ -60,73 +56,29 @@ pub fn run(stage: Stage) -> u8 {
     }
 }
 
-enum Decision {
-    AlreadyCurrent,
-    AlreadyStaged,
-    Refuse(&'static str),
-    Install,
-}
-
-fn decide(state: &State, version: &Version, same_bytes: bool) -> Decision {
-    let is = |slot: Option<&Version>| slot == Some(version);
-    if is(state.current.as_ref()) {
-        return if same_bytes {
-            Decision::AlreadyCurrent
-        } else {
-            Decision::Refuse("current")
-        };
-    }
-    if is(state.running.as_ref()) && !same_bytes {
-        return Decision::Refuse("running");
-    }
-    if is(state.staged.as_ref().map(|staged| &staged.version)) && same_bytes {
-        return Decision::AlreadyStaged;
-    }
-    Decision::Install
-}
-
+// A version's name covers what is in it, so a release already in versions/ is the one being staged.
 fn stage(stage: &Stage) -> Result<String, Failure> {
     let home = Home::new(stage.home.clone());
     let state_dir = home.state();
     fs::create_dir_all(&state_dir).map_err(launch_json::io_error(&state_dir))?;
     let _one_stage = one_stage(&home, stage.stage_wait)?;
-    remove_leftovers(&state_dir);
-    let copy = Temp::copy(&stage.file, &state_dir)?;
-    let version = self_check(
-        &copy.path,
-        &stage.file,
-        home.root(),
-        stage.self_check_timeout,
-    )?;
-    let target = home.runtime(&version);
+    let version = self_check(&stage.release, home.root(), stage.self_check_timeout)?;
 
     let lock = launch_json::lock(&home, stage.lock_wait)?;
+    for error in versions::finish_removals(&home) {
+        eprintln!("pico-launcher: {error}");
+    }
     let mut state = launch_json::read(&home)?.unwrap_or_default();
     let launcher = lock::held(&home.lock()).map_err(launch_json::io_error(&home.lock()))?;
     if !launcher {
         state.running = None;
     }
-    let same_bytes = same_bytes(&copy.path, &target).map_err(launch_json::io_error(&target))?;
-    match decide(&state, &version, same_bytes) {
-        Decision::AlreadyCurrent => return Ok(format!("{version} is already current")),
-        Decision::AlreadyStaged => return Ok(format!("{version} is already staged")),
-        Decision::Refuse(slot) => {
-            return Err(rejected(format!(
-                "{version} is the {slot} version and {} holds different bytes; not replacing it",
-                target.display()
-            )));
-        }
-        Decision::Install => {}
+    place(&home, &stage.release, &version)?;
+    if state.current.as_ref() == Some(&version) {
+        return Ok(format!("{version} is already current"));
     }
-    if !same_bytes {
-        let mut unnamed = state.clone();
-        unnamed.staged.take_if(|staged| staged.version == version);
-        unnamed.previous.take_if(|previous| *previous == version);
-        if unnamed != state {
-            lock.write(&unnamed)?;
-            state = unnamed;
-        }
-        copy.rename_to(&target)?;
+    if state.staged.as_ref().map(|staged| &staged.version) == Some(&version) {
+        return Ok(format!("{version} is already staged"));
     }
     if state.current.is_none() {
         state.current = Some(version.clone());
@@ -147,6 +99,27 @@ fn stage(stage: &Stage) -> Result<String, Failure> {
     Ok(format!("staged {version}"))
 }
 
+// The rename puts the whole release in place at once, so versions/ never holds a part of one.
+fn place(home: &Home, release: &Path, version: &Version) -> Result<(), Failure> {
+    let target = home.version(version);
+    if target
+        .try_exists()
+        .map_err(launch_json::io_error(&target))?
+    {
+        return Ok(());
+    }
+    let versions = home.versions();
+    fs::create_dir_all(&versions).map_err(launch_json::io_error(&versions))?;
+    fs::rename(release, &target).map_err(|error| {
+        Error::Io(format!(
+            "could not move {} to {}: {error}",
+            release.display(),
+            target.display()
+        ))
+        .into()
+    })
+}
+
 fn one_stage(home: &Home, wait: Duration) -> Result<File, Failure> {
     let path = home.stage_lock();
     match lock::exclusive(&path, wait) {
@@ -163,46 +136,10 @@ fn one_stage(home: &Home, wait: Duration) -> Result<File, Failure> {
     }
 }
 
-fn remove_leftovers(state_dir: &Path) {
-    let entries = match fs::read_dir(state_dir) {
-        Ok(entries) => entries,
-        Err(error) => {
-            eprintln!("pico-launcher: {}: {error}", state_dir.display());
-            return;
-        }
-    };
-    for entry in entries.flatten() {
-        if !entry
-            .file_name()
-            .as_encoded_bytes()
-            .starts_with(TEMP_PREFIX.as_bytes())
-        {
-            continue;
-        }
-        let path = entry.path();
-        match fs::remove_file(&path) {
-            Err(error) if error.kind() != io::ErrorKind::NotFound => {
-                eprintln!(
-                    "pico-launcher: could not remove {}: {error}",
-                    path.display()
-                );
-            }
-            _ => {}
-        }
-    }
-}
-
-fn self_check(
-    program: &Path,
-    file: &Path,
-    home: &Path,
-    timeout: Duration,
-) -> Result<Version, Failure> {
-    let fail = |why: String| rejected(format!("{}: {why}", file.display()));
-    let mut command = Command::new(program);
+fn self_check(release: &Path, home: &Path, timeout: Duration) -> Result<Version, Failure> {
+    let fail = |why: String| rejected(format!("{}: {why}", release.display()));
+    let mut command = release::command(release, home);
     command
-        .arg("--home")
-        .arg(home)
         .arg("version")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -278,75 +215,4 @@ fn kill_tree(child: &mut Child) {
 fn kill_tree(child: &mut Child) {
     let _ = child.kill();
     let _ = child.wait();
-}
-
-fn same_bytes(file: &Path, target: &Path) -> io::Result<bool> {
-    let mut installed = match File::open(target) {
-        Ok(installed) => installed,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
-        Err(error) => return Err(error),
-    };
-    let mut candidate = File::open(file)?;
-    let mut left = candidate.metadata()?.len();
-    if installed.metadata()?.len() != left {
-        return Ok(false);
-    }
-    let mut ours = vec![0; 1 << 16];
-    let mut theirs = vec![0; 1 << 16];
-    while left > 0 {
-        let chunk = usize::try_from(left.min(1 << 16)).unwrap_or(1 << 16);
-        candidate.read_exact(&mut ours[..chunk])?;
-        installed.read_exact(&mut theirs[..chunk])?;
-        if ours[..chunk] != theirs[..chunk] {
-            return Ok(false);
-        }
-        left -= chunk as u64;
-    }
-    Ok(true)
-}
-
-struct Temp {
-    path: PathBuf,
-}
-
-impl Temp {
-    fn copy(file: &Path, dir: &Path) -> Result<Self, Failure> {
-        let temp = Self {
-            path: dir.join(format!("{TEMP_PREFIX}{}.{RUNTIME}", process::id())),
-        };
-        let copied = || -> io::Result<()> {
-            let mut source = File::open(file)?;
-            let mut copy = File::create(&temp.path)?;
-            io::copy(&mut source, &mut copy)?;
-            copy.set_permissions(source.metadata()?.permissions())?;
-            copy.sync_all()
-        };
-        copied().map_err(|error| {
-            Failure::from(Error::Io(format!(
-                "could not copy {} to {}: {error}",
-                file.display(),
-                temp.path.display()
-            )))
-        })?;
-        Ok(temp)
-    }
-
-    fn rename_to(self, target: &Path) -> Result<(), Failure> {
-        if let Some(dir) = target.parent() {
-            fs::create_dir_all(dir).map_err(launch_json::io_error(dir))?;
-        }
-        fs::rename(&self.path, target).map_err(|error| {
-            Failure::from(Error::Io(format!(
-                "could not move {} to {}: {error}",
-                self.path.display(),
-                target.display()
-            )))
-        })
-    }
-}
-
-impl Drop for Temp {
-    fn drop(&mut self) {
-        let _ = fs::remove_file(&self.path);
-    }
 }

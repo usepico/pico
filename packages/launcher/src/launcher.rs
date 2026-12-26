@@ -15,7 +15,7 @@ use crate::{
     lock,
     policy::{Backoff, Timing},
     record::{self, DaemonFacts, Record},
-    signals, versions,
+    release, signals, versions,
 };
 
 const MAX_ATTEMPTS: u32 = 3;
@@ -229,9 +229,9 @@ impl Launcher {
             Err(error) => return Continue(self.retry_later(&error.to_string())),
         };
         self.launches += 1;
-        let program = self.home.runtime(&version);
+        let release = self.home.version(&version);
         match Daemon::spawn(
-            &program,
+            &release,
             self.home.root(),
             self.launches,
             &self.events,
@@ -262,7 +262,10 @@ impl Launcher {
             }
             Err(error) => {
                 self.log(&version, &Entry::SpawnFailed { attempt });
-                let why = format!("could not start {}: {error}", program.display());
+                let why = format!(
+                    "could not start {}: {error}",
+                    release::runtime(&release).display()
+                );
                 if is_last(attempt) {
                     self.output.note(format!("pico-launcher: {why}"));
                     return self.roll_back_now();

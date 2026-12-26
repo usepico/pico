@@ -1,0 +1,50 @@
+[[mutant]]
+id = 'the daemon starts from a misnamed runtime'
+file = 'packages/launcher/src/release.rs'
+find = '"pico-runtime"'
+replace = '"pico-daemon"'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'the_current_version_starts_with_the_absolute_home_and_its_output_reaches_the_launcher' }
+
+[[mutant]]
+id = 'a release reads the .env of the working directory'
+file = 'packages/launcher/src/release.rs'
+find = '''
+        .arg("--no-env-file")
+'''
+replace = ''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'the_current_version_starts_with_the_absolute_home_and_its_output_reaches_the_launcher' }
+
+[[mutant]]
+id = 'a release runs with the bunfig.toml of the working directory'
+file = 'packages/launcher/src/release.rs'
+find = '''
+        .arg(flag("--config=", "bunfig.toml"))
+'''
+replace = ''
+catcher = { test = 'packages/launcher/tests/pico.rs', title = 'the_current_version_runs_with_the_home_and_the_arguments_and_its_output_and_exit_code_pass_through' }
+
+[[mutant]]
+id = 'a release runs without its tsconfig.json'
+file = 'packages/launcher/src/release.rs'
+find = '''
+        .arg(flag("--tsconfig-override=", "tsconfig.json"))
+'''
+replace = ''
+catcher = { test = 'packages/launcher/tests/pico.rs', title = 'the_current_version_runs_with_the_home_and_the_arguments_and_its_output_and_exit_code_pass_through' }
+
+[[mutant]]
+id = 'a release is told no home'
+file = 'packages/launcher/src/release.rs'
+find = '''
+        .arg("--home")
+        .arg(home)
+'''
+replace = ''
+catcher = { test = 'packages/launcher/tests/pico.rs', title = 'the_current_version_runs_with_the_home_and_the_arguments_and_its_output_and_exit_code_pass_through' }
+
+[[mutant]]
+id = "Bun keeps a release's transpile cache outside the home"
+file = 'packages/launcher/src/release.rs'
+find = '"BUN_RUNTIME_TRANSPILER_CACHE_PATH"'
+replace = '"PICO_CACHE"'
+catcher = { test = 'packages/launcher/tests/pico.rs', title = 'the_runtime_keeps_its_transpile_cache_in_the_home' }

@@ -1,7 +1,7 @@
 use std::{
     io::{self, BufRead, BufReader, Read, Write},
     path::Path,
-    process::{Child, ChildStdin, Command, ExitStatus, Stdio},
+    process::{Child, ChildStdin, ExitStatus, Stdio},
     sync::{
         Arc,
         atomic::{AtomicUsize, Ordering},
@@ -11,7 +11,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crate::launcher::Event;
+use crate::{launcher::Event, release};
 
 pub use platform::contain;
 
@@ -105,15 +105,13 @@ pub struct Daemon {
 
 impl Daemon {
     pub fn spawn(
-        program: &Path,
+        release: &Path,
         home: &Path,
         launch: u64,
         events: &Sender<Event>,
         output: &Output,
     ) -> io::Result<Self> {
-        let mut child = Command::new(program)
-            .arg("--home")
-            .arg(home)
+        let mut child = release::command(release, home)
             .arg("daemon")
             .env("PICO_LAUNCHER_PID", std::process::id().to_string())
             .stdin(Stdio::piped())

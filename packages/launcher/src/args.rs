@@ -3,7 +3,7 @@ use std::{ffi::OsString, path::PathBuf, time::Duration};
 use crate::{home::lexically_normal, launch_json, policy::Timing, stage};
 
 pub const USAGE: &str = "usage: pico-launcher --home <dir> [--log-file <file>]
-   or: pico-launcher stage --home <dir> <file>
+   or: pico-launcher stage --home <dir> <release>
    or: pico-launcher status --home <dir>";
 
 #[derive(Debug, PartialEq)]
@@ -22,7 +22,7 @@ pub enum Command {
 #[derive(Debug, PartialEq)]
 pub struct Stage {
     pub home: PathBuf,
-    pub file: PathBuf,
+    pub release: PathBuf,
     pub self_check_timeout: Duration,
     pub lock_wait: Duration,
     pub stage_wait: Duration,
@@ -53,7 +53,7 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String
     }
     let mut home = None;
     let mut log_file = None;
-    let mut file = None;
+    let mut release = None;
     let mut timing = Timing::default();
     let mut self_check_timeout = stage::SELF_CHECK_TIMEOUT;
     let mut lock_wait = launch_json::LOCK_WAIT;
@@ -80,9 +80,9 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String
             (_, other) if other.starts_with('-') => {
                 return Err(format!("unknown option '{other}'"));
             }
-            (Mode::Stage, _) if file.is_none() => {
-                file = Some(std::path::absolute(&arg).map_err(|error| {
-                    format!("argument '<file>' {}: {error}", arg.to_string_lossy())
+            (Mode::Stage, _) if release.is_none() => {
+                release = Some(std::path::absolute(&arg).map_err(|error| {
+                    format!("argument '<release>' {}: {error}", arg.to_string_lossy())
                 })?);
                 continue;
             }
@@ -123,7 +123,7 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String
         Mode::Status => Command::Status { home },
         Mode::Stage => Command::Stage(Stage {
             home,
-            file: file.ok_or("missing required argument '<file>'")?,
+            release: release.ok_or("missing required argument '<release>'")?,
             self_check_timeout,
             lock_wait,
             stage_wait,
@@ -225,17 +225,17 @@ mod tests {
     }
 
     #[test]
-    fn stage_takes_a_file_relative_to_the_working_directory_and_its_own_timing_flags() {
+    fn stage_takes_a_release_relative_to_the_working_directory_and_its_own_timing_flags() {
         let cwd = std::env::current_dir().unwrap();
         let ms = Duration::from_millis;
         assert_eq!(
-            parsed(&["stage", "--home", "/h", "build/pico-runtime"]),
+            parsed(&["stage", "--home", "/h", "build/release"]),
             Ok(Command::Stage(Stage {
                 home: std::path::absolute("/h").unwrap(),
-                file: cwd.join("build/pico-runtime"),
+                release: cwd.join("build/release"),
                 self_check_timeout: Duration::from_secs(30),
                 lock_wait: Duration::from_secs(10),
-                stage_wait: Duration::from_secs(70),
+                stage_wait: Duration::from_secs(40),
             }))
         );
         assert_eq!(
@@ -253,7 +253,7 @@ mod tests {
             ]),
             Ok(Command::Stage(Stage {
                 home: std::path::absolute("/h").unwrap(),
-                file: std::path::absolute("/f").unwrap(),
+                release: std::path::absolute("/f").unwrap(),
                 self_check_timeout: ms(1),
                 lock_wait: ms(2),
                 stage_wait: ms(3),
@@ -297,7 +297,7 @@ mod tests {
             ),
             (
                 &["stage", "--home", "/a"],
-                "missing required argument '<file>'",
+                "missing required argument '<release>'",
             ),
             (&["stage", "/f"], "missing required option '--home'"),
             (

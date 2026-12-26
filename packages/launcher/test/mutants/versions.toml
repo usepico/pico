@@ -2,7 +2,34 @@
 id = 'a promotion removes the versions it keeps'
 file = 'packages/launcher/src/versions.rs'
 find = '''
-        .filter(|version| !keep.holds(version))
+            .filter(|version| !keep.holds(version))
 '''
 replace = ''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_staged_version_starts_at_the_next_spawn_and_is_promoted_after_a_stable_run' }
+
+[[mutant]]
+id = 'a version is deleted under its own name'
+file = 'packages/launcher/src/versions.rs'
+find = '''
+    match fs::rename(&dir, &removed) {
+        Ok(()) => delete(&removed),
+'''
+replace = '''
+    match Ok::<(), io::Error>(()) {
+        Ok(()) => delete(&dir),
+'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_version_is_renamed_to_what_no_version_is_called_before_its_files_go' }
+
+[[mutant]]
+id = 'the launcher leaves the removal a killed process began'
+file = 'packages/launcher/src/versions.rs'
+find = 'let mut errors = finish_removals(home);'
+replace = 'let mut errors: Vec<String> = Vec::new();'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_version_is_renamed_to_what_no_version_is_called_before_its_files_go' }
+
+[[mutant]]
+id = "a directory of the user's that ends like a removal is deleted"
+file = 'packages/launcher/src/versions.rs'
+find = '                .is_some_and(|version| Version::parse(version).is_ok())'
+replace = '                .is_some()'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'stage_finishes_the_removal_a_killed_process_left_and_leaves_other_names_alone' }

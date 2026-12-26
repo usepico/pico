@@ -9,7 +9,7 @@ use std::{
 use pico_launcher::{
     exit,
     home::{self, Home},
-    status,
+    release, status,
 };
 
 #[cfg(unix)]
@@ -58,7 +58,8 @@ fn prepare(args: impl Iterator<Item = OsString>) -> Result<(PathBuf, Command), F
             format!("no version is installed in {}", home.root().display()),
         )
     })?;
-    let runtime = home.runtime(&version);
+    let release = home.version(&version);
+    let runtime = release::runtime(&release);
     match fs::metadata(&runtime) {
         Ok(_) => {}
         Err(error)
@@ -78,8 +79,8 @@ fn prepare(args: impl Iterator<Item = OsString>) -> Result<(PathBuf, Command), F
         }
         Err(error) => return Err(failed(&runtime, error)),
     }
-    let mut command = Command::new(&runtime);
-    command.arg("--home").arg(home.root()).args(rest);
+    let mut command = release::command(&release, home.root());
+    command.args(rest);
     match launcher() {
         Some(launcher) => command.env("PICO_LAUNCHER", launcher),
         None => command.env_remove("PICO_LAUNCHER"),

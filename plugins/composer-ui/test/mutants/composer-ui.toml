@@ -700,3 +700,17 @@ file = 'plugins/composer-ui/src/ui/composer.ts'
 find = 'draft.start === null ? undefined : ""'
 replace = 'undefined'
 catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = "a message field asks for the focus only while pico does not have the session" }
+
+[[mutant]]
+id = "composer-ui: a draft goes back to pico's workspace without a word"
+file = 'plugins/composer-ui/src/ui/starting.ts'
+find = 'message.state._tag === "Sending" ? message : { ...message, state: inOther }'
+replace = 'message'
+catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = "says that pico has its session in another workspace than the one chosen meanwhile, also when nobody retried, and then goes there" }
+
+[[mutant]]
+id = "composer-ui: a message on its way is shown as failed when the one before it fails"
+file = 'plugins/composer-ui/src/ui/starting.ts'
+find = 'message.state._tag === "Sending" ? message : { ...message, state: inOther }'
+replace = '({ ...message, state: inOther })'
+catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = "says so of the message it failed for, and not of one sent after it that is still on its way" }

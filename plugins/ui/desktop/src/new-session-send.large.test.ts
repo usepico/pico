@@ -151,6 +151,43 @@ layer(Layer.mergeAll(BuiltTestApp.layer, FirstParty.layer), {
   );
 
   it.effect(
+    "goes to the workspace pico has its session in, and says so, when the user chose another one before the window heard of the session",
+    () =>
+      Effect.gen(function* () {
+        const { home } = yield* twoWorkspaces;
+        const window = yield* launch(home.home, yield* tempDir);
+        const pico = yield* betweenPico(window);
+        yield* showSidebarTree(window);
+        yield* pressNew(window);
+        yield* chooseModel(window, "fable");
+        yield* typeMessage(window, "hello");
+        yield* pico.cutAfter("pico/loop/create");
+        yield* pico.hold("pico/loop/create");
+        yield* send(window);
+        yield* settled(pico.waiting, (waiting) => waiting === 1);
+        yield* Effect.andThen(pico.release, pico.hold("pico/workspaces/open"));
+        yield* settled(pico.waiting, (waiting) => waiting === 1);
+        expect((yield* unsentLines(window))[1]).toBe("hello");
+        yield* promise(() => newPage(window).workspace.selectOption({ label: "site" }));
+        yield* settled(pico.waiting, (waiting) => waiting === 2);
+        yield* pico.release;
+        const conversation = started(window);
+        const unsent = conversation.getByLabel("Unsent message");
+        yield* promise(() => unsent.waitFor());
+        expect(yield* texts(unsent.locator("p"))).toStrictEqual([
+          "Sending failed: pico already put this session in the workspace shown now. Retry sends it there.",
+          "hello",
+        ]);
+        yield* settled(rowsOf(window), ([demo]) => demo?.[1] === "session");
+        expect(yield* rowsOf(window)).toStrictEqual([["demo", "session"], ["site"]]);
+        yield* click(unsent, "Retry");
+        yield* promise(() => conversation.getByText(replyTo("hello")).waitFor());
+        expect(yield* sessionsOf(home.home)).toStrictEqual(["demo | claude-fable-5 | hello +0"]);
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
     "says that its workspace was archived, and goes to another one the user then chooses",
     () =>
       Effect.gen(function* () {

@@ -215,6 +215,72 @@ describe("the first message of a session pico does not have", () => {
         expect(pico.sent).toMatchObject([{ id, text: "hello" }]);
       }).pipe(Effect.scoped),
   );
+
+  it.effect(
+    "says that pico has its session in another workspace than the one chosen meanwhile, also when nobody retried, and then goes there",
+    () =>
+      Effect.gen(function* () {
+        const message = (last: string, text: string, state: DraftMessageState) => ({
+          id: InputId.make(`01KDVDNAZ9GMVY4WD7SY5WV00${last}`),
+          text,
+          images: [],
+          state,
+        });
+        const lost = DraftMessageState.Failed({ reason: "lost the connection to pico/server" });
+        const draft = newDraft(s, "");
+        const pico = yield* picoWith([
+          {
+            ...draft,
+            start: { workspace: q, model: fable },
+            messages: [
+              message("1", "first", lost),
+              message("2", "second", DraftMessageState.Interrupted()),
+            ],
+          },
+        ]);
+        const { element } = yield* pico.window.show(s);
+        pico.sessions.set(s, { workspace: p, model: fable });
+        yield* pico.list(s);
+        yield* settled(() => pico.calls.includes("create"));
+        yield* idle;
+        const why =
+          "Sending failed: pico already put this session in the workspace shown now. Retry sends it there.";
+        expect(unsent(element).map(({ lines }) => lines)).toStrictEqual([
+          [why, "first"],
+          [why, "second"],
+        ]);
+        expect((yield* pico.drafts.of(s)).start).toBeNull();
+        expect(pico.sent).toStrictEqual([]);
+        click(element, '[aria-label="Unsent message"] button');
+        yield* settled(() => pico.sent.length === 1);
+        expect(pico.sent).toMatchObject([{ session: s, text: "first" }]);
+        expect(pico.sessions.get(s)).toStrictEqual({ workspace: p, model: fable });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "says so of the message it failed for, and not of one sent after it that is still on its way",
+    () =>
+      Effect.gen(function* () {
+        const pico = yield* picoWith([newDraft(s, "first")]);
+        pico.sessions.set(s, { workspace: q });
+        const { element, field } = yield* pico.window.show(s);
+        const [open, create] = [yield* pico.hold("open"), yield* pico.hold("create")];
+        pressEnter(field, {});
+        typeInto(field, "second");
+        pressEnter(field, {});
+        yield* settled(() => pico.calls.length === 1);
+        yield* open;
+        yield* settled(() => pico.calls.includes("create"));
+        yield* idle;
+        expect(unsent(element).map(({ lines }) => lines[1])).toStrictEqual(["first"]);
+        const states = (yield* pico.drafts.of(s)).messages.map(({ state }) => state._tag);
+        expect(states).toStrictEqual(["Failed", "Sending"]);
+        yield* create;
+        yield* settled(() => pico.sent.length === 1);
+        expect(pico.sent[0]?.text).toBe("second");
+      }).pipe(Effect.scoped),
+  );
 });
 
 it.effect("a message field asks for the focus only while pico does not have the session", () =>

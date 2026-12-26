@@ -4,7 +4,7 @@ import * as Stream from "effect/Stream";
 import { LoopApi } from "@usepico/loop/api";
 import type { ModelRef } from "@usepico/models/api";
 import { type SessionId, TranscriptApi } from "@usepico/transcript/api";
-import { Daemon, type Draft, Drafts, isSending } from "@usepico/ui/client";
+import { Daemon, type Draft, DraftMessageState, Drafts, isSending } from "@usepico/ui/client";
 import { WorkspacesApi } from "@usepico/workspaces/api";
 import { type FailedSend, failedSend } from "./draft.ts";
 
@@ -14,6 +14,8 @@ const refusals = {
   SessionInOtherWorkspace:
     "pico already put this session in the workspace shown now. Retry sends it there.",
 } as const;
+
+const inOther = DraftMessageState.Failed({ reason: refusals.SessionInOtherWorkspace });
 
 const refused = (reason: string) => Effect.fail<FailedSend>({ reason, refused: [] });
 
@@ -38,7 +40,13 @@ export const makeStart = Effect.gen(function* () {
         yield* drafts.update(session, (draft) =>
           draft.start === null
             ? draft
-            : { ...draft, start: { ...draft.start, workspace: opened.workspace } },
+            : {
+                ...draft,
+                start: { ...draft.start, workspace: opened.workspace },
+                messages: draft.messages.map((message) =>
+                  message.state._tag === "Sending" ? message : { ...message, state: inOther },
+                ),
+              },
         );
       if (opened._tag !== "Opened") return yield* refused(refusals[opened._tag]);
       const created = yield* daemon

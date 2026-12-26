@@ -77,10 +77,10 @@ export const automation = Plugin.define(AutomationApi, {
               const pico = yield* Effect.interruptible(Deferred.await(running));
               const asked = yield* store.interrupt(execution);
               yield* pico?.engine.interrupt(asked) ?? Effect.void;
+              if (asked.length > 0) return { _tag: "Interrupting" } as const;
               const found = yield* store.find(execution);
-              if (found === undefined) return { _tag: "NotFound" } as const;
-              return found.status === "running"
-                ? ({ _tag: "Interrupting" } as const)
+              return found === undefined || found.status === "running"
+                ? ({ _tag: "NotFound" } as const)
                 : ({ _tag: "AlreadyEnded", status: found.status } as const);
             }).pipe(Effect.uninterruptible),
         },

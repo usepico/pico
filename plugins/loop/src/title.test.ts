@@ -25,4 +25,13 @@ describe("titleOf", () => {
     expect(title.replaceAll(family, "")).toBe("");
     expect(titleOf({ text: `a${"\u0301".repeat(9_000)}` })).not.toBe("");
   });
+
+  it("cuts a first character that is longer than a title between two code points", () => {
+    for (const start of ["👨", "👩‍👨"]) {
+      const title = titleOf({ text: `${start}${"\u200d👨".repeat(9_000)}` }) ?? "";
+      expect(title.length).toBeGreaterThan(300);
+      expect(title.length).toBeLessThan(5_000);
+      expect(title.isWellFormed()).toBe(true);
+    }
+  });
 });

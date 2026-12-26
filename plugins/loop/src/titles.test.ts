@@ -1,10 +1,13 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
-import { Actions } from "@usepico/kernel-api";
+import * as TestClock from "effect/testing/TestClock";
+import { ActionFailed, Actions } from "@usepico/kernel-api";
 import { InputId, LoopApi } from "@usepico/loop/api";
+import { transcript } from "@usepico/transcript";
 import { type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import {
   asUi,
@@ -155,6 +158,115 @@ describe("titles", () => {
               { session: S1, title: null },
             ]);
           }),
+        );
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "keeps its list for every subscriber when the transcript cannot be read, and reads what it missed at the next change, whichever session that is of, while a first read that fails ends the stream",
+    () =>
+      Effect.gen(function* () {
+        let broken = "";
+        const failed: Array<string> = [];
+        const unless = <A, E, R>(name: string, answer: Effect.Effect<A, E, R>) =>
+          Effect.suspend(() => {
+            if (name !== broken) return answer;
+            failed.push(name);
+            return Effect.die("the disk is busy");
+          });
+        const breaking: typeof transcript = {
+          ...transcript,
+          setup: (settings) =>
+            Effect.map(transcript.setup(settings), (handlers) => ({
+              ...handlers,
+              list: { run: (input, call) => unless("list", handlers.list.run(input, call)) },
+              first: { run: (input, call) => unless("first", handlers.first.run(input, call)) },
+              read: {
+                run: (input, call) =>
+                  unless(
+                    input.after !== undefined && input.where?.values.includes("input") === true
+                      ? "input after a notice"
+                      : "other read",
+                    handlers.read.run(input, call),
+                  ),
+              },
+            })),
+        };
+        const during = <A, E, R>(name: string, change: Effect.Effect<A, E, R>) =>
+          Effect.gen(function* () {
+            broken = name;
+            yield* change;
+            yield* Effect.repeat(Effect.yieldNow, { until: () => failed.at(-1) === name });
+            broken = "";
+          });
+        yield* asUi(
+          yield* scriptedModels,
+          Effect.gen(function* () {
+            broken = "list";
+            const none = yield* Actions.subscribe(titles, {});
+            expect(Exit.isFailure(yield* Effect.exit(Stream.runDrain(none)))).toBe(true);
+            broken = "";
+            const both = [yield* subscribed, yield* subscribed];
+            const shows = (wanted: Titles) => Effect.forEach(both, ({ next }) => next(wanted));
+            for (const session of [S1, S2]) yield* made(session);
+            yield* Actions.call(notify, { session: S2, id: I1, text: "Job 7 is done" });
+            yield* shows([
+              { session: S1, title: null },
+              { session: S2, title: null },
+            ]);
+            yield* settle;
+            const say = (session: SessionId, id: InputId, text: string) =>
+              Actions.call(send, { session, id, text });
+            yield* during("first", say(S1, I2, "Add a dark mode"));
+            yield* during("input after a notice", say(S2, I3, "Fix the login"));
+            yield* during("list", made(S9));
+            yield* say(S9, I4, "Rename the report");
+            const last: Titles = [
+              { session: S9, title: "Rename the report" },
+              { session: S1, title: "Add a dark mode" },
+              { session: S2, title: "Fix the login" },
+            ];
+            yield* shows(last);
+          }),
+          { transcript: breaking },
+        );
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "follows the sessions again a second after the transcript ended their list with a failure",
+    () =>
+      Effect.gen(function* () {
+        const lost = yield* Deferred.make<never, ActionFailed>();
+        let lists = 0;
+        const losing: typeof transcript = {
+          ...transcript,
+          setup: (settings) =>
+            Effect.map(transcript.setup(settings), (handlers) => ({
+              ...handlers,
+              sessions: {
+                run: (input, call) =>
+                  Effect.map(handlers.sessions.run(input, call), (stream) => {
+                    lists += 1;
+                    return lists === 1
+                      ? Stream.merge(stream, Stream.fromEffect(Deferred.await(lost)))
+                      : stream;
+                  }),
+              },
+            })),
+        };
+        yield* asUi(
+          yield* scriptedModels,
+          Effect.gen(function* () {
+            const { next } = yield* subscribed;
+            yield* next([]);
+            yield* Deferred.fail(lost, ActionFailed.failed("the disk is busy"));
+            yield* settle;
+            yield* made(S1);
+            yield* TestClock.adjust("1 second");
+            yield* next([{ session: S1, title: null }]);
+          }),
+          { transcript: losing },
         );
       }).pipe(Effect.scoped),
   );

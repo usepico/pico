@@ -2158,8 +2158,8 @@ catcher = { test = 'plugins/loop/src/title.test.ts', title = 'keeps a line of 30
 [[mutant]]
 id = 'loop: a notice names its session'
 file = 'plugins/loop/src/titles.ts'
-find = 'if (input.notice !== true) return'
-replace = 'if (input !== undefined) return'
+find = 'input.notice === true ? undefined : titleOf(input)'
+replace = 'titleOf(input)'
 catcher = { test = 'plugins/loop/src/titles.test.ts', title = 'streams every session with the first line of its first input that is not a notice, which later inputs leave, again after each session made or deleted, and from the stored inputs after a restart' }
 
 [[mutant]]
@@ -2189,8 +2189,8 @@ catcher = { test = 'plugins/loop/src/titles.test.ts', title = 'gives a new sessi
 [[mutant]]
 id = 'loop: one input nobody can read ends the list of titles'
 file = 'plugins/loop/src/titles.ts'
-find = """Effect.as(Effect.logError("the loop could not read the session's title", cause), null),"""
-replace = 'Effect.failCause(cause),'
+find = """Effect.as(Effect.logError("the loop could not read the session's title", error), null),"""
+replace = 'Effect.fail(error),'
 catcher = { test = 'plugins/loop/src/titles.test.ts', title = 'answers null for a session whose input cannot be read, and the title of the others' }
 
 [[mutant]]
@@ -2199,3 +2199,45 @@ file = 'plugins/loop/src/api.ts'
 find = 'title: Schema.NullOr(Schema.String)'
 replace = 'title: Schema.String'
 catcher = { test = 'plugins/loop/src/titles.test.ts', title = 'streams every session with the first line of its first input that is not a notice, which later inputs leave, again after each session made or deleted, and from the stored inputs after a restart' }
+
+[[mutant]]
+id = "loop: a title ends in half a character"
+file = 'plugins/loop/src/title.ts'
+find = '.replace(/\p{Surrogate}$/u, "")'
+replace = ''
+catcher = { test = 'plugins/loop/src/title.test.ts', title = 'cuts a first character that is longer than a title between two code points' }
+
+[[mutant]]
+id = "loop: a failed read ends the titles of every client"
+file = 'plugins/loop/src/titles.ts'
+find = 'held === undefined'
+replace = 'held !== null'
+catcher = { test = 'plugins/loop/src/titles.test.ts', title = 'keeps its list for every subscriber when the transcript cannot be read, and reads what it missed at the next change, whichever session that is of, while a first read that fails ends the stream' }
+
+[[mutant]]
+id = "loop: a first list of titles that cannot be read never comes and never fails"
+file = 'plugins/loop/src/titles.ts'
+find = '? Effect.fail(error)'
+replace = '? Effect.succeed([undefined, []] as const)'
+catcher = { test = 'plugins/loop/src/titles.test.ts', title = 'keeps its list for every subscriber when the transcript cannot be read, and reads what it missed at the next change, whichever session that is of, while a first read that fails ends the stream' }
+
+[[mutant]]
+id = "loop: a session whose title could not be read is not read again"
+file = 'plugins/loop/src/titles.ts'
+find = '[without(held, fresh), []] as const'
+replace = '[held, []] as const'
+catcher = { test = 'plugins/loop/src/titles.test.ts', title = 'keeps its list for every subscriber when the transcript cannot be read, and reads what it missed at the next change, whichever session that is of, while a first read that fails ends the stream' }
+
+[[mutant]]
+id = "loop: a session whose first input after a notice could not be read has no title"
+file = 'plugins/loop/src/titles.ts'
+find = 'yield* titleFrom(first)'
+replace = 'yield* Effect.orElseSucceed(titleFrom(first), () => null)'
+catcher = { test = 'plugins/loop/src/titles.test.ts', title = 'keeps its list for every subscriber when the transcript cannot be read, and reads what it missed at the next change, whichever session that is of, while a first read that fails ends the stream' }
+
+[[mutant]]
+id = "loop: titles hears of no new session once the list of sessions failed"
+file = 'plugins/loop/src/titles.ts'
+find = 'Stream.retry(Schedule.spaced("1 second"))'
+replace = 'Stream.catch(() => Stream.never)'
+catcher = { test = 'plugins/loop/src/titles.test.ts', title = 'follows the sessions again a second after the transcript ended their list with a failure' }

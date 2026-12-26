@@ -1,10 +1,11 @@
 const longest = 1_000;
 const characters = new Intl.Segmenter();
 
-const bounded = (line: string) =>
-  line.length <= longest
-    ? line
-    : line.slice(0, characters.segment(line).containing(longest)?.index || longest);
+const bounded = (line: string) => {
+  if (line.length <= longest) return line;
+  const end = characters.segment(line).containing(longest)?.index || longest;
+  return line.slice(0, end).replace(/\p{Surrogate}$/u, "");
+};
 
 export const titleOf = ({
   text,

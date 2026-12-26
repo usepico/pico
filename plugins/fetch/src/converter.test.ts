@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import { html, shownText, site, tempDir, withFetch } from "../test/fetch.ts";
 
 const program = Bun.fileURLToPath(new URL("converter/main.ts", import.meta.url));
 
@@ -33,5 +34,24 @@ describe("a converter", { timeout: 30_000 }, () => {
         1,
       ]);
     }),
+  );
+
+  it.effect("keeps what Bun transpiles where pico's own Bun does", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      const name = "BUN_RUNTIME_TRANSPILER_CACHE_PATH";
+      const before = process.env[name];
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          if (before === undefined) delete process.env[name];
+          else process.env[name] = before;
+        }),
+      );
+      process.env[name] = `${dir}/transpiled`;
+      const { at } = yield* site({ "/": html("<title>Lamps</title><p>A lamp by the door.</p>") });
+      const { result } = yield* withFetch(dir, shownText(`${at}/`));
+      expect(result).toContain("A lamp by the door.");
+      expect([...new Bun.Glob("*").scanSync(`${dir}/transpiled`)]).not.toEqual([]);
+    }).pipe(Effect.scoped),
   );
 });

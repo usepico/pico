@@ -9,6 +9,10 @@ import { firstSentence, Refused } from "./refused.ts";
 
 const program = Bun.fileURLToPath(new URL("./converter/main.ts", import.meta.url));
 
+// Bun reads .env and bunfig.toml from the working directory, here the root of the disk.
+const bunFlags = ["--no-env-file", "--config=/dev/null"];
+const bunCache = "BUN_RUNTIME_TRANSPILER_CACHE_PATH";
+
 const parted = (output: Uint8Array) => {
   const start = output.indexOf(10) + 1;
   const [length = 0, keptPercent] = new TextDecoder()
@@ -34,9 +38,9 @@ export const converted = (kind: "html" | "json", start: URL, url: URL, source: U
     const { stdout, stderr, exitStatus } = yield* ChildProcessSpawner.ChildProcessSpawner.use(
       (spawner) =>
         spawner.spawn(
-          ChildProcess.make(process.execPath, [program, kind, String(process.pid)], {
-            // With no env given, the converter would inherit pico's.
-            env: {},
+          ChildProcess.make(process.execPath, [...bunFlags, program, kind, String(process.pid)], {
+            // With no env given, the converter would inherit all of pico's.
+            env: { [bunCache]: process.env[bunCache] },
             cwd: "/",
             stdin: Stream.make(new TextEncoder().encode(`${url.href}\n`), source),
             killSignal: "SIGKILL",

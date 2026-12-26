@@ -122,7 +122,7 @@ export const timeoutNextToUnionFixed = Plugin.define(UnionFixedTimeout, {
     Effect.succeed({ command: { ...answersText, timeout: () => Duration.minutes(5) } }),
 });
 
-// A stream query's handler returns an Effect of a Stream and has no timeout; the handler of an
+// A stream action's handler returns an Effect of a Stream and has no timeout; the handler of an
 // action that does not stream returns an Effect of its output.
 export const timeoutOnStreamHandler = Plugin.define(Caller, {
   setup: () =>
@@ -167,7 +167,7 @@ export const streamForMaybeQuery = Plugin.define(UnionStream, {
 export const callsStream = Actions.call(Declared.actions.stream, {});
 // @ts-expect-error Actions.find: a stream action
 export const findsStream = Actions.find(Declared.actions.stream);
-// @ts-expect-error Actions.subscribe: a call action
+// @ts-expect-error Actions.subscribe: an action that does not stream
 export const subscribesQuery = Actions.subscribe(Declared.actions.query, { text: "text" });
 declare const mayStream: AnyAction;
 // @ts-expect-error Actions.call: an action that may stream

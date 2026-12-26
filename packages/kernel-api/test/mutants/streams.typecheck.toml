@@ -103,12 +103,12 @@ find = 'import type { CallableAction, InputOf, OutputOf, StreamAction } from "./
 replace = 'import type { AnyAction, CallableAction, InputOf, OutputOf, StreamAction } from "./action.ts";'
 
 [[mutant]]
-id = 'kernel-api: (stream, Actions.subscribe) a plugin subscribes to a call action [subscribe takes any action]'
+id = 'kernel-api: (stream, Actions.subscribe) a plugin subscribes to an action that does not stream [subscribe takes any action]'
 file = 'packages/kernel-api/src/actions.ts'
 find = '  static readonly subscribe = <D extends StreamAction>('
 replace = '  static readonly subscribe = <D extends StreamAction | CallableAction>('
 catcher = { test = 'packages/kernel-api/test/types/handlers.type-test.ts', harness = 'typecheck', lines = [
-  '// @ts-expect-error Actions.subscribe: a call action',
+  '// @ts-expect-error Actions.subscribe: an action that does not stream',
 ] }
 
 [[mutant.also]]

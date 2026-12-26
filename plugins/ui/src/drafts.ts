@@ -63,8 +63,8 @@ export interface DraftTitle {
 }
 
 // The title pico will give the session of the draft, by its first message or else by its field. last is the
-// title of the draft before a change: once the message it is of has left the draft, it stays, since pico has
-// the message but its title for the session may still be on its way here.
+// title of the draft before a change: once the message it is of has left the draft while on its way, it
+// stays, since pico has the message but its title for the session may still be on its way here.
 export const draftTitle = (
   { text, images, messages }: Pick<Draft, "text" | "images" | "messages">,
   last: DraftTitle = { title: null, sending: null },

@@ -6,7 +6,7 @@ import { drawn, quarters } from "@usepico/images/testing";
 import { tempDir } from "@usepico/kernel/testing";
 import { attach, kept, statusOf } from "../test/drafts.ts";
 import { BuiltApp, quit } from "../test/electron.ts";
-import { click, launch, promise, settled, texts } from "../test/layout-window.ts";
+import { click, launch, panels, promise, settled, texts } from "../test/layout-window.ts";
 import {
   betweenPico,
   chooseModel,
@@ -78,6 +78,40 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
         yield* promise(() =>
           page.section.getByRole("heading", { name: "What should we do in site?" }).waitFor(),
         );
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
+    "leaves a New session, on its row and its tab, when it was only an image that pico cannot decode, which the next message then names",
+    () =>
+      Effect.gen(function* () {
+        const { home } = yield* twoWorkspaces;
+        const window = yield* launch(home.home, yield* tempDir);
+        yield* showSidebarTree(window);
+        yield* pressNew(window);
+        yield* chooseModel(window, "fable");
+        yield* attach(window, "torn.png", (yield* drawn(quarters(640, 400))).slice(0, 200));
+        yield* settled(rowsOf(window), ([demo]) => demo?.[1] === "1 image Draft");
+        yield* send(window);
+        yield* promise(() =>
+          started(window)
+            .getByText("torn.png could not be attached: the image could not be decoded")
+            .waitFor(),
+        );
+        yield* settled(rowsOf(window), ([demo]) => demo?.[1] === "New session");
+        yield* settled(panels(window), ([tabs]) => tabs?.[0] === "New session *");
+        yield* settled(kept(window), ({ drafts }) => drafts.length === 0);
+        expect(yield* rowsOf(window)).toStrictEqual([["demo", "New session"], ["site"]]);
+        expect(yield* promise(() => started(window).getByLabel("Unsent message").count())).toBe(0);
+        expect(yield* sessionsOf(home.home)).toStrictEqual(["demo | claude-fable-5"]);
+
+        yield* promise(async () => {
+          await started(window).getByRole("textbox", { name: "Message" }).fill("hello");
+          await started(window).getByRole("button", { name: "Send" }).click();
+        });
+        yield* settled(rowsOf(window), ([demo]) => demo?.[1] === "hello");
+        yield* settled(panels(window), ([tabs]) => tabs?.[0] === "hello *");
       }).pipe(Effect.scoped),
     180_000,
   );

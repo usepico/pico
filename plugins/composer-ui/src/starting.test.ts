@@ -11,7 +11,7 @@ import {
   typeInto,
 } from "@usepico/composer-ui/testing";
 import { DraftMessageState } from "@usepico/ui/client";
-import { attached, fileOf, pick, unsent } from "../test/composer.ts";
+import { attached, fileOf, pick, refusals, unsent } from "../test/composer.ts";
 import { fable, newDraft, opus, p, picoWith, q } from "../test/pico.ts";
 
 const s = sessionId(1);
@@ -166,6 +166,32 @@ describe("the first message of a session pico does not have", () => {
         click(element, 'button[type="submit"]');
         yield* settled(() => pico.sent.length === 1);
         expect(pico.sent[0]?.text).toBe("hello");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "leaves its draft as one that failed when pico refuses all there is of it, so that no reader of Drafts takes it for one pico has, and the composer shows only why",
+    () =>
+      Effect.gen(function* () {
+        const pico = yield* picoWith([newDraft(s, "")]);
+        const { element, field } = yield* pico.window.show(s);
+        pick(element, [fileOf("bad.png")]);
+        yield* settled(() => attached(element).length === 1);
+        yield* pico.failAddNext({ _tag: "Failed", message: "the image could not be decoded" });
+        pressEnter(field, {});
+        yield* settled(() => refusals(element).length === 1);
+        const why = "bad.png could not be attached: the image could not be decoded";
+        expect((yield* pico.drafts.of(s)).messages).toMatchObject([
+          { text: "", images: [], state: DraftMessageState.Failed({ reason: why }) },
+        ]);
+        typeInto(field, "later");
+        yield* settled(() => false);
+        expect(yield* pico.drafts.of(s)).toMatchObject({
+          start: null,
+          text: "later",
+          messages: [],
+        });
+        expect([refusals(element), unsent(element), pico.sent]).toStrictEqual([[why], [], []]);
       }).pipe(Effect.scoped),
   );
 

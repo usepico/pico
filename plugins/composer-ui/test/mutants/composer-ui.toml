@@ -235,11 +235,35 @@ replace = 'message.images.filter(() => refused !== undefined)'
 catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'that pico refuses only when the message is sent leave it unsent with the rest, which Retry sends; when nothing is left of the message, only the reason stays' }
 
 [[mutant]]
-id = 'composer-ui: a message with nothing left stays unsent'
-file = 'plugins/composer-ui/src/ui/draft.ts'
-find = 'message.text === "" && images.length === 0'
-replace = 'message.text === "" && images === undefined'
+id = 'composer-ui: a message with nothing left shows as unsent until it leaves the draft'
+file = 'plugins/composer-ui/src/ui/composer.ts'
+find = 'state._tag === "Sending" || !hasContent(message)'
+replace = 'state._tag === "Sending"'
 catcher = { test = 'plugins/composer-ui/src/images.test.ts', title = 'that pico refuses only when the message is sent leave it unsent with the rest, which Retry sends; when nothing is left of the message, only the reason stays' }
+
+[[mutant]]
+id = 'composer-ui: a message with nothing left counts as one to send again'
+file = 'plugins/composer-ui/src/ui/draft.ts'
+find = 'message.id === id && hasContent(message)'
+replace = 'message.id === id'
+catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = 'leaves its draft as one that failed when pico refuses all there is of it, so that no reader of Drafts takes it for one pico has, and the composer shows only why' }
+
+[[mutant]]
+id = 'composer-ui: a message with nothing left stays in the draft'
+file = 'plugins/composer-ui/src/ui/drafts.ts'
+find = """
+              yield* Effect.sleep("1 second");
+              yield* update(session, (draft) => withoutMessage(draft, message.id));
+"""
+replace = ''
+catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = 'leaves its draft as one that failed when pico refuses all there is of it, so that no reader of Drafts takes it for one pico has, and the composer shows only why' }
+
+[[mutant]]
+id = 'composer-ui: a message with nothing left leaves the draft before anyone saw that it failed'
+file = 'plugins/composer-ui/src/ui/drafts.ts'
+find = 'yield* Effect.sleep("1 second");'
+replace = ''
+catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = 'leaves its draft as one that failed when pico refuses all there is of it, so that no reader of Drafts takes it for one pico has, and the composer shows only why' }
 
 [[mutant]]
 id = 'composer-ui: pasting an image cancels the text pasted with it'
@@ -571,23 +595,15 @@ catcher = { test = 'plugins/composer-ui/src/drafts.test.ts', title = 'shows what
 [[mutant]]
 id = 'composer-ui: a message whose window closed on its way is not shown'
 file = 'plugins/composer-ui/src/ui/composer.ts'
-find = '''
-state._tag === "Sending"
-      ? []'''
-replace = '''
-state._tag !== "Failed"
-      ? []'''
+find = 'state._tag === "Sending" || !hasContent(message)'
+replace = 'state._tag !== "Failed" || !hasContent(message)'
 catcher = { test = 'plugins/composer-ui/src/drafts.test.ts', title = 'shows a message whose window closed before pico answered as unsent, sends it again only on Retry, with its id and image, and drops it on Discard' }
 
 [[mutant]]
 id = 'composer-ui: a message on its way shows as unsent'
 file = 'plugins/composer-ui/src/ui/composer.ts'
-find = '''
-state._tag === "Sending"
-      ? []'''
-replace = '''
-state === undefined
-      ? []'''
+find = 'state._tag === "Sending" || !hasContent(message)'
+replace = '!hasContent(message)'
 catcher = { test = 'plugins/composer-ui/src/drafts.test.ts', title = 'wait for one that pico/composer-ui sent before the window loaded it again, which shows as unsent there only once it failed' }
 
 [[mutant]]

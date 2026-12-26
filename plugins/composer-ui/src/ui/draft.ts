@@ -56,18 +56,26 @@ export const retry = (draft: Draft, id: InputId): readonly [DraftMessage | undef
     : sending(withoutMessage(draft, id), message);
 };
 
-// Answers whether the message is still there to send again.
+export const hasContent = ({ text, images }: Pick<DraftMessage, "text" | "images">) =>
+  text !== "" || images.length > 0;
+
+// Answers whether the message has something left to send again.
 export const fail = (
   draft: Draft,
   id: InputId,
   { reason, refused }: FailedSend,
 ): readonly [boolean, Draft] => {
-  const messages = draft.messages.flatMap((message) => {
-    if (message.id !== id) return message;
-    const images = message.images.filter((image) => !refused.includes(image.id));
-    return message.text === "" && images.length === 0
-      ? []
-      : { ...message, images, state: DraftMessageState.Failed({ reason }) };
-  });
-  return [messages.length === draft.messages.length, { ...draft, messages }];
+  const messages = draft.messages.map((message) =>
+    message.id === id
+      ? {
+          ...message,
+          images: message.images.filter((image) => !refused.includes(image.id)),
+          state: DraftMessageState.Failed({ reason }),
+        }
+      : message,
+  );
+  return [
+    messages.some((message) => message.id === id && hasContent(message)),
+    { ...draft, messages },
+  ];
 };

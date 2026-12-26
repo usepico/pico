@@ -48,6 +48,14 @@ const Rendered = Schema.Struct({
   through: Seq,
 });
 
+const ToolCallValue = Schema.Struct({
+  session: SessionId,
+  cwd: Schema.String,
+  plugins: Schema.Array(PluginName),
+  call: Schema.Struct({ id: ToolCallId, name: ToolName, input: Schema.Json }),
+  result: Schema.NullOr(Answer),
+});
+
 export const LoopApi = Plugin.api("pico/loop", {
   actions: {
     create: Action.define({
@@ -137,7 +145,7 @@ export const LoopApi = Plugin.api("pico/loop", {
   hooks: {
     plugins: Hook.define({
       description:
-        "Runs before each model request and tool call of a run, and for each pico/loop/render and pico/loop/plugins-on, to decide which plugins are on for the session. plugins starts as every plugin that is on in pico; filter handlers take names out of it. A plugin taken out runs no handler of the request, reply and tool-call hooks, nor of a hook another plugin runs with the session's list, such as pico/tools/expose and pico/files/readers. Its handlers of every other hook still run, archived and deleted included, and its actions still answer. A reply gets the list its request got. The list may change between requests: once a plugin that hides or shortens entries is taken out, the next request carries them again. A handler that cannot tell which plugins to take out fails: the run then ends Failed without sending the request or running the call, and render, plugins-on and every action that asks plugins-on fail. A handler must not call plugins-on or render, run or search of pico/tools, or pico/files/read for the session, since each runs this hook again.",
+        "Runs before each model request and tool call of a run, and for each pico/loop/render and pico/loop/plugins-on, to decide which plugins are on for the session. plugins starts as every plugin that is on in pico; filter handlers take names out of it. A plugin taken out runs no handler of the request, reply, tool-call and resume-tool-call hooks, nor of a hook another plugin runs with the session's list, such as pico/tools/expose and pico/files/readers. Its handlers of every other hook still run, archived and deleted included, and its actions still answer. A reply gets the list its request got. The list may change between requests: once a plugin that hides or shortens entries is taken out, the next request carries them again. A handler that cannot tell which plugins to take out fails: the run then ends Failed without sending the request or running the call, and render, plugins-on and every action that asks plugins-on fail. A handler must not call plugins-on or render, run or search of pico/tools, or pico/files/read for the session, since each runs this hook again.",
       value: Schema.Struct({ session: SessionId, plugins: Schema.Array(PluginName) }),
       onFailure: "fail",
     }),
@@ -169,14 +177,14 @@ export const LoopApi = Plugin.api("pico/loop", {
     }),
     "tool-call": Hook.define({
       description:
-        "Runs for each tool call of a model reply, one at a time in the reply's order, before the next model request. The value is the session, its cwd as the request hook gets it, plugins, the call, and result, which starts as null. plugins holds the plugins that are on for the session in this call, as the plugins hook left them; no other plugin's handlers of this hook run. A handler that runs a hook of its own to shape the call passes plugins on to Hooks.run, and every handler returns plugins unchanged. The handler that runs the call sets result: text, what the model reads; failed; action, the action it called, also when the call failed; output, the action's JSON output on success without the fields text and images came from, left out when text is the whole output; and images, references pico/images/add answered, which the model sees after the text. An extend handler leaves a result already set unchanged; a filter handler may change it. Changing text changes neither output nor images, so a filter handler that must remove something, such as a secret, removes it from each. A call still without a result after the last handler fails, as no plugin ran it. Interrupting the run interrupts the handler.",
-      value: Schema.Struct({
-        session: SessionId,
-        cwd: Schema.String,
-        plugins: Schema.Array(PluginName),
-        call: Schema.Struct({ id: ToolCallId, name: ToolName, input: Schema.Json }),
-        result: Schema.NullOr(Answer),
-      }),
+        "Runs for each tool call of a model reply, one at a time in the reply's order, before the next model request, except the one call a resumed run asks resume-tool-call about. The value is the session, its cwd as the request hook gets it, plugins, the call, and result, which starts as null. plugins holds the plugins that are on for the session in this call, as the plugins hook left them; no other plugin's handlers of this hook run. A handler that runs a hook of its own to shape the call passes plugins on to Hooks.run, and every handler returns plugins unchanged. The handler that runs the call sets result: text, what the model reads; failed; action, the action it called, also when the call failed; output, the action's JSON output on success without the fields text and images came from, left out when text is the whole output; and images, references pico/images/add answered, which the model sees after the text. An extend handler leaves a result already set unchanged; a filter handler may change it. Changing text changes neither output nor images, so a filter handler that must remove something, such as a secret, removes it from each. A call still without a result after the last handler fails, as no plugin ran it. Interrupting the run interrupts the handler.",
+      value: ToolCallValue,
+      onFailure: "skip",
+    }),
+    "resume-tool-call": Hook.define({
+      description:
+        "Runs instead of tool-call for the first tool call of an open run that has no result, when the run resumes after pico stopped. That call may have run already, or never started: the loop runs calls one at a time in order, so only this one can have started. The value is the same as tool-call's, and so are its rules for plugins, text, output, images and filters; a filter handler that removes something, such as a secret, listens to both hooks. A handler sets result when it can tell what became of the call, and leaves it null when it cannot. It runs the call again only when a second run is safe. The loop writes the result as a normal tool-result, runs the calls after it through tool-call, then asks the model. When no handler sets result, the loop writes a failed result saying that no result was recorded and the call may have taken effect. When the call has been without a result through five restarts in a row, with no reply or tool-result between, the loop writes that result without running this hook. Interrupting the run interrupts the handler. When pico stops during the hook, the next resume asks it again for the same call.",
+      value: ToolCallValue,
       onFailure: "skip",
     }),
     archived: Hook.define({

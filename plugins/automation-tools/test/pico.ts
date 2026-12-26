@@ -37,6 +37,7 @@ export interface Options {
   readonly off?: ReadonlyArray<"ci" | "automation-tools">;
   readonly automation?: Definition;
   readonly jobs?: Definition;
+  readonly more?: ReadonlyArray<readonly [string, Definition]>;
 }
 
 // A message such as `automation_list {}` has the model call that tool; it answers anything else, such
@@ -55,7 +56,12 @@ const answerTo = ({ messages }: ReplyInput) => {
 export const livePico = <A>(
   dir: string,
   script: Script<A>,
-  { off = [], automation: ownAutomation = automation, jobs: ownJobs = jobs }: Options = {},
+  {
+    off = [],
+    automation: ownAutomation = automation,
+    jobs: ownJobs = jobs,
+    more = [],
+  }: Options = {},
 ) =>
   Effect.gen(function* () {
     const models = yield* scriptedModels;
@@ -68,6 +74,7 @@ export const livePico = <A>(
       ["automation", ownAutomation],
       ["ci", ci],
       ["automation-tools", automationTools],
+      ...more,
     ];
     yield* files((fs) => fs.makeDirectory(`${dir}/user`, { recursive: true }));
     return yield* withKernel(

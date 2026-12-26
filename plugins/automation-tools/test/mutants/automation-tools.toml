@@ -269,3 +269,13 @@ file = 'plugins/automation-tools/src/model-text.ts'
 find = 'pico/automation has no record of execution ${id}.'
 replace = 'pico/automation has no execution ${id} any more.'
 catcher = { test = 'plugins/automation-tools/src/retention.test.ts', title = 'ends with what is known, and runs nothing again: pico stopped before its execution starts' }
+
+[[mutant]]
+id = 'automation-tools: automation_executions cannot be run again after a restart'
+file = 'plugins/automation-tools/src/group.ts'
+find = '''
+      resume: AutomationApi.actions.list.name,
+'''
+replace = '''
+'''
+catcher = { test = 'plugins/automation-tools/src/resume.test.ts', title = 'let a resumed run list and read again, and never start or interrupt again' }

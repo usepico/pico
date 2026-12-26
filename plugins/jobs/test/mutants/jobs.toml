@@ -364,3 +364,15 @@ file = 'plugins/jobs/src/index.ts'
 find = 'Effect.map(store.pending(session), Stream.orDie)'
 replace = 'Effect.map(store.pending(session), (lists) => Stream.orDie(Stream.take(lists, 1)))'
 catcher = { test = 'plugins/jobs/src/pending.test.ts', title = "streams the session's jobs that run or whose report pico/loop has not taken, first the list now and then each new list, and nothing for another session's job" }
+
+[[mutant]]
+id = 'jobs: jobs and wait cannot be run again after a restart'
+file = 'plugins/jobs/src/index.ts'
+find = '''
+  ...tool(name, action),
+  resume: JobsApi.actions[action].name,
+'''
+replace = '''
+  ...tool(name, action),
+'''
+catcher = { test = 'plugins/jobs/src/resume.test.ts', title = 'let a resumed run list and wait again, and never cancel again' }

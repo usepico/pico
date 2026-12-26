@@ -21,6 +21,7 @@ const exposedWith = (settings: Settings) =>
 const tool = (action: string) => ({
   tool: `workspace_${action}`,
   action: `pico/workspaces/${action}`,
+  ...(action === "list" ? { resume: "pico/workspaces/list" } : {}),
   mode: "deferred",
 });
 

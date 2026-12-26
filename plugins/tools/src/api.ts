@@ -6,6 +6,12 @@ import { SessionId } from "@usepico/transcript/api";
 export const ExposedTool = Schema.Struct({
   tool: Schema.String,
   action: ActionName,
+  resume: Schema.optionalKey(
+    ActionName.annotate({
+      description:
+        "Another action that pico/tools calls instead of action when a run resumes after pico stopped during a call to this tool. Name one that can tell what became of the call, or action itself when a second run is safe; leave resume out otherwise. It gets the input and context fields action would, and its output is read with the same outputField and imagesField. Without resume the call's outcome is unknown, and the loop tells the model so. A tool_run call uses the inner tool's resume.",
+    }),
+  ),
   mode: Schema.Literals(["eager", "deferred"]).annotate({
     description:
       "eager: the model gets the tool in every request. deferred: the system prompt names the tool under its group; the model finds it with tool_search and calls it with tool_run.",

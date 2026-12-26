@@ -19,7 +19,7 @@ id = 'tools: renamed tools are numbered in the order the groups come in'
 file = 'plugins/tools/src/registry.ts'
 find = 'for (const each of tools.filter((one) => !keeps(one)).toSorted(byAction)) {'
 replace = 'for (const each of tools.filter((one) => !keeps(one))) {'
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context, outputField and imagesField' }
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context, outputField, imagesField and resume' }
 
 [[mutant]]
 id = 'tools: a number makes a cut name longer than 64 characters'
@@ -84,7 +84,7 @@ catcher = { test = 'plugins/tools/src/search.test.ts', title = "ranks deferred t
 [[mutant]]
 id = 'tools: a call to a renamed tool is left to the loop'
 file = 'plugins/tools/src/answer.ts'
-find = 'Effect.succeed(renamed(name) ?? null)'
+find = 'Effect.succeed((how === "resume" ? undefined : renamed(name)) ?? null)'
 replace = 'Effect.succeed(null)'
 catcher = { test = 'plugins/tools/src/tool-call.test.ts', title = 'renames clashing tools and groups after their actions, leaves out a tool with no action or a stream action, logs each warning once, and answers a call to an old name with the new names' }
 
@@ -166,14 +166,14 @@ find = '''
   byText(groupKey(a.group), groupKey(b.group));'''
 replace = '''
   byText(settings(a), settings(b));'''
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context, outputField and imagesField' }
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context, outputField, imagesField and resume' }
 
 [[mutant]]
 id = 'tools: same-name groups that tie on their smallest action are numbered in the order they come in'
 file = 'plugins/tools/src/registry.ts'
 find = '([, a], [, b]) => byText(a.action, b.action) || byText(groupKey(a.group), groupKey(b.group)),'
 replace = '([, a], [, b]) => byText(a.action, b.action),'
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context, outputField and imagesField' }
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context, outputField, imagesField and resume' }
 
 [[mutant]]
 id = 'tools: a group that comes in twice is one group'
@@ -194,12 +194,13 @@ find = '''
         ({
           tool,
           action,
+          resume = null,
           mode,
           description: text = null,
           context = [],
           outputField = null,
           imagesField = null,
-        }) => JSON.stringify([action, tool, mode, context, outputField, imagesField, text]),
+        }) => JSON.stringify([action, resume, tool, mode, context, outputField, imagesField, text]),
       )
       .toSorted(byText),
   ]);'''
@@ -208,12 +209,12 @@ replace = '''
     group,
     description,
     ...tools
-      .map(({ tool, action, mode, context = [], outputField = null, imagesField = null }) =>
-        JSON.stringify([action, tool, mode, context, outputField, imagesField]),
+      .map(({ tool, action, resume = null, mode, context = [], outputField = null, imagesField = null }) =>
+        JSON.stringify([action, resume, tool, mode, context, outputField, imagesField]),
       )
       .toSorted(byText),
   ].join("\n");'''
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context, outputField and imagesField' }
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context, outputField, imagesField and resume' }
 
 [[mutant]]
 id = 'tools: same-name groups are numbered by the smallest action of their tools that stay'
@@ -317,10 +318,10 @@ id = "tools: an output without the outputField is answered without a warning"
 file = 'plugins/tools/src/answer.ts'
 find = '''
         warn(
-          `the tool ${tool.tool} of ${tool.action} answered no string field'''
+          `the tool ${tool.tool} of ${action} answered no string field'''
 replace = '''
         ((_: string) => Effect.void)(
-          `the tool ${tool.tool} of ${tool.action} answered no string field'''
+          `the tool ${tool.tool} of ${action} answered no string field'''
 catcher = { test = 'plugins/tools/src/context.test.ts', title = "ignores a context field the action's input lacks, and an outputField that its output lacks or holds as a non-string, or a string output, with a warning each, logged once" }
 
 [[mutant]]
@@ -328,7 +329,7 @@ id = "tools: a successful answer names no action"
 file = 'plugins/tools/src/answer.ts'
 find = '''
             failed: false,
-            action: tool.action,'''
+            action,'''
 replace = '''
             failed: false,'''
 catcher = { test = 'plugins/tools/src/context.test.ts', title = 'as a deferred tool, tool_search shows its schema without cwd and session, and tool_run replaces the cwd and session the model gives and stores the action it ran' }
@@ -337,10 +338,10 @@ catcher = { test = 'plugins/tools/src/context.test.ts', title = 'as a deferred t
 id = "tools: a failed answer names no action"
 file = 'plugins/tools/src/answer.ts'
 find = '''
-            ...failed(failedText(tool, outcome.code, outcome.message)),
-            action: tool.action,'''
+            ...failed(failedText({ ...tool, action }, outcome.code, outcome.message)),
+            action,'''
 replace = '''
-            ...failed(failedText(tool, outcome.code, outcome.message)),'''
+            ...failed(failedText({ ...tool, action }, outcome.code, outcome.message)),'''
 catcher = { test = 'plugins/tools/src/tool-call.test.ts', title = "answers an action's failure as failed with the tool, the action, the code and the kernel's message: invalid input, a timeout, and a call the action-call hook blocks" }
 
 [[mutant]]
@@ -376,14 +377,14 @@ file = 'plugins/tools/src/registry.ts'
 find = '''
   byText(settings(a), settings(b)) ||'''
 replace = ''
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context, outputField and imagesField' }
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context, outputField, imagesField and resume' }
 
 [[mutant]]
 id = 'tools: same-name groups that differ only in their tools context or outputField are numbered in the order they come in'
 file = 'plugins/tools/src/registry.ts'
-find = 'JSON.stringify([action, tool, mode, context, outputField, imagesField, text]),'
-replace = 'JSON.stringify([action, tool, mode, imagesField, text]),'
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context, outputField and imagesField' }
+find = 'JSON.stringify([action, resume, tool, mode, context, outputField, imagesField, text]),'
+replace = 'JSON.stringify([action, resume, tool, mode, imagesField, text]),'
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context, outputField, imagesField and resume' }
 
 [[mutant]]
 id = 'tools: a declared outputField that holds a non-string is the text the model reads'
@@ -588,25 +589,25 @@ id = 'tools: an images field without references is dropped without a warning'
 file = 'plugins/tools/src/answer.ts'
 find = '''
         warn(
-          `the tool ${tool.tool} of ${tool.action} answered no image'''
+          `the tool ${tool.tool} of ${action} answered no image'''
 replace = '''
         ((_: string) => Effect.void)(
-          `the tool ${tool.tool} of ${tool.action} answered no image'''
+          `the tool ${tool.tool} of ${action} answered no image'''
 catcher = { test = 'plugins/tools/src/images.test.ts', title = 'answers a call whose field holds no references without images, and logs one warning' }
 
 [[mutant]]
 id = 'tools: renamed tools that differ only in imagesField are numbered in the order they come in'
 file = 'plugins/tools/src/registry.ts'
-find = 'JSON.stringify([context, outputField ?? null, imagesField ?? null, description]);'
-replace = 'JSON.stringify([context, outputField ?? null, imagesField === undefined ? null : "", description]);'
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context, outputField and imagesField' }
+find = 'JSON.stringify([resume ?? null, context, outputField ?? null, imagesField ?? null, description]);'
+replace = 'JSON.stringify([resume ?? null, context, outputField ?? null, imagesField === undefined ? null : "", description]);'
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context, outputField, imagesField and resume' }
 
 [[mutant]]
 id = 'tools: same-name groups that differ only in imagesField are numbered in the order they come in'
 file = 'plugins/tools/src/registry.ts'
-find = 'JSON.stringify([action, tool, mode, context, outputField, imagesField, text]),'
-replace = 'JSON.stringify([action, tool, mode, context, outputField, text]),'
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context, outputField and imagesField' }
+find = 'JSON.stringify([action, resume, tool, mode, context, outputField, imagesField, text]),'
+replace = 'JSON.stringify([action, resume, tool, mode, context, outputField, text]),'
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context, outputField, imagesField and resume' }
 
 [[mutant]]
 id = "tools: expose takes no imagesField"
@@ -738,3 +739,93 @@ find = """
 """
 replace = ""
 catcher = { test = 'plugins/profiles/src/define.test.ts', title = "that take 2.9 seconds to arrive reach pico/tools/search, though its tools take 2.9 more" }
+
+[[mutant]]
+id = 'tools: a resume call runs the tool action'
+file = 'plugins/tools/src/answer.ts'
+find = 'const action = how === "run" ? tool.action : tool.resume;'
+replace = 'const action = tool.action;'
+catcher = { test = 'plugins/tools/src/resume.test.ts', title = "answers with the action resume names, and runs the tool's own action once" }
+
+[[mutant]]
+id = 'tools: a tool without resume answers a resumed call by running its action'
+file = 'plugins/tools/src/answer.ts'
+find = 'const action = how === "run" ? tool.action : tool.resume;'
+replace = 'const action = how === "run" ? tool.action : (tool.resume ?? tool.action);'
+catcher = { test = 'plugins/tools/src/resume.test.ts', title = 'tells the model no result was recorded for a tool without resume, and runs it once' }
+
+[[mutant]]
+id = 'tools: pico/tools answers no resumed call'
+file = 'plugins/tools/src/index.ts'
+find = '        [LoopApi.hooks["resume-tool-call"], "resume"],'
+replace = ''
+catcher = { test = 'plugins/tools/src/resume.test.ts', title = "answers with the action resume names, and runs the tool's own action once" }
+
+[[mutant]]
+id = 'tools: a failed resume action is named after the tool action'
+file = 'plugins/tools/src/answer.ts'
+find = '...failed(failedText({ ...tool, action }, outcome.code, outcome.message)),'
+replace = '...failed(failedText(tool, outcome.code, outcome.message)),'
+catcher = { test = 'plugins/tools/src/resume.test.ts', title = "tells the model a failed resume action's failure in the form of any failed action" }
+
+[[mutant]]
+id = 'tools: a resume action that is a stream is kept'
+file = 'plugins/tools/src/registry.ts'
+find = 'const resume = resumeEntry === undefined || resumeEntry.stream ? undefined : each.resume;'
+replace = 'const resume = resumeEntry === undefined ? undefined : each.resume;'
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'keeps a resume action that exists, and keeps the tool without it, with a warning, when no plugin defines it or it is a stream' }
+
+[[mutant]]
+id = 'tools: a resume action no plugin defines is kept'
+file = 'plugins/tools/src/registry.ts'
+find = 'const resume = resumeEntry === undefined || resumeEntry.stream ? undefined : each.resume;'
+replace = 'const resume = resumeEntry?.stream ? undefined : each.resume;'
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'keeps a resume action that exists, and keeps the tool without it, with a warning, when no plugin defines it or it is a stream' }
+
+[[mutant]]
+id = 'tools: an exposed tool has no resume field'
+file = 'plugins/tools/src/api.ts'
+find = '''
+  resume: Schema.optionalKey(
+    ActionName.annotate({'''
+replace = '''
+  resumeUnused: Schema.optionalKey(
+    ActionName.annotate({'''
+catcher = { test = 'plugins/tools/src/resume.test.ts', harness = 'typecheck', lines = [
+  '            { ...first, group: { ...slow(), resume: "acme/ledger/missing" as never } },',
+] }
+
+[[mutant]]
+id = 'tools: renamed tools that differ only in resume are numbered in the order they come in'
+file = 'plugins/tools/src/registry.ts'
+find = 'JSON.stringify([resume ?? null, context, outputField ?? null, imagesField ?? null, description]);'
+replace = 'JSON.stringify([context, outputField ?? null, imagesField ?? null, description]);'
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context, outputField, imagesField and resume' }
+
+[[mutant]]
+id = 'tools: same-name groups that differ only in resume are numbered in the order they come in'
+file = 'plugins/tools/src/registry.ts'
+find = 'JSON.stringify([action, resume, tool, mode, context, outputField, imagesField, text]),'
+replace = 'JSON.stringify([action, tool, mode, context, outputField, imagesField, text]),'
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups, their tools and the catalog come in, also for same-name groups that share their smallest action, whose description holds what reads like a tool or that differ in a tool left out, and for tools that differ only in context, outputField, imagesField and resume' }
+
+[[mutant]]
+id = 'tools: a resumed call to a renamed tool is answered with its new names'
+file = 'plugins/tools/src/answer.ts'
+find = 'Effect.succeed((how === "resume" ? undefined : renamed(name)) ?? null)'
+replace = 'Effect.succeed(renamed(name) ?? null)'
+catcher = { test = 'plugins/tools/src/resume.test.ts', title = "leaves a call to a renamed tool to the loop's text, directly" }
+
+[[mutant]]
+id = 'tools: a resumed tool_run call to a tool that is not there is answered as unknown'
+file = 'plugins/tools/src/answer.ts'
+find = 'if (how === "resume") return Effect.succeed(null);'
+replace = ''
+catcher = { test = 'plugins/tools/src/resume.test.ts', title = "leaves a call to a missing tool to the loop's text, through tool_run" }
+
+[[mutant]]
+id = 'tools: a resume action answers with the tool action in its output warning'
+file = 'plugins/tools/src/answer.ts'
+find = 'succeeded(tool, action, outcome.output, warn)'
+replace = 'succeeded(tool, tool.action, outcome.output, warn)'
+catcher = { test = 'plugins/tools/src/resume.test.ts', title = "warns with the resume action's name when its output lacks the outputField" }

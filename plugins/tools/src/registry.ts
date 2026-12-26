@@ -9,6 +9,7 @@ type ContextField = NonNullable<ExposedTool["context"]>[number];
 export interface RegisteredTool {
   readonly tool: ToolName;
   readonly action: ActionName;
+  readonly resume?: ActionName;
   readonly mode: ExposedTool["mode"];
   readonly group: string;
   readonly description: string;
@@ -38,6 +39,7 @@ const maxName = 64;
 interface Callable {
   readonly tool: string;
   readonly action: ActionName;
+  readonly resume: ActionName | undefined;
   readonly mode: ExposedTool["mode"];
   readonly at: number;
   readonly group: ToolGroup;
@@ -59,18 +61,19 @@ const groupKey = ({ group, description, tools }: ToolGroup) =>
         ({
           tool,
           action,
+          resume = null,
           mode,
           description: text = null,
           context = [],
           outputField = null,
           imagesField = null,
-        }) => JSON.stringify([action, tool, mode, context, outputField, imagesField, text]),
+        }) => JSON.stringify([action, resume, tool, mode, context, outputField, imagesField, text]),
       )
       .toSorted(byText),
   ]);
 
-const settings = ({ context, outputField, imagesField, description }: Callable) =>
-  JSON.stringify([context, outputField ?? null, imagesField ?? null, description]);
+const settings = ({ resume, context, outputField, imagesField, description }: Callable) =>
+  JSON.stringify([resume ?? null, context, outputField ?? null, imagesField ?? null, description]);
 
 const byAction = (a: Callable, b: Callable) =>
   byText(a.action, b.action) ||
@@ -111,6 +114,7 @@ const callable = (groups: ReadonlyArray<ToolGroup>, catalog: ReadonlyArray<Catal
   for (const [at, group] of groups.entries())
     for (const each of group.tools) {
       const { tool, action, mode, context = [], outputField, imagesField } = each;
+      const resumeEntry = each.resume === undefined ? undefined : actions.get(each.resume);
       const entry = actions.get(action);
       const left = `the tool ${tool} of the group ${group.group} is left out`;
       if (entry === undefined) warnings.push(`${left}: no plugin defines its action ${action}`);
@@ -126,9 +130,19 @@ const callable = (groups: ReadonlyArray<ToolGroup>, catalog: ReadonlyArray<Catal
             warnings.push(
               `the tool ${tool} of the group ${group.group} gets no ${field}: its action ${action} has no input field ${field}`,
             );
+        const resume = resumeEntry === undefined || resumeEntry.stream ? undefined : each.resume;
+        if (each.resume !== undefined && resume === undefined)
+          warnings.push(
+            `the tool ${tool} of the group ${group.group} has no resume: ${
+              resumeEntry === undefined
+                ? `no plugin defines its resume action ${each.resume}`
+                : `its resume action ${each.resume} is a stream, which a tool cannot call`
+            }`,
+          );
         tools.push({
           tool,
           action,
+          resume,
           mode,
           at,
           group,
@@ -228,6 +242,7 @@ export const registryOf = (
       {
         tool: toolName.get(each) ?? ToolName.make(each.tool),
         action: each.action,
+        ...(each.resume === undefined ? {} : { resume: each.resume }),
         mode: each.mode,
         group: groupName.get(each.at)?.name ?? each.group.group,
         description: each.description,

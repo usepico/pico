@@ -43,7 +43,13 @@ export const fold = (folded: Folded, entry: LoopEntry): Folded => {
     case "run-start":
       return {
         ...at,
-        run: { start: entry.seq, stalls: 0, result: undefined, resumed: false, unanswered: [] },
+        run: {
+          start: entry.seq,
+          stalls: 0,
+          result: undefined,
+          resumed: false,
+          unanswered: [],
+        },
       };
     case "model-result":
       return inRun(at, (run) => ({
@@ -56,6 +62,8 @@ export const fold = (folded: Folded, entry: LoopEntry): Folded => {
     case "tool-result":
       return inRun(at, (run) => ({
         ...run,
+        stalls: 0,
+        resumed: false,
         unanswered: withoutFirst(run.unanswered, entry.data.call),
       }));
     case "resume":
@@ -63,7 +71,6 @@ export const fold = (folded: Folded, entry: LoopEntry): Folded => {
         ...run,
         stalls: run.stalls + 1,
         resumed: true,
-        unanswered: [],
       }));
     case "run-end":
       return { ...at, run: undefined };

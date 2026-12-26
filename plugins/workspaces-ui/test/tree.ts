@@ -29,10 +29,13 @@ import { Workspace } from "@usepico/workspaces/api";
 import type { Element as DomElement, Window } from "happy-dom";
 
 type Pair = { readonly parent: SessionId; readonly child: SessionId };
-type Listed = { readonly id: SessionId; readonly cwd: string };
+type Listed = { readonly session: SessionId; readonly title: string | null };
 
 type Opened = Parameters<typeof Layout.make>[0];
 export const sessionId = (n: number) => SessionId.make(`01KDVDNA006WS0A7AS7VS1T4T${n}`);
+
+// A session as pico/loop/titles lists it, named by the last character of its id.
+export const titled = (session: SessionId) => ({ session, title: `Title ${session.at(-1)}` });
 
 export const workspace = (n: number, name: string, archived = false) =>
   Schema.decodeSync(Workspace)({
@@ -59,7 +62,7 @@ export const daemonDouble = Effect.gen(function* () {
   const archived = yield* SubscriptionRef.make<ReadonlyArray<Workspace>>([]);
   const members = new Map<string, SubscriptionRef.SubscriptionRef<ReadonlyArray<SessionId>>>();
   const children = yield* SubscriptionRef.make<ReadonlyArray<Pair>>([]);
-  const sessions = yield* SubscriptionRef.make<ReadonlyArray<Listed>>([]);
+  const titles = yield* SubscriptionRef.make<ReadonlyArray<Listed>>([]);
   const opened: Array<Opened> = [];
   const shown = yield* SubscriptionRef.make<ShownTabs>({ near: [], others: [] });
   const drafts = yield* Layer.build(memoryDrafts());
@@ -91,8 +94,8 @@ export const daemonDouble = Effect.gen(function* () {
         return SubscriptionRef.changes(membersOf(String(input["workspace"])));
       case "pico/sessions/children":
         return SubscriptionRef.changes(children);
-      case "pico/transcript/sessions":
-        return SubscriptionRef.changes(sessions);
+      case "pico/loop/titles":
+        return SubscriptionRef.changes(titles);
       default:
         return Stream.die(`the double answers no ${name}`);
     }
@@ -131,7 +134,7 @@ export const daemonDouble = Effect.gen(function* () {
       members: (id: string, ids: ReadonlyArray<SessionId>) =>
         SubscriptionRef.set(membersOf(id), ids),
       children: (pairs: ReadonlyArray<Pair>) => SubscriptionRef.set(children, pairs),
-      sessions: (list: ReadonlyArray<Listed>) => SubscriptionRef.set(sessions, list),
+      titles: (list: ReadonlyArray<Listed>) => SubscriptionRef.set(titles, list),
       tabs: (near: ReadonlyArray<ShownTab>, others: ReadonlyArray<ShownTab> = []) =>
         SubscriptionRef.set(shown, { near, others }),
       deleted: (ids: ReadonlyArray<SessionId>) => SubscriptionRef.set(deleted, new Set(ids)),
@@ -188,10 +191,10 @@ export const show = (built: Layer.Layer<never>, form: Layer.Layer<NewWorkspace> 
     return element;
   });
 
-// Lets the window's fibers run, and the test clock move 5 ms, until check holds, or a thousand times.
-export const settled = (check: () => boolean) =>
+// Lets the window's fibers run, and the test clock move 5 ms, until check holds, or times times.
+export const settled = (check: () => boolean, times = 1_000) =>
   Effect.andThen(Effect.yieldNow, TestClock.adjust("5 millis")).pipe(
-    Effect.repeat({ until: check, times: 1_000 }),
+    Effect.repeat({ until: check, times }),
   );
 
 type Outline = ReadonlyArray<string | Outline>;

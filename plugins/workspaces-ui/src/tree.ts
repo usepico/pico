@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
+import { LoopApi } from "@usepico/loop/api";
 import { SessionId } from "@usepico/transcript/api";
-import { type Draft, isBlank, isSending } from "@usepico/ui/client";
+import { type Draft, type DraftTitle, draftTitle, isBlank, isSending } from "@usepico/ui/client";
 import { Workspace, WorkspaceId } from "@usepico/workspaces/api";
 
 export const SessionLists = Schema.Struct({
@@ -8,13 +9,13 @@ export const SessionLists = Schema.Struct({
     Schema.Struct({ workspace: Workspace, sessions: Schema.Array(SessionId) }),
   ),
   children: Schema.Array(Schema.Struct({ parent: SessionId, child: SessionId })),
-  sessions: Schema.Array(Schema.Struct({ id: SessionId, cwd: Schema.String })),
+  titles: LoopApi.actions.titles.output,
 });
 export type SessionLists = typeof SessionLists.Type;
 
 export interface SessionNode {
   readonly id: SessionId;
-  readonly cwd: string;
+  readonly title: string;
 }
 
 // A new session that pico's lists do not have yet.
@@ -33,15 +34,36 @@ export interface SessionGroup {
   readonly sessions: ReadonlyArray<SessionNode>;
 }
 
-const nameOf = ({ text, images, messages }: Draft) => {
-  const parts = [...messages, { text, images }];
-  const written = parts.map((part) => part.text.trim()).find((each) => each !== "");
-  const count = parts.flatMap((part) => part.images).length;
-  return written?.split("\n")[0]?.trimEnd() ?? `${count} ${count === 1 ? "image" : "images"}`;
+// The titles of the drafts, and of messages that left their draft for a session, without those of sessions
+// the lists have a title of, or a key typed in one would draw every row again.
+export const DraftTitles = Schema.Array(
+  Schema.Struct({ session: SessionId, title: Schema.String }),
+);
+export type DraftTitles = typeof DraftTitles.Type;
+
+const untitled = "New session";
+
+type Titles = ReadonlyMap<SessionId, DraftTitle>;
+
+export const titlesAfter = (before: Titles, drafts: ReadonlyArray<Draft>): Titles =>
+  new Map([
+    ...[...before].filter(([, { sending }]) => sending !== null),
+    ...drafts.map(
+      (draft) => [draft.session, draftTitle(draft, before.get(draft.session))] as const,
+    ),
+  ]);
+
+export const titlesMissingIn = (lists: SessionLists | null, titles: Titles): DraftTitles => {
+  const titled = new Set(
+    lists?.titles.flatMap(({ session, title }) => (title === null ? [] : [session])),
+  );
+  return [...titles].flatMap(([session, { title }]) =>
+    title === null || titled.has(session) ? [] : [{ session, title }],
+  );
 };
 
-const isListed = ({ workspaces, sessions }: SessionLists, { id, workspace }: DraftNode) =>
-  sessions.some((session) => session.id === id) &&
+const isListed = ({ workspaces, titles }: SessionLists, { id, workspace }: DraftNode) =>
+  titles.some(({ session }) => session === id) &&
   (workspaces.some((each) => each.sessions.includes(id)) ||
     !workspaces.some((each) => each.workspace.id === workspace));
 
@@ -52,11 +74,13 @@ export const draftNodes = (
   before: ReadonlyArray<DraftNode>,
   {
     drafts,
+    titles,
     lists,
     listed,
     gone,
   }: {
     readonly drafts: ReadonlyArray<Draft>;
+    readonly titles: Titles;
     readonly lists: SessionLists | null;
     // Whether the workspaces of lists came since before was made.
     readonly listed: boolean;
@@ -76,7 +100,7 @@ export const draftNodes = (
           {
             id: draft.session,
             workspace: shownIn(draft.session, draft.start.workspace),
-            name: nameOf(draft),
+            name: titles.get(draft.session)?.title ?? untitled,
             sending: isSending(draft),
           },
         ],
@@ -94,18 +118,24 @@ export const draftNodes = (
   );
 };
 
-export const treeOf = (lists: SessionLists, drafts: ReadonlyArray<DraftNode>) => {
-  const { workspaces, children, sessions } = lists;
-  const cwds = new Map(sessions.map(({ id, cwd }) => [id, cwd]));
+export const treeOf = (
+  lists: SessionLists,
+  { rows, titles }: { readonly rows: ReadonlyArray<DraftNode>; readonly titles: DraftTitles },
+) => {
+  const { workspaces, children } = lists;
+  const titleOf = new Map(lists.titles.map(({ session, title }) => [session, title]));
+  const draftTitleOf = new Map(titles.map(({ session, title }) => [session, title]));
   const isChild = new Set(children.map(({ child }) => child));
-  const unlisted = drafts.filter((node) => !isListed(lists, node));
+  const unlisted = rows.filter((node) => !isListed(lists, node));
   const groups = workspaces.map(({ workspace, sessions: ids }): SessionGroup => ({
     key: workspace.id,
     name: workspace.name,
     drafts: unlisted.filter((node) => node.workspace === workspace.id),
     sessions: ids.flatMap((id) => {
-      const cwd = cwds.get(id);
-      return cwd === undefined || isChild.has(id) ? [] : [{ id, cwd }];
+      const title = titleOf.get(id);
+      return title === undefined || isChild.has(id)
+        ? []
+        : [{ id, title: title ?? draftTitleOf.get(id) ?? untitled }];
     }),
   }));
   const homeless = unlisted.filter(

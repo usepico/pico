@@ -10,6 +10,7 @@ import {
   sessionId,
   settled,
   show,
+  titled,
   treeOf,
   workspace,
 } from "../test/tree.ts";
@@ -33,7 +34,7 @@ const oneSession = Effect.gen(function* () {
   const demo = workspace(1, "demo");
   yield* daemon.set.workspaces([demo]);
   yield* daemon.set.members(demo.id, [s0]);
-  yield* daemon.set.sessions([{ id: s0, cwd: "/tmp/demo" }]);
+  yield* daemon.set.titles([titled(s0)]);
   const element = yield* show(daemon.layer);
   yield* settled(() => element.querySelector("nav li button") !== null);
   return { opened: daemon.opened, element };
@@ -51,43 +52,25 @@ describe("the session tree", () => {
         yield* daemon.set.workspaces([demo, old, empty]);
         yield* daemon.set.members(demo.id, [s2, s1]);
         yield* daemon.set.members(old.id, [s9]);
-        yield* daemon.set.sessions([
-          { id: s0, cwd: "/tmp/other" },
-          { id: s1, cwd: "/tmp/demo" },
-          { id: s2, cwd: "/tmp/demo" },
-          { id: s9, cwd: "/tmp/old" },
-        ]);
+        yield* daemon.set.titles([titled(s0), titled(s1), titled(s2), titled(s9)]);
         const element = yield* show(daemon.layer);
         yield* settled(() => treeOf(element).length > 0);
-        expect(treeOf(element)).toStrictEqual([
-          ["demo", `${s2} /tmp/demo`, `${s1} /tmp/demo`],
-          ["empty"],
-        ]);
+        expect(treeOf(element)).toStrictEqual([["demo", "Title 2", "Title 1"], ["empty"]]);
         expect(element.querySelector('section[aria-label="empty"]')?.textContent).toBe(
           "emptyNo sessions",
         );
 
-        yield* daemon.set.sessions([
-          { id: s0, cwd: "/tmp/other" },
-          { id: s1, cwd: "/tmp/demo" },
-          { id: s2, cwd: "/tmp/demo" },
-          { id: s3, cwd: "/tmp/demo" },
-          { id: s9, cwd: "/tmp/old" },
-        ]);
+        yield* daemon.set.titles([titled(s0), titled(s1), titled(s2), titled(s3), titled(s9)]);
         yield* daemon.set.members(demo.id, [s2, s1, s3]);
         yield* settled(() => treeOf(element)[0]?.length === 4);
         expect(treeOf(element)).toStrictEqual([
-          ["demo", `${s2} /tmp/demo`, `${s1} /tmp/demo`, `${s3} /tmp/demo`],
+          ["demo", "Title 2", "Title 1", "Title 3"],
           ["empty"],
         ]);
 
         yield* daemon.set.workspaces([demo, old, empty, workspace(4, "later")]);
-        yield* daemon.set.sessions([
-          { id: s0, cwd: "/tmp/other" },
-          { id: s2, cwd: "/tmp/demo" },
-          { id: s3, cwd: "/tmp/demo" },
-        ]);
-        const expected = [["demo", `${s2} /tmp/demo`, `${s3} /tmp/demo`], ["empty"], ["later"]];
+        yield* daemon.set.titles([titled(s0), titled(s2), titled(s3)]);
+        const expected = [["demo", "Title 2", "Title 3"], ["empty"], ["later"]];
         yield* settled(() => JSON.stringify(treeOf(element)) === JSON.stringify(expected));
         expect(treeOf(element)).toStrictEqual(expected);
       }).pipe(Effect.scoped),
@@ -110,12 +93,10 @@ describe("the session tree", () => {
           { parent: s4, child: s7 },
           { parent: s2, child: s3 },
         ]);
-        yield* daemon.set.sessions(
-          [s0, s1, s2, s3, s4, s5, s6, s7, s9].map((id) => ({ id, cwd: "/tmp/demo" })),
-        );
+        yield* daemon.set.titles([s0, s1, s2, s3, s4, s5, s6, s7, s9].map(titled));
         const element = yield* show(daemon.layer);
         yield* settled(() => treeOf(element).length > 0);
-        expect(treeOf(element)).toStrictEqual([["demo", `${s1} /tmp/demo`, `${s2} /tmp/demo`]]);
+        expect(treeOf(element)).toStrictEqual([["demo", "Title 1", "Title 2"]]);
       }).pipe(Effect.scoped),
   );
 
@@ -128,23 +109,34 @@ describe("the session tree", () => {
         yield* daemon.set.workspaces([demo]);
         yield* daemon.set.members(demo.id, [s1, s4]);
         yield* daemon.set.children([{ parent: s1, child: s4 }]);
-        yield* daemon.set.sessions([s1, s4].map((id) => ({ id, cwd: "/tmp/demo" })));
+        yield* daemon.set.titles([s1, s4].map(titled));
         const element = yield* show(daemon.layer);
         yield* settled(() => treeOf(element).length > 0);
         const seen = yield* labelsSeen(element);
 
         yield* daemon.set.children([]);
-        yield* daemon.set.sessions([s1, s4, s3].map((id) => ({ id, cwd: "/tmp/demo" })));
+        yield* daemon.set.titles([s1, s4, s3].map(titled));
         yield* daemon.set.members(demo.id, [s1, s4, s3]);
-        yield* settled(() => seen.has(`${s3} /tmp/demo`));
-        expect(treeOf(element)).toStrictEqual([["demo", `${s1} /tmp/demo`, `${s3} /tmp/demo`]]);
+        yield* settled(() => seen.has("Title 3"));
+        expect(treeOf(element)).toStrictEqual([["demo", "Title 1", "Title 3"]]);
 
         yield* daemon.set.members(demo.id, [s1, s3]);
-        yield* daemon.set.sessions([s1, s3].map((id) => ({ id, cwd: "/tmp/demo" })));
+        yield* daemon.set.titles([s1, s3].map(titled));
         yield* settled(() => false);
-        expect(treeOf(element)).toStrictEqual([["demo", `${s1} /tmp/demo`, `${s3} /tmp/demo`]]);
-        expect([...seen]).toStrictEqual([`${s1} /tmp/demo`, `${s3} /tmp/demo`]);
+        expect(treeOf(element)).toStrictEqual([["demo", "Title 1", "Title 3"]]);
+        expect([...seen]).toStrictEqual(["Title 1", "Title 3"]);
       }).pipe(Effect.scoped),
+  );
+
+  it.effect("shows a session by its title, with the whole title and the id in the tooltip", () =>
+    Effect.gen(function* () {
+      const { element } = yield* oneSession;
+      const row = element.querySelector("nav li button");
+      expect([row?.textContent, row?.getAttribute("title")]).toStrictEqual([
+        "Title 0",
+        `Title 0\n${s0}`,
+      ]);
+    }).pipe(Effect.scoped),
   );
 
   it.effect("opens a clicked session's conversation in the place of the last one shown", () =>

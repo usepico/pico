@@ -19,6 +19,7 @@ import {
   sessionId,
   settled,
   show,
+  titled,
   treeOf,
   workspace,
 } from "../test/tree.ts";
@@ -62,7 +63,7 @@ const tree = Effect.gen(function* () {
   const daemon = yield* daemonDouble;
   yield* daemon.set.workspaces([demo, site]);
   yield* daemon.set.members(demo.id, [s1]);
-  yield* daemon.set.sessions([{ id: s1, cwd: "/tmp/demo" }]);
+  yield* daemon.set.titles([titled(s1)]);
   const element = yield* show(daemon.layer);
   yield* settled(() => treeOf(element).length === 2);
   return { ...daemon, element };
@@ -74,7 +75,7 @@ const shows = (element: DomElement, wanted: ReturnType<typeof treeOf>) =>
     expect(treeOf(element)).toStrictEqual(wanted);
   });
 
-const own = `${s1} /tmp/demo`;
+const own = "Title 1";
 
 describe("a draft in the session tree", () => {
   it.effect(
@@ -125,7 +126,7 @@ describe("a draft in the session tree", () => {
         yield* idle;
         yield* drafts.update(s2, typed("later"));
         yield* shows(element, [["demo", "later Draft", own], ["site"]]);
-        yield* set.sessions([{ id: s1, cwd: "/tmp/demo" }]);
+        yield* set.titles([titled(s1)]);
         yield* set.members(site.id, [s3]);
         yield* idle;
         expect(treeOf(element)).toStrictEqual([["demo", "later Draft", own], ["site"]]);
@@ -183,19 +184,114 @@ describe("a draft in the session tree", () => {
         yield* drafts.update(s2, (draft) => ({ ...draft, messages: [] }));
         yield* idle;
         expect(treeOf(element)[1]).toStrictEqual(["site", "hello Sending"]);
-        yield* set.sessions([
-          { id: s1, cwd: "/tmp/demo" },
-          { id: s2, cwd: "/tmp/site" },
-        ]);
+        yield* set.titles([titled(s1), titled(s2)]);
         yield* shows(element, [
           ["demo", own],
-          ["site", `${s2} /tmp/site`],
+          ["site", "Title 2"],
         ]);
         yield* idle;
         observer.disconnect();
-        expect([...new Set(rows)]).toStrictEqual(["site,hello Sending", `site,${s2} /tmp/site`]);
-        yield* set.sessions([{ id: s1, cwd: "/tmp/demo" }]);
+        expect([...new Set(rows)]).toStrictEqual(["site,hello Sending", "site,Title 2"]);
+        yield* set.titles([titled(s1)]);
         yield* shows(element, [["demo", own], ["site"]]);
+      }).pipe(Effect.scoped),
+  );
+
+  // Every order that keeps the order within each of the lists.
+  const interleaved = <A>(
+    lists: ReadonlyArray<ReadonlyArray<A>>,
+  ): ReadonlyArray<ReadonlyArray<A>> =>
+    lists.every((list) => list.length === 0)
+      ? [[]]
+      : lists.flatMap(([first, ...rest], at) =>
+          first === undefined
+            ? []
+            : interleaved(lists.with(at, rest)).map((order) => [first, ...order]),
+        );
+
+  // What the row of s2 says from the send of its first message on, whatever pico and this device tell in
+  // what order: that the workspace has the session, that the session is there and then its title, and what
+  // becomes of the draft, whose field has the next message already.
+  const sentIn = (
+    order: ReadonlyArray<string>,
+    changes: Readonly<
+      Record<string, (window: Effect.Success<typeof tree>) => Effect.Effect<unknown>>
+    >,
+  ) =>
+    Effect.gen(function* () {
+      const window = yield* tree;
+      const { element, drafts } = window;
+      yield* drafts.begin(s2, site.id);
+      yield* drafts.update(s2, typed("hello\nto you"));
+      yield* shows(element, [
+        ["demo", own],
+        ["site", "hello Draft"],
+      ]);
+      const seen = new Set<string>();
+      const observer = new dom.MutationObserver(() => {
+        seen.add(String(treeOf(element)[1]));
+      });
+      observer.observe(element as never, { subtree: true, childList: true, characterData: true });
+      yield* drafts.update(s2, withMessage("Sending"));
+      yield* drafts.update(s2, typed("next"));
+      const turns = settled(() => false, 40);
+      yield* turns;
+      for (const each of order) {
+        yield* changes[each]?.(window) ?? Effect.die(each);
+        yield* turns;
+      }
+      observer.disconnect();
+      return { seen: [...seen], row: treeOf(element)[1] };
+    }).pipe(Effect.scoped);
+
+  const change = {
+    opened: ({ set }) => set.members(site.id, [s2]),
+    created: ({ set }) => set.titles([titled(s1), { session: s2, title: null }]),
+    named: ({ set }) => set.titles([titled(s1), { session: s2, title: "hello" }]),
+    started: ({ drafts }) => drafts.update(s2, (draft) => ({ ...draft, start: null })),
+    sent: ({ drafts }) => drafts.update(s2, (draft) => ({ ...draft, messages: [] })),
+    failed: ({ drafts }) =>
+      drafts.update(s2, (draft) => ({ ...withMessage("Failed")(draft), text: "next" })),
+  } satisfies Parameters<typeof sentIn>[1];
+
+  it.effect(
+    "keeps its name as its message goes to pico, in every order of what pico and the device tell of it, until the session has its title, also when the send fails once the session is there",
+    () =>
+      Effect.gen(function* () {
+        const orders = [
+          ...interleaved([["opened"], ["created", "named"], ["started", "sent"]]),
+          ...interleaved([["opened"], ["created"], ["started", "failed"]]),
+        ];
+        expect(orders).toHaveLength(42);
+        for (const order of orders) {
+          const { seen, row } = yield* sentIn(order, change);
+          expect({
+            order,
+            seen: new Set([...seen, "site,hello Sending", "site,hello"]),
+            row,
+          }).toStrictEqual({
+            order,
+            seen: new Set(["site,hello Sending", "site,hello"]),
+            row: ["site", "hello"],
+          });
+        }
+      }),
+    30_000,
+  );
+
+  it.effect(
+    "names a session without a title, which is New session once nothing is in its draft, and leaves one with a title alone",
+    () =>
+      Effect.gen(function* () {
+        const { element, drafts, set } = yield* tree;
+        yield* set.members(demo.id, [s1, s2]);
+        yield* set.titles([titled(s1), { session: s2, title: null }]);
+        yield* shows(element, [["demo", own, "New session"], ["site"]]);
+        yield* drafts.update(s1, typed("another"));
+        yield* drafts.update(s2, typed("a line\nand more"));
+        yield* shows(element, [["demo", own, "a line"], ["site"]]);
+        yield* drafts.update(s2, typed(""));
+        yield* shows(element, [["demo", own, "New session"], ["site"]]);
       }).pipe(Effect.scoped),
   );
 
@@ -207,11 +303,8 @@ describe("a draft in the session tree", () => {
         yield* drafts.begin(s2, site.id);
         yield* drafts.update(s2, withMessage("Failed"));
         yield* set.members(demo.id, [s1, s2]);
-        yield* set.sessions([
-          { id: s1, cwd: "/tmp/demo" },
-          { id: s2, cwd: "/tmp/demo" },
-        ]);
-        yield* shows(element, [["demo", own, `${s2} /tmp/demo`], ["site"]]);
+        yield* set.titles([titled(s1), titled(s2)]);
+        yield* shows(element, [["demo", own, "Title 2"], ["site"]]);
 
         yield* drafts.begin(s3, site.id);
         yield* drafts.update(s3, withMessage("Sending"));

@@ -10,6 +10,7 @@
   "dependencies": {
     "@usepico/conversation-ui": "workspace:*",
     "@usepico/kernel-api": "workspace:*",
+    "@usepico/loop": "workspace:*",
     "@usepico/sessions": "workspace:*",
     "@usepico/transcript": "workspace:*",
     "@usepico/ui": "workspace:*",
@@ -19,7 +20,6 @@
   },
   "devDependencies": {
     "@usepico/kernel": "workspace:*",
-    "@usepico/loop": "workspace:*",
     "happy-dom": "catalog:"
   }
 }

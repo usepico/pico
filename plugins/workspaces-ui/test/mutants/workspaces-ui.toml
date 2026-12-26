@@ -10,15 +10,15 @@ catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'groups eac
 [[mutant]]
 id = 'workspaces-ui: a session that no longer exists still shows in its workspace'
 file = 'plugins/workspaces-ui/src/tree.ts'
-find = 'return cwd === undefined || isChild.has(id) ? [] : [{ id, cwd }];'
-replace = 'return isChild.has(id) ? [] : [{ id, cwd: cwd ?? "" }];'
+find = 'return title === undefined || isChild.has(id)'
+replace = 'return isChild.has(id)'
 catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'groups each workspace that is not archived with its sessions in the order they opened there, leaves out sessions in no workspace and sessions that no longer exist, and follows each list as it changes' }
 
 [[mutant]]
 id = 'workspaces-ui: a child session shows in its workspace'
 file = 'plugins/workspaces-ui/src/tree.ts'
-find = 'cwd === undefined || isChild.has(id)'
-replace = 'cwd === undefined'
+find = 'title === undefined || isChild.has(id)'
+replace = 'title === undefined'
 catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'shows no child session, whatever workspace it opened in and whether its parent shows' }
 
 [[mutant]]
@@ -174,13 +174,6 @@ replace = 'a.id < b.id ? -1 : 1'
 catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "is a row above the sessions of its workspace, newest first, named by the first line of its text or its images, unless it is empty or of a session pico has, and stands apart once its workspace is not open" }
 
 [[mutant]]
-id = "workspaces-ui: a draft of images has no name"
-file = 'plugins/workspaces-ui/src/tree.ts'
-find = '?? `${count} ${count === 1 ? "image" : "images"}`'
-replace = '?? `${count === 1 ? "" : ""}`'
-catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "is a row above the sessions of its workspace, newest first, named by the first line of its text or its images, unless it is empty or of a session pico has, and stands apart once its workspace is not open" }
-
-[[mutant]]
 id = "workspaces-ui: a draft of a workspace that is not open has no row"
 file = 'plugins/workspaces-ui/src/tree.ts'
 find = 'return homeless.length === 0'
@@ -197,8 +190,8 @@ catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "is one r
 [[mutant]]
 id = "workspaces-ui: a session on its way shows twice once the lists have it"
 file = 'plugins/workspaces-ui/src/tree.ts'
-find = 'const unlisted = drafts.filter((node) => !isListed(lists, node));'
-replace = 'const unlisted = drafts;'
+find = 'const unlisted = rows.filter((node) => !isListed(lists, node));'
+replace = 'const unlisted = rows;'
 catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "is one row when pico has its session though this device never heard of it, and leaves none when that session is deleted before the lists had it" }
 
 [[mutant]]
@@ -431,3 +424,31 @@ file = 'plugins/workspaces-ui/src/ui/tree.ts'
 find = 'TreeMessage.CreatedWorkspace({ workspace, where: creating })'
 replace = 'TreeMessage.CreatedWorkspace({ workspace, where: "reuse" })'
 catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = 'opens the first session of the workspace beside the conversation in use when it was clicked with the key for that' }
+
+[[mutant]]
+id = 'workspaces-ui: a session is New session from its start until its title comes'
+file = 'plugins/workspaces-ui/src/tree.ts'
+find = 'title: title ?? draftTitleOf.get(id) ?? untitled'
+replace = 'title: title ?? untitled'
+catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = 'keeps its name as its message goes to pico, in every order of what pico and the device tell of it, until the session has its title, also when the send fails once the session is there' }
+
+[[mutant]]
+id = 'workspaces-ui: a message that left its draft names its session no more'
+file = 'plugins/workspaces-ui/src/tree.ts'
+find = 'sending !== null),'
+replace = 'sending === ""),'
+catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = 'keeps its name as its message goes to pico, in every order of what pico and the device tell of it, until the session has its title, also when the send fails once the session is there' }
+
+[[mutant]]
+id = 'workspaces-ui: a session is named by its id'
+file = 'plugins/workspaces-ui/src/tree.ts'
+find = 'title: title ?? draftTitleOf.get(id) ?? untitled'
+replace = 'title: title ?? draftTitleOf.get(id) ?? id'
+catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = 'names a session without a title, which is New session once nothing is in its draft, and leaves one with a title alone' }
+
+[[mutant]]
+id = 'workspaces-ui: a row has no tooltip with the id of its session'
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = '.attr("title", `${title}\n${id}`)'
+replace = '.attr("title", title)'
+catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'shows a session by its title, with the whole title and the id in the tooltip' }

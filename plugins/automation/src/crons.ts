@@ -36,11 +36,12 @@ export const runCrons = (
   registrations: ReadonlyArray<Registration>,
 ) =>
   Effect.gen(function* () {
+    const opened = yield* Clock.currentTimeMillis;
     const run = (registration: Registration, now: number) =>
       Effect.gen(function* () {
         const { workflow } = registration;
         const automation = workflow._tag;
-        const next = latestDue(registration, yield* store.countsFrom(automation, now), now);
+        const next = latestDue(registration, yield* store.countsFrom(automation, opened), now);
         if (next === undefined) return;
         const id = `${automation}@${next.due.toISOString()}`;
         const payload = yield* Effect.suspend(() =>

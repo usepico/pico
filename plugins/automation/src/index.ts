@@ -23,29 +23,21 @@ export const automation = Plugin.define(AutomationApi, {
       const { sql, store } = yield* openStore(yield* Paths.data);
       // None while no automation is registered: the engine then stays closed and polls nothing.
       const running = yield* Deferred.make<Running | undefined>();
-      const open = (all: ReadonlyArray<Registration>) =>
-        Effect.gen(function* () {
-          const registrations = yield* accepted(all);
-          if (registrations.size === 0) return undefined;
-          const engine = yield* openEngine(sql, store, registrations);
-          const timed = [...registrations.values()].filter(({ crons }) => crons.length > 0);
-          if (timed.length > 0) yield* Effect.forkIn(runCrons(store, engine, timed), scope);
-          return { registrations, engine };
-        }).pipe(
-          Effect.tapCause((cause) => Effect.logError("pico/automation could not start", cause)),
-          Effect.orDie,
-        );
+      const open = Effect.gen(function* () {
+        const all = yield* Hooks.run(AutomationApi.hooks.define, [], { plugins: "all" });
+        const registrations = yield* accepted(all);
+        if (registrations.size === 0) return undefined;
+        const engine = yield* openEngine(sql, store, registrations);
+        const timed = [...registrations.values()].filter(({ crons }) => crons.length > 0);
+        if (timed.length > 0) yield* Effect.forkIn(runCrons(store, engine, timed), scope);
+        return { registrations, engine };
+      }).pipe(
+        Effect.tapCause((cause) => Effect.logError("pico/automation could not start", cause)),
+        Effect.orDie,
+      );
       yield* Hooks.on(
         KernelApi.hooks.started,
-        () =>
-          Effect.gen(function* () {
-            const all = yield* Hooks.run(AutomationApi.hooks.define, [], { plugins: "all" });
-            yield* open(all).pipe(
-              Scope.provide(scope),
-              Deferred.into(running),
-              Effect.forkIn(scope),
-            );
-          }),
+        () => open.pipe(Scope.provide(scope), Deferred.into(running), Effect.forkIn(scope)),
         { stage: "extend" },
       );
       return {

@@ -10,7 +10,13 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as ClusterError from "effect/cluster/ClusterError";
 import * as ClusterWorkflowEngine from "effect/cluster/ClusterWorkflowEngine";
-import * as SingleRunner from "effect/cluster/SingleRunner";
+import * as MessageStorage from "effect/cluster/MessageStorage";
+import * as RunnerHealth from "effect/cluster/RunnerHealth";
+import * as Runners from "effect/cluster/Runners";
+import * as RunnerStorage from "effect/cluster/RunnerStorage";
+import * as Sharding from "effect/cluster/Sharding";
+import * as ShardingConfig from "effect/cluster/ShardingConfig";
+import * as SqlMessageStorage from "effect/cluster/SqlMessageStorage";
 import * as Digest from "effect/crypto/Digest";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlError from "effect/sql/SqlError";
@@ -33,25 +39,42 @@ interface ChildOptions {
   readonly detached?: boolean;
 }
 
-const cluster = (sql: SqlClient.SqlClient) =>
+type Retried = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
+
+// Effect's SingleRunner, except that saving a reply is retried: Effect gives up after a second, and the
+// execution then stands still until pico restarts.
+const cluster = (sql: SqlClient.SqlClient, retried: Retried) =>
   ClusterWorkflowEngine.layer.pipe(
     Layer.provideMerge(
-      SingleRunner.layer({
-        runnerStorage: "memory",
-        shardingConfig: {
-          // A DurableClock wakes late by up to this; Effect's default is 10 s.
-          entityMessagePollInterval: Duration.millis(500),
-          // A stop waits this long for running steps; pico-launcher kills the daemon after 10 s.
-          entityTerminationTimeout: Duration.seconds(1),
-        },
-      }),
+      Layer.updateService(Sharding.layer, MessageStorage.MessageStorage, (storage) => ({
+        ...storage,
+        saveReply: (reply) => retried(Effect.orDie(storage.saveReply(reply))),
+      })),
     ),
+    Layer.provideMerge(Runners.layerNoop),
+    Layer.provideMerge(SqlMessageStorage.layer),
+    Layer.provide([
+      RunnerStorage.layerMemory,
+      RunnerHealth.layerNoop,
+      ShardingConfig.layer({
+        // A DurableClock wakes late by up to this; Effect's default is 10 s.
+        entityMessagePollInterval: Duration.millis(500),
+        // A stop waits this long for running steps; pico-launcher kills the daemon after 10 s.
+        entityTerminationTimeout: Duration.seconds(1),
+      }),
+    ]),
     Layer.provide([Digest.layerWebCrypto, Layer.succeed(SqlClient.SqlClient, sql)]),
     Layer.orDie,
   );
 
-// Its compensations run once the body has ended.
-const isCompensating = ({ scope }: Instance) => scope.state._tag === "Closed";
+// Tells the body of an Activity that it compensates: the Activity has an instance of its own.
+const Compensating = Context.Reference("pico/automation/Compensating", {
+  defaultValue: () => false,
+});
+
+// The compensations of a run start once its body has ended.
+const isCompensating = ({ scope }: Instance) =>
+  Effect.map(Compensating, (inActivity) => inActivity || scope.state._tag === "Closed");
 
 const isSuspended = (result: Workflow.Result<unknown, unknown>) => result._tag === "Suspended";
 
@@ -82,7 +105,25 @@ export const openEngine = (
   Effect.gen(function* () {
     const scope = yield* Effect.scope;
     const outside = yield* Effect.context<never>();
-    const services = yield* Layer.build(cluster(sql));
+
+    // What fails in a run becomes the result of its execution for good, so a failure of our storage
+    // has to wait here until it is over. A stop of pico cuts the wait, also in a compensation, which
+    // is uninterruptible.
+    const retried: Retried = (effect) => {
+      const again: typeof effect = Effect.suspend(() =>
+        scope.state._tag === "Closed"
+          ? Effect.interruptible(Effect.never)
+          : Effect.sleep("1 second"),
+      ).pipe(Effect.andThen(Effect.catchCauseIf(effect, isStorageFailure, () => again)));
+      return Effect.catchCauseIf(effect, isStorageFailure, (cause) =>
+        Effect.andThen(
+          Effect.logWarning("pico/automation cannot use its database, retrying", cause),
+          again,
+        ),
+      );
+    };
+
+    const services = yield* Layer.build(cluster(sql, retried));
     const effect = Context.get(services, WorkflowEngine.WorkflowEngine);
     // Closed in parallel, so that a stop waits for the steps of all workflows at once.
     const workflows = yield* Scope.fork(scope, "parallel");
@@ -90,21 +131,6 @@ export const openEngine = (
     // An engine keeps the first schemas it gets for a name, so the placeholders have one of their own.
     const absent = yield* Effect.provideContext(ClusterWorkflowEngine.make, services);
     const known = new Set(registrations.keys());
-
-    // What fails in a run becomes the result of its execution for good, so a failure of our storage
-    // has to wait here until it is over. A stop of pico cuts the wait, also in a compensation, which
-    // is uninterruptible.
-    const retried = <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
-      Effect.catchCauseIf(effect, isStorageFailure, () =>
-        Effect.andThen(
-          Effect.suspend(() =>
-            scope.state._tag === "Closed"
-              ? Effect.interruptible(Effect.never)
-              : Effect.sleep("1 second"),
-          ),
-          retried(effect),
-        ),
-      );
 
     // Effect fails an execution for good when nothing registers its workflow for a minute.
     const holdPlace = (automation: string) =>
@@ -165,7 +191,7 @@ export const openEngine = (
           const end = yield* endOf(workflow.successSchema, workflow.errorSchema, exit);
           const at = yield* Clock.currentTimeMillis;
           yield* retried(store.end(id, end, at));
-        }),
+        }).pipe(Effect.annotateLogs("execution", id)),
       );
 
     // An execution that is saved and not followed would stay running until pico restarts.
@@ -185,7 +211,7 @@ export const openEngine = (
           return yield* Effect.die(
             `${workflow._tag}.execute: execution "${id}" cannot await itself`,
           );
-        const compensating = isCompensating(parent);
+        const compensating = yield* isCompensating(parent);
         const execution = {
           id,
           automation: workflow._tag,
@@ -246,17 +272,21 @@ export const openEngine = (
       Effect.gen(function* () {
         const instance = yield* WorkflowEngine.WorkflowInstance;
         const key = { execution: instance.executionId, name: activity.name, attempt };
-        const compensating = isCompensating(instance);
+        const compensating = yield* isCompensating(instance);
         // An interrupted run is replayed only to find the compensations of the steps it finished.
         const stopping = !compensating && (yield* store.isInterrupting(instance.executionId));
         if (!stopping) yield* store.startStep(key, yield* Clock.currentTimeMillis);
-        const result = yield* Effect.provideService(
-          effect.activityExecute(stopping ? unstarted(activity) : activity, attempt),
-          WorkflowEngine.WorkflowInstance,
-          // Effect refuses new steps to an interrupted run unless it says so, and a failed run whose
-          // compensations it refuses is replayed forever.
-          { ...instance, interrupted: instance.interrupted || compensating },
-        );
+        const result = yield* effect
+          .activityExecute(stopping ? unstarted(activity) : activity, attempt)
+          .pipe(
+            // Effect refuses new steps to an interrupted run unless it says so, and a failed run whose
+            // compensations it refuses is replayed forever.
+            Effect.provideService(WorkflowEngine.WorkflowInstance, {
+              ...instance,
+              interrupted: instance.interrupted || compensating,
+            }),
+            Effect.provideService(Compensating, compensating),
+          );
         if (result._tag === "Complete") {
           const end = yield* endOf(activity.successSchema, activity.errorSchema, result.exit);
           yield* store.endStep(key, end, yield* Clock.currentTimeMillis);
@@ -270,11 +300,11 @@ export const openEngine = (
       activityExecute: step as unknown as EffectEngine["activityExecute"],
     });
 
-    const executions = yield* store.running;
+    const executions = yield* retried(store.running);
     for (const { automation } of executions) yield* holdPlace(automation);
     for (const { workflow, run } of registrations.values())
       yield* effect
-        .register(workflow, run)
+        .register(workflow, (payload, id) => Effect.annotateLogs(run(payload, id), "execution", id))
         .pipe(
           Effect.provideService(WorkflowEngine.WorkflowEngine, recording),
           Effect.provideService(DurableClock.InMemoryThreshold, Duration.zero),
@@ -295,7 +325,11 @@ export const openEngine = (
               const registration = registrations.get(automation);
               return registration === undefined
                 ? Effect.void
-                : retried(effect.interruptUnsafe(registration.workflow, id));
+                : Effect.annotateLogs(
+                    retried(effect.interruptUnsafe(registration.workflow, id)),
+                    "execution",
+                    id,
+                  );
             },
             { discard: true },
           ),

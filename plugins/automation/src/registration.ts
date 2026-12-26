@@ -15,10 +15,9 @@ export type EngineServices =
 
 type Run = (payload: object, execution: string) => Effect.Effect<unknown, unknown, EngineServices>;
 
-const isWorkflow = (value: unknown): value is AnyWorkflow =>
-  Predicate.hasProperty(value, "_tag") &&
-  Predicate.isString(value._tag) &&
-  Predicate.hasProperty(value, "payloadSchema");
+// Effect's brand, a string that every copy of effect shares. Workflow.make has checked the rest.
+const brand: keyof AnyWorkflow = "~effect/workflow/Workflow";
+const isWorkflow = (value: unknown): value is AnyWorkflow => Predicate.hasProperty(value, brand);
 
 export const Registration = Schema.Struct({
   workflow: Schema.declare(isWorkflow),

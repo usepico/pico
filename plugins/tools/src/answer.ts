@@ -35,16 +35,25 @@ const searchLimit = 5;
 
 const failed = (text: string): Answer => ({ failed: true, text });
 
+export interface ContextValues {
+  readonly cwd: string;
+  readonly session: string;
+  readonly call?: string;
+}
+
 export const withContext = (
   tool: RegisteredTool,
   input: Schema.Json,
-  value: Pick<ToolCall, "cwd" | "session">,
+  values: ContextValues,
 ): Schema.Json =>
   !isJsonObject(input)
     ? input
     : Object.fromEntries([
-        ...Object.entries(input),
-        ...tool.context.map((field) => [field, value[field]]),
+        ...Object.entries(input).filter(([field]) => !tool.context.some((each) => each === field)),
+        ...tool.context.flatMap((field) => {
+          const value = values[field];
+          return value === undefined ? [] : [[field, value]];
+        }),
       ]);
 
 const read = (tool: RegisteredTool, action: ActionName, output: Schema.Json, warn: Warn) => {
@@ -82,7 +91,14 @@ const run = (tool: RegisteredTool, input: Schema.Json, value: ToolCall, warn: Wa
   const action = how === "run" ? tool.action : tool.resume;
   if (action === undefined) return Effect.succeed<Answer | null>(null);
   return Effect.flatMap(
-    Kernel.call(action, withContext(tool, input, value)),
+    Kernel.call(
+      action,
+      withContext(tool, input, {
+        cwd: value.cwd,
+        session: value.session,
+        call: value.call.id,
+      }),
+    ),
     (outcome): Effect.Effect<Answer | null> =>
       outcome._tag === "Success"
         ? Effect.map(succeeded(tool, action, outcome.output, warn), (seen) => ({

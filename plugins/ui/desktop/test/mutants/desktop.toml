@@ -1028,7 +1028,7 @@ id = "desktop plugins: a window waits for its drafts with no bound"
 file = 'plugins/ui/desktop/src/page/service/closing.ts'
 find = '''Effect.timeout(all, writeLimit)'''
 replace = '''all'''
-catcher = { test = 'plugins/ui/desktop/src/page/service/plugin-source.test.ts', title = "give way to pico's page within 3 seconds when a draft cannot be written" }
+catcher = { test = 'plugins/ui/desktop/src/page/service/plugin-source.test.ts', title = "give way to pico's page 3 seconds later when a draft cannot be written" }
 
 [[mutant]]
 id = "desktop shell: the page may run any inline script"

@@ -9,7 +9,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type * as Kernel from "@usepico/kernel";
 import { type Script, withKernel } from "@usepico/kernel/testing";
-import { ActionFailed, Actions } from "@usepico/kernel-api";
+import { ActionFailed, Actions, type Hooks, type Uses } from "@usepico/kernel-api";
 import { jobs } from "@usepico/jobs";
 import { loop } from "@usepico/loop";
 import { InputId, LoopApi } from "@usepico/loop/api";
@@ -26,6 +26,7 @@ export {
   calls,
   nextRequest,
   reply,
+  replyWith,
   scriptedModels,
   type ScriptedModels,
   text,
@@ -45,7 +46,10 @@ export const asUi = <A>(
   dir: string,
   models: ScriptedModels,
   script: Script<A>,
-  options: { readonly jobs?: Definition } = {},
+  options: {
+    readonly jobs?: Definition;
+    readonly handlers?: Effect.Effect<void, never, Hooks | Uses<string>>;
+  } = {},
 ) =>
   withKernel(
     [
@@ -57,7 +61,7 @@ export const asUi = <A>(
       ["shell", shell],
     ],
     script,
-    { dir },
+    { dir, ...(options.handlers === undefined ? {} : { handlers: options.handlers }) },
   );
 
 // pico/jobs, except that its first `failures` finish calls fail, as when it answers late.

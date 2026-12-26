@@ -16,9 +16,9 @@ catcher = { test = 'scripts/release.test.ts', title = "writes pico's packages wi
 
 [[mutant]]
 id = 'release: a file git does not track yet is left out'
-file = 'scripts/release.ts'
-find = ', "--others", "--exclude-standard"'
-replace = ''
+file = 'scripts/release/version.ts'
+find = '"--cached", "--others", "--exclude-standard"'
+replace = '"--cached"'
 catcher = { test = 'scripts/release.test.ts', title = "writes pico's packages without their tests and what git ignores, and each npm package they need whole, by the dependencies their package.json files name" }
 
 [[mutant]]
@@ -113,3 +113,39 @@ find = '''
 '''
 replace = ''
 catcher = { test = 'scripts/release.test.ts', title = "gives a plugin's page half the same bytes wherever the release is written" }
+
+[[mutant]]
+id = "release: a nested repository's node_modules ships"
+file = 'scripts/release/version.ts'
+find = '!path.split("/").includes("node_modules") && '
+replace = ''
+catcher = { test = 'scripts/release.test.ts', title = 'ships a repository nested in plugins/ that git does not track, and one nested in a plugin, without their node_modules' }
+
+[[mutant]]
+id = 'release: a release is written into a checkout that then counts as changed'
+file = 'scripts/release.ts'
+find = 'if (counted !== undefined) throw new Error(counted);'
+replace = ''
+catcher = { test = 'scripts/release.test.ts', title = 'writes into the checkout only where git ignores it, and elsewhere stops before it writes, naming both' }
+
+[[mutant]]
+id = 'release: an ignored directory of the checkout is refused'
+file = 'scripts/release/version.ts'
+find = 'return ignored.status === 0'
+replace = 'return false'
+catcher = { test = 'scripts/release.test.ts', title = 'writes into the checkout only where git ignores it, and elsewhere stops before it writes, naming both' }
+
+[[mutant]]
+id = 'release: a page half that does not build leaves the working directory in the release'
+file = 'scripts/release.ts'
+find = '''
+  } finally {
+    process.chdir(cwd);
+  }
+'''
+replace = '''
+  } finally {
+  }
+  process.chdir(cwd);
+'''
+catcher = { test = 'scripts/release.test.ts', title = 'leaves the working directory as it was when a page half does not build' }

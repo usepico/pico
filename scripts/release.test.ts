@@ -222,6 +222,48 @@ describe("writeRelease", () => {
   });
 });
 
+// A repository of its own inside the checkout, which git lists as one directory.
+const nested = (root: string, dir: string, files: Readonly<Record<string, string>>) => {
+  written(join(root, dir), files);
+  git(join(root, dir), "init", "--quiet");
+};
+
+describe("writeRelease from a checkout with other things in it", () => {
+  it("ships a repository nested in plugins/ that git does not track, and one nested in a plugin, without their node_modules", async () => {
+    const root = checkout();
+    nested(root, "plugins/mine", {
+      "package.json": '{ "name": "@acme/mine", "exports": { ".": "./src/index.ts" } }',
+      "src/index.ts": "",
+    });
+    mkdirSync(join(root, "plugins/mine/node_modules"));
+    symlinkSync("../../../packages/kit", join(root, "plugins/mine/node_modules/kit"));
+    nested(root, "plugins/board/src/icons", { "bell.svg": "<svg/>" });
+    const out = join(dirname(root), "out");
+    await writeRelease(root, out);
+    expect(filesUnder(join(out, "plugins/mine"))).toEqual(["package.json", "src/index.ts"]);
+    expect(existsSync(join(out, "plugins/board/src/icons/bell.svg"))).toBe(true);
+  });
+
+  it("writes into the checkout only where git ignores it, and elsewhere stops before it writes, naming both", async () => {
+    const root = checkout();
+    const home = join(root, "h/cache/release");
+    await expect(writeRelease(root, home)).rejects.toThrow(
+      `${home} is inside the checkout ${root} and git does not ignore it`,
+    );
+    expect(existsSync(join(root, "h"))).toBe(false);
+    appendFileSync(join(root, ".gitignore"), "h/\n");
+    await writeRelease(root, home);
+    expect(existsSync(join(home, "release.json"))).toBe(true);
+  });
+
+  it("leaves the working directory as it was when a page half does not build", async () => {
+    const root = checkout({ "plugins/board/src/ui.ts": 'import "./missing.ts";\n' });
+    const cwd = process.cwd();
+    await expect(writeRelease(root, join(dirname(root), "out"))).rejects.toThrow();
+    expect(process.cwd()).toBe(cwd);
+  });
+});
+
 describe("release.ts", () => {
   it("writes nothing when the caller that PICO_BUILD_PARENT names is gone", () => {
     const gone = Bun.spawnSync(["sh", "-c", "echo $$"]).stdout.toString().trim();

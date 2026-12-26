@@ -1,9 +1,16 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { lstatSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
-import { join } from "node:path";
+import {
+  existsSync,
+  lstatSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  realpathSync,
+} from "node:fs";
+import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 
-export const git = (root: string, args: ReadonlyArray<string>): Buffer => {
+const git = (root: string, args: ReadonlyArray<string>): Buffer => {
   const run = spawnSync("git", args, { cwd: root, maxBuffer: 1024 ** 3 });
   if (run.status !== 0)
     throw new Error(
@@ -23,6 +30,33 @@ const nestedFiles = (top: string, dir: string): ReadonlyArray<string> =>
           ? [`${dir}${entry.name}`]
           : [],
   );
+
+const listed = (top: string, args: ReadonlyArray<string>) =>
+  git(top, ["ls-files", "-z", ...args])
+    .toString()
+    .split("\0")
+    .filter((path) => path !== "")
+    .flatMap((path) => (path.endsWith("/") ? nestedFiles(top, path) : [path]));
+
+// git's files and those it would add, without what an install put into a nested repository.
+export const checkoutFiles = (root: string): ReadonlyArray<string> =>
+  listed(root, ["--cached", "--others", "--exclude-standard"]).filter(
+    (path) => !path.split("/").includes("node_modules") && existsSync(join(root, path)),
+  );
+
+const realPathOf = (path: string): string =>
+  existsSync(path) ? realpathSync(path) : join(realPathOf(dirname(path)), basename(path));
+
+// Why nothing may be written into dir while root is read, if git would count it as a change of root.
+export const countedAsChange = (root: string, dir: string): string | undefined => {
+  const top = realpathSync(root);
+  const path = relative(top, realPathOf(dir));
+  if (path === ".." || path.startsWith(`..${sep}`) || isAbsolute(path)) return undefined;
+  const ignored = spawnSync("git", ["check-ignore", "--quiet", "--", `${path}/`], { cwd: top });
+  return ignored.status === 0
+    ? undefined
+    : `${dir} is inside the checkout ${root} and git does not ignore it, so a build there would count as a change of the checkout; use a directory outside it, or add this one to .gitignore`;
+};
 
 interface Worktree {
   readonly mode: string;
@@ -79,11 +113,7 @@ const trackedChanges = (top: string): ReadonlyArray<string> => {
 // never share one. diff-index is plumbing: unlike git diff and git status, it never rewrites the index.
 const changesOf = (root: string) => {
   const top = git(root, ["rev-parse", "--show-toplevel"]).toString().trim();
-  const untracked = git(top, ["ls-files", "-z", "--others", "--exclude-standard", "--full-name"])
-    .toString()
-    .split("\0")
-    .filter((path) => path !== "")
-    .flatMap((path) => (path.endsWith("/") ? nestedFiles(top, path) : [path]));
+  const untracked = listed(top, ["--others", "--exclude-standard", "--full-name"]);
   const paths = [...new Set([...trackedChanges(top), ...untracked])].toSorted();
   if (paths.length === 0) return undefined;
   const hash = createHash("sha256");

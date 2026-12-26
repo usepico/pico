@@ -13,6 +13,7 @@ import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import { countedAsChange } from "./release/version.ts";
 
 const repoRoot = dirname(import.meta.dirname);
 const usage = "usage: bun run install:home --home <dir>";
@@ -221,6 +222,8 @@ const install = (args: ReadonlyArray<string>) => {
   if (home === undefined || home === "")
     throw new Failed(`Missing required flag: --home\n${usage}`, 64);
   const root = resolve(home);
+  const counted = countedAsChange(repoRoot, root);
+  if (counted !== undefined) throw new Failed(counted);
   const bin = placed(root, builtBinaries());
   releaseStaged(root, join(bin, `pico-launcher${exe}`));
   console.log(["", ...hints(root, bin, process.platform)].join("\n"));

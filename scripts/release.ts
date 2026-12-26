@@ -3,7 +3,6 @@ import {
   constants,
   copyFileSync,
   cpSync,
-  existsSync,
   mkdirSync,
   realpathSync,
   symlinkSync,
@@ -15,7 +14,7 @@ import { buildUi } from "./build-plugin.ts";
 import { publishedIn } from "./imports/package-exports.ts";
 import { shippedFrom } from "./release/shipped.ts";
 import { tsconfigOf } from "./release/tsconfig.ts";
-import { git, releaseVersion } from "./release/version.ts";
+import { checkoutFiles, countedAsChange, releaseVersion } from "./release/version.ts";
 
 const repoRoot = dirname(import.meta.dirname);
 const usage = "usage: bun scripts/release.ts --out <dir>";
@@ -38,13 +37,6 @@ const stopWithoutParent = () => {
 
 const isTestFile = (path: string) => /\.test\.tsx?$/u.test(path) || /(?:^|\/)test\//u.test(path);
 
-// The files a version is named by: git's, and those it would add.
-const checkoutFiles = (root: string) =>
-  git(root, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"])
-    .toString()
-    .split("\0")
-    .filter((path) => path !== "" && existsSync(join(root, path)));
-
 // A package's files, without those of a package in a directory below it.
 const filesOf = (dir: string, files: ReadonlyArray<string>, packages: ReadonlySet<string>) =>
   files.filter((file) => {
@@ -65,6 +57,8 @@ const copied = (from: string, to: string) => {
 export const writeRelease = async (checkout: string, to: string) => {
   const root = realpathSync(checkout);
   stopWithoutParent();
+  const counted = countedAsChange(root, to);
+  if (counted !== undefined) throw new Error(counted);
   mkdirSync(to, { recursive: true });
   const out = realpathSync(to);
   const version = releaseVersion(root);
@@ -95,14 +89,17 @@ export const writeRelease = async (checkout: string, to: string) => {
   // page half under its sha256, so the same source must give the same bytes in every version.
   const cwd = process.cwd();
   process.chdir(out);
-  for (const { dir } of packages.filter(({ own }) => own)) {
-    const { entries } = publishedIn(root)(dir);
-    const [main] = entries.get(".") ?? [];
-    if (main === undefined || !entries.has("./ui")) continue;
-    stopWithoutParent();
-    writeFileSync(join(out, dirname(main), "ui.js"), await buildUi(join(out, dir)));
+  try {
+    for (const { dir } of packages.filter(({ own }) => own)) {
+      const { entries } = publishedIn(root)(dir);
+      const [main] = entries.get(".") ?? [];
+      if (main === undefined || !entries.has("./ui")) continue;
+      stopWithoutParent();
+      writeFileSync(join(out, dirname(main), "ui.js"), await buildUi(join(out, dir)));
+    }
+  } finally {
+    process.chdir(cwd);
   }
-  process.chdir(cwd);
   if (releaseVersion(root) !== version)
     throw new Error(`${root} changed while its release was written; write it again`);
   writeFileSync(join(out, "release.json"), `${JSON.stringify({ version })}\n`);

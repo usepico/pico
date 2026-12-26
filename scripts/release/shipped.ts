@@ -30,7 +30,7 @@ export interface Closure {
 // package that names it the way Bun finds it. An optional package that is not installed, such as
 // another platform's addon, is left out.
 export const shippedFrom = (root: string): Closure => {
-  const from = (path: string) => relative(root, path);
+  const from = (path: string) => relative(root, path).replaceAll(sep, "/");
   const installed = (dir: string, name: string) => {
     for (let at = dir; ; at = dirname(at)) {
       const path = join(at, "node_modules", name);

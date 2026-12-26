@@ -168,3 +168,10 @@ file = 'scripts/install-home.ts'
 find = 'if (platform === "win32" && existsSync(target)) renameSync(target, retired);'
 replace = 'if (existsSync(target)) renameSync(target, retired);'
 catcher = { test = 'scripts/install-home.large.test.ts', harness = 'vitest-large', title = "install:home files > on Windows renames the binary in place aside before renaming the new one over it, and elsewhere renames over it" }
+
+[[mutant]]
+id = 'install:home writes binaries into a checkout its release cannot be built from'
+file = 'scripts/install-home.ts'
+find = 'if (counted !== undefined) throw new Failed(counted);'
+replace = ''
+catcher = { test = 'scripts/install-home.test.ts', title = 'stops before it writes when the home is inside the checkout and git does not ignore it' }

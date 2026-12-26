@@ -403,8 +403,8 @@ catcher = { test = 'scripts/release/version.test.ts', title = 'names the same ch
 [[mutant]]
 id = 'runtime: git status hides untracked files from the version'
 file = 'scripts/release/version.ts'
-find = '"ls-files", "-z", "--others", "--exclude-standard",'
-replace = '"ls-files", "-z", "--exclude-standard",'
+find = '["--others", "--exclude-standard", "--full-name"]'
+replace = '["--exclude-standard", "--full-name"]'
 catcher = { test = 'scripts/release/version.test.ts', title = "appends -dirty and a hash of the changes when a tracked file has changed, is staged, removed or made executable, or an untracked file exists, even where git status hides untracked files" }
 
 [[mutant]]

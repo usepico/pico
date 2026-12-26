@@ -3,9 +3,10 @@ import * as Effect from "effect/Effect";
 import type * as Scope from "effect/Scope";
 import type * as Statement from "effect/sql/Statement";
 
-// SqlClient hands the database worker one statement at a time, so what still waits when the page goes
-// is lost, while the worker runs all it was handed. As the page goes, this hands it the statements
-// given here, each on its own and outside any transaction.
+// SqlClient hands the database worker one statement at a time, so what still waits when the page
+// reloads is lost, while the worker runs all it was handed. As the page goes, this hands it the
+// statements given here, each on its own and outside any transaction. A window that closes can end the
+// worker before it ran them, so its shell waits for DraftStore.written first.
 export class Leaving extends Context.Service<
   Leaving,
   {

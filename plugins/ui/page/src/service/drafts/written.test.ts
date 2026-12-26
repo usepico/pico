@@ -1,0 +1,150 @@
+import { describe, expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import {
+  allOf,
+  deviceFile,
+  ids,
+  openDrafts,
+  png,
+  s1,
+  s2,
+  textOf,
+  typed,
+} from "../../../test/drafts.ts";
+
+// An image whose bytes come only once the test gives them.
+const slowPng = (name: string) => {
+  const read = Promise.withResolvers<ArrayBuffer>();
+  const file = Object.assign(png(name, ""), { arrayBuffer: () => read.promise });
+  return { file, read };
+};
+
+describe("the device database", () => {
+  it.effect(
+    "stores each text ahead of the images that wait, its own and those of another session, and an image as soon as it is read",
+    () =>
+      Effect.gen(function* () {
+        const { drafts, sql, stored } = yield* openDrafts(yield* deviceFile);
+        yield* sql`CREATE TABLE written (what TEXT)`;
+        for (const [table, what] of [
+          ["device_drafts", "new.draft ->> 'text'"],
+          ["device_draft_images", "CAST(new.bytes AS TEXT)"],
+        ])
+          yield* sql.unsafe(`CREATE TRIGGER noted_${table} AFTER INSERT ON ${table}
+            BEGIN INSERT INTO written VALUES (${what}); END`);
+        const written = Effect.map(
+          sql<{ readonly what: string }>`SELECT what FROM written`,
+          (all) => all.map(({ what }) => what),
+        );
+        const busy = yield* Deferred.make<void>();
+        yield* sql.withTransaction(Deferred.await(busy)).pipe(Effect.forkScoped);
+        yield* Effect.yieldNow;
+        const slow = slowPng("slow.png");
+        yield* drafts.update(s1, typed("hello"));
+        yield* drafts.attach(s1, [slow.file, png("b.png", "image b")]);
+        yield* stored;
+        yield* drafts.update(s2, typed("later"));
+        yield* Deferred.succeed(busy, undefined);
+        yield* stored;
+        expect(yield* written).toStrictEqual(["hello", "later", "image b"]);
+        slow.read.resolve(new TextEncoder().encode("slow image").buffer);
+        yield* stored;
+        expect((yield* written).slice(3)).toStrictEqual(["slow image"]);
+      }).pipe(Effect.scoped),
+  );
+});
+
+describe("a wait for the drafts to be written", () => {
+  it.effect(
+    "ends once the newest state of each draft and its images are stored, also of one changed during the wait",
+    () =>
+      Effect.gen(function* () {
+        const file = yield* deviceFile;
+        const window = yield* openDrafts(file);
+        const { drafts, sql, stored, written } = window;
+        yield* written;
+        const busy = yield* Deferred.make<void>();
+        yield* sql.withTransaction(Deferred.await(busy)).pipe(Effect.forkScoped);
+        yield* Effect.yieldNow;
+        yield* drafts.update(s1, typed("hell"));
+        const [a] = yield* drafts.attach(s1, [png("a.png", "a")]);
+        yield* stored;
+        const waiting = yield* Effect.forkChild(written);
+        yield* stored;
+        yield* drafts.update(s1, typed("hello"));
+        yield* drafts.update(s2, typed("later"));
+        yield* stored;
+        expect(waiting.pollUnsafe()).toBeUndefined();
+        yield* Deferred.succeed(busy, undefined);
+        yield* Fiber.join(waiting);
+        yield* window.close;
+
+        const next = yield* openDrafts(file);
+        expect((yield* allOf(next))?.map(({ text }) => text)).toStrictEqual(["hello", "later"]);
+        expect(yield* textOf(next, s1, a)).toBe("image/png: a");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "tries again what could not be stored before, and ends when it fails again, with what can be stored stored",
+    () =>
+      Effect.gen(function* () {
+        const { drafts, sql, stored, written, rows, images } = yield* openDrafts(yield* deviceFile);
+        const [a] = yield* drafts.attach(s1, [png("a.png", "a")]);
+        yield* stored;
+        yield* sql.unsafe(`CREATE TRIGGER stuck BEFORE INSERT ON device_drafts WHEN new.session = '${s1}'
+          BEGIN SELECT RAISE(ABORT, 'the row is stuck'); END`);
+        yield* sql`CREATE TRIGGER full BEFORE INSERT ON device_draft_images
+          BEGIN SELECT RAISE(ABORT, 'the disk is full'); END`;
+        yield* drafts.update(s1, typed("hello"));
+        const [b] = yield* drafts.attach(s2, [png("b.png", "b")]);
+        yield* stored;
+        yield* sql`DROP TRIGGER full`;
+        const both = [a, b].flatMap((image) => image ?? []);
+        expect(yield* images).toStrictEqual(ids(both.slice(0, 1)));
+
+        yield* written;
+        expect(yield* images).toStrictEqual(ids(both));
+        expect((yield* rows).join()).not.toContain("hello");
+        yield* sql`DROP TRIGGER stuck`;
+        yield* written;
+        expect((yield* rows).join()).toContain("hello");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "goes on until an image still being read is stored, while every text and the other images are",
+    () =>
+      Effect.gen(function* () {
+        const window = yield* openDrafts(yield* deviceFile);
+        const { drafts, stored, written, rows, images } = window;
+        const slow = slowPng("slow.png");
+        const [a, b] = yield* drafts.attach(s1, [slow.file, png("b.png", "b")]);
+        const waiting = yield* Effect.forkChild(written);
+        yield* drafts.update(s2, typed("later"));
+        const [c] = yield* drafts.attach(s2, [png("c.png", "c")]);
+        yield* stored;
+        const others = [b, c].flatMap((image) => image ?? []);
+        expect([(yield* rows).length, yield* images]).toStrictEqual([2, ids(others)]);
+        expect(waiting.pollUnsafe()).toBeUndefined();
+
+        slow.read.resolve(new TextEncoder().encode("a").buffer);
+        yield* Fiber.join(waiting);
+        expect(yield* textOf(window, s1, a)).toBe("image/png: a");
+        expect(yield* images).toHaveLength(3);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("ends, with the other images stored, when an image cannot be read", () =>
+    Effect.gen(function* () {
+      const { drafts, written, images } = yield* openDrafts(yield* deviceFile);
+      const gone = slowPng("gone.png");
+      const [, b] = yield* drafts.attach(s1, [gone.file, png("b.png", "b")]);
+      gone.read.reject(new Error("the file is gone"));
+      yield* written;
+      expect(yield* images).toStrictEqual(ids(b === undefined ? [] : [b]));
+    }).pipe(Effect.scoped),
+  );
+});

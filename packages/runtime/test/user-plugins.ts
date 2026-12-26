@@ -16,13 +16,22 @@ export default Plugin.define(Plugin.api("me/${folder}", {}), { setup: ${setup} }
 });
 
 // Loading it fails, so that a plugin whose effect is this one is off.
-const newerEffect: Folder = {
+export const newerEffect: Folder = {
   "node_modules/effect/package.json":
     '{ "name": "effect", "type": "module", "exports": { "./*": "./dist/*.js" } }',
   "node_modules/effect/dist/Effect.js": 'throw new Error("the plugin\'s own effect");\n',
   "node_modules/effect/dist/Effect.d.ts": "export declare const succeed: 1;\n",
   "node_modules/effect/dist/Newer.js": "export const newer = 1;\n",
-  "node_modules/effect/dist/Newer.d.ts": "export declare const newer: number;\n",
+  "node_modules/effect/dist/Newer.d.ts":
+    "export declare const newer: number;\nexport type Newer = number;\n",
+};
+
+export const newerPico: Folder = {
+  "node_modules/@usepico/newer/package.json":
+    '{ "name": "@usepico/newer", "type": "module", "exports": "./index.js" }',
+  "node_modules/@usepico/newer/index.js": "export const newer = 1;\n",
+  "node_modules/@usepico/newer/index.d.ts":
+    "export declare const newer: number;\nexport type Newer = number;\n",
 };
 
 const ago: Folder = {

@@ -73,14 +73,60 @@ describe("the type check of a user's plugin", () => {
           "node_modules/dep/package.json": '{"name": "dep", "main": "index.ts"}',
           "node_modules/dep/index.ts": wrong,
         });
+        const shared = `${home}/user/plugins/shared`;
+        yield* writeFile(`${shared}/lent.ts`, 'export { same } from "lent";\n');
+        yield* writeFile(`${shared}/node_modules/lent/package.json`, '{"main": "index.ts"}');
+        yield* writeFile(`${shared}/node_modules/lent/index.ts`, wrong);
+        yield* plugin(home, "borrowing", {
+          "index.ts": importing("../shared/lent.ts", "me/borrowing"),
+        });
         yield* plugin(home, "using", {
           "index.ts": `import type { wrong } from "@usepico/wrong";\n${named("me/using")}export type { wrong };\n`,
         });
         expect(yield* rowsOf(home)).toStrictEqual([
+          ["@me/borrowing", on],
           ["@me/linked", off(wrongAt("index.ts"))],
           ["@me/sharing", off(wrongAt("../shared/same.ts"))],
           ["@me/typed", on],
           ["@me/using", on],
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "counts no error in a package that npm linked for the plugin, in its folder or in the workspace above it, and still each error of the plugin, linked there too",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* tempHome;
+        const elsewhere = yield* tempHome;
+        const packages = ["dep", "@acme/dep"];
+        for (const name of packages) {
+          yield* writeFile(
+            `${elsewhere}/${name}/package.json`,
+            `{"name": "${name}", "main": "index.ts"}`,
+          );
+          yield* writeFile(`${elsewhere}/${name}/index.ts`, wrong);
+        }
+        const using = (name: string) =>
+          `export { same } from "dep";\nexport { same as other } from "@acme/dep";\n${named(name)}`;
+        yield* plugin(home, "linking", { "index.ts": using("me/linking") });
+        for (const name of packages)
+          yield* link(`${elsewhere}/${name}`, `${home}/user/plugins/linking/node_modules/${name}`);
+        for (const [folder, text] of [
+          ["fits", using("me/fits")],
+          ["wrong", `${wrong}${using("me/wrong")}`],
+        ] as const) {
+          yield* writeFile(`${elsewhere}/${folder}/package.json`, manifest(`@me/${folder}`));
+          yield* writeFile(`${elsewhere}/${folder}/index.ts`, text);
+          yield* link(`${elsewhere}/${folder}`, `${home}/user/plugins/${folder}`);
+          yield* link(`../../${folder}`, `${elsewhere}/node_modules/@me/${folder}`);
+        }
+        yield* link("../dep", `${elsewhere}/node_modules/dep`);
+        yield* link("../../@acme/dep", `${elsewhere}/node_modules/@acme/dep`);
+        expect(yield* rowsOf(home)).toStrictEqual([
+          ["@me/fits", on],
+          ["@me/linking", on],
+          ["@me/wrong", off(wrongAt("index.ts"))],
         ]);
       }).pipe(Effect.scoped),
   );

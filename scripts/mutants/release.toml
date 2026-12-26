@@ -89,14 +89,14 @@ id = "release: only pico's packages are mapped, so a plugin's own effect is a se
 file = 'scripts/release/tsconfig.ts'
 find = 'own || manifest.name === "effect"'
 replace = 'own'
-catcher = { test = 'scripts/release.test.ts', title = "maps every export of effect and of pico's packages to the release's copy, any other name in them to an empty module, and no npm package's" }
+catcher = { test = 'scripts/release.test.ts', title = "maps every export of effect and of pico's packages to the release's copy, any other name in them to a module that is none, and no npm package's" }
 
 [[mutant]]
 id = 'release: npm packages are mapped too'
 file = 'scripts/release/tsconfig.ts'
 find = 'packages.filter(mapped)'
 replace = 'packages'
-catcher = { test = 'scripts/release.test.ts', title = "maps every export of effect and of pico's packages to the release's copy, any other name in them to an empty module, and no npm package's" }
+catcher = { test = 'scripts/release.test.ts', title = "maps every export of effect and of pico's packages to the release's copy, any other name in them to a module that is none, and no npm package's" }
 
 [[mutant]]
 id = 'release: effect is mapped to JavaScript, whose types tsc does not find'
@@ -187,14 +187,28 @@ find = '''
 replace = '''
 
 '''
-catcher = { test = 'scripts/release.test.ts', title = "maps every export of effect and of pico's packages to the release's copy, any other name in them to an empty module, and no npm package's" }
+catcher = { test = 'scripts/release.test.ts', title = "maps every export of effect and of pico's packages to the release's copy, any other name in them to a module that is none, and no npm package's" }
 
 [[mutant]]
-id = 'release: the empty module is not written'
+id = "release: the files that end the search for a module pico lacks are not written"
 file = 'scripts/release.ts'
-find = 'writeFileSync(join(out, noSuchModule), "export {};\n");'
-replace = ''
-catcher = { test = 'scripts/release.test.ts', title = "maps every export of effect and of pico's packages to the release's copy, any other name in them to an empty module, and no npm package's" }
+find = 'Object.entries(noSuchModuleFiles)'
+replace = '[] as Array<[string, string]>'
+catcher = { test = 'scripts/release.test.ts', title = "writes pico's packages without their tests and what git ignores, and each npm package they need whole, by the dependencies their package.json files name" }
+
+[[mutant]]
+id = 'release: a module that pico lacks passes the type check'
+file = 'scripts/release/tsconfig.ts'
+find = '"no-such-module.d.in-pico.ts": "export {};\n",'
+replace = '"no-such-module.in-pico.ts": "export {};\n",'
+catcher = { test = 'packages/runtime/src/user-plugins.large.test.ts', harness = 'vitest-large', title = "are each off when they import a module that only a package in their own folder has, naming the line whatever the form of the import, or as they load when tsc does not see it" }
+
+[[mutant]]
+id = 'release: a module that pico lacks loads as an empty one where tsc does not see the import'
+file = 'scripts/release/tsconfig.ts'
+find = """'throw new Error("it imports a module of effect or @usepico that this pico does not have");\\n'"""
+replace = '"export {};"'
+catcher = { test = 'packages/runtime/src/user-plugins.large.test.ts', harness = 'vitest-large', title = "are each off when they import a module that only a package in their own folder has, naming the line whatever the form of the import, or as they load when tsc does not see it" }
 
 [[mutant]]
 id = "release: a page half's CSS Module and a text import have no types"

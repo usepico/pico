@@ -23,6 +23,8 @@ import {
   jsx,
   manifest,
   newer,
+  newerEffect,
+  newerPico,
   notes,
   when,
   withPageHalf,
@@ -75,7 +77,7 @@ describe("a user's plugins in user/plugins/", () => {
           row(
             "@me/newer",
             "-",
-            `off  src/index.ts:1:10: Module '"effect/Newer"' has no exported member 'newer'. (TS2305)`,
+            "off  src/index.ts:1:23: pico's effect has no module 'effect/Newer' (TS6263)",
           ),
           row("@me/when", "me/when", "on"),
         ]);
@@ -85,6 +87,56 @@ describe("a user's plugins in user/plugins/", () => {
           success("5 days before now"),
         );
         expect(yield* called(home, "me/when/same", {})).toStrictEqual(success(true));
+      }).pipe(Effect.scoped),
+    120_000,
+  );
+
+  it.live(
+    "are each off when they import a module that only a package in their own folder has, naming the line whatever the form of the import, or as they load when tsc does not see it",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const home = `${root}/home`;
+        const forms: Readonly<Record<string, (module: string) => string>> = {
+          "a-named": (module) => `import { newer } from "${module}";\nexport { newer };\n`,
+          "b-namespace": (module) =>
+            `import * as all from "${module}";\nexport const keys = Object.keys(all);\n`,
+          "c-unused": (module) => `import * as all from "${module}";\n`,
+          "d-type": (module) => `import type { Newer } from "${module}";\nexport type { Newer };\n`,
+          "e-effects": (module) => `import "${module}";\n`,
+          "f-dynamic": (module) => `export const later = () => import("${module}");\n`,
+          "g-ignored": (module) => `// @ts-ignore\nimport "${module}";\n`,
+          "h-computed": (module) => `const name: string = "${module}";\nawait import(name);\n`,
+        };
+        const modules = [
+          ["effect", "effect/Newer", "pico's effect"],
+          ["pico", "@usepico/newer", "pico"],
+        ] as const;
+        const cases = Object.entries(forms).flatMap(([form, importing]) =>
+          modules.map(([of, module, owner]) => {
+            const source = importing(module);
+            return {
+              folder: `${form}-${of}`,
+              source,
+              reason: /^[gh]/u.test(form)
+                ? "its module failed to load: it imports a module of effect or @usepico that this pico does not have"
+                : `src/index.ts:1:${source.indexOf('"') + 1}: ${owner} has no module '${module}' (TS6263)`,
+            };
+          }),
+        );
+        yield* written(
+          home,
+          Object.fromEntries(
+            cases.map(({ folder, source }) => [
+              folder,
+              { ...newerEffect, ...newerPico, ...bare(folder, source) },
+            ]),
+          ),
+        );
+        const daemon = yield* started({ root });
+        expect(rowsIn(daemon.stdout()).map((line) => line.replace(/ +- +off {2}/u, " "))).toEqual(
+          cases.map(({ folder, reason }) => `@me/${folder} ${reason}`),
+        );
       }).pipe(Effect.scoped),
     120_000,
   );

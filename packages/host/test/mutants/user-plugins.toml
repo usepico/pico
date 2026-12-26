@@ -190,15 +190,15 @@ catcher = { test = 'packages/host/src/user-plugins/type-check.test.ts', title = 
 [[mutant]]
 id = "host: a type error in an npm package turns the user's plugin off"
 file = 'packages/host/src/user-plugins/type-check.ts'
-find = '!path.relative(dir, real).split(path.sep).includes("node_modules") &&'
+find = '!path.relative(dir, path.resolve(dir, file)).split(path.sep).includes("node_modules") &&'
 replace = ''
 catcher = { test = 'packages/host/src/user-plugins/type-check.test.ts', title = "counts an error in code the plugin imports by a relative path or that its linked folder holds, and none in an npm package or in pico's own code" }
 
 [[mutant]]
 id = "host: a type error outside the plugin's folder does not count"
 file = 'packages/host/src/user-plugins/type-check.ts'
-find = 'path.relative(release, real).startsWith("..")'
-replace = '!path.relative(dir, real).startsWith("..")'
+find = '!isIn(release, file),'
+replace = 'isIn(dir, file),'
 catcher = { test = 'packages/host/src/user-plugins/type-check.test.ts', title = "counts an error in code the plugin imports by a relative path or that its linked folder holds, and none in an npm package or in pico's own code" }
 
 [[mutant]]
@@ -262,10 +262,10 @@ id = "host: an error in the release's own files turns the user's plugin off"
 file = 'packages/host/src/user-plugins/type-check.ts'
 find = '''
  &&
-    path.relative(release, real).startsWith("..")
+        !isIn(release, file),
 '''
 replace = '''
-
+,
 '''
 catcher = { test = 'packages/host/src/user-plugins/type-check.test.ts', title = "counts an error in code the plugin imports by a relative path or that its linked folder holds, and none in an npm package or in pico's own code" }
 
@@ -275,3 +275,38 @@ file = 'packages/host/src/user-plugins/type-check.ts'
 find = 'env: { PWD: check.plugin.dir },'
 replace = ''
 catcher = { test = 'packages/host/src/user-plugins/type-check.test.ts', title = "names a file from the plugin's folder when pico starts from a link to that folder" }
+
+[[mutant]]
+id = "host: a type error in a linked npm package turns the user's plugin off"
+file = 'packages/host/src/user-plugins/type-check.ts'
+find = 'return own.find(({ file }) => !packages.some((pkg) => isIn(pkg, file)));'
+replace = 'return own[0];'
+catcher = { test = 'packages/host/src/user-plugins/type-check.test.ts', title = "counts no error in a package that npm linked for the plugin, in its folder or in the workspace above it, and still each error of the plugin, linked there too" }
+
+[[mutant]]
+id = "host: a type error in a package a workspace links turns the user's plugin off"
+file = 'packages/host/src/user-plugins/type-check.ts'
+find = 'at !== above; above = at, at = path.dirname(at)'
+replace = 'at !== above; above = at'
+catcher = { test = 'packages/host/src/user-plugins/type-check.test.ts', title = "counts no error in a package that npm linked for the plugin, in its folder or in the workspace above it, and still each error of the plugin, linked there too" }
+
+[[mutant]]
+id = "host: a type error in a linked package with a scope turns the user's plugin off"
+file = 'packages/host/src/user-plugins/type-check.ts'
+find = 'path.basename(entry).startsWith("@")'
+replace = 'false'
+catcher = { test = 'packages/host/src/user-plugins/type-check.test.ts', title = "counts no error in a package that npm linked for the plugin, in its folder or in the workspace above it, and still each error of the plugin, linked there too" }
+
+[[mutant]]
+id = "host: a type error in a plugin that its own workspace links does not count"
+file = 'packages/host/src/user-plugins/type-check.ts'
+find = 'found.filter((pkg) => path.relative(pkg, dir).startsWith(".."))'
+replace = 'found'
+catcher = { test = 'packages/host/src/user-plugins/type-check.test.ts', title = "counts no error in a package that npm linked for the plugin, in its folder or in the workspace above it, and still each error of the plugin, linked there too" }
+
+[[mutant]]
+id = "host: a module that pico lacks is reported in tsc's words about pico's own file"
+file = 'packages/host/src/user-plugins/type-check.ts'
+find = 'lacking !== undefined'
+replace = 'false'
+catcher = { test = 'packages/runtime/src/user-plugins.large.test.ts', harness = 'vitest-large', title = "are each off when they import a module that only a package in their own folder has, naming the line whatever the form of the import, or as they load when tsc does not see it" }

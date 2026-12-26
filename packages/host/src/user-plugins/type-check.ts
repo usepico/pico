@@ -70,17 +70,52 @@ const diagnostics = (output: string): ReadonlyArray<Diagnostic> =>
     return file === "" ? [] : [{ file, at: `${line}:${column}`, code, message }];
   });
 
+// npm links a package that is a folder elsewhere, and tsc names the files of one by their real paths.
+// npm also links a workspace's own packages above them, and the plugin may be one.
+const packagesFor = (dir: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const inside = (parent: string) =>
+      Effect.map(
+        Effect.orElseSucceed(fs.readDirectory(parent), () => []),
+        (names) => names.map((name) => path.join(parent, name)),
+      );
+    const found: Array<string> = [];
+    for (let at = dir, above = ""; at !== above; above = at, at = path.dirname(at))
+      for (const entry of yield* inside(path.join(at, "node_modules")))
+        for (const link of path.basename(entry).startsWith("@") ? yield* inside(entry) : [entry])
+          found.push(yield* Effect.orElseSucceed(fs.realPath(link), () => link));
+    return found.filter((pkg) => path.relative(pkg, dir).startsWith(".."));
+  });
+
 // tsc names files from the plugin's directory, where it runs. An error in a file of the release or of
 // an npm package is not the plugin's.
-const isOwn = (path: Path.Path, release: string, dir: string) => (file: string) => {
-  const real = path.resolve(dir, file);
-  return (
-    !path.relative(dir, real).split(path.sep).includes("node_modules") &&
-    path.relative(release, real).startsWith("..")
-  );
-};
+const firstOwn = (errors: ReadonlyArray<Diagnostic>, release: string, dir: string) =>
+  Effect.gen(function* () {
+    const path = yield* Path.Path;
+    const isIn = (parent: string, file: string) =>
+      !path.relative(parent, path.resolve(dir, file)).startsWith("..");
+    const own = errors.filter(
+      ({ file }) =>
+        !path.relative(dir, path.resolve(dir, file)).split(path.sep).includes("node_modules") &&
+        !isIn(release, file),
+    );
+    if (own.length === 0) return undefined;
+    const packages = yield* packagesFor(dir);
+    return own.find(({ file }) => !packages.some((pkg) => isIn(pkg, file)));
+  });
+
+// The release's tsconfig.json gives this file to an import of a module that pico's effect and packages
+// do not have.
+const notInPico = /^Module '(.+)' was resolved to '.*\/no-such-module\.d\.in-pico\.ts'/u;
 
 const described = ({ file, at, code, message }: Diagnostic, folder: string) => {
+  const [, lacking] = notInPico.exec(message) ?? [];
+  if (lacking !== undefined) {
+    const owner = lacking.startsWith("effect/") ? "pico's effect" : "pico";
+    return `${file}:${at}: ${owner} has no module '${lacking}' (${code})`;
+  }
   const missing = missingPackage(code, message);
   const hint = missing === undefined ? "" : `; run \`npm install ${missing}\` in ${folder}`;
   return `${file}:${at}: ${message} (${code})${hint}`;
@@ -118,8 +153,7 @@ const problemOf = (tsc: string, config: string, release: string, check: Check) =
     if (status._tag === "Signaled") return `its type check was killed by ${status.signal}`;
     if (status.code === 0) return undefined;
     const errors = diagnostics(out);
-    const own = isOwn(yield* Path.Path, release, check.plugin.dir);
-    const first = errors.find(({ file }) => own(file));
+    const first = yield* firstOwn(errors, release, check.plugin.dir);
     if (first !== undefined) return described(first, check.folder);
     if (errors.length > 0) return undefined;
     const [said = `tsc exited with code ${status.code}`] = `${out}\n${err}`

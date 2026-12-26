@@ -15,8 +15,16 @@ const pathsOf = (root: string, { dir, manifest }: Shipped) =>
   );
 
 // A pattern whose paths all miss falls back to the importing file's node_modules, so a module only the
-// author's newer effect has would load that effect beside pico's. This empty module ends the search.
-export const noSuchModule = "no-such-module.ts";
+// author's newer effect has would load that effect beside pico's. This name ends the search. tsc finds
+// the .d.in-pico.ts for it and refuses every import of a file with such an ending (TS6263), and Bun
+// finds the .js, which throws for an import that tsc does not see.
+const noSuchModule = "no-such-module.in-pico";
+
+export const noSuchModuleFiles = {
+  "no-such-module.d.in-pico.ts": "export {};\n",
+  [`${noSuchModule}.js`]:
+    'throw new Error("it imports a module of effect or @usepico that this pico does not have");\n',
+};
 
 const ownPathsOf = (root: string, packages: ReadonlyArray<Shipped>) => {
   const paths = Object.fromEntries(packages.flatMap((shipped) => pathsOf(root, shipped)));

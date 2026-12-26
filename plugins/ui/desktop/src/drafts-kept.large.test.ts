@@ -280,7 +280,7 @@ layer(Layer.mergeAll(BuiltTestApp.layer, FirstParty.layer), {
   );
 
   it.effect(
-    "leaves nothing on the device once it is emptied, its image removed, its message discarded or its session deleted, while a draft of a session pico never had stays",
+    "leaves nothing on the device once it is emptied, its image removed, its message discarded or its session deleted, while the draft of a session that was never sent stays",
     () =>
       Effect.gen(function* () {
         const { home, daemon } = yield* project();
@@ -324,7 +324,7 @@ layer(Layer.mergeAll(BuiltTestApp.layer, FirstParty.layer), {
         yield* run(
           window,
           `INSERT INTO device_drafts
-           SELECT pico, '${never}', '{"text":"new","images":[],"messages":[]}'
+           SELECT pico, '${never}', '{"start":{"workspace":"01KDVDNA006WS0A7AS7VS1W0W1","model":null},"text":"new","images":[],"messages":[]}'
            FROM device_drafts WHERE session = '${a}'`,
         );
         yield* remove(a);

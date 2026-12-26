@@ -1,6 +1,7 @@
 // A pico with the workspaces demo and site, and what a person does and sees as they start a session in
 // the desktop window.
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { Window } from "./electron.ts";
@@ -75,6 +76,10 @@ export const showSidebarTree = (window: Window) =>
     pickSidebar(window, tree),
   );
 
+// Waits for the tree of a window that has just started, for as long as a slow computer takes.
+export const treeShown = (window: Window) =>
+  promise(() => sessionTree(window).locator("section").first().waitFor());
+
 // The tree's groups, each as its name and its rows. A session's row starts with its id, which a test
 // cannot know, so it shows as "session".
 export const rowsOf = (window: Window) =>
@@ -117,6 +122,10 @@ export const shownDraft = (window: Window) =>
     ];
   });
 
+// Waits until the page shows the draft, as the names of its model and workspace can come after its text.
+export const showsDraft = (window: Window, draft: Effect.Success<ReturnType<typeof shownDraft>>) =>
+  settled(shownDraft(window), (shown) => Equal.equals(shown, draft));
+
 export const focusedName = ({ page }: Window) =>
   promise(() =>
     page.evaluate(
@@ -140,8 +149,9 @@ export const openDraft = (window: Window, name: string) =>
       .click(),
   );
 
-// Chooses the first model the search finds, with the effort the draft has or else the lowest.
-export const chooseModel = (window: Window, search: string) =>
+// Chooses the first model the search finds, with the effort the draft has or else the lowest, and ends
+// with the key that does.
+export const pickModel = (window: Window, search: string) =>
   promise(async () => {
     await newPage(window).model.click();
     await window.page.getByRole("option").first().waitFor();
@@ -149,8 +159,15 @@ export const chooseModel = (window: Window, search: string) =>
     await window.page.keyboard.press("ArrowRight");
     await window.page.keyboard.press("ArrowLeft");
     await window.page.keyboard.press("Enter");
-    await window.page.getByRole("dialog", { name: "Model" }).waitFor({ state: "detached" });
   });
+
+export const chooseModel = (window: Window, search: string) =>
+  Effect.andThen(
+    pickModel(window, search),
+    promise(() =>
+      window.page.getByRole("dialog", { name: "Model" }).waitFor({ state: "detached" }),
+    ),
+  );
 
 export const send = (window: Window) => promise(() => newPage(window).send.click());
 

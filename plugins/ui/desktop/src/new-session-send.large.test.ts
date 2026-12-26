@@ -1,0 +1,330 @@
+import { expect, layer } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as Layer from "effect/Layer";
+import { drawn, quarters } from "@usepico/images/testing";
+import { tempDir } from "@usepico/kernel/testing";
+import { attach, kept, statusOf } from "../test/drafts.ts";
+import { BuiltTestApp, quit } from "../test/electron.ts";
+import { click, launch, promise, settled, texts } from "../test/layout-window.ts";
+import {
+  betweenPico,
+  chooseModel,
+  newPage,
+  pressNew,
+  rowsOf,
+  send,
+  sessionsOf,
+  shownDraft,
+  showsDraft,
+  showSidebarTree,
+  started,
+  tabTitles,
+  twoWorkspaces,
+  typeMessage,
+  unsentLines,
+} from "../test/new-session.ts";
+import { FirstParty, replyTo, startDaemon } from "../test/pico.ts";
+
+const nothing = { drafts: [], images: [] };
+
+layer(Layer.mergeAll(BuiltTestApp.layer, FirstParty.layer), {
+  excludeTestServices: true,
+  timeout: "3 minutes",
+})("the first message of a new session in the desktop window", (it) => {
+  it.effect(
+    "makes the session in the same tab, with the chosen workspace and model and its image, once a model is chosen, which the next new session starts with",
+    () =>
+      Effect.gen(function* () {
+        const { home } = yield* twoWorkspaces;
+        const window = yield* launch(home.home, yield* tempDir);
+        yield* showSidebarTree(window);
+        yield* pressNew(window);
+        const page = newPage(window);
+        yield* typeMessage(window, "hello");
+        expect(yield* promise(() => page.send.isDisabled())).toBe(true);
+        expect(
+          yield* promise(() =>
+            page.field.evaluate(
+              (field) =>
+                document.getElementById(field.getAttribute("aria-describedby") ?? "")?.innerText,
+            ),
+          ),
+        ).toBe("Select a model to send the first message.");
+        yield* promise(() => page.field.press("Enter"));
+        expect(yield* promise(() => page.field.inputValue())).toBe("hello");
+        yield* chooseModel(window, "sonnet-5");
+        yield* promise(() => page.workspace.selectOption({ label: "site" }));
+        yield* attach(window, "shelf.png", yield* drawn(quarters(640, 400)));
+        const tabs = yield* tabTitles(window);
+        yield* send(window);
+        const conversation = started(window);
+        yield* promise(() => conversation.getByText(replyTo("hello")).waitFor());
+        yield* promise(() => conversation.getByText("hello", { exact: true }).waitFor());
+        expect(yield* tabTitles(window)).toStrictEqual(tabs);
+        yield* settled(rowsOf(window), ([, site]) => site?.[1] === "session");
+        expect(yield* rowsOf(window)).toStrictEqual([["demo"], ["site", "session"]]);
+        expect(yield* sessionsOf(home.home)).toStrictEqual(["site | claude-sonnet-5 | hello +1"]);
+        yield* settled(kept(window), ({ drafts }) => drafts.length === 0);
+        expect(yield* kept(window)).toStrictEqual(nothing);
+
+        yield* pressNew(window);
+        yield* settled(
+          shownDraft(window),
+          ([, model]) => model?.toString().includes("Sonnet 5") === true,
+        );
+        yield* promise(() =>
+          page.section.getByRole("heading", { name: "What should we do in site?" }).waitFor(),
+        );
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
+    "stays with its page while pico is stopped, also after a restart, and Retry sends it once",
+    () =>
+      Effect.gen(function* () {
+        const { home, daemon } = yield* twoWorkspaces;
+        const userData = yield* tempDir;
+        const window = yield* launch(home.home, userData);
+        yield* showSidebarTree(window);
+        yield* pressNew(window);
+        yield* chooseModel(window, "fable");
+        yield* daemon.stop;
+        yield* settled(statusOf(window), (status) => status === "Disconnected");
+        yield* typeMessage(window, "hello");
+        yield* send(window);
+        yield* settled(unsentLines(window), (lines) => lines.length === 2);
+        const lines = yield* unsentLines(window);
+        expect(lines[0]).toMatch(/^Sending failed: /u);
+        expect(lines[1]).toBe("hello");
+        yield* Effect.sleep("1 second");
+        yield* quit(window);
+
+        const next = yield* launch(home.home, userData);
+        yield* settled(unsentLines(next), (all) => all.length === 2);
+        yield* settled(rowsOf(next), ([demo]) => demo?.[1] === "hello Draft");
+        expect(yield* unsentLines(next)).toStrictEqual(lines);
+        yield* startDaemon(home);
+        yield* settled(statusOf(next), (status) => status === "Connected");
+        yield* click(newPage(next).unsent, "Retry");
+        yield* promise(() => started(next).getByText(replyTo("hello")).waitFor());
+        expect(yield* sessionsOf(home.home)).toStrictEqual(["demo | claude-fable-5 | hello +0"]);
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
+    "makes one session with one input, whichever of its three calls the connection was lost after, and one row in the tree",
+    () =>
+      Effect.gen(function* () {
+        const { home } = yield* twoWorkspaces;
+        const window = yield* launch(home.home, yield* tempDir);
+        const pico = yield* betweenPico(window);
+        yield* showSidebarTree(window);
+        const calls = ["pico/workspaces/open", "pico/loop/create", "pico/loop/send"];
+        for (const [at, action] of calls.entries()) {
+          yield* pressNew(window);
+          yield* chooseModel(window, "fable");
+          const text = `after ${action}`;
+          yield* typeMessage(window, text);
+          yield* pico.cutAfter(action);
+          yield* send(window);
+          const unsent = window.page.getByLabel("Unsent message");
+          yield* promise(() => unsent.waitFor());
+          expect((yield* texts(unsent.locator("p")))[1]).toBe(text);
+          yield* settled(statusOf(window), (status) => status === "Connected");
+          if (action !== "pico/loop/send") yield* click(unsent, "Retry");
+          yield* promise(() => started(window).getByText(replyTo(text)).waitFor());
+          yield* settled(rowsOf(window), ([demo]) => demo?.length === at + 2);
+          expect((yield* rowsOf(window))[0]).toStrictEqual([
+            "demo",
+            ...calls.slice(0, at + 1).map(() => "session"),
+          ]);
+        }
+        expect(yield* sessionsOf(home.home)).toStrictEqual(
+          calls.map((action) => `demo | claude-fable-5 | after ${action} +0`),
+        );
+        yield* settled(kept(window), ({ drafts }) => drafts.length === 0);
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
+    "says that its workspace was archived, and goes to another one the user then chooses",
+    () =>
+      Effect.gen(function* () {
+        const { home, script, demo } = yield* twoWorkspaces;
+        const window = yield* launch(home.home, yield* tempDir);
+        yield* showSidebarTree(window);
+        yield* pressNew(window);
+        yield* chooseModel(window, "fable");
+        yield* typeMessage(window, "hello");
+        yield* script("pico/workspaces/patch", { id: demo, archived: true });
+        yield* settled(
+          rowsOf(window),
+          (groups) => groups.length === 2 && groups[0]?.[0] === "site",
+        );
+        expect(yield* rowsOf(window)).toStrictEqual([
+          ["site"],
+          ["Archived or missing workspace", "hello Draft"],
+        ]);
+        yield* send(window);
+        yield* settled(unsentLines(window), (lines) => lines.length === 2);
+        expect(yield* unsentLines(window)).toStrictEqual([
+          "Sending failed: this workspace is archived. Choose another one, then retry.",
+          "hello",
+        ]);
+        yield* promise(() => newPage(window).workspace.selectOption({ label: "site" }));
+        yield* click(newPage(window).unsent, "Retry");
+        yield* promise(() => started(window).getByText(replyTo("hello")).waitFor());
+        expect(yield* sessionsOf(home.home)).toStrictEqual(["site | claude-fable-5 | hello +0"]);
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
+    "takes no letter from another new session typed into meanwhile, nor from its own page as it turns into the conversation",
+    () =>
+      Effect.gen(function* () {
+        const { home } = yield* twoWorkspaces;
+        const window = yield* launch(home.home, yield* tempDir);
+        const pico = yield* betweenPico(window);
+        yield* showSidebarTree(window);
+        yield* pressNew(window);
+        yield* chooseModel(window, "fable");
+        yield* typeMessage(window, "first");
+        yield* pico.hold("pico/loop/create");
+        yield* promise(() => newPage(window).field.press("Enter"));
+        yield* settled(pico.waiting, (count) => count === 1);
+        yield* settled(rowsOf(window), ([demo]) => demo?.[1] === "first Sending");
+        yield* pressNew(window);
+        yield* settled(shownDraft(window), ([text]) => text === "");
+        const { keyboard } = window.page;
+        yield* promise(() => keyboard.type("the second", { delay: 10 }));
+        yield* pico.release;
+        yield* promise(() => keyboard.type(" keeps every letter", { delay: 30 }));
+        yield* settled(rowsOf(window), ([demo]) => demo?.[2] === "session");
+        expect((yield* shownDraft(window))[0]).toBe("the second keeps every letter");
+        expect((yield* rowsOf(window))[0]).toStrictEqual([
+          "demo",
+          "the second keeps every letter Draft",
+          "session",
+        ]);
+
+        yield* pico.hold("pico/loop/create");
+        yield* promise(() => keyboard.press("Enter"));
+        yield* settled(pico.waiting, (count) => count === 1);
+        yield* promise(() => keyboard.type("typed ", { delay: 10 }));
+        yield* pico.release;
+        yield* promise(() => keyboard.type("as the page changes", { delay: 30 }));
+        yield* promise(() => started(window).getByText("the second keeps").first().waitFor());
+        expect(
+          yield* promise(() =>
+            started(window).getByRole("textbox", { name: "Message" }).inputValue(),
+          ),
+        ).toBe("typed as the page changes");
+        expect(yield* sessionsOf(home.home)).toStrictEqual([
+          "demo | claude-fable-5 | first +0",
+          "demo | claude-fable-5 | the second keeps every letter +0",
+        ]);
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
+    "keeps every letter typed with no gap between the keys, into a new draft and into its field for as long as the page turns into the conversation",
+    () =>
+      Effect.gen(function* () {
+        const { home } = yield* twoWorkspaces;
+        const window = yield* launch(home.home, yield* tempDir);
+        const pico = yield* betweenPico(window);
+        yield* showSidebarTree(window);
+        yield* pressNew(window);
+        yield* chooseModel(window, "fable");
+        const { field } = newPage(window);
+        // Types bursts of keys, each in one task and slow enough for the window's fibers to give way within
+        // it, until the page is the conversation or for one burst, and answers all it typed.
+        const typeUntil = (until: "started" | "once") =>
+          field.evaluate(async (element, when) => {
+            const area = element as HTMLTextAreaElement;
+            const now = performance.now.bind(performance);
+            let slow = 0;
+            performance.now = () => now() + (slow += 3);
+            let typed = "";
+            const burst = () => {
+              for (const key of `why is the shelf crooked? ${typed.length} `) {
+                area.setRangeText(key, area.selectionStart, area.selectionEnd, "end");
+                area.dispatchEvent(new InputEvent("input", { bubbles: true, data: key }));
+                typed += key;
+              }
+            };
+            const isStarted = () =>
+              area.closest("section")?.getAttribute("aria-label")?.startsWith("Session ") === true;
+            burst();
+            while (when === "started" && !isStarted() && typed.length < 100_000) {
+              await new Promise((resolve) => {
+                const { port1, port2 } = new MessageChannel();
+                port1.onmessage = resolve;
+                port2.postMessage(null);
+              });
+              burst();
+            }
+            burst();
+            performance.now = now;
+            return typed;
+          }, until);
+        const first = yield* promise(() => typeUntil("once"));
+        expect(yield* promise(() => field.inputValue())).toBe(first);
+        yield* pico.hold("pico/loop/create");
+        yield* promise(() => field.press("Enter"));
+        yield* settled(pico.waiting, (count) => count === 1);
+        const typing = yield* Effect.forkChild(promise(() => typeUntil("started")));
+        yield* Effect.sleep("50 millis");
+        yield* pico.release;
+        const second = yield* Fiber.join(typing);
+        const after = started(window).getByRole("textbox", { name: "Message" });
+        expect(yield* promise(() => after.inputValue())).toBe(second);
+        yield* promise(() => started(window).getByText("Reply to").first().waitFor());
+        expect(yield* promise(() => after.inputValue())).toBe(second);
+        expect(yield* sessionsOf(home.home)).toStrictEqual([`demo | claude-fable-5 | ${first} +0`]);
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
+    "leaves nothing in pico when the draft is discarded instead, whose text and image an Undo brings back",
+    () =>
+      Effect.gen(function* () {
+        const { home } = yield* twoWorkspaces;
+        const window = yield* launch(home.home, yield* tempDir);
+        yield* showSidebarTree(window);
+        yield* pressNew(window);
+        yield* chooseModel(window, "fable");
+        yield* typeMessage(window, "why?");
+        yield* attach(window, "shelf.png", yield* drawn(quarters(640, 400)));
+        yield* settled(kept(window), ({ images }) => images.length === 1);
+        const before = yield* shownDraft(window);
+        const pictures = promise(() =>
+          Array.fromAsync(new Bun.Glob("**/*").scan(`${home.home}/data/@usepico/images`)),
+        );
+        yield* click(window.page.getByRole("navigation"), "Discard draft why?");
+        yield* settled(kept(window), ({ drafts, images }) => drafts.length + images.length === 0);
+        expect(yield* pictures).toStrictEqual([]);
+        yield* click(window.page.getByRole("navigation"), "Undo");
+        yield* showsDraft(window, before);
+        yield* settled(
+          promise(() =>
+            newPage(window).images.evaluate((image) => (image as HTMLImageElement).naturalWidth),
+          ),
+          (width) => width === 640,
+        );
+        yield* settled(kept(window), ({ images }) => images.length === 1);
+        yield* send(window);
+        yield* promise(() => started(window).getByText(replyTo("why?")).waitFor());
+        expect(yield* sessionsOf(home.home)).toStrictEqual(["demo | claude-fable-5 | why? +1"]);
+        expect((yield* pictures).length).toBeGreaterThan(0);
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+});

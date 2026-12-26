@@ -118,7 +118,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* appearance(window, "light");
         yield* openS1(window);
         const bubble = `[aria-label="User"] > p`;
-        const session = `nav[aria-label="Sessions"] button`;
+        const session = `nav[aria-label="Sessions"] li button`;
 
         for (const scheme of ["light", "dark"] as const) {
           yield* appearance(window, scheme);
@@ -262,7 +262,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* appearance(window, "light");
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* promise(() => window.page.getByRole("button", { name: "Open a tab" }).click());
-        yield* promise(() => window.page.getByRole("menuitem", { name: tree }).waitFor());
+        yield* promise(() => window.page.getByRole("menuitem", { name: "New session" }).waitFor());
         expect(yield* computed(window, ".pico-menu-notice", "color")).toBe(
           rgbOf(defaults["muted-foreground"]?.light ?? ""),
         );

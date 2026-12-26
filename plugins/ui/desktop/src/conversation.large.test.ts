@@ -90,14 +90,18 @@ const rowsOf = (window: Window, session: string) =>
   conversationOf(window, session).locator('[aria-label="Conversation"] > ol > li');
 
 // Each row of the session's conversation as its type and its text.
+// The rows, once each reply has its text, which its row shows a moment after it is there.
 const rowsShown = (window: Window, session: string) =>
-  promise(() =>
-    rowsOf(window, session).evaluateAll((rows) =>
-      rows.map((row) => ({
-        type: row.getAttribute("data-type") ?? "",
-        text: (row as HTMLElement).innerText.replaceAll(/\s+/gu, " ").trim(),
-      })),
+  settled(
+    promise(() =>
+      rowsOf(window, session).evaluateAll((rows) =>
+        rows.map((row) => ({
+          type: row.getAttribute("data-type") ?? "",
+          text: (row as HTMLElement).innerText.replaceAll(/\s+/gu, " ").trim(),
+        })),
+      ),
     ),
+    (rows) => rows.every(({ text }) => text !== "Agent"),
   );
 
 const clickSession = ({ page }: Window, session: string) =>
@@ -183,8 +187,9 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         yield* settled(panels(window), (shown) => shown.length === 1);
 
         yield* promise(() => window.page.getByRole("button", { name: "Open a tab" }).click());
-        yield* promise(() => window.page.getByRole("menuitem", { name: tree }).waitFor());
+        yield* promise(() => window.page.getByRole("menuitem", { name: "New session" }).waitFor());
         expect(yield* texts(window.page.getByRole("menuitem"))).toStrictEqual([
+          "New session",
           "pico/relay-ui/phones",
           tree,
         ]);

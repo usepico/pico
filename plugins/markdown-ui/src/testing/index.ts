@@ -10,7 +10,7 @@ import * as Html from "effect/ui/html/Html";
 import { Markdown } from "@usepico/markdown-ui/api";
 import markdownUi from "@usepico/markdown-ui/ui";
 import { Layout, type UiPlugin } from "@usepico/ui/client";
-import { memoryDrafts, noEntries } from "@usepico/ui/testing";
+import { memoryDrafts, noEntries, memoryTabs } from "@usepico/ui/testing";
 import type { Element as DomElement, Window } from "happy-dom";
 import { noDaemon } from "./daemon.ts";
 import { loadedOf } from "./loaded.ts";
@@ -56,6 +56,7 @@ export const showChanging = (
       noDaemon,
       noEntries,
       memoryDrafts(),
+      memoryTabs(),
       Layout.toLayer(() => Effect.void),
     );
     const contexts = yield* Effect.forEach(all, (plugin) =>

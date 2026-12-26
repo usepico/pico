@@ -14,9 +14,17 @@ const dirs = () => {
   roots.push(root);
   const pageDir = join(root, "page");
   const serverDir = join(root, "home/data/@usepico/server");
-  mkdirSync(pageDir);
+  mkdirSync(join(pageDir, "effect/ui"), { recursive: true });
   mkdirSync(serverDir, { recursive: true });
-  for (const file of ["index.html", "page.js", "worker.js", "wa-sqlite.wasm", "main.js"])
+  for (const file of [
+    "index.html",
+    "page.js",
+    "worker.js",
+    "wa-sqlite.wasm",
+    "main.js",
+    "effect/ui/Feature.js",
+    "effect/notes.txt",
+  ])
     writeFileSync(join(pageDir, file), `the ${file} bytes`);
   return { pageDir, serverDir };
 };
@@ -38,13 +46,30 @@ describe("respond", () => {
       );
     expect(
       await Promise.all(
-        ["/", "/page.js", "/worker.js", "/wa-sqlite.wasm", "/main.js", "/../page/main.js"].map(get),
+        [
+          "/",
+          "/page.js",
+          "/worker.js",
+          "/wa-sqlite.wasm",
+          "/effect/ui/Feature.js",
+          "/effect/notes.txt",
+          "/effect/..%2fmain.js",
+          "/main.js",
+          "/../page/main.js",
+        ].map(get),
       ),
     ).toStrictEqual([
       { status: 200, type: "text/html; charset=utf-8", body: "the index.html bytes" },
       { status: 200, type: "text/javascript; charset=utf-8", body: "the page.js bytes" },
       { status: 200, type: "text/javascript; charset=utf-8", body: "the worker.js bytes" },
       { status: 200, type: "application/wasm", body: "the wa-sqlite.wasm bytes" },
+      {
+        status: 200,
+        type: "text/javascript; charset=utf-8",
+        body: "the effect/ui/Feature.js bytes",
+      },
+      { status: 404, type: null, body: "" },
+      { status: 404, type: null, body: "" },
       { status: 404, type: null, body: "" },
       { status: 404, type: null, body: "" },
     ]);

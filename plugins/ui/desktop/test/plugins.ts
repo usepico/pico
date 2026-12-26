@@ -1,7 +1,9 @@
 // Builds the plugin fixtures of plugins/ui/test/fixtures with scripts/build-plugin.ts, the one writer
 // of the format pico loads from disk, and imports each build's dist/index.js, beside its dist/ui.js.
+import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Socket from "effect/socket/Socket";
@@ -9,7 +11,7 @@ import * as Stream from "effect/Stream";
 import { tempDir } from "@usepico/kernel/testing";
 import { connectWith, type Transport, unopened } from "@usepico/server/protocol";
 import { ui } from "@usepico/ui";
-import type { Beside } from "@usepico/ui-page/testing";
+import { type Beside, writeFile } from "@usepico/ui-page/testing";
 
 export const finished = (script: string, ...args: ReadonlyArray<string>) =>
   Effect.promise(async () => {
@@ -37,6 +39,32 @@ export const builtInto = (out: string, fixtures: ReadonlyArray<string>) =>
     out,
     ...fixtures.map((fixture) => `plugins/ui/test/fixtures/${fixture}`),
   ).pipe(Effect.flatMap(Schema.decodeEffect(Versions)), Effect.orDie);
+
+const writtenPackage = JSON.stringify({
+  name: "@acme/written-ui",
+  exports: { ".": "./index.ts", "./ui": "./ui.ts" },
+});
+
+// The dist/ui.js that scripts/build-plugin.ts makes of a package whose ./ui is source, for imports
+// the lint rules keep out of this repo's own files.
+export const uiBuiltFrom = (source: string) =>
+  Effect.gen(function* () {
+    const dir = yield* tempDir;
+    yield* writeFile(`${dir}/package.json`, writtenPackage);
+    yield* writeFile(`${dir}/index.ts`, "export default {};\n");
+    yield* writeFile(`${dir}/ui.ts`, source);
+    yield* Effect.flatMap(FileSystem.FileSystem, (fs) =>
+      fs.symlink(
+        `${import.meta.dirname}/../../test/fixtures/todo/node_modules`,
+        `${dir}/node_modules`,
+      ),
+    ).pipe(Effect.provide(BunFileSystem.layer), Effect.orDie);
+    const versions = yield* finished("scripts/test/build-plugins.ts", `${dir}/out`, dir).pipe(
+      Effect.flatMap(Schema.decodeEffect(Versions)),
+      Effect.orDie,
+    );
+    return `${dir}/out/@acme/written-ui/${versions["@acme/written-ui"]}/dist/ui.js`;
+  });
 
 export class Fixtures extends Context.Service<
   Fixtures,

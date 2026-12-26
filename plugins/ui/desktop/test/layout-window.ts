@@ -171,6 +171,25 @@ export const layersOf = ({ page }: Window) =>
     page.evaluate(() => (globalThis as unknown as { hooks: Hooks }).hooks.layers),
   );
 
+// Whether each function of effect that a plugin left in got, by plugin, is the window's own.
+export const effectOf = ({ page }: Window) =>
+  promise(() =>
+    page.evaluate(() => {
+      const { hooks, got } = globalThis as unknown as {
+        readonly hooks: Hooks;
+        readonly got: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+      };
+      return Object.fromEntries(
+        Object.entries(got).map(([plugin, functions]) => [
+          plugin,
+          Object.fromEntries(
+            Object.entries(functions).map(([name, given]) => [name, given === hooks.effect[name]]),
+          ),
+        ]),
+      );
+    }),
+  );
+
 // The Call and Subscribe requests the window sends pico/server, as "Call acme/todo/add".
 export const requestsSent = ({ page }: Window) =>
   Effect.sync(() => {

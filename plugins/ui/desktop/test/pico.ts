@@ -32,6 +32,7 @@ const fixtures = [
   "liar-ui",
   "model-ui",
   "notes-ui",
+  "picker-ui",
   "read-only-ui",
   "rival-chat-ui",
   "solarized-ui",
@@ -135,20 +136,24 @@ export const picoHomeWith = (extraToml = "") =>
     return { dir, home, env: { ANTHROPIC_BASE_URL: base, HOME: dir }, requests: fake.requests };
   });
 
-// Installs another build of the plugin in the home for the next daemon, whose ui module has another
-// sha256 and sets updated on the page it runs in.
-export const updateUi = (home: string, plugin: string) =>
+// Installs another build of the plugin in the home for the next daemon, whose dist/ui.js change gives.
+export const changeUi = (home: string, plugin: string, change: (ui: string) => string) =>
   Effect.gen(function* () {
     const json = `${home}/state/plugins.json`;
     const versions = yield* Schema.decodeEffect(Versions)(yield* readFile(json));
-    const next = "0123456789ab";
     const dir = `${home}/plugins/${plugin}`;
     const fs = yield* FileSystem.FileSystem;
+    const code = change(yield* fs.readFileString(`${dir}/${versions[plugin]}/dist/ui.js`));
+    // Every home of a test file links to one plugins directory, so each change needs its own version.
+    const next = new Bun.CryptoHasher("sha256").update(code).digest("hex").slice(0, 12);
     yield* fs.copy(`${dir}/${versions[plugin]}`, `${dir}/${next}`);
-    const ui = `${dir}/${next}/dist/ui.js`;
-    yield* fs.writeFileString(ui, `${yield* fs.readFileString(ui)}\nglobalThis.updated = true;\n`);
+    yield* fs.writeFileString(`${dir}/${next}/dist/ui.js`, code);
     yield* writeFile(json, yield* Schema.encodeEffect(Versions)({ ...versions, [plugin]: next }));
   }).pipe(Effect.provide(BunFileSystem.layer), Effect.orDie);
+
+// As changeUi, to a ui module that sets updated on the page it runs in.
+export const updateUi = (home: string, plugin: string) =>
+  changeUi(home, plugin, (ui) => `${ui}\nglobalThis.updated = true;\n`);
 
 const readyLine = /^pico-daemon ready$/mu;
 

@@ -15,6 +15,7 @@ import { dirname, isAbsolute, join, normalize, relative, resolve, sep } from "no
 import { parseArgs } from "node:util";
 import { parse } from "@babel/parser";
 import { traverseFast } from "@babel/types";
+import { effectImport, effectOfTheWindow } from "../plugins/ui/page/scripts/shared-effect.ts";
 import {
   digestOf,
   loadRecorder,
@@ -27,7 +28,8 @@ import {
 import { moduleCss, withStylesheet } from "./bundle/ui-css-bundle.ts";
 
 // Every import of effect or @usepico/kernel-api, including kernel-api's own imports of effect, resolves
-// from the plugin's directory, so the bundle holds one copy of each.
+// from the plugin's directory, so the bundle holds one copy of each. A browser bundle leaves effect to
+// the window.
 const oneCopyFrom = (dir: string): Bun.BunPlugin => ({
   name: "one-copy-from-the-plugin",
   setup(build) {
@@ -47,9 +49,9 @@ const located = (show: (file: string) => string, message: unknown) =>
     : String(message);
 
 // Bun's browser build replaces a module built into Node with an empty object or a polyfill, and leaves
-// a URL import and an import() of a computed name out of the bundle, so the bundle would fail only
-// when it runs. Bun's output names each module above its code in a "// <path>" comment, and keeps a
-// "//!" comment of the source.
+// a URL import, a require() of effect and an import() of a computed name out of the bundle, so the
+// bundle would fail only when it runs. Bun's output names each module above its code in a "// <path>"
+// comment, and keeps a "//!" comment of the source.
 const outsideTheBundle = (
   show: (file: string) => string,
   code: string,
@@ -59,7 +61,11 @@ const outsideTheBundle = (
     .filter(([file]) => !builtin.test(file))
     .flatMap(([file, { imports }]) =>
       imports
-        .filter(({ path, external }) => external === true || builtin.test(path))
+        .filter(
+          ({ path, kind, external }) =>
+            (external === true && (kind === "require-call" || !effectImport.test(path))) ||
+            builtin.test(path),
+        )
         .map(({ path, original }) => {
           const name = original ?? path;
           return `${show(file)} imports ${name}, ${isBuiltin(name) ? "which is built into Node; a browser has no such module" : "which bun build leaves out of the bundle"}`;
@@ -143,6 +149,7 @@ const bundled = async (
     // Without this define, bun build writes its own process's NODE_ENV into the bundle.
     ...(target === "bun" ? { define: { "process.env.NODE_ENV": "process.env.NODE_ENV" } } : {}),
     plugins: [
+      ...(target === "browser" ? [effectOfTheWindow(dir)] : []),
       oneCopyFrom(dir),
       ...plugins,
       ...(target === "browser" ? [moduleCss(name, show, sheets)] : []),

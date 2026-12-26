@@ -333,7 +333,7 @@ describe("the plugins the window runs", () => {
         const plugins = yield* until(loaded("acme/todo", sha256Of(textA)));
         expect(problems(plugins).toSorted()).toStrictEqual([
           "Loaded",
-          `no module ${badText}`,
+          `the ui module of acme/bad failed to load: no module ${badText}`,
           "the ui module of acme/notes does not provide a default export made by UiPlugin.define",
         ]);
         expect(served.imported.toSorted()).toStrictEqual([badText, notesText, textA].toSorted());

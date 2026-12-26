@@ -83,6 +83,9 @@ const checked = (bundle: Bundle) => (text: string) =>
         ),
   );
 
+const notLoaded = (bundle: Bundle) => (problem: string) =>
+  `the ui module of ${bundle.plugin} failed to load: ${problem}`;
+
 // The roots of a plugin hold its layer; once the plugin has left the list no new root may, and the
 // layer closes after the last root let go, so no root runs on a closed layer.
 const leaseOn = (scope: Scope.Closeable) =>
@@ -187,7 +190,9 @@ export class Plugins extends Context.Service<
             () =>
               imported.get(bundle.sha256) ??
               text.pipe(
-                Effect.flatMap((checkedText) => Effect.exit(importBundle(checkedText))),
+                Effect.flatMap((checkedText) =>
+                  Effect.exit(Effect.mapError(importBundle(checkedText), notLoaded(bundle))),
+                ),
                 Effect.tap((exit) => Effect.sync(() => imported.set(bundle.sha256, exit))),
                 Effect.flatten,
               ),

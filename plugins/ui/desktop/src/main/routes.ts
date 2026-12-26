@@ -13,6 +13,12 @@ const pageFiles: Readonly<Record<string, { readonly file: string; readonly type:
   "/wa-sqlite.wasm": { file: "wa-sqlite.wasm", type: "application/wasm" },
 };
 
+// The page's import map names the modules of effect under effect/, which import one another.
+const effectModule = (pathname: string) =>
+  /^\/effect\/(?:[\w-]+\/)*[\w-]+\.js$/u.test(pathname)
+    ? { file: pathname.slice(1), type: "text/javascript; charset=utf-8" }
+    : undefined;
+
 const errorCode = (error: unknown): string =>
   Predicate.hasProperty(error, "code") && Predicate.isString(error.code) ? error.code : "EUNKNOWN";
 
@@ -40,7 +46,7 @@ export const respond = async (
 ): Promise<Response> => {
   const { pathname } = new URL(request.url);
   if (pathname === serverJsonRoute) return serverJson(launch);
-  const page = pageFiles[pathname];
+  const page = pageFiles[pathname] ?? effectModule(pathname);
   if (page === undefined) return new Response(null, { status: 404 });
   return new Response(await readFile(`${pageDir}/${page.file}`), {
     headers: { "content-type": page.type },

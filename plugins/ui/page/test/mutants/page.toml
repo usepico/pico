@@ -1681,3 +1681,31 @@ find = '''
 replace = '''
 ["forget"]'''
 catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = "is all a plugin can make: it cannot forget a session's draft" }
+
+[[mutant]]
+id = "shared effect: the import map leaves out the barrels"
+file = 'plugins/ui/page/scripts/shared-effect.ts'
+find = 'modules.map(([name, file]) => [name,'
+replace = 'modules.filter(([, file]) => !file.endsWith("/index.js")).map(([name, file]) => [name,'
+catcher = { test = 'plugins/ui/desktop/src/shared-effect.large.test.ts', harness = 'vitest-large', title = "each give it the functions the window itself runs on: from the root barrel, from an area's barrel and as a namespace" }
+
+[[mutant]]
+id = "shared effect: a bundle may import a module effect does not export"
+file = 'plugins/ui/page/scripts/shared-effect.ts'
+find = 'if (module === undefined)'
+replace = 'if (module === undefined && path === "")'
+catcher = { test = 'scripts/build-plugin-ui.test.ts', title = "refuses a ./ui export that imports a module effect keeps to itself, naming the package, the importing file and the module, and writes no version" }
+
+[[mutant]]
+id = "shared effect: a bundle may import a module of effect that needs Node"
+file = 'plugins/ui/page/scripts/shared-effect.ts'
+find = 'if (nodePath !== undefined)'
+replace = 'if (nodePath?.length === 0)'
+catcher = { test = 'scripts/build-plugin-ui.test.ts', title = "refuses a ./ui export that imports a module of effect that needs Node, naming the package, the importing file and the module, and writes no version" }
+
+[[mutant]]
+id = "page plugins: a bundle that failed to load is not named"
+file = 'plugins/ui/page/src/service/plugins.ts'
+find = '`the ui module of ${bundle.plugin} failed to load: ${problem}`'
+replace = 'problem'
+catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "imports each bundle once per window: across three reconnects it imports again neither a bundle whose import failed, nor a ui module that is not valid, nor one whose layer failed to build, and builds that layer again until it builds" }

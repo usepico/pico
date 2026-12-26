@@ -707,6 +707,7 @@
         "effect": "catalog:",
       },
       "devDependencies": {
+        "@acme/naming": "workspace:*",
         "@acme/todo": "workspace:*",
         "@effect/platform-bun": "catalog:",
         "@usepico/conversation-ui": "workspace:*",
@@ -884,6 +885,14 @@
       "name": "@acme/notes-ui",
       "dependencies": {
         "@usepico/conversation-ui": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
+    "plugins/ui/test/fixtures/picker-ui": {
+      "name": "@acme/picker-ui",
+      "dependencies": {
         "@usepico/kernel-api": "workspace:*",
         "@usepico/ui": "workspace:*",
         "effect": "catalog:",
@@ -1082,6 +1091,8 @@
     "@acme/naming": ["@acme/naming@workspace:plugins/ui/test/fixtures/naming"],
 
     "@acme/notes-ui": ["@acme/notes-ui@workspace:plugins/ui/test/fixtures/notes-ui"],
+
+    "@acme/picker-ui": ["@acme/picker-ui@workspace:plugins/ui/test/fixtures/picker-ui"],
 
     "@acme/plugin-board": ["@acme/plugin-board@workspace:packages/host/test/fixtures/plugin-board"],
 

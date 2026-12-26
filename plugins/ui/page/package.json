@@ -13,6 +13,7 @@
     "./launch": "./src/launch.ts",
     "./menu": "./src/menu.ts",
     "./roots": "./src/roots.ts",
+    "./shared-effect": "./scripts/shared-effect.ts",
     "./tab": "./src/tab.ts",
     "./testing": "./src/testing/index.ts",
     "./testing/relay": "./src/testing/relay.ts",

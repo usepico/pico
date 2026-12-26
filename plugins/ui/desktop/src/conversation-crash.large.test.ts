@@ -96,8 +96,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         ];
         expect(yield* shown(0)).toStrictEqual(drawn);
 
-        // The second tab has the rows when it mounts, so the window's copy of effect draws them. In
-        // the first they came later, and conversation-ui's own copy drew them.
+        // The second tab has the rows when it mounts. In the first they came later.
         yield* click(window.page.locator(".pico-spaces"), "New Space");
         yield* openSession;
         yield* settled(

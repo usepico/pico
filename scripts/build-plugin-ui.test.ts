@@ -42,14 +42,14 @@ const withUi = (more: Record<string, string> = {}) =>
     ...more,
   });
 
-const effectCopies = (code: string) => [
-  ...new Set(
-    [...code.matchAll(/\/(effect@[^/]+)\/node_modules\/effect\//gu)].map(([, copy]) => copy),
-  ),
-];
+// The exports of a build's dist/ui.js, with this repo's effect where the window has its own.
+const run = async (dir: string) => {
+  symlinkSync(join(repo, "node_modules"), join(dir, "node_modules"));
+  return import(join(dir, "dist", "ui.js"));
+};
 
 describe("buildPlugin with a ./ui export", () => {
-  it("bundles the ./ui export into dist/ui.js beside dist/index.js, one browser module that imports nothing and holds the effect copy its own directory resolves", async () => {
+  it("bundles the ./ui export into dist/ui.js beside dist/index.js, one browser module that leaves every import of effect to the window", async () => {
     const built = await buildPlugin(withUi(), out());
     expect(readdirSync(built.dir, { encoding: "utf8", recursive: true }).toSorted()).toEqual([
       "dist",
@@ -63,10 +63,10 @@ describe("buildPlugin with a ./ui export", () => {
       pico: { entry: "dist/index.js" },
     });
     const code = readFileSync(join(built.dir, "dist", "ui.js"), "utf8");
-    expect(new Bun.Transpiler({ loader: "js" }).scanImports(code)).toEqual([]);
-    expect(effectCopies(code)).toEqual(["effect@4.2.0"]);
-    const module = await import(join(built.dir, "dist", "ui.js"));
-    expect(module.ready).toBe("Todo ready");
+    const imports = new Bun.Transpiler({ loader: "js" }).scanImports(code);
+    expect(imports.map(({ path }) => path).toSorted()).toEqual(["effect/Effect", "effect/ui/html"]);
+    expect(code).not.toContain("node_modules/effect");
+    expect((await run(built.dir)).ready).toBe("Todo ready");
   }, 60_000);
 
   it("bundles for a browser, taking the browser condition of each package the ./ui export imports, while dist/index.js takes the bun one", async () => {
@@ -164,6 +164,26 @@ describe("buildPlugin with a ./ui export", () => {
       `src/title.ts:1:20: Browser build cannot import Bun builtin: "bun:sqlite". When bundling for Bun, set target to 'bun'`,
     ],
     [
+      "a module effect keeps to itself",
+      { "src/title.ts": importing("effect/internal/core") },
+      "src/title.ts imports effect/internal/core, which is not a public module of effect",
+    ],
+    [
+      "a module effect does not have, through a package",
+      fromDep(importing("effect/NotThere")),
+      "node_modules/dep/index.js imports effect/NotThere, which is not a public module of effect",
+    ],
+    [
+      "a module of effect that needs Node",
+      { "src/title.ts": importing("effect/ui/html/HtmlServerVite") },
+      "src/title.ts imports effect/ui/html/HtmlServerVite, which has no browser build: dist/ui/html/HtmlServerVite.js -> ",
+    ],
+    [
+      "effect with require(), which a browser does not have",
+      { "src/title.ts": 'export const title = String(require("effect/Effect"));\n' },
+      "src/title.ts imports effect/Effect, which bun build leaves out of the bundle",
+    ],
+    [
       "a URL, which bun would leave out of the bundle",
       { "src/title.ts": importing("https://cdn.example.com/title.js") },
       "src/title.ts imports https://cdn.example.com/title.js, which bun build leaves out of the bundle",
@@ -217,8 +237,7 @@ describe("buildPlugin with a ./ui export", () => {
       }),
       out(),
     );
-    const module = await import(join(built.dir, "dist", "ui.js"));
-    expect(module.ready).toBe("from ws ready");
+    expect((await run(built.dir)).ready).toBe("from ws ready");
   }, 60_000);
 
   it("refuses a ./ui export that is not a path, and writes no version", async () => {
@@ -248,7 +267,7 @@ describe("buildPlugin with CSS Modules in its ./ui export", () => {
     });
 
   const stylesheetOf = async (dir: string) => {
-    const module = await import(join(dir, "dist", "ui.js"));
+    const module = await run(dir);
     return { classes: JSON.parse(module.title), css: module["pico/ui/stylesheet"] };
   };
 
@@ -271,9 +290,7 @@ describe("buildPlugin with CSS Modules in its ./ui export", () => {
 
   it("exports no stylesheet from a ./ui export that imports no CSS", async () => {
     const built = await buildPlugin(withUi(), out());
-    expect(Object.keys(await import(join(built.dir, "dist", "ui.js")))).not.toContain(
-      "pico/ui/stylesheet",
-    );
+    expect(Object.keys(await run(built.dir))).not.toContain("pico/ui/stylesheet");
   }, 60_000);
 
   it("builds a new version when a CSS module of the ./ui export changes", async () => {
@@ -321,7 +338,7 @@ describe("buildPlugin with CSS Modules in its ./ui export", () => {
     readonly modules?: (to: string) => void;
   } = {}) => {
     const root = join(out(), ...Array.from({ length: depth }, (_, at) => `level-${at}`));
-    for (const dir of ["scripts", "scripts/bundle"]) {
+    for (const dir of ["scripts", "scripts/bundle", "plugins/ui/page/scripts"]) {
       mkdirSync(join(root, dir), { recursive: true });
       for (const file of readdirSync(join(repo, dir)).filter((name) => name.endsWith(".ts")))
         copyFileSync(join(repo, dir, file), join(root, dir, file));

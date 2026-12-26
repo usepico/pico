@@ -10,8 +10,8 @@ catcher = { test = 'plugins/ui/desktop/src/main/routes.test.ts', title = "serves
 [[mutant]]
 id = 'desktop routes: any file in the page directory is served'
 file = 'plugins/ui/desktop/src/main/routes.ts'
-find = 'const page = pageFiles[pathname];'
-replace = 'const page = pageFiles[pathname] ?? { file: pathname, type: "text/plain" };'
+find = '?? effectModule(pathname);'
+replace = '?? effectModule(pathname) ?? { file: pathname, type: "text/plain" };'
 catcher = { test = 'plugins/ui/desktop/src/main/routes.test.ts', title = "serves the window's files with the type each needs, and nothing else from the page directory" }
 
 [[mutant]]
@@ -157,8 +157,8 @@ catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest
 [[mutant]]
 id = "desktop build: the page may not import a bundle from a blob: URL"
 file = 'plugins/ui/desktop/scripts/build.ts'
-find = '''"script-src 'self' 'wasm-unsafe-eval' blob:",'''
-replace = '''"script-src 'self' 'wasm-unsafe-eval'",'''
+find = '''script-src 'self' 'wasm-unsafe-eval' blob: ${importMap}'''
+replace = '''script-src 'self' 'wasm-unsafe-eval' ${importMap}'''
 catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = "shows the daemon's todos in a tab, an add from the window and one from an agent within 2 s, and todo lists in two Spaces from one plugin layer and one subscription, whose layer closes only after its tabs show it no more" }
 
 [[mutant]]
@@ -757,3 +757,52 @@ file = 'plugins/ui/desktop/src/page/service/front-end.ts'
 find = 'Layer.mergeAll(probe, writeProbe, Closing)'
 replace = 'Layer.mergeAll(probe, writeProbe)'
 catcher = { test = 'plugins/ui/desktop/src/page/service/closing.test.ts', title = "the page answers the main process once its layout and its drafts are both written, and has no answer once its services are gone" }
+
+[[mutant]]
+id = "desktop routes: any file under effect/ is served as JavaScript"
+file = 'plugins/ui/desktop/src/main/routes.ts'
+find = '[\w-]+\.js$/u'
+replace = '[\w-]+\.\w+$/u'
+catcher = { test = 'plugins/ui/desktop/src/main/routes.test.ts', title = "serves the window's files with the type each needs, and nothing else from the page directory" }
+
+[[mutant]]
+id = "desktop build: the page runs on a copy of effect of its own"
+file = 'plugins/ui/desktop/scripts/build.ts'
+find = 'plugins: [effectOfTheWindow(desktop)],'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/shared-effect.large.test.ts', harness = 'vitest-large', title = "opens the browser's file picker with HtmlFiles.pick and shows the file the user chose" }
+
+[[mutant]]
+id = "desktop build: the page may run any inline script"
+file = 'plugins/ui/desktop/scripts/build.ts'
+find = 'blob: ${importMap}'
+replace = '''blob: 'unsafe-inline''''
+catcher = { test = 'plugins/ui/desktop/src/shared-effect.large.test.ts', harness = 'vitest-large', title = "shares a page that runs no inline script but its import map, and no script from another origin" }
+
+[[mutant]]
+id = "a UI plugin on its own copy of effect cannot open the file picker"
+file = 'scripts/build-plugin.ts'
+find = '...(target === "browser" ? [effectOfTheWindow(dir)] : []),'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/shared-effect.large.test.ts', harness = 'vitest-large', title = "opens the browser's file picker with HtmlFiles.pick and shows the file the user chose" }
+
+[[mutant]]
+id = "a UI plugin on its own copy of effect loses letters in a slow window"
+file = 'scripts/build-plugin.ts'
+find = '...(target === "browser" ? [effectOfTheWindow(dir)] : []),'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/drafts.large.test.ts', harness = 'vitest-large', title = "keeps every letter when the keys arrive in a window that is too slow for them" }
+
+[[mutant]]
+id = "a UI plugin on its own copy of effect cannot return an element from a fallback"
+file = 'scripts/build-plugin.ts'
+find = '...(target === "browser" ? [effectOfTheWindow(dir)] : []),'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/fallback.large.test.ts', harness = 'vitest-large', title = "shows the element it returns, and keeps it up to date, when the implementation throws in its init or its view, and runs both click handlers of a button a part decorated" }
+
+[[mutant]]
+id = "a UI plugin on its own copy of effect fails to draw a crashed row in a tab that has the rows when it mounts"
+file = 'scripts/build-plugin.ts'
+find = '...(target === "browser" ? [effectOfTheWindow(dir)] : []),'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/conversation-crash.large.test.ts', harness = 'vitest-large', title = "shows a row whose view throws and a row no plugin draws as one line of text each, and the replies as plain text while the replacement of Markdown does not start, with every other row drawn, also in a second tab of the conversation" }

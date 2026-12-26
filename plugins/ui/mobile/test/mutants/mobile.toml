@@ -722,3 +722,19 @@ file = 'plugins/ui/mobile/src/page/page.ts'
 find = 'Effect.orElseSucceed(() => "iPhone"),'
 replace = 'Effect.orDie,'
 catcher = { test = 'plugins/ui/mobile/src/page/page.test.ts', title = "shows why the app could not start when its device database cannot open" }
+
+[[mutant]]
+id = "phone build: the page may run any inline script"
+file = 'plugins/ui/mobile/scripts/build.ts'
+find = 'blob: ${importMap}'
+replace = "blob: 'unsafe-inline'"
+catcher = { test = 'plugins/ui/mobile/scripts/policy.large.test.ts', harness = 'vitest-large', title = "gives the page effect through its import map, the one inline script it runs" }
+
+[[mutant]]
+id = "phone build: the page has no import map"
+file = 'plugins/ui/mobile/scripts/build.ts'
+find = '''
+    ${effect.tag}
+'''
+replace = ''
+catcher = { test = 'plugins/ui/mobile/scripts/policy.large.test.ts', harness = 'vitest-large', title = "gives the page effect through its import map, the one inline script it runs" }

@@ -2,6 +2,8 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as TestClock from "effect/testing/TestClock";
+import { SessionId } from "@usepico/transcript/api";
+import { WorkspaceId } from "@usepico/workspaces/api";
 import { idle, listed, picoDouble, s1, s2, show } from "../test/picker.ts";
 
 const a = listed("acme", "a-1", "Alpha One", "low", "medium", "high");
@@ -74,6 +76,85 @@ describe("the chip", () => {
         yield* window.press("Enter");
         expect(window.chip()).toBe("Alpha One · Medium");
       }).pipe(Effect.scoped),
+  );
+});
+
+describe("the model of a session pico does not have", () => {
+  const w = WorkspaceId.make("01KDVDNA006WS0A7AS7VS1W0W1");
+  const s3 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4T3");
+  const s4 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4T4");
+  const alphaLow = { provider: "acme", model: "a-1", effort: "low" };
+
+  it.effect(
+    "is chosen in its draft without a call to pico, from a chip that asks for one while there is none, and each new draft starts with it",
+    () =>
+      Effect.gen(function* () {
+        const pico = yield* ready;
+        yield* pico.drafts.begin(s3, w);
+        const window = yield* show(pico, s3);
+        expect([window.chip(), window.find("button").getAttribute("aria-label")]).toStrictEqual([
+          "Select model",
+          "Select model",
+        ]);
+        yield* window.open;
+        expect(window.lines()).toStrictEqual([
+          "acme",
+          ">  Alpha One, no effort chosen",
+          "   Beta One, no effort chosen",
+          "other",
+          "   Gamma, no effort chosen",
+          "   Delta",
+        ]);
+        yield* window.press("Enter");
+        expect(window.hint()).toBe("Pick an effort for Alpha One.");
+        yield* window.press("ArrowRight");
+        yield* window.press("Enter");
+        expect(window.chip()).toBe("Alpha One · Low");
+        expect((yield* pico.drafts.of(s3)).start?.model).toStrictEqual(alphaLow);
+        expect(pico.asked).toStrictEqual([]);
+        expect((yield* pico.drafts.begin(s4, w)).start?.model).toStrictEqual(alphaLow);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("is the one last switched to in a session pico has, but not one pico refused", () =>
+    Effect.gen(function* () {
+      const pico = yield* ready;
+      const window = yield* show(pico);
+      yield* window.open;
+      yield* pico.refuseNext("acme is down");
+      yield* window.click(window.row("Beta"));
+      expect((yield* pico.drafts.begin(s3, w)).start?.model).toBeNull();
+      yield* window.open;
+      yield* window.click(window.row("Beta"));
+      const beta = { provider: "acme", model: "b-1", effort: "high" };
+      expect(pico.asked).toHaveLength(2);
+      expect((yield* pico.drafts.begin(s4, w)).start?.model).toStrictEqual(beta);
+      expect((yield* pico.drafts.of(s1)).start).toBeNull();
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("is the session's own from the moment pico has it", () =>
+    Effect.gen(function* () {
+      const pico = yield* ready;
+      yield* pico.drafts.begin(s2, w);
+      yield* pico.drafts.update(s2, (draft) => ({
+        ...draft,
+        start: { workspace: w, model: alphaLow },
+      }));
+      const window = yield* show(pico, s2);
+      expect(window.chip()).toBe("Alpha One · Low");
+      yield* pico.switchOf(s2, { provider: "other", model: "d-1" });
+      yield* idle;
+      expect(window.chip()).toBe("Alpha One · Low");
+      yield* pico.drafts.update(s2, (draft) => ({ ...draft, start: null, text: "more" }));
+      yield* idle;
+      expect(window.chip()).toBe("Delta");
+      yield* window.open;
+      expect(window.lines()).toContain(">* Delta");
+      yield* window.click(window.row("Alpha"));
+      yield* window.click(window.find('[aria-label="Effort High"]'));
+      expect(pico.asked).toStrictEqual([{ session: s2, model: alpha }]);
+    }).pipe(Effect.scoped),
   );
 });
 

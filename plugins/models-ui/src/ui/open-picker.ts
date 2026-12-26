@@ -42,7 +42,7 @@ export type List = AsyncResult.AsyncResult<
   (typeof ReadyModels.error)["Type"]
 >;
 
-const pickerOf = (open: Open, current: ModelRef, list: List) => {
+const pickerOf = (open: Open, current: ModelRef | null, list: List) => {
   const models = Option.getOrElse(AsyncResult.value(list), () => []);
   const options = matching(models, open.query);
   return { models, options, active: optionAt(options, open.active, current) };

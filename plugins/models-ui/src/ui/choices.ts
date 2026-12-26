@@ -27,13 +27,13 @@ export const namesakes = (models: ReadonlyArray<ListedModel>): ReadonlySet<Liste
   );
 
 // The effort a pick of the model switches to: the one set for it in the open picker, else the
-// session's. Undefined while the model takes neither.
+// session's. Undefined while the model takes neither. current is null while the session has no model.
 export const levelOf = (
   { efforts, ...id }: ListedModel,
   levels: ReadonlyArray<ModelRef>,
-  current: ModelRef,
+  current: ModelRef | null,
 ) =>
-  [levels.findLast((each) => sameModel(each, id))?.effort, current.effort].find(
+  [levels.findLast((each) => sameModel(each, id))?.effort, current?.effort].find(
     (effort) => effort !== undefined && efforts.includes(effort),
   );
 
@@ -49,8 +49,9 @@ export const levelAfter = (
 export const optionAt = (
   options: ReadonlyArray<ListedModel>,
   wanted: ModelId | null,
-  current: ModelId,
+  current: ModelId | null,
 ) => {
-  const at = options.findIndex((each) => sameModel(each, wanted ?? current));
+  const id = wanted ?? current;
+  const at = options.findIndex((each) => id !== null && sameModel(each, id));
   return options[Math.max(0, at)];
 };

@@ -6,7 +6,7 @@ import * as Command from "effect/ui/Command";
 import { LoopApi } from "@usepico/loop/api";
 import { ModelRef } from "@usepico/models/api";
 import { SessionId } from "@usepico/transcript/api";
-import { Daemon } from "@usepico/ui/client";
+import { Daemon, Drafts } from "@usepico/ui/client";
 import { ReadyModels } from "../ready-models.ts";
 
 export class Reread extends Command.Service<Reread>()("pico/models-ui/Reread", {
@@ -23,6 +23,7 @@ export class Switch extends Command.Service<Switch>()("pico/models-ui/Switch", {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const daemon = yield* Daemon;
+      const drafts = yield* Drafts;
       const turns = new Map<SessionId, Semaphore.Semaphore>();
       const turnOf = (session: SessionId) => {
         const turn = turns.get(session) ?? Semaphore.makeUnsafe(1);
@@ -38,8 +39,16 @@ export class Switch extends Command.Service<Switch>()("pico/models-ui/Switch", {
             answer._tag === "NoSession" ? Effect.fail(`no session ${session}`) : Effect.void,
           ),
         );
+        // The start may go at any time, and pico has the session from then on.
+        const choose = Effect.gen(function* () {
+          const { start } = yield* drafts.update(session, (draft) =>
+            draft.start === null ? draft : { ...draft, start: { ...draft.start, model } },
+          );
+          if (start === null) yield* set;
+          yield* drafts.chose(model);
+        });
         return turnOf(session)
-          .withPermit(set)
+          .withPermit(choose)
           .pipe(Effect.forkDetach({ startImmediately: true }), Effect.flatMap(Fiber.join));
       };
     }),

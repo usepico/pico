@@ -125,7 +125,8 @@ export const ModelPickerView = Html.component({
       const current = Option.getOrNull(AsyncResult.value(h.queries.current));
       if (current === null) return h.div();
       const chipId = h.id("chip");
-      const label = modelLabel(current.name, current.model.effort);
+      const label =
+        current.model === null ? "Select model" : modelLabel(current.name, current.model.effort);
       const picker = openPicker({ model, queries: h.queries });
       return h.div.class(styles.root).children(
         h.button
@@ -134,7 +135,7 @@ export const ModelPickerView = Html.component({
           .attrs({
             id: chipId,
             type: "button",
-            "aria-label": `Model: ${label}`,
+            "aria-label": current.model === null ? label : `Model: ${label}`,
             "aria-haspopup": "dialog",
             "aria-expanded": `${picker !== undefined}`,
           })

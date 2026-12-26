@@ -126,6 +126,7 @@ describe("a draft in the session tree", () => {
         yield* drafts.update(s2, typed("later"));
         yield* shows(element, [["demo", "later Draft", own], ["site"]]);
         yield* set.sessions([{ id: s1, cwd: "/tmp/demo" }]);
+        yield* set.members(site.id, [s3]);
         yield* idle;
         expect(treeOf(element)).toStrictEqual([["demo", "later Draft", own], ["site"]]);
         yield* set.workspaces([demo, site, shop]);
@@ -439,6 +440,20 @@ describe("New workspace in the session tree", () => {
         yield* set.workspaces([shop]);
         yield* settled(() => button() === "New session");
         expect(button()).toBe("New session");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "opens the first session of the workspace beside the conversation in use when it was clicked with the key for that",
+    () =>
+      Effect.gen(function* () {
+        yield* platform("MacIntel");
+        const { element, opened } = yield* withForm;
+        send(element, "nav > button", "click", { metaKey: true });
+        yield* settled(() => element.querySelector("form") !== null);
+        click(element, "form button");
+        yield* settled(() => opened.length > 0);
+        expect(opened.map(({ where }) => where)).toStrictEqual(["beside"]);
       }).pipe(Effect.scoped),
   );
 

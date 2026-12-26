@@ -25,6 +25,11 @@ interface Shown {
   readonly workspaces: SessionLists["workspaces"] | undefined;
 }
 
+// Each answer of pico/workspaces/watch is decoded into new objects, which the members that change around
+// them leave as they are.
+const isOneAnswer = (a: SessionLists["workspaces"] = [], b: SessionLists["workspaces"] = []) =>
+  a.length === b.length && a.every(({ workspace }, nth) => workspace === b[nth]?.workspace);
+
 const none: Shown = { rows: [], workspaces: undefined };
 
 export const draftRows = DraftRows.toLayer(
@@ -70,7 +75,7 @@ export const draftRows = DraftRows.toLayer(
                 const rows = draftNodes(before.rows, {
                   drafts: all,
                   lists,
-                  listed: workspaces !== before.workspaces,
+                  listed: !isOneAnswer(workspaces, before.workspaces),
                   gone,
                 });
                 const starting = new Set(

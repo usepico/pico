@@ -414,6 +414,20 @@ catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = 'stays wh
 [[mutant]]
 id = 'workspaces-ui: a draft whose new workspace never comes stays where it was'
 file = 'plugins/workspaces-ui/src/ui/draft-rows.ts'
-find = 'listed: workspaces !== before.workspaces,'
+find = 'listed: !isOneAnswer(workspaces, before.workspaces),'
 replace = 'listed: false,'
 catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = 'stays where it was while the lists do not have the workspace it moved to, and stands apart once they came without it' }
+
+[[mutant]]
+id = 'workspaces-ui: a new member of a workspace reads as a new list of workspaces'
+file = 'plugins/workspaces-ui/src/ui/draft-rows.ts'
+find = 'listed: !isOneAnswer(workspaces, before.workspaces),'
+replace = 'listed: workspaces !== before.workspaces,'
+catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = 'stays where it was while the lists do not have the workspace it moved to, and stands apart once they came without it' }
+
+[[mutant]]
+id = 'workspaces-ui: the first session of a new workspace always takes the place of the one in use'
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = 'TreeMessage.CreatedWorkspace({ workspace, where: creating })'
+replace = 'TreeMessage.CreatedWorkspace({ workspace, where: "reuse" })'
+catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = 'opens the first session of the workspace beside the conversation in use when it was clicked with the key for that' }

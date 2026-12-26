@@ -94,9 +94,9 @@ const Where = Schema.Literals(["reuse", "beside"]);
 const TreeMessage = UiSchema.TaggedEnum({
   ClickedSession: { session: SessionId, where: Where },
   ClickedNew: { where: Where },
-  ClickedNewWorkspace: {},
+  ClickedNewWorkspace: { where: Where },
   ClosedNewWorkspace: {},
-  CreatedWorkspace: { workspace: WorkspaceId },
+  CreatedWorkspace: { workspace: WorkspaceId, where: Where },
   Began: { session: Schema.NullOr(SessionId), where: Where },
   ClickedDiscard: { session: SessionId },
   DiscardedDraft: { session: SessionId, restorable: Schema.Boolean },
@@ -200,11 +200,12 @@ export const Tree = Html.component({
   name: "SessionTree",
   props: SessionTree.props,
   // undo is the draft discarded last here, until the next click in the tree; restored is the one an Undo
-  // here brought back, until its row took the focus; creating is that the form for a workspace is open.
+  // here brought back, until its row took the focus; creating is where the first session of the workspace opens,
+  // while the form for that workspace is open.
   model: Schema.Struct({
     undo: Schema.NullOr(SessionId),
     restored: Schema.NullOr(SessionId),
-    creating: Schema.Boolean,
+    creating: Schema.NullOr(Where),
   }),
   message: TreeMessage,
   queries: {
@@ -221,7 +222,7 @@ export const Tree = Html.component({
     },
   },
 }).make({
-  init: () => ({ undo: null, restored: null, creating: false }),
+  init: () => ({ undo: null, restored: null, creating: null }),
   update: {
     ClickedSession: ($, { session, where }) =>
       $.evolve({ undo: null, restored: null }).run(
@@ -231,12 +232,13 @@ export const Tree = Html.component({
       $.evolve({ undo: null, restored: null }).run(
         New.make().pipe(Command.map((session) => TreeMessage.Began({ session, where }))),
       ),
-    ClickedNewWorkspace: ($) => $.evolve({ undo: null, restored: null, creating: true }),
-    ClosedNewWorkspace: ($) => $.evolve({ creating: false }),
-    CreatedWorkspace: ($, { workspace }) =>
-      $.evolve({ creating: false }).run(
+    ClickedNewWorkspace: ($, { where }) =>
+      $.evolve({ undo: null, restored: null, creating: where }),
+    ClosedNewWorkspace: ($) => $.evolve({ creating: null }),
+    CreatedWorkspace: ($, { workspace, where }) =>
+      $.evolve({ creating: null }).run(
         BeginIn.make({ workspace }).pipe(
-          Command.map((session) => TreeMessage.Began({ session, where: "reuse" })),
+          Command.map((session) => TreeMessage.Began({ session, where })),
         ),
       ),
     Began: ($, { session, where }) =>
@@ -281,7 +283,7 @@ export const Tree = Html.component({
               h,
               hasWorkspace(value.workspaces)
                 ? TreeMessage.ClickedNew
-                : () => TreeMessage.ClickedNewWorkspace(),
+                : TreeMessage.ClickedNewWorkspace,
             )
               .key("new")
               .class(styles.new)
@@ -292,12 +294,13 @@ export const Tree = Html.component({
             ).map((group) => groupSection(h, group, restored)),
           ],
         }),
-        creating &&
+        creating !== null &&
           NewWorkspace.render(h, {
             key: "new-workspace",
             props: {},
             onEmit: {
-              Created: ({ workspace }) => TreeMessage.CreatedWorkspace({ workspace }),
+              Created: ({ workspace }) =>
+                TreeMessage.CreatedWorkspace({ workspace, where: creating }),
               Closed: () => TreeMessage.ClosedNewWorkspace(),
             },
             fallback: () =>

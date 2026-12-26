@@ -100,7 +100,15 @@ const problemOf = (tsc: string, config: string, release: string, check: Check) =
           ChildProcess.make(
             "/bin/sh",
             ["-c", endsWithStdin, "sh", tsc, "-p", config, "--pretty", "false"],
-            { cwd: check.plugin.dir, detached: true, killSignal: "SIGKILL" },
+            {
+              cwd: check.plugin.dir,
+              // tsc names files from PWD when that is a link to its working directory, as it is for a pico
+              // started from a linked plugin folder.
+              env: { PWD: check.plugin.dir },
+              extendEnv: true,
+              detached: true,
+              killSignal: "SIGKILL",
+            },
           ),
         ),
     );

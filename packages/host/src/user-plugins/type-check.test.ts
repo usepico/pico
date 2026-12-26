@@ -85,6 +85,31 @@ describe("the type check of a user's plugin", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "names a file from the plugin's folder when pico starts from a link to that folder",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* tempHome;
+        const elsewhere = yield* tempHome;
+        yield* writeFile(`${elsewhere}/code/package.json`, manifest("@me/linked"));
+        yield* writeFile(`${elsewhere}/code/index.ts`, wrong);
+        const folder = `${home}/user/plugins/linked`;
+        yield* link(`${elsewhere}/code`, folder);
+        yield* Effect.acquireRelease(
+          Effect.sync(() => {
+            const { PWD } = process.env;
+            process.env.PWD = folder;
+            return PWD;
+          }),
+          (before) =>
+            Effect.sync(() => {
+              process.env.PWD = before;
+            }),
+        );
+        expect(yield* rowsOf(home)).toStrictEqual([["@me/linked", off(wrongAt("index.ts"))]]);
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("says how to install an npm package that is missing, and only that", () =>
     Effect.gen(function* () {
       const home = yield* tempHome;

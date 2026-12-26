@@ -268,3 +268,10 @@ replace = '''
 
 '''
 catcher = { test = 'packages/host/src/user-plugins/type-check.test.ts', title = "counts an error in code the plugin imports by a relative path or that its linked folder holds, and none in an npm package or in pico's own code" }
+
+[[mutant]]
+id = 'host: a type error in a linked folder pico starts from is named by a path from the root'
+file = 'packages/host/src/user-plugins/type-check.ts'
+find = 'env: { PWD: check.plugin.dir },'
+replace = ''
+catcher = { test = 'packages/host/src/user-plugins/type-check.test.ts', title = "names a file from the plugin's folder when pico starts from a link to that folder" }

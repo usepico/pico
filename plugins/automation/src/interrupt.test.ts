@@ -212,6 +212,44 @@ describe("interrupt", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect.each([
+    { step: "failed", holds: [], undone: ["unmount starts", "unmount ends"] },
+    { step: "runs", holds: ["mount"], undone: [] },
+  ])(
+    "ends an execution whose workflow suspends on failure, when its step $step",
+    ({ step, holds, undone }) =>
+      Effect.gen(function* () {
+        const { quiet, pico } = yield* world();
+        const { start, hold, until, interrupt, ended, did } = yield* pico();
+        yield* Effect.forEach(holds, hold);
+        yield* start(nth(1), "acme/ci/halt", { name: "a" });
+        yield* until(step === "failed" ? "fill starts" : "mount starts");
+        yield* quiet;
+        yield* interrupt(nth(1));
+        expect((yield* ended(nth(1))).status).toBe("interrupted");
+        expect((yield* did).filter((line) => line.startsWith("unmount"))).toEqual(undone);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "ends an execution whose workflow suspends on failure once its finished step has released what it held",
+    () =>
+      Effect.gen(function* () {
+        const { quiet, pico } = yield* world();
+        const { start, hold, release, until, interrupt, execution, ended, did } = yield* pico();
+        yield* hold("cleanup-lock-mount");
+        yield* start(nth(1), "acme/ci/halt", { name: "a" });
+        yield* until("mount ends");
+        yield* interrupt(nth(1));
+        yield* quiet;
+        const found = yield* execution(nth(1));
+        yield* release("cleanup-lock-mount");
+        expect(found.status).toBe("running");
+        expect((yield* ended(nth(1))).status).toBe("interrupted");
+        expect(yield* did).toContain("lock-mount is cleaned up");
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("answers Interrupting for one that ends right after its interrupt was saved", () =>
     Effect.gen(function* () {
       const { sql, pico } = yield* world();

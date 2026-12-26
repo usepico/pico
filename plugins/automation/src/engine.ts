@@ -43,6 +43,9 @@ const Compensating = Context.Reference("pico/automation/Compensating", {
 const isCompensating = ({ scope }: Instance) =>
   Effect.map(Compensating, (inActivity) => inActivity || scope.state._tag === "Closed");
 
+const suspendsOnFailure = ({ workflow }: Instance) =>
+  Context.get(workflow.annotations, Workflow.SuspendOnFailure);
+
 const isSuspended = (result: Workflow.Result<unknown, unknown>) => result._tag === "Suspended";
 
 const unstarted = ({ name, successSchema, errorSchema }: AnyActivity): AnyActivity =>
@@ -231,14 +234,19 @@ export const openEngine = (
         const stopping = !compensating && (yield* store.isInterrupting(instance.executionId));
         if (!stopping) yield* store.startStep(key, yield* Clock.currentTimeMillis);
         // Effect goes on without waiting for the cleanup of a step it cuts. The scope of the step closes
-        // last, except that a step which suspends leaves it open.
+        // last, except that Effect leaves it open when the step suspends, which SuspendOnFailure makes of
+        // every failure and cut.
         const idle = Latch.makeUnsafe(true);
         const watched = Object.assign({}, activity, {
           executeEncoded: Effect.flatMap(WorkflowEngine.WorkflowInstance, (own) =>
             Scope.addFinalizer(own.scope, idle.open).pipe(
               Effect.andThen(idle.close),
               Effect.andThen(activity.executeEncoded),
-              Effect.ensuring(Effect.suspend(() => (own.suspended ? idle.open : Effect.void))),
+              Effect.onExit((exit) =>
+                own.suspended || (Exit.isFailure(exit) && suspendsOnFailure(own))
+                  ? idle.open
+                  : Effect.void,
+              ),
             ),
           ),
         });

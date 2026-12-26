@@ -375,6 +375,18 @@ const eitherBody = ({ name, group, beside, awaits }: typeof Either.payloadSchema
     yield* traced(`note-${name}`);
   });
 
+// Suspends when its second step fails, or when its first one is cut.
+const Halt = Workflow.make("acme/ci/halt", named).annotate(Workflow.SuspendOnFailure, true);
+
+const haltBody = () =>
+  Effect.gen(function* () {
+    yield* traced("mount").pipe(Halt.withCompensation(() => traced("unmount")));
+    yield* Activity.make({
+      name: "fill",
+      execute: Effect.andThen(trace("fill starts"), Effect.die(new Error("no disk"))),
+    });
+  });
+
 const Itself = Workflow.make("acme/ci/itself", named);
 
 const itselfBody = ({
@@ -423,6 +435,7 @@ export const ci = ({ crons = [], twice = false, asks }: CiOptions = {}) =>
         yield* Automation.define(Again, againBody);
         yield* Automation.define(Late, lateBody);
         yield* Automation.define(Either, eitherBody);
+        yield* Automation.define(Halt, haltBody);
         yield* Automation.define(Itself, itselfBody);
         yield* Automation.define(Unlinked, unlinkedBody);
         return {

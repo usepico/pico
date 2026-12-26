@@ -182,16 +182,30 @@ catcher = { test = 'plugins/automation/src/slot-line.test.ts', title = 'does not
 [[mutant]]
 id = 'automation: an execution ends before a step that was cut has closed its scope'
 file = 'plugins/automation/src/engine.ts'
-find = '(own.suspended ? idle.open : Effect.void)'
-replace = 'idle.open'
+find = 'own.suspended || (Exit.isFailure(exit) && suspendsOnFailure(own))'
+replace = 'true'
 catcher = { test = 'plugins/automation/src/slot.test.ts', title = 'stays held until a step that the interrupt cut has cleaned up: lock-work-a' }
 
 [[mutant]]
 id = 'automation: a step that sleeps stands still forever'
 file = 'plugins/automation/src/engine.ts'
-find = '(own.suspended ? idle.open : Effect.void)'
-replace = 'Effect.void'
+find = 'own.suspended || (Exit.isFailure(exit) && suspendsOnFailure(own))'
+replace = 'Exit.isFailure(exit) && suspendsOnFailure(own)'
 catcher = { test = 'plugins/automation/src/execution.test.ts', title = 'goes on after a step that sleeps and runs a child' }
+
+[[mutant]]
+id = 'automation: an interrupt never ends an execution that suspends on failure'
+file = 'plugins/automation/src/engine.ts'
+find = 'own.suspended || (Exit.isFailure(exit) && suspendsOnFailure(own))'
+replace = 'own.suspended'
+catcher = { test = 'plugins/automation/src/interrupt.test.ts', title = 'ends an execution whose workflow suspends on failure, when its step runs' }
+
+[[mutant]]
+id = 'automation: an execution that suspends on failure ends before its finished step has closed its scope'
+file = 'plugins/automation/src/engine.ts'
+find = 'own.suspended || (Exit.isFailure(exit) && suspendsOnFailure(own))'
+replace = 'own.suspended || suspendsOnFailure(own)'
+catcher = { test = 'plugins/automation/src/interrupt.test.ts', title = 'ends an execution whose workflow suspends on failure once its finished step has released what it held' }
 
 [[mutant]]
 id = 'automation: a replay gives back the slot of a later attempt'

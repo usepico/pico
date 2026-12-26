@@ -262,6 +262,19 @@ const revertBody = ({ name }: typeof Revert.payloadSchema.Type) =>
     return yield* Effect.die(new Error("no disk"));
   });
 
+// Runs a step that sleeps 2 s and then runs a child.
+const Nested = Workflow.make("acme/ci/nested", named);
+
+const nestedBody = ({ name }: typeof Nested.payloadSchema.Type) =>
+  Activity.make({
+    name: "outer-step",
+    execute: Effect.gen(function* () {
+      yield* DurableClock.sleep({ name: "settle", duration: "2 seconds" });
+      yield* Effect.orDie(Tests.execute({ sha: name }));
+      yield* trace("the step ends");
+    }),
+  });
+
 // Holds a slot around a step with a compensation, a sleep of 2 s, a child and another step, and runs a
 // step after it. It fails in the slot or after it when its payload says so.
 const Merge = Workflow.make("acme/ci/merge", {
@@ -405,6 +418,7 @@ export const ci = ({ crons = [], twice = false, asks }: CiOptions = {}) =>
         yield* Automation.define(queued("acme/ci/queued"), (payload) =>
           queuedBody({ ...payload, ...asks }),
         );
+        yield* Automation.define(Nested, nestedBody);
         yield* Automation.define(Merge, mergeBody);
         yield* Automation.define(Again, againBody);
         yield* Automation.define(Late, lateBody);

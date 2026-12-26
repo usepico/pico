@@ -124,6 +124,18 @@ describe("an execution", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect("goes on after a step that sleeps and runs a child", () =>
+    Effect.gen(function* () {
+      const { start, ended, did } = yield* pico;
+      yield* start(nth(1), "acme/ci/nested", { name: "tag" });
+      expect(yield* ended(nth(1))).toMatchObject({
+        status: "succeeded",
+        steps: [{ name: "outer-step", status: "succeeded" }],
+      });
+      expect((yield* did).at(-1)).toBe("the step ends");
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("waits in a compensation for a child that sleeps, and runs what follows the wait", () =>
     Effect.gen(function* () {
       const { start, ended, childOf, did } = yield* pico;

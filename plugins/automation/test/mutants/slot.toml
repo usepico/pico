@@ -187,6 +187,13 @@ replace = 'idle.open'
 catcher = { test = 'plugins/automation/src/slot.test.ts', title = 'stays held until a step that the interrupt cut has cleaned up: lock-work-a' }
 
 [[mutant]]
+id = 'automation: a step that sleeps stands still forever'
+file = 'plugins/automation/src/engine.ts'
+find = '(own.suspended ? idle.open : Effect.void)'
+replace = 'Effect.void'
+catcher = { test = 'plugins/automation/src/execution.test.ts', title = 'goes on after a step that sleeps and runs a child' }
+
+[[mutant]]
 id = 'automation: a replay gives back the slot of a later attempt'
 file = 'plugins/automation/src/store.ts'
 find = '''

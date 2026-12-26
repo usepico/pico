@@ -64,16 +64,16 @@ catcher = { test = 'packages/page-build/src/build.test.ts', title = "stays when 
 
 [[mutant]]
 id = "page-build: the id leaves out what is in a plugin's files"
-file = 'packages/page-build/src/written.ts'
-find = '${sha256(yield* fs.readFile(file))}'
-replace = ''
+file = 'packages/page-build/src/bundle.ts'
+find = '? sha256(bytes)'
+replace = '? ""'
 catcher = { test = 'packages/page-build/src/build.test.ts', title = "stays when nothing the page is made of changed, and changes with each file it is made of, the plugins in it and pico's version" }
 
 [[mutant]]
 id = 'page-build: the id leaves out which plugins are in the page'
 file = 'packages/page-build/src/written.ts'
-find = '[request.version, pkg, path.relative(dir, ui)]'
-replace = '[request.version, path.relative(dir, ui)]'
+find = '[version, pkg, madeOf.get(pkg) ?? ""]'
+replace = '[version, madeOf.get(pkg) ?? ""]'
 catcher = { test = 'packages/page-build/src/build.test.ts', title = "stays when nothing the page is made of changed, and changes with each file it is made of, the plugins in it and pico's version" }
 
 [[mutant]]
@@ -205,10 +205,10 @@ catcher = { test = 'plugins/ui/desktop/src/shell.ts', harness = 'typecheck', lin
 ] }
 
 [[mutant]]
-id = "page-build: the id leaves out which file ./ui names"
-file = 'packages/page-build/src/written.ts'
-find = '[request.version, pkg, path.relative(dir, ui)]'
-replace = '[request.version, pkg]'
+id = "page-build: the id leaves out what the imports of a plugin lead to"
+file = 'packages/page-build/src/bundle.ts'
+find = '...(inputs[file]?.imports ?? []).map((each) => namedFrom(dir, each.path)),'
+replace = ''
 catcher = { test = 'packages/page-build/src/build.test.ts', title = "stays when nothing the page is made of changed, and changes with each file it is made of, the plugins in it and pico's version" }
 
 [[mutant]]
@@ -301,3 +301,10 @@ file = 'packages/page-build/src/sha256.ts'
 find = '.update(bytes)'
 replace = '.update(bytes.subarray(1))'
 catcher = { test = 'packages/page-build/src/build.test.ts', title = "holds pico's front end and each plugin's page half as files that page.json lists by sha256, on one effect whatever a plugin's own folder has, and none names the machine it was built on" }
+
+[[mutant]]
+id = "page-build: a file saved while its page builds gives the page the id of the new text"
+file = 'packages/page-build/src/bundle.ts'
+find = 'versions.get(file) === (await versionOf(file))'
+replace = 'true'
+catcher = { test = 'packages/page-build/src/build.test.ts', title = "is in the page of the next start, whichever text this one got" }

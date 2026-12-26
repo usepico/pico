@@ -19,29 +19,22 @@ const idFrom = (hash: Bun.CryptoHasher) => hash.digest("hex").slice(0, 12);
 
 // Names each plugin's module by what went into it and not by its bytes: Bun orders some modules
 // differently from one build to the next, which would reload every window at every start.
-const idsOf = (request: Request, { read }: Bundle) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    const ids = new Map<string, string>();
-    for (const { package: pkg, dir, ui } of request.plugins) {
-      const hash = new Bun.CryptoHasher("sha256").update(
-        [request.version, pkg, path.relative(dir, ui)].join("\0"),
-      );
-      const files = (read.get(pkg) ?? []).map((file) => [path.relative(dir, file), file] as const);
-      for (const [name, file] of files.toSorted(([a], [b]) => (a < b ? -1 : 1)))
-        hash.update(`\0${name}\0${sha256(yield* fs.readFile(file))}`);
-      ids.set(pkg, idFrom(hash));
-    }
-    return ids;
-  });
+const idsOf = ({ plugins, version }: Request, { madeOf }: Bundle) =>
+  new Map(
+    plugins.map(({ package: pkg }) => [
+      pkg,
+      idFrom(
+        new Bun.CryptoHasher("sha256").update([version, pkg, madeOf.get(pkg) ?? ""].join("\0")),
+      ),
+    ]),
+  );
 
 // Writes the page of request.plugins into <out>/page and answers its id.
 export const written = (request: Request, shell: Shell, bundle: Bundle) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const ids = yield* idsOf(request, bundle);
+    const ids = idsOf(request, bundle);
     const id = idFrom(
       new Bun.CryptoHasher("sha256").update(
         [request.version, ...[...ids.values()].toSorted()].join("\0"),

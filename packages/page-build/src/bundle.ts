@@ -1,3 +1,4 @@
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Path from "effect/Path";
@@ -5,14 +6,16 @@ import { cssModules, importLine, type Source, withStylesheet } from "./css/bundl
 import { builtinsLeftOut, outsideThePage, reachedFrom } from "./graph.ts";
 import { macrosRefused } from "./macros.ts";
 import type { PagePlugin } from "./request.ts";
+import { sha256 } from "./sha256.ts";
 import type { Shell } from "./shell.ts";
 
 class NotBundled extends Data.TaggedError("NotBundled")<{ readonly problem: string }> {}
 
 export interface Bundle {
   readonly files: ReadonlyArray<{ readonly path: string; readonly bytes: Uint8Array }>;
-  // What each plugin's page half is made of, by package, outside the release.
-  readonly read: ReadonlyMap<string, ReadonlyArray<string>>;
+  // What each plugin's page half is made of, by package: the modules it imports and, for every file of
+  // the user's in it, a hash of the text and what each import led to. The same for the same bundle.
+  readonly madeOf: ReadonlyMap<string, string>;
 }
 
 export const entryOf = (pkg: string) => `plugin.${pkg.replace("/", "+")}.js`;
@@ -41,6 +44,15 @@ const entriesOf = (
     ]),
   ),
 });
+
+// Another one after any write to the file or in its place, also of the same text.
+const versionOf = (file: string) =>
+  Bun.file(file)
+    .stat()
+    .then(
+      ({ ino, ctimeMs }) => `${ino} ${ctimeMs}`,
+      () => "gone",
+    );
 
 const cssOf = (order: ReadonlyArray<string>, sheets: ReadonlyMap<string, string>) =>
   order.map((file) => sheets.get(file) ?? "").join("");
@@ -83,6 +95,17 @@ export const bundle = (options: {
       return { package: "", shown: path.basename(file) };
     };
     const sheets = new Map<string, string>();
+    const isOurs = (file: string) => file in files || isIn(release, file);
+    const versions = new Map<string, string>();
+    const versionsNoted: Bun.BunPlugin = {
+      name: "versions-noted",
+      setup: (builder) => {
+        builder.onLoad({ filter: /./u }, async ({ path: file }) => {
+          if (!isOurs(file)) versions.set(file, await versionOf(file));
+          return undefined;
+        });
+      },
+    };
     const build = yield* Effect.promise(() =>
       Bun.build({
         entrypoints: Object.keys(files),
@@ -98,12 +121,10 @@ export const bundle = (options: {
         tsconfig: path.join(release, "tsconfig.json"),
         define: { "process.env.NODE_ENV": '"production"', ...nowhere },
         plugins: [
+          versionsNoted,
           builtinsLeftOut,
           cssModules(sourceOf, sheets),
-          macrosRefused({
-            isOurs: (file) => file in files || isIn(release, file),
-            shown: shownIn,
-          }),
+          macrosRefused({ isOurs, shown: shownIn }),
         ],
       }),
     );
@@ -158,15 +179,33 @@ export const bundle = (options: {
         return { path: name, bytes };
       }),
     );
-    return {
-      files: outputs,
-      read: new Map(
-        [...graphs].map(([pkg, order]) => [
-          pkg,
-          order
-            .map((file) => path.resolve(file))
-            .filter((file) => !(file in files) && !isIn(release, file)),
-        ]),
-      ),
-    } satisfies Bundle;
+    // Bun read a file between the two looks at its version. When they differ, it may have read another text
+    // than is there now, so the file counts as one that no other build has.
+    const hashOf = async (file: string) => {
+      const bytes = await Bun.file(file)
+        .bytes()
+        .catch(() => new Uint8Array());
+      return versions.get(file) === (await versionOf(file))
+        ? sha256(bytes)
+        : SecureRandom.uuidV4Unsafe();
+    };
+    // What Bun left out of the build is no file and keeps its name.
+    const namedFrom = (dir: string, file: string) =>
+      file in inputs ? path.relative(dir, path.resolve(file)) : file;
+    const madeOf = yield* Effect.forEach(plugins, ({ package: pkg, dir }) =>
+      Effect.promise(async () => {
+        const entry = entryIn(entryOf(pkg));
+        const parts = (graphs.get(pkg) ?? [])
+          .filter((file) => file === entry || !isOurs(path.resolve(file)))
+          .map(async (file) =>
+            [
+              // The entry is named for the process that builds.
+              ...(file === entry ? [] : [namedFrom(dir, file), await hashOf(path.resolve(file))]),
+              ...(inputs[file]?.imports ?? []).map((each) => namedFrom(dir, each.path)),
+            ].join("\0"),
+          );
+        return [pkg, (await Promise.all(parts)).join("\0\0")] as const;
+      }),
+    );
+    return { files: outputs, madeOf: new Map(madeOf) } satisfies Bundle;
   });

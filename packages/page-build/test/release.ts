@@ -27,6 +27,17 @@ Reflect.set(globalThis, "windowSucceed", Effect.succeed);
   "plugins/ui/desktop/src/worker.ts": 'postMessage("ready");\n',
   "plugins/ui/desktop/src/some.wasm": "wasm",
   "plugins/ui/desktop/src/shell.ts": `const here = import.meta.dirname;
+const bunBuild = Bun.build;
+Bun.build = async (options) => {
+  const made = await bunBuild(options);
+  const save = Bun.file(\`\${here}/save.json\`);
+  if (await save.exists()) {
+    const { path, text } = await save.json();
+    await save.delete();
+    await Bun.write(path, text);
+  }
+  return made;
+};
 export default {
   page: \`\${here}/page.ts\`,
   worker: \`\${here}/worker.ts\`,
@@ -76,6 +87,9 @@ export const setup = Effect.gen(function* () {
         dir: dirOf(folder),
         ui: `${dirOf(folder)}/${"ui.tsx" in more ? "ui.tsx" : "ui.ts"}`,
       } satisfies PagePlugin),
+    // Saves a file once, in the next build, after Bun has read it.
+    saveDuringBuild: (path: string, text: string) =>
+      write(`${release}/plugins/ui/desktop/src/save.json`, JSON.stringify({ path, text })),
     build: (users: ReadonlyArray<PagePlugin>, version = "v1") =>
       buildPage({ home, release, version, plugins: [own, ...users] }),
     page: (id: string) =>

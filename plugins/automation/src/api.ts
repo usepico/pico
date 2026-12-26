@@ -117,7 +117,7 @@ export const AutomationApi = Plugin.api("pico/automation", {
     }),
     interrupt: Action.command({
       description:
-        "Stop an execution and every execution it started, also indirectly, except those started detached or to undo a step. One of them that another execution waits for too is stopped as well, and that other execution then fails. Answers Interrupting once the request is saved, also when it was asked before, without waiting for the end: running steps are cut, the compensations of finished steps run, and the execution ends interrupted. One whose automation no plugin that is on registers stops when the plugin is back. An execution that ends before the request reaches it keeps that end.",
+        "Stop an execution and every execution it started, also indirectly, except those started detached or to undo a step. One of them that another execution waits for too is stopped as well, and that other execution then fails. Answers Interrupting once the request is saved, also when it was asked before, without waiting for the end: running steps are cut, the compensations of finished steps run, and the execution ends interrupted. One whose automation no plugin that is on registers stops when the plugin is back. An execution that ends before the request reaches it keeps that end. Answers AlreadyEnded and changes nothing for one that has ended, also when an execution it started still runs, which you interrupt by its own id.",
       input: Schema.Struct({ execution: Schema.String }),
       output: Schema.Union([Interrupting, AlreadyEnded, NotFound]),
     }),

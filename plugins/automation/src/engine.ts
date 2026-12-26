@@ -230,7 +230,13 @@ export const openEngine = (
           }),
         );
         if (!isSaved) return yield* Workflow.suspend(parent);
-        yield* effect.execute(workflow, { executionId: id, payload, discard: true, detached });
+        // Effect would interrupt the child of any interrupted parent; our record says which ones stop.
+        yield* effect.execute(workflow, { executionId: id, payload, discard: true, detached }).pipe(
+          Effect.provideService(WorkflowEngine.WorkflowInstance, {
+            ...parent,
+            interrupted: false,
+          }),
+        );
         if (discard) return id;
         // A run that compensates is not replayed, so it waits in place, in an Activity since a stop
         // of pico cuts nothing else in a compensation.

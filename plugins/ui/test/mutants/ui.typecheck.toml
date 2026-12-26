@@ -1,7 +1,7 @@
 select = [
   'plugins/ui/src/ui-plugin.ts',
   'plugins/ui/src/hook.ts',
-  'plugins/ui/src/layout.ts',
+  'plugins/ui/src/tabs/layout.ts',
   'plugins/ui/test/types/**',
 ]
 
@@ -61,7 +61,7 @@ catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'ty
 
 [[mutant]]
 id = 'ui client: Layout.open takes any props'
-file = 'plugins/ui/src/layout.ts'
+file = 'plugins/ui/src/tabs/layout.ts'
 find = 'props: F["props"]["Type"],'
 replace = 'props: unknown,'
 catcher = { test = 'plugins/ui/test/types/ui-plugin.type-test.ts', harness = 'typecheck', lines = [

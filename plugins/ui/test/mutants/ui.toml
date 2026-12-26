@@ -129,14 +129,14 @@ catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's fr
 
 [[mutant]]
 id = 'ui client: Layout has another service key than the window provides'
-file = 'plugins/ui/src/layout.ts'
+file = 'plugins/ui/src/tabs/layout.ts'
 find = '>()("pico/ui/Layout", {'
 replace = '>()("pico/ui/Opener", {'
 catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon, Drafts with what they hold, Entries with its states, Layout, Tabs, isBlank, isMod, isSending, Theme, UiHook and UiPlugin as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
 
 [[mutant]]
 id = 'ui client: Layout.open sends props as their type, not encoded'
-file = 'plugins/ui/src/layout.ts'
+file = 'plugins/ui/src/tabs/layout.ts'
 find = 'props: Schema.encodeSync(feature.props)(props),'
 replace = 'props,'
 catcher = { test = 'plugins/ui/src/client.test.ts', title = "issues Layout.open with the props in their encoded form, so a tab whose plugin is away keeps props its plugin can read" }
@@ -312,7 +312,7 @@ catcher = { test = 'plugins/ui/src/mod.test.ts', title = "is Command without Con
 
 [[mutant]]
 id = "ui client: Tabs has another key than the window provides it under"
-file = 'plugins/ui/src/tabs.ts'
+file = 'plugins/ui/src/tabs/tabs.ts'
 find = '"pico/ui/Tabs"'
 replace = '"pico/ui/Tab"'
 catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon, Drafts with what they hold, Entries with its states, Layout, Tabs, isBlank, isMod, isSending, Theme, UiHook and UiPlugin as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }

@@ -1058,3 +1058,17 @@ file = 'plugins/conversation-ui/src/ui.ts'
 find = 'titles: [UiPlugin.title(Conversation, conversationTitle)],'
 replace = ''
 catcher = { test = 'plugins/conversation-ui/src/title.test.ts', title = 'is New session for a session without an input' }
+
+[[mutant]]
+id = "conversation-ui: a session that cannot be read never names its tab"
+file = 'plugins/conversation-ui/src/ui/title.ts'
+find = 'Stream.succeed<Read>({ _tag })'
+replace = '_tag === "Deleted" ? Stream.succeed<Read>({ _tag }) : Stream.empty'
+catcher = { test = 'plugins/conversation-ui/src/title.test.ts', title = "is Session, or what its draft is called, once the entries of a session could not be read" }
+
+[[mutant]]
+id = "conversation-ui: a session that cannot be read is called a new one"
+file = 'plugins/conversation-ui/src/ui/title.ts'
+find = 'read._tag === "Failed" ? "Session"'
+replace = 'read._tag === undefined ? "Session"'
+catcher = { test = 'plugins/conversation-ui/src/title.test.ts', title = "is Session, or what its draft is called, once the entries of a session could not be read" }

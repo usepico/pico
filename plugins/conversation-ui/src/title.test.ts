@@ -53,13 +53,13 @@ const withMessage = (tag: "Sending" | "Failed") => (draft: Draft) => ({
 const tab = Effect.gen(function* () {
   const drafts = Context.get(yield* Layer.build(memoryDrafts()), Drafts);
   const held = yield* SubscriptionRef.make<ReadonlyArray<Entry> | null>(null);
-  const deleted = yield* Deferred.make<never, EntriesFailed>();
+  const ended = yield* Deferred.make<never, EntriesFailed>();
   const entries = Entries.of({
     of: (id) =>
       id === session
         ? SubscriptionRef.changes(held).pipe(
             Stream.filter(Predicate.isNotNull),
-            Stream.interruptWhen(Deferred.await(deleted)),
+            Stream.interruptWhen(Deferred.await(ended)),
           )
         : Stream.die("another session"),
     latest: () => Stream.never,
@@ -83,7 +83,11 @@ const tab = Effect.gen(function* () {
     open,
     drafts,
     hold: (all: ReadonlyArray<Entry>) => Effect.andThen(SubscriptionRef.set(held, all), settle),
-    remove: Effect.andThen(Deferred.fail(deleted, EntriesFailed.Deleted()), settle),
+    remove: Effect.andThen(Deferred.fail(ended, EntriesFailed.Deleted()), settle),
+    fail: Effect.andThen(
+      Deferred.fail(ended, EntriesFailed.Failed({ message: "the disk is busy" })),
+      settle,
+    ),
     update: (change: (draft: Draft) => Draft) =>
       Effect.andThen(drafts.update(session, change), settle),
   };
@@ -174,6 +178,20 @@ describe("the title of a conversation's tab", () => {
             });
           }).pipe(Effect.scoped);
       }),
+  );
+
+  it.effect(
+    "is Session, or what its draft is called, once the entries of a session could not be read",
+    () =>
+      Effect.gen(function* () {
+        const { titles, open, fail, update } = yield* tab;
+        yield* open;
+        expect(titles).toStrictEqual([]);
+        yield* fail;
+        yield* update(typed("what I type next"));
+        yield* update(typed(""));
+        expect(titles).toStrictEqual(["Session", "what I type next", "Session"]);
+      }).pipe(Effect.scoped),
   );
 
   it.effect("is New session for a session without an input", () =>

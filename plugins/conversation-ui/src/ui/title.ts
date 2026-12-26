@@ -21,6 +21,7 @@ const titleIn = (entries: ReadonlyArray<Entry>): string | null => {
 type Read =
   | { readonly _tag: "Unread" }
   | { readonly _tag: "Held"; readonly title: string | null }
+  | { readonly _tag: "Failed" }
   | { readonly _tag: "Deleted" };
 
 const nothing = { text: "", images: [], messages: [] };
@@ -31,7 +32,11 @@ const titleNow = (read: Read, page: Page, draft: string | null) => {
   if (read._tag === "Deleted") return "Deleted session";
   if (page._tag === "Discarded") return "Discarded draft";
   if (page._tag === "Session" && read._tag === "Unread") return undefined;
-  return (read._tag === "Held" ? read.title : null) ?? draft ?? "New session";
+  return (
+    (read._tag === "Held" ? read.title : null) ??
+    draft ??
+    (read._tag === "Failed" ? "Session" : "New session")
+  );
 };
 
 export const conversationTitle = ({ session }: { readonly session: SessionId }) =>
@@ -43,9 +48,7 @@ export const conversationTitle = ({ session }: { readonly session: SessionId }) 
         Stream.succeed<Read>({ _tag: "Unread" }),
         entries.of(session).pipe(
           Stream.map((held): Read => ({ _tag: "Held", title: titleIn(held) })),
-          Stream.catch((why) =>
-            why._tag === "Deleted" ? Stream.succeed<Read>({ _tag: "Deleted" }) : Stream.empty,
-          ),
+          Stream.catch(({ _tag }) => Stream.succeed<Read>({ _tag })),
         ),
       );
       return Stream.zipLatestAll(read, drafts.all, drafts.discarded).pipe(

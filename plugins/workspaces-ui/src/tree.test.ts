@@ -5,6 +5,8 @@ import {
   click,
   daemonDouble,
   labelsSeen,
+  platform,
+  send,
   sessionId,
   settled,
   show,
@@ -21,6 +23,21 @@ const s5 = sessionId(5);
 const s6 = sessionId(6);
 const s7 = sessionId(7);
 const s9 = sessionId(9);
+
+const conversation = { feature: "pico/conversation-ui/conversation", props: { session: s0 } };
+const inPlace = { ...conversation, where: "reuse" };
+const beside = { ...conversation, where: "beside" };
+
+const oneSession = Effect.gen(function* () {
+  const daemon = yield* daemonDouble;
+  const demo = workspace(1, "demo");
+  yield* daemon.set.workspaces([demo]);
+  yield* daemon.set.members(demo.id, [s0]);
+  yield* daemon.set.sessions([{ id: s0, cwd: "/tmp/demo" }]);
+  const element = yield* show(daemon.layer);
+  yield* settled(() => element.querySelector("nav button") !== null);
+  return { opened: daemon.opened, element };
+});
 
 describe("the session tree", () => {
   it.effect(
@@ -132,18 +149,50 @@ describe("the session tree", () => {
 
   it.effect("opens a clicked session's conversation in the place of the last one shown", () =>
     Effect.gen(function* () {
-      const daemon = yield* daemonDouble;
-      const demo = workspace(1, "demo");
-      yield* daemon.set.workspaces([demo]);
-      yield* daemon.set.members(demo.id, [s0]);
-      yield* daemon.set.sessions([{ id: s0, cwd: "/tmp/demo" }]);
-      const element = yield* show(daemon.layer);
-      yield* settled(() => element.querySelector("nav button") !== null);
+      const { opened, element } = yield* oneSession;
       click(element, "nav button");
-      yield* settled(() => daemon.opened.length > 0);
-      expect(daemon.opened).toStrictEqual([
-        { feature: "pico/conversation-ui/conversation", props: { session: s0 }, where: "reuse" },
-      ]);
+      yield* settled(() => opened.length > 0);
+      expect(opened).toStrictEqual([inPlace]);
     }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "opens the conversation of a session clicked with Command on a Mac, or with Control elsewhere, beside the one in use, and nothing on Control+click on a Mac",
+    () =>
+      Effect.gen(function* () {
+        const { opened, element } = yield* oneSession;
+        const clickWith = (name: string, keys: { ctrlKey?: boolean; metaKey?: boolean }) =>
+          Effect.gen(function* () {
+            yield* platform(name);
+            opened.length = 0;
+            send(element, "nav button", "click", keys);
+            yield* settled(() => opened.length > 0);
+            return [...opened];
+          }).pipe(Effect.scoped);
+        expect(yield* clickWith("MacIntel", { metaKey: true })).toStrictEqual([beside]);
+        expect(yield* clickWith("MacIntel", { ctrlKey: true })).toStrictEqual([]);
+        expect(yield* clickWith("MacIntel", { ctrlKey: true, metaKey: true })).toStrictEqual([]);
+        for (const name of ["Win32", "Linux x86_64"]) {
+          expect(yield* clickWith(name, { ctrlKey: true })).toStrictEqual([beside]);
+          expect(yield* clickWith(name, { metaKey: true })).toStrictEqual([inPlace]);
+        }
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "opens beside, once, at Enter pressed on a session with the key that a click takes for it, and leaves any other key press to the browser",
+    () =>
+      Effect.gen(function* () {
+        yield* platform("MacIntel");
+        const { opened, element } = yield* oneSession;
+        const press = (key: string, keys: { ctrlKey?: boolean; metaKey?: boolean }) =>
+          send(element, "nav button", "keydown", { key, ...keys });
+        expect(press("Enter", {})).toBe("left to the browser");
+        expect(press("Enter", { ctrlKey: true })).toBe("left to the browser");
+        expect(press("c", { metaKey: true })).toBe("left to the browser");
+        expect(press("Enter", { metaKey: true })).toBe("taken");
+        yield* settled(() => opened.length > 1);
+        expect(opened).toStrictEqual([beside]);
+      }).pipe(Effect.scoped),
   );
 });

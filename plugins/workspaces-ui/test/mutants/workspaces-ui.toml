@@ -45,9 +45,44 @@ catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = 'groups eac
 [[mutant]]
 id = "workspaces-ui: each clicked session opens another tab"
 file = 'plugins/workspaces-ui/src/ui/tree.ts'
-find = '$.run(Layout.open(Conversation, { session }, { where: "reuse" })),'
+find = '$.run(Layout.open(Conversation, { session }, { where })),'
 replace = '$.run(Layout.open(Conversation, { session }, { where: "tab" })),'
 catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = "opens a clicked session's conversation in the place of the last one shown" }
+
+[[mutant]]
+id = "workspaces-ui: a click with the Mod key opens in the place of the last conversation"
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = 'if (isMod(keys)) return TreeMessage.ClickedSession({ session, where: "beside" });'
+replace = 'if (isMod(keys)) return TreeMessage.ClickedSession({ session, where: "reuse" });'
+catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = "opens the conversation of a session clicked with Command on a Mac, or with Control elsewhere, beside the one in use, and nothing on Control+click on a Mac" }
+
+[[mutant]]
+id = "workspaces-ui: Control+click on a Mac opens the session"
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = 'return keys.ctrl ? undefined : TreeMessage'
+replace = 'return TreeMessage'
+catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = "opens the conversation of a session clicked with Command on a Mac, or with Control elsewhere, beside the one in use, and nothing on Control+click on a Mac" }
+
+[[mutant]]
+id = "workspaces-ui: Enter with the Mod key does nothing"
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = 'press.key === "Enter" && isMod(press)'
+replace = 'press.key === ""'
+catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = "opens beside, once, at Enter pressed on a session with the key that a click takes for it, and leaves any other key press to the browser" }
+
+[[mutant]]
+id = "workspaces-ui: any key with the Mod key opens the session"
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = 'press.key === "Enter" && isMod(press)'
+replace = 'isMod(press)'
+catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = "opens beside, once, at Enter pressed on a session with the key that a click takes for it, and leaves any other key press to the browser" }
+
+[[mutant]]
+id = "workspaces-ui: Enter with the Mod key also clicks the row"
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = '{ preventDefault: true },'
+replace = ''
+catcher = { test = 'plugins/workspaces-ui/src/tree.test.ts', title = "opens beside, once, at Enter pressed on a session with the key that a click takes for it, and leaves any other key press to the browser" }
 
 [[mutant]]
 id = 'workspaces-ui: pico/workspaces-ui offers no bundle'

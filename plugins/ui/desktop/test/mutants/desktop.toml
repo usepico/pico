@@ -178,16 +178,44 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/open.test.ts', title = "f
 [[mutant]]
 id = "desktop layout: beside opens in the caller's own Panel"
 file = 'plugins/ui/desktop/src/page/layout/open.ts'
-find = 'const other = panels.find((panel) => panel !== callerPanel);'
+find = 'const other = panels.find((panel) => panel !== start);'
 replace = 'const other = panels[0];'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/open.test.ts', title = "puts a tab beside its caller in the most recently focused other Panel, or splits the caller's Panel to the right when it has no other" }
 
 [[mutant]]
 id = 'desktop layout: beside never splits'
 file = 'plugins/ui/desktop/src/page/layout/open.ts'
-find = '? { _tag: "SplitRight", panel: panels[0].id }'
-replace = '? { _tag: "Add", panel: panels[0].id }'
+find = '_tag: start.tabs.length === 0 ? "Add" : "SplitRight"'
+replace = '_tag: "Add"'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/open.test.ts', title = "puts a tab beside its caller in the most recently focused other Panel, or splits the caller's Panel to the right when it has no other" }
+
+[[mutant]]
+id = "desktop layout: beside passes over its caller's Panel"
+file = 'plugins/ui/desktop/src/page/layout/open.ts'
+find = 'callerPanel ?? alike?.panel ?? panels[0]'
+replace = 'alike?.panel ?? panels[0]'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/open.test.ts', title = "puts a tab beside its caller in the most recently focused other Panel, or splits the caller's Panel to the right when it has no other" }
+
+[[mutant]]
+id = 'desktop layout: beside splits an empty Panel that is the only one'
+file = 'plugins/ui/desktop/src/page/layout/open.ts'
+find = '_tag: start.tabs.length === 0 ? "Add" : "SplitRight"'
+replace = '_tag: "SplitRight"'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/open.test.ts', title = "puts a tab beside the Panel with a tab of its Feature, or beside the most recently focused Panel when none has one, for a caller in no Panel, and fills the only Panel while it is empty" }
+
+[[mutant]]
+id = 'desktop layout: beside from the sidebar passes over the Panel with a tab of the same Feature'
+file = 'plugins/ui/desktop/src/page/layout/open.ts'
+find = 'callerPanel ?? alike?.panel ?? panels[0]'
+replace = 'callerPanel ?? panels[0]'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/open.test.ts', title = "puts a tab beside the Panel with a tab of its Feature, or beside the most recently focused Panel when none has one, for a caller in no Panel, and fills the only Panel while it is empty" }
+
+[[mutant]]
+id = 'desktop layout: reuse from the sidebar with no tab alike opens beside'
+file = 'plugins/ui/desktop/src/page/layout/open.ts'
+find = 'return callerPanel === undefined ? { _tag: "Add", panel: panels[0].id } : beside(callerPanel);'
+replace = 'return beside(callerPanel ?? panels[0]);'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/open.test.ts', title = "adds a tab asked for with reuse to the most recently focused Panel when no tab has its Feature and its caller is in no Panel" }
 
 [[mutant]]
 id = 'desktop layout: replace adds a tab'
@@ -470,21 +498,21 @@ catcher = { test = 'plugins/ui/desktop/src/homes.large.test.ts', harness = 'vite
 [[mutant]]
 id = "desktop layout: reuse opens another tab"
 file = 'plugins/ui/desktop/src/page/layout/open.ts'
-find = 'if (alike !== undefined) return { _tag: "Replace", tab: alike.id };'
+find = 'if (alike !== undefined) return { _tag: "Replace", tab: alike.tab };'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/open.test.ts', title = "shows the new tab in the place of one with the same Feature, in the most recently focused Panel that has one and its active tab first, or beside its caller when there is none" }
 
 [[mutant]]
 id = "desktop layout: reuse takes the place of a tab with another Feature"
 file = 'plugins/ui/desktop/src/page/layout/open.ts'
-find = 'tabs.filter((tab) => tab.feature === request.feature)'
-replace = 'tabs.filter(() => true)'
+find = 'panel.tabs.filter((tab) => tab.feature === request.feature)'
+replace = 'panel.tabs.filter(() => true)'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/open.test.ts', title = "shows the new tab in the place of one with the same Feature, in the most recently focused Panel that has one and its active tab first, or beside its caller when there is none" }
 
 [[mutant]]
 id = "desktop layout: reuse passes over its Panel's active tab"
 file = 'plugins/ui/desktop/src/page/layout/open.ts'
-find = 'same.find((tab) => tab.id === active) ?? same.at(-1)'
+find = 'same.find((each) => each.id === panel.active) ?? same.at(-1)'
 replace = 'same.at(-1)'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/open.test.ts', title = "shows the new tab in the place of one with the same Feature, in the most recently focused Panel that has one and its active tab first, or beside its caller when there is none" }
 
@@ -589,19 +617,24 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = 
 [[mutant]]
 id = "desktop sidebar: Control+B toggles it on a Mac too"
 file = 'plugins/ui/desktop/src/page/layout/sidebar-controls.ts'
-find = '''
-    event.metaKey === mac &&
-    event.ctrlKey === !mac &&'''
-replace = '    (event.metaKey || event.ctrlKey) &&'
+find = 'isMod({ ctrl: event.ctrlKey, meta: event.metaKey }) &&'
+replace = '(event.metaKey || event.ctrlKey) &&'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "answers Command+B on a Mac, where Control+B stays the text field's, and Control+B elsewhere, and neither with another modifier" }
 
 [[mutant]]
 id = "desktop sidebar: the shortcut works with any other modifier"
 file = 'plugins/ui/desktop/src/page/layout/sidebar-controls.ts'
 find = '''
-    !event.altKey &&
-    !event.shiftKey'''
-replace = '    true'
+  !event.altKey &&
+  !event.shiftKey'''
+replace = '  true'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "answers Command+B on a Mac, where Control+B stays the text field's, and Control+B elsewhere, and neither with another modifier" }
+
+[[mutant]]
+id = "desktop sidebar: the shortcut works with Control and Command together"
+file = 'plugins/ui/desktop/src/page/layout/sidebar-controls.ts'
+find = '  event.ctrlKey !== event.metaKey &&'
+replace = ''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "answers Command+B on a Mac, where Control+B stays the text field's, and Control+B elsewhere, and neither with another modifier" }
 
 [[mutant]]

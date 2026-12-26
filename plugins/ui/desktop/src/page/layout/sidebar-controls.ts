@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import { isMod } from "@usepico/ui/client";
 import { element } from "@usepico/ui-page/element";
 import type { Plugin } from "@usepico/ui-page/front-end";
 import { type makeMenu, sidebarsOf } from "@usepico/ui-page/menu";
@@ -7,16 +8,12 @@ import { identityOf, type Tab } from "@usepico/ui-page/tab";
 import { addSidebar, setSidebarShown, sidebarOf } from "./sidebar.ts";
 import { type Space, tabOf } from "./space.ts";
 
-const isShortcut = (event: KeyboardEvent) => {
-  const mac = navigator.platform.startsWith("Mac");
-  return (
-    event.key.toLowerCase() === "b" &&
-    event.metaKey === mac &&
-    event.ctrlKey === !mac &&
-    !event.altKey &&
-    !event.shiftKey
-  );
-};
+const isShortcut = (event: KeyboardEvent) =>
+  event.key.toLowerCase() === "b" &&
+  isMod({ ctrl: event.ctrlKey, meta: event.metaKey }) &&
+  event.ctrlKey !== event.metaKey &&
+  !event.altKey &&
+  !event.shiftKey;
 
 // What the user picks and hides the Spaces' sidebars with: a button and a shortcut for the
 // current Space, and the menu of each sidebar's name.

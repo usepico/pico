@@ -4,7 +4,7 @@ import * as Query from "effect/ui/Query";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
 import { SessionId } from "@usepico/transcript/api";
-import { Layout } from "@usepico/ui/client";
+import { isMod, Layout } from "@usepico/ui/client";
 import { Conversation } from "@usepico/conversation-ui/api";
 import { SessionTree } from "../api.ts";
 import { type SessionNode, SessionLists, treeOf } from "../tree.ts";
@@ -16,7 +16,15 @@ export class Lists extends Query.StreamService<Lists>()("pico/workspaces-ui/List
   persist: true,
 }) {}
 
-const TreeMessage = UiSchema.TaggedEnum({ ClickedSession: { session: SessionId } });
+const TreeMessage = UiSchema.TaggedEnum({
+  ClickedSession: { session: SessionId, where: Schema.Literals(["reuse", "beside"]) },
+});
+
+const clicked = (session: SessionId, keys: Pick<Html.PointerPayload, "ctrl" | "meta">) => {
+  if (isMod(keys)) return TreeMessage.ClickedSession({ session, where: "beside" });
+  // Control+click is a right click on a Mac, the one platform where Control is not Mod.
+  return keys.ctrl ? undefined : TreeMessage.ClickedSession({ session, where: "reuse" });
+};
 
 const sessionItem = (h: Html.H<typeof TreeMessage.Type>, node: SessionNode) =>
   h.li.key(node.id).children(
@@ -24,7 +32,13 @@ const sessionItem = (h: Html.H<typeof TreeMessage.Type>, node: SessionNode) =>
       .class(styles.session)
       .attr("type", "button")
       .attr("title", node.cwd)
-      .on("click", TreeMessage.ClickedSession({ session: node.id }))
+      .on("click", (click) => clicked(node.id, click))
+      // Chromium clicks a focused button on the keypress of Enter, which Command+Enter can lack.
+      .on(
+        "keydown",
+        (press) => (press.key === "Enter" && isMod(press) ? clicked(node.id, press) : undefined),
+        { preventDefault: true },
+      )
       .children(
         h.code.class(styles.id).children(node.id),
         " ",
@@ -41,8 +55,8 @@ export const Tree = Html.component({
 }).make({
   init: () => ({}),
   update: {
-    ClickedSession: ($, { session }) =>
-      $.run(Layout.open(Conversation, { session }, { where: "reuse" })),
+    ClickedSession: ($, { session, where }) =>
+      $.run(Layout.open(Conversation, { session }, { where })),
   },
   view: (h) =>
     h.nav

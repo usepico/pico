@@ -178,3 +178,26 @@ export const click = (element: DomElement, selector: string) => {
   if (button === null) throw new Error(`nothing matches ${selector}`);
   (button as unknown as { click: () => void }).click();
 };
+
+// Sends the event with its modifier keys, and answers whether a handler took it from the browser.
+export const send = (
+  element: DomElement,
+  selector: string,
+  type: "click" | "keydown",
+  init: { readonly key?: string; readonly ctrlKey?: boolean; readonly metaKey?: boolean },
+) => {
+  const target = element.querySelector(selector);
+  if (target === null) throw new Error(`nothing matches ${selector}`);
+  const Event = type === "click" ? dom.MouseEvent : dom.KeyboardEvent;
+  const event = new Event(type, { bubbles: true, cancelable: true, ...init });
+  target.dispatchEvent(event);
+  return event.defaultPrevented ? "taken" : "left to the browser";
+};
+
+export const platform = (name: string) =>
+  Effect.acquireRelease(
+    Effect.sync(() =>
+      Object.defineProperty(navigator, "platform", { value: name, configurable: true }),
+    ),
+    () => Effect.sync(() => Reflect.deleteProperty(navigator, "platform")),
+  );

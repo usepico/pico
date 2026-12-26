@@ -22,6 +22,7 @@
     "@usepico/models-ui": "workspace:*",
     "@usepico/transcript": "workspace:*",
     "@usepico/ui": "workspace:*",
+    "@usepico/workspaces": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

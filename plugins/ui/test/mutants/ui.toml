@@ -117,7 +117,7 @@ id = 'ui client: Daemon has another service key than the window provides'
 file = 'plugins/ui/src/daemon.ts'
 find = '>()("pico/ui/Daemon") {}'
 replace = '>()("pico/ui/Client") {}'
-catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon, Drafts with what they hold, Entries with its states, Layout, isMod, Theme, UiHook and UiPlugin as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon, Drafts with what they hold, Entries with its states, Layout, Tabs, isBlank, isMod, Theme, UiHook and UiPlugin as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
 
 [[mutant]]
 id = 'ui client: the client entry exports a second value'
@@ -125,14 +125,14 @@ file = 'plugins/ui/src/client.ts'
 find = 'export * as UiPlugin from "./ui-plugin.ts";'
 replace = '''export * as UiPlugin from "./ui-plugin.ts";
 export const version = 1;'''
-catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon, Drafts with what they hold, Entries with its states, Layout, isMod, Theme, UiHook and UiPlugin as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon, Drafts with what they hold, Entries with its states, Layout, Tabs, isBlank, isMod, Theme, UiHook and UiPlugin as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
 
 [[mutant]]
 id = 'ui client: Layout has another service key than the window provides'
 file = 'plugins/ui/src/layout.ts'
 find = '>()("pico/ui/Layout", {'
 replace = '>()("pico/ui/Opener", {'
-catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon, Drafts with what they hold, Entries with its states, Layout, isMod, Theme, UiHook and UiPlugin as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon, Drafts with what they hold, Entries with its states, Layout, Tabs, isBlank, isMod, Theme, UiHook and UiPlugin as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
 
 [[mutant]]
 id = 'ui client: Layout.open sends props as their type, not encoded'
@@ -210,7 +210,7 @@ id = 'ui client: Loaded has another service key than the window provides'
 file = 'plugins/ui/src/loaded.ts'
 find = '>()("pico/ui/Loaded") {}'
 replace = '>()("pico/ui/Plugins") {}'
-catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon, Drafts with what they hold, Entries with its states, Layout, isMod, Theme, UiHook and UiPlugin as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon, Drafts with what they hold, Entries with its states, Layout, Tabs, isBlank, isMod, Theme, UiHook and UiPlugin as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
 
 [[mutant]]
 id = "ui client: UiPlugin.define drops a plugin's replaces"
@@ -266,7 +266,7 @@ id = 'ui client: Entries has another service key than the window provides'
 file = 'plugins/ui/src/entries.ts'
 find = '>()("pico/ui/Entries") {}'
 replace = '>()("pico/ui/Sessions") {}'
-catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon, Drafts with what they hold, Entries with its states, Layout, isMod, Theme, UiHook and UiPlugin as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon, Drafts with what they hold, Entries with its states, Layout, Tabs, isBlank, isMod, Theme, UiHook and UiPlugin as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
 
 [[mutant]]
 id = "ui client: UiPlugin.define drops the sidebars"
@@ -280,7 +280,7 @@ id = 'ui client: Drafts has another service key than the window provides'
 file = 'plugins/ui/src/drafts.ts'
 find = '>()("pico/ui/Drafts") {}'
 replace = '>()("pico/ui/Unsent") {}'
-catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon, Drafts with what they hold, Entries with its states, Layout, isMod, Theme, UiHook and UiPlugin as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon, Drafts with what they hold, Entries with its states, Layout, Tabs, isBlank, isMod, Theme, UiHook and UiPlugin as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
 
 [[mutant]]
 id = "ui client: Command+Control is Mod on a Mac"
@@ -309,3 +309,24 @@ file = 'plugins/ui/src/mod.ts'
 find = ': ctrl;'
 replace = ': ctrl && !meta;'
 catcher = { test = 'plugins/ui/src/mod.test.ts', title = "is Command without Control on a Mac, and Control, with or without the Windows or Super key, elsewhere" }
+
+[[mutant]]
+id = "ui client: Tabs has another key than the window provides it under"
+file = 'plugins/ui/src/tabs.ts'
+find = '"pico/ui/Tabs"'
+replace = '"pico/ui/Tab"'
+catcher = { test = 'plugins/ui/src/client.test.ts', title = "gives a plugin's front-end code Daemon, Drafts with what they hold, Entries with its states, Layout, Tabs, isBlank, isMod, Theme, UiHook and UiPlugin as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under" }
+
+[[mutant]]
+id = "ui plugin: the openers a plugin defines are dropped"
+file = 'plugins/ui/src/ui-plugin.ts'
+find = 'implementation.openers ?? Stream.succeed([])'
+replace = 'Stream.succeed([])'
+catcher = { test = 'plugins/ui/page/src/service/openers.test.ts', title = "the openers of a loaded plugin read the window's services, and what they offer comes again after each change" }
+
+[[mutant]]
+id = "ui drafts: a draft of spaces is not blank"
+file = 'plugins/ui/src/drafts.ts'
+find = 'text.trim() === ""'
+replace = 'text === ""'
+catcher = { test = 'plugins/ui/page/src/service/drafts/start.test.ts', title = "cannot come back when it was discarded blank, and one of a session pico has is not discarded" }

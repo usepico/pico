@@ -1,7 +1,10 @@
 import type * as Context from "effect/Context";
+import type * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Predicate from "effect/Predicate";
+import * as Stream from "effect/Stream";
 import * as Feature from "effect/ui/Feature";
+import type * as Query from "effect/ui/Query";
 import { PluginName } from "@usepico/kernel-api";
 import type { Daemon } from "./daemon.ts";
 import type { Drafts } from "./drafts.ts";
@@ -9,6 +12,7 @@ import type { Entries } from "./entries.ts";
 import { bind, type Handler, type Hook, type Spec } from "./hook.ts";
 import type { Layout } from "./layout.ts";
 import type { Loaded } from "./loaded.ts";
+import type { ShownTab, Tabs } from "./tabs.ts";
 
 export { type Contributions, Loaded } from "./loaded.ts";
 
@@ -31,7 +35,7 @@ export interface Api<
   readonly hooks: Bound<Hooks>;
 }
 
-export type Services = Daemon | Drafts | Entries | Layout | Loaded;
+export type Services = Daemon | Drafts | Entries | Layout | Loaded | Tabs;
 
 // What Feature.render adds to a component's requirements: the Feature's Self, whose key names it.
 interface Rendered {
@@ -48,11 +52,20 @@ type FeaturesOf<A extends Api> = [FeatureIds<A>] extends [never]
   ? { readonly features?: Layer.Layer<never, never, Services | Rendered> }
   : { readonly features: Layer.Layer<FeatureIds<A>, never, Services | Rendered> };
 
+// An entry of a + menu that makes what it opens. open gets the tabs of the Panel whose + it is, the active
+// one first, and answers the tab to open there.
+export interface Opener {
+  readonly label: string;
+  readonly open: (panel: ReadonlyArray<ShownTab>) => Effect.Effect<ShownTab>;
+}
+
 // tabs are the Features the + menu offers and sidebars those a Space's sidebar can show, so each must
-// open with no props; other Features open only through Layout.open.
+// open with no props; other Features open only through Layout.open or an opener. openers are the + menu's
+// entries above those of tabs, now and after each change.
 export type Implementation<A extends Api> = FeaturesOf<A> & {
   readonly replaces?: Layer.Layer<never, never, Services | Rendered>;
   readonly tabs?: ReadonlyArray<Feature.Any>;
+  readonly openers?: Stream.Stream<ReadonlyArray<Opener>, never, Services | Query.Cache>;
   readonly sidebars?: ReadonlyArray<Feature.Any>;
   readonly hooks?: ReadonlyArray<Handler>;
 };
@@ -63,6 +76,7 @@ export interface Defined<A extends Api = Api> {
   readonly features: Layer.Layer<never, never, Services>;
   readonly replaces: Layer.Layer<never, never, Services>;
   readonly tabs: ReadonlyArray<Feature.Any>;
+  readonly openers: Stream.Stream<ReadonlyArray<Opener>, never, Services | Query.Cache>;
   readonly sidebars: ReadonlyArray<Feature.Any>;
   readonly hooks: ReadonlyArray<Handler>;
 }
@@ -106,6 +120,7 @@ export const define = <A extends Api>(api: A, implementation: Implementation<A>)
   features: (implementation.features ?? Layer.empty) as Layer.Layer<never, never, Services>,
   replaces: (implementation.replaces ?? Layer.empty) as Layer.Layer<never, never, Services>,
   tabs: implementation.tabs ?? [],
+  openers: implementation.openers ?? Stream.succeed([]),
   sidebars: implementation.sidebars ?? [],
   hooks: implementation.hooks ?? [],
 });

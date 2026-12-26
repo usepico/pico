@@ -3,8 +3,9 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as PubSub from "effect/PubSub";
 import * as Stream from "effect/Stream";
+import type { ModelRef } from "@usepico/models/api";
 import type { SessionId } from "@usepico/transcript/api";
-import { type Draft, DraftImageId, Drafts } from "@usepico/ui/client";
+import { type Draft, DraftImageId, Drafts, isBlank } from "@usepico/ui/client";
 
 // The drafts of a window without a device: they start with those given and end with the layer.
 export const memoryDrafts = (given: ReadonlyArray<Draft> = []) =>
@@ -12,17 +13,22 @@ export const memoryDrafts = (given: ReadonlyArray<Draft> = []) =>
     Drafts,
     Effect.gen(function* () {
       const drafts = new Map(given.map((draft) => [draft.session, draft]));
+      const discarded = new Map<SessionId, Draft>();
       const files = new Map<DraftImageId, File>();
+      let last: ModelRef | null = null;
       const shown = yield* PubSub.unbounded<ReadonlyArray<Draft>>({ replay: 1 });
+      const taken = yield* PubSub.unbounded<ReadonlyArray<Draft>>({ replay: 1 });
       const draftOf = (session: SessionId): Draft =>
-        drafts.get(session) ?? { session, text: "", images: [], messages: [] };
-      const show = () =>
+        drafts.get(session) ?? { session, start: null, text: "", images: [], messages: [] };
+      const show = () => {
         PubSub.publishUnsafe(
           shown,
           [...drafts.values()].filter(
-            ({ text, images, messages }) => text !== "" || images.length > 0 || messages.length > 0,
+            (draft) => draft.start !== null || draft.text !== "" || !isBlank(draft),
           ),
         );
+        PubSub.publishUnsafe(taken, [...discarded.values()]);
+      };
       show();
       const update = (session: SessionId, change: (draft: Draft) => Draft) => {
         const draft = { ...change(draftOf(session)), session };
@@ -50,6 +56,28 @@ export const memoryDrafts = (given: ReadonlyArray<Draft> = []) =>
             const held = [images, ...messages.map((message) => message.images)].flat();
             return held.some((image) => image.id === id) ? (files.get(id) ?? null) : null;
           }),
+        begin: (session, workspace) =>
+          Effect.sync(() =>
+            update(session, (draft) => ({ ...draft, start: { workspace, model: last } })),
+          ),
+        chose: (model) => Effect.sync(() => void (last = model)),
+        discard: (session) =>
+          Effect.sync(() => {
+            const draft = draftOf(session);
+            if (draft.start === null) return;
+            drafts.delete(session);
+            if (!isBlank(draft)) discarded.set(session, draft);
+            show();
+          }),
+        restore: (session) =>
+          Effect.sync(() => {
+            const draft = discarded.get(session);
+            if (draft === undefined) return;
+            discarded.delete(session);
+            drafts.set(session, draft);
+            show();
+          }),
+        discarded: Stream.fromPubSub(taken),
       });
     }),
   );

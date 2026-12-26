@@ -4,7 +4,9 @@ import * as Schema from "effect/Schema";
 import type * as Stream from "effect/Stream";
 import * as UiSchema from "effect/ui/UiSchema";
 import { InputId } from "@usepico/loop/api";
+import { ModelRef } from "@usepico/models/api";
 import { SessionId } from "@usepico/transcript/api";
+import { WorkspaceId } from "@usepico/workspaces/api";
 
 export const DraftImageId = Schema.String.pipe(Schema.brand("DraftImageId"));
 export type DraftImageId = typeof DraftImageId.Type;
@@ -29,8 +31,17 @@ export const DraftMessage = Schema.Struct({
 });
 export type DraftMessage = typeof DraftMessage.Type;
 
+// What pico makes the session with at the first send. model is null until the user picks one.
+export const DraftStart = Schema.Struct({
+  workspace: WorkspaceId,
+  model: Schema.NullOr(ModelRef),
+});
+export type DraftStart = typeof DraftStart.Type;
+
 export const Draft = Schema.Struct({
   session: SessionId,
+  // null once pico has the session.
+  start: Schema.NullOr(DraftStart),
   text: Schema.String,
   images: Schema.Array(DraftImage),
   // Sent from the field, in the order of sending, and not known to be in the session.
@@ -38,11 +49,15 @@ export const Draft = Schema.Struct({
 });
 export type Draft = typeof Draft.Type;
 
+// Whether the user has put nothing in it yet; spaces alone are nothing.
+export const isBlank = ({ text, images, messages }: Draft) =>
+  text.trim() === "" && images.length === 0 && messages.length === 0;
+
 // The draft of each session, kept on this device across restarts.
 export class Drafts extends Context.Service<
   Drafts,
   {
-    // The drafts that hold something, now and after each change.
+    // The drafts that hold something or have a start, now and after each change.
     readonly all: Stream.Stream<ReadonlyArray<Draft>>;
     // of and update answer from memory, at once; a session without a draft has an empty one.
     readonly of: (session: SessionId) => Effect.Effect<Draft>;
@@ -55,5 +70,16 @@ export class Drafts extends Context.Service<
     ) => Effect.Effect<ReadonlyArray<DraftImage>>;
     // null when the draft does not hold the image or its bytes cannot be read.
     readonly image: (session: SessionId, id: DraftImageId) => Effect.Effect<Blob | null>;
+    // Gives a session pico does not have, by a ULID you choose, a draft with a start, whose model is the
+    // one last chosen on this device.
+    readonly begin: (session: SessionId, workspace: WorkspaceId) => Effect.Effect<Draft>;
+    // Tells which model the user chose, in a draft or in a session.
+    readonly chose: (model: ModelRef) => Effect.Effect<void>;
+    // Takes a draft with a start off the device. restore brings it back as it was, also its images, until
+    // the window reloads. One that is blank cannot come back.
+    readonly discard: (session: SessionId) => Effect.Effect<void>;
+    readonly restore: (session: SessionId) => Effect.Effect<void>;
+    // The drafts restore can bring back, the newest discard last, now and after each change.
+    readonly discarded: Stream.Stream<ReadonlyArray<Draft>>;
   }
 >()("pico/ui/Drafts") {}

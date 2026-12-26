@@ -455,6 +455,7 @@ describe("a Space's sidebar", () => {
         yield* platform("Win32");
         expect(press({ ctrlKey: true })).toBe(true);
         expect(press({ metaKey: true })).toBe(false);
+        expect(press({ ctrlKey: true, metaKey: true })).toBe(false);
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 

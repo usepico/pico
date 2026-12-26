@@ -136,6 +136,19 @@ describe("respond", () => {
     ]);
     expect((await answer(home, "/")).body).toBe(waiting.body);
     writePage(dir, a);
+    const index = join(dir, "page", a, "desktop/index.html");
+    for (const [code, broken] of [
+      ["EACCES", () => chmodSync(index, 0)],
+      ["ENOENT", () => rmSync(index)],
+    ] as const) {
+      broken();
+      expect(await current(home)).toStrictEqual([
+        404,
+        { why: `pico's page cannot be read from ${index}: ${code}.`, command: restart },
+      ]);
+      expect((await answer(home, "/")).body).toBe(waiting.body);
+    }
+    writePage(dir, a);
     expect(await current(home)).toStrictEqual([200, { page: a, plugins }]);
     chmodSync(file, 0);
     expect(await current(home)).toStrictEqual([

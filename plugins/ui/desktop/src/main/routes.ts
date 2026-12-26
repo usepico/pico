@@ -39,7 +39,11 @@ const pageOf = async (dir: string, id: string) =>
   Schema.decodeOption(Page)(await readFile(`${dir}/page/${id}/page.json`, "utf8"));
 
 type Open =
-  | { readonly _tag: "Page"; readonly dir: string; readonly current: typeof Current.Type }
+  | {
+      readonly _tag: "Page";
+      readonly current: typeof Current.Type;
+      readonly html: Uint8Array<ArrayBuffer>;
+    }
   | { readonly _tag: "None"; readonly waiting: Waiting };
 
 // The page of the home's last start that became ready, read on every request, as each start may
@@ -68,7 +72,12 @@ const openPage = async (home: Home): Promise<Open> => {
   } catch (error) {
     return problem(list, errorCode(error));
   }
-  return { _tag: "Page", dir: home.dir, current: current.value };
+  try {
+    const bytes = await readFile(`${desktopOf(home.dir, current.value.page)}/index.html`);
+    return { _tag: "Page", current: current.value, html: bytes };
+  } catch (error) {
+    return problem(`page/${current.value.page}/desktop/index.html`, errorCode(error));
+  }
 };
 
 // The files of a page never change, so they are under its id: a window goes on with those of the page it
@@ -103,11 +112,9 @@ export const respond = async (request: Request, home: Home): Promise<Response> =
     case "/":
     case "/index.html": {
       const open = await openPage(home);
-      const body =
-        open._tag === "Page"
-          ? await readFile(`${desktopOf(open.dir, open.current.page)}/index.html`)
-          : waitingPage;
-      return new Response(body, { headers: { "content-type": html } });
+      return new Response(open._tag === "Page" ? open.html : waitingPage, {
+        headers: { "content-type": html },
+      });
     }
     default:
       return pageFile(home, pathname);

@@ -1071,3 +1071,10 @@ file = 'plugins/ui/page/src/device-db-files.ts'
 find = '''/worker.ts`'''
 replace = '''/element.ts`'''
 catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = 'keeps a probe written to the device database across a quit and a relaunch' }
+
+[[mutant]]
+id = "desktop routes: a page whose index.html cannot be read leaves the window blank"
+file = 'plugins/ui/desktop/src/main/routes.ts'
+find = 'return problem(`page/${current.value.page}/desktop/index.html`, errorCode(error));'
+replace = 'return { _tag: "Page", current: current.value, html: new Uint8Array() };'
+catcher = { test = 'plugins/ui/desktop/src/main/routes.test.ts', title = "answers current.json with the page and the plugins of the last ready start, and while there is no page to open serves one that waits, and says why and what to run" }

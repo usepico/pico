@@ -16,8 +16,15 @@ interface Running {
   readonly engine: Engine;
 }
 
+const Settings = Schema.Struct({
+  groups: Schema.optionalKey(
+    Schema.Record(Schema.String, Schema.Int.check(Schema.isGreaterThan(0))),
+  ),
+});
+
 export const automation = Plugin.define(AutomationApi, {
-  setup: () =>
+  settings: Settings,
+  setup: ({ groups = {} }) =>
     Effect.gen(function* () {
       const scope = yield* Scope.Scope;
       const { sql, store } = yield* openStore(yield* Paths.data);
@@ -27,7 +34,12 @@ export const automation = Plugin.define(AutomationApi, {
         const all = yield* Hooks.run(AutomationApi.hooks.define, [], { plugins: "all" });
         const registrations = yield* accepted(all);
         if (registrations.size === 0) return undefined;
-        const engine = yield* openEngine(sql, store, registrations);
+        const engine = yield* openEngine(
+          sql,
+          store,
+          registrations,
+          new Map(Object.entries(groups)),
+        );
         const timed = [...registrations.values()].filter(({ crons }) => crons.length > 0);
         if (timed.length > 0) yield* Effect.forkIn(runCrons(store, engine, timed), scope);
         return { registrations, engine };

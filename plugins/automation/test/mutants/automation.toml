@@ -382,7 +382,7 @@ catcher = { test = 'plugins/automation/src/recovery.test.ts', title = 'goes on o
 [[mutant]]
 id = 'automation: an end that could not be recorded is lost'
 file = 'plugins/automation/src/engine.ts'
-find = 'yield* retried(store.end(id, end, at));'
+find = 'yield* freeing(store.end(id, end, at));'
 replace = 'yield* store.end(id, end, at);'
 catcher = { test = 'plugins/automation/src/recovery.test.ts', title = 'goes on once it can save its end' }
 

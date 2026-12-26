@@ -32,5 +32,15 @@ export default Effect.gen(function* () {
   ended INTEGER,
   UNIQUE (execution, name, attempt)
 ) STRICT`;
+  yield* sql`CREATE TABLE slots (
+  execution TEXT NOT NULL REFERENCES executions (id),
+  name TEXT NOT NULL,
+  attempt INTEGER NOT NULL,
+  "group" TEXT NOT NULL,
+  priority INTEGER NOT NULL,
+  state TEXT NOT NULL DEFAULT 'waiting' CHECK (state IN ('waiting', 'held')),
+  since INTEGER NOT NULL,
+  UNIQUE (execution, name)
+) STRICT`;
   yield* sql`CREATE TABLE crons (automation TEXT PRIMARY KEY, due INTEGER NOT NULL) STRICT`;
 });

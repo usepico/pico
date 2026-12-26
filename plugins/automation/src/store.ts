@@ -3,7 +3,14 @@ import type * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import { Sqlite } from "@usepico/sqlite";
-import { type EndStatus, type Execution, listLimit, type Step, type Summary } from "./api.ts";
+import {
+  type EndStatus,
+  type Execution,
+  listLimit,
+  type Slot,
+  type Step,
+  type Summary,
+} from "./api.ts";
 import automationTables from "./migrations/0001-automation.ts";
 
 export interface Open {
@@ -32,6 +39,11 @@ interface StepKey {
   readonly execution: string;
   readonly name: string;
   readonly attempt: number;
+}
+
+interface AskedSlot extends StepKey {
+  readonly group: string;
+  readonly priority: number;
 }
 
 type AsText<A, K extends keyof A> = Omit<A, K> & { readonly [Key in K]: string };
@@ -108,13 +120,17 @@ const store = (sql: SqlClient.SqlClient) => {
       atomically(
         Effect.gen(function* () {
           const [row] = yield* sql<
-            AsText<Omit<Execution, "steps">, "payload" | "result" | "error">
+            AsText<Omit<Execution, "steps" | "slots">, "payload" | "result" | "error">
           >`
             SELECT ${sql.literal(summary)}, payload, result, error FROM executions WHERE id = ${id}
           `;
           if (row === undefined) return null;
           const steps = yield* sql<AsText<Step, "result" | "error">>`
             SELECT name, attempt, status, result, error, started, ended FROM steps
+            WHERE execution = ${id} ORDER BY rowid
+          `;
+          const slots = yield* sql<Slot>`
+            SELECT name, "group", priority, state, since FROM slots
             WHERE execution = ${id} ORDER BY rowid
           `;
           return {
@@ -127,6 +143,7 @@ const store = (sql: SqlClient.SqlClient) => {
               result: decoded(step.result),
               error: decoded(step.error),
             })),
+            slots,
           };
         }),
       ),
@@ -173,7 +190,7 @@ const store = (sql: SqlClient.SqlClient) => {
       ),
     end: (id: string, { status, result, error }: End, at: number) =>
       atomically(
-        Effect.andThen(
+        Effect.all([
           sql`
             UPDATE executions
             SET status = ${status}, result = ${encoded(result)}, error = ${encoded(error)}, ended = ${at}
@@ -183,7 +200,8 @@ const store = (sql: SqlClient.SqlClient) => {
             UPDATE steps SET status = 'interrupted', ended = ${at}
             WHERE execution = ${id} AND status = 'running'
           `,
-        ),
+          sql`DELETE FROM slots WHERE execution = ${id}`,
+        ]),
       ),
     startStep: ({ execution, name, attempt }: StepKey, at: number) =>
       Effect.orDie(sql`
@@ -197,6 +215,48 @@ const store = (sql: SqlClient.SqlClient) => {
         SET status = ${status}, result = ${encoded(result)}, error = ${encoded(error)}, ended = ${at}
         WHERE execution = ${execution} AND name = ${name} AND attempt = ${attempt}
           AND status = 'running'
+      `),
+    // Answers whether the execution holds the slot. One that asks again keeps its place in the line.
+    enterSlot: (
+      { execution, name, attempt, group, priority }: AskedSlot,
+      limit: number,
+      automations: ReadonlyArray<string>,
+      at: number,
+    ) =>
+      atomically(
+        Effect.gen(function* () {
+          yield* sql`
+            INSERT INTO slots (execution, name, attempt, "group", priority, since)
+            VALUES (${execution}, ${name}, ${attempt}, ${group}, ${priority}, ${at})
+            ON CONFLICT (execution, name) DO UPDATE SET
+              attempt = excluded.attempt, "group" = excluded."group",
+              priority = excluded.priority
+          `;
+          yield* sql`
+            UPDATE slots SET state = 'held', since = ${at}
+            WHERE execution = ${execution} AND name = ${name} AND state = 'waiting' AND rowid IN (
+              SELECT slots.rowid FROM slots JOIN executions ON id = execution
+              WHERE "group" = ${group} AND state = 'waiting' AND ${sql.in("automation", automations)}
+              ORDER BY priority DESC, slots.rowid
+              LIMIT max(0, ${limit} - (
+                SELECT count(*) FROM slots WHERE "group" = ${group} AND state = 'held'
+              ))
+            )
+          `;
+          return yield* Effect.map(
+            sql`
+              SELECT 1 FROM slots
+              WHERE execution = ${execution} AND name = ${name} AND state = 'held'
+            `,
+            some,
+          );
+        }),
+      ),
+    // A replay gives the slot of an earlier attempt back again, while a later attempt may hold it.
+    leaveSlot: ({ execution, name, attempt }: StepKey) =>
+      Effect.orDie(sql`
+        DELETE FROM slots
+        WHERE execution = ${execution} AND name = ${name} AND attempt = ${attempt}
       `),
   };
 };

@@ -4,6 +4,7 @@ import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Latch from "effect/Latch";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -16,8 +17,10 @@ import * as Workflow from "effect/workflow/Workflow";
 import * as WorkflowEngine from "effect/workflow/WorkflowEngine";
 import { cluster } from "./cluster.ts";
 import { encode, endOf } from "./end.ts";
+import { openLine } from "./line.ts";
 import type { AnyWorkflow, PlainSchema, Registration } from "./registration.ts";
 import { retriedIn } from "./retried.ts";
+import { Slots } from "./slots.ts";
 import type { Open, Saved, Store } from "./store.ts";
 
 type EffectEngine = WorkflowEngine.WorkflowEngine["Service"];
@@ -57,12 +60,14 @@ export const openEngine = (
   sql: SqlClient.SqlClient,
   store: Store,
   registrations: ReadonlyMap<string, Registration>,
+  groups: ReadonlyMap<string, number>,
 ) =>
   Effect.gen(function* () {
     const scope = yield* Effect.scope;
     const outside = yield* Effect.context<never>();
 
     const retried = retriedIn(scope);
+    const { slot, freeing } = openLine(store, retried, groups, [...registrations.keys()]);
     const services = yield* Layer.build(cluster(sql, retried));
     const effect = Context.get(services, WorkflowEngine.WorkflowEngine);
     // Closed in parallel, so that a stop waits for the steps of all workflows at once.
@@ -130,7 +135,7 @@ export const openEngine = (
           }).pipe(Effect.exit);
           const end = yield* endOf(workflow.successSchema, workflow.errorSchema, exit);
           const at = yield* Clock.currentTimeMillis;
-          yield* retried(store.end(id, end, at));
+          yield* freeing(store.end(id, end, at));
         }).pipe(Effect.annotateLogs("execution", id)),
       );
 
@@ -196,6 +201,9 @@ export const openEngine = (
         // child's end starts it again.
         const result = yield* Workflow.wrapActivityResult(
           Effect.gen(function* () {
+            // The parent ends after a child that stops with it, which first undoes its steps.
+            if (yield* retried(store.isInterrupting(id)))
+              yield* Effect.exit(endSaved(workflow, { executionId: id, payload }));
             const found = yield* resultOf(workflow, id);
             if (
               isSuspended(found) ||
@@ -222,9 +230,18 @@ export const openEngine = (
         // An interrupted run is replayed only to find the compensations of the steps it finished.
         const stopping = !compensating && (yield* store.isInterrupting(instance.executionId));
         if (!stopping) yield* store.startStep(key, yield* Clock.currentTimeMillis);
+        // Effect goes on without waiting for the cleanup of a step it cuts.
+        const idle = Latch.makeUnsafe(true);
+        const watched = Object.assign({}, activity, {
+          executeEncoded: Effect.ensuring(
+            Effect.andThen(idle.close, activity.executeEncoded),
+            idle.open,
+          ),
+        });
         const result = yield* effect
-          .activityExecute(stopping ? unstarted(activity) : activity, attempt)
+          .activityExecute(stopping ? unstarted(activity) : watched, attempt)
           .pipe(
+            Effect.ensuring(idle.await),
             // Effect refuses new steps to an interrupted run unless it says so, and a failed run whose
             // compensations it refuses is replayed forever.
             Effect.provideService(WorkflowEngine.WorkflowInstance, {
@@ -253,6 +270,7 @@ export const openEngine = (
         .register(workflow, (payload, id) => Effect.annotateLogs(run(payload, id), "execution", id))
         .pipe(
           Effect.provideService(WorkflowEngine.WorkflowEngine, recording),
+          Effect.provideService(Slots, { slot }),
           Effect.provideService(DurableClock.InMemoryThreshold, Duration.zero),
           Scope.provide(workflows),
         );

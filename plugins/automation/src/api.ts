@@ -10,6 +10,7 @@ import {
   Plugin,
   type Uses,
 } from "@usepico/kernel-api";
+import { type SlotOptions, Slots } from "./slots.ts";
 import {
   type EngineServices,
   type PayloadSchema,
@@ -50,6 +51,17 @@ const outcome = {
 const Step = Schema.Struct({ name: Schema.String, attempt: Schema.Int, ...outcome });
 export type Step = typeof Step.Type;
 
+const Slot = Schema.Struct({
+  name: Schema.String,
+  group: Schema.String,
+  priority: Schema.Int,
+  state: Schema.Literals(["waiting", "held"]),
+  since: Schema.Int.annotate({
+    description: "When it began to wait or to hold, in epoch milliseconds",
+  }),
+});
+export type Slot = typeof Slot.Type;
+
 const Summary = Schema.Struct({
   id: Schema.String,
   automation: Schema.String,
@@ -64,6 +76,7 @@ const Execution = Schema.Struct({
   ...outcome,
   payload: Schema.Json,
   steps: Schema.Array(Step),
+  slots: Schema.Array(Slot),
 });
 export type Execution = typeof Execution.Type;
 
@@ -85,6 +98,9 @@ export const AutomationApi = Plugin.api("pico/automation", {
         "The body starts from the top again after a restart and after each wait for a DurableClock or a child. An Activity that finished then answers its saved result, found by its name, so do every effect in an Activity and give each a fixed name of its own.",
         "An Activity that was cut by a crash or a stop of pico runs again from its start, and may start a few times more while pico is stopping. One still running beside a wait that ends runs again too; put a long Activity in a child to keep it from that.",
         "A DurableClock wakes at the time it was set for, or when pico starts after it, up to half a second late.",
+        "Automation.slot(name, { group, priority }, work) runs work while the execution holds a slot of the group, which all automations share. A group has one slot, or as many as the setting groups of pico/automation gives it. Executions that find none free wait in line: the highest priority, an integer that is 0 by default, enters first, and equal ones enter in the order they asked. Give each slot of a body a name of its own.",
+        "A slot stays held through every step, wait and child in work and across a restart, and is given back when work succeeds. After a failure or an interrupt it stays held until the execution ends, so that the compensations of the steps in it run while it is held, and a retry enters it again at once. When the body goes on for long after a failure, catch it inside work. A compensation that runs after its slot was given back runs without it. An execution that asks for another slot of a group it holds or waits for may wait for itself, and so may one that waits in a slot for a child that asks for the same group.",
+        "While no plugin that is on registers an automation, its executions keep the slots they hold, also when they are interrupted, and those that wait for one are passed over and keep their place in the line.",
         "A cron counts in the machine's time zone, and its payload function gets the due time. It counts from when pico first sees it, so registering it does not run it at once. When pico was off at one or more due times since, it runs once, for the latest, when pico starts. A due time is skipped while the automation's cron run before it is still running.",
       ].join(" "),
       value: Schema.Array(Registration),
@@ -106,7 +122,7 @@ export const AutomationApi = Plugin.api("pico/automation", {
     }),
     get: Action.query({
       description:
-        "Read one execution with its payload, result and steps, or null when no execution has this id. A step is one attempt of an Activity; steps come in the order they first started. An execution whose automation no plugin that is on registers stays running until the plugin is back.",
+        "Read one execution with its payload, result and steps, or null when no execution has this id. A step is one attempt of an Activity; steps come in the order they first started. slots are those it waits for or holds now; each wait for a slot is also a step, named wait for slot <name>. An execution whose automation no plugin that is on registers stays running until the plugin is back.",
       input: Schema.Struct({ execution: Schema.String }),
       output: Schema.NullOr(Execution),
     }),
@@ -117,7 +133,7 @@ export const AutomationApi = Plugin.api("pico/automation", {
     }),
     interrupt: Action.command({
       description:
-        "Stop an execution and every execution it started, also indirectly, except those started detached or to undo a step. One of them that another execution waits for too is stopped as well, and that other execution then fails. Answers Interrupting once the request is saved, also when it was asked before, without waiting for the end: running steps are cut, the compensations of finished steps run, and the execution ends interrupted. One whose automation no plugin that is on registers stops when the plugin is back. An execution that ends before the request reaches it keeps that end. Answers AlreadyEnded and changes nothing for one that has ended, also when an execution it started still runs, which you interrupt by its own id.",
+        "Stop an execution and every execution it started, also indirectly, except those started detached or to undo a step. One of them that another execution waits for too is stopped as well, and that other execution then fails. Answers Interrupting once the request is saved, also when it was asked before, without waiting for the end: running steps are cut, the compensations of finished steps run, and the execution ends interrupted, after the cut steps have cleaned up and the stopped children it waits for have ended. One whose automation no plugin that is on registers stops when the plugin is back. An execution that ends before the request reaches it keeps that end. Answers AlreadyEnded and changes nothing for one that has ended, also when an execution it started still runs, which you interrupt by its own id.",
       input: Schema.Struct({ execution: Schema.String }),
       output: Schema.Union([Interrupting, AlreadyEnded, NotFound]),
     }),
@@ -160,4 +176,7 @@ const define = <
     { stage: "extend" },
   );
 
-export const Automation = { define };
+const slot = <A, E, R>(name: string, options: SlotOptions, work: Effect.Effect<A, E, R>) =>
+  Effect.flatMap(Slots, (slots) => slots.slot(name, options, work));
+
+export const Automation = { define, slot };

@@ -100,6 +100,8 @@ Use these names in code, UI text, and PRs.
 - **Kernel**: runs plugins, actions, the call chain, and hooks, and nothing else. It knows no
   session, model, or transcript.
 - **Plugin**: a package that defines actions and hooks and handles other plugins' hooks.
+- **User plugin**: a folder in a home's `user/plugins/`, run from source on the release's effect after
+  a type check.
 - **Action**: a named query, command, or stream a plugin defines. Plugins reach each other only
   through actions.
 - **Hook**: a value its plugin passes through the handlers other plugins register.
@@ -111,11 +113,11 @@ Use these names in code, UI text, and PRs.
 
 ## Running pico in development
 
-Run pico as compiled binaries in a temporary home. Never run pico from source against a real home
+Run pico from a release in a temporary home. Never run a checkout's pico against a real home
 such as `~/.pico` or `~/.pico-next`, and never install a development build into one.
 
 ```sh
-bun run install:home --home /tmp/pico-dev    # builds pico, pico-launcher and pico-runtime into the home
+bun run install:home --home /tmp/pico-dev    # builds pico and pico-launcher, and writes this checkout's release into the home
 /tmp/pico-dev/bin/pico --home /tmp/pico-dev start
 /tmp/pico-dev/bin/pico --home /tmp/pico-dev update --checkout .    # after an edit: build, stage, restart
 /tmp/pico-dev/bin/pico --home /tmp/pico-dev stop

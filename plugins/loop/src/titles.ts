@@ -41,6 +41,8 @@ const titleFrom = (first: Entry) =>
     return null;
   });
 
+const everySecond = Schedule.spaced("1 second");
+
 type Titles = ReadonlyMap<SessionId, string | null>;
 
 // The titles of the sessions there are, those of held kept as they are except the one of fresh.
@@ -63,14 +65,14 @@ const without = (held: Titles, fresh: SessionId | undefined): Titles =>
 
 // changed names each session that got an input or was deleted. A deleted one may be there again by the
 // time its name is read, as a new session with the same id. A read that fails leaves the list as it was, and
-// the next change reads what it missed; before the first list there is none to leave, so it ends the stream.
+// the next change reads what it missed; the first list has none to leave, so it is read until it is there.
 const titleLists = (changed: PubSub.PubSub<SessionId>) =>
   Stream.unwrap(
     Effect.gen(function* () {
       const changes = yield* PubSub.subscribe(changed);
       const sessions = Stream.unwrap(Actions.subscribe(TranscriptApi.actions.sessions, {})).pipe(
         Stream.tapError((error) => Effect.logError("the loop lost the list of sessions", error)),
-        Stream.retry(Schedule.spaced("1 second")),
+        Stream.retry(everySecond),
       );
       return Stream.merge(
         Stream.map(sessions, () => undefined),
@@ -78,21 +80,20 @@ const titleLists = (changed: PubSub.PubSub<SessionId>) =>
       ).pipe(
         Stream.mapAccumEffect(
           (): Titles | undefined => undefined,
-          (held, fresh) =>
-            titlesAfter(held ?? new Map(), fresh).pipe(
+          (held, fresh) => {
+            const read = titlesAfter(held ?? new Map(), fresh).pipe(
+              Effect.tapError((error) =>
+                Effect.logError("the loop could not read the sessions' titles", error),
+              ),
               Effect.map(
                 (next) =>
                   [next, [[...next].map(([session, title]) => ({ session, title }))]] as const,
               ),
-              Effect.catch((error) =>
-                held === undefined
-                  ? Effect.fail(error)
-                  : Effect.as(
-                      Effect.logError("the loop could not read the sessions' titles", error),
-                      [without(held, fresh), []] as const,
-                    ),
-              ),
-            ),
+            );
+            return held === undefined
+              ? Effect.retry(read, everySecond)
+              : Effect.orElseSucceed(read, () => [without(held, fresh), []] as const);
+          },
         ),
         Stream.changes,
       );

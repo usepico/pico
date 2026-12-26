@@ -16,6 +16,12 @@ describe("titleOf", () => {
     expect(titleOf({ text: "" })).toBeNull();
   });
 
+  it("keeps the first 1,000 characters of a line of letters, and all of a line that has no more", () => {
+    const line = "abcdefghij".repeat(100);
+    expect(titleOf({ text: line })).toBe(line);
+    expect(titleOf({ text: `${line}k` })).toBe(line);
+  });
+
   it("keeps a line of 300 characters whole and cuts a megabyte between two characters", () => {
     const line = "🔑".repeat(300);
     expect(titleOf({ text: line })).toBe(line);

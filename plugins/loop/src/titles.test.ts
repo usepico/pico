@@ -1,7 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
@@ -163,7 +162,7 @@ describe("titles", () => {
   );
 
   it.effect(
-    "keeps its list for every subscriber when the transcript cannot be read, and reads what it missed at the next change, whichever session that is of, while a first read that fails ends the stream",
+    "keeps its list for every subscriber when the transcript cannot be read, and reads what it missed at the next change, whichever session that is of, and reads its first list again each second until it can",
     () =>
       Effect.gen(function* () {
         let broken = "";
@@ -202,18 +201,24 @@ describe("titles", () => {
         yield* asUi(
           yield* scriptedModels,
           Effect.gen(function* () {
-            broken = "list";
-            const none = yield* Actions.subscribe(titles, {});
-            expect(Exit.isFailure(yield* Effect.exit(Stream.runDrain(none)))).toBe(true);
-            broken = "";
+            for (const session of [S1, S2]) yield* made(session);
+            broken = "first";
             const both = [yield* subscribed, yield* subscribed];
             const shows = (wanted: Titles) => Effect.forEach(both, ({ next }) => next(wanted));
-            for (const session of [S1, S2]) yield* made(session);
-            yield* Actions.call(notify, { session: S2, id: I1, text: "Job 7 is done" });
+            yield* settle;
+            yield* TestClock.adjust("1 second");
+            yield* settle;
+            expect([failed, both.map(({ seen }) => seen)]).toStrictEqual([
+              ["first", "first"],
+              [[], []],
+            ]);
+            broken = "";
+            yield* TestClock.adjust("1 second");
             yield* shows([
               { session: S1, title: null },
               { session: S2, title: null },
             ]);
+            yield* Actions.call(notify, { session: S2, id: I1, text: "Job 7 is done" });
             yield* settle;
             const say = (session: SessionId, id: InputId, text: string) =>
               Actions.call(send, { session, id, text });

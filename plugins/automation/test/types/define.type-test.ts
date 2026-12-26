@@ -24,25 +24,33 @@ const count = Activity.make({
 
 export const required = Plugin.define(NightlyApi, {
   requires: [AutomationApi, TodoApi],
-  setup: () => Automation.define(Nightly, () => count),
+  setup: () => Automation.define(Nightly, () => count, { description: "Counts the todos." }),
 });
 
 // @effect-diagnostics missingEffectContext:off
 export const unrequired = Plugin.define(NightlyApi, {
   requires: [AutomationApi],
   // @ts-expect-error a body that calls an action of a plugin its own does not require
-  setup: () => Automation.define(Nightly, () => count),
+  setup: () => Automation.define(Nightly, () => count, { description: "Counts the todos." }),
 });
 // @effect-diagnostics missingEffectContext:error
 
 export const wrongCron = Automation.define(Nightly, () => count, {
+  description: "Counts the todos.",
   // @ts-expect-error a cron payload that does not match the workflow's
   crons: [{ expression: "0 3 * * *", payload: () => ({ name: "today" }) }],
 });
 
-export const slotted = Automation.define(Nightly, () =>
-  Automation.slot("count", { group: "lists" }, count),
+export const slotted = Automation.define(
+  Nightly,
+  () => Automation.slot("count", { group: "lists" }, count),
+  { description: "Counts the todos." },
 );
 
 // @ts-expect-error a body whose result does not match the workflow's
-export const wrongResult = Automation.define(Nightly, () => Effect.succeed("three"));
+export const wrongResult = Automation.define(Nightly, () => Effect.succeed("three"), {
+  description: "Counts the todos.",
+});
+
+// @ts-expect-error no description
+export const undescribed = Automation.define(Nightly, () => count, {});

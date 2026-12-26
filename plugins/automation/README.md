@@ -6,6 +6,6 @@ Owns: the terms automation, execution, step, slot and group, the `define` hook, 
 
 Rules for other plugins:
 
-- Require `AutomationApi` and register in setup with `Automation.define(workflow, run, { crons })` from `@usepico/automation/api`. The workflow and its body are Effect's own: `Workflow.make("<your plugin>/<name>", ...)`, `Activity`, `DurableClock` and `Workflow.withCompensation`.
+- Require `AutomationApi` and register in setup with `Automation.define(workflow, run, { description, crons })` from `@usepico/automation/api`. The workflow and its body are Effect's own: `Workflow.make("<your plugin>/<name>", ...)`, `Activity`, `DurableClock` and `Workflow.withCompensation`.
 - Wrap work that must not run in many executions at once in `Automation.slot(name, { group, priority }, work)`.
 - A body that needs another automation's result calls that workflow's `execute(payload)`, which answers the execution its idempotency key already has. Anything outside a body calls `pico/automation/start`, which runs the automation again for each new id.

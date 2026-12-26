@@ -81,6 +81,8 @@ const queuedBody = ({ name, fails, ...options }: Queued) =>
     ),
   );
 
+const test = { description: "For a test." };
+
 const Tests = Workflow.make("acme/tests/run", {
   payload: { sha: Schema.String },
   idempotencyKey: ({ sha }) => sha,
@@ -91,8 +93,10 @@ export const tests = Plugin.define(Plugin.api("acme/tests", {}), {
   requires: [KernelApi, AutomationApi],
   setup: () =>
     Effect.andThen(
-      Automation.define(Tests, ({ sha }) => Effect.as(traced("run-tests", ` ${sha}`), "green")),
-      Automation.define(queued("acme/tests/queued"), queuedBody),
+      Automation.define(Tests, ({ sha }) => Effect.as(traced("run-tests", ` ${sha}`), "green"), {
+        description: "Runs the tests of a commit.",
+      }),
+      Automation.define(queued("acme/tests/queued"), queuedBody, test),
     ),
 });
 
@@ -123,7 +127,7 @@ const checkBody = ({ repo }: typeof Check.payloadSchema.Type) =>
   });
 
 const Nap = Workflow.make("acme/ci/nap", {
-  payload: { seconds: Schema.Int },
+  payload: { seconds: Schema.Int.annotate({ identifier: "Seconds" }) },
   idempotencyKey: ({ seconds }) => `${seconds}`,
 });
 
@@ -411,33 +415,39 @@ export const ci = ({ crons = [], twice = false, asks }: CiOptions = {}) =>
     requires: [KernelApi, AutomationApi],
     setup: () =>
       Effect.gen(function* () {
-        yield* Automation.define(Check, checkBody, { crons });
-        if (twice) yield* Automation.define(Check, () => Effect.die(new Error("the second body")));
-        yield* Automation.define(Nap, napBody);
-        yield* Automation.define(Deploy, ({ name }) => Effect.fail({ host: name, code: 7 }));
-        yield* Automation.define(Broken, () => Effect.die(new Error("no disk")));
-        yield* Automation.define(Flaky, flakyBody);
-        yield* Automation.define(Release, releaseBody);
-        yield* Automation.define(Beside, besideBody);
-        yield* Automation.define(Undone, undoneBody);
-        yield* Automation.define(Revert, revertBody);
-        yield* Automation.define(Outer, outerBody);
-        yield* Automation.define(Rollback, rollbackBody);
-        yield* Automation.define(Scatter, scatterBody);
-        yield* Automation.define(Rest, restBody);
-        yield* Automation.define(Unwind, unwindBody);
-        yield* Automation.define(Relay, relayBody);
-        yield* Automation.define(queued("acme/ci/queued"), (payload) =>
-          queuedBody({ ...payload, ...asks }),
+        yield* Automation.define(Check, checkBody, {
+          description: "Checks a repo's head and runs its tests.",
+          crons,
+        });
+        if (twice)
+          yield* Automation.define(Check, () => Effect.die(new Error("the second body")), test);
+        yield* Automation.define(Nap, napBody, test);
+        yield* Automation.define(Deploy, ({ name }) => Effect.fail({ host: name, code: 7 }), test);
+        yield* Automation.define(Broken, () => Effect.die(new Error("no disk")), test);
+        yield* Automation.define(Flaky, flakyBody, test);
+        yield* Automation.define(Release, releaseBody, test);
+        yield* Automation.define(Beside, besideBody, test);
+        yield* Automation.define(Undone, undoneBody, test);
+        yield* Automation.define(Revert, revertBody, test);
+        yield* Automation.define(Outer, outerBody, test);
+        yield* Automation.define(Rollback, rollbackBody, test);
+        yield* Automation.define(Scatter, scatterBody, test);
+        yield* Automation.define(Rest, restBody, test);
+        yield* Automation.define(Unwind, unwindBody, test);
+        yield* Automation.define(Relay, relayBody, test);
+        yield* Automation.define(
+          queued("acme/ci/queued"),
+          (payload) => queuedBody({ ...payload, ...asks }),
+          test,
         );
-        yield* Automation.define(Nested, nestedBody);
-        yield* Automation.define(Merge, mergeBody);
-        yield* Automation.define(Again, againBody);
-        yield* Automation.define(Late, lateBody);
-        yield* Automation.define(Either, eitherBody);
-        yield* Automation.define(Halt, haltBody);
-        yield* Automation.define(Itself, itselfBody);
-        yield* Automation.define(Unlinked, unlinkedBody);
+        yield* Automation.define(Nested, nestedBody, test);
+        yield* Automation.define(Merge, mergeBody, test);
+        yield* Automation.define(Again, againBody, test);
+        yield* Automation.define(Late, lateBody, test);
+        yield* Automation.define(Either, eitherBody, test);
+        yield* Automation.define(Halt, haltBody, test);
+        yield* Automation.define(Itself, itselfBody, test);
+        yield* Automation.define(Unlinked, unlinkedBody, test);
         return {
           head: {
             run: ({ repo }, call) =>

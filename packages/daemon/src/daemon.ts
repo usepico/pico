@@ -13,6 +13,7 @@ import { builtins } from "./builtins.ts";
 import { ExitCode, reported } from "./exit-code.ts";
 import { holdHomeLock } from "./home-lock.ts";
 import { userHome } from "./homedir.ts";
+import { writePluginsOff } from "./plugins-off.ts";
 import { Restart } from "./restart.ts";
 
 type Stop = "restart" | "launcher gone";
@@ -69,7 +70,9 @@ export const daemon = (home: string, release: string) =>
       const host = yield* Layer.build(
         Host.layer({ home, homedir, release, plugins: builtins(Effect.asVoid(restart)) }),
       );
-      yield* Console.log(Host.reportText(Context.get(host, Host.Report)));
+      const report = Context.get(host, Host.Report);
+      yield* writePluginsOff(home, report);
+      yield* Console.log(Host.reportText(report));
       yield* Console.log("pico-daemon ready");
       return yield* Effect.never;
     });

@@ -4,10 +4,9 @@ select = ['packages/daemon/**', '!packages/daemon/test/mutants/**']
 id = 'daemon: the report is not printed'
 file = 'packages/daemon/src/daemon.ts'
 find = '''
-  yield* Console.log(Host.reportText(Context.get(host, Host.Report)));
+  yield* Console.log(Host.reportText(report));
 '''
 replace = '''
-  Context.get(host, Host.Report);
 '''
 catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = "boots an empty home with pico's own plugins: reports each on but pico/relay, which is off by default, a client finds pico/server through the home's data dir, and creating a session loads pi-natives, writing no addon into the home and nothing under ~/.omp" }
 
@@ -121,7 +120,7 @@ catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vites
 [[mutant]]
 id = "daemon: a plugin its settings turn off stops the daemon's boot"
 file = 'packages/host/src/plan.ts'
-find = 'onFailure: (message) => off(`bad settings: ${message}`),'
+find = 'onFailure: (message) => off(problem(`bad settings: ${message}`)),'
 replace = 'onFailure: (message) => { throw new Error(message); },'
 catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'runs with a plugin its settings turn off, and the report says why' }
 
@@ -368,3 +367,21 @@ file = 'packages/daemon/src/exit-code.ts'
 find = 'failure instanceof Host.BadConfig || failure instanceof NoHomedir'
 replace = 'failure instanceof Host.BadConfig'
 catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, keeping a reason that spans lines on its line, 78 naming state/plugins.json when it cannot be read, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home cannot be made' }
+
+[[mutant]]
+id = 'daemon: the plugins a problem turned off reach no pico start'
+file = 'packages/daemon/src/daemon.ts'
+find = '''
+      yield* writePluginsOff(home, report);
+'''
+replace = '''
+
+'''
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = 'start lists each plugin that a problem turned off in the start of the daemon that runs, one line each, also when pico runs already and after a restart, and none that pico.toml turns off' }
+
+[[mutant]]
+id = 'daemon: pico start hears of the plugins pico.toml turned off too'
+file = 'packages/daemon/src/plugins-off.ts'
+find = ' && status.problem'
+replace = ''
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = 'start lists each plugin that a problem turned off in the start of the daemon that runs, one line each, also when pico runs already and after a restart, and none that pico.toml turns off' }

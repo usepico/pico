@@ -497,3 +497,24 @@ file = 'packages/runtime/src/release.ts'
 find = 'path.join(release, "release.json")'
 replace = 'path.join(release, "version.json")'
 catcher = { test = 'packages/runtime/src/release.large.test.ts', harness = 'vitest-large', title = 'moved to another directory, prints its version, and runs like the source entry from a project whose .env, bunfig.toml and tsconfig.json would break it: usage errors exit 64 and, like help, make no home; the daemon starts every plugin of its own, creates a session, reads and edits a file, and writes nothing outside the home; it runs again on the home with a PI_NATIVES_DIR it ignores, and a pico.toml it cannot parse exits 78' }
+
+[[mutant]]
+id = 'start: the plugins that a problem turned off are not listed'
+file = 'packages/runtime/src/lifecycle/start.ts'
+find = 'if (daemon != null) yield* showPluginsOff(target.home, daemon.pid);'
+replace = ''
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = 'start lists each plugin that a problem turned off in the start of the daemon that runs, one line each, also when pico runs already and after a restart, and none that pico.toml turns off' }
+
+[[mutant]]
+id = 'start: a reason that spans lines breaks the list'
+file = 'packages/runtime/src/lifecycle/start.ts'
+find = 'oneLine(reason)'
+replace = 'reason'
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = 'start lists each plugin that a problem turned off in the start of the daemon that runs, one line each, also when pico runs already and after a restart, and none that pico.toml turns off' }
+
+[[mutant]]
+id = 'start: an empty list is printed'
+file = 'packages/runtime/src/lifecycle/start.ts'
+find = 'if (plugins.length === 0) return;'
+replace = ''
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = 'start lists each plugin that a problem turned off in the start of the daemon that runs, one line each, also when pico runs already and after a restart, and none that pico.toml turns off' }

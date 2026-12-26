@@ -149,3 +149,17 @@ replace = '''
   process.chdir(cwd);
 '''
 catcher = { test = 'scripts/release.test.ts', title = 'leaves the working directory as it was when a page half does not build' }
+
+[[mutant]]
+id = 'release: a package linked from outside the checkout is left out'
+file = 'scripts/release/shipped.ts'
+find = 'if (!real.startsWith(`${root}${sep}`))'
+replace = 'if (!real.startsWith(`${root}${sep}`)) continue; else if (false)'
+catcher = { test = 'scripts/release.test.ts', title = 'fails naming a dependency that is linked to a package outside the checkout, whose own dependency is not installed' }
+
+[[mutant]]
+id = 'release: a release is written over an earlier one'
+file = 'scripts/release.ts'
+find = 'mkdirSync(to);'
+replace = 'mkdirSync(to, { recursive: true });'
+catcher = { test = 'scripts/release.test.ts', title = 'fails, and changes nothing there, when the directory to write exists' }

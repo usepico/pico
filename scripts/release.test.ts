@@ -210,6 +210,29 @@ describe("writeRelease", () => {
     );
   });
 
+  it("fails naming a dependency that is linked to a package outside the checkout, whose own dependency is not installed", async () => {
+    const root = checkout();
+    const linked = join(tempRoot(), "deep");
+    written(linked, {
+      "package.json": '{ "name": "deep", "dependencies": { "absent": "1.0.0" } }',
+    });
+    const link = join(root, store, "dep@1.0.0/node_modules/deep");
+    rmSync(link);
+    symlinkSync(linked, link);
+    await expect(writeRelease(root, join(dirname(root), "out"))).rejects.toThrow(
+      `${store}/dep@1.0.0/node_modules/dep depends on deep, which is linked to ${linked}, outside the checkout; run bun install`,
+    );
+  });
+
+  it("fails, and changes nothing there, when the directory to write exists", async () => {
+    const root = checkout();
+    const out = join(dirname(root), "out");
+    written(out, { "release.json": "an earlier one\n" });
+    await expect(writeRelease(root, out)).rejects.toThrow(out);
+    expect(readdirSync(out)).toEqual(["release.json"]);
+    expect(readFileSync(join(out, "release.json"), "utf8")).toBe("an earlier one\n");
+  });
+
   it("fails, and writes no release.json, when the checkout changes while it is written", async () => {
     const root = checkout();
     const out = join(dirname(root), "out");

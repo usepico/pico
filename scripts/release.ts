@@ -59,7 +59,8 @@ export const writeRelease = async (checkout: string, to: string) => {
   stopWithoutParent();
   const counted = countedAsChange(root, to);
   if (counted !== undefined) throw new Error(counted);
-  mkdirSync(to, { recursive: true });
+  mkdirSync(dirname(to), { recursive: true });
+  mkdirSync(to);
   const out = realpathSync(to);
   const version = releaseVersion(root);
   const { packages, links } = shippedFrom(root);

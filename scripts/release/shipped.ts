@@ -60,6 +60,10 @@ export const shippedFrom = (root: string): Closure => {
         throw new Error(`${from(dir)} depends on ${name}, which is not installed; run bun install`);
       }
       const real = realpathSync(path);
+      if (!real.startsWith(`${root}${sep}`))
+        throw new Error(
+          `${from(dir)} depends on ${name}, which is linked to ${real}, outside the checkout; run bun install`,
+        );
       if (real !== path) links.set(from(path), from(real));
       queue.push(real);
     }

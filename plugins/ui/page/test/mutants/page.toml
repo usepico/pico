@@ -1613,37 +1613,55 @@ catcher = { test = 'plugins/ui/page/src/service/drafts/written.test.ts', title =
 id = "page drafts: an image is stored though its draft is not"
 file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
 find = '''
- && !unwritten.has(session)'''
+!tried.has(key) && !unwritten.has(session)'''
 replace = '''
-'''
+!tried.has(key)'''
 catcher = { test = 'plugins/ui/page/src/service/drafts/drafts.test.ts', title = "keeps a draft it could not store for the page that goes and for the next change of any session, with its images" }
 
 [[mutant]]
 id = "page drafts: a wait for the drafts tries again nothing that failed"
 file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
 find = '''
-          yield* queued(write);'''
+          const reads = yield* queued(write);'''
 replace = '''
-          yield* queued(Effect.void);'''
+          const reads = yield* queued(Effect.succeed([]));'''
 catcher = { test = 'plugins/ui/page/src/service/drafts/written.test.ts', title = "tries again what could not be stored before, and ends when it fails again, with what can be stored stored" }
 
 [[mutant]]
 id = "page drafts: a wait for the drafts goes on until none has failed"
 file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
 find = '''
-          if (unread.length === 0) return;'''
+          if (reads.length === 0) return;'''
 replace = '''
-          if (unread.length === 0 && unwritten.size === 0) return;'''
+          if (reads.length === 0 && unwritten.size === 0) return;'''
 catcher = { test = 'plugins/ui/page/src/service/drafts/written.test.ts', title = "tries again what could not be stored before, and ends when it fails again, with what can be stored stored" }
 
 [[mutant]]
 id = "page drafts: a wait for the drafts leaves out an image still being read"
 file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
 find = '''
-          if (unread.length === 0) return;'''
+          if (reads.length === 0) return;'''
 replace = '''
-          if (unread.length >= 0) return;'''
+          if (reads.length >= 0) return;'''
 catcher = { test = 'plugins/ui/page/src/service/drafts/written.test.ts', title = "goes on until an image still being read is stored, while every text and the other images are" }
+
+[[mutant]]
+id = "page drafts: a wait for the drafts misses an image whose read ended as the writes did"
+file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+find = '''
+          if (reads.length === 0) return;'''
+replace = '''
+          if (![...files.values()].some(({ bytes }) => !bytes.pollUnsafe())) return;'''
+catcher = { test = 'plugins/ui/page/src/service/drafts/written.test.ts', title = "ends with an image stored whose read ended at any step of the wait" }
+
+[[mutant]]
+id = "page drafts: a wait for the drafts goes on for an image whose draft cannot be stored"
+file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+find = '''
+!bytes.pollUnsafe() && !unwritten.has(session)'''
+replace = '''
+!bytes.pollUnsafe()'''
+catcher = { test = 'plugins/ui/page/src/service/drafts/written.test.ts', title = "tries again what could not be stored before, and ends when it fails again, with what can be stored stored" }
 
 [[mutant]]
 id = "page drafts: a wait for the drafts ends before the image it waited for is stored"

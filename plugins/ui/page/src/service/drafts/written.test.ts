@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Scheduler from "effect/Scheduler";
 import {
   allOf,
   deviceFile,
@@ -108,9 +109,14 @@ describe("a wait for the drafts to be written", () => {
         yield* written;
         expect(yield* images).toStrictEqual(ids(both));
         expect((yield* rows).join()).not.toContain("hello");
+        const slow = slowPng("slow.png");
+        yield* drafts.attach(s1, [slow.file]);
+        yield* written;
         yield* sql`DROP TRIGGER stuck`;
+        slow.read.resolve(new TextEncoder().encode("slow").buffer);
         yield* written;
         expect((yield* rows).join()).toContain("hello");
+        expect(yield* images).toHaveLength(3);
       }).pipe(Effect.scoped),
   );
 
@@ -135,6 +141,34 @@ describe("a wait for the drafts to be written", () => {
         expect(yield* textOf(window, s1, a)).toBe("image/png: a");
         expect(yield* images).toHaveLength(3);
       }).pipe(Effect.scoped),
+  );
+
+  it.effect("ends with an image stored whose read ended at any step of the wait", () =>
+    Effect.gen(function* () {
+      const lost: Array<number> = [];
+      for (let step = 0; step < 100; step += 1) {
+        const file = yield* deviceFile;
+        const window = yield* openDrafts(file);
+        const slow = slowPng("slow.png");
+        const [a] = yield* window.drafts.attach(s1, [slow.file]);
+        // Counted in tasks, not in the operations of a fiber, so that no point between two is skipped.
+        const readAfter = (tasks: number): unknown =>
+          tasks === 0
+            ? slow.read.resolve(new TextEncoder().encode("a").buffer)
+            : setImmediate(() => readAfter(tasks - 1));
+        readAfter(step);
+        yield* window.written;
+        yield* window.close;
+        const next = yield* openDrafts(file);
+        if ((yield* textOf(next, s1, a)) !== "image/png: a") lost.push(step);
+        yield* next.close;
+      }
+      expect(lost).toStrictEqual([]);
+    }).pipe(
+      // Lets another fiber run between any two operations, as the scheduler may.
+      Effect.provideService(Scheduler.MaxOpsBeforeYield, 1),
+      Effect.scoped,
+    ),
   );
 
   it.effect("ends, with the other images stored, when an image cannot be read", () =>

@@ -130,14 +130,18 @@ export class DraftStore extends Context.Service<
           });
         // Tries each text and image once, the newest state of a draft, so the writes of the changes made
         // meanwhile find nothing to do. A text goes ahead of the images, which take the worker longer, and
-        // an image waits for its draft, or the database would keep bytes nothing names.
+        // an image waits for its draft, or the database would keep bytes nothing names. Gives the reads its
+        // last look found under way, of the images that could be stored once read.
         const write = Effect.gen(function* () {
           const tried = new Set<Draft | DraftImageId>();
           while (true) {
             const next =
               texts().find(({ key }) => !tried.has(key)) ??
               readImages().find(({ key, session }) => !tried.has(key) && !unwritten.has(session));
-            if (next === undefined) return;
+            if (next === undefined)
+              return [...files.values()]
+                .filter(({ session, bytes }) => !bytes.pollUnsafe() && !unwritten.has(session))
+                .map(({ bytes }) => bytes);
             tried.add(next.key);
             yield* next.statement.pipe(
               Effect.andThen(Effect.sync(next.stored)),
@@ -146,12 +150,9 @@ export class DraftStore extends Context.Service<
           }
         });
         const written: Effect.Effect<void> = Effect.gen(function* () {
-          yield* queued(write);
-          const unread = [...files.values()].filter(
-            ({ bytes }) => bytes.pollUnsafe() === undefined,
-          );
-          if (unread.length === 0) return;
-          yield* Fiber.awaitAll(unread.map(({ bytes }) => bytes));
+          const reads = yield* queued(write);
+          if (reads.length === 0) return;
+          yield* Fiber.awaitAll(reads);
           yield* written;
         });
         yield* leaving.run(() => [...texts(), ...readImages()].map(({ statement }) => statement));

@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
 import { a, b, conversation, kept, open } from "../test/drafts.ts";
-import { BuiltTestApp, type Window } from "../test/electron.ts";
+import { BuiltApp, type Window } from "../test/electron.ts";
 import {
   contentOf,
   drag,
@@ -68,7 +68,7 @@ const tabTo = (window: Window, wanted: RegExp) =>
     return yield* Effect.die(`Tab never reached ${wanted}`);
   });
 
-layer(Layer.mergeAll(BuiltTestApp.layer, FirstParty.layer), {
+layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
   excludeTestServices: true,
   timeout: "3 minutes",
 })("a new session among the Panels of the desktop window", (it) => {

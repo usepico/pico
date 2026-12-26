@@ -1,9 +1,9 @@
 import { join } from "node:path";
 import * as Effect from "effect/Effect";
 import type * as Electron from "electron";
-import { launchFrom } from "@usepico/ui-page/home";
+import { homeFrom, launchOf } from "@usepico/ui-page/home";
 import { chooseFolderChannel } from "../bridge.ts";
-import { pageUrl, pageWritten, scheme } from "../launch.ts";
+import { pageUrl, pageWritten, scheme, writeLimit } from "../launch.ts";
 import { folderDialog, type ShowFolderDialog } from "./folder-dialog.ts";
 import { respond } from "./routes.ts";
 
@@ -29,7 +29,7 @@ interface AppWindow {
   readonly webContents: {
     readonly on: (
       event: "will-navigate",
-      listener: (event: { readonly preventDefault: () => void }) => void,
+      listener: (event: { readonly url: string; readonly preventDefault: () => void }) => void,
     ) => void;
     readonly setWindowOpenHandler: (
       handler: (details: { readonly url: string }) => { readonly action: "deny" },
@@ -70,7 +70,7 @@ const closeOncePageWritten = (window: AppWindow) => {
     Effect.tryPromise(() =>
       window.webContents.executeJavaScript(`globalThis.${pageWritten}?.()`),
     ).pipe(
-      Effect.timeout("3 seconds"),
+      Effect.timeout(writeLimit),
       Effect.ignore(),
       Effect.andThen(
         Effect.sync(() => {
@@ -105,13 +105,14 @@ export const start = <W extends AppWindow>(
   protocol.registerSchemesAsPrivileged([
     { scheme, privileges: { standard: true, secure: true, supportFetchAPI: true } },
   ]);
-  const launch = launchFrom(argv, env, platform);
+  const home = homeFrom(argv, env, platform);
+  const url = pageUrl(launchOf(home));
   // Set before ready: an accessory app shows no Dock icon and never takes the front, even at launch.
   const background = app.commandLine.hasSwitch("background");
   if (background && platform === "darwin") app.setActivationPolicy("accessory");
   app.on("window-all-closed", () => app.quit());
   return app.whenReady().then(() => {
-    protocol.handle(scheme, (request) => respond(request, { pageDir: dir, launch }));
+    protocol.handle(scheme, (request) => respond(request, home));
     const window = openWindow({
       show: !background,
       width: 1024,
@@ -126,7 +127,10 @@ export const start = <W extends AppWindow>(
         spellcheck: false,
       },
     });
-    window.webContents.on("will-navigate", (event) => event.preventDefault());
+    // A page that opens itself again, as it does for a new page of pico's, navigates too.
+    window.webContents.on("will-navigate", (event) => {
+      if (event.url !== url) event.preventDefault();
+    });
     window.webContents.setWindowOpenHandler(openOutside(openExternal));
     const chooseFolder = folderDialog((options) => showOpenDialog(window, options));
     window.webContents.ipc.handle(chooseFolderChannel, async ({ senderFrame }) => {
@@ -135,6 +139,6 @@ export const start = <W extends AppWindow>(
       return chooseFolder();
     });
     closeOncePageWritten(window);
-    return window.loadURL(pageUrl(launch));
+    return window.loadURL(url);
   });
 };

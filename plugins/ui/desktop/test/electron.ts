@@ -11,7 +11,6 @@ import electronPath from "electron";
 import { _electron, type ElectronApplication, type Page } from "playwright";
 import { tempDir } from "@usepico/kernel/testing";
 import { build } from "@usepico/ui-desktop/build";
-import { effectOfTheWindow } from "@usepico/ui-page/shared-effect";
 
 // Outside Electron, the electron package's main export is the path of its binary.
 const binary: unknown = electronPath;
@@ -119,30 +118,6 @@ export class BuiltApp extends Context.Service<BuiltApp, string>()("test/BuiltApp
         args: ["--home", home],
         env: envWith(home),
       }).pipe(Effect.flatMap(quit), Effect.scoped);
-      return dir;
-    }),
-  );
-}
-
-// The built app with test/layout-page.ts as its page, which counts plugin layers and lets a test write
-// the device database.
-export class BuiltTestApp extends Context.Service<BuiltTestApp, string>()("test/BuiltTestApp") {
-  static readonly layer = Layer.effect(
-    BuiltTestApp,
-    Effect.gen(function* () {
-      const dir = yield* tempDir;
-      yield* Effect.promise(async () => {
-        await buildApp(dir);
-        const page = await Bun.build({
-          entrypoints: [`${import.meta.dirname}/layout-page.ts`],
-          outdir: dir,
-          target: "browser",
-          format: "esm",
-          naming: "page.js",
-          plugins: [effectOfTheWindow(import.meta.dirname)],
-        });
-        if (!page.success) throw new AggregateError(page.logs, "the test page build failed");
-      });
       return dir;
     }),
   );

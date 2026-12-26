@@ -1,5 +1,10 @@
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
 import type { Launch } from "./launch.ts";
+
+// isDefault is whether it is the one `pico` finds without being told.
+export type Home =
+  | { readonly _tag: "Home"; readonly dir: string; readonly isDefault: boolean }
+  | { readonly _tag: "NoHome"; readonly problem: string };
 
 type HomeOption =
   | { readonly _tag: "Given"; readonly dir: string }
@@ -25,26 +30,28 @@ const homeOption = (argv: ReadonlyArray<string>): HomeOption => {
 };
 
 // pico/server keeps server.json in its data directory, which the host names after its package.
-const serverDirIn = (home: string) => `${resolve(home)}/data/@usepico/server`;
+export const launchOf = (home: Home): Launch =>
+  home._tag === "Home" ? { _tag: "Home", serverDir: `${home.dir}/data/@usepico/server` } : home;
 
-export const launchFrom = (
+export const homeFrom = (
   argv: ReadonlyArray<string>,
   env: Readonly<Record<string, string | undefined>>,
   platform: NodeJS.Platform,
-): Launch => {
+): Home => {
   const option = homeOption(argv);
   if (option._tag === "Invalid") return { _tag: "NoHome", problem: option.problem };
   const set = (name: string) => {
     const value = env[name];
     return value === undefined || value === "" ? undefined : value;
   };
+  const told = option._tag === "Given" ? option.dir : set("PICO_HOME");
+  if (told !== undefined) return { _tag: "Home", dir: resolve(told), isDefault: false };
   // The pico launcher's fallback home is .pico-next in the user's home directory.
   const userDir = set(platform === "win32" ? "USERPROFILE" : "HOME");
-  const home =
-    option._tag === "Given"
-      ? option.dir
-      : (set("PICO_HOME") ?? (userDir === undefined ? undefined : join(userDir, ".pico-next")));
-  return home === undefined
+  return userDir === undefined
     ? { _tag: "NoHome", problem: "could not find a home: pass --home <dir> or set PICO_HOME" }
-    : { _tag: "Home", serverDir: serverDirIn(home) };
+    : { _tag: "Home", dir: resolve(userDir, ".pico-next"), isDefault: true };
 };
+
+export const launchFrom = (...given: Parameters<typeof homeFrom>): Launch =>
+  launchOf(homeFrom(...given));

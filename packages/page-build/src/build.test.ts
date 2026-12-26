@@ -46,9 +46,13 @@ export default { at: [...at, ...lib.at], mode: lib.mode, same: [same(), Effect.s
         expect(yield* content(id)).toStrictEqual({
           id,
           plugins: [
-            { package: "@usepico/clock-ui", entry: "plugin.@usepico+clock-ui.js" },
-            { package: "@me/paths", entry: "plugin.@me+paths.js" },
-            { package: "@me/jsx", entry: "plugin.@me+jsx.js" },
+            {
+              package: "@usepico/clock-ui",
+              entry: "plugin.@usepico+clock-ui.js",
+              id: expect.any(String),
+            },
+            { package: "@me/paths", entry: "plugin.@me+paths.js", id: expect.any(String) },
+            { package: "@me/jsx", entry: "plugin.@me+jsx.js", id: expect.any(String) },
           ],
         });
         const { version, shells } = yield* page(id);
@@ -137,6 +141,31 @@ describe("the id of a page", () => {
         }
         ids.push(yield* idOf([{ ...note, package: "@me/renamed" }]));
         expect(new Set(ids).size).toBe(ids.length);
+      }).pipe(Effect.scoped, Effect.provide(services)),
+    30_000,
+  );
+});
+
+describe("the id of a plugin in a page", () => {
+  it.effect(
+    "stays while other plugins change, come and go, and changes with the files of its own page half and pico's version",
+    () =>
+      Effect.gen(function* () {
+        const { build, content, edit, user } = yield* setup;
+        const note = yield* user("note", { "ui.ts": "export default 1;\n" });
+        const other = yield* user("other", { "ui.ts": "export default 1;\n" });
+        const idOf = (...given: Parameters<typeof build>) =>
+          Effect.gen(function* () {
+            const { id } = yield* build(...given);
+            const { plugins } = yield* content(id);
+            return plugins.find((each) => each.package === "@me/note")?.id;
+          });
+        const first = yield* idOf([note, other]);
+        yield* edit("other", { "ui.ts": "export default 2;\n" });
+        expect([yield* idOf([note, other]), yield* idOf([note])]).toStrictEqual([first, first]);
+        const next = yield* idOf([note], "v2");
+        yield* edit("note", { "ui.ts": "export default 2;\n" });
+        expect(new Set([first, next, yield* idOf([note])]).size).toBe(3);
       }).pipe(Effect.scoped, Effect.provide(services)),
     30_000,
   );

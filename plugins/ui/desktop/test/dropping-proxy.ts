@@ -2,7 +2,9 @@
 // network does.
 import { once } from "node:events";
 import net from "node:net";
+import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 import { tempDir } from "@usepico/kernel/testing";
 import { Endpoint } from "@usepico/server/protocol";
@@ -61,6 +63,9 @@ export const droppingProxy = (home: string) =>
     const proxied = yield* Schema.encodeEffect(EndpointJson)({ port: address.port, token });
     const windowHome = yield* tempDir;
     yield* Effect.promise(() => Bun.write(serverJsonIn(windowHome), proxied));
+    yield* Effect.flatMap(FileSystem.FileSystem, (fs) =>
+      fs.symlink(`${home}/page`, `${windowHome}/page`),
+    ).pipe(Effect.provide(BunFileSystem.layer));
     return {
       home: windowHome,
       holdAnswers: Effect.sync(() => {

@@ -50,8 +50,8 @@ const todo = Effect.map(
   ),
   (context): Plugin => ({
     _tag: "Loaded",
-    plugin: "acme/todo" as Plugin["plugin"],
-    sha256: "a".repeat(64) as Plugin["sha256"],
+    plugin: "acme/todo",
+    id: "a".repeat(64),
     context,
     replaces: Context.empty(),
     tabs: TodoUi.default.tabs,
@@ -93,8 +93,8 @@ const Hello = Html.component({
 
 const greeting = Effect.map(Layer.build(Greeting.toLayer(Hello)), (context): Plugin => ({
   _tag: "Loaded",
-  plugin: "acme/greet" as Plugin["plugin"],
-  sha256: "b".repeat(64) as Plugin["sha256"],
+  plugin: "acme/greet",
+  id: "b".repeat(64),
   context,
   replaces: Context.empty(),
   tabs: [Greeting, Letter],

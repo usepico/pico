@@ -16,22 +16,23 @@ const types: Readonly<Record<string, string>> = {
   ".wasm": "application/wasm",
 };
 
-// Names the page by what went into it and not by its bytes: Bun orders some modules differently from
-// one build to the next, which would reload every window at every start.
-const idOf = (request: Request, { read }: Bundle) =>
+const idFrom = (hash: Bun.CryptoHasher) => hash.digest("hex").slice(0, 12);
+
+// Names each plugin's module by what went into it and not by its bytes: Bun orders some modules
+// differently from one build to the next, which would reload every window at every start.
+const idsOf = (request: Request, { read }: Bundle) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const hash = new Bun.CryptoHasher("sha256").update(request.version);
-    for (const { package: pkg, dir } of request.plugins.toSorted((a, b) =>
-      a.package < b.package ? -1 : 1,
-    )) {
-      hash.update(`\0\0${pkg}`);
+    const ids = new Map<string, string>();
+    for (const { package: pkg, dir } of request.plugins) {
+      const hash = new Bun.CryptoHasher("sha256").update(`${request.version}\0${pkg}`);
       const files = (read.get(pkg) ?? []).map((file) => [path.relative(dir, file), file] as const);
       for (const [name, file] of files.toSorted(([a], [b]) => (a < b ? -1 : 1)))
         hash.update(`\0${name}\0${sha256(yield* fs.readFile(file))}`);
+      ids.set(pkg, idFrom(hash));
     }
-    return hash.digest("hex").slice(0, 12);
+    return ids;
   });
 
 // Writes the page of request.plugins into <out>/page and answers its id.
@@ -39,13 +40,19 @@ export const written = (request: Request, shell: Shell, bundle: Bundle) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const id = yield* idOf(request, bundle);
+    const ids = yield* idsOf(request, bundle);
+    const id = idFrom(
+      new Bun.CryptoHasher("sha256").update(
+        [request.version, ...[...ids.values()].toSorted()].join("\0"),
+      ),
+    );
     const html = yield* Effect.promise(() =>
       shell.html({
         id,
         plugins: request.plugins.map(({ package: pkg }) => ({
           package: pkg,
           entry: entryOf(pkg),
+          id: ids.get(pkg) ?? "",
         })),
       }),
     );

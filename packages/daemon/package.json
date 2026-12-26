@@ -6,6 +6,7 @@
     ".": "./src/index.ts",
     "./api": "./src/api.ts",
     "./exit-code": "./src/exit-code.ts",
+    "./plugin": "./src/restart.ts",
     "./plugins-off": "./src/plugins-off.ts"
   },
   "dependencies": {

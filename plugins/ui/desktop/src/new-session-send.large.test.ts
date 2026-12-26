@@ -5,7 +5,7 @@ import * as Layer from "effect/Layer";
 import { drawn, quarters } from "@usepico/images/testing";
 import { tempDir } from "@usepico/kernel/testing";
 import { attach, kept, statusOf } from "../test/drafts.ts";
-import { BuiltTestApp, quit } from "../test/electron.ts";
+import { BuiltApp, quit } from "../test/electron.ts";
 import { click, launch, promise, settled, texts } from "../test/layout-window.ts";
 import {
   betweenPico,
@@ -29,7 +29,7 @@ import { FirstParty, replyTo, startDaemon } from "../test/pico.ts";
 
 const nothing = { drafts: [], images: [] };
 
-layer(Layer.mergeAll(BuiltTestApp.layer, FirstParty.layer), {
+layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
   excludeTestServices: true,
   timeout: "3 minutes",
 })("the first message of a new session in the desktop window", (it) => {

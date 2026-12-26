@@ -5,12 +5,12 @@ import * as Effect from "effect/Effect";
 import * as Schedule from "effect/Schedule";
 import type { Locator } from "playwright";
 import { tempDir } from "@usepico/kernel/testing";
-import { BuiltTestApp, envWith, openApp, type Window } from "./electron.ts";
+import { BuiltApp, envWith, openApp, type Window } from "./electron.ts";
 import type { Hooks } from "./layout-page.ts";
 
 export const launch = (home: string, userData: string) =>
   Effect.gen(function* () {
-    return yield* openApp(yield* BuiltTestApp, {
+    return yield* openApp(yield* BuiltApp, {
       userData,
       args: ["--home", home],
       env: envWith(yield* tempDir),
@@ -205,9 +205,9 @@ export const requestsSent = ({ page }: Window) =>
     return sent;
   });
 
-// The window asks pico/server for the plugins' front ends and the todo plugin's data, never to keep
+// The window asks pico/server which plugins are on and for the todo plugin's data, never to keep
 // its layout.
 export const onlyPluginData = (sent: ReadonlyArray<string>) =>
   expect(new Set(sent)).toStrictEqual(
-    new Set(["Call pico/ui/list", "Call pico/ui/source", "Subscribe acme/todo/watch"]),
+    new Set(["Call pico/daemon/plugins", "Subscribe acme/todo/watch"]),
   );

@@ -80,7 +80,7 @@ const show = Effect.gen(function* () {
   const todo = { ...(yield* todoOver(requests)), hold: Effect.suspend(() => todoHeld) };
   const workspaces: Plugin = {
     ...todo,
-    plugin: "pico/workspaces-ui" as Plugin["plugin"],
+    plugin: "pico/workspaces-ui",
     context: Context.empty(),
     tabs: [SessionList],
     sidebars: [],

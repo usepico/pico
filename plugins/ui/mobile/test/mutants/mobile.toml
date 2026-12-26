@@ -776,8 +776,14 @@ catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "tells th
 [[mutant]]
 id = "mobile app: the front end gets no pages to tell the plugins"
 file = 'plugins/ui/mobile/src/page/service/front-end.ts'
-find = 'importBundle, requests, tabs })'
-replace = 'importBundle, requests, tabs: Effect.runSync(Page.shownTabs) })'
+find = '''
+          requests,
+          tabs,
+        }),'''
+replace = '''
+          requests,
+          tabs: Effect.runSync(Page.shownTabs),
+        }),'''
 catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "tells the plugins it runs which pages it has" }
 
 [[mutant]]

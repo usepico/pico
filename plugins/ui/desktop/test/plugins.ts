@@ -1,17 +1,15 @@
-// Builds the plugin fixtures of plugins/ui/test/fixtures with scripts/build-plugin.ts, the one writer
-// of the format pico loads from disk, and imports each build's dist/index.js, beside its dist/ui.js.
-import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
+// The plugin fixtures of plugins/ui/test/fixtures, for a pico that runs in the test's process, and a page of
+// the window's that holds their front ends.
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Socket from "effect/socket/Socket";
 import * as Stream from "effect/Stream";
-import { tempDir } from "@usepico/kernel/testing";
 import { connectWith, type Transport, unopened } from "@usepico/server/protocol";
 import { ui } from "@usepico/ui";
-import { type Beside, writeFile } from "@usepico/ui-page/testing";
+import { type Beside, startServer } from "@usepico/ui-page/testing";
+import { builtPage, type BuiltPage, daemonOf, putPage, rowsOf } from "./page.ts";
 
 export const finished = (script: string, ...args: ReadonlyArray<string>) =>
   Effect.promise(async () => {
@@ -29,46 +27,12 @@ export const finished = (script: string, ...args: ReadonlyArray<string>) =>
     return stdout;
   });
 
-export const Versions = Schema.fromJsonString(Schema.Record(Schema.String, Schema.String));
-
-// Builds the fixtures in one process: with one process each, a window that another test file opens
-// meanwhile can take over 5 seconds to show anything on a 4-core runner.
-export const builtInto = (out: string, fixtures: ReadonlyArray<string>) =>
-  finished(
-    "scripts/test/build-plugins.ts",
-    out,
-    ...fixtures.map((fixture) => `plugins/ui/test/fixtures/${fixture}`),
-  ).pipe(Effect.flatMap(Schema.decodeEffect(Versions)), Effect.orDie);
-
-const writtenPackage = JSON.stringify({
-  name: "@acme/written-ui",
-  exports: { ".": "./index.ts", "./ui": "./ui.ts" },
-});
-
-// The dist/ui.js that scripts/build-plugin.ts makes of a package whose ./ui is source, for imports
-// the lint rules keep out of this repo's own files.
-export const uiBuiltFrom = (source: string) =>
-  Effect.gen(function* () {
-    const dir = yield* tempDir;
-    yield* writeFile(`${dir}/package.json`, writtenPackage);
-    yield* writeFile(`${dir}/index.ts`, "export default {};\n");
-    yield* writeFile(`${dir}/ui.ts`, source);
-    yield* Effect.flatMap(FileSystem.FileSystem, (fs) =>
-      fs.symlink(
-        `${import.meta.dirname}/../../test/fixtures/todo/node_modules`,
-        `${dir}/node_modules`,
-      ),
-    ).pipe(Effect.provide(BunFileSystem.layer), Effect.orDie);
-    const versions = yield* finished("scripts/test/build-plugins.ts", `${dir}/out`, dir).pipe(
-      Effect.flatMap(Schema.decodeEffect(Versions)),
-      Effect.orDie,
-    );
-    return `${dir}/out/@acme/written-ui/${versions["@acme/written-ui"]}/dist/ui.js`;
-  });
+const fixtures = `${import.meta.dirname}/../../test/fixtures`;
 
 export class Fixtures extends Context.Service<
   Fixtures,
   {
+    readonly page: BuiltPage;
     readonly ui: Beside;
     readonly todo: Beside;
     readonly badUi: Beside;
@@ -79,25 +43,39 @@ export class Fixtures extends Context.Service<
   static readonly layer = Layer.effect(
     Fixtures,
     Effect.gen(function* () {
-      const out = yield* tempDir;
-      const versions = yield* builtInto(out, ["todo", "bad-ui", "fallback-ui", "swatch-a-ui"]);
-      const built = (name: string) =>
-        Effect.gen(function* () {
-          const module: { readonly default: Beside["definition"] } = yield* Effect.promise(
-            () => import(`${out}/${name}/${versions[name]}/dist/index.js`),
+      const folders = ["todo", "bad-ui", "fallback-ui", "swatch-a-ui"];
+      const page = yield* builtPage({
+        hooked: true,
+        plugins: Object.fromEntries(
+          folders.map((name) => [`@acme/${name}`, `${fixtures}/${name}`]),
+        ),
+      });
+      const loaded = (folder: string) =>
+        Effect.promise(async () => {
+          const module: { readonly default: Beside["definition"] } = await import(
+            `${fixtures}/${folder}/src/index.ts`
           );
-          return { name, definition: module.default } satisfies Beside;
+          return { name: `@acme/${folder}`, definition: module.default } satisfies Beside;
         });
       return {
+        page,
         ui: { name: "@usepico/ui", definition: ui },
-        todo: yield* built("@acme/todo"),
-        badUi: yield* built("@acme/bad-ui"),
-        fallbackUi: yield* built("@acme/fallback-ui"),
-        swatchUi: yield* built("@acme/swatch-a-ui"),
+        todo: yield* loaded("todo"),
+        badUi: yield* loaded("bad-ui"),
+        fallbackUi: yield* loaded("fallback-ui"),
+        swatchUi: yield* loaded("swatch-a-ui"),
       };
     }),
   );
 }
+
+// Starts pico/server and plugins in the home, with the page of the fixtures for its windows.
+export const startPico = (home: string, serverDir: string, plugins: ReadonlyArray<Beside>) =>
+  Effect.gen(function* () {
+    const { page } = yield* Fixtures;
+    const started = yield* putPage(home, page, rowsOf(plugins));
+    return yield* startServer(home, serverDir, [...plugins, daemonOf(Effect.succeed(started))]);
+  });
 
 // @usepico/server/client's own transport closes with a Bun-only method that this package's DOM
 // types do not have.

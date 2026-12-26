@@ -20,11 +20,14 @@ export const Page = Schema.fromJsonString(
   }),
 );
 
-// The plugins a page holds, in its index.html, each with its module's path beside page.js.
+// The plugins a page holds, in its index.html, each with its module's path beside page.js, and an id that
+// stays while what that module is made of does.
 export const PageContent = Schema.fromJsonString(
   Schema.Struct({
     id: PageId,
-    plugins: Schema.Array(Schema.Struct({ package: Schema.String, entry: Schema.String })),
+    plugins: Schema.Array(
+      Schema.Struct({ package: Schema.String, entry: Schema.String, id: Schema.String }),
+    ),
   }),
 );
 export type PageContent = typeof PageContent.Type;

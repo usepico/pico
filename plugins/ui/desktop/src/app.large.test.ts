@@ -1,10 +1,12 @@
 import { expect, layer } from "@effect/vitest";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
 import { picoHome, picoHomeAt, startServer } from "@usepico/ui-page/testing";
 import { exists, occupy } from "../test/daemon.ts";
 import { BuiltApp, envWith, openApp, quit, type Window } from "../test/electron.ts";
+import { BarePage, daemonOf, putPage } from "../test/page.ts";
 
 const launch = (args: ReadonlyArray<string>, options: { readonly userData?: string } = {}) =>
   Effect.gen(function* () {
@@ -15,6 +17,16 @@ const launch = (args: ReadonlyArray<string>, options: { readonly userData?: stri
       env: envWith(yield* tempDir),
     });
   });
+
+const withPage = <A extends { readonly home: string }, E, R>(made: Effect.Effect<A, E, R>) =>
+  Effect.tap(made, ({ home }) => Effect.flatMap(BarePage, (page) => putPage(home, page, [])));
+
+const bareHome = withPage(picoHome);
+
+const startBare = (home: string, serverDir: string) =>
+  Effect.flatMap(BarePage, ({ id }) =>
+    startServer(home, serverDir, [daemonOf(Effect.succeed({ page: id, plugins: [] }))]),
+  );
 
 const seen = ({ page }: Window, text: string | RegExp, timeout = 5_000) =>
   Effect.promise(() => page.getByText(text, { exact: true }).waitFor({ timeout }));
@@ -28,7 +40,7 @@ const seenWithin5s = (window: Window, text: string | RegExp, since: number) =>
 const statusOf = ({ page }: Window) =>
   Effect.promise(() => page.locator("#root").getByRole("status").innerText());
 
-layer(BuiltApp.layer, {
+layer(Layer.merge(BuiltApp.layer, BarePage.layer), {
   excludeTestServices: true,
   timeout: "2 minutes",
 })("the desktop app in Electron", (it) => {
@@ -36,9 +48,9 @@ layer(BuiltApp.layer, {
     "shows Connected within 5 s of launch, Disconnected within 5 s of pico/server stopping, and Connected again within 5 s of it starting on another port, by itself",
     () =>
       Effect.gen(function* () {
-        const { home, serverDir } = yield* picoHome;
+        const { home, serverDir } = yield* bareHome;
         yield* Effect.gen(function* () {
-          const first = yield* startServer(home, serverDir);
+          const first = yield* startBare(home, serverDir);
           const launched = yield* now;
           const window = yield* launch(["--home", home]);
           yield* seenWithin5s(window, "Connected", launched);
@@ -53,7 +65,7 @@ layer(BuiltApp.layer, {
 
           yield* occupy(first.port);
           const restarted = yield* now;
-          const second = yield* startServer(home, serverDir);
+          const second = yield* startBare(home, serverDir);
           expect(second.port).not.toBe(first.port);
           yield* seenWithin5s(window, `pico/server on port ${second.port}`, restarted);
           expect(yield* statusOf(window)).toBe("Connected");
@@ -68,7 +80,7 @@ layer(BuiltApp.layer, {
     () =>
       Effect.gen(function* () {
         const userData = yield* tempDir;
-        const { home } = yield* picoHome;
+        const { home } = yield* bareHome;
         const first = yield* launch(["--home", home], { userData });
         yield* seen(first, "probe: not set", 15_000);
         yield* Effect.promise(() =>
@@ -88,7 +100,7 @@ layer(BuiltApp.layer, {
     "says the device database could not open, rather than staying blank, when another window of the app holds it",
     () =>
       Effect.gen(function* () {
-        const { home } = yield* picoHome;
+        const { home } = yield* bareHome;
         const first = yield* launch(["--home", home]);
         yield* seen(first, "probe: not set", 15_000);
         const [second] = yield* Effect.promise(() =>
@@ -114,7 +126,7 @@ layer(BuiltApp.layer, {
     "names itself @usepico/ui-desktop, so a launch without --user-data-dir keeps its data apart from other Electron apps",
     () =>
       Effect.gen(function* () {
-        const { home } = yield* picoHome;
+        const { home } = yield* bareHome;
         const window = yield* launch(["--home", home]);
         expect(yield* Effect.promise(() => window.app.evaluate(({ app }) => app.getName()))).toBe(
           "@usepico/ui-desktop",
@@ -127,7 +139,7 @@ layer(BuiltApp.layer, {
     "opens with a home whose pico/server is not running and says so within 5 s",
     () =>
       Effect.gen(function* () {
-        const { home, serverDir } = yield* picoHome;
+        const { home, serverDir } = yield* bareHome;
         const launched = yield* now;
         const window = yield* launch(["--home", home]);
         yield* seenWithin5s(window, "Disconnected", launched);
@@ -141,8 +153,8 @@ layer(BuiltApp.layer, {
     () =>
       Effect.gen(function* () {
         const userDir = yield* tempDir;
-        const { home, serverDir } = yield* picoHomeAt(`${userDir}/.pico-next`);
-        const server = yield* startServer(home, serverDir);
+        const { home, serverDir } = yield* withPage(picoHomeAt(`${userDir}/.pico-next`));
+        const server = yield* startBare(home, serverDir);
         const window = yield* openApp(yield* BuiltApp, {
           userData: yield* tempDir,
           args: [],

@@ -3,8 +3,8 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type { Locator } from "playwright";
 import { tempDir } from "@usepico/kernel/testing";
-import { picoHome, startServer } from "@usepico/ui-page/testing";
-import { BuiltTestApp, quit } from "../test/electron.ts";
+import { picoHome } from "@usepico/ui-page/testing";
+import { BuiltApp, quit } from "../test/electron.ts";
 import type { Hooks } from "../test/layout-page.ts";
 import {
   launch,
@@ -28,9 +28,9 @@ import {
   requestsSent,
   onlyPluginData,
 } from "../test/layout-window.ts";
-import { agentAt, Fixtures } from "../test/plugins.ts";
+import { agentAt, Fixtures, startPico } from "../test/plugins.ts";
 
-layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
+layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
   excludeTestServices: true,
   timeout: "2 minutes",
 })("the layout of the desktop window", (it) => {
@@ -40,7 +40,7 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
       Effect.gen(function* () {
         const { home, serverDir } = yield* picoHome;
         const { ui, todo, badUi } = yield* Fixtures;
-        yield* startServer(home, serverDir, [ui, todo, badUi]);
+        yield* startPico(home, serverDir, [ui, todo, badUi]);
         const window = yield* launch(home, yield* tempDir);
         yield* waitFor(window.page.getByText("Connected", { exact: true }));
         yield* settled(panels(window), (shown) => shown.length === 1);
@@ -71,7 +71,7 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
       Effect.gen(function* () {
         const { home, serverDir } = yield* picoHome;
         const { ui, todo } = yield* Fixtures;
-        const server = yield* startServer(home, serverDir, [ui, todo]);
+        const server = yield* startPico(home, serverDir, [ui, todo]);
         const agent = yield* agentAt(server);
         yield* agent.add("buy milk");
         yield* agent.add("walk dog");
@@ -141,7 +141,7 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
       Effect.gen(function* () {
         const { home, serverDir } = yield* picoHome;
         const { ui, todo } = yield* Fixtures;
-        const server = yield* startServer(home, serverDir, [ui, todo]);
+        const server = yield* startPico(home, serverDir, [ui, todo]);
         yield* (yield* agentAt(server)).add("buy milk");
         const window = yield* launch(home, yield* tempDir);
         const sent = yield* requestsSent(window);
@@ -220,7 +220,7 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
       Effect.gen(function* () {
         const { home, serverDir } = yield* picoHome;
         const { ui, todo } = yield* Fixtures;
-        yield* startServer(home, serverDir, [ui, todo]);
+        yield* startPico(home, serverDir, [ui, todo]);
         const window = yield* launch(home, yield* tempDir);
         yield* settled(panels(window), (shown) => shown.length === 1);
         yield* openFromMenu(window, 0, "acme/todo/list");
@@ -271,7 +271,7 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
       Effect.gen(function* () {
         const { home, serverDir } = yield* picoHome;
         const { ui, todo } = yield* Fixtures;
-        const server = yield* startServer(home, serverDir, [ui, todo]);
+        const server = yield* startPico(home, serverDir, [ui, todo]);
         const agent = yield* agentAt(server);
         yield* agent.add("buy milk");
         // A tab whose content is gone no longer subscribes to the todos.
@@ -338,7 +338,7 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
         const userData = yield* tempDir;
         const { home, serverDir } = yield* picoHome;
         const { ui, todo } = yield* Fixtures;
-        const server = yield* startServer(home, serverDir, [ui, todo]);
+        const server = yield* startPico(home, serverDir, [ui, todo]);
         const agent = yield* agentAt(server);
         yield* agent.add("buy milk");
         yield* agent.add("walk dog");
@@ -405,7 +405,7 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
         const userData = yield* tempDir;
         const { home, serverDir } = yield* picoHome;
         const { ui, todo } = yield* Fixtures;
-        yield* startServer(home, serverDir, [ui, todo]);
+        yield* startPico(home, serverDir, [ui, todo]);
         for (const shown of [1, 2, 3])
           yield* Effect.scoped(
             Effect.gen(function* () {
@@ -433,7 +433,7 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
         const { ui, todo } = yield* Fixtures;
         yield* Effect.scoped(
           Effect.gen(function* () {
-            const server = yield* startServer(home, serverDir, [ui, todo]);
+            const server = yield* startPico(home, serverDir, [ui, todo]);
             yield* (yield* agentAt(server)).add("buy milk");
             const window = yield* launch(home, userData);
             yield* settled(panels(window), (shown) => shown.length === 1);
@@ -444,14 +444,14 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
           }),
         );
 
-        const without = yield* startServer(home, serverDir, [ui]);
+        const without = yield* startPico(home, serverDir, [ui]);
         const window = yield* launch(home, userData);
         yield* waitFor((yield* shownIn(window, 0)).getByText("no plugin provides acme/todo/list"));
         yield* waitFor((yield* shownIn(window, 1)).getByText("no plugin provides acme/todo/item"));
         expect(yield* panels(window)).toStrictEqual([["acme/todo/list *"], ["acme/todo/item *"]]);
 
         yield* without.stop;
-        yield* (yield* agentAt(yield* startServer(home, serverDir, [ui, todo]))).add("buy milk");
+        yield* (yield* agentAt(yield* startPico(home, serverDir, [ui, todo]))).add("buy milk");
         yield* waitFor(todoList(yield* shownIn(window, 0)));
         yield* waitFor((yield* shownIn(window, 1)).getByText("buy milk", { exact: true }));
 
@@ -526,7 +526,7 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
       Effect.gen(function* () {
         const { home, serverDir } = yield* picoHome;
         const { ui, todo } = yield* Fixtures;
-        const server = yield* startServer(home, serverDir, [ui, todo]);
+        const server = yield* startPico(home, serverDir, [ui, todo]);
         const agent = yield* agentAt(server);
         const window = yield* launch(home, yield* tempDir);
         yield* settled(panels(window), (shown) => shown.length === 1);
@@ -555,7 +555,7 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
 
         yield* server.stop;
         yield* waitFor(window.page.getByText("Disconnected", { exact: true }));
-        yield* startServer(home, serverDir, [ui]);
+        yield* startPico(home, serverDir, [ui]);
         yield* waitFor(second.getByText("no plugin provides acme/todo/list"));
         yield* promise(() =>
           window.page.waitForFunction(
@@ -578,7 +578,7 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
         const { ui, todo } = yield* Fixtures;
         yield* Effect.scoped(
           Effect.gen(function* () {
-            const server = yield* startServer(home, serverDir, [ui, todo]);
+            const server = yield* startPico(home, serverDir, [ui, todo]);
             const agent = yield* agentAt(server);
             yield* agent.add("buy milk");
             yield* agent.add("from agent");
@@ -598,7 +598,7 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
         yield* waitFor(list.getByText("from agent"));
         expect(yield* texts(list.getByRole("listitem"))).toStrictEqual(["buy milk", "from agent"]);
 
-        const server = yield* startServer(home, serverDir, [ui, todo]);
+        const server = yield* startPico(home, serverDir, [ui, todo]);
         yield* (yield* agentAt(server)).add("after the restart");
         yield* promise(() => list.getByText("after the restart").waitFor({ timeout: 5_000 }));
         expect(yield* texts(list.getByRole("listitem"))).toStrictEqual(["after the restart"]);

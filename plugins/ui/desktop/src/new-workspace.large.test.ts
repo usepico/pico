@@ -6,7 +6,7 @@ import { drawn, quarters } from "@usepico/images/testing";
 import { tempDir } from "@usepico/kernel/testing";
 import { attach, statusOf } from "../test/drafts.ts";
 import { droppingProxy } from "../test/dropping-proxy.ts";
-import { BuiltTestApp } from "../test/electron.ts";
+import { BuiltApp } from "../test/electron.ts";
 import { launch, promise, settled } from "../test/layout-window.ts";
 import {
   betweenPico,
@@ -36,7 +36,7 @@ import {
 } from "../test/new-workspace.ts";
 import { FirstParty, picoHomeWith, scriptOn, startDaemon } from "../test/pico.ts";
 
-layer(Layer.mergeAll(BuiltTestApp.layer, FirstParty.layer), {
+layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
   excludeTestServices: true,
   timeout: "3 minutes",
 })("a new workspace in the desktop window", (it) => {

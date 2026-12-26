@@ -2,18 +2,15 @@ import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
+import * as Schema from "effect/Schema";
 import * as BrowserHost from "effect/ui/html/BrowserHost";
+import { PageContent } from "@usepico/page-build/page";
 import { Theme } from "@usepico/ui/client";
-import {
-  type DeviceStore,
-  type ImportBundle,
-  type OpenRequest,
-  shownTabs,
-} from "@usepico/ui-page/front-end";
+import { type DeviceStore, type OpenRequest, shownTabs } from "@usepico/ui-page/front-end";
 import { registerColors, showTheme, writeTokens } from "@usepico/ui-page/theme";
 import { launchIn } from "../launch.ts";
 import { showLayout } from "./layout/spaces.ts";
-import { FrontEnd } from "./service/front-end.ts";
+import { FrontEnd, type ImportEntry } from "./service/front-end.ts";
 import { Shell } from "./view/shell.ts";
 
 const elementById = (id: string) => {
@@ -25,14 +22,15 @@ const elementById = (id: string) => {
 // Shows pico/ui's default theme at once, then the Spaces, Panels and tabs in #layout, the shell's
 // status in #root, and the theme and stylesheets of the plugins.
 export const launchWindow = ({
-  importBundle,
+  importEntry,
   store,
 }: {
-  readonly importBundle: ImportBundle;
+  readonly importEntry: ImportEntry;
   readonly store: DeviceStore;
 }) => {
   const root = elementById("root");
   const layout = elementById("layout");
+  const content = Schema.decodeSync(PageContent)(elementById("content").textContent);
   registerColors();
   const written = writeTokens(document.documentElement, Theme.defaults);
   Layer.launch(
@@ -48,7 +46,9 @@ export const launchWindow = ({
               launch: launchIn(location.search),
               origin: location.origin,
               store,
-              importBundle,
+              content,
+              importEntry,
+              reload: () => location.reload(),
               requests,
               tabs,
             }),

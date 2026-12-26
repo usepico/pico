@@ -4,7 +4,7 @@ import * as Layer from "effect/Layer";
 import { drawn, quarters } from "@usepico/images/testing";
 import { tempDir } from "@usepico/kernel/testing";
 import { a, attach, kept, open } from "../test/drafts.ts";
-import { BuiltTestApp, quit } from "../test/electron.ts";
+import { BuiltApp, quit } from "../test/electron.ts";
 import {
   boxOf,
   click,
@@ -37,7 +37,7 @@ import {
 } from "../test/new-session.ts";
 import { FirstParty, picoHomeWith, startDaemon } from "../test/pico.ts";
 
-layer(Layer.mergeAll(BuiltTestApp.layer, FirstParty.layer), {
+layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
   excludeTestServices: true,
   timeout: "3 minutes",
 })("a new session in the desktop window", (it) => {

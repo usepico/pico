@@ -56,10 +56,10 @@ replace = '''
 catcher = { test = 'packages/page-build/src/build.test.ts', title = 'gives a plugin the CSS of the modules it imports, in the order they run, with class names of its own' }
 
 [[mutant]]
-id = "page-build: the id leaves out pico's version"
+id = "page-build: the id leaves out what its plugins are made of"
 file = 'packages/page-build/src/written.ts'
-find = '.update(request.version)'
-replace = ''
+find = '[request.version, ...[...ids.values()].toSorted()]'
+replace = '[...ids.values()].toSorted().map((each) => each.length)'
 catcher = { test = 'packages/page-build/src/build.test.ts', title = "stays when nothing the page is made of changed, and changes with each file it is made of, the plugins in it and pico's version" }
 
 [[mutant]]
@@ -72,8 +72,8 @@ catcher = { test = 'packages/page-build/src/build.test.ts', title = "stays when 
 [[mutant]]
 id = 'page-build: the id leaves out which plugins are in the page'
 file = 'packages/page-build/src/written.ts'
-find = 'hash.update(`\0\0${pkg}`);'
-replace = ''
+find = '.update(`${request.version}\0${pkg}`)'
+replace = '.update(request.version)'
 catcher = { test = 'packages/page-build/src/build.test.ts', title = "stays when nothing the page is made of changed, and changes with each file it is made of, the plugins in it and pico's version" }
 
 [[mutant]]
@@ -180,3 +180,10 @@ file = 'packages/page-build/src/child.ts'
 find = 'process.umask(0o077);'
 replace = ''
 catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = "keeps server.json, daemon.lock and page/ its owner's to read and write under a umask that strips the owner's bits, so the next daemon takes the home" }
+
+[[mutant]]
+id = "page-build: a plugin's id is that of the whole page"
+file = 'packages/page-build/src/written.ts'
+find = 'id: ids.get(pkg) ?? ""'
+replace = 'id'
+catcher = { test = 'packages/page-build/src/build.test.ts', title = "stays while other plugins change, come and go, and changes with the files of its own page half and pico's version" }

@@ -82,15 +82,16 @@ export const occupy = (port: number) =>
   );
 
 // The main process's routes at an http origin, as the window sees them at app://pico.
-export const serveRoutes = (launch: Launch) =>
+export const serveRoutes = (launch: Launch, asked: (path: string) => void = () => {}) =>
   Effect.map(
     Effect.acquireRelease(
       Effect.sync(() =>
         Bun.serve({
           hostname: "127.0.0.1",
           port: 0,
-          fetch: (request) =>
-            respond(
+          fetch: (request) => {
+            asked(new URL(request.url).pathname);
+            return respond(
               request,
               launch._tag === "NoHome"
                 ? launch
@@ -99,7 +100,8 @@ export const serveRoutes = (launch: Launch) =>
                     dir: launch.serverDir.replace(/\/data\/@usepico\/server$/u, ""),
                     isDefault: false,
                   },
-            ),
+            );
+          },
         }),
       ),
       (routes) => Effect.promise(() => routes.stop(true)),

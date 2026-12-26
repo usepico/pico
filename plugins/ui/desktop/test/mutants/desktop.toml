@@ -472,11 +472,11 @@ replace = 'h.p'
 catcher = { test = 'plugins/ui/desktop/src/page/shell.test.ts', title = 'names no port for a connection that is on none' }
 
 [[mutant]]
-id = "desktop front end: every home's plugins are kept under the same keys"
+id = "desktop front end: what every home's plugins and drafts keep is under the same keys"
 file = 'plugins/ui/desktop/src/page/service/front-end.ts'
 find = 'keyPrefix: homeKeys(launch),'
 replace = 'keyPrefix: "/",'
-catcher = { test = 'plugins/ui/desktop/src/homes.large.test.ts', harness = 'vitest-large', title = "shows, opened on a home whose pico is stopped, the plugins that home's window ran last and none of the other home's, though the other home's window ran since" }
+catcher = { test = 'plugins/ui/desktop/src/drafts-kept.large.test.ts', harness = 'vitest-large', title = "stays when the window loads another build of pico/composer-ui, is no other home's, and is read by a plugin beside the composer, which sees it come and go" }
 
 [[mutant]]
 id = "desktop layout: reuse opens another tab"
@@ -1036,3 +1036,38 @@ file = 'plugins/ui/desktop/src/shell.ts'
 find = '''script-src 'self' 'wasm-unsafe-eval''''
 replace = '''script-src 'self' 'wasm-unsafe-eval' 'unsafe-inline''''
 catcher = { test = 'plugins/ui/desktop/src/shared-effect.large.test.ts', harness = 'vitest-large', title = "shares a page that runs no script added inline and none from another origin" }
+
+[[mutant]]
+id = "desktop launch: a window waits half a minute for its last writes"
+file = 'plugins/ui/desktop/src/launch.ts'
+find = '''writeLimit = "3 seconds"'''
+replace = '''writeLimit = "30 seconds"'''
+catcher = { test = 'plugins/ui/desktop/src/page/service/plugin-source.test.ts', title = "give way to pico's page 3 seconds later when a draft cannot be written" }
+
+[[mutant]]
+id = "desktop window: it never opens pico's new page"
+file = 'plugins/ui/desktop/src/page/window.ts'
+find = '''reload: () => location.reload(),'''
+replace = '''reload: () => {},'''
+catcher = { test = 'plugins/ui/desktop/src/next-start.large.test.ts', harness = 'vitest-large', title = 'keeps the page it has when no page half changed, and opens the new one once when one did, with each draft, its image, the Spaces and the sidebar as they were' }
+
+[[mutant]]
+id = "daemon: pico/daemon/plugins gives up before a slow start is ready"
+file = 'packages/daemon/src/api.ts'
+find = '''timeout: Duration.seconds(90)'''
+replace = '''timeout: Duration.seconds(5)'''
+catcher = { test = 'plugins/ui/desktop/src/page/service/plugin-source.test.ts', title = 'stay as they are while a pico that is not ready yet has no answer, and when it stops without one; a window opened meanwhile then shows those of the last ready start' }
+
+[[mutant]]
+id = "page-build: current.json may name a page by a path"
+file = 'packages/page-build/src/page.ts'
+find = '''Schema.isPattern(/^[0-9a-f]{12}$/u,'''
+replace = '''Schema.isPattern(/^/u,'''
+catcher = { test = 'plugins/ui/desktop/src/main/routes.test.ts', title = 'answers current.json with the page and the plugins of the last ready start, and while there is no page to open serves one that waits, and says why and what to run' }
+
+[[mutant]]
+id = "page: the database worker's entry is another module"
+file = 'plugins/ui/page/src/device-db-files.ts'
+find = '''/worker.ts`'''
+replace = '''/element.ts`'''
+catcher = { test = 'plugins/ui/desktop/src/app.large.test.ts', harness = 'vitest-large', title = 'keeps a probe written to the device database across a quit and a relaunch' }

@@ -36,7 +36,7 @@ const serverJson = async (home: Home): Promise<Response> => {
 const desktopOf = (dir: string, id: string) => `${dir}/page/${id}/desktop`;
 
 const pageOf = async (dir: string, id: string) =>
-  Schema.decodeUnknownOption(Page)(await readFile(`${dir}/page/${id}/page.json`, "utf8"));
+  Schema.decodeOption(Page)(await readFile(`${dir}/page/${id}/page.json`, "utf8"));
 
 type Open =
   | { readonly _tag: "Page"; readonly dir: string; readonly current: typeof Current.Type }
@@ -59,7 +59,7 @@ const openPage = async (home: Home): Promise<Open> => {
     const code = errorCode(error);
     return code === "ENOENT" ? { _tag: "None", waiting: neverStarted(home) } : problem(file, code);
   }
-  const current = Schema.decodeUnknownOption(Current)(text);
+  const current = Schema.decodeOption(Current)(text);
   if (Option.isNone(current)) return problem(file, "the file is damaged");
   const list = `page/${current.value.page}/page.json`;
   try {

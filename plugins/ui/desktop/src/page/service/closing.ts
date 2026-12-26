@@ -5,11 +5,9 @@ import { pageWritten, writeLimit } from "../../launch.ts";
 import { LayoutStore } from "./layout-store.ts";
 
 // Ends once the page has written all it keeps on the device.
-const written = Effect.gen(function* () {
-  const layout = yield* LayoutStore;
-  const drafts = yield* DraftStore;
-  return Effect.all([layout.written, drafts.written], { concurrency: "unbounded", discard: true });
-});
+const written = Effect.map(Effect.all([LayoutStore, DraftStore]), ([layout, drafts]) =>
+  Effect.all([layout.written, drafts.written], { concurrency: "unbounded", discard: true }),
+);
 
 // The same, but no later than a close waits for it.
 export const pageKept = Effect.map(written, (all) =>

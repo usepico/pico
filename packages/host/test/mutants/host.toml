@@ -326,3 +326,10 @@ file = 'packages/host/src/report.ts'
 find = 'status.reason.plugins.every('
 replace = 'status.reason.plugins.some('
 catcher = { test = 'packages/host/src/page.test.ts', title = "is off by that choice when it is pico's own, and off for a problem when it is the user's or when another of its needs has one" }
+
+[[mutant]]
+id = "host: pico's own page halves are in no page"
+file = 'packages/host/src/own-plugins.ts'
+find = 'ui: ui === undefined ? undefined : `${dir}/${ui}`,'
+replace = 'ui: undefined,'
+catcher = { test = 'packages/host/src/page.test.ts', title = "holds the page half of each plugin that may run, pico's own and the user's, and of none that pico.toml turns off" }

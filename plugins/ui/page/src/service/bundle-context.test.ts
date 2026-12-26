@@ -29,7 +29,7 @@ import {
 
 describe("what the window gives a bundle", () => {
   it.effect(
-    "opened 30 days later while pico/server is down, still has a plugin's persisted query answers",
+    "opened 30 days later while pico/server is down, still has a plugin's persisted query answers, and none of another home's",
     () =>
       Effect.gen(function* () {
         const { home, serverDir } = yield* picoHome;
@@ -73,6 +73,12 @@ describe("what the window gives a bundle", () => {
         const { until } = yield* pluginsWith(serverDir, store, importBundle);
         const [plugin] = yield* until(loaded("acme/todo", sha256Of(textA)));
         expect(yield* reviewOf(plugin)).toStrictEqual(Option.some("mine"));
+
+        const other = yield* picoHome;
+        yield* startServer(other.home, other.serverDir, [withUi, naming("todo", file)]);
+        const elsewhere = yield* pluginsWith(other.serverDir, store, importBundle);
+        const [theirs] = yield* elsewhere.until(loaded("acme/todo", sha256Of(textA)));
+        expect(yield* reviewOf(theirs)).toStrictEqual(Option.none());
       }).pipe(Effect.scoped),
     30_000,
   );

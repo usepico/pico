@@ -143,6 +143,11 @@ describe("respond", () => {
       { why: `pico's page cannot be read from ${file}: EACCES.`, command: restart },
     ]);
     chmodSync(file, 0o600);
+    writeCurrent(dir, "../elsewhere");
+    expect(await current(home)).toStrictEqual([
+      404,
+      { why: `pico's page cannot be read from ${file}: the file is damaged.`, command: restart },
+    ]);
     writeFileSync(file, '{"page":"');
     expect(await current(home)).toStrictEqual([
       404,

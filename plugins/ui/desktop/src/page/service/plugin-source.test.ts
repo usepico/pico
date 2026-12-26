@@ -76,12 +76,15 @@ const modules: Readonly<Record<string, unknown>> = {
 const windowOn = (serverDir: string) =>
   Effect.gen(function* () {
     const events: Array<string> = [];
+    let readsOfDisk = 0;
     const launch = { _tag: "Home", serverDir } as const;
     const database = yield* Layer.build(Layer.orDie(deviceDbAt()));
     const context = yield* Layer.build(
       FrontEnd({
         launch,
-        origin: yield* serveRoutes(launch),
+        origin: yield* serveRoutes(launch, (path) => {
+          if (path === "/current.json") readsOfDisk += 1;
+        }),
         store: Layer.succeedContext(database),
         content: {
           id: mine,
@@ -115,7 +118,12 @@ const windowOn = (serverDir: string) =>
           Context.get(database, SqlClient.SqlClient).withTransaction(Deferred.await(held)),
         );
         yield* turns;
-        return Deferred.succeed(held, undefined);
+        return { release: Deferred.succeed(held, undefined) };
+      }),
+      // Waits until the window has read what the last start left on disk.
+      readDisk: Effect.gen(function* () {
+        while (readsOfDisk === 0) yield* turns;
+        yield* turns;
       }),
       until: (check: (list: ReadonlyArray<string>) => boolean) =>
         plugins.pipe(
@@ -197,10 +205,10 @@ describe("the plugins of the window's page", () => {
         yield* pico(home, serverDir, Deferred.await(answer));
         const window = yield* windowOn(serverDir);
         yield* window.linked("Connected");
-        const release = yield* window.holdWrites;
+        const { release } = yield* window.holdWrites;
         yield* window.drafts.update(session, (draft) => ({ ...draft, text: "half a mess" }));
         yield* Deferred.succeed(answer, started(other, rows));
-        yield* turns;
+        yield* window.readDisk;
         expect(window.events).toStrictEqual([]);
         yield* release;
         while (window.events.length === 0) yield* turns;
@@ -215,18 +223,15 @@ describe("the plugins of the window's page", () => {
       const { home, serverDir } = yield* picoHome;
       yield* ready(home, started(other, rows));
       const window = yield* windowOn(serverDir);
-      yield* Effect.asVoid(window.holdWrites);
+      yield* window.holdWrites;
       yield* window.drafts.update(session, (draft) => ({ ...draft, text: "half a mess" }));
-      yield* window.linked("Disconnected");
-      // The clock runs on while the window still reads the last start from disk, so it may show more.
-      let seconds = 0;
-      for (; window.events.length === 0 && seconds < 60; seconds += 1) {
-        yield* turns;
-        yield* TestClock.adjust("1 second");
-        yield* turns;
-      }
+      yield* window.readDisk;
+      yield* TestClock.adjust("2999 millis");
+      yield* turns;
+      expect(window.events).toStrictEqual([]);
+      yield* TestClock.adjust("1 millis");
+      yield* turns;
       expect(window.events).toStrictEqual(["reload"]);
-      expect(seconds).toBeGreaterThanOrEqual(3);
     }).pipe(Effect.scoped),
   );
 
@@ -267,6 +272,8 @@ describe("the plugins of the window's page", () => {
         yield* open.linked("Connected");
         const late = yield* windowOn(serverDir);
         yield* late.linked("Connected");
+        // The longest a start may take.
+        yield* TestClock.adjust("30 seconds");
         yield* turns;
         expect(yield* open.until(() => true)).toStrictEqual(["me/clock on"]);
         expect(late.events).toStrictEqual([]);

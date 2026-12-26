@@ -74,6 +74,8 @@ const Transcript = Schema.Struct({
 });
 type Transcript = typeof Transcript.Type;
 
+const Bundles = Schema.Array(Schema.Struct({ plugin: Schema.String, sha256: Schema.String }));
+
 const shared = sharedRelease();
 
 // Where the launcher has Bun keep its transpile cache; without it Bun writes under HOME.
@@ -373,6 +375,36 @@ describe("a release", () => {
           _tag: "Success",
           output: { output: `${only}\n` },
         });
+      }).pipe(Effect.scoped),
+    120_000,
+  );
+
+  it.live(
+    "gives the phone app the front end of each of its own UI plugins, as one module of its own",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const home = `${root}/home`;
+        const daemon = yield* spawned({
+          runtime: runtimeOf(shared()),
+          args: ["--home", home, "daemon"],
+          root,
+          env: cacheIn(home),
+        });
+        yield* daemon.ready;
+        const listed = yield* called(home, "pico/ui/list", {});
+        if (listed._tag !== "Success") return yield* Effect.die(listed);
+        const bundles = yield* Schema.decodeUnknownEffect(Bundles)(listed.output);
+        expect(bundles.map(({ plugin }) => plugin).toSorted()).toStrictEqual(
+          "composer conversation images markdown mermaid models relay tree workspaces"
+            .split(" ")
+            .map((name) => `pico/${name}-ui`),
+        );
+        for (const { plugin, sha256 } of bundles)
+          expect(yield* called(home, "pico/ui/source", { sha256 })).toStrictEqual({
+            _tag: "Success",
+            output: expect.stringContaining(`"${plugin}`),
+          });
       }).pipe(Effect.scoped),
     120_000,
   );

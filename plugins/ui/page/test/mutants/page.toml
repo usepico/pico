@@ -540,7 +540,7 @@ id = "page browser: a bundle is imported from no URL"
 file = 'plugins/ui/page/src/browser.ts'
 find = 'Effect.tryPromise({ try: (): Promise<unknown> => import(url), catch: String })'
 replace = 'Effect.tryPromise({ try: (): Promise<unknown> => import("data:text/javascript,"), catch: String })'
-catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = "shows the daemon's todos in a tab, an add from the window and one from an agent within 2 s, and todo lists in two Spaces from one plugin layer and one subscription, whose layer closes only after its tabs show it no more" }
+catcher = { test = 'plugins/ui/mobile/scripts/policy.large.test.ts', harness = 'vitest-large', title = "runs a plugin's bundle that it imports from its text" }
 
 [[mutant]]
 id = "page roots: a plugin's Feature is looked up under another name"
@@ -613,11 +613,18 @@ replace = 'id: "loopback",'
 catcher = { test = 'plugins/ui/desktop/src/page/service/connection.test.ts', title = 'gives up opening a websocket to a stopped pico/server within a second of server.json naming another' }
 
 [[mutant]]
-id = "page plugins: every key prefix shares the device store's keys"
-file = 'plugins/ui/page/src/service/plugins.ts'
+id = "page plugins: every key prefix shares the stored bundles"
+file = 'plugins/ui/page/src/service/plugin-source.ts'
 find = 'KeyValueStore.prefix(yield* KeyValueStore.KeyValueStore, keyPrefix)'
 replace = 'KeyValueStore.prefix(yield* KeyValueStore.KeyValueStore, "/")'
 catcher = { test = 'plugins/ui/page/src/service/front-end.test.ts', title = 'shows, started with pico out of reach, the plugins stored under its own key prefix and none stored under another' }
+
+[[mutant]]
+id = "page plugins: a plugin's query answers are kept for every home at once"
+file = 'plugins/ui/page/src/service/plugins.ts'
+find = 'KeyValueStore.prefix(yield* KeyValueStore.KeyValueStore, keyPrefix)'
+replace = 'KeyValueStore.prefix(yield* KeyValueStore.KeyValueStore, "/")'
+catcher = { test = 'plugins/ui/page/src/service/bundle-context.test.ts', title = "opened 30 days later while pico/server is down, still has a plugin's persisted query answers, and none of another home's" }
 
 [[mutant]]
 id = 'page front end: the connection status leaves out the port'
@@ -962,7 +969,7 @@ id = """page plugins: a plugin's query answers leave the device after 7 days"""
 file = 'plugins/ui/page/src/service/plugins.ts'
 find = 'maxAge: Duration.infinity,'
 replace = 'maxAge: "7 days",'
-catcher = { test = 'plugins/ui/page/src/service/bundle-context.test.ts', title = "opened 30 days later while pico/server is down, still has a plugin's persisted query answers" }
+catcher = { test = 'plugins/ui/page/src/service/bundle-context.test.ts', title = "opened 30 days later while pico/server is down, still has a plugin's persisted query answers, and none of another home's" }
 
 [[mutant]]
 id = """page plugins: a bundle's layer is built with all the page's services"""
@@ -1702,7 +1709,7 @@ id = "shared effect: the import map leaves out the barrels"
 file = 'plugins/ui/page/scripts/shared-effect.ts'
 find = 'modules.map(([name, file]) => [name,'
 replace = 'modules.filter(([, file]) => !file.endsWith("/index.js")).map(([name, file]) => [name,'
-catcher = { test = 'plugins/ui/desktop/src/shared-effect.large.test.ts', harness = 'vitest-large', title = "each give it the functions the window itself runs on: from the root barrel, from an area's barrel and as a namespace" }
+catcher = { test = 'plugins/ui/mobile/scripts/policy.large.test.ts', harness = 'vitest-large', title = 'gives the page effect through its import map, the one inline script it runs' }
 
 [[mutant]]
 id = "shared effect: a bundle may import a module effect does not export"

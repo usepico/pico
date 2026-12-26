@@ -407,8 +407,8 @@ catcher = { test = 'scripts/knip-rules.test.ts', title = 'fails naming each sour
 [[mutant]]
 id = 'unused exports: the type tests of a package with its own entries fail'
 file = 'knip.json'
-find = '"plugins/files": { "entry": ["build/files.ts"] },'
-replace = '"plugins/files": { "entry": ["build/files.ts"], "typescript": {} },'
+find = '"plugins/automation": { "entry": ["test/host.ts"] },'
+replace = '"plugins/automation": { "entry": ["test/host.ts"], "typescript": {} },'
 catcher = { test = 'scripts/knip-rules.test.ts', title = 'passes a type test, and a file only it imports, in a package that knip.json gives entries of its own' }
 
 [[mutant]]

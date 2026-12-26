@@ -21,8 +21,8 @@ import {
   runLifecycle,
 } from "./lifecycle/commands.ts";
 import { ExitWith, targetOf } from "./lifecycle/target.ts";
+import { release, versionOf } from "./release.ts";
 import { update } from "./update/update.ts";
-import { version } from "./version.ts";
 
 const pathFlag = (name: string, description: string) =>
   Flag.String(name).pipe(
@@ -43,7 +43,7 @@ const commands = <A, C, E, R>(
   checkout: Flag.Flag<C>,
   run: {
     readonly daemon: (home: A) => Effect.Effect<void, E, R>;
-    readonly version: Effect.Effect<void>;
+    readonly version: Effect.Effect<void, E, R>;
     readonly lifecycle: (command: Lifecycle, home: A) => Effect.Effect<void, E, R>;
     readonly update: (home: A, checkout: C) => Effect.Effect<void, E, R>;
   },
@@ -76,12 +76,12 @@ const Home = GlobalFlag.Setting("home")({ flag: homeFlag });
 const daemon = (home: string) =>
   Effect.promise(() => import("@usepico/daemon")).pipe(
     Effect.onError(reported),
-    Effect.flatMap((Daemon) => Daemon.daemon(home)),
+    Effect.flatMap((Daemon) => Daemon.daemon(home, release)),
   );
 
 const runtime = commands(Home, checkoutFlag, {
   daemon,
-  version: Console.log(version),
+  version: Effect.flatMap(versionOf(release), Console.log),
   lifecycle: runLifecycle,
   update: (home, checkout) =>
     Effect.flatMap(targetOf(home, "update"), (target) => update(target, checkout)),
@@ -101,21 +101,25 @@ const parsed = commands(MaybeHome, Flag.optional(checkoutFlag), {
   Command.withGlobalFlags([GlobalFlag.Setting("help")({ flag: GlobalFlag.Help.flag }), MaybeHome]),
 );
 
-const usageErrors = Command.run(parsed, { version }).pipe(
-  Effect.catchIf(
-    (error) => error._tag === "ShowHelp" && error.errors.length === 0,
-    () => Effect.void,
-  ),
-  Effect.provideService(CliOutput.Presenter, {
-    present: (event) =>
-      event._tag === "InvalidInvocation" ? CliOutput.defaultPresenter.present(event) : Effect.void,
-  }),
-  Effect.provideService(CliConfig.CliConfig, CliConfig.make({ builtIns: [] })),
-);
+const usageErrors = (version: string) =>
+  Command.run(parsed, { version }).pipe(
+    Effect.catchIf(
+      (error) => error._tag === "ShowHelp" && error.errors.length === 0,
+      () => Effect.void,
+    ),
+    Effect.provideService(CliOutput.Presenter, {
+      present: (event) =>
+        event._tag === "InvalidInvocation"
+          ? CliOutput.defaultPresenter.present(event)
+          : Effect.void,
+    }),
+    Effect.provideService(CliConfig.CliConfig, CliConfig.make({ builtIns: [] })),
+  );
 
-const run = Command.run(runtime, { version }).pipe(
-  Effect.provideService(CliConfig.CliConfig, CliConfig.make({ builtIns: [GlobalFlag.Help] })),
-);
+const run = (version: string) =>
+  Command.run(runtime, { version }).pipe(
+    Effect.provideService(CliConfig.CliConfig, CliConfig.make({ builtIns: [GlobalFlag.Help] })),
+  );
 
 const teardown: Runtime.Teardown = (exit, onExit) => {
   const failure = Exit.isFailure(exit) ? Cause.squash(exit.cause) : undefined;
@@ -127,9 +131,8 @@ const teardown: Runtime.Teardown = (exit, onExit) => {
 };
 
 BunRuntime.runMain(
-  Effect.andThen(usageErrors, run).pipe(
-    Effect.provide(BunServices.layer),
-    Effect.provideService(Logger.LogToStderr, true),
-  ),
+  Effect.flatMap(versionOf(release), (version) =>
+    Effect.andThen(usageErrors(version), run(version)),
+  ).pipe(Effect.provide(BunServices.layer), Effect.provideService(Logger.LogToStderr, true)),
   { disableErrorReporting: true, teardown },
 );

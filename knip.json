@@ -17,17 +17,11 @@
     },
     "packages/kernel": { "entry": ["demo/{boot,call}.ts", "test/copied.ts"] },
     "packages/runtime": {
-      "entry": [
-        "src/main.ts",
-        "test/{daemon-fails-to-load,demo,demo-disk-plugins,demo-shell,record-outgoing}.ts"
-      ]
+      "entry": ["src/main.ts", "test/{daemon-fails-to-load,demo-shell,record-outgoing}.ts"]
     },
     "plugins/*": { "entry": [] },
     "plugins/automation": { "entry": ["test/host.ts"] },
     "plugins/automation-tools": { "entry": ["test/host.ts"] },
-    "plugins/files": { "entry": ["build/files.ts"] },
-    "plugins/pi": { "entry": ["build/files.ts"] },
-    "plugins/repl": { "entry": ["build/files.ts"] },
     "plugins/ui/desktop": {
       "entry": ["src/main/main.ts", "src/page/page.ts", "test/electron-main.ts"]
     },

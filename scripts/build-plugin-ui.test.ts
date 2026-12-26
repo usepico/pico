@@ -1,16 +1,5 @@
-import {
-  appendFileSync,
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildPlugin } from "./build-plugin.ts";
 import { out, repo, roots, tempPackage } from "./test/plugin-package.ts";
@@ -113,18 +102,6 @@ describe("buildPlugin with a ./ui export", () => {
     const changed = await buildPlugin(pkg, dir);
     expect(changed.version).not.toBe(first.version);
     expect(readFileSync(join(changed.dir, "dist", "ui.js"), "utf8")).toContain('"Notes"');
-  }, 60_000);
-
-  it("builds a new version when a module only the ./ui export imports, where bun leaves it out of the bundle, changes", async () => {
-    const dir = out();
-    const pkg = withUi({
-      "src/title.ts":
-        'export const title = "Todo";\nif (false) Object.assign(globalThis, { load: () => import("./dead.ts") });\n',
-      "src/dead.ts": 'export const dead = "one";\n',
-    });
-    const first = await buildPlugin(pkg, dir);
-    writeFileSync(join(pkg, "src", "dead.ts"), 'export const dead = "two";\n');
-    expect((await buildPlugin(pkg, dir)).version).not.toBe(first.version);
   }, 60_000);
 
   const importing = (module: string) =>
@@ -301,66 +278,6 @@ describe("buildPlugin with CSS Modules in its ./ui export", () => {
     const changed = await buildPlugin(pkg, dir);
     expect(changed.version).not.toBe(first.version);
     expect((await stylesheetOf(changed.dir)).css).toContain("var(--destructive)");
-  }, 60_000);
-
-  // This repo's node_modules, with lightningcss copied and its version set to version.
-  const withLightningcss = (version: string) => (to: string) => {
-    const real = realpathSync(join(repo, "node_modules", "lightningcss"));
-    mkdirSync(to);
-    for (const from of [dirname(real), join(repo, "node_modules")])
-      for (const name of readdirSync(from))
-        if (name !== "lightningcss" && !existsSync(join(to, name)))
-          symlinkSync(join(from, name), join(to, name));
-    for (const each of readdirSync(real, { recursive: true, withFileTypes: true })) {
-      const at = join(to, "lightningcss", relative(real, join(each.parentPath, each.name)));
-      if (each.isDirectory()) mkdirSync(at, { recursive: true });
-      else {
-        mkdirSync(dirname(at), { recursive: true });
-        copyFileSync(join(each.parentPath, each.name), at);
-      }
-    }
-    const manifest = join(to, "lightningcss", "package.json");
-    writeFileSync(
-      manifest,
-      JSON.stringify({ ...JSON.parse(readFileSync(manifest, "utf8")), version }),
-    );
-  };
-
-  // A copy of these scripts, depth directories down, whose CSS compiler ends with change and whose
-  // node_modules is this repo's or the one modules makes.
-  const builderCopy = ({
-    change = "",
-    depth = 0,
-    modules = (to: string) => symlinkSync(join(repo, "node_modules"), to),
-  }: {
-    readonly change?: string;
-    readonly depth?: number;
-    readonly modules?: (to: string) => void;
-  } = {}) => {
-    const root = join(out(), ...Array.from({ length: depth }, (_, at) => `level-${at}`));
-    for (const dir of ["scripts", "scripts/bundle", "plugins/ui/page/scripts"]) {
-      mkdirSync(join(root, dir), { recursive: true });
-      for (const file of readdirSync(join(repo, dir)).filter((name) => name.endsWith(".ts")))
-        copyFileSync(join(repo, dir, file), join(root, dir, file));
-    }
-    modules(join(root, "node_modules"));
-    appendFileSync(join(root, "scripts", "bundle", "ui-css.ts"), change);
-    return join(root, "scripts", "build-plugin.ts");
-  };
-
-  it("builds the same version from copies of the same scripts at any depth, and a new one when the CSS compiler or the version of lightningcss changes", async () => {
-    const pkg = styled({ "src/a.module.css": ".row { color: var(--primary); }" });
-    const versionBy = async (builder: string): Promise<string> =>
-      (await import(builder))
-        .buildPlugin(pkg, out())
-        .then(({ version }: { version: string }) => version);
-    const first = await versionBy(builderCopy());
-    expect(await versionBy(builderCopy({ depth: 3 }))).toBe(first);
-    expect(await versionBy(builderCopy({ modules: withLightningcss("1.33.0") }))).toBe(first);
-    expect(await versionBy(builderCopy({ change: "\nexport const another = 1;\n" }))).not.toBe(
-      first,
-    );
-    expect(await versionBy(builderCopy({ modules: withLightningcss("1.33.1") }))).not.toBe(first);
   }, 60_000);
 
   it.each([

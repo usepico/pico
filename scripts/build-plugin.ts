@@ -1,31 +1,27 @@
 import { createHash } from "node:crypto";
 import {
-  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
   renameSync,
-  statSync,
   writeFileSync,
 } from "node:fs";
 import { isBuiltin } from "node:module";
-import { dirname, isAbsolute, join, normalize, relative, resolve, sep } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { parse } from "@babel/parser";
 import { traverseFast } from "@babel/types";
 import { effectImport, effectOfTheWindow } from "../plugins/ui/page/scripts/shared-effect.ts";
-import {
-  digestOf,
-  loadRecorder,
-  manifest,
-  sharedImport,
-  snapshotOf,
-  sourcesOf,
-  unchangedSince,
-} from "./bundle/bundle-inputs.ts";
 import { moduleCss, withStylesheet } from "./bundle/ui-css-bundle.ts";
+
+const sharedImport = /^(?:effect|@usepico\/kernel-api)(?:\/|$)/u;
+
+export const manifest = (
+  file: string,
+): { readonly name?: unknown; readonly [key: string]: unknown } =>
+  JSON.parse(readFileSync(file, "utf8"));
 
 // Every import of effect or @usepico/kernel-api, including kernel-api's own imports of effect, resolves
 // from the plugin's directory, so the bundle holds one copy of each. A browser bundle leaves effect to
@@ -91,49 +87,10 @@ const outsideTheBundle = (
 const entry = "dist/index.js";
 const uiEntry = "dist/ui.js";
 
-interface Added {
-  readonly path: string;
-  readonly from: string;
-}
-
-// A package lists the files it needs beside its bundle through the module its package.json names in
-// pico.files, whose files() maps each path in the version directory to the file to copy there.
-const addedFiles = async (dir: string, pico: unknown): Promise<ReadonlyArray<Added>> => {
-  const hook =
-    typeof pico === "object" && pico !== null && "files" in pico ? pico.files : undefined;
-  if (hook === undefined) return [];
-  if (typeof hook !== "string") throw new Error(`${dir}/package.json: pico.files is not a path`);
-  const { files } = await import(join(dir, hook));
-  if (typeof files !== "function") throw new Error(`${join(dir, hook)} exports no files function`);
-  const listed: unknown = await files({ platform: process.platform, arch: process.arch });
-  if (typeof listed !== "object" || listed === null)
-    throw new Error(`files() of ${join(dir, hook)} returned no map of paths to files`);
-  return Object.entries(listed)
-    .map(([path, from]) => {
-      const inside = normalize(path);
-      if (
-        isAbsolute(path) ||
-        inside.startsWith("..") ||
-        inside === "package.json" ||
-        inside.startsWith(normalize(`${dirname(entry)}/`))
-      )
-        throw new Error(
-          `files() of ${join(dir, hook)} names ${path}, which the build owns or is outside the version directory`,
-        );
-      if (typeof from !== "string" || !existsSync(from))
-        throw new Error(
-          `files() of ${join(dir, hook)} maps ${path} to ${String(from)}, which does not exist`,
-        );
-      return { path: inside, from };
-    })
-    .toSorted((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-};
-
 const bundled = async (
   { name, dir }: { readonly name: string; readonly dir: string },
   main: string,
   target: "bun" | "browser",
-  plugins: ReadonlyArray<Bun.BunPlugin>,
 ) => {
   const show = shownFrom(dir);
   const failed = (messages: ReadonlyArray<string>) =>
@@ -151,7 +108,6 @@ const bundled = async (
     plugins: [
       ...(target === "browser" ? [effectOfTheWindow(dir)] : []),
       oneCopyFrom(dir),
-      ...plugins,
       ...(target === "browser" ? [moduleCss(name, show, sheets)] : []),
     ],
   }).catch((error: unknown) => {
@@ -195,75 +151,30 @@ const planOf = (dir: string) => {
     main: join(dir, main),
     ui: ui === undefined ? undefined : join(dir, ui),
     pkg,
-    hook: source.pico,
   };
 };
 
-// A source that changes while bun builds would leave the bundle of the old one under the new one's
-// version, so the build runs again until the sources read the same before and after it.
-const builtStable = async (dir: string) => {
-  for (let attempt = 1; attempt <= 3; attempt += 1) {
-    const { name, main, ui, pkg, hook } = planOf(dir);
-    const sources = () =>
-      [main, ...(ui === undefined ? [] : [ui])].flatMap((file) => sourcesOf(file, dir));
-    const before = snapshotOf(sources(), dir);
-    const { plugin, loaded, read } = loadRecorder();
-    const code = await bundled({ name, dir }, main, "bun", [plugin]);
-    const uiCode =
-      ui === undefined ? undefined : await bundled({ name, dir }, ui, "browser", [plugin]);
-    const added = await addedFiles(dir, hook);
-    const after = snapshotOf([...sources(), ...loaded], dir);
-    if (unchangedSince(before, read, after))
-      return { pkg, code, uiCode, added, inputs: digestOf(after, dir) };
-  }
-  throw new Error(`${dir} changed each time it was built; build it again`);
+// The front end a package's ./ui export names, as one browser module.
+export const buildUi = async (packageDir: string) => {
+  const dir = resolve(packageDir);
+  const { name, ui } = planOf(dir);
+  if (ui === undefined) throw new Error(`${dir}/package.json exports no "./ui" entry`);
+  return bundled({ name, dir }, ui, "browser");
 };
 
-// The package a file under node_modules belongs to, by name and version, which also name the files
-// it loads at run time, such as lightningcss's native binding.
-const packageOf = (file: string): string => {
-  for (let dir = dirname(file); ; dir = dirname(dir)) {
-    const json = join(dir, "package.json");
-    const { name, version } = existsSync(json) ? manifest(json) : {};
-    if (typeof name === "string" && typeof version === "string") return `${name}@${version}`;
-    if (dirname(dir) === dir) throw new Error(`${file} is in no package with a name and version`);
-  }
-};
-
-// This script and every module it imports: those of this checkout by path from its root and content,
-// and the packages under node_modules by name and version, so a copy anywhere gives the same digest.
-const builderDigest = () => {
-  const root = realpathSync(join(import.meta.dirname, ".."));
-  const identities = new Set(
-    sourcesOf(import.meta.filename, root).map((each) => {
-      const file = realpathSync(each);
-      return file.includes(`${sep}node_modules${sep}`)
-        ? packageOf(file)
-        : `${relative(root, file)}\0${createHash("sha256").update(readFileSync(file)).digest("hex")}`;
-    }),
-  );
-  return createHash("sha256")
-    .update([...identities].toSorted().join("\0\0"))
-    .digest("hex");
-};
-
+// Builds a package into <out>/<version>/, which its content names.
 export const buildPlugin = async (
   packageDir: string,
   out: string,
 ): Promise<{ readonly version: string; readonly dir: string }> => {
   const dir = resolve(packageDir);
-  const { pkg, code, uiCode, added, inputs } = await builtStable(dir);
-  // The version names what the bundle is built from: bun, the code that builds it, the sources, the
-  // package.json files and configs bun compiles them with, and the files beside it with their modes.
-  const hash = createHash("sha256")
-    .update(`${Bun.version}\0`)
-    .update(builderDigest())
-    .update(pkg)
-    .update(inputs);
-  for (const { path, from } of added)
-    hash.update(`\0${path}\0${statSync(from).mode & 0o777}\0`).update(readFileSync(from));
-  const version = hash.digest("hex");
-  const versionDir = join(resolve(out), version.slice(0, 12));
+  const { name, main, ui, pkg } = planOf(dir);
+  const code = await bundled({ name, dir }, main, "bun");
+  const uiCode = ui === undefined ? undefined : await bundled({ name, dir }, ui, "browser");
+  const hash = createHash("sha256").update(pkg).update(code);
+  if (uiCode !== undefined) hash.update("\0").update(uiCode);
+  const version = hash.digest("hex").slice(0, 12);
+  const versionDir = join(resolve(out), version);
   if (!existsSync(versionDir)) {
     mkdirSync(resolve(out), { recursive: true });
     const temp = mkdtempSync(join(resolve(out), ".build-"));
@@ -271,13 +182,9 @@ export const buildPlugin = async (
     writeFileSync(join(temp, entry), code);
     if (uiCode !== undefined) writeFileSync(join(temp, uiEntry), uiCode);
     writeFileSync(join(temp, "package.json"), pkg);
-    for (const { path, from } of added) {
-      mkdirSync(dirname(join(temp, path)), { recursive: true });
-      copyFileSync(from, join(temp, path));
-    }
     renameSync(temp, versionDir);
   }
-  return { version: version.slice(0, 12), dir: versionDir };
+  return { version, dir: versionDir };
 };
 
 if (import.meta.main) {

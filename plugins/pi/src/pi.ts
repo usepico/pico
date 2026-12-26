@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 // environment when it loads, and deletes the variables it deems unsafe; every process the daemon
 // starts would inherit the change. pico/pi loads pi here alone and puts the environment back.
 // pi-natives, which loads its addon as its module evaluates, deletes the older versions it finds in
-// PI_NATIVES_DIR, ~/.omp/natives by default; the plugin points it at the addon's own directory.
+// PI_NATIVES_DIR, ~/.omp/natives by default; the plugin points it at a directory that never exists.
 const load = async () => {
   const before: Readonly<Record<string, string | undefined>> = { ...Bun.env };
   Bun.env.PI_NATIVES_DIR = Bun.fileURLToPath(new URL("../native", import.meta.url));

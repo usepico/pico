@@ -46,6 +46,7 @@ impl Sandbox {
             format!(
                 "#!/bin/sh\nprintf '%s' \"$$\" > '{dir}/pid'\nprintf '%s\\0' \"$@\" > '{dir}/argv'\n\
                  printf '%s' \"${{PICO_LAUNCHER-unset}}\" > '{dir}/launcher'\n\
+                 printf '%s' \"$BUN_RUNTIME_TRANSPILER_CACHE_PATH\" > '{dir}/cache'\n\
                  echo 'fake stdout'\necho 'fake stderr' >&2\nexit {code}\n",
                 dir = dir.display()
             ),
@@ -86,15 +87,28 @@ impl Drop for Sandbox {
     }
 }
 
+// The arguments main.ts gets, after the ones that have Bun run it from its release.
 fn argv(home: &Path, version: &str) -> Option<Vec<OsString>> {
-    let bytes = fs::read(home.join("versions").join(version).join("argv")).ok()?;
+    let release = home.join("versions").join(version);
+    let bytes = fs::read(release.join("argv")).ok()?;
     let bytes = bytes.strip_suffix(&[0]).unwrap_or(&bytes);
-    Some(
-        bytes
-            .split(|byte| *byte == 0)
-            .map(|arg| OsString::from_vec(arg.to_vec()))
-            .collect(),
-    )
+    let args: Vec<OsString> = bytes
+        .split(|byte| *byte == 0)
+        .map(|arg| OsString::from_vec(arg.to_vec()))
+        .collect();
+    let (bun, main) = args.split_at(4);
+    let release = release.display();
+    assert_eq!(
+        bun,
+        [
+            "--no-env-file".to_owned(),
+            format!("--config={release}/bunfig.toml"),
+            format!("--tsconfig-override={release}/tsconfig.json"),
+            format!("{release}/packages/runtime/src/main.ts"),
+        ]
+        .map(OsString::from)
+    );
+    Some(main.to_vec())
 }
 
 // What the runtime got in PICO_LAUNCHER, "unset" when it got no such variable.
@@ -157,6 +171,25 @@ fn the_current_version_runs_with_the_home_and_the_arguments_and_its_output_and_e
     assert_eq!(
         argv(&home, "v1"),
         Some(with_home(&home, &["plugins", "list"]))
+    );
+}
+
+#[test]
+fn the_runtime_keeps_its_transpile_cache_in_the_home() {
+    let sandbox = Sandbox::new("cache");
+    let home = sandbox.installed("h", "v1");
+    let output = sandbox
+        .pico()
+        .env("BUN_RUNTIME_TRANSPILER_CACHE_PATH", sandbox.path("else"))
+        .arg("--home")
+        .arg(&home)
+        .output()
+        .unwrap();
+
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(
+        fs::read_to_string(home.join("versions/v1/cache")).unwrap(),
+        home.join("cache/transpiled").to_str().unwrap()
     );
 }
 

@@ -3,8 +3,8 @@ import * as FileSystem from "effect/FileSystem";
 import * as Formatter from "effect/Formatter";
 import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
-import { BadConfig } from "./bad-config.ts";
-import { parsedJson } from "./parsed-json.ts";
+import { BadConfig } from "../bad-config.ts";
+import { parsedJson } from "../parsed-json.ts";
 
 export type Installed = ReadonlyMap<string, string>;
 

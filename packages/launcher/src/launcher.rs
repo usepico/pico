@@ -3,6 +3,7 @@ use std::{
     ops::ControlFlow::{self, Break, Continue},
     path::PathBuf,
     sync::mpsc::{self, Receiver, Sender},
+    thread,
     time::{Duration, Instant},
 };
 
@@ -15,7 +16,7 @@ use crate::{
     lock,
     policy::{Backoff, Timing},
     record::{self, DaemonFacts, Record},
-    signals, versions,
+    release, signals, versions,
 };
 
 const MAX_ATTEMPTS: u32 = 3;
@@ -207,10 +208,18 @@ impl Launcher {
         Ok(pick)
     }
 
+    // The files go on a thread, so neither the lock of launch.json nor the next daemon waits for them.
     fn sweep(&self, state: &State) {
-        for error in versions::sweep(&self.home, state) {
+        for error in versions::retire(&self.home, state) {
             self.output.note(format!("pico-launcher: {error}"));
         }
+        let home = Home::new(self.home.root().to_owned());
+        let notes = self.output.notes();
+        thread::spawn(move || {
+            for error in versions::finish_removals(&home) {
+                notes.note(format!("pico-launcher: {error}"));
+            }
+        });
     }
 
     fn spawn(&mut self) -> ControlFlow<u8, Phase> {
@@ -229,9 +238,9 @@ impl Launcher {
             Err(error) => return Continue(self.retry_later(&error.to_string())),
         };
         self.launches += 1;
-        let program = self.home.runtime(&version);
+        let release = self.home.version(&version);
         match Daemon::spawn(
-            &program,
+            &release,
             self.home.root(),
             self.launches,
             &self.events,
@@ -262,7 +271,10 @@ impl Launcher {
             }
             Err(error) => {
                 self.log(&version, &Entry::SpawnFailed { attempt });
-                let why = format!("could not start {}: {error}", program.display());
+                let why = format!(
+                    "could not start {}: {error}",
+                    release::runtime(&release).display()
+                );
                 if is_last(attempt) {
                     self.output.note(format!("pico-launcher: {why}"));
                     return self.roll_back_now();

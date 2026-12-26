@@ -469,3 +469,10 @@ file = 'packages/launcher/src/launcher.rs'
 find = 'self.stop(exit::FAILURE);'
 replace = 'self.stop(exit::OK);'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_launcher_that_cannot_update_its_record_stops_and_exits_1_instead_of_reporting_a_daemon_that_is_gone' }
+
+[[mutant]]
+id = 'a runtime that cannot start is reported by its release'
+file = 'packages/launcher/src/launcher.rs'
+find = 'release::runtime(&release).display()'
+replace = 'release.display()'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_runtime_that_cannot_start_is_logged_and_retried_after_the_backoff' }

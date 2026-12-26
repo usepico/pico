@@ -84,11 +84,35 @@ export const requirer = { package: "@usepico/test-requirer", definition: require
 export const statuses = (report: Host.Report["Service"]) =>
   Object.fromEntries(report.plugins.map((row) => [row.package, row.status]));
 
+export const fixture = (name: string) => `${import.meta.dirname}/fixtures/${name}`;
+
+// A release with nothing but plugins/, which holds each package under its name there.
+const releaseWith = (packages: Readonly<Record<string, string>>) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const release = yield* fs.makeTempDirectoryScoped();
+    yield* fs.makeDirectory(`${release}/plugins`);
+    for (const [name, dir] of Object.entries(packages))
+      yield* fs.symlink(dir, `${release}/plugins/${name}`);
+    return release;
+  }).pipe(Effect.provide(BunFileSystem.layer));
+
 export const booted = (
   home: string,
   plugins: ReadonlyArray<Host.HostPlugin>,
-  homedir = `${home}/homedir`,
-) => Layer.build(Host.layer({ home, homedir, plugins })).pipe(Effect.provide(BunFileSystem.layer));
+  options: { readonly homedir?: string; readonly own?: Readonly<Record<string, string>> } = {},
+) =>
+  Effect.flatMap(releaseWith(options.own ?? {}), (release) =>
+    Layer.build(
+      Host.layer({ home, homedir: options.homedir ?? `${home}/homedir`, release, plugins }),
+    ),
+  ).pipe(Effect.provide(BunFileSystem.layer));
 
-export const reportOf = (home: string, plugins: ReadonlyArray<Host.HostPlugin>) =>
-  Effect.scoped(Effect.map(booted(home, plugins), (context) => Context.get(context, Host.Report)));
+export const reportOf = (
+  home: string,
+  plugins: ReadonlyArray<Host.HostPlugin>,
+  own: Readonly<Record<string, string>> = {},
+) =>
+  Effect.scoped(
+    Effect.map(booted(home, plugins, { own }), (context) => Context.get(context, Host.Report)),
+  );

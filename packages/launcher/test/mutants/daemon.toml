@@ -101,7 +101,7 @@ catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'exit_0_64_and
 [[mutant]]
 id = 'a note waits for the launcher stderr'
 file = 'packages/launcher/src/daemon.rs'
-find = 'let _ = self.notes.try_send((self.forwarder(), line + "\n"));'
+find = 'let _ = self.queue.try_send((self.forwarder(), line + "\n"));'
 replace = 'eprintln!("{line}");'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_launcher_whose_stderr_nobody_reads_still_kills_a_silent_daemon_and_stops' }
 

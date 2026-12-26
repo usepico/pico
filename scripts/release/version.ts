@@ -1,12 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { parseArgs } from "node:util";
-import * as Effect from "effect/Effect";
-import * as Fiber from "effect/Fiber";
-
-const repoRoot = dirname(import.meta.dirname);
+import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
+import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 
 const git = (root: string, args: ReadonlyArray<string>): Buffer => {
   const run = spawnSync("git", args, { cwd: root, maxBuffer: 1024 ** 3 });
@@ -17,17 +12,39 @@ const git = (root: string, args: ReadonlyArray<string>): Buffer => {
   return run.stdout;
 };
 
-// git lists an untracked nested repository as its directory, whose files it does not look into.
-const nestedFiles = (top: string, dir: string): ReadonlyArray<string> =>
-  readdirSync(join(top, dir), { withFileTypes: true }).flatMap((entry) =>
-    entry.name === ".git"
-      ? []
-      : entry.isDirectory()
-        ? nestedFiles(top, `${dir}${entry.name}/`)
-        : entry.isFile() || entry.isSymbolicLink()
-          ? [`${dir}${entry.name}`]
-          : [],
+const unignored = ["--cached", "--others", "--exclude-standard"];
+
+// git lists an untracked nested repository as its directory, whose files only a git run there lists.
+const listed = (top: string, args: ReadonlyArray<string>): ReadonlyArray<string> =>
+  git(top, ["ls-files", "-z", ...args])
+    .toString()
+    .split("\0")
+    .filter((path) => path !== "")
+    .flatMap((path) =>
+      path.endsWith("/")
+        ? listed(join(top, path), unignored).map((file) => `${path}${file}`)
+        : [path],
+    );
+
+// git's files and those it would add, without what an install put into a nested repository.
+export const checkoutFiles = (root: string): ReadonlyArray<string> =>
+  listed(root, unignored).filter(
+    (path) => !path.split("/").includes("node_modules") && existsSync(join(root, path)),
   );
+
+const realPathOf = (path: string): string =>
+  existsSync(path) ? realpathSync(path) : join(realPathOf(dirname(path)), basename(path));
+
+// Why nothing may be written into dir while root is read, if git would count it as a change of root.
+export const countedAsChange = (root: string, dir: string): string | undefined => {
+  const top = realpathSync(root);
+  const path = relative(top, realPathOf(dir));
+  if (path === ".." || path.startsWith(`..${sep}`) || isAbsolute(path)) return undefined;
+  const ignored = spawnSync("git", ["check-ignore", "--quiet", "--", `${path}/`], { cwd: top });
+  return ignored.status === 0
+    ? undefined
+    : `${dir} is inside the checkout ${root} and git does not ignore it, so a build there would count as a change of the checkout; use a directory outside it, or add this one to .gitignore`;
+};
 
 interface Worktree {
   readonly mode: string;
@@ -84,11 +101,7 @@ const trackedChanges = (top: string): ReadonlyArray<string> => {
 // never share one. diff-index is plumbing: unlike git diff and git status, it never rewrites the index.
 const changesOf = (root: string) => {
   const top = git(root, ["rev-parse", "--show-toplevel"]).toString().trim();
-  const untracked = git(top, ["ls-files", "-z", "--others", "--exclude-standard", "--full-name"])
-    .toString()
-    .split("\0")
-    .filter((path) => path !== "")
-    .flatMap((path) => (path.endsWith("/") ? nestedFiles(top, path) : [path]));
+  const untracked = listed(top, ["--others", "--exclude-standard", "--full-name"]);
   const paths = [...new Set([...trackedChanges(top), ...untracked])].toSorted();
   if (paths.length === 0) return undefined;
   const hash = createHash("sha256");
@@ -100,46 +113,8 @@ const changesOf = (root: string) => {
   return hash.digest("hex").slice(0, 12);
 };
 
-export const runtimeVersion = (root: string): string => {
+export const releaseVersion = (root: string): string => {
   const sha = git(root, ["rev-parse", "HEAD"]).toString().trim().slice(0, 12);
   const changes = changesOf(root);
   return changes === undefined ? sha : `${sha}-dirty-${changes}`;
 };
-
-const alive = (pid: number) => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return (error as { code?: unknown }).code !== "ESRCH";
-  }
-};
-
-// A caller that names itself in PICO_BUILD_PARENT removes its build directory, and its next run
-// removes a killed run's; a build that outlives its caller stops before it writes into one again.
-const stopWithParent = (parent: number) =>
-  Effect.gen(function* () {
-    while (alive(parent)) yield* Effect.sleep("200 millis");
-    process.exit(1);
-  });
-
-if (import.meta.main) {
-  const parent = Number(process.env.PICO_BUILD_PARENT);
-  const watch = Number.isInteger(parent) && parent > 0;
-  if (watch && !alive(parent)) process.exit(1);
-  const watcher = watch ? Effect.runFork(stopWithParent(parent)) : undefined;
-  const { values } = parseArgs({
-    options: { outfile: { type: "string", default: join(repoRoot, "dist", "pico-runtime") } },
-  });
-  const outfile = resolve(values.outfile);
-  mkdirSync(dirname(outfile), { recursive: true });
-  // bun build writes a temporary file into the working directory, so the build runs beside the output.
-  process.chdir(dirname(outfile));
-  await Bun.build({
-    entrypoints: [join(repoRoot, "packages", "runtime", "src", "main.ts")],
-    compile: { outfile, autoloadDotenv: false, autoloadBunfig: false },
-    define: { PICO_RUNTIME_VERSION: JSON.stringify(runtimeVersion(repoRoot)) },
-  }).finally(() =>
-    watcher === undefined ? undefined : Effect.runPromise(Fiber.interrupt(watcher)),
-  );
-}

@@ -1,5 +1,5 @@
 # @usepico/runtime
 
-Runs the daemon, starts, stops and reports on a home's pico, and builds pico from a checkout, stages it and restarts the home's pico, all as the `pico-runtime` binary.
+Runs the daemon, starts, stops and reports on a home's pico, and builds a release from a checkout, stages it and restarts the home's pico, all from the source in the release it is part of.
 
-Owns: the `pico-runtime` command line, and `logs/launcher.log` in the home, the output of the launcher and the daemon.
+Owns: the command line behind `pico`, and `release.json`, which holds a release's version, and `logs/launcher.log` in the home, the output of the launcher and the daemon.

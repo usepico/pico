@@ -68,3 +68,10 @@ file = 'scripts/bundle/ui-css.ts'
 find = '      return supportsDeclarations(condition.value);'
 replace = '      return [];'
 catcher = { test = 'scripts/bundle/ui-css.test.ts', title = 'refuses CSS with a named color in an @supports condition inside not and or, naming the file, the line and the rule' }
+
+[[mutant]]
+id = 'ui-css: a module lists its classes in the order lightningcss gives them'
+file = 'scripts/bundle/ui-css.ts'
+find = '.toSorted(([a], [b]) => (a < b ? -1 : 1))'
+replace = ''
+catcher = { test = 'scripts/bundle/ui-css.test.ts', title = 'lists the classes by name, so the same CSS always gives the same module' }

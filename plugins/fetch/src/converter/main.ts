@@ -22,18 +22,16 @@ const output = ({ main, whole }: Converted) => {
 
 // Converts stdin, whose first line is the URL, to stdout: `<html|json> <pid of pico>`. Other users of
 // the machine can list a process's arguments.
-export const main = async () => {
-  const [kind, pico] = process.argv.slice(2);
-  endWith(Number(pico));
-  const input = await Bun.stdin.text();
-  const start = input.indexOf("\n");
-  const [url, source] = [input.slice(0, start), input.slice(start + 1)];
-  try {
-    const converted = kind === "json" ? { main: indented(source) } : markdownOf(source, url);
-    await Bun.write(Bun.stdout, output(converted));
-    process.exit(0);
-  } catch (error) {
-    await Bun.write(Bun.stderr, error instanceof Error ? error.message : String(error));
-    process.exit(1);
-  }
-};
+const [kind, pico] = process.argv.slice(2);
+endWith(Number(pico));
+const input = await Bun.stdin.text();
+const start = input.indexOf("\n");
+const [url, source] = [input.slice(0, start), input.slice(start + 1)];
+try {
+  const converted = kind === "json" ? { main: indented(source) } : markdownOf(source, url);
+  await Bun.write(Bun.stdout, output(converted));
+  process.exit(0);
+} catch (error) {
+  await Bun.write(Bun.stderr, error instanceof Error ? error.message : String(error));
+  process.exit(1);
+}

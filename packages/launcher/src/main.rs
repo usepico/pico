@@ -11,7 +11,7 @@ mod versions;
 use std::process::ExitCode;
 
 use args::Command;
-use pico_launcher::{exit, home, launch_json, lock, record, status};
+use pico_launcher::{exit, home, launch_json, lock, record, release, status};
 
 fn main() -> ExitCode {
     let code = match args::parse(std::env::args_os().skip(1)) {

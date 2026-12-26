@@ -10,7 +10,6 @@ import {
   processesOf,
   withoutPids,
 } from "../../test/lifecycle-process.ts";
-import { withFirstParty } from "../../test/first-party.ts";
 import { exists, finished, spawned, tempDir, writeFile } from "../../test/runtime-process.ts";
 
 const running = [
@@ -24,7 +23,6 @@ const running = [
 const lifecycle = (pluginServer: "on" | "off") =>
   Effect.gen(function* () {
     const { root, home, binaries, run: inHome, status: now } = yield* homeWith(built);
-    yield* withFirstParty(home);
     if (pluginServer === "off")
       yield* writeFile(`${home}/user/pico.toml`, '[plugins."@usepico/server"]\nenabled = false\n');
     const env = { PATH: yield* pathWithServiceManagers(root) };

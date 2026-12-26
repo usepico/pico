@@ -46,20 +46,6 @@ replace = ''
 catcher = { test = 'plugins/pi/src/model-call/provider.test.ts', title = 'replays a reply to the model that wrote it with its signed thinking' }
 
 [[mutant]]
-id = 'models: the api entry loads pi, so plugins that import it load pi-natives from their own bundles'
-file = 'plugins/models/src/model.ts'
-find = '''
-import * as Schema from "effect/Schema";
-'''
-replace = '''
-import * as Schema from "effect/Schema";
-import * as Effect from "effect/Effect";
-import { pi } from "../../pi/src/pi.ts";
-export const loaded = Effect.runPromise(pi);
-'''
-catcher = { test = 'packages/runtime/src/compiled.large.test.ts', harness = 'vitest-large', title = "the compiled pico-runtime > built from this checkout, on a home with this checkout's plugins, answers input sent through pico/server with a reply of the model pico/models calls, and the transcript holds the input, the model's result and the run's end" }
-
-[[mutant]]
 id = "models: check's answer has no room for an unknown context window"
 file = 'plugins/models/src/api.ts'
 find = 'contextWindow: Schema.NullOr(Schema.Finite).annotate({'

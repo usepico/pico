@@ -19,13 +19,11 @@ import {
   tempDir,
   writeFile,
 } from "../test/runtime-process.ts";
-import { report, withFirstParty } from "../test/first-party.ts";
+import { report } from "../test/first-party.ts";
 import { authFile, CODEX_CLIENT_VERSION } from "@usepico/pi/testing";
 
-// The daemon on a home with this checkout's plugins installed, unless the home has plugins already.
 const started = (root: string, home: string) =>
   Effect.gen(function* () {
-    if (!(yield* exists(`${home}/plugins`))) yield* withFirstParty(home);
     const daemon = yield* spawned({ args: ["--home", home, "daemon"], root });
     yield* daemon.ready;
     return daemon;
@@ -50,30 +48,7 @@ const listed = { _tag: "Success", output: [] };
 
 describe("pico-runtime daemon", () => {
   it.live(
-    "boots an empty home with pico/daemon alone: prints its report and the ready line, writes no daemon.json and no plugins.json, and a client finds no pico/server",
-    () =>
-      Effect.gen(function* () {
-        const root = yield* tempDir;
-        const home = `${root}/home`;
-        const daemon = yield* spawned({ args: ["--home", home, "daemon"], root });
-        yield* daemon.ready;
-        expect(daemon.stdout().split("\n")).toEqual([
-          expect.stringMatching(/^@usepico\/daemon +pico\/daemon +on$/u),
-          "pico-daemon ready",
-          "",
-        ]);
-        expect(yield* exists(`${home}/state/daemon.json`)).toBe(false);
-        expect(yield* exists(`${home}/state/plugins.json`)).toBe(false);
-        expect((yield* notRunning(home)).reason).toStrictEqual({
-          _tag: "NoServerFile",
-          file: serverFile(home),
-        });
-      }),
-    60_000,
-  );
-
-  it.live(
-    "boots a home with this checkout's plugins installed: reports each on but pico/relay, which is off by default, a client finds pico/server through the home's data dir, and creating a session loads pi-natives from pico/pi's own version directory, writing no addon into the home and nothing under ~/.omp",
+    "boots an empty home with pico's own plugins: reports each on but pico/relay, which is off by default, a client finds pico/server through the home's data dir, and creating a session loads pi-natives, writing no addon into the home and nothing under ~/.omp",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
@@ -83,7 +58,8 @@ describe("pico-runtime daemon", () => {
         expect(daemon.stderr()).toContain("pico/transcript set up in");
         const client = yield* clientOf(home);
         expect(yield* client.call("pico/transcript/list", {})).toStrictEqual(listed);
-        expect(yield* exists(`${home}/state/daemon.json`)).toBe(false);
+        expect(yield* entries(home)).toEqual(["data", "state"]);
+        expect(yield* exists(`${home}/state/plugins.json`)).toBe(false);
         expect(yield* created(home, "01KDVDNA006WS0A7AS7VS1T4TR", root)).toStrictEqual(
           createdOutcome,
         );
@@ -116,7 +92,6 @@ describe("pico-runtime daemon", () => {
       Effect.gen(function* () {
         const root = yield* tempDir;
         const home = `${root}/home`;
-        yield* withFirstParty(home);
         yield* writeFile(`${home}/user/pico.toml`, toml);
         const args = ["--home", home, "daemon"];
         const runtime = preloading(recordOutgoing);
@@ -145,7 +120,6 @@ describe("pico-runtime daemon", () => {
       Effect.gen(function* () {
         const root = yield* tempDir;
         const home = `${root}/home`;
-        yield* withFirstParty(home);
         const auth = yield* authFile(`${root}/auth/agent.db`, "key-1", "openai-codex");
         const toml = `[plugins."@usepico/pi"]\nauthFile = "${auth}"\n`;
         yield* writeFile(`${home}/user/pico.toml`, toml);
@@ -432,7 +406,6 @@ describe("pico-runtime daemon", () => {
         ] as const;
         for (const [args, relative] of homes) {
           const home = `${root}/${relative}`;
-          yield* withFirstParty(home);
           const daemon = yield* spawned({ args, root, env });
           yield* daemon.ready;
           const client = yield* clientOf(home);

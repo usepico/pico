@@ -179,10 +179,10 @@ replace = 'Err(_) => return Err(Failure::new(exit::CONFIG, "not installed")),'
 catcher = { test = 'packages/launcher/tests/pico.rs', title = 'a_version_folder_that_cannot_be_searched_exits_1_with_the_os_error' }
 
 [[mutant]]
-id = 'pico passes no --home to the runtime'
+id = 'pico drops its arguments'
 file = 'packages/launcher/src/bin/pico.rs'
-find = 'command.arg("--home").arg(home.root()).args(rest);'
-replace = 'command.args(rest);'
+find = '    command.args(rest);'
+replace = ''
 catcher = { test = 'packages/launcher/tests/pico.rs', title = 'the_current_version_runs_with_the_home_and_the_arguments_and_its_output_and_exit_code_pass_through' }
 
 [[mutant]]

@@ -2,12 +2,6 @@ use std::path::{Component, Path, PathBuf};
 
 use crate::launch_json::Version;
 
-pub const RUNTIME: &str = if cfg!(windows) {
-    "pico-runtime.exe"
-} else {
-    "pico-runtime"
-};
-
 pub struct Home {
     root: PathBuf,
 }
@@ -55,10 +49,6 @@ impl Home {
 
     pub fn version(&self, version: &Version) -> PathBuf {
         self.versions().join(version.as_str())
-    }
-
-    pub fn runtime(&self, version: &Version) -> PathBuf {
-        self.version(version).join(RUNTIME)
     }
 }
 

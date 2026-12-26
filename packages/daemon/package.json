@@ -4,8 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./exit-code": "./src/exit-code.ts",
-    "./loaded-plugins": "./src/loaded-plugins.ts"
+    "./exit-code": "./src/exit-code.ts"
   },
   "dependencies": {
     "@usepico/host": "workspace:*",

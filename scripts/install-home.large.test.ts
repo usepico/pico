@@ -16,8 +16,8 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, describe, expect, it } from "vitest";
-import { runtimeVersion } from "./build-runtime.ts";
-import { replaced, versionOf } from "./install-home.ts";
+import { replaced } from "./install-home.ts";
+import { releaseVersion } from "./release/version.ts";
 
 const repo = join(import.meta.dirname, "..");
 const script = join(import.meta.dirname, "install-home.ts");
@@ -117,22 +117,19 @@ describe("install:home", () => {
     expect(existsSync(join(root, "home"))).toBe(false);
   });
 
-  it("installs pico and pico-launcher into the home's bin, this checkout's plugins into its plugins/ and state/plugins.json, and this checkout's build as current, prints how to add bin to PATH and starts nothing, and pico then starts with every plugin on but pico/relay, which is off by default; run again while pico runs, it replaces the binaries by renaming new files over them, installs no plugin again, keeps pico running, keeps the version and removes a killed run's leftovers and any older than six hours, but not a running one's or one it may not delete", () => {
+  it("installs pico and pico-launcher into the home's bin and a release of this checkout as current, with no plugin outside it, prints how to add bin to PATH and starts nothing, and pico then starts with every plugin on but pico/relay, which is off by default; run again while pico runs, it replaces the binaries by renaming new files over them, keeps pico running, keeps the version and removes a killed run's leftovers and any older than six hours, but not a running one's or one it may not delete", () => {
     const root = tempRoot();
     const home = join(root, "home");
     const bin = join(home, "bin");
-    const version = runtimeVersion(repo);
+    const version = releaseVersion(repo);
     const first = install(root, ["--home", "home"]);
     expect(first.stderr).not.toMatch(/install-home:/u);
     expect(first.code).toBe(0);
     expect(readdirSync(bin).toSorted()).toEqual(["pico", "pico-launcher"]);
     expect(first.stdout).toContain(`installed ${version} as current\n`);
-    const plugins = JSON.parse(readFileSync(join(home, "state", "plugins.json"), "utf8"));
-    expect(Object.keys(plugins).toSorted()).toEqual(firstParty);
-    for (const name of firstParty) {
-      expect(first.stdout).toContain(`installed ${name} ${plugins[name]}\n`);
-      expect(readdirSync(join(home, "plugins", name))).toEqual([plugins[name]]);
-    }
+    expect(readdirSync(home).toSorted()).toEqual(["bin", "cache", "state", "versions"]);
+    expect(readdirSync(join(home, "versions"))).toEqual([version]);
+    expect(existsSync(join(home, "state", "plugins.json"))).toBe(false);
     expect(first.stdout).toContain(
       `\nAdd ${bin} to PATH, for example in ~/.zshrc or ~/.bashrc:\n  export PATH="${bin}:$PATH"\n`,
     );
@@ -159,7 +156,7 @@ describe("install:home", () => {
     const dead = deadPid();
     writeFileSync(join(bin, `.install-${dead}-pico`), "half a binary");
     mkdirSync(join(home, "cache", "build", String(dead)));
-    writeFileSync(join(home, "cache", "build", String(dead), "pico-runtime"), "half a build");
+    writeFileSync(join(home, "cache", "build", String(dead), "release"), "half a build");
     const other = spawnSync("sh", ["-c", "sleep 900 >/dev/null 2>&1 & echo $!"], {
       encoding: "utf8",
     });
@@ -184,7 +181,6 @@ describe("install:home", () => {
     const again = install(root, ["--home", home]);
     expect(again.code).toBe(0);
     expect(again.stdout).toContain(`pico is already at ${version}\n`);
-    expect(again.stdout).not.toContain("installed @");
     expect(readdirSync(bin).toSorted()).toEqual([
       `.install-${dead}-pico-launcher.old`,
       `.install-${live}-pico`,
@@ -203,14 +199,15 @@ describe("install:home", () => {
   it("run again while another version is staged, says this checkout's version is already current and that pico runs the staged one when it next starts, and leaves it staged", () => {
     const root = tempRoot();
     const home = join(root, "home");
-    const version = runtimeVersion(repo);
+    const version = releaseVersion(repo);
     expect(install(root, ["--home", home]).code).toBe(0);
     const other = join(root, "other");
+    mkdirSync(other);
     writeFileSync(
-      other,
+      join(other, "pico-runtime"),
       '#!/bin/sh\nfor arg; do [ "$arg" = version ] && echo other && exit 0; done\nexit 1\n',
     );
-    chmodSync(other, 0o755);
+    chmodSync(join(other, "pico-runtime"), 0o755);
     const staged = spawnSync(join(home, "bin", "pico-launcher"), ["stage", "--home", home, other], {
       encoding: "utf8",
     });
@@ -236,7 +233,7 @@ describe("install:home", () => {
     cleanups.push(() => {
       if (killed.exitCode === null && killed.signalCode === null) killed.kill("SIGKILL");
     });
-    const outfile = join(builds, String(killed.pid), "pico-runtime");
+    const release = join(builds, String(killed.pid), "release");
     while (!existsSync(join(builds, String(killed.pid)))) {
       expect(killed.exitCode).toBeNull();
       await sleep(5);
@@ -248,7 +245,7 @@ describe("install:home", () => {
     const builders = () =>
       spawnSync("ps", ["-axo", "pid=,command="], { encoding: "utf8" })
         .stdout.split("\n")
-        .filter((line) => line.includes(outfile))
+        .filter((line) => line.includes(release))
         .map((line) => Number.parseInt(line, 10));
     cleanups.push(() => {
       for (const pid of builders()) if (isAlive(pid)) process.kill(pid, "SIGKILL");
@@ -284,17 +281,6 @@ describe("install:home", () => {
 });
 
 describe("install:home files", () => {
-  it("kills a build that prints no version within the time limit and fails saying so", () => {
-    const root = tempRoot();
-    const runtime = join(root, "pico-runtime");
-    writeFileSync(runtime, `#!/bin/sh\necho $$ > "${root}/pid"\nexec sleep 30\n`);
-    chmodSync(runtime, 0o755);
-    expect(() => versionOf(runtime, join(root, "home"), 1000)).toThrow(
-      `${runtime} --home ${join(root, "home")} version printed no version within 1s; killed it`,
-    );
-    expect(isAlive(Number(readFileSync(join(root, "pid"), "utf8").trim()))).toBe(false);
-  });
-
   it("on Windows renames the binary in place aside before renaming the new one over it, and elsewhere renames over it", () => {
     for (const [platform, left] of [
       ["win32", ["old", "pico"]],

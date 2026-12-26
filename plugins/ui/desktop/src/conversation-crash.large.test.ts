@@ -26,10 +26,10 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "shows a row whose view throws and a row no plugin draws as one line of text each, and the replies as plain text while the replacement of Markdown does not start, with every other row drawn, also in a second tab of the conversation",
     () =>
       Effect.gen(function* () {
-        const { dir, home, env } = yield* picoHomeWith(
+        const { dir, home, release, env } = yield* picoHomeWith(
           enabled("@acme/crashing-row-ui") + enabled("@acme/crashing-md-ui"),
         );
-        yield* startDaemon({ home, env });
+        yield* startDaemon({ home, release, env });
         const script = yield* scriptOn(home);
         const session = "01KDVDNA006WS0A7AS7VS1T4S1";
         const project = `${dir}/demo`;
@@ -113,8 +113,8 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "shows each message sent with Enter or Send in one row, and once pico/composer-ui is turned off and pico restarts, the same rows and one line in place of the message field, while the tree still opens a session",
     () =>
       Effect.gen(function* () {
-        const { dir, home, env } = yield* picoHomeWith();
-        const daemon = yield* startDaemon({ home, env });
+        const { dir, home, release, env } = yield* picoHomeWith();
+        const daemon = yield* startDaemon({ home, release, env });
         const script = yield* scriptOn(home);
         const project = `${dir}/demo`;
         yield* makeDirectory(project);
@@ -167,7 +167,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const file = `${home}/user/pico.toml`;
         const off = '[plugins."@usepico/composer-ui"]\nenabled = false\n';
         yield* writeFile(file, `${yield* readFile(file)}${off}`);
-        const restarted = yield* startDaemon({ home, env });
+        const restarted = yield* startDaemon({ home, release, env });
         expect(restarted.report).toMatch(
           /^@usepico\/composer-ui .* off +disabled in pico\.toml$/mu,
         );

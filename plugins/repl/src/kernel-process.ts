@@ -52,20 +52,24 @@ export const spawnKernel = (cwd: string) =>
     };
     const child = yield* Effect.try({
       try: () =>
-        Bun.spawn([process.execPath, main, String(process.pid)], {
-          cwd,
-          env: { ...process.env, BUN_BE_BUN: "1" },
-          stdio: ["ignore", "pipe", "pipe"],
-          // Its own process group, so that kill reaches the processes a cell starts.
-          detached: true,
-          serialization: "json",
-          ipc: (message) => {
-            const decoded = decode(message);
-            if (decoded._tag === "None") return;
-            if (decoded.value.type === "out") print(decoded.value.text);
-            else Queue.offerUnsafe(inbox, decoded.value);
+        // cwd is the user's project, whose bunfig.toml and .env must not change the kernel.
+        Bun.spawn(
+          [process.execPath, "--no-env-file", "--config=/dev/null", main, String(process.pid)],
+          {
+            cwd,
+            env: process.env,
+            stdio: ["ignore", "pipe", "pipe"],
+            // Its own process group, so that kill reaches the processes a cell starts.
+            detached: true,
+            serialization: "json",
+            ipc: (message) => {
+              const decoded = decode(message);
+              if (decoded._tag === "None") return;
+              if (decoded.value.type === "out") print(decoded.value.text);
+              else Queue.offerUnsafe(inbox, decoded.value);
+            },
           },
-        }),
+        ),
       catch: (error) => (error instanceof Error ? error.message : String(error)),
     });
     const kill = () => {

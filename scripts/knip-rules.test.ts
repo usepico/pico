@@ -125,11 +125,11 @@ it("fails naming a file that looks like a test or a server and that nothing runs
 it("passes a type test, and a file only it imports, in a package that knip.json gives entries of its own", () => {
   expect(
     lint({
-      "plugins/files/package.json": `{ "name": "@usepico/files", "exports": { ".": "./src/index.ts" } }`,
-      "plugins/files/src/index.ts": `export const files = [];\n`,
-      "plugins/files/build/files.ts": `console.log("the build runs this");\n`,
-      "plugins/files/src/shape.ts": `export type Shape = string;\n`,
-      "plugins/files/test/types/files.type-test.ts": `import type { Shape } from "../../src/shape.ts";\nconst shape: Shape = "a";\nshape.at(0);\n`,
+      "plugins/automation/package.json": `{ "name": "@usepico/automation", "exports": { ".": "./src/index.ts" } }`,
+      "plugins/automation/src/index.ts": `export const automation = [];\n`,
+      "plugins/automation/test/host.ts": `console.log("a test runs this");\n`,
+      "plugins/automation/src/shape.ts": `export type Shape = string;\n`,
+      "plugins/automation/test/types/automation.type-test.ts": `import type { Shape } from "../../src/shape.ts";\nconst shape: Shape = "a";\nshape.at(0);\n`,
     }),
   ).toEqual({ exitCode: 0, problems: [] });
 }, 30_000);

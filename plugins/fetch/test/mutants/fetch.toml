@@ -297,7 +297,7 @@ catcher = { test = 'plugins/fetch/src/files.test.ts', title = 'shows text as it 
 id = 'fetch: a converter outlives pico'
 file = 'plugins/fetch/src/converter/main.ts'
 find = '''
-  endWith(Number(pico));
+endWith(Number(pico));
 '''
 replace = ''
 catcher = { test = 'plugins/fetch/src/converter.test.ts', title = 'ends when pico has died, though the page it converts takes minutes' }
@@ -645,8 +645,8 @@ catcher = { test = 'plugins/fetch/src/files.test.ts', title = 'hands on a binary
 [[mutant]]
 id = 'fetch: the URL of a page is among the arguments of its converter'
 file = 'plugins/fetch/src/convert.ts'
-find = '[program, kind, String(process.pid)]'
-replace = '[program, kind, String(process.pid), url.href]'
+find = 'program, kind, String(process.pid)]'
+replace = 'program, kind, String(process.pid), url.href]'
 catcher = { test = 'plugins/fetch/src/downloads.test.ts', title = "keep their URL, which may hold a key, out of the system's list of processes" }
 
 [[mutant]]
@@ -721,3 +721,10 @@ file = 'plugins/fetch/src/download.ts'
 find = 'Stream.catchIf(response.stream, isEmpty, () => Stream.empty)'
 replace = 'response.stream'
 catcher = { test = 'plugins/fetch/src/files.test.ts', title = 'shows nothing for an answer that has no content' }
+
+[[mutant]]
+id = 'fetch: the converter transpiles its modules again for every page'
+file = 'plugins/fetch/src/convert.ts'
+find = 'env: { [bunCache]: process.env[bunCache] },'
+replace = 'env: {},'
+catcher = { test = 'plugins/fetch/src/converter.test.ts', title = "keeps what Bun transpiles where pico's own Bun does" }

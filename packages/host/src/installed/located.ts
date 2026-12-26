@@ -4,8 +4,8 @@ import type * as PlatformError from "effect/PlatformError";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as SchemaParser from "effect/SchemaParser";
-import { messageOf } from "./issue-message.ts";
-import { parsedJson } from "./parsed-json.ts";
+import { messageOf } from "../issue-message.ts";
+import { parsedJson } from "../parsed-json.ts";
 
 const windowsDevices = ["con", "prn", "aux", "nul"];
 

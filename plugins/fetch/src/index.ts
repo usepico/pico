@@ -13,16 +13,13 @@ import { converted } from "./convert.ts";
 import { download } from "./download.ts";
 import { makeDownloads } from "./downloads.ts";
 
-// This file from source, and the one bundle once built; the end of this file makes it a program.
-const program = Bun.fileURLToPath(import.meta.url);
-
 const contentAt = (start: URL, raw: boolean) =>
   Effect.gen(function* () {
     const downloaded = yield* download(start);
     const { kind, ending, data } = yield* contentOf(downloaded);
     if (raw || kind === "text" || kind === "bytes")
       return (stem: string) => [{ path: `${stem}${ending}`, data }] as const;
-    const { main, whole } = yield* converted(program, kind, start, downloaded.url, data);
+    const { main, whole } = yield* converted(kind, start, downloaded.url, data);
     return (stem: string) => {
       const path = `${stem}${kind === "html" ? ".md" : ending}`;
       if (whole === undefined) return [{ path, data: main }] as const;
@@ -77,5 +74,3 @@ export const fetch = Plugin.define(FetchApi, {
 });
 
 export default fetch;
-
-if (import.meta.main) void import("./converter/main.ts").then(({ main }) => main());

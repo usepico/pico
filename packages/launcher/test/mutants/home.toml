@@ -1,16 +1,9 @@
 [[mutant]]
-id = 'the daemon starts from a misnamed runtime'
-file = 'packages/launcher/src/home.rs'
-find = '"pico-runtime"'
-replace = '"pico-daemon"'
-catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'the_current_version_starts_with_the_absolute_home_and_its_output_reaches_the_launcher' }
-
-[[mutant]]
 id = 'launch.json shares the launcher lock'
 file = 'packages/launcher/src/home.rs'
 find = 'self.state().join("launch.json.lock")'
 replace = 'self.state().join("launcher.lock")'
-catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'stage_on_an_empty_home_installs_the_version_as_current_and_the_launcher_runs_it' }
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'stage_on_an_empty_home_moves_the_release_in_as_current_and_the_launcher_runs_it' }
 
 [[mutant]]
 id = 'a .. in the home keeps the directory before it'

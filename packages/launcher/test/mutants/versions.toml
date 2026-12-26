@@ -6,3 +6,57 @@ find = '''
 '''
 replace = ''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_staged_version_starts_at_the_next_spawn_and_is_promoted_after_a_stable_run' }
+
+[[mutant]]
+id = 'a new stage removes the replaced version though a slot holds it'
+file = 'packages/launcher/src/versions.rs'
+find = '''
+        .filter(|version| !keep.holds(version))
+'''
+replace = ''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_new_stage_replaces_the_staged_version_and_removes_its_directory_unless_a_slot_holds_it' }
+
+[[mutant]]
+id = 'a version is deleted under its own name'
+file = 'packages/launcher/src/versions.rs'
+find = 'fs::rename(&dir, removed)'
+replace = 'fs::remove_dir_all(&dir).and(Ok::<_, io::Error>(removed))'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_version_is_renamed_to_what_no_version_is_called_before_its_files_go' }
+
+[[mutant]]
+id = 'a version whose earlier removal is unfinished cannot be removed'
+file = 'packages/launcher/src/versions.rs'
+find = '.find(|path| !path.exists())?;'
+replace = '.next()?;'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_version_is_renamed_to_what_no_version_is_called_before_its_files_go' }
+
+[[mutant]]
+id = 'the next daemon waits until the files of a removed version are gone'
+file = 'packages/launcher/src/launcher.rs'
+find = '''
+                notes.note(format!("pico-launcher: {error}"));
+            }
+        });
+'''
+replace = '''
+                notes.note(format!("pico-launcher: {error}"));
+            }
+        })
+        .join()
+        .unwrap();
+'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'the_daemon_starts_before_the_files_of_a_removed_version_are_gone' }
+
+[[mutant]]
+id = 'the launcher leaves the files of a removed version'
+file = 'packages/launcher/src/launcher.rs'
+find = 'for error in versions::finish_removals(&home) {'
+replace = 'for error in Vec::<String>::new() {'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'version_directories_no_slot_names_are_removed_when_the_launcher_starts' }
+
+[[mutant]]
+id = "a directory of the user's that ends like a removal is deleted"
+file = 'packages/launcher/src/versions.rs'
+find = 'Version::parse(version).is_ok() && '
+replace = 'Version::parse(version).is_ok() | '
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'stage_finishes_the_removal_a_killed_process_left_and_leaves_other_names_alone' }

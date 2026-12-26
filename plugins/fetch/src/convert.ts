@@ -7,6 +7,12 @@ import { bytesWithin } from "./bytes.ts";
 import { conversionLimit as limit, overConversionLimit } from "./limits.ts";
 import { firstSentence, Refused } from "./refused.ts";
 
+const program = Bun.fileURLToPath(new URL("./converter/main.ts", import.meta.url));
+
+// Bun reads .env and bunfig.toml from the working directory, here the root of the disk.
+const bunFlags = ["--no-env-file", "--config=/dev/null"];
+const bunCache = "BUN_RUNTIME_TRANSPILER_CACHE_PATH";
+
 const parted = (output: Uint8Array) => {
   const start = output.indexOf(10) + 1;
   const [length = 0, keptPercent] = new TextDecoder()
@@ -23,13 +29,7 @@ const results = {
   json: { failed: "JSON could not be indented", raw: "the JSON as sent" },
 };
 
-export const converted = (
-  program: string,
-  kind: "html" | "json",
-  start: URL,
-  url: URL,
-  source: Uint8Array,
-) => {
+export const converted = (kind: "html" | "json", start: URL, url: URL, source: Uint8Array) => {
   const { failed, raw } = results[kind];
   const whose = url === start ? "its" : `it redirected to ${url.href}, whose`;
   const refused = (why: string) =>
@@ -38,9 +38,9 @@ export const converted = (
     const { stdout, stderr, exitStatus } = yield* ChildProcessSpawner.ChildProcessSpawner.use(
       (spawner) =>
         spawner.spawn(
-          ChildProcess.make(process.execPath, [program, kind, String(process.pid)], {
-            // A compiled pico-runtime runs a program as bun does.
-            env: { BUN_BE_BUN: "1" },
+          ChildProcess.make(process.execPath, [...bunFlags, program, kind, String(process.pid)], {
+            // With no env given, the converter would inherit all of pico's.
+            env: { [bunCache]: process.env[bunCache] },
             cwd: "/",
             stdin: Stream.make(new TextEncoder().encode(`${url.href}\n`), source),
             killSignal: "SIGKILL",

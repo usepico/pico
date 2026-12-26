@@ -10,7 +10,7 @@ id = 'status reports a held lock as free'
 file = 'packages/launcher/src/lock.rs'
 find = 'Err(TryLockError::WouldBlock) => Ok(true),'
 replace = 'Err(TryLockError::WouldBlock) => Ok(false),'
-catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'stage_on_an_empty_home_installs_the_version_as_current_and_the_launcher_runs_it' }
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'stage_on_an_empty_home_moves_the_release_in_as_current_and_the_launcher_runs_it' }
 
 [[mutant]]
 id = 'a held lock is not waited for'

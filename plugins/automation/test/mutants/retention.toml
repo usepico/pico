@@ -108,7 +108,7 @@ catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title =
 [[mutant]]
 id = 'automation: no id starts until the time in the id of a deleted execution'
 file = 'plugins/automation/src/retention/retention.ts'
-find = 'if (timeOf(execution.id) > cutoff) continue;'
+find = 'if (time !== null && time > cutoff) continue;'
 replace = ''
 catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'starts nothing when it was made with a time later than its start' }
 
@@ -129,7 +129,7 @@ catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title =
 [[mutant]]
 id = 'automation: the id of a child is read as a time, so the child is never deleted'
 file = 'plugins/automation/src/retention/id-time.ts'
-find = 'if (!isUlid(id)) return 0;'
+find = 'if (!isUlid(id)) return null;'
 replace = ''
 catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'leaves nothing behind once it is deleted: the end of a child and an interrupt it never got, with [] off' }
 
@@ -154,10 +154,17 @@ catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title =
 
 [[mutant]]
 id = 'automation: a deleted cron run or child holds up an id'
-file = 'plugins/automation/src/retention/store.ts'
-find = 'if (time === 0) return;'
-replace = ''
+file = 'plugins/automation/src/retention/id-time.ts'
+find = 'if (!isUlid(id)) return null;'
+replace = 'if (!isUlid(id)) return 0;'
 catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'holds up no id once its runs and their children are deleted' }
+
+[[mutant]]
+id = 'automation: the id of a deleted execution starts again when its time is 0'
+file = 'plugins/automation/src/retention/store.ts'
+find = 'if (time === null) return;'
+replace = 'if (time === null || time === 0) return;'
+catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'starts nothing when its time is 0 and no other was deleted' }
 
 [[mutant]]
 id = 'automation: a deleted execution takes the replies of the others along'

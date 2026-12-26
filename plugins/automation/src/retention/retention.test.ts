@@ -360,6 +360,20 @@ describe("the id of a deleted execution", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect("starts nothing when its time is 0 and no other was deleted", () =>
+    Effect.gen(function* () {
+      const its = yield* world();
+      const id = "0000000000AAAAAAAA00000001";
+      yield* during(its, runs(id));
+      yield* its.moveTo(its.now() + 95 * day);
+      const { found, start, did } = yield* swept(its);
+      expect(yield* found(id)).toBeNull();
+      expect(yield* start(id, "acme/ci/hurry", { days: 1 })).toEqual({ _tag: "Expired" });
+      yield* its.quiet;
+      expect(count(yield* did, "hurry starts")).toBe(1);
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("starts nothing when it was made with a time later than its start", () =>
     Effect.gen(function* () {
       const its = yield* world();

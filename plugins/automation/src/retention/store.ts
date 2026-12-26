@@ -19,7 +19,7 @@ export const retentionStore = (sql: SqlClient.SqlClient, atomically: Atomically)
     old: (cutoff: number) =>
       Effect.orDie(sql<Open>`SELECT id, automation FROM executions WHERE ${isOver(cutoff)}`),
     // Whether an execution with an id made at that time may have been deleted.
-    isExpired: (time: number) =>
+    isExpired: (time: number | null) =>
       Effect.orDie(
         Effect.map(
           sql`SELECT 1 FROM retention WHERE newest_deleted >= ${time}`,
@@ -36,7 +36,7 @@ export const retentionStore = (sql: SqlClient.SqlClient, atomically: Atomically)
           if (deleted === undefined) return;
           yield* more;
           const time = timeOf(id);
-          if (time === 0) return;
+          if (time === null) return;
           yield* sql`
             INSERT INTO retention (id, newest_deleted) VALUES (1, ${time})
             ON CONFLICT (id) DO UPDATE

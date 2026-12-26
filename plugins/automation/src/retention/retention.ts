@@ -12,7 +12,8 @@ const deleteOld = (store: Store, engine: Engine, days: number) =>
     for (const execution of yield* store.old(cutoff)) {
       // Once it is deleted, pico/automation/start refuses every id made up to the time in its own, which
       // may lie ahead.
-      if (timeOf(execution.id) > cutoff) continue;
+      const time = timeOf(execution.id);
+      if (time !== null && time > cutoff) continue;
       yield* engine.remove(execution, cutoff);
       // Lets the executions that run meanwhile take their turn.
       yield* Effect.yieldNow;

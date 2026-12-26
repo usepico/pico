@@ -6,6 +6,6 @@ Owns: in the home, `user/pico.toml` with its `[plugins."<package>"]` tables and 
 
 Rules for other plugins:
 
-- pico's own plugins are the packages in the release's `plugins/`, loaded from the source their `.` export names. A plugin installed in the home under the package name of one of them is always off. One with its plugin name is off while pico's own is on, so turn pico's own off to replace it.
+- pico's own plugins are the packages in the release's `plugins/`, loaded from the source their `.` export names. A plugin installed in the home under the package name of one of them is always off. One with its plugin name is off unless `pico.toml` sets `enabled = false` for pico's own, also when pico's own is off by default.
 - A plugin's settings are its `[plugins."<package>"]` table in `pico.toml`, without `enabled`. A plugin that sets `defaultEnabled: false` starts only with `enabled = true`.
 - Code outside a plugin finds the plugin's files under `<home>/data/<package>/`, as the desktop app finds `@usepico/server`'s `server.json`.

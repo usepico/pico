@@ -80,6 +80,7 @@ describe("pico's own plugins", () => {
     {
       own: "on",
       toml: "",
+      defaultEnabled: true,
       ownRow: { name: "acme/quiet", status: on },
       row: {
         name: undefined,
@@ -89,17 +90,39 @@ describe("pico's own plugins", () => {
       },
     },
     {
-      own: "off",
+      own: "off by default",
+      toml: "",
+      defaultEnabled: false,
+      ownRow: { name: "acme/quiet", status: off("off by default") },
+      row: {
+        name: undefined,
+        status: off(
+          "the plugin name acme/quiet is already in use by pico's own plugin @acme/plugin-quiet",
+        ),
+      },
+    },
+    {
+      own: "off in pico.toml",
       toml: '[plugins."@acme/plugin-quiet"]\nenabled = false\n',
+      defaultEnabled: true,
       ownRow: { name: undefined, status: off("disabled in pico.toml") },
       row: { name: "acme/quiet", status: on },
     },
   ])(
-    "keep their plugin name only while they are on: another package's plugin of that name loads while pico's own is off, here $own",
-    ({ toml, ownRow, row }) =>
+    "keep their plugin name unless pico.toml turns them off: another package's plugin of that name loads only then, here with pico's own $own",
+    ({ toml, defaultEnabled, ownRow, row }) =>
       Effect.gen(function* () {
         const home = yield* tempHome;
         const dir = `${home}/plugins/@acme/replacement/v1`;
+        const own = `${home}/release/quiet`;
+        yield* writeFile(
+          `${own}/package.json`,
+          '{"name": "@acme/plugin-quiet", "exports": {".": "index.ts"}}',
+        );
+        yield* writeFile(
+          `${own}/index.ts`,
+          `import quiet from "${quiet.quiet}/src/index.ts";\nexport default { ...quiet, defaultEnabled: ${defaultEnabled} };\n`,
+        );
         yield* writeToml(home, toml);
         yield* writeFile(`${home}/state/plugins.json`, '{"@acme/replacement": "v1"}');
         yield* writeFile(
@@ -110,7 +133,7 @@ describe("pico's own plugins", () => {
           `${dir}/index.js`,
           `export { default } from "${quiet.quiet}/src/index.ts";\n`,
         );
-        const report = yield* reportOf(home, [], quiet);
+        const report = yield* reportOf(home, [], { quiet: own });
         expect(report.plugins).toStrictEqual([
           { package: "@acme/plugin-quiet", ...ownRow },
           { package: "@acme/replacement", ...row },

@@ -341,11 +341,18 @@ id = "host: pico's own plugin keeps its plugin name while pico.toml turns it off
 file = 'packages/host/src/installed/disk-plugins.ts'
 find = 'if (owner !== undefined)'
 replace = 'if (owner !== undefined || off.length > 0)'
-catcher = { test = 'packages/host/src/own-plugins.test.ts', title = "keep their plugin name only while they are on: another package's plugin of that name loads while pico's own is off, here off" }
+catcher = { test = 'packages/host/src/own-plugins.test.ts', title = "keep their plugin name unless pico.toml turns them off: another package's plugin of that name loads only then, here with pico's own off in pico.toml" }
 
 [[mutant]]
 id = "host: a plugin takes the plugin name of one of pico's own that is on"
 file = 'packages/host/src/installed/disk-plugins.ts'
 find = 'if (owner !== undefined)'
 replace = 'if (false)'
-catcher = { test = 'packages/host/src/own-plugins.test.ts', title = "keep their plugin name only while they are on: another package's plugin of that name loads while pico's own is off, here on" }
+catcher = { test = 'packages/host/src/own-plugins.test.ts', title = "keep their plugin name unless pico.toml turns them off: another package's plugin of that name loads only then, here with pico's own on" }
+
+[[mutant]]
+id = "host: a plugin takes the plugin name of one of pico's own that is off by default"
+file = 'packages/host/src/installed/disk-plugins.ts'
+find = 'on.map((plugin) => [plugin.definition.api.name'
+replace = 'on.filter((plugin) => plugin.definition.defaultEnabled).map((plugin) => [plugin.definition.api.name'
+catcher = { test = 'packages/host/src/own-plugins.test.ts', title = "keep their plugin name unless pico.toml turns them off: another package's plugin of that name loads only then, here with pico's own off by default" }

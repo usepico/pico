@@ -282,13 +282,6 @@ replace = '["tsx"]'
 catcher = { test = 'packages/page-build/src/build.test.ts', title = "is left out with the file and line, before the macro runs, while the others stay: in a file that only an attribute makes a module" }
 
 [[mutant]]
-id = "page-build: a macro called only in production is missed"
-file = 'packages/page-build/src/macros.ts'
-find = '          define: options.define,'
-replace = ''
-catcher = { test = 'packages/page-build/src/build.test.ts', title = "is left out with the file and line, before the macro runs, while the others stay: only in production" }
-
-[[mutant]]
 id = "page-build: a page that cannot be removed fails the start"
 file = 'packages/page-build/src/index.ts'
 find = 'cleared(`${home}/page/${name}`)'

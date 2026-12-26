@@ -83,7 +83,6 @@ export const bundle = (options: {
       return { package: "", shown: path.basename(file) };
     };
     const sheets = new Map<string, string>();
-    const define = { "process.env.NODE_ENV": '"production"', ...nowhere };
     const build = yield* Effect.promise(() =>
       Bun.build({
         entrypoints: Object.keys(files),
@@ -97,12 +96,11 @@ export const bundle = (options: {
         throw: false,
         naming: { entry: "[name].js", chunk: "chunk-[hash].js" },
         tsconfig: path.join(release, "tsconfig.json"),
-        define,
+        define: { "process.env.NODE_ENV": '"production"', ...nowhere },
         plugins: [
           builtinsLeftOut,
           cssModules(sourceOf, sheets),
           macrosRefused({
-            define,
             isOurs: (file) => file in files || isIn(release, file),
             shown: shownIn,
           }),

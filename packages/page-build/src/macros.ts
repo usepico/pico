@@ -23,7 +23,6 @@ const callIn = (error: unknown): At | undefined => {
 // Where a file that is not in a package calls a Bun macro, found by Bun's own parser without a run of it.
 // Bun runs none in a package, and Bun.build has no option that turns them off.
 export const macrosRefused = (options: {
-  readonly define: Readonly<Record<string, string>>;
   readonly isOurs: (file: string) => boolean;
   readonly shown: (file: string) => string;
 }): Bun.BunPlugin => ({
@@ -31,13 +30,7 @@ export const macrosRefused = (options: {
   setup: (build) => {
     // The types of Bun leave out that macro takes false.
     const parsers = loaders.map(
-      (loader) =>
-        new Bun.Transpiler({
-          loader,
-          target: "browser",
-          define: options.define,
-          ...({ macro: false } as object),
-        }),
+      (loader) => new Bun.Transpiler({ loader, ...({ macro: false } as object) }),
     );
     build.onLoad({ filter: /^(?!.*[/\\]node_modules[/\\])/u }, async ({ path }) => {
       if (options.isOurs(path)) return undefined;

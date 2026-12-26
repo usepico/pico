@@ -327,6 +327,20 @@ replace = 'Effect.ignore'
 catcher = { test = 'plugins/automation/src/execution.test.ts', title = 'does not start for an automation nobody registered or a payload it refuses' }
 
 [[mutant]]
+id = 'automation: an interrupt that was saved answers that the execution ended'
+file = 'plugins/automation/src/index.ts'
+find = 'if (asked.length > 0) return'
+replace = 'if (asked.length > 0 && (yield* store.find(execution))?.status === "running") return'
+catcher = { test = 'plugins/automation/src/interrupt.test.ts', title = 'answers Interrupting for one that ends right after its interrupt was saved' }
+
+[[mutant]]
+id = 'automation: an interrupt that was not saved answers Interrupting'
+file = 'plugins/automation/src/index.ts'
+find = 'if (asked.length > 0) return'
+replace = 'if (asked.length > 0 || (yield* store.find(execution))?.status === "running") return'
+catcher = { test = 'plugins/automation/src/interrupt.test.ts', title = 'answers Interrupting only when it stops the execution that starts beside it' }
+
+[[mutant]]
 id = 'automation: an interrupt marks the execution and does not reach the engine'
 file = 'plugins/automation/src/index.ts'
 find = 'yield* pico?.engine.interrupt(asked) ?? Effect.void;'

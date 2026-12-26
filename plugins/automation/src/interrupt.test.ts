@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Scheduler from "effect/Scheduler";
 import { nth, world } from "../test/pico.ts";
 
 const pico = Effect.flatMap(world(), (each) => each.pico());
@@ -209,5 +210,51 @@ describe("interrupt", () => {
           { payload: { sha: "a-detached" }, parent: null, status: "succeeded" },
         ]);
       }).pipe(Effect.scoped),
+  );
+
+  it.effect("answers Interrupting for one that ends right after its interrupt was saved", () =>
+    Effect.gen(function* () {
+      const { sql, pico } = yield* world();
+      const { start, hold, until, interrupt } = yield* pico();
+      yield* hold("run-tests");
+      yield* start(nth(1), "acme/tests/run", { sha: "a" });
+      yield* until("run-tests a starts");
+      yield* sql(`
+        CREATE TRIGGER ends AFTER UPDATE OF interrupting ON executions
+        BEGIN UPDATE executions SET status = 'succeeded', ended = 1 WHERE id = NEW.id; END
+      `);
+      expect(yield* interrupt(nth(1))).toEqual({ _tag: "Interrupting" });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("answers Interrupting only when it stops the execution that starts beside it", () =>
+    Effect.gen(function* () {
+      const { quiet, pico } = yield* world();
+      // Switches between the two calls often, at another point for each execution.
+      const { start, hold, release, interrupt, ended } = yield* pico().pipe(
+        Effect.provideService(Scheduler.MaxOpsBeforeYield, 40),
+      );
+      yield* hold("run-tests");
+      const answers = yield* Effect.forEach(
+        Array.from({ length: 30 }, (_, n) => n),
+        (n) =>
+          Effect.map(
+            Effect.all(
+              [
+                Effect.andThen(Effect.repeat(Effect.yieldNow, { times: n }), interrupt(nth(n + 1))),
+                start(nth(n + 1), "acme/tests/run", { sha: `${n}` }),
+              ],
+              { concurrency: 2 },
+            ),
+            ([{ _tag }]) => _tag,
+          ),
+      );
+      yield* quiet;
+      yield* release("run-tests");
+      const ends = yield* Effect.forEach(answers, (_, n) => ended(nth(n + 1)));
+      expect(ends.map(({ status }) => status)).toEqual(
+        answers.map((answer) => (answer === "Interrupting" ? "interrupted" : "succeeded")),
+      );
+    }).pipe(Effect.scoped),
   );
 });

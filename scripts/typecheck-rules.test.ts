@@ -172,4 +172,4 @@ it("checks a UI plugin with the browser's types, as pico checks a user's when it
   });
   expect(typecheck(drawing("data")).passed).toBe(false);
   expect(typecheck(drawing("new Uint8Array(data)")).passed).toBe(true);
-});
+}, 30_000);

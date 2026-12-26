@@ -118,11 +118,14 @@ const windowOn = (serverDir: string) =>
       drafts: Context.get(context, DraftStore),
       // Lets no write of the window end until the effect it gives runs.
       holdWrites: Effect.gen(function* () {
+        const holds = yield* Deferred.make<void>();
         const held = yield* Deferred.make<void>();
         yield* Effect.forkScoped(
-          Context.get(database, SqlClient.SqlClient).withTransaction(Deferred.await(held)),
+          Context.get(database, SqlClient.SqlClient).withTransaction(
+            Effect.andThen(Deferred.succeed(holds, undefined), Deferred.await(held)),
+          ),
         );
-        yield* turns;
+        yield* Deferred.await(holds);
         return { release: Deferred.succeed(held, undefined) };
       }),
       // Waits until the window has read what the last start left on disk.
@@ -246,9 +249,13 @@ describe("the plugins of the window's page", () => {
     Effect.gen(function* () {
       const { home, serverDir } = yield* picoHome;
       yield* ready(home, started(other, rows));
+      const answer = yield* Deferred.make<Started>();
+      yield* pico(home, serverDir, Deferred.await(answer));
       const window = yield* windowOn(serverDir);
+      yield* window.linked("Connected");
       yield* window.holdWrites;
       yield* window.drafts.update(session, (draft) => ({ ...draft, text: "half a mess" }));
+      yield* Deferred.succeed(answer, started(other, rows));
       yield* window.readDisk;
       let seconds = 0;
       while (window.events.length === 0 && seconds < 10) {

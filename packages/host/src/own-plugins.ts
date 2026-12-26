@@ -1,9 +1,9 @@
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
-import { loadPlugins } from "./load-plugins.ts";
+import type { Loading } from "./load-plugins.ts";
 import type { PicoToml } from "./pico-toml.ts";
-import { switchedOff } from "./plan.ts";
+import { problem, switchedOff } from "./plan.ts";
 import { imported } from "./plugin-module.ts";
 
 const decodeManifest = Schema.decodeUnknownEffect(
@@ -34,16 +34,15 @@ const ownPackages = (release: string) =>
     );
   }).pipe(Effect.orDie);
 
-// Loads pico's own plugins from the source in the release, but none that pico.toml turns off.
+// How to load each of pico's own plugins from the source in the release, but none that pico.toml turns off.
 export const ownPlugins = (release: string, toml: PicoToml) =>
-  Effect.flatMap(ownPackages(release), (packages) =>
-    loadPlugins(
-      packages.map(({ package: pkg, main }) => {
-        const switched = switchedOff(toml.plugins.get(pkg) ?? {});
-        return {
-          package: pkg,
-          definition: switched === undefined ? imported(main) : Effect.fail(switched),
-        };
-      }),
-    ),
+  Effect.map(ownPackages(release), (packages) =>
+    packages.map(({ package: pkg, main }): Loading => {
+      const switched = switchedOff(toml.plugins.get(pkg) ?? {});
+      return {
+        package: pkg,
+        definition:
+          switched === undefined ? Effect.mapError(imported(main), problem) : Effect.fail(switched),
+      };
+    }),
   );

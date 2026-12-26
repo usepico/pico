@@ -1,9 +1,15 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { fixture, reportOf, tempHome, writeFile, writeToml } from "../test/host.ts";
-
-const on = { _tag: "On" } as const;
-const off = (reason: string) => ({ _tag: "Off", reason }) as const;
+import {
+  chosenOff,
+  fixture,
+  off,
+  on,
+  reportOf,
+  tempHome,
+  writeFile,
+  writeToml,
+} from "../test/host.ts";
 
 const quiet = { quiet: fixture("plugin-quiet") };
 
@@ -52,7 +58,11 @@ describe("pico's own plugins", () => {
       yield* writeToml(home, '[plugins."@acme/plugin-boom"]\nenabled = false\n');
       const report = yield* reportOf(home, [], { boom: fixture("plugin-boom") });
       expect(report.plugins).toStrictEqual([
-        { package: "@acme/plugin-boom", name: undefined, status: off("disabled in pico.toml") },
+        {
+          package: "@acme/plugin-boom",
+          name: undefined,
+          status: chosenOff("disabled in pico.toml"),
+        },
       ]);
     }).pipe(Effect.scoped),
   );
@@ -62,7 +72,7 @@ describe("pico's own plugins", () => {
     {
       own: "off",
       toml: '[plugins."@acme/plugin-quiet"]\nenabled = false\n',
-      ownRow: { name: undefined, status: off("disabled in pico.toml") },
+      ownRow: { name: undefined, status: chosenOff("disabled in pico.toml") },
     },
   ])(
     "keep their package name: a package installed in plugins/ under it is off, naming both, while pico's own is $own",
@@ -102,7 +112,7 @@ describe("pico's own plugins", () => {
       own: "off by default",
       toml: "",
       defaultEnabled: false,
-      ownRow: { name: "acme/quiet", status: off("off by default") },
+      ownRow: { name: "acme/quiet", status: chosenOff("off by default") },
       row: {
         name: undefined,
         status: off(
@@ -114,7 +124,7 @@ describe("pico's own plugins", () => {
       own: "off in pico.toml",
       toml: '[plugins."@acme/plugin-quiet"]\nenabled = false\n',
       defaultEnabled: true,
-      ownRow: { name: undefined, status: off("disabled in pico.toml") },
+      ownRow: { name: undefined, status: chosenOff("disabled in pico.toml") },
       row: { name: "acme/quiet", status: on },
     },
   ])(

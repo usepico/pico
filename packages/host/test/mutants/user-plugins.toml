@@ -1,0 +1,270 @@
+select = ['packages/host/**', '!packages/host/test/mutants/**']
+
+[[mutant]]
+id = 'host: a user folder that cannot be used stops the start'
+file = 'packages/host/src/user-plugins/user-folders.ts'
+find = 'Effect.catch((reason) => Effect.succeed(unnamed(reason)))'
+replace = 'Effect.orDie'
+catcher = { test = 'packages/host/src/user-plugins/user-folders.test.ts', title = 'that cannot be used are each off under their package name, or their folder without one, with the file and the reason, and stop no other plugin' }
+
+[[mutant]]
+id = 'host: a link to a folder that is gone is left out'
+file = 'packages/host/src/user-plugins/user-folders.ts'
+find = 'isNotFound(error) ? "it is a link to a folder that does not exist" : error.message'
+replace = 'error.message'
+catcher = { test = 'packages/host/src/user-plugins/user-folders.test.ts', title = 'that cannot be used are each off under their package name, or their folder without one, with the file and the reason, and stop no other plugin' }
+
+[[mutant]]
+id = 'host: a user package.json may lack a valid name'
+file = 'packages/host/src/user-plugins/user-folders.ts'
+find = 'if (!isPackageName(name))'
+replace = 'if (false)'
+catcher = { test = 'packages/host/src/user-plugins/user-folders.test.ts', title = 'that cannot be used are each off under their package name, or their folder without one, with the file and the reason, and stop no other plugin' }
+
+[[mutant]]
+id = 'host: a user package.json may be no JSON'
+file = 'packages/host/src/user-plugins/user-folders.ts'
+find = 'return unnamed(`package.json: ${json.failure}`)'
+replace = 'return undefined'
+catcher = { test = 'packages/host/src/user-plugins/user-folders.test.ts', title = 'that cannot be used are each off under their package name, or their folder without one, with the file and the reason, and stop no other plugin' }
+
+[[mutant]]
+id = "host: a user plugin's entry may be any file"
+file = 'packages/host/src/user-plugins/user-folders.ts'
+find = '/^\.\/.+(?<!\.d)\.tsx?$/u.test(entry)'
+replace = 'true'
+catcher = { test = 'packages/host/src/user-plugins/user-folders.test.ts', title = 'that cannot be used are each off under their package name, or their folder without one, with the file and the reason, and stop no other plugin' }
+
+[[mutant]]
+id = "host: a user plugin's entry may be a declaration file"
+file = 'packages/host/src/user-plugins/user-folders.ts'
+find = '(?<!\.d)'
+replace = ''
+catcher = { test = 'packages/host/src/user-plugins/user-folders.test.ts', title = 'that cannot be used are each off under their package name, or their folder without one, with the file and the reason, and stop no other plugin' }
+
+[[mutant]]
+id = "host: a user plugin's entry may be outside its folder"
+file = 'packages/host/src/user-plugins/user-folders.ts'
+find = '''
+ &&
+  !entry.split("/").includes("..")'''
+replace = ''
+catcher = { test = 'packages/host/src/user-plugins/user-folders.test.ts', title = 'that cannot be used are each off under their package name, or their folder without one, with the file and the reason, and stop no other plugin' }
+
+[[mutant]]
+id = "host: a user plugin's entry may be missing"
+file = 'packages/host/src/user-plugins/user-folders.ts'
+find = '''
+return isFile
+'''
+replace = '''
+return true
+'''
+catcher = { test = 'packages/host/src/user-plugins/user-folders.test.ts', title = 'that cannot be used are each off under their package name, or their folder without one, with the file and the reason, and stop no other plugin' }
+
+[[mutant]]
+id = "host: a user plugin's ./ui may be any value"
+file = 'packages/host/src/user-plugins/user-folders.ts'
+find = '"./ui" in exports ? yield* entryOf(dir, "./ui", exports["./ui"]) : undefined'
+replace = 'undefined'
+catcher = { test = 'packages/host/src/user-plugins/user-folders.test.ts', title = 'that cannot be used are each off under their package name, or their folder without one, with the file and the reason, and stop no other plugin' }
+
+[[mutant]]
+id = 'host: a folder in user/plugins/ without a package.json is a plugin that is off'
+file = 'packages/host/src/user-plugins/user-folders.ts'
+find = 'if (text === undefined) return undefined;'
+replace = 'if (text === undefined) return unnamed("no package.json");'
+catcher = { test = 'packages/host/src/user-plugins/user-folders.test.ts', title = 'are plugins only with a package.json: another folder, a plain file, a hidden folder and node_modules are left out' }
+
+[[mutant]]
+id = 'host: a plain file in user/plugins/ is a plugin that is off'
+file = 'packages/host/src/user-plugins/user-folders.ts'
+find = 'if (info.type !== "Directory") return undefined;'
+replace = ''
+catcher = { test = 'packages/host/src/user-plugins/user-folders.test.ts', title = 'are plugins only with a package.json: another folder, a plain file, a hidden folder and node_modules are left out' }
+
+[[mutant]]
+id = 'host: a hidden folder in user/plugins/ is read'
+file = 'packages/host/src/user-plugins/user-folders.ts'
+find = '!name.startsWith(".") && '
+replace = ''
+catcher = { test = 'packages/host/src/user-plugins/user-folders.test.ts', title = 'are plugins only with a package.json: another folder, a plain file, a hidden folder and node_modules are left out' }
+
+[[mutant]]
+id = 'host: node_modules in user/plugins/ is read'
+file = 'packages/host/src/user-plugins/user-folders.ts'
+find = ' && name !== "node_modules"'
+replace = ''
+catcher = { test = 'packages/host/src/user-plugins/user-folders.test.ts', title = 'are plugins only with a package.json: another folder, a plain file, a hidden folder and node_modules are left out' }
+
+[[mutant]]
+id = 'host: a home needs user/plugins/'
+file = 'packages/host/src/user-plugins/user-folders.ts'
+find = 'if (isNotFound(names.failure)) return undefined;'
+replace = ''
+catcher = { test = 'packages/host/src/user-plugins/user-folders.test.ts', title = 'are not made, nor is anything else, in a home without user/plugins/' }
+
+[[mutant]]
+id = 'host: user/plugins that is a file is no problem'
+file = 'packages/host/src/user-plugins/user-folders.ts'
+find = 'return [row];'
+replace = 'return [];'
+catcher = { test = 'packages/host/src/user-plugins/user-folders.test.ts', title = "are off together, and pico's own plugins on, when user/plugins is a file" }
+
+[[mutant]]
+id = 'host: a home without user/plugins/ gets one'
+file = 'packages/host/src/layer.ts'
+find = 'if (folders !== undefined) yield* writeEditorTsconfig(home, release);'
+replace = '''
+yield* Effect.flatMap(FileSystem.FileSystem, (fs) => Effect.orDie(fs.makeDirectory(`${home}/user/plugins`, { recursive: true })));
+      yield* writeEditorTsconfig(home, release);'''
+catcher = { test = 'packages/host/src/user-plugins/user-folders.test.ts', title = 'are not made, nor is anything else, in a home without user/plugins/' }
+
+[[mutant]]
+id = "host: an editor finds no tsconfig.json above the user's plugins"
+file = 'packages/host/src/layer.ts'
+find = 'if (folders !== undefined) yield* writeEditorTsconfig(home, release);'
+replace = ''
+catcher = { test = 'packages/host/src/user-plugins/user-folders.test.ts', title = "each load the plugin their package.json names, also through a link, and an editor finds the release's tsconfig.json above them" }
+
+[[mutant]]
+id = "host: a user plugin takes the package name of one of pico's own"
+file = 'packages/host/src/user-plugins/user-plugins.ts'
+find = 'if (ownPackages.has(pkg))'
+replace = 'if (false)'
+catcher = { test = 'packages/host/src/user-plugins/user-folders.test.ts', title = "leave pico's own on and the user's off, by package name whatever pico.toml says and by plugin name unless it turns pico's own off" }
+
+[[mutant]]
+id = 'host: two user folders may have one package name'
+file = 'packages/host/src/user-plugins/user-plugins.ts'
+find = 'other.package === pkg && other.folder !== folder'
+replace = 'false'
+catcher = { test = 'packages/host/src/user-plugins/user-folders.test.ts', title = 'are both off when they are folders with one package name, or a folder and a package installed in plugins/, each naming the other, unless pico.toml turns them off' }
+
+[[mutant]]
+id = 'host: a user folder may have the package name of an installed plugin'
+file = 'packages/host/src/user-plugins/user-plugins.ts'
+find = 'version === undefined ? []'
+replace = 'true ? []'
+catcher = { test = 'packages/host/src/user-plugins/user-folders.test.ts', title = 'are both off when they are folders with one package name, or a folder and a package installed in plugins/, each naming the other, unless pico.toml turns them off' }
+
+[[mutant]]
+id = 'host: an installed plugin may have the package name of a user folder'
+file = 'packages/host/src/installed/disk-plugins.ts'
+find = 'if (folder !== undefined)'
+replace = 'if (false)'
+catcher = { test = 'packages/host/src/user-plugins/user-folders.test.ts', title = 'are both off when they are folders with one package name, or a folder and a package installed in plugins/, each naming the other, unless pico.toml turns them off' }
+
+[[mutant]]
+id = 'host: a user plugin that pico.toml turns off is checked and loaded'
+file = 'packages/host/src/user-plugins/user-plugins.ts'
+find = '''
+switchedOff(toml.plugins.get(pkg) ?? {}) ??
+'''
+replace = '''
+undefined ??
+'''
+catcher = { test = 'packages/host/src/user-plugins/type-check.test.ts', title = 'does not start for a plugin pico.toml turns off, whose code does not run either' }
+
+[[mutant]]
+id = "host: a user plugin's type error does not turn it off"
+file = 'packages/host/src/user-plugins/user-plugins.ts'
+find = 'found !== undefined'
+replace = 'false'
+catcher = { test = 'packages/host/src/user-plugins/type-check.test.ts', title = "turns off the plugin alone, before its code runs, with the first error of a file its exports reach, and leaves no file in the home's cache/" }
+
+[[mutant]]
+id = "host: a user plugin's ./ui is not checked"
+file = 'packages/host/src/user-plugins/type-check.ts'
+find = 'files: ui === undefined ? [main] : [main, ui]'
+replace = 'files: [main]'
+catcher = { test = 'packages/host/src/user-plugins/type-check.test.ts', title = "turns off the plugin alone, before its code runs, with the first error of a file its exports reach, and leaves no file in the home's cache/" }
+
+[[mutant]]
+id = "host: the type check leaves its files in the home's cache/"
+file = 'packages/host/src/user-plugins/type-check.ts'
+find = '() => Effect.ignore(emptied, { log: true })'
+replace = '() => Effect.void'
+catcher = { test = 'packages/host/src/user-plugins/type-check.test.ts', title = "turns off the plugin alone, before its code runs, with the first error of a file its exports reach, and leaves no file in the home's cache/" }
+
+[[mutant]]
+id = "host: a type error in an npm package turns the user's plugin off"
+file = 'packages/host/src/user-plugins/type-check.ts'
+find = '!path.relative(dir, real).split(path.sep).includes("node_modules") &&'
+replace = ''
+catcher = { test = 'packages/host/src/user-plugins/type-check.test.ts', title = "counts an error in code the plugin imports by a relative path or that its linked folder holds, and none in an npm package or in pico's own code" }
+
+[[mutant]]
+id = "host: a type error outside the plugin's folder does not count"
+file = 'packages/host/src/user-plugins/type-check.ts'
+find = 'path.relative(release, real).startsWith("..")'
+replace = '!path.relative(dir, real).startsWith("..")'
+catcher = { test = 'packages/host/src/user-plugins/type-check.test.ts', title = "counts an error in code the plugin imports by a relative path or that its linked folder holds, and none in an npm package or in pico's own code" }
+
+[[mutant]]
+id = 'host: a missing npm package gets no hint'
+file = 'packages/host/src/user-plugins/type-check.ts'
+find = 'missing === undefined ? ""'
+replace = 'true ? ""'
+catcher = { test = 'packages/host/src/user-plugins/type-check.test.ts', title = 'says how to install an npm package that is missing, and only that' }
+
+[[mutant]]
+id = 'host: the hint for a missing npm package names a file in it'
+file = 'packages/host/src/user-plugins/type-check.ts'
+find = 'specifier.split("/", specifier.startsWith("@") ? 2 : 1).join("/")'
+replace = 'specifier'
+catcher = { test = 'packages/host/src/user-plugins/type-check.test.ts', title = 'says how to install an npm package that is missing, and only that' }
+
+[[mutant]]
+id = 'host: a missing file of the plugin gets the hint for an npm package'
+file = 'packages/host/src/user-plugins/type-check.ts'
+find = 'isPackageName(name) ? name : undefined'
+replace = 'name'
+catcher = { test = 'packages/host/src/user-plugins/type-check.test.ts', title = 'says how to install an npm package that is missing, and only that' }
+
+[[mutant]]
+id = 'host: the type checks have no limit'
+file = 'packages/host/src/user-plugins/type-check.ts'
+find = 'duration: left,'
+replace = 'duration: Duration.infinity,'
+catcher = { test = 'packages/host/src/user-plugins/type-check.test.ts', title = 'has 20 seconds together with every other one: six that hang turn their plugins off at once, no tsc goes on, and the start does' }
+
+[[mutant]]
+id = 'host: each type check has the whole limit for itself'
+file = 'packages/host/src/user-plugins/type-check.ts'
+find = 'end - (yield* Clock.currentTimeMillis)'
+replace = 'Duration.toMillis(limit)'
+catcher = { test = 'packages/host/src/user-plugins/type-check.test.ts', title = 'has 20 seconds together with every other one: six that hang turn their plugins off at once, no tsc goes on, and the start does' }
+
+[[mutant]]
+id = 'host: a user plugin whose tsc fails without an error is on'
+file = 'packages/host/src/user-plugins/type-check.ts'
+find = 'return `its type check failed: ${said}`;'
+replace = 'return undefined;'
+catcher = { test = 'packages/host/src/user-plugins/type-check.test.ts', title = 'turns the plugin off, saying so, when tsc fails' }
+
+[[mutant]]
+id = 'host: a user plugin whose tsc is killed is on'
+file = 'packages/host/src/user-plugins/type-check.ts'
+find = 'return `its type check was killed by ${status.signal}`'
+replace = 'return undefined'
+catcher = { test = 'packages/host/src/user-plugins/type-check.test.ts', title = 'turns the plugin off, saying so, when tsc is killed' }
+
+[[mutant]]
+id = 'host: tsc goes on when the daemon is killed'
+file = 'packages/host/src/user-plugins/type-check.ts'
+find = '{ read -r line; kill -9 0; } <&3 >/dev/null 2>&1 & '
+replace = ''
+catcher = { test = 'packages/runtime/src/user-plugins.large.test.ts', harness = 'vitest-large', title = 'leave no tsc running, nor what it started, when the daemon is killed during the check' }
+
+[[mutant]]
+id = "host: an error in the release's own files turns the user's plugin off"
+file = 'packages/host/src/user-plugins/type-check.ts'
+find = '''
+ &&
+    path.relative(release, real).startsWith("..")
+'''
+replace = '''
+
+'''
+catcher = { test = 'packages/host/src/user-plugins/type-check.test.ts', title = "counts an error in code the plugin imports by a relative path or that its linked folder holds, and none in an npm package or in pico's own code" }

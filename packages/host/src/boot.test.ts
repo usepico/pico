@@ -12,6 +12,7 @@ import {
   exists,
   makeDirWithMode,
   modeOf,
+  on,
   plain,
   readFile,
   reportOf,
@@ -19,8 +20,6 @@ import {
   tomlFile,
   writeFile,
 } from "../test/host.ts";
-
-const on = { _tag: "On" } as const;
 
 const ProbeApi = Plugin.api("test/probe", {
   actions: {

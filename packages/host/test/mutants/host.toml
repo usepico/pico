@@ -10,7 +10,7 @@ catcher = { test = 'packages/host/src/plan.test.ts', title = 'lets enabled = tru
 [[mutant]]
 id = 'host: enabled = false is ignored'
 file = 'packages/host/src/plan.ts'
-find = '  if (onOff.success.enabled === false) return "disabled in pico.toml";'
+find = '  if (onOff.success.enabled === false) return chosen("disabled in pico.toml");'
 replace = ''
 catcher = { test = 'packages/host/src/plan.test.ts', title = 'lets enabled = true start a plugin that is off by default, and enabled = false stop one that is on' }
 
@@ -143,8 +143,8 @@ catcher = { test = 'packages/host/src/pico-toml.test.ts', title = "fails with Ba
 [[mutant]]
 id = "host: the report shows the kernel's off reason by its tag"
 file = 'packages/host/src/report.ts'
-find = 'reason: Kernel.offMessage(status.reason)'
-replace = 'reason: status.reason._tag'
+find = 'problem(Kernel.offMessage(status.reason))'
+replace = 'problem(status.reason._tag)'
 catcher = { test = 'packages/host/src/pico-toml.test.ts', title = 'turns off a plugin its table disables, creates no data dir for it, and the kernel turns off the plugins that require it' }
 
 [[mutant]]

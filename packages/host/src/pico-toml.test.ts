@@ -11,6 +11,8 @@ import * as Host from "@usepico/host";
 import {
   counted,
   exists,
+  off,
+  on,
   plain,
   readFile,
   reportOf,
@@ -20,9 +22,6 @@ import {
   tomlFile,
   writeToml,
 } from "../test/host.ts";
-
-const on = { _tag: "On" } as const;
-const off = (reason: string) => ({ _tag: "Off", reason }) as const;
 
 const reportFor = (toml: string, plugins: ReadonlyArray<Host.HostPlugin>) =>
   Effect.gen(function* () {

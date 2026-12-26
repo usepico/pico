@@ -108,7 +108,7 @@ export const AutomationApi = Plugin.api("pico/automation", {
     define: Hook.define({
       description: [
         "Runs once when pico starts, to collect the automations plugins register. Register with Automation.define in setup, which appends to the value; the value holds functions, since pico/automation runs the bodies.",
-        "An automation is an Effect Workflow, its body, a description and its crons. The workflow's tag, <your plugin>/<name> such as acme/ci/check, is the automation's name. The description says what a run does, in a sentence or two; people and models pick an automation by it.",
+        "An automation is an Effect Workflow, its body, a description and its crons. The workflow's tag, <your plugin>/<name> such as acme/ci/check, is the automation's name. The description says what a run does, in a sentence or two; whoever starts an automation picks it by this.",
         "A second registration of a name, or a cron expression that does not parse or never comes due, is logged and refuses that registration; the others stand.",
         "The body runs as your plugin: it may call the actions of the plugins yours requires, and it reaches other plugins only through actions, except that it runs another automation as a child with that workflow's own execute.",
         "The body starts from the top again after a restart and after each wait for a DurableClock or a child. An Activity that finished then answers its saved result, found by its name, so do every effect in an Activity and give each a fixed name of its own.",

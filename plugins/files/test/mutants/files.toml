@@ -1000,3 +1000,13 @@ file = 'plugins/files/src/api.ts'
 find = 'timeout: Duration.sum(LoopApi.actions["plugins-on"].timeout, timeout),'
 replace = 'timeout,'
 catcher = { test = 'plugins/files/src/plugins-on.test.ts', title = "take none of the minute read's readers have when their lookup is slow" }
+
+[[mutant]]
+id = 'files: read cannot be run again after a restart'
+file = 'plugins/files/src/index.ts'
+find = '''
+      resume: FilesApi.actions.read.name,
+'''
+replace = '''
+'''
+catcher = { test = 'plugins/files/src/resume.test.ts', title = 'let a resumed run read again, and never edit or write again' }

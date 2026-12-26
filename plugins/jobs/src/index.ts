@@ -36,10 +36,15 @@ const tool = (name: string, action: "list" | "wait" | "cancel"): ExposedTool => 
   outputField: "text",
 });
 
+const rerunnable = (name: string, action: "list" | "wait"): ExposedTool => ({
+  ...tool(name, action),
+  resume: JobsApi.actions[action].name,
+});
+
 const jobsGroup: ToolGroup = {
   group: "jobs",
   description: "List, wait for and cancel this session's background jobs.",
-  tools: [tool("jobs", "list"), tool("wait", "wait"), tool("cancel", "cancel")],
+  tools: [rerunnable("jobs", "list"), rerunnable("wait", "wait"), tool("cancel", "cancel")],
 };
 
 export const jobs = Plugin.define(JobsApi, {

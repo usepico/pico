@@ -2,13 +2,14 @@ import * as Cause from "effect/Cause";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import { Actions, Hooks, type PluginName } from "@usepico/kernel-api";
-import { type CallPart, ModelsApi, type Reply } from "@usepico/models/api";
+import { type CallPart, ModelsApi, type Reply, type ToolCallId } from "@usepico/models/api";
 import { type Seq, TranscriptApi } from "@usepico/transcript/api";
 import { LoopApi } from "../api.ts";
-import { type LoopEntry, newEntry, type RunEnd } from "../entry.ts";
+import { type Answer, type LoopEntry, newEntry, type RunEnd } from "../entry.ts";
 import { type Folded, hasWaitingInput, nothingFolded, type OpenRun } from "../request/fold.ts";
 import { pluginsOn } from "../plugins-on.ts";
 import { nextStep } from "./next-step.ts";
+import { noResultText } from "../request/messages.ts";
 import { renderRequest } from "../request/render.ts";
 import type { HeldReplies } from "./held-replies.ts";
 import { endOpenRun, hasWaitingInputAfter } from "./run-marks.ts";
@@ -66,28 +67,35 @@ export const driveRun = (run: Run, next: (run: Run) => Effect.Effect<void>, held
       if (nextStart !== undefined) yield* next({ session, start: nextStart, resume: false });
     });
 
-  const answerCall = (cwd: string, { id, name, input }: CallPart) =>
+  const writeResult = (call: ToolCallId, answer: typeof Answer.Type) => {
+    const { failed, text, action, output, images } = answer;
+    return write(() => [
+      newEntry.toolResult({
+        call,
+        failed,
+        text,
+        ...(action === undefined ? {} : { action }),
+        ...(output === undefined ? {} : { output }),
+        ...(images === undefined ? {} : { images }),
+      }),
+    ]);
+  };
+
+  const answerCall = (cwd: string, { id, name, input }: CallPart, how: "run" | "resume") =>
     Effect.gen(function* () {
       const plugins = yield* pluginsOn(session);
       const { result } = yield* Hooks.run(
-        LoopApi.hooks["tool-call"],
+        LoopApi.hooks[how === "run" ? "tool-call" : "resume-tool-call"],
         { session, cwd, plugins, call: { id, name, input }, result: null },
         { plugins },
       );
-      const { failed, text, action, output, images } = result ?? {
-        failed: true,
-        text: `no plugin ran the tool ${name}`,
-      };
-      yield* write(() => [
-        newEntry.toolResult({
-          call: id,
-          failed,
-          text,
-          ...(action === undefined ? {} : { action }),
-          ...(output === undefined ? {} : { output }),
-          ...(images === undefined ? {} : { images }),
-        }),
-      ]);
+      yield* writeResult(
+        id,
+        result ??
+          (how === "run"
+            ? { failed: true, text: `no plugin ran the tool ${name}` }
+            : { failed: true, text: noResultText }),
+      );
     });
 
   const keepReply = (cwd: string, reply: Reply, seen: Seq, plugins: ReadonlyArray<PluginName>) =>
@@ -118,7 +126,9 @@ export const driveRun = (run: Run, next: (run: Run) => Effect.Effect<void>, held
       const step = nextStep(open);
       if (step._tag === "End") return step.end;
       if (step._tag === "Answer") {
-        yield* answerCall(cwd, step.call);
+        yield* step.how === "lost"
+          ? writeResult(step.call.id, { failed: true, text: noResultText })
+          : answerCall(cwd, step.call, step.how);
         continue;
       }
       if (step.after !== undefined) {

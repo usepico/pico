@@ -566,3 +566,10 @@ file = 'plugins/workspaces/src/api.ts'
 find = 'absoluteProject(typeof process === "undefined" ? "" : process.platform)'
 replace = 'absoluteProject(process.platform)'
 catcher = { test = 'plugins/ui/desktop/src/conversation.large.test.ts', harness = 'vitest-large', title = "offers the session tree in the + menu and keeps it live without child sessions, opens a clicked session's conversation beside it or focuses the one open, and shows a sent message and the model's reply" }
+
+[[mutant]]
+id = 'workspaces: workspace_list cannot be run again after a restart'
+file = 'plugins/workspaces/src/index.ts'
+find = '...(action === "list" ? { resume: WorkspacesApi.actions.list.name } : {}),'
+replace = '...(action === "list" ? {} : { resume: WorkspacesApi.actions.list.name }),'
+catcher = { test = 'plugins/workspaces/src/tools.test.ts', title = 'are one workspaces group of deferred tools for create, list and patch with tools = true, and none by default or with tools = false' }

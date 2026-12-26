@@ -25,6 +25,7 @@ const filesGroup = (readers: ReadonlyArray<Reader>): ToolGroup => ({
   tools: [
     {
       ...tool("read"),
+      resume: FilesApi.actions.read.name,
       imagesField: "images",
       description: [
         FilesApi.actions.read.description,

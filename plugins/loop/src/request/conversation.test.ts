@@ -21,6 +21,9 @@ import {
 
 const { create, send } = LoopApi.actions;
 
+const noResultText =
+  "no result was recorded for this call, so it may have taken effect. Check before running it again.";
+
 const call = (id: string) =>
   ({ type: "call", id: ToolCallId.make(id), name: ToolName.make("lpstat"), input: {} }) as const;
 
@@ -102,11 +105,71 @@ const messagesFor = (entries: ReadonlyArray<LoopEntry>) =>
   });
 
 describe("the messages of a request handler's entries", () => {
-  it.effect("answer no call for a run-end or resume outside a run", () =>
+  it.effect("answer a call with a run-end after it even when no run-start came before", () =>
     Effect.gen(function* () {
       expect(yield* messagesFor([replied(1, 0, [call("c1")]), resume(2), runEnd(3)])).toStrictEqual(
-        [assistant([call("c1")])],
+        [assistant([call("c1")]), result("c1", true, "interrupted: the run ended")],
       );
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "answer each call of an earlier reply that has no tool-result, as written before resume existed, with one result",
+    () =>
+      Effect.gen(function* () {
+        expect(
+          yield* messagesFor([
+            runStart(1),
+            replied(2, 1, [call("c1"), call("c2")]),
+            resume(3),
+            replied(4, 1, [{ type: "text", text: "后来" }]),
+          ]),
+        ).toStrictEqual([
+          assistant([call("c1"), call("c2")]),
+          result("c1", true, noResultText),
+          result("c2", true, noResultText),
+          assistant([{ type: "text", text: "后来" }]),
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "keep the text of a call the run went on past when the run ends Done and a later input comes",
+    () =>
+      Effect.gen(function* () {
+        const written = [
+          runStart(1),
+          replied(2, 1, [call("c1"), call("c2")]),
+          resume(3),
+          replied(4, 1, [{ type: "text", text: "后来" }]),
+        ];
+        const closed = [
+          assistant([call("c1"), call("c2")]),
+          result("c1", true, noResultText),
+          result("c2", true, noResultText),
+          assistant([{ type: "text", text: "后来" }]),
+        ];
+        expect(yield* messagesFor(written)).toStrictEqual(closed);
+        expect(
+          yield* messagesFor([...written, runEnd(5), input(6, "again"), runStart(7)]),
+        ).toStrictEqual([...closed, { role: "user", parts: [{ type: "text", text: "again" }] }]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("drop a tool-result that comes after the reply that followed its call", () =>
+    Effect.gen(function* () {
+      expect(
+        yield* messagesFor([
+          runStart(1),
+          replied(2, 1, [call("c1")]),
+          replied(3, 1, [{ type: "text", text: "后来" }]),
+          toolResult(4, "c1", "late"),
+        ]),
+      ).toStrictEqual([
+        assistant([call("c1")]),
+        result("c1", true, noResultText),
+        assistant([{ type: "text", text: "后来" }]),
+      ]);
     }).pipe(Effect.scoped),
   );
 
@@ -158,8 +221,8 @@ describe("the messages of a request handler's entries", () => {
           assistant([call("c1"), call("c2"), call("c3"), call("c4")]),
           result("c3", false, "three"),
           result("c1", false, "one"),
-          result("c2", true, "interrupted: pico restarted while this ran"),
-          result("c4", true, "interrupted: pico restarted while this ran"),
+          result("c2", true, noResultText),
+          result("c4", true, noResultText),
         ]);
       }).pipe(Effect.scoped),
   );

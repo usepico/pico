@@ -46,6 +46,7 @@ export interface Options {
   readonly worker?: boolean;
   readonly loop?: Definition;
   readonly transcript?: Definition;
+  readonly more?: ReadonlyArray<readonly [string, Definition]>;
 }
 
 // Starts a kernel on dir, or a temp directory, runs script once every plugin is up, and stops the
@@ -59,6 +60,7 @@ export const asUi = <A>(models: ScriptedModels, script: Script<A>, options: Opti
       ["tools", tools],
       ["jobs", jobs],
       ...(options.worker === false ? [] : [["worker", worker] as const]),
+      ...(options.more ?? []),
     ],
     script,
     options.dir === undefined ? {} : { dir: options.dir },

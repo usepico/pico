@@ -240,6 +240,7 @@ type Definition = Kernel.Enabled["definition"];
 
 export interface Options {
   readonly more?: Effect.Effect<void, never, Hooks>;
+  readonly dir?: string;
 }
 
 // Starts a kernel on a temp directory with the model endpoint answering `replies`, runs script
@@ -248,11 +249,11 @@ export const withKernel = <A>(
   replies: ReadonlyArray<Reply>,
   plugins: ReadonlyArray<Definition>,
   script: Script<A>,
-  { more = Effect.void }: Options = {},
+  { more = Effect.void, dir }: Options = {},
 ) =>
   Effect.gen(function* () {
     const fake = fakeAnthropic(replies);
-    const root = yield* tempDir;
+    const root = dir ?? (yield* tempDir);
     const pi = yield* anthropicPi(fake, root);
     const result = yield* boot(
       [

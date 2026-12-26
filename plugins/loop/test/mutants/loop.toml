@@ -167,8 +167,8 @@ catcher = { test = 'plugins/loop/src/run/retry.test.ts', title = 'a run of a ses
 [[mutant]]
 id = 'loop: a Reply with a call ends the run Done'
 file = 'plugins/loop/src/run/next-step.ts'
-find = 'if (call !== undefined) return { _tag: "Answer", call };'
-replace = 'if (call !== undefined) return { _tag: "End", end: { _tag: "Done" } };'
+find = 'if (call !== undefined)'
+replace = 'if (call !== undefined && false)'
 catcher = { test = 'plugins/loop/src/run/tool-calls.test.ts', title = 'answers its calls one at a time in order through the tool-call hook, writes a tool-result for each, then sends the next request with the results after the reply' }
 
 [[mutant]]
@@ -364,11 +364,9 @@ id = "loop: a resume forgets the run's last model-result"
 file = 'plugins/loop/src/request/fold.ts'
 find = '''
         resumed: true,
-        unanswered: [],
 '''
 replace = '''
         resumed: true,
-        unanswered: [],
         result: undefined,
 '''
 catcher = { test = 'plugins/loop/src/run/restart.test.ts', title = 'ends Done after a Reply without calling the model again' }
@@ -441,38 +439,44 @@ catcher = { test = 'plugins/loop/src/run/tool-calls.test.ts', title = 'answers i
 [[mutant]]
 id = "loop: a reply's later result goes before its earlier ones"
 file = 'plugins/loop/src/request/messages.ts'
-find = '(replyOf.get(call) ?? unmatched).push(resultMessage(call, failed, text, images));'
-replace = '(replyOf.get(call) ?? unmatched).splice(1, 0, resultMessage(call, failed, text, images));'
+find = 'slot?.push(resultMessage(call, failed, text, images));'
+replace = 'slot?.splice(1, 0, resultMessage(call, failed, text, images));'
 catcher = { test = 'plugins/loop/src/run/tool-calls.test.ts', title = 'answers its calls one at a time in order through the tool-call hook, writes a tool-result for each, then sends the next request with the results after the reply' }
 
 [[mutant]]
 id = 'loop: a result goes after the inputs sent during the run'
 file = 'plugins/loop/src/request/messages.ts'
-find = '(replyOf.get(call) ?? unmatched).push(resultMessage(call, failed, text, images));'
+find = 'slot?.push(resultMessage(call, failed, text, images));'
 replace = 'wait({ seq: Number.MAX_SAFE_INTEGER as Seq, message: resultMessage(call, failed, text, images) });'
 catcher = { test = 'plugins/loop/src/run/tool-calls.test.ts', title = 'puts the results after the reply and before inputs sent during the request and the call' }
 
 [[mutant]]
-id = 'loop: a resume runs the unanswered calls again'
+id = 'loop: a resume forgets the calls without a result'
 file = 'plugins/loop/src/request/fold.ts'
 find = '''
         resumed: true,
-        unanswered: [],
 '''
 replace = '''
         resumed: true,
+        unanswered: [],
 '''
-catcher = { test = 'plugins/loop/src/run/tool-calls.test.ts', title = 'a restart writes resume, does not run the call again, and the request answers it as failed, pico restarted' }
+catcher = { test = 'plugins/loop/src/run/resume.test.ts', title = 'asks resume-tool-call about the first call without a result, writes its answer as a tool-result, and runs the calls after it through tool-call' }
 
 [[mutant]]
 id = "loop: a run's end leaves its unanswered calls without a result"
 file = 'plugins/loop/src/request/messages.ts'
 find = '''
-        if (run !== undefined) interrupted(run, "interrupted: the run ended");
-        run = undefined;
+      case "run-start":
+      case "run-end":
+        close("interrupted: the run ended");
+        break;
 '''
 replace = '''
-        run = undefined;
+      case "run-start":
+        close("interrupted: the run ended");
+        break;
+      case "run-end":
+        break;
 '''
 catcher = { test = 'plugins/loop/src/run/tool-calls.test.ts', title = "an interrupt stops the handler and writes no tool-result; the next run's request answers the call as failed, the run ended" }
 
@@ -480,11 +484,17 @@ catcher = { test = 'plugins/loop/src/run/tool-calls.test.ts', title = "an interr
 id = "loop: a run-start drops the calls an earlier run left open without a run-end"
 file = 'plugins/loop/src/request/messages.ts'
 find = '''
-        if (run !== undefined) interrupted(run, "interrupted: the run ended");
-        run = unanswered([]);
+      case "run-start":
+      case "run-end":
+        close("interrupted: the run ended");
+        break;
 '''
 replace = '''
-        run = unanswered([]);
+      case "run-end":
+        close("interrupted: the run ended");
+        break;
+      case "run-start":
+        break;
 '''
 catcher = { test = 'plugins/loop/src/request/conversation.test.ts', title = "answer a run's open calls as ended when a run starts with no run-end before it" }
 
@@ -547,8 +557,15 @@ catcher = { test = 'plugins/loop/src/run/tool-calls.test.ts', title = 'answers i
 [[mutant]]
 id = "loop: a tool-result takes its call and extra fields from the handler's result"
 file = 'plugins/loop/src/run/run.ts'
-find = 'call: id,'
-replace = 'call: id, ...result,'
+find = '''
+        call,
+        failed,
+'''
+replace = '''
+        call,
+        ...answer,
+        failed,
+'''
 catcher = { test = 'plugins/loop/src/run/tool-calls.test.ts', title = "records a handler's result against the call it answers and stores only the result's fields" }
 
 [[mutant]]
@@ -588,12 +605,12 @@ catcher = { test = 'plugins/loop/src/request/request.test.ts', harness = 'typech
 id = "loop: the tool-call hook's value has no cwd"
 file = 'plugins/loop/src/api.ts'
 find = '''
-        cwd: Schema.String,
-        plugins: Schema.Array(PluginName),
-        call: Schema.Struct({ id: ToolCallId, name: ToolName, input: Schema.Json }),'''
+  cwd: Schema.String,
+  plugins: Schema.Array(PluginName),
+  call: Schema.Struct({ id: ToolCallId, name: ToolName, input: Schema.Json }),'''
 replace = '''
-        plugins: Schema.Array(PluginName),
-        call: Schema.Struct({ id: ToolCallId, name: ToolName, input: Schema.Json }),'''
+  plugins: Schema.Array(PluginName),
+  call: Schema.Struct({ id: ToolCallId, name: ToolName, input: Schema.Json }),'''
 catcher = { test = 'plugins/loop/src/run/tool-calls.test.ts', harness = 'typecheck', lines = [
   '                  seen.push(["tool-call", value.cwd]);',
 ] }
@@ -611,8 +628,8 @@ catcher = { test = 'plugins/loop/src/run/interrupt.test.ts', title = 'ends the r
 [[mutant]]
 id = "loop: a resumed run's tool calls get no cwd"
 file = 'plugins/loop/src/run/run.ts'
-find = 'yield* answerCall(cwd, step.call);'
-replace = 'yield* answerCall(run.resume ? "" : cwd, step.call);'
+find = ': answerCall(cwd, step.call, step.how);'
+replace = ': answerCall(run.resume ? "" : cwd, step.call, step.how);'
 catcher = { test = 'plugins/loop/src/run/tool-calls.test.ts', title = "carry the session's working directory as cwd on every request and call of a run, and of the run a restart resumes" }
 
 [[mutant]]
@@ -837,15 +854,15 @@ catcher = { test = 'plugins/loop/src/request/request.test.ts', title = 'that are
 [[mutant]]
 id = "loop: a tool-result answers no call of its run, so the run's end answers them all"
 file = 'plugins/loop/src/request/messages.ts'
-find = 'if (call !== undefined) call.answered = true;'
+find = 'if (open !== undefined) open.answered = true;'
 replace = ''
 catcher = { test = 'plugins/loop/src/request/conversation.test.ts', title = 'put each result of a reply after it in the order the results came, then answer the calls left' }
 
 [[mutant]]
 id = 'loop: a tool-result answers the last unanswered call with its id'
 file = 'plugins/loop/src/request/messages.ts'
-find = 'for (const call of calls.toReversed()) {'
-replace = 'for (const call of calls) {'
+find = 'for (const call of mine.toReversed()) {'
+replace = 'for (const call of mine) {'
 catcher = { test = 'plugins/loop/src/request/conversation.test.ts', title = "answer the first unanswered call with a tool-result's id, and the rest in reply order when the run ends" }
 
 [[mutant]]
@@ -1377,7 +1394,7 @@ id = 'loop: render cuts a resumed run at its reply'
 file = 'plugins/loop/src/request/render.ts'
 find = 'run !== undefined && run.unanswered.length > 0 && run.result !== undefined'
 replace = 'run !== undefined && (run.unanswered.length > 0 || run.resumed) && run.result !== undefined'
-catcher = { test = 'plugins/loop/src/request/render.test.ts', title = "after a restart resumes a run whose tool call never got its result, renders every entry, the call included, as the resumed run's request does" }
+catcher = { test = 'plugins/loop/src/request/render.test.ts', title = "after a restart resumes a run whose calls all have their results, renders every entry, the results included, as the resumed run's request does" }
 
 [[mutant]]
 id = 'loop: render looks the session up before it reads the entries'
@@ -1521,13 +1538,13 @@ catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'runs the archive
 id = 'loop: a tool-call handler that fails ends the run'
 file = 'plugins/loop/src/api.ts'
 find = '''
-        result: Schema.NullOr(Answer),
-      }),
+handler.",
+      value: ToolCallValue,
       onFailure: "skip",
 '''
 replace = '''
-        result: Schema.NullOr(Answer),
-      }),
+handler.",
+      value: ToolCallValue,
       onFailure: "fail",
 '''
 catcher = { test = 'plugins/loop/src/run/tool-calls.test.ts', title = 'answers a call no handler answers as failed, no plugin ran the tool, and calls the model again' }
@@ -1789,7 +1806,7 @@ catcher = { test = 'plugins/loop/src/set-model.test.ts', title = 'leaves a reque
 id = 'loop: a tool result is written without its images'
 file = 'plugins/loop/src/run/run.ts'
 find = '''
-          ...(images === undefined ? {} : { images }),
+        ...(images === undefined ? {} : { images }),
 '''
 replace = ''
 catcher = { test = 'plugins/loop/src/run/tool-calls.test.ts', title = 'is written with them, and the request and a render send them after its text' }
@@ -2241,3 +2258,79 @@ file = 'plugins/loop/src/titles.ts'
 find = 'Stream.retry(Schedule.spaced("1 second"))'
 replace = 'Stream.catch(() => Stream.never)'
 catcher = { test = 'plugins/loop/src/titles.test.ts', title = 'follows the sessions again a second after the transcript ended their list with a failure' }
+
+[[mutant]]
+id = 'loop: a resumed run runs the first call through tool-call'
+file = 'plugins/loop/src/run/run.ts'
+find = 'LoopApi.hooks[how === "run" ? "tool-call" : "resume-tool-call"],'
+replace = 'LoopApi.hooks["tool-call"],'
+catcher = { test = 'plugins/loop/src/run/resume.test.ts', title = 'asks resume-tool-call about the first call without a result, writes its answer as a tool-result, and runs the calls after it through tool-call' }
+
+[[mutant]]
+id = 'loop: a call that started through tool-call is asked through resume-tool-call after the next tool-result'
+file = 'plugins/loop/src/request/fold.ts'
+find = '''
+        stalls: 0,
+        resumed: false,
+'''
+replace = '''
+        stalls: 0,
+'''
+catcher = { test = 'plugins/loop/src/run/resume.test.ts', title = 'asks resume-tool-call about the first call without a result, writes its answer as a tool-result, and runs the calls after it through tool-call' }
+
+[[mutant]]
+id = 'loop: a tool-result does not reset the stalls'
+file = 'plugins/loop/src/request/fold.ts'
+find = '''
+        stalls: 0,
+        resumed: false,
+'''
+replace = '''
+        resumed: false,
+'''
+catcher = { test = 'plugins/loop/src/run/resume.test.ts', title = 'asks the hook for every call of a run that restarts more than five times, each restart after a tool-result' }
+
+[[mutant]]
+id = 'loop: a call left without a result through five restarts is asked again'
+file = 'plugins/loop/src/run/next-step.ts'
+find = 'run.stalls >= stallCap ? "lost" : "resume"'
+replace = '"resume"'
+catcher = { test = 'plugins/loop/src/run/resume.test.ts', title = 'writes its own text without asking the hook once five restarts in a row left the call without a result, and the run ends Done' }
+
+[[mutant]]
+id = 'loop: a call a handler of resume-tool-call leaves without a result is not answered'
+file = 'plugins/loop/src/run/run.ts'
+find = '''
+            : { failed: true, text: noResultText }),
+'''
+replace = '''
+            : { failed: false, text: noResultText }),
+'''
+catcher = { test = 'plugins/loop/src/run/resume.test.ts', title = 'writes a failed tool-result saying no result was recorded when no handler sets one, and runs no call again' }
+
+[[mutant]]
+id = 'loop: a call whose tool-result a handler dropped gets no result in the request'
+file = 'plugins/loop/src/request/messages.ts'
+find = '''
+  close(noResultText);
+  return ['''
+replace = '''
+  return ['''
+catcher = { test = 'plugins/loop/src/request/conversation.test.ts', title = 'put each result of a reply after it in the order the results came, then answer the calls left' }
+
+[[mutant]]
+id = 'loop: a call of an older reply gets a second result when its tool-result comes late'
+file = 'plugins/loop/src/request/messages.ts'
+find = 'const slot = open?.slot ?? (replyOf.has(call) ? undefined : unmatched);'
+replace = 'const slot = open?.slot ?? replyOf.get(call) ?? unmatched;'
+catcher = { test = 'plugins/loop/src/request/conversation.test.ts', title = 'drop a tool-result that comes after the reply that followed its call' }
+
+[[mutant]]
+id = 'loop: a reply leaves the calls of the reply before it open until the run ends'
+file = 'plugins/loop/src/request/messages.ts'
+find = '''
+    close(noResultText);
+    const slot = [assistantMessage(result)];'''
+replace = '''
+    const slot = [assistantMessage(result)];'''
+catcher = { test = 'plugins/loop/src/request/conversation.test.ts', title = 'keep the text of a call the run went on past when the run ends Done and a later input comes' }

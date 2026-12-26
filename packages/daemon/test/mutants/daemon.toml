@@ -363,14 +363,14 @@ find = '''
 replace = '''
 
 '''
-catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = 'start lists each plugin that a problem turned off in the start of the daemon that runs, one line each, also when pico runs already and after a restart, and none that pico.toml turns off' }
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = 'start lists each plugin that a problem turned off in the start of the daemon that runs, a line each, and a reason that spans lines on as many, also when pico runs already and after a restart, and none that pico.toml turns off' }
 
 [[mutant]]
 id = 'daemon: pico start hears of the plugins pico.toml turned off too'
 file = 'packages/daemon/src/plugins-off.ts'
 find = ' && status.problem'
 replace = ''
-catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = 'start lists each plugin that a problem turned off in the start of the daemon that runs, one line each, also when pico runs already and after a restart, and none that pico.toml turns off' }
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = 'start lists each plugin that a problem turned off in the start of the daemon that runs, a line each, and a reason that spans lines on as many, also when pico runs already and after a restart, and none that pico.toml turns off' }
 
 [[mutant]]
 id = 'daemon: a refused start exits 1'

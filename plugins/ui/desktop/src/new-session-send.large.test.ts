@@ -11,6 +11,7 @@ import {
   betweenPico,
   chooseModel,
   chooseWorkspace,
+  focusedName,
   newPage,
   pressNew,
   rowsOf,
@@ -147,6 +148,44 @@ layer(Layer.mergeAll(BuiltTestApp.layer, FirstParty.layer), {
           calls.map((action) => `demo | claude-fable-5 | after ${action} +0`),
         );
         yield* settled(kept(window), ({ drafts }) => drafts.length === 0);
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
+    "is not sent by the Enter that opened its draft from the tree and stays down, but by the next press of it",
+    () =>
+      Effect.gen(function* () {
+        const { home } = yield* twoWorkspaces;
+        const window = yield* launch(home.home, yield* tempDir);
+        yield* showSidebarTree(window);
+        yield* pressNew(window);
+        yield* chooseModel(window, "fable");
+        yield* typeMessage(window, "Add a dark mode");
+        yield* pressNew(window);
+        yield* settled(shownDraft(window), ([text]) => text === "");
+
+        const { keyboard } = window.page;
+        // A second down without an up is what the browser sends for a key that stays down.
+        const enterDown = promise(() => keyboard.down("Enter"));
+        yield* promise(() =>
+          window.page.getByRole("button", { name: "Add a dark mode Draft", exact: true }).focus(),
+        );
+        yield* enterDown;
+        yield* settled(shownDraft(window), ([text]) => text === "Add a dark mode");
+        yield* settled(focusedName(window), (name) => name === "Message");
+        for (let nth = 0; nth < 10; nth += 1) yield* enterDown;
+        yield* Effect.sleep("500 millis");
+        expect(yield* sessionsOf(home.home)).toStrictEqual([]);
+        expect(home.requests).toHaveLength(0);
+        expect((yield* shownDraft(window))[0]).toBe("Add a dark mode");
+
+        yield* promise(() => keyboard.up("Enter"));
+        yield* promise(() => keyboard.press("Enter"));
+        yield* promise(() => started(window).getByText(replyTo("Add a dark mode")).waitFor());
+        expect(yield* sessionsOf(home.home)).toStrictEqual([
+          "demo | claude-fable-5 | Add a dark mode +0",
+        ]);
       }).pipe(Effect.scoped),
     180_000,
   );

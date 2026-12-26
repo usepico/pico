@@ -74,8 +74,7 @@ export const layer = (options: {
       const folders = yield* userFolders(home);
       if (folders !== undefined) yield* writeEditorTsconfig(home, release);
       const load = (main: string) => Effect.mapError(imported(main), problem);
-      // The type checks and the page build run while pico's own plugins load. No other plugin's code
-      // runs in this process before those have.
+      // No other plugin's code runs in this process before pico's own plugins have loaded.
       const { own, checked } = yield* Effect.all(
         {
           own: loadPlugins(

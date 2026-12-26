@@ -102,7 +102,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
     "keeps every letter when the keys arrive in a window that is too slow for them",
     () =>
       Effect.gen(function* () {
-        const { window } = yield* project;
+        const { window } = yield* opened;
         const { field } = conversation(window, a);
         yield* open(window, a);
         const text = "why is the shelf crooked?";

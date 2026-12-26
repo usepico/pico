@@ -13,16 +13,17 @@ export interface Loading<R = never> {
   readonly definition: Effect.Effect<HostPlugin["definition"], Off, R>;
 }
 
-// Loads the plugins all at once, so plugins that hang cost one import timeout together. A plugin that
-// cannot load is off with the reason, and the others load as usual.
+// A plugin that cannot load is off with the reason, and the others load as usual. With concurrency 1
+// the plugins load in order, so one of them ending the process is the only one that was loading.
 export const loadPlugins = <R>(
   plugins: ReadonlyArray<Loading<R>>,
+  concurrency: 1 | "unbounded",
 ): Effect.Effect<LoadedPlugins, never, R> =>
   Effect.forEach(
     plugins,
     ({ package: pkg, definition }) =>
       Effect.map(Effect.result(definition), (result) => ({ package: pkg, result })),
-    { concurrency: "unbounded" },
+    { concurrency },
   ).pipe(
     Effect.map((results) => ({
       loaded: results.flatMap(({ package: pkg, result }) =>

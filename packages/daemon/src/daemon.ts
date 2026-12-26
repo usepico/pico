@@ -75,6 +75,7 @@ export const daemon = (home: string, release: string, version: string) =>
           homedir,
           release,
           version,
+          launcher: Bun.env[launcherPidVariable],
           plugins: builtins(Effect.asVoid(restart), Deferred.await(started)),
         }),
       );

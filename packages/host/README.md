@@ -2,7 +2,7 @@
 
 Decides which plugins start on a home, pico's own and the user's, all from source, and with what settings, has the page built from their page halves, then starts them on the kernel.
 
-Owns: in the home, `user/pico.toml` with its `[plugins."<package>"]` tables and their `enabled` key, the user's plugins in `user/plugins/`, and each plugin's data directory `data/<package>/`.
+Owns: in the home, `user/pico.toml` with its `[plugins."<package>"]` tables and their `enabled` key, the user's plugins in `user/plugins/`, each plugin's data directory `data/<package>/`, and `state/plugin-faults.json`, which names the user plugin the daemon is loading and those that ended it.
 
 Rules for other plugins:
 
@@ -15,3 +15,4 @@ Rules for other plugins:
 - A plugin's settings are its `[plugins."<package>"]` table in `pico.toml`, without `enabled`. A plugin that sets `defaultEnabled: false` starts only with `enabled = true`.
 - Edit a plugin while pico is stopped, or restart after it: a lazy `import()` in a running plugin loads the edited file.
 - Code outside a plugin finds the plugin's files under `<home>/data/<package>/`, as the desktop app finds `@usepico/server`'s `server.json`.
+- A user plugin that ends the daemon, by `process.exit` or an error that nothing catches and whose stack names its folder, is off alone: the daemon exits so that the launcher starts it again at once, and the plugin stays off through the launcher's own restarts until the user starts pico (`pico restart`, `pico stop` and `pico start`, `pico update`). A daemon killed or stuck while a plugin loads turns that plugin off the same way, with a reason that says only that pico ended then.

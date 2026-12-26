@@ -16,6 +16,7 @@ import { readPicoToml } from "./pico-toml.ts";
 import { planOf, problem } from "./plan.ts";
 import { imported } from "./plugin-module.ts";
 import { type Report, reportLayer } from "./report.ts";
+import { openFaults } from "./user-plugins/faults.ts";
 import { userFolders } from "./user-plugins/user-folders.ts";
 import { checkedPlugins, writeEditorTsconfig } from "./user-plugins/user-plugins.ts";
 
@@ -51,6 +52,8 @@ export const layer = (options: {
   readonly homedir: string;
   readonly release: string;
   readonly version: string;
+  // The pid of the pico-launcher that started this daemon, when one did.
+  readonly launcher: string | undefined;
   readonly plugins: ReadonlyArray<HostPlugin>;
 }): Layer.Layer<
   Kernel.PluginStatuses | Kernel.ActionTable | Report,
@@ -73,7 +76,20 @@ export const layer = (options: {
       const ownPackages = new Set(packages);
       const folders = yield* userFolders(home);
       if (folders !== undefined) yield* writeEditorTsconfig(home, release);
+      const faults = yield* openFaults({
+        home,
+        launcher: options.launcher,
+        folders: folders ?? [],
+      });
       const load = (main: string) => Effect.mapError(imported(main), problem);
+      const loadUser = (pkg: string, main: string) =>
+        Effect.flatMap(faults.loading(pkg, "module"), () => load(main)).pipe(
+          Effect.map((definition) => ({
+            ...definition,
+            setup: (settings: Parameters<typeof definition.setup>[0]) =>
+              Effect.flatMap(faults.loading(pkg, "setup"), () => definition.setup(settings)),
+          })),
+        );
       // No other plugin's code runs in this process before pico's own plugins have loaded.
       const { own, checked } = yield* Effect.all(
         {
@@ -82,14 +98,21 @@ export const layer = (options: {
               package: pkg,
               definition: off === undefined ? load(main) : Effect.fail(off),
             })),
+            "unbounded",
           ),
           checked: Effect.gen(function* () {
-            const user = yield* checkedPlugins({
+            const user = (yield* checkedPlugins({
               home,
               release,
               folders: folders ?? [],
               ownPackages,
               toml,
+            })).map(({ package: pkg, plugin }) => {
+              const ended = faults.off.get(pkg);
+              return {
+                package: pkg,
+                plugin: ended === undefined ? plugin : Result.fail(problem(ended)),
+              };
             });
             const page = yield* buildPage({
               home,
@@ -115,7 +138,7 @@ export const layer = (options: {
                     reason !== undefined
                       ? Effect.fail(problem(reason))
                       : Result.isSuccess(plugin)
-                        ? load(plugin.success.main)
+                        ? loadUser(pkg, plugin.success.main)
                         : Effect.fail(plugin.failure),
                 };
               }),
@@ -125,7 +148,7 @@ export const layer = (options: {
         { concurrency: "unbounded" },
       );
       const on = [...options.plugins, ...own.loaded];
-      const others = withoutOwnNames(yield* loadPlugins(checked.user), on);
+      const others = withoutOwnNames(yield* loadPlugins(checked.user, 1), on);
       const plan = yield* planOf(
         toml,
         [...on, ...others.loaded],
@@ -156,7 +179,10 @@ export const layer = (options: {
         { discard: true },
       );
       return Layer.provideMerge(
-        reportLayer({ page: checked.page, plan, started, own: ownPackages }),
+        Layer.mergeAll(
+          reportLayer({ page: checked.page, plan, started, own: ownPackages }),
+          Layer.effectDiscard(faults.idle),
+        ),
         Kernel.layer({ plugins: [...started.values()] }),
       );
     }),

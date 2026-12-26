@@ -1,0 +1,101 @@
+import { describe, expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import { built, leftRunning, pico, withoutPids } from "../test/lifecycle-process.ts";
+import { sharedRelease } from "../test/release.ts";
+import { removed, tempDir } from "../test/runtime-process.ts";
+import { bare, type Folder } from "../test/user-plugins.ts";
+import { writeFile } from "../test/runtime-process.ts";
+
+const release = sharedRelease();
+
+// A release under the real pico-launcher, so that a daemon the launcher starts again is the daemon
+// that the user's pico runs.
+const home = Effect.gen(function* () {
+  const root = yield* tempDir;
+  const binaries = yield* built;
+  const home = `${root}/home`;
+  const stage = Bun.spawnSync([binaries.launcher, "stage", "--home", home, release()]);
+  if (stage.exitCode !== 0) throw new Error(`stage failed: ${stage.stderr.toString()}`);
+  yield* Effect.addFinalizer(() => leftRunning(binaries, home));
+  const status = () =>
+    JSON.parse(Bun.spawnSync([binaries.launcher, "status", "--home", home]).stdout.toString()) as {
+      readonly launcher: {
+        readonly daemon: { readonly pid: number; readonly ready: boolean } | null;
+      } | null;
+    };
+  const run = (...args: ReadonlyArray<string>) =>
+    Effect.map(pico(binaries, root, ["--home", home, ...args]), (result) => ({
+      code: result.code,
+      stdout: withoutPids(result.stdout, home),
+    }));
+  const folder = (name: string, files: Folder) =>
+    Effect.forEach(Object.entries(files), ([path, text]) =>
+      writeFile(`${home}/user/plugins/${name}/${path}`, text),
+    );
+  return { home, run, status, folder };
+});
+
+const offList = (stdout: string) =>
+  stdout
+    .split("\n")
+    .slice(stdout.split("\n").findIndex((line) => line.startsWith("pico is running: ")) + 1);
+
+describe("a user plugin that ends the daemon", () => {
+  it.live(
+    "as its module loads is off alone and named by pico start, which exits 0, a restart without a fix has it off again and one after the fix has it on, and one that throws or rejects from a timer after pico is ready is off alone, named, after the launcher starts the daemon again by itself",
+    () =>
+      Effect.gen(function* () {
+        const { home: dir, run, status, folder } = yield* home;
+        yield* folder("good", bare("good"));
+        yield* folder("exits", bare("exits", "process.exit(0);\n"));
+        const started = yield* run("start");
+        expect(started.code).toBe(0);
+        expect(offList(started.stdout)).toEqual([
+          "1 plugin is off:",
+          expect.stringMatching(
+            /^ {2}@me\/exits {2}its code called process\.exit\(0\) at exits\/src\/index\.ts:1; fix it, then run pico restart$/u,
+          ),
+          "",
+        ]);
+        expect(offList((yield* run("restart")).stdout)).toEqual(offList(started.stdout));
+        yield* removed(`${dir}/user/plugins/exits`, true);
+        yield* folder("exits", bare("exits"));
+        expect(offList((yield* run("restart")).stdout)).toEqual([""]);
+
+        yield* folder(
+          "timer",
+          bare("timer", 'setTimeout(() => { throw new Error("boom"); }, 1500);\n'),
+        );
+        expect((yield* run("restart")).code).toBe(0);
+        const first = status().launcher?.daemon?.pid;
+        yield* Effect.sleep("10 seconds");
+        const second = status().launcher?.daemon;
+        expect(second?.ready).toBe(true);
+        expect(second?.pid).not.toBe(first);
+        expect(offList((yield* run("start")).stdout)).toEqual([
+          "1 plugin is off:",
+          expect.stringMatching(
+            /^ {2}@me\/timer {2}it threw "boom" and nothing caught it, at timer\/src\/index\.ts:1; fix it, then run pico restart$/u,
+          ),
+          "",
+        ]);
+
+        yield* removed(`${dir}/user/plugins/timer`, true);
+        yield* folder(
+          "rejects",
+          bare("rejects", 'setTimeout(() => { Promise.reject(new Error("nope")); }, 1500);\n'),
+        );
+        expect((yield* run("restart")).code).toBe(0);
+        yield* Effect.sleep("10 seconds");
+        expect(status().launcher?.daemon?.ready).toBe(true);
+        expect(offList((yield* run("start")).stdout)).toEqual([
+          "1 plugin is off:",
+          expect.stringMatching(
+            /^ {2}@me\/rejects {2}it rejected a promise with "nope" that nothing handled, at rejects\/src\/index\.ts:1; fix it, then run pico restart$/u,
+          ),
+          "",
+        ]);
+      }).pipe(Effect.scoped),
+    240_000,
+  );
+});

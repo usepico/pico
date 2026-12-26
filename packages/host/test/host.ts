@@ -168,6 +168,7 @@ export const booted = (
     readonly homedir?: string;
     readonly own?: Readonly<Record<string, string>>;
     readonly tsc?: string;
+    readonly launcher?: string;
   } = {},
 ) =>
   Effect.flatMap(releaseWith(options.own ?? {}, options.tsc), (release) =>
@@ -177,6 +178,7 @@ export const booted = (
         homedir: options.homedir ?? `${home}/homedir`,
         release,
         version: "test",
+        launcher: options.launcher,
         plugins,
       }),
     ),

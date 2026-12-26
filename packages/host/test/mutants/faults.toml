@@ -1,0 +1,132 @@
+select = ['packages/host/**', '!packages/host/test/mutants/**']
+
+[[mutant]]
+id = 'host: a record of another launcher holds its plugins off'
+file = 'packages/host/src/user-plugins/faults.ts'
+find = 'earlier?.launcher === launcher ? earlier : undefined'
+replace = 'earlier'
+catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "that another launcher started, or none, hold nothing: every plugin loads, as after a start the user asked for" }
+
+[[mutant]]
+id = 'host: a daemon without a launcher reads and writes a record'
+file = 'packages/host/src/user-plugins/faults.ts'
+find = 'if (launcher === undefined) return inert;'
+replace = ''
+catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "is removed when the daemon ends by itself, as on a stop or a restart, and none is written without a launcher" }
+
+[[mutant]]
+id = 'host: the plugin loading when a daemon ended is not blamed'
+file = 'packages/host/src/user-plugins/faults.ts'
+find = '''
+        ...(kept?.loading
+          ? [{ package: kept.loading.package, reason: unexplained(kept.loading.phase) }]
+          : []),
+'''
+replace = ''
+catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "that ended while one user plugin loaded: that plugin is off with the reason and none of its code runs, and the others start" }
+
+[[mutant]]
+id = 'host: an earlier off plugin is forgotten'
+file = 'packages/host/src/user-plugins/faults.ts'
+find = '...(kept?.off ?? []),'
+replace = ''
+catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "that ended while a setup ran says so, and a plugin turned off earlier stays off" }
+
+[[mutant]]
+id = 'host: the record does not tell a setup from a module'
+file = 'packages/host/src/user-plugins/faults.ts'
+find = 'phase === "module" ? "loading its module" : "starting it"'
+replace = '"loading its module"'
+catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "that ended while a setup ran says so, and a plugin turned off earlier stays off" }
+
+[[mutant]]
+id = 'host: a stop leaves the record'
+file = 'packages/host/src/user-plugins/faults.ts'
+find = 'rmSync(recordFile(home), { force: true });'
+replace = 'save({ ...record, loading: null });'
+catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "is removed when the daemon ends by itself, as on a stop or a restart, and none is written without a launcher" }
+
+[[mutant]]
+id = 'host: no record names the loading module'
+file = 'packages/host/src/layer.ts'
+find = 'Effect.flatMap(faults.loading(pkg, "module"), () => load(main))'
+replace = 'load(main)'
+catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "names the plugin whose module is loading before its code runs, and the plugin whose setup runs, one plugin at a time, and names none once every setup has ended" }
+
+[[mutant]]
+id = 'host: no record names the running setup'
+file = 'packages/host/src/layer.ts'
+find = 'Effect.flatMap(faults.loading(pkg, "setup"), () => definition.setup(settings))'
+replace = 'definition.setup(settings)'
+catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "names the plugin whose module is loading before its code runs, and the plugin whose setup runs, one plugin at a time, and names none once every setup has ended" }
+
+[[mutant]]
+id = 'host: user modules load together'
+file = 'packages/host/src/layer.ts'
+find = 'loadPlugins(checked.user, 1)'
+replace = 'loadPlugins(checked.user, "unbounded")'
+catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "names the plugin whose module is loading before its code runs, and the plugin whose setup runs, one plugin at a time, and names none once every setup has ended" }
+
+[[mutant]]
+id = 'host: the record keeps naming a plugin once every setup has ended'
+file = 'packages/host/src/layer.ts'
+find = 'Layer.effectDiscard(faults.idle),'
+replace = 'Layer.effectDiscard(Effect.void),'
+catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "names the plugin whose module is loading before its code runs, and the plugin whose setup runs, one plugin at a time, and names none once every setup has ended" }
+
+[[mutant]]
+id = 'host: a plugin off in the record still loads'
+file = 'packages/host/src/layer.ts'
+find = 'ended === undefined ? plugin : Result.fail(problem(ended))'
+replace = 'plugin'
+catcher = { test = 'packages/host/src/user-plugins/faults.test.ts', title = "that ended while one user plugin loaded: that plugin is off with the reason and none of its code runs, and the others start" }
+
+[[mutant]]
+id = 'host: an exit by a plugin keeps its code'
+file = 'packages/host/src/user-plugins/faults.ts'
+find = 'process.exitCode = exitCodes.restart;'
+replace = ''
+catcher = { test = 'packages/runtime/src/plugin-exits.large.test.ts', harness = 'vitest-large', title = "as its module loads is off alone and named by pico start, which exits 0, a restart without a fix has it off again and one after the fix has it on, and one that throws or rejects from a timer after pico is ready is off alone, named, after the launcher starts the daemon again by itself" }
+
+[[mutant]]
+id = 'host: an exit is not blamed on the plugin that called it'
+file = 'packages/host/src/user-plugins/faults.ts'
+find = 'if (blame(frame, (at) => `its code called process.exit'
+replace = 'if (false && blame(frame, (at) => `its code called process.exit'
+catcher = { test = 'packages/runtime/src/plugin-exits.large.test.ts', harness = 'vitest-large', title = "as its module loads is off alone and named by pico start, which exits 0, a restart without a fix has it off again and one after the fix has it on, and one that throws or rejects from a timer after pico is ready is off alone, named, after the launcher starts the daemon again by itself" }
+
+[[mutant]]
+id = 'host: a rejection that nothing handles is not blamed on its plugin'
+file = 'packages/host/src/user-plugins/faults.ts'
+find = '''
+        frameInPlugin(stack, folders, home),
+        (at) => `it rejected'''
+replace = '''
+        undefined,
+        (at) => `it rejected'''
+catcher = { test = 'packages/runtime/src/plugin-exits.large.test.ts', harness = 'vitest-large', title = "as its module loads is off alone and named by pico start, which exits 0, a restart without a fix has it off again and one after the fix has it on, and one that throws or rejects from a timer after pico is ready is off alone, named, after the launcher starts the daemon again by itself" }
+
+[[mutant]]
+id = 'host: an uncaught throw is not blamed on its plugin'
+file = 'packages/host/src/user-plugins/faults.ts'
+find = '''
+        frameInPlugin(stack, folders, home),
+        (at) => `it threw'''
+replace = '''
+        undefined,
+        (at) => `it threw'''
+catcher = { test = 'packages/runtime/src/plugin-exits.large.test.ts', harness = 'vitest-large', title = "as its module loads is off alone and named by pico start, which exits 0, a restart without a fix has it off again and one after the fix has it on, and one that throws or rejects from a timer after pico is ready is off alone, named, after the launcher starts the daemon again by itself" }
+
+[[mutant]]
+id = 'host: a rejection no longer ends the daemon'
+file = 'packages/host/src/user-plugins/faults.ts'
+find = 'process.exit(exitCodes.failure);'
+replace = ''
+catcher = { test = 'packages/runtime/src/plugin-exits.large.test.ts', harness = 'vitest-large', title = "as its module loads is off alone and named by pico start, which exits 0, a restart without a fix has it off again and one after the fix has it on, and one that throws or rejects from a timer after pico is ready is off alone, named, after the launcher starts the daemon again by itself" }
+
+[[mutant]]
+id = 'daemon: the host is not told which launcher started it'
+file = 'packages/daemon/src/daemon.ts'
+find = 'launcher: Bun.env[launcherPidVariable],'
+replace = 'launcher: undefined,'
+catcher = { test = 'packages/runtime/src/plugin-exits.large.test.ts', harness = 'vitest-large', title = "as its module loads is off alone and named by pico start, which exits 0, a restart without a fix has it off again and one after the fix has it on, and one that throws or rejects from a timer after pico is ready is off alone, named, after the launcher starts the daemon again by itself" }

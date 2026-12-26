@@ -6,7 +6,11 @@ import * as Logger from "effect/Logger";
 import * as Semaphore from "effect/Semaphore";
 import { type Line, lineLimit } from "../api.ts";
 import type { NewLine } from "./store.ts";
+import type { Retried } from "../retried.ts";
 import type { StepKey, Store } from "../store.ts";
+
+// How many lines wait while they cannot be saved. Those that come then are dropped.
+const waitingLimit = 10_000;
 
 interface LineSource extends Pick<NewLine, "execution" | "step" | "attempt"> {
   // How often each line is kept already that this run of the body has not logged yet.
@@ -45,19 +49,46 @@ const counted = (lines: ReadonlyArray<Pick<Line, "level" | "text">>) => {
 
 // Keeps what bodies and their steps log. Saving a line is tried again with the next ones, and neither
 // fails nor holds up an execution.
-export const openLog = (store: Store) =>
+export const openLog = (store: Store, retried: Retried) =>
   Effect.gen(function* () {
     let waiting: Array<NewLine> = [];
+    let dropped = 0;
     const turn = yield* Semaphore.make(1);
-    const save = Effect.suspend(() => {
-      const lines = waiting;
+    const reportDropped = Effect.suspend(() => {
+      if (dropped === 0) return Effect.void;
+      const lines = dropped;
+      dropped = 0;
+      return Effect.logWarning(
+        `pico/automation dropped ${lines} lines that executions logged, since ${waitingLimit} waited to be saved already`,
+      );
+    });
+    const flush = Effect.suspend(() => {
+      const lines = [...waiting];
       if (lines.length === 0) return Effect.void;
-      waiting = [];
-      return Effect.catchCause(store.addLines(lines), (cause) => {
-        waiting = [...lines, ...waiting];
-        return Effect.logWarning("pico/automation could not save what an execution logged", cause);
-      });
-    }).pipe(Effect.provideService(Source, undefined), turn.withPermits(1), Effect.uninterruptible);
+      return store.addLines(lines).pipe(
+        Effect.andThen(
+          Effect.sync(() => {
+            waiting = waiting.slice(lines.length);
+          }),
+        ),
+        Effect.catchCause((cause) =>
+          Effect.logWarning("pico/automation could not save what an execution logged", cause),
+        ),
+        Effect.andThen(reportDropped),
+      );
+    }).pipe(Effect.provideService(Source, undefined));
+    const save = flush.pipe(turn.withPermits(1), Effect.uninterruptible);
+    // What the body logged in its runs so far. No line is saved between the read and the look at those
+    // that wait, or it would count twice or not at all.
+    const keptOf = (execution: string) =>
+      Effect.gen(function* () {
+        yield* Effect.uninterruptible(flush);
+        const saved = yield* store.bodyLines(execution);
+        return counted([
+          ...saved,
+          ...waiting.filter((line) => line.execution === execution && line.step === null),
+        ]);
+      }).pipe(turn.withPermits(1), retried);
     yield* Effect.addFinalizer(() => save);
     yield* Effect.forkScoped(Effect.forever(Effect.andThen(Effect.sleep("1 second"), save)));
     const keep = Logger.make<unknown, void>(({ fiber, date, logLevel, message, cause }) => {
@@ -69,27 +100,17 @@ export const openLog = (store: Store) =>
       const line = { ...from, at: date.getTime(), level, text: textOf(message, cause) };
       const key = keyOf(line);
       const times = kept.get(key) ?? 0;
-      if (times === 0) waiting.push(line);
-      else kept.set(key, times - 1);
+      if (times > 0) kept.set(key, times - 1);
+      else if (waiting.length < waitingLimit) waiting.push(line);
+      else dropped++;
     });
     return {
       save,
       // A body runs again from its top after each wait and each restart, and logs the same lines again.
       ofBody: <A, E, R>(execution: string, body: Effect.Effect<A, E, R>) =>
-        save.pipe(
-          Effect.andThen(store.bodyLines(execution)),
-          Effect.catchCause(() => Effect.succeed([])),
-          Effect.map((saved) => [
-            ...saved,
-            ...waiting.filter((line) => line.execution === execution && line.step === null),
-          ]),
-          Effect.flatMap((lines) =>
-            Effect.provideService(body, Source, {
-              execution,
-              step: null,
-              attempt: null,
-              kept: counted(lines),
-            }),
+        keptOf(execution).pipe(
+          Effect.flatMap((kept) =>
+            Effect.provideService(body, Source, { execution, step: null, attempt: null, kept }),
           ),
           Effect.updateService(Logger.CurrentLoggers, (all) => new Set([...all, keep])),
         ),

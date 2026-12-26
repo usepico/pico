@@ -61,6 +61,6 @@ export default Effect.gen(function* () {
   yield* sql`CREATE TABLE crons (automation TEXT PRIMARY KEY, due INTEGER NOT NULL) STRICT`;
   yield* sql`CREATE TABLE retention (
   id INTEGER PRIMARY KEY CHECK (id = 1),
-  cutoff INTEGER NOT NULL
+  newest_deleted INTEGER NOT NULL
 ) STRICT`;
 });

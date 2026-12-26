@@ -37,6 +37,9 @@ const swept = (its: World, options: PicoOptions = {}) =>
 const during = <A>(its: World, use: (client: Client) => Effect.Effect<A>) =>
   Effect.scoped(Effect.flatMap(its.pico(), use));
 
+const runs = (id: string) => (client: Client) =>
+  Effect.tap(client.start(id, "acme/ci/hurry", { days: 1 }), client.ended(id));
+
 const count = (lines: ReadonlyArray<string>, line: string) =>
   lines.filter((each) => each === line).length;
 
@@ -305,8 +308,11 @@ describe("the id of a deleted execution", () => {
     Effect.gen(function* () {
       const its = yield* world();
       const id = nth(1);
-      yield* during(its, ({ start, ended }) =>
-        Effect.andThen(start(id, "acme/ci/hurry", { days: 1 }), ended(id)),
+      const end = yield* during(its, ({ start, ended }) =>
+        Effect.andThen(
+          start(id, "acme/ci/hurry", { days: 1 }),
+          Effect.map(ended(id), (execution) => execution.ended ?? 0),
+        ),
       );
       yield* its.moveTo(its.now() + 95 * day);
       yield* Effect.scoped(swept(its));
@@ -315,6 +321,8 @@ describe("the id of a deleted execution", () => {
       expect(yield* start(id, "acme/ci/hurry", { days: 1 })).toEqual(expired);
       expect(yield* start(id, "acme/ci/none", {})).toEqual(expired);
       expect(yield* interrupt(id)).toEqual({ _tag: "NotFound" });
+      expect(yield* start(idAt(end, 3), "acme/ci/none", {})).toEqual(expired);
+      expect(yield* start(idAt(end + 1, 3), "acme/ci/none", {})).toEqual({ _tag: "NoAutomation" });
       const next = idAt(its.now(), 2);
       expect(yield* start(next, "acme/ci/none", {})).toEqual({ _tag: "NoAutomation" });
       expect(yield* start(next, "acme/ci/hurry", { days: 1 })).toEqual({ _tag: "Started" });
@@ -326,16 +334,33 @@ describe("the id of a deleted execution", () => {
   it.effect("starts nothing when it was made with a time later than its start", () =>
     Effect.gen(function* () {
       const its = yield* world();
-      const id = idAt(its.now() + 10 * day, 1);
-      yield* during(its, ({ start, ended }) =>
-        Effect.andThen(start(id, "acme/ci/hurry", { days: 1 }), ended(id)),
-      );
-      const again = ({ start }: Client) => start(id, "acme/ci/hurry", { days: 1 });
+      const id = idAt(its.now() + 100 * day, 1);
+      yield* during(its, runs(id));
       yield* its.moveTo(its.now() + 95 * day);
-      const early = yield* Effect.scoped(Effect.flatMap(swept(its), again));
-      yield* its.moveTo(its.now() + 10 * day);
-      const late = yield* Effect.scoped(Effect.flatMap(swept(its), again));
-      expect([early, late]).toEqual([{ _tag: "Duplicate" }, { _tag: "Expired" }]);
+      const fresh = idAt(its.now(), 2);
+      const early = yield* Effect.scoped(Effect.flatMap(swept(its), runs(fresh)));
+      yield* its.moveTo(its.now() + 96 * day);
+      const { start, found } = yield* swept(its);
+      expect(early).toEqual({ _tag: "Started" });
+      expect([yield* found(id), yield* found(fresh)]).toEqual([null, null]);
+      expect(yield* start(id, "acme/ci/hurry", { days: 1 })).toEqual({ _tag: "Expired" });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("holds up no new one after the clock of the machine was ahead for a while", () =>
+    Effect.gen(function* () {
+      const its = yield* world();
+      const id = nth(1);
+      yield* during(its, runs(id));
+      const right = its.now() + minute;
+      yield* its.moveTo(right + 2 * day);
+      yield* Effect.scoped(swept(its, { retentionDays: 1 }));
+      yield* its.moveTo(right);
+      const client = yield* its.pico({ retentionDays: 1 });
+      expect(yield* client.found(id)).toBeNull();
+      expect(yield* client.start(id, "acme/ci/hurry", { days: 1 })).toEqual({ _tag: "Expired" });
+      expect(yield* runs(idAt(its.now(), 2))(client)).toEqual({ _tag: "Started" });
+      expect(count(yield* client.did, "hurry starts")).toBe(2);
     }).pipe(Effect.scoped),
   );
 });

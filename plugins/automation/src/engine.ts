@@ -74,7 +74,7 @@ export const openEngine = (
     const retried = retriedIn(scope);
     const { slot, freeing } = openLine(scope, store, retried, groups, [...registrations.keys()]);
     // Opened before the cluster, so that it closes after it, once the last lines are logged.
-    const log = yield* openLog(store);
+    const log = yield* openLog(store, retried);
     const services = yield* Layer.build(cluster(sql, retried, log.save));
     const effect = Context.get(services, WorkflowEngine.WorkflowEngine);
     const messages = messagesIn(Context.get(services, MessageStorage.MessageStorage));

@@ -80,15 +80,15 @@ catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title =
 [[mutant]]
 id = 'automation: a child that is used meanwhile is deleted'
 file = 'plugins/automation/src/retention/store.ts'
-find = 'WHERE id = ${id} AND ${isOver(cutoff)} RETURNING id'
-replace = 'WHERE id = ${id} RETURNING id'
+find = 'WHERE id = ${id} AND ${isOver(cutoff)} RETURNING ended'
+replace = 'WHERE id = ${id} RETURNING ended'
 catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'spares a child that an execution begins to use meanwhile' }
 
 [[mutant]]
 id = 'automation: an execution is deleted without its messages when they cannot be'
 file = 'plugins/automation/src/retention/store.ts'
-find = '(rows.length > 0 ? more : Effect.void)'
-replace = '(rows.length > 0 ? Effect.ignoreCause(more) : Effect.void)'
+find = 'yield* more;'
+replace = 'yield* Effect.ignoreCause(more);'
 catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'leaves one whole that it could not delete, and deletes it a day later' }
 
 [[mutant]]
@@ -99,16 +99,16 @@ replace = ''
 catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'starts nothing any more, also when the retention is longer by then' }
 
 [[mutant]]
-id = 'automation: the id of a deleted execution starts again once the retention is longer'
+id = 'automation: the id of a deleted execution starts again once an older one is deleted'
 file = 'plugins/automation/src/retention/store.ts'
-find = 'cutoff = max(cutoff, excluded.cutoff)'
-replace = 'cutoff = excluded.cutoff'
-catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'starts nothing any more, also when the retention is longer by then' }
+find = 'newest_deleted = max(newest_deleted, excluded.newest_deleted)'
+replace = 'newest_deleted = excluded.newest_deleted'
+catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'starts nothing when it was made with a time later than its start' }
 
 [[mutant]]
-id = 'automation: an execution is deleted before its id expires'
+id = 'automation: no id starts until the time in the id of a deleted execution'
 file = 'plugins/automation/src/retention/retention.ts'
-find = 'if (isUlid(execution.id) && timeOf(execution.id) > cutoff) continue;'
+find = 'if (timeOf(execution.id) > cutoff) continue;'
 replace = ''
 catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'starts nothing when it was made with a time later than its start' }
 
@@ -118,3 +118,24 @@ file = 'plugins/automation/src/migrations/0001-automation.ts'
 find = 'ON DELETE SET NULL'
 replace = 'ON DELETE CASCADE'
 catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'stays for one that only used it, after the execution that started it was deleted' }
+
+[[mutant]]
+id = 'automation: the id of a deleted execution starts again when its time is after the end'
+file = 'plugins/automation/src/retention/store.ts'
+find = 'Math.max(deleted.ended, timeOf(id))'
+replace = 'deleted.ended'
+catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'starts nothing when it was made with a time later than its start' }
+
+[[mutant]]
+id = 'automation: an id made while a deleted execution ran starts'
+file = 'plugins/automation/src/retention/store.ts'
+find = 'Math.max(deleted.ended, timeOf(id))'
+replace = 'timeOf(id)'
+catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'starts nothing any more, also when the retention is longer by then' }
+
+[[mutant]]
+id = 'automation: no id starts until the cutoff of a clock that was ahead'
+file = 'plugins/automation/src/retention/store.ts'
+find = 'Math.max(deleted.ended, timeOf(id))'
+replace = 'cutoff'
+catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'holds up no new one after the clock of the machine was ahead for a while' }

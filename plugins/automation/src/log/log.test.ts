@@ -198,6 +198,51 @@ describe("an execution whose lines cannot be saved", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect("has the first 10,000 that waited, and pico's log says how many were dropped", () =>
+    Effect.gen(function* () {
+      const { pico, sql, query, now, moveTo, quiet } = yield* world();
+      const { value: client, lines } = yield* logged(pico());
+      yield* sql(
+        "CREATE TRIGGER full BEFORE INSERT ON log BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+      );
+      yield* client.start(nth(1), "acme/ci/flood", { lines: 10_007 });
+      const { status } = yield* client.ended(nth(1));
+      yield* sql("DROP TRIGGER full");
+      yield* moveTo(now() + 1000);
+      yield* quiet;
+      yield* client.start(nth(2), "acme/ci/echo", { text: "later" });
+      yield* client.ended(nth(2));
+      const [kept] = yield* query(
+        `SELECT count(*) AS lines, max(seq) - min(seq) AS span FROM log WHERE execution = '${nth(1)}'`,
+      );
+      expect(status).toBe("succeeded");
+      expect(kept).toEqual({ lines: 10_000, span: 9999 });
+      expect((yield* client.linesOf(nth(1), { after: 9999 })).lines[0]?.text).toBe("line 10000");
+      const dropped = lines.map(({ text }) => Number(/dropped (\d+) lines/u.exec(text)?.[1] ?? 0));
+      expect(dropped.reduce((sum, each) => sum + each, 0)).toBe(7);
+      expect((yield* client.linesOf(nth(2))).lines[0]?.text).toBe("later");
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("has no line twice when its body runs again while they cannot be read", () =>
+    Effect.gen(function* () {
+      const { pico, sql, now, moveTo, quiet } = yield* world();
+      const { value: client, lines } = yield* logged(pico());
+      yield* client.start(nth(1), "acme/ci/talk", { name: "a" });
+      yield* quiet;
+      const asleep = yield* said(client, nth(1));
+      yield* sql("ALTER TABLE log RENAME TO gone");
+      yield* moveTo(now() + 60_000);
+      yield* Effect.repeat(quiet, { until: () => lines.some(({ level }) => level === "Warn") });
+      yield* sql("ALTER TABLE gone RENAME TO log");
+      yield* moveTo(now() + 1000);
+      const { status } = yield* client.ended(nth(1));
+      expect(asleep).toEqual(talk.slice(0, 2));
+      expect(status).toBe("succeeded");
+      expect(yield* said(client, nth(1))).toEqual(talk);
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("has no line of pico/automation about its own database", () =>
     Effect.gen(function* () {
       const { pico, sql, now, moveTo, quiet } = yield* world();

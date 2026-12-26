@@ -10,8 +10,8 @@ catcher = { test = 'plugins/automation/src/log/log.test.ts', title = 'has the li
 [[mutant]]
 id = 'automation: a body that runs again logs twice'
 file = 'plugins/automation/src/log/log.ts'
-find = 'kept: counted(lines),'
-replace = 'kept: new Map(),'
+find = 'step: null, attempt: null, kept }'
+replace = 'step: null, attempt: null, kept: new Map() }'
 catcher = { test = 'plugins/automation/src/log/log.test.ts', title = 'is kept once in its order, with its time and its step, also when the body runs again after a sleep' }
 
 [[mutant]]
@@ -52,8 +52,8 @@ catcher = { test = 'plugins/automation/src/log/log.test.ts', title = 'has the la
 [[mutant]]
 id = 'automation: lines that could not be saved are lost'
 file = 'plugins/automation/src/log/log.ts'
-find = 'waiting = [...lines, ...waiting];'
-replace = ''
+find = 'const lines = [...waiting];'
+replace = 'const lines = waiting.splice(0);'
 catcher = { test = 'plugins/automation/src/log/log.test.ts', title = 'ends as it would, and they are there once they can be saved' }
 
 [[mutant]]
@@ -121,3 +121,24 @@ find = '''
 '''
 replace = '          VALUES (${execution}, ${at}, ${level}, ${step}, ${attempt}, ${text})'
 catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'does not keep the lines of the others from being saved' }
+
+[[mutant]]
+id = 'automation: lines wait without end while they cannot be saved'
+file = 'plugins/automation/src/log/log.ts'
+find = 'waiting.length < waitingLimit'
+replace = 'waiting.length < Infinity'
+catcher = { test = 'plugins/automation/src/log/log.test.ts', title = '''has the first 10,000 that waited, and pico's log says how many were dropped''' }
+
+[[mutant]]
+id = 'automation: lines are dropped without a word'
+file = 'plugins/automation/src/log/log.ts'
+find = 'Effect.andThen(reportDropped),'
+replace = ''
+catcher = { test = 'plugins/automation/src/log/log.test.ts', title = '''has the first 10,000 that waited, and pico's log says how many were dropped''' }
+
+[[mutant]]
+id = 'automation: a body whose lines cannot be read logs them again'
+file = 'plugins/automation/src/log/log.ts'
+find = 'turn.withPermits(1), retried);'
+replace = 'turn.withPermits(1), Effect.catchCause(() => Effect.succeed(new Map<string, number>())));'
+catcher = { test = 'plugins/automation/src/log/log.test.ts', title = 'has no line twice when its body runs again while they cannot be read' }

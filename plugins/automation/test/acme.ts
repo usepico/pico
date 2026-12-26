@@ -450,6 +450,19 @@ const echoBody = ({ text }: typeof Echo.payloadSchema.Type) =>
     );
   });
 
+// Logs as many lines as its payload says.
+const Flood = Workflow.make("acme/ci/flood", {
+  payload: { lines: Schema.Int },
+  idempotencyKey: ({ lines }) => `${lines}`,
+});
+
+const floodBody = ({ lines }: typeof Flood.payloadSchema.Type) =>
+  Effect.forEach(
+    Array.from({ length: lines }, (_, n) => n + 1),
+    (n) => Effect.logInfo(`line ${n}`),
+    { discard: true },
+  );
+
 // Runs a child, and answers what it answered after a sleep of as many days as its payload says.
 const Linger = Workflow.make("acme/ci/linger", {
   payload: { sha: Schema.String, days: Schema.Int },
@@ -541,6 +554,7 @@ export const ci = ({ crons = [], twice = false, asks }: CiOptions = {}) =>
         yield* Automation.define(Talk, talkBody, test);
         yield* Automation.define(Chatter, chatterBody, test);
         yield* Automation.define(Echo, echoBody, test);
+        yield* Automation.define(Flood, floodBody, test);
         yield* Automation.define(Linger, lingerBody, test);
         yield* Automation.define(Hurry, hurryBody, test);
         yield* Automation.define(Hasten, (payload) => Hurry.execute(payload), test);

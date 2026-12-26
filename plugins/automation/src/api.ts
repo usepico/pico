@@ -153,7 +153,7 @@ export const AutomationApi = Plugin.api("pico/automation", {
     }),
     start: Action.command({
       description:
-        "Start an execution of an automation. id is a ULID you choose: starting an id again starts nothing and answers Duplicate, so starting it again after a restart is safe, and a new id runs the automation again also for the same payload. Answers Started once the execution is saved, without waiting for its end, which wait answers; Expired, starting nothing, for an id made so long ago that its execution may have run and been deleted since; NoAutomation when no plugin that is on registers the automation; and InvalidPayload when the payload does not match the automation's payload schema. Waits until pico/automation has started, so a handler of pico/kernel/started must fork this call.",
+        "Start an execution of an automation. id is a ULID you choose: starting an id again starts nothing and answers Duplicate, so starting it again after a restart is safe, and a new id runs the automation again also for the same payload. Answers Started once the execution is saved, without waiting for its end, which wait answers; Expired, starting nothing, for an id made no later than the end of an execution that was deleted, since it may have run and been deleted too; NoAutomation when no plugin that is on registers the automation; and InvalidPayload when the payload does not match the automation's payload schema. Waits until pico/automation has started, so a handler of pico/kernel/started must fork this call.",
       input: Schema.Struct({
         id: Ulid,
         automation: Schema.String.annotate({
@@ -187,7 +187,7 @@ export const AutomationApi = Plugin.api("pico/automation", {
     }),
     log: Action.query({
       description:
-        "Read what the body and the steps of an execution logged, oldest first. after is an exclusive seq: to read on, pass the seq of the last line you hold; more says whether there are more lines now. A line is there within about a second, and all are there once the execution has ended. A step that a crash cut logs again when it runs again, with the same attempt and a later time. An execution that does not exist reads as no lines.",
+        "Read what the body and the steps of an execution logged, oldest first. after is an exclusive seq: to read on, pass the seq of the last line you hold; more says whether there are more lines now. A line is there within about a second, and all are there once the execution has ended, unless pico could not save them: those come once it can, or are lost when pico stops before or too many wait. A step that a crash cut logs again when it runs again, with the same attempt and a later time. An execution that does not exist reads as no lines.",
       input: Schema.Struct({
         execution: Schema.String,
         after: Schema.optionalKey(Schema.Int),
@@ -201,7 +201,7 @@ export const AutomationApi = Plugin.api("pico/automation", {
     }),
     interrupt: Action.command({
       description:
-        "Stop an execution and every execution it started, also indirectly, except those started detached or to undo a step. One of them that another execution waits for too is stopped as well, and that other execution then fails. Answers Interrupting once the request is saved, also when it was asked before, without waiting for the end: running steps are cut, the compensations of finished steps run, and the execution ends interrupted, after the cut steps have cleaned up and the stopped children it waits for have ended. One whose automation no plugin that is on registers stops when the plugin is back. An execution that ends before the request reaches it keeps that end. Answers AlreadyEnded and changes nothing for one that has ended, also when an execution it started still runs, which you interrupt by its own id.",
+        "Stop an execution and every execution it started, also indirectly, except those started detached, to undo a step, or by an execution that was deleted since. One of them that another execution waits for too is stopped as well, and that other execution then fails. Answers Interrupting once the request is saved, also when it was asked before, without waiting for the end: running steps are cut, the compensations of finished steps run, and the execution ends interrupted, after the cut steps have cleaned up and the stopped children it waits for have ended. One whose automation no plugin that is on registers stops when the plugin is back. An execution that ends before the request reaches it keeps that end. Answers AlreadyEnded and changes nothing for one that has ended, also when an execution it started still runs, which you interrupt by its own id.",
       input: Schema.Struct({ execution: Schema.String }),
       output: Schema.Union([Interrupting, AlreadyEnded, NotFound]),
     }),

@@ -13,7 +13,8 @@ import { runCrons } from "./crons.ts";
 import { type Engine, openEngine } from "./engine.ts";
 import type { Registration } from "./registration.ts";
 import { accepted } from "./accepted.ts";
-import { runRetention, timeOf } from "./retention/retention.ts";
+import { timeOf } from "./retention/id-time.ts";
+import { runRetention } from "./retention/retention.ts";
 import { openStore } from "./store.ts";
 
 interface Running {

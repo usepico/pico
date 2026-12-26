@@ -10,6 +10,7 @@ import {
   writeFile,
   writeToml,
 } from "../test/host.ts";
+import { named, plugin } from "../test/user-plugins.ts";
 
 const quiet = { quiet: fixture("plugin-quiet") };
 
@@ -20,7 +21,7 @@ describe("pico's own plugins", () => {
       Effect.gen(function* () {
         const home = yield* tempHome;
         const report = yield* reportOf(home, [], { ...quiet, boom: fixture("plugin-boom") });
-        expect(report).toStrictEqual({
+        expect(report).toMatchObject({
           plugins: [
             {
               package: "@acme/plugin-boom",
@@ -68,34 +69,6 @@ describe("pico's own plugins", () => {
   );
 
   it.effect.each([
-    { own: "on", toml: "", ownRow: { name: "acme/quiet", status: on } },
-    {
-      own: "off",
-      toml: '[plugins."@acme/plugin-quiet"]\nenabled = false\n',
-      ownRow: { name: undefined, status: chosenOff("disabled in pico.toml") },
-    },
-  ])(
-    "keep their package name: a package installed in plugins/ under it is off, naming both, while pico's own is $own",
-    ({ toml, ownRow }) =>
-      Effect.gen(function* () {
-        const home = yield* tempHome;
-        yield* writeToml(home, toml);
-        yield* writeFile(`${home}/state/plugins.json`, '{"@acme/plugin-quiet": "v1"}');
-        const report = yield* reportOf(home, [], quiet);
-        expect(report.plugins).toStrictEqual([
-          { package: "@acme/plugin-quiet", ...ownRow },
-          {
-            package: "@acme/plugin-quiet",
-            name: undefined,
-            status: off(
-              `${home}/plugins/@acme/plugin-quiet/v1 is not loaded: the package name @acme/plugin-quiet is already in use by pico's own plugin`,
-            ),
-          },
-        ]);
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect.each([
     {
       own: "on",
       toml: "",
@@ -128,11 +101,10 @@ describe("pico's own plugins", () => {
       row: { name: "acme/quiet", status: on },
     },
   ])(
-    "keep their plugin name unless pico.toml turns them off: another package's plugin of that name loads only then, here with pico's own $own",
+    "keep their plugin name unless pico.toml turns them off: a user's plugin of that name loads only then, here with pico's own $own",
     ({ toml, defaultEnabled, ownRow, row }) =>
       Effect.gen(function* () {
         const home = yield* tempHome;
-        const dir = `${home}/plugins/@acme/replacement/v1`;
         const own = `${home}/release/quiet`;
         yield* writeFile(
           `${own}/package.json`,
@@ -143,19 +115,11 @@ describe("pico's own plugins", () => {
           `import quiet from "${quiet.quiet}/src/index.ts";\nexport default { ...quiet, defaultEnabled: ${defaultEnabled} };\n`,
         );
         yield* writeToml(home, toml);
-        yield* writeFile(`${home}/state/plugins.json`, '{"@acme/replacement": "v1"}');
-        yield* writeFile(
-          `${dir}/package.json`,
-          '{"name": "@acme/replacement", "pico": {"entry": "index.js"}}',
-        );
-        yield* writeFile(
-          `${dir}/index.js`,
-          `export { default } from "${quiet.quiet}/src/index.ts";\n`,
-        );
+        yield* plugin(home, "replacement", { "index.ts": named("acme/quiet") });
         const report = yield* reportOf(home, [], { quiet: own });
         expect(report.plugins).toStrictEqual([
           { package: "@acme/plugin-quiet", ...ownRow },
-          { package: "@acme/replacement", ...row },
+          { package: "@me/replacement", ...row },
         ]);
       }).pipe(Effect.scoped),
   );

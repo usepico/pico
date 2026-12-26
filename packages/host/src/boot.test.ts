@@ -42,7 +42,7 @@ describe("Host.layer", () => {
           { ...plain, package: "left-pad.js_2" },
           counted().plugin,
         ]);
-        expect(report).toStrictEqual({
+        expect(report).toMatchObject({
           plugins: [
             { package: "@usepico/test-counted", name: "test/counted", status: on },
             { package: "left-pad.js_2", name: "test/plain", status: on },

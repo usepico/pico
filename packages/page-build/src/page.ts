@@ -1,0 +1,50 @@
+import * as Schema from "effect/Schema";
+
+export const PageId = Schema.String.check(
+  Schema.isPattern(/^[0-9a-f]{12}$/u, { expected: "a page id in 12 lowercase hex digits" }),
+);
+
+const PageFile = Schema.Struct({
+  path: Schema.String,
+  sha256: Schema.String,
+  size: Schema.Int,
+  type: Schema.String,
+});
+
+// page/<id>/page.json. The files of a shell are in page/<id>/<shell>/.
+export const Page = Schema.fromJsonString(
+  Schema.Struct({
+    id: PageId,
+    version: Schema.String,
+    shells: Schema.Struct({ desktop: Schema.Array(PageFile) }),
+  }),
+);
+
+// The plugins a page holds, in its index.html, each with its module's path beside page.js.
+export const PageContent = Schema.fromJsonString(
+  Schema.Struct({
+    id: PageId,
+    plugins: Schema.Array(Schema.Struct({ package: Schema.String, entry: Schema.String })),
+  }),
+);
+export type PageContent = typeof PageContent.Type;
+
+const PluginRow = Schema.Struct({
+  package: Schema.String,
+  // Null when the plugin did not load.
+  name: Schema.NullOr(Schema.String),
+  status: Schema.Union([
+    Schema.TaggedStruct("On", {}),
+    // problem is false when pico.toml or the plugin itself turned it off.
+    Schema.TaggedStruct("Off", { reason: Schema.String, problem: Schema.Boolean }),
+  ]),
+});
+export type PluginRow = typeof PluginRow.Type;
+
+export const Started = Schema.Struct({ page: PageId, plugins: Schema.Array(PluginRow) });
+export type Started = typeof Started.Type;
+
+// page/current.json: the page and the plugins of the last start that became ready, by the daemon pid.
+export const Current = Schema.fromJsonString(
+  Schema.Struct({ ...Started.fields, previous: Schema.NullOr(PageId), pid: Schema.Int }),
+);

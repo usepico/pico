@@ -3,9 +3,10 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import type * as Path from "effect/Path";
 import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import * as Result from "effect/Result";
 import * as Kernel from "@usepico/kernel";
+import { buildPage, type PageFailed, type PagePlugin } from "@usepico/page-build";
 import type { BadConfig } from "./bad-config.ts";
-import { diskPlugins } from "./installed/disk-plugins.ts";
 import { dataDir, userDir } from "./home.ts";
 import type { HostPlugin } from "./host-plugin.ts";
 import { type LoadedPlugins, loadPlugins } from "./load-plugins.ts";
@@ -13,10 +14,10 @@ import { ownPlugins } from "./own-plugins.ts";
 import { isPackageName } from "./package-name.ts";
 import { readPicoToml } from "./pico-toml.ts";
 import { planOf, problem } from "./plan.ts";
-import { readPluginsJson } from "./installed/plugins-json.ts";
+import { imported } from "./plugin-module.ts";
 import { type Report, reportLayer } from "./report.ts";
 import { userFolders } from "./user-plugins/user-folders.ts";
-import { userPlugins, writeEditorTsconfig } from "./user-plugins/user-plugins.ts";
+import { checkedPlugins, writeEditorTsconfig } from "./user-plugins/user-plugins.ts";
 
 // None of these takes the plugin name of one of pico's own that is loaded.
 const withoutOwnNames = (
@@ -39,14 +40,21 @@ const withoutOwnNames = (
   };
 };
 
+const pageHalf = (
+  from: PagePlugin["from"],
+  pkg: string,
+  { dir, ui }: { readonly dir: string; readonly ui: string | undefined },
+): ReadonlyArray<PagePlugin> => (ui === undefined ? [] : [{ package: pkg, from, dir, ui }]);
+
 export const layer = (options: {
   readonly home: string;
   readonly homedir: string;
   readonly release: string;
+  readonly version: string;
   readonly plugins: ReadonlyArray<HostPlugin>;
 }): Layer.Layer<
   Kernel.PluginStatuses | Kernel.ActionTable | Report,
-  BadConfig,
+  BadConfig | PageFailed,
   FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner
 > =>
   Layer.unwrap(
@@ -61,35 +69,64 @@ export const layer = (options: {
         return yield* Effect.die(`"${invalid}" is not a valid npm package name`);
       const twice = packages.find((name, index) => packages.indexOf(name) !== index);
       if (twice !== undefined) return yield* Effect.die(`two plugins have the package ${twice}`);
-      const { home, release } = options;
+      const { home, release, version } = options;
       const ownPackages = new Set(packages);
-      const installed = yield* readPluginsJson(`${home}/state/plugins.json`);
       const folders = yield* userFolders(home);
       if (folders !== undefined) yield* writeEditorTsconfig(home, release);
-      // The type checks run while pico's own plugins load. No other plugin's code runs before those have.
-      const { own, user } = yield* Effect.all(
+      const load = (main: string) => Effect.mapError(imported(main), problem);
+      // The type checks and the page build run while pico's own plugins load. No other plugin's code
+      // runs in this process before those have.
+      const { own, checked } = yield* Effect.all(
         {
-          own: loadPlugins(ownInRelease),
-          user: userPlugins({
-            home,
-            release,
-            folders: folders ?? [],
-            ownPackages,
-            installed,
-            toml,
+          own: loadPlugins(
+            ownInRelease.map(({ package: pkg, main, off }) => ({
+              package: pkg,
+              definition: off === undefined ? load(main) : Effect.fail(off),
+            })),
+          ),
+          checked: Effect.gen(function* () {
+            const user = yield* checkedPlugins({
+              home,
+              release,
+              folders: folders ?? [],
+              ownPackages,
+              toml,
+            });
+            const page = yield* buildPage({
+              home,
+              release,
+              version,
+              plugins: [
+                ...ownInRelease.flatMap((plugin) =>
+                  plugin.off === undefined ? pageHalf("pico", plugin.package, plugin) : [],
+                ),
+                ...user.flatMap(({ package: pkg, plugin }) =>
+                  Result.isSuccess(plugin) ? pageHalf("user", pkg, plugin.success) : [],
+                ),
+              ],
+            });
+            const failed = new Map(page.failed.map(({ package: pkg, reason }) => [pkg, reason]));
+            return {
+              page: page.id,
+              user: user.map(({ package: pkg, plugin }) => {
+                const reason = failed.get(pkg);
+                return {
+                  package: pkg,
+                  definition:
+                    reason !== undefined
+                      ? Effect.fail(problem(reason))
+                      : Result.isSuccess(plugin)
+                        ? load(plugin.success.main)
+                        : Effect.fail(plugin.failure),
+                };
+              }),
+            };
           }),
         },
         { concurrency: "unbounded" },
       );
       const on = [...options.plugins, ...own.loaded];
-      const disk = diskPlugins({
-        home,
-        installed,
-        ownPackages,
-        userFolders: new Map((folders ?? []).map(({ package: pkg, folder }) => [pkg, folder])),
-        toml,
-      });
-      const others = withoutOwnNames(yield* loadPlugins([...disk, ...user]), on);
+      const others = withoutOwnNames(yield* loadPlugins(checked.user), on);
       const plan = yield* planOf(
         toml,
         [...on, ...others.loaded],
@@ -120,7 +157,7 @@ export const layer = (options: {
         { discard: true },
       );
       return Layer.provideMerge(
-        reportLayer(plan, started),
+        reportLayer({ page: checked.page, plan, started, own: ownPackages }),
         Kernel.layer({ plugins: [...started.values()] }),
       );
     }),

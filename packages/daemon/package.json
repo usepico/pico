@@ -4,12 +4,14 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./api": "./src/api.ts",
     "./exit-code": "./src/exit-code.ts",
     "./plugins-off": "./src/plugins-off.ts"
   },
   "dependencies": {
     "@usepico/host": "workspace:*",
     "@usepico/kernel-api": "workspace:*",
+    "@usepico/page-build": "workspace:*",
     "effect": "catalog:"
   }
 }

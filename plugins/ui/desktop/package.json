@@ -11,6 +11,7 @@
     "./main": "./src/main/start.ts",
     "./open": "./src/page/layout/open.ts",
     "./routes": "./src/main/routes.ts",
+    "./shell": "./src/shell.ts",
     "./view": "./src/page/view/shell.ts",
     "./window": "./src/page/window.ts"
   },
@@ -18,6 +19,8 @@
     "postinstall": "bun scripts/install-electron.ts"
   },
   "dependencies": {
+    "@usepico/daemon": "workspace:*",
+    "@usepico/page-build": "workspace:*",
     "@usepico/server": "workspace:*",
     "@usepico/ui": "workspace:*",
     "@usepico/ui-page": "workspace:*",

@@ -26,7 +26,7 @@ export interface Closure {
   readonly links: ReadonlyMap<string, string>;
 }
 
-// The runtime and every plugin, with each package their package.json files depend on, found from the
+// The runtime, the desktop's page and every plugin, with each package their package.json files depend on, found from the
 // package that names it the way Bun finds it. An optional package that is not installed, such as
 // another platform's addon, is left out.
 export const shippedFrom = (root: string): Closure => {
@@ -42,6 +42,7 @@ export const shippedFrom = (root: string): Closure => {
   const links = new Map<string, string>();
   const queue = [
     join(root, "packages", "runtime"),
+    join(root, "plugins", "ui", "desktop"),
     ...readdirSync(join(root, "plugins"))
       .toSorted()
       .map((name) => join(root, "plugins", name))

@@ -10,8 +10,8 @@ import {
   isNamedColor,
   themeSafe,
   unresolvedColors,
-} from "./ui-css-colors.ts";
-import { protoClass, reachesHost, selectorText, subjectOf } from "./ui-css-selectors.ts";
+} from "./colors.ts";
+import { protoClass, reachesHost, selectorText, subjectOf } from "./selectors.ts";
 
 export interface ModuleCss {
   readonly classes: Readonly<Record<string, string>>;

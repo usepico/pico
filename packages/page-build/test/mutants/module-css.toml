@@ -1,0 +1,77 @@
+select = [
+  'packages/page-build/src/css/module-css.ts',
+  'packages/page-build/src/css/colors.ts',
+  'packages/page-build/src/css/selectors.ts',
+]
+
+[[mutant]]
+id = 'ui-css: @media is not allowed'
+file = 'packages/page-build/src/css/module-css.ts'
+find = '''
+  "media",
+'''
+replace = ''
+catcher = { test = 'packages/page-build/src/css/module-css.test.ts', title = 'builds CSS that reads only theme variables and uses the allowed at-rules' }
+
+[[mutant]]
+id = "ui-css: the class hash leaves out the plugin name"
+file = 'packages/page-build/src/css/module-css.ts'
+find = '.update(`${plugin}\0${file}`)'
+replace = '.update(file)'
+catcher = { test = 'packages/page-build/src/css/module-css.test.ts', title = 'gives the same class another name in another file of the plugin and in the same file of another plugin, also one whose name makes the same prefix' }
+
+[[mutant]]
+id = 'ui-css: url() is allowed'
+file = 'packages/page-build/src/css/module-css.ts'
+find = '          problems.push(`${at(url.loc.line, url.loc.column)}: url(${url.url}): ${assetRule}`);'
+replace = ''
+catcher = { test = 'packages/page-build/src/css/module-css.test.ts', title = 'refuses CSS with url(), naming the file, the line and the rule' }
+
+[[mutant]]
+id = 'ui-css: currentColor is refused'
+file = 'packages/page-build/src/css/colors.ts'
+find = '(color.type === "currentcolor" ||'
+replace = '(false ||'
+catcher = { test = 'packages/page-build/src/css/module-css.test.ts', title = 'builds CSS that reads only theme variables and uses the allowed at-rules' }
+
+[[mutant]]
+id = 'ui-css: a named color is allowed'
+file = 'packages/page-build/src/css/colors.ts'
+find = '  namedColors.has(name) ||'
+replace = '  false ||'
+catcher = { test = 'packages/page-build/src/css/module-css.test.ts', title = 'refuses CSS with a named color beside a var, naming the file, the line and the rule' }
+
+[[mutant]]
+id = 'ui-css: :root is allowed'
+file = 'packages/page-build/src/css/selectors.ts'
+find = '    if (component.type === "pseudo-class" && component.kind === "root") return ":root";'
+replace = ''
+catcher = { test = 'packages/page-build/src/css/module-css.test.ts', title = 'refuses CSS with :root, naming the file, the line and the rule' }
+
+[[mutant]]
+id = 'ui-css: a class never makes a selector its own'
+file = 'packages/page-build/src/css/selectors.ts'
+find = '      subject = { _tag: "Local" };'
+replace = ''
+catcher = { test = 'packages/page-build/src/css/module-css.test.ts', title = 'builds CSS that reads only theme variables and uses the allowed at-rules' }
+
+[[mutant]]
+id = 'ui-css: the declarations of an @supports condition are not checked'
+file = 'packages/page-build/src/css/module-css.ts'
+find = 'if (rule.type === "supports") {'
+replace = 'if (rule.type === "supports" && false) {'
+catcher = { test = 'packages/page-build/src/css/module-css.test.ts', title = 'refuses CSS with a literal color in an @supports condition, naming the file, the line and the rule' }
+
+[[mutant]]
+id = 'ui-css: an @supports declaration under not is not checked'
+file = 'packages/page-build/src/css/module-css.ts'
+find = '      return supportsDeclarations(condition.value);'
+replace = '      return [];'
+catcher = { test = 'packages/page-build/src/css/module-css.test.ts', title = 'refuses CSS with a named color in an @supports condition inside not and or, naming the file, the line and the rule' }
+
+[[mutant]]
+id = 'ui-css: a module lists its classes in the order lightningcss gives them'
+file = 'packages/page-build/src/css/module-css.ts'
+find = '.toSorted(([a], [b]) => (a < b ? -1 : 1))'
+replace = ''
+catcher = { test = 'packages/page-build/src/css/module-css.test.ts', title = 'lists the classes by name, so the same CSS always gives the same module' }

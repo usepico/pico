@@ -11,9 +11,9 @@
         "@effect/vitest": "catalog:",
         "@types/bun": "catalog:",
         "@usepico/catchwire": "https://github.com/usepico/catchwire/releases/download/v0.1.5/usepico-catchwire-0.1.5.tgz",
+        "@usepico/page-build": "workspace:*",
         "effect": "catalog:",
         "knip": "6.57.0",
-        "lightningcss": "catalog:",
         "oxfmt": "0.81.0",
         "oxlint": "1.96.0",
         "oxlint-tsgolint": "7.0.2009",
@@ -27,6 +27,7 @@
       "dependencies": {
         "@usepico/host": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
+        "@usepico/page-build": "workspace:*",
         "effect": "catalog:",
       },
     },
@@ -39,6 +40,7 @@
         "@types/bun": "catalog:",
         "@usepico/kernel": "workspace:*",
         "@usepico/kernel-api": "workspace:*",
+        "@usepico/page-build": "workspace:*",
         "effect": "catalog:",
         "typescript": "catalog:",
       },
@@ -81,6 +83,14 @@
       "name": "@usepico/kernel-api",
       "dependencies": {
         "effect": "catalog:",
+      },
+    },
+    "packages/page-build": {
+      "name": "@usepico/page-build",
+      "dependencies": {
+        "@effect/platform-bun": "catalog:",
+        "effect": "catalog:",
+        "lightningcss": "catalog:",
       },
     },
     "packages/relay-channel": {
@@ -727,6 +737,8 @@
     "plugins/ui/desktop": {
       "name": "@usepico/ui-desktop",
       "dependencies": {
+        "@usepico/daemon": "workspace:*",
+        "@usepico/page-build": "workspace:*",
         "@usepico/server": "workspace:*",
         "@usepico/ui": "workspace:*",
         "@usepico/ui-page": "workspace:*",
@@ -1727,6 +1739,8 @@
     "@usepico/models": ["@usepico/models@workspace:plugins/models"],
 
     "@usepico/models-ui": ["@usepico/models-ui@workspace:plugins/models-ui"],
+
+    "@usepico/page-build": ["@usepico/page-build@workspace:packages/page-build"],
 
     "@usepico/pi": ["@usepico/pi@workspace:plugins/pi"],
 

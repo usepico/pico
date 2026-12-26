@@ -76,7 +76,9 @@ const Home = GlobalFlag.Setting("home")({ flag: homeFlag });
 const daemon = (home: string) =>
   Effect.promise(() => import("@usepico/daemon")).pipe(
     Effect.onError(reported),
-    Effect.flatMap((Daemon) => Daemon.daemon(home, release)),
+    Effect.flatMap((Daemon) =>
+      Effect.flatMap(versionOf(release), (version) => Daemon.daemon(home, release, version)),
+    ),
   );
 
 const runtime = commands(Home, checkoutFlag, {

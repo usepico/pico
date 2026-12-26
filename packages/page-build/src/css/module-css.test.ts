@@ -1,6 +1,6 @@
 import * as Result from "effect/Result";
 import { describe, expect, it } from "vitest";
-import { compileModuleCss } from "./ui-css.ts";
+import { compileModuleCss } from "./module-css.ts";
 
 const plugin = "@acme/styled-ui";
 const file = "src/x.module.css";

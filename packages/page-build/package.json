@@ -1,0 +1,18 @@
+{
+  "name": "@usepico/page-build",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./css": "./src/css/bundled.ts",
+    "./ends-with-parent": "./src/ends-with-parent.ts",
+    "./graph": "./src/graph.ts",
+    "./page": "./src/page.ts",
+    "./shell": "./src/shell.ts"
+  },
+  "dependencies": {
+    "@effect/platform-bun": "catalog:",
+    "effect": "catalog:",
+    "lightningcss": "catalog:"
+  }
+}

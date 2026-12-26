@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
-import { logged } from "../test/logged.ts";
+import { type Line, logged } from "../test/logged.ts";
 import { ownProcess, started } from "../test/own-process.ts";
 import { nth, sqlIn, tempDir, world } from "../test/pico.ts";
 
@@ -59,6 +59,8 @@ const outages = {
 const refuseTo = (writes: string) =>
   `CREATE TRIGGER full BEFORE ${writes} BEGIN SELECT RAISE(ABORT, 'disk full'); END`;
 
+const warned = (lines: ReadonlyArray<Line>) => lines.some(({ level }) => level === "Warn");
+
 describe("an execution that could not be saved for a moment", () => {
   for (const [what, writes] of Object.entries(outages))
     it.effect(`goes on once it can save ${what}, and warns once`, () =>
@@ -73,7 +75,7 @@ describe("an execution that could not be saved for a moment", () => {
         yield* release("pack");
         yield* quiet;
         yield* moveTo(now() + 60_000);
-        yield* quiet;
+        yield* Effect.repeat(quiet, { until: () => warned(lines) });
         const before = yield* execution(nth(1));
         yield* sql(accept);
         yield* moveTo(now() + 1000);
@@ -102,7 +104,7 @@ describe("an execution that could not be saved for a moment", () => {
       yield* until("tag starts");
       yield* sql("ALTER TABLE executions RENAME COLUMN interrupting TO gone");
       yield* release("tag");
-      yield* quiet;
+      yield* Effect.repeat(quiet, { until: () => warned(lines) });
       const asked = yield* call("pico/automation/interrupt", { execution: nth(1) });
       yield* sql("ALTER TABLE executions RENAME COLUMN gone TO interrupting");
       expect(asked._tag).toBe("Failure");
@@ -178,15 +180,13 @@ describe("an execution found running when pico starts", () => {
         yield* until("run-tests head-of-pico starts");
       }).pipe(Effect.scoped);
       yield* sql("ALTER TABLE executions RENAME COLUMN payload TO gone");
-      const starting = yield* Effect.forkScoped(pico());
-      yield* quiet;
+      const lines: Array<Line> = [];
+      const starting = yield* Effect.forkScoped(logged(pico(), lines));
+      yield* Effect.repeat(quiet, { until: () => lines.some(({ level }) => level !== "Info") });
       yield* sql("ALTER TABLE executions RENAME COLUMN gone TO payload");
-      const { release, ended } = yield* Effect.raceFirst(
-        Fiber.join(starting),
-        Effect.forever(quiet),
-      );
-      yield* release("run-tests");
-      expect((yield* ended(nth(1))).status).toBe("succeeded");
+      const { value } = yield* Effect.raceFirst(Fiber.join(starting), Effect.forever(quiet));
+      yield* value.release("run-tests");
+      expect((yield* value.ended(nth(1))).status).toBe("succeeded");
     }).pipe(Effect.scoped),
   );
 

@@ -3,16 +3,15 @@ import * as Logger from "effect/Logger";
 import type * as LogLevel from "effect/LogLevel";
 import * as References from "effect/References";
 
-interface Line {
+export interface Line {
   readonly level: LogLevel.LogLevel;
   readonly text: string;
   readonly execution: unknown;
 }
 
-// Runs an effect that collects what is logged under it into lines.
-export const logged = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+// Runs an effect that collects what is logged under it into lines, which a caller may read meanwhile.
+export const logged = <A, E, R>(effect: Effect.Effect<A, E, R>, lines: Array<Line> = []) =>
   Effect.suspend(() => {
-    const lines: Array<Line> = [];
     const logger = Logger.make<unknown, void>(({ fiber, logLevel, message }) => {
       lines.push({
         level: logLevel,

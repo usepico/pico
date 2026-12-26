@@ -13,9 +13,11 @@ import * as Html from "effect/ui/html/Html";
 import * as HtmlCommand from "effect/ui/html/HtmlCommand";
 import { SessionId } from "@usepico/transcript/api";
 import { Drafts, isMod, Layout, Tabs } from "@usepico/ui/client";
-import { Conversation } from "@usepico/conversation-ui/api";
+import { Conversation, NewWorkspace } from "@usepico/conversation-ui/api";
+import { newUlid } from "@usepico/ulid";
+import { WorkspaceId } from "@usepico/workspaces/api";
 import { SessionTree } from "../api.ts";
-import { newSession } from "../new-session.ts";
+import { hasWorkspace, newSession } from "../new-session.ts";
 import { type DraftNode, type SessionGroup, type SessionNode, treeOf } from "../tree.ts";
 import { DraftRows, Lists } from "./draft-rows.ts";
 import styles from "./tree.module.css";
@@ -32,6 +34,11 @@ export const discarded = Discarded.toLayer(
 
 class New extends Command.Service<New>()("pico/workspaces-ui/New", {
   success: Schema.NullOr(SessionId),
+}) {}
+
+class BeginIn extends Command.Service<BeginIn>()("pico/workspaces-ui/BeginIn", {
+  args: { workspace: WorkspaceId },
+  success: SessionId,
 }) {}
 
 class Discard extends Command.Service<Discard>()("pico/workspaces-ui/Discard", {
@@ -54,6 +61,18 @@ export const commands = Layer.mergeAll(
         );
     }),
   ),
+  // The lists may not have the workspace yet, so nothing asks them for it.
+  BeginIn.toLayer(
+    Drafts.useSync(
+      (drafts) =>
+        ({ workspace }) =>
+          Effect.gen(function* () {
+            const session = SessionId.make(yield* newUlid);
+            yield* drafts.begin(session, workspace);
+            return session;
+          }),
+    ),
+  ),
   Discard.toLayer(
     Drafts.useSync(
       (drafts) =>
@@ -75,6 +94,9 @@ const Where = Schema.Literals(["reuse", "beside"]);
 const TreeMessage = UiSchema.TaggedEnum({
   ClickedSession: { session: SessionId, where: Where },
   ClickedNew: { where: Where },
+  ClickedNewWorkspace: {},
+  ClosedNewWorkspace: {},
+  CreatedWorkspace: { workspace: WorkspaceId },
   Began: { session: Schema.NullOr(SessionId), where: Where },
   ClickedDiscard: { session: SessionId },
   DiscardedDraft: { session: SessionId, restorable: Schema.Boolean },
@@ -178,8 +200,12 @@ export const Tree = Html.component({
   name: "SessionTree",
   props: SessionTree.props,
   // undo is the draft discarded last here, until the next click in the tree; restored is the one an Undo
-  // here brought back, until its row took the focus.
-  model: Schema.Struct({ undo: Schema.NullOr(SessionId), restored: Schema.NullOr(SessionId) }),
+  // here brought back, until its row took the focus; creating is that the form for a workspace is open.
+  model: Schema.Struct({
+    undo: Schema.NullOr(SessionId),
+    restored: Schema.NullOr(SessionId),
+    creating: Schema.Boolean,
+  }),
   message: TreeMessage,
   queries: {
     lists: { query: Lists, args: () => ({}) },
@@ -195,13 +221,23 @@ export const Tree = Html.component({
     },
   },
 }).make({
-  init: () => ({ undo: null, restored: null }),
+  init: () => ({ undo: null, restored: null, creating: false }),
   update: {
     ClickedSession: ($, { session, where }) =>
-      $.set({ undo: null, restored: null }).run(Layout.open(Conversation, { session }, { where })),
+      $.evolve({ undo: null, restored: null }).run(
+        Layout.open(Conversation, { session }, { where }),
+      ),
     ClickedNew: ($, { where }) =>
-      $.set({ undo: null, restored: null }).run(
+      $.evolve({ undo: null, restored: null }).run(
         New.make().pipe(Command.map((session) => TreeMessage.Began({ session, where }))),
+      ),
+    ClickedNewWorkspace: ($) => $.evolve({ undo: null, restored: null, creating: true }),
+    ClosedNewWorkspace: ($) => $.evolve({ creating: false }),
+    CreatedWorkspace: ($, { workspace }) =>
+      $.evolve({ creating: false }).run(
+        BeginIn.make({ workspace }).pipe(
+          Command.map((session) => TreeMessage.Began({ session, where: "reuse" })),
+        ),
       ),
     Began: ($, { session, where }) =>
       session === null ? $.model : $.run(Layout.open(Conversation, { session }, { where })),
@@ -213,17 +249,19 @@ export const Tree = Html.component({
       ),
     DiscardedDraft: ($, { session, restorable }) =>
       restorable
-        ? $.set({ undo: session, restored: null }).run(
+        ? $.evolve({ undo: session, restored: null }).run(
             HtmlCommand.focus(Undo, () => Component.noop),
           )
         : $.model,
     ClickedUndo: ($, { session }) =>
-      $.set({ undo: null, restored: session }).run(Restore.make({ session }).pipe(Command.asNoop)),
+      $.evolve({ undo: null, restored: session }).run(
+        Restore.make({ session }).pipe(Command.asNoop),
+      ),
     TookFocus: ($) => $.evolve({ restored: null }),
     DiscardedChanged: ($, { sessions }) =>
       $.model.undo === null || sessions.includes($.model.undo) ? $.model : $.evolve({ undo: null }),
   },
-  view: (h, { undo, restored }) =>
+  view: (h, { undo, restored, creating }) =>
     h.nav
       .class(styles.tree)
       .attr("aria-label", "Sessions")
@@ -237,18 +275,37 @@ export const Tree = Html.component({
               .children("The sessions could not be loaded."),
           ],
           onSuccess: ({ value }) => [
-            value.workspaces.length === 0
-              ? h.p.key("none").class(styles.note).children("No workspaces yet")
-              : opener(h, TreeMessage.ClickedNew)
-                  .key("new")
-                  .class(styles.new)
-                  .children("New session"),
+            // One element for both, so that the form gives the focus back to it when the first workspace came
+            // from elsewhere meanwhile.
+            opener(
+              h,
+              hasWorkspace(value.workspaces)
+                ? TreeMessage.ClickedNew
+                : () => TreeMessage.ClickedNewWorkspace(),
+            )
+              .key("new")
+              .class(styles.new)
+              .children(hasWorkspace(value.workspaces) ? "New session" : "New workspace"),
             ...treeOf(
               value,
               AsyncResult.getOrElse(h.queries.drafts, () => []),
             ).map((group) => groupSection(h, group, restored)),
           ],
         }),
+        creating &&
+          NewWorkspace.render(h, {
+            key: "new-workspace",
+            props: {},
+            onEmit: {
+              Created: ({ workspace }) => TreeMessage.CreatedWorkspace({ workspace }),
+              Closed: () => TreeMessage.ClosedNewWorkspace(),
+            },
+            fallback: () =>
+              h.p
+                .class(styles.alert)
+                .attr("role", "alert")
+                .children("The form for a new workspace is not available"),
+          }),
         h.div
           .key("undo")
           .class(undo !== null && styles.undo)

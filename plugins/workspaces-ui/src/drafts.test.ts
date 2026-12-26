@@ -8,10 +8,12 @@ import * as Stream from "effect/Stream";
 import { InputId } from "@usepico/loop/api";
 import { SessionId } from "@usepico/transcript/api";
 import { type Draft, DraftImageId, DraftMessageState, type UiPlugin } from "@usepico/ui/client";
+import type { Workspace } from "@usepico/workspaces/api";
 import type { Element as DomElement, Window } from "happy-dom";
 import {
   click,
   daemonDouble,
+  formMaking,
   platform,
   send,
   sessionId,
@@ -22,7 +24,7 @@ import {
 } from "../test/tree.ts";
 
 const [s1, s2, s3, s4] = [sessionId(1), sessionId(2), sessionId(3), sessionId(4)];
-const [demo, site] = [workspace(1, "demo"), workspace(2, "site")];
+const [demo, site, shop] = [workspace(1, "demo"), workspace(2, "site"), workspace(3, "shop")];
 
 const tab = (session: string) => ({
   feature: "pico/conversation-ui/conversation",
@@ -101,11 +103,52 @@ describe("a draft in the session tree", () => {
           ["Archived or missing workspace", "first draft Draft"],
         ]);
         yield* set.workspaces([]);
-        yield* settled(() => element.textContent?.includes("No workspaces yet") === true);
-        expect(element.textContent).toContain("No workspaces yet");
-        expect(element.textContent).not.toContain("New session");
+        yield* settled(() => element.textContent?.includes("New session") === false);
         expect(treeOf(element)).toStrictEqual([
           ["Archived or missing workspace", "2 images Draft", "first draft Draft"],
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "stays where it was while the lists do not have the workspace it moved to, and stands apart once they came without it",
+    () =>
+      Effect.gen(function* () {
+        const { element, drafts, set } = yield* tree;
+        const move = (to: Workspace) =>
+          drafts.update(s2, (draft) => ({ ...draft, start: { workspace: to.id, model: null } }));
+        yield* drafts.begin(s2, demo.id);
+        yield* drafts.update(s2, typed("first draft"));
+        const inDemo = [["demo", "first draft Draft", own], ["site"]];
+        yield* shows(element, inDemo);
+        yield* move(shop);
+        yield* idle;
+        yield* drafts.update(s2, typed("later"));
+        yield* shows(element, [["demo", "later Draft", own], ["site"]]);
+        yield* set.sessions([{ id: s1, cwd: "/tmp/demo" }]);
+        yield* idle;
+        expect(treeOf(element)).toStrictEqual([["demo", "later Draft", own], ["site"]]);
+        yield* set.workspaces([demo, site, shop]);
+        yield* shows(element, [["demo", own], ["site"], ["shop", "later Draft"]]);
+
+        yield* set.workspaces([demo, site]);
+        yield* shows(element, [
+          ["demo", own],
+          ["site"],
+          ["Archived or missing workspace", "later Draft"],
+        ]);
+        yield* move(site);
+        yield* shows(element, [
+          ["demo", own],
+          ["site", "later Draft"],
+        ]);
+        yield* move(shop);
+        yield* idle;
+        yield* set.workspaces([demo, { ...site, name: "website" }]);
+        yield* shows(element, [
+          ["demo", own],
+          ["website"],
+          ["Archived or missing workspace", "later Draft"],
         ]);
       }).pipe(Effect.scoped),
   );
@@ -358,6 +401,73 @@ describe("New in the session tree", () => {
         expect(offered.at(-1)).toStrictEqual([]);
         expect(Exit.hasInterrupts(yield* Effect.exit(opener.open([])))).toBe(true);
       }).pipe(Effect.scoped),
+  );
+});
+
+describe("New workspace in the session tree", () => {
+  const withForm = Effect.gen(function* () {
+    const daemon = yield* daemonDouble;
+    const element = yield* show(daemon.layer, formMaking(shop));
+    const button = () => element.querySelector("nav > button")?.textContent;
+    yield* settled(() => button() !== undefined);
+    return { ...daemon, element, button };
+  });
+
+  it.effect(
+    "takes the place of New session while no workspace is open, and the workspace that its form made gets a new session at once",
+    () =>
+      Effect.gen(function* () {
+        const { element, button, opened, drafts, set } = yield* withForm;
+        expect(button()).toBe("New workspace");
+        expect(element.querySelector("form")).toBeNull();
+        click(element, "nav > button");
+        yield* settled(() => element.querySelector("form") !== null);
+        click(element, "form button:last-child");
+        yield* settled(() => element.querySelector("form") === null);
+        yield* idle;
+        expect([element.querySelector("form"), opened]).toStrictEqual([null, []]);
+
+        click(element, "nav > button");
+        yield* settled(() => element.querySelector("form") !== null);
+        click(element, "form button");
+        yield* settled(() => opened.length > 0);
+        expect(element.querySelector("form")).toBeNull();
+        expect(opened).toMatchObject([
+          { feature: "pico/conversation-ui/conversation", where: "reuse" },
+        ]);
+        expect((yield* drafts.of(sessionIn(opened[0]?.props))).start?.workspace).toBe(shop.id);
+        yield* set.workspaces([shop]);
+        yield* settled(() => button() === "New session");
+        expect(button()).toBe("New session");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("keeps its form when the first workspace comes from elsewhere meanwhile", () =>
+    Effect.gen(function* () {
+      const { element, button, set } = yield* withForm;
+      const first = element.querySelector("nav > button");
+      click(element, "nav > button");
+      yield* settled(() => element.querySelector("form") !== null);
+      const form = element.querySelector("form");
+      yield* set.workspaces([demo]);
+      yield* settled(() => button() === "New session");
+      expect(button()).toBe("New session");
+      expect(element.querySelector("form")).toBe(form);
+      expect(element.querySelector("nav > button")).toBe(first);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("says that there is no form while no plugin provides one", () =>
+    Effect.gen(function* () {
+      const daemon = yield* daemonDouble;
+      const element = yield* show(daemon.layer);
+      yield* settled(() => element.querySelector("nav > button") !== null);
+      click(element, "nav > button");
+      yield* settled(() => element.querySelector('[role="alert"]') !== null);
+      expect(element.querySelector('[role="alert"]')?.textContent).toBe(
+        "The form for a new workspace is not available",
+      );
+    }).pipe(Effect.scoped),
   );
 });
 

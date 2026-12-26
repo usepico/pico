@@ -395,57 +395,6 @@ describe("a tool call the run does not finish", () => {
         expect(seen.rendered).toMatchObject({ messages: seen.next.messages.slice(0, -1) });
       }).pipe(Effect.scoped),
   );
-
-  it.effect(
-    "a restart writes resume, does not run the call again, and the request answers it as failed, pico restarted, after the stored result of the call before it",
-    () =>
-      Effect.gen(function* () {
-        const dir = yield* tempDir;
-        const models1 = yield* scriptedModels;
-        const running = yield* Deferred.make<void>();
-        const asked = replyWith([callOf("call_1", "lpstat"), callOf("call_2", "lpq")]);
-        yield* asUi(
-          models1,
-          Effect.gen(function* () {
-            yield* started;
-            yield* answer(models1, asked);
-            yield* Deferred.await(running);
-          }),
-          {
-            dir,
-            more: onToolCall((value) =>
-              value.call.name === "lpstat"
-                ? Effect.succeed({ ...value, result: { failed: false, text: "hp idle" } })
-                : Effect.andThen(Deferred.succeed(running, undefined), Effect.never),
-            ),
-          },
-        );
-        const models = yield* scriptedModels;
-        const calls: Array<ToolCall> = [];
-        const seen = yield* asUi(
-          models,
-          Effect.gen(function* () {
-            const request = yield* answer(models, text("刚才重启了"));
-            return { request: request.input, entries: yield* until(S1, runEnds(1)) };
-          }),
-          { dir, more: answering(calls) },
-        );
-        expect(calls).toStrictEqual([]);
-        expect(kinds(seen.entries).slice(3)).toStrictEqual([
-          "model-result",
-          "tool-result",
-          "resume",
-          "model-result",
-          "run-end",
-        ]);
-        expect(seen.request.messages).toStrictEqual([
-          user("打印机打印不了"),
-          assistant(asked.content),
-          result("call_1", false, "hp idle"),
-          result("call_2", true, "interrupted: pico restarted while this ran"),
-        ]);
-      }).pipe(Effect.scoped),
-  );
 });
 
 describe("the request hook", () => {

@@ -6,7 +6,7 @@ import { retryDelay, stallCap, stalledError } from "./retry.ts";
 
 export type NextStep =
   | { readonly _tag: "End"; readonly end: RunEnd }
-  | { readonly _tag: "Answer"; readonly call: CallPart }
+  | { readonly _tag: "Answer"; readonly call: CallPart; readonly how: "run" | "resume" | "lost" }
   | { readonly _tag: "Call"; readonly after: Duration.Duration | undefined };
 
 const failed = (error: string): NextStep => ({ _tag: "End", end: { _tag: "Failed", error } });
@@ -15,7 +15,12 @@ export const nextStep = (run: OpenRun): NextStep => {
   const { result } = run;
   if (result?._tag === "Reply") {
     const [call] = run.unanswered;
-    if (call !== undefined) return { _tag: "Answer", call };
+    if (call !== undefined)
+      return {
+        _tag: "Answer",
+        call,
+        how: !run.unsure ? "run" : run.stalls >= stallCap ? "lost" : "resume",
+      };
     if (!result.content.some((part) => part.type === "call"))
       return { _tag: "End", end: { _tag: "Done" } };
   }

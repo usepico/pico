@@ -20,7 +20,17 @@ export class DraftRows extends Query.StreamService<DraftRows>()("pico/workspaces
   success: Schema.Array(DraftNode),
 }) {}
 
-const none: ReadonlyArray<DraftNode> = [];
+interface Shown {
+  readonly rows: ReadonlyArray<DraftNode>;
+  readonly workspaces: SessionLists["workspaces"] | undefined;
+}
+
+// Each answer of pico/workspaces/watch is decoded into new objects, which the members that change around
+// them leave as they are.
+const isOneAnswer = (a: SessionLists["workspaces"] = [], b: SessionLists["workspaces"] = []) =>
+  a.length === b.length && a.every(({ workspace }, nth) => workspace === b[nth]?.workspace);
+
+const none: Shown = { rows: [], workspaces: undefined };
 
 export const draftRows = DraftRows.toLayer(
   Effect.gen(function* () {
@@ -59,10 +69,13 @@ export const draftRows = DraftRows.toLayer(
           ).pipe(
             Stream.mapAccumEffect(
               () => none,
-              (before, [all, lists, gone]) => {
-                const rows = draftNodes(before, {
+              (before, [all, result, gone]) => {
+                const lists = Option.getOrNull(AsyncResult.value(result));
+                const workspaces = lists?.workspaces;
+                const rows = draftNodes(before.rows, {
                   drafts: all,
-                  lists: Option.getOrNull(AsyncResult.value(lists)),
+                  lists,
+                  listed: !isOneAnswer(workspaces, before.workspaces),
                   gone,
                 });
                 const starting = new Set(
@@ -73,7 +86,7 @@ export const draftRows = DraftRows.toLayer(
                     started,
                     rows.map(({ id }) => id).filter((id) => !starting.has(id)),
                   ),
-                  [rows, [rows]] as const,
+                  [{ rows, workspaces }, [rows]] as const,
                 );
               },
             ),

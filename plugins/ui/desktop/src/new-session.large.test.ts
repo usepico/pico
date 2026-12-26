@@ -21,6 +21,7 @@ import {
 } from "../test/layout-window.ts";
 import {
   chooseModel,
+  chooseWorkspace,
   focusedName,
   newPage,
   openDraft,
@@ -76,7 +77,7 @@ layer(Layer.mergeAll(BuiltTestApp.layer, FirstParty.layer), {
         yield* openDraft(window, "first draft");
         yield* settled(shownDraft(window), ([text]) => text === "first draft");
         yield* chooseModel(window, "sonnet-5");
-        yield* promise(() => newPage(window).workspace.selectOption({ label: "site" }));
+        yield* chooseWorkspace(window, "site");
         yield* settled(rowsOf(window), ([, site]) => site?.[1] === "first draft Draft");
         yield* openDraft(window, "second draft");
         const second = ["second draft", "Claude Opus 5.5 · Low", "demo", 1];
@@ -194,7 +195,7 @@ layer(Layer.mergeAll(BuiltTestApp.layer, FirstParty.layer), {
           yield* quitAndLaunch;
           yield* showsDraft(window, ["a draft", model, "demo", 1]);
 
-          yield* promise(() => newPage(window).workspace.selectOption({ label: "site" }));
+          yield* chooseWorkspace(window, "site");
           yield* quitAndLaunch;
           yield* showsDraft(window, ["a draft", model, "site", 1]);
 
@@ -216,7 +217,7 @@ layer(Layer.mergeAll(BuiltTestApp.layer, FirstParty.layer), {
   );
 
   it.effect(
-    "is not offered while there is no workspace, which the tree says",
+    "is not offered while there is no workspace, where the tree offers a new one",
     () =>
       Effect.gen(function* () {
         const home = yield* picoHomeWith();
@@ -226,8 +227,8 @@ layer(Layer.mergeAll(BuiltTestApp.layer, FirstParty.layer), {
         window.page.on("pageerror", (error) => errors.push(error.message));
         yield* showSidebarTree(window);
         const tree = window.page.getByRole("navigation", { name: "Sessions" });
-        yield* promise(() => tree.getByText("No workspaces yet").waitFor());
-        expect(yield* promise(() => tree.getByRole("button").count())).toBe(0);
+        yield* promise(() => tree.getByRole("button", { name: "New workspace" }).waitFor());
+        expect(yield* promise(() => tree.getByRole("button").count())).toBe(1);
         yield* promise(() => window.page.getByRole("button", { name: "Open a tab" }).click());
         yield* promise(() => window.page.getByRole("menuitem").first().waitFor());
         expect(

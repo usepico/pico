@@ -216,8 +216,13 @@ layer(Layer.mergeAll(BuiltTestApp.layer, FirstParty.layer), {
         yield* promise(() => page.keyboard.type("claude-fable-5"));
         yield* press(window, "ArrowRight", "Enter");
         yield* settled(focusedName(window), (name) => name.startsWith("Model: Claude Fable 5"));
-        yield* tabTo(window, /^Workspace$/u);
+        yield* tabTo(window, /^Workspace: demo$/u);
+        yield* press(window, "Enter");
+        yield* settled(focusedName(window), (name) => name === "demo");
         yield* promise(() => page.keyboard.type("site"));
+        yield* settled(focusedName(window), (name) => name === "site");
+        yield* press(window, "Enter");
+        yield* settled(focusedName(window), (name) => name === "Workspace: site");
         yield* settled(rowsOf(window), ([, site]) => site?.[1] === "hello Draft");
 
         yield* tabTo(window, /^Discard draft hello$/u);

@@ -26,7 +26,7 @@ import {
   shownTabs,
   TabsLive,
 } from "@usepico/ui-page/front-end";
-import { Workspace } from "@usepico/workspaces/api";
+import { Workspace, WorkspaceId } from "@usepico/workspaces/api";
 import workspacesUi from "@usepico/workspaces-ui/ui";
 
 const demo = Schema.decodeSync(Workspace)({
@@ -35,6 +35,7 @@ const demo = Schema.decodeSync(Workspace)({
   projects: ["/tmp/demo"],
   archived: false,
 });
+const shop = { ...demo, id: WorkspaceId.make("01KDVDNA006WS0A7AS7VS1W0W2") };
 const delta = { provider: "acme", model: "d-1", name: "Delta", contextWindow: null, efforts: [] };
 
 // Ends each slide a page was asked to make, once the test lets pages slide.
@@ -66,6 +67,7 @@ const phone = Effect.gen(function* () {
   const calls: Array<{ readonly name: string; readonly input: Record<string, unknown> }> = [];
   const answers: Record<string, unknown> = {
     "pico/models/list": [delta],
+    "pico/workspaces/create": { id: shop.id },
     "pico/workspaces/open": { _tag: "Opened", cwd: "/tmp/demo" },
     "pico/loop/create": { _tag: "Created" },
     "pico/loop/send": { _tag: "Sent", seq: 2 },
@@ -215,5 +217,33 @@ it.effect(
       expect(left).toHaveLength(1);
       expect(left[0]?.session).not.toBe(first?.session);
       expect(sections()).toBe(1);
+    }).pipe(Effect.provide(store), Effect.scoped),
+);
+
+it.effect(
+  "a new workspace on the phone is made of a typed path, as there is no folder dialog, and gets the draft",
+  () =>
+    Effect.gen(function* () {
+      const { press, button, calls, kept } = yield* phone;
+      yield* press("New session");
+      yield* press("Workspace: demo");
+      const entry = () =>
+        [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+          ({ textContent }) => textContent === "New workspace…",
+        );
+      yield* settled(() => entry()?.closest("[data-open]") != null);
+      entry()?.click();
+      yield* settled(() => button("Create") !== undefined);
+      expect(button("Choose folder…")).toBeUndefined();
+      const folder = document.querySelector<HTMLInputElement>('[role="dialog"] input');
+      if (folder === null) return yield* Effect.die("no field for the folder");
+      folder.value = "/Users/sam/shop";
+      folder.dispatchEvent(new Event("input", { bubbles: true }));
+      yield* press("Create");
+      yield* settled(() => button("Create") === undefined);
+      expect(calls).toStrictEqual([
+        { name: "pico/workspaces/create", input: { name: "shop", projects: ["/Users/sam/shop"] } },
+      ]);
+      expect((yield* kept).map(({ start }) => start?.workspace)).toStrictEqual([shop.id]);
     }).pipe(Effect.provide(store), Effect.scoped),
 );

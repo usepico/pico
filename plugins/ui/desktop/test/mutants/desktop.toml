@@ -903,3 +903,93 @@ replace = '''
         tabs: Effect.runSync(Page.shownTabs),
 '''
 catcher = { test = 'plugins/ui/desktop/src/new-session-panels.large.test.ts', harness = 'vitest-large', title = "opens from a Panel's + as another tab there, in the workspace of the conversation there, and again only once the one there is no longer empty, whatever the other Panel shows" }
+
+[[mutant]]
+id = 'desktop bridge: the page finds the main process under another name'
+file = 'plugins/ui/desktop/src/bridge.ts'
+find = '"picoDesktop"'
+replace = '"picoBridge"'
+catcher = { test = 'plugins/ui/desktop/src/new-workspace.large.test.ts', harness = 'vitest-large', title = 'gives its folder dialog to the page alone, not to a frame in it' }
+
+[[mutant]]
+id = "desktop preload: the page's ask for a folder reaches nobody"
+file = 'plugins/ui/desktop/src/main/preload.ts'
+find = 'ipcRenderer.invoke(chooseFolderChannel)'
+replace = 'Promise.resolve(chooseFolderChannel)'
+catcher = { test = 'plugins/ui/desktop/src/new-workspace.large.test.ts', harness = 'vitest-large', title = "takes a home without one from the tree to its first message, named after the folder of the system's dialog until the user names it" }
+
+[[mutant]]
+id = 'desktop build: the preload script is a module, which a sandboxed page does not load'
+file = 'plugins/ui/desktop/scripts/build.ts'
+find = 'format: "cjs",'
+replace = 'format: "esm",'
+catcher = { test = 'plugins/ui/desktop/src/new-workspace.large.test.ts', harness = 'vitest-large', title = "takes a home without one from the tree to its first message, named after the folder of the system's dialog until the user names it" }
+
+[[mutant]]
+id = "desktop main: the system's folder dialog never opens"
+file = 'plugins/ui/desktop/src/main/main.ts'
+find = 'dialog.showOpenDialog(window, options)'
+replace = 'Promise.resolve({ canceled: true, filePaths: [String(dialog && window && options)] })'
+catcher = { test = 'plugins/ui/desktop/src/new-workspace.large.test.ts', harness = 'vitest-large', title = "takes a home without one from the tree to its first message, named after the folder of the system's dialog until the user names it" }
+
+[[mutant]]
+id = 'desktop main: the page is loaded without its preload script'
+file = 'plugins/ui/desktop/src/main/start.ts'
+find = 'preload: join(dir, "preload.cjs"),'
+replace = 'preload: join(dir, "main.js"),'
+catcher = { test = 'plugins/ui/desktop/src/new-workspace.large.test.ts', harness = 'vitest-large', title = "takes a home without one from the tree to its first message, named after the folder of the system's dialog until the user names it" }
+
+[[mutant]]
+id = 'desktop main: a frame in the page gets the bridge of the page'
+file = 'plugins/ui/desktop/src/main/start.ts'
+find = 'preload: join(dir, "preload.cjs"),'
+replace = '''
+preload: join(dir, "preload.cjs"),
+        nodeIntegrationInSubFrames: true,'''
+catcher = { test = 'plugins/ui/desktop/src/new-workspace.large.test.ts', harness = 'vitest-large', title = 'gives its folder dialog to the page alone, not to a frame in it' }
+
+[[mutant]]
+id = 'desktop main: a frame in the page may ask for a folder'
+file = 'plugins/ui/desktop/src/main/start.ts'
+find = 'if (senderFrame !== window.webContents.mainFrame)'
+replace = 'if (senderFrame === undefined)'
+catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = "answers the page that asks for a folder with the one the user chose in the system's dialog of its window, that the user cancelled, or why there was no dialog" }
+
+[[mutant]]
+id = 'desktop main: a second folder dialog opens over the first'
+file = 'plugins/ui/desktop/src/main/folder-dialog.ts'
+find = 'if (open) return { _tag: "Cancelled" };'
+replace = 'if (open) open = true;'
+catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = "answers the page that asks for a folder with the one the user chose in the system's dialog of its window, that the user cancelled, or why there was no dialog" }
+
+[[mutant]]
+id = 'desktop main: no folder dialog opens after one failed or ended'
+file = 'plugins/ui/desktop/src/main/folder-dialog.ts'
+find = '''
+      open = false;
+'''
+replace = '''
+      open = true;
+'''
+catcher = { test = 'plugins/ui/desktop/src/main/start.test.ts', title = "answers the page that asks for a folder with the one the user chose in the system's dialog of its window, that the user cancelled, or why there was no dialog" }
+
+[[mutant]]
+id = 'desktop launch: why the folder dialog could not open is lost'
+file = 'plugins/ui/desktop/src/launch.ts'
+find = 'Schema.TaggedStruct("Failed", { reason: Schema.String }),'
+replace = 'Schema.TaggedStruct("Failed", { reason: Schema.Undefined }),'
+catcher = { test = 'plugins/ui/desktop/src/page/service/folder-dialog.test.ts', title = 'the folder dialog of the page ends as the main process answers, and there is none without the preload script' }
+
+[[mutant]]
+id = 'desktop page: a page without the preload script offers a folder dialog'
+file = 'plugins/ui/desktop/src/page/service/folder-dialog.ts'
+find = 'Predicate.hasProperty(exposed, "chooseFolder") && Predicate.isFunction(exposed.chooseFolder);'
+replace = 'exposed !== null;'
+catcher = { test = 'plugins/ui/desktop/src/page/service/folder-dialog.test.ts', title = 'the folder dialog of the page ends as the main process answers, and there is none without the preload script' }
+
+[[mutant]]
+id = "desktop front end: the plugins do not get the page's folder dialog"
+file = 'plugins/ui/desktop/src/page/service/front-end.ts'
+find = 'folderDialogOver(Reflect.get(globalThis, bridge))'
+replace = 'folderDialogOver(bridge)'
+catcher = { test = 'plugins/ui/desktop/src/new-workspace.large.test.ts', harness = 'vitest-large', title = "takes a home without one from the tree to its first message, named after the folder of the system's dialog until the user names it" }

@@ -45,27 +45,37 @@ const isListed = ({ workspaces, sessions }: SessionLists, { id, workspace }: Dra
   (workspaces.some((each) => each.sessions.includes(id)) ||
     !workspaces.some((each) => each.workspace.id === workspace));
 
-// The drafts to show as rows, newest first. One on its way loses its start and then its message before the
+// The drafts to show as rows, newest first. One that moves to a workspace pico has just made stays where it
+// was until the next list of workspaces. One on its way loses its start and then its message before the
 // lists have its session, so a row shown before stays until they do, or until its session is gone.
 export const draftNodes = (
   before: ReadonlyArray<DraftNode>,
   {
     drafts,
     lists,
+    listed,
     gone,
   }: {
     readonly drafts: ReadonlyArray<Draft>;
     readonly lists: SessionLists | null;
+    // Whether the workspaces of lists came since before was made.
+    readonly listed: boolean;
     readonly gone: ReadonlySet<SessionId>;
   },
 ): ReadonlyArray<DraftNode> => {
+  const isOpen = (id: WorkspaceId) =>
+    lists?.workspaces.some(({ workspace }) => workspace.id === id);
+  const shownIn = (session: SessionId, workspace: WorkspaceId) => {
+    const last = before.find(({ id }) => id === session)?.workspace;
+    return !listed && last !== undefined && isOpen(last) && !isOpen(workspace) ? last : workspace;
+  };
   const starting = drafts.flatMap((draft): ReadonlyArray<DraftNode> =>
     draft.start === null || isBlank(draft)
       ? []
       : [
           {
             id: draft.session,
-            workspace: draft.start.workspace,
+            workspace: shownIn(draft.session, draft.start.workspace),
             name: nameOf(draft),
             sending: isSending(draft),
           },

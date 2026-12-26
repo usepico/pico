@@ -1192,14 +1192,12 @@ catcher = { test = 'plugins/ui/page/src/service/relay.test.ts', title = "ends a 
 id = "page Daemon: a lost connection shows what the socket reported"
 file = 'plugins/ui/page/src/service/daemon.ts'
 find = '''
-            Effect.mapError((): DaemonFailed => ({
-              _tag: "Offline",
-              reason: "lost the connection to pico/server",'''
+            Effect.mapError(() =>
+              unanswered({ _tag: "Offline", reason: "lost the connection to pico/server" }),'''
 replace = '''
-            Effect.mapError((error): DaemonFailed => ({
-              _tag: "Offline",
-              reason: error.message,'''
-catcher = { test = 'plugins/ui/page/src/service/daemon.test.ts', title = "fails a call whose connection is lost with Offline, without what the socket reported" }
+            Effect.mapError((error) =>
+              unanswered({ _tag: "Offline", reason: error.message }),'''
+catcher = { test = 'plugins/ui/page/src/service/daemon.test.ts', title = "says that the action may have run when its answer was lost, could not be read or came too late, and not when pico refused or failed it" }
 
 [[mutant]]
 id = "page menu: one whose rows are gone stays open"
@@ -2011,3 +2009,31 @@ file = 'plugins/ui/page/src/service/tabs.ts'
 find = 'Effect.runSync(PubSub.publish(shown, tabs))'
 replace = 'PubSub.publishUnsafe(shown, tabs)'
 catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "tells the plugins of the pages as they are now, also when the user goes back while one is busy with an earlier value" }
+
+[[mutant]]
+id = 'page Daemon: a lost connection does not say that the action may have run'
+file = 'plugins/ui/page/src/service/daemon.ts'
+find = 'unanswered({ _tag: "Offline", reason: "lost the connection to pico/server" }),'
+replace = '({ _tag: "Offline", reason: "lost the connection to pico/server" }) as const,'
+catcher = { test = 'plugins/ui/page/src/service/daemon.test.ts', title = 'says that the action may have run when its answer was lost, could not be read or came too late, and not when pico refused or failed it' }
+
+[[mutant]]
+id = 'page Daemon: an action pico stopped waiting for reads as failed'
+file = 'plugins/ui/page/src/service/daemon.ts'
+find = 'endedEarly.has(outcome.code) ? unanswered(failure) : failure'
+replace = 'failure'
+catcher = { test = 'plugins/ui/page/src/service/daemon.test.ts', title = 'says that the action may have run when its answer was lost, could not be read or came too late, and not when pico refused or failed it' }
+
+[[mutant]]
+id = 'page Daemon: an answer that cannot be read does not say that the action ran'
+file = 'plugins/ui/page/src/service/daemon.ts'
+find = 'Effect.mapError(decoded(action, outcome.output), unanswered)'
+replace = 'decoded(action, outcome.output)'
+catcher = { test = 'plugins/ui/page/src/service/daemon.test.ts', title = 'says that the action may have run when its answer was lost, could not be read or came too late, and not when pico refused or failed it' }
+
+[[mutant]]
+id = "page: the shell's folder dialog does not reach the plugins"
+file = 'plugins/ui/page/src/service/plugins.ts'
+find = 'Context.add(FolderDialog, yield* FolderDialog)'
+replace = 'Context.add(FolderDialog, null)'
+catcher = { test = 'plugins/ui/page/src/service/bundle-context.test.ts', title = "gives a bundle's layer the folder dialog of the shell, and null in a shell without one" }

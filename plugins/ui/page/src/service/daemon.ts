@@ -20,6 +20,8 @@ export const encoded = (action: AnyAction, input: unknown) =>
     Effect.mapError((error) => failed(`invalid input for ${action.name}: ${oneLine(error)}`)),
   );
 
+const unanswered = (failure: DaemonFailed): DaemonFailed => ({ ...failure, mayHaveRun: true });
+
 const decoded = <A extends AnyAction>(action: A, output: unknown) =>
   Schema.decodeUnknownEffect(action.output)(output).pipe(
     Effect.mapError((error) => failed(`invalid output from ${action.name}: ${oneLine(error)}`)),
@@ -48,6 +50,9 @@ export const subscribeEachLink = <A extends Parameters<Shape["subscribe"]>[0]>(
         ),
   );
 
+// The codes with which pico answers for an action that it stopped waiting for.
+const endedEarly: ReadonlySet<string> = new Set(["timeout", "interrupted"]);
+
 const offlineReason = (link: Exclude<Link, { readonly _tag: "Connected" }>) =>
   link._tag === "Connecting" ? "not connected to pico/server yet" : link.reason;
 
@@ -69,13 +74,14 @@ export const DaemonLive = Layer.effect(
             });
           const outcome = yield* link.client.call(action.name, json).pipe(
             // Its own message names what the socket reported, such as SocketReadError.
-            Effect.mapError((): DaemonFailed => ({
-              _tag: "Offline",
-              reason: "lost the connection to pico/server",
-            })),
+            Effect.mapError(() =>
+              unanswered({ _tag: "Offline", reason: "lost the connection to pico/server" }),
+            ),
           );
-          if (outcome._tag === "Failure") return yield* Effect.fail(failed(outcome.message));
-          return yield* decoded(action, outcome.output);
+          if (outcome._tag === "Success")
+            return yield* Effect.mapError(decoded(action, outcome.output), unanswered);
+          const failure = failed(outcome.message);
+          return yield* Effect.fail(endedEarly.has(outcome.code) ? unanswered(failure) : failure);
         }),
       subscribe: (action, input) =>
         Stream.unwrap(

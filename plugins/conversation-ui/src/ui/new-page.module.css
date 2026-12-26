@@ -13,23 +13,99 @@
   align-items: center;
   gap: 8px;
   min-width: 0;
+  min-height: 28px;
   margin: 0 0 4px;
 }
 
-.select {
+.chip {
+  display: inline-flex;
   flex: none;
+  align-items: center;
+  gap: 6px;
   max-width: 60%;
   min-height: 28px;
-  padding: 2px 6px;
+  padding: 2px 8px;
   border: 1px solid var(--border);
   border-radius: calc(var(--radius) - 2px);
   background: var(--background);
   color: var(--foreground);
+  cursor: pointer;
 }
 
-.select:focus-visible {
+.chip:hover,
+.chip[aria-expanded="true"] {
+  background: var(--muted);
+}
+
+.chip:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 1px;
+}
+
+.chip::after {
+  content: "";
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border: solid var(--muted-foreground);
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+
+.label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.positioner {
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  background: none;
+}
+
+.menu {
+  box-sizing: border-box;
+  min-width: 180px;
+  max-width: calc(100vw - 24px);
+  max-height: var(--available-height, 100vh);
+  padding: 4px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  outline: 0;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: 0 4px 16px color-mix(in oklab, var(--foreground) 12%, transparent);
+}
+
+.item {
+  position: relative;
+  padding: 5px 8px 5px 26px;
+  overflow: hidden;
+  border-radius: calc(var(--radius) - 2px);
+  outline: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: default;
+}
+
+.item[data-highlighted] {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+.item[aria-checked="true"]::before {
+  content: "✓";
+  position: absolute;
+  left: 9px;
+}
+
+.separator {
+  height: 1px;
+  margin: 4px;
+  background: var(--border);
 }
 
 .path {

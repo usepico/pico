@@ -1,8 +1,10 @@
 import * as Schema from "effect/Schema";
 import * as Feature from "effect/ui/Feature";
+import * as UiSchema from "effect/ui/UiSchema";
 import { Action, ActionName, Plugin } from "@usepico/kernel-api";
 import { Entry, Seq, SessionId } from "@usepico/transcript/api";
 import { UiHook, UiPlugin } from "@usepico/ui/client";
+import { WorkspaceId } from "@usepico/workspaces/api";
 
 export const ConversationUiApi = Plugin.api("pico/conversation-ui", {
   actions: {
@@ -97,6 +99,17 @@ export class Conversation extends Feature.Service<Conversation>()(
   { props: Schema.Struct({ session: SessionId }) },
 ) {}
 
+// Each comes once the form is gone and the focus is back where it was before.
+export const NewWorkspaceEvent = UiSchema.TaggedEnum({
+  Created: { workspace: WorkspaceId },
+  Closed: {},
+});
+
+export class NewWorkspace extends Feature.Service<NewWorkspace>()(
+  "pico/conversation-ui/new-workspace",
+  { props: Schema.Struct({}), events: NewWorkspaceEvent },
+) {}
+
 export const rowTypes = {
   entry: "pico/conversation-ui/entry",
   user: "pico/conversation-ui/user",
@@ -111,6 +124,7 @@ export const rowTypes = {
 export const ConversationUi = UiPlugin.api("pico/conversation-ui", {
   features: [
     Conversation,
+    NewWorkspace,
     RowList,
     RowView(rowTypes.user),
     RowView(rowTypes.assistant),

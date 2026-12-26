@@ -16,7 +16,7 @@ import * as Query from "effect/ui/Query";
 import * as BrowserHost from "effect/ui/html/BrowserHost";
 import * as Html from "effect/ui/html/Html";
 import { composerUi, sendDouble, settled } from "@usepico/composer-ui/testing";
-import { Conversation } from "@usepico/conversation-ui/api";
+import { Conversation, NewWorkspace, NewWorkspaceEvent } from "@usepico/conversation-ui/api";
 import { outlined, withoutNative } from "@usepico/conversation-ui/outline";
 import { s1 } from "@usepico/conversation-ui/testing";
 import conversationUi from "@usepico/conversation-ui/ui";
@@ -29,6 +29,7 @@ import {
   Entries,
   type EntriesFailed,
   EntriesLoading,
+  FolderDialog,
   Layout,
   UiPlugin,
 } from "@usepico/ui/client";
@@ -100,6 +101,30 @@ const Root = Html.component({
       props: { session: h.props.session },
       fallback: () => h.p("Loading the Feature"),
     }),
+});
+
+const FormRoot = Html.component({
+  name: "FormRoot",
+  props: Schema.Struct({}),
+  model: Schema.Struct({ ended: Schema.NullOr(NewWorkspaceEvent) }),
+  message: NewWorkspaceEvent,
+}).make({
+  init: () => ({ ended: null }),
+  update: {
+    Created: ($, event) => $.set({ ended: event }),
+    Closed: ($, event) => $.set({ ended: event }),
+  },
+  view: (h, { ended }) =>
+    h.div.children(
+      ended === null
+        ? NewWorkspace.render(h, {
+            key: "form",
+            props: {},
+            onEmit: { Created: (event) => event, Closed: (event) => event },
+            fallback: () => h.p("Loading the Feature"),
+          })
+        : `ended with ${ended._tag}`,
+    ),
 });
 
 const contributionsOf = (plugins: ReadonlyArray<UiPlugin.Defined>): UiPlugin.Contributions => ({
@@ -244,6 +269,7 @@ export const show = (
   others: ReadonlyArray<UiPlugin.Defined> = [],
   without: ReadonlyArray<{ readonly key: string }> = [],
   drafts: Layer.Layer<Drafts> = memoryDrafts(),
+  dialog: FolderDialog | null = null,
 ) =>
   Effect.gen(function* () {
     const all = [conversationUi, composerUi, ...others];
@@ -257,6 +283,7 @@ export const show = (
       memoryTabs(),
       Layout.toLayer((args) => Effect.sync(() => void opened.push(args))),
       Layer.succeed(UiPlugin.Loaded, { changes: SubscriptionRef.changes(loaded) }),
+      Layer.succeed(FolderDialog, dialog),
     );
     const contexts = yield* Effect.forEach(all, (plugin) =>
       Layer.build(plugin.features.pipe(Layer.provide(services))),
@@ -278,6 +305,15 @@ export const show = (
     return {
       element,
       opened,
+      // Shows the form for a new workspace as another plugin does.
+      showForm: BrowserHost.mountEffect(
+        FormRoot,
+        {},
+        element.appendChild(dom.document.createElement("div")) as never,
+        { head: false, key: "form" },
+      ).pipe(
+        Effect.provideContext(given as Context.Context<never> as Context.Context<NewWorkspace>),
+      ),
       load: (plugins: ReadonlyArray<UiPlugin.Defined>) =>
         SubscriptionRef.set(loaded, contributionsOf([conversationUi, ...plugins])),
     };
@@ -311,6 +347,12 @@ export const blocksOf = (element: DomElement) =>
       '[aria-label="Thought"], [aria-label="Input"], [aria-label="Result"], [aria-label="Output"]',
     ),
   ].map((block) => `${block.getAttribute("aria-label")}: ${block.textContent}`);
+
+export const press = (element: DomElement, selector: string) => {
+  const target = element.querySelector(selector);
+  if (target === null) throw new Error(`nothing matches ${selector}`);
+  (target as unknown as { click: () => void }).click();
+};
 
 export const clickText = (element: DomElement, text: string) => {
   const button = [...element.querySelectorAll("button")].find((each) => each.textContent === text);

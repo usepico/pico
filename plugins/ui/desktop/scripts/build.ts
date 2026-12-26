@@ -1,5 +1,6 @@
 // Builds the desktop app into one directory that `electron <dir>` runs: main.js for Electron's main
-// process, and index.html, page.js, effect/, worker.js and wa-sqlite.wasm for the window.
+// process, preload.cjs for what the window's page may ask of it, and index.html, page.js, effect/,
+// worker.js and wa-sqlite.wasm for the window.
 // Usage: bun plugins/ui/desktop/scripts/build.ts [--out <dir>]
 import { join } from "node:path";
 import { buildDeviceDb } from "@usepico/ui-page/build";
@@ -126,6 +127,15 @@ export const build = async (out: string) => {
     format: "esm",
     external: ["electron"],
     naming: "main.js",
+  });
+  // Electron loads the preload script of a sandboxed page only as CommonJS.
+  await built({
+    entrypoints: [join(desktop, "src/main/preload.ts")],
+    outdir: out,
+    target: "browser",
+    format: "cjs",
+    external: ["electron"],
+    naming: "preload.cjs",
   });
   await built({
     entrypoints: [join(desktop, "src/page/page.ts")],

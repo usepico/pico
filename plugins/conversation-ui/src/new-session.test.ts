@@ -12,8 +12,8 @@ import { InputId } from "@usepico/loop/api";
 import { Daemon, type Draft, DraftMessageState, Drafts } from "@usepico/ui/client";
 import { memoryDrafts } from "@usepico/ui/testing";
 import { Workspace } from "@usepico/workspaces/api";
-import type { HTMLSelectElement, Window } from "happy-dom";
-import { clickText, daemonDouble, idle, rowsOf, said, show } from "../test/conversation.ts";
+import type { Window } from "happy-dom";
+import { clickText, daemonDouble, idle, press, rowsOf, said, show } from "../test/conversation.ts";
 
 const workspace = (n: number, name: string) =>
   Schema.decodeSync(Workspace)({
@@ -58,9 +58,11 @@ const newSession = Effect.gen(function* () {
   const shown = yield* show({ ...double, daemon }, s1, [], [], Layer.succeedContext(context));
   yield* settled(() => messageField(shown.element) !== null);
   const text = () => shown.element.querySelector('[aria-label="Conversation"]')?.textContent;
-  const select = () => shown.element.querySelector("select") as HTMLSelectElement | null;
+  // The workspace the page names below its message field.
+  const chosen = () =>
+    shown.element.querySelector('[aria-haspopup="menu"]')?.getAttribute("aria-label") ?? null;
   yield* settled(() => text() === "What should we do in demo?");
-  return { ...double, ...shown, drafts, workspaces, text, select };
+  return { ...double, ...shown, drafts, workspaces, text, chosen };
 });
 
 describe("the page of a session pico does not have", () => {
@@ -68,7 +70,7 @@ describe("the page of a session pico does not have", () => {
     "asks what to do in the draft's workspace, says that the session starts once the message is on its way, and then is the conversation, all with one message field that keeps its focus and its text",
     () =>
       Effect.gen(function* () {
-        const { element, drafts, text, select, commit } = yield* newSession;
+        const { element, drafts, text, chosen, commit } = yield* newSession;
         const field = messageField(element);
         if (field === null) return yield* Effect.die("no message field");
         const label = () => element.querySelector("section")?.getAttribute("aria-label");
@@ -77,7 +79,7 @@ describe("the page of a session pico does not have", () => {
         typeInto(field, "hello");
         yield* drafts.update(s1, sending);
         yield* settled(() => text() === "Starting the session…");
-        expect([text(), select()]).toStrictEqual(["Starting the session…", null]);
+        expect([text(), chosen()]).toStrictEqual(["Starting the session…", null]);
         typeInto(field, "and then");
         yield* drafts.update(s1, (draft) => ({ ...draft, start: null }));
         yield* commit([said("hello", 1_000)]);
@@ -94,21 +96,24 @@ describe("the page of a session pico does not have", () => {
     "lets the user choose the workspace by its name, beside the folder of the chosen one, and asks for another one while the draft's is not open",
     () =>
       Effect.gen(function* () {
-        const { element, drafts, workspaces, text, select } = yield* newSession;
-        const options = () => [...(select()?.options ?? [])].map(({ textContent }) => textContent);
-        const choose = (value: string) => {
-          const field = select();
-          if (field === null) throw new Error("no workspace choice");
-          field.value = value;
-          field.dispatchEvent(new dom.Event("change", { bubbles: true }));
-        };
-        expect(select()?.getAttribute("aria-label")).toBe("Workspace");
-        expect([options(), select()?.value]).toStrictEqual([["demo", "site"], demo.id]);
+        const { element, drafts, workspaces, text, chosen } = yield* newSession;
+        const items = () =>
+          [...element.querySelectorAll('[role^="menuitem"]')].map(
+            (item) => `${item.textContent} ${item.getAttribute("aria-checked") ?? "entry"}`,
+          );
+        const choose = (id: string) =>
+          Effect.gen(function* () {
+            press(element, '[aria-haspopup="menu"]');
+            yield* settled(() => element.querySelector('[role="menu"][data-open]') !== null);
+            press(element, `[role="menuitemradio"][data-menu-item="${id}"]`);
+          });
+        expect(chosen()).toBe("Workspace: demo");
+        expect(items()).toStrictEqual(["demo true", "site false", "New workspace… entry"]);
         expect(element.textContent).toContain("/tmp/demo");
         yield* drafts.update(s1, (draft) => ({ ...draft, text: "hello" }));
-        choose(site.id);
+        yield* choose(site.id);
         yield* settled(() => text() === "What should we do in site?");
-        expect([text(), select()?.value]).toStrictEqual(["What should we do in site?", site.id]);
+        expect([text(), chosen()]).toStrictEqual(["What should we do in site?", "Workspace: site"]);
         expect(element.textContent).toContain("/tmp/site");
         expect(yield* drafts.of(s1)).toMatchObject({
           start: { workspace: site.id, model: fable },
@@ -117,15 +122,12 @@ describe("the page of a session pico does not have", () => {
 
         yield* SubscriptionRef.set(workspaces, [demo]);
         yield* settled(() => text() === "What should we do?");
-        expect([text(), options(), select()?.value]).toStrictEqual([
-          "What should we do?",
-          ["Choose a workspace", "demo"],
-          "",
-        ]);
-        choose(demo.id);
+        expect([text(), chosen()]).toStrictEqual(["What should we do?", "Choose a workspace"]);
+        expect(items()).toStrictEqual(["demo false", "New workspace… entry"]);
+        yield* choose(demo.id);
         yield* settled(() => text() === "What should we do in demo?");
         expect((yield* drafts.of(s1)).start?.workspace).toBe(demo.id);
-        expect(options()).toStrictEqual(["demo"]);
+        expect(items()).toStrictEqual(["demo true", "New workspace… entry"]);
       }).pipe(Effect.scoped),
   );
 

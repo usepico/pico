@@ -10,7 +10,7 @@ import * as Scope from "effect/Scope";
 import * as SqlClient from "effect/sql/SqlClient";
 import { SessionId } from "@usepico/transcript/api";
 import { FrontEnd, LayoutStore, pageWritten } from "@usepico/ui-desktop/front-end";
-import { DraftStore } from "@usepico/ui-page/front-end";
+import { DraftStore, shownTabs } from "@usepico/ui-page/front-end";
 import { deviceDbAt, picoHome } from "@usepico/ui-page/testing";
 import { serveRoutes } from "../../../test/daemon.ts";
 
@@ -46,6 +46,7 @@ it.effect(
           store: Layer.succeedContext(database),
           importBundle: () => Effect.never,
           requests: yield* Queue.unbounded(),
+          tabs: yield* shownTabs,
         }),
         scope,
       );

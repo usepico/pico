@@ -5,7 +5,12 @@ import * as Queue from "effect/Queue";
 import * as Query from "effect/ui/Query";
 import * as BrowserHost from "effect/ui/html/BrowserHost";
 import { Theme } from "@usepico/ui/client";
-import type { DeviceStore, ImportBundle, OpenRequest } from "@usepico/ui-page/front-end";
+import {
+  type DeviceStore,
+  type ImportBundle,
+  type OpenRequest,
+  shownTabs,
+} from "@usepico/ui-page/front-end";
 import { registerColors, showTheme, writeTokens } from "@usepico/ui-page/theme";
 import { FrontEnd, type ShownPico } from "./service/front-end.ts";
 import { type Asked, askPairing, neverAsked, Pairing } from "./service/pairing.ts";
@@ -34,7 +39,7 @@ const front = (
   written: ReturnType<typeof writeTokens>,
 ) =>
   Layer.unwrap(
-    Effect.map(Queue.unbounded<OpenRequest>(), (requests) =>
+    Effect.map(Effect.all([Queue.unbounded<OpenRequest>(), shownTabs]), ([requests, tabs]) =>
       Layer.mergeAll(
         BrowserHost.mount(Status, {}, elementById("status")),
         Layer.effectDiscard(
@@ -45,10 +50,11 @@ const front = (
               pair: () => Effect.runFork(askPairing(asked, null)),
             },
             requests,
+            tabs,
           ),
         ),
         Layer.effectDiscard(showTheme(document.documentElement, written)),
-      ).pipe(Layer.provide(FrontEnd({ pico, shell, store, importBundle, requests }))),
+      ).pipe(Layer.provide(FrontEnd({ pico, shell, store, importBundle, requests, tabs }))),
     ),
   );
 

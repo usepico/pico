@@ -383,7 +383,7 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = 
 [[mutant]]
 id = 'desktop window: the layout is not shown'
 file = 'plugins/ui/desktop/src/page/window.ts'
-find = '''          Layer.effectDiscard(showLayout(layout, requests)),
+find = '''          Layer.effectDiscard(showLayout(layout, requests, tabs)),
 '''
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vitest-large', title = "opens on one Space holding one empty Panel, lists in a Panel's + menu the Features a plugin offers that need no props and why a plugin offers none, and focuses a tab opened twice" }
@@ -505,22 +505,27 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/open.test.ts', title = "s
 [[mutant]]
 id = "desktop layout: reuse takes the place of a tab with another Feature"
 file = 'plugins/ui/desktop/src/page/layout/open.ts'
-find = 'panel.tabs.filter((tab) => tab.feature === request.feature)'
-replace = 'panel.tabs.filter(() => true)'
+find = '.find((each) => each.feature === request.feature)'
+replace = '.find(() => true)'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/open.test.ts', title = "shows the new tab in the place of one with the same Feature, in the most recently focused Panel that has one and its active tab first, or beside its caller when there is none" }
 
 [[mutant]]
 id = "desktop layout: reuse passes over its Panel's active tab"
 file = 'plugins/ui/desktop/src/page/layout/open.ts'
-find = 'same.find((each) => each.id === panel.active) ?? same.at(-1)'
-replace = 'same.at(-1)'
+find = '''
+  ...tabs.filter((tab) => tab.id === active),
+  ...tabs.filter((tab) => tab.id !== active).toReversed(),
+'''
+replace = '''
+  ...tabs.toReversed(),
+'''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/open.test.ts', title = "shows the new tab in the place of one with the same Feature, in the most recently focused Panel that has one and its active tab first, or beside its caller when there is none" }
 
 [[mutant]]
 id = "desktop layout: reuse takes the first tab of a Panel, not the last"
 file = 'plugins/ui/desktop/src/page/layout/open.ts'
-find = '?? same.at(-1)'
-replace = '?? same[0]'
+find = 'tabs.filter((tab) => tab.id !== active).toReversed()'
+replace = 'tabs.filter((tab) => tab.id !== active)'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/open.test.ts', title = "shows the new tab in the place of one with the same Feature, in the most recently focused Panel that has one and its active tab first, or beside its caller when there is none" }
 
 [[mutant]]
@@ -717,7 +722,7 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = 
 [[mutant]]
 id = "desktop layout: the sidebars do not follow the plugin list"
 file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
-find = '            sidebars.offer(list);'
+find = '          sidebars.offer(offer.plugins);'
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "is picked from the button's menu among the Features plugins offer that need no props, shows apart from the Panels, and changes to another from the menu of its name, which checks the one shown" }
 
@@ -815,3 +820,86 @@ find = '''
 '''
 replace = ''
 catcher = { test = 'plugins/ui/desktop/src/shared-effect.large.test.ts', harness = 'vitest-large', title = "opens the browser's file picker with HtmlFiles.pick and shows the file the user chose" }
+
+[[mutant]]
+id = "desktop focus: an opened tab does not get it"
+file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
+find = 'if (id !== undefined) run(focusOpened(roots.elementOf(id)));'
+replace = 'void id;'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "goes to the field with data-autofocus of the tab the person opened, and stays where it is while the person types elsewhere, when the person did nothing, and once the person moved it" }
+
+[[mutant]]
+id = "desktop focus: an opened tab takes it from a field the person types in"
+file = 'plugins/ui/desktop/src/page/layout/focus.ts'
+find = 'from?.matches("input, textarea, [contenteditable]") === true'
+replace = 'from === undefined'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "goes to the field with data-autofocus of the tab the person opened, and stays where it is while the person types elsewhere, when the person did nothing, and once the person moved it" }
+
+[[mutant]]
+id = "desktop focus: a tab opened without the person takes it"
+file = 'plugins/ui/desktop/src/page/layout/focus.ts'
+find = '!navigator.userActivation.isActive || typing'
+replace = 'typing'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "goes to the field with data-autofocus of the tab the person opened, and stays where it is while the person types elsewhere, when the person did nothing, and once the person moved it" }
+
+[[mutant]]
+id = "desktop focus: an opened tab that loads slowly does not get it"
+file = 'plugins/ui/desktop/src/page/layout/focus.ts'
+find = '"10 seconds"'
+replace = '"1 second"'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "goes to that field also when a slow computer takes five seconds to show it" }
+
+[[mutant]]
+id = "desktop focus: an opened tab takes it after the person moved it"
+file = 'plugins/ui/desktop/src/page/layout/focus.ts'
+find = 'document.activeElement !== from && document.activeElement !== document.body'
+replace = 'from === undefined'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "goes to the field with data-autofocus of the tab the person opened, and stays where it is while the person types elsewhere, when the person did nothing, and once the person moved it" }
+
+[[mutant]]
+id = "desktop tabs: a tab that moves to another Space is told as closed"
+file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
+find = '''
+        removed: dropClosedTabs,
+'''
+replace = '''
+        removed: () => {
+          save();
+          dropClosedTabs();
+        },
+'''
+catcher = { test = 'plugins/ui/desktop/src/new-session.large.test.ts', harness = 'vitest-large', title = "takes the place of a conversation, is empty again after a reload and in the Space or Panel its tab moves to, and is gone once no tab shows it, also when the user cleared its text" }
+
+[[mutant]]
+id = "desktop tabs: the tabs of other Spaces are not told"
+file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
+find = 'others: tabsOf(spaces.filter(({ id }) => id !== current)),'
+replace = 'others: [],'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "is the tabs of each Panel of the current Space, the active one first, beside those of other Spaces, from the restored layout on, and never without a tab that is there before and after a change" }
+
+[[mutant]]
+id = "desktop tabs: they are not told after a change"
+file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
+find = '      PubSub.publishUnsafe(shown, {'
+replace = '      void ({'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "is the tabs of each Panel of the current Space, the active one first, beside those of other Spaces, from the restored layout on, and never without a tab that is there before and after a change" }
+
+[[mutant]]
+id = "desktop tabs: an opener gets the tabs of every Panel"
+file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
+find = '.filter(({ id }) => id === group.id)'
+replace = ''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "goes to an opener for its Panel alone, whose entry stands above the Features for as long as the plugin offers it and opens what it answers in that Panel" }
+
+[[mutant]]
+id = "desktop window: the front end gets no tabs to tell the plugins"
+file = 'plugins/ui/desktop/src/page/service/front-end.ts'
+find = '''
+        requests,
+        tabs,
+'''
+replace = '''
+        requests,
+        tabs: Effect.runSync(Page.shownTabs),
+'''
+catcher = { test = 'plugins/ui/desktop/src/new-session-panels.large.test.ts', harness = 'vitest-large', title = "opens from a Panel's + as another tab there, in the workspace of the conversation there, and again only once the one there is no longer empty, whatever the other Panel shows" }

@@ -1,0 +1,182 @@
+// @vitest-environment happy-dom
+import { describe, expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as KeyValueStore from "effect/persistence/KeyValueStore";
+import * as Queue from "effect/Queue";
+import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
+import { type ShownTab, type UiPlugin } from "@usepico/ui/client";
+import type { OpenRequest, Plugin } from "@usepico/ui-page/front-end";
+import {
+  deviceStore,
+  hello,
+  layoutKey,
+  pick,
+  settled,
+  show,
+  showWith,
+  shownIn,
+  stored,
+  todoList,
+} from "../../../test/spaces.ts";
+
+const ada = { feature: hello, props: { name: "Ada", times: "1" } };
+const eve = { feature: hello, props: { name: "Eve", times: "1" } };
+const todos = { feature: todoList, props: {} };
+
+describe("what plugins hear of the window's tabs", () => {
+  it.effect(
+    "is the tabs of each Panel of the current Space, the active one first, beside those of other Spaces, from the restored layout on, and never without a tab that is there before and after a change",
+    () =>
+      Effect.gen(function* () {
+        const first = yield* show;
+        const ask = (tab: ShownTab, where: OpenRequest["where"]) =>
+          Queue.offer(first.requests, { ...tab, where, caller: null });
+        const last = () => first.told.at(-1);
+        yield* settled(() => first.told.length > 0);
+        expect(first.told[0]).toStrictEqual({ near: [], others: [] });
+        yield* ask(todos, "tab");
+        yield* ask(ada, "tab");
+        yield* settled(() => last()?.near.length === 2);
+        expect(last()).toStrictEqual({ near: [ada, todos], others: [] });
+        first.told.length = 0;
+        yield* ask(eve, "reuse");
+        yield* settled(() => last()?.near[0]?.props === eve.props);
+        for (const { near } of first.told) expect([ada, eve]).toContainEqual(near[0]);
+        expect(last()).toStrictEqual({ near: [eve, todos], others: [] });
+        yield* ask(ada, "space");
+        yield* settled(() => last()?.others.length === 2);
+        expect(last()).toStrictEqual({ near: [ada], others: [eve, todos] });
+        yield* stored((json) => json.includes("Space 2"));
+        yield* first.close;
+
+        const second = yield* show;
+        yield* settled(() => second.told.length > 0);
+        expect(second.told[0]).toStrictEqual({ near: [ada], others: [eve, todos] });
+        yield* second.close;
+        yield* Effect.flatMap(KeyValueStore.KeyValueStore, (store) => store.set(layoutKey, "{"));
+        const fresh = yield* show;
+        yield* settled(() => fresh.told.length > 0);
+        expect(fresh.told[0]).toStrictEqual({ near: [], others: [] });
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
+    "goes to an opener for its Panel alone, whose entry stands above the Features for as long as the plugin offers it and opens what it answers in that Panel",
+    () =>
+      Effect.gen(function* () {
+        const asked: Array<ReadonlyArray<ShownTab>> = [];
+        const opener: UiPlugin.Opener = {
+          label: "New greeting",
+          open: (panel) =>
+            Effect.sync(() => {
+              asked.push(panel);
+              return eve;
+            }),
+        };
+        const openers = yield* Queue.unbounded<ReadonlyArray<UiPlugin.Opener>>();
+        const { container, requests } = yield* showWith((plugins) =>
+          Stream.make(
+            plugins.map((plugin) =>
+              plugin.plugin === "acme/greet" && plugin._tag === "Loaded"
+                ? { ...plugin, openers: Stream.fromQueue(openers) }
+                : plugin,
+            ),
+          ),
+        );
+        const menuItems = () =>
+          [...container.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent);
+        yield* Queue.offer(requests, { ...todos, where: "tab", caller: null });
+        yield* Queue.offer(requests, { ...ada, where: "beside", caller: null });
+        yield* settled(() => shownIn(container).panels.length === 2);
+        const plus = [...container.querySelectorAll<HTMLElement>('[aria-label="Open a tab"]')];
+        plus[0]?.click();
+        yield* settled(() => menuItems().length === 2);
+        expect(menuItems()).toStrictEqual([todoList, hello]);
+        yield* Queue.offer(openers, [opener]);
+        yield* settled(() => menuItems().length === 3);
+        expect(menuItems()).toStrictEqual(["New greeting", todoList, hello]);
+        pick(container, "New greeting");
+        yield* settled(() => shownIn(container).panels[0]?.length === 2);
+        expect(asked).toStrictEqual([[todos]]);
+        expect(shownIn(container).panels).toStrictEqual([[todoList, hello], [hello]]);
+        yield* Queue.offer(openers, []);
+        yield* settled(() => menuItems().length === 2);
+        expect(menuItems()).toStrictEqual([todoList, hello]);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+});
+
+describe("the focus after Layout.open", () => {
+  const activation = (isActive: boolean) =>
+    Object.assign(navigator, { userActivation: { isActive } });
+  const elsewhere = (tag: "button" | "textarea") => {
+    const element = document.createElement(tag);
+    element.textContent = "elsewhere";
+    document.body.append(element);
+    element.focus();
+    return element;
+  };
+  const focused = () => document.activeElement?.getAttribute("aria-label");
+  // The time in which the window looks for a field, on the test clock.
+  const looked = Effect.andThen(Effect.yieldNow, TestClock.adjust("20 millis")).pipe(
+    Effect.repeat({ times: 100 }),
+  );
+
+  it.effect(
+    "goes to the field with data-autofocus of the tab the person opened, and stays where it is while the person types elsewhere, when the person did nothing, and once the person moved it",
+    () =>
+      Effect.gen(function* () {
+        yield* Effect.addFinalizer(() => Effect.sync(() => activation(false)));
+        const lists = yield* Queue.unbounded<ReadonlyArray<Plugin>>();
+        const { requests, plugins } = yield* showWith(() => Stream.fromQueue(lists));
+        const ask = (tab: ShownTab) =>
+          Queue.offer(requests, { ...tab, where: "reuse", caller: null });
+
+        activation(true);
+        elsewhere("button");
+        yield* ask(ada);
+        yield* Effect.yieldNow.pipe(Effect.repeat({ times: 100 }));
+        const moved = elsewhere("button");
+        yield* Queue.offer(lists, plugins);
+        yield* settled(() => document.body.textContent?.includes("Hello Ada") === true);
+        yield* looked;
+        expect(document.activeElement).toBe(moved);
+
+        yield* ask(eve);
+        yield* settled(() => document.body.textContent?.includes("Hello Eve") === true);
+        yield* looked;
+        expect(focused()).toBe("Greeting");
+
+        const typed = elsewhere("textarea");
+        yield* ask(ada);
+        yield* settled(() => document.body.textContent?.includes("Hello Ada") === true);
+        yield* looked;
+        expect(document.activeElement).toBe(typed);
+
+        activation(false);
+        const button = elsewhere("button");
+        yield* ask(eve);
+        yield* settled(() => document.body.textContent?.includes("Hello Eve") === true);
+        yield* looked;
+        expect(document.activeElement).toBe(button);
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect("goes to that field also when a slow computer takes five seconds to show it", () =>
+    Effect.gen(function* () {
+      yield* Effect.addFinalizer(() => Effect.sync(() => activation(false)));
+      const lists = yield* Queue.unbounded<ReadonlyArray<Plugin>>();
+      const { requests, plugins } = yield* showWith(() => Stream.fromQueue(lists));
+      activation(true);
+      elsewhere("button");
+      yield* Queue.offer(requests, { ...ada, where: "reuse", caller: null });
+      yield* Effect.yieldNow.pipe(Effect.repeat({ times: 100 }));
+      yield* TestClock.adjust("5 seconds");
+      yield* Queue.offer(lists, plugins);
+      yield* settled(() => document.body.textContent?.includes("Hello Ada") === true);
+      yield* looked;
+      expect(focused()).toBe("Greeting");
+    }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+});

@@ -17,10 +17,22 @@ export type Decision =
   | { readonly _tag: "Replace"; readonly tab: string }
   | { readonly _tag: "NewSpace" };
 
+// The tabs of a Panel, the one reuse takes for their Feature before the others: the active one, then from
+// the last to the first.
+export const inOrder = <T extends { readonly id: string }>({
+  active,
+  tabs,
+}: {
+  readonly active: string | undefined;
+  readonly tabs: ReadonlyArray<T>;
+}): ReadonlyArray<T> => [
+  ...tabs.filter((tab) => tab.id === active),
+  ...tabs.filter((tab) => tab.id !== active).toReversed(),
+];
+
 // Where Layout.open puts a tab in the current Space, whose Panels come most recently focused first.
-// into is the Panel whose + menu asked, if one did. reuse takes a tab of the same Feature, the active
-// one of its Panel before the last one there, and beside starts from that tab's Panel when its caller
-// is in none.
+// into is the Panel whose + menu asked, if one did. reuse takes a tab of the same Feature, and
+// beside starts from that tab's Panel when its caller is in none.
 export const decide = (
   panels: readonly [PanelState, ...Array<PanelState>],
   request: Pick<OpenRequest, "feature" | "where" | "caller"> & {
@@ -34,8 +46,7 @@ export const decide = (
     .find((tab) => tab.identity === request.identity);
   if (same !== undefined) return { _tag: "Focus", tab: same.id };
   const [alike] = panels.flatMap((panel) => {
-    const same = panel.tabs.filter((tab) => tab.feature === request.feature);
-    const tab = same.find((each) => each.id === panel.active) ?? same.at(-1);
+    const tab = inOrder(panel).find((each) => each.feature === request.feature);
     return tab === undefined ? [] : [{ panel, tab: tab.id }];
   });
   const callerPanel = panels.find((panel) => panel.tabs.some((tab) => tab.id === request.caller));

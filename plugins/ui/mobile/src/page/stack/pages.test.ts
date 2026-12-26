@@ -11,7 +11,7 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as Feature from "effect/ui/Feature";
-import { type OpenRequest, type Plugin, Plugins } from "@usepico/ui-page/front-end";
+import { type OpenRequest, type Plugin, Plugins, shownTabs } from "@usepico/ui-page/front-end";
 import { showStack } from "@usepico/ui-mobile/pages";
 import { StackStore } from "@usepico/ui-mobile/stack-store";
 import { todoOver } from "../../../test/plugins.ts";
@@ -88,7 +88,7 @@ const show = Effect.gen(function* () {
   const bar = document.createElement("header");
   const pages = document.createElement("main");
   document.body.replaceChildren(bar, pages);
-  yield* showStack({ bar, pages, pair: () => {} }, requests).pipe(
+  yield* showStack({ bar, pages, pair: () => {} }, requests, yield* shownTabs).pipe(
     Effect.provideService(Plugins, Plugins.of({ plugins: Stream.make([workspaces, todo]) })),
     Scope.provide(scope),
   );

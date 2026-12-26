@@ -10,7 +10,6 @@ import * as Option from "effect/Option";
 import { element } from "@usepico/ui-page/element";
 import type { TabRoots } from "@usepico/ui-page/roots";
 import { decodeTab, identityOf, type Tab } from "@usepico/ui-page/tab";
-import type { PanelState } from "./open.ts";
 import { hidSidebar, sidebarComponent, sidebarContent } from "./sidebar.ts";
 
 // A Space is a dockview of Panels, which dockview calls groups, each holding tabs, which it calls
@@ -35,8 +34,8 @@ const isPanel = (group: DockviewGroupPanel) => group.api.location.type === "grid
 // Its Panels alone: dockview counts the sidebar among its groups.
 const groupsOf = (space: Space) => space.api.groups.filter(isPanel);
 
-// The Panels of space, most recently focused first, with the Feature and identity of each tab.
-export const panelsOf = (space: Space): readonly [PanelState, ...Array<PanelState>] | undefined => {
+// The Panels of space, most recently focused first, with what each tab shows and its identity.
+export const panelsOf = (space: Space) => {
   const rank = (group: DockviewGroupPanel) => {
     const at = space.recent.indexOf(group.id);
     return at === -1 ? space.recent.length : at;
@@ -49,11 +48,11 @@ export const panelsOf = (space: Space): readonly [PanelState, ...Array<PanelStat
       tabs: group.panels.flatMap((panel) =>
         Option.match(tabOf(panel), {
           onNone: () => [],
-          onSome: (tab) => [{ id: panel.id, feature: tab.feature, identity: identityOf(tab) }],
+          onSome: (tab) => [{ id: panel.id, ...tab, identity: identityOf(tab) }],
         }),
       ),
     }));
-  return first === undefined ? undefined : [first, ...rest];
+  return first === undefined ? undefined : ([first, ...rest] as const);
 };
 
 // Makes a Space in parent, laid out from saved when given. Each tab shows its content from roots;

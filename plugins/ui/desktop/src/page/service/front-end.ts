@@ -1,8 +1,10 @@
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
+import type * as PubSub from "effect/PubSub";
 import type * as Queue from "effect/Queue";
 import * as Random from "effect/Random";
+import type { ShownTabs } from "@usepico/ui/client";
 import * as Page from "@usepico/ui-page/front-end";
 import { homeKeys, type Launch } from "@usepico/ui-page/launch";
 import { Probe, probeKey, WriteProbe } from "../api.ts";
@@ -42,12 +44,14 @@ export const FrontEnd = ({
   store,
   importBundle,
   requests,
+  tabs,
 }: {
   readonly launch: Launch;
   readonly origin: string;
   readonly store: Page.DeviceStore;
   readonly importBundle: Page.ImportBundle;
   readonly requests: Queue.Enqueue<Page.OpenRequest>;
+  readonly tabs: PubSub.PubSub<ShownTabs>;
 }) =>
   Layer.mergeAll(probe, writeProbe, Closing).pipe(
     Layer.provideMerge(LayoutStore.layer(launch)),
@@ -57,6 +61,7 @@ export const FrontEnd = ({
         keyPrefix: homeKeys(launch),
         importBundle,
         requests,
+        tabs,
       }),
     ),
     Layer.provide(store),

@@ -11,7 +11,7 @@ import * as TestHost from "effect/ui/testing/TestHost";
 import { probeKey, WriteProbe } from "@usepico/ui-desktop/api";
 import { FrontEnd } from "@usepico/ui-desktop/front-end";
 import { Shell } from "@usepico/ui-desktop/view";
-import type { OpenRequest } from "@usepico/ui-page/front-end";
+import { type OpenRequest, shownTabs } from "@usepico/ui-page/front-end";
 import { deviceDbAt } from "@usepico/ui-page/testing";
 
 const deviceDb = deviceDbAt();
@@ -90,6 +90,7 @@ describe("the window over the front-end service", () => {
         store: deviceDb,
         importBundle: () => Effect.fail("this test imports no bundle"),
         requests: Effect.runSync(Queue.unbounded<OpenRequest>()),
+        tabs: Effect.runSync(shownTabs),
       }),
       deviceDb,
     ).pipe(Layer.provideMerge(TestHost.layer())),

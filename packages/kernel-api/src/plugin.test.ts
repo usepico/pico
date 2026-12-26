@@ -20,6 +20,11 @@ describe("Plugin.api", () => {
       name: "pico/kernel/action-call",
       plugin: "pico/kernel",
     });
+    expect(KernelApi.hooks["start-check"]).toMatchObject({
+      name: "pico/kernel/start-check",
+      plugin: "pico/kernel",
+      onFailure: "skip",
+    });
     expect(KernelApi.hooks.started).toMatchObject({
       name: "pico/kernel/started",
       plugin: "pico/kernel",

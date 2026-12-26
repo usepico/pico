@@ -361,3 +361,17 @@ file = 'packages/kernel/src/boot/boot.ts'
 find = 'onFailure: KernelApi.hooks["start-check"].onFailure,'
 replace = 'onFailure: "fail" as const,'
 catcher = { test = 'packages/kernel/src/boot/start-check.test.ts', title = 'starts when no handler reports a problem, also when another handler fails, and runs started once after it' }
+
+[[mutant]]
+id = 'kernel: a refused start carries no problems'
+file = 'packages/kernel/src/boot/start-refused.ts'
+find = '{ problems: Schema.Array(StartProblem) }'
+replace = '{}'
+catcher = { test = 'packages/kernel/src/boot/start-check.test.ts', title = 'refuses the start with every problem in handler order, runs no started handler and cleans up every setup' }
+
+[[mutant]]
+id = 'kernel: a refused start has another tag'
+file = 'packages/kernel/src/boot/start-refused.ts'
+find = '()("StartRefused",'
+replace = '()("StartRefusal",'
+catcher = { test = 'packages/kernel/src/boot/start-check.test.ts', title = 'refuses the start with every problem in handler order, runs no started handler and cleans up every setup' }

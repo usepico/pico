@@ -3,7 +3,6 @@ import * as Effect from "effect/Effect";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import { Hooks, KernelApi, type PluginName, Plugin } from "@usepico/kernel-api";
-import { StartRefused } from "../index.ts";
 import { statusesOf } from "../../test/boot.ts";
 import { entry, type Lines, traced } from "../../test/plugins.ts";
 import { warnings } from "../../test/warnings.ts";
@@ -42,14 +41,13 @@ describe("pico/kernel/start-check", () => {
             lines,
           ),
         );
-        expect(refusal(exit)).toStrictEqual(
-          new StartRefused({
-            problems: [
-              { plugins: [A.name], message: "a is wrong" },
-              { plugins: [B.name], message: "b is wrong" },
-            ],
-          }),
-        );
+        expect(refusal(exit)).toMatchObject({
+          _tag: "StartRefused",
+          problems: [
+            { plugins: [A.name], message: "a is wrong" },
+            { plugins: [B.name], message: "b is wrong" },
+          ],
+        });
         expect(
           lines.filter((line) => line.startsWith("started") || line.startsWith("close")),
         ).toStrictEqual(["close test/b", "close test/a"]);
@@ -94,9 +92,10 @@ describe("pico/kernel/start-check", () => {
           lines,
         ).pipe(Effect.provide(warnings([]))),
       );
-      expect(refusal(exit)).toStrictEqual(
-        new StartRefused({ problems: [{ plugins: [A.name], message: "a is wrong" }] }),
-      );
+      expect(refusal(exit)).toMatchObject({
+        _tag: "StartRefused",
+        problems: [{ plugins: [A.name], message: "a is wrong" }],
+      });
     }),
   );
 });

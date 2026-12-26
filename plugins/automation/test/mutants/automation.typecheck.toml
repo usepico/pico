@@ -17,5 +17,14 @@ find = '''
 '''
 replace = ''
 catcher = { test = 'plugins/automation/test/types/define.type-test.ts', harness = 'typecheck', lines = [
-  '  Automation.slot("count", { group: "lists" }, count),',
+  '  () => Automation.slot("count", { group: "lists" }, count),',
+] }
+
+[[mutant]]
+id = 'automation: an automation needs no description [type]'
+file = 'plugins/automation/src/api.ts'
+find = 'readonly description: string;'
+replace = 'readonly description?: string;'
+catcher = { test = 'plugins/automation/test/types/define.type-test.ts', harness = 'typecheck', lines = [
+  '// @ts-expect-error no description',
 ] }

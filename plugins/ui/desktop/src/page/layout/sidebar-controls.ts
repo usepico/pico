@@ -5,6 +5,7 @@ import { element } from "@usepico/ui-page/element";
 import type { Plugin } from "@usepico/ui-page/front-end";
 import { type makeMenu, sidebarsOf } from "@usepico/ui-page/menu";
 import { identityOf, type Tab } from "@usepico/ui-page/tab";
+import { nameOf } from "@usepico/ui-page/titles";
 import { addSidebar, setSidebarShown, sidebarOf } from "./sidebar.ts";
 import { type Space, tabOf } from "./space.ts";
 
@@ -14,6 +15,11 @@ const isShortcut = (event: KeyboardEvent) =>
   event.ctrlKey !== event.metaKey &&
   !event.altKey &&
   !event.shiftKey;
+
+interface Offered {
+  readonly tab: Tab;
+  readonly title: string;
+}
 
 // What the user picks and hides the Spaces' sidebars with: a button and a shortcut for the
 // current Space, and the menu of each sidebar's name.
@@ -32,7 +38,7 @@ export const makeSidebarControls = ({
 }) =>
   Effect.gen(function* () {
     // Undefined until the window has its first plugin list, and until then a saved sidebar shows.
-    let offered: ReadonlyArray<Tab> | undefined;
+    let offered: ReadonlyArray<Offered> | undefined;
     const canShow = (space: Space) =>
       offered === undefined ? sidebarOf(space) !== undefined : offered.length > 0;
 
@@ -59,27 +65,31 @@ export const makeSidebarControls = ({
       changed();
     };
 
-    const choose = (space: Space, tab: Tab) => {
+    const choose = (space: Space, { tab, title }: Offered) => {
       const panel = sidebarOf(space);
-      if (panel === undefined) addSidebar(space, newId(), tab);
+      if (panel === undefined) addSidebar(space, newId(), tab, title);
       else {
         panel.api.updateParameters(tab);
-        panel.api.setTitle(tab.feature);
+        panel.api.setTitle(title);
       }
       setHidden(space, false);
     };
 
+    const isShown = (space: Space, { tab }: Offered) => {
+      const panel = sidebarOf(space);
+      const shown = panel === undefined ? undefined : Option.getOrUndefined(tabOf(panel));
+      return shown !== undefined && identityOf(shown) === identityOf(tab);
+    };
+
     const showMenu = (space: Space, anchor: HTMLElement) =>
-      menu.showRows(anchor, () => {
-        const panel = sidebarOf(space);
-        const shown = panel === undefined ? undefined : Option.getOrUndefined(tabOf(panel));
-        return (offered ?? []).map((tab) => ({
+      menu.showRows(anchor, () =>
+        (offered ?? []).map((each) => ({
           _tag: "Item",
-          label: tab.feature,
-          checked: shown !== undefined && identityOf(shown) === identityOf(tab),
-          choose: () => choose(space, tab),
-        }));
-      });
+          label: each.title,
+          checked: isShown(space, each),
+          choose: () => choose(space, each),
+        })),
+      );
 
     const toggle = () => {
       const space = current();
@@ -111,7 +121,10 @@ export const makeSidebarControls = ({
       showMenu,
       refresh,
       offer: (plugins: ReadonlyArray<Plugin>) => {
-        offered = sidebarsOf(plugins);
+        offered = sidebarsOf(plugins).map((tab) => ({ tab, title: nameOf(plugins, tab.feature) }));
+        for (const space of spaces())
+          for (const each of offered)
+            if (isShown(space, each)) sidebarOf(space)?.api.setTitle(each.title);
         refresh();
       },
     };

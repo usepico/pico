@@ -615,8 +615,8 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = 
 [[mutant]]
 id = "desktop sidebar: it keeps the name of the one it replaced"
 file = 'plugins/ui/desktop/src/page/layout/sidebar.ts'
-find = '      name.textContent = tab.feature;'
-replace = '      name.textContent ||= tab.feature;'
+find = '        name.textContent = changed.title;'
+replace = '        name.textContent ||= changed.title;'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "is picked from the button's menu among the Features plugins offer that need no props, shows apart from the Panels, and changes to another from the menu of its name, which checks the one shown" }
 
 [[mutant]]
@@ -694,7 +694,7 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = 
 [[mutant]]
 id = "desktop sidebar: its menu does not check the one shown"
 file = 'plugins/ui/desktop/src/page/layout/sidebar-controls.ts'
-find = 'checked: shown !== undefined && identityOf(shown) === identityOf(tab)'
+find = 'checked: isShown(space, each)'
 replace = 'checked: false'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/spaces.test.ts', title = "is picked from the button's menu among the Features plugins offer that need no props, shows apart from the Panels, and changes to another from the menu of its name, which checks the one shown" }
 
@@ -993,3 +993,41 @@ file = 'plugins/ui/desktop/src/page/service/front-end.ts'
 find = 'folderDialogOver(Reflect.get(globalThis, bridge))'
 replace = 'folderDialogOver(bridge)'
 catcher = { test = 'plugins/ui/desktop/src/new-workspace.large.test.ts', harness = 'vitest-large', title = "takes a home without one from the tree to its first message, named after the folder of the system's dialog until the user names it" }
+
+[[mutant]]
+id = "desktop: a new tab shows the name of its Feature first"
+file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
+find = 'title: moved?.title ?? "",'
+replace = 'title: moved?.title ?? tab.feature,'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/titles.test.ts', title = 'are what their plugins call them, in every Space and also after a replace, are saved with the layout, and show from the start of the next window, also while no plugin is there' }
+
+[[mutant]]
+id = "desktop: a replaced tab keeps the title of what it showed"
+file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
+find = '''
+            titles.show(panel.id, tab, { titled: false });
+            panel.api.setActive();'''
+replace = '''
+            panel.api.setActive();'''
+catcher = { test = 'plugins/ui/desktop/src/page/layout/titles.test.ts', title = 'are what their plugins call them, in every Space and also after a replace, are saved with the layout, and show from the start of the next window, also while no plugin is there' }
+
+[[mutant]]
+id = "desktop: the tabs of the last window follow no title"
+file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
+find = 'titles.show(id, { feature, props }, { titled: true });'
+replace = 'void [id, feature, props];'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/titles.test.ts', title = 'are what their plugins call them, in every Space and also after a replace, are saved with the layout, and show from the start of the next window, also while no plugin is there' }
+
+[[mutant]]
+id = "desktop: the sidebar's menu names its Features by their names"
+file = 'plugins/ui/desktop/src/page/layout/sidebar-controls.ts'
+find = 'title: nameOf(plugins, tab.feature) }));'
+replace = 'title: tab.feature }));'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/titles.test.ts', title = "name a Feature with one title for all its tabs in the + menu, and in the sidebar's menu and above it, from the start of the next window on, and leave the name of one whose tabs differ" }
+
+[[mutant]]
+id = "desktop: the sidebar shows the name of its Feature until the plugins are there"
+file = 'plugins/ui/desktop/src/page/layout/sidebar.ts'
+find = 'name.textContent = title;'
+replace = 'name.textContent = "";'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/titles.test.ts', title = "name a Feature with one title for all its tabs in the + menu, and in the sidebar's menu and above it, from the start of the next window on, and leave the name of one whose tabs differ" }

@@ -2037,3 +2037,107 @@ file = 'plugins/ui/page/src/service/plugins.ts'
 find = 'Context.add(FolderDialog, yield* FolderDialog)'
 replace = 'Context.add(FolderDialog, null)'
 catcher = { test = 'plugins/ui/page/src/service/bundle-context.test.ts', title = "gives a bundle's layer the folder dialog of the shell, and null in a shell without one" }
+
+[[mutant]]
+id = "ui page: a tab gets the titles of what it showed before"
+file = 'plugins/ui/page/src/titles.ts'
+find = 'if (tabs.get(id) !== entry || entry.key !== key) return;'
+replace = ''
+catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = 'is the newest of the stream its plugin makes from its decoded props, until it shows something else, closes or its plugin leaves, and stays when that is all' }
+
+[[mutant]]
+id = "ui page: the title of a closed tab is followed on"
+file = 'plugins/ui/page/src/titles.ts'
+find = '''
+            tabs.delete(id);
+            run(id, Effect.void);
+'''
+replace = '            tabs.delete(id);'
+catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = 'is the newest of the stream its plugin makes from its decoded props, until it shows something else, closes or its plugin leaves, and stays when that is all' }
+
+[[mutant]]
+id = "ui page: a title is followed after its plugin left"
+file = 'plugins/ui/page/src/titles.ts'
+find = '''
+        run(id, Effect.void);
+        if (owner'''
+replace = '''
+        if (owner'''
+catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = 'is the newest of the stream its plugin makes from its decoded props, until it shows something else, closes or its plugin leaves, and stays when that is all' }
+
+[[mutant]]
+id = "ui page: a tab loses its title when its plugin leaves"
+file = 'plugins/ui/page/src/titles.ts'
+find = 'if (owner !== undefined || !entry.titled) tell('
+replace = 'if (owner !== undefined || entry.titled) tell('
+catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = 'says Loading… once its plugin took a while to load or to give one, unless the tab has one from the last window' }
+
+[[mutant]]
+id = "ui page: a title does not hold the layer of its plugin"
+file = 'plugins/ui/page/src/titles.ts'
+find = 'Effect.flatMap(owner.hold, (held) =>'
+replace = 'Effect.flatMap(Effect.succeed(true), (held) =>'
+catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = 'is the newest of the stream its plugin makes from its decoded props, until it shows something else, closes or its plugin leaves, and stays when that is all' }
+
+[[mutant]]
+id = "ui page: a blank title is shown"
+file = 'plugins/ui/page/src/titles.ts'
+find = 'title.trim() === "" ? name : title'
+replace = 'title'
+catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = 'is the name of the Feature when its plugin gives none, a blank one, one for props it cannot decode, or a stream that fails or ends before it gave one, while a later failure leaves the last, and no other tab hears of it' }
+
+[[mutant]]
+id = "ui page: a tab whose title never came has none"
+file = 'plugins/ui/page/src/titles.ts'
+find = '!told && tell(name)'
+replace = 'told && tell(name)'
+catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = 'is the name of the Feature when its plugin gives none, a blank one, one for props it cannot decode, or a stream that fails or ends before it gave one, while a later failure leaves the last, and no other tab hears of it' }
+
+[[mutant]]
+id = "ui page: a later failure takes the title away"
+file = 'plugins/ui/page/src/titles.ts'
+find = '!told && tell(name)'
+replace = 'tell(name)'
+catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = 'is the name of the Feature when its plugin gives none, a blank one, one for props it cannot decode, or a stream that fails or ends before it gave one, while a later failure leaves the last, and no other tab hears of it' }
+
+[[mutant]]
+id = "ui page: any plugin gives a title to a Feature"
+file = 'plugins/ui/page/src/titles.ts'
+find = 'plugin._tag === "Loaded" && feature.startsWith(`${plugin.plugin}/`) ? [plugin] : [],'
+replace = 'plugin._tag === "Loaded" ? [plugin] : [],'
+catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = 'comes from the plugin that owns the Feature alone, and a string names the Feature in the menus too' }
+
+[[mutant]]
+id = "ui page: a string does not name its Feature in the menus"
+file = 'plugins/ui/page/src/titles.ts'
+find = 'return typeof title === "string" ? orElse(title, feature) : feature;'
+replace = 'return feature;'
+catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = 'comes from the plugin that owns the Feature alone, and a string names the Feature in the menus too' }
+
+[[mutant]]
+id = "ui page: a tab waits for its title without a word"
+file = 'plugins/ui/page/src/titles.ts'
+find = '!entry.titled && show(id, "Loading…")'
+replace = 'entry.titled && show(id, "")'
+catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = 'says Loading… once its plugin took a while to load or to give one, unless the tab has one from the last window' }
+
+[[mutant]]
+id = "ui page: a tab with a title from the last window says that it loads"
+file = 'plugins/ui/page/src/titles.ts'
+find = '!entry.titled && show(id, "Loading…")'
+replace = 'show(id, "Loading…")'
+catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = 'says Loading… once its plugin took a while to load or to give one, unless the tab has one from the last window' }
+
+[[mutant]]
+id = "ui page: a title gets no service of the window"
+file = 'plugins/ui/page/src/service/titles.ts'
+find = 'Stream.provideContext(of(props), context)'
+replace = '(of(props) as Stream.Stream<string, unknown>)'
+catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = "of a loaded plugin reads the window's services" }
+
+[[mutant]]
+id = "ui page: the titles of a loaded plugin are dropped"
+file = 'plugins/ui/page/src/service/plugins.ts'
+find = 'titlesIn(ui.titles, Context.merge(services, queries))'
+replace = 'titlesIn([], Context.merge(services, queries))'
+catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = "of a loaded plugin reads the window's services" }

@@ -13,7 +13,9 @@ import { bind, type Handler, type Hook, type Spec } from "./hook.ts";
 import type { Layout } from "./tabs/layout.ts";
 import type { Loaded } from "./loaded.ts";
 import type { ShownTab, Tabs } from "./tabs/tabs.ts";
+import type { Title } from "./title.ts";
 
+export { type Title, title } from "./title.ts";
 export { type Contributions, Loaded } from "./loaded.ts";
 
 const TypeId = "~pico/ui/UiPlugin";
@@ -48,6 +50,12 @@ type FeatureIds<A extends Api> = A["features"][number] extends infer F
     : never
   : never;
 
+type FeatureKeys<A extends Api> = A["features"][number] extends infer F
+  ? F extends { readonly key: infer Key extends string }
+    ? Key
+    : never
+  : never;
+
 type FeaturesOf<A extends Api> = [FeatureIds<A>] extends [never]
   ? { readonly features?: Layer.Layer<never, never, Services | Rendered> }
   : { readonly features: Layer.Layer<FeatureIds<A>, never, Services | Rendered> };
@@ -62,12 +70,14 @@ export interface Opener {
 
 // tabs are the Features the + menu offers and sidebars those a Space's sidebar can show, so each must
 // open with no props; other Features open only through Layout.open or an opener. openers are the + menu's
-// entries above those of tabs, now and after each change.
+// entries above those of tabs, now and after each change. titles name the plugin's own Features; one
+// without a title goes by its name.
 export type Implementation<A extends Api> = FeaturesOf<A> & {
   readonly replaces?: Layer.Layer<never, never, Services | Rendered>;
   readonly tabs?: ReadonlyArray<Feature.Any>;
   readonly openers?: Stream.Stream<ReadonlyArray<Opener>, never, Services | Query.Cache>;
   readonly sidebars?: ReadonlyArray<Feature.Any>;
+  readonly titles?: ReadonlyArray<Title<FeatureKeys<A>>>;
   readonly hooks?: ReadonlyArray<Handler>;
 };
 
@@ -79,6 +89,7 @@ export interface Defined<A extends Api = Api> {
   readonly tabs: ReadonlyArray<Feature.Any>;
   readonly openers: Stream.Stream<ReadonlyArray<Opener>, never, Services | Query.Cache>;
   readonly sidebars: ReadonlyArray<Feature.Any>;
+  readonly titles: ReadonlyArray<Title>;
   readonly hooks: ReadonlyArray<Handler>;
 }
 
@@ -123,6 +134,7 @@ export const define = <A extends Api>(api: A, implementation: Implementation<A>)
   tabs: implementation.tabs ?? [],
   openers: implementation.openers ?? Stream.succeed([]),
   sidebars: implementation.sidebars ?? [],
+  titles: implementation.titles ?? [],
   hooks: implementation.hooks ?? [],
 });
 

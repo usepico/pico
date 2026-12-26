@@ -367,3 +367,17 @@ file = 'plugins/ui/src/drafts.ts'
 find = 'message.state._tag === "Sending" ? message.id : null'
 replace = 'message.id'
 catcher = { test = 'plugins/ui/src/drafts.test.ts', title = 'is of its first message that has one or else of its field, and stays with a message that left while it was on its way' }
+
+[[mutant]]
+id = "ui plugin: a title gets the props as the tab holds them"
+file = 'plugins/ui/src/title.ts'
+find = 'Schema.decodeUnknownEffect(feature.props)(props)'
+replace = 'Effect.succeed(props as Props)'
+catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = 'is the newest of the stream its plugin makes from its decoded props, until it shows something else, closes or its plugin leaves, and stays when that is all' }
+
+[[mutant]]
+id = "ui plugin: the titles a plugin defines are dropped"
+file = 'plugins/ui/src/ui-plugin.ts'
+find = 'titles: implementation.titles ?? [],'
+replace = 'titles: [],'
+catcher = { test = 'plugins/ui/page/src/titles.test.ts', title = "of a loaded plugin reads the window's services" }

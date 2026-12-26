@@ -30,6 +30,7 @@ import {
 import { Connection } from "./connection.ts";
 import { leaseOn } from "./lease.ts";
 import { loadedFrom } from "./loaded.ts";
+import { type OwnTitle, titlesIn } from "./titles.ts";
 
 // What the window reads of a Feature a plugin lists in its tabs or sidebars. Feature.Any takes no
 // Feature whose props are required.
@@ -45,6 +46,7 @@ export type Plugin =
       readonly tabs: ReadonlyArray<OfferedFeature>;
       readonly openers: Stream.Stream<ReadonlyArray<UiPlugin.Opener>>;
       readonly sidebars: ReadonlyArray<OfferedFeature>;
+      readonly titles: ReadonlyArray<OwnTitle>;
       readonly hooks: ReadonlyArray<UiHook.Handler>;
       readonly stylesheet: string;
       // Keeps the plugin's layer open until the caller's scope closes; false once the plugin has
@@ -178,7 +180,7 @@ export class Plugins extends Context.Service<
             const ui = uiPluginOf(bundle.plugin, exports);
             if (typeof ui === "string") return yield* Effect.fail(ui);
             const scope = yield* Scope.fork(outer, "sequential");
-            const [context, replaces, openers] = yield* Effect.flatMap(
+            const [context, replaces, openers, titles] = yield* Effect.flatMap(
               Layer.buildWithScope(queriesOf(bundle, store), scope),
               (queries) => {
                 const built = (layer: Layer.Layer<never, never, UiPlugin.Services>) =>
@@ -189,6 +191,7 @@ export class Plugins extends Context.Service<
                   Effect.succeed(
                     Stream.provideContext(ui.openers, Context.merge(services, queries)),
                   ),
+                  Effect.succeed(titlesIn(ui.titles, Context.merge(services, queries))),
                 ]);
               },
             ).pipe(
@@ -212,6 +215,7 @@ export class Plugins extends Context.Service<
               tabs: ui.tabs,
               openers,
               sidebars: ui.sidebars,
+              titles,
               hooks: ui.hooks,
               stylesheet: stylesheetOf(exports),
               hold: lease.hold,

@@ -63,7 +63,9 @@ const settled = (check: () => boolean) =>
 const phone = Effect.gen(function* () {
   const requests = yield* Queue.unbounded<OpenRequest>();
   const tabs = yield* shownTabs;
-  const sessions = yield* SubscriptionRef.make<ReadonlyArray<{ id: string; cwd: string }>>([]);
+  const sessions = yield* SubscriptionRef.make<
+    ReadonlyArray<{ readonly session: string; readonly title: string | null }>
+  >([]);
   const calls: Array<{ readonly name: string; readonly input: Record<string, unknown> }> = [];
   const answers: Record<string, unknown> = {
     "pico/models/list": [delta],
@@ -77,16 +79,20 @@ const phone = Effect.gen(function* () {
       Effect.gen(function* () {
         if (name !== "pico/models/list") calls.push({ name, input });
         if (name === "pico/loop/create")
-          yield* SubscriptionRef.set(sessions, [{ id: String(input["id"]), cwd: "/tmp/demo" }]);
+          yield* SubscriptionRef.set(sessions, [{ session: String(input["id"]), title: null }]);
+        if (name === "pico/loop/send")
+          yield* SubscriptionRef.set(sessions, [
+            { session: String(input["session"]), title: String(input["text"]) },
+          ]);
         return answers[name];
       }),
     subscribe: ({ name }: { readonly name: string }) => {
       if (name === "pico/workspaces/watch") return Stream.make([demo]);
       if (name === "pico/sessions/children") return Stream.make([]);
       const all = SubscriptionRef.changes(sessions);
-      return name === "pico/transcript/sessions"
+      return name === "pico/loop/titles"
         ? all
-        : Stream.map(all, (each) => each.map(({ id }) => id));
+        : Stream.map(all, (each) => each.map(({ session }) => session));
     },
   } as never);
   const drafts = yield* Layer.build(memoryDrafts());
@@ -111,6 +117,13 @@ const phone = Effect.gen(function* () {
         tabs: ui.tabs,
         openers: ui.openers.pipe(Stream.provide(services)),
         sidebars: ui.sidebars,
+        titles: ui.titles.map(({ key, of }) => ({
+          key,
+          of:
+            typeof of === "string"
+              ? of
+              : (props: unknown) => of(props).pipe(Stream.provide(services)),
+        })),
         hooks: ui.hooks,
         stylesheet: "",
         hold: Effect.succeed(true),
@@ -138,7 +151,8 @@ const phone = Effect.gen(function* () {
     Stream.runHead,
     Effect.map(Option.getOrElse(() => [])),
   );
-  return { press, button, pages, calls, kept };
+  const header = () => bar.querySelector("h1")?.textContent;
+  return { press, button, header, pages, calls, kept };
 });
 
 const store = StackStore.layer("a/").pipe(Layer.provide(KeyValueStore.layerMemory));
@@ -147,13 +161,15 @@ it.effect(
   "a new session on the phone starts from the tree or the menu, is typed and sent on a page of its own, which takes no focus by itself, and an empty one goes with Back",
   () =>
     Effect.gen(function* () {
-      const { press, button, pages, calls, kept } = yield* phone;
+      const { press, button, header, pages, calls, kept } = yield* phone;
       const field = () => pages.querySelector("textarea");
       yield* press("New session");
       yield* settled(() => field() !== null);
       expect(pages.querySelector("h2:last-of-type")).not.toBeNull();
       expect(document.activeElement).not.toBe(field());
       expect(yield* kept).toHaveLength(1);
+      yield* settled(() => header() === "New session");
+      expect(header()).toBe("New session");
       yield* press("Back");
       yield* settled(() => field() === null);
       yield* settled(() => false);
@@ -169,6 +185,8 @@ it.effect(
       if (area === null) return yield* Effect.die("no message field");
       area.value = "hello";
       area.dispatchEvent(new Event("input", { bubbles: true }));
+      yield* settled(() => header() === "hello");
+      expect(header()).toBe("hello");
       yield* press("Select model");
       yield* settled(() => document.querySelector('[role="option"]') !== null);
       document.querySelector<HTMLElement>('[role="option"]')?.click();
@@ -186,9 +204,10 @@ it.effect(
         () => pages.querySelector(`[aria-label="Session ${String(session)}"]`) !== null,
       );
       expect(field()).toBe(area);
+      expect(header()).toBe("hello");
       yield* press("Back");
-      yield* settled(() => button(`${String(session)} /tmp/demo`) !== undefined);
-      expect(button(`${String(session)} /tmp/demo`)).toBeDefined();
+      yield* settled(() => button("hello") !== undefined);
+      expect([header(), button("hello") !== undefined]).toStrictEqual(["Sessions", true]);
     }).pipe(Effect.provide(store), Effect.scoped),
 );
 

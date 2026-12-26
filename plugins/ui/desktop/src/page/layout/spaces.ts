@@ -11,6 +11,7 @@ import { type OpenRequest, Plugins, tellTabs } from "@usepico/ui-page/front-end"
 import { makeMenu, offersOf } from "@usepico/ui-page/menu";
 import { makeTabRoots } from "@usepico/ui-page/roots";
 import { identityOf, type Tab } from "@usepico/ui-page/tab";
+import { makeTabTitles } from "@usepico/ui-page/titles";
 import { LayoutStore, type Saved } from "../service/layout-store.ts";
 import { focusOpened } from "./focus.ts";
 import { decide, inOrder } from "./open.ts";
@@ -66,6 +67,10 @@ export const showLayout = (
 
     const spaceOfTab = (id: string) => spaces.find((space) => space.api.getPanel(id) !== undefined);
 
+    const titles = yield* makeTabTitles((id, title) =>
+      spaceOfTab(id)?.api.getPanel(id)?.api.setTitle(title),
+    );
+
     const tabsOf = (each: ReadonlyArray<Space>) =>
       each.flatMap((space) => shownIn(panelsOf(space) ?? []));
 
@@ -100,7 +105,11 @@ export const showLayout = (
       run(
         Effect.andThen(
           Effect.yieldNow,
-          roots.keepOnly((id) => spaceOfTab(id) !== undefined),
+          Effect.suspend(() => {
+            const live = (id: string) => spaceOfTab(id) !== undefined;
+            titles.keepOnly(live);
+            return roots.keepOnly(live);
+          }),
         ),
       );
 
@@ -138,20 +147,23 @@ export const showLayout = (
 
     const newSpace = () => addSpace(firstFree(spaces.map(({ title }) => title)));
 
-    // The tab keeps the content it has elsewhere when given its id.
+    // A tab moved from another Space keeps its id, and with it its content, and its title.
     const addTab = (
       space: Space,
       tab: Tab,
       position?: AddPanelPositionOptions,
-      id = newId("tab"),
-    ) =>
-      space.api.addPanel({
-        id,
+      moved?: { readonly id: string; readonly title: string | undefined },
+    ) => {
+      const panel = space.api.addPanel({
+        id: moved?.id ?? newId("tab"),
         component: tabComponent,
-        title: tab.feature,
+        title: moved?.title ?? "",
         params: tab,
         ...(position === undefined ? {} : { position }),
       });
+      if (moved === undefined) titles.show(panel.id, tab, { titled: false });
+      return panel;
+    };
 
     const showSpaces = () => {
       for (const space of spaces) {
@@ -208,7 +220,7 @@ export const showLayout = (
       if (target === undefined) return;
       source.api.removePanel(panel);
       const into = panelsOf(target)?.[0].id;
-      addTab(target, tab, into === undefined ? undefined : { referenceGroup: into }, id);
+      addTab(target, tab, into === undefined ? undefined : { referenceGroup: into }, panel);
       switchTo(target);
     };
 
@@ -236,7 +248,7 @@ export const showLayout = (
             const panel = space.api.getPanel(decision.tab);
             if (panel === undefined) return;
             panel.api.updateParameters(tab);
-            panel.api.setTitle(tab.feature);
+            titles.show(panel.id, tab, { titled: false });
             panel.api.setActive();
             yield* roots.show(panel.id, tab);
             save();
@@ -264,7 +276,11 @@ export const showLayout = (
             .flatMap(({ id, dock }) => [id, ...Object.keys(dock.panels)])
             .map((id) => Number(/-(\d+)$/u.exec(id)?.[1] ?? 0)),
         );
-        for (const { title, ...space } of saved.spaces) addSpace(title, space);
+        for (const { title, ...space } of saved.spaces)
+          for (const { id, feature, props } of (panelsOf(addSpace(title, space)) ?? []).flatMap(
+            ({ tabs }) => tabs,
+          ))
+            titles.show(id, { feature, props }, { titled: true });
         current = saved.current;
       });
 
@@ -308,6 +324,7 @@ export const showLayout = (
         Effect.sync(() => {
           sidebars.offer(plugins);
           menu.update({ plugins, openers: [] });
+          titles.showPlugins(plugins);
         }),
         roots.showPlugins(plugins),
       ),

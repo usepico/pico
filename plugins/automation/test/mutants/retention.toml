@@ -139,3 +139,10 @@ file = 'plugins/automation/src/retention/store.ts'
 find = 'Math.max(deleted.ended, timeOf(id))'
 replace = 'cutoff'
 catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'holds up no new one after the clock of the machine was ahead for a while' }
+
+[[mutant]]
+id = 'automation: the id of a child is read as a time, so the child is never deleted'
+file = 'plugins/automation/src/retention/id-time.ts'
+find = 'if (!isUlid(id)) return 0;'
+replace = ''
+catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'leaves nothing behind once it is deleted: the end of a child and an interrupt it never got, with [] off' }

@@ -16,6 +16,7 @@ import { ExitCode, reported } from "./exit-code.ts";
 import { holdHomeLock } from "./home-lock.ts";
 import { userHome } from "./homedir.ts";
 import { Restart } from "./restart.ts";
+import { withoutUserPlugins, writeRefusal } from "./start-refused.ts";
 
 type Stop = "restart" | "launcher gone";
 
@@ -56,7 +57,12 @@ const launcherGone = Effect.gen(function* () {
   yield* Stream.runDrain(stdio.stdin).pipe(Effect.ignore({ log: true }));
 });
 
-export const daemon = (home: string, release: string, version: string) =>
+export const daemon = (
+  home: string,
+  release: string,
+  version: string,
+  options: { readonly restricted: boolean },
+) =>
   Effect.gen(function* () {
     yield* holdHomeLock(home);
     const homedir = yield* userHome;
@@ -69,6 +75,7 @@ export const daemon = (home: string, release: string, version: string) =>
     );
     const serve = Effect.gen(function* () {
       const started = yield* Deferred.make<Started>();
+      const userPluginsOff = options.restricted ? yield* withoutUserPlugins(home) : undefined;
       const host = yield* Layer.build(
         Host.layer({
           home,
@@ -76,7 +83,12 @@ export const daemon = (home: string, release: string, version: string) =>
           release,
           version,
           plugins: builtins(Effect.asVoid(restart), Deferred.await(started)),
+          ...(userPluginsOff === undefined ? {} : { userPluginsOff }),
         }),
+      ).pipe(
+        Effect.tapDefect((defect) =>
+          defect instanceof Host.StartRefused ? writeRefusal(home, defect.problems) : Effect.void,
+        ),
       );
       const report = Context.get(host, Host.Report);
       const { page, plugins } = report;

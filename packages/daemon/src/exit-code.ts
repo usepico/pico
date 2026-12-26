@@ -15,6 +15,7 @@ export const ExitCode = {
   usage: 64,
   homeLocked: 75,
   badConfig: 78,
+  startRefused: 79,
 } as const;
 
 const failureCode = (failure: unknown) =>
@@ -24,7 +25,9 @@ const failureCode = (failure: unknown) =>
       ? ExitCode.homeLocked
       : failure instanceof Host.BadConfig || failure instanceof NoHomedir
         ? ExitCode.badConfig
-        : ExitCode.failure;
+        : failure instanceof Host.StartRefused
+          ? ExitCode.startRefused
+          : ExitCode.failure;
 
 const reason = (failure: unknown) =>
   failure instanceof Host.BadConfig
@@ -42,7 +45,18 @@ export const teardown: Runtime.Teardown = (exit, onExit) =>
       : failureCode(Cause.squash(exit.cause)),
   );
 
-export const reported = (cause: Cause.Cause<unknown>) =>
-  Cause.hasInterruptsOnly(cause)
-    ? Effect.void
-    : Console.error(`pico-daemon: ${oneLine(reason(Cause.squash(cause)))}`);
+const refusal = ({ problems }: Host.StartRefused) =>
+  [
+    `pico-daemon: the start was refused, ${problems.length === 1 ? "1 problem" : `${problems.length} problems`}:`,
+    ...problems.map(({ message }) => `pico-daemon:   ${oneLine(message)}`),
+  ].join("\n");
+
+export const reported = (cause: Cause.Cause<unknown>) => {
+  if (Cause.hasInterruptsOnly(cause)) return Effect.void;
+  const failure = Cause.squash(cause);
+  return Console.error(
+    failure instanceof Host.StartRefused
+      ? refusal(failure)
+      : `pico-daemon: ${oneLine(reason(failure))}`,
+  );
+};

@@ -168,6 +168,7 @@ export const booted = (
     readonly homedir?: string;
     readonly own?: Readonly<Record<string, string>>;
     readonly tsc?: string;
+    readonly userPluginsOff?: string;
   } = {},
 ) =>
   Effect.flatMap(releaseWith(options.own ?? {}, options.tsc), (release) =>
@@ -178,6 +179,7 @@ export const booted = (
         release,
         version: "test",
         plugins,
+        ...(options.userPluginsOff === undefined ? {} : { userPluginsOff: options.userPluginsOff }),
       }),
     ),
   ).pipe(Effect.provide(BunServices.layer));
@@ -187,9 +189,15 @@ export const reportOf = (
   plugins: ReadonlyArray<Host.HostPlugin>,
   own: Readonly<Record<string, string>> = {},
   tsc?: string,
+  userPluginsOff?: string,
 ) =>
   Effect.scoped(
-    Effect.map(booted(home, plugins, tsc === undefined ? { own } : { own, tsc }), (context) =>
-      Context.get(context, Host.Report),
+    Effect.map(
+      booted(home, plugins, {
+        own,
+        ...(tsc === undefined ? {} : { tsc }),
+        ...(userPluginsOff === undefined ? {} : { userPluginsOff }),
+      }),
+      (context) => Context.get(context, Host.Report),
     ),
   );

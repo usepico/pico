@@ -22,12 +22,14 @@ import { callRegistry } from "../calls/call-registry.ts";
 import { callerServices } from "../calls/caller.ts";
 import { dispatcher } from "../calls/dispatch.ts";
 import { hookRegistry } from "../hooks/hook-registry.ts";
+import { checkedBy } from "../hooks/hooks.ts";
 import { type HookOwner, hooksFor } from "../hooks/hooks.ts";
 import { withOwnServices } from "../own-services.ts";
 import { pathsOf } from "./paths.ts";
 import { type Enabled, enter, type Plugin } from "./plugin.ts";
 import { type OffReason, offMessage, type PluginStatus } from "./plugin-statuses.ts";
 import { runHook } from "../hooks/run-hook.ts";
+import { StartRefused } from "./start-refused.ts";
 import { setupOrder } from "./setup-order.ts";
 
 const setupTimeout = Duration.seconds(1);
@@ -174,6 +176,17 @@ export const boot = (enabled: ReadonlyArray<Enabled>, onBootStep: OnBootStep) =>
     const recorded = [...statuses]
       .toSorted(([a], [b]) => a.index - b.index)
       .map(([plugin, status]) => ({ plugin: plugin.entry, status }));
+    const { problems } = yield* runHook(
+      {
+        lingering,
+        under: undefined,
+        check: checkedBy(KernelApi.hooks["start-check"].value),
+        onFailure: KernelApi.hooks["start-check"].onFailure,
+      },
+      registry.handlers(KernelApi.hooks["start-check"].name),
+      { problems: [] },
+    );
+    if (problems.length > 0) return yield* Effect.die(new StartRefused({ problems }));
     yield* onBootStep({ _tag: "Started" });
     yield* runHook(
       {

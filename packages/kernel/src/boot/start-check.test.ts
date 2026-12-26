@@ -1,0 +1,102 @@
+import { describe, expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as Cause from "effect/Cause";
+import * as Exit from "effect/Exit";
+import { Hooks, KernelApi, type PluginName, Plugin } from "@usepico/kernel-api";
+import { StartRefused } from "../index.ts";
+import { statusesOf } from "../../test/boot.ts";
+import { entry, type Lines, traced } from "../../test/plugins.ts";
+import { warnings } from "../../test/warnings.ts";
+
+const A = Plugin.api("test/a", {});
+const B = Plugin.api("test/b", {});
+
+const reporting = (lines: Lines, name: PluginName, message: string | undefined) => () =>
+  Effect.gen(function* () {
+    yield* traced(lines, name, { started: { stage: "extend" } })();
+    yield* Hooks.on(
+      KernelApi.hooks["start-check"],
+      ({ problems }) =>
+        message === undefined
+          ? Effect.die("the check crashed")
+          : Effect.succeed({ problems: [...problems, { plugins: [name], message }] }),
+      { stage: "extend" },
+    );
+  });
+
+const refusal = (exit: Exit.Exit<unknown, unknown>) =>
+  Exit.isFailure(exit) ? Cause.squash(exit.cause) : undefined;
+
+describe("pico/kernel/start-check", () => {
+  it.effect(
+    "refuses the start with every problem in handler order, runs no started handler and cleans up every setup",
+    () =>
+      Effect.gen(function* () {
+        const lines: Lines = [];
+        const exit = yield* Effect.exit(
+          statusesOf(
+            [
+              entry(Plugin.define(B, { setup: reporting(lines, B.name, "b is wrong") })),
+              entry(Plugin.define(A, { setup: reporting(lines, A.name, "a is wrong") })),
+            ],
+            lines,
+          ),
+        );
+        expect(refusal(exit)).toStrictEqual(
+          new StartRefused({
+            problems: [
+              { plugins: [A.name], message: "a is wrong" },
+              { plugins: [B.name], message: "b is wrong" },
+            ],
+          }),
+        );
+        expect(
+          lines.filter((line) => line.startsWith("started") || line.startsWith("close")),
+        ).toStrictEqual(["close test/b", "close test/a"]);
+        expect(lines).not.toContain("step Started");
+      }),
+  );
+
+  it.effect(
+    "starts when no handler reports a problem, also when another handler fails, and runs started once after it",
+    () =>
+      Effect.gen(function* () {
+        const lines: Lines = [];
+        const logs: Lines = [];
+        const statuses = yield* statusesOf(
+          [
+            entry(Plugin.define(A, { setup: reporting(lines, A.name, undefined) })),
+            entry(
+              Plugin.define(B, { setup: traced(lines, B.name, { started: { stage: "extend" } }) }),
+            ),
+          ],
+          lines,
+        ).pipe(Effect.provide(warnings(logs)));
+        expect(statuses.map(([, status]) => status._tag)).toStrictEqual(["On", "On"]);
+        expect(
+          lines.filter((line) => line.startsWith("step Started") || line.startsWith("started")),
+        ).toStrictEqual(["step Started", "started test/a", "started test/b"]);
+        expect(logs).toStrictEqual([
+          "the pico/kernel/start-check handler of test/a failed; the hook goes on without it",
+        ]);
+      }),
+  );
+
+  it.effect("keeps the problems found before a handler that fails", () =>
+    Effect.gen(function* () {
+      const lines: Lines = [];
+      const exit = yield* Effect.exit(
+        statusesOf(
+          [
+            entry(Plugin.define(A, { setup: reporting(lines, A.name, "a is wrong") })),
+            entry(Plugin.define(B, { setup: reporting(lines, B.name, undefined) })),
+          ],
+          lines,
+        ).pipe(Effect.provide(warnings([]))),
+      );
+      expect(refusal(exit)).toStrictEqual(
+        new StartRefused({ problems: [{ plugins: [A.name], message: "a is wrong" }] }),
+      );
+    }),
+  );
+});

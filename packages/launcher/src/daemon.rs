@@ -22,10 +22,16 @@ const DRAIN_IDLE: Duration = Duration::from_secs(1);
 const NOTES_QUEUED: usize = 64;
 
 pub struct Output {
+    notes: Notes,
+    progress: Receiver<()>,
+}
+
+// What a thread other than the launcher's own writes notes with.
+#[derive(Clone)]
+pub struct Notes {
     open: Arc<AtomicUsize>,
     moved: SyncSender<()>,
-    progress: Receiver<()>,
-    notes: SyncSender<(Forwarder, String)>,
+    queue: SyncSender<(Forwarder, String)>,
 }
 
 struct Forwarder {
@@ -36,23 +42,50 @@ struct Forwarder {
 impl Output {
     pub fn new() -> Self {
         let (moved, progress) = mpsc::sync_channel(1);
-        let (notes, queued) = mpsc::sync_channel::<(Forwarder, String)>(NOTES_QUEUED);
+        let (queue, queued) = mpsc::sync_channel::<(Forwarder, String)>(NOTES_QUEUED);
         thread::spawn(move || {
             for (forwarder, note) in queued {
                 forwarder.write(io::stderr().lock(), note.as_bytes());
             }
         });
         Self {
-            open: Arc::new(AtomicUsize::new(0)),
-            moved,
+            notes: Notes {
+                open: Arc::new(AtomicUsize::new(0)),
+                moved,
+                queue,
+            },
             progress,
-            notes,
         }
     }
 
+    pub fn notes(&self) -> Notes {
+        self.notes.clone()
+    }
+
+    pub fn note(&self, line: String) {
+        self.notes.note(line);
+    }
+
+    fn forwarder(&self) -> Forwarder {
+        self.notes.forwarder()
+    }
+
+    // A grandchild that inherited a daemon's stdout or stderr can hold them open for good.
+    pub fn drain(&self, limit: Duration) {
+        let deadline = Instant::now() + limit;
+        while self.notes.open.load(Ordering::SeqCst) > 0 {
+            let idle = DRAIN_IDLE.min(deadline.saturating_duration_since(Instant::now()));
+            if self.progress.recv_timeout(idle).is_err() {
+                return;
+            }
+        }
+    }
+}
+
+impl Notes {
     // Nobody may be reading the launcher's stderr; a note must never hold up supervision.
     pub fn note(&self, line: String) {
-        let _ = self.notes.try_send((self.forwarder(), line + "\n"));
+        let _ = self.queue.try_send((self.forwarder(), line + "\n"));
     }
 
     fn forwarder(&self) -> Forwarder {
@@ -60,17 +93,6 @@ impl Output {
         Forwarder {
             open: Arc::clone(&self.open),
             moved: self.moved.clone(),
-        }
-    }
-
-    // A grandchild that inherited a daemon's stdout or stderr can hold them open for good.
-    pub fn drain(&self, limit: Duration) {
-        let deadline = Instant::now() + limit;
-        while self.open.load(Ordering::SeqCst) > 0 {
-            let idle = DRAIN_IDLE.min(deadline.saturating_duration_since(Instant::now()));
-            if self.progress.recv_timeout(idle).is_err() {
-                return;
-            }
         }
     }
 }

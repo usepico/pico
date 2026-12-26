@@ -63,17 +63,21 @@ fn stage(stage: &Stage) -> Result<String, Failure> {
     fs::create_dir_all(&state_dir).map_err(launch_json::io_error(&state_dir))?;
     let _one_stage = one_stage(&home, stage.stage_wait)?;
     let version = self_check(&stage.release, home.root(), stage.self_check_timeout)?;
-
-    let lock = launch_json::lock(&home, stage.lock_wait)?;
+    let done = place_and_record(&home, stage, version)?;
     for error in versions::finish_removals(&home) {
         eprintln!("pico-launcher: {error}");
     }
-    let mut state = launch_json::read(&home)?.unwrap_or_default();
+    Ok(done)
+}
+
+fn place_and_record(home: &Home, stage: &Stage, version: Version) -> Result<String, Failure> {
+    let lock = launch_json::lock(home, stage.lock_wait)?;
+    let mut state = launch_json::read(home)?.unwrap_or_default();
     let launcher = lock::held(&home.lock()).map_err(launch_json::io_error(&home.lock()))?;
     if !launcher {
         state.running = None;
     }
-    place(&home, &stage.release, &version)?;
+    place(home, &stage.release, &version)?;
     if state.current.as_ref() == Some(&version) {
         return Ok(format!("{version} is already current"));
     }
@@ -85,21 +89,19 @@ fn stage(stage: &Stage) -> Result<String, Failure> {
         lock.write(&state)?;
         return Ok(format!("installed {version} as current"));
     }
-    let replaced = state.staged.replace(Staged {
+    state.staged = Some(Staged {
         version: version.clone(),
         attempts: 0,
     });
     lock.write(&state)?;
-    if let Some(replaced) = replaced
-        && !state.holds(&replaced.version)
-        && let Err(error) = versions::remove(&home, &replaced.version)
-    {
+    for error in versions::retire(home, &state) {
         eprintln!("pico-launcher: {error}");
     }
     Ok(format!("staged {version}"))
 }
 
-// The rename puts the whole release in place at once, so versions/ never holds a part of one.
+// The rename puts the whole release in place at once, so versions/ never holds a part of one. It
+// moves the directory a symlink leads to, since the link itself may lead nowhere from versions/.
 fn place(home: &Home, release: &Path, version: &Version) -> Result<(), Failure> {
     let target = home.version(version);
     if target
@@ -110,14 +112,16 @@ fn place(home: &Home, release: &Path, version: &Version) -> Result<(), Failure> 
     }
     let versions = home.versions();
     fs::create_dir_all(&versions).map_err(launch_json::io_error(&versions))?;
-    fs::rename(release, &target).map_err(|error| {
-        Error::Io(format!(
-            "could not move {} to {}: {error}",
-            release.display(),
-            target.display()
-        ))
-        .into()
-    })
+    fs::canonicalize(release)
+        .and_then(|dir| fs::rename(dir, &target))
+        .map_err(|error| {
+            Error::Io(format!(
+                "could not move {} to {}: {error}",
+                release.display(),
+                target.display()
+            ))
+            .into()
+        })
 }
 
 fn one_stage(home: &Home, wait: Duration) -> Result<File, Failure> {

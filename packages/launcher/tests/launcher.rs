@@ -192,6 +192,28 @@ impl Sandbox {
         names
     }
 
+    // The launcher deletes a version's files while it supervises.
+    fn wait_versions(&self, left: &[&str]) {
+        wait_for("the deletion of the other versions", WAIT, || {
+            (self.versions() == left).then_some(())
+        });
+    }
+
+    // Enough files that deleting them takes many times as long as a spawn.
+    fn fill(&self, version: &str) {
+        let packages = self.version_dir(version).join("packages");
+        fs::create_dir(&packages).unwrap();
+        for n in 0..5000 {
+            File::create(packages.join(n.to_string())).unwrap();
+        }
+    }
+
+    // When the last version directory came or went.
+    fn versions_changed(&self) -> SystemTime {
+        let versions = fs::metadata(self.home.join("versions")).unwrap();
+        versions.modified().unwrap()
+    }
+
     fn command(&self, flags: &[&str]) -> Command {
         let mut command = Command::new(LAUNCHER);
         command.arg("--home").arg(&self.home).args(flags);
@@ -1189,7 +1211,7 @@ fn a_staged_version_starts_at_the_next_spawn_and_is_promoted_after_a_stable_run(
         sandbox.slots(),
         json!({"current": "v2", "previous": "v1", "staged": null, "running": "v2", "launcher": true})
     );
-    assert_eq!(sandbox.versions(), ["v1", "v2"]);
+    sandbox.wait_versions(&["v1", "v2"]);
     assert!(launcher.running());
     assert_eq!(sandbox.log().len(), 4);
 }
@@ -2141,7 +2163,7 @@ fn version_directories_no_slot_names_are_removed_when_the_launcher_starts() {
     let _launcher = sandbox.launch(&[]);
 
     sandbox.wait_log("the spawn", |log| !log.is_empty());
-    assert_eq!(sandbox.versions(), ["v1", "v2"]);
+    sandbox.wait_versions(&["v1", "v2"]);
 }
 
 #[test]
@@ -2230,7 +2252,7 @@ fn a_sweep_cut_short_by_a_crash_is_finished_when_the_next_launcher_starts() {
     let _launcher = sandbox.launch(&[]);
 
     sandbox.wait_log("the spawn", |log| !log.is_empty());
-    assert_eq!(sandbox.versions(), ["v1", "v2"]);
+    sandbox.wait_versions(&["v1", "v2"]);
 }
 
 #[test]
@@ -2317,12 +2339,12 @@ fn stage_finishes_the_removal_a_killed_process_left_and_leaves_other_names_alone
     let sandbox = Sandbox::new("stage-leftovers");
     sandbox.install("v1", &["ready"]);
     sandbox.set_current("v1");
-    fs::create_dir_all(sandbox.home.join("versions/v0~/packages")).unwrap();
-    fs::create_dir_all(sandbox.home.join("versions/My Notes~")).unwrap();
+    fs::create_dir_all(sandbox.home.join("versions/v0~1/packages")).unwrap();
+    fs::create_dir_all(sandbox.home.join("versions/My Notes~1")).unwrap();
 
     let (code, stdout, stderr) = sandbox.stage(&sandbox.candidate("v2", "print=v2"), &[]);
     assert_eq!((code, stdout.as_str()), (0, "staged v2\n"), "{stderr}");
-    assert_eq!(sandbox.versions(), ["My Notes~", "v1", "v2"]);
+    assert_eq!(sandbox.versions(), ["My Notes~1", "v1", "v2"]);
 }
 
 #[test]
@@ -2340,14 +2362,75 @@ fn a_version_is_renamed_to_what_no_version_is_called_before_its_files_go() {
     let launcher = sandbox.launch(&[]);
     sandbox.wait_log("the spawn", |log| !log.is_empty());
 
-    assert_eq!(sandbox.versions(), ["v0~", "v1"]);
+    assert_eq!(sandbox.versions(), ["v0~1", "v1"]);
     drop(launcher);
-    let kept = sandbox.home.join("versions/v0~/packages");
+
+    // Installed and dropped again before those files are gone.
+    sandbox.install("v0", &["ready"]);
+    let launcher = sandbox.launch(&[]);
+    sandbox.wait_log("the second spawn", |log| Sandbox::spawns(log).len() == 2);
+    sandbox.wait_versions(&["v0~1", "v1"]);
+    drop(launcher);
+
+    let kept = sandbox.home.join("versions/v0~1/packages");
     fs::set_permissions(&kept, fs::Permissions::from_mode(0o755)).unwrap();
     let _launcher = sandbox.launch(&[]);
-    wait_for("the second start's sweep", WAIT, || {
-        (sandbox.versions() == ["v1"]).then_some(())
+    sandbox.wait_versions(&["v1"]);
+}
+
+#[test]
+fn the_daemon_starts_before_the_files_of_a_removed_version_are_gone() {
+    let sandbox = Sandbox::new("spawn-before-delete");
+    sandbox.install("v0", &["ready"]);
+    sandbox.fill("v0");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    let _launcher = sandbox.launch(&[]);
+
+    sandbox.wait_versions(&["v1"]);
+    assert!(sandbox.log()[0].at < sandbox.versions_changed());
+}
+
+#[test]
+fn stage_lets_go_of_launch_json_before_it_deletes_the_replaced_version() {
+    let sandbox = Sandbox::new("unlock-before-delete");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    sandbox.stage(&sandbox.candidate("v2", "print=v2"), &[]);
+    sandbox.fill("v2");
+    let json = sandbox.home.join("state/launch.json.lock");
+    let mut stage = sandbox
+        .stage_command(&sandbox.candidate("v3", "print=v3"), &[])
+        .stdout(Stdio::null())
+        .spawn()
+        .unwrap();
+    wait_for("the recorded stage", WAIT, || {
+        sandbox.launch_json().contains("v3").then_some(())
     });
+    File::open(json).unwrap().lock().unwrap();
+    let locked = SystemTime::now();
+
+    assert!(stage.wait().unwrap().success());
+    assert_eq!(sandbox.versions(), ["v1", "v3"]);
+    assert!(locked < sandbox.versions_changed());
+}
+
+#[test]
+fn stage_moves_the_directory_a_symlink_to_a_release_leads_to() {
+    let sandbox = Sandbox::new("stage-symlink");
+    sandbox.candidate("v1", "print=v1");
+    let link = sandbox.root.join("candidates/latest");
+    symlink("v1", &link).unwrap();
+
+    let (code, stdout, stderr) = sandbox.stage(&link, &[]);
+    assert_eq!(
+        (code, stdout.as_str()),
+        (0, "installed v1 as current\n"),
+        "{stderr}"
+    );
+    let installed = sandbox.version_dir("v1");
+    assert!(fs::symlink_metadata(&installed).unwrap().is_dir());
+    assert!(installed.join("version").exists());
 }
 
 #[test]

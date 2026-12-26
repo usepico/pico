@@ -44,15 +44,8 @@ catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_failed_self
 [[mutant]]
 id = 'the replaced staged version keeps its directory'
 file = 'packages/launcher/src/stage.rs'
-find = '&& let Err(error) = versions::remove(&home, &replaced.version)'
-replace = '&& let Err(error) = Ok::<(), String>(())'
-catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_new_stage_replaces_the_staged_version_and_removes_its_directory_unless_a_slot_holds_it' }
-
-[[mutant]]
-id = 'the replaced staged version is removed though a slot holds it'
-file = 'packages/launcher/src/stage.rs'
-find = '&& !state.holds(&replaced.version)'
-replace = '&& true'
+find = 'for error in versions::retire(home, &state) {'
+replace = 'for error in Vec::<String>::new() {'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_new_stage_replaces_the_staged_version_and_removes_its_directory_unless_a_slot_holds_it' }
 
 [[mutant]]
@@ -115,7 +108,7 @@ catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'stage_of_the_
 id = 'a current version whose release is gone is not put back'
 file = 'packages/launcher/src/stage.rs'
 find = '''
-    place(&home, &stage.release, &version)?;
+    place(home, &stage.release, &version)?;
     if state.current.as_ref() == Some(&version) {
         return Ok(format!("{version} is already current"));
     }
@@ -124,7 +117,7 @@ replace = '''
     if state.current.as_ref() == Some(&version) {
         return Ok(format!("{version} is already current"));
     }
-    place(&home, &stage.release, &version)?;
+    place(home, &stage.release, &version)?;
 '''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'stage_of_the_current_version_changes_nothing_and_puts_its_release_back_if_that_is_gone' }
 
@@ -151,11 +144,11 @@ catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_release_a_k
 id = 'stage moves the release in before it holds launch.json'
 file = 'packages/launcher/src/stage.rs'
 find = '''
-    let lock = launch_json::lock(&home, stage.lock_wait)?;
+    let lock = launch_json::lock(home, stage.lock_wait)?;
 '''
 replace = '''
-    place(&home, &stage.release, &version)?;
-    let lock = launch_json::lock(&home, stage.lock_wait)?;
+    place(home, &stage.release, &version)?;
+    let lock = launch_json::lock(home, stage.lock_wait)?;
 '''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'stage_moves_the_release_in_only_while_it_holds_launch_json' }
 
@@ -178,3 +171,21 @@ find = '''
 '''
 replace = ''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'stage_finishes_the_removal_a_killed_process_left_and_leaves_other_names_alone' }
+
+[[mutant]]
+id = 'stage deletes the replaced version while it holds launch.json'
+file = 'packages/launcher/src/stage.rs'
+find = '''
+    for error in versions::retire(home, &state) {
+'''
+replace = '''
+    for error in [versions::retire(home, &state), versions::finish_removals(home)].concat() {
+'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'stage_lets_go_of_launch_json_before_it_deletes_the_replaced_version' }
+
+[[mutant]]
+id = 'stage moves a symlink to a release instead of the release'
+file = 'packages/launcher/src/stage.rs'
+find = 'fs::canonicalize(release)'
+replace = 'Ok::<_, std::io::Error>(release)'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'stage_moves_the_directory_a_symlink_to_a_release_leads_to' }

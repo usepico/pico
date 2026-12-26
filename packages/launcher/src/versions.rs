@@ -1,32 +1,52 @@
-use std::{fs, io, path::Path};
+use std::{fs, io};
 
 use crate::{
     home::Home,
     launch_json::{State, Version},
 };
 
-// No version name holds a '~', so a directory left half deleted cannot be taken for a release.
-const REMOVED: &str = "~";
+// No version name holds a '~', so a directory on its way out cannot be taken for a release.
+const REMOVED: char = '~';
 
-// The rename comes first, so a killed delete leaves a name the next sweep or stage finishes. Windows
-// refuses it while a process runs the version; the error is reported and the version stays whole.
-pub fn remove(home: &Home, version: &Version) -> Result<(), String> {
-    let dir = home.version(version);
-    let removed = home.versions().join(format!("{version}{REMOVED}"));
-    match fs::rename(&dir, &removed) {
-        Ok(()) => delete(&removed),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(format!("could not remove {}: {error}", dir.display())),
-    }
+// Renames each version no slot of keep names, which takes no time, so it runs under the lock of
+// launch.json. Windows refuses the rename while a process runs the version; the error is reported
+// and the version stays whole. finish_removals deletes the files.
+pub fn retire(home: &Home, keep: &State) -> Vec<String> {
+    directories(home)
+        .into_iter()
+        .filter_map(|name| Version::parse(&name).ok())
+        .filter(|version| !keep.holds(version))
+        .filter_map(|version| {
+            let dir = home.version(&version);
+            // An earlier removal of the same version may still be deleting its files.
+            let removed = (1..)
+                .map(|n| home.versions().join(format!("{version}{REMOVED}{n}")))
+                .find(|path| !path.exists())?;
+            fs::rename(&dir, removed)
+                .err()
+                .map(|error| format!("could not remove {}: {error}", dir.display()))
+        })
+        .collect()
 }
 
-fn delete(dir: &Path) -> Result<(), String> {
-    match fs::remove_dir_all(dir) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => {
-            Err(format!("could not remove {}: {error}", dir.display()))
-        }
-        _ => Ok(()),
-    }
+// Deletes what retire renamed, also in a process that was killed since. It takes a second for a
+// release, so it runs without the lock of launch.json.
+pub fn finish_removals(home: &Home) -> Vec<String> {
+    directories(home)
+        .into_iter()
+        .filter(|name| {
+            name.split_once(REMOVED).is_some_and(|(version, n)| {
+                Version::parse(version).is_ok() && n.parse::<u32>().is_ok()
+            })
+        })
+        .filter_map(|name| {
+            let dir = home.versions().join(name);
+            fs::remove_dir_all(&dir)
+                .err()
+                .filter(|error| error.kind() != io::ErrorKind::NotFound)
+                .map(|error| format!("could not remove {}: {error}", dir.display()))
+        })
+        .collect()
 }
 
 fn directories(home: &Home) -> Vec<String> {
@@ -38,27 +58,4 @@ fn directories(home: &Home) -> Vec<String> {
         .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
         .filter_map(|entry| entry.file_name().into_string().ok())
         .collect()
-}
-
-pub fn finish_removals(home: &Home) -> Vec<String> {
-    directories(home)
-        .into_iter()
-        .filter(|name| {
-            name.strip_suffix(REMOVED)
-                .is_some_and(|version| Version::parse(version).is_ok())
-        })
-        .filter_map(|name| delete(&home.versions().join(name)).err())
-        .collect()
-}
-
-pub fn sweep(home: &Home, keep: &State) -> Vec<String> {
-    let mut errors = finish_removals(home);
-    errors.extend(
-        directories(home)
-            .into_iter()
-            .filter_map(|name| Version::parse(&name).ok())
-            .filter(|version| !keep.holds(version))
-            .filter_map(|version| remove(home, &version).err()),
-    );
-    errors
 }

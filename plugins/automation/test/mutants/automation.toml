@@ -551,13 +551,13 @@ replace = '''
 catcher = { test = 'plugins/automation/src/interrupt.test.ts', title = 'an execution that waits for a sleeping child another one started leaves it asleep' }
 
 [[mutant]]
-id = 'automation: a registration loses its description'
+id = 'automation: a registration needs no description'
 file = 'plugins/automation/src/registration.ts'
 find = '''
   description: Schema.String,
 '''
 replace = ''
-catcher = { test = 'plugins/automation/src/automations.test.ts', title = 'answers each automation with its description, the JSON Schema of its payload and its crons, and leaves out a refused registration' }
+catcher = { test = 'plugins/automation/src/registration.test.ts', title = 'without a description is dropped, and the other automations are listed' }
 
 [[mutant]]
 id = 'automation: define leaves out the description'

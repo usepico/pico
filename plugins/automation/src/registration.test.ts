@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Workflow from "effect/workflow/Workflow";
 import { logged } from "../test/logged.ts";
 import { nth, type PicoOptions, world } from "../test/pico.ts";
 
@@ -36,6 +37,7 @@ describe("a refused registration", () => {
         odd: {
           workflow: { _tag: "acme/odd/x", payloadSchema: null },
           run: () => Effect.void,
+          description: "For a test.",
           crons: [],
         },
       });
@@ -43,6 +45,18 @@ describe("a refused registration", () => {
       yield* start(nth(2), "acme/ci/check", { repo: "pico" });
       expect(refused).toEqual({ _tag: "NoAutomation" });
       expect((yield* ended(nth(2))).status).toBe("succeeded");
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("without a description is dropped, and the other automations are listed", () =>
+    Effect.gen(function* () {
+      const bare = Workflow.make("acme/odd/bare", { payload: {}, idempotencyKey: () => "" });
+      const { automations } = yield* withErrors({
+        odd: { workflow: bare, run: () => Effect.void, crons: [] },
+      });
+      const names = (yield* automations).map(({ name }) => name);
+      expect(names).toContain("acme/ci/check");
+      expect(names).not.toContain("acme/odd/bare");
     }).pipe(Effect.scoped),
   );
 

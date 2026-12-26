@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
@@ -204,6 +205,26 @@ describe("a draft in the session tree", () => {
         yield* settled(() => focused() === "first draft Draft");
         expect([focused(), status()]).toStrictEqual(["first draft Draft", ""]);
 
+        const field = dom.document.createElement("textarea");
+        dom.document.body.append(field);
+        yield* Effect.addFinalizer(() => Effect.sync(() => field.remove()));
+        field.focus();
+        const start = { workspace: site.id, model: null };
+        yield* drafts.update(s2, (draft) => ({ ...draft, start }));
+        yield* shows(element, [
+          ["demo", own],
+          ["site", "first draft Draft"],
+        ]);
+        yield* drafts.update(s2, typed(""));
+        yield* shows(element, [["demo", own], ["site"]]);
+        yield* drafts.update(s2, (draft) => ({
+          ...typed("first draft")(draft),
+          start: { ...start, workspace: demo.id },
+        }));
+        yield* shows(element, [row, ["site"]]);
+        yield* idle;
+        expect(dom.document.activeElement).toBe(field);
+
         yield* discard;
         yield* drafts.restore(s2);
         yield* settled(() => status() === "");
@@ -213,6 +234,24 @@ describe("a draft in the session tree", () => {
         yield* settled(() => status() === "");
         expect(status()).toBe("");
       }).pipe(Effect.scoped),
+  );
+});
+
+describe("the button that discards a draft", () => {
+  it.effect("leaves one whose message is on its way again, and offers no Undo for it", () =>
+    Effect.gen(function* () {
+      const { element, drafts } = yield* tree;
+      yield* drafts.begin(s2, demo.id);
+      yield* drafts.update(s2, withMessage("Failed"));
+      yield* shows(element, [["demo", "hello Draft", own], ["site"]]);
+      yield* drafts.update(s2, withMessage("Sending"));
+      click(element, '[aria-label="Discard draft hello"]');
+      yield* shows(element, [["demo", "hello Sending", own], ["site"]]);
+      yield* idle;
+      expect(treeOf(element)[0]).toStrictEqual(["demo", "hello Sending", own]);
+      expect(element.textContent).not.toContain("Undo");
+      expect((yield* drafts.of(s2)).messages).toHaveLength(1);
+    }).pipe(Effect.scoped),
   );
 });
 
@@ -294,16 +333,17 @@ describe("New in the session tree", () => {
           Effect.forkScoped,
         );
         yield* idle;
-        expect(offered).toStrictEqual([]);
+        expect(offered).toStrictEqual([[]]);
         yield* set.workspaces([demo]);
         yield* idle;
         yield* set.workspaces([demo, site]);
         yield* set.members(site.id, [s1]);
         yield* idle;
         expect(offered.map((all) => all.map(({ label }) => label))).toStrictEqual([
+          [],
           ["New session"],
         ]);
-        const opener = offered[0]?.[0];
+        const opener = offered[1]?.[0];
         if (opener === undefined) return yield* Effect.die("nothing is offered");
         yield* drafts.begin(s2, demo.id);
         yield* set.tabs([tab(s2), tab(s1)]);
@@ -316,6 +356,7 @@ describe("New in the session tree", () => {
         yield* set.workspaces([]);
         yield* idle;
         expect(offered.at(-1)).toStrictEqual([]);
+        expect(Exit.hasInterrupts(yield* Effect.exit(opener.open([])))).toBe(true);
       }).pipe(Effect.scoped),
   );
 });

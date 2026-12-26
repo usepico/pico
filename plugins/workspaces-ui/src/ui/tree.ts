@@ -15,7 +15,7 @@ import { SessionId } from "@usepico/transcript/api";
 import { Drafts, isMod, Layout, Tabs } from "@usepico/ui/client";
 import { Conversation } from "@usepico/conversation-ui/api";
 import { SessionTree } from "../api.ts";
-import { hasWorkspace, newSession } from "../new-session.ts";
+import { newSession } from "../new-session.ts";
 import { type DraftNode, type SessionGroup, type SessionNode, treeOf } from "../tree.ts";
 import { DraftRows, Lists } from "./draft-rows.ts";
 import styles from "./tree.module.css";
@@ -36,6 +36,7 @@ class New extends Command.Service<New>()("pico/workspaces-ui/New", {
 
 class Discard extends Command.Service<Discard>()("pico/workspaces-ui/Discard", {
   args: { session: SessionId },
+  success: Schema.Boolean,
 }) {}
 
 class Restore extends Command.Service<Restore>()("pico/workspaces-ui/Restore", {
@@ -48,13 +49,9 @@ export const commands = Layer.mergeAll(
       const tabs = yield* Tabs;
       const open = yield* newSession;
       return () =>
-        Effect.gen(function* () {
-          const lists = Option.getOrNull(AsyncResult.value(yield* Lists.peek({})));
-          const shown = yield* Stream.runHead(tabs.all);
-          return lists === null || Option.isNone(shown) || !hasWorkspace(lists.workspaces)
-            ? null
-            : yield* open(lists.workspaces, shown.value.near);
-        });
+        Effect.flatMap(Stream.runHead(tabs.all), (shown) =>
+          open(Option.match(shown, { onNone: () => [], onSome: ({ near }) => near })),
+        );
     }),
   ),
   Discard.toLayer(
@@ -80,8 +77,9 @@ const TreeMessage = UiSchema.TaggedEnum({
   ClickedNew: { where: Where },
   Began: { session: Schema.NullOr(SessionId), where: Where },
   ClickedDiscard: { session: SessionId },
-  DiscardedDraft: { session: SessionId },
+  DiscardedDraft: { session: SessionId, restorable: Schema.Boolean },
   ClickedUndo: { session: SessionId },
+  TookFocus: {},
   DiscardedChanged: { sessions: Schema.Array(SessionId) },
 });
 
@@ -90,11 +88,7 @@ const Undo = Html.ref("Undo", "button");
 const TakeFocus = Mount.make(
   "pico/workspaces-ui/TakeFocus",
   {},
-  (row: { readonly focus: () => void }) =>
-    Effect.as(
-      Effect.sync(() => row.focus()),
-      Component.noop,
-    ),
+  (row: { readonly focus: () => void }) => Effect.sync(() => row.focus()),
 );
 
 type H = Html.H<typeof TreeMessage.Type>;
@@ -149,7 +143,7 @@ const draftItem = (h: H, { id, name, sending }: DraftNode, restored: boolean) =>
     .key(id)
     .class(styles.draftItem)
     .children(
-      restored ? row.onMount(TakeFocus()) : row,
+      restored ? row.onMount(TakeFocus().pipe(Mount.map(() => TreeMessage.TookFocus()))) : row,
       !sending &&
         h.button
           .class(styles.discard)
@@ -184,7 +178,7 @@ export const Tree = Html.component({
   name: "SessionTree",
   props: SessionTree.props,
   // undo is the draft discarded last here, until the next click in the tree; restored is the one an Undo
-  // here brought back, whose row takes the focus as it returns.
+  // here brought back, until its row took the focus.
   model: Schema.Struct({ undo: Schema.NullOr(SessionId), restored: Schema.NullOr(SessionId) }),
   message: TreeMessage,
   queries: {
@@ -213,12 +207,19 @@ export const Tree = Html.component({
       session === null ? $.model : $.run(Layout.open(Conversation, { session }, { where })),
     ClickedDiscard: ($, { session }) =>
       $.run(
-        Discard.make({ session }).pipe(Command.map(() => TreeMessage.DiscardedDraft({ session }))),
+        Discard.make({ session }).pipe(
+          Command.map((restorable) => TreeMessage.DiscardedDraft({ session, restorable })),
+        ),
       ),
-    DiscardedDraft: ($, { session }) =>
-      $.set({ undo: session, restored: null }).run(HtmlCommand.focus(Undo, () => Component.noop)),
+    DiscardedDraft: ($, { session, restorable }) =>
+      restorable
+        ? $.set({ undo: session, restored: null }).run(
+            HtmlCommand.focus(Undo, () => Component.noop),
+          )
+        : $.model,
     ClickedUndo: ($, { session }) =>
       $.set({ undo: null, restored: session }).run(Restore.make({ session }).pipe(Command.asNoop)),
+    TookFocus: ($) => $.evolve({ restored: null }),
     DiscardedChanged: ($, { sessions }) =>
       $.model.undo === null || sessions.includes($.model.undo) ? $.model : $.evolve({ undo: null }),
   },

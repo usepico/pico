@@ -242,15 +242,23 @@ catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "is one r
 [[mutant]]
 id = "workspaces-ui: a discarded draft leaves the focus nowhere"
 file = 'plugins/workspaces-ui/src/ui/tree.ts'
-find = '.run(HtmlCommand.focus(Undo, () => Component.noop))'
-replace = ''
+find = '''
+.run(
+            HtmlCommand.focus(Undo, () => Component.noop),
+          )'''
+replace = '''
+'''
 catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "is discarded by its button, whose Undo below the tree brings it back, each with the focus on what the user needs next, until the next click in the tree or until the draft is back" }
 
 [[mutant]]
 id = "workspaces-ui: a restored draft leaves the focus nowhere"
 file = 'plugins/workspaces-ui/src/ui/tree.ts'
-find = 'restored ? row.onMount(TakeFocus()) : row'
-replace = 'row'
+find = '''
+      restored ? row.onMount(TakeFocus().pipe(Mount.map(() => TreeMessage.TookFocus()))) : row,
+'''
+replace = '''
+      row,
+'''
 catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "is discarded by its button, whose Undo below the tree brings it back, each with the focus on what the user needs next, until the next click in the tree or until the draft is back" }
 
 [[mutant]]
@@ -277,8 +285,10 @@ catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "opens a 
 [[mutant]]
 id = "workspaces-ui: a Panel's + goes by the tabs of the window"
 file = 'plugins/workspaces-ui/src/ui.ts'
-find = 'open(current.workspaces, panel)'
-replace = 'open(current.workspaces, panel.slice(panel.length))'
+find = '''
+open(panel), (session)'''
+replace = '''
+open(panel.slice(panel.length)), (session)'''
 catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "is one entry of the + menu for as long as a workspace is open, and goes by the conversation of that Panel and the newest lists" }
 
 [[mutant]]
@@ -330,8 +340,11 @@ catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "is one r
 [[mutant]]
 id = "workspaces-ui: the + menu gets a new entry at each change of the lists"
 file = 'plugins/workspaces-ui/src/ui.ts'
-find = 'if (offered !== null) {'
-replace = 'if (offered !== null && workspaces.length === 0) {'
+find = '''
+      Stream.changes,
+'''
+replace = '''
+'''
 catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "is one entry of the + menu for as long as a workspace is open, and goes by the conversation of that Panel and the newest lists" }
 
 [[mutant]]
@@ -340,3 +353,34 @@ file = 'plugins/workspaces-ui/src/ui/tree.ts'
 find = '$.model : $.run(Layout.open(Conversation, { session }, { where })),'
 replace = '$.model : $.run(Layout.open(Conversation, { session }, { where: "tab" })),'
 catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "opens a new draft in the workspace of the conversation in use, a session's or a draft's, or else the first one, and the same draft while the one in use is empty" }
+
+[[mutant]]
+id = "workspaces-ui: a restored draft takes the focus each time its row comes back"
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = '''
+$.evolve({ restored: null })'''
+replace = '''
+$.model'''
+catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "is discarded by its button, whose Undo below the tree brings it back, each with the focus on what the user needs next, until the next click in the tree or until the draft is back" }
+
+[[mutant]]
+id = "workspaces-ui: Undo is offered for a draft that was not discarded"
+file = 'plugins/workspaces-ui/src/ui/tree.ts'
+find = '''
+{ session, restorable }) =>
+      restorable
+'''
+replace = '''
+{ session, restorable }) =>
+      restorable || session !== ""
+'''
+catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "leaves one whose message is on its way again, and offers no Undo for it" }
+
+[[mutant]]
+id = "workspaces-ui: the + menu opens a tab though the last workspace is gone"
+file = 'plugins/workspaces-ui/src/ui.ts'
+find = '''
+session === null ? Effect.interrupt'''
+replace = '''
+session === null ? Effect.succeed({ feature: "", props: {} })'''
+catcher = { test = 'plugins/workspaces-ui/src/drafts.test.ts', title = "is one entry of the + menu for as long as a workspace is open, and goes by the conversation of that Panel and the newest lists" }

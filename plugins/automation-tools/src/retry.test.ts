@@ -5,6 +5,7 @@ import { ActionFailed } from "@usepico/kernel-api";
 import { jobs } from "@usepico/jobs";
 import {
   around,
+  busy,
   create,
   executions,
   idIn,
@@ -68,6 +69,31 @@ describe("a call to pico/automation or pico/jobs that fails", () => {
           });
         }).pipe(Effect.scoped),
     );
+});
+
+describe("a start whose job has ended while the plugin's own database is busy", () => {
+  it.effect(
+    "is let go of once the database can be written again",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const seen = yield* pico(
+          dir,
+          Effect.gen(function* () {
+            yield* create();
+            yield* use("automation_start", {
+              automation: "acme/ci/check",
+              payload: { repo: "pico" },
+            });
+            yield* settled(dir);
+            return { jobs: yield* jobStates(), notices: (yield* notices()).length };
+          }),
+          { jobs: around(jobs, "finish", (run) => Effect.tap(run, () => busy(dir))) },
+        );
+        expect(seen).toMatchObject({ jobs: [{ state: "done" }], notices: 1 });
+      }).pipe(Effect.scoped),
+    15_000,
+  );
 });
 
 describe("an execution that outlasts a wait", () => {

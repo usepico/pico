@@ -202,6 +202,36 @@ export const settled = (dir: string) =>
     ),
   );
 
+export const executionOver = (dir: string) =>
+  eventually(
+    Effect.map(
+      query(
+        `${dir}/automation/automation.db`,
+        "SELECT id FROM executions WHERE status = 'running'",
+      ),
+      (rows) => rows.length === 0,
+    ),
+  );
+
+// Holds the write lock of pico/automation-tools' database, as another process would, until one write
+// has failed on it. A write waits 5 s for the lock and stops this whole process meanwhile, so the
+// first look after 4 s comes once it has failed.
+export const busy = (dir: string) =>
+  Effect.gen(function* () {
+    const database = new Database(`${dir}/automation-tools/automation-tools.db`);
+    database.run("BEGIN IMMEDIATE");
+    const locked = performance.now();
+    yield* Effect.forkDetach(
+      Effect.andThen(
+        eventually(Effect.sync(() => performance.now() - locked > 4000)),
+        Effect.sync(() => {
+          database.run("ROLLBACK");
+          database.close();
+        }),
+      ),
+    );
+  });
+
 export const missCrons = (dir: string) =>
   query(`${dir}/automation/automation.db`, "UPDATE crons SET due = 0");
 

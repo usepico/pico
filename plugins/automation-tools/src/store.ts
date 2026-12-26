@@ -31,20 +31,16 @@ const store = (sql: SqlClient.SqlClient) => ({
   ),
   // Answers false when there is no such start.
   stop: (id: JobId) =>
-    Effect.orDie(
-      Effect.map(
-        sql`UPDATE starts SET stopped = 1 WHERE id = ${id} RETURNING id`,
-        (rows) => rows.length > 0,
-      ),
+    Effect.map(
+      sql`UPDATE starts SET stopped = 1 WHERE id = ${id} RETURNING id`,
+      (rows) => rows.length > 0,
     ),
   isStopped: (id: JobId) =>
-    Effect.orDie(
-      Effect.map(
-        sql`SELECT 1 FROM starts WHERE id = ${id} AND stopped = 1`,
-        (rows) => rows.length > 0,
-      ),
+    Effect.map(
+      sql`SELECT 1 FROM starts WHERE id = ${id} AND stopped = 1`,
+      (rows) => rows.length > 0,
     ),
-  remove: (id: JobId) => Effect.orDie(sql`DELETE FROM starts WHERE id = ${id}`),
+  remove: (id: JobId) => Effect.asVoid(sql`DELETE FROM starts WHERE id = ${id}`),
 });
 
 export type Store = ReturnType<typeof store>;

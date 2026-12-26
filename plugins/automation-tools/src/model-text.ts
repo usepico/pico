@@ -15,21 +15,23 @@ export type End = Exclude<
 export const descriptions = {
   list: "List the automations you can start: each one's name, what it does, the JSON Schema of its payload, and the cron expressions it also runs by.",
   start:
-    "Start an automation as a background job of this session. Answers at once with the id of the execution, which is also the job's id; the job's report, with the result or the error, arrives as a notice when the execution ends. Each call runs the automation again, also with the same payload. Cancelling the job interrupts the execution. A call that is stopped or times out before it answers is undone: if its execution had started, it is interrupted.",
+    "Start an automation as a background job of this session. Answers at once with the id of the execution, which is also the job's id; the job's report, with the result or the error, arrives as a notice when the execution ends. Each call runs the automation again, also with the same payload. Cancelling the job interrupts the execution. A call that is stopped or times out before it answers is undone: if its execution had started, it is interrupted. A call cut by a restart of pico is not undone, though it reads as interrupted: its execution goes on as a job of this session, so look at the session's jobs before you start it again.",
   payload: "Matches the automation's payload schema, as automation_list shows it",
   session: "The session whose job the execution becomes",
-  get: `Read one execution as JSON: its status, payload, result, error and steps, with times in epoch milliseconds. Shows ${shownLimit} characters from offset on, and names the next offset when there is more.`,
+  get: `Read one execution as JSON: its status, payload, result, error and steps, with times in epoch milliseconds. Shows ${shownLimit} characters from offset on, and names the next offset when there is more. An execution that still runs can change between two calls, so its parts may not fit together.`,
   offset: "Characters to skip; defaults to 0",
   cancel:
     "Interrupt the execution of a job that pico/automation-tools/start made. pico/jobs calls this when the job is cancelled. Answers once the interrupt is saved; the job ends when the execution has ended.",
 };
 
-// The characters from offset on, whole ones, and where the rest starts.
+const splits = (text: string, at: number) => (text.codePointAt(at - 1) ?? 0) > 0xffff;
+
+// Starts and ends at whole characters.
 export const part = (text: string, offset: number) => {
-  const limit = Math.min(text.length, offset + shownLimit);
-  const splits = limit < text.length && (text.codePointAt(limit - 1) ?? 0) > 0xffff;
-  const end = splits ? limit - 1 : limit;
-  return { shown: text.slice(offset, end), end };
+  const start = splits(text, offset) ? offset - 1 : offset;
+  const limit = Math.min(text.length, start + shownLimit);
+  const end = splits(text, limit) ? limit - 1 : limit;
+  return { shown: text.slice(start, end), start, end };
 };
 
 export const listText = (automations: Automations) =>
@@ -67,7 +69,7 @@ const cutTo = (value: Schema.Json, id: string) => {
   const { shown, end } = part(text, 0);
   return end === text.length
     ? shown
-    : `${shown}\n[showing characters 1-${end} of ${text.length}; automation_get with execution ${id} shows the rest]`;
+    : `${shown}\n[showing the first ${end} of ${text.length} characters; automation_get with execution ${id} reads all of it from its start]`;
 };
 
 export const reportText = (id: string, end: End) => {

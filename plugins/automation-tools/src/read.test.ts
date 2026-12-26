@@ -102,7 +102,7 @@ describe("an execution no session started", () => {
 
 describe("a long result", () => {
   it.effect(
-    "is cut to its first 30000 characters in the notice, which names the tool that reads the rest, and that tool shows it part by part",
+    "is cut to its first 30000 characters in the notice, which names the tool that reads all of it, and that tool shows it part by part in whole characters",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
@@ -122,7 +122,7 @@ describe("a long result", () => {
             const [notice = ""] = yield* notices();
             const shown = log.slice(0, 29_999);
             expect(notice).toBe(
-              `job ${id} done: pico/automation-tools "acme/ci/log"\nresult: ${shown}\n[showing characters 1-29999 of 40001; automation_get with execution ${id} shows the rest]`,
+              `job ${id} done: pico/automation-tools "acme/ci/log"\nresult: ${shown}\n[showing the first 29999 of 40001 characters; automation_get with execution ${id} reads all of it from its start]`,
             );
             let whole = "";
             let offset: number | undefined = 0;
@@ -136,6 +136,10 @@ describe("a long result", () => {
               parts += 1;
               offset = next === undefined ? undefined : Number(next);
             }
+            const inside = whole.indexOf("😀") + 1;
+            const page = yield* use("automation_get", { execution: id, offset: inside });
+            expect(page.text.startsWith("😀😀")).toBe(true);
+            expect(page.text).toContain(`[showing characters ${inside}-`);
             const past = yield* use("automation_get", { execution: id, offset: whole.length });
             expect(yield* parsed(whole)).toMatchObject({ id, result: log });
             expect(parts).toBe(3);

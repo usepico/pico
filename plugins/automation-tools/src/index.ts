@@ -1,6 +1,7 @@
 import type * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Scope from "effect/Scope";
 import {
   ActionFailed,
@@ -50,7 +51,8 @@ export const automationTools = Plugin.define(AutomationToolsApi, {
               cause,
             ),
           ),
-          Effect.forkIn(scope),
+          // Immediately, so that a stop is marked before the call that asked for it ends.
+          Effect.forkIn(scope, { startImmediately: true }),
         );
       for (const begun of yield* store.all)
         yield* inBackground(keep(begun, yield* Deferred.make<Answer>()));
@@ -104,18 +106,18 @@ export const automationTools = Plugin.define(AutomationToolsApi, {
               const total = text.length;
               if (offset >= total)
                 return yield* ActionFailed.failed(failure.pastEnd(offset, total));
-              const { shown, end } = part(text, offset);
+              const { shown, start, end } = part(text, offset);
               return {
                 total,
                 next: end < total ? end : null,
                 text:
-                  shown.length === total ? shown : `${shown}\n\n${shownPart(offset, end, total)}`,
+                  shown.length === total ? shown : `${shown}\n\n${shownPart(start, end, total)}`,
               };
             }),
         },
         cancel: {
           run: ({ job }) =>
-            Effect.flatMap(stop(job), (stopped) =>
+            Effect.flatMap(Effect.flatMap(inBackground(stop(job)), Fiber.join), (stopped) =>
               stopped ? Effect.succeed(null) : ActionFailed.failed(failure.noJob(job)),
             ),
         },

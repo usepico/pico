@@ -59,19 +59,22 @@ describe("the page a start builds", () => {
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
-        const slow = {
-          ...bare("slow"),
-          "package.json": manifest("@me/slow", withPageHalf("./src/ui.ts")),
-          "src/ui.ts":
-            'import { wait } from "./macro.ts" with { type: "macro" };\nexport default wait();\n',
-          "src/macro.ts": `export const wait = async () => {
-  await Bun.write("${root}/pid", String(process.pid));
-  while (await Bun.file("${root}/pid").exists()) {}
-  return 1;
-};
-`,
+        const held = {
+          ...bare("held"),
+          "package.json": manifest("@me/held", withPageHalf("./src/ui.ts")),
+          "src/ui.ts": "export default 1;\n",
         };
-        yield* written(`${root}/home`, { slow });
+        yield* written(`${root}/home`, { held });
+        // The build runs the shell of its release, which waits for as long as the file hold is there.
+        yield* writeFile(`${root}/hold`, "");
+        const shell = `${shared()}/plugins/ui/desktop/src/shell.ts`;
+        yield* writeFile(
+          shell,
+          `${yield* fileText(shell)}
+if (await Bun.file("${root}/hold").exists()) await Bun.write("${root}/pid", String(process.pid));
+while (await Bun.file("${root}/hold").exists()) await Bun.sleep(10);
+`,
+        );
         const killed = yield* started(root);
         while (!(yield* exists(`${root}/pid`))) yield* Effect.sleep("20 millis");
         const pid = yield* fileText(`${root}/pid`);
@@ -85,7 +88,10 @@ describe("the page a start builds", () => {
         expect(yield* entries(`${root}/home/page`)).toEqual([
           expect.stringMatching(/^\.next-\d+$/u),
         ]);
-        yield* writeFile(`${root}/home/user/plugins/slow/src/ui.ts`, "export default 1;\n");
+        yield* Effect.flatMap(FileSystem.FileSystem, (fs) => fs.remove(`${root}/hold`)).pipe(
+          Effect.provide(BunFileSystem.layer),
+          Effect.orDie,
+        );
         const next = yield* started(root);
         yield* next.ready;
         const pages = (yield* entries(`${root}/home/page`)).filter(

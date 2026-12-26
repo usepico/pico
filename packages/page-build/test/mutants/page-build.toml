@@ -72,8 +72,8 @@ catcher = { test = 'packages/page-build/src/build.test.ts', title = "stays when 
 [[mutant]]
 id = 'page-build: the id leaves out which plugins are in the page'
 file = 'packages/page-build/src/written.ts'
-find = '.update(`${request.version}\0${pkg}`)'
-replace = '.update(request.version)'
+find = '[request.version, pkg, path.relative(dir, ui)]'
+replace = '[request.version, path.relative(dir, ui)]'
 catcher = { test = 'packages/page-build/src/build.test.ts', title = "stays when nothing the page is made of changed, and changes with each file it is made of, the plugins in it and pico's version" }
 
 [[mutant]]
@@ -100,15 +100,15 @@ catcher = { test = 'packages/page-build/src/build.test.ts', title = "is left out
 [[mutant]]
 id = "page-build: a node: import gets Bun's polyfill, which stops the build in the package"
 file = 'packages/page-build/src/bundle.ts'
-find = '[builtinsLeftOut, cssModules'
-replace = '[cssModules'
+find = '          builtinsLeftOut,'
+replace = ''
 catcher = { test = 'packages/page-build/src/build.test.ts', title = "is left out with the reason, while the others and pico's own stay: one that imports a module of effect that needs Node" }
 
 [[mutant]]
 id = 'page-build: the line of an import is that of a comment that names it'
 file = 'packages/page-build/src/css/bundled.ts'
-find = '^(?!\\s*//).*'
-replace = '^.*'
+find = 'if (!/^\s*(?:\/\/|\/?\*)/u.test(before.at(-1) ?? ""))'
+replace = 'if (true)'
 catcher = { test = 'packages/page-build/src/build.test.ts', title = "is left out with the reason, while the others and pico's own stay: one that imports a module built into Node" }
 
 [[mutant]]
@@ -203,3 +203,101 @@ replace = 'readonly files: ReadonlyArray<string>;'
 catcher = { test = 'plugins/ui/desktop/src/shell.ts', harness = 'typecheck', lines = [
   '  files: { "wa-sqlite.wasm": wasm },',
 ] }
+
+[[mutant]]
+id = "page-build: the id leaves out which file ./ui names"
+file = 'packages/page-build/src/written.ts'
+find = '[request.version, pkg, path.relative(dir, ui)]'
+replace = '[request.version, pkg]'
+catcher = { test = 'packages/page-build/src/build.test.ts', title = "stays when nothing the page is made of changed, and changes with each file it is made of, the plugins in it and pico's version" }
+
+[[mutant]]
+id = "page-build: the line of an import is where it begins"
+file = 'packages/page-build/src/css/bundled.ts'
+find = 'before.length + found.split("\n").length - 1'
+replace = 'before.length'
+catcher = { test = 'packages/page-build/src/build.test.ts', title = "is left out with the reason, while the others and pico's own stay: one that imports a module built into Node on several lines" }
+
+[[mutant]]
+id = "page-build: an import whose line is not found has one"
+file = 'packages/page-build/src/bundle.ts'
+find = 'line === undefined ? "" : `:${line}`'
+replace = '`:${line ?? 1}`'
+catcher = { test = 'packages/page-build/src/build.test.ts', title = "is left out with the reason, while the others and pico's own stay: one that imports a module built into Node in a way no line is found for" }
+
+[[mutant]]
+id = "page-build: a package's CSS in two plugins has one scope"
+file = 'packages/page-build/src/bundle.ts'
+find = 'if (!isIn(release, file))'
+replace = 'if (false)'
+catcher = { test = 'packages/page-build/src/build.test.ts', title = "each keep the CSS of their own" }
+
+[[mutant]]
+id = "page-build: a damaged page stays"
+file = 'packages/page-build/src/index.ts'
+find = 'if (!(yield* isWhole(page, outcome.id)))'
+replace = 'if (!(yield* fs.exists(page)))'
+catcher = { test = 'packages/page-build/src/build.test.ts', title = "is made whole: one without its page.js" }
+
+[[mutant]]
+id = "page-build: a whole page is replaced"
+file = 'packages/page-build/src/index.ts'
+find = 'if (!(yield* isWhole(page, outcome.id)))'
+replace = 'if (true)'
+catcher = { test = 'packages/page-build/src/build.test.ts', title = "stays as it is while it is whole, as a window may have it open" }
+
+[[mutant]]
+id = "page-build: a file of the right size counts as whole"
+file = 'packages/page-build/src/index.ts'
+find = 'sha256(bytes) === file.sha256'
+replace = 'true'
+catcher = { test = 'packages/page-build/src/build.test.ts', title = "is made whole: one whose page.js has other text" }
+
+[[mutant]]
+id = "page-build: a page.json of another page counts as whole"
+file = 'packages/page-build/src/index.ts'
+find = 'page.id === id && '
+replace = ''
+catcher = { test = 'packages/page-build/src/build.test.ts', title = "is made whole: one whose page.json is another page's" }
+
+[[mutant]]
+id = "page-build: a page half may call a macro"
+file = 'packages/page-build/src/macros.ts'
+find = 'if (at !== undefined)'
+replace = 'if (false)'
+catcher = { test = 'packages/page-build/src/build.test.ts', title = "is left out with the file and line, before the macro runs, while the others stay: with an attribute" }
+
+[[mutant]]
+id = "page-build: a macro in a component is missed"
+file = 'packages/page-build/src/macros.ts'
+find = '["ts", "tsx"]'
+replace = '["ts"]'
+catcher = { test = 'packages/page-build/src/build.test.ts', title = "is left out with the file and line, before the macro runs, while the others stay: in a component" }
+
+[[mutant]]
+id = "page-build: a macro beside a type assertion is missed"
+file = 'packages/page-build/src/macros.ts'
+find = '["ts", "tsx"]'
+replace = '["tsx"]'
+catcher = { test = 'packages/page-build/src/build.test.ts', title = "is left out with the file and line, before the macro runs, while the others stay: in a file that only an attribute makes a module" }
+
+[[mutant]]
+id = "page-build: a macro called only in production is missed"
+file = 'packages/page-build/src/macros.ts'
+find = '          define: options.define,'
+replace = ''
+catcher = { test = 'packages/page-build/src/build.test.ts', title = "is left out with the file and line, before the macro runs, while the others stay: only in production" }
+
+[[mutant]]
+id = "page-build: a page that cannot be removed fails the start"
+file = 'packages/page-build/src/index.ts'
+find = 'cleared(`${home}/page/${name}`)'
+replace = 'fs.remove(`${home}/page/${name}`, { recursive: true })'
+catcher = { test = 'packages/page-build/src/start.test.ts', title = "is ready also when what earlier starts left behind cannot be removed" }
+
+[[mutant]]
+id = "page-build: an unfinished page that cannot be removed fails the start"
+file = 'packages/page-build/src/index.ts'
+find = 'cleared(`${pages}/${name}`)'
+replace = 'fs.remove(`${pages}/${name}`, { recursive: true })'
+catcher = { test = 'packages/page-build/src/start.test.ts', title = "is ready also when what earlier starts left behind cannot be removed" }

@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Path from "effect/Path";
 import { cssModules, importLine, type Source, withStylesheet } from "./css/bundled.ts";
 import { builtinsLeftOut, outsideThePage, reachedFrom } from "./graph.ts";
+import { macrosRefused } from "./macros.ts";
 import type { PagePlugin } from "./request.ts";
 import type { Shell } from "./shell.ts";
 
@@ -63,11 +64,13 @@ export const bundle = (options: {
       ]),
     );
     const isIn = (dir: string, file: string) => !path.relative(dir, file).startsWith("..");
-    const shownIn = (file: string) => {
-      const owner = plugins.find(({ dir }) => isIn(dir, file));
-      return path.relative(owner?.dir ?? release, file);
-    };
+    const ownerOf = (file: string) => plugins.find(({ dir }) => isIn(dir, file));
+    const shownIn = (file: string) => path.relative(ownerOf(file)?.dir ?? release, file);
+    // A file of the user's is its plugin's, also in a package there, of which another plugin may have
+    // another version.
     const sourceOf = async (file: string): Promise<Source> => {
+      if (!isIn(release, file))
+        return { package: ownerOf(file)?.package ?? "", shown: shownIn(file) };
       let dir = path.dirname(file);
       while (dir !== path.dirname(dir)) {
         const manifest = Bun.file(path.join(dir, "package.json"));
@@ -80,6 +83,7 @@ export const bundle = (options: {
       return { package: "", shown: path.basename(file) };
     };
     const sheets = new Map<string, string>();
+    const define = { "process.env.NODE_ENV": '"production"', ...nowhere };
     const build = yield* Effect.promise(() =>
       Bun.build({
         entrypoints: Object.keys(files),
@@ -93,8 +97,16 @@ export const bundle = (options: {
         throw: false,
         naming: { entry: "[name].js", chunk: "chunk-[hash].js" },
         tsconfig: path.join(release, "tsconfig.json"),
-        define: { "process.env.NODE_ENV": '"production"', ...nowhere },
-        plugins: [builtinsLeftOut, cssModules(sourceOf, sheets)],
+        define,
+        plugins: [
+          builtinsLeftOut,
+          cssModules(sourceOf, sheets),
+          macrosRefused({
+            define,
+            isOurs: (file) => file in files || isIn(release, file),
+            shown: shownIn,
+          }),
+        ],
       }),
     );
     if (!build.success || build.metafile === undefined) {
@@ -122,7 +134,7 @@ export const bundle = (options: {
       const source = yield* Effect.promise(() => Bun.file(file).text());
       const line = importLine(source, outside.specifier);
       return yield* new NotBundled({
-        problem: `${shownIn(file)}:${line}: imports ${outside.specifier}, ${outside.why}`,
+        problem: `${shownIn(file)}${line === undefined ? "" : `:${line}`}: imports ${outside.specifier}, ${outside.why}`,
       });
     }
     const graphs = new Map(

@@ -7,12 +7,6 @@ import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
 import { services, setup, write } from "../test/release.ts";
 
-// A plugin whose Bun macro runs code while the page builds.
-const macro = (code: string) => ({
-  "ui.ts": 'import { run } from "./macro.ts" with { type: "macro" };\nexport default run();\n',
-  "macro.ts": `export const run = async () => {\n${code}\n};\n`,
-});
-
 const isAlive = (pid: number) => {
   try {
     process.kill(pid, 0);
@@ -26,7 +20,7 @@ describe("a build that a user's plugin breaks without a message about it", () =>
   it.effect("is made again without the user's plugins, which are off with what happened", () =>
     Effect.gen(function* () {
       const { build, content, user } = yield* setup;
-      const quits = yield* user("quits", macro("process.exit(7);"));
+      const quits = yield* user("quits", { "ui.ts": "export default 1;\n" });
       const own = ["@usepico/clock-ui"];
       const alone = yield* build([quits]);
       expect(alone.failed).toStrictEqual([
@@ -51,13 +45,11 @@ describe("a build that a user's plugin breaks without a message about it", () =>
   it.effect("has 10 seconds, after which its process is gone and the start goes on", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const { build, root, user } = yield* setup;
-      const hangs = yield* user(
-        "hangs",
-        macro(`await Bun.write("${root}/pid", String(process.pid));\nwhile (true) {}`),
-      );
+      const { build, release, user } = yield* setup;
+      const hangs = yield* user("hangs", { "ui.ts": "export default 1;\n" });
+      const pid = `${release}/plugins/ui/desktop/src/pid`;
       const building = yield* Effect.forkChild(build([hangs]));
-      const written = fs.exists(`${root}/pid`);
+      const written = fs.exists(pid);
       yield* written.pipe(
         Effect.tap(() => TestClock.withLive(Effect.sleep("10 millis"))),
         Effect.repeat({ until: (found) => found }),
@@ -70,7 +62,7 @@ describe("a build that a user's plugin breaks without a message about it", () =>
           reason: "the window's page did not build with it: the build did not finish within 10s",
         },
       ]);
-      expect(isAlive(Number(yield* fs.readFileString(`${root}/pid`)))).toBe(false);
+      expect(isAlive(Number(yield* fs.readFileString(pid)))).toBe(false);
     }).pipe(Effect.scoped, Effect.provide(services)),
   );
 });
@@ -107,6 +99,29 @@ describe("the page a window opens", () => {
         expect(yield* current).toBeUndefined();
         yield* start("v3");
         expect(yield* current).toMatchObject({ page: third, previous: null });
+      }).pipe(Effect.scoped, Effect.provide(services)),
+    30_000,
+  );
+
+  it.effect(
+    "is ready also when what earlier starts left behind cannot be removed",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const { build, home } = yield* setup;
+        const locked = [`${home}/page/.next-1`, `${home}/page/aaaaaaaaaaaa`];
+        for (const dir of locked) {
+          yield* write(`${dir}/desktop/page.js`, "old");
+          yield* fs.chmod(`${dir}/desktop`, 0o500);
+          yield* Effect.addFinalizer(() => Effect.ignore(fs.chmod(`${dir}/desktop`, 0o700)));
+        }
+        yield* write(`${home}/page/bbbbbbbbbbbb/page.json`, "old");
+        const { id } = yield* build([]);
+        yield* openPage(home, { page: id, plugins: [] });
+        expect(Option.getOrUndefined(yield* readCurrent(home))).toMatchObject({ page: id });
+        expect((yield* fs.readDirectory(`${home}/page`)).toSorted()).toStrictEqual(
+          [".next-1", id, "aaaaaaaaaaaa", "current.json"].toSorted(),
+        );
       }).pipe(Effect.scoped, Effect.provide(services)),
     30_000,
   );

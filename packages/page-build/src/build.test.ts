@@ -111,6 +111,81 @@ export default { at: [...at, ...lib.at], mode: lib.mode, same: [same(), Effect.s
   );
 });
 
+describe("two plugins with one package at two versions", () => {
+  it.effect("each keep the CSS of their own", () =>
+    Effect.gen(function* () {
+      const { build, run, user } = yield* setup;
+      const styled = (folder: string, order: number) =>
+        user(folder, {
+          ...lib("export { default } from './lib.module.css';\n"),
+          "node_modules/lib/lib.module.css": `.row { order: ${order} }`,
+          "ui.ts": 'export { default } from "lib";\n',
+        });
+      const { id } = yield* build([yield* styled("a", 1), yield* styled("b", 2)]);
+      const plugins = yield* run(id);
+      const [a, b] = ["@me/a", "@me/b"].map((pkg) => {
+        const { row } = (plugins[pkg]?.["default"] ?? {}) as { readonly row?: string };
+        return { row, css: plugins[pkg]?.["pico/ui/stylesheet"] };
+      });
+      expect([a?.css, b?.css]).toStrictEqual([`.${a?.row}{order:1}`, `.${b?.row}{order:2}`]);
+      expect(a?.row).not.toBe(b?.row);
+    }).pipe(Effect.scoped, Effect.provide(services)),
+  );
+});
+
+const damages: Readonly<Record<string, readonly [string, ((text: string) => string) | undefined]>> =
+  {
+    "whose page.json is damaged": ["page.json", (text) => text.slice(0, -10)],
+    "whose page.json is another page's": [
+      "page.json",
+      (text) => text.replace(/"id":"[0-9a-f]{12}"/u, '"id":"aaaaaaaaaaaa"'),
+    ],
+    "without its page.json": ["page.json", undefined],
+    "without its index.html": ["desktop/index.html", undefined],
+    "without its page.js": ["desktop/page.js", undefined],
+    "whose page.js is cut": ["desktop/page.js", (text) => text.slice(0, -10)],
+    "whose page.js has other text": ["desktop/page.js", (text) => text.replaceAll("e", "a")],
+  };
+
+describe("a page that a start builds again", () => {
+  it.effect("stays as it is while it is whole, as a window may have it open", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const { build, home } = yield* setup;
+      const { id } = yield* build([]);
+      const file = `${home}/page/${id}/desktop/page.js`;
+      const before = yield* fs.stat(file);
+      expect((yield* build([])).id).toBe(id);
+      expect((yield* fs.stat(file)).ino).toStrictEqual(before.ino);
+    }).pipe(Effect.scoped, Effect.provide(services)),
+  );
+
+  it.effect.each(Object.keys(damages))("is made whole: one %s", (what) =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const [path, damaged] = damages[what] ?? ["", undefined];
+      const { build, content, home, page } = yield* setup;
+      const { id } = yield* build([]);
+      const file = `${home}/page/${id}/${path}`;
+      const text = yield* fs.readFileString(file);
+      if (damaged === undefined) yield* fs.remove(file);
+      else {
+        expect(damaged(text)).not.toBe(text);
+        yield* fs.writeFileString(file, damaged(text));
+      }
+      expect((yield* build([])).id).toBe(id);
+      expect((yield* content(id)).id).toBe(id);
+      const { id: listed, shells } = yield* page(id);
+      expect(listed).toBe(id);
+      for (const each of shells.desktop)
+        expect(sha256(yield* fs.readFile(`${home}/page/${id}/desktop/${each.path}`))).toBe(
+          each.sha256,
+        );
+      expect(yield* fs.readDirectory(`${home}/page`)).toStrictEqual([id]);
+    }).pipe(Effect.scoped, Effect.provide(services)),
+  );
+});
+
 describe("the id of a page", () => {
   it.effect(
     "stays when nothing the page is made of changed, and changes with each file it is made of, the plugins in it and pico's version",
@@ -140,6 +215,13 @@ describe("the id of a page", () => {
           ids.push(yield* idOf([note]));
         }
         ids.push(yield* idOf([{ ...note, package: "@me/renamed" }]));
+        // Both files are in the page whichever of them ./ui names.
+        yield* edit("note", {
+          "a.ts": 'import "./b.ts";\nexport default "a";\n',
+          "b.ts": 'import "./a.ts";\nexport default "b";\n',
+        });
+        for (const file of ["a.ts", "b.ts"])
+          ids.push(yield* idOf([{ ...note, ui: `${note.dir}/${file}` }]));
         expect(new Set(ids).size).toBe(ids.length);
       }).pipe(Effect.scoped, Effect.provide(services)),
     30_000,
@@ -180,6 +262,16 @@ const refused: Readonly<
         '// from "node:fs"\nexport const name = "node:fs";\nimport { readFileSync } from "node:fs";\nexport default readFileSync;\n',
     },
     "ui.ts:3: imports node:fs, which is built into Node; a browser has no such module",
+  ],
+  "imports a module built into Node on several lines": [
+    {
+      "ui.ts": 'export const load = () =>\n  import(\n    "node:fs"\n  );\nexport default load;\n',
+    },
+    "ui.ts:3: imports node:fs, which",
+  ],
+  "imports a module built into Node in a way no line is found for": [
+    { "ui.ts": 'export default () => import(/* later */ "node:fs");\n' },
+    "ui.ts: imports node:fs, which",
   ],
   "imports a package that needs Node": [
     { ...lib('exports.os = require("node:os");\n'), "ui.ts": 'export { default } from "lib";\n' },
@@ -238,5 +330,79 @@ describe("a user's plugin whose page half cannot be in the page", () => {
           "@me/good",
         ]);
       }).pipe(Effect.scoped, Effect.provide(services)),
+  );
+});
+
+const macro = '"./macro.ts"';
+const macros: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  "with an attribute": {
+    "ui.ts": `import { run } from ${macro} with { type: "macro" };\nexport default run();\n`,
+  },
+  "with an attribute in single quotes, on lines of its own": {
+    "ui.ts": `import {\n  run,\n} from ${macro} with {\n  type: 'macro',\n};\nexport default run();\n`,
+  },
+  "with an attribute whose word is escaped": {
+    "ui.ts": `import { run } from ${macro} with { type: "\\x6dacro" };\nexport default run();\n`,
+  },
+  "with an assertion": {
+    "ui.ts": `import { run } from ${macro} assert { type: "macro" };\nexport default run();\n`,
+  },
+  "with a URL": { "ui.ts": 'import { run } from "macro:./macro.ts";\nexport default run();\n' },
+  "through a namespace": {
+    "ui.ts": `import * as all from ${macro} with { type: "macro" };\nexport default all.run();\n`,
+  },
+  "only in production": {
+    "ui.ts": `import { run } from ${macro} with { type: "macro" };\nexport default process.env.NODE_ENV === "production" ? run() : 0;\n`,
+  },
+  "in a file that only an attribute makes a module": {
+    "ui.ts": 'import value from "./value.txt" with { type: "ts" };\nexport default value;\n',
+    "value.txt": `import { run } from ${macro} with { type: "macro" };\nexport default <number>run();\n`,
+  },
+  "in a component": {
+    "ui.ts": 'export { default } from "./part.tsx";\n',
+    "part.tsx": `import { run } from ${macro} with { type: "macro" };\nexport default () => <p>{run()}</p>;\n`,
+    "node_modules/react/package.json": '{ "name": "react" }',
+    "node_modules/react/jsx-runtime.js": "exports.jsx = (tag) => tag;\n",
+  },
+};
+
+describe("a user's plugin that calls a Bun macro", () => {
+  it.effect.each(Object.keys(macros))(
+    "is left out with the file and line, before the macro runs, while the others stay: %s",
+    (what) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const { build, content, root, user } = yield* setup;
+        const good = yield* user("good", { "ui.ts": "export default 1;\n" });
+        const bad = yield* user("bad", {
+          ...macros[what],
+          "macro.ts": `export const run = async () => {\n  await Bun.write("${root}/ran", "");\n  return 1;\n};\n`,
+        });
+        const { id, failed } = yield* build([good, bad]);
+        expect(failed).toStrictEqual([
+          {
+            package: "@me/bad",
+            reason: expect.stringMatching(
+              /^(?:ui\.ts|value\.txt|part\.tsx):[2-6]:\d+: calls a Bun macro, /u,
+            ),
+          },
+        ]);
+        expect((yield* content(id)).plugins.map((plugin) => plugin.package)).toContain("@me/good");
+        expect(yield* fs.exists(`${root}/ran`)).toBe(false);
+      }).pipe(Effect.scoped, Effect.provide(services)),
+  );
+
+  it.effect("only in a comment or a text is not one", () =>
+    Effect.gen(function* () {
+      const { build, run, user } = yield* setup;
+      const text = `import { run } from './macro.ts' with { type: 'macro' }; run();`;
+      const says = yield* user("says", {
+        "ui.ts": `// ${text}\nimport { run } from ${macro};\nexport default [run(), "${text}"];\n`,
+        "macro.ts": "export const run = () => 1;\n",
+      });
+      const { id, failed } = yield* build([says]);
+      expect(failed).toStrictEqual([]);
+      expect((yield* run(id))["@me/says"]?.["default"]).toStrictEqual([1, text]);
+    }).pipe(Effect.scoped, Effect.provide(services)),
   );
 });

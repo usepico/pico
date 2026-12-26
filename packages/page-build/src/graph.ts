@@ -35,9 +35,9 @@ export interface Outside {
   readonly why: string;
 }
 
-// Bun's browser build gives an import of a module built into Node an empty object or a polyfill, and
-// leaves a URL import out, and a node: import is left out here, so each would fail only when it runs. isAuthors tells the files whose
-// author reads the answer from those of a package.
+// The first import that a browser cannot follow, of a module built into Node or of a URL. The build does
+// not stop at one, so it would fail only when it runs. isAuthors tells the files whose author reads the
+// answer from those of a package.
 export const outsideThePage = (
   inputs: Inputs,
   entry: string,

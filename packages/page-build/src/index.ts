@@ -9,8 +9,9 @@ import * as Schema from "effect/Schema";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Stream from "effect/Stream";
 import { endsWithParent } from "./ends-with-parent.ts";
-import { Current, type Started } from "./page.ts";
+import { Current, Page, type Started } from "./page.ts";
 import { type Failed, Outcome, type PagePlugin, Request } from "./request.ts";
+import { sha256 } from "./sha256.ts";
 
 export type { PagePlugin } from "./request.ts";
 
@@ -78,6 +79,31 @@ const failedFor = (plugins: ReadonlyArray<PagePlugin>, why: string): ReadonlyArr
         : `the window's page did not build with the plugins in user/plugins/, and pico cannot tell which one is at fault: ${why}`,
   }));
 
+// What a start left behind takes only space, so one that cannot be removed stops no start.
+const cleared = (path: string) =>
+  Effect.flatMap(FileSystem.FileSystem, (fs) =>
+    fs.remove(path, { recursive: true, force: true }),
+  ).pipe(
+    Effect.catch((error) => Effect.logWarning(`pico could not remove ${path}: ${error.message}`)),
+  );
+
+// Whether dir has the page id with every file as its page.json lists it.
+const isWhole = (dir: string, id: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const page = yield* Effect.flatMap(
+      fs.readFileString(`${dir}/page.json`),
+      Schema.decodeEffect(Page),
+    );
+    const files = yield* Effect.forEach(page.shells.desktop, (file) =>
+      Effect.map(
+        fs.readFile(`${dir}/desktop/${file.path}`),
+        (bytes) => bytes.length === file.size && sha256(bytes) === file.sha256,
+      ),
+    );
+    return page.id === id && files.every(Boolean);
+  }).pipe(Effect.orElseSucceed(() => false));
+
 export interface BuiltPage {
   readonly id: string;
   // The user's plugins that are not in the page.
@@ -102,7 +128,7 @@ export const buildPage = (options: {
     yield* fs.makeDirectory(pages, { recursive: true });
     yield* fs.chmod(pages, 0o700);
     for (const name of yield* fs.readDirectory(pages))
-      if (name.startsWith(".next-")) yield* fs.remove(`${pages}/${name}`, { recursive: true });
+      if (name.startsWith(".next-")) yield* cleared(`${pages}/${name}`);
     // The bundler names files by their real paths.
     const release = yield* fs.realPath(options.release);
     const out = `${yield* fs.realPath(pages)}/.next-${process.pid}`;
@@ -120,9 +146,12 @@ export const buildPage = (options: {
     );
     if (outcome._tag === "NotBuilt") return yield* Effect.fail(outcome.problem);
     // The same id is the same page, which a window may have open.
-    if (!(yield* fs.exists(`${pages}/${outcome.id}`)))
-      yield* fs.rename(`${out}/page`, `${pages}/${outcome.id}`);
-    yield* fs.remove(out, { recursive: true });
+    const page = `${pages}/${outcome.id}`;
+    if (!(yield* isWhole(page, outcome.id))) {
+      if (yield* fs.exists(page)) yield* fs.rename(page, `${out}/damaged`);
+      yield* fs.rename(`${out}/page`, page);
+    }
+    yield* cleared(out);
     return { id: outcome.id, failed: [...outcome.failed, ...failed] };
   }).pipe(
     Effect.mapError(
@@ -154,5 +183,5 @@ export const openPage = (home: string, started: Started) =>
     yield* fs.rename(next, currentFile(home));
     const kept = new Set(["current.json", started.page, previous]);
     for (const name of yield* fs.readDirectory(`${home}/page`))
-      if (!kept.has(name)) yield* fs.remove(`${home}/page/${name}`, { recursive: true });
+      if (!kept.has(name)) yield* cleared(`${home}/page/${name}`);
   }).pipe(Effect.mapError((error) => new PageFailed({ problem: error.message })));

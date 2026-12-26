@@ -1,4 +1,5 @@
-// A release with the least a page can be built from, and plugins to put in one.
+// A release with the least a page can be built from, and plugins to put in one. No plugin is known to end
+// or hang Bun's build, so its shell does so for a page with @me/quits or @me/hangs.
 import * as BunServices from "@effect/platform-bun/BunServices";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -30,7 +31,15 @@ export default {
   page: \`\${here}/page.ts\`,
   worker: \`\${here}/worker.ts\`,
   files: { "some.wasm": \`\${here}/some.wasm\` },
-  html: async (content) => JSON.stringify(content),
+  html: async (content) => {
+    const has = (name) => content.plugins.some((plugin) => plugin.package === name);
+    if (has("@me/quits")) process.exit(7);
+    if (has("@me/hangs")) {
+      await Bun.write(\`\${here}/pid\`, String(process.pid));
+      while (true) {}
+    }
+    return JSON.stringify(content);
+  },
 };
 `,
   "plugins/clock-ui/package.json": '{ "name": "@usepico/clock-ui" }',

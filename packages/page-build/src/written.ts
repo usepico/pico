@@ -5,9 +5,8 @@ import * as Schema from "effect/Schema";
 import { type Bundle, entryOf } from "./bundle.ts";
 import { Page } from "./page.ts";
 import type { Request } from "./request.ts";
+import { sha256 } from "./sha256.ts";
 import type { Shell } from "./shell.ts";
-
-const sha256 = (bytes: Uint8Array) => new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
 
 const types: Readonly<Record<string, string>> = {
   ".html": "text/html; charset=utf-8",
@@ -25,8 +24,10 @@ const idsOf = (request: Request, { read }: Bundle) =>
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const ids = new Map<string, string>();
-    for (const { package: pkg, dir } of request.plugins) {
-      const hash = new Bun.CryptoHasher("sha256").update(`${request.version}\0${pkg}`);
+    for (const { package: pkg, dir, ui } of request.plugins) {
+      const hash = new Bun.CryptoHasher("sha256").update(
+        [request.version, pkg, path.relative(dir, ui)].join("\0"),
+      );
       const files = (read.get(pkg) ?? []).map((file) => [path.relative(dir, file), file] as const);
       for (const [name, file] of files.toSorted(([a], [b]) => (a < b ? -1 : 1)))
         hash.update(`\0${name}\0${sha256(yield* fs.readFile(file))}`);

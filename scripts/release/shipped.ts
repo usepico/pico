@@ -26,9 +26,9 @@ export interface Closure {
   readonly links: ReadonlyMap<string, string>;
 }
 
-// The runtime, the desktop's page and every plugin, with each package their package.json files depend on, found from the
-// package that names it the way Bun finds it. An optional package that is not installed, such as
-// another platform's addon, is left out.
+// The runtime, the desktop's page and every plugin, with each package their package.json files depend
+// on, found from the package that names it the way Bun finds it. An optional package that is not
+// installed, such as another platform's addon, is left out.
 export const shippedFrom = (root: string): Closure => {
   const from = (path: string) => relative(root, path).replaceAll(sep, "/");
   const installed = (dir: string, name: string) => {

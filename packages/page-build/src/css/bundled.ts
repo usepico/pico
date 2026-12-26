@@ -5,27 +5,28 @@ export { compileModuleCss } from "./module-css.ts";
 
 const stylesheetExport = "pico/ui/stylesheet";
 
-// The line of the first import of specifier in source, comment lines aside.
-export const importLine = (source: string, specifier: string): number => {
+// The line where source first imports specifier, comment lines aside, or none when no import is
+// written the way this looks for.
+export const importLine = (source: string, specifier: string): number | undefined => {
   const imported = new RegExp(
-    `^(?!\\s*//).*(?:\\bfrom|\\bimport|\\brequire)\\s*\\(?\\s*["']${RegExp.escape(specifier)}["']`,
-    "u",
+    `(?:\\bfrom|\\bimport|\\brequire)\\s*\\(?\\s*["'\`]${RegExp.escape(specifier)}["'\`]`,
+    "gu",
   );
-  return (
-    Math.max(
-      0,
-      source.split("\n").findIndex((line) => imported.test(line)),
-    ) + 1
-  );
+  for (const { 0: found, index } of source.matchAll(imported)) {
+    const before = source.slice(0, index).split("\n");
+    if (!/^\s*(?:\/\/|\/?\*)/u.test(before.at(-1) ?? ""))
+      return before.length + found.split("\n").length - 1;
+  }
+  return undefined;
 };
 
 export interface Source {
   readonly package: string;
-  // The file's path from the package's directory.
+  // The file's path from that package's directory.
   readonly shown: string;
 }
 
-// A ./ui export may import CSS Modules: each is checked, its classes scoped to its package, and its
+// A ./ui export may import CSS Modules: each is checked, its classes scoped to its source, and its
 // CSS kept in sheets by its path. A plain .css import fails the build.
 export const cssModules = (
   sourceOf: (file: string) => Promise<Source>,
@@ -36,7 +37,8 @@ export const cssModules = (
     build.onResolve({ filter: cssFile }, async ({ path, importer }) => {
       if (moduleCssFile.test(path)) return undefined;
       const line = importLine(await Bun.file(importer).text(), path);
-      throw new Error(plainCssProblem(path, `${(await sourceOf(importer)).shown}:${line}`));
+      const { shown } = await sourceOf(importer);
+      throw new Error(plainCssProblem(path, line === undefined ? shown : `${shown}:${line}`));
     });
     build.onLoad({ filter: cssFile }, async ({ path }) => {
       const { package: pkg, shown } = await sourceOf(path);

@@ -1,4 +1,4 @@
-// Builds one page for index.ts, in a process of its own: a plugin's Bun macro runs the user's code.
+// Builds one page for index.ts, in a process of its own, as Bun.build cannot be stopped.
 import * as BunServices from "@effect/platform-bun/BunServices";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -64,5 +64,3 @@ const program = Effect.gen(function* () {
 }).pipe(Effect.provide(BunServices.layer));
 
 await Effect.runPromise(program);
-// A macro may have left timers or sockets open.
-process.exit(0);

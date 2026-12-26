@@ -24,8 +24,8 @@ catcher = { test = 'plugins/automation/src/slot.test.ts', title = 'lets as many 
 [[mutant]]
 id = 'automation: a group may have no slot'
 file = 'plugins/automation/src/index.ts'
-find = 'Schema.Int.check(Schema.isGreaterThan(0))'
-replace = 'Schema.Int'
+find = 'Schema.Record(Schema.String, Schema.Int.check(Schema.isGreaterThan(0)))'
+replace = 'Schema.Record(Schema.String, Schema.Int)'
 catcher = { test = 'plugins/automation/src/slot.test.ts', title = 'takes a whole number of one or more as the setting of its group' }
 
 [[mutant]]
@@ -42,8 +42,8 @@ catcher = { test = 'plugins/automation/src/slot.test.ts', title = 'lets the next
 [[mutant]]
 id = 'automation: the end of an execution does not wake those that wait for its slot'
 file = 'plugins/automation/src/engine.ts'
-find = 'freeing(store.end(id, end, at))'
-replace = 'retried(store.end(id, end, at))'
+find = 'yield* freeing(record);'
+replace = 'yield* retried(record);'
 catcher = { test = 'plugins/automation/src/slot.test.ts', title = 'goes to the next execution when the work fails with its error' }
 
 [[mutant]]

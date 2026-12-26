@@ -5,7 +5,7 @@ import { shownLimit } from "./limits.ts";
 type Automations = typeof AutomationApi.actions.automations.output.Type;
 type Refused = Exclude<
   typeof AutomationApi.actions.start.output.Type,
-  { readonly _tag: "Started" | "Duplicate" }
+  { readonly _tag: "Started" | "Duplicate" | "Expired" }
 >;
 export type End = Exclude<
   typeof AutomationApi.actions.wait.output.Type,
@@ -73,7 +73,8 @@ const cutTo = (value: Schema.Json, id: string) => {
 };
 
 export const reportText = (id: string, end: End) => {
-  if (end._tag === "NotFound") return `pico/automation has no execution ${id} any more.`;
+  if (end._tag === "NotFound")
+    return `pico/automation has no record of execution ${id}. It deletes old ones, so whether this one ran and how it ended is not known. It was not started again.`;
   switch (end.status) {
     case "succeeded":
       return `result: ${cutTo(end.result, id)}`;

@@ -1,0 +1,463 @@
+import { describe, expect, it } from "@effect/vitest";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Schema from "effect/Schema";
+import { automation } from "@usepico/automation";
+import { logged } from "../../test/logged.ts";
+import { type Client, idAt, nth, type PicoOptions, world } from "../../test/pico.ts";
+
+const minute = 60_000;
+const day = 1440 * minute;
+
+type World = Effect.Success<ReturnType<typeof world>>;
+
+const sleepFor = ({ moveTo, now, quiet }: World, millis: number) =>
+  Effect.andThen(
+    Effect.suspend(() => moveTo(now() + millis)),
+    quiet,
+  );
+
+// Starts pico and lets it delete what is old: it does so a minute after its start.
+const swept = (its: World, options: PicoOptions = {}) =>
+  Effect.tap(its.pico(options), Effect.andThen(its.quiet, sleepFor(its, minute)));
+
+const during = <A>(its: World, use: (client: Client) => Effect.Effect<A>) =>
+  Effect.scoped(Effect.flatMap(its.pico(), use));
+
+const count = (lines: ReadonlyArray<string>, line: string) =>
+  lines.filter((each) => each === line).length;
+
+// What Effect keeps for an execution that pico/automation has no record of.
+const strays = (its: World) =>
+  its.query(`
+    SELECT tag FROM cluster_messages WHERE entity_id NOT IN (SELECT id FROM executions)
+    UNION ALL
+    SELECT 'reply' FROM cluster_replies WHERE request_id NOT IN (SELECT id FROM cluster_messages)
+  `);
+
+// Makes what Effect sent under these tags undelivered, as after a crash. Answers the tags it found.
+const loses = (its: World, ...tags: ReadonlyArray<"resume" | "deferred">) =>
+  Effect.gen(function* () {
+    const lost = `tag IN (${tags.map((tag) => `'${tag}'`).join()}) AND payload NOT LIKE '%DurableClock%'`;
+    const found = yield* its.query(
+      `SELECT DISTINCT tag FROM cluster_messages WHERE ${lost} ORDER BY tag`,
+    );
+    yield* its.sql(`
+      DELETE FROM cluster_replies
+      WHERE request_id IN (SELECT id FROM cluster_messages WHERE ${lost})
+    `);
+    yield* its.sql(`
+      UPDATE cluster_messages SET processed = 0, last_reply_id = NULL, last_read = NULL WHERE ${lost}
+    `);
+    return found.map(({ tag }) => tag);
+  });
+
+describe("an execution", () => {
+  it.effect(
+    "is deleted once it ended longer ago than the retention, with all that is kept of it",
+    () =>
+      Effect.gen(function* () {
+        const its = yield* world();
+        yield* during(its, ({ start, ended }) =>
+          Effect.gen(function* () {
+            for (const n of [1, 2]) {
+              yield* start(nth(n), "acme/ci/talk", { name: `${n}` });
+              yield* its.quiet;
+              yield* sleepFor(its, 2 * minute);
+              yield* ended(nth(n));
+            }
+          }),
+        );
+        const before = yield* its.rows(nth(1));
+        yield* its.moveTo(its.now() + 90 * day - 2 * minute);
+        const { found, list, linesOf, start } = yield* swept(its);
+        expect(Object.keys(before).toSorted()).toEqual([
+          "cluster_messages",
+          "executions",
+          "log",
+          "steps",
+        ]);
+        expect(yield* its.rows(nth(1))).toEqual({});
+        expect(yield* found(nth(1))).toBeNull();
+        expect((yield* list({})).map(({ id }) => id)).toEqual([nth(2)]);
+        expect((yield* found(nth(2)))?.steps).toHaveLength(1);
+        expect((yield* linesOf(nth(2))).lines).toHaveLength(3);
+        expect(yield* its.rows(nth(2))).toEqual(before);
+        expect(yield* strays(its)).toEqual([]);
+        expect(yield* start(nth(2), "acme/ci/talk", { name: "2" })).toEqual({ _tag: "Duplicate" });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("is deleted after as many days as the setting says, while pico runs on", () =>
+    Effect.gen(function* () {
+      const its = yield* world();
+      const { start, ended, found } = yield* its.pico({ retentionDays: 2 });
+      yield* start(nth(1), "acme/ci/hurry", { days: 1 });
+      yield* ended(nth(1));
+      const there: Array<boolean> = [];
+      for (let days = 0; days < 3; days++) {
+        yield* sleepFor(its, minute);
+        there.push((yield* found(nth(1))) !== null);
+        yield* sleepFor(its, day);
+      }
+      expect(there).toEqual([true, true, false]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "stays while it is open, however old, also when its plugin is off, and ends as it should",
+    () =>
+      Effect.gen(function* () {
+        const its = yield* world();
+        yield* during(its, ({ start, hold, until }) =>
+          Effect.gen(function* () {
+            yield* hold("run-tests");
+            yield* start(nth(1), "acme/ci/linger", { sha: "a", days: 0 });
+            yield* start(nth(2), "acme/ci/nap", { seconds: 100 * 86_400 });
+            yield* start(nth(3), "acme/ci/merge", { name: "x", group: "G" });
+            yield* until("lie-down ends");
+            yield* until("run-tests a starts");
+          }),
+        );
+        yield* its.moveTo(its.now() + 95 * day);
+        yield* Effect.scoped(swept(its, { off: ["ci"] }));
+        const { ended, release } = yield* swept(its);
+        yield* release("run-tests");
+        yield* sleepFor(its, 5 * day);
+        for (const n of [1, 2, 3]) expect((yield* ended(nth(n))).status).toBe("succeeded");
+      }).pipe(Effect.scoped),
+  );
+});
+
+describe("a run that deletes old executions", () => {
+  it.effect("leaves one whole that it could not delete, and deletes it a day later", () =>
+    Effect.gen(function* () {
+      const its = yield* world();
+      yield* during(its, ({ start, ended }) =>
+        Effect.andThen(start(nth(1), "acme/ci/hurry", { days: 1 }), ended(nth(1))),
+      );
+      const before = yield* its.rows(nth(1));
+      yield* its.sql(
+        "CREATE TRIGGER full BEFORE DELETE ON cluster_messages BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+      );
+      yield* its.moveTo(its.now() + 95 * day);
+      const { value, lines } = yield* logged(swept(its));
+      const after = yield* its.rows(nth(1));
+      yield* its.sql("DROP TRIGGER full");
+      yield* sleepFor(its, day);
+      yield* sleepFor(its, minute);
+      expect(after).toEqual(before);
+      expect(lines.filter(({ level }) => level === "Error")).toHaveLength(1);
+      expect(yield* value.found(nth(1))).toBeNull();
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("spares a child that an execution begins to use meanwhile", () =>
+    Effect.gen(function* () {
+      const its = yield* world();
+      const old = Array.from({ length: 40 }, (_, n) => n + 1);
+      yield* during(its, ({ start, ended }) =>
+        Effect.forEach(old, (n) =>
+          Effect.andThen(start(nth(n), "acme/tests/run", { sha: "x" }), ended(nth(n))),
+        ).pipe(
+          Effect.andThen(start(nth(41), "acme/ci/check", { repo: "a" })),
+          Effect.andThen(ended(nth(41))),
+        ),
+      );
+      yield* its.moveTo(its.now() + 95 * day);
+      const { start, ended, found, did } = yield* its.pico();
+      yield* its.quiet;
+      yield* its.moveTo(its.now() + minute);
+      const id = idAt(its.now(), 42);
+      yield* start(id, "acme/ci/linger", { sha: "head-of-a", days: 1 });
+      const meanwhile = yield* found(nth(41));
+      yield* Effect.repeat(its.quiet, {
+        until: () => Effect.map(found(nth(41)), (check) => check === null),
+      });
+      yield* its.quiet;
+      yield* sleepFor(its, 2 * day);
+      yield* ended(id);
+      expect(meanwhile).not.toBeNull();
+      expect(count(yield* did, "run-tests head-of-a starts")).toBe(1);
+    }).pipe(Effect.scoped),
+  );
+});
+
+describe("a child", () => {
+  it.effect(
+    "stays while an execution that used it is open, which goes on with its saved result",
+    () =>
+      Effect.gen(function* () {
+        const its = yield* world();
+        const child = yield* during(its, (client) =>
+          Effect.gen(function* () {
+            yield* client.start(nth(1), "acme/ci/linger", { sha: "a", days: 100 });
+            yield* its.quiet;
+            return (yield* client.ended(yield* client.childOf(nth(1)))).id;
+          }),
+        );
+        yield* its.moveTo(its.now() + 95 * day);
+        const { ended, found, did } = yield* swept(its);
+        expect((yield* found(child))?.parent).toBe(nth(1));
+        yield* sleepFor(its, 6 * day);
+        expect(yield* ended(nth(1))).toMatchObject({ status: "succeeded", result: "green" });
+        expect(count(yield* did, "run-tests a starts")).toBe(1);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "stays for one that only used it, after the execution that started it was deleted",
+    () =>
+      Effect.gen(function* () {
+        const its = yield* world();
+        const child = yield* during(its, (client) =>
+          Effect.gen(function* () {
+            yield* client.start(nth(1), "acme/ci/check", { repo: "a" });
+            yield* client.ended(nth(1));
+            yield* client.start(nth(2), "acme/ci/linger", { sha: "head-of-a", days: 100 });
+            yield* its.quiet;
+            return yield* client.childOf(nth(1));
+          }),
+        );
+        yield* its.moveTo(its.now() + 95 * day);
+        const { ended, found, did } = yield* swept(its);
+        expect(yield* found(nth(1))).toBeNull();
+        expect(yield* found(child)).toMatchObject({ parent: null, result: "green" });
+        yield* sleepFor(its, 6 * day);
+        expect(yield* ended(nth(2))).toMatchObject({ status: "succeeded", result: "green" });
+        expect(count(yield* did, "run-tests head-of-a starts")).toBe(1);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("keeps the execution that used it while it runs, which it wakes when it ends", () =>
+    Effect.gen(function* () {
+      const its = yield* world();
+      yield* during(its, ({ start, hold, ended }) =>
+        Effect.gen(function* () {
+          yield* hold("run-tests");
+          yield* start(nth(1), "acme/ci/scatter", { name: "a" });
+          yield* ended(nth(1));
+          yield* its.quiet;
+        }),
+      );
+      yield* its.moveTo(its.now() + 95 * day);
+      const { found, release, childOf, ended } = yield* swept(its);
+      const kept = yield* found(nth(1));
+      yield* release("run-tests");
+      yield* ended(yield* childOf(nth(1)));
+      yield* its.quiet;
+      expect(kept?.status).toBe("succeeded");
+      expect(yield* strays(its)).toEqual([]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("runs again for its idempotency key once it was deleted, in the same process", () =>
+    Effect.gen(function* () {
+      const its = yield* world();
+      yield* during(its, ({ start, ended }) =>
+        Effect.andThen(start(nth(1), "acme/ci/check", { repo: "a" }), ended(nth(1))),
+      );
+      yield* its.moveTo(its.now() + 95 * day);
+      const { start, ended, did } = yield* swept(its);
+      const id = idAt(its.now(), 2);
+      yield* start(id, "acme/ci/check", { repo: "a" });
+      expect(yield* ended(id)).toMatchObject({ status: "succeeded" });
+      expect(count(yield* did, "run-tests head-of-a ends")).toBe(2);
+    }).pipe(Effect.scoped),
+  );
+});
+
+describe("a fiber that a deleted execution left behind", () => {
+  it.effect("does not keep the lines of the others from being saved", () =>
+    Effect.gen(function* () {
+      const its = yield* world();
+      const { start, ended, found, linesOf } = yield* its.pico();
+      yield* start(nth(1), "acme/ci/echo", { text: "a" });
+      yield* ended(nth(1));
+      yield* its.moveTo(its.now() + 95 * day);
+      yield* its.quiet;
+      yield* sleepFor(its, minute);
+      const id = idAt(its.now(), 2);
+      yield* start(id, "acme/ci/echo", { text: "b" });
+      yield* ended(id);
+      expect(yield* found(nth(1))).toBeNull();
+      expect((yield* linesOf(id)).lines[0]?.text).toBe("b");
+      expect(yield* its.rows("still here")).toEqual({});
+    }).pipe(Effect.scoped),
+  );
+});
+
+describe("the id of a deleted execution", () => {
+  it.effect("starts nothing any more, also when the retention is longer by then", () =>
+    Effect.gen(function* () {
+      const its = yield* world();
+      const id = nth(1);
+      yield* during(its, ({ start, ended }) =>
+        Effect.andThen(start(id, "acme/ci/hurry", { days: 1 }), ended(id)),
+      );
+      yield* its.moveTo(its.now() + 95 * day);
+      yield* Effect.scoped(swept(its));
+      const { start, interrupt, did, ended } = yield* swept(its, { retentionDays: 1000 });
+      const expired = { _tag: "Expired" };
+      expect(yield* start(id, "acme/ci/hurry", { days: 1 })).toEqual(expired);
+      expect(yield* start(id, "acme/ci/none", {})).toEqual(expired);
+      expect(yield* interrupt(id)).toEqual({ _tag: "NotFound" });
+      const next = idAt(its.now(), 2);
+      expect(yield* start(next, "acme/ci/none", {})).toEqual({ _tag: "NoAutomation" });
+      expect(yield* start(next, "acme/ci/hurry", { days: 1 })).toEqual({ _tag: "Started" });
+      yield* ended(next);
+      expect(count(yield* did, "hurry starts")).toBe(2);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("starts nothing when it was made with a time later than its start", () =>
+    Effect.gen(function* () {
+      const its = yield* world();
+      const id = idAt(its.now() + 10 * day, 1);
+      yield* during(its, ({ start, ended }) =>
+        Effect.andThen(start(id, "acme/ci/hurry", { days: 1 }), ended(id)),
+      );
+      const again = ({ start }: Client) => start(id, "acme/ci/hurry", { days: 1 });
+      yield* its.moveTo(its.now() + 95 * day);
+      const early = yield* Effect.scoped(Effect.flatMap(swept(its), again));
+      yield* its.moveTo(its.now() + 10 * day);
+      const late = yield* Effect.scoped(Effect.flatMap(swept(its), again));
+      expect([early, late]).toEqual([{ _tag: "Duplicate" }, { _tag: "Expired" }]);
+    }).pipe(Effect.scoped),
+  );
+});
+
+describe("a cron automation", () => {
+  it.effect(
+    "does not run again for a due time whose run was deleted, and runs at the next one",
+    () =>
+      Effect.gen(function* () {
+        const its = yield* world();
+        const monthly = { expression: "0 3 1 * *", payload: () => ({ repo: "a" }) };
+        const options = { crons: [monthly], retentionDays: 7 };
+        const months = ({ list }: Client) =>
+          Effect.map(list({ automation: "acme/ci/check" }), (all) =>
+            all.map(({ started }) => DateTime.toPartsUtc(DateTime.makeUnsafe(started)).month),
+          );
+        const [first, deleted] = yield* Effect.gen(function* () {
+          const client = yield* its.pico(options);
+          yield* sleepFor(its, 35 * day);
+          const ran = yield* months(client);
+          yield* sleepFor(its, 10 * day);
+          yield* sleepFor(its, minute);
+          return [ran, yield* months(client)];
+        }).pipe(Effect.scoped);
+        const client = yield* swept(its, options);
+        const restarted = yield* months(client);
+        yield* sleepFor(its, 20 * day);
+        expect([first, deleted, restarted, yield* months(client)]).toEqual([[2], [], [], [3]]);
+      }).pipe(Effect.scoped),
+  );
+});
+
+describe("an execution whose idempotency key a deleted one had", () => {
+  it.effect("is not interrupted by an interrupt that reached the deleted one late", () =>
+    Effect.gen(function* () {
+      const its = yield* world();
+      yield* during(its, ({ start, ended, interrupt, hold, release, until }) =>
+        Effect.gen(function* () {
+          yield* hold("run-tests");
+          yield* start(nth(1), "acme/ci/check", { repo: "a" });
+          yield* until("run-tests head-of-a starts");
+          yield* interrupt(nth(1));
+          yield* ended(nth(1));
+          yield* release("run-tests");
+          yield* its.quiet;
+        }),
+      );
+      yield* loses(its, "deferred");
+      yield* its.moveTo(its.now() + 95 * day);
+      const { start, ended, list } = yield* its.pico();
+      yield* its.quiet;
+      yield* Effect.repeat(sleepFor(its, 5000), {
+        until: () => Effect.map(list({}), (all) => all.length === 0),
+      });
+      const id = idAt(its.now(), 2);
+      yield* start(id, "acme/ci/check", { repo: "a" });
+      expect(yield* ended(id)).toMatchObject({ status: "succeeded", error: null });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("sleeps on a clock of its own when that of the deleted one was due just before", () =>
+    Effect.gen(function* () {
+      const its = yield* world();
+      const { start, ended, hold, list, execution } = yield* its.pico();
+      const due = its.now() + 95 * day;
+      yield* start(nth(1), "acme/ci/hasten", { days: 95 });
+      yield* ended(nth(1));
+      yield* sleepFor(its, minute);
+      yield* its.moveTo(due - 50_000);
+      yield* its.quiet;
+      yield* its.moveTo(due + 1000);
+      yield* its.quiet;
+      const before = yield* list({});
+      yield* sleepFor(its, 9000);
+      expect(before).toHaveLength(2);
+      expect(yield* list({})).toEqual([]);
+      yield* hold("hurry");
+      const id = idAt(its.now(), 2);
+      yield* start(id, "acme/ci/hasten", { days: 95 });
+      yield* its.quiet;
+      expect((yield* execution(id)).status).toBe("running");
+    }).pipe(Effect.scoped),
+  );
+});
+
+describe("what reaches an execution long after it ended", () => {
+  it.effect.each([{ off: [] }, { off: ["ci"] }] as const)(
+    "leaves nothing behind once it is deleted: a clock that lost a race, with $off off",
+    (options) =>
+      Effect.gen(function* () {
+        const its = yield* world();
+        yield* during(its, ({ start, ended }) =>
+          Effect.andThen(start(nth(1), "acme/ci/hurry", { days: 92 }), ended(nth(1))),
+        );
+        yield* its.moveTo(its.now() + 95 * day);
+        yield* swept(its, options);
+        expect(yield* its.rows(nth(1))).toEqual({});
+        expect(yield* strays(its)).toEqual([]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect.each([{ off: [] }, { off: ["ci"] }] as const)(
+    "leaves nothing behind once it is deleted: the end of a child and an interrupt it never got, with $off off",
+    (options) =>
+      Effect.gen(function* () {
+        const its = yield* world();
+        yield* during(its, ({ start, ended, interrupt, hold, until }) =>
+          Effect.gen(function* () {
+            yield* start(nth(1), "acme/ci/scatter", { name: "a" });
+            yield* ended(nth(1));
+            yield* hold("announce");
+            yield* start(nth(2), "acme/ci/release", { name: "a" });
+            yield* until("announce starts");
+            yield* interrupt(nth(2));
+            yield* ended(nth(2));
+            yield* its.quiet;
+          }),
+        );
+        const lost = yield* loses(its, "resume", "deferred");
+        yield* its.moveTo(its.now() + 95 * day);
+        yield* swept(its, options);
+        expect(lost).toEqual(["deferred", "resume"]);
+        expect(yield* its.query("SELECT id FROM executions")).toEqual([]);
+        expect(yield* strays(its)).toEqual([]);
+      }).pipe(Effect.scoped),
+  );
+});
+
+describe("the setting retentionDays", () => {
+  it("is a whole number of days above 0", () => {
+    const settings = automation.settings;
+    if (settings === undefined) throw new Error("pico/automation has no settings");
+    const isTaken = (retentionDays: number) =>
+      Exit.isSuccess(Schema.decodeExit(settings)({ retentionDays }));
+    expect([1, 365, 0, -1, 1.5].map(isTaken)).toEqual([true, true, false, false, false]);
+  });
+});

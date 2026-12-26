@@ -12,6 +12,8 @@ import {
   type Step,
   type Summary,
 } from "./api.ts";
+import { logStore } from "./log/store.ts";
+import { retentionStore } from "./retention/store.ts";
 import automationTables from "./migrations/0001-automation.ts";
 
 export interface Open {
@@ -36,7 +38,7 @@ export interface End {
   readonly error: Schema.Json;
 }
 
-interface StepKey {
+export interface StepKey {
   readonly execution: string;
   readonly name: string;
   readonly attempt: number;
@@ -53,6 +55,8 @@ const summary = "id, automation, parent, status, started, ended";
 const encoded = (value: Schema.Json) => JSON.stringify(value);
 const decoded = (text: string): Schema.Json => JSON.parse(text);
 const some = (rows: ReadonlyArray<unknown>) => rows.length > 0;
+
+export type Atomically = <A, E>(effect: Effect.Effect<A, E>) => Effect.Effect<A>;
 
 const store = (sql: SqlClient.SqlClient, ends: Reactivity.Reactivity) => {
   const insert = (
@@ -74,14 +78,27 @@ const store = (sql: SqlClient.SqlClient, ends: Reactivity.Reactivity) => {
     INSERT INTO crons (automation, due) VALUES (${automation}, ${due})
     ON CONFLICT (automation) DO UPDATE SET due = excluded.due
   `;
-  const atomically = <A, E>(effect: Effect.Effect<A, E>) =>
-    Effect.orDie(sql.withTransaction(effect));
+  const atomically: Atomically = (effect) => Effect.orDie(sql.withTransaction(effect));
   return {
-    insert: (execution: NewExecution, unlessInterrupting: string | null) =>
-      Effect.orDie(
-        insert(
-          execution,
-          sql`SELECT 1 FROM executions WHERE id = ${unlessInterrupting} AND interrupting = 1`,
+    ...logStore(sql, atomically),
+    ...retentionStore(sql, atomically),
+    insert: (execution: NewExecution) => Effect.orDie(insert(execution, sql`SELECT 1 WHERE 0`)),
+    // Records that user uses the child, also one that exists already. An interrupted user starts no child
+    // but to undo a step.
+    insertChild: (child: NewExecution, user: string) =>
+      atomically(
+        Effect.tap(
+          insert(
+            child,
+            sql`
+              SELECT 1 FROM executions
+              WHERE id = ${user} AND interrupting = 1 AND ${Number(child.compensates)} = 0
+            `,
+          ),
+          () => sql`
+            INSERT OR IGNORE INTO uses (user, used)
+            SELECT ${user}, id FROM executions WHERE id = ${child.id}
+          `,
         ),
       ),
     // Answers false when the cron run before it still runs.

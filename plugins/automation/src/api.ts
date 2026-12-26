@@ -1,5 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import * as Context from "effect/Context";
+import * as Logger from "effect/Logger";
 import type * as Workflow from "effect/workflow/Workflow";
 import {
   Action,
@@ -19,8 +21,11 @@ import {
 } from "./registration.ts";
 
 export const listLimit = 100;
+export const logLimit = { default: 100, max: 1000 };
+export const lineLimit = 10_000;
+export const defaultRetentionDays = 90;
 
-const Ulid = Schema.String.check(
+export const Ulid = Schema.String.check(
   Schema.isPattern(/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/u, {
     expected: "a ULID, 26 uppercase Crockford base32 characters starting with 0-7",
   }),
@@ -80,8 +85,23 @@ const Execution = Schema.Struct({
 });
 export type Execution = typeof Execution.Type;
 
+const Line = Schema.Struct({
+  seq: Schema.Int,
+  at: Schema.Int.annotate({ description: "In epoch milliseconds" }),
+  level: Schema.Literals(["Trace", "Debug", "Info", "Warn", "Error", "Fatal"]),
+  step: Schema.NullOr(Schema.String).annotate({
+    description: "The name of the step that logged it; null for the body",
+  }),
+  attempt: Schema.NullOr(Schema.Int),
+  text: Schema.String.annotate({
+    description: `With the cause that was logged. Cut after ${lineLimit} characters, and then it says how many are missing`,
+  }),
+});
+export type Line = typeof Line.Type;
+
 const Started = Schema.TaggedStruct("Started", {});
 const Duplicate = Schema.TaggedStruct("Duplicate", {});
+const Expired = Schema.TaggedStruct("Expired", {});
 const NoAutomation = Schema.TaggedStruct("NoAutomation", {});
 const InvalidPayload = Schema.TaggedStruct("InvalidPayload", { message: Schema.String });
 const Interrupting = Schema.TaggedStruct("Interrupting", {});
@@ -116,6 +136,8 @@ export const AutomationApi = Plugin.api("pico/automation", {
         "A DurableClock wakes at the time it was set for, or when pico starts after it, up to half a second late.",
         "Automation.slot(name, { group, priority }, work) runs work while the execution holds a slot of the group, which all automations share. Call it in the body, not inside an Activity, and do what work does in Activities. A group has one slot, or as many as the setting groups of pico/automation gives it. Executions that find none free wait in line: the highest priority, an integer that is 0 by default, enters first, and equal ones enter in the order they asked. The wait is an Activity named wait for slot <name>, so give each slot of a body a name of its own and no Activity of yours that name.",
         "An execution that asks again, after a restart or in a retry, keeps its place, with the group and the priority it asked for first. One that is interrupted while it waits leaves the line, and so does one whose wait loses a race. A slot stays held through every step, wait and child in work and across a restart, and is given back when work succeeds. After a failure or an interrupt it stays held until the execution ends, so that the compensations of the steps in it run while it is held, and a retry enters it again at once. When the body goes on for long after a failure, catch it inside work. A compensation that runs after its slot was given back runs without it. An execution that asks for another slot of a group it holds or waits for may wait for itself, and so may one that waits in a slot for a child that asks for the same group.",
+        "Log with Effect.log and its levels: pico/automation/log reads what the body, its Activities and its compensations logged, and it goes to pico's own log too. What an action they call logs is not kept with the execution. The body logs again when it starts again, and a line it logged before is not kept twice, so give a line the same text each time: one with the current time or a random value in it is kept again.",
+        `An execution is deleted once it ended more days ago than the setting retentionDays of pico/automation says, ${defaultRetentionDays} by default, and so did every execution it called with execute and every one that called it. After that, execute with the same idempotency key runs the automation again.`,
         "While no plugin that is on registers an automation, its executions keep the slots they hold, also when they are interrupted, and those that wait for one are passed over and keep their place in the line.",
         "A cron counts in the machine's time zone, and its payload function gets the due time. It counts from when pico first sees it, so registering it does not run it at once. When pico was off at one or more due times since, it runs once, for the latest, when pico starts. A due time is skipped while the automation's cron run before it is still running.",
       ].join(" "),
@@ -131,7 +153,7 @@ export const AutomationApi = Plugin.api("pico/automation", {
     }),
     start: Action.command({
       description:
-        "Start an execution of an automation. id is a ULID you choose: starting an id again starts nothing and answers Duplicate, so starting it again after a restart is safe, and a new id runs the automation again also for the same payload. Answers Started once the execution is saved, without waiting for its end, which wait answers; NoAutomation when no plugin that is on registers the automation; and InvalidPayload when the payload does not match the automation's payload schema. Waits until pico/automation has started, so a handler of pico/kernel/started must fork this call.",
+        "Start an execution of an automation. id is a ULID you choose: starting an id again starts nothing and answers Duplicate, so starting it again after a restart is safe, and a new id runs the automation again also for the same payload. Answers Started once the execution is saved, without waiting for its end, which wait answers; Expired, starting nothing, for an id made so long ago that its execution may have run and been deleted since; NoAutomation when no plugin that is on registers the automation; and InvalidPayload when the payload does not match the automation's payload schema. Waits until pico/automation has started, so a handler of pico/kernel/started must fork this call.",
       input: Schema.Struct({
         id: Ulid,
         automation: Schema.String.annotate({
@@ -139,11 +161,11 @@ export const AutomationApi = Plugin.api("pico/automation", {
         }),
         payload: Schema.Json,
       }),
-      output: Schema.Union([Started, Duplicate, NoAutomation, InvalidPayload]),
+      output: Schema.Union([Started, Duplicate, Expired, NoAutomation, InvalidPayload]),
     }),
     get: Action.query({
       description:
-        "Read one execution with its payload, result and steps, or null when no execution has this id. A step is one attempt of an Activity; steps come in the order they first started. slots are those it waits for or holds now; each wait for a slot is also a step, named wait for slot <name>. An execution whose automation no plugin that is on registers stays running until the plugin is back.",
+        "Read one execution with its payload, result and steps, or null when no execution has this id, as after an old one was deleted. A step is one attempt of an Activity; steps come in the order they first started. slots are those it waits for or holds now; each wait for a slot is also a step, named wait for slot <name>. An execution whose automation no plugin that is on registers stays running until the plugin is back.",
       input: Schema.Struct({ execution: Schema.String }),
       output: Schema.NullOr(Execution),
     }),
@@ -162,6 +184,20 @@ export const AutomationApi = Plugin.api("pico/automation", {
         }),
       }),
       output: Schema.Union([Ended, TimedOut, NotFound]),
+    }),
+    log: Action.query({
+      description:
+        "Read what the body and the steps of an execution logged, oldest first. after is an exclusive seq: to read on, pass the seq of the last line you hold; more says whether there are more lines now. A line is there within about a second, and all are there once the execution has ended. A step that a crash cut logs again when it runs again, with the same attempt and a later time. An execution that does not exist reads as no lines.",
+      input: Schema.Struct({
+        execution: Schema.String,
+        after: Schema.optionalKey(Schema.Int),
+        limit: Schema.optionalKey(
+          Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: logLimit.max })).annotate({
+            description: `Defaults to ${logLimit.default}`,
+          }),
+        ),
+      }),
+      output: Schema.Struct({ lines: Schema.Array(Line), more: Schema.Boolean }),
     }),
     interrupt: Action.command({
       description:
@@ -199,16 +235,18 @@ const define = <
   Hooks.on(
     AutomationApi.hooks.define,
     (all) =>
-      Effect.map(Effect.context<Extract<R, PluginServices>>(), (own) => [
-        ...all,
-        {
+      Effect.map(Effect.context<Extract<R, PluginServices>>(), (services) => {
+        // Those of the engine, which keep what the body logs.
+        const own = Context.omit(Logger.CurrentLoggers)(services);
+        const registration = {
           workflow,
           run: (payload: object, execution: string) =>
             Effect.provideContext(run(payload, execution), own),
           description: options.description,
           crons: options.crons ?? [],
-        } as unknown as Registration,
-      ]),
+        };
+        return [...all, registration as unknown as Registration];
+      }),
     { stage: "extend" },
   );
 

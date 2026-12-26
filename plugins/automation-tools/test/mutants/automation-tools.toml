@@ -65,8 +65,12 @@ catcher = { test = 'plugins/automation-tools/src/stop.test.ts', title = 'leaves 
 [[mutant]]
 id = 'automation-tools: a start stopped before its execution began is never let go of'
 file = 'plugins/automation-tools/src/keeper.ts'
-find = 'if (answer._tag === "NotFound") return yield* retried(store.remove(id));'
-replace = 'if (answer._tag === "NotFound") return;'
+find = '''
+        return yield* retried(store.remove(id));
+'''
+replace = '''
+        return;
+'''
 catcher = { test = 'plugins/automation-tools/src/stop.test.ts', title = 'leaves no execution and no job when the execution had not begun' }
 
 [[mutant]]
@@ -244,3 +248,24 @@ replace = '''
       return true;
 '''
 catcher = { test = 'plugins/automation-tools/src/cancel.test.ts', title = 'that cleans up slowly and waits for a child answers at once, and its job ends with one notice after both' }
+
+[[mutant]]
+id = 'automation-tools: a cancelled job whose execution was deleted runs for good'
+file = 'plugins/automation-tools/src/keeper.ts'
+find = ' && !(yield* retried(isRunning(start)))'
+replace = ''
+catcher = { test = 'plugins/automation-tools/src/retention.test.ts', title = 'ends with what is known, and runs nothing again: pico stopped after it was cancelled' }
+
+[[mutant]]
+id = 'automation-tools: a start whose execution was deleted makes no job'
+file = 'plugins/automation-tools/src/keeper.ts'
+find = 'if (answer._tag === "NoAutomation" || answer._tag === "InvalidPayload") {'
+replace = 'if (answer._tag !== "Started" && answer._tag !== "Duplicate") {'
+catcher = { test = 'plugins/automation-tools/src/retention.test.ts', title = 'ends with what is known, and runs nothing again: pico stopped before the job is recorded' }
+
+[[mutant]]
+id = 'automation-tools: a report claims that a missing execution was there'
+file = 'plugins/automation-tools/src/model-text.ts'
+find = 'pico/automation has no record of execution ${id}.'
+replace = 'pico/automation has no execution ${id} any more.'
+catcher = { test = 'plugins/automation-tools/src/retention.test.ts', title = 'ends with what is known, and runs nothing again: pico stopped before its execution starts' }

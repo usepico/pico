@@ -1,0 +1,120 @@
+select = ['plugins/automation/**', '!plugins/automation/test/mutants/**']
+
+[[mutant]]
+id = 'automation: an execution is kept for 91 days'
+file = 'plugins/automation/src/api.ts'
+find = 'defaultRetentionDays = 90'
+replace = 'defaultRetentionDays = 91'
+catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'is deleted once it ended longer ago than the retention, with all that is kept of it' }
+
+[[mutant]]
+id = 'automation: the setting retentionDays is ignored'
+file = 'plugins/automation/src/index.ts'
+find = 'runRetention(store, engine, retentionDays)'
+replace = 'runRetention(store, engine, defaultRetentionDays)'
+catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'is deleted after as many days as the setting says, while pico runs on' }
+
+[[mutant]]
+id = 'automation: a retention may be 0 or a fraction'
+file = 'plugins/automation/src/index.ts'
+find = 'retentionDays: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0)))'
+replace = 'retentionDays: Schema.optionalKey(Schema.Finite)'
+catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'is a whole number of days above 0' }
+
+[[mutant]]
+id = 'automation: old executions are deleted only once after a start'
+file = 'plugins/automation/src/retention/retention.ts'
+find = 'Effect.andThen(Effect.sleep("1 day")),'
+replace = 'Effect.andThen(Effect.never),'
+catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'is deleted after as many days as the setting says, while pico runs on' }
+
+[[mutant]]
+id = 'automation: old executions are deleted while Effect has them in memory'
+file = 'plugins/automation/src/retention/retention.ts'
+find = 'Effect.sleep("1 minute").pipe('
+replace = 'Effect.void.pipe('
+catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'is not interrupted by an interrupt that reached the deleted one late' }
+
+[[mutant]]
+id = 'automation: a clock that lost a race goes off after the end'
+file = 'plugins/automation/src/engine.ts'
+find = 'Effect.andThen(Effect.orDie(messages.clearClocks(id))),'
+replace = ''
+catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'sleeps on a clock of its own when that of the deleted one was due just before' }
+
+[[mutant]]
+id = 'automation: the clocks of a deleted execution stay'
+file = 'plugins/automation/src/cluster.ts'
+find = 'Workflow/-/DurableClock'
+replace = 'Workflow/-/Clock'
+catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'is deleted once it ended longer ago than the retention, with all that is kept of it' }
+
+[[mutant]]
+id = 'automation: the messages of a deleted execution stay'
+file = 'plugins/automation/src/cluster.ts'
+find = 'Effect.andThen(clear(storage, `Workflow/${automation}`, id), clearClocks(id))'
+replace = 'clearClocks(id)'
+catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'is deleted once it ended longer ago than the retention, with all that is kept of it' }
+
+[[mutant]]
+id = 'automation: a child is deleted under an open execution that used it'
+file = 'plugins/automation/src/retention/store.ts'
+find = 'UNION SELECT user FROM uses WHERE used = executions.id'
+replace = ''
+catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'stays while an execution that used it is open, which goes on with its saved result' }
+
+[[mutant]]
+id = 'automation: an execution is deleted before a child that wakes it'
+file = 'plugins/automation/src/retention/store.ts'
+find = 'SELECT used FROM uses WHERE user = executions.id'
+replace = 'SELECT NULL'
+catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'keeps the execution that used it while it runs, which it wakes when it ends' }
+
+[[mutant]]
+id = 'automation: a child that exists already is not recorded as used'
+file = 'plugins/automation/src/store.ts'
+find = 'SELECT ${user}, id FROM executions WHERE id = ${child.id}'
+replace = 'SELECT ${user}, id FROM executions WHERE id = ${child.id} AND parent = ${user}'
+catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'stays for one that only used it, after the execution that started it was deleted' }
+
+[[mutant]]
+id = 'automation: a child that is used meanwhile is deleted'
+file = 'plugins/automation/src/retention/store.ts'
+find = 'WHERE id = ${id} AND ${isOver(cutoff)} RETURNING id'
+replace = 'WHERE id = ${id} RETURNING id'
+catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'spares a child that an execution begins to use meanwhile' }
+
+[[mutant]]
+id = 'automation: an execution is deleted without its messages when they cannot be'
+file = 'plugins/automation/src/retention/store.ts'
+find = '(rows.length > 0 ? more : Effect.void)'
+replace = '(rows.length > 0 ? Effect.ignoreCause(more) : Effect.void)'
+catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'leaves one whole that it could not delete, and deletes it a day later' }
+
+[[mutant]]
+id = 'automation: the id of a deleted execution starts again'
+file = 'plugins/automation/src/index.ts'
+find = 'if (yield* store.isExpired(timeOf(id))) return { _tag: "Expired" } as const;'
+replace = ''
+catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'starts nothing any more, also when the retention is longer by then' }
+
+[[mutant]]
+id = 'automation: the id of a deleted execution starts again once the retention is longer'
+file = 'plugins/automation/src/retention/store.ts'
+find = 'cutoff = max(cutoff, excluded.cutoff)'
+replace = 'cutoff = excluded.cutoff'
+catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'starts nothing any more, also when the retention is longer by then' }
+
+[[mutant]]
+id = 'automation: an execution is deleted before its id expires'
+file = 'plugins/automation/src/retention/retention.ts'
+find = 'if (isUlid(execution.id) && timeOf(execution.id) > cutoff) continue;'
+replace = ''
+catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'starts nothing when it was made with a time later than its start' }
+
+[[mutant]]
+id = 'automation: a deleted parent takes its child along'
+file = 'plugins/automation/src/migrations/0001-automation.ts'
+find = 'ON DELETE SET NULL'
+replace = 'ON DELETE CASCADE'
+catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'stays for one that only used it, after the execution that started it was deleted' }

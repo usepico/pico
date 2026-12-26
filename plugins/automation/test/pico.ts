@@ -23,13 +23,26 @@ export const CallRequest = Schema.fromJsonString(
   Schema.Struct({ action: Schema.String, input: Schema.Json }),
 );
 
-// A ULID for the nth execution a test starts.
-export const nth = (n: number) => `01KDVDNA006WS0A7AS7VS1T${String(n).padStart(3, "0")}`;
+const newYear = 1_767_283_200_000;
+
+// A ULID of a time for the nth execution a test starts.
+export const idAt = (at: number, n: number) => {
+  let time = at;
+  let head = "";
+  for (let digit = 0; digit < 10; digit++) {
+    head = `${"0123456789ABCDEFGHJKMNPQRSTVWXYZ".charAt(time % 32)}${head}`;
+    time = Math.floor(time / 32);
+  }
+  return `${head}6WS0A7AS7VS1T${String(n).padStart(3, "0")}`;
+};
+
+export const nth = (n: number) => idAt(newYear, n);
 
 export interface PicoOptions extends CiOptions {
   readonly off?: ReadonlyArray<"tests" | "ci">;
-  // The setting of pico/automation.
+  // The settings of pico/automation.
   readonly groups?: Readonly<Record<string, number>>;
+  readonly retentionDays?: number;
   // What acme/odd appends to the value of the define hook, past the types.
   readonly odd?: unknown;
   // How many handlers acme/odd adds that never answer.
@@ -39,7 +52,7 @@ export interface PicoOptions extends CiOptions {
 const files = <A, E, R>(use: (fs: FileSystem.FileSystem) => Effect.Effect<A, E, R>) =>
   Effect.orDie(Effect.provide(Effect.flatMap(FileSystem.FileSystem, use), BunFileSystem.layer));
 
-const { automations, start, get, list, wait, interrupt } = AutomationApi.actions;
+const { automations, start, get, list, wait, log, interrupt } = AutomationApi.actions;
 
 // What a test asks pico/automation, over any way to call an action, and what the bodies traced. A
 // wait looks again after each tick.
@@ -74,6 +87,9 @@ export const clientOf = (dir: string, call: Call, tick: Effect.Effect<void>) => 
       }),
     list: asked(list),
     wait: (id: string, timeout: number) => asked(wait)({ execution: id, timeout }),
+    found: (id: string) => asked(get)({ execution: id }),
+    linesOf: (id: string, page: { readonly after?: number; readonly limit?: number } = {}) =>
+      asked(log)({ execution: id, ...page }),
     childOf: (parent: string) =>
       Effect.flatMap(asked(list)({}), (all) => {
         const child = all.find((each) => each.parent === parent);
@@ -120,13 +136,39 @@ export const sqlIn = (dir: string) => (statement: string) =>
     database.close();
   });
 
+type Row = Readonly<Record<string, unknown>>;
+
+const queryIn = (dir: string) => (query: string) =>
+  Effect.sync(() => {
+    const database = new Database(`${dir}/automation/automation.db`, { readonly: true });
+    const rows = database.query<Row, []>(query).all();
+    database.close();
+    return rows;
+  });
+
+// How many rows of each table of automation.db hold the text, in any column.
+const rowsIn = (dir: string) => (text: string) =>
+  Effect.gen(function* () {
+    const query = queryIn(dir);
+    const counts: Record<string, unknown> = {};
+    for (const { name } of yield* query("SELECT name FROM sqlite_master WHERE type = 'table'")) {
+      const columns = yield* query(`SELECT name FROM pragma_table_info('${String(name)}')`);
+      const holds = columns.map((column) => `instr("${String(column["name"])}", '${text}') > 0`);
+      const [row] = yield* query(
+        `SELECT count(*) AS count FROM "${String(name)}" WHERE ${holds.join(" OR ")}`,
+      );
+      if (row !== undefined && row["count"] !== 0) counts[String(name)] = row["count"];
+    }
+    return counts;
+  });
+
 export const tempDir = files((fs) => fs.makeTempDirectoryScoped({ prefix: "pico-automation-" }));
 
 type Services = Kernel | Uses<typeof KernelApi.name>;
 
 export const booted = (
   dir: string,
-  { off = [], groups = {}, odd, stuck = 0, ...options }: PicoOptions = {},
+  { off = [], groups = {}, retentionDays, odd, stuck = 0, ...options }: PicoOptions = {},
 ) =>
   Effect.gen(function* () {
     const ready = yield* Deferred.make<Context.Context<Services>>();
@@ -161,7 +203,10 @@ export const booted = (
         files((fs) =>
           Effect.as(fs.makeDirectory(`${dir}/${name}`, { recursive: true }), {
             definition,
-            settings: name === "automation" ? { groups } : {},
+            settings:
+              name === "automation"
+                ? { groups, ...(retentionDays === undefined ? {} : { retentionDays }) }
+                : {},
             paths: { data: `${dir}/${name}`, user: dir, homedir: dir },
           }),
         ),
@@ -171,8 +216,6 @@ export const booted = (
     const call: Call = (action, input) => Effect.provideContext(Kernel.call(action, input), own);
     return call;
   });
-
-const newYear = 1_767_283_200_000;
 
 // A directory to run pico on, one after another, on a clock the test moves.
 export const world = (from = newYear) =>
@@ -193,6 +236,8 @@ export const world = (from = newYear) =>
       // Time for what should not happen to happen.
       quiet: Effect.repeat(tick, { times: 30 }),
       sql: sqlIn(dir),
+      query: queryIn(dir),
+      rows: rowsIn(dir),
       // Answers once the engine and the crons run, and runs until its scope closes.
       pico: (options: PicoOptions = {}) =>
         Effect.gen(function* () {

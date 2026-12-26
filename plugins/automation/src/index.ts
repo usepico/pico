@@ -8,11 +8,12 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import { Hooks, KernelApi, Paths, Plugin } from "@usepico/kernel-api";
-import { AutomationApi } from "./api.ts";
+import { AutomationApi, defaultRetentionDays, logLimit } from "./api.ts";
 import { runCrons } from "./crons.ts";
 import { type Engine, openEngine } from "./engine.ts";
 import type { Registration } from "./registration.ts";
 import { accepted } from "./accepted.ts";
+import { runRetention, timeOf } from "./retention/retention.ts";
 import { openStore } from "./store.ts";
 
 interface Running {
@@ -24,6 +25,7 @@ const Settings = Schema.Struct({
   groups: Schema.optionalKey(
     Schema.Record(Schema.String, Schema.Int.check(Schema.isGreaterThan(0))),
   ),
+  retentionDays: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))),
 });
 
 const jsonSchema = (payload: Schema.Constraint) => {
@@ -35,7 +37,7 @@ const jsonSchema = (payload: Schema.Constraint) => {
 
 export const automation = Plugin.define(AutomationApi, {
   settings: Settings,
-  setup: ({ groups = {} }) =>
+  setup: ({ groups = {}, retentionDays = defaultRetentionDays }) =>
     Effect.gen(function* () {
       const scope = yield* Scope.Scope;
       const { sql, store } = yield* openStore(yield* Paths.data);
@@ -53,6 +55,7 @@ export const automation = Plugin.define(AutomationApi, {
         );
         const timed = [...registrations.values()].filter(({ crons }) => crons.length > 0);
         if (timed.length > 0) yield* Effect.forkIn(runCrons(store, engine, timed), scope);
+        yield* Effect.forkIn(runRetention(store, engine, retentionDays), scope);
         return { registrations, engine };
       }).pipe(
         Effect.tapCause((cause) => Effect.logError("pico/automation could not start", cause)),
@@ -80,6 +83,7 @@ export const automation = Plugin.define(AutomationApi, {
             Effect.gen(function* () {
               const pico = yield* Deferred.await(running);
               if ((yield* store.find(id)) !== undefined) return { _tag: "Duplicate" } as const;
+              if (yield* store.isExpired(timeOf(id))) return { _tag: "Expired" } as const;
               const registration = pico?.registrations.get(name);
               if (pico === undefined || registration === undefined)
                 return { _tag: "NoAutomation" } as const;
@@ -102,7 +106,7 @@ export const automation = Plugin.define(AutomationApi, {
               const isNew = yield* pico.engine.begin(
                 registration.workflow,
                 execution,
-                store.insert(execution, null),
+                store.insert(execution),
               );
               return { _tag: isNew ? "Started" : "Duplicate" } as const;
             }),
@@ -127,6 +131,13 @@ export const automation = Plugin.define(AutomationApi, {
                 Option.getOrElse(Option.flatten(answered), () => ({ _tag: "TimedOut" }) as const),
               ),
             ),
+        },
+        log: {
+          run: ({ execution, after = 0, limit = logLimit.default }) =>
+            Effect.map(store.log(execution, after, limit + 1), (lines) => ({
+              lines: lines.slice(0, limit),
+              more: lines.length > limit,
+            })),
         },
         interrupt: {
           run: ({ execution }) =>

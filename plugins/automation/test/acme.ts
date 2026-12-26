@@ -1,6 +1,7 @@
 // The plugins that register automations. They write what their bodies do to <user>/trace, one line
 // each, and a step named in <user>/hold-<step> waits until that file is gone.
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
+import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -391,6 +392,95 @@ const haltBody = () =>
     });
   });
 
+// Logs around and in a step, and after a sleep of 60 s.
+const Talk = Workflow.make("acme/ci/talk", named);
+
+const talkBody = () =>
+  Effect.gen(function* () {
+    yield* Effect.logInfo("a");
+    yield* Activity.make({
+      name: "speak",
+      execute: Effect.andThen(Effect.logWarning("b"), released("speak")),
+    });
+    yield* DurableClock.sleep({ name: "breath", duration: "60 seconds" });
+    yield* Effect.logInfo("c");
+  });
+
+// Logs from two branches that sleep, a retried step, an action, a compensation and a failure.
+const Chatter = Workflow.make("acme/ci/chatter", named);
+
+const chatterBody = ({ name }: typeof Chatter.payloadSchema.Type) =>
+  Effect.gen(function* () {
+    const branch = (seconds: number) =>
+      Effect.gen(function* () {
+        yield* Effect.logInfo("tick");
+        yield* DurableClock.sleep({ name: `for ${seconds}`, duration: `${seconds} seconds` });
+        yield* Effect.logInfo("tick", { seconds });
+      });
+    yield* Effect.all([branch(2), branch(4)], { concurrency: "unbounded" });
+    yield* Activity.make({
+      name: "fetch",
+      error: Schema.String,
+      execute: Effect.gen(function* () {
+        const attempt = yield* Activity.CurrentAttempt;
+        yield* Effect.logInfo(`try ${attempt}`);
+        yield* Effect.orDie(Actions.call(CiApi.actions.head, { repo: name }));
+        if (attempt === 1) return yield* Effect.fail("offline");
+      }),
+    }).pipe(
+      Activity.retry({ times: 1 }),
+      Effect.orDie,
+      Chatter.withCompensation(() => Effect.logInfo("undone")),
+    );
+    yield* Effect.logError("no disk", Cause.fail(new Error("ENOSPC")));
+    return yield* Effect.die(new Error("no disk"));
+  });
+
+// Logs what its payload says, and leaves a fiber behind that logs each second.
+const Echo = Workflow.make("acme/ci/echo", {
+  payload: { text: Schema.String },
+  idempotencyKey: ({ text }) => text,
+});
+
+const echoBody = ({ text }: typeof Echo.payloadSchema.Type) =>
+  Effect.gen(function* () {
+    yield* Effect.logInfo(text);
+    yield* Effect.forkDetach(
+      Effect.forever(Effect.andThen(Effect.sleep("1 second"), Effect.logInfo("still here"))),
+    );
+  });
+
+// Runs a child, and answers what it answered after a sleep of as many days as its payload says.
+const Linger = Workflow.make("acme/ci/linger", {
+  payload: { sha: Schema.String, days: Schema.Int },
+  idempotencyKey: ({ sha, days }) => `${sha} ${days}`,
+  success: Schema.String,
+});
+
+const lingerBody = ({ sha, days }: typeof Linger.payloadSchema.Type) =>
+  Effect.gen(function* () {
+    const answer = yield* Tests.execute({ sha });
+    yield* DurableClock.sleep({ name: "linger", duration: `${days} days` });
+    return answer;
+  });
+
+// Ends with its step, which wins a race against a sleep of as many days as its payload says.
+const Hurry = Workflow.make("acme/ci/hurry", {
+  payload: { days: Schema.Int },
+  idempotencyKey: ({ days }) => `${days}`,
+});
+
+const hurryBody = ({ days }: typeof Hurry.payloadSchema.Type) =>
+  Effect.raceFirst(
+    traced("hurry"),
+    DurableClock.sleep({ name: "limit", duration: `${days} days` }),
+  );
+
+const Hasten = Workflow.make("acme/ci/hasten", {
+  payload: { days: Schema.Int },
+  idempotencyKey: ({ days }) => `${days}`,
+});
+
 const Itself = Workflow.make("acme/ci/itself", named);
 
 const itselfBody = ({
@@ -448,10 +538,18 @@ export const ci = ({ crons = [], twice = false, asks }: CiOptions = {}) =>
         yield* Automation.define(Halt, haltBody, test);
         yield* Automation.define(Itself, itselfBody, test);
         yield* Automation.define(Unlinked, unlinkedBody, test);
+        yield* Automation.define(Talk, talkBody, test);
+        yield* Automation.define(Chatter, chatterBody, test);
+        yield* Automation.define(Echo, echoBody, test);
+        yield* Automation.define(Linger, lingerBody, test);
+        yield* Automation.define(Hurry, hurryBody, test);
+        yield* Automation.define(Hasten, (payload) => Hurry.execute(payload), test);
+        yield* Effect.logInfo("acme/ci is set up");
         return {
           head: {
             run: ({ repo }, call) =>
               trace(`head ${repo} for ${call.by}`).pipe(
+                Effect.andThen(Effect.logInfo("the action was called")),
                 Effect.andThen(released("head")),
                 Effect.as(`head-of-${repo}`),
               ),

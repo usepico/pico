@@ -1,0 +1,10 @@
+select = ['plugins/automation/**', '!plugins/automation/test/mutants/**']
+
+[[mutant]]
+id = 'automation: a body may call an action its plugin does not require [type]'
+file = 'plugins/automation/src/api.ts'
+find = 'Effect.context<Extract<R, PluginServices>>()'
+replace = 'Effect.context<never>()'
+catcher = { test = 'plugins/automation/test/types/define.type-test.ts', harness = 'typecheck', lines = [
+  '  // @ts-expect-error a body that calls an action of a plugin its own does not require',
+] }

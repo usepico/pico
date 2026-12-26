@@ -32,6 +32,7 @@
           "@effect/sql-sqlite-wasm",
           "@effect/vitest",
           "effect/cli",
+          "effect/cluster",
           "effect/crypto",
           "effect/encoding/Toml",
           "effect/FileSystem",
@@ -47,7 +48,8 @@
           "effect/socket",
           "effect/sql",
           "effect/Stdio",
-          "effect/ui"
+          "effect/ui",
+          "effect/workflow"
         ],
         "diagnosticSeverity": {
           "preferNamespaceImport": "error",

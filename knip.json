@@ -23,6 +23,7 @@
       ]
     },
     "plugins/*": { "entry": [] },
+    "plugins/automation": { "entry": ["test/host.ts"] },
     "plugins/files": { "entry": ["build/files.ts"] },
     "plugins/pi": { "entry": ["build/files.ts"] },
     "plugins/repl": { "entry": ["build/files.ts"] },

@@ -1,0 +1,555 @@
+select = ['plugins/automation/**', '!plugins/automation/test/mutants/**']
+
+[[mutant]]
+id = 'automation: the engine polls for due clocks every 10 seconds'
+file = 'plugins/automation/src/engine.ts'
+find = '''
+        entityMessagePollInterval: Duration.millis(500),
+'''
+replace = ''
+catcher = { test = 'plugins/automation/src/crash.test.ts', title = 'a DurableClock wakes at the time it was set for' }
+
+[[mutant]]
+id = 'automation: a stop waits 15 seconds for a running step'
+file = 'plugins/automation/src/engine.ts'
+find = '''
+        entityTerminationTimeout: Duration.seconds(1),
+'''
+replace = ''
+catcher = { test = 'plugins/automation/src/stop.test.ts', title = 'waits about a second for running steps, however many automations run them' }
+
+[[mutant]]
+id = 'automation: a stop waits for the steps of one automation after another'
+file = 'plugins/automation/src/engine.ts'
+find = 'Scope.fork(scope, "parallel")'
+replace = 'Scope.fork(scope, "sequential")'
+catcher = { test = 'plugins/automation/src/stop.test.ts', title = 'waits about a second for running steps, however many automations run them' }
+
+[[mutant]]
+id = 'automation: a short DurableClock starts again after a kill'
+file = 'plugins/automation/src/engine.ts'
+find = '''
+          Effect.provideService(DurableClock.InMemoryThreshold, Duration.zero),
+'''
+replace = ''
+catcher = { test = 'plugins/automation/src/crash.test.ts', title = 'a DurableClock wakes at the time it was set for' }
+
+[[mutant]]
+id = 'automation: an execution fails when its plugin is off for over a minute'
+file = 'plugins/automation/src/engine.ts'
+find = 'for (const { automation } of executions) yield* holdPlace(automation);'
+replace = ''
+catcher = { test = 'plugins/automation/src/plugin-off.test.ts', title = 'its executions stay running, for longer than Effect waits for a workflow, and go on when it is back' }
+
+[[mutant]]
+id = 'automation: a wait that a stop breaks off counts as the end of the child'
+file = 'plugins/automation/src/engine.ts'
+find = 'if (result._tag === "Complete") return yield* result.exit;'
+replace = 'return yield* result._tag === "Complete" ? result.exit : Effect.void;'
+catcher = { test = 'plugins/automation/src/stop.test.ts', title = 'leaves a compensation that waits for a sleeping child waiting' }
+
+[[mutant]]
+id = 'automation: an execution fails when Effect cannot save it for a moment'
+file = 'plugins/automation/src/engine.ts'
+find = '(reason.defect instanceof ClusterError.PersistenceError ||'
+replace = '(reason.defect === ClusterError.PersistenceError ||'
+catcher = { test = 'plugins/automation/src/recovery.test.ts', title = 'runs once it can' }
+
+[[mutant]]
+id = 'automation: an interrupt saved before Effect had the execution is lost'
+file = 'plugins/automation/src/engine.ts'
+find = 'if (yield* store.isInterrupting(id)) yield* effect.interrupt(workflow, id);'
+replace = ''
+catcher = { test = 'plugins/automation/src/recovery.test.ts', title = 'ends interrupted without a step or a child when it was interrupted by then' }
+
+[[mutant]]
+id = 'automation: an execution running at a kill does not go on'
+file = 'plugins/automation/src/engine.ts'
+find = 'if (registration !== undefined) yield* follow(registration.workflow, id, payload);'
+replace = 'if (registration === undefined) yield* follow(placeholder(automation), id, payload);'
+catcher = { test = 'plugins/automation/src/crash.test.ts', title = 'a step it cut runs again and its execution ends, after 12 executions ended; the step done before does not run again' }
+
+[[mutant]]
+id = 'automation: a detached child stops with its parent'
+file = 'plugins/automation/src/engine.ts'
+find = 'parent: detached ? null : parent.executionId,'
+replace = 'parent: parent.executionId,'
+catcher = { test = 'plugins/automation/src/interrupt.test.ts', title = 'a child started without waiting stops with its parent, and a detached one goes on' }
+
+[[mutant]]
+id = 'automation: an interrupted parent starts a child'
+file = 'plugins/automation/src/engine.ts'
+find = 'store.insert(execution, compensating ? null : parent.executionId)'
+replace = 'store.insert(execution, null)'
+catcher = { test = 'plugins/automation/src/recovery.test.ts', title = 'ends interrupted without a step or a child when it was interrupted by then' }
+
+[[mutant]]
+id = 'automation: a compensation of an interrupted execution starts no child'
+file = 'plugins/automation/src/engine.ts'
+find = 'store.insert(execution, compensating ? null : parent.executionId)'
+replace = 'store.insert(execution, parent.executionId)'
+catcher = { test = 'plugins/automation/src/interrupt.test.ts', title = 'a compensation that runs a child finishes it, also when an interrupt comes again' }
+
+[[mutant]]
+id = 'automation: a compensation does not wait for its child in place'
+file = 'plugins/automation/src/engine.ts'
+find = '''
+        if (compensating)
+'''
+replace = '''
+        if (compensating && id === "")
+'''
+catcher = { test = 'plugins/automation/src/execution.test.ts', title = 'runs a child to undo a step of a run that failed, without running the body again' }
+
+[[mutant]]
+id = 'automation: waiting for a child cuts the step beside it'
+file = 'plugins/automation/src/engine.ts'
+find = '''
+          isSuspended,
+        );
+'''
+replace = '''
+          () => false,
+        );
+'''
+catcher = { test = 'plugins/automation/src/execution.test.ts', title = 'waits for a child without cutting a step it runs beside it' }
+
+[[mutant]]
+id = 'automation: a child interrupted on its own leaves its parent waiting'
+file = 'plugins/automation/src/engine.ts'
+find = '!compensating && (yield* retried(store.isInterrupting(parent.executionId)))'
+replace = '!compensating'
+catcher = { test = 'plugins/automation/src/interrupt.test.ts', title = 'a child interrupted on its own fails its parent with a message that names it' }
+
+[[mutant]]
+id = 'automation: an interrupted execution runs new steps'
+file = 'plugins/automation/src/engine.ts'
+find = '!compensating && (yield* store.isInterrupting(instance.executionId))'
+replace = 'false'
+catcher = { test = 'plugins/automation/src/recovery.test.ts', title = 'ends interrupted without a step or a child when it was interrupted by then' }
+
+[[mutant]]
+id = 'automation: an interrupt during the undoing of a failure replays it forever'
+file = 'plugins/automation/src/engine.ts'
+find = 'interrupted: instance.interrupted || compensating'
+replace = 'interrupted: instance.interrupted'
+catcher = { test = 'plugins/automation/src/interrupt.test.ts', title = 'an execution that already undoes a failure finishes that once and stays failed' }
+
+[[mutant]]
+id = 'automation: a step in progress goes on after an interrupt'
+file = 'plugins/automation/src/engine.ts'
+find = 'effect.interruptUnsafe(registration.workflow, id)'
+replace = 'effect.interrupt(registration.workflow, id)'
+catcher = { test = 'plugins/automation/src/interrupt.test.ts', title = "a parent and the child it waits for both end interrupted: the child's step stops, the parent's compensation runs once, and other executions go on" }
+
+[[mutant]]
+id = 'automation: a step is recorded without its end'
+file = 'plugins/automation/src/engine.ts'
+find = '''
+          yield* store.endStep(key, end, yield* Clock.currentTimeMillis);
+'''
+replace = '''
+          void end;
+'''
+catcher = { test = 'plugins/automation/src/execution.test.ts', title = 'shows how it failed, and each attempt of a step that was retried' }
+
+[[mutant]]
+id = 'automation: a step is not recorded'
+file = 'plugins/automation/src/engine.ts'
+find = 'if (!stopping) yield* store.startStep(key, yield* Clock.currentTimeMillis);'
+replace = ''
+catcher = { test = 'plugins/automation/src/execution.test.ts', title = "runs its steps as the plugin that registered it, and another plugin's automation as a child execution" }
+
+[[mutant]]
+id = 'automation: an execution has no child of another plugin on record'
+file = 'plugins/automation/src/engine.ts'
+find = '''
+      execute: child as EffectEngine["execute"],
+'''
+replace = ''
+catcher = { test = 'plugins/automation/src/execution.test.ts', title = "runs its steps as the plugin that registered it, and another plugin's automation as a child execution" }
+
+[[mutant]]
+id = 'automation: an interrupt stays with the execution it names'
+file = 'plugins/automation/src/store.ts'
+find = 'JOIN tree ON child.parent = tree.id'
+replace = 'JOIN tree ON child.parent = tree.id AND depth < 0'
+catcher = { test = 'plugins/automation/src/interrupt.test.ts', title = "a parent and the child it waits for both end interrupted: the child's step stops, the parent's compensation runs once, and other executions go on" }
+
+[[mutant]]
+id = 'automation: an interrupt cuts the child that undoes a step'
+file = 'plugins/automation/src/store.ts'
+find = '''
+              WHERE child.compensates = 0
+'''
+replace = ''
+catcher = { test = 'plugins/automation/src/interrupt.test.ts', title = 'a child that undoes a step of a failed execution finishes' }
+
+[[mutant]]
+id = 'automation: a cron run that was not saved counts as done'
+file = 'plugins/automation/src/store.ts'
+find = '''
+      atomically(
+        Effect.andThen(
+          recordDue('''
+replace = '''
+      Effect.orDie(
+        Effect.andThen(
+          recordDue('''
+catcher = { test = 'plugins/automation/src/crons.test.ts', title = 'whose run could not be saved runs within a minute, or when pico starts again' }
+
+[[mutant]]
+id = 'automation: a cron runs again while its last run goes on'
+file = 'plugins/automation/src/store.ts'
+find = '''
+AND status = 'running' AND instr(id, '@') > 0'''
+replace = '''
+AND status = 'running' AND instr(id, '@') > 99'''
+catcher = { test = 'plugins/automation/src/crons.test.ts', title = 'skips a due time while its run before that has not ended, and runs at the next' }
+
+[[mutant]]
+id = 'automation: list shows the oldest executions first'
+file = 'plugins/automation/src/store.ts'
+find = 'ORDER BY rowid DESC LIMIT'
+replace = 'ORDER BY rowid LIMIT'
+catcher = { test = 'plugins/automation/src/execution.test.ts', title = 'starts once for an id, and again for a new id with the same payload' }
+
+[[mutant]]
+id = 'automation: list shows every automation when asked for one'
+file = 'plugins/automation/src/store.ts'
+find = 'sql`WHERE automation = ${automation}`}'
+replace = 'sql`WHERE automation <> ${automation}`}'
+catcher = { test = 'plugins/automation/src/execution.test.ts', title = 'starts once for an id, and again for a new id with the same payload' }
+
+[[mutant]]
+id = 'automation: a cut step stays running once its execution ended'
+file = 'plugins/automation/src/store.ts'
+find = '''
+UPDATE steps SET status = 'interrupted', ended = ${at}'''
+replace = 'UPDATE steps SET ended = ${at}'
+catcher = { test = 'plugins/automation/src/interrupt.test.ts', title = "a parent and the child it waits for both end interrupted: the child's step stops, the parent's compensation runs once, and other executions go on" }
+
+[[mutant]]
+id = 'automation: a cron misses a due time that is now'
+file = 'plugins/automation/src/crons.ts'
+find = 'now + 1)'
+replace = 'now)'
+catcher = { test = 'plugins/automation/src/crons.test.ts', title = 'runs its automation once at each due time after it was registered, and not again after a restart in that minute' }
+
+[[mutant]]
+id = 'automation: a cron runs for a due time it ran for'
+file = 'plugins/automation/src/crons.ts'
+find = 'due.getTime() > after'
+replace = 'due.getTime() > 0'
+catcher = { test = 'plugins/automation/src/crons.test.ts', title = 'skips a due time while its run before that has not ended, and runs at the next' }
+
+[[mutant]]
+id = 'automation: a new cron runs for a time before it was registered'
+file = 'plugins/automation/src/crons.ts'
+find = 'store.countsFrom(automation, opened)'
+replace = 'store.countsFrom(automation, 0)'
+catcher = { test = 'plugins/automation/src/crons.test.ts', title = 'runs its automation once at each due time after it was registered, and not again after a restart in that minute' }
+
+[[mutant]]
+id = 'automation: a cron runs for the earliest of two due times'
+file = 'plugins/automation/src/crons.ts'
+find = 'b.due.getTime() - a.due.getTime()'
+replace = 'a.due.getTime() - b.due.getTime()'
+catcher = { test = 'plugins/automation/src/crons.test.ts', title = 'gives its payload the due time, and runs once for crons due together and for the later of two it missed' }
+
+[[mutant]]
+id = 'automation: a due time whose payload threw comes again'
+file = 'plugins/automation/src/crons.ts'
+find = '.pipe(Effect.onError(() => store.recordDue(automation, next.due.getTime())))'
+replace = ''
+catcher = { test = 'plugins/automation/src/crons.test.ts', title = 'whose payload throws skips that due time and runs at the next' }
+
+[[mutant]]
+id = 'automation: a cron loop ends when one run could not start'
+file = 'plugins/automation/src/crons.ts'
+find = '''
+        Effect.catchCause((cause) =>
+          Effect.logError(`the cron run of ${registration.workflow._tag} did not start`, cause),
+        ),
+'''
+replace = ''
+catcher = { test = 'plugins/automation/src/crons.test.ts', title = 'whose payload throws skips that due time and runs at the next' }
+
+[[mutant]]
+id = 'automation: a cron payload does not get the due time'
+file = 'plugins/automation/src/crons.ts'
+find = 'next.payload(new Date(next.due))'
+replace = 'next.payload(new Date(0))'
+catcher = { test = 'plugins/automation/src/crons.test.ts', title = 'gives its payload the due time, and runs once for crons due together and for the later of two it missed' }
+
+[[mutant]]
+id = 'automation: a bad cron expression registers'
+file = 'plugins/automation/src/accepted.ts'
+find = 'if (expression !== undefined)'
+replace = 'if (expression === "")'
+catcher = { test = 'plugins/automation/src/registration.test.ts', title = 'whose cron expression does not parse or never comes due is logged by name, and the other automations run' }
+
+[[mutant]]
+id = 'automation: an expression that never comes due registers'
+file = 'plugins/automation/src/accepted.ts'
+find = 'Cron.next(Cron.parseUnsafe(expression));'
+replace = 'Cron.parseUnsafe(expression);'
+catcher = { test = 'plugins/automation/src/registration.test.ts', title = 'whose cron expression does not parse or never comes due is logged by name, and the other automations run' }
+
+[[mutant]]
+id = 'automation: a second registration replaces the first'
+file = 'plugins/automation/src/accepted.ts'
+find = 'else if (registrations.has(automation))'
+replace = 'else if (automation === "")'
+catcher = { test = 'plugins/automation/src/registration.test.ts', title = 'of a name that is taken is logged by name, and the first one runs' }
+
+[[mutant]]
+id = 'automation: a body calls actions as pico/automation'
+file = 'plugins/automation/src/api.ts'
+find = 'Effect.provideContext(run(payload, execution), own)'
+replace = 'run(payload, execution)'
+catcher = { test = 'plugins/automation/src/execution.test.ts', title = "runs its steps as the plugin that registered it, and another plugin's automation as a child execution" }
+
+[[mutant]]
+id = 'automation: the engine runs without an automation'
+file = 'plugins/automation/src/index.ts'
+find = '''
+        if (registrations.size === 0) return undefined;
+'''
+replace = ''
+catcher = { test = 'plugins/automation/src/registration.test.ts', title = 'waits for no time when no automation is registered' }
+
+[[mutant]]
+id = 'automation: start saves a payload the workflow refuses'
+file = 'plugins/automation/src/index.ts'
+find = 'Effect.mapError(({ message }) => ActionFailed.failed(message))'
+replace = 'Effect.ignore'
+catcher = { test = 'plugins/automation/src/execution.test.ts', title = 'does not start for an automation nobody registered or a payload it refuses' }
+
+[[mutant]]
+id = 'automation: an interrupt that was saved answers that the execution ended'
+file = 'plugins/automation/src/index.ts'
+find = 'if (asked.length > 0) return'
+replace = 'if (asked.length > 0 && (yield* store.find(execution))?.status === "running") return'
+catcher = { test = 'plugins/automation/src/interrupt.test.ts', title = 'answers Interrupting for one that ends right after its interrupt was saved' }
+
+[[mutant]]
+id = 'automation: an interrupt that was not saved answers Interrupting'
+file = 'plugins/automation/src/index.ts'
+find = 'if (asked.length > 0) return'
+replace = 'if (asked.length > 0 || (yield* store.find(execution))?.status === "running") return'
+catcher = { test = 'plugins/automation/src/interrupt.test.ts', title = 'answers Interrupting only when it stops the execution that starts beside it' }
+
+[[mutant]]
+id = 'automation: an interrupt marks the execution and does not reach the engine'
+file = 'plugins/automation/src/index.ts'
+find = 'yield* pico?.engine.interrupt(asked) ?? Effect.void;'
+replace = 'void asked;'
+catcher = { test = 'plugins/automation/src/interrupt.test.ts', title = "a parent and the child it waits for both end interrupted: the child's step stops, the parent's compensation runs once, and other executions go on" }
+
+[[mutant]]
+id = 'automation: a refused payload says nothing'
+file = 'plugins/automation/src/end.ts'
+find = '''
+          .map(({ message }) => message)
+          .join("; ")'''
+replace = '''
+          .map(() => "failed")
+          .join("; ")'''
+catcher = { test = 'plugins/automation/src/execution.test.ts', title = 'shows how it failed, and each attempt of a step that was retried' }
+
+[[mutant]]
+id = 'automation: an id that was started starts again'
+file = 'plugins/automation/src/index.ts'
+find = 'return { _tag: "Duplicate" } as const;'
+replace = 'return { _tag: "Started" } as const;'
+catcher = { test = 'plugins/automation/src/execution.test.ts', title = 'starts once for an id, and again for a new id with the same payload' }
+
+[[mutant]]
+id = 'automation: two executions of one millisecond are listed by id'
+file = 'plugins/automation/src/store.ts'
+find = 'ORDER BY rowid DESC'
+replace = 'ORDER BY started DESC, id DESC'
+catcher = { test = 'plugins/automation/src/execution.test.ts', title = 'is listed newest first, also among those that started in one millisecond' }
+
+[[mutant]]
+id = 'automation: a write of the record that fails for a moment fails the execution'
+file = 'plugins/automation/src/engine.ts'
+find = 'reason.defect instanceof SqlError.SqlError'
+replace = 'reason.defect === SqlError.SqlError'
+catcher = { test = 'plugins/automation/src/recovery.test.ts', title = 'goes on once it can save the start of a step' }
+
+[[mutant]]
+id = 'automation: an end that could not be recorded is lost'
+file = 'plugins/automation/src/engine.ts'
+find = 'yield* retried(store.end(id, end, at));'
+replace = 'yield* store.end(id, end, at);'
+catcher = { test = 'plugins/automation/src/recovery.test.ts', title = 'goes on once it can save its end' }
+
+[[mutant]]
+id = 'automation: a storage failure in a compensation holds up a stop'
+file = 'plugins/automation/src/engine.ts'
+find = '''
+        scope.state._tag === "Closed"
+'''
+replace = '''
+        scope.state._tag === "Empty"
+'''
+catcher = { test = 'plugins/automation/src/recovery.test.ts', title = 'does not hold up a stop of pico, also in a compensation, and goes on after it' }
+
+[[mutant]]
+id = 'automation: a child of an absent automation fails after a minute'
+file = 'plugins/automation/src/engine.ts'
+find = 'yield* holdPlace(workflow._tag);'
+replace = ''
+catcher = { test = 'plugins/automation/src/plugin-off.test.ts', title = 'a child of it waits, also in a compensation, and runs when it is back' }
+
+[[mutant]]
+id = 'automation: a placeholder decides the schemas of its automation'
+file = 'plugins/automation/src/engine.ts'
+find = '''
+        return absent
+'''
+replace = '''
+        return effect
+'''
+catcher = { test = 'plugins/automation/src/plugin-off.test.ts', title = 'a child of it that ended still answers its result' }
+
+[[mutant]]
+id = 'automation: an execution waits for itself'
+file = 'plugins/automation/src/engine.ts'
+find = 'if (!discard && id === parent.executionId)'
+replace = 'if (id === "")'
+catcher = { test = 'plugins/automation/src/execution.test.ts', title = 'fails when it waits for itself or for a child it detached, and starts no child' }
+
+[[mutant]]
+id = 'automation: an execution waits for a child it detached'
+file = 'plugins/automation/src/engine.ts'
+find = 'if (detached && !discard)'
+replace = 'if (id === "")'
+catcher = { test = 'plugins/automation/src/execution.test.ts', title = 'fails when it waits for itself or for a child it detached, and starts no child' }
+
+[[mutant]]
+id = 'automation: a due time pico was off at before the first run is lost'
+file = 'plugins/automation/src/store.ts'
+find = 'DO UPDATE SET due = due RETURNING'
+replace = 'DO UPDATE SET due = max(due, excluded.due) RETURNING'
+catcher = { test = 'plugins/automation/src/crons.test.ts', title = 'runs for a due time pico was off at before its first run, once per start' }
+
+[[mutant]]
+id = 'automation: a cron payload moves the recorded due time'
+file = 'plugins/automation/src/crons.ts'
+find = 'next.payload(new Date(next.due))'
+replace = 'next.payload(next.due)'
+catcher = { test = 'plugins/automation/src/crons.test.ts', title = 'gives its payload the due time, and runs once for crons due together and for the later of two it missed' }
+
+[[mutant]]
+id = 'automation: the record takes an id twice'
+file = 'plugins/automation/src/migrations/0001-automation.ts'
+find = 'id TEXT PRIMARY KEY'
+replace = 'id TEXT'
+catcher = { test = 'plugins/automation/src/execution.test.ts', title = 'starts once for an id, and again for a new id with the same payload' }
+
+[[mutant]]
+id = 'automation: a value that Workflow.make did not make counts as a workflow'
+file = 'plugins/automation/src/registration.ts'
+find = 'Predicate.hasProperty(value, brand)'
+replace = 'Predicate.hasProperty(value, "_tag")'
+catcher = { test = 'plugins/automation/src/registration.test.ts', title = 'whose workflow is none is dropped, and the other automations run' }
+
+[[mutant]]
+id = 'automation: a result that Effect could not save leaves its execution running until a restart'
+file = 'plugins/automation/src/engine.ts'
+find = 'retried(Effect.orDie(storage.saveReply(reply)))'
+replace = 'Effect.orDie(storage.saveReply(reply))'
+catcher = { test = 'plugins/automation/src/recovery.test.ts', title = "goes on once it can save a result in Effect's tables, and warns once" }
+
+[[mutant]]
+id = 'automation: the environment decides the settings of the cluster'
+file = 'plugins/automation/src/engine.ts'
+find = 'ShardingConfig.layer({'
+replace = 'ShardingConfig.layerFromEnv({'
+catcher = { test = 'plugins/automation/src/registration.test.ts', title = "starts whatever the environment says of a port" }
+
+[[mutant]]
+id = 'automation: each try to use a database that is out of service is logged'
+file = 'plugins/automation/src/engine.ts'
+find = 'Effect.catchCauseIf(effect, isStorageFailure, () => again)'
+replace = 'retried(effect)'
+catcher = { test = 'plugins/automation/src/recovery.test.ts', title = "goes on once it can save the start of a step, and warns once" }
+
+[[mutant]]
+id = 'automation: a wait for the database is silent'
+file = 'plugins/automation/src/engine.ts'
+find = 'Effect.logWarning("pico/automation cannot use its database, retrying", cause)'
+replace = 'Effect.logDebug("pico/automation cannot use its database, retrying", cause)'
+catcher = { test = 'plugins/automation/src/recovery.test.ts', title = "goes on once it can save the start of a step, and warns once" }
+
+[[mutant]]
+id = 'automation: a wait for the database in a run does not name the execution'
+file = 'plugins/automation/src/engine.ts'
+find = 'Effect.annotateLogs(run(payload, id), "execution", id)'
+replace = 'run(payload, id)'
+catcher = { test = 'plugins/automation/src/recovery.test.ts', title = "goes on once it can read whether it was interrupted; an action fails meanwhile" }
+
+[[mutant]]
+id = 'automation: an Activity that compensates starts no child for an interrupted execution'
+file = 'plugins/automation/src/engine.ts'
+find = 'inActivity || scope'
+replace = 'scope'
+catcher = { test = 'plugins/automation/src/interrupt.test.ts', title = "a compensation that runs a child in an Activity finishes it" }
+
+[[mutant]]
+id = 'automation: executions stop for good when they could not be read at start'
+file = 'plugins/automation/src/engine.ts'
+find = 'yield* retried(store.running)'
+replace = 'yield* store.running'
+catcher = { test = 'plugins/automation/src/recovery.test.ts', title = "goes on once pico can read it" }
+
+[[mutant]]
+id = 'automation: a cron counts from when its start could be saved'
+file = 'plugins/automation/src/crons.ts'
+find = 'store.countsFrom(automation, opened)'
+replace = 'store.countsFrom(automation, now)'
+catcher = { test = 'plugins/automation/src/crons.test.ts', title = "counts from when pico started, also when that is saved after a due time" }
+
+[[mutant]]
+id = 'automation: handlers that never answer keep the engine from starting'
+file = 'plugins/automation/src/index.ts'
+find = '() => open.pipe(Scope.provide(scope), Deferred.into(running), Effect.forkIn(scope))'
+replace = '() => open.pipe(Scope.provide(scope), Deferred.into(running))'
+catcher = { test = 'plugins/automation/src/registration.test.ts', title = "starts without the handlers that never answer, however long they take together" }
+
+[[mutant]]
+id = 'automation: an execution that waits for a child takes it over'
+file = 'plugins/automation/src/store.ts'
+find = 'ON CONFLICT (id) DO NOTHING'
+replace = 'ON CONFLICT (id) DO UPDATE SET parent = excluded.parent'
+catcher = { test = 'plugins/automation/src/interrupt.test.ts', title = "an execution that waits for a child another one started leaves the child running" }
+
+[[mutant]]
+id = 'automation: the child that undoes an interrupted execution stops at a restart'
+file = 'plugins/automation/src/engine.ts'
+find = '''
+            interrupted: false,
+'''
+replace = '''
+            interrupted: compensating,
+'''
+catcher = { test = 'plugins/automation/src/crash.test.ts', title = 'the undoing of an interrupted execution that sleeps in its child finishes' }
+
+[[mutant]]
+id = 'automation: a sleeping child stops with an execution that did not start it'
+file = 'plugins/automation/src/engine.ts'
+find = '''
+        yield* effect.execute(workflow, { executionId: id, payload, discard: true, detached }).pipe(
+          Effect.provideService(WorkflowEngine.WorkflowInstance, {
+            ...parent,
+            interrupted: false,
+          }),
+        );
+'''
+replace = '''
+        yield* effect.execute(workflow, { executionId: id, payload, discard: true, detached });
+'''
+catcher = { test = 'plugins/automation/src/interrupt.test.ts', title = 'an execution that waits for a sleeping child another one started leaves it asleep' }

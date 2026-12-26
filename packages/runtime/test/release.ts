@@ -35,22 +35,26 @@ export const runtimeOf = (release: string, ...flags: ReadonlyArray<string>) => [
 ];
 
 export const sharedRelease = () => {
-  let dir = "";
+  let dir: string | undefined;
   const runFs = <A, E>(effect: Effect.Effect<A, E, FileSystem.FileSystem>) =>
     Effect.runPromise(Effect.provide(effect, BunFileSystem.layer));
   beforeAll(async () => {
-    dir = await runFs(
+    await runFs(
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
-        const root = yield* fs.realPath(yield* fs.makeTempDirectory({ prefix: "pico-release-" }));
-        yield* builtRelease(root, `${root}/built`);
-        yield* fs.rename(`${root}/built`, `${root}/release`);
-        return root;
+        dir = yield* fs.realPath(yield* fs.makeTempDirectory({ prefix: "pico-release-" }));
+        // Shorter than the hook's own limit, which would leave release.ts running.
+        yield* builtRelease(dir, `${dir}/built`).pipe(Effect.timeout("110 seconds"));
+        yield* fs.rename(`${dir}/built`, `${dir}/release`);
       }),
     );
   }, 120_000);
-  afterAll(() =>
-    runFs(Effect.flatMap(FileSystem.FileSystem, (fs) => fs.remove(dir, { recursive: true }))),
-  );
+  afterAll(async () => {
+    const root = dir;
+    if (root !== undefined)
+      await runFs(
+        Effect.flatMap(FileSystem.FileSystem, (fs) => fs.remove(root, { recursive: true })),
+      );
+  });
   return () => `${dir}/release`;
 };

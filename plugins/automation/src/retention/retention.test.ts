@@ -40,6 +40,12 @@ const during = <A>(its: World, use: (client: Client) => Effect.Effect<A>) =>
 const runs = (id: string) => (client: Client) =>
   Effect.tap(client.start(id, "acme/ci/hurry", { days: 1 }), client.ended(id));
 
+// Moves the clock on until the execution has ended, however late it went to sleep.
+const sleepsOut = (its: World, { execution }: Client, id: string) =>
+  Effect.repeat(sleepFor(its, minute), {
+    until: () => Effect.map(execution(id), ({ ended }) => ended !== null),
+  });
+
 const count = (lines: ReadonlyArray<string>, line: string) =>
   lines.filter((each) => each === line).length;
 
@@ -330,13 +336,11 @@ describe("the id of a deleted execution", () => {
       const its = yield* world();
       const id = nth(1);
       const between = [2, 3].map((n) => idAt(its.now() + 30_000, n));
-      yield* during(its, ({ start, ended }) =>
-        Effect.gen(function* () {
-          yield* start(id, "acme/ci/nap", { seconds: 60 });
-          yield* its.quiet;
-          yield* sleepFor(its, minute);
-          yield* ended(id);
-        }),
+      yield* during(its, (client) =>
+        Effect.andThen(
+          client.start(id, "acme/ci/nap", { seconds: 60 }),
+          sleepsOut(its, client, id),
+        ),
       );
       yield* its.moveTo(its.now() + 95 * day);
       const answers = [];
@@ -395,12 +399,11 @@ describe("the id of a deleted execution", () => {
       const its = yield* world();
       const id = nth(1);
       const right = its.now() + minute;
-      yield* during(its, ({ start, ended }) =>
+      yield* during(its, (client) =>
         Effect.gen(function* () {
-          yield* start(id, "acme/ci/nap", { seconds: 60 });
-          yield* its.quiet;
+          yield* client.start(id, "acme/ci/nap", { seconds: 60 });
           yield* sleepFor(its, 2 * day);
-          yield* ended(id);
+          yield* sleepsOut(its, client, id);
         }),
       );
       yield* its.moveTo(right + 4 * day);
@@ -447,8 +450,9 @@ describe("a cron automation", () => {
   it.effect("holds up no id once its runs and their children are deleted", () =>
     Effect.gen(function* () {
       const its = yield* world();
-      const { list, ended, start } = yield* its.pico(options);
+      const { list, ended, start, until } = yield* its.pico(options);
       yield* sleepFor(its, 35 * day);
+      yield* until("run-tests head-of-a ends");
       const ran = yield* list({});
       for (const { id } of ran) yield* ended(id);
       yield* sleepFor(its, 10 * day);

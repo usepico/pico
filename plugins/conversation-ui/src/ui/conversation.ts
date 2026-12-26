@@ -10,11 +10,12 @@ import * as Html from "effect/ui/html/Html";
 import { Composer } from "@usepico/composer-ui/api";
 import { SessionId } from "@usepico/transcript/api";
 import { Drafts, EntriesFailed, Layout } from "@usepico/ui/client";
-import { Conversation, ConversationUi, Row } from "../api.ts";
+import { WorkspaceId } from "@usepico/workspaces/api";
+import { Conversation, ConversationUi, NewWorkspace, Row } from "../api.ts";
 import { seedRows } from "../rows.ts";
 import styles from "./conversation.module.css";
 import { HeldEntries } from "./held-entries.ts";
-import { NewHeading, WorkspaceChoice } from "./new-page.ts";
+import { Choose, NewHeading, WorkspaceChoice } from "./new-page.ts";
 import { Page, PageOf } from "./page.ts";
 import { RowListView } from "./row-list.ts";
 
@@ -47,31 +48,45 @@ export const restore = Restore.toLayer(
   ),
 );
 
-const ConversationMessage = UiSchema.TaggedEnum({ ClickedUndo: {}, Restored: {} });
+const ConversationMessage = UiSchema.TaggedEnum({
+  ClickedUndo: {},
+  AskedForNewWorkspace: {},
+  ClosedNewWorkspace: {},
+  CreatedWorkspace: { workspace: WorkspaceId },
+  Ready: {},
+});
 
 export const ConversationView = Html.component({
   name: "Conversation",
   props: Conversation.props,
-  model: Schema.Struct({}),
+  model: Schema.Struct({ creating: Schema.Boolean }),
   message: ConversationMessage,
   queries: {
     rows: { query: Rows, args: ($) => ({ session: $.props.session }) },
     page: { query: PageOf, args: ($) => ({ session: $.props.session }) },
   },
 }).make({
-  init: () => ({}),
+  init: () => ({ creating: false }),
   update: {
     ClickedUndo: ($) =>
       $.run(
         Restore.make({ session: $.props.session }).pipe(
-          Command.map(() => ConversationMessage.Restored()),
+          Command.map(() => ConversationMessage.Ready()),
+        ),
+      ),
+    AskedForNewWorkspace: ($) => $.set({ creating: true }),
+    ClosedNewWorkspace: ($) => $.set({ creating: false }),
+    CreatedWorkspace: ($, { workspace }) =>
+      $.set({ creating: false }).run(
+        Choose.make({ session: $.props.session, workspace }).pipe(
+          Command.map(() => ConversationMessage.Ready()),
         ),
       ),
     // The tab is there, so this only gives the focus to its message field, as opening the draft does.
-    Restored: ($) =>
+    Ready: ($) =>
       $.run(Layout.open(Conversation, { session: $.props.session }, { where: "replace" })),
   },
-  view: (h) => {
+  view: (h, { creating }) => {
     const { session } = h.props;
     const { rows } = h.queries;
     const page = AsyncResult.getOrElse(h.queries.page, () => Page.Session());
@@ -121,7 +136,22 @@ export const ConversationView = Html.component({
             fallback: () => status("The message field is not available"),
           }),
         page._tag === "New" &&
-          WorkspaceChoice(h, { key: "workspace", props: { session, workspace: page.workspace } }),
+          WorkspaceChoice(h, {
+            key: "workspace",
+            props: { session, workspace: page.workspace },
+            onEmit: () => ConversationMessage.AskedForNewWorkspace(),
+          }),
+        // Beside the page, so that what the user typed stays when the page changes under the form.
+        creating &&
+          NewWorkspace.render(h, {
+            key: "new-workspace",
+            props: {},
+            onEmit: {
+              Created: ({ workspace }) => ConversationMessage.CreatedWorkspace({ workspace }),
+              Closed: () => ConversationMessage.ClosedNewWorkspace(),
+            },
+            fallback: () => status("The form for a new workspace is not available"),
+          }),
       );
   },
 });

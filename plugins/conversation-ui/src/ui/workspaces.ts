@@ -1,0 +1,69 @@
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as PubSub from "effect/PubSub";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
+import * as Command from "effect/ui/Command";
+import * as Query from "effect/ui/Query";
+import { Daemon, type DaemonFailed } from "@usepico/ui/client";
+import { Workspace, WorkspaceId, WorkspacesApi } from "@usepico/workspaces/api";
+
+type List = ReadonlyArray<Workspace>;
+
+export class Workspaces extends Query.StreamService<Workspaces>()(
+  "pico/conversation-ui/Workspaces",
+  { success: Schema.Array(Workspace), error: Schema.String, persist: true },
+) {}
+
+export class CreateWorkspace extends Command.Service<CreateWorkspace>()(
+  "pico/conversation-ui/CreateWorkspace",
+  {
+    args: { name: Schema.String, projects: Schema.Array(Schema.String) },
+    success: WorkspaceId,
+    error: Schema.String,
+  },
+) {}
+
+const notCreated = (failed: DaemonFailed) => {
+  if (failed.mayHaveRun)
+    return "pico did not answer, so the workspace may or may not have been created. Look for it in the list of workspaces before you create it again.";
+  return failed._tag === "Offline"
+    ? `pico is not reachable, so nothing was created: ${failed.reason}. Try again once it is running.`
+    : `The workspace could not be created: ${failed.message}`;
+};
+
+// A workspace this window made is in the list from the answer that it was made until the next list of pico,
+// which can be a moment later or come only with the next connection.
+export const workspaces = Layer.unwrap(
+  Effect.gen(function* () {
+    const daemon = yield* Daemon;
+    const made = yield* PubSub.unbounded<Workspace>();
+    const lists = daemon.subscribe(WorkspacesApi.actions.watch, {}).pipe(
+      Stream.mapError((failed) => (failed._tag === "Failed" ? failed.message : failed.reason)),
+      Stream.map((list) => () => list),
+    );
+    const additions = Stream.fromPubSub(made).pipe(
+      Stream.map((workspace) => (list: List) => [
+        ...list.filter(({ id }) => id !== workspace.id),
+        workspace,
+      ]),
+    );
+    return Layer.merge(
+      Workspaces.toLayer(() =>
+        Stream.merge(lists, additions).pipe(
+          Stream.scan(
+            (): List => [],
+            (list, change) => change(list),
+          ),
+          Stream.drop(1),
+        ),
+      ),
+      CreateWorkspace.toLayer(({ name, projects }) =>
+        daemon.call(WorkspacesApi.actions.create, { name, projects }).pipe(
+          Effect.tap(({ id }) => PubSub.publish(made, { id, name, projects, archived: false })),
+          Effect.mapBoth({ onSuccess: ({ id }) => id, onFailure: notCreated }),
+        ),
+      ),
+    );
+  }),
+);

@@ -49,7 +49,7 @@ export type ReadMessage = typeof ReadMessage.Type;
 
 export const HistoryApi = Plugin.api("pico/history", {
   actions: {
-    search: Action.query({
+    search: Action.define({
       description: [
         "Search what was said in every session: the messages users sent and the text the assistant wrote, without tool calls, tool results or thinking.",
         "A message matches when it holds every word of query. A word also matches longer words it starts, so compaction finds compactions; Chinese, Japanese and Korean match exactly as written, from one character up. Nothing in query is an operator: AND, OR and NEAR are words like any other, and symbols such as quotes, * and - are not searched for. Words that a symbol joins, as in tool-call, must stand next to each other in a message.",
@@ -80,7 +80,7 @@ export const HistoryApi = Plugin.api("pico/history", {
         text: Schema.String,
       }),
     }),
-    read: Action.query({
+    read: Action.define({
       description: [
         "Read one session's messages in seq order: what users sent and the text the assistant wrote, whole, without tool calls, tool results or thinking.",
         "around shows window messages on each side of a seq, such as a match history_search found, and the message at that seq whether or not it passes role, from, since and until; it takes no after, before, order or limit.",

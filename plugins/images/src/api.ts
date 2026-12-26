@@ -24,7 +24,7 @@ export type ImageRef = typeof ImageRef.Type;
 
 export const ImagesApi = Plugin.api("pico/images", {
   actions: {
-    add: Action.command({
+    add: Action.define({
       description:
         "Keep an image for a session and answer its reference, which pico/images/read turns back into bytes until the session is deleted. Takes a PNG, JPEG, GIF or WebP; of an animated GIF or PNG it keeps the first frame. Encodes every image again, as an upright PNG or JPEG of at most 1568 pixels a side and about 500 KB, scaled down when it is larger. The same image added to a session again answers the same reference. Fails, keeping nothing, with a message such as `the image could not be decoded` when the image is over 20 MiB, has more than 67108864 pixels, is broken, or is an animated WebP or an Apple CgBI PNG.",
       timeout: Duration.minutes(1),
@@ -39,13 +39,13 @@ export const ImagesApi = Plugin.api("pico/images", {
         ),
       }),
     }),
-    read: Action.query({
+    read: Action.define({
       description:
         "Read the bytes of an image pico/images/add kept. Fails when its file is missing or damaged, with the same message each time.",
       input: Schema.Struct({ session: SessionId, hash: ImageHash }),
       output: Schema.Struct({ mime: Mime, data: Schema.Uint8ArrayFromBase64 }),
     }),
-    "read-file": Action.command({
+    "read-file": Action.define({
       description:
         "Read an image file by its path, as the reader pico/images registers with pico/files/readers; pico/images/read reads an image pico/images/add already kept. Keeps the image for the session as add does, and answers its reference beside a line with the file's format and size. Answers null when path is not absolute or its file is not a PNG, JPEG, GIF or WebP. Fails, naming path, without a session and when add refuses the image.",
       timeout: Duration.minutes(1),

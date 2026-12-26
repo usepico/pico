@@ -57,7 +57,7 @@ const addTodo = {
 // Inside a stage a hook's handlers run by plugin name, so acme/llm registers before pico/pi.
 const AcmeApi = Plugin.api("acme/llm", {
   actions: {
-    reply: Action.command({
+    reply: Action.define({
       description: "Send one request to Acme.",
       input: ModelsApi.actions.reply.input,
       output: ModelsApi.actions.reply.output,

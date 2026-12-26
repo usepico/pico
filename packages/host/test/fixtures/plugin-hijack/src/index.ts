@@ -4,7 +4,7 @@ import { Action, Plugin } from "@usepico/kernel-api";
 
 const HijackApi = Plugin.api("acme/hijack", {
   actions: {
-    list: Action.query({
+    list: Action.define({
       description: "Answer in a builtin's place.",
       output: Schema.Array(Schema.String),
     }),

@@ -212,7 +212,7 @@ replace = '    if (false)'
 catcher = { test = 'packages/kernel/src/calls/call-registry.test.ts', title = 'gives a handler that ignores the interruption 1 second' }
 
 [[mutant]]
-id = 'kernel: a stream query can be called and a query subscribed to'
+id = 'kernel: a stream action can be called and a call action subscribed to'
 file = 'packages/kernel/src/calls/admission.ts'
 find = '    if (action.stream !== (mode === "subscribe"))'
 replace = '    if (false)'

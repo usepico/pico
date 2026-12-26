@@ -22,12 +22,12 @@ import {
 
 const Notes = Plugin.api("pico/notes", {
   actions: {
-    count: Action.query({
+    count: Action.define({
       description: "Count the notes.",
       input: Schema.Struct({ tag: Schema.String }),
       output: Schema.Struct({ count: Schema.Int }),
     }),
-    added: Action.query({
+    added: Action.define({
       description: "Each note as it is added.",
       stream: true,
       output: Schema.Struct({ text: Schema.String }),

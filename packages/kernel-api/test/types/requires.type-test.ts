@@ -147,7 +147,7 @@ export const requiresTupleUnion = Plugin.define(Caller, {
   setup: () => Effect.succeed({ command: callsUndeclared, stream: streamsText }),
 });
 
-const answer = Action.command({ description: "Answer.", output: Schema.String });
+const answer = Action.define({ description: "Answer.", output: Schema.String });
 
 // A plugin's own name is known at compile time, so it cannot stand for another plugin.
 declare const anyName: string;

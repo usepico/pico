@@ -15,22 +15,22 @@ import { entry, type Lines } from "../../test/plugins.ts";
 
 const NestApi = Plugin.api("test/nest", {
   actions: {
-    outer: Action.command({
+    outer: Action.define({
       description: "Call inner and wait for it.",
       timeout: Duration.seconds(60),
       output: Schema.String,
     }),
-    inner: Action.command({
+    inner: Action.define({
       description: "Run until interrupted.",
       timeout: Duration.seconds(60),
       output: Schema.String,
     }),
-    stream: Action.query({
+    stream: Action.define({
       description: "Never finish setting up the stream.",
       stream: true,
       output: Schema.String,
     }),
-    brief: Action.command({
+    brief: Action.define({
       description: "Run until interrupted, with a timeout of 2 seconds.",
       timeout: Duration.seconds(2),
       output: Schema.String,

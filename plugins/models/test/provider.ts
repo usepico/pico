@@ -43,8 +43,8 @@ interface Behavior {
 }
 
 const actions = {
-  reply: Action.command({ description: "Send one request to a model.", input, output }),
-  garble: Action.command({ description: "Garble a reply.", input, output: Schema.Json }),
+  reply: Action.define({ description: "Send one request to a model.", input, output }),
+  garble: Action.define({ description: "Garble a reply.", input, output: Schema.Json }),
 };
 const AcmeApi = Plugin.api("acme/llm", { actions });
 const BetaApi = Plugin.api("beta/llm", { actions });

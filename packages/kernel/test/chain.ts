@@ -12,54 +12,54 @@ const CallShape = Schema.Struct({ ...Frame.fields, chain: Schema.Array(Frame) })
 
 export const ChainApi = Plugin.api("test/chain", {
   actions: {
-    whoami: Action.query({ description: "Return the call.", output: CallShape }),
-    relay: Action.command({
+    whoami: Action.define({ description: "Return the call.", output: CallShape }),
+    relay: Action.define({
       description: "Call whoami three times from the handler's fiber, the second time with an id.",
       output: Schema.Array(Outcome),
     }),
-    spawn: Action.command({
+    spawn: Action.define({
       description: "Call whoami with under from another fiber, and again once the handler ended.",
       output: Outcome,
     }),
-    mimic: Action.command({
+    mimic: Action.define({
       description:
         "Call whoami with under set to a copy of the call, equal field for field, then with the call itself.",
       output: Schema.Array(Outcome),
     }),
-    lend: Action.command({
+    lend: Action.define({
       description: "Hand out the call, and run until interrupted.",
       output: Schema.String,
     }),
-    parent: Action.command({
+    parent: Action.define({
       description: "Start hold with under from another fiber, and return once it started.",
       output: Schema.String,
     }),
-    hold: Action.command({ description: "Run until interrupted.", output: Schema.String }),
-    feed: Action.query({
+    hold: Action.define({ description: "Run until interrupted.", output: Schema.String }),
+    feed: Action.define({
       description: "Stream one item, then nothing until the stream ends.",
       stream: true,
       output: Schema.String,
     }),
-    follow: Action.command({
+    follow: Action.define({
       description: "Follow feed from another fiber, and return once the first item came.",
       output: Schema.String,
     }),
-    glance: Action.command({
+    glance: Action.define({
       description: "Start following feed from another fiber, and return at once.",
       output: Schema.String,
     }),
-    linger: Action.command({
+    linger: Action.define({
       description:
         "Hold until interrupted, or call whoami from another fiber once ended is done, with under and without.",
       input: Schema.Struct({ hold: Schema.Boolean }),
       output: Schema.String,
     }),
-    burst: Action.query({
+    burst: Action.define({
       description: "Stream a, b and c at once.",
       stream: true,
       output: Schema.String,
     }),
-    skim: Action.command({
+    skim: Action.define({
       description:
         "Follow burst from another fiber, taking each item only once resume is done, and return once the first item came.",
       output: Schema.String,

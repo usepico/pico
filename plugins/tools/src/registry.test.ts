@@ -6,7 +6,6 @@ import { registryOf } from "@usepico/tools/registry";
 const entry = (name: string, stream = false): CatalogEntry => ({
   name: ActionName.make(name),
   plugin: PluginName.make(name.split("/").slice(0, 2).join("/")),
-  kind: "command",
   description: `Runs ${name}.`,
   input: { type: "object", properties: { path: { type: "string" } } },
   stream,

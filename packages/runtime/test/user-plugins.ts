@@ -58,12 +58,12 @@ import words from "./words.md" with { type: "text" };
 
 const WhenApi = Plugin.api("me/when", {
   actions: {
-    ago: Action.query({
+    ago: Action.define({
       description: "Says how long before now an ISO time was.",
       input: Schema.Struct({ time: Schema.String }),
       output: Schema.String,
     }),
-    same: Action.query({ description: "Compares effect.", output: Schema.Boolean }),
+    same: Action.define({ description: "Compares effect.", output: Schema.Boolean }),
   },
 });
 export default Plugin.define(WhenApi, {
@@ -114,7 +114,7 @@ import { TranscriptApi } from "@usepico/transcript/api";
 
 const NotesApi = Plugin.api("me/notes", {
   actions: {
-    count: Action.query({ description: "Counts pico's sessions.", output: Schema.String }),
+    count: Action.define({ description: "Counts pico's sessions.", output: Schema.String }),
   },
 });
 export default Plugin.define(NotesApi, {

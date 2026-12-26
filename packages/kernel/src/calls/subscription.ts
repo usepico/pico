@@ -47,7 +47,7 @@ const setupOf = ({ registered: { action, handler }, call, input }: Admission): S
     Effect.die(new Error(`the handler of ${action.name} returned no Effect of a stream`));
   return Effect.suspend((): Setup => {
     const result: unknown = handler.run(input, call);
-    // Plugin.define types a stream query's handler as a setup that yields its stream.
+    // Plugin.define types a stream action's handler as a setup that yields its stream.
     return Effect.isEffect(result) ? (result as Setup) : noStream();
   }).pipe(
     Effect.flatMap((stream) => (Stream.isStream(stream) ? Effect.succeed(stream) : noStream())),

@@ -30,7 +30,7 @@ export const I2 = InputId.make("01KDVDNAZFKHP1DQ6EJXHTHPZS");
 export const I3 = InputId.make("01KDVDNB0QZ7A1J8M5R3T9W2XC");
 
 const NotesApi = Plugin.api("acme/notes", {
-  actions: { list: Action.query({ description: "List notes.", output: Schema.String }) },
+  actions: { list: Action.define({ description: "List notes.", output: Schema.String }) },
 });
 
 const notes = Plugin.define(NotesApi, {

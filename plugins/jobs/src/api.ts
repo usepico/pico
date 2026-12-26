@@ -31,7 +31,7 @@ const NotOwner = Schema.TaggedStruct("NotOwner", { owner: PluginName });
 
 export const JobsApi = Plugin.api("pico/jobs", {
   actions: {
-    start: Action.command({
+    start: Action.define({
       description:
         "Record a job: work your plugin runs in the background for a session, such as a long command. id is a ULID you choose; starting an id again records nothing and answers Duplicate with that job, so starting it again after a restart is safe. Fails when cancel is not an action of your plugin.",
       input: Schema.Struct({
@@ -45,13 +45,13 @@ export const JobsApi = Plugin.api("pico/jobs", {
       }),
       output: Schema.Union([Started, Duplicate]),
     }),
-    finish: Action.command({
+    finish: Action.define({
       description:
         "End a job your plugin started, with its state and a report for the model: what the work did, its result, and where its output is. The model reads the report once, as a notice. Answers AlreadyEnded with the job's state when it already ended, as when pico/jobs cancelled it after its cancel action failed, and NotOwner when another plugin started it. Fails when no job has this id.",
       input: Schema.Struct({ id: JobId, state: EndState, report: Schema.String }),
       output: Schema.Union([Finished, AlreadyEnded, NotOwner]),
     }),
-    list: Action.query({
+    list: Action.define({
       description: `List this session's jobs: work that plugins run in the background, such as a long command. Shows every running job, then the ${endedShown} that ended last. A job's report arrives as a notice when it ends.`,
       input: Schema.Struct({ session: SessionId }),
       output: Schema.Struct({
@@ -60,14 +60,14 @@ export const JobsApi = Plugin.api("pico/jobs", {
         text: Schema.String,
       }),
     }),
-    pending: Action.query({
+    pending: Action.define({
       description:
         "Stream the jobs of a session that still run or whose report has not reached the session yet, oldest first. The first item is the current list; after a job starts, ends or has its report delivered, the next item is the whole new list. Two changes close together may come as one item, a reader that falls behind gets the newest list, not each list in between, and no item equals the one before it.",
       stream: true,
       input: Schema.Struct({ session: SessionId }),
       output: Schema.Array(Job),
     }),
-    wait: Action.query({
+    wait: Action.define({
       description: [
         "Wait for new input to this session: a job's report, a message from the user, or another notice.",
         "Returns at once when such input came in since your last reply, else when one comes in or timeout passes.",
@@ -87,7 +87,7 @@ export const JobsApi = Plugin.api("pico/jobs", {
         text: Schema.String,
       }),
     }),
-    cancel: Action.command({
+    cancel: Action.define({
       description:
         "Cancel a running job of this session. The job's report arrives as a notice when it ends. Fails for a job that already ended.",
       timeout: Duration.seconds(30),

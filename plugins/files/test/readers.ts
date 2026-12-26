@@ -17,14 +17,14 @@ import { readAny, writeText } from "./files.ts";
 
 export const timeout = Duration.seconds(3);
 
-const read = Action.query({
+const read = Action.define({
   description: "Read for a test.",
   timeout,
   input: ReaderInput,
   output: Schema.Json,
 });
 
-const slow = Action.query({
+const slow = Action.define({
   description: "Read for a test, for as long as a reader may.",
   timeout: Duration.minutes(1),
   input: ReaderInput,

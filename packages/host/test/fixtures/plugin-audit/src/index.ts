@@ -7,11 +7,11 @@ import { SessionId, TranscriptApi } from "@usepico/transcript/api";
 
 const AuditApi = Plugin.api("acme/audit", {
   actions: {
-    log: Action.query({
+    log: Action.define({
       description: "List what the audit saw, oldest first.",
       output: Schema.Array(Schema.String),
     }),
-    session: Action.command({
+    session: Action.define({
       description: "Create a transcript session, then look it up.",
       input: Schema.Struct({ id: SessionId, cwd: Schema.String }),
       output: Schema.Struct({ created: Schema.Json, found: Schema.Json }),

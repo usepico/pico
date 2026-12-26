@@ -28,13 +28,13 @@ const I1 = InputId.make("01KDVDNAZ9GMVY4WD7SY5WWXHK");
 
 export const TodoApi = Plugin.api("acme/todo", {
   actions: {
-    add: Action.command({
+    add: Action.define({
       description: "Add a todo with this title.",
       input: Schema.Struct({ title: Schema.String }),
       output: Schema.Struct({ id: Schema.Int }),
     }),
-    list: Action.query({ description: "List the open todos.", output: Schema.String }),
-    archive: Action.command({ description: "Archive finished todos.", output: Schema.String }),
+    list: Action.define({ description: "List the open todos.", output: Schema.String }),
+    archive: Action.define({ description: "Archive finished todos.", output: Schema.String }),
   },
 });
 
@@ -74,13 +74,13 @@ export const todoPlugin = (groups: ReadonlyArray<ToolGroup> = [todoGroup]) => {
 
 export const MailApi = Plugin.api("acme/mail", {
   actions: {
-    list: Action.query({ description: "List mail threads.", output: Schema.String }),
-    archive: Action.command({
+    list: Action.define({ description: "List mail threads.", output: Schema.String }),
+    archive: Action.define({
       description: "Archive mail threads older than a date.",
       input: Schema.Struct({ before: Schema.String }),
       output: Schema.String,
     }),
-    send: Action.command({
+    send: Action.define({
       description: "Send a mail.",
       input: Schema.Struct({ to: Schema.String, text: Schema.String }),
       output: Schema.String,
@@ -120,22 +120,22 @@ export const slowFor = 59 * 60_000;
 
 export const KitApi = Plugin.api("acme/kit", {
   actions: {
-    hang: Action.command({
+    hang: Action.define({
       description: "Wait until stopped.",
       timeout: Duration.seconds(5),
       output: Schema.String,
     }),
-    slow: Action.command({
+    slow: Action.define({
       description: "Finish after 59 minutes.",
       timeout: Duration.hours(1),
       output: Schema.String,
     }),
-    count: Action.command({
+    count: Action.define({
       description: "Count the words in a text.",
       input: Schema.Struct({ text: Schema.String, words: Schema.optionalKey(Schema.Int) }),
       output: Schema.Int,
     }),
-    watch: Action.query({ description: "Each change.", stream: true, output: Schema.String }),
+    watch: Action.define({ description: "Each change.", stream: true, output: Schema.String }),
   },
 });
 
@@ -175,28 +175,28 @@ const Where = {
 
 export const EchoApi = Plugin.api("acme/echo", {
   actions: {
-    echo: Action.command({
+    echo: Action.define({
       description: "Echo a path and where it was asked from.",
       input: Schema.Struct({ path: Schema.String, ...Where }),
       output: Schema.Struct({ path: Schema.String, ...Where, text: Schema.String }),
     }),
-    bare: Action.command({
+    bare: Action.define({
       description: "Echo a path.",
       input: Schema.Struct({ path: Schema.String }),
       output: Schema.Struct({ path: Schema.String }),
     }),
-    nothing: Action.command({ description: "Answer nothing.", output: Schema.Null }),
-    count: Action.command({
+    nothing: Action.define({ description: "Answer nothing.", output: Schema.Null }),
+    count: Action.define({
       description: "Answer a number as text.",
       output: Schema.Struct({ text: Schema.Finite }),
     }),
-    where: Action.command({
+    where: Action.define({
       description: "Answer where it was asked from.",
       input: Schema.Struct(Where),
       output: Schema.Struct(Where),
     }),
-    hi: Action.command({ description: "Say hi.", output: Schema.String }),
-    fail: Action.command({ description: "Fail.", output: Schema.String }),
+    hi: Action.define({ description: "Say hi.", output: Schema.String }),
+    fail: Action.define({ description: "Fail.", output: Schema.String }),
   },
 });
 

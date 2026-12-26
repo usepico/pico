@@ -5,10 +5,10 @@ import { Action, ActionFailed, Hook, Hooks, Plugin } from "@usepico/kernel-api";
 
 const Api = Plugin.api("acme/refuse", {
   actions: {
-    add: Action.command({ description: "Refuse.", output: Schema.Struct({}) }),
-    gate: Action.query({ description: "Refuse to start.", stream: true, output: Schema.Int }),
-    feed: Action.query({ description: "Fail after one item.", stream: true, output: Schema.Int }),
-    check: Action.command({ description: "Run checked.", output: Schema.Struct({}) }),
+    add: Action.define({ description: "Refuse.", output: Schema.Struct({}) }),
+    gate: Action.define({ description: "Refuse to start.", stream: true, output: Schema.Int }),
+    feed: Action.define({ description: "Fail after one item.", stream: true, output: Schema.Int }),
+    check: Action.define({ description: "Run checked.", output: Schema.Struct({}) }),
   },
   hooks: {
     checked: Hook.define({

@@ -23,12 +23,12 @@ export const UiApi = Plugin.api("pico/ui", {
     }),
   },
   actions: {
-    list: Action.query({
+    list: Action.define({
       description:
         "Answers the bundles of the plugins that are on, in the order the bundles hook collected them: each is the plugin's name and the sha256 of its file's bytes, which pico/ui/source takes. A file pico/ui cannot read, or whose bytes are not UTF-8, is left out, with a warning in pico's log naming the plugin and the path.",
       output: Schema.Array(Schema.Struct({ plugin: PluginName, sha256: Sha256 })),
     }),
-    source: Action.query({
+    source: Action.define({
       description:
         "Answers the text of the bundle whose file's bytes have this sha256, a browser ES module. Fails when no bundle pico/ui/list would answer has it, as after the plugin's file changed.",
       input: Schema.Struct({ sha256: Sha256 }),

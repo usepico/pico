@@ -10,14 +10,14 @@ const Offset = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 
 export const AutomationToolsApi = Plugin.api("pico/automation-tools", {
   actions: {
-    list: Action.query({
+    list: Action.define({
       description: descriptions.list,
       output: Schema.Struct({
         automations: AutomationApi.actions.automations.output,
         text: Schema.String,
       }),
     }),
-    start: Action.command({
+    start: Action.define({
       description: descriptions.start,
       timeout: startTimeout,
       input: Schema.Struct({
@@ -29,7 +29,7 @@ export const AutomationToolsApi = Plugin.api("pico/automation-tools", {
       }),
       output: Schema.Struct({ execution: JobId, text: Schema.String }),
     }),
-    get: Action.query({
+    get: Action.define({
       description: descriptions.get,
       input: Schema.Struct({
         execution: Schema.String,
@@ -41,7 +41,7 @@ export const AutomationToolsApi = Plugin.api("pico/automation-tools", {
         text: Schema.String,
       }),
     }),
-    cancel: Action.command({
+    cancel: Action.define({
       description: descriptions.cancel,
       input: Schema.Struct({ job: JobId }),
       output: Schema.Null,

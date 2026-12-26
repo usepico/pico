@@ -12,7 +12,6 @@ export const catalogOf = (actions: Iterable<Registered>): ReadonlyArray<CatalogE
     .map(({ action }) => ({
       name: action.name,
       plugin: action.plugin,
-      kind: action.kind,
       description: action.description,
       input: inputSchema(action.input),
       stream: action.stream,

@@ -37,10 +37,19 @@ const demo = Schema.decodeSync(Workspace)({
 });
 const delta = { provider: "acme", model: "d-1", name: "Delta", contextWindow: null, efforts: [] };
 
+// Ends each slide a page was asked to make, once the test lets pages slide.
+let slides: Array<() => void> = [];
+
 beforeEach(() => {
   HTMLElement.prototype.showPopover = () => {};
   HTMLElement.prototype.hidePopover = () => {};
   window.matchMedia = () => ({ matches: true }) as never;
+  slides = [];
+  Element.prototype.animate = () => {
+    const animation = { onfinish: null as (() => void) | null, cancel: () => {} };
+    slides.push(() => animation.onfinish?.());
+    return animation as never;
+  };
 });
 
 const settled = (check: () => boolean) =>
@@ -178,5 +187,33 @@ it.effect(
       yield* press("Back");
       yield* settled(() => button(`${String(session)} /tmp/demo`) !== undefined);
       expect(button(`${String(session)} /tmp/demo`)).toBeDefined();
+    }).pipe(Effect.provide(store), Effect.scoped),
+);
+
+it.effect(
+  "New pressed while an empty new session still slides away starts another one, which stays, and the one that slides keeps its page until it is gone",
+  () =>
+    Effect.gen(function* () {
+      const { press, pages, kept } = yield* phone;
+      window.matchMedia = () => ({ matches: false }) as never;
+      const sections = () => pages.querySelectorAll('section[aria-label="New session"]').length;
+      const endSlides = Effect.sync(() => {
+        for (const end of slides.splice(0)) end();
+      });
+      yield* press("New session");
+      yield* settled(() => sections() === 1 && slides.length > 0);
+      yield* endSlides;
+      const [first] = yield* kept;
+      yield* press("Back");
+      yield* settled(() => false);
+      expect([sections(), yield* kept]).toStrictEqual([1, [first]]);
+      yield* press("New session");
+      yield* settled(() => sections() === 1 && slides.length > 2);
+      yield* endSlides;
+      yield* settled(() => false);
+      const left = yield* kept;
+      expect(left).toHaveLength(1);
+      expect(left[0]?.session).not.toBe(first?.session);
+      expect(sections()).toBe(1);
     }).pipe(Effect.provide(store), Effect.scoped),
 );

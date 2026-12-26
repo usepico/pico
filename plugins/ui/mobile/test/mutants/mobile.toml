@@ -750,9 +750,9 @@ catcher = { test = 'plugins/ui/mobile/scripts/build.test.ts', title = "leaves ev
 id = "mobile pages: plugins do not hear which pages there are"
 file = 'plugins/ui/mobile/src/page/stack/pages.ts'
 find = '''
-      run(PubSub.publish(shown, { near: stack.toReversed().map(({ tab }) => tab), others: [] }));
-'''
-replace = ''
+      PubSub.publishUnsafe(shown, {'''
+replace = '''
+      void ({'''
 catcher = { test = 'plugins/ui/mobile/src/page/stack/new-session.test.ts', title = "a new session on the phone starts from the tree or the menu, is typed and sent on a page of its own, which takes no focus by itself, and an empty one goes with Back" }
 
 [[mutant]]
@@ -781,3 +781,24 @@ file = 'plugins/ui/mobile/src/page/service/front-end.ts'
 find = 'importBundle, requests, tabs })'
 replace = 'importBundle, requests, tabs: Effect.runSync(Page.shownTabs) })'
 catcher = { test = 'plugins/ui/mobile/src/page/phone.test.ts', title = "tells the plugins it runs which pages it has" }
+
+[[mutant]]
+id = "mobile pages: plugins hear of a page that slides away as one that is gone"
+file = 'plugins/ui/mobile/src/page/stack/pages.ts'
+find = '''
+others: leaving === undefined ? [] : [leaving.tab],'''
+replace = '''
+others: [],'''
+catcher = { test = 'plugins/ui/mobile/src/page/stack/new-session.test.ts', title = "New pressed while an empty new session still slides away starts another one, which stays, and the one that slides keeps its page until it is gone" }
+
+[[mutant]]
+id = "mobile pages: plugins hear that a page closed only once it has slid off"
+file = 'plugins/ui/mobile/src/page/stack/pages.ts'
+find = '''
+        leaving = old;
+        tell();
+'''
+replace = '''
+        leaving = old;
+'''
+catcher = { test = 'plugins/ui/mobile/src/page/stack/new-session.test.ts', title = "New pressed while an empty new session still slides away starts another one, which stays, and the one that slides keeps its page until it is gone" }

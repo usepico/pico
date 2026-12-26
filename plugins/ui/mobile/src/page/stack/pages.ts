@@ -30,7 +30,7 @@ const besidesHome = (plugins: ReadonlyArray<Plugin>): ReadonlyArray<Plugin> =>
 
 // The stack of pages in container under the bar, with the Layout.open requests of plugin components
 // carried out on it in order. Every change is saved to the device database, and the saved stack is
-// shown at start. shown gets the pages from then on, a closed one until it has slid off the screen.
+// shown at start. shown gets the pages from then on, a closed one among others until it has slid off.
 export const showStack = (
   {
     bar: header,
@@ -80,6 +80,13 @@ export const showStack = (
       for (const page of pages) elementOf(page).inert = page !== top;
     };
 
+    const tell = () => {
+      PubSub.publishUnsafe(shown, {
+        near: stack.toReversed().map(({ tab }) => tab),
+        others: leaving === undefined ? [] : [leaving.tab],
+      });
+    };
+
     const settle = () => {
       leaving = undefined;
       const top = topOf(stack);
@@ -88,7 +95,7 @@ export const showStack = (
         if (!elements.has(element)) element.remove();
       for (const page of stack) elementOf(page).classList.toggle("pico-covered", page !== top);
       run(roots.keepOnly((id) => [...stack, leaving].some((page) => page?.id === id)));
-      run(PubSub.publish(shown, { near: stack.toReversed().map(({ tab }) => tab), others: [] }));
+      tell();
     };
 
     const swiped = () => ({ top: elementOf(topOf(stack)), under: elementOf(topOf(back(stack))) });
@@ -119,6 +126,7 @@ export const showStack = (
         );
       else if (before.includes(top)) {
         leaving = old;
+        tell();
         slide.move(
           { top: elementOf(old), under: elementOf(top) },
           { from: from ?? 0, to: 1, ended: settle },

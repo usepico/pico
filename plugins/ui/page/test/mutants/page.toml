@@ -1708,7 +1708,7 @@ id = "shared effect: the import map leaves out the barrels"
 file = 'plugins/ui/page/scripts/shared-effect.ts'
 find = 'modules.map(([name, file]) => [name,'
 replace = 'modules.filter(([, file]) => !file.endsWith("/index.js")).map(([name, file]) => [name,'
-catcher = { test = 'plugins/ui/mobile/scripts/policy.large.test.ts', harness = 'vitest-large', title = 'gives the page effect through its import map, the one inline script it runs' }
+catcher = { test = 'plugins/ui/mobile/scripts/build.test.ts', title = "gives a bundle effect's barrels too, that of effect itself and those of its areas" }
 
 [[mutant]]
 id = "shared effect: a bundle may import a module effect does not export"

@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import type * as Workflow from "effect/workflow/Workflow";
 import type * as WorkflowEngine from "effect/workflow/WorkflowEngine";
+import type { Slots } from "./slots.ts";
 
 export type PlainSchema = Schema.Codec<unknown, unknown>;
 export type PayloadSchema = Workflow.AnyStructSchema & Schema.Codec<object, unknown>;
@@ -11,6 +12,7 @@ export type AnyWorkflow = Workflow.Workflow<string, PayloadSchema, PlainSchema, 
 export type EngineServices =
   | WorkflowEngine.WorkflowEngine
   | WorkflowEngine.WorkflowInstance
+  | Slots
   | Scope.Scope;
 
 type Run = (payload: object, execution: string) => Effect.Effect<unknown, unknown, EngineServices>;

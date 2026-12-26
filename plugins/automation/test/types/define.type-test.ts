@@ -40,5 +40,9 @@ export const wrongCron = Automation.define(Nightly, () => count, {
   crons: [{ expression: "0 3 * * *", payload: () => ({ name: "today" }) }],
 });
 
+export const slotted = Automation.define(Nightly, () =>
+  Automation.slot("count", { group: "lists" }, count),
+);
+
 // @ts-expect-error a body whose result does not match the workflow's
 export const wrongResult = Automation.define(Nightly, () => Effect.succeed("three"));

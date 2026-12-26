@@ -45,7 +45,13 @@ describe("a stop of pico", () => {
     () =>
       Effect.gen(function* () {
         const pico = yield* started(yield* tempDir);
-        const steps = { lint: "beside", announce: "release", verify: "undone", watch: "scatter" };
+        const steps = {
+          lint: "beside",
+          announce: "release",
+          verify: "undone",
+          watch: "scatter",
+          mount: "halt",
+        };
         for (const [n, [step, automation]] of Object.entries(steps).entries()) {
           yield* pico.hold(step);
           yield* pico.start(nth(n), `acme/ci/${automation}`, { name: "a" });

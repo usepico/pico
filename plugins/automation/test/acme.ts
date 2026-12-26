@@ -30,16 +30,56 @@ const released = (step: string) =>
     }),
   );
 
-// A step that writes when it starts and ends, and can be held between the two.
+// Takes until hold-cleanup-<step> is gone, when there is one.
+const cleanup = (step: string) =>
+  files((fs, user) => fs.exists(`${user}/hold-cleanup-${step}`)).pipe(
+    Effect.flatMap((isSlow) =>
+      isSlow
+        ? Effect.andThen(released(`cleanup-${step}`), trace(`${step} is cleaned up`))
+        : Effect.void,
+    ),
+  );
+
+// A step that writes when it starts and ends, and can be held between the two, in its cleanup, and
+// while it releases the resources file-<name>, in the scope of the effect, and lock-<name>, in the scope
+// Effect gives the Activity.
 const traced = (name: string, of = "") =>
   Activity.make({
     name,
     execute: Effect.gen(function* () {
+      yield* Effect.addFinalizer(() => cleanup(`file-${name}`));
+      yield* Workflow.provideScope(Effect.addFinalizer(() => cleanup(`lock-${name}`)));
       yield* trace(`${name}${of} starts`);
       yield* released(name);
       yield* trace(`${name}${of} ends`);
-    }),
+    }).pipe(Effect.onInterrupt(() => cleanup(name))),
   });
+
+const queuedPayload = {
+  name: Schema.String,
+  group: Schema.String,
+  priority: Schema.optionalKey(Schema.Finite),
+  fails: Schema.optionalKey(Schema.Literals(["with its error", "with a defect"])),
+};
+type Queued = Schema.Struct<typeof queuedPayload>["Type"];
+
+const queued = <Tag extends string>(tag: Tag) =>
+  Workflow.make(tag, { payload: queuedPayload, idempotencyKey: keyOf, error: Schema.String });
+
+// Runs the step work-<name> in a slot, then fails in the slot when its payload says so.
+const queuedBody = ({ name, fails, ...options }: Queued) =>
+  Automation.slot(
+    "turn",
+    options,
+    Effect.andThen(
+      traced(`work-${name}`),
+      fails === undefined
+        ? Effect.void
+        : fails === "with its error"
+          ? Effect.fail("not green")
+          : Effect.die(new Error("no disk")),
+    ),
+  );
 
 const Tests = Workflow.make("acme/tests/run", {
   payload: { sha: Schema.String },
@@ -50,7 +90,10 @@ const Tests = Workflow.make("acme/tests/run", {
 export const tests = Plugin.define(Plugin.api("acme/tests", {}), {
   requires: [KernelApi, AutomationApi],
   setup: () =>
-    Automation.define(Tests, ({ sha }) => Effect.as(traced("run-tests", ` ${sha}`), "green")),
+    Effect.andThen(
+      Automation.define(Tests, ({ sha }) => Effect.as(traced("run-tests", ` ${sha}`), "green")),
+      Automation.define(queued("acme/tests/queued"), queuedBody),
+    ),
 });
 
 const CiApi = Plugin.api("acme/ci", {
@@ -219,6 +262,131 @@ const revertBody = ({ name }: typeof Revert.payloadSchema.Type) =>
     return yield* Effect.die(new Error("no disk"));
   });
 
+// Runs a step that sleeps 2 s and then runs a child.
+const Nested = Workflow.make("acme/ci/nested", named);
+
+const nestedBody = ({ name }: typeof Nested.payloadSchema.Type) =>
+  Activity.make({
+    name: "outer-step",
+    execute: Effect.gen(function* () {
+      yield* DurableClock.sleep({ name: "settle", duration: "2 seconds" });
+      yield* Effect.orDie(Tests.execute({ sha: name }));
+      yield* trace("the step ends");
+    }),
+  });
+
+// Holds a slot around a step with a compensation, a sleep of 2 s, a child and another step, and runs a
+// step after it. It fails in the slot or after it when its payload says so.
+const Merge = Workflow.make("acme/ci/merge", {
+  payload: {
+    name: Schema.String,
+    group: Schema.String,
+    fails: Schema.optionalKey(Schema.Literals(["in the slot", "after it"])),
+  },
+  idempotencyKey: keyOf,
+});
+
+const mergeBody = ({ name, group, fails }: typeof Merge.payloadSchema.Type) =>
+  Effect.gen(function* () {
+    yield* Automation.slot(
+      "merge",
+      { group },
+      Effect.gen(function* () {
+        yield* traced(`push-${name}`).pipe(Merge.withCompensation(() => traced(`revert-${name}`)));
+        yield* DurableClock.sleep({ name: "settle", duration: "2 seconds" });
+        yield* Tests.execute({ sha: name });
+        yield* traced(`close-${name}`);
+        if (fails === "in the slot") return yield* Effect.die(new Error("no disk"));
+      }),
+    );
+    yield* traced(`note-${name}`);
+    if (fails === "after it") return yield* Effect.die(new Error("no disk"));
+  });
+
+// Its first attempt fails, in the slot or after it. Its second one sleeps in the slot.
+const Again = Workflow.make("acme/ci/again", {
+  payload: { group: Schema.String, fails: Schema.Literals(["in the slot", "after it"]) },
+  idempotencyKey: ({ group }) => group,
+});
+
+const againBody = ({ group, fails }: typeof Again.payloadSchema.Type) =>
+  Effect.gen(function* () {
+    const attempt = yield* Activity.CurrentAttempt;
+    const failsHere = (where: typeof fails) =>
+      attempt === 1 && fails === where ? Effect.fail("not green") : Effect.void;
+    yield* Automation.slot(
+      "turn",
+      { group },
+      Effect.gen(function* () {
+        yield* traced(`try-${attempt}`);
+        yield* failsHere("in the slot");
+        if (attempt === 1) return;
+        yield* DurableClock.sleep({ name: "settle", duration: "2 seconds" });
+        yield* traced("close");
+      }),
+    );
+    yield* failsHere("after it");
+    yield* traced("report");
+  }).pipe(Activity.retry({ times: 1 }), Effect.orDie);
+
+// Waits for a slot after a step with a compensation, which asks for a slot of the group itself when
+// its payload says so.
+const Late = Workflow.make("acme/ci/late", {
+  payload: {
+    name: Schema.String,
+    group: Schema.String,
+    undoes: Schema.Literals(["in a slot", "in none"]),
+  },
+  idempotencyKey: keyOf,
+});
+
+const lateBody = ({ name, group, undoes }: typeof Late.payloadSchema.Type) =>
+  Effect.gen(function* () {
+    const undo = traced(`undo-${name}`);
+    yield* traced(`prepare-${name}`).pipe(
+      Late.withCompensation(() =>
+        undoes === "in none" ? undo : Automation.slot("undo", { group }, undo),
+      ),
+    );
+    yield* Automation.slot("turn", { group }, traced(`work-${name}`));
+  });
+
+// Waits for a slot beside a step or a sleep of 2 s: for the first of the two to end, or for both.
+const Either = Workflow.make("acme/ci/either", {
+  payload: {
+    name: Schema.String,
+    group: Schema.String,
+    beside: Schema.Literals(["a step", "a sleep"]),
+    awaits: Schema.Literals(["the first", "both"]),
+  },
+  idempotencyKey: keyOf,
+});
+
+const eitherBody = ({ name, group, beside, awaits }: typeof Either.payloadSchema.Type) =>
+  Effect.gen(function* () {
+    const work = Automation.slot("turn", { group }, traced(`work-${name}`));
+    const other =
+      beside === "a step"
+        ? traced(`other-${name}`)
+        : DurableClock.sleep({ name: "settle", duration: "2 seconds" });
+    yield* awaits === "both"
+      ? Effect.all([work, other], { concurrency: "unbounded", discard: true })
+      : Effect.raceFirst(work, other);
+    yield* traced(`note-${name}`);
+  });
+
+// Suspends when its second step fails, or when its first one is cut.
+const Halt = Workflow.make("acme/ci/halt", named).annotate(Workflow.SuspendOnFailure, true);
+
+const haltBody = () =>
+  Effect.gen(function* () {
+    yield* traced("mount").pipe(Halt.withCompensation(() => traced("unmount")));
+    yield* Activity.make({
+      name: "fill",
+      execute: Effect.andThen(trace("fill starts"), Effect.die(new Error("no disk"))),
+    });
+  });
+
 const Itself = Workflow.make("acme/ci/itself", named);
 
 const itselfBody = ({
@@ -234,9 +402,11 @@ const unlinkedBody = ({ name }: typeof Unlinked.payloadSchema.Type) =>
 export interface CiOptions {
   readonly crons?: ReadonlyArray<Cron<{ readonly repo: string }>>;
   readonly twice?: boolean;
+  // What acme/ci/queued asks for instead of what is in its payload.
+  readonly asks?: { readonly group: string; readonly priority: number };
 }
 
-export const ci = ({ crons = [], twice = false }: CiOptions = {}) =>
+export const ci = ({ crons = [], twice = false, asks }: CiOptions = {}) =>
   Plugin.define(CiApi, {
     requires: [KernelApi, AutomationApi],
     setup: () =>
@@ -257,6 +427,15 @@ export const ci = ({ crons = [], twice = false }: CiOptions = {}) =>
         yield* Automation.define(Rest, restBody);
         yield* Automation.define(Unwind, unwindBody);
         yield* Automation.define(Relay, relayBody);
+        yield* Automation.define(queued("acme/ci/queued"), (payload) =>
+          queuedBody({ ...payload, ...asks }),
+        );
+        yield* Automation.define(Nested, nestedBody);
+        yield* Automation.define(Merge, mergeBody);
+        yield* Automation.define(Again, againBody);
+        yield* Automation.define(Late, lateBody);
+        yield* Automation.define(Either, eitherBody);
+        yield* Automation.define(Halt, haltBody);
         yield* Automation.define(Itself, itselfBody);
         yield* Automation.define(Unlinked, unlinkedBody);
         return {

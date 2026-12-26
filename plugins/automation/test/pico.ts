@@ -28,6 +28,8 @@ export const nth = (n: number) => `01KDVDNA006WS0A7AS7VS1T${String(n).padStart(3
 
 export interface PicoOptions extends CiOptions {
   readonly off?: ReadonlyArray<"tests" | "ci">;
+  // The setting of pico/automation.
+  readonly groups?: Readonly<Record<string, number>>;
   // What acme/odd appends to the value of the define hook, past the types.
   readonly odd?: unknown;
   // How many handlers acme/odd adds that never answer.
@@ -64,6 +66,11 @@ export const clientOf = (dir: string, call: Call, tick: Effect.Effect<void>) => 
       asked(start)({ id, automation, payload }),
     execution,
     ended,
+    // Answers once the execution waits for a slot or holds one.
+    slotted: (id: string, state: Execution["slots"][number]["state"]) =>
+      Effect.repeat(Effect.tap(execution(id), tick), {
+        until: ({ slots }) => slots.some((slot) => slot.state === state),
+      }),
     list: asked(list),
     childOf: (parent: string) =>
       Effect.flatMap(asked(list)({}), (all) => {
@@ -115,7 +122,10 @@ export const tempDir = files((fs) => fs.makeTempDirectoryScoped({ prefix: "pico-
 
 type Services = Kernel | Uses<typeof KernelApi.name>;
 
-export const booted = (dir: string, { off = [], odd, stuck = 0, ...options }: PicoOptions = {}) =>
+export const booted = (
+  dir: string,
+  { off = [], groups = {}, odd, stuck = 0, ...options }: PicoOptions = {},
+) =>
   Effect.gen(function* () {
     const ready = yield* Deferred.make<Context.Context<Services>>();
     const caller = Plugin.define(Plugin.api("acme/caller", {}), {
@@ -149,7 +159,7 @@ export const booted = (dir: string, { off = [], odd, stuck = 0, ...options }: Pi
         files((fs) =>
           Effect.as(fs.makeDirectory(`${dir}/${name}`, { recursive: true }), {
             definition,
-            settings: {},
+            settings: name === "automation" ? { groups } : {},
             paths: { data: `${dir}/${name}`, user: dir, homedir: dir },
           }),
         ),

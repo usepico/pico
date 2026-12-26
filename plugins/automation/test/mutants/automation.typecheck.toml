@@ -8,3 +8,14 @@ replace = 'Effect.context<never>()'
 catcher = { test = 'plugins/automation/test/types/define.type-test.ts', harness = 'typecheck', lines = [
   '  // @ts-expect-error a body that calls an action of a plugin its own does not require',
 ] }
+
+[[mutant]]
+id = 'automation: a body may not take a slot [type]'
+file = 'plugins/automation/src/registration.ts'
+find = '''
+  | Slots
+'''
+replace = ''
+catcher = { test = 'plugins/automation/test/types/define.type-test.ts', harness = 'typecheck', lines = [
+  '  Automation.slot("count", { group: "lists" }, count),',
+] }

@@ -4,28 +4,23 @@ import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Latch from "effect/Latch";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
-import * as ClusterError from "effect/cluster/ClusterError";
 import * as ClusterWorkflowEngine from "effect/cluster/ClusterWorkflowEngine";
-import * as MessageStorage from "effect/cluster/MessageStorage";
-import * as RunnerHealth from "effect/cluster/RunnerHealth";
-import * as Runners from "effect/cluster/Runners";
-import * as RunnerStorage from "effect/cluster/RunnerStorage";
-import * as Sharding from "effect/cluster/Sharding";
-import * as ShardingConfig from "effect/cluster/ShardingConfig";
-import * as SqlMessageStorage from "effect/cluster/SqlMessageStorage";
-import * as Digest from "effect/crypto/Digest";
-import * as SqlClient from "effect/sql/SqlClient";
-import * as SqlError from "effect/sql/SqlError";
+import type * as SqlClient from "effect/sql/SqlClient";
 import * as Activity from "effect/workflow/Activity";
 import * as DurableClock from "effect/workflow/DurableClock";
 import * as Workflow from "effect/workflow/Workflow";
 import * as WorkflowEngine from "effect/workflow/WorkflowEngine";
+import { cluster } from "./cluster.ts";
 import { encode, endOf } from "./end.ts";
+import { openLine } from "./line.ts";
 import type { AnyWorkflow, PlainSchema, Registration } from "./registration.ts";
+import { retriedIn } from "./retried.ts";
+import { Slots } from "./slots.ts";
 import type { Open, Saved, Store } from "./store.ts";
 
 type EffectEngine = WorkflowEngine.WorkflowEngine["Service"];
@@ -39,34 +34,6 @@ interface ChildOptions {
   readonly detached?: boolean;
 }
 
-type Retried = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
-
-// Effect's SingleRunner, except that saving a reply is retried: Effect gives up after a second, and the
-// execution then stands still until pico restarts.
-const cluster = (sql: SqlClient.SqlClient, retried: Retried) =>
-  ClusterWorkflowEngine.layer.pipe(
-    Layer.provideMerge(
-      Layer.updateService(Sharding.layer, MessageStorage.MessageStorage, (storage) => ({
-        ...storage,
-        saveReply: (reply) => retried(Effect.orDie(storage.saveReply(reply))),
-      })),
-    ),
-    Layer.provideMerge(Runners.layerNoop),
-    Layer.provideMerge(SqlMessageStorage.layer),
-    Layer.provide([
-      RunnerStorage.layerMemory,
-      RunnerHealth.layerNoop,
-      ShardingConfig.layer({
-        // A DurableClock wakes late by up to this; Effect's default is 10 s.
-        entityMessagePollInterval: Duration.millis(500),
-        // A stop waits this long for running steps; pico-launcher kills the daemon after 10 s.
-        entityTerminationTimeout: Duration.seconds(1),
-      }),
-    ]),
-    Layer.provide([Digest.layerWebCrypto, Layer.succeed(SqlClient.SqlClient, sql)]),
-    Layer.orDie,
-  );
-
 // Tells the body of an Activity that it compensates: the Activity has an instance of its own.
 const Compensating = Context.Reference("pico/automation/Compensating", {
   defaultValue: () => false,
@@ -76,15 +43,10 @@ const Compensating = Context.Reference("pico/automation/Compensating", {
 const isCompensating = ({ scope }: Instance) =>
   Effect.map(Compensating, (inActivity) => inActivity || scope.state._tag === "Closed");
 
-const isSuspended = (result: Workflow.Result<unknown, unknown>) => result._tag === "Suspended";
+const suspendsOnFailure = ({ workflow }: Instance) =>
+  Context.get(workflow.annotations, Workflow.SuspendOnFailure);
 
-const isStorageFailure = (cause: Cause.Cause<unknown>) =>
-  cause.reasons.some(
-    (reason) =>
-      Cause.isDieReason(reason) &&
-      (reason.defect instanceof ClusterError.PersistenceError ||
-        reason.defect instanceof SqlError.SqlError),
-  );
+const isSuspended = (result: Workflow.Result<unknown, unknown>) => result._tag === "Suspended";
 
 const unstarted = ({ name, successSchema, errorSchema }: AnyActivity): AnyActivity =>
   Activity.make({
@@ -101,28 +63,14 @@ export const openEngine = (
   sql: SqlClient.SqlClient,
   store: Store,
   registrations: ReadonlyMap<string, Registration>,
+  groups: ReadonlyMap<string, number>,
 ) =>
   Effect.gen(function* () {
     const scope = yield* Effect.scope;
     const outside = yield* Effect.context<never>();
 
-    // What fails in a run becomes the result of its execution for good, so a failure of our storage
-    // has to wait here until it is over. A stop of pico cuts the wait, also in a compensation, which
-    // is uninterruptible.
-    const retried: Retried = (effect) => {
-      const again: typeof effect = Effect.suspend(() =>
-        scope.state._tag === "Closed"
-          ? Effect.interruptible(Effect.never)
-          : Effect.sleep("1 second"),
-      ).pipe(Effect.andThen(Effect.catchCauseIf(effect, isStorageFailure, () => again)));
-      return Effect.catchCauseIf(effect, isStorageFailure, (cause) =>
-        Effect.andThen(
-          Effect.logWarning("pico/automation cannot use its database, retrying", cause),
-          again,
-        ),
-      );
-    };
-
+    const retried = retriedIn(scope);
+    const { slot, freeing } = openLine(scope, store, retried, groups, [...registrations.keys()]);
     const services = yield* Layer.build(cluster(sql, retried));
     const effect = Context.get(services, WorkflowEngine.WorkflowEngine);
     // Closed in parallel, so that a stop waits for the steps of all workflows at once.
@@ -190,7 +138,7 @@ export const openEngine = (
           }).pipe(Effect.exit);
           const end = yield* endOf(workflow.successSchema, workflow.errorSchema, exit);
           const at = yield* Clock.currentTimeMillis;
-          yield* retried(store.end(id, end, at));
+          yield* freeing(store.end(id, end, at));
         }).pipe(Effect.annotateLogs("execution", id)),
       );
 
@@ -256,6 +204,9 @@ export const openEngine = (
         // child's end starts it again.
         const result = yield* Workflow.wrapActivityResult(
           Effect.gen(function* () {
+            // The parent ends after a child that stops with it, which first undoes its steps.
+            if (yield* retried(store.isInterrupting(id)))
+              yield* Effect.exit(endSaved(workflow, { executionId: id, payload }));
             const found = yield* resultOf(workflow, id);
             if (
               isSuspended(found) ||
@@ -282,9 +233,27 @@ export const openEngine = (
         // An interrupted run is replayed only to find the compensations of the steps it finished.
         const stopping = !compensating && (yield* store.isInterrupting(instance.executionId));
         if (!stopping) yield* store.startStep(key, yield* Clock.currentTimeMillis);
+        // Effect goes on without waiting for the cleanup of a step it cuts. The scope of the step closes
+        // last, except that Effect leaves it open when the step suspends, which SuspendOnFailure makes of
+        // every failure and cut.
+        const idle = Latch.makeUnsafe(true);
+        const watched = Object.assign({}, activity, {
+          executeEncoded: Effect.flatMap(WorkflowEngine.WorkflowInstance, (own) =>
+            Scope.addFinalizer(own.scope, idle.open).pipe(
+              Effect.andThen(idle.close),
+              Effect.andThen(activity.executeEncoded),
+              Effect.onExit((exit) =>
+                own.suspended || (Exit.isFailure(exit) && suspendsOnFailure(own))
+                  ? idle.open
+                  : Effect.void,
+              ),
+            ),
+          ),
+        });
         const result = yield* effect
-          .activityExecute(stopping ? unstarted(activity) : activity, attempt)
+          .activityExecute(stopping ? unstarted(activity) : watched, attempt)
           .pipe(
+            Effect.ensuring(idle.await),
             // Effect refuses new steps to an interrupted run unless it says so, and a failed run whose
             // compensations it refuses is replayed forever.
             Effect.provideService(WorkflowEngine.WorkflowInstance, {
@@ -313,6 +282,7 @@ export const openEngine = (
         .register(workflow, (payload, id) => Effect.annotateLogs(run(payload, id), "execution", id))
         .pipe(
           Effect.provideService(WorkflowEngine.WorkflowEngine, recording),
+          Effect.provideService(Slots, { slot }),
           Effect.provideService(DurableClock.InMemoryThreshold, Duration.zero),
           Scope.provide(workflows),
         );

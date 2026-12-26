@@ -1,0 +1,239 @@
+select = ['plugins/automation/**', '!plugins/automation/test/mutants/**']
+
+[[mutant]]
+id = 'automation: a slot asks without its priority'
+file = 'plugins/automation/src/api.ts'
+find = 'slots.slot(name, options, work)'
+replace = 'slots.slot(name, { group: options.group }, work)'
+catcher = { test = 'plugins/automation/src/slot.test.ts', title = 'goes to the highest priority first, and to equal ones in the order they asked' }
+
+[[mutant]]
+id = 'automation: a priority that is not an integer is tried forever'
+file = 'plugins/automation/src/slots.ts'
+find = 'Schema.optionalKey(Schema.Int)'
+replace = 'Schema.optionalKey(Schema.Finite)'
+catcher = { test = 'plugins/automation/src/slot.test.ts', title = 'fails its execution when its priority is not an integer' }
+
+[[mutant]]
+id = 'automation: the setting of a group is ignored'
+file = 'plugins/automation/src/index.ts'
+find = 'new Map(Object.entries(groups))'
+replace = 'new Map()'
+catcher = { test = 'plugins/automation/src/slot.test.ts', title = 'lets as many in at once as the setting gives its group' }
+
+[[mutant]]
+id = 'automation: a group may have no slot'
+file = 'plugins/automation/src/index.ts'
+find = 'Schema.Int.check(Schema.isGreaterThan(0))'
+replace = 'Schema.Int'
+catcher = { test = 'plugins/automation/src/slot.test.ts', title = 'takes a whole number of one or more as the setting of its group' }
+
+[[mutant]]
+id = 'automation: an execution takes a slot twice'
+file = 'plugins/automation/src/migrations/0001-automation.ts'
+find = '''
+  UNIQUE (execution, name)
+'''
+replace = '''
+  UNIQUE (execution, name, attempt)
+'''
+catcher = { test = 'plugins/automation/src/slot.test.ts', title = 'lets the next execution of its group in once the one before has left' }
+
+[[mutant]]
+id = 'automation: the end of an execution does not wake those that wait for its slot'
+file = 'plugins/automation/src/engine.ts'
+find = 'freeing(store.end(id, end, at))'
+replace = 'retried(store.end(id, end, at))'
+catcher = { test = 'plugins/automation/src/slot.test.ts', title = 'goes to the next execution when the work fails with its error' }
+
+[[mutant]]
+id = 'automation: a slot is given back only when its execution ends'
+file = 'plugins/automation/src/line.ts'
+find = 'yield* freeing(store.leaveSlot(asked));'
+replace = ''
+catcher = { test = 'plugins/automation/src/slot.test.ts', title = 'is given back before the steps in it are undone, when its execution fails after it' }
+
+[[mutant]]
+id = 'automation: a slot is given back when its work fails or is cut'
+file = 'plugins/automation/src/line.ts'
+find = 'const result = yield* work;'
+replace = 'const result = yield* Effect.ensuring(work, freeing(store.leaveSlot(asked)));'
+catcher = { test = 'plugins/automation/src/slot.test.ts', title = 'stays held while the steps in it are undone, when its execution fails' }
+
+[[mutant]]
+id = 'automation: an execution ends before a step that was cut has cleaned up'
+file = 'plugins/automation/src/engine.ts'
+find = '''
+            Effect.ensuring(idle.await),
+'''
+replace = ''
+catcher = { test = 'plugins/automation/src/slot.test.ts', title = 'stays held until a step that the interrupt cut has cleaned up' }
+
+[[mutant]]
+id = 'automation: an interrupted execution ends before the child that stops with it'
+file = 'plugins/automation/src/engine.ts'
+find = '''
+              yield* Effect.exit(endSaved(workflow, { executionId: id, payload }));
+'''
+replace = '''
+              yield* Effect.void;
+'''
+catcher = { test = 'plugins/automation/src/slot.test.ts', title = 'stays held until a child that the interrupt stops has stopped' }
+
+[[mutant]]
+id = 'automation: the last to ask for a slot enters first'
+file = 'plugins/automation/src/store.ts'
+find = 'ORDER BY priority DESC, slots.rowid'
+replace = 'ORDER BY priority DESC, slots.rowid DESC'
+catcher = { test = 'plugins/automation/src/slot.test.ts', title = 'goes to the highest priority first, and to equal ones in the order they asked' }
+
+[[mutant]]
+id = 'automation: an execution whose plugin is off holds up the line'
+file = 'plugins/automation/src/store.ts'
+find = 'AND ${sql.in("automation", automations)}'
+replace = 'AND ${sql.in("automation", automations)} IS NOT NULL'
+catcher = { test = 'plugins/automation/src/slot.test.ts', title = 'goes to others while its execution waits, which keeps its place in the line' }
+
+[[mutant]]
+id = 'automation: a group with more slots held than its setting lets everyone in'
+file = 'plugins/automation/src/store.ts'
+find = 'LIMIT max(0, ${groups.get(group) ?? 1} - ('
+replace = 'LIMIT (${groups.get(group) ?? 1} - ('
+catcher = { test = 'plugins/automation/src/slot.test.ts', title = 'is one of as many as the setting now gives its group, and none is taken away' }
+
+[[mutant]]
+id = 'automation: a slot held in one group counts in another'
+file = 'plugins/automation/src/store.ts'
+find = 'SELECT count(*) FROM slots WHERE "group" = ${group} AND'
+replace = 'SELECT count(*) FROM slots WHERE'
+catcher = { test = 'plugins/automation/src/slot.test.ts', title = 'does not hinder another group, also one named as a property of every object' }
+
+[[mutant]]
+id = 'automation: an execution that asks again moves to another group'
+file = 'plugins/automation/src/store.ts'
+find = 'DO UPDATE SET attempt = excluded.attempt'
+replace = 'DO UPDATE SET attempt = excluded.attempt, "group" = excluded."group"'
+catcher = { test = 'plugins/automation/src/slot.test.ts', title = 'is waited for as its body first asked, also when the body now asks otherwise' }
+
+[[mutant]]
+id = 'automation: an execution that asks again gets another priority'
+file = 'plugins/automation/src/store.ts'
+find = 'DO UPDATE SET attempt = excluded.attempt'
+replace = 'DO UPDATE SET attempt = excluded.attempt, priority = excluded.priority'
+catcher = { test = 'plugins/automation/src/slot.test.ts', title = 'is waited for as its body first asked, also when the body now asks otherwise' }
+
+[[mutant]]
+id = 'automation: a slot that a retry entered again is given back only when its execution ends'
+file = 'plugins/automation/src/store.ts'
+find = 'DO UPDATE SET attempt = excluded.attempt'
+replace = 'DO UPDATE SET attempt = attempt'
+catcher = { test = 'plugins/automation/src/slot.test.ts', title = 'is entered again at once by a retry after its work failed, and then given back' }
+
+[[mutant]]
+id = 'automation: a wait that was cut stays in the line'
+file = 'plugins/automation/src/line.ts'
+find = '.pipe(Effect.onInterrupt(() => leaveLine))'
+replace = ''
+catcher = { test = 'plugins/automation/src/slot-line.test.ts', title = 'is left by a wait that loses to a step while the body goes on' }
+
+[[mutant]]
+id = 'automation: a stop of pico takes the place of those that wait'
+file = 'plugins/automation/src/line.ts'
+find = '''
+        if (scope.state._tag === "Closed") return;
+'''
+replace = ''
+catcher = { test = 'plugins/automation/src/slot.test.ts', title = 'is waited for as its body first asked, also when the body now asks otherwise' }
+
+[[mutant]]
+id = 'automation: a body that starts again loses its place in the line'
+file = 'plugins/automation/src/line.ts'
+find = '''
+        if (instance.suspended && !(yield* retried(store.isInterrupting(execution)))) return;
+'''
+replace = ''
+catcher = { test = 'plugins/automation/src/slot-line.test.ts', title = 'keeps the place of a body that the end of a sleep starts again' }
+
+[[mutant]]
+id = 'automation: an execution interrupted while its plugin was off stays in the line'
+file = 'plugins/automation/src/line.ts'
+find = 'instance.suspended && !(yield* retried(store.isInterrupting(execution)))'
+replace = 'instance.suspended'
+catcher = { test = 'plugins/automation/src/slot-line.test.ts', title = 'is left by an execution interrupted while its plugin was off, once it is back' }
+
+[[mutant]]
+id = 'automation: leaving the line does not wake those behind'
+file = 'plugins/automation/src/line.ts'
+find = 'freeing(store.leaveLine(asked))'
+replace = 'retried(store.leaveLine(asked))'
+catcher = { test = 'plugins/automation/src/slot-line.test.ts', title = 'is left by an execution interrupted while its plugin was off, once it is back' }
+
+[[mutant]]
+id = 'automation: a wait that loses gives back the slot it was given'
+file = 'plugins/automation/src/store.ts'
+find = '''
+name = ${name} AND state = 'waiting'
+'''
+replace = '''
+name = ${name}
+'''
+catcher = { test = 'plugins/automation/src/slot-line.test.ts', title = 'does not take back a slot from a wait that loses after it was given one' }
+
+[[mutant]]
+id = 'automation: an execution ends before a step that was cut has closed its scope'
+file = 'plugins/automation/src/engine.ts'
+find = 'own.suspended || (Exit.isFailure(exit) && suspendsOnFailure(own))'
+replace = 'true'
+catcher = { test = 'plugins/automation/src/slot.test.ts', title = 'stays held until a step that the interrupt cut has cleaned up: lock-work-a' }
+
+[[mutant]]
+id = 'automation: a step that sleeps stands still forever'
+file = 'plugins/automation/src/engine.ts'
+find = 'own.suspended || (Exit.isFailure(exit) && suspendsOnFailure(own))'
+replace = 'Exit.isFailure(exit) && suspendsOnFailure(own)'
+catcher = { test = 'plugins/automation/src/execution.test.ts', title = 'goes on after a step that sleeps and runs a child' }
+
+[[mutant]]
+id = 'automation: an interrupt never ends an execution that suspends on failure'
+file = 'plugins/automation/src/engine.ts'
+find = 'own.suspended || (Exit.isFailure(exit) && suspendsOnFailure(own))'
+replace = 'own.suspended'
+catcher = { test = 'plugins/automation/src/interrupt.test.ts', title = 'ends an execution whose workflow suspends on failure, when its step runs' }
+
+[[mutant]]
+id = 'automation: an execution that suspends on failure ends before its finished step has closed its scope'
+file = 'plugins/automation/src/engine.ts'
+find = 'own.suspended || (Exit.isFailure(exit) && suspendsOnFailure(own))'
+replace = 'own.suspended || suspendsOnFailure(own)'
+catcher = { test = 'plugins/automation/src/interrupt.test.ts', title = 'ends an execution whose workflow suspends on failure once its finished step has released what it held' }
+
+[[mutant]]
+id = 'automation: a replay gives back the slot of a later attempt'
+file = 'plugins/automation/src/store.ts'
+find = '''
+        DELETE FROM slots
+        WHERE execution = ${execution} AND name = ${name} AND attempt = ${attempt}
+'''
+replace = '''
+        DELETE FROM slots
+        WHERE execution = ${execution} AND name = ${name}
+'''
+catcher = { test = 'plugins/automation/src/slot.test.ts', title = 'is asked for again by a retry after it was given back, and then stays held' }
+
+[[mutant]]
+id = 'automation: a held slot shows since when its execution waited'
+file = 'plugins/automation/src/store.ts'
+find = '''
+            UPDATE slots SET state = 'held', since = ${at}
+'''
+replace = '''
+            UPDATE slots SET state = 'held'
+'''
+catcher = { test = 'plugins/automation/src/slot.test.ts', title = 'says since when its execution waited and since when it held it' }
+
+[[mutant]]
+id = 'automation: an execution that ended keeps its slot'
+file = 'plugins/automation/src/store.ts'
+find = 'DELETE FROM slots WHERE execution = ${id}'
+replace = 'DELETE FROM slots WHERE execution = ${id} AND 0'
+catcher = { test = 'plugins/automation/src/slot.test.ts', title = 'goes to the next execution when the one that holds it is interrupted' }

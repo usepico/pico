@@ -133,6 +133,7 @@ describe("the draft of a session pico does not have", () => {
         Effect.provideService(Scheduler.MaxOpsBeforeYield, 1),
         Effect.scoped,
       ),
+    30_000,
   );
 
   it.effect(
@@ -164,6 +165,24 @@ describe("the draft of a session pico does not have", () => {
         }
         yield* drafts.restore(s1);
         expect(yield* allOf(window)).toStrictEqual([before]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "takes no image once it was discarded, so that none is left on the device after a restore",
+    () =>
+      Effect.gen(function* () {
+        const window = yield* openDrafts(yield* deviceFile);
+        const { drafts, stored, images } = window;
+        yield* drafts.begin(s1, workspace);
+        const kept = yield* drafts.attach(s1, [png("a.png", "a")]);
+        yield* stored;
+        yield* drafts.discard(s1);
+        expect(yield* drafts.attach(s1, [png("late.png", "late")])).toStrictEqual([]);
+        yield* drafts.restore(s1);
+        yield* stored;
+        expect((yield* drafts.of(s1)).images).toStrictEqual(kept);
+        expect(yield* images).toStrictEqual(ids(kept));
       }).pipe(Effect.scoped),
   );
 

@@ -1,11 +1,11 @@
 import * as Effect from "effect/Effect";
 import * as FiberSet from "effect/FiberSet";
-import * as PubSub from "effect/PubSub";
+import type * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as Feature from "effect/ui/Feature";
 import type { ShownTabs } from "@usepico/ui/client";
-import { type OpenRequest, type Plugin, Plugins } from "@usepico/ui-page/front-end";
+import { type OpenRequest, type Plugin, Plugins, tellTabs } from "@usepico/ui-page/front-end";
 import { makeMenu, offersOf } from "@usepico/ui-page/menu";
 import { makeTabRoots } from "@usepico/ui-page/roots";
 import { StackStore } from "../service/stack-store.ts";
@@ -81,7 +81,7 @@ export const showStack = (
     };
 
     const tell = () => {
-      PubSub.publishUnsafe(shown, {
+      tellTabs(shown, {
         near: stack.toReversed().map(({ tab }) => tab),
         others: leaving === undefined ? [] : [leaving.tab],
       });

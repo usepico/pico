@@ -63,6 +63,29 @@ describe("what plugins hear of the window's tabs", () => {
   );
 
   it.effect(
+    "is at last the tabs as they are now, also when the user goes to and fro between Spaces while a plugin is busy with an earlier value",
+    () =>
+      Effect.gen(function* () {
+        const { container, requests, tabs, told } = yield* show;
+        yield* Stream.runForEach(Stream.fromPubSub(tabs), () => Effect.never).pipe(
+          Effect.forkScoped,
+        );
+        yield* Queue.offer(requests, { ...todos, where: "tab", caller: null });
+        yield* Queue.offer(requests, { ...ada, where: "space", caller: null });
+        yield* settled(() => told.at(-1)?.near[0]?.feature === hello);
+        yield* settled(() => false);
+        const press = (title: string) =>
+          [...container.querySelectorAll<HTMLElement>(".pico-space-title")]
+            .find(({ textContent }) => textContent === title)
+            ?.click();
+        for (const title of ["Space 1", "Space 2", "Space 1"]) press(title);
+        yield* settled(() => false);
+        expect(shownIn(container).spaces).toStrictEqual(["Space 1 *", "Space 2"]);
+        expect(told.at(-1)).toStrictEqual({ near: [todos], others: [ada] });
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
     "goes to an opener for its Panel alone, whose entry stands above the Features for as long as the plugin offers it and opens what it answers in that Panel",
     () =>
       Effect.gen(function* () {

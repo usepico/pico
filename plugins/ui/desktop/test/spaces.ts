@@ -131,7 +131,7 @@ export const showWith = (
       ),
       Scope.provide(scope),
     );
-    return { container, requests, plugins, told, close: Scope.close(scope, Exit.void) };
+    return { container, requests, plugins, tabs, told, close: Scope.close(scope, Exit.void) };
   });
 
 export const show = showWith((plugins) => Stream.make(plugins));

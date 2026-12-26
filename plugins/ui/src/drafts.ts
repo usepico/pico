@@ -65,8 +65,8 @@ export class Drafts extends Context.Service<
     // of and update answer from memory, at once; a session without a draft has an empty one.
     readonly of: (session: SessionId) => Effect.Effect<Draft>;
     readonly update: (session: SessionId, change: (draft: Draft) => Draft) => Effect.Effect<Draft>;
-    // Adds the files to the draft's images. An image leaves the device once update drops it from the
-    // draft and its messages.
+    // Adds the files to the draft's images, none once it was discarded. An image leaves the device once
+    // update drops it from the draft and its messages.
     readonly attach: (
       session: SessionId,
       files: ReadonlyArray<File>,

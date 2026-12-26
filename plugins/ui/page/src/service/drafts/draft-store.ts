@@ -235,6 +235,7 @@ export class DraftStore extends Context.Service<
           attach: (session, given) =>
             Effect.gen(function* () {
               const images: Array<DraftImage> = [];
+              if (isDiscarded(session)) return images;
               for (const file of given) {
                 const id = DraftImageId.make(SecureRandom.uuidV4Unsafe());
                 const bytes = yield* Effect.promise(() => file.arrayBuffer()).pipe(

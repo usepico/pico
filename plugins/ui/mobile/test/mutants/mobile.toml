@@ -749,10 +749,8 @@ catcher = { test = 'plugins/ui/mobile/scripts/build.test.ts', title = "leaves ev
 [[mutant]]
 id = "mobile pages: plugins do not hear which pages there are"
 file = 'plugins/ui/mobile/src/page/stack/pages.ts'
-find = '''
-      PubSub.publishUnsafe(shown, {'''
-replace = '''
-      void ({'''
+find = 'tellTabs(shown, {'
+replace = 'void ({'
 catcher = { test = 'plugins/ui/mobile/src/page/stack/new-session.test.ts', title = "a new session on the phone starts from the tree or the menu, is typed and sent on a page of its own, which takes no focus by itself, and an empty one goes with Back" }
 
 [[mutant]]

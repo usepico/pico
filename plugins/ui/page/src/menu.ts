@@ -49,14 +49,14 @@ interface Offer {
 }
 
 // The openers of a plugin until they fail, which leaves the menu the entries of the others.
-const openersOf = ({ plugin, openers }: Extract<Plugin, { readonly _tag: "Loaded" }>) =>
+const openersOf = ({ plugin, openers, hold }: Extract<Plugin, { readonly _tag: "Loaded" }>) =>
   Stream.concat(Stream.succeed<Offer["openers"]>([]), openers).pipe(
     Stream.map((all) =>
       all.map(({ label, open }): UiPlugin.Opener => ({
         label,
         open: (panel) =>
           Effect.tapDefect(
-            Effect.suspend(() => open(panel)),
+            Effect.scoped(Effect.flatMap(hold, (held) => (held ? open(panel) : Effect.interrupt))),
             (defect) => Effect.logWarning(`${plugin} could not open "${label}"`, defect),
           ),
       })),

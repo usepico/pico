@@ -43,6 +43,7 @@ export const memoryDrafts = (given: ReadonlyArray<Draft> = []) =>
         update: (session, change) => Effect.sync(() => update(session, change)),
         attach: (session, attached) =>
           Effect.sync(() => {
+            if (discarded.has(session)) return [];
             const images = attached.map((file) => {
               const id = DraftImageId.make(SecureRandom.uuidV4Unsafe());
               files.set(id, file);

@@ -880,8 +880,8 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "i
 [[mutant]]
 id = "desktop tabs: they are not told after a change"
 file = 'plugins/ui/desktop/src/page/layout/spaces.ts'
-find = '      PubSub.publishUnsafe(shown, {'
-replace = '      void ({'
+find = 'tellTabs(shown, {'
+replace = 'void ({'
 catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "is the tabs of each Panel of the current Space, the active one first, beside those of other Spaces, from the restored layout on, and never without a tab that is there before and after a change" }
 
 [[mutant]]

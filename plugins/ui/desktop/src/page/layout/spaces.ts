@@ -2,12 +2,12 @@ import type { AddPanelPositionOptions, SerializedDockview } from "dockview";
 import * as Effect from "effect/Effect";
 import * as FiberSet from "effect/FiberSet";
 import * as Option from "effect/Option";
-import * as PubSub from "effect/PubSub";
+import type * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import type { ShownTab, ShownTabs } from "@usepico/ui/client";
 import { element } from "@usepico/ui-page/element";
-import { type OpenRequest, Plugins } from "@usepico/ui-page/front-end";
+import { type OpenRequest, Plugins, tellTabs } from "@usepico/ui-page/front-end";
 import { makeMenu, offersOf } from "@usepico/ui-page/menu";
 import { makeTabRoots } from "@usepico/ui-page/roots";
 import { identityOf, type Tab } from "@usepico/ui-page/tab";
@@ -72,7 +72,7 @@ export const showLayout = (
     // dockview tells of a change once the task that made it ends, so a tab that moves is always in a Space.
     const save = () => {
       if (loading) return;
-      PubSub.publishUnsafe(shown, {
+      tellTabs(shown, {
         near: tabsOf(spaces.filter(({ id }) => id === current)),
         others: tabsOf(spaces.filter(({ id }) => id !== current)),
       });

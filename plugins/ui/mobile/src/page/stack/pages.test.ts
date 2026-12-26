@@ -11,6 +11,7 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as Feature from "effect/ui/Feature";
+import type { ShownTabs } from "@usepico/ui/client";
 import { type OpenRequest, type Plugin, Plugins, shownTabs } from "@usepico/ui-page/front-end";
 import { showStack } from "@usepico/ui-mobile/pages";
 import { StackStore } from "@usepico/ui-mobile/stack-store";
@@ -88,7 +89,12 @@ const show = Effect.gen(function* () {
   const bar = document.createElement("header");
   const pages = document.createElement("main");
   document.body.replaceChildren(bar, pages);
-  yield* showStack({ bar, pages, pair: () => {} }, requests, yield* shownTabs).pipe(
+  const tabs = yield* shownTabs;
+  const told: Array<ShownTabs> = [];
+  yield* Stream.runForEach(Stream.fromPubSub(tabs), (each) =>
+    Effect.sync(() => told.push(each)),
+  ).pipe(Effect.forkScoped);
+  yield* showStack({ bar, pages, pair: () => {} }, requests, tabs).pipe(
     Effect.provideService(Plugins, Plugins.of({ plugins: Stream.make([workspaces, todo]) })),
     Scope.provide(scope),
   );
@@ -109,6 +115,8 @@ const show = Effect.gen(function* () {
     button,
     title,
     endSlides,
+    tabs,
+    told,
     open: (tab: { readonly feature: string; readonly props: unknown }) =>
       Effect.gen(function* () {
         const before = title();
@@ -417,6 +425,28 @@ describe("the phone's stack of pages", () => {
         button?.dispatchEvent(new TouchEvent("touchend", { bubbles: true, cancelable: true }));
         yield* settled(() => phone.title() === "item");
         expect(phone.title()).toBe("item");
+      }).pipe(Effect.provide(deviceStore), Effect.scoped),
+  );
+
+  it.effect(
+    "tells the plugins of the pages as they are now, also when the user goes back while one is busy with an earlier value",
+    () =>
+      Effect.gen(function* () {
+        const phone = yield* show;
+        yield* phone.open(list);
+        yield* phone.open(item("1"));
+        yield* Stream.runForEach(Stream.fromPubSub(phone.tabs), () => Effect.never).pipe(
+          Effect.forkScoped,
+        );
+        const home = { feature: "pico/workspaces-ui/tree", props: {} };
+        yield* settled(() => phone.told.at(-1)?.near.length === 3);
+        expect(phone.told.at(-1)).toStrictEqual({ near: [item("1"), list, home], others: [] });
+        for (let back = 0; back < 2; back += 1) {
+          phone.button("Back")?.click();
+          phone.endSlides();
+        }
+        yield* settled(() => false);
+        expect(phone.told.at(-1)).toStrictEqual({ near: [home], others: [] });
       }).pipe(Effect.provide(deviceStore), Effect.scoped),
   );
 

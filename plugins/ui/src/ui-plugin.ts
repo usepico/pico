@@ -53,7 +53,8 @@ type FeaturesOf<A extends Api> = [FeatureIds<A>] extends [never]
   : { readonly features: Layer.Layer<FeatureIds<A>, never, Services | Rendered> };
 
 // An entry of a + menu that makes what it opens. open gets the tabs of the Panel whose + it is, the active
-// one first, and answers the tab to open there.
+// one first, and answers the tab to open there. The plugin's layer stays open, and a new version of it
+// waits, until it has.
 export interface Opener {
   readonly label: string;
   readonly open: (panel: ReadonlyArray<ShownTab>) => Effect.Effect<ShownTab>;

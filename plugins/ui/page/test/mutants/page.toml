@@ -1960,7 +1960,7 @@ catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "k
 id = "page menu: an entry that throws breaks the press"
 file = 'plugins/ui/page/src/menu.ts'
 find = '''
-Effect.suspend(() => open(panel)),'''
+Effect.scoped(Effect.flatMap(hold, (held) => (held ? open(panel) : Effect.interrupt))),'''
 replace = '''
 open(panel),'''
 catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "keeps the entries of the other plugins, follows the plugin list and opens the next entry pressed when the openers of one plugin or an entry of it fail" }
@@ -1971,3 +1971,43 @@ file = 'plugins/ui/page/src/service/drafts/migrations/0001-drafts.ts'
 find = 'CREATE TABLE IF NOT EXISTS device_last_models'
 replace = 'CREATE TEMP TABLE IF NOT EXISTS device_last_models'
 catcher = { test = 'plugins/ui/page/src/service/drafts/start.test.ts', title = "starts with the model last chosen on this device for this pico, in this window or the last, and is there from the start, also in the next window" }
+
+[[mutant]]
+id = "page menu: an entry under way does not keep its plugin"
+file = 'plugins/ui/page/src/menu.ts'
+find = '''
+Effect.scoped(Effect.flatMap(hold, (held) => (held ? open(panel) : Effect.interrupt))),'''
+replace = '''
+Effect.suspend(() => open(panel)),'''
+catcher = { test = 'plugins/ui/page/src/service/openers.test.ts', title = "an opener under way keeps the layer of its plugin open after that left the list, and one pressed later does not run" }
+
+[[mutant]]
+id = "page menu: an entry runs though its plugin has left"
+file = 'plugins/ui/page/src/menu.ts'
+find = 'held ? open(panel) : Effect.interrupt'
+replace = 'open(panel)'
+catcher = { test = 'plugins/ui/page/src/service/openers.test.ts', title = "an opener under way keeps the layer of its plugin open after that left the list, and one pressed later does not run" }
+
+[[mutant]]
+id = "page drafts: a discarded draft takes an image"
+file = 'plugins/ui/page/src/service/drafts/draft-store.ts'
+find = '''
+              if (isDiscarded(session)) return images;
+'''
+replace = '''
+'''
+catcher = { test = 'plugins/ui/page/src/service/drafts/start.test.ts', title = "takes no image once it was discarded, so that none is left on the device after a restore" }
+
+[[mutant]]
+id = "page tabs: a busy plugin misses the newest tabs of the desktop"
+file = 'plugins/ui/page/src/service/tabs.ts'
+find = 'Effect.runSync(PubSub.publish(shown, tabs))'
+replace = 'PubSub.publishUnsafe(shown, tabs)'
+catcher = { test = 'plugins/ui/desktop/src/page/layout/tabs.test.ts', title = "is at last the tabs as they are now, also when the user goes to and fro between Spaces while a plugin is busy with an earlier value" }
+
+[[mutant]]
+id = "page tabs: a busy plugin misses the newest tabs of the phone"
+file = 'plugins/ui/page/src/service/tabs.ts'
+find = 'Effect.runSync(PubSub.publish(shown, tabs))'
+replace = 'PubSub.publishUnsafe(shown, tabs)'
+catcher = { test = 'plugins/ui/mobile/src/page/stack/pages.test.ts', title = "tells the plugins of the pages as they are now, also when the user goes back while one is busy with an earlier value" }

@@ -35,7 +35,7 @@ export {
   type RelayRoute,
 } from "./relay.ts";
 export { type ImportBundle, type Plugin, Plugins } from "./plugins.ts";
-export { shownTabs, TabsLive } from "./tabs.ts";
+export { shownTabs, TabsLive, tellTabs } from "./tabs.ts";
 
 // What a shell provides the front end with: the layer deviceDb makes.
 export type DeviceStore = Layer.Layer<

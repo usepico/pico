@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Host from "@usepico/host";
 import {
@@ -15,7 +16,9 @@ import {
   tempHome,
   writeFile,
 } from "../../test/host.ts";
-import { manifest, named, plugin } from "../../test/user-plugins.ts";
+import { manifest, plugin } from "../../test/user-plugins.ts";
+
+const jsonOf = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Unknown));
 
 const recordFile = (home: string) => `${home}/state/plugin-faults.json`;
 
@@ -59,7 +62,7 @@ describe("the plugins of an earlier daemon of the same launcher", () => {
         expect(yield* exists(`${home}/user/plugins/bad/imported`)).toBe(false);
         expect(yield* exists(`${home}/user/plugins/good/imported`)).toBe(true);
         yield* Scope.close(scope, Exit.fail("the daemon failed"));
-        expect(JSON.parse(yield* readFile(recordFile(home)))).toStrictEqual({
+        expect(jsonOf(yield* readFile(recordFile(home)))).toStrictEqual({
           launcher: "77",
           loading: null,
           off: [{ package: "@me/bad", reason: expect.stringContaining("while it was loading") }],
@@ -132,12 +135,12 @@ describe("the record of a daemon", () => {
         expect(statuses(report)).toStrictEqual({ "@me/one": on, "@me/two": on });
         for (const name of ["one", "two"])
           for (const phase of ["module", "setup"])
-            expect(JSON.parse(yield* readFile(`${home}/seen-${name}-${phase}`))).toStrictEqual({
+            expect(jsonOf(yield* readFile(`${home}/seen-${name}-${phase}`))).toStrictEqual({
               launcher: "77",
               loading: { package: `@me/${name}`, phase },
               off: [],
             });
-        expect(JSON.parse(yield* readFile(recordFile(home)))).toStrictEqual({
+        expect(jsonOf(yield* readFile(recordFile(home)))).toStrictEqual({
           launcher: "77",
           loading: null,
           off: [],

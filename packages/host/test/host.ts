@@ -168,7 +168,7 @@ export const booted = (
     readonly homedir?: string;
     readonly own?: Readonly<Record<string, string>>;
     readonly tsc?: string;
-    readonly launcher?: string;
+    readonly launcher?: string | undefined;
   } = {},
 ) =>
   Effect.flatMap(releaseWith(options.own ?? {}, options.tsc), (release) =>

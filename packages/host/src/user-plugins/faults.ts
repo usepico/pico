@@ -1,4 +1,5 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- an exit listener cannot wait for an effect
+// oxlint-disable import/no-nodejs-modules -- an exit listener cannot wait for an effect, so the record is written with node:fs.
+// @effect-diagnostics-next-line nodeBuiltinImport:off
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
@@ -88,7 +89,7 @@ const frameInPlugin = (
   return undefined;
 };
 
-export interface Faults {
+interface Faults {
   // The plugins that ended an earlier daemon of this launcher, with why. They stay off until a start
   // the user asks for.
   readonly off: ReadonlyMap<string, string>;

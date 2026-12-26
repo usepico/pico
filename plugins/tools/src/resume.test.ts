@@ -6,7 +6,16 @@ import { Action, ActionFailed, Hooks, Plugin } from "@usepico/kernel-api";
 import { called, resultsIn, said } from "@usepico/pi/testing";
 import { type ToolGroup, ToolsApi } from "@usepico/tools/api";
 import { tempDir } from "@usepico/kernel/testing";
-import { ask, kinds, runEnds, S1, toolResults, until, withKernel } from "../test/tools.ts";
+import {
+  ask,
+  kinds,
+  runEnds,
+  S1,
+  toolResults,
+  until,
+  warningsInto,
+  withKernel,
+} from "../test/tools.ts";
 
 const LedgerApi = Plugin.api("acme/ledger", {
   actions: {
@@ -25,11 +34,12 @@ interface Kernel {
   readonly hangs: boolean;
   readonly group: ToolGroup["tools"][number];
   readonly dyingHangs?: boolean;
+  readonly alongside?: ToolGroup["tools"][number];
 }
 
 // acme/ledger records what its actions did in lines, which outlive a kernel; slow hangs only
 // while hangs is set, and dying hangs while dyingHangs is.
-const ledger = (lines: Array<string>, { hangs, group, dyingHangs }: Kernel) =>
+const ledger = (lines: Array<string>, { hangs, group, dyingHangs, alongside }: Kernel) =>
   Effect.gen(function* () {
     const hung = yield* Deferred.make<void>();
     const definition = Plugin.define(LedgerApi, {
@@ -47,6 +57,7 @@ const ledger = (lines: Array<string>, { hangs, group, dyingHangs }: Kernel) =>
                     description: "Odd jobs.",
                     tools: [
                       group,
+                      ...(alongside === undefined ? [] : [alongside]),
                       { tool: "next", action: LedgerApi.actions.next.name, mode: "eager" },
                     ],
                   },
@@ -275,6 +286,24 @@ describe("a restart during a tool call", () => {
     }),
   );
 
+  it.effect("warns with the resume action's name when its output lacks the outputField", () =>
+    Effect.gen(function* () {
+      const warnings: Array<string> = [];
+      const group = { ...slow("still"), outputField: "text" };
+      yield* restarted(
+        [],
+        [...replies],
+        [
+          { ...first, group },
+          { hangs: false, group },
+        ],
+      ).pipe(Effect.provide(warningsInto(warnings)));
+      expect(warnings.filter((each) => each.includes("answered no string field"))).toStrictEqual([
+        "the tool slow of acme/ledger/still answered no string field text: the model reads its whole output",
+      ]);
+    }),
+  );
+
   it.effect(
     "gives up asking when a resume action stops pico five times, and the run ends Done with the loop's text",
     () =>
@@ -316,4 +345,36 @@ describe("a restart during a tool call", () => {
         expect(results[0]).toStrictEqual({ call: "c1", failed: true, text: noResultText });
       }),
   );
+
+  describe("when the tool is gone from the registry after the restart", () => {
+    const cases = [
+      ["leaves a call to a renamed tool to the loop's text, directly", "renamed", false],
+      ["leaves a call to a renamed tool to the loop's text, through tool_run", "renamed", true],
+      ["leaves a call to a missing tool to the loop's text, directly", "missing", false],
+      ["leaves a call to a missing tool to the loop's text, through tool_run", "missing", true],
+    ] as const;
+    for (const [title, gone, wrapped] of cases)
+      it.effect(title, () =>
+        Effect.gen(function* () {
+          const lines: Array<string> = [];
+          const mode = wrapped ? "deferred" : "eager";
+          const other: ToolGroup["tools"][number] = {
+            tool: "slow",
+            action: LedgerApi.actions.still.name,
+            mode,
+          };
+          const after: Kernel =
+            gone === "missing"
+              ? { hangs: false, group: { ...slow(), tool: "slower", mode } }
+              : { hangs: false, group: { ...slow(), mode }, alongside: other };
+          const { results } = yield* restarted(
+            lines,
+            [...(wrapped ? viaRun : replies)],
+            [{ ...first, group: { ...slow(), mode } }, after],
+          );
+          expect(lines).toStrictEqual(["slow", "next"]);
+          expect(results[0]).toStrictEqual({ call: "c1", failed: true, text: noResultText });
+        }),
+      );
+  });
 });

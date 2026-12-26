@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import { Kernel } from "@usepico/kernel-api";
+import { type ActionName, Kernel } from "@usepico/kernel-api";
 import type { LoopApi } from "@usepico/loop/api";
 import { closest } from "./closest.ts";
 import {
@@ -47,35 +47,35 @@ export const withContext = (
         ...tool.context.map((field) => [field, value[field]]),
       ]);
 
-const read = (tool: RegisteredTool, output: Schema.Json, warn: Warn) => {
+const read = (tool: RegisteredTool, action: ActionName, output: Schema.Json, warn: Warn) => {
   if (tool.outputField === undefined) return Effect.succeed(shown(output));
   const picked = shownBy(tool.outputField, output);
   return picked === undefined
     ? Effect.as(
         warn(
-          `the tool ${tool.tool} of ${tool.action} answered no string field ${tool.outputField}: the model reads its whole output`,
+          `the tool ${tool.tool} of ${action} answered no string field ${tool.outputField}: the model reads its whole output`,
         ),
         shown(output),
       )
     : Effect.succeed(picked);
 };
 
-const pictured = (tool: RegisteredTool, output: Schema.Json, warn: Warn) => {
+const pictured = (tool: RegisteredTool, action: ActionName, output: Schema.Json, warn: Warn) => {
   const picked =
     tool.imagesField === undefined ? { rest: output } : imagesBy(tool.imagesField, output);
   return picked === undefined
     ? Effect.as(
         warn(
-          `the tool ${tool.tool} of ${tool.action} answered no image references in the field ${tool.imagesField}: the model sees no image`,
+          `the tool ${tool.tool} of ${action} answered no image references in the field ${tool.imagesField}: the model sees no image`,
         ),
         { rest: output },
       )
     : Effect.succeed(picked);
 };
 
-const succeeded = (tool: RegisteredTool, output: Schema.Json, warn: Warn) =>
-  Effect.flatMap(pictured(tool, output, warn), ({ rest, ...images }) =>
-    Effect.map(read(tool, rest, warn), (seen) => ({ ...seen, ...images })),
+const succeeded = (tool: RegisteredTool, action: ActionName, output: Schema.Json, warn: Warn) =>
+  Effect.flatMap(pictured(tool, action, output, warn), ({ rest, ...images }) =>
+    Effect.map(read(tool, action, rest, warn), (seen) => ({ ...seen, ...images })),
   );
 
 const run = (tool: RegisteredTool, input: Schema.Json, value: ToolCall, warn: Warn, how: How) => {
@@ -85,7 +85,7 @@ const run = (tool: RegisteredTool, input: Schema.Json, value: ToolCall, warn: Wa
     Kernel.call(action, withContext(tool, input, value)),
     (outcome): Effect.Effect<Answer | null> =>
       outcome._tag === "Success"
-        ? Effect.map(succeeded(tool, outcome.output, warn), (seen) => ({
+        ? Effect.map(succeeded(tool, action, outcome.output, warn), (seen) => ({
             failed: false,
             action,
             ...seen,
@@ -130,6 +130,7 @@ export const answer = (registry: Registry, value: ToolCall, warn: Warn, how: How
     if (Result.isFailure(call)) return Effect.succeed(call.failure);
     const tool = named(call.success.name);
     if (tool !== undefined) return run(tool, call.success.args, value, warn, how);
+    if (how === "resume") return Effect.succeed(null);
     const known = registry.tools.map(({ tool }) => tool);
     return Effect.succeed(
       renamed(call.success.name) ??
@@ -138,6 +139,6 @@ export const answer = (registry: Registry, value: ToolCall, warn: Warn, how: How
   }
   const tool = named(name);
   return tool === undefined
-    ? Effect.succeed(renamed(name) ?? null)
+    ? Effect.succeed((how === "resume" ? undefined : renamed(name)) ?? null)
     : run(tool, input, value, warn, how);
 };

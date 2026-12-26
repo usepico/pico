@@ -134,6 +134,46 @@ describe("the messages of a request handler's entries", () => {
   );
 
   it.effect(
+    "keep the text of a call the run went on past when the run ends Done and a later input comes",
+    () =>
+      Effect.gen(function* () {
+        const written = [
+          runStart(1),
+          replied(2, 1, [call("c1"), call("c2")]),
+          resume(3),
+          replied(4, 1, [{ type: "text", text: "后来" }]),
+        ];
+        const closed = [
+          assistant([call("c1"), call("c2")]),
+          result("c1", true, noResultText),
+          result("c2", true, noResultText),
+          assistant([{ type: "text", text: "后来" }]),
+        ];
+        expect(yield* messagesFor(written)).toStrictEqual(closed);
+        expect(
+          yield* messagesFor([...written, runEnd(5), input(6, "again"), runStart(7)]),
+        ).toStrictEqual([...closed, { role: "user", parts: [{ type: "text", text: "again" }] }]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("drop a tool-result that comes after the reply that followed its call", () =>
+    Effect.gen(function* () {
+      expect(
+        yield* messagesFor([
+          runStart(1),
+          replied(2, 1, [call("c1")]),
+          replied(3, 1, [{ type: "text", text: "后来" }]),
+          toolResult(4, "c1", "late"),
+        ]),
+      ).toStrictEqual([
+        assistant([call("c1")]),
+        result("c1", true, noResultText),
+        assistant([{ type: "text", text: "后来" }]),
+      ]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
     "answer the first unanswered call with a tool-result's id, and the rest in reply order when the run ends",
     () =>
       Effect.gen(function* () {

@@ -61,18 +61,19 @@ const groupKey = ({ group, description, tools }: ToolGroup) =>
         ({
           tool,
           action,
+          resume = null,
           mode,
           description: text = null,
           context = [],
           outputField = null,
           imagesField = null,
-        }) => JSON.stringify([action, tool, mode, context, outputField, imagesField, text]),
+        }) => JSON.stringify([action, resume, tool, mode, context, outputField, imagesField, text]),
       )
       .toSorted(byText),
   ]);
 
-const settings = ({ context, outputField, imagesField, description }: Callable) =>
-  JSON.stringify([context, outputField ?? null, imagesField ?? null, description]);
+const settings = ({ resume, context, outputField, imagesField, description }: Callable) =>
+  JSON.stringify([resume ?? null, context, outputField ?? null, imagesField ?? null, description]);
 
 const byAction = (a: Callable, b: Callable) =>
   byText(a.action, b.action) ||
@@ -134,8 +135,8 @@ const callable = (groups: ReadonlyArray<ToolGroup>, catalog: ReadonlyArray<Catal
           warnings.push(
             `the tool ${tool} of the group ${group.group} has no resume: ${
               resumeEntry === undefined
-                ? `no plugin defines its action ${each.resume}`
-                : `its action ${each.resume} is a stream, which a tool cannot call`
+                ? `no plugin defines its resume action ${each.resume}`
+                : `its resume action ${each.resume} is a stream, which a tool cannot call`
             }`,
           );
         tools.push({

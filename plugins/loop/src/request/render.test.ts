@@ -23,6 +23,7 @@ import {
   S2,
   S9,
   scriptedModels,
+  tempDir,
   text,
   transient,
   until,
@@ -323,6 +324,54 @@ describe("pico/loop/render", () => {
             through: entries.at(-1)?.seq,
           })),
         );
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "after a restart resumes a run whose calls all have their results, renders every entry, the results included, as the resumed run's request does",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const models1 = yield* scriptedModels;
+        yield* asUi(
+          models1,
+          Effect.gen(function* () {
+            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+            yield* Actions.call(send, { session: S1, id: I1, text: "A" });
+            yield* answer(models1, replyWith([callOf("c1", "sleep")]));
+            yield* nextRequest(models1);
+          }),
+          { dir, more: quickTools },
+        );
+        const models = yield* scriptedModels;
+        const seen = yield* asUi(
+          models,
+          Effect.gen(function* () {
+            const resumed = yield* nextRequest(models);
+            const entries = yield* readAll(S1);
+            const rendered = yield* Actions.call(render, { session: S1 });
+            yield* reply(resumed, text("好了"));
+            yield* until(S1, runEnds(1));
+            return { entries, rendered, resumed: resumed.input };
+          }),
+          { dir },
+        );
+        expect(seen.entries.map(({ kind }) => kind).slice(-3)).toStrictEqual([
+          "model-result",
+          "tool-result",
+          "resume",
+        ]);
+        if (!("messages" in seen.rendered)) return expect.fail("rendered NoSession");
+        const { through, ...sent } = seen.rendered;
+        expect(sent).toStrictEqual(seen.resumed);
+        expect(sent.messages).toContainEqual(
+          expect.objectContaining({
+            role: "result",
+            call: "c1",
+            parts: [{ type: "text", text: "sleep ran" }],
+          }),
+        );
+        expect(through).toBe(seen.entries.at(-1)?.seq);
       }).pipe(Effect.scoped),
   );
 

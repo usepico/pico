@@ -9,7 +9,7 @@ export const ExposedTool = Schema.Struct({
   resume: Schema.optionalKey(
     ActionName.annotate({
       description:
-        "Another action, or action itself when a second run is safe, that pico/tools calls instead of action when a run resumes after pico stopped during a call to this tool. It gets the input and context fields action would, and its output is read with the same outputField and imagesField, so it answers what became of the call, or runs it again. Without resume the call's outcome is unknown and the loop tells the model so. A tool_run call uses the inner tool's resume.",
+        "Another action that pico/tools calls instead of action when a run resumes after pico stopped during a call to this tool. Name one that can tell what became of the call, or action itself when a second run is safe; leave resume out otherwise. It gets the input and context fields action would, and its output is read with the same outputField and imagesField. Without resume the call's outcome is unknown, and the loop tells the model so. A tool_run call uses the inner tool's resume.",
     }),
   ),
   mode: Schema.Literals(["eager", "deferred"]).annotate({

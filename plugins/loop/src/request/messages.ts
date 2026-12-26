@@ -63,10 +63,16 @@ export const messagesOf = (entries: ReadonlyArray<LoopEntry>): ReadonlyArray<Mes
   let waitingAscending = true;
   const replyOf = new Map<ToolCallId, Array<Message>>();
   // Every call of a reply gets exactly one result in the request, also when its tool-result is
-  // missing from the entries. A tool-result answers the first unanswered call with its id in the
-  // newest reply that has one, which is the last of byId's list.
-  const calls: Array<Call> = [];
-  const byId = new Map<ToolCallId, Array<Call>>();
+  // missing from the entries. Only the newest reply has open calls: the next reply closes them.
+  let calls: Array<Call> = [];
+  let byId = new Map<ToolCallId, Array<Call>>();
+
+  const close = (text: string) => {
+    for (const call of calls)
+      if (!call.answered) call.slot.push(resultMessage(call.id, true, text, []));
+    calls = [];
+    byId = new Map();
+  };
 
   const place = (said: Said) => {
     placed.push({ at: body.length, said });
@@ -116,11 +122,12 @@ export const messagesOf = (entries: ReadonlyArray<LoopEntry>): ReadonlyArray<Mes
       next = 0;
       waitingAscending = ascending(later);
     }
+    close(noResultText);
     const slot = [assistantMessage(result)];
     body.push(slot);
     const mine = callsOf(result.content).map(({ id }): Call => ({ slot, id, answered: false }));
     for (const call of mine) replyOf.set(call.id, slot);
-    calls.push(...mine);
+    calls = mine;
     for (const call of mine.toReversed()) {
       const same = byId.get(call.id);
       if (same === undefined) byId.set(call.id, [call]);
@@ -129,19 +136,17 @@ export const messagesOf = (entries: ReadonlyArray<LoopEntry>): ReadonlyArray<Mes
   };
 
   // A result goes after its call's reply and that reply's earlier results, so inputs that arrived
-  // during the run stay after them.
+  // during the run stay after them. A call of an older reply has its result already.
   const answer = (
     call: ToolCallId,
     failed: boolean,
     text: string,
     images: ReadonlyArray<ImageRef> = [],
-  ) => (replyOf.get(call) ?? unmatched).push(resultMessage(call, failed, text, images));
-
-  const close = (text: string) => {
-    for (const call of calls)
-      if (!call.answered) call.slot.push(resultMessage(call.id, true, text, []));
-    calls.length = 0;
-    byId.clear();
+  ) => {
+    const open = byId.get(call)?.pop();
+    const slot = open?.slot ?? (replyOf.has(call) ? undefined : unmatched);
+    if (open !== undefined) open.answered = true;
+    slot?.push(resultMessage(call, failed, text, images));
   };
 
   for (const entry of entries) {
@@ -155,8 +160,6 @@ export const messagesOf = (entries: ReadonlyArray<LoopEntry>): ReadonlyArray<Mes
         break;
       case "tool-result": {
         answer(entry.data.call, entry.data.failed, entry.data.text, entry.data.images);
-        const call = byId.get(entry.data.call)?.pop();
-        if (call !== undefined) call.answered = true;
         break;
       }
       case "run-start":

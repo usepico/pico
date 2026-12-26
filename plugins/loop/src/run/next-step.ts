@@ -19,7 +19,7 @@ export const nextStep = (run: OpenRun): NextStep => {
       return {
         _tag: "Answer",
         call,
-        how: !run.unsure ? "run" : run.stalls >= stallCap ? "lost" : "resume",
+        how: !run.resumed ? "run" : run.stalls >= stallCap ? "lost" : "resume",
       };
     if (!result.content.some((part) => part.type === "call"))
       return { _tag: "End", end: { _tag: "Done" } };

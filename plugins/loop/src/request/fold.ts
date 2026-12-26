@@ -7,7 +7,6 @@ export interface OpenRun {
   readonly stalls: number;
   readonly result: ModelResult | undefined;
   readonly resumed: boolean;
-  readonly unsure: boolean;
   readonly unanswered: ReadonlyArray<CallPart>;
 }
 
@@ -49,7 +48,6 @@ export const fold = (folded: Folded, entry: LoopEntry): Folded => {
           stalls: 0,
           result: undefined,
           resumed: false,
-          unsure: false,
           unanswered: [],
         },
       };
@@ -59,14 +57,13 @@ export const fold = (folded: Folded, entry: LoopEntry): Folded => {
         stalls: entry.data._tag === "Reply" ? 0 : run.stalls + 1,
         result: entry.data,
         resumed: false,
-        unsure: false,
         unanswered: entry.data._tag === "Reply" ? callsOf(entry.data.content) : run.unanswered,
       }));
     case "tool-result":
       return inRun(at, (run) => ({
         ...run,
         stalls: 0,
-        unsure: false,
+        resumed: false,
         unanswered: withoutFirst(run.unanswered, entry.data.call),
       }));
     case "resume":
@@ -74,7 +71,6 @@ export const fold = (folded: Folded, entry: LoopEntry): Folded => {
         ...run,
         stalls: run.stalls + 1,
         resumed: true,
-        unsure: true,
       }));
     case "run-end":
       return { ...at, run: undefined };

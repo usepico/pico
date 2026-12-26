@@ -1,18 +1,19 @@
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
-import type { Loading } from "./load-plugins.ts";
 import type { PicoToml } from "./pico-toml.ts";
-import { problem, switchedOff } from "./plan.ts";
-import { imported } from "./plugin-module.ts";
+import { type Off, switchedOff } from "./plan.ts";
 
 const decodeManifest = Schema.decodeUnknownEffect(
   Schema.fromJsonString(
-    Schema.Struct({ name: Schema.String, exports: Schema.Struct({ ".": Schema.String }) }),
+    Schema.Struct({
+      name: Schema.String,
+      exports: Schema.Struct({ ".": Schema.String, "./ui": Schema.optionalKey(Schema.String) }),
+    }),
   ),
 );
 
-// Each package in the release's plugins/, with its entry module. git leaves the ignored node_modules
+// Each package in the release's plugins/, with its entry modules. git leaves the ignored node_modules
 // of a plugin a checkout no longer has, a directory with no package.json. Finder writes a .DS_Store
 // file into a directory it opens, and looking for a package.json under a file is a BadResource.
 const ownPackages = (release: string) =>
@@ -28,21 +29,34 @@ const ownPackages = (release: string) =>
     );
     return yield* Effect.forEach(packages, (dir) =>
       Effect.gen(function* () {
-        const manifest = yield* decodeManifest(yield* fs.readFileString(`${dir}/package.json`));
-        return { package: manifest.name, main: `${dir}/${manifest.exports["."]}` };
+        const { exports, name } = yield* decodeManifest(
+          yield* fs.readFileString(`${dir}/package.json`),
+        );
+        const ui = exports["./ui"];
+        return {
+          package: name,
+          dir,
+          main: `${dir}/${exports["."]}`,
+          ui: ui === undefined ? undefined : `${dir}/${ui}`,
+        };
       }),
     );
   }).pipe(Effect.orDie);
 
-// How to load each of pico's own plugins from the source in the release, but none that pico.toml turns off.
+export interface OwnPlugin {
+  readonly package: string;
+  readonly dir: string;
+  readonly main: string;
+  readonly ui: string | undefined;
+  // Given when pico.toml turns it off.
+  readonly off: Off | undefined;
+}
+
+// pico's own plugins, from the source in the release.
 export const ownPlugins = (release: string, toml: PicoToml) =>
   Effect.map(ownPackages(release), (packages) =>
-    packages.map(({ package: pkg, main }): Loading => {
-      const switched = switchedOff(toml.plugins.get(pkg) ?? {});
-      return {
-        package: pkg,
-        definition:
-          switched === undefined ? Effect.mapError(imported(main), problem) : Effect.fail(switched),
-      };
-    }),
+    packages.map((plugin): OwnPlugin => ({
+      ...plugin,
+      off: switchedOff(toml.plugins.get(plugin.package) ?? {}),
+    })),
   );

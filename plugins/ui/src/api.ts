@@ -8,7 +8,7 @@ export type Sha256 = typeof Sha256.Type;
 
 export const AbsolutePath = Schema.String.check(
   Schema.isPattern(/^(?:\/|[A-Za-z]:[\\/]|[\\/]{2})/u, {
-    expected: "an absolute path, such as /Users/me/acme/dist/ui.js",
+    expected: "an absolute path, such as /Users/me/acme/ui.js",
   }),
 ).pipe(Schema.brand("AbsolutePath"));
 export type AbsolutePath = typeof AbsolutePath.Type;
@@ -17,7 +17,7 @@ export const UiApi = Plugin.api("pico/ui", {
   hooks: {
     bundles: Hook.define({
       description:
-        "Collects each plugin's bundle: the plugin's name and the absolute path of its front-end code, a browser ES module file in UTF-8, such as the dist/ui.js scripts/build-plugin.ts builds from a ./ui export beside dist/index.js, which names it as Bun.fileURLToPath(new URL(\"./ui.js\", import.meta.url)). pico/ui runs this hook on an empty list on each pico/ui/list and pico/ui/source call and reads the files then, so a file may change between calls. A plugin appends its entry in an extend handler and keeps the entries already there; it requires UiApi, itself or through a plugin it requires, so turning pico/ui off turns it off. A handler that fails or returns a value the schema rejects, such as a relative path, is skipped, and its entries are left out.",
+        "Collects the bundles the phone app loads: a plugin's name and the absolute path of its front-end code, a browser ES module file in UTF-8. Only pico's own plugins add one, the ui.js that scripts/release.ts builds from their ./ui export; the desktop window has the ./ui of every plugin that is on without it. pico/ui runs this hook on an empty list on each pico/ui/list and pico/ui/source call and reads the files then, so a file may change between calls. A plugin appends its entry in an extend handler and keeps the entries already there; it requires UiApi, itself or through a plugin it requires, so turning pico/ui off turns it off. A handler that fails or returns a value the schema rejects, such as a relative path, is skipped, and its entries are left out.",
       value: Schema.Array(Schema.Struct({ plugin: PluginName, file: AbsolutePath })),
       onFailure: "skip",
     }),

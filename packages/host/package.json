@@ -4,18 +4,20 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./plugin-module": "./src/plugin-module.ts",
-    "./plan": "./src/plan.ts"
+    "./plan": "./src/plan.ts",
+    "./plugin-module": "./src/plugin-module.ts"
   },
   "dependencies": {
     "@types/bun": "catalog:",
     "@usepico/kernel": "workspace:*",
     "@usepico/kernel-api": "workspace:*",
+    "@usepico/page-build": "workspace:*",
     "effect": "catalog:",
     "typescript": "catalog:"
   },
   "devDependencies": {
     "@effect/platform-bun": "catalog:",
-    "@usepico/transcript": "workspace:*"
+    "@usepico/transcript": "workspace:*",
+    "@usepico/ui": "workspace:*"
   }
 }

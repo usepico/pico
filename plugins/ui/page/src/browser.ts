@@ -1,6 +1,6 @@
 import * as Effect from "effect/Effect";
 import { DeviceDb } from "./service/device-db.ts";
-import type { ImportBundle } from "./service/plugins.ts";
+import type { ImportBundle } from "./service/plugin-source.ts";
 
 export const importInPage: ImportBundle = (text) =>
   Effect.acquireUseRelease(
@@ -9,5 +9,5 @@ export const importInPage: ImportBundle = (text) =>
     (url) => Effect.sync(() => URL.revokeObjectURL(url)),
   );
 
-// The device database of the page's origin, in the worker that scripts/build.ts puts beside the page.
-export const deviceDb = DeviceDb(new URL("worker.js", location.href).href);
+// The device database of the page's origin, in the worker that the build puts beside page.js.
+export const deviceDb = DeviceDb(new URL("worker.js", import.meta.url).href);

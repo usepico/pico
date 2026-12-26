@@ -3,7 +3,6 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 export const repo = join(import.meta.dirname, "..", "..");
-export const fixtures = join(repo, "packages", "host", "test", "fixtures");
 
 export const roots: string[] = [];
 

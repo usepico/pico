@@ -2,8 +2,8 @@ import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
-import { picoHome, startServer } from "@usepico/ui-page/testing";
-import { BuiltTestApp, quit, type Window } from "../test/electron.ts";
+import { picoHome } from "@usepico/ui-page/testing";
+import { BuiltApp, quit, type Window } from "../test/electron.ts";
 import {
   boxOf,
   click,
@@ -26,7 +26,7 @@ import {
   tabIn,
   todoList,
 } from "../test/layout-window.ts";
-import { agentAt, Fixtures } from "../test/plugins.ts";
+import { agentAt, Fixtures, startPico } from "../test/plugins.ts";
 
 const list = "acme/todo/list";
 const swatch = "acme/swatch-a-ui/swatch";
@@ -82,7 +82,7 @@ const shortcut = ({ page }: Window) => promise(() => page.keyboard.press("Contro
 const onToggle = (window: Window) =>
   promise(() => sidebarToggle(window).evaluate((button) => button === document.activeElement));
 
-layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
+layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
   excludeTestServices: true,
   timeout: "2 minutes",
 })("the sidebar of a Space in the desktop window", (it) => {
@@ -93,7 +93,7 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
         const userData = yield* tempDir;
         const { home, serverDir } = yield* picoHome;
         const { ui, todo, swatchUi } = yield* Fixtures;
-        yield* startServer(home, serverDir, [ui, todo, swatchUi]);
+        yield* startPico(home, serverDir, [ui, todo, swatchUi]);
         const relaunched = Effect.fn(function* (window: Window) {
           yield* quit(window);
           const again = yield* launch(home, userData);
@@ -144,7 +144,7 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
       Effect.gen(function* () {
         const { home, serverDir } = yield* picoHome;
         const { ui, todo, swatchUi } = yield* Fixtures;
-        const server = yield* startServer(home, serverDir, [ui, todo, swatchUi]);
+        const server = yield* startPico(home, serverDir, [ui, todo, swatchUi]);
         yield* (yield* agentAt(server)).add("buy milk");
         const window = yield* launch(home, yield* tempDir);
         yield* resize(window, 1000, 700);
@@ -165,13 +165,13 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
         yield* promise(() => name.click());
         yield* promise(() => menu.waitFor());
         yield* server.stop;
-        const without = yield* startServer(home, serverDir, [ui]);
+        const without = yield* startPico(home, serverDir, [ui]);
         yield* gone(window);
         expect(yield* promise(() => menu.isVisible())).toBe(false);
         expect(yield* promise(() => sidebarToggle(window).isVisible())).toBe(false);
         yield* settled(boxOf(panel(window, 0)), ({ width }) => width === 1000);
         yield* without.stop;
-        yield* startServer(home, serverDir, [ui, todo, swatchUi]);
+        yield* startPico(home, serverDir, [ui, todo, swatchUi]);
         yield* settled(shown(window), (is) => is);
         yield* widthsAre(window, 310, 690);
         yield* promise(() => sidebar(window).getByLabel("Swatch A").waitFor());
@@ -192,7 +192,7 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
       Effect.gen(function* () {
         const { home, serverDir } = yield* picoHome;
         const { ui, todo, swatchUi } = yield* Fixtures;
-        yield* startServer(home, serverDir, [ui, todo, swatchUi]);
+        yield* startPico(home, serverDir, [ui, todo, swatchUi]);
         const window = yield* launch(home, yield* tempDir);
         yield* resize(window, 1000, 700);
         yield* openFromMenu(window, 0, swatch);

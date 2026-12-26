@@ -31,7 +31,7 @@ const oneLine = (error: { readonly message: string }) =>
 
 // What a tab shows: its Feature with props decoded by the implementation's schema, or why it
 // cannot. A root gets every Feature the window chose, so a Feature can show any plugin's Feature. The
-// key stays the same while the window chooses the same plugins at the same sha256s, as a root's
+// key stays the same while the window chooses the same plugins with the same code, as a root's
 // Feature instances keep the context they mounted with and only a new root shows another choice.
 export const planRoot = (plugins: ReadonlyArray<Plugin>, tab: Tab): Effect.Effect<Plan> => {
   const chosen = [...chooseFeatures(plugins).features];
@@ -49,7 +49,7 @@ export const planRoot = (plugins: ReadonlyArray<Plugin>, tab: Tab): Effect.Effec
       key: `${tab.feature} ${props} missing`,
       text: `no plugin provides ${tab.feature}`,
     });
-  const key = `${chosen.map(([name, { plugin }]) => `${name} ${plugin.plugin} ${plugin.sha256}`).join(" ")} ${tab.feature} ${props}`;
+  const key = `${chosen.map(([name, { plugin }]) => `${name} ${plugin.plugin} ${plugin.id}`).join(" ")} ${tab.feature} ${props}`;
   const providers = [...new Set(chosen.map(([, { plugin }]) => plugin))];
   return Schema.decodeUnknownEffect(found.value.component.props)(tab.props).pipe(
     Effect.match({

@@ -234,3 +234,10 @@ file = 'bunfig.toml'
 find = 'auto = "disable"'
 replace = 'auto = "fallback"'
 catcher = { test = 'packages/runtime/src/user-plugins.large.test.ts', harness = 'vitest-large', title = 'are each off with their own reason beside one that answers, and a missing package is asked of no registry, also when @ts-ignore hides it' }
+
+[[mutant]]
+id = "release: the desktop's page is not in it"
+file = 'scripts/release/shipped.ts'
+find = '    join(root, "plugins", "ui", "desktop"),'
+replace = ''
+catcher = { test = 'packages/runtime/src/page.large.test.ts', harness = 'vitest-large', title = "takes the source of each of pico's own UI plugins as a user's too" }

@@ -6,16 +6,14 @@
   "vitest": { "config": [], "entry": ["**/*.test.{ts,tsx}"] },
   "workspaces": {
     ".": {
-      "entry": ["vitest.config.ts", "vitest.large.config.ts", "scripts/test/build-plugins.ts"]
+      "entry": ["vitest.config.ts", "vitest.large.config.ts"]
     },
     "packages/*": { "entry": [] },
     "packages/host": {
-      "entry": [
-        "test/fixtures/plugin-{audit,boom,getter,hang,hang-too,hijack,impostor,not-plugin,quiet,void-setup}/src/index.ts",
-        "test/fixtures/throws-unprintable.ts"
-      ]
+      "entry": ["test/fixtures/plugin-*/src/index.ts", "test/fixtures/throws-unprintable.ts"]
     },
     "packages/kernel": { "entry": ["demo/{boot,call}.ts", "test/copied.ts"] },
+    "packages/page-build": { "entry": ["src/child.ts"] },
     "packages/runtime": {
       "entry": ["src/main.ts", "test/{daemon-fails-to-load,demo-shell,record-outgoing}.ts"]
     },

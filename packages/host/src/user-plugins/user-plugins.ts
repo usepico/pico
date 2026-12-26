@@ -1,10 +1,8 @@
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Result from "effect/Result";
-import type { Loading } from "../load-plugins.ts";
 import type { PicoToml } from "../pico-toml.ts";
 import { type Off, problem, switchedOff } from "../plan.ts";
-import { imported } from "../plugin-module.ts";
 import { typeProblems } from "./type-check.ts";
 import { type UserFolder, type UserPlugin, userPluginsDir } from "./user-folders.ts";
 
@@ -17,27 +15,29 @@ export const writeEditorTsconfig = (home: string, release: string) =>
     ),
   ).pipe(Effect.ignore({ log: true }));
 
-// Checks the plugins in user/plugins/ that may load, and answers how to load each one.
-export const userPlugins = (options: {
+export interface CheckedPlugin {
+  readonly package: string;
+  readonly plugin: Result.Result<UserPlugin, Off>;
+}
+
+// The plugins in user/plugins/, each with why it is off when it may not load.
+export const checkedPlugins = (options: {
   readonly home: string;
   readonly release: string;
   readonly folders: ReadonlyArray<UserFolder>;
   readonly ownPackages: ReadonlySet<string>;
-  readonly installed: ReadonlyMap<string, string>;
   readonly toml: PicoToml;
 }) =>
   Effect.gen(function* () {
-    const { folders, installed, ownPackages, toml } = options;
+    const { folders, ownPackages, toml } = options;
     const refused = ({ folder, package: pkg }: UserFolder): Off | undefined => {
       if (ownPackages.has(pkg))
         return problem(
           `${folder} is not loaded: the package name ${pkg} is already in use by pico's own plugin`,
         );
-      const version = installed.get(pkg);
-      const others = [
-        ...folders.filter((other) => other.package === pkg && other.folder !== folder),
-        ...(version === undefined ? [] : [{ folder: `plugins/${pkg}/${version}` }]),
-      ].map((other) => other.folder);
+      const others = folders
+        .filter((other) => other.package === pkg && other.folder !== folder)
+        .map((other) => other.folder);
       return (
         switchedOff(toml.plugins.get(pkg) ?? {}) ??
         (others.length === 0
@@ -61,15 +61,11 @@ export const userPlugins = (options: {
       checks.length === 0
         ? new Map<string, string>()
         : yield* typeProblems(options.home, options.release, checks);
-    return usable.map(({ folder, package: pkg, plugin }): Loading => {
+    return usable.map(({ folder, package: pkg, plugin }): CheckedPlugin => {
       const found = problems.get(folder);
       return {
         package: pkg,
-        definition: Result.isFailure(plugin)
-          ? Effect.fail(plugin.failure)
-          : found !== undefined
-            ? Effect.fail(problem(found))
-            : Effect.mapError(imported(plugin.success.main), problem),
+        plugin: found === undefined ? plugin : Result.fail(problem(found)),
       };
     });
   });

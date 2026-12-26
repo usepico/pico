@@ -20,7 +20,7 @@ import {
   statusOf,
 } from "../test/drafts.ts";
 import { droppingProxy } from "../test/dropping-proxy.ts";
-import { BuiltTestApp, quit, type Window } from "../test/electron.ts";
+import { BuiltApp, quit, type Window } from "../test/electron.ts";
 import { click, launch, pickSidebar, promise, settled, texts } from "../test/layout-window.ts";
 import { FirstParty, scriptOn, startDaemon, updateUi } from "../test/pico.ts";
 
@@ -72,7 +72,7 @@ const reload = ({ app, page }: Window) =>
 const unsentIn = (window: Window, session: string) =>
   texts(conversation(window, session).unsent.locator("p"));
 
-layer(Layer.mergeAll(BuiltTestApp.layer, FirstParty.layer), {
+layer(Layer.mergeAll(BuiltApp.layer, FirstParty.hooked), {
   excludeTestServices: true,
   timeout: "3 minutes",
 })("a draft that its window does not outlive", (it) => {

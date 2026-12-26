@@ -193,6 +193,7 @@ layer(Layer.mergeAll(BuiltApp.layer, FirstParty.layer), {
         const online = yield* launch(home.home, userData);
         yield* settled(runsUpdate(online), Boolean);
         yield* shows(conversationOf(online, s1), "done two");
+        yield* Effect.sleep("1500 millis");
         yield* quit(online);
         yield* updated.stop;
 

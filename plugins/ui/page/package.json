@@ -6,6 +6,7 @@
     "./api": "./src/api.ts",
     "./browser": "./src/browser.ts",
     "./build": "./scripts/build.ts",
+    "./device-db-files": "./src/device-db-files.ts",
     "./device-entries": "./src/service/entries/device-entries.ts",
     "./element": "./src/element.ts",
     "./front-end": "./src/service/front-end.ts",

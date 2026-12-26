@@ -2,8 +2,8 @@ import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
-import { picoHome, startServer } from "@usepico/ui-page/testing";
-import { BuiltTestApp, type Window } from "../test/electron.ts";
+import { picoHome } from "@usepico/ui-page/testing";
+import { BuiltApp, type Window } from "../test/electron.ts";
 import {
   boxOf,
   click,
@@ -17,7 +17,7 @@ import {
   shownIn,
   todoList,
 } from "../test/layout-window.ts";
-import { agentAt, Fixtures } from "../test/plugins.ts";
+import { agentAt, Fixtures, startPico } from "../test/plugins.ts";
 
 // How far the open menu reaches past each edge of the window, 0 where it stays inside.
 const overflow = ({ page }: Window) =>
@@ -37,7 +37,7 @@ const overflow = ({ page }: Window) =>
 
 const inside = { left: 0, top: 0, right: 0, bottom: 0 };
 
-layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
+layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
   excludeTestServices: true,
   timeout: "2 minutes",
 })("the + menu of the desktop window's Panels", (it) => {
@@ -48,7 +48,7 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
         const userData = yield* tempDir;
         const { home, serverDir } = yield* picoHome;
         const { ui, todo, badUi } = yield* Fixtures;
-        const agent = yield* agentAt(yield* startServer(home, serverDir, [ui, todo, badUi]));
+        const agent = yield* agentAt(yield* startPico(home, serverDir, [ui, todo, badUi]));
         yield* agent.add("one");
 
         const window = yield* launch(home, userData);

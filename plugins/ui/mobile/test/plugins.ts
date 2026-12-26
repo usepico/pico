@@ -32,8 +32,8 @@ export const todoOver = (requests: Queue.Enqueue<OpenRequest>) =>
     ),
     (context): Extract<Plugin, { readonly _tag: "Loaded" }> => ({
       _tag: "Loaded",
-      plugin: "acme/todo" as Plugin["plugin"],
-      sha256: "a".repeat(64) as Plugin["sha256"],
+      plugin: "acme/todo",
+      id: "a".repeat(64),
       context,
       replaces: Context.empty(),
       tabs: TodoUi.default.tabs,

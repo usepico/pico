@@ -3,7 +3,7 @@ import { realpath } from "node:fs/promises";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { everyCase, everyCaseReport, servesEveryCase } from "../test/disk-plugins.ts";
+import { everyCase, everyCaseReport, servesEveryCase } from "../test/plugin-fixtures.ts";
 import { authFile, fakeAnthropic, said, serve } from "@usepico/pi/testing";
 import {
   clientOf,
@@ -73,6 +73,8 @@ const Transcript = Schema.Struct({
   entries: Schema.Array(Schema.Struct({ kind: Schema.String, data: Schema.Unknown })),
 });
 type Transcript = typeof Transcript.Type;
+
+const Bundles = Schema.Array(Schema.Struct({ plugin: Schema.String, sha256: Schema.String }));
 
 const shared = sharedRelease();
 
@@ -304,13 +306,13 @@ describe("a release", () => {
   );
 
   it.live(
-    "loads plugins installed on disk beside its own, one bundled with an older effect and its pico.toml setting decoded, reports why each other one is off, serves their actions and streams to a client, and writes nothing outside the home",
+    "loads the plugins in user/plugins/ beside its own, one with its pico.toml setting decoded, reports why each other one is off, serves their actions and streams to a client, and writes nothing outside the home",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
         const runtime = runtimeOf(shared());
         const home = `${root}/home`;
-        const versions = yield* everyCase(root, home);
+        yield* everyCase(home);
         const daemon = yield* spawned({
           runtime,
           args: ["--home", home, "daemon"],
@@ -318,7 +320,7 @@ describe("a release", () => {
           env: cacheIn(home),
         });
         yield* daemon.ready;
-        expect(daemon.stdout().split("\n")).toEqual(everyCaseReport(home, versions));
+        expect(daemon.stdout().split("\n")).toEqual(everyCaseReport);
         yield* servesEveryCase(home);
         expect(yield* entries(root)).toEqual(["home"]);
       }).pipe(Effect.scoped),
@@ -373,6 +375,36 @@ describe("a release", () => {
           _tag: "Success",
           output: { output: `${only}\n` },
         });
+      }).pipe(Effect.scoped),
+    120_000,
+  );
+
+  it.live(
+    "gives the phone app the front end of each of its own UI plugins, as one module of its own",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const home = `${root}/home`;
+        const daemon = yield* spawned({
+          runtime: runtimeOf(shared()),
+          args: ["--home", home, "daemon"],
+          root,
+          env: cacheIn(home),
+        });
+        yield* daemon.ready;
+        const listed = yield* called(home, "pico/ui/list", {});
+        if (listed._tag !== "Success") return yield* Effect.die(listed);
+        const bundles = yield* Schema.decodeUnknownEffect(Bundles)(listed.output);
+        expect(bundles.map(({ plugin }) => plugin).toSorted()).toStrictEqual(
+          "composer conversation images markdown mermaid models relay tree workspaces"
+            .split(" ")
+            .map((name) => `pico/${name}-ui`),
+        );
+        for (const { plugin, sha256 } of bundles)
+          expect(yield* called(home, "pico/ui/source", { sha256 })).toStrictEqual({
+            _tag: "Success",
+            output: expect.stringContaining(`"${plugin}`),
+          });
       }).pipe(Effect.scoped),
     120_000,
   );

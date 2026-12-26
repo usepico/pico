@@ -72,7 +72,7 @@ describe("desktop layer", () => {
         "plugins/ui/src/index.ts": 'import "@usepico/server/protocol";\n',
       }),
     ).toEqual([
-      `plugins/ui/desktop/src/page/page.ts:1 imports @usepico/kernel: it is layer kernel, and layer desktop imports only page, plugins' exported entries ${table}`,
+      `plugins/ui/desktop/src/page/page.ts:1 imports @usepico/kernel: it is layer kernel, and layer desktop imports only page, plugins' exported entries, page-build, daemon ${table}`,
       `plugins/ui/src/index.ts:1 imports @usepico/server/protocol: a plugin reaches another plugin only through its /api entry, @usepico/server/api ${table}`,
     ]);
   });
@@ -114,7 +114,7 @@ describe("mobile layer", () => {
         "plugins/ui/desktop/src/page/page.ts": 'import "@usepico/ui-mobile/stack";\n',
       }),
     ).toEqual([
-      `plugins/ui/desktop/src/page/page.ts:1 imports @usepico/ui-mobile/stack: it is layer mobile, and ${only("desktop")}`,
+      `plugins/ui/desktop/src/page/page.ts:1 imports @usepico/ui-mobile/stack: it is layer mobile, and ${only("desktop", ", page-build, daemon")}`,
       `plugins/ui/mobile/src/page/page.ts:1 imports @usepico/kernel: it is layer kernel, and ${mobile}`,
       `plugins/ui/mobile/src/page/page.ts:2 imports @usepico/ui-desktop/api: it is layer desktop, and ${mobile}`,
     ]);
@@ -143,8 +143,8 @@ describe("the relay in the page and mobile layers", () => {
         "plugins/ui/page/src/service/serve.ts": service,
       }),
     ).toEqual([
-      `plugins/ui/desktop/src/page/relay.test.ts:1 imports @usepico/relay-service/local: it is layer relay-service, ${only("desktop", "page, plugins' exported entries")}`,
-      `plugins/ui/desktop/src/page/relay.ts:1 imports @usepico/relay-channel: it is layer relay-channel, ${only("desktop", "page, plugins' exported entries")}`,
+      `plugins/ui/desktop/src/page/relay.test.ts:1 imports @usepico/relay-service/local: it is layer relay-service, ${only("desktop", "page, plugins' exported entries, page-build, daemon")}`,
+      `plugins/ui/desktop/src/page/relay.ts:1 imports @usepico/relay-channel: it is layer relay-channel, ${only("desktop", "page, plugins' exported entries, page-build, daemon")}`,
       `plugins/ui/mobile/src/page/serve.ts:1 imports @usepico/relay-service/local: it is layer relay-service, ${only("mobile", "page, plugins' exported entries, relay-channel")}`,
       `plugins/ui/page/src/service/serve.ts:1 imports @usepico/relay-service/local: it is layer relay-service, ${only("page", "plugins' exported entries, relay-channel")}`,
     ]);
@@ -196,7 +196,7 @@ describe("page layer", () => {
       }),
     ).toEqual([
       `plugins/files/src/index.ts:1 imports @usepico/ui-page/front-end: it is layer page, and layer plugin imports only kernel-api, sqlite, fts, time-text, ulid, relay-channel, other plugins' /api entries ${table}`,
-      `plugins/ui/desktop/src/page/window.ts:1 imports ../../../page/src/service/front-end.ts: it is not an entry that plugins/ui/page/package.json exports, and layer desktop imports only page, plugins' exported entries ${table}`,
+      `plugins/ui/desktop/src/page/window.ts:1 imports ../../../page/src/service/front-end.ts: it is not an entry that plugins/ui/page/package.json exports, and layer desktop imports only page, plugins' exported entries, page-build, daemon ${table}`,
     ]);
   });
 });

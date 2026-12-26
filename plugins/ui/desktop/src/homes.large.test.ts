@@ -2,10 +2,10 @@ import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { tempDir } from "@usepico/kernel/testing";
-import { type Beside, picoHome, startServer } from "@usepico/ui-page/testing";
-import { BuiltTestApp, quit, type Window } from "../test/electron.ts";
+import { type Beside, picoHome } from "@usepico/ui-page/testing";
+import { BuiltApp, quit, type Window } from "../test/electron.ts";
 import { launch, panels, promise, settled, texts } from "../test/layout-window.ts";
-import { Fixtures } from "../test/plugins.ts";
+import { Fixtures, startPico } from "../test/plugins.ts";
 
 // What the + menu of the window's one Panel offers, once it offers anything.
 const offered = (window: Window) =>
@@ -17,7 +17,7 @@ const offered = (window: Window) =>
     return yield* texts(items);
   });
 
-layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
+layer(Layer.mergeAll(BuiltApp.layer, Fixtures.layer), {
   excludeTestServices: true,
   timeout: "2 minutes",
 })("two pico homes in one device database", (it) => {
@@ -32,10 +32,10 @@ layer(Layer.mergeAll(BuiltTestApp.layer, Fixtures.layer), {
         const ranOnce = (
           { home, serverDir }: typeof a,
           plugins: ReadonlyArray<Beside>,
-        ): Effect.Effect<ReadonlyArray<string>, never, BuiltTestApp> =>
+        ): Effect.Effect<ReadonlyArray<string>, never, BuiltApp | Fixtures> =>
           Effect.scoped(
             Effect.gen(function* () {
-              yield* startServer(home, serverDir, plugins);
+              yield* startPico(home, serverDir, plugins);
               const window = yield* launch(home, userData);
               const items = yield* offered(window);
               yield* quit(window);

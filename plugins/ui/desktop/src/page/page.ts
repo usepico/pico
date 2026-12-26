@@ -1,4 +1,5 @@
-import { deviceDb, importInPage } from "@usepico/ui-page/browser";
+import { deviceDb } from "@usepico/ui-page/browser";
+import { importBeside } from "./service/plugin-source.ts";
 import { launchWindow } from "./window.ts";
 
-launchWindow({ importBundle: importInPage, store: deviceDb });
+launchWindow({ importEntry: importBeside, store: deviceDb });

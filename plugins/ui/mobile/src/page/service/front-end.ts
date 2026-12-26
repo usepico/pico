@@ -59,7 +59,13 @@ export const FrontEnd = ({
     Effect.map(connectionOf(pico, shell), ({ source, keyPrefix }) =>
       Layer.merge(
         StackStore.layer(keyPrefix),
-        Page.FrontEnd({ source, keyPrefix, importBundle, requests, tabs }),
+        Page.FrontEnd({
+          source,
+          keyPrefix,
+          plugins: Page.bundlesThrough(importBundle, keyPrefix),
+          requests,
+          tabs,
+        }),
       ),
     ),
   ).pipe(Layer.provide(store));

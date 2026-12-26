@@ -1,0 +1,15 @@
+select = ['scripts/build-ui.ts']
+
+[[mutant]]
+id = "build-ui: the phone app's bundle holds a copy of effect"
+file = 'scripts/build-ui.ts'
+find = '      effectOfTheWindow(dir),'
+replace = ''
+catcher = { test = 'scripts/build-ui.test.ts', title = 'bundles a ./ui export into one browser module that leaves every import of effect to the page, with the CSS of its modules as pico/ui/stylesheet in the order they run' }
+
+[[mutant]]
+id = "build-ui: the phone app's bundle has no stylesheet"
+file = 'scripts/build-ui.ts'
+find = 'withStylesheet(await bundle.text(), css)'
+replace = 'bundle.text()'
+catcher = { test = 'scripts/build-ui.test.ts', title = 'bundles a ./ui export into one browser module that leaves every import of effect to the page, with the CSS of its modules as pico/ui/stylesheet in the order they run' }

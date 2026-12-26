@@ -10,7 +10,7 @@ import {
 } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { buildUi } from "./build-plugin.ts";
+import { buildUi } from "./build-ui.ts";
 import { publishedIn } from "./imports/package-exports.ts";
 import { shippedFrom } from "./release/shipped.ts";
 import { importTypes, noSuchModuleFiles, tsconfigOf } from "./release/tsconfig.ts";

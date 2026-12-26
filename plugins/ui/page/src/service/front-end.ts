@@ -15,7 +15,8 @@ import { DraftsLive } from "./drafts/drafts.ts";
 import { EntriesLive } from "./entries/entries.ts";
 import { LayoutLive, type OpenRequest } from "./layout.ts";
 import type { Leaving } from "./leaving.ts";
-import { type ImportBundle, Plugins } from "./plugins.ts";
+import { Plugins } from "./plugins.ts";
+import type { PluginSource } from "./plugin-source.ts";
 import { TabsLive } from "./tabs.ts";
 
 export { chooseFeatures } from "./chosen.ts";
@@ -34,7 +35,14 @@ export {
   type RelayFailure,
   type RelayRoute,
 } from "./relay.ts";
-export { type ImportBundle, type Plugin, Plugins } from "./plugins.ts";
+export { type Plugin, Plugins } from "./plugins.ts";
+export {
+  bundlesThrough,
+  type ImportBundle,
+  type Listed,
+  notLoaded,
+  PluginSource,
+} from "./plugin-source.ts";
 export { shownTabs, TabsLive, tellTabs } from "./tabs.ts";
 
 // What a shell provides the front end with: the layer deviceDb makes.
@@ -53,24 +61,25 @@ const connectionStatus = ConnectionStatus.toLayer(
   }),
 );
 
-// The front end of a shell, over the pico that source gives and the device database it is provided
-// with, where everything it keeps is under keyPrefix.
-export const FrontEnd = ({
+// The front end of a shell, over the pico that source gives, the plugins that plugins gives and the device
+// database it is provided with, where everything it keeps is under keyPrefix.
+export const FrontEnd = <R>({
   source,
   keyPrefix,
-  importBundle,
+  plugins,
   requests,
   tabs,
 }: {
   readonly source: ConnectionSource;
   readonly keyPrefix: string;
-  readonly importBundle: ImportBundle;
+  readonly plugins: Layer.Layer<PluginSource, never, R>;
   readonly requests: Queue.Enqueue<OpenRequest>;
   readonly tabs: PubSub.PubSub<ShownTabs>;
 }) =>
   Layer.merge(
     connectionStatus,
-    Plugins.layer(importBundle, keyPrefix).pipe(
+    Plugins.layer(keyPrefix).pipe(
+      Layer.provide(plugins),
       Layer.provide([DraftsLive, EntriesLive(keyPrefix), LayoutLive(requests), TabsLive(tabs)]),
       Layer.provideMerge(DraftStore.layer(keyPrefix)),
     ),

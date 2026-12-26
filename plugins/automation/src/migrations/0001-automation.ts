@@ -7,6 +7,7 @@ export default Effect.gen(function* () {
   id TEXT PRIMARY KEY,
   automation TEXT NOT NULL,
   parent TEXT REFERENCES executions (id),
+  compensates INTEGER NOT NULL,
   payload TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'running'
     CHECK (status IN ('running', 'succeeded', 'failed', 'interrupted')),
@@ -16,8 +17,7 @@ export default Effect.gen(function* () {
   started INTEGER NOT NULL,
   ended INTEGER
 ) STRICT`;
-  yield* sql`CREATE INDEX executions_started ON executions (started, id)`;
-  yield* sql`CREATE INDEX executions_automation ON executions (automation, started, id)`;
+  yield* sql`CREATE INDEX executions_automation ON executions (automation)`;
   yield* sql`CREATE INDEX executions_parent ON executions (parent)`;
   yield* sql`CREATE INDEX executions_running ON executions (automation) WHERE status = 'running'`;
   yield* sql`CREATE TABLE steps (

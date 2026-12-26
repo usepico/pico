@@ -95,6 +95,24 @@ describe("a cron", () => {
       ),
   );
 
+  it.effect("runs for a due time pico was off at before its first run, once per start", () =>
+    scenario(({ jumpTo, quiet, pico }) =>
+      Effect.gen(function* () {
+        yield* Effect.scoped(Effect.andThen(pico({ crons: [nightly] }), quiet));
+        yield* jumpTo(8, 10);
+        yield* Effect.gen(function* () {
+          const client = yield* pico({ crons: [nightly] });
+          yield* quiet;
+          expect(yield* runs(client)).toEqual([runAt(8, 3)]);
+          yield* client.ended(runAt(8, 3));
+        }).pipe(Effect.scoped);
+        const client = yield* pico({ crons: [nightly] });
+        yield* quiet;
+        expect(yield* runs(client)).toEqual([runAt(8, 3)]);
+      }),
+    ),
+  );
+
   it.effect("skips a due time while its run before that has not ended, and runs at the next", () =>
     scenario(({ jumpTo, quiet, pico }) =>
       Effect.gen(function* () {
@@ -122,20 +140,18 @@ describe("a cron", () => {
       Effect.gen(function* () {
         yield* Effect.gen(function* () {
           const client = yield* pico({ crons: [nightly] });
-          yield* jumpTo(6, 3);
           yield* quiet;
-          yield* client.ended(runAt(6, 3));
           yield* sql(
             "CREATE TRIGGER full BEFORE INSERT ON executions BEGIN SELECT RAISE(ABORT, 'disk full'); END",
           );
-          yield* jumpTo(7, 3);
+          yield* jumpTo(6, 3);
           yield* quiet;
-          expect(yield* runs(client)).toEqual([runAt(6, 3)]);
+          expect(yield* runs(client)).toEqual([]);
         }).pipe(Effect.scoped);
         yield* sql("DROP TRIGGER full");
         const client = yield* pico({ crons: [nightly] });
         yield* quiet;
-        expect(yield* runs(client)).toEqual([runAt(6, 3), runAt(7, 3)]);
+        expect(yield* runs(client)).toEqual([runAt(6, 3)]);
       }),
     ),
   );
@@ -145,7 +161,11 @@ describe("a cron", () => {
     () =>
       scenario(({ jumpTo, quiet, pico }) =>
         Effect.gen(function* () {
-          const payload = (due: Date) => ({ repo: due.toISOString() });
+          const payload = (due: Date) => {
+            const repo = due.toISOString();
+            due.setFullYear(2030);
+            return { repo };
+          };
           const crons = [nightly.expression, "0 3,5 * * *"].map((expression) => ({
             expression,
             payload,

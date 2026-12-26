@@ -79,6 +79,21 @@ describe("interrupt", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect("a child that undoes a step of a failed execution finishes", () =>
+    Effect.gen(function* () {
+      const { quiet, pico } = yield* world();
+      const { start, hold, release, until, interrupt, ended, childOf } = yield* pico();
+      yield* hold("run-tests");
+      yield* start(nth(1), "acme/ci/undone", { name: "a" });
+      yield* until("run-tests a starts");
+      yield* interrupt(nth(1));
+      yield* quiet;
+      yield* release("run-tests");
+      expect((yield* ended(yield* childOf(nth(1)))).status).toBe("succeeded");
+      expect(yield* ended(nth(1))).toMatchObject({ status: "failed", error: "no disk" });
+    }).pipe(Effect.scoped),
+  );
+
   it.effect(
     "a compensation that runs a child finishes it, also when an interrupt comes again",
     () =>

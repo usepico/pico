@@ -17,6 +17,8 @@ export interface Saved extends Open {
 
 interface NewExecution extends Saved {
   readonly parent: string | null;
+  // Started to undo a step of its parent.
+  readonly compensates: boolean;
   readonly started: number;
 }
 
@@ -41,13 +43,14 @@ const some = (rows: ReadonlyArray<unknown>) => rows.length > 0;
 
 const store = (sql: SqlClient.SqlClient) => {
   const insert = (
-    { id, automation, parent, payload, started }: NewExecution,
+    { id, automation, parent, compensates, payload, started }: NewExecution,
     unless: Statement.Fragment,
   ) =>
     Effect.map(
       sql`
-        INSERT INTO executions (id, automation, parent, payload, started)
-        SELECT ${id}, ${automation}, ${parent}, ${encoded(payload)}, ${started}
+        INSERT INTO executions (id, automation, parent, compensates, payload, started)
+        SELECT
+          ${id}, ${automation}, ${parent}, ${Number(compensates)}, ${encoded(payload)}, ${started}
         WHERE NOT EXISTS (${unless})
         ON CONFLICT (id) DO NOTHING
         RETURNING id
@@ -83,11 +86,15 @@ const store = (sql: SqlClient.SqlClient) => {
         ),
       ),
     recordDue: (automation: string, due: number) => Effect.orDie(recordDue(automation, due)),
-    lastDue: (automation: string) =>
+    // A cron counts from the last due time recorded, and before that from when it was first seen.
+    countsFrom: (automation: string, now: number) =>
       Effect.orDie(
         Effect.map(
-          sql<{ readonly due: number }>`SELECT due FROM crons WHERE automation = ${automation}`,
-          ([row]) => row?.due,
+          sql<{ readonly due: number }>`
+            INSERT INTO crons (automation, due) VALUES (${automation}, ${now})
+            ON CONFLICT (automation) DO UPDATE SET due = due RETURNING due
+          `,
+          ([row]) => row?.due ?? now,
         ),
       ),
     find: (id: string) =>
@@ -127,7 +134,7 @@ const store = (sql: SqlClient.SqlClient) => {
       Effect.orDie(sql<Summary>`
         SELECT ${sql.literal(summary)} FROM executions
         ${automation === undefined ? sql.literal("") : sql`WHERE automation = ${automation}`}
-        ORDER BY started DESC, id DESC LIMIT ${listLimit}
+        ORDER BY rowid DESC LIMIT ${listLimit}
       `),
     running: Effect.orDie(
       Effect.map(
@@ -141,18 +148,17 @@ const store = (sql: SqlClient.SqlClient) => {
       Effect.orDie(
         Effect.map(sql`SELECT 1 FROM executions WHERE id = ${id} AND interrupting = 1`, some),
       ),
-    // Marks the execution and all it started, and answers those it marked, parents first. What an
-    // execution marked before started since then undoes its steps, so it goes on.
+    // Marks the execution and all it started, except to undo a step, since an undo has to finish.
+    // Answers those still running, parents first.
     interrupt: (id: string) =>
       atomically(
         Effect.gen(function* () {
           const marked = yield* sql<Open>`
             WITH RECURSIVE tree (id, depth) AS (
-              SELECT id, 0 FROM executions
-              WHERE id = ${id} AND status = 'running' AND interrupting = 0
+              SELECT id, 0 FROM executions WHERE id = ${id} AND status = 'running'
               UNION ALL
               SELECT child.id, depth + 1 FROM executions child JOIN tree ON child.parent = tree.id
-              WHERE child.interrupting = 0
+              WHERE child.compensates = 0
             )
             SELECT id, automation FROM executions JOIN tree USING (id)
             WHERE status = 'running' ORDER BY depth

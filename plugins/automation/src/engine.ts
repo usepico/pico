@@ -6,7 +6,6 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as ClusterError from "effect/cluster/ClusterError";
@@ -14,6 +13,7 @@ import * as ClusterWorkflowEngine from "effect/cluster/ClusterWorkflowEngine";
 import * as SingleRunner from "effect/cluster/SingleRunner";
 import * as Digest from "effect/crypto/Digest";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as SqlError from "effect/sql/SqlError";
 import * as Activity from "effect/workflow/Activity";
 import * as DurableClock from "effect/workflow/DurableClock";
 import * as Workflow from "effect/workflow/Workflow";
@@ -35,7 +35,7 @@ interface ChildOptions {
 
 const cluster = (sql: SqlClient.SqlClient) =>
   ClusterWorkflowEngine.layer.pipe(
-    Layer.provide(
+    Layer.provideMerge(
       SingleRunner.layer({
         runnerStorage: "memory",
         shardingConfig: {
@@ -56,7 +56,12 @@ const isCompensating = ({ scope }: Instance) => scope.state._tag === "Closed";
 const isSuspended = (result: Workflow.Result<unknown, unknown>) => result._tag === "Suspended";
 
 const isStorageFailure = (cause: Cause.Cause<unknown>) =>
-  Cause.squash(cause) instanceof ClusterError.PersistenceError;
+  cause.reasons.some(
+    (reason) =>
+      Cause.isDieReason(reason) &&
+      (reason.defect instanceof ClusterError.PersistenceError ||
+        reason.defect instanceof SqlError.SqlError),
+  );
 
 const unstarted = ({ name, successSchema, errorSchema }: AnyActivity): AnyActivity =>
   Activity.make({
@@ -77,9 +82,40 @@ export const openEngine = (
   Effect.gen(function* () {
     const scope = yield* Effect.scope;
     const outside = yield* Effect.context<never>();
-    const effect = Context.get(yield* Layer.build(cluster(sql)), WorkflowEngine.WorkflowEngine);
+    const services = yield* Layer.build(cluster(sql));
+    const effect = Context.get(services, WorkflowEngine.WorkflowEngine);
+    // Closed in parallel, so that a stop waits for the steps of all workflows at once.
+    const workflows = yield* Scope.fork(scope, "parallel");
 
-    // The scope ends these before it closes the engine, which would end their waits as interrupted.
+    // An engine keeps the first schemas it gets for a name, so the placeholders have one of their own.
+    const absent = yield* Effect.provideContext(ClusterWorkflowEngine.make, services);
+    const known = new Set(registrations.keys());
+
+    // What fails in a run becomes the result of its execution for good, so a failure of our storage
+    // has to wait here until it is over. A stop of pico cuts the wait, also in a compensation, which
+    // is uninterruptible.
+    const retried = <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+      Effect.catchCauseIf(effect, isStorageFailure, () =>
+        Effect.andThen(
+          Effect.suspend(() =>
+            scope.state._tag === "Closed"
+              ? Effect.interruptible(Effect.never)
+              : Effect.sleep("1 second"),
+          ),
+          retried(effect),
+        ),
+      );
+
+    // Effect fails an execution for good when nothing registers its workflow for a minute.
+    const holdPlace = (automation: string) =>
+      Effect.suspend(() => {
+        if (known.has(automation)) return Effect.void;
+        known.add(automation);
+        return absent
+          .register(placeholder(automation), () => Effect.never)
+          .pipe(Scope.provide(workflows), Effect.setContext(outside));
+      });
+
     const fork = (task: Effect.Effect<void, unknown>) =>
       Effect.orDie(task).pipe(
         Effect.tapDefect((defect) =>
@@ -90,6 +126,25 @@ export const openEngine = (
         Effect.asVoid,
       );
 
+    const resultOf = (workflow: AnyWorkflow, id: string) =>
+      retried(
+        Effect.map(
+          effect.poll(workflow, id),
+          Option.getOrElse(() => new Workflow.Suspended({})),
+        ),
+      );
+
+    // The end as Effect saved it: the wait also breaks off when storage fails or pico stops.
+    const endSaved = (workflow: AnyWorkflow, execution: ChildOptions) =>
+      Effect.gen(function* () {
+        while (true) {
+          yield* Effect.exit(effect.execute(workflow, execution));
+          const result = yield* resultOf(workflow, execution.executionId);
+          if (result._tag === "Complete") return yield* result.exit;
+          yield* Effect.sleep("1 second");
+        }
+      }).pipe(Effect.setContext(outside));
+
     // Records the end of an execution, also of one saved before a crash stopped it from starting.
     const follow = (workflow: AnyWorkflow, id: string, json: Schema.Json) =>
       fork(
@@ -99,18 +154,17 @@ export const openEngine = (
               Schema.decodeEffect(Schema.toCodecJson(workflow.payloadSchema))(json),
             );
             const execution = { executionId: id, payload };
-            yield* effect.execute(workflow, { ...execution, discard: true });
-            if (yield* store.isInterrupting(id)) yield* effect.interrupt(workflow, id);
-            return yield* effect.execute(workflow, execution);
-          }).pipe(
-            // The wait broke off, not the execution.
-            Effect.sandbox,
-            Effect.retry({ while: isStorageFailure, schedule: Schedule.spaced("1 second") }),
-            Effect.catch(Effect.failCause),
-            Effect.exit,
-          );
+            yield* retried(
+              Effect.gen(function* () {
+                yield* effect.execute(workflow, { ...execution, discard: true });
+                if (yield* store.isInterrupting(id)) yield* effect.interrupt(workflow, id);
+              }),
+            );
+            return yield* endSaved(workflow, execution);
+          }).pipe(Effect.exit);
           const end = yield* endOf(workflow.successSchema, workflow.errorSchema, exit);
-          yield* store.end(id, end, yield* Clock.currentTimeMillis);
+          const at = yield* Clock.currentTimeMillis;
+          yield* retried(store.end(id, end, at));
         }),
       );
 
@@ -124,40 +178,68 @@ export const openEngine = (
       Effect.gen(function* () {
         const { executionId: id, payload, discard = false, detached = false } = options;
         const parent = yield* WorkflowEngine.WorkflowInstance;
+        // Effect's own two refusals, in its words.
+        if (detached && !discard)
+          return yield* Effect.die(`${workflow._tag}.execute: detached requires discard`);
+        if (!discard && id === parent.executionId)
+          return yield* Effect.die(
+            `${workflow._tag}.execute: execution "${id}" cannot await itself`,
+          );
         const compensating = isCompensating(parent);
-        const json = yield* encode(workflow.payloadSchema, payload);
         const execution = {
           id,
           automation: workflow._tag,
           parent: detached ? null : parent.executionId,
-          payload: json,
+          compensates: compensating,
+          payload: yield* encode(workflow.payloadSchema, payload),
           started: yield* Clock.currentTimeMillis,
         };
-        const added = yield* begin(
-          workflow,
-          execution,
-          store.insert(execution, compensating ? null : parent.executionId),
+        yield* holdPlace(workflow._tag);
+        const save = store.insert(execution, compensating ? null : parent.executionId);
+        const isSaved = yield* retried(
+          Effect.gen(function* () {
+            return (
+              (yield* begin(workflow, execution, save)) || (yield* store.find(id)) !== undefined
+            );
+          }),
         );
-        if (!added && (yield* store.find(id)) === undefined) return yield* Workflow.suspend(parent);
+        if (!isSaved) return yield* Workflow.suspend(parent);
         yield* effect.execute(workflow, { executionId: id, payload, discard: true, detached });
         if (discard) return id;
-        // A run that compensates is not replayed, so it waits in place.
-        if (compensating) return yield* effect.execute(workflow, { executionId: id, payload });
+        // A run that compensates is not replayed, so it waits in place, in an Activity since a stop
+        // of pico cuts nothing else in a compensation.
+        if (compensating)
+          yield* Effect.provideService(
+            effect.activityExecute(
+              Activity.make({
+                name: `wait for ${id}`,
+                execute: Effect.exit(endSaved(workflow, { executionId: id, payload })),
+              }),
+              1,
+            ),
+            WorkflowEngine.WorkflowInstance,
+            { ...parent, interrupted: true },
+          );
         // Effect cannot interrupt a parent that waits for a child, so the parent suspends and the
         // child's end starts it again.
         const result = yield* Workflow.wrapActivityResult(
-          Effect.map(
-            effect.poll(workflow, id),
-            Option.getOrElse(() => new Workflow.Suspended({})),
-          ),
+          Effect.gen(function* () {
+            const found = yield* resultOf(workflow, id);
+            if (
+              isSuspended(found) ||
+              Exit.isSuccess(found.exit) ||
+              !Cause.hasInterruptsOnly(found.exit.cause)
+            )
+              return found;
+            return !compensating && (yield* retried(store.isInterrupting(parent.executionId)))
+              ? new Workflow.Suspended({})
+              : new Workflow.Complete({
+                  exit: Exit.die(new Error(`${workflow._tag} execution ${id} was interrupted`)),
+                });
+          }),
           isSuspended,
         );
-        if (result._tag === "Suspended") return yield* Workflow.suspend(parent);
-        if (Exit.isSuccess(result.exit) || !Cause.hasInterruptsOnly(result.exit.cause))
-          return yield* result.exit;
-        return (yield* store.isInterrupting(parent.executionId))
-          ? yield* Workflow.suspend(parent)
-          : yield* Effect.die(new Error(`${workflow._tag} execution ${id} was interrupted`));
+        return result._tag === "Suspended" ? yield* Workflow.suspend(parent) : yield* result.exit;
       });
 
     const step = (activity: AnyActivity, attempt: number) =>
@@ -180,7 +262,7 @@ export const openEngine = (
           yield* store.endStep(key, end, yield* Clock.currentTimeMillis);
         }
         return result;
-      });
+      }).pipe(retried);
 
     const recording = WorkflowEngine.WorkflowEngine.of({
       ...effect,
@@ -189,16 +271,7 @@ export const openEngine = (
     });
 
     const executions = yield* store.running;
-    const away = new Set(executions.map(({ automation }) => automation)).difference(
-      new Set(registrations.keys()),
-    );
-    // Closed in parallel, so that a stop waits for the steps of all workflows at once.
-    const workflows = yield* Scope.fork(scope, "parallel");
-    // Effect fails an execution for good when nothing registers its workflow for a minute.
-    for (const automation of away)
-      yield* effect
-        .register(placeholder(automation), () => Effect.never)
-        .pipe(Scope.provide(workflows));
+    for (const { automation } of executions) yield* holdPlace(automation);
     for (const { workflow, run } of registrations.values())
       yield* effect
         .register(workflow, run)
@@ -222,7 +295,7 @@ export const openEngine = (
               const registration = registrations.get(automation);
               return registration === undefined
                 ? Effect.void
-                : effect.interruptUnsafe(registration.workflow, id);
+                : retried(effect.interruptUnsafe(registration.workflow, id));
             },
             { discard: true },
           ),

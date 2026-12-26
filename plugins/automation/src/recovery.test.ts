@@ -44,6 +44,84 @@ describe("an execution that Effect could not save", () => {
   );
 });
 
+// Each refuses one kind of write or read of pico/automation's own record.
+const outages = {
+  "the start of a step": "INSERT ON steps",
+  "the end of a step": "UPDATE ON steps",
+  "a child": "INSERT ON executions",
+  "its end": "UPDATE ON executions",
+};
+
+const refuseTo = (writes: string) =>
+  `CREATE TRIGGER full BEFORE ${writes} BEGIN SELECT RAISE(ABORT, 'disk full'); END`;
+
+describe("an execution that pico/automation could not record for a moment", () => {
+  for (const [what, writes] of Object.entries(outages))
+    it.effect(`goes on once it can save ${what}`, () =>
+      Effect.gen(function* () {
+        const { pico, sql, quiet, now, moveTo } = yield* world();
+        const { start, hold, release, until, execution, ended } = yield* pico();
+        yield* hold("pack");
+        yield* start(nth(1), "acme/ci/relay", { name: "a" });
+        yield* until("pack starts");
+        yield* sql(refuseTo(writes));
+        yield* release("pack");
+        yield* quiet;
+        yield* moveTo(now() + 60_000);
+        yield* quiet;
+        const before = yield* execution(nth(1));
+        yield* sql(accept);
+        const after = yield* ended(nth(1));
+        expect(before.status).toBe("running");
+        expect(after).toMatchObject({ status: "succeeded", result: "green", error: null });
+        expect(after.steps.map(({ name, status }) => [name, status])).toEqual([
+          ["pack", "succeeded"],
+          ["ship", "succeeded"],
+        ]);
+      }).pipe(Effect.scoped),
+    );
+
+  it.effect("goes on once it can read whether it was interrupted; an action fails meanwhile", () =>
+    Effect.gen(function* () {
+      const { pico, sql, quiet } = yield* world();
+      const { start, hold, release, until, call, ended } = yield* pico();
+      yield* hold("tag");
+      yield* start(nth(1), "acme/ci/release", { name: "a" });
+      yield* until("tag starts");
+      yield* sql("ALTER TABLE executions RENAME COLUMN interrupting TO gone");
+      yield* release("tag");
+      yield* quiet;
+      const asked = yield* call("pico/automation/interrupt", { execution: nth(1) });
+      yield* sql("ALTER TABLE executions RENAME COLUMN gone TO interrupting");
+      expect(asked._tag).toBe("Failure");
+      expect((yield* ended(nth(1))).status).toBe("succeeded");
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("does not hold up a stop of pico, also in a compensation, and goes on after it", () =>
+    Effect.gen(function* () {
+      const { pico, sql, quiet } = yield* world();
+      yield* Effect.gen(function* () {
+        const { start, hold, release, until } = yield* pico();
+        yield* hold("run-tests");
+        yield* hold("unmount");
+        yield* start(nth(1), "acme/ci/check", { repo: "a" });
+        yield* start(nth(2), "acme/ci/rollback", { name: "a" });
+        yield* until("run-tests head-of-a starts");
+        yield* until("unmount starts");
+        yield* sql(refuseTo("INSERT ON steps"));
+        yield* release("run-tests");
+        yield* release("unmount");
+        yield* quiet;
+      }).pipe(Effect.scoped);
+      yield* sql(accept);
+      const { ended } = yield* pico();
+      expect((yield* ended(nth(1))).status).toBe("succeeded");
+      expect(yield* ended(nth(2))).toMatchObject({ status: "failed", error: "no disk" });
+    }).pipe(Effect.scoped),
+  );
+});
+
 describe("an execution found running when pico starts", () => {
   it.effect("fails when its payload no longer matches the automation", () =>
     Effect.gen(function* () {

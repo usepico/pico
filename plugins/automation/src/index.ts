@@ -61,7 +61,14 @@ export const automation = Plugin.define(AutomationApi, {
                 payload,
               ).pipe(Effect.mapError(({ message }) => ActionFailed.failed(message)));
               const started = yield* Clock.currentTimeMillis;
-              const execution = { id, automation: name, parent: null, payload, started };
+              const execution = {
+                id,
+                automation: name,
+                parent: null,
+                compensates: false,
+                payload,
+                started,
+              };
               const isNew = yield* pico.engine.begin(
                 registration.workflow,
                 execution,

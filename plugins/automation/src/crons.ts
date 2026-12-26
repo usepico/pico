@@ -36,18 +36,24 @@ export const runCrons = (
   registrations: ReadonlyArray<Registration>,
 ) =>
   Effect.gen(function* () {
-    const opened = yield* Clock.currentTimeMillis;
     const run = (registration: Registration, now: number) =>
       Effect.gen(function* () {
         const { workflow } = registration;
         const automation = workflow._tag;
-        const next = latestDue(registration, (yield* store.lastDue(automation)) ?? opened, now);
+        const next = latestDue(registration, yield* store.countsFrom(automation, now), now);
         if (next === undefined) return;
         const id = `${automation}@${next.due.toISOString()}`;
         const payload = yield* Effect.suspend(() =>
-          encode(workflow.payloadSchema, next.payload(next.due)),
+          encode(workflow.payloadSchema, next.payload(new Date(next.due))),
         ).pipe(Effect.onError(() => store.recordDue(automation, next.due.getTime())));
-        const execution = { id, automation, parent: null, payload, started: now };
+        const execution = {
+          id,
+          automation,
+          parent: null,
+          compensates: false,
+          payload,
+          started: now,
+        };
         const save = store.insertDue(execution, next.due.getTime());
         if (!(yield* engine.begin(workflow, execution, save)))
           yield* Effect.logInfo(`${id} is skipped: the cron run before it has not ended`);

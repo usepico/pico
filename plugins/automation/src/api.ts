@@ -83,9 +83,9 @@ export const AutomationApi = Plugin.api("pico/automation", {
         "A second registration of a name, or a cron expression that does not parse or never comes due, is logged and refuses that registration; the others stand.",
         "The body runs as your plugin: it may call the actions of the plugins yours requires, and it reaches other plugins only through actions, except that it runs another automation as a child with that workflow's own execute.",
         "The body starts from the top again after a restart and after each wait for a DurableClock or a child. An Activity that finished then answers its saved result, found by its name, so do every effect in an Activity and give each a fixed name of its own.",
-        "An Activity that was cut by a crash or a stop of pico runs again from its start, and so does one still running beside a wait that ends; put a long Activity in a child to keep it from that.",
+        "An Activity that was cut by a crash or a stop of pico runs again from its start, and may start a few times more while pico is stopping. One still running beside a wait that ends runs again too; put a long Activity in a child to keep it from that.",
         "A DurableClock wakes at the time it was set for, or when pico starts after it, up to half a second late.",
-        "A cron counts in the machine's time zone, and its payload function gets the due time. It first runs at the first due time after it is registered. When pico was off at later ones, it runs once, for the latest, when pico starts. A due time is skipped while the automation's cron run before it is still running.",
+        "A cron counts in the machine's time zone, and its payload function gets the due time. It counts from when pico first sees it, so registering it does not run it at once. When pico was off at one or more due times since, it runs once, for the latest, when pico starts. A due time is skipped while the automation's cron run before it is still running.",
       ].join(" "),
       value: Schema.Array(Registration),
       onFailure: "skip",
@@ -117,7 +117,7 @@ export const AutomationApi = Plugin.api("pico/automation", {
     }),
     interrupt: Action.command({
       description:
-        "Stop an execution and every execution it started, also indirectly, except those started detached. Answers Interrupting once the request is saved, also when it was asked before, without waiting for the end: running steps are cut, the compensations of finished steps run, and the execution ends interrupted. One whose automation no plugin that is on registers stops when the plugin is back. An execution that ends before the request reaches it keeps that end.",
+        "Stop an execution and every execution it started, also indirectly, except those started detached or to undo a step. One of them that another execution waits for too is stopped as well, and that other execution then fails. Answers Interrupting once the request is saved, also when it was asked before, without waiting for the end: running steps are cut, the compensations of finished steps run, and the execution ends interrupted. One whose automation no plugin that is on registers stops when the plugin is back. An execution that ends before the request reaches it keeps that end.",
       input: Schema.Struct({ execution: Schema.String }),
       output: Schema.Union([Interrupting, AlreadyEnded, NotFound]),
     }),

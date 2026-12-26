@@ -33,6 +33,18 @@ describe("a refused registration", () => {
       ),
   );
 
+  it.effect("whose workflow is none is dropped, and the other automations run", () =>
+    Effect.gen(function* () {
+      const { start, ended } = yield* withErrors({
+        odd: { workflow: { _tag: "acme/odd/x" }, run: () => Effect.void, crons: [] },
+      });
+      const refused = yield* start(nth(1), "acme/odd/x", {});
+      yield* start(nth(2), "acme/ci/check", { repo: "pico" });
+      expect(refused).toEqual({ _tag: "NoAutomation" });
+      expect((yield* ended(nth(2))).status).toBe("succeeded");
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("of a name that is taken is logged by name, and the first one runs", () =>
     Effect.gen(function* () {
       const { start, ended, errors } = yield* withErrors({ twice: true });

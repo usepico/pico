@@ -65,6 +65,17 @@ describe("an execution", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect("is listed newest first, also among those that started in one millisecond", () =>
+    Effect.gen(function* () {
+      const { start, list } = yield* pico;
+      const ids = [2, 1, 4, 3].map(nth);
+      yield* Effect.forEach(ids, (id) => start(id, "acme/ci/broken", { name: "a" }));
+      const all = yield* list({ automation: "acme/ci/broken" });
+      expect(new Set(all.map(({ started }) => started)).size).toBe(1);
+      expect(all.map(({ id }) => id)).toEqual(ids.toReversed());
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("shows how it failed, and each attempt of a step that was retried", () =>
     Effect.gen(function* () {
       const { start, ended } = yield* pico;
@@ -111,6 +122,37 @@ describe("an execution", () => {
         expect((yield* ended(yield* childOf(nth(1)))).status).toBe("succeeded");
         expect((yield* did).filter((line) => line === "the body starts")).toHaveLength(1);
       }).pipe(Effect.scoped),
+  );
+
+  it.effect("waits in a compensation for a child that sleeps, and runs what follows the wait", () =>
+    Effect.gen(function* () {
+      const { start, ended, childOf, did } = yield* pico;
+      yield* start(nth(1), "acme/ci/unwind", { name: "a" });
+      expect(yield* ended(nth(1))).toMatchObject({ status: "failed", error: "no disk" });
+      expect((yield* ended(yield* childOf(nth(1)))).status).toBe("succeeded");
+      expect(yield* did).toEqual([
+        "the body starts",
+        ...["mount", "lie-down", "wake-up", "tidy"].flatMap((n) => [`${n} starts`, `${n} ends`]),
+      ]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("fails when it waits for itself or for a child it detached, and starts no child", () =>
+    Effect.gen(function* () {
+      const { start, ended, childOf, list } = yield* pico;
+      yield* start(nth(1), "acme/ci/itself", { name: "a" });
+      yield* start(nth(2), "acme/ci/unlinked", { name: "a" });
+      const [itself, unlinked] = yield* Effect.forEach([1, 2], (n) => ended(nth(n)));
+      expect(itself).toMatchObject({
+        status: "failed",
+        error: `acme/ci/itself.execute: execution "${yield* childOf(nth(1))}" cannot await itself`,
+      });
+      expect(unlinked).toMatchObject({
+        status: "failed",
+        error: "acme/tests/run.execute: detached requires discard",
+      });
+      expect(yield* list({ automation: "acme/tests/run" })).toEqual([]);
+    }).pipe(Effect.scoped),
   );
 
   it.effect("does not start for an automation nobody registered or a payload it refuses", () =>

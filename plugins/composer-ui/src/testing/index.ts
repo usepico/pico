@@ -140,6 +140,7 @@ export const pressEnter = (
     readonly shiftKey?: boolean;
     readonly isComposing?: boolean;
     readonly keyCode?: number;
+    readonly repeat?: boolean;
   },
 ) => {
   const event = new dom.KeyboardEvent("keydown", {

@@ -19,6 +19,7 @@ import { ChangeDraft, changes, SessionDraft, SessionRefusals } from "./drafts.ts
 
 const ComposerMessage = UiSchema.TaggedEnum({
   ...changes,
+  HeldEnter: {},
   ModelReported: { problem: Schema.NullOr(Schema.String) },
 });
 
@@ -101,6 +102,7 @@ export const ComposerView = Html.component({
   init: () => ({ modelProblem: null }),
   update: ($, message) => {
     if (message._tag === "ModelReported") return $.evolve({ modelProblem: message.problem });
+    if (message._tag === "HeldEnter") return $.model;
     const changed = $.run(ChangeDraft.make({ session: $.props.session, change: message }));
     return message._tag === "Removed"
       ? changed.run(HtmlCommand.focus(Field, () => Component.noop))
@@ -189,9 +191,11 @@ export const ComposerView = Html.component({
                 .on("input", ({ value }) => ComposerMessage.Typed({ text: value }))
                 .on(
                   "keydown",
-                  ({ key, shift, composing }) =>
+                  ({ key, shift, composing, repeat }) =>
                     key === "Enter" && !shift && !composing
-                      ? ComposerMessage.Submitted()
+                      ? repeat
+                        ? ComposerMessage.HeldEnter()
+                        : ComposerMessage.Submitted()
                       : undefined,
                   { preventDefault: true },
                 ),

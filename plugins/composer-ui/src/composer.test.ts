@@ -56,6 +56,29 @@ describe("the conversation", () => {
   );
 
   it.effect(
+    "sends nothing and adds no line for an Enter that stays down, keeps a held Shift+Enter and a held Enter of a composition as typing, and sends on the next press",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* daemonDouble;
+        const { field } = yield* show(daemon, s1);
+        typeInto(field, "hello");
+        yield* settled(() => field.value === "hello");
+        const repeat = true;
+        expect(pressEnter(field, { repeat })).toBe(true);
+        expect(pressEnter(field, { repeat, shiftKey: true })).toBe(false);
+        expect(pressEnter(field, { repeat, isComposing: true })).toBe(false);
+        expect(pressEnter(field, { repeat })).toBe(true);
+        yield* settled(() => daemon.sent.length > 0);
+        expect(daemon.sent).toStrictEqual([]);
+        expect(field.value).toBe("hello");
+
+        pressEnter(field, {});
+        yield* settled(() => daemon.sent.length === 1 && field.value === "");
+        expect(daemon.sent.map(({ text }) => text)).toStrictEqual(["hello"]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
     "sends the message to its session with a ULID when the user clicks Send, and clears the field",
     () =>
       Effect.gen(function* () {

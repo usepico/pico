@@ -677,6 +677,7 @@
       "dependencies": {
         "@effect/platform-bun": "catalog:",
         "@usepico/kernel-api": "workspace:*",
+        "@usepico/loop": "workspace:*",
         "@usepico/transcript": "workspace:*",
         "effect": "catalog:",
       },
@@ -718,11 +719,13 @@
         "effect": "catalog:",
       },
       "devDependencies": {
+        "@acme/naming": "workspace:*",
         "@acme/todo": "workspace:*",
         "@capacitor/cli": "catalog:",
         "@effect/platform-bun": "catalog:",
         "@usepico/kernel": "workspace:*",
         "@usepico/relay-service": "workspace:*",
+        "@usepico/transcript": "workspace:*",
         "happy-dom": "catalog:",
         "playwright": "catalog:",
       },
@@ -744,6 +747,7 @@
         "@acme/todo": "workspace:*",
         "@effect/platform-bun": "catalog:",
         "@effect/sql-sqlite-bun": "catalog:",
+        "@usepico/composer-ui": "workspace:*",
         "@usepico/kernel": "workspace:*",
         "@usepico/relay": "workspace:*",
         "@usepico/relay-service": "workspace:*",
@@ -806,6 +810,14 @@
       "name": "@acme/crashing-row-ui",
       "dependencies": {
         "@usepico/conversation-ui": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
+    "plugins/ui/test/fixtures/drafts-ui": {
+      "name": "@acme/drafts-ui",
+      "dependencies": {
         "@usepico/kernel-api": "workspace:*",
         "@usepico/ui": "workspace:*",
         "effect": "catalog:",
@@ -1044,6 +1056,8 @@
     "@acme/crashing-md-ui": ["@acme/crashing-md-ui@workspace:plugins/ui/test/fixtures/crashing-md-ui"],
 
     "@acme/crashing-row-ui": ["@acme/crashing-row-ui@workspace:plugins/ui/test/fixtures/crashing-row-ui"],
+
+    "@acme/drafts-ui": ["@acme/drafts-ui@workspace:plugins/ui/test/fixtures/drafts-ui"],
 
     "@acme/fallback-ui": ["@acme/fallback-ui@workspace:plugins/ui/test/fixtures/fallback-ui"],
 

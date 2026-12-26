@@ -18,7 +18,7 @@ import * as Feature from "effect/ui/Feature";
 import * as Query from "effect/ui/Query";
 import * as QueryPersistence from "effect/ui/QueryPersistence";
 import { UiApi } from "@usepico/ui/api";
-import { Daemon, Entries, Layout, type UiHook, UiPlugin } from "@usepico/ui/client";
+import { Daemon, Drafts, Entries, Layout, type UiHook, UiPlugin } from "@usepico/ui/client";
 import { Connection } from "./connection.ts";
 import { loadedFrom } from "./loaded.ts";
 
@@ -165,9 +165,10 @@ export class Plugins extends Context.Service<
           Context.pick(
             Clock.Clock,
             Daemon,
+            Drafts,
             Entries,
             Layout,
-          )(yield* Effect.context<Daemon | Entries | Layout>()),
+          )(yield* Effect.context<Daemon | Drafts | Entries | Layout>()),
           loadedFrom(published),
         );
         const daemon = yield* Daemon;

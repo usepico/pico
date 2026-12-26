@@ -7,7 +7,7 @@ import * as Stream from "effect/Stream";
 import * as Query from "effect/ui/Query";
 import * as TodoUi from "@acme/todo/ui";
 import { Daemon, UiPlugin } from "@usepico/ui/client";
-import { noEntries } from "@usepico/ui/testing";
+import { memoryDrafts, noEntries } from "@usepico/ui/testing";
 import { LayoutLive, type OpenRequest, type Plugin } from "@usepico/ui-page/front-end";
 
 export const todoOver = (requests: Queue.Enqueue<OpenRequest>) =>
@@ -19,6 +19,7 @@ export const todoOver = (requests: Queue.Enqueue<OpenRequest>) =>
             Query.layer(),
             Layer.succeed(UiPlugin.Loaded, { changes: Stream.never }),
             noEntries,
+            memoryDrafts(),
             LayoutLive(requests),
             Layer.succeed(Daemon, {
               call: () => Effect.never,

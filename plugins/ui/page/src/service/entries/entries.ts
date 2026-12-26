@@ -17,6 +17,7 @@ import {
 } from "@usepico/ui/client";
 import { Connection } from "../connection.ts";
 import { encoded, subscribeEachLink } from "../daemon.ts";
+import { DraftStore } from "../drafts/draft-store.ts";
 import { deviceEntries } from "./device-entries.ts";
 import {
   type Change,
@@ -82,6 +83,7 @@ export const EntriesLive = (pico: string) =>
     Effect.gen(function* () {
       const connection = yield* Connection;
       const daemon = yield* Daemon;
+      const drafts = yield* DraftStore;
       const table = yield* deviceEntries(pico);
       const lock = yield* Semaphore.make(1);
       const turn = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
@@ -102,11 +104,22 @@ export const EntriesLive = (pico: string) =>
         }),
       );
 
+      // pico also answers gone for an id it never had, whose draft stays. A session with a row here was
+      // in pico, and the row goes last, so a removal that stops halfway starts again on the next
+      // connection.
+      const forget = (sessions: ReadonlyArray<SessionId>) =>
+        table.sessions.pipe(
+          Effect.flatMap((stored) =>
+            drafts.forget(stored.filter((session) => sessions.includes(session))),
+          ),
+          Effect.andThen(table.forget(sessions)),
+        );
+
       const lost = (sessions: ReadonlyArray<SessionId>) =>
         turn(
           Effect.gen(function* () {
             for (const copy of open) if (sessions.includes(copy.session)) yield* copy.deleted;
-            yield* Effect.matchEffect(table.forget(sessions), {
+            yield* Effect.matchEffect(forget(sessions), {
               onSuccess: () =>
                 Effect.sync(() => {
                   for (const session of sessions) {

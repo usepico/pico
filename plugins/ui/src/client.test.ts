@@ -3,9 +3,13 @@ import * as Schema from "effect/Schema";
 import * as Feature from "effect/ui/Feature";
 import * as Client from "@usepico/ui/client";
 
-it("gives a plugin's front-end code Daemon, Entries with its states, Layout, Theme, UiHook and UiPlugin as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under", () => {
+it("gives a plugin's front-end code Daemon, Drafts with what they hold, Entries with its states, Layout, Theme, UiHook and UiPlugin as its values, beside the type DaemonFailed, and the window's services by the keys the window provides them under", () => {
   expect(Object.keys(Client).toSorted()).toStrictEqual([
     "Daemon",
+    "Draft",
+    "DraftImageId",
+    "DraftMessageState",
+    "Drafts",
     "Entries",
     "EntriesFailed",
     "EntriesLoading",
@@ -15,6 +19,7 @@ it("gives a plugin's front-end code Daemon, Entries with its states, Layout, The
     "UiPlugin",
   ]);
   expect(Client.Daemon.key).toBe("pico/ui/Daemon");
+  expect(Client.Drafts.key).toBe("pico/ui/Drafts");
   expect(Client.Entries.key).toBe("pico/ui/Entries");
   expect(Client.Layout.key).toBe("pico/ui/Layout");
   expect(Client.UiPlugin.Loaded.key).toBe("pico/ui/Loaded");

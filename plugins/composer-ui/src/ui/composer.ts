@@ -1,3 +1,4 @@
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as Component from "effect/ui/Component";
@@ -9,12 +10,11 @@ import * as FileDrop from "effect/ui/kit/FileDrop";
 import { InputId } from "@usepico/loop/api";
 import { ModelPicker } from "@usepico/models-ui/api";
 import { SessionId } from "@usepico/transcript/api";
-import { Entries } from "@usepico/ui/client";
+import { type Draft, type DraftImage, DraftImageId, Drafts, Entries } from "@usepico/ui/client";
 import { Composer } from "../api.ts";
 import { accept, PastedFiles } from "./attaching.ts";
 import styles from "./composer.module.css";
-import { ChangeDraft, changes, SessionDraft } from "./drafts.ts";
-import type { Attachment } from "./held-images.ts";
+import { ChangeDraft, changes, SessionDraft, SessionRefusals } from "./drafts.ts";
 
 const ComposerMessage = UiSchema.TaggedEnum({
   ...changes,
@@ -34,8 +34,39 @@ const Recorded = Mount.makeStream(
     ),
 );
 
-const thumbnail = <M>(h: Html.H<M>, { name, url }: Attachment) =>
-  h.img.class(styles.thumbnail).attr("alt", name).attr("title", name).attr("src", url);
+// Shows the image from the device while its element is on the page.
+const Drawn = Mount.makeStream(
+  "pico/composer-ui/Drawn",
+  { args: { session: SessionId, id: DraftImageId } },
+  (element: { src: string }, { session, id }) =>
+    Stream.callback<never, never, Drafts>(() =>
+      Effect.gen(function* () {
+        const image = yield* Drafts.use((drafts) => drafts.image(session, id));
+        if (image === null) return;
+        element.src = yield* Effect.acquireRelease(
+          Effect.sync(() => URL.createObjectURL(image)),
+          (url) => Effect.sync(() => URL.revokeObjectURL(url)),
+        );
+      }),
+    ),
+);
+
+const thumbnail = <M>(h: Html.H<M>, session: SessionId, { id, name }: DraftImage) =>
+  h.img
+    .class(styles.thumbnail)
+    .attr("alt", name)
+    .attr("title", name)
+    .onMount(Drawn({ session, id }));
+
+const unsentIn = ({ messages }: Draft) =>
+  messages.flatMap(({ state, ...message }) =>
+    state._tag === "Sending"
+      ? []
+      : {
+          ...message,
+          reason: state._tag === "Failed" ? state.reason : "the window closed before pico answered",
+        },
+  );
 
 const clip = <M>(h: Html.H<M>) =>
   h.svg
@@ -61,7 +92,10 @@ export const ComposerView = Html.component({
   props: Composer.props,
   model: Schema.Struct({ modelProblem: Schema.NullOr(Schema.String) }),
   message: ComposerMessage,
-  reads: { draft: { owner: SessionDraft, select: (_model, { session }) => session } },
+  reads: {
+    draft: { owner: SessionDraft, select: (_model, { session }) => session },
+    refusals: { owner: SessionRefusals, select: (_model, { session }) => session },
+  },
 }).make({
   init: () => ({ modelProblem: null }),
   update: ($, message) => {
@@ -72,29 +106,28 @@ export const ComposerView = Html.component({
       : changed;
   },
   view: (h, { modelProblem }) => {
-    const { draft } = h.reads;
+    const { draft, refusals } = h.reads;
+    const { session } = h.props;
     return FileDrop.FileDrop(h, {
       key: "drop",
       props: { multiple: true },
       onEmit: ({ files }) => ComposerMessage.Attached({ files }),
       view: (drop) =>
         drop.root(h.div.class(styles.root)).children(
-          ...draft.unsent.map(({ id, text, images, reason }) =>
+          ...unsentIn(draft).map(({ id, text, images, reason }) =>
             h.div
               .key(id)
               .class(styles.unsent)
               .attr("aria-label", "Unsent message")
               .onMount(
-                Recorded({ session: h.props.session, id }).pipe(
-                  Mount.map(() => ComposerMessage.Cleared({ id })),
-                ),
+                Recorded({ session, id }).pipe(Mount.map(() => ComposerMessage.Cleared({ id }))),
               )
               .children(
                 h.p.class(styles.alert).attr("role", "alert").children(`Sending failed: ${reason}`),
                 images.length > 0 &&
                   h.div
                     .class(styles.images)
-                    .children(...images.map((image) => thumbnail(h, image).key(image.url))),
+                    .children(...images.map((image) => thumbnail(h, session, image).key(image.id))),
                 text !== "" && h.p.class(styles.unsentText).children(text),
                 h.button
                   .class(styles.secondary)
@@ -108,13 +141,11 @@ export const ComposerView = Html.component({
                   .children("Discard"),
               ),
           ),
-          draft.refusals.length > 0 &&
+          refusals.length > 0 &&
             h.div
               .class(styles.refusals)
               .attr("role", "alert")
-              .children(
-                ...draft.refusals.map((refusal) => h.p.class(styles.alert).children(refusal)),
-              ),
+              .children(...refusals.map((refusal) => h.p.class(styles.alert).children(refusal))),
           modelProblem !== null &&
             h.p.class(styles.alert, styles.refusals).attr("role", "alert").children(modelProblem),
           h.form
@@ -129,15 +160,15 @@ export const ComposerView = Html.component({
                   .children(
                     ...draft.images.map((image) =>
                       h.li
-                        .key(image.url)
+                        .key(image.id)
                         .class(styles.attached)
                         .children(
-                          thumbnail(h, image),
+                          thumbnail(h, session, image),
                           h.button
                             .class(styles.remove)
                             .attr("type", "button")
                             .attr("aria-label", `Remove ${image.name}`)
-                            .on("click", ComposerMessage.Removed({ url: image.url }))
+                            .on("click", ComposerMessage.Removed({ id: image.id }))
                             .children("×"),
                         ),
                     ),
@@ -177,7 +208,7 @@ export const ComposerView = Html.component({
                   ),
                 ModelPicker.render(h, {
                   key: "model",
-                  props: { session: h.props.session },
+                  props: { session },
                   onEmit: ({ problem }) => ComposerMessage.ModelReported({ problem }),
                   fallback: () => h.span(),
                 }),

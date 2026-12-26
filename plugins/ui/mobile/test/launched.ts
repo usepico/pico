@@ -6,7 +6,7 @@ import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { type ConnectionState, ConnectionStatus } from "@usepico/ui-page/api";
-import type { OpenRequest } from "@usepico/ui-page/front-end";
+import type { ImportBundle, OpenRequest } from "@usepico/ui-page/front-end";
 import { deviceDbAt } from "@usepico/ui-page/testing";
 import { FrontEnd } from "@usepico/ui-mobile/front-end";
 import { StackStore } from "@usepico/ui-mobile/stack-store";
@@ -30,7 +30,11 @@ export const isDisconnected = (state: ConnectionState) => state._tag === "Discon
 export const whichPico = (shell: Shell) =>
   Effect.map(Layer.build(WhichPico.layer(shell)), (context) => Context.get(context, WhichPico));
 
-export const launched = (shell: Shell, store: Effect.Success<typeof deviceStore>) =>
+export const launched = (
+  shell: Shell,
+  store: Effect.Success<typeof deviceStore>,
+  importBundle: ImportBundle = () => Effect.fail("this test imports no bundle"),
+) =>
   Effect.gen(function* () {
     const which = yield* whichPico(shell);
     const pico = yield* which.now;
@@ -41,7 +45,7 @@ export const launched = (shell: Shell, store: Effect.Success<typeof deviceStore>
         pico,
         shell,
         store: Layer.succeedContext(store),
-        importBundle: () => Effect.fail("this test imports no bundle"),
+        importBundle,
         requests: yield* Queue.unbounded<OpenRequest>(),
       }).pipe(Layer.provide(Layer.succeed(WhichPico, which))),
     );

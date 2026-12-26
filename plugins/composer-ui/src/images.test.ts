@@ -375,10 +375,10 @@ describe("images in the composer", () => {
   );
 
   it.effect(
-    "keep their files when the composer goes away, and give them up when pico/composer-ui leaves the window",
+    "give their files up when the composer goes away, also those of a message it could not send",
     () =>
       Effect.gen(function* () {
-        const { live, daemon, element, close, unload, send } = yield* composer;
+        const { live, daemon, element, close, send } = yield* composer;
         yield* daemon.answerNext(offline);
         pick(element, [fileOf("a.png")]);
         yield* holds(element, ["a.png"]);
@@ -388,9 +388,7 @@ describe("images in the composer", () => {
         yield* holds(element, ["b.png"]);
         expect([...live.values()]).toStrictEqual(["a.png", "b.png"]);
         close();
-        yield* settled(() => false);
-        expect([...live.values()]).toStrictEqual(["a.png", "b.png"]);
-        yield* unload;
+        yield* settled(() => live.size === 0);
         expect(live.size).toBe(0);
       }).pipe(Effect.scoped),
   );

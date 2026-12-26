@@ -1,7 +1,7 @@
 // The window's page with hooks for a test: it counts each build of a plugin's layer and records
 // how many todo lists the window still shows when one closes, it lets the test read and write the
-// stored layout of the window's home and list the sessions the device database holds, and it lets the
-// test make every later write of the window's own take longer, or never end.
+// stored layout of the window's home and list the sessions the device database holds, query it, or write
+// it halfway, and it lets the test make every later write of the window's own take longer, or never end.
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
@@ -24,6 +24,10 @@ export interface Hooks {
   readonly setStoredLayout: (value: string) => Promise<void>;
   // Each session the device database holds, of any home, with the number of its entries.
   readonly storedSessions: () => Promise<ReadonlyArray<string>>;
+  // The rows an SQL query of the device database gives.
+  readonly query: (sql: string) => Promise<ReadonlyArray<Readonly<Record<string, unknown>>>>;
+  // Runs the SQL in a transaction that never ends, as one the page leaves half written.
+  readonly leaveOpen: (sql: string) => Promise<void>;
   readonly delayWrites: (millis: number | "forever") => void;
 }
 
@@ -78,6 +82,18 @@ launchWindow({
               (rows) => rows.map(({ held }) => held),
             ),
           ),
+        query: (text) => Effect.runPromiseWith(services)(sql.unsafe<Record<string, unknown>>(text)),
+        leaveOpen: (text) =>
+          new Promise((resolve) => {
+            Effect.runForkWith(services)(
+              sql.withTransaction(
+                Effect.andThen(
+                  Effect.tap(sql.unsafe(text), () => Effect.sync(resolve)),
+                  Effect.never,
+                ),
+              ),
+            );
+          }),
         delayWrites: (millis) => {
           delay = millis;
         },

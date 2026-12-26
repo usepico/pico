@@ -1,6 +1,9 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "@effect/vitest";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Stream from "effect/Stream";
 import {
   click,
   messageField,
@@ -10,6 +13,9 @@ import {
   settled,
   typeInto,
 } from "@usepico/composer-ui/testing";
+import { InputId } from "@usepico/loop/api";
+import { type Draft, DraftImageId, DraftMessageState, Drafts } from "@usepico/ui/client";
+import { memoryDrafts } from "@usepico/ui/testing";
 import {
   attached,
   daemonDouble,
@@ -36,6 +42,39 @@ const window = Effect.gen(function* () {
   const daemon = yield* daemonDouble;
   return { live, daemon, ...(yield* openWindow(daemon)) };
 });
+
+const inputId = InputId.make("01KDVDNAZ9GMVY4WD7SY5WV001");
+
+// A window whose Drafts holds the draft that change makes of an empty one, and reload, which loads
+// pico/composer-ui again over the same Drafts.
+const windowWith = (change: (draft: Draft) => Draft) =>
+  Effect.gen(function* () {
+    const live = yield* objectUrls;
+    const daemon = yield* daemonDouble;
+    const context = yield* Layer.build(memoryDrafts());
+    const drafts = Context.get(context, Drafts);
+    yield* drafts.attach(a, [fileOf("a.png")]);
+    yield* drafts.update(a, change);
+    // The window answers a while after it is asked.
+    const late = Stream.unwrap(
+      Effect.as(Effect.repeat(Effect.yieldNow, { times: 100 }), drafts.all),
+    );
+    const load = openWindow(daemon, undefined, Layer.succeed(Drafts, { ...drafts, all: late }));
+    const first = yield* load;
+    return { live, daemon, drafts, ...first, reload: Effect.andThen(first.unload, load) };
+  });
+
+const interrupted = (draft: Draft): Draft => ({
+  ...draft,
+  images: [],
+  messages: [
+    { id: inputId, text: "hi", images: draft.images, state: DraftMessageState.Interrupted() },
+  ],
+});
+const notice = {
+  lines: ["Sending failed: the window closed before pico answered", "hi"],
+  images: ["a.png"],
+};
 
 // Lets the window's fibers run for a while, so that what was going to change has changed.
 const idle = settled(() => false);
@@ -106,31 +145,30 @@ describe("the draft of a session", () => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect(
-    "keeps its images, whose files go with the text once and are given up when it is sent",
-    () =>
-      Effect.gen(function* () {
-        const { live, daemon, show } = yield* window;
-        const first = yield* show(a);
-        pick(first.element, [fileOf("a.png")]);
-        first.close();
-        const other = yield* show(b);
-        yield* idle;
-        expect([attached(other.element), [...live.values()]]).toStrictEqual([[], ["a.png"]]);
-        other.close();
+  it.effect("keeps its images, which go with the text once", () =>
+    Effect.gen(function* () {
+      const { live, daemon, show } = yield* window;
+      const first = yield* show(a);
+      pick(first.element, [fileOf("a.png")]);
+      first.close();
+      const other = yield* show(b);
+      yield* idle;
+      expect(attached(other.element)).toStrictEqual([]);
+      other.close();
 
-        const again = yield* show(a);
-        expect(attached(again.element)).toStrictEqual(["a.png"]);
-        expect(again.element.querySelector("img")?.getAttribute("src")).toBe([...live.keys()][0]);
-        typeInto(again.field, "look");
-        pressEnter(again.field, {});
-        yield* settled(() => daemon.sent.length > 0 && live.size === 0);
-        yield* idle;
-        expect(daemon.sent).toStrictEqual([
-          { session: a, id: expect.any(String), text: "look", images: [refOf("a.png")] },
-        ]);
-        expect([daemon.added, live.size]).toStrictEqual([["a.png"], 0]);
-      }).pipe(Effect.scoped),
+      const again = yield* show(a);
+      expect(attached(again.element)).toStrictEqual(["a.png"]);
+      yield* settled(() => live.size === 1);
+      expect(again.element.querySelector("img")?.getAttribute("src")).toBe([...live.keys()][0]);
+      typeInto(again.field, "look");
+      pressEnter(again.field, {});
+      yield* settled(() => daemon.sent.length > 0 && live.size === 0);
+      yield* idle;
+      expect(daemon.sent).toStrictEqual([
+        { session: a, id: expect.any(String), text: "look", images: [refOf("a.png")] },
+      ]);
+      expect([daemon.added, live.size]).toStrictEqual([["a.png"], 0]);
+    }).pipe(Effect.scoped),
   );
 
   it.effect("is empty when the session shows again after the message was sent", () =>
@@ -340,5 +378,172 @@ describe("the draft of a session", () => {
       yield* settled(() => daemon.sent.length === 2);
       expect(daemon.sent.map(({ session }) => session)).toStrictEqual([b, a]);
     }).pipe(Effect.scoped),
+  );
+});
+
+describe("a draft the window's Drafts holds already", () => {
+  it.effect("shows with the first composer, and typing goes on from it", () =>
+    Effect.gen(function* () {
+      const { daemon, drafts, show } = yield* windowWith((draft) => ({ ...draft, text: "hello" }));
+      const { element, field } = yield* show(a);
+      expect([field.value, attached(element)]).toStrictEqual(["hello", ["a.png"]]);
+      typeInto(field, `${field.value} you`);
+      yield* idle;
+      expect((yield* drafts.of(a)).text).toBe("hello you");
+      pressEnter(field, {});
+      yield* settled(() => daemon.sent.length === 1);
+      yield* idle;
+      expect(daemon.sent).toMatchObject([{ text: "hello you", images: [refOf("a.png")] }]);
+      expect(yield* drafts.of(a)).toMatchObject({ text: "", images: [], messages: [] });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("shows what another plugin changes in it, and goes once that plugin empties it", () =>
+    Effect.gen(function* () {
+      const { drafts, show } = yield* windowWith((draft) => draft);
+      const { element, field } = yield* show(a);
+      yield* drafts.update(a, (draft) => ({ ...draft, text: "from a template" }));
+      yield* settled(() => field.value !== "");
+      expect([field.value, attached(element)]).toStrictEqual(["from a template", ["a.png"]]);
+      yield* drafts.update(a, (draft) => ({ ...draft, text: "", images: [] }));
+      yield* settled(() => field.value === "");
+      expect([field.value, attached(element)]).toStrictEqual(["", []]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("says why pico refused an image whose draft another plugin wrote anew meanwhile", () =>
+    Effect.gen(function* () {
+      const { daemon, drafts, show } = yield* windowWith((draft) => ({ ...draft, images: [] }));
+      const { element } = yield* show(a);
+      const answer = yield* daemon.holdAddNext;
+      yield* daemon.failAddNext(broken);
+      pick(element, [fileOf("b.png")]);
+      yield* settled(() => daemon.added.length === 1);
+      yield* drafts.update(a, (draft) => ({
+        ...draft,
+        images: draft.images.map(({ id, name }) => ({ id, name })),
+      }));
+      yield* answer;
+      yield* idle;
+      expect([attached(element), refusals(element)]).toStrictEqual([
+        [],
+        ["b.png could not be attached: the image could not be decoded"],
+      ]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "shows a message whose window closed before pico answered as unsent, sends it again only on Retry, with its id and image, and drops it on Discard",
+    () =>
+      Effect.gen(function* () {
+        const { daemon, drafts, show, reload } = yield* windowWith(interrupted);
+        const first = yield* show(a);
+        yield* idle;
+        expect([unsent(first.element), daemon.sent]).toStrictEqual([[notice], []]);
+        click(first.element, retry);
+        yield* settled(() => daemon.sent.length === 1);
+        yield* idle;
+        expect(daemon.sent).toStrictEqual([
+          { session: a, id: inputId, text: "hi", images: [refOf("a.png")] },
+        ]);
+        expect(unsent(first.element)).toStrictEqual([]);
+        first.close();
+
+        yield* drafts.attach(a, [fileOf("a.png")]);
+        yield* drafts.update(a, interrupted);
+        const { element } = yield* (yield* reload).show(a);
+        click(element, discard);
+        yield* idle;
+        expect([unsent(element), (yield* drafts.of(a)).messages]).toStrictEqual([[], []]);
+        expect(daemon.sent).toHaveLength(1);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("drops such a message once the session holds it", () =>
+    Effect.gen(function* () {
+      const { daemon, drafts, show } = yield* windowWith(interrupted);
+      yield* daemon.record({ session: a, id: inputId, text: "hi" });
+      const { element } = yield* show(a);
+      yield* settled(() => unsent(element).length === 0);
+      yield* idle;
+      expect([unsent(element), (yield* drafts.of(a)).messages, daemon.sent]).toStrictEqual([
+        [],
+        [],
+        [],
+      ]);
+    }).pipe(Effect.scoped),
+  );
+});
+
+it.effect("says which image of a message can no longer be read, and keeps the rest to retry", () =>
+  Effect.gen(function* () {
+    const { daemon, show } = yield* windowWith((draft) => ({
+      ...draft,
+      text: "look",
+      images: [...draft.images, { id: DraftImageId.make("gone"), name: "gone.png" }],
+    }));
+    const { element, field } = yield* show(a);
+    pressEnter(field, {});
+    yield* settled(() => unsent(element).length === 1);
+    expect(unsent(element)).toStrictEqual([
+      {
+        lines: [
+          "Sending failed: gone.png could not be attached: the image could not be read",
+          "look",
+        ],
+        images: ["a.png"],
+      },
+    ]);
+    click(element, retry);
+    yield* settled(() => daemon.sent.length === 1);
+    expect(daemon.sent).toMatchObject([{ text: "look", images: [refOf("a.png")] }]);
+  }).pipe(Effect.scoped),
+);
+
+describe("messages sent one after another", () => {
+  it.effect("wait for one that is being sent again", () =>
+    Effect.gen(function* () {
+      const { daemon, show } = yield* window;
+      yield* daemon.answerNext(offline);
+      const { element, field } = yield* show(a);
+      typeInto(field, "first");
+      pressEnter(field, {});
+      yield* settled(() => unsent(element).length === 1);
+      const answerRetry = yield* daemon.holdSendNext;
+      click(element, retry);
+      yield* settled(() => daemon.sent.length === 2);
+      typeInto(field, "second");
+      pressEnter(field, {});
+      yield* idle;
+      expect(daemon.sent.map(({ text }) => text)).toStrictEqual(["first", "first"]);
+      yield* answerRetry;
+      yield* settled(() => daemon.sent.length === 3);
+      expect(daemon.sent.map(({ text }) => text)).toStrictEqual(["first", "first", "second"]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "wait for one that pico/composer-ui sent before the window loaded it again, which shows as unsent there only once it failed",
+    () =>
+      Effect.gen(function* () {
+        const { daemon, show, reload } = yield* windowWith((draft) => ({ ...draft, text: "hi" }));
+        const first = yield* show(a);
+        const answerSend = yield* daemon.holdSendNext;
+        yield* daemon.answerNext(offline);
+        pressEnter(first.field, {});
+        yield* settled(() => daemon.sent.length === 1);
+        first.close();
+        const { element, field } = yield* (yield* reload).show(a);
+        typeInto(field, "next");
+        pressEnter(field, {});
+        yield* idle;
+        expect([unsent(element), daemon.sent.map(({ text }) => text)]).toStrictEqual([[], ["hi"]]);
+        yield* answerSend;
+        yield* settled(() => daemon.sent.length === 2 && unsent(element).length === 1);
+        expect(unsent(element)).toStrictEqual([
+          { lines: ["Sending failed: pico/server stopped", "hi"], images: ["a.png"] },
+        ]);
+        expect(daemon.sent.map(({ text }) => text)).toStrictEqual(["hi", "next"]);
+      }).pipe(Effect.scoped),
   );
 });

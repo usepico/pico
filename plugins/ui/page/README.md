@@ -2,7 +2,7 @@
 
 The front end that pico's apps share: it connects to pico, loads the front-end code of its plugins, keeps data on the device and shows a plugin's Features, inside the shell an app builds around it.
 
-Owns: the term shell, the part of an app that lays out tabs and says where pico is; the term source, what a shell gives the front end to find pico with; the query `ConnectionStatus`; the device database (SQLite in OPFS) and the copy in it of each session the window has shown; a tab's content and identity; the menu that opens the Features plugins offer; and the colors and plugin stylesheets on the page.
+Owns: the term shell, the part of an app that lays out tabs and says where pico is; the term source, what a shell gives the front end to find pico with; the query `ConnectionStatus`; the device database (SQLite in OPFS), the copy in it of each session the window has shown and the drafts in it with their images; a tab's content and identity; the menu that opens the Features plugins offer; and the colors and plugin stylesheets on the page.
 
 Rules for shells:
 
@@ -13,5 +13,5 @@ Rules for shells:
 - A shell serves the files `@usepico/ui-page/build` makes beside its page. One page per origin can have the device database open.
 - Only this package uses @effect/sql-sqlite-wasm and @effect/wa-sqlite, and it never imports an app.
 - Views, here and in a shell, reach pico/server and the device database only through queries and commands, those of `@usepico/ui-page/api` among them. The front-end service under `src/service/`, with the worker in `src/worker.ts` that it starts, is the only code here that opens the connection or the database.
-- Only pico's own answers are written to the copy of a session, and only `pico/conversation-ui/gone` deletes one. A bundle's layer and components get the services of `@usepico/ui/client` and nothing else of the page, so no plugin reaches the device database.
+- Only pico's own answers are written to the copy of a session, and only `pico/conversation-ui/gone` deletes one, with the draft of its session. A bundle's layer and components get the services of `@usepico/ui/client` and nothing else of the page, so no plugin reaches the device database.
 - The page imports a plugin's bundle only after its text matches the sha256 pico/ui/list gave, and runs the stored list only when it starts without pico/server.

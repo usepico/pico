@@ -15,7 +15,7 @@ import { type Device, DeviceId } from "@usepico/relay/api";
 import { Phones } from "@usepico/relay-ui/api";
 import relayUi from "@usepico/relay-ui/ui";
 import { Daemon, type DaemonFailed, Layout, UiPlugin } from "@usepico/ui/client";
-import { noEntries } from "@usepico/ui/testing";
+import { memoryDrafts, noEntries } from "@usepico/ui/testing";
 import type { Element as DomElement, Window } from "happy-dom";
 
 type Offer = { readonly link: string; readonly expiresAt: number };
@@ -112,6 +112,7 @@ export const picoDouble = (phones: ReadonlyArray<Device> | "relay off" | "stoppe
           Layout.toLayer(() => Effect.die("the page opens no tab")),
           Layer.succeed(UiPlugin.Loaded, { changes: Stream.never }),
           noEntries,
+          memoryDrafts(),
         ),
       ),
     ),

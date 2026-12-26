@@ -1,79 +1,61 @@
 import type { InputId } from "@usepico/loop/api";
-import type { Attachment } from "./held-images.ts";
-
-interface Content {
-  readonly text: string;
-  readonly images: ReadonlyArray<Attachment>;
-}
-
-export interface Message extends Content {
-  readonly id: InputId;
-}
+import {
+  type Draft,
+  type DraftImageId,
+  type DraftMessage,
+  DraftMessageState,
+} from "@usepico/ui/client";
 
 export interface FailedSend {
   readonly reason: string;
-  readonly refusedUrls: ReadonlyArray<string>;
+  readonly refused: ReadonlyArray<DraftImageId>;
 }
 
-export interface Draft extends Content {
-  readonly refusals: ReadonlyArray<string>;
-  readonly unsent: ReadonlyArray<Message & { readonly reason: string }>;
-}
+export const isEmpty = ({ text, images, messages }: Draft) =>
+  text === "" && images.length === 0 && messages.length === 0;
 
-export const empty: Draft = { text: "", images: [], refusals: [], unsent: [] };
-
-export const isEmpty = ({ text, images, refusals, unsent }: Draft) =>
-  text === "" && images.length === 0 && refusals.length === 0 && unsent.length === 0;
-
-export const attach = (
-  draft: Draft,
-  images: ReadonlyArray<Attachment>,
-  refusals: ReadonlyArray<string>,
-): Draft => ({ ...draft, images: [...draft.images, ...images], refusals });
-
-const refuse = (draft: Draft, refusal: string): Draft => ({
+export const withoutImage = (draft: Draft, id: DraftImageId): Draft => ({
   ...draft,
-  refusals: [...draft.refusals, refusal],
+  images: draft.images.filter((image) => image.id !== id),
 });
 
-export const takeImage = (
-  draft: Draft,
-  url: string,
-): readonly [ReadonlyArray<Attachment>, Draft] => [
-  draft.images.filter((image) => image.url === url),
-  { ...draft, images: draft.images.filter((image) => image.url !== url) },
-];
+export const withoutMessage = (draft: Draft, id: InputId): Draft => ({
+  ...draft,
+  messages: draft.messages.filter((message) => message.id !== id),
+});
 
-export const refuseImage = (
-  draft: Draft,
-  url: string,
-  refusal: string,
-): readonly [ReadonlyArray<Attachment>, Draft] => {
-  const [refused, left] = takeImage(draft, url);
-  return [refused, refused.length === 0 ? draft : refuse(left, refusal)];
+const sending = (draft: Draft, { id, text, images }: Omit<DraftMessage, "state">) => {
+  const message = { id, text, images, state: DraftMessageState.Sending() };
+  return [message, { ...draft, messages: [...draft.messages, message] }] as const;
 };
 
-export const takeContent = (draft: Draft): readonly [Content | undefined, Draft] => {
+// Each answers the message to send now, if there is one, beside the draft that holds it.
+export const submit = (draft: Draft, id: InputId): readonly [DraftMessage | undefined, Draft] => {
   const text = draft.text.trim() === "" ? "" : draft.text;
-  if (text === "" && draft.images.length === 0) return [undefined, { ...draft, refusals: [] }];
-  return [
-    { text, images: draft.images },
-    { ...draft, text: "", images: [], refusals: [] },
-  ];
+  return text === "" && draft.images.length === 0
+    ? [undefined, draft]
+    : sending({ ...draft, text: "", images: [] }, { id, text, images: draft.images });
 };
 
-export const takeUnsent = (draft: Draft, id: InputId): readonly [Message | undefined, Draft] => [
-  draft.unsent.find((each) => each.id === id),
-  { ...draft, unsent: draft.unsent.filter((each) => each.id !== id) },
-];
+export const retry = (draft: Draft, id: InputId): readonly [DraftMessage | undefined, Draft] => {
+  const message = draft.messages.find((each) => each.id === id);
+  return message === undefined || message.state._tag === "Sending"
+    ? [undefined, draft]
+    : sending(withoutMessage(draft, id), message);
+};
 
-export const keepUnsent = (
+// Answers whether the message is still there to send again.
+export const fail = (
   draft: Draft,
-  { id, text, images }: Message,
-  { reason, refusedUrls }: FailedSend,
-): Draft => {
-  const left = images.filter(({ url }) => !refusedUrls.includes(url));
-  return text === "" && left.length === 0
-    ? refuse(draft, reason)
-    : { ...draft, unsent: [...draft.unsent, { id, text, images: left, reason }] };
+  id: InputId,
+  { reason, refused }: FailedSend,
+): readonly [boolean, Draft] => {
+  const messages = draft.messages.flatMap((message) => {
+    if (message.id !== id) return message;
+    const images = message.images.filter((image) => !refused.includes(image.id));
+    return message.text === "" && images.length === 0
+      ? []
+      : { ...message, images, state: DraftMessageState.Failed({ reason }) };
+  });
+  return [messages.length === draft.messages.length, { ...draft, messages }];
 };

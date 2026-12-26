@@ -12,14 +12,15 @@ const EndpointJson = Schema.fromJsonString(Endpoint);
 const serverJsonIn = (home: string) => `${home}/data/@usepico/server/server.json`;
 
 // Proxies the pico/server running on home, and answers with a home whose window connects through
-// the proxy. holdAnswers keeps what pico/server sends from the window until drop, which closes
-// every connection and lets the next ones through.
+// the proxy. holdAnswers keeps what pico/server sends from the window until drop, and holdRequests
+// what the window sends from pico/server; drop closes every connection and lets the next ones through.
 export const droppingProxy = (home: string) =>
   Effect.gen(function* () {
     const running = yield* Effect.promise(() => Bun.file(serverJsonIn(home)).text());
     const { port, token } = yield* Schema.decodeEffect(EndpointJson)(running);
     const sockets = new Set<net.Socket>();
     let holding = false;
+    let holdingRequests = false;
     const destroyAll = () => {
       for (const socket of sockets) socket.destroy();
     };
@@ -27,7 +28,9 @@ export const droppingProxy = (home: string) =>
       Effect.promise(async () => {
         const listening = net.createServer((client) => {
           const upstream = net.connect(port, "127.0.0.1");
-          client.pipe(upstream);
+          client.on("data", (bytes) => {
+            if (!holdingRequests) upstream.write(bytes);
+          });
           upstream.on("data", (bytes) => {
             if (!holding) client.write(bytes);
           });
@@ -63,9 +66,13 @@ export const droppingProxy = (home: string) =>
       holdAnswers: Effect.sync(() => {
         holding = true;
       }),
+      holdRequests: Effect.sync(() => {
+        holdingRequests = true;
+      }),
       drop: Effect.sync(() => {
         destroyAll();
         holding = false;
+        holdingRequests = false;
       }),
     };
   }).pipe(Effect.orDie);

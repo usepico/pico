@@ -8,15 +8,21 @@ import * as Query from "effect/ui/Query";
 import { type ConnectionState, ConnectionStatus } from "../api.ts";
 import { Connection, type ConnectionSource, type Link } from "./connection.ts";
 import { DaemonLive } from "./daemon.ts";
+import { DraftStore } from "./drafts/draft-store.ts";
+import { DraftsLive } from "./drafts/drafts.ts";
 import { EntriesLive } from "./entries/entries.ts";
 import { LayoutLive, type OpenRequest } from "./layout.ts";
+import type { Leaving } from "./leaving.ts";
 import { type ImportBundle, Plugins } from "./plugins.ts";
 
 export { chooseFeatures } from "./chosen.ts";
 export { Connection, type ConnectionSource } from "./connection.ts";
 export { DaemonLive } from "./daemon.ts";
+export { DraftStore } from "./drafts/draft-store.ts";
+export { DraftsLive } from "./drafts/drafts.ts";
 export { EntriesLive } from "./entries/entries.ts";
 export { LayoutLive, type OpenRequest } from "./layout.ts";
+export { Leaving } from "./leaving.ts";
 export { loopback } from "./loopback.ts";
 export {
   type Credential,
@@ -28,7 +34,10 @@ export {
 export { type ImportBundle, type Plugin, Plugins } from "./plugins.ts";
 
 // What a shell provides the front end with: the layer deviceDb makes.
-export type DeviceStore = Layer.Layer<KeyValueStore.KeyValueStore | SqlClient.SqlClient, unknown>;
+export type DeviceStore = Layer.Layer<
+  KeyValueStore.KeyValueStore | SqlClient.SqlClient | Leaving,
+  unknown
+>;
 
 const stateOf = (link: Link): ConnectionState =>
   link._tag === "Connected" ? { _tag: "Connected", port: link.port } : link;
@@ -56,7 +65,8 @@ export const FrontEnd = ({
   Layer.merge(
     connectionStatus,
     Plugins.layer(importBundle, keyPrefix).pipe(
-      Layer.provide([EntriesLive(keyPrefix), LayoutLive(requests)]),
+      Layer.provide([DraftsLive, EntriesLive(keyPrefix), LayoutLive(requests)]),
+      Layer.provide(DraftStore.layer(keyPrefix)),
     ),
   ).pipe(
     Layer.provideMerge(Layer.mergeAll(Query.layer(), DaemonLive)),

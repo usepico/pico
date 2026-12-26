@@ -5,7 +5,7 @@ import * as PubSub from "effect/PubSub";
 import * as Stream from "effect/Stream";
 import type { ModelRef } from "@usepico/models/api";
 import type { SessionId } from "@usepico/transcript/api";
-import { type Draft, DraftImageId, Drafts, isBlank } from "@usepico/ui/client";
+import { type Draft, DraftImageId, Drafts, isBlank, isSending } from "@usepico/ui/client";
 
 // The drafts of a window without a device: they start with those given and end with the layer.
 export const memoryDrafts = (given: ReadonlyArray<Draft> = []) =>
@@ -31,6 +31,7 @@ export const memoryDrafts = (given: ReadonlyArray<Draft> = []) =>
       };
       show();
       const update = (session: SessionId, change: (draft: Draft) => Draft) => {
+        if (discarded.has(session)) return draftOf(session);
         const draft = { ...change(draftOf(session)), session };
         drafts.set(session, draft);
         show();
@@ -64,10 +65,11 @@ export const memoryDrafts = (given: ReadonlyArray<Draft> = []) =>
         discard: (session) =>
           Effect.sync(() => {
             const draft = draftOf(session);
-            if (draft.start === null) return;
+            if (draft.start === null || isSending(draft)) return false;
             drafts.delete(session);
             if (!isBlank(draft)) discarded.set(session, draft);
             show();
+            return !isBlank(draft);
           }),
         restore: (session) =>
           Effect.sync(() => {

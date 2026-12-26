@@ -53,6 +53,9 @@ export type Draft = typeof Draft.Type;
 export const isBlank = ({ text, images, messages }: Draft) =>
   text.trim() === "" && images.length === 0 && messages.length === 0;
 
+export const isSending = ({ messages }: Pick<Draft, "messages">) =>
+  messages.some(({ state }) => state._tag === "Sending");
+
 // The draft of each session, kept on this device across restarts.
 export class Drafts extends Context.Service<
   Drafts,
@@ -75,9 +78,9 @@ export class Drafts extends Context.Service<
     readonly begin: (session: SessionId, workspace: WorkspaceId) => Effect.Effect<Draft>;
     // Tells which model the user chose, in a draft or in a session.
     readonly chose: (model: ModelRef) => Effect.Effect<void>;
-    // Takes a draft with a start off the device. restore brings it back as it was, also its images, until
-    // the window reloads. One that is blank cannot come back.
-    readonly discard: (session: SessionId) => Effect.Effect<void>;
+    // Takes away a draft with a start, unless a message of it is on its way, and answers whether restore
+    // can bring it back as it was, also its images, until the window reloads. A blank one goes for good.
+    readonly discard: (session: SessionId) => Effect.Effect<boolean>;
     readonly restore: (session: SessionId) => Effect.Effect<void>;
     // The drafts restore can bring back, the newest discard last, now and after each change.
     readonly discarded: Stream.Stream<ReadonlyArray<Draft>>;

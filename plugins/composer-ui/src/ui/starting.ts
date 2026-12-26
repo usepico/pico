@@ -4,7 +4,7 @@ import * as Stream from "effect/Stream";
 import { LoopApi } from "@usepico/loop/api";
 import type { ModelRef } from "@usepico/models/api";
 import { type SessionId, TranscriptApi } from "@usepico/transcript/api";
-import { Daemon, type Draft, Drafts } from "@usepico/ui/client";
+import { Daemon, type Draft, Drafts, isSending } from "@usepico/ui/client";
 import { WorkspacesApi } from "@usepico/workspaces/api";
 import { type FailedSend, failedSend } from "./draft.ts";
 
@@ -58,8 +58,8 @@ export const makeStart = Effect.gen(function* () {
     });
 });
 
-const isStuck = ({ start, messages }: Draft) =>
-  start !== null && messages.length > 0 && messages.every(({ state }) => state._tag !== "Sending");
+const isStuck = (draft: Draft) =>
+  draft.start !== null && draft.messages.length > 0 && !isSending(draft);
 
 // pico may have made a session whose window never heard of it. Starts each such draft again once pico
 // lists its session, so that its conversation shows before the user retries.

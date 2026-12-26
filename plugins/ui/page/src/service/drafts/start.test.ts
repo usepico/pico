@@ -1,13 +1,18 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Scheduler from "effect/Scheduler";
 import * as Stream from "effect/Stream";
+import { InputId } from "@usepico/loop/api";
 import { SessionId } from "@usepico/transcript/api";
+import { DraftMessageState } from "@usepico/ui/client";
 import { WorkspaceId } from "@usepico/workspaces/api";
 import {
   allOf,
   deviceFile,
+  ids,
   openDrafts,
   png,
+  reload,
   s1,
   s2,
   textOf,
@@ -49,12 +54,12 @@ describe("the draft of a session pico does not have", () => {
   );
 
   it.effect(
-    "leaves the device with its images when it is discarded, and is back as it was once restored, also in the database, with images that were stored and one that was not yet",
+    "leaves the device with its images at the next start when it was discarded, and is back as it was once restored, also in the database, with images that were stored and one that was not yet",
     () =>
       Effect.gen(function* () {
         const file = yield* deviceFile;
         const window = yield* openDrafts(file);
-        const { drafts, stored, rows, images } = window;
+        const { drafts, stored } = window;
         yield* drafts.begin(s1, workspace);
         yield* drafts.update(s1, typed("why?"));
         yield* drafts.attach(s1, [png("a.png", "bytes of a")]);
@@ -63,12 +68,12 @@ describe("the draft of a session pico does not have", () => {
         yield* drafts.begin(s2, workspace);
         yield* drafts.update(s2, typed("later"));
         const before = yield* drafts.of(s1);
-        yield* drafts.discard(s2);
-        yield* drafts.discard(s1);
+        yield* drafts.attach(s2, [png("c.png", "bytes of c")]);
+        expect(yield* drafts.discard(s2)).toBe(true);
+        expect(yield* drafts.discard(s1)).toBe(true);
         expect(yield* allOf(window)).toStrictEqual([]);
         expect((yield* taken(window))?.map(({ session }) => session)).toStrictEqual([s2, s1]);
         yield* stored;
-        expect([yield* rows, yield* images]).toStrictEqual([[], []]);
 
         yield* drafts.restore(s1);
         expect(yield* allOf(window)).toStrictEqual([before]);
@@ -85,7 +90,99 @@ describe("the draft of a session pico does not have", () => {
         expect(yield* taken(next)).toStrictEqual([]);
         yield* next.drafts.restore(s2);
         expect(yield* allOf(next)).toStrictEqual([before]);
+        expect(yield* next.rows).toHaveLength(1);
+        expect(yield* next.images).toStrictEqual(ids(before.images));
       }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "has its images when the window reloads right after a restore, at whatever step of the discard that came, and none the user removed after it",
+    () =>
+      Effect.gen(function* () {
+        const lost: Array<number> = [];
+        const left: Array<number> = [];
+        for (let step = 0; step < 60; step += 1) {
+          const file = yield* deviceFile;
+          const window = yield* openDrafts(file);
+          const { drafts, stored } = window;
+          const steps = Effect.promise(async () => {
+            for (let turn = 0; turn < step; turn += 1)
+              await new Promise((resolve) => setImmediate(resolve));
+          });
+          yield* drafts.begin(s1, workspace);
+          const [a] = yield* drafts.attach(s1, [png("a.png", "a")]);
+          yield* stored;
+          yield* drafts.discard(s1);
+          yield* steps;
+          yield* drafts.restore(s1);
+          yield* reload(window, file);
+
+          const next = yield* openDrafts(file);
+          if ((yield* textOf(next, s1, a)) !== "image/png: a") lost.push(step);
+          yield* next.drafts.discard(s1);
+          yield* steps;
+          yield* next.drafts.restore(s1);
+          yield* next.drafts.update(s1, (draft) => ({ ...draft, images: [] }));
+          yield* next.written;
+          if ((yield* next.images).length > 0) left.push(step);
+          yield* next.close;
+        }
+        expect({ lost, left }).toStrictEqual({ lost: [], left: [] });
+      }).pipe(
+        // Lets another fiber run between any two operations, as the scheduler may.
+        Effect.provideService(Scheduler.MaxOpsBeforeYield, 1),
+        Effect.scoped,
+      ),
+  );
+
+  it.effect(
+    "stays while a message of it is on its way, and a discarded one takes no change until it is restored",
+    () =>
+      Effect.gen(function* () {
+        const window = yield* openDrafts(yield* deviceFile);
+        const { drafts } = window;
+        yield* drafts.begin(s1, workspace);
+        const message = (state: DraftMessageState) => ({
+          id: InputId.make("01KDVDNAZ9GMVY4WD7SY5WV001"),
+          text: "hello",
+          images: [],
+          state,
+        });
+        yield* drafts.update(s1, (draft) => ({
+          ...draft,
+          messages: [message(DraftMessageState.Sending())],
+        }));
+        expect(yield* drafts.discard(s1)).toBe(false);
+        expect([(yield* allOf(window))?.length, yield* taken(window)]).toStrictEqual([1, []]);
+
+        const failed = message(DraftMessageState.Failed({ reason: "pico/server stopped" }));
+        const before = yield* drafts.update(s1, (draft) => ({ ...draft, messages: [failed] }));
+        expect(yield* drafts.discard(s1)).toBe(true);
+        for (const text of ["", "late"]) {
+          expect((yield* drafts.update(s1, typed(text))).start).toBeNull();
+          expect([yield* allOf(window), yield* taken(window)]).toStrictEqual([[], [before]]);
+        }
+        yield* drafts.restore(s1);
+        expect(yield* allOf(window)).toStrictEqual([before]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("does not come back at the next start when its row cannot be removed then", () =>
+    Effect.gen(function* () {
+      const file = yield* deviceFile;
+      const { drafts, sql, stored, rows, close } = yield* openDrafts(file);
+      yield* drafts.begin(s1, workspace);
+      yield* drafts.update(s1, typed("hello"));
+      yield* drafts.update(s2, typed("later"));
+      yield* drafts.discard(s1);
+      yield* stored;
+      yield* sql`CREATE TRIGGER stuck BEFORE DELETE ON device_drafts
+        BEGIN SELECT RAISE(ABORT, 'the row is stuck'); END`;
+      expect(yield* rows).toHaveLength(2);
+      yield* close;
+      const next = yield* openDrafts(file);
+      expect((yield* allOf(next))?.map(({ text }) => text)).toStrictEqual(["later"]);
+    }).pipe(Effect.scoped),
   );
 
   it.effect(
@@ -96,9 +193,9 @@ describe("the draft of a session pico does not have", () => {
         const { drafts, stored, rows } = window;
         yield* drafts.begin(s1, workspace);
         yield* drafts.update(s1, typed("  "));
-        yield* drafts.discard(s1);
+        expect(yield* drafts.discard(s1)).toBe(false);
         yield* drafts.update(s2, typed("hello"));
-        yield* drafts.discard(s2);
+        expect(yield* drafts.discard(s2)).toBe(false);
         expect(yield* taken(window)).toStrictEqual([]);
         expect((yield* allOf(window))?.map(({ text }) => text)).toStrictEqual(["hello"]);
         yield* drafts.restore(s1);

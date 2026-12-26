@@ -2,11 +2,24 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Struct from "effect/Struct";
+import { ModelRef } from "@usepico/models/api";
 import { SessionId } from "@usepico/transcript/api";
 import { Draft, DraftImageId } from "@usepico/ui/client";
 import draftTables from "./migrations/0001-drafts.ts";
 
-const DraftJson = Schema.fromJsonString(Draft.mapFields(Struct.omit(["session"])));
+// A draft as the window holds it. The row of a discarded one stays, with its images, until the next
+// window starts, so that a restore only has to store it as a draft again.
+export interface Held {
+  readonly draft: Draft;
+  readonly discarded: boolean;
+}
+
+const DraftJson = Schema.fromJsonString(
+  Schema.Struct({
+    ...Struct.omit(Draft.fields, ["session"]),
+    discarded: Schema.optionalKey(Schema.Boolean),
+  }),
+);
 const encodeDraft = Schema.encodeSync(DraftJson);
 const encodeSessions = Schema.encodeSync(Schema.fromJsonString(Schema.Array(SessionId)));
 const decodeRow = Schema.decodeUnknownEffect(
@@ -20,18 +33,28 @@ const decodeImages = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ type: Schema.String, bytes: Schema.instanceOf(Uint8Array) })),
 );
 
+const ModelJson = Schema.fromJsonString(ModelRef);
+const encodeModel = Schema.encodeSync(ModelJson);
+const decodeModels = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ model: ModelJson })));
+
 export const isEmpty = ({ start, text, images, messages }: Draft) =>
   start === null && text === "" && images.length === 0 && messages.length === 0;
 
 const over = (sql: SqlClient.SqlClient, pico: string) => ({
-  // Each draft that can be read, with the ids of its images whose bytes are here.
+  // Each draft that can be read, with the ids of its images whose bytes are here. Those the last window
+  // discarded leave the device first.
   all: sql`
+    DELETE FROM device_drafts
+    WHERE pico = ${pico} AND CASE WHEN json_valid(draft) THEN draft ->> 'discarded' END
+  `.pipe(
+    Effect.catch((error) => Effect.logWarning("the discarded drafts could not be removed", error)),
+    Effect.andThen(sql`
     SELECT session, draft, (
       SELECT json_group_array(image) FROM device_draft_images AS images
       WHERE images.pico = device_drafts.pico AND images.session = device_drafts.session
     ) AS stored
     FROM device_drafts WHERE pico = ${pico}
-  `.pipe(
+  `),
     Effect.flatMap((rows) => Effect.partition(rows, (row) => decodeRow(row))),
     Effect.tap(([, unread]) =>
       Effect.forEach(unread, (error) =>
@@ -39,16 +62,18 @@ const over = (sql: SqlClient.SqlClient, pico: string) => ({
       ),
     ),
     Effect.map(([read]) =>
-      read.map(({ session, draft, stored }) => ({ draft: { session, ...draft }, stored })),
+      read.flatMap(({ session, draft: { discarded, ...draft }, stored }) =>
+        discarded === true ? [] : [{ draft: { session, ...draft }, stored }],
+      ),
     ),
   ),
   // The one statement that stores the draft as it is now.
-  save: (draft: Draft) =>
+  save: ({ draft, discarded }: Held) =>
     isEmpty(draft)
       ? sql`DELETE FROM device_drafts WHERE pico = ${pico} AND session = ${draft.session}`
       : sql`
           INSERT INTO device_drafts (pico, session, draft)
-          VALUES (${pico}, ${draft.session}, ${encodeDraft(draft)})
+          VALUES (${pico}, ${draft.session}, ${encodeDraft(discarded ? { ...draft, discarded } : draft)})
           ON CONFLICT (pico, session) DO UPDATE SET draft = excluded.draft
         `,
   // The page that goes adds an image again that a write under way may have added.
@@ -65,6 +90,14 @@ const over = (sql: SqlClient.SqlClient, pico: string) => ({
       Effect.flatMap(decodeImages),
       Effect.map(([row]) => (row === undefined ? null : new Blob([row.bytes], { type: row.type }))),
     ),
+  lastModel: sql`SELECT model FROM device_last_models WHERE pico = ${pico}`.pipe(
+    Effect.flatMap(decodeModels),
+    Effect.map(([row]) => row?.model ?? null),
+  ),
+  saveModel: (model: ModelRef) => sql`
+    INSERT INTO device_last_models (pico, model) VALUES (${pico}, ${encodeModel(model)})
+    ON CONFLICT (pico) DO UPDATE SET model = excluded.model
+  `,
   forget: (sessions: ReadonlyArray<SessionId>) => sql`
     DELETE FROM device_drafts
     WHERE pico = ${pico} AND session IN (SELECT value FROM json_each(${encodeSessions(sessions)}))

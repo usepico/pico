@@ -688,8 +688,10 @@ catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = "finds it
 [[mutant]]
 id = "composer-ui: a session is made again while it is being made"
 file = 'plugins/composer-ui/src/ui/starting.ts'
-find = 'messages.every(({ state }) => state._tag !== "Sending")'
-replace = 'messages.every(({ state }) => state._tag !== undefined)'
+find = '''
+draft.messages.length > 0 && !isSending(draft)'''
+replace = '''
+draft.messages.length > 0'''
 catcher = { test = 'plugins/composer-ui/src/starting.test.ts', title = "goes to the model chosen last, also when the user changes it while pico makes the session and again while pico changes it" }
 
 [[mutant]]

@@ -4,7 +4,7 @@ import * as Stream from "effect/Stream";
 import * as Query from "effect/ui/Query";
 import * as UiSchema from "effect/ui/UiSchema";
 import { SessionId } from "@usepico/transcript/api";
-import { type Draft, Drafts } from "@usepico/ui/client";
+import { type Draft, Drafts, isSending } from "@usepico/ui/client";
 import { WorkspaceId } from "@usepico/workspaces/api";
 
 // What a conversation shows above its message field. New, Starting and Discarded are of a session that
@@ -31,9 +31,7 @@ const pageOf = (
   if (draft === undefined && discarded.some((each) => each.session === session))
     return Page.Discarded();
   if (draft === undefined || draft.start === null) return Page.Session();
-  return draft.messages.some(({ state }) => state._tag === "Sending")
-    ? Page.Starting()
-    : Page.New({ workspace: draft.start.workspace });
+  return isSending(draft) ? Page.Starting() : Page.New({ workspace: draft.start.workspace });
 };
 
 export const pages = PageOf.toLayer(

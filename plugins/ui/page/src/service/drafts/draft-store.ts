@@ -5,13 +5,11 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
-import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
-import * as Schema from "effect/Schema";
 import type * as SqlError from "effect/sql/SqlError";
 import * as Stream from "effect/Stream";
-import { ModelRef } from "@usepico/models/api";
+import type { ModelRef } from "@usepico/models/api";
 import type { SessionId } from "@usepico/transcript/api";
 import {
   type Draft,
@@ -20,9 +18,10 @@ import {
   DraftMessageState,
   type Drafts,
   isBlank,
+  isSending,
 } from "@usepico/ui/client";
 import { Leaving } from "../leaving.ts";
-import { deviceDrafts, isEmpty } from "./device-drafts.ts";
+import { deviceDrafts, type Held, isEmpty } from "./device-drafts.ts";
 
 const emptyOf = (session: SessionId): Draft => ({
   session,
@@ -31,9 +30,6 @@ const emptyOf = (session: SessionId): Draft => ({
   images: [],
   messages: [],
 });
-
-const modelKey = "pico/ui/model";
-const ModelJson = Schema.fromJsonString(ModelRef);
 
 const imagesOf = ({ images, messages }: Draft) => [
   ...images,
@@ -84,36 +80,35 @@ export class DraftStore extends Context.Service<
       DraftStore,
       Effect.gen(function* () {
         const table = yield* deviceDrafts(pico);
-        const values = KeyValueStore.prefix(yield* KeyValueStore.KeyValueStore, pico);
         const leaving = yield* Leaving;
         const stored = yield* Effect.catch(table.all, (error) =>
           Effect.as(Effect.logWarning("the stored drafts could not be read", error), []),
         );
-        const drafts = new Map<SessionId, Draft>(
+        const held = new Map<SessionId, Held>(
           stored
             .map(leftBehind)
             .filter((draft) => !isEmpty(draft))
-            .map((draft) => [draft.session, draft]),
+            .map((draft) => [draft.session, { draft, discarded: false }]),
         );
-        const discarded = new Map<SessionId, Draft>();
-        let lastModel = yield* values.get(modelKey).pipe(
-          Effect.flatMap((json) =>
-            json === undefined ? Effect.succeed(null) : Schema.decodeEffect(ModelJson)(json),
-          ),
-          Effect.catch((error) =>
-            Effect.as(Effect.logWarning("the last chosen model could not be read", error), null),
-          ),
+        let lastModel = yield* Effect.catch(table.lastModel, (error) =>
+          Effect.as(Effect.logWarning("the last chosen model could not be read", error), null),
         );
-        const draftOf = (session: SessionId) => drafts.get(session) ?? emptyOf(session);
+        const isDiscarded = (session: SessionId) => held.get(session)?.discarded === true;
+        const draftOf = (session: SessionId) =>
+          (isDiscarded(session) ? undefined : held.get(session)?.draft) ?? emptyOf(session);
+        const draftsThat = (discarded: boolean) =>
+          [...held.values()].flatMap((each) => (each.discarded === discarded ? [each.draft] : []));
         // A slow reader gets the newest drafts, not each state before them.
         const newest = PubSub.sliding<ReadonlyArray<Draft>>({ capacity: 1, replay: 1 });
         const [shown, taken] = [yield* newest, yield* newest];
-        const show = Effect.suspend(() => PubSub.publish(shown, [...drafts.values()]));
-        const showTaken = Effect.suspend(() => PubSub.publish(taken, [...discarded.values()]));
+        const show = Effect.suspend(() => PubSub.publish(shown, draftsThat(false)));
+        const showTaken = Effect.suspend(() => PubSub.publish(taken, draftsThat(true)));
         yield* Effect.andThen(show, showTaken);
 
-        // Every draft whose newest state the database does not hold yet, also after a write that failed.
-        const unwritten = new Map<SessionId, Draft>();
+        // Every draft, and the model chosen last, that the database does not hold yet as they are now, also
+        // after a write that failed.
+        const unwritten = new Map<SessionId, Held>();
+        let unwrittenModel: { readonly model: ModelRef } | undefined;
         // The images whose bytes the database does not hold yet, each read as soon as it is attached: a
         // page that goes has no time to read one.
         const files = new Map<
@@ -124,49 +119,37 @@ export class DraftStore extends Context.Service<
             readonly bytes: Fiber.Fiber<Uint8Array>;
           }
         >();
-        // Without those a discarded draft keeps for its restore.
-        const toStore = () => [...files].filter(([, { session }]) => !discarded.has(session));
-        const keep = (session: SessionId, id: DraftImageId, file: File): Effect.Effect<void> =>
-          Effect.promise(() => file.arrayBuffer()).pipe(
-            Effect.map((buffer) => new Uint8Array(buffer)),
-            Effect.tapCause((cause) =>
-              Effect.logWarning("an attached image could not be read", cause),
-            ),
-            Effect.forkDetach({ startImmediately: true }),
-            Effect.map((bytes) => {
-              files.set(id, { session, file, bytes });
-              bytes.addObserver(() => Queue.offerUnsafe(writes, write));
-            }),
-          );
-        // The row of a discarded draft takes its images along, which a restore needs.
-        const keepDiscarded = ({ session }: Draft) =>
-          Effect.suspend(() =>
-            Effect.forEach(imagesOf(discarded.get(session) ?? emptyOf(session)), ({ id, name }) =>
-              Effect.gen(function* () {
-                const image = files.has(id) ? null : yield* table.image(session, id);
-                if (image !== null)
-                  yield* keep(session, id, new File([image], name, { type: image.type }));
-              }),
-            ),
-          );
-        const texts = () =>
-          [...unwritten.values()].map((draft) => ({
-            key: draft,
-            before: keepDiscarded(draft),
-            statement: table.save(draft),
-            stored: () => {
-              if (unwritten.get(draft.session) === draft) unwritten.delete(draft.session);
-            },
-          }));
+        const texts = () => {
+          const chosen = unwrittenModel;
+          return [
+            ...[...unwritten].map(([session, each]) => ({
+              key: each,
+              statement: table.save(each),
+              stored: () => {
+                if (unwritten.get(session) === each) unwritten.delete(session);
+              },
+            })),
+            ...(chosen === undefined
+              ? []
+              : [
+                  {
+                    key: chosen,
+                    statement: table.saveModel(chosen.model),
+                    stored: () => {
+                      if (unwrittenModel === chosen) unwrittenModel = undefined;
+                    },
+                  },
+                ]),
+          ];
+        };
         const readImages = () =>
-          toStore().flatMap(([id, { session, file, bytes }]) => {
+          [...files].flatMap(([id, { session, file, bytes }]) => {
             const read = bytes.pollUnsafe();
             return read !== undefined && Exit.isSuccess(read)
               ? [
                   {
                     key: id,
                     session,
-                    before: Effect.void,
                     statement: table.addImage(session, id, file.type, read.value),
                     stored: () => void files.delete(id),
                   },
@@ -188,18 +171,17 @@ export class DraftStore extends Context.Service<
         // an image waits for its draft, or the database would keep bytes nothing names. Gives the reads its
         // last look found under way, of the images that could be stored once read.
         const write = Effect.gen(function* () {
-          const tried = new Set<Draft | DraftImageId>();
+          const tried = new Set<object | DraftImageId>();
           while (true) {
             const next =
               texts().find(({ key }) => !tried.has(key)) ??
               readImages().find(({ key, session }) => !tried.has(key) && !unwritten.has(session));
             if (next === undefined)
-              return toStore()
-                .filter(([, { session, bytes }]) => !bytes.pollUnsafe() && !unwritten.has(session))
-                .map(([, { bytes }]) => bytes);
+              return [...files.values()]
+                .filter(({ session, bytes }) => !bytes.pollUnsafe() && !unwritten.has(session))
+                .map(({ bytes }) => bytes);
             tried.add(next.key);
-            yield* next.before.pipe(
-              Effect.andThen(next.statement),
+            yield* next.statement.pipe(
               Effect.andThen(Effect.sync(next.stored)),
               Effect.catchCause((cause) => Effect.logWarning("a draft could not be stored", cause)),
             );
@@ -213,29 +195,33 @@ export class DraftStore extends Context.Service<
         });
         yield* leaving.run(() => [...texts(), ...readImages()].map(({ statement }) => statement));
 
-        const enqueue = (draft: Draft) => {
-          unwritten.set(draft.session, draft);
+        const hold = (each: Held) => {
+          const { session } = each.draft;
+          if (isEmpty(each.draft)) held.delete(session);
+          else held.set(session, each);
+          unwritten.set(session, each);
           Queue.offerUnsafe(writes, write);
           return show;
         };
 
-        // Nothing here waits, so a caller that sets what it shows next does both in the task of the key.
+        // A late change from the tab of a discarded draft does nothing, or it would replace the draft that a
+        // restore brings back. Nothing here waits, so a caller that sets what it shows next does both in the
+        // task of the key.
         const change = (session: SessionId, to: (draft: Draft) => Draft) =>
           Effect.suspend(() => {
             const before = draftOf(session);
+            if (isDiscarded(session)) return Effect.succeed(before);
             const draft = { ...to(before), session };
             const named = new Set(imagesOf(draft).map(({ id }) => id));
             for (const { id } of imagesOf(before)) if (!named.has(id)) files.delete(id);
-            if (isEmpty(draft)) drafts.delete(session);
-            else drafts.set(session, draft);
-            return Effect.as(enqueue(draft), draft);
+            return Effect.as(hold({ draft, discarded: false }), draft);
           });
 
         const forget = (sessions: ReadonlyArray<SessionId>) =>
           Effect.gen(function* () {
             for (const session of sessions) {
               for (const { id } of imagesOf(draftOf(session))) files.delete(id);
-              drafts.delete(session);
+              held.delete(session);
               unwritten.delete(session);
             }
             yield* show;
@@ -251,7 +237,15 @@ export class DraftStore extends Context.Service<
               const images: Array<DraftImage> = [];
               for (const file of given) {
                 const id = DraftImageId.make(SecureRandom.uuidV4Unsafe());
-                yield* keep(session, id, file);
+                const bytes = yield* Effect.promise(() => file.arrayBuffer()).pipe(
+                  Effect.map((buffer) => new Uint8Array(buffer)),
+                  Effect.tapCause((cause) =>
+                    Effect.logWarning("an attached image could not be read", cause),
+                  ),
+                  Effect.forkDetach({ startImmediately: true }),
+                );
+                files.set(id, { session, file, bytes });
+                bytes.addObserver(() => Queue.offerUnsafe(writes, write));
                 images.push({ id, name: file.name });
               }
               yield* change(session, (draft) => ({
@@ -277,38 +271,33 @@ export class DraftStore extends Context.Service<
           begin: (session, workspace) =>
             change(session, (draft) => ({ ...draft, start: { workspace, model: lastModel } })),
           chose: (model) =>
-            Effect.suspend(() => {
+            Effect.sync(() => {
               lastModel = model;
-              return Queue.offer(
-                writes,
-                Schema.encodeEffect(ModelJson)(model).pipe(
-                  Effect.flatMap((json) => values.set(modelKey, json)),
-                  Effect.catch((error) =>
-                    Effect.logWarning("the last chosen model could not be stored", error),
-                  ),
-                ),
-              );
+              unwrittenModel = { model };
+              Queue.offerUnsafe(writes, write);
             }),
           discard: (session) =>
             Effect.suspend(() => {
               const draft = draftOf(session);
-              if (draft.start === null) return Effect.void;
-              drafts.delete(session);
-              if (!isBlank(draft)) discarded.set(session, draft);
-              return Effect.andThen(showTaken, enqueue(emptyOf(session)));
+              if (draft.start === null || isSending(draft)) return Effect.succeed(false);
+              const discarded = !isBlank(draft);
+              held.delete(session);
+              return hold({ draft: discarded ? draft : emptyOf(session), discarded }).pipe(
+                Effect.andThen(showTaken),
+                Effect.as(discarded),
+              );
             }),
           restore: (session) =>
             Effect.suspend(() => {
-              const draft = discarded.get(session);
-              if (draft === undefined) return Effect.void;
-              discarded.delete(session);
-              drafts.set(session, draft);
-              return Effect.andThen(showTaken, enqueue(draft));
+              const each = held.get(session);
+              if (each?.discarded !== true) return Effect.void;
+              held.delete(session);
+              return Effect.andThen(hold({ draft: each.draft, discarded: false }), showTaken);
             }),
           discarded: Stream.fromPubSub(taken),
           started: (session) =>
             Stream.fromPubSub(shown).pipe(
-              Stream.filter(() => draftOf(session).start === null && !discarded.has(session)),
+              Stream.filter(() => (held.get(session)?.draft.start ?? null) === null),
               Stream.runHead,
               Effect.asVoid,
             ),

@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 import { SessionId } from "@usepico/transcript/api";
-import { type Draft, isBlank } from "@usepico/ui/client";
+import { type Draft, isBlank, isSending } from "@usepico/ui/client";
 import { Workspace, WorkspaceId } from "@usepico/workspaces/api";
 
 export const SessionLists = Schema.Struct({
@@ -67,7 +67,7 @@ export const draftNodes = (
             id: draft.session,
             workspace: draft.start.workspace,
             name: nameOf(draft),
-            sending: draft.messages.some(({ state }) => state._tag === "Sending"),
+            sending: isSending(draft),
           },
         ],
   );

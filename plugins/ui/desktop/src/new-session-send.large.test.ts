@@ -309,7 +309,7 @@ layer(Layer.mergeAll(BuiltTestApp.layer, FirstParty.layer), {
           Array.fromAsync(new Bun.Glob("**/*").scan(`${home.home}/data/@usepico/images`)),
         );
         yield* click(window.page.getByRole("navigation"), "Discard draft why?");
-        yield* settled(kept(window), ({ drafts, images }) => drafts.length + images.length === 0);
+        yield* settled(rowsOf(window), ([demo]) => demo?.length === 1);
         expect(yield* pictures).toStrictEqual([]);
         yield* click(window.page.getByRole("navigation"), "Undo");
         yield* showsDraft(window, before);

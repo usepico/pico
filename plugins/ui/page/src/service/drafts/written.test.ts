@@ -11,6 +11,7 @@ import {
   ids,
   openDrafts,
   png,
+  reload,
   s1,
   s2,
   textOf,
@@ -168,6 +169,46 @@ describe("a wait for the drafts to be written", () => {
         yield* written;
         expect((yield* rows).join()).toContain("hello");
         expect(yield* images).toHaveLength(3);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "tries again to store the model chosen last, which the page that reloads hands over too while the database is busy",
+    () =>
+      Effect.gen(function* () {
+        const file = yield* deviceFile;
+        const window = yield* openDrafts(file);
+        const { drafts, sql, stored } = window;
+        const workspace = WorkspaceId.make("01KDVDNA006WS0A7AS7VS1W0W1");
+        const [low, high] = ["low", "high"].map((effort) => ({
+          provider: "acme",
+          model: "fable",
+          effort,
+        }));
+        if (low === undefined || high === undefined) return;
+        const nextModel = Effect.gen(function* () {
+          const next = yield* openDrafts(file);
+          return (yield* next.drafts.begin(s1, workspace)).start?.model;
+        });
+        const busy = yield* Deferred.make<void>();
+        yield* sql.withTransaction(Deferred.await(busy)).pipe(Effect.forkScoped);
+        yield* Effect.yieldNow;
+        yield* drafts.chose(high);
+        yield* drafts.chose(low);
+        yield* stored;
+        yield* reload(window, file);
+        expect(yield* nextModel).toStrictEqual(low);
+
+        const other = yield* openDrafts(file);
+        yield* other.sql`CREATE TRIGGER full BEFORE INSERT ON device_last_models
+          BEGIN SELECT RAISE(ABORT, 'the disk is full'); END`;
+        yield* other.drafts.chose(high);
+        yield* other.stored;
+        yield* other.sql`DROP TRIGGER full`;
+        expect(other.leave()).toHaveLength(1);
+        yield* other.written;
+        expect(other.leave()).toStrictEqual([]);
+        expect(yield* nextModel).toStrictEqual(high);
       }).pipe(Effect.scoped),
   );
 

@@ -779,8 +779,10 @@ catcher = { test = 'plugins/conversation-ui/src/new-session.test.ts', title = "a
 [[mutant]]
 id = "conversation-ui: the page of a new session does not say that it starts"
 file = 'plugins/conversation-ui/src/ui/page.ts'
-find = 'state._tag === "Sending"'
-replace = 'state._tag === undefined'
+find = '''
+isSending(draft)'''
+replace = '''
+draft.messages.length < 0'''
 catcher = { test = 'plugins/conversation-ui/src/new-session.test.ts', title = "asks what to do in the draft's workspace, says that the session starts once the message is on its way, and then is the conversation, all with one message field that keeps its focus and its text" }
 
 [[mutant]]

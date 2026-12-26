@@ -138,7 +138,7 @@ export const ConversationView = Html.component({
         page._tag === "New" &&
           WorkspaceChoice(h, {
             key: "workspace",
-            props: { session, workspace: page.workspace },
+            props: { session, workspace: page.workspace, creating },
             onEmit: () => ConversationMessage.AskedForNewWorkspace(),
           }),
         // Beside the page, so that what the user typed stays when the page changes under the form.

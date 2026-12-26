@@ -54,27 +54,41 @@ const ChoiceMessage = UiSchema.TaggedEnum({
   RequestedOpen: {},
   RequestedClose: {},
   Picked: { value: Schema.String },
+  PressedEscape: {},
+  Closed: {},
 });
 
 const ChoiceEvent = UiSchema.TaggedEnum({ AskedForNew: {} });
 
 const newItem = "new";
 
+const escaped = ({ key }: Html.KeyPayload) =>
+  key === "Escape" ? ChoiceMessage.PressedEscape() : undefined;
+
 // The workspace the first message goes to. An archived one is not in the list, and pico would refuse it.
 export const WorkspaceChoice = Html.component({
   name: "WorkspaceChoice",
-  props: Schema.Struct({ session: SessionId, workspace: WorkspaceId }),
-  model: Schema.Struct({ open: Schema.Boolean }),
+  // creating is that the form is open, which has the keys only some frames later.
+  props: Schema.Struct({ session: SessionId, workspace: WorkspaceId, creating: Schema.Boolean }),
+  // asking is that New workspace… was picked and the menu is on its way out. The form opens once the menu is
+  // gone, as the menu keeps the focus and Escape from it until then.
+  model: Schema.Struct({ menu: Schema.Literals(["closed", "open", "asking"]) }),
   message: ChoiceMessage,
   events: ChoiceEvent,
   queries,
 }).make({
-  init: () => ({ open: false }),
+  init: () => ({ menu: "closed" }),
   update: {
-    RequestedOpen: ($) => $.set({ open: true }),
-    RequestedClose: ($) => $.set({ open: false }),
+    RequestedOpen: ($) =>
+      $.model.menu === "asking" || $.props.creating ? $.model : $.set({ menu: "open" }),
+    RequestedClose: ($) => ($.model.menu === "asking" ? $.model : $.set({ menu: "closed" })),
+    PressedEscape: ($) => ($.model.menu === "asking" ? $.set({ menu: "closed" }) : $.model),
+    Closed: ($) =>
+      $.model.menu === "asking"
+        ? $.set({ menu: "closed" }).emit(ChoiceEvent.AskedForNew())
+        : $.model,
     Picked: ($, { value }) => {
-      if (value === newItem) return $.emit(ChoiceEvent.AskedForNew());
+      if (value === newItem) return $.set({ menu: "asking" });
       const chosen = AsyncResult.getOrElse($.queries.workspaces, () => []).find(
         ({ id }) => id === value,
       );
@@ -85,7 +99,7 @@ export const WorkspaceChoice = Html.component({
           );
     },
   },
-  view: (h, { open }) => {
+  view: (h, { menu }) => {
     const { workspaces } = h.queries;
     // Whether the draft's workspace is open is not known yet.
     if (AsyncResult.isInitial(workspaces)) return h.div.class(styles.choice);
@@ -94,7 +108,7 @@ export const WorkspaceChoice = Html.component({
     const label = chosen?.name ?? "Choose a workspace";
     return Menu.Menu(h, {
       props: {
-        open,
+        open: menu === "open",
         align: "start",
         items: [
           ...list.map(({ id, name }) => ({ value: id, label: name, checked: id === chosen?.id })),
@@ -107,24 +121,25 @@ export const WorkspaceChoice = Html.component({
         Picked: ({ value }) => ChoiceMessage.Picked({ value }),
         Highlighted: () => undefined,
         RequestedQuery: () => undefined,
-        Settled: () => undefined,
+        Settled: ({ open }) => (open ? undefined : ChoiceMessage.Closed()),
       },
-      view: (menu) =>
+      view: (parts) =>
         h.div.class(styles.choice).children(
-          menu
+          parts
             .trigger({ element: h.button.class(styles.chip) })
+            .on("keydown", escaped)
             .attr("aria-label", chosen === undefined ? label : `Workspace: ${label}`)
             .children(h.span.class(styles.label).children(label)),
           chosen !== undefined && h.span.class(styles.path).children(chosen.projects.join(", ")),
-          menu.positioner(h.div.class(styles.positioner)).children(
-            menu.popup(h.div.class(styles.menu)).children(
+          parts.positioner(h.div.class(styles.positioner)).children(
+            parts.popup(h.div.class(styles.menu)).children(
               list.length > 0 &&
-                menu
+                parts
                   .radioGroup(h.div)
                   .attr("aria-label", "Workspace")
                   .children(
                     ...list.map(({ id, name }) =>
-                      menu
+                      parts
                         .radioItem({
                           element: h.div.class(styles.item),
                           value: id,
@@ -133,9 +148,10 @@ export const WorkspaceChoice = Html.component({
                         .children(name),
                     ),
                   ),
-              list.length > 0 && menu.separator(h.div.class(styles.separator)),
-              menu
+              list.length > 0 && parts.separator(h.div.class(styles.separator)),
+              parts
                 .item({ element: h.div.class(styles.item), value: newItem })
+                .on("keydown", escaped)
                 .children("New workspace…"),
             ),
           ),

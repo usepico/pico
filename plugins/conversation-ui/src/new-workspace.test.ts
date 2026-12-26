@@ -106,6 +106,11 @@ const submit = (dialog: DomElement | null) =>
     ?.querySelector("form")
     ?.dispatchEvent(new dom.Event("submit", { bubbles: true, cancelable: true }));
 
+const escape = (element: DomElement, selector: string) =>
+  element
+    .querySelector(selector)
+    ?.dispatchEvent(new dom.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+
 const answering = (...answers: ReadonlyArray<Effect.Effect<string | null, string>>) => {
   const left = [...answers];
   return { choose: Effect.suspend(() => left.shift() ?? Effect.die("no answer is left")) };
@@ -243,6 +248,52 @@ describe("the form for a new workspace", () => {
         yield* settled(() => window.open() === null);
         expect(window.open()).toBeNull();
         expect((yield* drafts.of(s1)).start?.workspace).toBe(demo.id);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "opens only once its menu is gone, unless Escape comes first, and the menu does not open again on the way to it or while it is there",
+    () =>
+      Effect.gen(function* () {
+        const { element, open } = yield* form([]);
+        const button = '[aria-haspopup="menu"]';
+        const menu = () => element.querySelector('[role="menu"][data-open]');
+        press(element, button);
+        yield* settled(() => false);
+        expect(menu()).toBeNull();
+        clickText(element, "Cancel");
+        yield* settled(() => open() === null);
+
+        const pick = Effect.gen(function* () {
+          press(element, button);
+          yield* settled(() => menu() !== null);
+          press(element, '[role="menuitem"]');
+        });
+        for (const focused of ['[role="menuitem"]', button]) {
+          yield* pick;
+          escape(element, focused);
+          yield* settled(() => false);
+          expect([open(), menu()]).toStrictEqual([null, null]);
+        }
+        yield* pick;
+        press(element, button);
+        yield* settled(() => open() !== null);
+        expect(open()).not.toBeNull();
+        expect(menu()).toBeNull();
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "shows the workspace it made as the list of pico that came before the answer has it",
+    () =>
+      Effect.gen(function* () {
+        const window = yield* form([shop.id]);
+        yield* SubscriptionRef.set(window.workspaces, [demo, { ...shop, name: "website" }]);
+        window.type("Name", "shop");
+        window.create();
+        yield* settled(() => window.heading() !== "What should we do in demo?");
+        yield* settled(() => false);
+        expect(window.heading()).toBe("What should we do in website?");
       }).pipe(Effect.scoped),
   );
 

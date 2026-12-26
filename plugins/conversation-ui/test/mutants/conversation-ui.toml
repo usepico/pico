@@ -851,7 +851,7 @@ catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = 
 [[mutant]]
 id = 'conversation-ui: New workspace in the menu does nothing'
 file = 'plugins/conversation-ui/src/ui/new-page.ts'
-find = 'return $.emit(ChoiceEvent.AskedForNew());'
+find = 'return $.set({ menu: "asking" });'
 replace = 'return $.model;'
 catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = "without a folder dialog, as on the phone, takes a typed path alone, and its workspace gets the draft and the focus, before pico's list has it and until a list of pico leaves it out" }
 
@@ -960,3 +960,38 @@ file = 'plugins/conversation-ui/src/ui/new-workspace.ts'
 find = '        isBusy($.model) ? $.model : $.evolve({ end: NewWorkspaceEvent.Closed() }),'
 replace = '        $.evolve({ end: NewWorkspaceEvent.Closed() }),'
 catcher = { test = 'plugins/ui/desktop/src/new-workspace.large.test.ts', harness = 'vitest-large', title = 'is made once however often the user presses Create, and the form with what was typed stays until pico answers, whatever the keys and however many workspaces come meanwhile' }
+
+[[mutant]]
+id = 'conversation-ui: the form opens while the menu still has the keys'
+file = 'plugins/conversation-ui/src/ui/new-page.ts'
+find = 'return $.set({ menu: "asking" });'
+replace = 'return $.set({ menu: "closed" }).emit(ChoiceEvent.AskedForNew());'
+catcher = { test = 'plugins/ui/desktop/src/new-workspace.large.test.ts', harness = 'vitest-large', title = 'takes keys that come faster than the menu closes: Escape gives up with the focus back on the button of the menu, and no other key reaches the menu again or the message field' }
+
+[[mutant]]
+id = 'conversation-ui: Escape on the way to the form is lost'
+file = 'plugins/conversation-ui/src/ui/new-page.ts'
+find = 'PressedEscape: ($) => ($.model.menu === "asking" ? $.set({ menu: "closed" }) : $.model)'
+replace = 'PressedEscape: ($) => $.model'
+catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = 'opens only once its menu is gone, unless Escape comes first, and the menu does not open again on the way to it or while it is there' }
+
+[[mutant]]
+id = 'conversation-ui: the menu opens again on the way to the form'
+file = 'plugins/conversation-ui/src/ui/new-page.ts'
+find = '$.model.menu === "asking" || $.props.creating ? $.model : $.set({ menu: "open" })'
+replace = '$.props.creating ? $.model : $.set({ menu: "open" })'
+catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = 'opens only once its menu is gone, unless Escape comes first, and the menu does not open again on the way to it or while it is there' }
+
+[[mutant]]
+id = 'conversation-ui: the menu opens over the form'
+file = 'plugins/conversation-ui/src/ui/new-page.ts'
+find = '$.model.menu === "asking" || $.props.creating ? $.model : $.set({ menu: "open" })'
+replace = '$.model.menu === "asking" ? $.model : $.set({ menu: "open" })'
+catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = 'opens only once its menu is gone, unless Escape comes first, and the menu does not open again on the way to it or while it is there' }
+
+[[mutant]]
+id = 'conversation-ui: a made workspace takes the place of what pico says about it'
+file = 'plugins/conversation-ui/src/ui/workspaces.ts'
+find = 'list.some(({ id }) => id === workspace.id) ? list : [...list, workspace]'
+replace = '[...list.filter(({ id }) => id !== workspace.id), workspace]'
+catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = 'shows the workspace it made as the list of pico that came before the answer has it' }

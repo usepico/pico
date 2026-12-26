@@ -33,7 +33,8 @@ const notCreated = (failed: DaemonFailed) => {
 };
 
 // A workspace this window made is in the list from the answer that it was made until the next list of pico,
-// which can be a moment later or come only with the next connection.
+// which can be a moment later or come only with the next connection. A list that came before the answer can
+// have it already, as pico has it now.
 export const workspaces = Layer.unwrap(
   Effect.gen(function* () {
     const daemon = yield* Daemon;
@@ -43,10 +44,10 @@ export const workspaces = Layer.unwrap(
       Stream.map((list) => () => list),
     );
     const additions = Stream.fromPubSub(made).pipe(
-      Stream.map((workspace) => (list: List) => [
-        ...list.filter(({ id }) => id !== workspace.id),
-        workspace,
-      ]),
+      Stream.map(
+        (workspace) => (list: List) =>
+          list.some(({ id }) => id === workspace.id) ? list : [...list, workspace],
+      ),
     );
     return Layer.merge(
       Workspaces.toLayer(() =>

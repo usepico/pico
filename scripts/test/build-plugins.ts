@@ -1,8 +1,7 @@
 // Builds the plugin packages in the directories its arguments name, one after another, into
 // <out>/<package>/<version>/, and prints the version of each package as JSON.
 import { join } from "node:path";
-import { buildPlugin } from "../build-plugin.ts";
-import { manifest } from "../bundle/bundle-inputs.ts";
+import { buildPlugin, manifest } from "../build-plugin.ts";
 
 const [out = "", ...dirs] = process.argv.slice(2);
 

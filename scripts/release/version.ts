@@ -1,14 +1,9 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { parseArgs } from "node:util";
-import * as Effect from "effect/Effect";
-import * as Fiber from "effect/Fiber";
+import { lstatSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
+import { join } from "node:path";
 
-const repoRoot = dirname(import.meta.dirname);
-
-const git = (root: string, args: ReadonlyArray<string>): Buffer => {
+export const git = (root: string, args: ReadonlyArray<string>): Buffer => {
   const run = spawnSync("git", args, { cwd: root, maxBuffer: 1024 ** 3 });
   if (run.status !== 0)
     throw new Error(
@@ -100,46 +95,8 @@ const changesOf = (root: string) => {
   return hash.digest("hex").slice(0, 12);
 };
 
-export const runtimeVersion = (root: string): string => {
+export const releaseVersion = (root: string): string => {
   const sha = git(root, ["rev-parse", "HEAD"]).toString().trim().slice(0, 12);
   const changes = changesOf(root);
   return changes === undefined ? sha : `${sha}-dirty-${changes}`;
 };
-
-const alive = (pid: number) => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return (error as { code?: unknown }).code !== "ESRCH";
-  }
-};
-
-// A caller that names itself in PICO_BUILD_PARENT removes its build directory, and its next run
-// removes a killed run's; a build that outlives its caller stops before it writes into one again.
-const stopWithParent = (parent: number) =>
-  Effect.gen(function* () {
-    while (alive(parent)) yield* Effect.sleep("200 millis");
-    process.exit(1);
-  });
-
-if (import.meta.main) {
-  const parent = Number(process.env.PICO_BUILD_PARENT);
-  const watch = Number.isInteger(parent) && parent > 0;
-  if (watch && !alive(parent)) process.exit(1);
-  const watcher = watch ? Effect.runFork(stopWithParent(parent)) : undefined;
-  const { values } = parseArgs({
-    options: { outfile: { type: "string", default: join(repoRoot, "dist", "pico-runtime") } },
-  });
-  const outfile = resolve(values.outfile);
-  mkdirSync(dirname(outfile), { recursive: true });
-  // bun build writes a temporary file into the working directory, so the build runs beside the output.
-  process.chdir(dirname(outfile));
-  await Bun.build({
-    entrypoints: [join(repoRoot, "packages", "runtime", "src", "main.ts")],
-    compile: { outfile, autoloadDotenv: false, autoloadBunfig: false },
-    define: { PICO_RUNTIME_VERSION: JSON.stringify(runtimeVersion(repoRoot)) },
-  }).finally(() =>
-    watcher === undefined ? undefined : Effect.runPromise(Fiber.interrupt(watcher)),
-  );
-}

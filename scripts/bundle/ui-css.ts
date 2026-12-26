@@ -236,7 +236,9 @@ export const compileModuleCss = (
     return Result.fail([`${where}: ${error instanceof Error ? error.message : String(error)}`]);
   }
   const classes: Record<string, string> = {};
-  for (const [local, { name, composes }] of Object.entries(result.exports ?? {})) {
+  // lightningcss gives the classes in another order each time, and the bundle's sha256 names it.
+  const exported = Object.entries(result.exports ?? {}).toSorted(([a], [b]) => (a < b ? -1 : 1));
+  for (const [local, { name, composes }] of exported) {
     classes[local] = [
       name,
       ...composes.flatMap((each) => (each.type === "local" ? [each.name] : [])),

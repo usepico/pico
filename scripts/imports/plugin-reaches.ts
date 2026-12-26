@@ -5,8 +5,8 @@ import { reaches } from "./module-reaches.ts";
 import { importTargets, picoName } from "./package-exports.ts";
 import { sourceFile, testFile } from "./test-import-rules.ts";
 
-// pico-runtime and its daemon load every plugin from the home's disk, so their modules reach no
-// plugin, not even through another module; their tests may use a plugin's client.
+// pico-runtime and its daemon import every plugin at run time, so their modules reach no plugin,
+// not even through another module; their tests may use a plugin's client.
 const pluginFreeDirs = ["packages/runtime/", "packages/daemon/"];
 const pluginFreeRule = (dir: string) =>
   `code under ${dir} reaches no plugin (the plugin-free rule in scripts/check-deps.ts)`;

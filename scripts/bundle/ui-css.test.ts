@@ -309,6 +309,12 @@ describe("compileModuleCss", () => {
     );
   });
 
+  it("lists the classes by name, so the same CSS always gives the same module", () => {
+    const names = ["row", "alert", "tree", "heading", "note", "cwd"];
+    const source = names.map((name) => `.${name} { color: var(--primary); }`).join("\n");
+    expect(Object.keys(compiled(source).classes)).toEqual(names.toSorted());
+  });
+
   it("gives the same class another name in another file of the plugin and in the same file of another plugin, also one whose name makes the same prefix", () => {
     const source = ".title { color: var(--primary); }";
     const names = [

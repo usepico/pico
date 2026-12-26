@@ -1,23 +1,18 @@
-select = [
-  'scripts/build-plugin.ts',
-  'scripts/bundle/bundle-inputs.ts',
-  'packages/host/test/fixtures/**',
-  'plugins/*/build/**',
-]
+select = ['scripts/build-plugin.ts', 'packages/host/test/fixtures/**']
 
 [[mutant]]
 id = "build-plugin: kernel-api's imports of effect resolve from kernel-api's own directory"
 file = 'scripts/build-plugin.ts'
-find = '      oneCopyFrom(dir),'
-replace = ''
+find = 'oneCopyFrom(dir)'
+replace = '{ name: "none", setup() {} }'
 catcher = { test = 'scripts/build-plugin.test.ts', title = "bundles plugin-todo into <out>/<version>/ with the one effect copy its own directory resolves, also for kernel-api's imports of effect, beside a package.json naming its entry" }
 
 [[mutant]]
-id = "build-plugin: the bundle holds the build process's NODE_ENV, so pi-ai looks up Codex's version on npm"
+id = "build-plugin: the bundle holds the build process's NODE_ENV"
 file = 'scripts/build-plugin.ts'
 find = 'target === "bun" ? { define: { "process.env.NODE_ENV": "process.env.NODE_ENV" } } : {}'
 replace = '{}'
-catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'connects to nothing but the model endpoint when it sends a Codex request, which carries the version pi-catalog ships with' }
+catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'reads NODE_ENV where dist/index.js runs, and leaves no process.env in dist/ui.js, which a browser runs without a process' }
 
 [[mutant]]
 id = 'build-plugin: the ./ui bundle reads NODE_ENV from a process the browser does not have'
@@ -27,185 +22,11 @@ replace = 'target !== undefined ? { define:'
 catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'reads NODE_ENV where dist/index.js runs, and leaves no process.env in dist/ui.js, which a browser runs without a process' }
 
 [[mutant]]
-id = 'build-plugin: each build gets a new version'
-file = 'scripts/build-plugin.ts'
-find = '.update(`${Bun.version}\0`)'
-replace = '.update(`${Bun.version}${Math.random()}\0`)'
-catcher = { test = 'scripts/build-plugin.test.ts', title = 'names the version by the content it builds, so building the same package again gives the same directory and another package another' }
-
-[[mutant]]
 id = 'build-plugin: the bundle sits at the root of the version directory'
 file = 'scripts/build-plugin.ts'
 find = 'const entry = "dist/index.js";'
 replace = 'const entry = "index.js";'
 catcher = { test = 'scripts/build-plugin.test.ts', title = "bundles plugin-todo into <out>/<version>/ with the one effect copy its own directory resolves, also for kernel-api's imports of effect, beside a package.json naming its entry" }
-
-[[mutant]]
-id = "build-plugin: the version ignores the listed files' content"
-file = 'scripts/build-plugin.ts'
-find = '    hash.update(`\0${path}\0${statSync(from).mode & 0o777}\0`).update(readFileSync(from));'
-replace = '    hash.update(`\0${path}\0${statSync(from).mode & 0o777}\0`);'
-catcher = { test = 'scripts/build-plugin.test.ts', title = "copies each file the module in its package.json's pico.files lists to its path in the version directory, and names the version by those files' content too" }
-
-[[mutant]]
-id = 'build-plugin: the listed files are not copied'
-file = 'scripts/build-plugin.ts'
-find = '      copyFileSync(from, join(temp, path));'
-replace = ''
-catcher = { test = 'scripts/build-plugin.test.ts', title = "copies each file the module in its package.json's pico.files lists to its path in the version directory, and names the version by those files' content too" }
-
-[[mutant]]
-id = 'build-plugin: a listed file may replace package.json'
-file = 'scripts/build-plugin.ts'
-find = '''
-        inside === "package.json" ||
-'''
-replace = ''
-catcher = { test = 'scripts/build-plugin.test.ts', title = 'refuses a file listed at package.json, package.json, and writes no version' }
-
-[[mutant]]
-id = 'build-plugin: a listed file may land outside the version directory'
-file = 'scripts/build-plugin.ts'
-find = '''
-        inside.startsWith("..") ||
-'''
-replace = ''
-catcher = { test = 'scripts/build-plugin.test.ts', title = 'refuses a file listed at ../x.txt, a path outside the version directory, and writes no version' }
-
-[[mutant]]
-id = "build-plugin: pico/pi's addon lands in the bundle's directory"
-file = 'plugins/pi/build/files.ts'
-find = 'return { [`native/${addon}`]: `${leaf}${addon}` };'
-replace = 'return { [`dist/${addon}`]: `${leaf}${addon}` };'
-catcher = { test = 'scripts/build-plugin.test.ts', title = "builds pico/pi with this platform's pi-natives addon at native/, beside dist/ where its bundle loads pi-natives from" }
-
-[[mutant]]
-id = "build-plugin: pico/pi's addon path loses the separator after its package's directory"
-file = 'plugins/pi/build/files.ts'
-find = '  Bun.resolveSync(`${name}/${manifest}`, from).slice(0, -manifest.length);'
-replace = '  Bun.resolveSync(`${name}/${manifest}`, from).slice(0, -manifest.length - 1);'
-catcher = { test = 'scripts/build-plugin.test.ts', title = "builds pico/pi with this platform's pi-natives addon at native/, beside dist/ where its bundle loads pi-natives from" }
-
-[[mutant]]
-id = "build-plugin: pico/repl's files() generates a file that differs in each process that builds it"
-file = 'plugins/repl/build/files.ts'
-find = 'export const files = () => ({ "kernel/main.ts": `${import.meta.dirname}/../kernel/main.ts` });'
-replace = '''
-const main = `${import.meta.dirname}/${crypto.randomUUID()}.ts`;
-await Bun.write(main, `// ${main}`);
-export const files = () => ({ "kernel/main.ts": main });
-'''
-catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds each plugin of this checkout whose package.json names a pico.files hook under one version, in this process and in a new one' }
-
-[[mutant]]
-id = 'build-plugin: the version ignores the tsconfig.json bun compiles the sources with'
-file = 'scripts/bundle/bundle-inputs.ts'
-find = '''
-    ...real.flatMap(configsOf),
-'''
-replace = ''
-catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds a new version when the tsconfig.json bun compiles the sources with changes, or a config it extends does' }
-
-[[mutant]]
-id = 'build-plugin: the version ignores the configs a tsconfig.json extends'
-file = 'scripts/bundle/bundle-inputs.ts'
-find = '      if (file !== undefined && !configs.includes(file)) configs.push(file);'
-replace = ''
-catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds a new version when the tsconfig.json bun compiles the sources with changes, or a config it extends does' }
-
-[[mutant]]
-id = 'build-plugin: the version ignores the package.json of each package it bundles'
-file = 'scripts/bundle/bundle-inputs.ts'
-find = '''
-    ...real.flatMap(packageOf),
-'''
-replace = ''
-catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds a new version when the package.json of a package it bundles changes, such as its sideEffects' }
-
-[[mutant]]
-id = "build-plugin: an extends that names a package ignores its package.json's tsconfig field"
-file = 'scripts/bundle/bundle-inputs.ts'
-find = 'return join(root, typeof tsconfig === "string" ? tsconfig : "tsconfig.json");'
-replace = 'return join(root, "tsconfig.json");'
-catcher = { test = 'scripts/build-plugin.test.ts', title = "follows an extends that names a package to the config its package.json's tsconfig field names, though its main is JavaScript, and names the version by that config" }
-
-[[mutant]]
-id = 'build-plugin: an extends that names nothing it finds fails the build'
-file = 'scripts/bundle/bundle-inputs.ts'
-find = '    if (dirname(dir) === dir) return undefined;'
-replace = '    if (dirname(dir) === dir) throw new Error(`no package ${pkg} above ${from}`);'
-catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds when an extends names nothing it finds, and names the version by that name' }
-
-[[mutant]]
-id = "build-plugin: the version ignores the listed files' modes"
-file = 'scripts/build-plugin.ts'
-find = '    hash.update(`\0${path}\0${statSync(from).mode & 0o777}\0`).update(readFileSync(from));'
-replace = '    hash.update(`\0${path}\0`).update(readFileSync(from));'
-catcher = { test = 'scripts/build-plugin.test.ts', title = 'names the version by the mode of each file it adds as well, so a file made executable gives a new version whose copy is executable' }
-
-[[mutant]]
-id = 'build-plugin: a source edited while bun builds keeps the bundle of the old one'
-file = 'scripts/build-plugin.ts'
-find = '    if (unchangedSince(before, read, after))'
-replace = '    if (true)'
-catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds again when a source changes while it builds, so the bundle under a version is the one its sources give' }
-
-[[mutant]]
-id = 'build-plugin: a build that runs again keeps the entries package.json named before it changed'
-file = 'scripts/build-plugin.ts'
-find = '''
-  for (let attempt = 1; attempt <= 3; attempt += 1) {
-    const { name, main, ui, pkg, hook } = planOf(dir);
-'''
-replace = '''
-  const { name, main, ui, pkg, hook } = planOf(dir);
-  for (let attempt = 1; attempt <= 3; attempt += 1) {
-'''
-catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds again from the entry package.json names when package.json changes while it builds' }
-
-[[mutant]]
-id = "build-plugin: the version leaves out the plugin's package.json when no source sits under it"
-file = 'scripts/bundle/bundle-inputs.ts'
-find = '''
-    join(realpathSync(dir), "package.json"),
-'''
-replace = ''
-catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds again when package.json changes while it builds, though the directory of its entry is a link to outside the plugin' }
-
-[[mutant]]
-id = 'build-plugin: an entry that is a link names the module it links to, so switching it to another module the build reads keeps the version'
-file = 'scripts/bundle/bundle-inputs.ts'
-find = '  existsSync(dirname(file)) ? join(realpathSync(dirname(file)), basename(file)) : resolve(file);'
-replace = '  existsSync(file) ? realpathSync(file) : resolve(file);'
-catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds a new version when the entry is a link that switches to another module the build already reads' }
-
-[[mutant]]
-id = "build-plugin: a file the build loaded whose directory is gone after it fails the build"
-file = 'scripts/bundle/bundle-inputs.ts'
-find = '  existsSync(dirname(file)) ? join(realpathSync(dirname(file)), basename(file)) : resolve(file);'
-replace = '  join(realpathSync(dirname(file)), basename(file));'
-catcher = { test = 'scripts/build-plugin.test.ts', title = "builds the entry's new import when files() of pico.files switches to it and deletes the old one with its directory" }
-
-[[mutant]]
-id = 'build-plugin: the version ignores files bun loads that the walk does not reach'
-file = 'scripts/build-plugin.ts'
-find = '    const after = snapshotOf([...sources(), ...loaded], dir);'
-replace = '    const after = snapshotOf(sources(), dir);'
-catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds a new version when a module the entry requires through a require export condition changes' }
-
-[[mutant]]
-id = 'build-plugin: a file the build loaded is compared with what it held before the build began, though the walk does not reach it'
-file = 'scripts/bundle/bundle-inputs.ts'
-find = '(before.get(file) ?? loaded.get(file)) === content'
-replace = 'before.get(file) === content'
-catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds a new version when a module the entry requires through a require export condition changes' }
-
-[[mutant]]
-id = 'build-plugin: a file the build loaded that is gone after it fails the build'
-file = 'scripts/bundle/bundle-inputs.ts'
-find = '  existsSync(file) ? createHash("sha256").update(readFileSync(file)).digest("hex") : "gone";'
-replace = '  createHash("sha256").update(readFileSync(file)).digest("hex");'
-catcher = { test = 'scripts/build-plugin.test.ts', title = "builds the entry's new import when files() of pico.files switches to it and deletes the old one with its directory" }
 
 [[mutant]]
 id = 'build-plugin: the ./ui bundle is not written'
@@ -217,8 +38,8 @@ catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'bundles the ./ui 
 [[mutant]]
 id = 'build-plugin: the ./ui export is bundled for bun'
 file = 'scripts/build-plugin.ts'
-find = 'await bundled({ name, dir }, ui, "browser", [plugin]);'
-replace = 'await bundled({ name, dir }, ui, "bun", [plugin]);'
+find = 'await bundled({ name, dir }, ui, "browser");'
+replace = 'await bundled({ name, dir }, ui, "bun");'
 catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'bundles for a browser, taking the browser condition of each package the ./ui export imports, while dist/index.js takes the bun one' }
 
 [[mutant]]
@@ -284,13 +105,6 @@ replace = ''
 catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'refuses a ./ui export that is not a path, and writes no version' }
 
 [[mutant]]
-id = 'build-plugin: the version leaves out the modules only the ./ui export imports that bun leaves out of the bundle'
-file = 'scripts/build-plugin.ts'
-find = '[main, ...(ui === undefined ? [] : [ui])].flatMap((file) => sourcesOf(file, dir));'
-replace = 'sourcesOf(main, dir);'
-catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'builds a new version when a module only the ./ui export imports, where bun leaves it out of the bundle, changes' }
-
-[[mutant]]
 id = 'build-plugin: a kept //! comment before a computed import() is taken for the name of its module'
 file = 'scripts/build-plugin.ts'
 find = 'comment.type === "CommentLine" && Object.hasOwn(inputs, comment.value.slice(1))'
@@ -350,32 +164,11 @@ replace = '.flatMap(({ inputs }) => Object.keys(inputs).toReversed())'
 catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'bundles the classes scoped to the package into dist/ui.js, alone in dist, and exports the CSS of every module in import order as pico/ui/stylesheet' }
 
 [[mutant]]
-id = 'build-plugin: the version names this script alone of the code that builds'
+id = 'build-plugin: every build has the same version'
 file = 'scripts/build-plugin.ts'
-find = '    .update(builderDigest())'
-replace = '    .update(readFileSync(import.meta.filename))'
-catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'builds the same version from copies of the same scripts at any depth, and a new one when the CSS compiler or the version of lightningcss changes' }
-
-[[mutant]]
-id = 'build-plugin: the version names a package the build imports by the path to its files'
-file = 'scripts/build-plugin.ts'
-find = '        ? packageOf(file)'
-replace = '        ? relative(root, file)'
-catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'builds the same version from copies of the same scripts at any depth, and a new one when the CSS compiler or the version of lightningcss changes' }
-
-[[mutant]]
-id = 'build-plugin: the version names a package the build imports by its name alone'
-file = 'scripts/build-plugin.ts'
-find = 'return `${name}@${version}`;'
-replace = 'return name;'
-catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'builds the same version from copies of the same scripts at any depth, and a new one when the CSS compiler or the version of lightningcss changes' }
-
-[[mutant]]
-id = 'build-plugin: the version names a module of this checkout the build imports by its path alone'
-file = 'scripts/build-plugin.ts'
-find = ': `${relative(root, file)}\0${createHash("sha256").update(readFileSync(file)).digest("hex")}`;'
-replace = ': relative(root, file);'
-catcher = { test = 'scripts/build-plugin-ui.test.ts', title = 'builds the same version from copies of the same scripts at any depth, and a new one when the CSS compiler or the version of lightningcss changes' }
+find = '.update(pkg).update(code)'
+replace = '.update(pkg)'
+catcher = { test = 'scripts/build-plugin.test.ts', title = 'names the version by the content it builds, so an edit gives a new version beside the old one' }
 
 [[mutant]]
 id = "build-plugin: the ./ui bundle holds its own copy of effect"

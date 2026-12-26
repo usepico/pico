@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   readdirSync,
+  readFileSync,
   renameSync,
   rmSync,
   statSync,
@@ -12,7 +13,6 @@ import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
-import { installPlugins } from "./install-plugins.ts";
 
 const repoRoot = dirname(import.meta.dirname);
 const usage = "usage: bun run install:home --home <dir>";
@@ -50,21 +50,12 @@ const run = (command: string, args: ReadonlyArray<string>, cwd: string, failed: 
     throw new Failed(`${failed} (${command} exited with code ${result.status})`);
 };
 
-// pico-launcher's stage gives its own version check as long.
-const versionTimeout = 30_000;
-
-const output = (command: string, args: ReadonlyArray<string>, timeout?: number) => {
+const output = (command: string, args: ReadonlyArray<string>) => {
   const result = spawnSync(command, args, {
     stdio: ["ignore", "pipe", "inherit"],
     maxBuffer: 1024 ** 3,
     encoding: "utf8",
-    timeout,
-    killSignal: "SIGKILL",
   });
-  if ((result.error as { code?: string } | undefined)?.code === "ETIMEDOUT")
-    throw new Failed(
-      `${command} ${args.join(" ")} printed no version within ${(timeout ?? 0) / 1000}s; killed it`,
-    );
   if (result.error !== undefined)
     throw new Failed(`could not run ${command}: ${result.error.message}`);
   if (result.status !== 0)
@@ -168,27 +159,26 @@ const alreadyAt = (version: string, status: LauncherStatus) => {
     : `${version} is already current, but ${staged} is staged, so pico runs ${staged} when it next starts`;
 };
 
-export const versionOf = (runtime: string, home: string, timeout = versionTimeout) =>
-  output(runtime, ["--home", home, "version"], timeout).trim();
-
-const runtimeStaged = (home: string, launcher: string) => {
+const releaseStaged = (home: string, launcher: string) => {
   const builds = join(home, "cache", "build");
   leftovers(builds, /^(\d+)$/u);
   const dir = join(builds, String(process.pid));
+  const release = join(dir, "release");
   mkdirSync(dir, { recursive: true });
   try {
-    const runtime = join(dir, `pico-runtime${exe}`);
     run(
       process.execPath,
-      [join(repoRoot, "scripts", "build-runtime.ts"), "--outfile", runtime],
+      [join(repoRoot, "scripts", "release.ts"), "--out", release],
       repoRoot,
-      "could not build pico-runtime",
+      "could not build pico",
     );
-    const version = versionOf(runtime, home);
+    const { version } = JSON.parse(readFileSync(join(release, "release.json"), "utf8")) as {
+      readonly version: string;
+    };
     const status = JSON.parse(output(launcher, ["status", "--home", home])) as LauncherStatus;
     const already = alreadyAt(version, status);
     if (already !== undefined) return console.log(already);
-    run(launcher, ["stage", "--home", home, runtime], repoRoot, `could not stage ${version}`);
+    run(launcher, ["stage", "--home", home, release], repoRoot, `could not stage ${version}`);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -221,7 +211,7 @@ export const hints = (home: string, bin: string, platform: NodeJS.Platform) =>
         `Then start pico with: pico --home ${posixWord(home)} start`,
       ];
 
-const install = async (args: ReadonlyArray<string>) => {
+const install = (args: ReadonlyArray<string>) => {
   let home: string | undefined;
   try {
     home = parseArgs({ args: [...args], options: { home: { type: "string" } } }).values.home;
@@ -232,18 +222,13 @@ const install = async (args: ReadonlyArray<string>) => {
     throw new Failed(`Missing required flag: --home\n${usage}`, 64);
   const root = resolve(home);
   const bin = placed(root, builtBinaries());
-  try {
-    await installPlugins(root);
-  } catch (error) {
-    throw new Failed(`could not install the plugins: ${(error as Error).message}`);
-  }
-  runtimeStaged(root, join(bin, `pico-launcher${exe}`));
+  releaseStaged(root, join(bin, `pico-launcher${exe}`));
   console.log(["", ...hints(root, bin, process.platform)].join("\n"));
 };
 
 if (import.meta.main) {
   try {
-    await install(process.argv.slice(2));
+    install(process.argv.slice(2));
   } catch (error) {
     if (!(error instanceof Failed)) throw error;
     console.error(`install-home: ${error.message}`);

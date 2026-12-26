@@ -1,0 +1,115 @@
+select = ['scripts/release.ts', 'scripts/release/**']
+
+[[mutant]]
+id = "release: pico's tests ship"
+file = 'scripts/release.ts'
+find = ' || isTestFile(file.slice(dir.length + 1))'
+replace = ''
+catcher = { test = 'scripts/release.test.ts', title = "writes pico's packages without their tests and what git ignores, and each npm package they need whole, by the dependencies their package.json files name" }
+
+[[mutant]]
+id = 'release: a package ships the files of a package below it'
+file = 'scripts/release.ts'
+find = '    return owner === dir;'
+replace = '    return true;'
+catcher = { test = 'scripts/release.test.ts', title = "writes pico's packages without their tests and what git ignores, and each npm package they need whole, by the dependencies their package.json files name" }
+
+[[mutant]]
+id = 'release: a file git does not track yet is left out'
+file = 'scripts/release.ts'
+find = ', "--others", "--exclude-standard"'
+replace = ''
+catcher = { test = 'scripts/release.test.ts', title = "writes pico's packages without their tests and what git ignores, and each npm package they need whole, by the dependencies their package.json files name" }
+
+[[mutant]]
+id = "release: the links keep the checkout's path"
+file = 'scripts/release.ts'
+find = 'relative(dirname(path), target)'
+replace = 'join(root, target)'
+catcher = { test = 'scripts/release.test.ts', title = "runs after the checkout is gone and the release has moved, with each plugin's page half as one module beside its entry" }
+
+[[mutant]]
+id = "release: a plugin's page half is left out"
+file = 'scripts/release.ts'
+find = '!entries.has("./ui")'
+replace = 'true'
+catcher = { test = 'scripts/release.test.ts', title = "runs after the checkout is gone and the release has moved, with each plugin's page half as one module beside its entry" }
+
+[[mutant]]
+id = 'release: the page half sits beside its source instead of the entry'
+file = 'scripts/release.ts'
+find = 'const [main] = entries.get(".") ?? [];'
+replace = 'const [main] = entries.get("./ui") ?? [];'
+catcher = { test = 'scripts/release.test.ts', title = "runs after the checkout is gone and the release has moved, with each plugin's page half as one module beside its entry" }
+
+[[mutant]]
+id = 'release: a release is named though the checkout changed while it was written'
+file = 'scripts/release.ts'
+find = 'if (releaseVersion(root) !== version)'
+replace = 'if (false)'
+catcher = { test = 'scripts/release.test.ts', title = 'fails, and writes no release.json, when the checkout changes while it is written' }
+
+[[mutant]]
+id = 'release: a build outlives its caller'
+file = 'scripts/release.ts'
+find = 'Number.isInteger(parent) && parent > 0 && !alive(parent)'
+replace = 'false'
+catcher = { test = 'scripts/release.test.ts', title = 'release.ts > writes nothing when the caller that PICO_BUILD_PARENT names is gone' }
+
+[[mutant]]
+id = 'release: a missing --out writes into the working directory'
+file = 'scripts/release.ts'
+find = 'values.out === undefined || values.out === ""'
+replace = 'false'
+catcher = { test = 'scripts/release.test.ts', title = 'release.ts > exits 64 naming --out when it is missing' }
+
+[[mutant]]
+id = 'release: the packages a dependency depends on are left out'
+file = 'scripts/release/shipped.ts'
+find = '      queue.push(real);'
+replace = '      if (own) queue.push(real);'
+catcher = { test = 'scripts/release.test.ts', title = "writes pico's packages without their tests and what git ignores, and each npm package they need whole, by the dependencies their package.json files name" }
+
+[[mutant]]
+id = 'release: a dependency that is not installed is left out'
+file = 'scripts/release/shipped.ts'
+find = 'if (name in optional) continue;'
+replace = 'continue;'
+catcher = { test = 'scripts/release.test.ts', title = 'fails naming a dependency that is not installed' }
+
+[[mutant]]
+id = 'release: an optional dependency that is not installed fails the build'
+file = 'scripts/release/shipped.ts'
+find = 'if (name in optional) continue;'
+replace = ''
+catcher = { test = 'scripts/release.test.ts', title = "writes pico's packages without their tests and what git ignores, and each npm package they need whole, by the dependencies their package.json files name" }
+
+[[mutant]]
+id = "release: only pico's packages are mapped, so a plugin's own effect is a second one"
+file = 'scripts/release/tsconfig.ts'
+find = 'own || manifest.name === "effect"'
+replace = 'own'
+catcher = { test = 'scripts/release.test.ts', title = "maps every export of effect and of pico's packages to the release's copy, and no npm package's" }
+
+[[mutant]]
+id = 'release: npm packages are mapped too'
+file = 'scripts/release/tsconfig.ts'
+find = 'packages.filter(mapped)'
+replace = 'packages'
+catcher = { test = 'scripts/release.test.ts', title = "maps every export of effect and of pico's packages to the release's copy, and no npm package's" }
+
+[[mutant]]
+id = 'release: effect is mapped to JavaScript, whose types tsc does not find'
+file = 'scripts/release/tsconfig.ts'
+find = '.replace(/\.js$/u, "")'
+replace = ''
+catcher = { test = 'packages/runtime/src/release.large.test.ts', harness = 'vitest-large', title = 'checks a plugin with its own tsc against its own effect and kernel-api' }
+
+[[mutant]]
+id = 'release: a page half names its modules from where the release is written'
+file = 'scripts/release.ts'
+find = '''
+  process.chdir(out);
+'''
+replace = ''
+catcher = { test = 'scripts/release.test.ts', title = "gives a plugin's page half the same bytes wherever the release is written" }

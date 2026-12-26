@@ -56,7 +56,7 @@
   "type": "module",
   "scripts": {
     "absence": "bun scripts/check-absence.ts",
-    "build:runtime": "bun scripts/build-runtime.ts",
+    "build:release": "bun scripts/release.ts",
     "check:rust:windows": "rustup target add x86_64-pc-windows-msvc && cargo clippy --workspace --all-targets --locked --target x86_64-pc-windows-msvc -- -D warnings",
     "clippy:rust": "cargo clippy --workspace --all-targets --locked -- -D warnings",
     "desktop": "bun plugins/ui/desktop/scripts/start.ts",

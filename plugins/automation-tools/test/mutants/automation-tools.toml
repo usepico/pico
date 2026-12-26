@@ -1,0 +1,164 @@
+select = ['plugins/automation-tools/**', '!plugins/automation-tools/test/mutants/**']
+
+[[mutant]]
+id = 'automation-tools: a restart forgets the executions sessions started'
+file = 'plugins/automation-tools/src/index.ts'
+find = 'for (const begun of yield* store.all)'
+replace = 'for (const begun of (yield* store.all).slice(0, 0))'
+catcher = { test = 'plugins/automation-tools/src/restart.test.ts', title = 'an execution that ended while pico/automation-tools was off is reported once when it is on again' }
+
+[[mutant]]
+id = 'automation-tools: a start is not saved before it is made'
+file = 'plugins/automation-tools/src/index.ts'
+find = 'yield* store.insert(begun);'
+replace = ''
+catcher = { test = 'plugins/automation-tools/src/restart.test.ts', title = 'at any point from the start of an execution to its report, the execution runs once, its job is done and one notice arrives' }
+
+[[mutant]]
+id = 'automation-tools: a call the user stops leaves its execution running'
+file = 'plugins/automation-tools/src/index.ts'
+find = 'reason === "shutdown" ? Effect.void : inBackground(stop(id)),'
+replace = 'reason === "shutdown" ? Effect.void : Effect.void,'
+catcher = { test = 'plugins/automation-tools/src/stop.test.ts', title = 'leaves its execution interrupted and its job cancelled, whether the execution was started by then or not' }
+
+[[mutant]]
+id = 'automation-tools: a stop of pico undoes a start'
+file = 'plugins/automation-tools/src/index.ts'
+find = 'reason === "shutdown" ? Effect.void : inBackground(stop(id)),'
+replace = 'reason === "shutdown" ? store.stop(id) : inBackground(stop(id)),'
+catcher = { test = 'plugins/automation-tools/src/restart.test.ts', title = 'a start it cut goes on when pico is on again, and is not undone' }
+
+[[mutant]]
+id = 'automation-tools: an offset past the end shows nothing'
+file = 'plugins/automation-tools/src/index.ts'
+find = 'if (offset >= total)'
+replace = 'if (offset > total)'
+catcher = { test = 'plugins/automation-tools/src/read.test.ts', title = 'is cut to its first 30000 characters in the notice, which names the tool that reads the rest, and that tool shows it part by part' }
+
+[[mutant]]
+id = 'automation-tools: cancel succeeds for a job it does not know'
+file = 'plugins/automation-tools/src/store.ts'
+find = '''
+        sql`UPDATE starts SET stopped = 1 WHERE id = ${id} RETURNING id`,
+        (rows) => rows.length > 0,
+'''
+replace = '''
+        sql`UPDATE starts SET stopped = 1 WHERE id = ${id} RETURNING id`,
+        () => true,
+'''
+catcher = { test = 'plugins/automation-tools/src/stop.test.ts', title = 'fails for an execution that is no job of it, and leaves that execution running' }
+
+[[mutant]]
+id = 'automation-tools: every start is born stopped'
+file = 'plugins/automation-tools/src/migrations/0001-starts.ts'
+find = 'stopped INTEGER NOT NULL DEFAULT 0'
+replace = 'stopped INTEGER NOT NULL DEFAULT 1'
+catcher = { test = 'plugins/automation-tools/src/start.test.ts', title = 'answers at once with the id, shows the execution as a running job, and brings its result in one notice when it ends' }
+
+[[mutant]]
+id = 'automation-tools: a start stopped before its execution began runs to its end'
+file = 'plugins/automation-tools/src/keeper.ts'
+find = 'if (yield* store.isStopped(id)) yield* interrupted(id);'
+replace = ''
+catcher = { test = 'plugins/automation-tools/src/stop.test.ts', title = 'leaves its execution interrupted and its job cancelled, whether the execution was started by then or not' }
+
+[[mutant]]
+id = 'automation-tools: a refused start is tried again after each restart'
+file = 'plugins/automation-tools/src/keeper.ts'
+find = '''
+        yield* store.remove(id);
+        yield* Deferred.succeed(answered, answer);
+'''
+replace = '''
+        yield* Deferred.succeed(answered, answer);
+'''
+catcher = { test = 'plugins/automation-tools/src/start.test.ts', title = 'fails with the reason for a payload that does not match, and with the registered names for an unknown automation, and leaves no job and no execution' }
+
+[[mutant]]
+id = 'automation-tools: a failed call loses the job'
+file = 'plugins/automation-tools/src/keeper.ts'
+find = '''
+    Effect.retry({ schedule: retryPace }),
+'''
+replace = ''
+catcher = { test = 'plugins/automation-tools/src/retry.test.ts', title = 'is made again when it failed before it did its work, and the execution runs once with one job and one notice' }
+
+[[mutant]]
+id = 'automation-tools: an execution is let go of before its job has ended'
+file = 'plugins/automation-tools/src/keeper.ts'
+find = 'const end = yield* ended(id);'
+replace = 'const end = yield* Effect.tap(ended(id), () => store.remove(id));'
+catcher = { test = 'plugins/automation-tools/src/restart.test.ts', title = 'at any point from the start of an execution to its report, the execution runs once, its job is done and one notice arrives' }
+
+[[mutant]]
+id = 'automation-tools: an execution that outlasts a wait is reported as ended'
+file = 'plugins/automation-tools/src/keeper.ts'
+find = 'if (answer._tag !== "TimedOut") return answer;'
+replace = 'return answer as End;'
+catcher = { test = 'plugins/automation-tools/src/retry.test.ts', title = 'is waited for again, and reported when it ends' }
+
+[[mutant]]
+id = 'automation-tools: the job of a failed execution is done'
+file = 'plugins/automation-tools/src/keeper.ts'
+find = '''
+    case "failed":
+      return "failed";
+'''
+replace = '''
+    case "failed":
+      return "done";
+'''
+catcher = { test = 'plugins/automation-tools/src/start.test.ts', title = 'reports the error of an execution that fails, and its job is failed' }
+
+[[mutant]]
+id = 'automation-tools: the job of an interrupted execution is failed'
+file = 'plugins/automation-tools/src/keeper.ts'
+find = '      return "cancelled";'
+replace = '      return "failed";'
+catcher = { test = 'plugins/automation-tools/src/stop.test.ts', title = 'is interrupted, and undoes its steps, when its job is cancelled, when it is interrupted by its id, and when the session is archived, and its job ends cancelled with one notice' }
+
+[[mutant]]
+id = 'automation-tools: a start has the usual 5 seconds'
+file = 'plugins/automation-tools/src/api.ts'
+find = '''
+      timeout: startTimeout,
+'''
+replace = ''
+catcher = { test = 'plugins/automation-tools/src/retry.test.ts', title = 'is made again when it failed before it did its work, and the execution runs once with one job and one notice' }
+
+[[mutant]]
+id = 'automation-tools: the model has to name its session to start an automation'
+file = 'plugins/automation-tools/src/group.ts'
+find = '''
+      context: ["session"],
+'''
+replace = ''
+catcher = { test = 'plugins/automation-tools/src/start.test.ts', title = 'answers at once with the id, shows the execution as a running job, and brings its result in one notice when it ends' }
+
+[[mutant]]
+id = 'automation-tools: a notice shows 40000 characters of a result'
+file = 'plugins/automation-tools/src/limits.ts'
+find = 'shownLimit = 30_000'
+replace = 'shownLimit = 40_000'
+catcher = { test = 'plugins/automation-tools/src/read.test.ts', title = 'is cut to its first 30000 characters in the notice, which names the tool that reads the rest, and that tool shows it part by part' }
+
+[[mutant]]
+id = 'automation-tools: a cut splits a character in two'
+file = 'plugins/automation-tools/src/model-text.ts'
+find = 'const end = splits ? limit - 1 : limit;'
+replace = 'const end = splits ? limit : limit;'
+catcher = { test = 'plugins/automation-tools/src/read.test.ts', title = 'is cut to its first 30000 characters in the notice, which names the tool that reads the rest, and that tool shows it part by part' }
+
+[[mutant]]
+id = 'automation-tools: automation_list shows nothing when no automation is registered'
+file = 'plugins/automation-tools/src/model-text.ts'
+find = '? "No automation is registered."'
+replace = '? ""'
+catcher = { test = 'plugins/automation-tools/src/read.test.ts', title = 'says so when no automation is registered' }
+
+[[mutant]]
+id = 'automation-tools: automation_list hides the crons'
+file = 'plugins/automation-tools/src/model-text.ts'
+find = '...(crons.length === 0 ? [] : [`crons: ${crons.join(", ")}`]),'
+replace = ''
+catcher = { test = 'plugins/automation-tools/src/read.test.ts', title = "shows each automation's description, payload schema and crons" }

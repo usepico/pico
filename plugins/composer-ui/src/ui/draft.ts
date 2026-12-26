@@ -1,5 +1,6 @@
 import type { InputId } from "@usepico/loop/api";
 import {
+  type DaemonFailed,
   type Draft,
   type DraftImageId,
   type DraftMessage,
@@ -11,8 +12,19 @@ export interface FailedSend {
   readonly refused: ReadonlyArray<DraftImageId>;
 }
 
-export const isEmpty = ({ text, images, messages }: Draft) =>
-  text === "" && images.length === 0 && messages.length === 0;
+export const failedText = (failed: DaemonFailed) =>
+  failed._tag === "Failed" ? failed.message : failed.reason;
+
+export const failedSend = (failed: DaemonFailed): FailedSend => ({
+  reason: failedText(failed),
+  refused: [],
+});
+
+export const isEmpty = ({ start, text, images, messages }: Draft) =>
+  start === null && text === "" && images.length === 0 && messages.length === 0;
+
+// A session starts with a model, so its first message waits until the user has chosen one.
+export const needsModel = ({ start }: Draft) => start?.model === null;
 
 export const withoutImage = (draft: Draft, id: DraftImageId): Draft => ({
   ...draft,
@@ -32,7 +44,7 @@ const sending = (draft: Draft, { id, text, images }: Omit<DraftMessage, "state">
 // Each answers the message to send now, if there is one, beside the draft that holds it.
 export const submit = (draft: Draft, id: InputId): readonly [DraftMessage | undefined, Draft] => {
   const text = draft.text.trim() === "" ? "" : draft.text;
-  return text === "" && draft.images.length === 0
+  return needsModel(draft) || (text === "" && draft.images.length === 0)
     ? [undefined, draft]
     : sending({ ...draft, text: "", images: [] }, { id, text, images: draft.images });
 };

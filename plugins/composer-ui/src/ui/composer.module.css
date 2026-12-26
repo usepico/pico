@@ -168,7 +168,18 @@
   color: var(--primary-foreground);
 }
 
-.send:hover {
+.send:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.note {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+
+.send:hover:enabled {
   background: color-mix(in oklab, var(--primary) 88%, var(--foreground));
 }
 

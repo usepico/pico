@@ -1,0 +1,229 @@
+// @vitest-environment happy-dom
+import { describe, expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import { InputId } from "@usepico/loop/api";
+import {
+  click,
+  messageField,
+  pressEnter,
+  sessionId,
+  settled,
+  typeInto,
+} from "@usepico/composer-ui/testing";
+import { DraftMessageState } from "@usepico/ui/client";
+import { attached, fileOf, pick, unsent } from "../test/composer.ts";
+import { fable, newDraft, opus, p, picoWith, q } from "../test/pico.ts";
+
+const s = sessionId(1);
+const idle = settled(() => false);
+const steps = ["open", "create", "send"];
+
+const chooses = (model: typeof opus | typeof fable) => (draft: ReturnType<typeof newDraft>) => ({
+  ...draft,
+  start: draft.start === null ? null : { ...draft.start, model },
+});
+
+describe("the first message of a session pico does not have", () => {
+  it.effect(
+    "goes once pico has the session in the draft's workspace with its model, and then its images, which stay on the device until that",
+    () =>
+      Effect.gen(function* () {
+        const pico = yield* picoWith([newDraft(s, "hello")]);
+        const { element, field } = yield* pico.window.show(s);
+        pick(element, [fileOf("a.png")]);
+        yield* settled(() => attached(element).length === 1);
+        yield* idle;
+        expect(pico.calls).toStrictEqual([]);
+        const create = yield* pico.hold("create");
+        pressEnter(field, {});
+        yield* idle;
+        expect(pico.calls).toStrictEqual(["open", "create"]);
+        yield* create;
+        yield* settled(() => pico.sent.length === 1);
+        expect(pico.calls).toStrictEqual(["open", "create", "add", "send"]);
+        expect(pico.sent).toMatchObject([{ session: s, text: "hello", images: [{ session: s }] }]);
+        expect(pico.sessions.get(s)).toStrictEqual({ workspace: p, model: fable });
+        yield* idle;
+        expect(yield* pico.drafts.of(s)).toMatchObject({ start: null, text: "", messages: [] });
+        typeInto(field, "again");
+        pressEnter(field, {});
+        yield* settled(() => pico.sent.length === 2);
+        expect(pico.calls.slice(4)).toStrictEqual(["send"]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "is sent once by a Retry, whichever call's answer was lost, and Retry goes on to the model chosen meanwhile",
+    () =>
+      Effect.gen(function* () {
+        for (const [at, step] of steps.entries())
+          yield* Effect.gen(function* () {
+            const pico = yield* picoWith([newDraft(s, "hello")]);
+            const { element, field } = yield* pico.window.show(s);
+            yield* pico.cutAfter(step);
+            pressEnter(field, {});
+            yield* settled(() => unsent(element).length === 1);
+            expect(unsent(element)[0]?.lines).toStrictEqual([
+              "Sending failed: lost the connection to pico/server",
+              "hello",
+            ]);
+            if (step === "open") yield* pico.drafts.update(s, chooses(opus));
+            click(element, '[aria-label="Unsent message"] button');
+            yield* settled(() => unsent(element).length === 0);
+            yield* idle;
+            expect(new Set(pico.sent.map(({ id }) => id)).size).toBe(1);
+            expect(pico.sent).toHaveLength(at === 2 ? 2 : 1);
+            expect(pico.sessions.get(s)?.model).toStrictEqual(step === "open" ? opus : fable);
+            expect((yield* pico.drafts.of(s)).start).toBeNull();
+          }).pipe(Effect.scoped);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "goes to the model chosen last, also when the user changes it while pico makes the session and again while pico changes it",
+    () =>
+      Effect.gen(function* () {
+        const pico = yield* picoWith([newDraft(s, "hello")]);
+        const { field } = yield* pico.window.show(s);
+        const [create, set] = [yield* pico.hold("create"), yield* pico.hold("set-model")];
+        pressEnter(field, {});
+        yield* settled(() => pico.calls.includes("create"));
+        yield* pico.drafts.update(s, chooses(opus));
+        yield* create;
+        yield* settled(() => pico.calls.includes("set-model"));
+        const last = { ...opus, effort: "low" };
+        yield* pico.drafts.update(s, chooses(last));
+        yield* set;
+        yield* settled(() => pico.sent.length === 1);
+        expect(pico.calls).toStrictEqual(["open", "create", "set-model", "set-model", "send"]);
+        expect(pico.sessions.get(s)?.model).toStrictEqual(last);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "keeps its draft when pico refuses the workspace or the model, says why, and goes with the ones chosen then",
+    () =>
+      Effect.gen(function* () {
+        const pico = yield* picoWith([newDraft(s, "hello")]);
+        pico.archived.add(p);
+        pico.refused.add("fable");
+        const { element, field } = yield* pico.window.show(s);
+        const reason = () => unsent(element)[0]?.lines[0];
+        const retry = () => click(element, '[aria-label="Unsent message"] button');
+        pressEnter(field, {});
+        yield* settled(() => reason() !== undefined);
+        expect(reason()).toBe(
+          "Sending failed: this workspace is archived. Choose another one, then retry.",
+        );
+        yield* pico.drafts.update(s, (draft) => ({
+          ...draft,
+          start: { workspace: q, model: fable },
+        }));
+        retry();
+        yield* settled(() => reason()?.includes("ready") === true);
+        expect(reason()).toBe("Sending failed: fable is not ready");
+        expect((yield* pico.drafts.of(s)).start).toStrictEqual({ workspace: q, model: fable });
+
+        // pico has the session in q since open answered.
+        yield* pico.drafts.update(s, (draft) => ({
+          ...draft,
+          start: { workspace: p, model: opus },
+        }));
+        retry();
+        yield* settled(() => reason()?.includes("already") === true);
+        expect(reason()).toBe(
+          "Sending failed: pico already put this session in the workspace shown now. Retry sends it there.",
+        );
+        expect((yield* pico.drafts.of(s)).start).toStrictEqual({ workspace: q, model: opus });
+        retry();
+        yield* settled(() => pico.sent.length === 1);
+        expect(pico.sessions.get(s)).toStrictEqual({ workspace: q, model: opus });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "waits for a model, on Send and on Enter, and both say so, which ends once one is chosen",
+    () =>
+      Effect.gen(function* () {
+        const pico = yield* picoWith([newDraft(s, "hello", null)]);
+        const { element, field } = yield* pico.window.show(s);
+        const send = element.querySelector('button[type="submit"]');
+        const described = (each: typeof send) => {
+          const id = each?.getAttribute("aria-describedby");
+          return id == null
+            ? null
+            : element.querySelector(`[id=${JSON.stringify(id)}]`)?.textContent;
+        };
+        const why = "Select a model to send the first message.";
+        expect([described(send), described(messageField(element))]).toStrictEqual([why, why]);
+        expect(send?.hasAttribute("disabled")).toBe(true);
+        expect(pressEnter(field, {})).toBe(true);
+        yield* idle;
+        expect([pico.calls, field.value]).toStrictEqual([[], "hello"]);
+        yield* pico.drafts.update(s, chooses(fable));
+        yield* settled(() => send?.hasAttribute("disabled") === false);
+        expect([described(send), element.textContent?.includes(why)]).toStrictEqual([null, false]);
+        click(element, 'button[type="submit"]');
+        yield* settled(() => pico.sent.length === 1);
+        expect(pico.sent[0]?.text).toBe("hello");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "goes ahead of a second one sent while pico makes the session, which is made once",
+    () =>
+      Effect.gen(function* () {
+        const pico = yield* picoWith([newDraft(s, "first")]);
+        const { field } = yield* pico.window.show(s);
+        const create = yield* pico.hold("create");
+        pressEnter(field, {});
+        yield* settled(() => pico.calls.includes("create"));
+        typeInto(field, "second");
+        pressEnter(field, {});
+        yield* idle;
+        expect(pico.calls).toStrictEqual(["open", "create"]);
+        yield* create;
+        yield* settled(() => pico.sent.length === 2);
+        expect(pico.sent.map(({ text }) => text)).toStrictEqual(["first", "second"]);
+        expect(pico.calls).toStrictEqual(["open", "create", "send", "send"]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "finds its session once pico lists it, though no answer of its making ever came, and is sent only by a Retry",
+    () =>
+      Effect.gen(function* () {
+        const id = InputId.make("01KDVDNAZ9GMVY4WD7SY5WV001");
+        const pico = yield* picoWith([
+          {
+            ...newDraft(s, ""),
+            messages: [{ id, text: "hello", images: [], state: DraftMessageState.Interrupted() }],
+          },
+        ]);
+        const { element } = yield* pico.window.show(s);
+        yield* idle;
+        expect(pico.calls).toStrictEqual([]);
+        pico.sessions.set(s, { workspace: p, model: opus });
+        yield* pico.list(s);
+        yield* settled(() => pico.calls.length > 2);
+        yield* idle;
+        expect(pico.calls).toStrictEqual(["open", "create", "set-model"]);
+        expect((yield* pico.drafts.of(s)).start).toBeNull();
+        expect(pico.sessions.get(s)?.model).toStrictEqual(fable);
+        click(element, '[aria-label="Unsent message"] button');
+        yield* settled(() => pico.sent.length === 1);
+        expect(pico.sent).toMatchObject([{ id, text: "hello" }]);
+      }).pipe(Effect.scoped),
+  );
+});
+
+it.effect("a message field asks for the focus only while pico does not have the session", () =>
+  Effect.gen(function* () {
+    const pico = yield* picoWith([newDraft(s, "hello")]);
+    const { field } = yield* pico.window.show(s);
+    expect(field.hasAttribute("data-autofocus")).toBe(true);
+    pressEnter(field, {});
+    yield* settled(() => !field.hasAttribute("data-autofocus"));
+    expect(field.hasAttribute("data-autofocus")).toBe(false);
+  }).pipe(Effect.scoped),
+);

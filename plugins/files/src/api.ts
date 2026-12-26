@@ -32,7 +32,7 @@ const timeout = Duration.minutes(1);
 
 export const FilesApi = Plugin.api("pico/files", {
   actions: {
-    read: Action.query({
+    read: Action.define({
       description: [
         "Read a file. Text lines show as `N:text` under a `[path#TAG]` header; `edit` takes both.",
         "Text converted from another format shows under `[path]`, without a tag, and cannot be edited.",
@@ -68,7 +68,7 @@ export const FilesApi = Plugin.api("pico/files", {
         Schema.Struct({ path: Schema.String, text: Schema.String }),
       ]),
     }),
-    edit: Action.command({
+    edit: Action.define({
       description: editText,
       timeout,
       input: Schema.Struct({
@@ -84,7 +84,7 @@ export const FilesApi = Plugin.api("pico/files", {
         text: Schema.String,
       }),
     }),
-    write: Action.command({
+    write: Action.define({
       description: [
         "Create a file, or replace a whole file this session has read in full, with `content`; missing parent directories are created.",
         "Change part of an existing file with `edit`.",

@@ -31,16 +31,16 @@ import { todoTidy } from "../../kernel-api/example/todo-tidy.ts";
 
 const JobsApi = Plugin.api("acme/jobs", {
   actions: {
-    sleep: Action.command({
+    sleep: Action.define({
       description: "Sleep for the given seconds, then say so.",
       input: Schema.Struct({ seconds: Schema.Int }),
       output: Schema.String,
     }),
-    batch: Action.command({
+    batch: Action.define({
       description: "Start a 60-second sleep under this call from another fiber, then return.",
       output: Schema.String,
     }),
-    countdown: Action.query({
+    countdown: Action.define({
       description: "Count down from the given number to 1.",
       stream: true,
       input: Schema.Struct({ from: Schema.Int }),
@@ -51,7 +51,7 @@ const JobsApi = Plugin.api("acme/jobs", {
 
 const MailerApi = Plugin.api("acme/mailer", {
   actions: {
-    send: Action.command({
+    send: Action.define({
       description: "Send a mail.",
       input: Schema.Struct({ to: Schema.String }),
       output: Schema.String,
@@ -61,7 +61,7 @@ const MailerApi = Plugin.api("acme/mailer", {
 
 const NotesApi = Plugin.api("acme/notes", {
   actions: {
-    save: Action.command({
+    save: Action.define({
       description: "Save a note with the given text, and return the text it saved.",
       input: Schema.Struct({ text: Schema.String }),
       output: Schema.String,
@@ -253,7 +253,7 @@ const demo = (batchChild: Deferred.Deferred<Outcome>, inFlight: Deferred.Deferre
           yield* say("13. the catalog");
           for (const entry of yield* KernelService.catalog)
             yield* say(
-              `   ${entry.name} (${entry.kind}${entry.stream ? ", stream" : ""}) input ${shown(entry.input)}`,
+              `   ${entry.name} (${entry.stream ? "stream" : "call"}) input ${shown(entry.input)}`,
             );
           yield* say("14. shutdown interrupts a call in flight: acme/jobs/sleep for 60 seconds");
           const sleeping = yield* Effect.forkChild(

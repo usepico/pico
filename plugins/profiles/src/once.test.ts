@@ -321,7 +321,7 @@ describe("the profiles are collected", () => {
 
 const LoaderApi = Plugin.api("acme/loader", {
   actions: {
-    load: Action.query({
+    load: Action.define({
       description: "Load a profile.",
       timeout: Duration.minutes(1),
       output: Schema.String,

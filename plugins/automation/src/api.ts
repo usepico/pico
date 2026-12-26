@@ -146,12 +146,12 @@ export const AutomationApi = Plugin.api("pico/automation", {
     }),
   },
   actions: {
-    automations: Action.query({
+    automations: Action.define({
       description:
         "List the automations that plugins that are on register, with what start takes for each. A registration pico/automation refused is not in it. Waits until pico/automation has started, so a handler of pico/kernel/started must fork this call.",
       output: Schema.Array(Registered),
     }),
-    start: Action.command({
+    start: Action.define({
       description:
         "Start an execution of an automation. id is a ULID you choose: starting an id again starts nothing and answers Duplicate, so starting it again after a restart is safe, and a new id runs the automation again also for the same payload. Answers Started once the execution is saved, without waiting for its end, which wait answers; Expired, starting nothing, for an id made no later than the id of an execution that was deleted, since it may have run and been deleted too; NoAutomation when no plugin that is on registers the automation; and InvalidPayload when the payload does not match the automation's payload schema. Waits until pico/automation has started, so a handler of pico/kernel/started must fork this call.",
       input: Schema.Struct({
@@ -163,18 +163,18 @@ export const AutomationApi = Plugin.api("pico/automation", {
       }),
       output: Schema.Union([Started, Duplicate, Expired, NoAutomation, InvalidPayload]),
     }),
-    get: Action.query({
+    get: Action.define({
       description:
         "Read one execution with its payload, result and steps, or null when no execution has this id, as after an old one was deleted. A step is one attempt of an Activity; steps come in the order they first started. slots are those it waits for or holds now; each wait for a slot is also a step, named wait for slot <name>. An execution whose automation no plugin that is on registers stays running until the plugin is back.",
       input: Schema.Struct({ execution: Schema.String }),
       output: Schema.NullOr(Execution),
     }),
-    list: Action.query({
+    list: Action.define({
       description: `List the ${listLimit} newest executions, newest first, of every automation or of one. Children are in the list, with the id of the execution that started them as parent. The id of a cron run is <automation>@<its due time>.`,
       input: Schema.Struct({ automation: Schema.optionalKey(Schema.String) }),
       output: Schema.Array(Summary),
     }),
-    wait: Action.query({
+    wait: Action.define({
       description:
         "Wait until an execution ends, and answer how: Ended with its status, result and error, at once when it has ended already. Answers TimedOut after timeout seconds, stopping nothing, and NotFound when no execution has this id. Repeat the same wait after TimedOut or a restart. An execution whose automation no plugin that is on registers does not end until the plugin is back.",
       input: Schema.Struct({
@@ -185,7 +185,7 @@ export const AutomationApi = Plugin.api("pico/automation", {
       }),
       output: Schema.Union([Ended, TimedOut, NotFound]),
     }),
-    log: Action.query({
+    log: Action.define({
       description:
         "Read what the body and the steps of an execution logged, oldest first. after is an exclusive seq: to read on, pass the seq of the last line you hold; more says whether there are more lines now. A line is there within about a second, and those logged before the execution ended are there once it has, unless pico could not save them: those come once it can, or are lost when pico stops before or too many wait. A step that a crash cut logs again when it runs again, with the same attempt and a later time. An execution that does not exist reads as no lines.",
       input: Schema.Struct({
@@ -199,7 +199,7 @@ export const AutomationApi = Plugin.api("pico/automation", {
       }),
       output: Schema.Struct({ lines: Schema.Array(Line), more: Schema.Boolean }),
     }),
-    interrupt: Action.command({
+    interrupt: Action.define({
       description:
         "Stop an execution and every execution it started, also indirectly, except those started detached, to undo a step, or by an execution that was deleted since. One of them that another execution waits for too is stopped as well, and that other execution then fails. Answers Interrupting once the request is saved, also when it was asked before, without waiting for the end: running steps are cut, the compensations of finished steps run, and the execution ends interrupted, after the cut steps have cleaned up and the stopped children it waits for have ended. One whose automation no plugin that is on registers stops when the plugin is back. An execution that ends before the request reaches it keeps that end. Answers AlreadyEnded and changes nothing for one that has ended, also when an execution it started still runs, which you interrupt by its own id.",
       input: Schema.Struct({ execution: Schema.String }),

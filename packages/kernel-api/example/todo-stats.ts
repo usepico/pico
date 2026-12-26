@@ -5,7 +5,7 @@ import { TodoApi } from "./todo-api.ts";
 
 const TodoStatsApi = Plugin.api("acme/todo-stats", {
   actions: {
-    count: Action.query({
+    count: Action.define({
       description: "Count the todos.",
       output: Schema.Struct({ count: Schema.Int }),
     }),

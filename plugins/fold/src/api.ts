@@ -55,7 +55,7 @@ export type Hit = typeof Hit.Type;
 
 export const FoldApi = Plugin.api("pico/fold", {
   actions: {
-    write: Action.command({
+    write: Action.define({
       description:
         "Write a ledger entry of the session under key, replacing the entry the key holds. From the next request on, the ledger notice shows summary under key with the new version. Answers the version.",
       input: Schema.Struct({
@@ -66,13 +66,13 @@ export const FoldApi = Plugin.api("pico/fold", {
       }),
       output: Written,
     }),
-    invalidate: Action.command({
+    invalidate: Action.define({
       description:
         "Drop the session's ledger entry under key from the ledger notice of the next requests by writing an invalidating version, and answer that version, also when the key holds no entry.",
       input: Schema.Struct({ session: SessionId, key: Key }),
       output: Written,
     }),
-    read: Action.query({
+    read: Action.define({
       description:
         "Read one ledger version of any session, by the number the ledger notice or ledger_search shows after #: its key, summary and body, when it has one, and session, the session it belongs to, when that is not the caller's. Fails when no session has such a version, and for a version ledger_invalidate wrote, which holds no text.",
       input: Schema.Struct({ session: SessionId, version: Version }),
@@ -83,7 +83,7 @@ export const FoldApi = Plugin.api("pico/fold", {
         session: Schema.optionalKey(SessionId),
       }),
     }),
-    search: Action.query({
+    search: Action.define({
       description: [
         "Search the ledger entries that each session's latest model request showed in its ledger notice, by their keys, summaries and bodies, including those the notice left out to stay within 8 KB. A write or invalidation counts from the session's next request on.",
         "An entry matches when it holds every word of query. A word also matches longer words it starts, so compaction finds compactions; Chinese, Japanese and Korean match exactly as written, from one character up. Nothing in query is an operator: AND, OR and NEAR are words like any other, and symbols such as quotes, * and - are not searched for. Words that a symbol joins, as in PICO_HOME, must stand next to each other in an entry.",

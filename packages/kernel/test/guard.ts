@@ -32,32 +32,32 @@ export const onActionCall =
 
 export const ProbeApi = Plugin.api("test/probe", {
   actions: {
-    note: Action.command({
+    note: Action.define({
       description: "Note the text, and return it.",
       input: Schema.Struct({ text: Schema.String }),
       output: Schema.String,
     }),
-    relay: Action.command({
+    relay: Action.define({
       description: "Call note with the text from the handler's fiber, and return its outcome.",
       input: Schema.Struct({ text: Schema.String }),
       output: Schema.Json,
     }),
-    memo: Action.command({
+    memo: Action.define({
       description: "Return the keys of the input.",
       input: Schema.Struct({ text: Schema.String, note: Schema.optionalKey(Schema.String) }),
       output: Schema.Array(Schema.String),
     }),
-    echo: Action.command({
+    echo: Action.define({
       description: "Return the data.",
       input: Schema.Struct({ data: Schema.Json }),
       output: Schema.Json,
     }),
-    depth: Action.command({
+    depth: Action.define({
       description: "Return how many arrays deep the data nests, following each first item.",
       input: Schema.Struct({ data: Schema.Json }),
       output: Schema.Finite,
     }),
-    repeat: Action.query({
+    repeat: Action.define({
       description: "Stream the text twice.",
       stream: true,
       input: Schema.Struct({ text: Schema.String }),

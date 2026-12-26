@@ -63,25 +63,25 @@ const Listed = Schema.Struct({
 
 export const WorkspacesApi = Plugin.api("pico/workspaces", {
   actions: {
-    create: Action.command({
+    create: Action.define({
       description:
         "Create a workspace: a name and the project folders its sessions work on, which need not exist yet.",
       input: Schema.Struct({ name: Name, projects: Projects }),
       output: Schema.Struct({ id: WorkspaceId }),
     }),
-    list: Action.query({
+    list: Action.define({
       description: "List workspaces, oldest first.",
       input: Listed,
       output: Schema.Array(Workspace),
     }),
-    watch: Action.query({
+    watch: Action.define({
       description:
         "Stream the list that list answers for the same input. The first item is the current list; after each create or change of a workspace, the next item is the whole new list. A reader that falls behind gets the newest list, not each list in between, and no item equals the one before it.",
       stream: true,
       input: Listed,
       output: Schema.Array(Workspace),
     }),
-    patch: Action.command({
+    patch: Action.define({
       description:
         "Change a workspace; a field you leave out stays as it is. projects replaces the whole list, so to add a folder, pass the current list with it added. An archived workspace takes no new sessions; sessions already in it are unaffected.",
       input: Schema.Struct({
@@ -92,20 +92,20 @@ export const WorkspacesApi = Plugin.api("pico/workspaces", {
       }),
       output: Schema.Union([Patched, WorkspaceNotFound]),
     }),
-    open: Action.command({
+    open: Action.define({
       description:
         "Put a session in a workspace and answer Opened with the session's working directory, which open creates. A session stays in the workspace it first opened in: opening it there again answers the same cwd, also after the workspace was archived. Answers SessionInOtherWorkspace, with that workspace's id, when the session is in another workspace, and WorkspaceArchived when the session is in no workspace yet and this one is archived.",
       input: Schema.Struct({ workspace: WorkspaceId, session: SessionId }),
       output: Schema.Union([Opened, WorkspaceNotFound, WorkspaceArchived, SessionInOtherWorkspace]),
     }),
-    sessions: Action.query({
+    sessions: Action.define({
       description:
         "Stream the ids of the sessions in a workspace, in the order they first opened there. The first item is the current list; after a session opens there or is deleted, the next item is the whole new list. A reader that falls behind gets the newest list, not each list in between, and no item equals the one before it. Fails, naming the id, when no workspace has this id.",
       stream: true,
       input: Schema.Struct({ workspace: WorkspaceId }),
       output: Schema.Array(SessionId),
     }),
-    of: Action.query({
+    of: Action.define({
       description:
         "The workspace a session opened in, with its id, name, projects and whether it is archived; null when the session opened in none.",
       input: Schema.Struct({ session: SessionId }),

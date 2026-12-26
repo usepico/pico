@@ -32,7 +32,7 @@ const Archived = Schema.TaggedStruct("Archived", {});
 
 export const SessionsApi = Plugin.api("pico/sessions", {
   actions: {
-    spawn: Action.command({
+    spawn: Action.define({
       description: spawnText.description,
       input: Schema.Struct({
         prompt: Schema.String,
@@ -42,7 +42,7 @@ export const SessionsApi = Plugin.api("pico/sessions", {
       }),
       output: Schema.Union([Spawned, CwdNotFound, ProfilesOff, ProfileNotFound]),
     }),
-    send: Action.command({
+    send: Action.define({
       description: sendText.description,
       timeout: sendTimeout,
       input: Schema.Struct({
@@ -52,12 +52,12 @@ export const SessionsApi = Plugin.api("pico/sessions", {
       }),
       output: Schema.Union([Sent, NotYourChild, Deleted]),
     }),
-    cancel: Action.command({
+    cancel: Action.define({
       description: cancelDescription,
       input: Schema.Struct({ job: JobId }),
       output: Schema.Null,
     }),
-    settled: Action.query({
+    settled: Action.define({
       description:
         'Wait until a session has finished everything a message led to, and answer how it ended. Send the message with pico/loop/send first, then call settled with the seq that send answered. A run that ends with "tests are running" while its job runs is not the end: settled waits for the job, its report and the run that reads the report, and for the same in the session\'s child sessions. Answers Settled with the end of the last run and its reply, the last text the model wrote in that run after it read the message, null when there is none. A session whose last run was interrupted is settled at once, also while its jobs run, and also when that run had not read the message, since no run starts for it then. Answers Archived when the session was archived before it settled and no run was open to interrupt; TimedOut after timeout seconds, stopping nothing, so interrupt the session or cancel its jobs yourself; and NoSession when the session does not exist, is deleted during the call, or a delete of it has started, also one that failed. After a restart, repeat the same send and the same settled: they answer the same as long as the session got no other message.',
       input: Schema.Struct({
@@ -71,7 +71,7 @@ export const SessionsApi = Plugin.api("pico/sessions", {
       }),
       output: Schema.Union([Settled, TimedOut, NoSession, Archived]),
     }),
-    children: Action.query({
+    children: Action.define({
       description:
         "Stream the parent and child of every child session that still exists, ordered by child. The first item is the current list; after a spawn or a child's delete, the next item is the whole new list. A reader that falls behind gets the newest list, not each list in between, and no item equals the one before it.",
       stream: true,

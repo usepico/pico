@@ -8,20 +8,20 @@ import { WorkspaceId } from "@usepico/workspaces/api";
 
 export const ConversationUiApi = Plugin.api("pico/conversation-ui", {
   actions: {
-    outline: Action.query({
+    outline: Action.define({
       description:
         "Stream one session's entries for a client that shows the conversation with its thinking and tool work closed, as arrays in seq order, each seq once: first the stored entries after the seq in after, or all of them without after, up to 1000 in an array and at least one array, which is empty when there are none, then the entries committed since the last array. Two kinds are shortened. The data of a model-result reply is only _tag, content and, when it has some, images, where a thinking part has no text and a call part only its id and name. The data of a tool-result is only call and failed. A field left out is absent, so one that is there and empty is empty in the transcript too. Every other entry, a kind pico/loop does not write included, is as pico/transcript/follow delivers it. Fetch what was left out with details. Ends when the session is deleted, and at once, without an array, when no session has this id. To learn that a session is deleted, use gone.",
       stream: true,
       input: Schema.Struct({ session: SessionId, after: Schema.optionalKey(Seq) }),
       output: Schema.Array(Entry),
     }),
-    details: Action.query({
+    details: Action.define({
       description:
         "Answer the entries of one session with the given seqs in full, in seq order, less native, the copy of a reply that only its model provider reads. A seq the session does not hold is left out of the answer. An entry never changes, so an answer can be kept.",
       input: Schema.Struct({ session: SessionId, seqs: Schema.NonEmptyArray(Seq) }),
       output: Schema.Array(Entry),
     }),
-    gone: Action.query({
+    gone: Action.define({
       description:
         "Stream which of the given sessions no longer exist, for a client that keeps copies of sessions and deletes a copy with its session. The first array holds those already deleted and comes only when there are some; then each array holds those deleted since. Each id comes once. An archived session still exists. A client that was away learns what it missed by sending every id it holds each time it connects.",
       stream: true,

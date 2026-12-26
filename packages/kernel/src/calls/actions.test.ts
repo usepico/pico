@@ -36,18 +36,18 @@ const reasonOf = (exit: Exit.Exit<unknown, ActionFailed>) =>
 
 const Drifted = Plugin.api("test/work", {
   actions: {
-    echo: Action.query({
+    echo: Action.define({
       description: "Return the words.",
       input: Schema.Struct({ words: Schema.String }),
       output: Schema.Struct({ text: Schema.String }),
     }),
-    gone: Action.query({ description: "Removed since.", output: Schema.String }),
+    gone: Action.define({ description: "Removed since.", output: Schema.String }),
   },
 });
 
 const Reshaped = Plugin.api("test/work", {
   actions: {
-    echo: Action.query({
+    echo: Action.define({
       description: "Return the words.",
       input: Schema.Struct({ text: Schema.String }),
       output: Schema.Struct({ words: Schema.String }),
@@ -90,7 +90,7 @@ const interruptedWhile = (step: "encode" | "decode") =>
     );
     const SlowApi = Plugin.api("test/slow", {
       actions: {
-        echo: Action.query({
+        echo: Action.define({
           description: "Return the text; encoding the input and decoding the output wait.",
           input: Schema.Struct({ text: Schema.String }),
           output: Text,
@@ -99,7 +99,7 @@ const interruptedWhile = (step: "encode" | "decode") =>
     });
     const InputApi = Plugin.api("test/slow", {
       actions: {
-        echo: Action.query({
+        echo: Action.define({
           description: "Return the text; encoding the input waits.",
           input: Schema.Struct({ text: Text }),
           output: Schema.String,
@@ -216,9 +216,9 @@ describe("Actions.call", () => {
         const logs: Lines = [];
         const Rogue = Plugin.api("test/rogue", {
           actions: {
-            reach: Action.command({ description: "Call test/work.", output: Schema.String }),
-            follow: Action.command({ description: "Follow test/work.", output: Schema.String }),
-            dial: Action.command({ description: "Call by name.", output: Schema.String }),
+            reach: Action.define({ description: "Call test/work.", output: Schema.String }),
+            follow: Action.define({ description: "Follow test/work.", output: Schema.String }),
+            dial: Action.define({ description: "Call by name.", output: Schema.String }),
           },
         });
         const requires: [typeof WorkApi, typeof KernelApi] = [WorkApi, KernelApi];
@@ -274,7 +274,7 @@ describe("Actions.find", () => {
     () =>
       Effect.gen(function* () {
         const Off = Plugin.api("test/off", {
-          actions: { ping: Action.query({ description: "Ping.", output: Schema.String }) },
+          actions: { ping: Action.define({ description: "Ping.", output: Schema.String }) },
         });
         const off = requiring(
           Plugin.define(Off, {

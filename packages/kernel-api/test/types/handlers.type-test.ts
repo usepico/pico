@@ -85,7 +85,7 @@ export const wrongOutput = Plugin.define(Declared, {
 // A handler gives a timeout per input only when its action's spec fixes none.
 const FixedTimeout = Plugin.api("test/fixed-timeout", {
   actions: {
-    command: Action.command({
+    command: Action.define({
       description: "Answer.",
       timeout: Duration.minutes(30),
       output: Schema.String,
@@ -100,7 +100,7 @@ export const timeoutNextToFixed = Plugin.define(FixedTimeout, {
 declare const maybeTimeout: { readonly timeout?: Duration.Duration };
 const MaybeFixedTimeout = Plugin.api("test/maybe-fixed-timeout", {
   actions: {
-    command: Action.command({ ...maybeTimeout, description: "Answer.", output: Schema.String }),
+    command: Action.define({ ...maybeTimeout, description: "Answer.", output: Schema.String }),
   },
 });
 export const timeoutNextToMaybeFixed = Plugin.define(MaybeFixedTimeout, {
@@ -114,7 +114,7 @@ interface CommandSpec {
 }
 declare const specMaybeTimed: CommandSpec | (CommandSpec & { readonly timeout: Duration.Duration });
 const UnionFixedTimeout = Plugin.api("test/union-fixed-timeout", {
-  actions: { command: Action.command(specMaybeTimed) },
+  actions: { command: Action.define(specMaybeTimed) },
 });
 export const timeoutNextToUnionFixed = Plugin.define(UnionFixedTimeout, {
   setup: () =>
@@ -122,7 +122,7 @@ export const timeoutNextToUnionFixed = Plugin.define(UnionFixedTimeout, {
     Effect.succeed({ command: { ...answersText, timeout: () => Duration.minutes(5) } }),
 });
 
-// A stream query's handler returns an Effect of a Stream and has no timeout; the handler of an
+// A stream action's handler returns an Effect of a Stream and has no timeout; the handler of an
 // action that does not stream returns an Effect of its output.
 export const timeoutOnStreamHandler = Plugin.define(Caller, {
   setup: () =>
@@ -143,7 +143,7 @@ export const streamHandlerForCommand = Plugin.define(Caller, {
 declare const streaming: boolean;
 const MaybeStream = Plugin.api("test/maybe-stream", {
   actions: {
-    query: Action.query({ description: "Answer.", stream: streaming, output: Schema.String }),
+    query: Action.define({ description: "Answer.", stream: streaming, output: Schema.String }),
   },
 });
 export const effectForMaybeStream = Plugin.define(MaybeStream, {
@@ -154,7 +154,7 @@ declare const specMaybeStreaming:
   | { readonly description: string; readonly output: typeof Schema.String }
   | { readonly description: string; readonly output: typeof Schema.String; readonly stream: true };
 const UnionStream = Plugin.api("test/union-stream", {
-  actions: { query: Action.query(specMaybeStreaming) },
+  actions: { query: Action.define(specMaybeStreaming) },
 });
 export const streamForMaybeQuery = Plugin.define(UnionStream, {
   // @ts-expect-error stream handler: a Stream for an action that may not stream
@@ -163,11 +163,11 @@ export const streamForMaybeQuery = Plugin.define(UnionStream, {
 
 // Actions.call and Actions.find take an action that does not stream; Actions.subscribe takes one
 // that does.
-// @ts-expect-error Actions.call: a stream query
+// @ts-expect-error Actions.call: a stream action
 export const callsStream = Actions.call(Declared.actions.stream, {});
-// @ts-expect-error Actions.find: a stream query
+// @ts-expect-error Actions.find: a stream action
 export const findsStream = Actions.find(Declared.actions.stream);
-// @ts-expect-error Actions.subscribe: a query
+// @ts-expect-error Actions.subscribe: an action that does not stream
 export const subscribesQuery = Actions.subscribe(Declared.actions.query, { text: "text" });
 declare const mayStream: AnyAction;
 // @ts-expect-error Actions.call: an action that may stream

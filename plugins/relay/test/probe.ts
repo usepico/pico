@@ -8,23 +8,23 @@ import { ServerApi } from "@usepico/server/api";
 
 export const ProbeApi = Plugin.api("test/probe", {
   actions: {
-    echo: Action.query({
+    echo: Action.define({
       description: "Answers the text it gets.",
       input: Schema.Struct({ text: Schema.String }),
       output: Schema.String,
     }),
-    noise: Action.query({
+    noise: Action.define({
       description:
         "Answers random text of this many bytes, which does not compress below 3/4 of them.",
       input: Schema.Struct({ bytes: Schema.Int }),
       output: Schema.String,
     }),
-    zeros: Action.query({
+    zeros: Action.define({
       description: "Answers this many zeros.",
       input: Schema.Struct({ length: Schema.Int }),
       output: Schema.String,
     }),
-    feed: Action.query({
+    feed: Action.define({
       description: "Streams each text the test publishes.",
       stream: true,
       output: Schema.String,

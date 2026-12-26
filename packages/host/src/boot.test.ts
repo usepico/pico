@@ -23,7 +23,7 @@ import {
 
 const ProbeApi = Plugin.api("test/probe", {
   actions: {
-    paths: Action.query({
+    paths: Action.define({
       description: "Read this plugin's Paths.",
       output: Schema.Array(Schema.String),
     }),

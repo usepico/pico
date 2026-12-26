@@ -23,7 +23,7 @@ import {
 
 const PdfApi = Plugin.api("acme/pdf", {
   actions: {
-    read: Action.query({ description: "Read a PDF.", input: ReaderInput, output: ReaderAnswer }),
+    read: Action.define({ description: "Read a PDF.", input: ReaderInput, output: ReaderAnswer }),
   },
 });
 

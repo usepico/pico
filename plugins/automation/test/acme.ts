@@ -103,7 +103,7 @@ export const tests = Plugin.define(Plugin.api("acme/tests", {}), {
 
 const CiApi = Plugin.api("acme/ci", {
   actions: {
-    head: Action.query({
+    head: Action.define({
       description: "Read the head of a repo.",
       input: Schema.Struct({ repo: Schema.String }),
       output: Schema.String,

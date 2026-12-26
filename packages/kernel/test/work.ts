@@ -7,42 +7,42 @@ import type { Lines } from "./plugins.ts";
 
 export const WorkApi = Plugin.api("test/work", {
   actions: {
-    echo: Action.query({
+    echo: Action.define({
       description: "Return the text.",
       input: Schema.Struct({ text: Schema.String }),
       output: Schema.Struct({ text: Schema.String }),
     }),
-    fail: Action.command({ description: "Fail.", output: Schema.String }),
-    crash: Action.command({ description: "Die.", output: Schema.String }),
-    odd: Action.query({ description: "Return a fraction as an integer.", output: Schema.Int }),
+    fail: Action.define({ description: "Fail.", output: Schema.String }),
+    crash: Action.define({ description: "Die.", output: Schema.String }),
+    odd: Action.define({ description: "Return a fraction as an integer.", output: Schema.Int }),
     // @effect-diagnostics-next-line schemaNumber:off -- this action returns Infinity
-    huge: Action.query({ description: "Return Infinity.", output: Schema.Number }),
-    hold: Action.command({ description: "Run until interrupted.", output: Schema.String }),
-    quit: Action.command({ description: "Interrupt itself.", output: Schema.String }),
-    slow: Action.command({
+    huge: Action.define({ description: "Return Infinity.", output: Schema.Number }),
+    hold: Action.define({ description: "Run until interrupted.", output: Schema.String }),
+    quit: Action.define({ description: "Interrupt itself.", output: Schema.String }),
+    slow: Action.define({
       description: "Run until interrupted, with a timeout of 2 seconds.",
       timeout: Duration.seconds(2),
       output: Schema.String,
     }),
-    paced: Action.command({
+    paced: Action.define({
       description: "Run until interrupted, with a timeout of the given seconds.",
       input: Schema.Struct({ seconds: Schema.Int }),
       output: Schema.String,
     }),
-    fussy: Action.command({
+    fussy: Action.define({
       description: "Throw while it picks its timeout.",
       output: Schema.String,
     }),
-    stubborn: Action.command({
+    stubborn: Action.define({
       description: "Run 5 seconds without interruption.",
       output: Schema.String,
     }),
-    nest: Action.command({
+    nest: Action.define({
       description: "Call itself until left is 0.",
       input: Schema.Struct({ left: Schema.Int }),
       output: Schema.String,
     }),
-    ticks: Action.query({
+    ticks: Action.define({
       description: "Stream 1, 2 and 3 as strings.",
       stream: true,
       output: Schema.FiniteFromString,

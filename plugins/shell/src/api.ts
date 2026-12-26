@@ -9,7 +9,7 @@ import { runText, stopText } from "./model-text.ts";
 
 export const ShellApi = Plugin.api("pico/shell", {
   actions: {
-    run: Action.command({
+    run: Action.define({
       description: runText.description,
       input: Schema.Struct({
         command: Schema.String,
@@ -37,7 +37,7 @@ export const ShellApi = Plugin.api("pico/shell", {
         }),
       ]),
     }),
-    stop: Action.command({
+    stop: Action.define({
       description: stopText.description,
       input: Schema.Struct({ job: JobId }),
       output: Schema.TaggedStruct("Stopped", {}),

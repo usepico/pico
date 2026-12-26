@@ -26,27 +26,27 @@ const Balking = Schema.String.pipe(
 
 export const Broken = Plugin.api("test/broken", {
   actions: {
-    items: Action.query({ description: "Fail.", stream: true, output: Schema.String }),
-    odd: Action.query({
+    items: Action.define({ description: "Fail.", stream: true, output: Schema.String }),
+    odd: Action.define({
       description: "Stream a fraction as an integer.",
       stream: true,
       output: Schema.Int,
     }),
-    crash: Action.query({ description: "Die.", stream: true, output: Schema.String }),
-    leak: Action.query({
+    crash: Action.define({ description: "Die.", stream: true, output: Schema.String }),
+    leak: Action.define({
       description: "Stream one text; closing the setup's scope dies.",
       stream: true,
       output: Schema.String,
     }),
     // @effect-diagnostics-next-line schemaNumber:off -- this action streams NaN
-    nan: Action.query({ description: "Stream NaN.", stream: true, output: Schema.Number }),
-    balk: Action.query({
+    nan: Action.define({ description: "Stream NaN.", stream: true, output: Schema.Number }),
+    balk: Action.define({
       description: "Stream the text; decoding the text interrupts itself.",
       stream: true,
       input: Schema.Struct({ text: Balking }),
       output: Schema.String,
     }),
-    strict: Action.query({
+    strict: Action.define({
       description: "Stream the text; decoding the text dies.",
       stream: true,
       input: Schema.Struct({ text: Crashing }),

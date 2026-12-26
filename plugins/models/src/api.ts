@@ -16,7 +16,7 @@ export { Tool, ToolName } from "./tool.ts";
 
 export const ModelsApi = Plugin.api("pico/models", {
   actions: {
-    check: Action.query({
+    check: Action.define({
       description:
         "Check that a plugin that is on provides a model, without sending a request. Fails, with a message naming why, when no plugin registers the provider, or more than one does, when the provider does not list the model, and when the model does not list the effort.",
       timeout: Duration.minutes(1),
@@ -28,7 +28,7 @@ export const ModelsApi = Plugin.api("pico/models", {
         }),
       }),
     }),
-    list: Action.query({
+    list: Action.define({
       description:
         "List every model pico/models/check accepts, with the efforts it accepts for each, in the order plugins register the providers. A request to a listed model can still answer Rejected, as when its provider has no credentials or the account may not use the model.",
       timeout: Duration.minutes(1),
@@ -40,7 +40,7 @@ export const ModelsApi = Plugin.api("pico/models", {
       }),
       output: Schema.Array(ListedModel),
     }),
-    reply: Action.command({
+    reply: Action.define({
       description:
         "Send one request to a model and answer its reply. A model pico/models/check refuses fails the call before any request, with check's message. messages is the conversation so far: user messages, the model's earlier replies with their native, and tool results. An image part is a reference pico/images/add answered; the request carries the image itself, or a line of text saying why not when pico/images/read fails. cacheKey reaches the provider as its prompt cache key. Answers Error with Transient when a later try may succeed, with after, the milliseconds to wait first when the provider named a wait; Overflow when the messages exceed the model's context window; and Rejected otherwise. Fails with the provider action's message when that action fails. It never retries.",
       timeout: Duration.minutes(10),

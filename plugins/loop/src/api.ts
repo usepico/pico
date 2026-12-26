@@ -50,13 +50,13 @@ const Rendered = Schema.Struct({
 
 export const LoopApi = Plugin.api("pico/loop", {
   actions: {
-    create: Action.command({
+    create: Action.define({
       description:
         "Create a session with an id you choose, its working directory, and the model its runs call, which pico/loop/set-model can change. A model pico/models/check refuses fails the call with check's message and creates nothing. Answers Exists when a session has this id already; that session keeps its model.",
       input: Schema.Struct({ id: SessionId, cwd: Schema.String, model: ModelRef }),
       output: Schema.Union([Created, Exists]),
     }),
-    send: Action.command({
+    send: Action.define({
       description:
         "Send a session a message to act on; for information it only needs to know of, such as a job report, use notify. id is a ULID you choose: sending an id again writes nothing and answers Duplicate with the first input's seq. images are references pico/images/add answered for this session, which the model sees after the text; a reference of another session fails the call and writes nothing. The input starts a run, or the open run reads it in its next model request, or a new run starts for it when the open run ends first, unless it ended Interrupted; it unarchives an archived session. Answers Sent once the input is written, without waiting for the run, and NoSession when the session does not exist or a delete of it has started, also one that failed.",
       timeout: Duration.minutes(2),
@@ -68,39 +68,39 @@ export const LoopApi = Plugin.api("pico/loop", {
       }),
       output: Schema.Union([Sent, Duplicate, NoSession]),
     }),
-    notify: Action.command({
+    notify: Action.define({
       description:
         "Send a session information from your plugin that it only needs to know of, such as a job report; for a message to act on, use send. The model reads the text after a first line [from <your plugin's name>]. notify and send share ids: sending an id either one wrote answers Duplicate with the first input's seq. The notice does not interrupt an open run, which reads it after the current reply's tool results; otherwise it starts a run, except while the session is archived or its last run ended Interrupted with none since: then it answers Held, starts no run, and the next run reads it. Answers Sent once the input is written, without waiting for the run.",
       input: Schema.Struct({ session: SessionId, id: InputId, text: Schema.String }),
       output: Schema.Union([Sent, Held, Duplicate, NoSession]),
     }),
-    model: Action.query({
+    model: Action.define({
       description:
         "Answer the model a session's runs call, as pico/loop/create or the newest pico/loop/set-model stored it.",
       input: Schema.Struct({ session: SessionId }),
       output: Schema.Union([SessionModel, NoSession]),
     }),
-    "set-model": Action.command({
+    "set-model": Action.define({
       description:
         "Change the model a session's runs call. It takes effect at the next model request, also in an open run, and that request carries the conversation so far; a request already being prepared or sent keeps its model, and its reply stays. A run waiting to retry waits as long as before and counts its earlier attempts, then sends the retry to the new model. model replaces the old one whole: an effort left out is not kept. Starts no run and leaves an archived session archived. A model pico/models/check refuses fails the call with check's message and changes nothing. Answers Set with the seq of the entry that stores the model; Unchanged, writing nothing, when the session has this model with this effort already; and NoSession when the session does not exist, has no model, or a delete of it has started, also one that failed.",
       input: Schema.Struct({ session: SessionId, model: ModelRef }),
       output: Schema.Union([Set, Unchanged, NoSession]),
     }),
-    render: Action.query({
+    render: Action.define({
       description:
         "Render the model request the session would send now, through the request hook, and answer it without sending it or writing an entry; the hook's handlers still do what they do for every request, such as reading files. through is the cutoff: the hook gets the session's entries up to that seq, and while a tool call of the open run has no result yet, only those that call's request got. A request that keeps model, system, tools and cacheKey and appends to messages starts with the same prompt, so a provider's prompt cache can reuse it.",
       timeout: Duration.seconds(30),
       input: Schema.Struct({ session: SessionId }),
       output: Schema.Union([Rendered, NoSession]),
     }),
-    "plugins-on": Action.query({
+    "plugins-on": Action.define({
       description:
         'Answer the plugins that are on for a session now: every plugin that is on in pico, less those the plugins hook takes out. For an action that runs a hook of its own on behalf of a session, as pico/tools/run and pico/files/read do: pass the list to Hooks.run as plugins. A handler that finds plugins in its hook\'s value, as in the request, tool-call and expose hooks, passes that instead, since the list may change between two reads. Fails when a handler of the plugins hook fails; fail too then, since going on with "all" turns every plugin back on for the session.',
       timeout: Duration.seconds(15),
       input: Schema.Struct({ session: SessionId }),
       output: Schema.Array(PluginName),
     }),
-    "await-input": Action.query({
+    "await-input": Action.define({
       description:
         "Wait for an input to the session, sent with send or notify. Answers Arrived with the seq of the oldest input that no model request with a reply has read, or that came in during the call, at once when one exists. Answers TimedOut when none comes in within timeout seconds. The answer carries no text; the model reads the input as a message of the session.",
       input: Schema.Struct({
@@ -109,13 +109,13 @@ export const LoopApi = Plugin.api("pico/loop", {
       }),
       output: Schema.Union([Arrived, TimedOut, NoSession]),
     }),
-    interrupt: Action.command({
+    interrupt: Action.define({
       description:
         "Stop the session's open run: end it as Interrupted and cancel its model request. A reply the reply hook still works on is written first, without images. Answers Idle, changing nothing, when no run is open. No input sent during the stopped run and no later notice starts a run; the next send does.",
       input: Schema.Struct({ session: SessionId }),
       output: Schema.Union([Interrupted, Idle]),
     }),
-    archive: Action.command({
+    archive: Action.define({
       description:
         "Set whether a session is archived. Archiving ends the open run as Interrupted; unarchiving starts no run. A change writes an archive entry and runs the archived hook. With unchangedSince, archive writes nothing when the session has an archive entry with a higher seq, so a plugin acting on an older change does not undo a newer one. Answers Unchanged, writing nothing, when the session already is in that state or changed after unchangedSince, and NoSession when the session does not exist or a delete of it has started, also one that failed.",
       timeout: Duration.minutes(2),
@@ -126,7 +126,7 @@ export const LoopApi = Plugin.api("pico/loop", {
       }),
       output: Schema.Union([Archived, Unchanged, NoSession]),
     }),
-    delete: Action.command({
+    delete: Action.define({
       description:
         "Delete an archived session with all its entries, after the deleted hook lets each plugin delete what it keeps for the session. The delete goes on when its caller stops waiting, and a second delete of the session waits for it and answers the same. When a plugin's cleanup fails, the call fails naming the plugin and keeps the session; delete again to retry every cleanup, or turn that plugin off to delete without it. Answers NotArchived, deleting nothing, when the session is not archived.",
       timeout: Duration.minutes(2),

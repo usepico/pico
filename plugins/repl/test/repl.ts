@@ -33,28 +33,28 @@ const I1 = InputId.make("01KDVDNAZ9GMVY4WD7SY5WWXHK");
 
 export const ProbeApi = Plugin.api("acme/probe", {
   actions: {
-    wait: Action.command({
+    wait: Action.define({
       description: "Wait some milliseconds.",
       timeout: Duration.minutes(1),
       input: Schema.Struct({ ms: Schema.Int }),
       output: Schema.Struct({ waited: Schema.Int }),
     }),
-    where: Action.command({
+    where: Action.define({
       description: "Tell where it was called from.",
       input: Schema.Struct({ cwd: Schema.String, session: Schema.String }),
       output: Schema.Struct({ cwd: Schema.String, session: Schema.String }),
     }),
-    note: Action.command({
+    note: Action.define({
       description: "Keep a note about the printer.",
       input: Schema.Struct({ text: Schema.String }),
       output: Schema.Struct({ kept: Schema.String }),
     }),
-    hang: Action.command({
+    hang: Action.define({
       description: "Wait until stopped.",
       timeout: Duration.minutes(5),
       output: Schema.String,
     }),
-    hold: Action.command({
+    hold: Action.define({
       description: "Wait until released, even when stopped.",
       timeout: Duration.minutes(5),
       output: Schema.String,
@@ -136,7 +136,7 @@ export const probePlugin = Effect.gen(function* () {
 
 const AliasApi = Plugin.api("acme/alias", {
   actions: {
-    repl: Action.command({ description: "Read eval print.", output: Schema.String }),
+    repl: Action.define({ description: "Read eval print.", output: Schema.String }),
   },
 });
 

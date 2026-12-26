@@ -2,7 +2,7 @@ import type * as Effect from "effect/Effect";
 import * as Formatter from "effect/Formatter";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
-import type { ActionDef, ActionKind, AnyAction, Handler, UnboundAction } from "./action.ts";
+import type { ActionDef, AnyAction, Handler, UnboundAction } from "./action.ts";
 import type { HookDef, UnboundHook } from "./hooks.ts";
 import { EmptyObject } from "./empty-object.ts";
 import type { Kernel } from "./kernel.ts";
@@ -27,9 +27,7 @@ interface AnyPluginApi {
 }
 
 type BindAction<U, Name extends string, K extends string> =
-  U extends UnboundAction<infer Kind extends ActionKind, infer S>
-    ? ActionDef<`${Name}/${K}`, Name, Kind, S>
-    : never;
+  U extends UnboundAction<infer S> ? ActionDef<`${Name}/${K}`, Name, S> : never;
 
 type KeyCheck<R> = [IsUnion<R>] extends [true]
   ? Invalid<"one map, not a choice between maps">
@@ -82,7 +80,7 @@ const keywordsOf = (root: object): string => {
   return keywords.length === 0 ? "no keywords" : keywords.join(", ");
 };
 
-const bindAction = (plugin: PluginName, key: string, { kind, spec }: UnboundAction): AnyAction => {
+const bindAction = (plugin: PluginName, key: string, { spec }: UnboundAction): AnyAction => {
   const name = ActionName.make(`${plugin}/${key}`);
   const input = spec.input ?? EmptyObject;
   const root = Schema.toJsonSchemaDocument(input, { onExcessProperty: "error" }).schema;
@@ -94,7 +92,6 @@ const bindAction = (plugin: PluginName, key: string, { kind, spec }: UnboundActi
   return {
     name,
     plugin,
-    kind,
     description: spec.description,
     input,
     output: spec.output,

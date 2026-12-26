@@ -6,7 +6,7 @@ import { maxTimeout, replText } from "./model-text.ts";
 
 export const ReplApi = Plugin.api("pico/repl", {
   actions: {
-    run: Action.command({
+    run: Action.define({
       description: replText.description,
       timeout: Duration.hours(1),
       input: Schema.Struct({

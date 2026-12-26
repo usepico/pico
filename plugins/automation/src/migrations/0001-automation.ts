@@ -6,7 +6,7 @@ export default Effect.gen(function* () {
   yield* sql`CREATE TABLE executions (
   id TEXT PRIMARY KEY,
   automation TEXT NOT NULL,
-  parent TEXT REFERENCES executions (id),
+  parent TEXT REFERENCES executions (id) ON DELETE SET NULL,
   compensates INTEGER NOT NULL,
   payload TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'running'
@@ -20,8 +20,14 @@ export default Effect.gen(function* () {
   yield* sql`CREATE INDEX executions_automation ON executions (automation)`;
   yield* sql`CREATE INDEX executions_parent ON executions (parent)`;
   yield* sql`CREATE INDEX executions_running ON executions (automation) WHERE status = 'running'`;
+  yield* sql`CREATE TABLE uses (
+  user TEXT NOT NULL REFERENCES executions (id) ON DELETE CASCADE,
+  used TEXT NOT NULL REFERENCES executions (id) ON DELETE CASCADE,
+  PRIMARY KEY (user, used)
+) STRICT, WITHOUT ROWID`;
+  yield* sql`CREATE INDEX uses_used ON uses (used)`;
   yield* sql`CREATE TABLE steps (
-  execution TEXT NOT NULL REFERENCES executions (id),
+  execution TEXT NOT NULL REFERENCES executions (id) ON DELETE CASCADE,
   name TEXT NOT NULL,
   attempt INTEGER NOT NULL,
   status TEXT NOT NULL DEFAULT 'running'
@@ -32,8 +38,18 @@ export default Effect.gen(function* () {
   ended INTEGER,
   UNIQUE (execution, name, attempt)
 ) STRICT`;
+  yield* sql`CREATE TABLE log (
+  seq INTEGER PRIMARY KEY,
+  execution TEXT NOT NULL REFERENCES executions (id) ON DELETE CASCADE,
+  at INTEGER NOT NULL,
+  level TEXT NOT NULL,
+  step TEXT,
+  attempt INTEGER,
+  text TEXT NOT NULL
+) STRICT`;
+  yield* sql`CREATE INDEX log_execution ON log (execution)`;
   yield* sql`CREATE TABLE slots (
-  execution TEXT NOT NULL REFERENCES executions (id),
+  execution TEXT NOT NULL REFERENCES executions (id) ON DELETE CASCADE,
   name TEXT NOT NULL,
   attempt INTEGER NOT NULL,
   "group" TEXT NOT NULL,
@@ -43,4 +59,8 @@ export default Effect.gen(function* () {
   UNIQUE (execution, name)
 ) STRICT`;
   yield* sql`CREATE TABLE crons (automation TEXT PRIMARY KEY, due INTEGER NOT NULL) STRICT`;
+  yield* sql`CREATE TABLE retention (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  newest_deleted INTEGER NOT NULL
+) STRICT`;
 });

@@ -49,10 +49,12 @@ const begin = (store: Store, { id, automation, payload }: Start) =>
     return (yield* store.isStopped(id)) ? yield* interrupt(id) : answer;
   });
 
-export type Answer = Exclude<
-  Effect.Success<ReturnType<typeof begin>>,
-  { readonly _tag: "NotFound" }
->;
+export type Answer = Effect.Success<ReturnType<typeof begin>>;
+
+const isRunning = ({ id, session }: Start) =>
+  Effect.map(Actions.call(JobsApi.actions.list, { session }, options), ({ jobs }) =>
+    jobs.some((job) => job.id === id && job.state === "running"),
+  );
 
 export const keeper = (store: Store) => {
   const ended = (id: JobId) =>
@@ -70,7 +72,9 @@ export const keeper = (store: Store) => {
     const { id, session, automation } = start;
     return Effect.gen(function* () {
       const answer = yield* retried(begin(store, start));
-      if (answer._tag === "NotFound") return yield* retried(store.remove(id));
+      // Stopped before its execution began, or its execution was deleted after its job was cancelled.
+      if (answer._tag === "NotFound" && !(yield* retried(isRunning(start))))
+        return yield* retried(store.remove(id));
       if (answer._tag === "NoAutomation" || answer._tag === "InvalidPayload") {
         yield* retried(store.remove(id));
         yield* Deferred.succeed(answered, answer);

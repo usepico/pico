@@ -78,16 +78,16 @@ catcher = { test = 'plugins/automation/src/interrupt.test.ts', title = 'a child 
 
 [[mutant]]
 id = 'automation: an interrupted parent starts a child'
-file = 'plugins/automation/src/engine.ts'
-find = 'store.insert(execution, compensating ? null : parent.executionId)'
-replace = 'store.insert(execution, null)'
+file = 'plugins/automation/src/store.ts'
+find = 'AND interrupting = 1 AND ${Number(child.compensates)} = 0'
+replace = 'AND 0'
 catcher = { test = 'plugins/automation/src/recovery.test.ts', title = 'ends interrupted without a step or a child when it was interrupted by then' }
 
 [[mutant]]
 id = 'automation: a compensation of an interrupted execution starts no child'
-file = 'plugins/automation/src/engine.ts'
-find = 'store.insert(execution, compensating ? null : parent.executionId)'
-replace = 'store.insert(execution, parent.executionId)'
+file = 'plugins/automation/src/store.ts'
+find = 'AND interrupting = 1 AND ${Number(child.compensates)} = 0'
+replace = 'AND interrupting = 1'
 catcher = { test = 'plugins/automation/src/interrupt.test.ts', title = 'a compensation that runs a child finishes it, also when an interrupt comes again' }
 
 [[mutant]]
@@ -382,8 +382,8 @@ catcher = { test = 'plugins/automation/src/recovery.test.ts', title = 'goes on o
 [[mutant]]
 id = 'automation: an end that could not be recorded is lost'
 file = 'plugins/automation/src/engine.ts'
-find = 'yield* freeing(store.end(id, end, at));'
-replace = 'yield* store.end(id, end, at);'
+find = 'yield* freeing(record);'
+replace = 'yield* record;'
 catcher = { test = 'plugins/automation/src/recovery.test.ts', title = 'goes on once it can save its end' }
 
 [[mutant]]
@@ -484,8 +484,8 @@ catcher = { test = 'plugins/automation/src/recovery.test.ts', title = "goes on o
 [[mutant]]
 id = 'automation: a wait for the database in a run does not name the execution'
 file = 'plugins/automation/src/engine.ts'
-find = 'Effect.annotateLogs(run(payload, id), "execution", id)'
-replace = 'run(payload, id)'
+find = 'Effect.annotateLogs(log.ofBody(id, run(payload, id)), "execution", id)'
+replace = 'log.ofBody(id, run(payload, id))'
 catcher = { test = 'plugins/automation/src/recovery.test.ts', title = "goes on once it can read whether it was interrupted; an action fails meanwhile" }
 
 [[mutant]]

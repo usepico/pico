@@ -1,0 +1,144 @@
+select = ['plugins/automation/**', '!plugins/automation/test/mutants/**']
+
+[[mutant]]
+id = 'automation: what a body logs is lost, since its plugin sets the loggers'
+file = 'plugins/automation/src/api.ts'
+find = 'Context.omit(Logger.CurrentLoggers)(services)'
+replace = 'services'
+catcher = { test = 'plugins/automation/src/log/log.test.ts', title = 'has the lines of parallel branches, of each attempt and of a compensation, and none of an action or of another plugin' }
+
+[[mutant]]
+id = 'automation: a body that runs again logs twice'
+file = 'plugins/automation/src/log/log.ts'
+find = 'step: null, attempt: null, kept }'
+replace = 'step: null, attempt: null, kept: new Map() }'
+catcher = { test = 'plugins/automation/src/log/log.test.ts', title = 'is kept once in its order, with its time and its step, also when the body runs again after a sleep' }
+
+[[mutant]]
+id = 'automation: two equal lines of a body count as one'
+file = 'plugins/automation/src/log/log.ts'
+find = '(counts.get(key) ?? 0) + 1'
+replace = '1'
+catcher = { test = 'plugins/automation/src/log/log.test.ts', title = 'has the lines of parallel branches, of each attempt and of a compensation, and none of an action or of another plugin' }
+
+[[mutant]]
+id = 'automation: a line of a step counts as one of the body'
+file = 'plugins/automation/src/engine.ts'
+find = 'log.ofStep(key, activity.executeEncoded)'
+replace = 'activity.executeEncoded'
+catcher = { test = 'plugins/automation/src/log/log.test.ts', title = 'is kept once in its order, with its time and its step, also when the body runs again after a sleep' }
+
+[[mutant]]
+id = 'automation: a step is saved before its lines'
+file = 'plugins/automation/src/cluster.ts'
+find = 'Effect.andThen(before, retried(Effect.orDie(storage.saveReply(reply))))'
+replace = 'retried(Effect.orDie(storage.saveReply(reply)))'
+catcher = { test = 'plugins/automation/src/log/log.test.ts', title = 'is kept once in its order, with its time and its step, also when the body runs again after a sleep' }
+
+[[mutant]]
+id = 'automation: the end of an execution is saved before its lines'
+file = 'plugins/automation/src/engine.ts'
+find = 'const record = log.save.pipe('
+replace = 'const record = Effect.void.pipe('
+catcher = { test = 'plugins/automation/src/log/log.test.ts', title = 'has them by the time its end is saved' }
+
+[[mutant]]
+id = 'automation: a stop of pico loses the lines that wait to be saved'
+file = 'plugins/automation/src/log/log.ts'
+find = 'yield* Effect.addFinalizer(() => save);'
+replace = ''
+catcher = { test = 'plugins/automation/src/log/log.test.ts', title = 'has the last line before a stop of pico, also one of a fiber it left behind' }
+
+[[mutant]]
+id = 'automation: lines that could not be saved are lost'
+file = 'plugins/automation/src/log/log.ts'
+find = 'const lines = [...waiting];'
+replace = 'const lines = waiting.splice(0);'
+catcher = { test = 'plugins/automation/src/log/log.test.ts', title = 'ends as it would, and they are there once they can be saved' }
+
+[[mutant]]
+id = 'automation: a body that runs again logs twice while its lines wait to be saved'
+file = 'plugins/automation/src/log/log.ts'
+find = '...waiting.filter((line) => line.execution === execution && line.step === null),'
+replace = ''
+catcher = { test = 'plugins/automation/src/log/log.test.ts', title = 'ends as it would, and they are there once they can be saved' }
+
+[[mutant]]
+id = 'automation: waiting lines are saved only with the next result'
+file = 'plugins/automation/src/log/log.ts'
+find = 'yield* Effect.forkScoped(Effect.forever(Effect.andThen(Effect.sleep("1 second"), save)));'
+replace = ''
+catcher = { test = 'plugins/automation/src/log/log.test.ts', title = 'ends as it would, and they are there once they can be saved' }
+
+[[mutant]]
+id = 'automation: a line has no end'
+file = 'plugins/automation/src/log/log.ts'
+find = 'if (text.length <= lineLimit) return text;'
+replace = 'return text;'
+catcher = { test = 'plugins/automation/src/log/log.test.ts', title = 'cuts a line after 10,000 characters and says how many are missing' }
+
+[[mutant]]
+id = 'automation: a line is cut inside a character'
+file = 'plugins/automation/src/log/log.ts'
+find = '? lineLimit - 1 : lineLimit'
+replace = '? lineLimit : lineLimit'
+catcher = { test = 'plugins/automation/src/log/log.test.ts', title = 'cuts a line after 10,000 characters and says how many are missing' }
+
+[[mutant]]
+id = 'automation: a line has no cause'
+file = 'plugins/automation/src/log/log.ts'
+find = 'if (cause.reasons.length === 0) return cut(said);'
+replace = 'return cut(said);'
+catcher = { test = 'plugins/automation/src/log/log.test.ts', title = 'has the lines of parallel branches, of each attempt and of a compensation, and none of an action or of another plugin' }
+
+[[mutant]]
+id = 'automation: the log of an execution has a warning of pico/automation'
+file = 'plugins/automation/src/retried.ts'
+find = 'Effect.provideService(Source, undefined),'
+replace = ''
+catcher = { test = 'plugins/automation/src/log/log.test.ts', title = 'has no line of pico/automation about its own database' }
+
+[[mutant]]
+id = 'automation: a page of the log never says there is more'
+file = 'plugins/automation/src/index.ts'
+find = 'store.log(execution, after, limit + 1)'
+replace = 'store.log(execution, after, limit)'
+catcher = { test = 'plugins/automation/src/log/log.test.ts', title = 'is read in pages after a seq' }
+
+[[mutant]]
+id = 'automation: a page of the log begins with the line before it'
+file = 'plugins/automation/src/log/store.ts'
+find = 'AND seq > ${after} ORDER BY seq'
+replace = 'AND seq >= ${after} ORDER BY seq'
+catcher = { test = 'plugins/automation/src/log/log.test.ts', title = 'is read in pages after a seq' }
+
+[[mutant]]
+id = 'automation: a fiber of a deleted execution stops the log of all'
+file = 'plugins/automation/src/log/store.ts'
+find = '''
+          SELECT id, ${at}, ${level}, ${step}, ${attempt}, ${text}
+          FROM executions WHERE id = ${execution}
+'''
+replace = '          VALUES (${execution}, ${at}, ${level}, ${step}, ${attempt}, ${text})'
+catcher = { test = 'plugins/automation/src/retention/retention.test.ts', title = 'does not keep the lines of the others from being saved' }
+
+[[mutant]]
+id = 'automation: lines wait without end while they cannot be saved'
+file = 'plugins/automation/src/log/log.ts'
+find = 'waiting.length < waitingLimit'
+replace = 'waiting.length < Infinity'
+catcher = { test = 'plugins/automation/src/log/log.test.ts', title = '''has the first 10,000 that waited, and pico's log says how many were dropped''' }
+
+[[mutant]]
+id = 'automation: lines are dropped without a word'
+file = 'plugins/automation/src/log/log.ts'
+find = 'Effect.andThen(reportDropped),'
+replace = ''
+catcher = { test = 'plugins/automation/src/log/log.test.ts', title = '''has the first 10,000 that waited, and pico's log says how many were dropped''' }
+
+[[mutant]]
+id = 'automation: a body whose lines cannot be read logs them again'
+file = 'plugins/automation/src/log/log.ts'
+find = 'turn.withPermits(1), retried);'
+replace = 'turn.withPermits(1), Effect.catchCause(() => Effect.succeed(new Map<string, number>())));'
+catcher = { test = 'plugins/automation/src/log/log.test.ts', title = 'has no line twice when its body runs again while they cannot be read' }

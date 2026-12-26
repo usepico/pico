@@ -10,14 +10,16 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as ClusterWorkflowEngine from "effect/cluster/ClusterWorkflowEngine";
+import * as MessageStorage from "effect/cluster/MessageStorage";
 import type * as SqlClient from "effect/sql/SqlClient";
 import * as Activity from "effect/workflow/Activity";
 import * as DurableClock from "effect/workflow/DurableClock";
 import * as Workflow from "effect/workflow/Workflow";
 import * as WorkflowEngine from "effect/workflow/WorkflowEngine";
-import { cluster } from "./cluster.ts";
+import { cluster, messagesIn } from "./cluster.ts";
 import { encode, endOf } from "./end.ts";
 import { openLine } from "./line.ts";
+import { openLog } from "./log/log.ts";
 import type { AnyWorkflow, PlainSchema, Registration } from "./registration.ts";
 import { retriedIn } from "./retried.ts";
 import { Slots } from "./slots.ts";
@@ -71,8 +73,11 @@ export const openEngine = (
 
     const retried = retriedIn(scope);
     const { slot, freeing } = openLine(scope, store, retried, groups, [...registrations.keys()]);
-    const services = yield* Layer.build(cluster(sql, retried));
+    // Opened before the cluster, so that it closes after it, once the last lines are logged.
+    const log = yield* openLog(store, retried);
+    const services = yield* Layer.build(cluster(sql, retried, log.save));
     const effect = Context.get(services, WorkflowEngine.WorkflowEngine);
+    const messages = messagesIn(Context.get(services, MessageStorage.MessageStorage));
     // Closed in parallel, so that a stop waits for the steps of all workflows at once.
     const workflows = yield* Scope.fork(scope, "parallel");
 
@@ -138,7 +143,12 @@ export const openEngine = (
           }).pipe(Effect.exit);
           const end = yield* endOf(workflow.successSchema, workflow.errorSchema, exit);
           const at = yield* Clock.currentTimeMillis;
-          yield* freeing(store.end(id, end, at));
+          // A clock that lost a race would still go off, and wake an execution that may be deleted by then.
+          const record = log.save.pipe(
+            Effect.andThen(Effect.orDie(messages.clearClocks(id))),
+            Effect.andThen(store.end(id, end, at)),
+          );
+          yield* freeing(record);
         }).pipe(Effect.annotateLogs("execution", id)),
       );
 
@@ -169,7 +179,7 @@ export const openEngine = (
           started: yield* Clock.currentTimeMillis,
         };
         yield* holdPlace(workflow._tag);
-        const save = store.insert(execution, compensating ? null : parent.executionId);
+        const save = store.insertChild(execution, parent.executionId);
         const isSaved = yield* retried(
           Effect.gen(function* () {
             return (
@@ -241,7 +251,7 @@ export const openEngine = (
           executeEncoded: Effect.flatMap(WorkflowEngine.WorkflowInstance, (own) =>
             Scope.addFinalizer(own.scope, idle.open).pipe(
               Effect.andThen(idle.close),
-              Effect.andThen(activity.executeEncoded),
+              Effect.andThen(log.ofStep(key, activity.executeEncoded)),
               Effect.onExit((exit) =>
                 own.suspended || (Exit.isFailure(exit) && suspendsOnFailure(own))
                   ? idle.open
@@ -279,7 +289,9 @@ export const openEngine = (
     for (const { automation } of executions) yield* holdPlace(automation);
     for (const { workflow, run } of registrations.values())
       yield* effect
-        .register(workflow, (payload, id) => Effect.annotateLogs(run(payload, id), "execution", id))
+        .register(workflow, (payload, id) =>
+          Effect.annotateLogs(log.ofBody(id, run(payload, id)), "execution", id),
+        )
         .pipe(
           Effect.provideService(WorkflowEngine.WorkflowEngine, recording),
           Effect.provideService(Slots, { slot }),
@@ -293,6 +305,8 @@ export const openEngine = (
 
     return {
       begin,
+      remove: (execution: Open, cutoff: number) =>
+        store.remove(execution.id, cutoff, messages.clearAll(execution)),
       interrupt: (executions: ReadonlyArray<Open>) =>
         fork(
           Effect.forEach(

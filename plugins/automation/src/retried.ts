@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import type * as Scope from "effect/Scope";
 import * as ClusterError from "effect/cluster/ClusterError";
 import * as SqlError from "effect/sql/SqlError";
+import { Source } from "./log/log.ts";
 
 export type Retried = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
 
@@ -25,7 +26,9 @@ export const retriedIn =
     ).pipe(Effect.andThen(Effect.catchCauseIf(effect, isStorageFailure, () => again)));
     return Effect.catchCauseIf(effect, isStorageFailure, (cause) =>
       Effect.andThen(
-        Effect.logWarning("pico/automation cannot use its database, retrying", cause),
+        Effect.logWarning("pico/automation cannot use its database, retrying", cause).pipe(
+          Effect.provideService(Source, undefined),
+        ),
         again,
       ),
     );

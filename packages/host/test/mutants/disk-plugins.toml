@@ -335,3 +335,17 @@ file = 'packages/host/src/own-plugins.ts'
 find = 'switched === undefined ? imported(main)'
 replace = 'true ? imported(main)'
 catcher = { test = 'packages/host/src/own-plugins.test.ts', title = 'are not imported when pico.toml turns them off' }
+
+[[mutant]]
+id = "host: pico's own plugin keeps its plugin name while pico.toml turns it off"
+file = 'packages/host/src/installed/disk-plugins.ts'
+find = 'if (owner !== undefined)'
+replace = 'if (owner !== undefined || off.length > 0)'
+catcher = { test = 'packages/host/src/own-plugins.test.ts', title = "keep their plugin name only while they are on: another package's plugin of that name loads while pico's own is off, here off" }
+
+[[mutant]]
+id = "host: a plugin takes the plugin name of one of pico's own that is on"
+file = 'packages/host/src/installed/disk-plugins.ts'
+find = 'if (owner !== undefined)'
+replace = 'if (false)'
+catcher = { test = 'packages/host/src/own-plugins.test.ts', title = "keep their plugin name only while they are on: another package's plugin of that name loads while pico's own is off, here on" }

@@ -43,6 +43,7 @@ const Message = UiSchema.TaggedEnum({
   Chose: { folder: Schema.NullOr(Schema.String) },
   FailedChoose: { reason: Schema.String },
   Submitted: {},
+  HeldEnter: {},
   Created: { workspace: WorkspaceId },
   FailedCreate: { why: Schema.String },
   RequestedClose: {},
@@ -130,6 +131,7 @@ const viewOver = (dialog: FolderDialog | null) => {
           ),
         );
       },
+      HeldEnter: ($) => $.model,
       Created: ($, { workspace }) => $.evolve({ end: NewWorkspaceEvent.Created({ workspace }) }),
       FailedCreate: ($, { why }) => $.evolve({ attempt: Attempt.NotCreated({ why }) }),
       RequestedClose: ($) =>
@@ -178,6 +180,13 @@ const viewOver = (dialog: FolderDialog | null) => {
                     .class(styles.form)
                     .attr("novalidate", "")
                     .on("submit", Message.Submitted())
+                    // The browser repeats the press of a key that stays down.
+                    .on(
+                      "keydown",
+                      ({ key, repeat }) =>
+                        key === "Enter" && repeat ? Message.HeldEnter() : undefined,
+                      { preventDefault: true },
+                    )
                     .children(
                       h.label.attr("for", h.id("folder")).children("Folder (optional)"),
                       h.div.class(styles.row).children(

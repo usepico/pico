@@ -316,6 +316,48 @@ layer(Layer.mergeAll(BuiltTestApp.layer, FirstParty.layer), {
   );
 
   it.effect(
+    "is made again after a lost answer only by a new press: an Enter that stays down in a field or on Create acts once",
+    () =>
+      Effect.gen(function* () {
+        const { home } = yield* twoWorkspaces;
+        const window = yield* launch(home.home, yield* tempDir);
+        const between = yield* betweenPico(window);
+        yield* showSidebarTree(window);
+        yield* pressNew(window);
+        const { form, name, create } = formIn(window);
+        const { keyboard } = window.page;
+        // A second down without an up is what the browser sends for a key that stays down.
+        const enterDown = promise(() => keyboard.down("Enter"));
+        let made = (yield* workspacesOf(home.home)).length;
+        for (const focused of [name, create]) {
+          yield* openForm(window, "menu");
+          yield* fill(window, { folder: "/a/shop" });
+          yield* between.cutAfter("pico/workspaces/create");
+          yield* promise(() => focused.focus());
+          yield* enterDown;
+          yield* settled(
+            Effect.andThen(enterDown, alertsIn(window)),
+            (alerts) => alerts.length === 1,
+          );
+          yield* settled(statusOf(window), (status) => status === "Connected");
+          made += 1;
+          yield* settled(rowsOf(window), (rows) => rows.length === made);
+          for (let nth = 0; nth < 10; nth += 1) yield* enterDown;
+          yield* Effect.sleep("500 millis");
+          expect(yield* workspacesOf(home.home)).toHaveLength(made);
+          expect((yield* alertsIn(window))[0]).toMatch(/^pico did not answer/u);
+
+          yield* promise(() => keyboard.up("Enter"));
+          yield* promise(() => keyboard.press("Enter"));
+          yield* promise(() => form.waitFor({ state: "hidden" }));
+          made += 1;
+          expect(yield* workspacesOf(home.home)).toHaveLength(made);
+        }
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
     "gives its folder dialog to the page alone, not to a frame in it",
     () =>
       Effect.gen(function* () {

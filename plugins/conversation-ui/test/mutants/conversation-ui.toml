@@ -1009,3 +1009,10 @@ file = 'plugins/conversation-ui/src/ui/workspaces.ts'
 find = 'list: listed ? list : early.reduce(withMade, list),'
 replace = 'list: listed ? list : early.slice(0, 0).reduce(withMade, list),'
 catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = "keeps the workspaces that the device kept while pico has sent no list yet, and adds the one it made to pico's first" }
+
+[[mutant]]
+id = 'conversation-ui: an Enter that stays down makes a second workspace after a lost answer'
+file = 'plugins/conversation-ui/src/ui/new-workspace.ts'
+find = 'key === "Enter" && repeat ? Message.HeldEnter() : undefined'
+replace = 'key === "Escape" && repeat ? Message.HeldEnter() : undefined'
+catcher = { test = 'plugins/ui/desktop/src/new-workspace.large.test.ts', harness = 'vitest-large', title = 'is made again after a lost answer only by a new press: an Enter that stays down in a field or on Create acts once' }

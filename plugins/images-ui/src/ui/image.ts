@@ -39,7 +39,7 @@ const statesOf = ({ session, hash }: ImageRef) =>
         }),
       );
       const url = yield* Effect.acquireRelease(
-        Effect.sync(() => URL.createObjectURL(new Blob([data], { type: mime }))),
+        Effect.sync(() => URL.createObjectURL(new Blob([new Uint8Array(data)], { type: mime }))),
         (made) => Effect.sync(() => URL.revokeObjectURL(made)),
       );
       yield* Queue.offer(states, State.Loaded({ url }));

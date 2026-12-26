@@ -22,12 +22,15 @@ const typecheck = (files: Record<string, string>) => {
     "package.json",
     "tsconfig.base.json",
     "tsconfig.json",
+    "tsconfig.ui.json",
     ...apps.map((app) => `${app}/tsconfig.json`),
   ])
     copyFileSync(join(repo, config), join(root, config));
   symlinkSync(join(repo, "node_modules"), join(root, "node_modules"));
   // tsc fails a project that has no files.
-  const empty = Object.fromEntries(apps.map((app) => [`${app}/src/empty.ts`, "export {};\n"]));
+  const empty = Object.fromEntries(
+    [...apps, "plugins/empty-ui"].map((dir) => [`${dir}/src/empty.ts`, "export {};\n"]),
+  );
   const all = { ...empty, ...files };
   for (const [path, text] of Object.entries(all)) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
@@ -159,3 +162,11 @@ it("typechecks .tsx files", () => {
     }),
   ).toEqual({ passed: false, errors: ["packages/kernel/src/view.tsx:1 TS2322"] });
 }, 30_000);
+
+it("checks a UI plugin with the browser's types, as pico checks a user's when it starts", () => {
+  const drawing = (part: string) => ({
+    "plugins/clock-ui/src/ui.ts": `export const image = (data: Uint8Array) => new Blob([${part}]);\n`,
+  });
+  expect(typecheck(drawing("data")).passed).toBe(false);
+  expect(typecheck(drawing("new Uint8Array(data)")).passed).toBe(true);
+});

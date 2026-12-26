@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as TestClock from "effect/testing/TestClock";
@@ -13,6 +14,7 @@ import {
   executions,
   hold,
   jobStates,
+  livePico,
   noticed,
   type Options,
   pico,
@@ -84,55 +86,67 @@ const points = {
 >;
 
 describe("a job whose execution was deleted while pico/automation-tools was off", () => {
-  for (const [point, { script, options, jobs: left }] of Object.entries(points))
-    it.effect(`ends with what is known, and runs nothing again: pico stopped ${point}`, () =>
-      Effect.gen(function* () {
-        const dir = yield* tempDir;
-        yield* hold(dir);
-        const called = yield* Deferred.make<void>();
-        yield* pico(
-          dir,
-          Effect.andThen(create(), script(dir, Deferred.await(called))),
-          options(Deferred.succeed(called, undefined)),
-        );
-        yield* release(dir);
-        const off = { off: ["automation-tools"] } as const;
-        yield* pico(
-          dir,
-          Effect.gen(function* () {
-            for (const { id } of yield* started)
-              yield* Actions.call(AutomationApi.actions.wait, { execution: id, timeout: 60 });
-          }),
-          off,
-        );
-        yield* TestClock.adjust("95 days");
-        const deleted = yield* pico(
-          dir,
-          Effect.gen(function* () {
-            yield* Effect.sleep("2 minutes");
-            return { all: yield* started, jobs: (yield* jobStates()).map(({ state }) => state) };
-          }),
-          off,
-        );
-        const before = yield* didFor(dir);
-        const seen = yield* pico(
-          dir,
-          Effect.gen(function* () {
-            const said = yield* noticed();
-            yield* settled(dir);
-            return { said, jobs: yield* jobStates(), all: yield* started };
-          }),
-        );
-        expect(deleted).toEqual({ all: [], jobs: left });
-        const id = JobId.make(seen.jobs[0]?.id ?? "");
-        expect(seen).toEqual({
-          said: [
-            `job ${id} failed: pico/automation-tools "${check}"\npico/automation has no record of execution ${id}. It deletes old ones, so whether this one ran and how it ended is not known. It was not started again.`,
-          ],
-          jobs: [{ id, title: check, state: "failed" }],
-          all: [],
-        });
-        expect(yield* didFor(dir)).toEqual(before);
-      }).pipe(Effect.scoped),
+  for (const [point, { script, options, jobs: kept }] of Object.entries(points))
+    it.effect(
+      `ends with what is known, and runs nothing again: pico stopped ${point}`,
+      () =>
+        Effect.gen(function* () {
+          const dir = yield* tempDir;
+          yield* hold(dir);
+          const called = yield* Deferred.make<void>();
+          // The clock of pico() runs ahead of the disk, and a start gives up after a minute.
+          yield* TestClock.withLive(
+            livePico(
+              dir,
+              Effect.andThen(create(), script(dir, Deferred.await(called))),
+              options(Deferred.succeed(called, undefined)),
+            ),
+          );
+          yield* release(dir);
+          const off = { off: ["automation-tools"] } as const;
+          yield* TestClock.withLive(
+            livePico(
+              dir,
+              Effect.gen(function* () {
+                for (const { id } of yield* started)
+                  yield* Actions.call(AutomationApi.actions.wait, { execution: id, timeout: 60 });
+              }),
+              off,
+            ),
+          );
+          const now = yield* TestClock.withLive(Clock.currentTimeMillis);
+          yield* TestClock.setTime(now + 95 * 86_400_000);
+          const left = yield* pico(
+            dir,
+            Effect.gen(function* () {
+              yield* TestClock.adjust("2 minutes");
+              while ((yield* started).length > 0) yield* Effect.sleep("10 millis");
+              return (yield* jobStates()).map(({ state }) => state);
+            }),
+            off,
+          );
+          const before = yield* didFor(dir);
+          const seen = yield* TestClock.withLive(
+            livePico(
+              dir,
+              Effect.gen(function* () {
+                const said = yield* noticed();
+                yield* settled(dir);
+                return { said, jobs: yield* jobStates(), all: yield* started };
+              }),
+            ),
+          );
+          expect(left).toEqual(kept);
+          const id = JobId.make(seen.jobs[0]?.id ?? "");
+          expect(seen).toEqual({
+            said: [
+              `job ${id} failed: pico/automation-tools "${check}"\npico/automation has no record of execution ${id}. It deletes old ones, so whether this one ran and how it ended is not known. It was not started again.`,
+            ],
+            jobs: [{ id, title: check, state: "failed" }],
+            all: [],
+          });
+          expect(yield* didFor(dir)).toEqual(before);
+        }).pipe(Effect.scoped),
+      15_000,
     );
 });

@@ -18,9 +18,21 @@ const sleepFor = ({ moveTo, now, quiet }: World, millis: number) =>
     quiet,
   );
 
-// Starts pico and lets it delete what is old: it does so a minute after its start.
+// Lets pico delete what is old: it does so a minute after its start, and a minute after each day.
+const sweep = (its: World) =>
+  Effect.gen(function* () {
+    yield* sleepFor(its, minute);
+    let left = yield* its.query("SELECT id FROM executions");
+    let before;
+    do {
+      before = left.length;
+      yield* its.quiet;
+      left = yield* its.query("SELECT id FROM executions");
+    } while (left.length < before);
+  });
+
 const swept = (its: World, options: PicoOptions = {}) =>
-  Effect.tap(its.pico(options), Effect.andThen(its.quiet, sleepFor(its, minute)));
+  Effect.tap(its.pico(options), Effect.andThen(its.quiet, sweep(its)));
 
 const during = <A>(its: World, use: (client: Client) => Effect.Effect<A>) =>
   Effect.scoped(Effect.flatMap(its.pico(), use));
@@ -97,7 +109,7 @@ describe("an execution", () => {
       yield* ended(nth(1));
       const there: Array<boolean> = [];
       for (let days = 0; days < 3; days++) {
-        yield* sleepFor(its, minute);
+        yield* sweep(its);
         there.push((yield* found(nth(1))) !== null);
         yield* sleepFor(its, day);
       }
@@ -146,7 +158,7 @@ describe("a run that deletes old executions", () => {
       const after = yield* its.rows(nth(1));
       yield* its.sql("DROP TRIGGER full");
       yield* sleepFor(its, day);
-      yield* sleepFor(its, minute);
+      yield* sweep(its);
       expect(after).toEqual(before);
       expect(lines.filter(({ level }) => level === "Error")).toHaveLength(1);
       expect(yield* value.found(nth(1))).toBeNull();
@@ -277,7 +289,7 @@ describe("a fiber that a deleted execution left behind", () => {
       yield* ended(nth(1));
       yield* its.moveTo(its.now() + 95 * day);
       yield* its.quiet;
-      yield* sleepFor(its, minute);
+      yield* sweep(its);
       const id = idAt(its.now(), 2);
       yield* start(id, "acme/ci/echo", { text: "b" });
       yield* ended(id);
@@ -343,9 +355,10 @@ describe("a cron automation", () => {
         const [first, deleted] = yield* Effect.gen(function* () {
           const client = yield* its.pico(options);
           yield* sleepFor(its, 35 * day);
+          for (const { id } of yield* client.list({})) yield* client.ended(id);
           const ran = yield* months(client);
           yield* sleepFor(its, 10 * day);
-          yield* sleepFor(its, minute);
+          yield* sweep(its);
           return [ran, yield* months(client)];
         }).pipe(Effect.scoped);
         const client = yield* swept(its, options);
@@ -392,14 +405,16 @@ describe("an execution whose idempotency key a deleted one had", () => {
       yield* start(nth(1), "acme/ci/hasten", { days: 95 });
       yield* ended(nth(1));
       yield* sleepFor(its, minute);
-      yield* its.moveTo(due - 50_000);
+      yield* its.moveTo(due - 55_000);
       yield* its.quiet;
       yield* its.moveTo(due + 1000);
       yield* its.quiet;
       const before = yield* list({});
-      yield* sleepFor(its, 9000);
+      yield* its.moveTo(its.now() + 5000);
+      yield* Effect.repeat(its.quiet, {
+        until: () => Effect.map(list({}), (all) => all.length === 0),
+      });
       expect(before).toHaveLength(2);
-      expect(yield* list({})).toEqual([]);
       yield* hold("hurry");
       const id = idAt(its.now(), 2);
       yield* start(id, "acme/ci/hasten", { days: 95 });

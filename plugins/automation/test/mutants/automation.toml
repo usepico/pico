@@ -196,7 +196,7 @@ replace = '''
       Effect.orDie(
         Effect.andThen(
           recordDue('''
-catcher = { test = 'plugins/automation/src/crons.test.ts', title = 'whose run could not be saved runs when pico starts again' }
+catcher = { test = 'plugins/automation/src/crons.test.ts', title = 'whose run could not be saved runs within a minute, or when pico starts again' }
 
 [[mutant]]
 id = 'automation: a cron runs again while its last run goes on'
@@ -512,3 +512,30 @@ file = 'plugins/automation/src/store.ts'
 find = 'ON CONFLICT (id) DO NOTHING'
 replace = 'ON CONFLICT (id) DO UPDATE SET parent = excluded.parent'
 catcher = { test = 'plugins/automation/src/interrupt.test.ts', title = "an execution that waits for a child another one started leaves the child running" }
+
+[[mutant]]
+id = 'automation: the child that undoes an interrupted execution stops at a restart'
+file = 'plugins/automation/src/engine.ts'
+find = '''
+            interrupted: false,
+'''
+replace = '''
+            interrupted: compensating,
+'''
+catcher = { test = 'plugins/automation/src/crash.test.ts', title = 'the undoing of an interrupted execution that sleeps in its child finishes' }
+
+[[mutant]]
+id = 'automation: a sleeping child stops with an execution that did not start it'
+file = 'plugins/automation/src/engine.ts'
+find = '''
+        yield* effect.execute(workflow, { executionId: id, payload, discard: true, detached }).pipe(
+          Effect.provideService(WorkflowEngine.WorkflowInstance, {
+            ...parent,
+            interrupted: false,
+          }),
+        );
+'''
+replace = '''
+        yield* effect.execute(workflow, { executionId: id, payload, discard: true, detached });
+'''
+catcher = { test = 'plugins/automation/src/interrupt.test.ts', title = 'an execution that waits for a sleeping child another one started leaves it asleep' }

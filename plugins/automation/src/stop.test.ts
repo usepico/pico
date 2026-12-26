@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import { cutStepRunsAgain } from "../test/cut-step.ts";
 import { ownProcess, started } from "../test/own-process.ts";
 import { nth, tempDir, world } from "../test/pico.ts";
+import { undoSleepsOn } from "../test/undo-sleeps.ts";
 
 describe("a stop of pico", () => {
   it.live(
@@ -30,6 +31,12 @@ describe("a stop of pico", () => {
           result: { head: "head-of-pico", tests: "green" },
         });
       }).pipe(Effect.scoped),
+    ownProcess,
+  );
+
+  it.live(
+    "leaves the undoing of an interrupted execution asleep in its child, and it finishes",
+    () => undoSleepsOn("SIGTERM"),
     ownProcess,
   );
 

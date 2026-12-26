@@ -171,6 +171,23 @@ describe("interrupt", () => {
   );
 
   it.effect(
+    "an execution that waits for a sleeping child another one started leaves it asleep",
+    () =>
+      Effect.gen(function* () {
+        const { quiet, pico } = yield* world();
+        const { start, until, interrupt, ended, childOf } = yield* pico();
+        yield* start(nth(1), "acme/ci/rest", { name: "30" });
+        yield* until("lie-down ends");
+        yield* start(nth(2), "acme/ci/rest", { name: "30" });
+        yield* quiet;
+        yield* interrupt(nth(2));
+        expect((yield* ended(nth(2))).status).toBe("interrupted");
+        expect((yield* ended(yield* childOf(nth(1)))).status).toBe("succeeded");
+        expect((yield* ended(nth(1))).status).toBe("succeeded");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
     "a child started without waiting stops with its parent, and a detached one goes on",
     () =>
       Effect.gen(function* () {

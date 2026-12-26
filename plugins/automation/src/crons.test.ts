@@ -154,23 +154,34 @@ describe("a cron", () => {
     ),
   );
 
-  it.effect("whose run could not be saved runs when pico starts again", () =>
+  it.effect("whose run could not be saved runs within a minute, or when pico starts again", () =>
     scenario(({ sql, jumpTo, quiet, pico }) =>
       Effect.gen(function* () {
+        const refuse = sql(
+          "CREATE TRIGGER full BEFORE INSERT ON executions BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+        );
+        const accept = sql("DROP TRIGGER full");
         yield* Effect.gen(function* () {
           const client = yield* pico({ crons: [nightly] });
           yield* quiet;
-          yield* sql(
-            "CREATE TRIGGER full BEFORE INSERT ON executions BEGIN SELECT RAISE(ABORT, 'disk full'); END",
-          );
+          yield* refuse;
           yield* jumpTo(6, 3);
           yield* quiet;
           expect(yield* runs(client)).toEqual([]);
+          yield* accept;
+          yield* jumpTo(6, 3, 1);
+          yield* quiet;
+          expect(yield* runs(client)).toEqual([runAt(6, 3)]);
+          yield* client.ended(runAt(6, 3));
+          yield* refuse;
+          yield* jumpTo(7, 3);
+          yield* quiet;
+          expect(yield* runs(client)).toEqual([runAt(6, 3)]);
         }).pipe(Effect.scoped);
-        yield* sql("DROP TRIGGER full");
+        yield* accept;
         const client = yield* pico({ crons: [nightly] });
         yield* quiet;
-        expect(yield* runs(client)).toEqual([runAt(6, 3)]);
+        expect(yield* runs(client)).toEqual([runAt(6, 3), runAt(7, 3)]);
       }),
     ),
   );

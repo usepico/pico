@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import { ownProcess, started } from "../test/own-process.ts";
 import { cutStepRunsAgain } from "../test/cut-step.ts";
 import { nth, tempDir } from "../test/pico.ts";
+import { undoSleepsOn } from "../test/undo-sleeps.ts";
 
 const check = "acme/ci/check";
 const count = (lines: ReadonlyArray<string>, line: string) =>
@@ -67,6 +68,12 @@ describe("after pico was killed", () => {
           "untag ends",
         ]);
       }).pipe(Effect.scoped),
+    ownProcess,
+  );
+
+  it.live(
+    "the undoing of an interrupted execution that sleeps in its child finishes",
+    () => undoSleepsOn("SIGKILL"),
     ownProcess,
   );
 

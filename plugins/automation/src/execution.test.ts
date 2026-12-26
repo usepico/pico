@@ -127,12 +127,15 @@ describe("an execution", () => {
   it.effect("waits in a compensation for a child that sleeps, and runs what follows the wait", () =>
     Effect.gen(function* () {
       const { start, ended, childOf, did } = yield* pico;
-      yield* start(nth(1), "acme/ci/unwind", { name: "a" });
+      yield* start(nth(1), "acme/ci/unwind", { name: "5" });
       expect(yield* ended(nth(1))).toMatchObject({ status: "failed", error: "no disk" });
       expect((yield* ended(yield* childOf(nth(1)))).status).toBe("succeeded");
       expect(yield* did).toEqual([
         "the body starts",
-        ...["mount", "lie-down", "wake-up", "tidy"].flatMap((n) => [`${n} starts`, `${n} ends`]),
+        ...["mount", "watch", "lie-down", "wake-up", "tidy"].flatMap((n) => [
+          `${n} starts`,
+          `${n} ends`,
+        ]),
       ]);
     }).pipe(Effect.scoped),
   );

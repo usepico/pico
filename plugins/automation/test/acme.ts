@@ -169,17 +169,24 @@ const scatterBody = ({ name }: typeof Scatter.payloadSchema.Type) =>
     yield* traced("watch");
   });
 
-// Undoes its step with a child that sleeps, and with a step after it.
+// Runs a child that sleeps as many seconds as the name says.
+const Rest = Workflow.make("acme/ci/rest", named);
+
+const restBody = ({ name }: typeof Rest.payloadSchema.Type) =>
+  Effect.orDie(Nap.execute({ seconds: Number(name) }));
+
+// Undoes its step with a child that sleeps as many seconds as the name says, and with a step after it.
 const Unwind = Workflow.make("acme/ci/unwind", named);
 
-const unwindBody = () =>
+const unwindBody = ({ name }: typeof Unwind.payloadSchema.Type) =>
   Effect.gen(function* () {
     yield* trace("the body starts");
     yield* traced("mount").pipe(
       Unwind.withCompensation(() =>
-        Effect.andThen(Effect.orDie(Nap.execute({ seconds: 5 })), traced("tidy")),
+        Effect.andThen(Effect.orDie(Nap.execute({ seconds: Number(name) })), traced("tidy")),
       ),
     );
+    yield* traced("watch");
     return yield* Effect.die(new Error("no disk"));
   });
 
@@ -247,6 +254,7 @@ export const ci = ({ crons = [], twice = false }: CiOptions = {}) =>
         yield* Automation.define(Outer, outerBody);
         yield* Automation.define(Rollback, rollbackBody);
         yield* Automation.define(Scatter, scatterBody);
+        yield* Automation.define(Rest, restBody);
         yield* Automation.define(Unwind, unwindBody);
         yield* Automation.define(Relay, relayBody);
         yield* Automation.define(Itself, itselfBody);

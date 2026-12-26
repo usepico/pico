@@ -68,6 +68,10 @@ export const sessionsOf = (home: string) =>
     );
   }).pipe(Effect.orDie, Effect.scoped);
 
+// Waits until pico has the sessions, as one is there before its model and its first input are.
+export const hasSessions = (home: string, sessions: ReadonlyArray<string>) =>
+  settled(sessionsOf(home), (all) => Equal.equals(all, sessions));
+
 const sessionTree = ({ page }: Window) => page.getByRole("navigation", { name: "Sessions" });
 
 export const showSidebarTree = (window: Window) =>

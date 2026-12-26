@@ -1,5 +1,6 @@
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import * as Layer from "effect/Layer";
 import { drawn, quarters } from "@usepico/images/testing";
 import { tempDir } from "@usepico/kernel/testing";
@@ -11,17 +12,18 @@ import {
   betweenPico,
   chooseModel,
   focusedName,
+  hasSessions,
   newPage,
   pressNew,
   rowsOf,
   send,
-  sessionsOf,
   showsDraft,
   showSidebarTree,
   twoWorkspaces,
 } from "../test/new-session.ts";
 import {
   alertsIn,
+  burst,
   chooseFolder,
   fill,
   folderDialogs,
@@ -79,12 +81,11 @@ layer(Layer.mergeAll(BuiltTestApp.layer, FirstParty.layer), {
             .waitFor(),
         );
         yield* settled(focusedName(window), (name) => name === "Message");
-        expect(yield* rowsOf(window)).toStrictEqual([["demo"]]);
+        yield* settled(rowsOf(window), (rows) => Equal.equals(rows, [["demo"]]));
         yield* chooseModel(window, "opus-5-5");
         yield* promise(() => newPage(window).field.fill("hello"));
         yield* send(window);
-        yield* settled(sessionsOf(home.home), (all) => all.length === 1);
-        expect(yield* sessionsOf(home.home)).toStrictEqual(["demo | claude-opus-5-5 | hello +0"]);
+        yield* hasSessions(home.home, ["demo | claude-opus-5-5 | hello +0"]);
         expect(yield* workspacesOf(home.home)).toStrictEqual([["demo", demo]]);
       }).pipe(Effect.scoped),
     180_000,
@@ -150,8 +151,41 @@ layer(Layer.mergeAll(BuiltTestApp.layer, FirstParty.layer), {
         ]);
         expect(yield* headings.read).toStrictEqual(["demo", "site", "Shop"]);
         yield* press("Enter");
-        yield* settled(sessionsOf(home.home), (all) => all.length === 1);
-        expect(yield* sessionsOf(home.home)).toStrictEqual(["Shop | claude-opus-5-5 | keep me +1"]);
+        yield* hasSessions(home.home, ["Shop | claude-opus-5-5 | keep me +1"]);
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+
+  it.effect(
+    "takes keys that come faster than the menu closes: Escape gives up with the focus back on the button of the menu, and no other key reaches the menu again or the message field",
+    () =>
+      Effect.gen(function* () {
+        const { home } = yield* twoWorkspaces;
+        const window = yield* launch(home.home, yield* tempDir);
+        yield* showSidebarTree(window);
+        yield* pressNew(window);
+        const { form } = formIn(window);
+        const where = Effect.gen(function* () {
+          const open = yield* promise(() => form.isVisible());
+          return [open, open ? yield* typedFocus(window) : yield* focusedName(window)] as const;
+        });
+        yield* promise(() => newPage(window).workspace.focus());
+        for (let nth = 0; nth < 10; nth += 1) {
+          yield* burst(window, ["Enter", "End", "Enter", "Escape", "Escape"]);
+          yield* settled(where, ([open, name]) => !open && name === "Workspace: demo");
+          yield* Effect.sleep("200 millis");
+          expect(yield* where).toStrictEqual([false, "Workspace: demo"]);
+        }
+        for (const key of ["Enter", "Space", "Down", "k"]) {
+          yield* burst(window, ["Enter", "End", "Enter", key]);
+          yield* settled(where, ([open, name]) => open && name === "Folder (optional)");
+          expect(yield* where).toStrictEqual([true, "Folder (optional)"]);
+          expect(yield* promise(() => window.page.getByRole("menu").count())).toBe(0);
+          yield* burst(window, ["Escape"]);
+          yield* settled(where, ([open, name]) => !open && name === "Workspace: demo");
+        }
+        yield* showsDraft(window, ["", "Select model", "demo", 0]);
+        expect(yield* workspacesOf(home.home)).toHaveLength(2);
       }).pipe(Effect.scoped),
     180_000,
   );
@@ -199,16 +233,21 @@ layer(Layer.mergeAll(BuiltTestApp.layer, FirstParty.layer), {
           await cancel.click({ force: true });
           await window.page.keyboard.press("Escape");
         });
+        yield* script("pico/workspaces/create", { name: "meanwhile", projects: [] });
+        yield* settled(rowsOf(window), (rows) => rows.length === 2);
+        // Playwright clicks only what is there for a mouse, which a form on its way out is not.
+        yield* promise(() => formIn(window).name.click());
         expect(yield* typedIn(window)).toStrictEqual([" /a/shop ", " My site "]);
         expect(yield* promise(() => create.innerText())).toBe("Creating…");
         expect(yield* between.waiting).toBe(1);
         yield* between.release;
         yield* promise(() => form.waitFor({ state: "hidden" }));
         yield* settled(focusedName(window), (name) => name === "Message");
-        yield* settled(rowsOf(window), (rows) => rows.length === 2);
-        expect(yield* rowsOf(window)).toStrictEqual([["elsewhere"], ["My site"]]);
+        yield* settled(rowsOf(window), (rows) => rows.length === 3);
+        expect(yield* rowsOf(window)).toStrictEqual([["elsewhere"], ["meanwhile"], ["My site"]]);
         expect(yield* workspacesOf(home.home)).toStrictEqual([
           ["elsewhere"],
+          ["meanwhile"],
           ["My site", "/a/shop"],
         ]);
       }).pipe(Effect.scoped),
@@ -276,32 +315,36 @@ layer(Layer.mergeAll(BuiltTestApp.layer, FirstParty.layer), {
     180_000,
   );
 
-  it.effect("gives its folder dialog to the page alone, not to a frame in it", () =>
-    Effect.gen(function* () {
-      const window = yield* launch(yield* tempDir, yield* tempDir);
-      const { page } = window;
-      yield* promise(() =>
-        page.evaluate(() => {
-          for (const attributes of [
-            { srcdoc: "<p>in</p>" },
-            { srcdoc: "<p>in</p>", sandbox: "allow-scripts" },
-            { src: "about:blank" },
-          ]) {
-            const frame = document.createElement("iframe");
-            for (const [name, value] of Object.entries(attributes)) frame.setAttribute(name, value);
-            document.body.append(frame);
-          }
-        }),
-      );
-      yield* settled(
-        Effect.sync(() => page.frames().length),
-        (frames) => frames === 4,
-      );
-      const bridges = yield* Effect.forEach(page.frames(), (frame) =>
-        promise(() => frame.evaluate(() => "picoDesktop" in globalThis)),
-      );
-      expect(bridges).toStrictEqual([true, false, false, false]);
-      expect(yield* folderDialogs(window)).toStrictEqual([]);
-    }).pipe(Effect.scoped),
+  it.effect(
+    "gives its folder dialog to the page alone, not to a frame in it",
+    () =>
+      Effect.gen(function* () {
+        const window = yield* launch(yield* tempDir, yield* tempDir);
+        const { page } = window;
+        yield* promise(() =>
+          page.evaluate(() => {
+            for (const attributes of [
+              { srcdoc: "<p>in</p>" },
+              { srcdoc: "<p>in</p>", sandbox: "allow-scripts" },
+              { src: "about:blank" },
+            ]) {
+              const frame = document.createElement("iframe");
+              for (const [name, value] of Object.entries(attributes))
+                frame.setAttribute(name, value);
+              document.body.append(frame);
+            }
+          }),
+        );
+        yield* settled(
+          Effect.sync(() => page.frames().length),
+          (frames) => frames === 4,
+        );
+        const bridges = yield* Effect.forEach(page.frames(), (frame) =>
+          promise(() => frame.evaluate(() => "picoDesktop" in globalThis)),
+        );
+        expect(bridges).toStrictEqual([true, false, false, false]);
+        expect(yield* folderDialogs(window)).toStrictEqual([]);
+      }).pipe(Effect.scoped),
+    180_000,
   );
 });

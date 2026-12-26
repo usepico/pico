@@ -35,6 +35,22 @@ export const typedFocus = ({ page }: Window) =>
     ),
   );
 
+// Presses the keys, each named as an Electron accelerator, without a wait for what the page does with one.
+export const burst = ({ app }: Window, keys: ReadonlyArray<string>) =>
+  promise(() =>
+    app.evaluate(({ BrowserWindow }, all) => {
+      const [shown] = BrowserWindow.getAllWindows();
+      if (shown === undefined) throw new Error("no window is open");
+      const { webContents } = shown;
+      for (const keyCode of all) {
+        webContents.sendInputEvent({ type: "keyDown", keyCode });
+        if (keyCode === "Enter" || keyCode === "Space" || keyCode.length === 1)
+          webContents.sendInputEvent({ type: "char", keyCode });
+        webContents.sendInputEvent({ type: "keyUp", keyCode });
+      }
+    }, keys),
+  );
+
 // Every heading the tree shows from now until read, in the order they came.
 export const headingsSeen = ({ page }: Window) =>
   Effect.as(

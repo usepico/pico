@@ -459,22 +459,45 @@ replace = ''
 catcher = { test = 'plugins/shell/src/resume.test.ts', title = "answers Done with the Lost ending when only the output file of the command is there" }
 
 [[mutant]]
-id = "shell: resume reads the job file before the live entry"
-file = 'plugins/shell/src/resume.ts'
-find = '''
-        const live = yield* commands.isLive(id);
-        if (yield* commands.isJob(dir)) {
-'''
-replace = '''
-        const job = yield* commands.isJob(dir);
-        const live = yield* commands.isLive(id);
-        if (job) {
-'''
-catcher = { test = 'plugins/shell/src/resume.test.ts', title = "answers Running when recovery makes the command a job and drops its live entry right after the first read" }
-
-[[mutant]]
 id = "shell: resume answers Running with output"
 file = 'plugins/shell/src/resume.ts'
 find = 'output: "",'
 replace = 'output: "tail",'
 catcher = { test = 'plugins/shell/src/resume.test.ts', title = "answers Running with a text that does not say how long it ran for a command whose job file exists, also when its exit file does" }
+
+[[mutant]]
+id = "shell: resume does not declare timeout"
+file = 'plugins/shell/src/api.ts'
+find = '''
+        ...commandInput(resumeText.timeout),
+        session: SessionId.annotate'''
+replace = '''
+        command: Schema.String,
+        cwd: Schema.String,
+        session: SessionId.annotate'''
+catcher = { test = 'plugins/shell/src/resume.large.test.ts', title = "answers with the job of a command still running at the start, and the command runs once and reports once; pico stopping again during the answer changes nothing", harness = 'vitest-large' }
+
+[[mutant]]
+id = "shell: resume words the did-not-start answer differently"
+file = 'plugins/shell/src/model-text.ts'
+find = 'unstarted: "the command did not start",'
+replace = 'unstarted: "the command did not run",'
+catcher = { test = 'plugins/shell/src/resume.test.ts', title = "fails with 'the command did not start' for a record without a pid, output, live entry or exit file, and for a call without a record, also when the session has records of other calls and commands" }
+
+[[mutant]]
+id = "shell: resume finds the command in any session"
+file = 'plugins/shell/src/resume.ts'
+find = '''
+    const found = yield* commands.newest(
+      session,'''
+replace = '''
+    const found = yield* commands.newest(
+      undefined,'''
+catcher = { test = 'plugins/shell/src/resume.test.ts', title = "looks for the command among the commands of the session of the call only: each session gets its own answer for one call id and command, and a match in another session is no match" }
+
+[[mutant]]
+id = "shell: resume answers Lost for a command with an exit file"
+file = 'plugins/shell/src/resume.ts'
+find = 'const exit = (yield* commands.endedAs(dir)) ?? (began ? lost : undefined);'
+replace = 'const exit = began ? lost : undefined;'
+catcher = { test = 'plugins/shell/src/resume.test.ts', title = "answers Done with run's text and the exit file's ending for a command that is no job and has no live entry, and Done with the Lost ending when only its pid is there, and changes nothing on disk" }

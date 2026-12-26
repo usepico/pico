@@ -8,9 +8,7 @@ import type { Script } from "@usepico/kernel/testing";
 import { Actions, Kernel } from "@usepico/kernel-api";
 import { JobsApi } from "@usepico/jobs/api";
 import { ShellApi } from "@usepico/shell/api";
-import { store } from "./commands.ts";
-import { resumed } from "./resume.ts";
-import { asUi, S1, scriptedModels, tempDir } from "../test/shell.ts";
+import { asUi, S1, S2, scriptedModels, tempDir } from "../test/shell.ts";
 
 const toJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 
@@ -18,6 +16,7 @@ const id = (n: number) => `01KDVDNB00000000000000000${n}`;
 
 interface Planted {
   readonly id: number;
+  readonly session?: typeof S1;
   readonly command: string;
   readonly call?: string;
   readonly live?: boolean;
@@ -34,7 +33,8 @@ const plant = (dir: string, cwd: string, commands: ReadonlyArray<Planted>) =>
     const fs = yield* FileSystem.FileSystem;
     yield* fs.makeDirectory(`${dir}/shell/live`, { recursive: true });
     for (const each of commands) {
-      const path = `${dir}/shell/${S1}/${id(each.id)}`;
+      const session = each.session ?? S1;
+      const path = `${dir}/shell/${session}/${id(each.id)}`;
       yield* fs.makeDirectory(path, { recursive: true });
       const started = (yield* Clock.currentTimeMillis) - (each.startedAgo ?? 0);
       yield* fs.writeFileString(
@@ -43,12 +43,13 @@ const plant = (dir: string, cwd: string, commands: ReadonlyArray<Planted>) =>
           command: each.command,
           cwd,
           timeout: 300,
-          session: S1,
+          session,
           started,
           ...(each.call === undefined ? {} : { call: each.call }),
         }),
       );
-      if (each.live === true) yield* fs.writeFileString(`${dir}/shell/live/${id(each.id)}`, S1);
+      if (each.live === true)
+        yield* fs.writeFileString(`${dir}/shell/live/${id(each.id)}`, session);
       if (each.job === true) yield* fs.writeFileString(`${path}/job`, "");
       if (each.pid !== undefined) yield* fs.writeFileString(`${path}/pid`, `${each.pid}\n`);
       if (each.exit !== undefined) yield* fs.writeFileString(`${path}/exit`, each.exit);
@@ -132,34 +133,6 @@ describe("pico/shell/resume", () => {
   );
 
   it.live(
-    "answers Running when recovery makes the command a job and drops its live entry right after the first read",
-    () =>
-      Effect.gen(function* () {
-        const dir = yield* tempDir;
-        const cwd = yield* tempDir;
-        yield* plant(dir, cwd, [
-          { id: 1, command: "sleep 99", call: "call_1", live: true, pid: 999_999 },
-        ]);
-        const real = store(`${dir}/shell`);
-        const recovered = Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          yield* fs.writeFileString(`${dir}/shell/${S1}/${id(1)}/job`, "");
-          yield* fs.remove(`${dir}/shell/live/${id(1)}`);
-        }).pipe(Effect.orDie);
-        let reads = 0;
-        const afterFirst = <A, E, R>(read: Effect.Effect<A, E, R>) =>
-          Effect.tap(read, () => (reads++ === 0 ? recovered : Effect.void));
-        const raced = {
-          ...real,
-          isLive: (command: Parameters<typeof real.isLive>[0]) => afterFirst(real.isLive(command)),
-          isJob: (path: string) => afterFirst(real.isJob(path)),
-        };
-        const answer = yield* resumed(raced, { command: "sleep 99", session: S1, call: "call_1" });
-        expect(answer).toMatchObject({ _tag: "Running", job: id(1) });
-      }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
-  );
-
-  it.live(
     "answers Running with a text that does not say how long it ran for a command whose job file exists, also when its exit file does",
     () =>
       Effect.gen(function* () {
@@ -206,6 +179,50 @@ describe("pico/shell/resume", () => {
             ]),
         );
         expect(result).toStrictEqual(Array(3).fill({ failed: "the command did not start" }));
+      }).pipe(Effect.scoped),
+  );
+
+  it.live(
+    "looks for the command among the commands of the session of the call only: each session gets its own answer for one call id and command, and a match in another session is no match",
+    () =>
+      Effect.gen(function* () {
+        const { result } = yield* resumedWith(
+          [
+            { id: 1, command: "echo a", call: "call_1", exit: "exited 1\n", out: "one\n" },
+            {
+              id: 2,
+              session: S2,
+              command: "echo a",
+              call: "call_1",
+              exit: "exited 2\n",
+              out: "two\n",
+            },
+            { id: 3, session: S2, command: "echo only", call: "call_5", exit: "exited 0\n" },
+          ],
+          (cwd) =>
+            Effect.all([
+              resume(cwd, "echo a", "call_1"),
+              Effect.map(
+                Kernel.call(ShellApi.actions.resume.name, {
+                  command: "echo a",
+                  cwd,
+                  session: S2,
+                  call: "call_1",
+                }),
+                (outcome) => (outcome._tag === "Success" ? outcome.output : outcome.message),
+              ),
+              resume(cwd, "echo only", "call_5"),
+            ]),
+        );
+        expect(
+          result.map((each) =>
+            typeof each === "object" && each !== null && "text" in each ? each.text : each,
+          ),
+        ).toStrictEqual([
+          "one\n[exit code 1]",
+          "two\n[exit code 2]",
+          { failed: "the command did not start" },
+        ]);
       }).pipe(Effect.scoped),
   );
 

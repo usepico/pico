@@ -124,7 +124,12 @@ describe("a bash call that lost its result in a restart", () => {
         const cwd = yield* tempDir;
         yield* killedAtEnd(dir);
         const models = yield* scriptedModels;
-        yield* stoppedDuring(dir, cwd, models, bash(counting("done")));
+        yield* stoppedDuring(
+          dir,
+          cwd,
+          models,
+          calls("bash", { command: counting("done"), timeout: 120 }),
+        );
         const [command] = yield* commandDirs(dir);
         const job = firstLine(command?.path ?? "");
         const hanging = yield* hangingStart;

@@ -17,6 +17,7 @@
   },
   "devDependencies": {
     "@effect/platform-bun": "catalog:",
-    "@usepico/transcript": "workspace:*"
+    "@usepico/transcript": "workspace:*",
+    "@usepico/ui": "workspace:*"
   }
 }

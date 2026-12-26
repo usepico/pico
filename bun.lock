@@ -47,28 +47,7 @@
       "devDependencies": {
         "@effect/platform-bun": "catalog:",
         "@usepico/transcript": "workspace:*",
-      },
-    },
-    "packages/host/test/fixtures/plugin-board": {
-      "name": "@acme/plugin-board",
-      "dependencies": {
-        "@usepico/kernel-api": "workspace:*",
         "@usepico/ui": "workspace:*",
-        "effect": "catalog:",
-      },
-    },
-    "packages/host/test/fixtures/plugin-refuse": {
-      "name": "@acme/plugin-refuse",
-      "dependencies": {
-        "@usepico/kernel-api": "workspace:*",
-        "effect": "4.1.7",
-      },
-    },
-    "packages/host/test/fixtures/plugin-todo": {
-      "name": "@acme/plugin-todo",
-      "dependencies": {
-        "@usepico/kernel-api": "workspace:*",
-        "effect": "4.1.7",
       },
     },
     "packages/kernel": {
@@ -1142,12 +1121,6 @@
 
     "@acme/picker-ui": ["@acme/picker-ui@workspace:plugins/ui/test/fixtures/picker-ui"],
 
-    "@acme/plugin-board": ["@acme/plugin-board@workspace:packages/host/test/fixtures/plugin-board"],
-
-    "@acme/plugin-refuse": ["@acme/plugin-refuse@workspace:packages/host/test/fixtures/plugin-refuse"],
-
-    "@acme/plugin-todo": ["@acme/plugin-todo@workspace:packages/host/test/fixtures/plugin-todo"],
-
     "@acme/read-only-ui": ["@acme/read-only-ui@workspace:plugins/ui/test/fixtures/read-only-ui"],
 
     "@acme/rival-chat-ui": ["@acme/rival-chat-ui@workspace:plugins/ui/test/fixtures/rival-chat-ui"],
@@ -2161,10 +2134,6 @@
     "youch-core": ["youch-core@0.3.3", "", { "dependencies": { "@poppinss/exception": "^1.2.2", "error-stack-parser-es": "^1.0.5" } }, "sha512-ho7XuGjLaJ2hWHoK8yFnsUGy2Y5uDpqSTq1FkHLK4/oqKtyUU1AFbOOxY4IpC9f0fTLjwYbslUz0Po5BpD1wrA=="],
 
     "zod": ["zod@4.6.7", "", {}, "sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg=="],
-
-    "@acme/plugin-refuse/effect": ["effect@4.1.7", "", {}, "sha512-8QUe2XO3auHF5r7+bfIDWxyXlLA0sso4Sia1QYP+vrYA7qb3sq1u2eJmhyXGmKc8yZ+TY2SNxPozeMdyKmWing=="],
-
-    "@acme/plugin-todo/effect": ["effect@4.1.7", "", {}, "sha512-8QUe2XO3auHF5r7+bfIDWxyXlLA0sso4Sia1QYP+vrYA7qb3sq1u2eJmhyXGmKc8yZ+TY2SNxPozeMdyKmWing=="],
 
     "@cspotcode/source-map-support/@jridgewell/trace-mapping": ["@jridgewell/trace-mapping@0.3.9", "", { "dependencies": { "@jridgewell/resolve-uri": "^3.0.3", "@jridgewell/sourcemap-codec": "^1.4.10" } }, "sha512-3Belt6tdc8bPgAtbcmdtNJlirVoTmEb5e2gC94PnkwEW9jI6CAHUeoG85tjWP5WquqfavoMtMwiG4P926ZKKuQ=="],
 

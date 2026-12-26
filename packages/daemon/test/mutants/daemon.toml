@@ -79,14 +79,14 @@ find = '''
 replace = '''
       ? 1
 '''
-catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, keeping a reason that spans lines on its line, 78 naming state/plugins.json when it cannot be read, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home cannot be made' }
+catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, keeping a reason that spans lines on its line, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home or its page/ cannot be made' }
 
 [[mutant]]
 id = 'daemon: a broken pico.toml does not name the file'
 file = 'packages/daemon/src/exit-code.ts'
 find = '`${failure.file}: ${failure.message}`'
 replace = 'failure.message'
-catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, keeping a reason that spans lines on its line, 78 naming state/plugins.json when it cannot be read, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home cannot be made' }
+catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, keeping a reason that spans lines on its line, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home or its page/ cannot be made' }
 
 [[mutant]]
 id = 'daemon: every other failure exits 78'
@@ -99,7 +99,7 @@ replace = '''
         ? ExitCode.badConfig
         : ExitCode.badConfig;
 '''
-catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, keeping a reason that spans lines on its line, 78 naming state/plugins.json when it cannot be read, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home cannot be made' }
+catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, keeping a reason that spans lines on its line, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home or its page/ cannot be made' }
 
 [[mutant]]
 id = "daemon: daemon.lock keeps the mode the umask leaves"
@@ -108,14 +108,14 @@ find = '''
     yield* fs.chmod(lock, 0o600);
 '''
 replace = ''
-catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = "keeps server.json, daemon.lock and plugins-off.json its owner's to read and write under a umask that strips the owner's bits, so the next daemon takes the home" }
+catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = "keeps server.json, daemon.lock and page/ its owner's to read and write under a umask that strips the owner's bits, so the next daemon takes the home" }
 
 [[mutant]]
 id = 'daemon: a reason keeps its line breaks on stderr'
 file = 'packages/daemon/src/exit-code.ts'
 find = '${oneLine(reason(Cause.squash(cause)))}'
 replace = '${reason(Cause.squash(cause))}'
-catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, keeping a reason that spans lines on its line, 78 naming state/plugins.json when it cannot be read, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home cannot be made' }
+catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, keeping a reason that spans lines on its line, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home or its page/ cannot be made' }
 
 [[mutant]]
 id = "daemon: a plugin its settings turn off stops the daemon's boot"
@@ -155,7 +155,7 @@ find = '''
 replace = '''
     yield* fs.rename(temp, file).pipe(
 '''
-catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = "keeps server.json, daemon.lock and plugins-off.json its owner's to read and write under a umask that strips the owner's bits, so the next daemon takes the home" }
+catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = "keeps server.json, daemon.lock and page/ its owner's to read and write under a umask that strips the owner's bits, so the next daemon takes the home" }
 
 [[mutant]]
 id = 'daemon: pico/server is reported under another name'
@@ -185,7 +185,7 @@ id = 'daemon: the bad-config exit code is not 78'
 file = 'packages/daemon/src/exit-code.ts'
 find = 'badConfig: 78,'
 replace = 'badConfig: 79,'
-catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, keeping a reason that spans lines on its line, 78 naming state/plugins.json when it cannot be read, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home cannot be made' }
+catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, keeping a reason that spans lines on its line, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home or its page/ cannot be made' }
 
 [[mutant]]
 id = 'daemon: the usage exit code is not 64'
@@ -352,21 +352,21 @@ id = "daemon: a missing HOME falls back to the root directory"
 file = 'packages/daemon/src/homedir.ts'
 find = 'Effect.mapError((error) => new NoHomedir({ message: error.reason.description ?? error.message })),'
 replace = 'Effect.orElseSucceed(() => "/"),'
-catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, keeping a reason that spans lines on its line, 78 naming state/plugins.json when it cannot be read, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home cannot be made' }
+catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, keeping a reason that spans lines on its line, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home or its page/ cannot be made' }
 
 [[mutant]]
 id = "daemon: a missing HOME is reported with the platform error's prefix"
 file = 'packages/daemon/src/homedir.ts'
 find = 'error.reason.description ?? error.message'
 replace = 'error.message'
-catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, keeping a reason that spans lines on its line, 78 naming state/plugins.json when it cannot be read, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home cannot be made' }
+catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, keeping a reason that spans lines on its line, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home or its page/ cannot be made' }
 
 [[mutant]]
 id = "daemon: a missing HOME exits 1"
 file = 'packages/daemon/src/exit-code.ts'
 find = 'failure instanceof Host.BadConfig || failure instanceof NoHomedir'
 replace = 'failure instanceof Host.BadConfig'
-catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, keeping a reason that spans lines on its line, 78 naming state/plugins.json when it cannot be read, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home cannot be made' }
+catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, keeping a reason that spans lines on its line, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home or its page/ cannot be made' }
 
 [[mutant]]
 id = 'daemon: the plugins a problem turned off reach no pico start'
@@ -386,23 +386,3 @@ find = ' && status.problem'
 replace = ''
 catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = 'start lists each plugin that a problem turned off in the start of the daemon that runs, one line each, also when pico runs already and after a restart, and none that pico.toml turns off' }
 
-[[mutant]]
-id = 'daemon: a list of plugins that cannot be written stops the start'
-file = 'packages/daemon/src/plugins-off.ts'
-find = 'Effect.ignore({ log: true, message: "state/plugins-off.json was not written" })'
-replace = 'Effect.orDie'
-catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'starts, and logs why, when it cannot write plugins-off.json' }
-
-[[mutant]]
-id = 'daemon: a list of plugins that cannot be written is not logged'
-file = 'packages/daemon/src/plugins-off.ts'
-find = 'log: true'
-replace = 'log: false'
-catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = 'starts, and logs why, when it cannot write plugins-off.json' }
-
-[[mutant]]
-id = 'daemon: plugins-off.json keeps the mode the umask leaves'
-file = 'packages/daemon/src/plugins-off.ts'
-find = 'yield* fs.chmod(next, 0o600);'
-replace = ''
-catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = "keeps server.json, daemon.lock and plugins-off.json its owner's to read and write under a umask that strips the owner's bits, so the next daemon takes the home" }

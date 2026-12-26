@@ -6,12 +6,12 @@
   "vitest": { "config": [], "entry": ["**/*.test.{ts,tsx}"] },
   "workspaces": {
     ".": {
-      "entry": ["vitest.config.ts", "vitest.large.config.ts", "scripts/test/build-plugins.ts"]
+      "entry": ["vitest.config.ts", "vitest.large.config.ts"]
     },
     "packages/*": { "entry": [] },
     "packages/host": {
       "entry": [
-        "test/fixtures/plugin-{audit,boom,getter,hang,hang-too,hijack,impostor,not-plugin,quiet,void-setup}/src/index.ts",
+        "test/fixtures/plugin-*/src/index.ts",
         "test/fixtures/throws-unprintable.ts"
       ]
     },

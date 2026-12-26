@@ -58,8 +58,7 @@ describe("pico-runtime daemon", () => {
         expect(daemon.stderr()).toContain("pico/transcript set up in");
         const client = yield* clientOf(home);
         expect(yield* client.call("pico/transcript/list", {})).toStrictEqual(listed);
-        expect(yield* entries(home)).toEqual(["data", "state"]);
-        expect(yield* exists(`${home}/state/plugins.json`)).toBe(false);
+        expect(yield* entries(home)).toEqual(["data", "page", "state"]);
         expect(yield* created(home, "01KDVDNA006WS0A7AS7VS1T4TR", root)).toStrictEqual(
           createdOutcome,
         );
@@ -240,20 +239,20 @@ describe("pico-runtime daemon", () => {
   );
 
   it.live(
-    "exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, keeping a reason that spans lines on its line, 78 naming state/plugins.json when it cannot be read, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home cannot be made",
+    "exits with one line on stderr and writes no server.json: 78 naming pico.toml when it does not parse, keeping a reason that spans lines on its line, 78 naming HOME when HOME is not set, rather than taking the homedir from the user database, 1 when the daemon module fails to load, and 1 with the reason when the home or its page/ cannot be made",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
         const at = (name: string) => `${root}/${name}`;
         yield* writeFile(`${at("toml")}/user/pico.toml`, "[plugins\n");
         yield* writeFile(`${at("lines")}/user/pico.toml`, '[plugins]\n"line\\nbreak" = 1\n');
-        yield* writeFile(`${at("plugins")}/state/plugins.json/inside`, "");
+        yield* writeFile(`${at("page")}/page`, "a file, not a directory\n");
         yield* writeFile(at("file"), "a file, not a home\n");
         const main = `${import.meta.dirname}/main.ts`;
         const failures = [
           ["toml", 78, `${RegExp.escape(`${at("toml")}/user/pico.toml`)}: .+`],
           ["lines", 78, `.*"line\\\\nbreak".*`],
-          ["plugins", 78, `${RegExp.escape(`${at("plugins")}/state/plugins.json`)}: .+`],
+          ["page", 1, "the window's page did not build: .+"],
           ["no-env", 78, "HOME is not set", ["/usr/bin/env", "-u", "HOME", process.execPath, main]],
           [
             "no-module",
@@ -370,7 +369,7 @@ describe("pico-runtime daemon", () => {
   );
 
   it.live(
-    "keeps server.json, daemon.lock and plugins-off.json its owner's to read and write under a umask that strips the owner's bits, so the next daemon takes the home",
+    "keeps server.json, daemon.lock and page/ its owner's to read and write under a umask that strips the owner's bits, so the next daemon takes the home",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
@@ -386,27 +385,12 @@ describe("pico-runtime daemon", () => {
           yield* endpointOf(home);
           expect(yield* modeOf(serverFile(home))).toBe(0o600);
           expect(yield* modeOf(lock)).toBe(0o600);
-          expect(yield* modeOf(`${home}/state/plugins-off.json`)).toBe(0o600);
+          expect(yield* modeOf(`${home}/page`)).toBe(0o700);
+          expect(yield* modeOf(`${home}/page/current.json`)).toBe(0o600);
           yield* daemon.signal("SIGTERM");
           expect(yield* daemon.exited).toBe(0);
           expect(yield* exists(serverFile(home))).toBe(false);
         }
-      }),
-    60_000,
-  );
-
-  it.live(
-    "starts, and logs why, when it cannot write plugins-off.json",
-    () =>
-      Effect.gen(function* () {
-        const root = yield* tempDir;
-        const home = `${root}/home`;
-        yield* writeFile(`${home}/state/plugins-off.json/in-the-way`, "");
-        const daemon = yield* started(root, home);
-        yield* endpointOf(home);
-        expect(`${daemon.stdout()}${daemon.stderr()}`).toContain(
-          "state/plugins-off.json was not written",
-        );
       }),
     60_000,
   );

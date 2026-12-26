@@ -3,7 +3,7 @@ import { realpath } from "node:fs/promises";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { everyCase, everyCaseReport, servesEveryCase } from "../test/disk-plugins.ts";
+import { everyCase, everyCaseReport, servesEveryCase } from "../test/plugin-fixtures.ts";
 import { authFile, fakeAnthropic, said, serve } from "@usepico/pi/testing";
 import {
   clientOf,
@@ -304,13 +304,13 @@ describe("a release", () => {
   );
 
   it.live(
-    "loads plugins installed on disk beside its own, one bundled with an older effect and its pico.toml setting decoded, reports why each other one is off, serves their actions and streams to a client, and writes nothing outside the home",
+    "loads the plugins in user/plugins/ beside its own, one with its pico.toml setting decoded, reports why each other one is off, serves their actions and streams to a client, and writes nothing outside the home",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
         const runtime = runtimeOf(shared());
         const home = `${root}/home`;
-        const versions = yield* everyCase(root, home);
+        yield* everyCase(home);
         const daemon = yield* spawned({
           runtime,
           args: ["--home", home, "daemon"],
@@ -318,7 +318,7 @@ describe("a release", () => {
           env: cacheIn(home),
         });
         yield* daemon.ready;
-        expect(daemon.stdout().split("\n")).toEqual(everyCaseReport(home, versions));
+        expect(daemon.stdout().split("\n")).toEqual(everyCaseReport);
         yield* servesEveryCase(home);
         expect(yield* entries(root)).toEqual(["home"]);
       }).pipe(Effect.scoped),

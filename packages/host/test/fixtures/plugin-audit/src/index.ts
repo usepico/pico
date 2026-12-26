@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
-import { TodoApi } from "../../todo/api.ts";
+import { TodoApi } from "../../plugin-todo/src/api.ts";
 import { Action, Actions, Hooks, Plugin } from "@usepico/kernel-api";
 import { SessionId, TranscriptApi } from "@usepico/transcript/api";
 

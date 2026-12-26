@@ -33,7 +33,9 @@ const outcomeOf = (request: Request) =>
     const fs = yield* FileSystem.FileSystem;
     const { out, release } = request;
     yield* fs.remove(out, { recursive: true, force: true });
-    yield* fs.makeDirectory(out, { mode: 0o700 });
+    yield* fs.makeDirectory(out);
+    // Set after it is made, as the umask may take bits from a mode given there.
+    yield* fs.chmod(out, 0o700);
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
     const child = yield* spawner.spawn(
       endsWithParent(
@@ -148,6 +150,7 @@ export const openPage = (home: string, started: Started) =>
     const text = yield* Schema.encodeEffect(Current)({ ...started, previous, pid: process.pid });
     const next = `${home}/page/.next-current.json`;
     yield* fs.writeFileString(next, text);
+    yield* fs.chmod(next, 0o600);
     yield* fs.rename(next, currentFile(home));
     const kept = new Set(["current.json", started.page, previous]);
     for (const name of yield* fs.readDirectory(`${home}/page`))

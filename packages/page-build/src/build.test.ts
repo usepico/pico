@@ -156,7 +156,7 @@ const refused: Readonly<
     "ui.ts:1: imports events, which is built into Node; a browser has no such module",
   ],
   "imports a module of effect that needs Node": [
-    { "ui.ts": 'export { make as default } from "effect/ui/html/HtmlServerVite";\n' },
+    { "ui.ts": 'import * as Server from "effect/ui/html/HtmlServerVite";\nexport default Server;\n' },
     /^ui\.ts:1: imports effect\/ui\/html\/HtmlServerVite, which needs node:\w+; a browser has no such module$/u,
   ],
   "imports from the web": [

@@ -9,6 +9,9 @@ import { type Outcome, Outcome as OutcomeJson, type Failed, Request } from "./re
 import type { Shell } from "./shell.ts";
 import { written } from "./written.ts";
 
+// The umask pico was started with may take the owner's own bits.
+process.umask(0o077);
+
 const built = (request: Request, shell: Shell) =>
   Effect.gen(function* () {
     const { out: root, release } = request;

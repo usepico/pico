@@ -84,10 +84,13 @@ export const layer = (options: {
       const load = (main: string) => Effect.mapError(imported(main), problem);
       const loadUser = (pkg: string, main: string) =>
         Effect.flatMap(faults.loading(pkg, "module"), () => load(main)).pipe(
+          Effect.ensuring(faults.done(pkg)),
           Effect.map((definition) => ({
             ...definition,
             setup: (settings: Parameters<typeof definition.setup>[0]) =>
-              Effect.flatMap(faults.loading(pkg, "setup"), () => definition.setup(settings)),
+              Effect.flatMap(faults.loading(pkg, "setup"), () => definition.setup(settings)).pipe(
+                Effect.ensuring(faults.done(pkg)),
+              ),
           })),
         );
       // No other plugin's code runs in this process before pico's own plugins have loaded.
@@ -179,10 +182,7 @@ export const layer = (options: {
         { discard: true },
       );
       return Layer.provideMerge(
-        Layer.mergeAll(
-          reportLayer({ page: checked.page, plan, started, own: ownPackages }),
-          Layer.effectDiscard(faults.idle),
-        ),
+        reportLayer({ page: checked.page, plan, started, own: ownPackages }),
         Kernel.layer({ plugins: [...started.values()] }),
       );
     }),

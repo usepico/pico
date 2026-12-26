@@ -1,0 +1,8 @@
+{
+  "name": "@acme/plugin-gated",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

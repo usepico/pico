@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { built, leftRunning, pico, withoutPids } from "../test/lifecycle-process.ts";
 import { sharedRelease } from "../test/release.ts";
-import { removed, tempDir } from "../test/runtime-process.ts";
+import { exists, removed, spawned, tempDir } from "../test/runtime-process.ts";
 import { bare, type Folder } from "../test/user-plugins.ts";
 import { writeFile } from "../test/runtime-process.ts";
 
@@ -53,7 +53,7 @@ describe("a user plugin that ends the daemon", () => {
         expect(offList(started.stdout)).toEqual([
           "1 plugin is off:",
           expect.stringMatching(
-            /^ {2}@me\/exits {2}its code called process\.exit\(0\) at exits\/src\/index\.ts:1; fix it, then run pico restart$/u,
+            /^ {2}@me\/exits {2}its code called process\.exit\(0\) while its module was loading, at exits\/src\/index\.ts:1; fix it, then run pico restart$/u,
           ),
           "",
         ]);
@@ -62,40 +62,82 @@ describe("a user plugin that ends the daemon", () => {
         yield* folder("exits", bare("exits"));
         expect(offList((yield* run("restart")).stdout)).toEqual([""]);
 
-        yield* folder(
-          "timer",
-          bare("timer", 'setTimeout(() => { throw new Error("boom"); }, 1500);\n'),
-        );
+        const later = (name: string, fail: string) =>
+          bare(
+            name,
+            `import { existsSync } from "node:fs";
+const timer = setInterval(() => {
+  if (!existsSync("${dir}/go-${name}")) return;
+  clearInterval(timer);
+  ${fail}
+}, 100);
+`,
+          );
+        const replaced = (previous: number | undefined) =>
+          Effect.gen(function* () {
+            for (;;) {
+              const daemon = status().launcher?.daemon;
+              if (daemon?.ready === true && daemon.pid !== previous) return;
+              yield* Effect.sleep("200 millis");
+            }
+          }).pipe(Effect.timeout("60 seconds"));
+
+        yield* folder("timer", later("timer", 'throw new Error("boom");'));
         expect((yield* run("restart")).code).toBe(0);
-        const first = status().launcher?.daemon?.pid;
-        yield* Effect.sleep("10 seconds");
-        const second = status().launcher?.daemon;
-        expect(second?.ready).toBe(true);
-        expect(second?.pid).not.toBe(first);
+        yield* writeFile(`${dir}/go-timer`, "");
+        yield* replaced(status().launcher?.daemon?.pid);
         expect(offList((yield* run("start")).stdout)).toEqual([
           "1 plugin is off:",
           expect.stringMatching(
-            /^ {2}@me\/timer {2}it threw "boom" and nothing caught it, at timer\/src\/index\.ts:1; fix it, then run pico restart$/u,
+            /^ {2}@me\/timer {2}it threw "boom" and nothing caught it, at timer\/src\/index\.ts:\d+; fix it, then run pico restart$/u,
           ),
           "",
         ]);
 
         yield* removed(`${dir}/user/plugins/timer`, true);
-        yield* folder(
-          "rejects",
-          bare("rejects", 'setTimeout(() => { Promise.reject(new Error("nope")); }, 1500);\n'),
-        );
+        yield* folder("rejects", later("rejects", 'Promise.reject(new Error("nope"));'));
         expect((yield* run("restart")).code).toBe(0);
-        yield* Effect.sleep("10 seconds");
-        expect(status().launcher?.daemon?.ready).toBe(true);
+        const before = status().launcher?.daemon?.pid;
+        yield* writeFile(`${dir}/go-rejects`, "");
+        yield* replaced(before);
         expect(offList((yield* run("start")).stdout)).toEqual([
           "1 plugin is off:",
           expect.stringMatching(
-            /^ {2}@me\/rejects {2}it rejected a promise with "nope" that nothing handled, at rejects\/src\/index\.ts:1; fix it, then run pico restart$/u,
+            /^ {2}@me\/rejects {2}it rejected a promise with "nope" that nothing handled, at rejects\/src\/index\.ts:\d+; fix it, then run pico restart$/u,
           ),
           "",
         ]);
       }).pipe(Effect.scoped),
     240_000,
+  );
+});
+
+describe("a daemon that no launcher started", () => {
+  it.live(
+    "holds no record of a plugin that ends it, though PICO_LAUNCHER_PID names a live process: it exits with the plugin's own code",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const other = yield* Effect.acquireRelease(
+          Effect.sync(() => Bun.spawn(["sleep", "60"])),
+          (child) =>
+            Effect.promise(() => {
+              child.kill("SIGKILL");
+              return child.exited;
+            }),
+        );
+        const home = `${root}/home`;
+        for (const [path, text] of Object.entries(bare("exits", "process.exit(0);\n")))
+          yield* writeFile(`${home}/user/plugins/exits/${path}`, text);
+        const daemon = yield* spawned({
+          args: ["--home", home, "daemon"],
+          root,
+          stdin: "pipe",
+          env: { PICO_LAUNCHER_PID: String(other.pid) },
+        });
+        expect(yield* daemon.exited).toBe(0);
+        expect(yield* exists(`${home}/state/plugin-faults.json`)).toBe(false);
+      }),
+    60_000,
   );
 });

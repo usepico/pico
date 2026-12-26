@@ -43,12 +43,15 @@ const earlierRecord = (home: string): Record | undefined => {
   }
 };
 
+const fix = "fix it, then run pico restart";
+
+const phaseText = (phase: Phase) =>
+  phase === "module" ? "its module was loading" : "its setup ran";
+
 const unexplained = (phase: Phase) =>
-  `pico ended while it was ${phase === "module" ? "loading its module" : "starting it"}, a kill from outside looks the same; run pico restart to try it again`;
+  `pico was killed or got stuck while this plugin's ${phase === "module" ? "module was loading" : "setup ran"}; if the plugin did that, ${fix}`;
 
 const oneLine = (text: string) => text.replaceAll(/\s*\n\s*/gu, " ").trim();
-
-const fix = "fix it, then run pico restart";
 
 const exitCodes = { failure: 1, restart: 3 };
 
@@ -57,34 +60,37 @@ interface Frame {
   readonly at: string;
 }
 
-const frameLine = /^\s*at .*?\(?(\/[^()\s]*?):(\d+):\d+\)?$/u;
+const location = /:(\d+):\d+\)?$/u;
 
 // The innermost frame of the stack that lies in a user plugin's folder, as written in the home or as
-// its real path. Frames of pico, effect and Bun name nobody.
+// its real path. A frame is `at path:1:2`, `at f (path:1:2)` or `at async f (path:1:2)`, and a path
+// may hold spaces and parentheses, so the folder is looked for where a path can start. Frames of
+// pico, effect and Bun name nobody.
 const frameInPlugin = (
   stack: string | undefined,
   folders: ReadonlyArray<UserFolder>,
   home: string,
 ): Frame | undefined => {
-  const places = folders.flatMap(({ folder, package: pkg, plugin }) =>
-    Result.isSuccess(plugin)
-      ? [`${home}/${folder}/`, `${plugin.success.dir}/`].map((prefix) => ({
-          prefix,
-          pkg,
-          name: folder.split("/").at(-1) ?? folder,
-        }))
-      : [],
-  );
+  const places = folders
+    .flatMap(({ folder, package: pkg, plugin }) =>
+      Result.isSuccess(plugin)
+        ? [`${home}/${folder}/`, `${plugin.success.dir}/`].map((prefix) => ({
+            prefix,
+            pkg,
+            name: folder.split("/").at(-1) ?? folder,
+          }))
+        : [],
+    )
+    .toSorted((a, b) => b.prefix.length - a.prefix.length);
   for (const line of stack?.split("\n") ?? []) {
-    const match = frameLine.exec(line);
-    const file = match?.[1];
-    const place =
-      file === undefined ? undefined : places.find(({ prefix }) => file.startsWith(prefix));
-    if (place !== undefined && file !== undefined)
-      return {
-        package: place.pkg,
-        at: `${place.name}/${file.slice(place.prefix.length)}:${match?.[2]}`,
-      };
+    const end = location.exec(line);
+    if (end === null) continue;
+    const body = line.slice(0, end.index).replace(/^\s*at (?:async )?/u, "");
+    for (const { prefix, pkg, name } of places) {
+      const start = body.indexOf(prefix);
+      if (start === 0 || (start > 1 && body.slice(start - 2, start) === " ("))
+        return { package: pkg, at: `${name}/${body.slice(start + prefix.length)}:${end[1]}` };
+    }
   }
   return undefined;
 };
@@ -94,14 +100,22 @@ interface Faults {
   // the user asks for.
   readonly off: ReadonlyMap<string, string>;
   readonly loading: (pkg: string, phase: Phase) => Effect.Effect<void>;
-  readonly idle: Effect.Effect<void>;
+  // The plugin's own module or setup has ended, failed, timed out or been interrupted. A late end of
+  // a plugin that is no longer the one named changes nothing.
+  readonly done: (pkg: string) => Effect.Effect<void>;
 }
 
-const inert: Faults = { off: new Map(), loading: () => Effect.void, idle: Effect.void };
+const inert: Faults = { off: new Map(), loading: () => Effect.void, done: () => Effect.void };
+
+const named = (error: unknown) =>
+  error instanceof Error
+    ? { stack: error.stack, text: oneLine(error.message) }
+    : { stack: undefined, text: "" };
 
 // Records which user plugin's code is about to run before it runs, and names the plugin when it ends
 // the process. Reading the record and listening end with the layer's scope. Without a launcher nothing
-// starts the daemon again, so there is nothing to record.
+// starts the daemon again, and without user plugins nothing can be named, so there is nothing to
+// record.
 export const openFaults = (options: {
   readonly home: string;
   readonly launcher: string | undefined;
@@ -109,7 +123,7 @@ export const openFaults = (options: {
 }) =>
   Effect.gen(function* () {
     const { home, launcher, folders } = options;
-    if (launcher === undefined) return inert;
+    if (launcher === undefined || folders.length === 0) return inert;
     const earlier = earlierRecord(home);
     const kept = earlier?.launcher === launcher ? earlier : undefined;
     let record: Record = {
@@ -134,36 +148,51 @@ export const openFaults = (options: {
     };
     save(record);
     // True when the plugin is off from now on, and so the end brings pico back with it off.
-    const blame = (frame: Frame | undefined, reason: (at: string) => string): boolean =>
-      frame !== undefined &&
-      !record.off.some(({ package: pkg }) => pkg === frame.package) &&
-      save({
-        launcher,
-        loading: null,
-        off: [...record.off, { package: frame.package, reason: reason(frame.at) }],
-      });
+    const blame = (pkg: string, reason: string): boolean =>
+      !record.off.some((off) => off.package === pkg) &&
+      save({ launcher, loading: null, off: [...record.off, { package: pkg, reason }] });
+    // An end is judged once: an uncaught error and a rejection end with an exit that Bun runs the
+    // exit listener for as well.
+    let judged = false;
     const onExit = (code: number) => {
+      if (judged) return;
+      judged = true;
       const frame = frameInPlugin(new Error().stack, folders, home);
-      if (blame(frame, (at) => `its code called process.exit(${code}) at ${at}; ${fix}`))
-        process.exitCode = exitCodes.restart;
+      const loading = record.loading;
+      const during = loading === null ? "" : ` while ${phaseText(loading.phase)}`;
+      const blamed =
+        frame !== undefined
+          ? blame(
+              frame.package,
+              `its code called process.exit(${code})${loading?.package === frame.package ? `${during},` : ""} at ${frame.at}; ${fix}`,
+            )
+          : loading !== null &&
+            blame(
+              loading.package,
+              `process.exit(${code}) was called${during}, and nothing in its stack says by what; if the plugin did, ${fix}`,
+            );
+      if (blamed) process.exitCode = exitCodes.restart;
     };
-    const named = (error: unknown) =>
-      error instanceof Error
-        ? { stack: error.stack, text: oneLine(error.message) }
-        : { stack: undefined, text: "" };
-    const onThrown = (error: unknown) => {
+    // An error with a stack and no frame of a user plugin is pico's own or a dependency's: nobody is
+    // named, and the plugin that is loading did not cause it.
+    const judge = (error: unknown, reason: (text: string, at: string) => string) => {
+      judged = true;
       const { stack, text } = named(error);
-      blame(
-        frameInPlugin(stack, folders, home),
-        (at) => `it threw "${text}" and nothing caught it, at ${at}; ${fix}`,
-      );
+      const frame = frameInPlugin(stack, folders, home);
+      if (frame !== undefined) blame(frame.package, reason(text, frame.at));
+      else if (stack !== undefined) save({ ...record, loading: null });
     };
-    // A listener for this stops Bun from ending the process, so it ends it as Bun does.
+    const onThrown = (error: unknown) => {
+      if (process.listenerCount("uncaughtException") > 0) return;
+      judge(error, (text, at) => `it threw "${text}" and nothing caught it, at ${at}; ${fix}`);
+    };
+    // A listener for this stops Bun from ending the process, so it ends it as Bun does, unless
+    // another listener, a plugin's, handles it.
     const onRejected = (reason: unknown) => {
-      const { stack, text } = named(reason);
-      blame(
-        frameInPlugin(stack, folders, home),
-        (at) => `it rejected a promise with "${text}" that nothing handled, at ${at}; ${fix}`,
+      if (process.listenerCount("unhandledRejection") > 1) return;
+      judge(
+        reason,
+        (text, at) => `it rejected a promise with "${text}" that nothing handled, at ${at}; ${fix}`,
       );
       process.stderr.write(`${Bun.inspect(reason)}\n`);
       process.exit(exitCodes.failure);
@@ -185,6 +214,9 @@ export const openFaults = (options: {
       off: new Map(record.off.map(({ package: pkg, reason }) => [pkg, reason])),
       loading: (pkg, phase) =>
         Effect.sync(() => void save({ ...record, loading: { package: pkg, phase } })),
-      idle: Effect.sync(() => void save({ ...record, loading: null })),
+      done: (pkg) =>
+        Effect.sync(() => {
+          if (record.loading?.package === pkg) save({ ...record, loading: null });
+        }),
     } satisfies Faults;
   });

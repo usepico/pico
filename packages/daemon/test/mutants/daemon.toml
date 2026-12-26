@@ -269,11 +269,16 @@ catcher = { test = 'packages/runtime/src/stop.large.test.ts', harness = 'vitest-
 [[mutant]]
 id = 'daemon: the end of stdin stops a daemon no launcher started'
 file = 'packages/daemon/src/daemon.ts'
-find = '''
-  if (!(yield* startedByLauncher(Bun.env[launcherPidVariable]))) return yield* Effect.never;
-'''
-replace = ''
+find = 'const startedBy = (yield* startedByLauncher(launcher)) ? launcher : undefined;'
+replace = 'const startedBy = launcher;'
 catcher = { test = 'packages/runtime/src/stop.large.test.ts', harness = 'vitest-large', title = 'never on the end of its stdin when no launcher started it: with stdin from /dev/null, with stdin closed, with a PICO_LAUNCHER_PID it may not signal, or with one it inherited from a live process other than its parent, even after that process dies' }
+
+[[mutant]]
+id = 'daemon: a launcher the daemon did not start is named to the host'
+file = 'packages/daemon/src/daemon.ts'
+find = 'launcher: startedBy,'
+replace = 'launcher,'
+catcher = { test = 'packages/runtime/src/plugin-exits.large.test.ts', harness = 'vitest-large', title = "holds no record of a plugin that ends it, though PICO_LAUNCHER_PID names a live process: it exits with the plugin's own code" }
 
 [[mutant]]
 id = 'daemon: a launcher that died before the daemon started leaves the daemon running'
@@ -294,21 +299,6 @@ id = 'daemon: a PICO_LAUNCHER_PID the daemon may not signal counts as a dead lau
 file = 'packages/daemon/src/daemon.ts'
 find = 'return !(error instanceof Error && "code" in error && error.code === "ESRCH");'
 replace = 'return false;'
-catcher = { test = 'packages/runtime/src/stop.large.test.ts', harness = 'vitest-large', title = 'never on the end of its stdin when no launcher started it: with stdin from /dev/null, with stdin closed, with a PICO_LAUNCHER_PID it may not signal, or with one it inherited from a live process other than its parent, even after that process dies' }
-
-[[mutant]]
-id = 'daemon: an inherited PICO_LAUNCHER_PID is judged again when stdin ends'
-file = 'packages/daemon/src/daemon.ts'
-find = '''
-  if (!(yield* startedByLauncher(Bun.env[launcherPidVariable]))) return yield* Effect.never;
-  const stdio = yield* Stdio.Stdio;
-  yield* Stream.runDrain(stdio.stdin).pipe(Effect.ignore({ log: true }));
-'''
-replace = '''
-  const stdio = yield* Stdio.Stdio;
-  yield* Stream.runDrain(stdio.stdin).pipe(Effect.ignore({ log: true }));
-  if (!(yield* startedByLauncher(Bun.env[launcherPidVariable]))) return yield* Effect.never;
-'''
 catcher = { test = 'packages/runtime/src/stop.large.test.ts', harness = 'vitest-large', title = 'never on the end of its stdin when no launcher started it: with stdin from /dev/null, with stdin closed, with a PICO_LAUNCHER_PID it may not signal, or with one it inherited from a live process other than its parent, even after that process dies' }
 
 [[mutant]]

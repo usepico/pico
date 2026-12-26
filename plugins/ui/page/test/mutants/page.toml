@@ -183,7 +183,7 @@ catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "impor
 
 [[mutant]]
 id = "page plugins: the layer of a plugin no longer listed stays open"
-file = 'plugins/ui/page/src/service/plugins.ts'
+file = 'plugins/ui/page/src/service/lease.ts'
 find = 'close: Effect.andThen(Deferred.await(idle), Scope.close(scope, Exit.void)),'
 replace = 'close: Deferred.await(idle),'
 catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "closes the layer of a plugin no longer listed, and loads a changed bundle in place of the old one" }
@@ -361,7 +361,7 @@ catcher = { test = 'plugins/ui/desktop/src/layout.large.test.ts', harness = 'vit
 
 [[mutant]]
 id = "page plugins: a root may hold the layer of a plugin that left the list"
-file = 'plugins/ui/page/src/service/plugins.ts'
+file = 'plugins/ui/page/src/service/lease.ts'
 find = """          if (listed) holders += 1;
           return listed;"""
 replace = """          holders += 1;
@@ -370,7 +370,7 @@ catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "keeps
 
 [[mutant]]
 id = "page plugins: the layer of a plugin that left closes while a root holds it"
-file = 'plugins/ui/page/src/service/plugins.ts'
+file = 'plugins/ui/page/src/service/lease.ts'
 find = '!listed && holders === 0 ?'
 replace = '!listed ?'
 catcher = { test = 'plugins/ui/page/src/service/plugins.test.ts', title = "keeps the layer of a plugin that left the list open while a root holds it, lets no new root hold it, and builds its replacement only after it closed" }

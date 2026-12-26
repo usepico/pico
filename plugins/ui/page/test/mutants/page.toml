@@ -1589,7 +1589,7 @@ id = 'page front end: every home has the same drafts'
 file = 'plugins/ui/page/src/service/front-end.ts'
 find = 'DraftStore.layer(keyPrefix)'
 replace = 'DraftStore.layer("")'
-catcher = { test = 'plugins/ui/desktop/src/drafts-kept.large.test.ts', harness = 'vitest-large', title = "stays when the window loads another build of pico/composer-ui, is no other home's, and is read by a plugin beside the composer, which sees it come and go" }
+catcher = { test = 'plugins/ui/desktop/src/drafts-kept.large.test.ts', harness = 'vitest-large', title = "stays when the window loads another build of pico/composer-ui, is no other home's, and is read by a plugin beside the composer, which sees it come and go and names its own tabs, one by the draft it shows" }
 
 [[mutant]]
 id = "page device db: it does not open on a phone while the page before still writes"

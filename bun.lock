@@ -866,6 +866,7 @@
       "name": "@acme/drafts-ui",
       "dependencies": {
         "@usepico/kernel-api": "workspace:*",
+        "@usepico/transcript": "workspace:*",
         "@usepico/ui": "workspace:*",
         "effect": "catalog:",
       },

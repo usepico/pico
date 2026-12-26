@@ -16,6 +16,7 @@ const Settings = Schema.Struct({ tools: Schema.optionalKey(Schema.Boolean) });
 const tool = (name: string, action: "create" | "list" | "patch"): ExposedTool => ({
   tool: name,
   action: WorkspacesApi.actions[action].name,
+  ...(action === "list" ? { resume: WorkspacesApi.actions.list.name } : {}),
   mode: "deferred",
 });
 

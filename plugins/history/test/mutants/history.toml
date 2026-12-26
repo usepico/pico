@@ -459,10 +459,10 @@ catcher = { test = 'plugins/history/src/tools.test.ts', title = "history_search 
 id = 'history: history_read is eager'
 file = 'plugins/history/src/index.ts'
 find = '''
-      action: HistoryApi.actions.read.name,
+      resume: HistoryApi.actions.read.name,
       mode: "deferred",'''
 replace = '''
-      action: HistoryApi.actions.read.name,
+      resume: HistoryApi.actions.read.name,
       mode: "eager",'''
 catcher = { test = 'plugins/history/src/tools.test.ts', title = "history_search and history_read are deferred tools of the history group that describe their defaults and filters, and the model fills no session into history_search" }
 

@@ -17,6 +17,7 @@ const historyGroup: ToolGroup = {
     {
       tool: "history_search",
       action: HistoryApi.actions.search.name,
+      resume: HistoryApi.actions.search.name,
       mode: "deferred",
       context: ["session"],
       outputField: "text",
@@ -24,6 +25,7 @@ const historyGroup: ToolGroup = {
     {
       tool: "history_read",
       action: HistoryApi.actions.read.name,
+      resume: HistoryApi.actions.read.name,
       mode: "deferred",
       outputField: "text",
     },

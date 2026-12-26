@@ -1,6 +1,8 @@
 import * as Result from "effect/Result";
 import { compileModuleCss, cssFile, moduleCssFile, plainCssProblem } from "./module-css.ts";
 
+export { compileModuleCss } from "./module-css.ts";
+
 const stylesheetExport = "pico/ui/stylesheet";
 
 // The line of the first import of specifier in source, comment lines aside.
@@ -9,7 +11,12 @@ export const importLine = (source: string, specifier: string): number => {
     `^(?!\\s*//).*(?:\\bfrom|\\bimport|\\brequire)\\s*\\(?\\s*["']${RegExp.escape(specifier)}["']`,
     "u",
   );
-  return Math.max(0, source.split("\n").findIndex((line) => imported.test(line))) + 1;
+  return (
+    Math.max(
+      0,
+      source.split("\n").findIndex((line) => imported.test(line)),
+    ) + 1
+  );
 };
 
 export interface Source {

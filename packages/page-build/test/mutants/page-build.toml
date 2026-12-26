@@ -1,0 +1,182 @@
+select = ['packages/page-build/src/**', 'packages/page-build/test/release.ts']
+
+[[mutant]]
+id = 'page-build: a page holds the paths its build found modules at'
+file = 'packages/page-build/src/bundle.ts'
+find = ', ...nowhere }'
+replace = ' }'
+catcher = { test = 'packages/page-build/src/build.test.ts', title = "holds pico's front end and each plugin's page half as files that page.json lists by sha256, on one effect whatever a plugin's own folder has, and none names the machine it was built on" }
+
+[[mutant]]
+id = 'page-build: a page is a development build'
+file = 'packages/page-build/src/bundle.ts'
+find = '"production"'
+replace = '"development"'
+catcher = { test = 'packages/page-build/src/build.test.ts', title = "holds pico's front end and each plugin's page half as files that page.json lists by sha256, on one effect whatever a plugin's own folder has, and none names the machine it was built on" }
+
+[[mutant]]
+id = "page-build: a plugin's effect is the one in its own folder"
+file = 'packages/page-build/src/bundle.ts'
+find = '        tsconfig: path.join(release, "tsconfig.json"),'
+replace = ''
+catcher = { test = 'packages/page-build/src/build.test.ts', title = "holds pico's front end and each plugin's page half as files that page.json lists by sha256, on one effect whatever a plugin's own folder has, and none names the machine it was built on" }
+
+[[mutant]]
+id = 'page-build: page.json gives a file another size'
+file = 'packages/page-build/src/written.ts'
+find = 'size: file.bytes.length'
+replace = 'size: file.path.length'
+catcher = { test = 'packages/page-build/src/build.test.ts', title = "holds pico's front end and each plugin's page half as files that page.json lists by sha256, on one effect whatever a plugin's own folder has, and none names the machine it was built on" }
+
+[[mutant]]
+id = 'page-build: the wasm has no type a worker compiles'
+file = 'packages/page-build/src/written.ts'
+find = '"application/wasm"'
+replace = '"application/octet-stream"'
+catcher = { test = 'packages/page-build/src/build.test.ts', title = "holds pico's front end and each plugin's page half as files that page.json lists by sha256, on one effect whatever a plugin's own folder has, and none names the machine it was built on" }
+
+[[mutant]]
+id = 'page-build: any user of the machine may read the pages'
+file = 'packages/page-build/src/index.ts'
+find = '    yield* fs.chmod(pages, 0o700);'
+replace = ''
+catcher = { test = 'packages/page-build/src/build.test.ts', title = "holds pico's front end and each plugin's page half as files that page.json lists by sha256, on one effect whatever a plugin's own folder has, and none names the machine it was built on" }
+
+[[mutant]]
+id = 'page-build: a module runs before its own imports'
+file = 'packages/page-build/src/graph.ts'
+find = '''
+    for (const { path } of input.imports) visit(path);
+    order.push(file);
+'''
+replace = '''
+    order.push(file);
+    for (const { path } of input.imports) visit(path);
+'''
+catcher = { test = 'packages/page-build/src/build.test.ts', title = 'gives a plugin the CSS of the modules it imports, in the order they run, with class names of its own' }
+
+[[mutant]]
+id = "page-build: the id leaves out pico's version"
+file = 'packages/page-build/src/written.ts'
+find = '.update(request.version)'
+replace = ''
+catcher = { test = 'packages/page-build/src/build.test.ts', title = "stays when nothing the page is made of changed, and changes with each file it is made of, the plugins in it and pico's version" }
+
+[[mutant]]
+id = "page-build: the id leaves out what is in a plugin's files"
+file = 'packages/page-build/src/written.ts'
+find = '${sha256(yield* fs.readFile(file))}'
+replace = ''
+catcher = { test = 'packages/page-build/src/build.test.ts', title = "stays when nothing the page is made of changed, and changes with each file it is made of, the plugins in it and pico's version" }
+
+[[mutant]]
+id = 'page-build: the id leaves out which plugins are in the page'
+file = 'packages/page-build/src/written.ts'
+find = 'hash.update(`\0\0${pkg}`);'
+replace = ''
+catcher = { test = 'packages/page-build/src/build.test.ts', title = "stays when nothing the page is made of changed, and changes with each file it is made of, the plugins in it and pico's version" }
+
+[[mutant]]
+id = 'page-build: a page half may import a module built into Node'
+file = 'packages/page-build/src/graph.ts'
+find = 'builtin.test(path) || url.test(path)'
+replace = 'url.test(path)'
+catcher = { test = 'packages/page-build/src/build.test.ts', title = "is left out with the reason, while the others and pico's own stay: one that imports a module built into Node" }
+
+[[mutant]]
+id = 'page-build: a page half may import a module from the web'
+file = 'packages/page-build/src/graph.ts'
+find = 'builtin.test(path) || url.test(path)'
+replace = 'builtin.test(path)'
+catcher = { test = 'packages/page-build/src/build.test.ts', title = "is left out with the reason, while the others and pico's own stay: one that imports from the web" }
+
+[[mutant]]
+id = 'page-build: a package that needs Node is not found'
+file = 'packages/page-build/src/graph.ts'
+find = 'if (found !== undefined)'
+replace = 'if (false)'
+catcher = { test = 'packages/page-build/src/build.test.ts', title = "is left out with the reason, while the others and pico's own stay: one that imports a package that needs Node" }
+
+[[mutant]]
+id = "page-build: a node: import gets Bun's polyfill, which stops the build in the package"
+file = 'packages/page-build/src/bundle.ts'
+find = '[builtinsLeftOut, cssModules'
+replace = '[cssModules'
+catcher = { test = 'packages/page-build/src/build.test.ts', title = "is left out with the reason, while the others and pico's own stay: one that imports a module of effect that needs Node" }
+
+[[mutant]]
+id = 'page-build: the line of an import is that of a comment that names it'
+file = 'packages/page-build/src/css/bundled.ts'
+find = '^(?!\\s*//).*'
+replace = '^.*'
+catcher = { test = 'packages/page-build/src/build.test.ts', title = "is left out with the reason, while the others and pico's own stay: one that imports a module built into Node" }
+
+[[mutant]]
+id = 'page-build: a build message leaves out where it points'
+file = 'packages/page-build/src/bundle.ts'
+find = 'problem: `${where}${first.message}`'
+replace = 'problem: first.message'
+catcher = { test = 'packages/page-build/src/build.test.ts', title = "is left out with the reason, while the others and pico's own stay: one that imports a file that is missing" }
+
+[[mutant]]
+id = 'page-build: a page half may import plain CSS'
+file = 'packages/page-build/src/css/bundled.ts'
+find = 'if (moduleCssFile.test(path)) return undefined;'
+replace = 'return undefined;'
+catcher = { test = 'packages/page-build/src/build.test.ts', title = "is left out with the reason, while the others and pico's own stay: one that imports plain CSS" }
+
+[[mutant]]
+id = "page-build: a page half's CSS may reach outside it"
+file = 'packages/page-build/src/css/bundled.ts'
+find = 'if (Result.isFailure(compiled)) throw new Error(compiled.failure.join("\n  "));'
+replace = 'if (Result.isFailure(compiled)) return { contents: "export default {};", loader: "js" };'
+catcher = { test = 'packages/page-build/src/build.test.ts', title = "is left out with the reason, while the others and pico's own stay: one that has CSS that reaches outside it" }
+
+[[mutant]]
+id = 'page-build: a build that dies stops the start'
+file = 'packages/page-build/src/index.ts'
+find = 'users.length === 0'
+replace = 'true'
+catcher = { test = 'packages/page-build/src/start.test.ts', title = "is made again without the user's plugins, which are off with what happened" }
+
+[[mutant]]
+id = 'page-build: a build that hangs holds the start'
+file = 'packages/page-build/src/index.ts'
+find = 'const limit = Duration.seconds(10);'
+replace = 'const limit = Duration.seconds(100);'
+catcher = { test = 'packages/page-build/src/start.test.ts', title = 'has 10 seconds, after which its process is gone and the start goes on' }
+
+[[mutant]]
+id = 'page-build: the page before goes when a start builds the same one again'
+file = 'packages/page-build/src/index.ts'
+find = 'last.page === started.page ? last.previous : last.page'
+replace = 'last.page === started.page ? null : last.page'
+catcher = { test = 'packages/page-build/src/start.test.ts', title = 'changes once a start is ready, and the one before stays for the windows that have it, also when starts that never became ready built others or a start builds the same one again' }
+
+[[mutant]]
+id = 'page-build: pages of starts that never became ready stay'
+file = 'packages/page-build/src/index.ts'
+find = 'if (!kept.has(name)) yield*'
+replace = 'if (name.startsWith(".")) yield*'
+catcher = { test = 'packages/page-build/src/start.test.ts', title = 'changes once a start is ready, and the one before stays for the windows that have it, also when starts that never became ready built others or a start builds the same one again' }
+
+[[mutant]]
+id = 'page-build: a build goes on when the daemon is killed'
+file = 'packages/page-build/src/ends-with-parent.ts'
+find = '{ read -r line; kill -9 0; } <&3 >/dev/null 2>&1 & '
+replace = ''
+catcher = { test = 'packages/runtime/src/page.large.test.ts', harness = 'vitest-large', title = 'leaves no build running when the daemon is killed during it, and the next start is ready with no unfinished page' }
+
+[[mutant]]
+id = 'page-build: current.json keeps the mode the umask leaves'
+file = 'packages/page-build/src/index.ts'
+find = '    yield* fs.chmod(next, 0o600);'
+replace = ''
+catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = "keeps server.json, daemon.lock and page/ its owner's to read and write under a umask that strips the owner's bits, so the next daemon takes the home" }
+
+[[mutant]]
+id = 'page-build: a page keeps the modes the umask leaves'
+file = 'packages/page-build/src/child.ts'
+find = 'process.umask(0o077);'
+replace = ''
+catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = "keeps server.json, daemon.lock and page/ its owner's to read and write under a umask that strips the owner's bits, so the next daemon takes the home" }

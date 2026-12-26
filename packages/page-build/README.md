@@ -1,0 +1,13 @@
+# @usepico/page-build
+
+Builds the page pico's windows run, pico's front end and the page half of every plugin in one bundle with one effect, and keeps it in the home.
+
+Owns: the term page half, the front end a plugin's `./ui` export names; `page/<id>/` in the home, with `page.json`, which lists its files by shell, path, sha256 and type; `page/current.json`, the page and the plugins of the last start that became ready; the id of a page; what a shell's `src/shell.ts` exports; and the CSS a page half may have.
+
+Rules for other packages:
+
+- Only the holder of the home's `daemon.lock` builds or opens a page. A page never changes once it has its id: another start makes another one, and the page before stays for the windows that still have it.
+- The id names what the page is made of: pico's version, the plugins in it, and every file of the user's its build read, `node_modules` included. An edit of a file no page half imports leaves it.
+- A user's plugin that cannot be in the page is left out of it and named with the reason. When the build dies or hangs, which a plugin's Bun macro can make it do, the page is built without the user's plugins. Only pico's own part can fail a start.
+- A page half runs in a browser: an import of a module built into Node, also through a package, or of a URL keeps the plugin out of the page. It may import CSS Modules, whose classes are scoped to its package, and no plain CSS.
+- In a page `__dirname`, `import.meta.path` and their like are `"/"`, and `process.env.NODE_ENV` is `"production"`.

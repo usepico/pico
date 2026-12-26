@@ -240,7 +240,7 @@ catcher = { test = 'packages/runtime/src/stop.large.test.ts', harness = 'vitest-
 id = 'daemon: pico/daemon is missing from the builtins'
 file = 'packages/daemon/src/builtins.ts'
 find = '''
-  { package: "@usepico/daemon", definition: daemonPlugin(restart) },
+  { package: "@usepico/daemon", definition: daemonPlugin(restart, started) },
 '''
 replace = ''
 catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vitest-large', title = "boots an empty home with pico's own plugins: reports each on but pico/relay, which is off by default, a client finds pico/server through the home's data dir, and creating a session loads pi-natives, writing no addon into the home and nothing under ~/.omp" }
@@ -372,7 +372,7 @@ catcher = { test = 'packages/runtime/src/daemon.large.test.ts', harness = 'vites
 id = 'daemon: the plugins a problem turned off reach no pico start'
 file = 'packages/daemon/src/daemon.ts'
 find = '''
-      yield* writePluginsOff(home, report);
+      yield* openPage(home, answer);
 '''
 replace = '''
 
@@ -385,4 +385,3 @@ file = 'packages/daemon/src/plugins-off.ts'
 find = ' && status.problem'
 replace = ''
 catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.large.test.ts', harness = 'vitest-large', title = 'start lists each plugin that a problem turned off in the start of the daemon that runs, one line each, also when pico runs already and after a restart, and none that pico.toml turns off' }
-

@@ -32,6 +32,7 @@ type LayerName =
   | "desktop"
   | "mobile"
   | "plugin"
+  | "page-build"
   | "host"
   | "daemon"
   | "runtime";
@@ -64,7 +65,7 @@ const layers: Readonly<Record<LayerName, Layer>> = {
   },
   desktop: {
     dir: "plugins/ui/desktop",
-    imports: ["page", "plugin"],
+    imports: ["page", "plugin", "page-build", "daemon"],
     testImports: ["kernel"],
     pluginEntries: "exported",
   },
@@ -79,12 +80,13 @@ const layers: Readonly<Record<LayerName, Layer>> = {
     imports: ["kernel-api", "sqlite", "fts", "time-text", "ulid", "relay-channel", "plugin"],
     testImports: ["kernel", "relay-service"],
   },
+  "page-build": { dir: "packages/page-build", imports: [] },
   host: {
     dir: "packages/host",
-    imports: ["kernel-api", "kernel"],
+    imports: ["kernel-api", "kernel", "page-build"],
     testImports: ["plugin"],
   },
-  daemon: { dir: "packages/daemon", imports: ["host", "kernel-api"] },
+  daemon: { dir: "packages/daemon", imports: ["host", "kernel-api", "page-build"] },
   runtime: {
     dir: "packages/runtime",
     imports: ["daemon"],

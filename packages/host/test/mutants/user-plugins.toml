@@ -139,21 +139,7 @@ id = 'host: two user folders may have one package name'
 file = 'packages/host/src/user-plugins/user-plugins.ts'
 find = 'other.package === pkg && other.folder !== folder'
 replace = 'false'
-catcher = { test = 'packages/host/src/user-plugins/user-folders.test.ts', title = 'are both off when they are folders with one package name, or a folder and a package installed in plugins/, each naming the other, unless pico.toml turns them off' }
-
-[[mutant]]
-id = 'host: a user folder may have the package name of an installed plugin'
-file = 'packages/host/src/user-plugins/user-plugins.ts'
-find = 'version === undefined ? []'
-replace = 'true ? []'
-catcher = { test = 'packages/host/src/user-plugins/user-folders.test.ts', title = 'are both off when they are folders with one package name, or a folder and a package installed in plugins/, each naming the other, unless pico.toml turns them off' }
-
-[[mutant]]
-id = 'host: an installed plugin may have the package name of a user folder'
-file = 'packages/host/src/installed/disk-plugins.ts'
-find = 'if (folder !== undefined)'
-replace = 'if (false)'
-catcher = { test = 'packages/host/src/user-plugins/user-folders.test.ts', title = 'are both off when they are folders with one package name, or a folder and a package installed in plugins/, each naming the other, unless pico.toml turns them off' }
+catcher = { test = 'packages/host/src/user-plugins/user-folders.test.ts', title = 'are both off when they are folders with one package name, each naming the other, unless pico.toml turns them off' }
 
 [[mutant]]
 id = 'host: a user plugin that pico.toml turns off is checked and loaded'
@@ -169,8 +155,8 @@ catcher = { test = 'packages/host/src/user-plugins/type-check.test.ts', title = 
 [[mutant]]
 id = "host: a user plugin's type error does not turn it off"
 file = 'packages/host/src/user-plugins/user-plugins.ts'
-find = 'found !== undefined'
-replace = 'false'
+find = 'found === undefined ? plugin'
+replace = 'true ? plugin'
 catcher = { test = 'packages/host/src/user-plugins/type-check.test.ts', title = "turns off the plugin alone, before its code runs, with the first error of a file its exports reach, and leaves no file in the home's cache/" }
 
 [[mutant]]
@@ -252,7 +238,7 @@ catcher = { test = 'packages/host/src/user-plugins/type-check.test.ts', title = 
 
 [[mutant]]
 id = 'host: tsc goes on when the daemon is killed'
-file = 'packages/host/src/user-plugins/type-check.ts'
+file = 'packages/page-build/src/ends-with-parent.ts'
 find = '{ read -r line; kill -9 0; } <&3 >/dev/null 2>&1 & '
 replace = ''
 catcher = { test = 'packages/runtime/src/user-plugins.large.test.ts', harness = 'vitest-large', title = 'leave no tsc running, nor what it started, when the daemon is killed during the check' }

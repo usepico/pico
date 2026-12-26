@@ -1,6 +1,16 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { chosenOff, exists, off, on, readFile, reportOf, tempHome, writeFile, writeToml } from "../test/host.ts";
+import {
+  chosenOff,
+  exists,
+  off,
+  on,
+  readFile,
+  reportOf,
+  tempHome,
+  writeFile,
+  writeToml,
+} from "../test/host.ts";
 import { manifest, named, plugin } from "../test/user-plugins.ts";
 
 const halves = { ".": "./index.ts", "./ui": "./ui.ts" };
@@ -12,12 +22,10 @@ const own = (name: string, ...needs: ReadonlyArray<string>) =>
   );
 
 const inPage = (home: string, id: string) =>
-  Effect.map(
-    readFile(`${home}/page/${id}/desktop/index.html`),
-    (html) =>
-      (JSON.parse(html) as { plugins: ReadonlyArray<{ package: string }> }).plugins.map(
-        ({ package: pkg }) => pkg,
-      ),
+  Effect.map(readFile(`${home}/page/${id}/desktop/index.html`), (html) =>
+    (JSON.parse(html) as { plugins: ReadonlyArray<{ package: string }> }).plugins.map(
+      ({ package: pkg }) => pkg,
+    ),
   );
 
 const fixtureOf = (root: string, name: string, index: string, ui = "export default 1;\n") =>
@@ -35,14 +43,23 @@ describe("the page a start builds", () => {
     () =>
       Effect.gen(function* () {
         const home = yield* tempHome;
-        yield* plugin(home, "clock", { "package.json": manifest("@me/clock", halves), "ui.ts": "export default 1;\n" });
-        yield* plugin(home, "quiet", { "package.json": manifest("@me/quiet", halves), "ui.ts": "export default 2;\n" });
+        yield* plugin(home, "clock", {
+          "package.json": manifest("@me/clock", halves),
+          "ui.ts": "export default 1;\n",
+        });
+        yield* plugin(home, "quiet", {
+          "package.json": manifest("@me/quiet", halves),
+          "ui.ts": "export default 2;\n",
+        });
         yield* plugin(home, "headless");
         const pico = {
           tree: yield* fixtureOf(home, "tree", own("pico/tree")),
           menu: yield* fixtureOf(home, "menu", own("pico/menu")),
         };
-        yield* writeToml(home, '[plugins."@me/quiet"]\nenabled = false\n[plugins."@usepico/menu"]\nenabled = false\n');
+        yield* writeToml(
+          home,
+          '[plugins."@me/quiet"]\nenabled = false\n[plugins."@usepico/menu"]\nenabled = false\n',
+        );
         const { page } = yield* reportOf(home, [], pico);
         expect(yield* inPage(home, page)).toStrictEqual(["@usepico/tree", "@me/clock"]);
       }).pipe(Effect.scoped),
@@ -53,7 +70,10 @@ describe("the page a start builds", () => {
     () =>
       Effect.gen(function* () {
         const home = yield* tempHome;
-        yield* plugin(home, "clock", { "package.json": manifest("@me/clock", halves), "ui.ts": "export default 1;\n" });
+        yield* plugin(home, "clock", {
+          "package.json": manifest("@me/clock", halves),
+          "ui.ts": "export default 1;\n",
+        });
         yield* plugin(home, "torn", {
           "package.json": manifest("@me/torn", halves),
           "ui.ts": '// @ts-ignore\nimport "./gone.ts";\nexport default 1;\n',
@@ -83,27 +103,29 @@ describe("the page a start builds", () => {
 });
 
 describe("a plugin that requires one the user turned off", () => {
-  it.effect("is off by that choice when it is pico's own, and off for a problem when it is the user's or when another of its needs has one", () =>
-    Effect.gen(function* () {
-      const home = yield* tempHome;
-      const pico = {
-        base: yield* fixtureOf(home, "base", own("pico/base")),
-        near: yield* fixtureOf(home, "near", own("pico/near", "pico/base")),
-        far: yield* fixtureOf(home, "far", own("pico/far", "pico/near")),
-        boom: yield* fixtureOf(home, "boom", 'throw new Error("boom");\n'),
-        both: yield* fixtureOf(home, "both", own("pico/both", "pico/base", "pico/boom")),
-      };
-      yield* plugin(home, "mine", { "index.ts": own("me/mine", "pico/base") });
-      yield* writeToml(home, '[plugins."@usepico/base"]\nenabled = false\n');
-      const { plugins } = yield* reportOf(home, [], pico);
-      expect(plugins.map((row) => [row.package, row.status])).toStrictEqual([
-        ["@me/mine", off("it requires pico/base, which is not on")],
-        ["@usepico/base", chosenOff("disabled in pico.toml")],
-        ["@usepico/boom", off("its module failed to load: boom")],
-        ["@usepico/both", off("it requires pico/base and pico/boom, which are not on")],
-        ["@usepico/far", chosenOff("it requires pico/near, which is not on")],
-        ["@usepico/near", chosenOff("it requires pico/base, which is not on")],
-      ]);
-    }).pipe(Effect.scoped),
+  it.effect(
+    "is off by that choice when it is pico's own, and off for a problem when it is the user's or when another of its needs has one",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* tempHome;
+        const pico = {
+          base: yield* fixtureOf(home, "base", own("pico/base")),
+          near: yield* fixtureOf(home, "near", own("pico/near", "pico/base")),
+          far: yield* fixtureOf(home, "far", own("pico/far", "pico/near")),
+          boom: yield* fixtureOf(home, "boom", 'throw new Error("boom");\n'),
+          both: yield* fixtureOf(home, "both", own("pico/both", "pico/base", "pico/boom")),
+        };
+        yield* plugin(home, "mine", { "index.ts": own("me/mine", "pico/base") });
+        yield* writeToml(home, '[plugins."@usepico/base"]\nenabled = false\n');
+        const { plugins } = yield* reportOf(home, [], pico);
+        expect(plugins.map((row) => [row.package, row.status])).toStrictEqual([
+          ["@me/mine", off("it requires pico/base, which is not on")],
+          ["@usepico/base", chosenOff("disabled in pico.toml")],
+          ["@usepico/boom", off("its module failed to load: boom")],
+          ["@usepico/both", off("it requires pico/base and pico/boom, which are not on")],
+          ["@usepico/far", chosenOff("it requires pico/near, which is not on")],
+          ["@usepico/near", chosenOff("it requires pico/base, which is not on")],
+        ]);
+      }).pipe(Effect.scoped),
   );
 });

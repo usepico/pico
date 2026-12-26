@@ -1703,14 +1703,14 @@ id = "shared effect: a bundle may import a module effect does not export"
 file = 'plugins/ui/page/scripts/shared-effect.ts'
 find = 'if (module === undefined)'
 replace = 'if (module === undefined && path === "")'
-catcher = { test = 'scripts/build-plugin-ui.test.ts', title = "refuses a ./ui export that imports a module effect keeps to itself, naming the package, the importing file and the module, and writes no version" }
+catcher = { test = 'scripts/build-ui.test.ts', title = "refuses a ./ui export that imports a module effect keeps to itself, naming the importing file and the module" }
 
 [[mutant]]
 id = "shared effect: a bundle may import a module of effect that needs Node"
 file = 'plugins/ui/page/scripts/shared-effect.ts'
 find = 'if (nodePath !== undefined)'
 replace = 'if (nodePath?.length === 0)'
-catcher = { test = 'scripts/build-plugin-ui.test.ts', title = "refuses a ./ui export that imports a module of effect that needs Node, naming the package, the importing file and the module, and writes no version" }
+catcher = { test = 'scripts/build-ui.test.ts', title = "refuses a ./ui export that imports a module of effect that needs Node, naming the importing file and the module" }
 
 [[mutant]]
 id = "page plugins: a bundle that failed to load is not named"

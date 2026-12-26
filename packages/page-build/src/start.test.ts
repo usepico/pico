@@ -23,7 +23,7 @@ const isAlive = (pid: number) => {
 };
 
 describe("a build that a user's plugin breaks without a message about it", () => {
-  it.live("is made again without the user's plugins, which are off with what happened", () =>
+  it.effect("is made again without the user's plugins, which are off with what happened", () =>
     Effect.gen(function* () {
       const { build, content, user } = yield* setup;
       const quits = yield* user("quits", macro("process.exit(7);"));
@@ -76,7 +76,7 @@ describe("a build that a user's plugin breaks without a message about it", () =>
 });
 
 describe("the page a window opens", () => {
-  it.live(
+  it.effect(
     "changes once a start is ready, and the one before stays for the windows that have it, also when starts that never became ready built others or a start builds the same one again",
     () =>
       Effect.gen(function* () {

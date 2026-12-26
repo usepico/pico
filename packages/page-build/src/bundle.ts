@@ -6,7 +6,7 @@ import { builtinsLeftOut, outsideThePage, reachedFrom } from "./graph.ts";
 import type { PagePlugin } from "./request.ts";
 import type { Shell } from "./shell.ts";
 
-export class NotBundled extends Data.TaggedError("NotBundled")<{ readonly problem: string }> {}
+class NotBundled extends Data.TaggedError("NotBundled")<{ readonly problem: string }> {}
 
 export interface Bundle {
   readonly files: ReadonlyArray<{ readonly path: string; readonly bytes: Uint8Array }>;
@@ -57,7 +57,10 @@ export const bundle = (options: {
     const { plugins, release, root, shell } = options;
     const path = yield* Path.Path;
     const files = Object.fromEntries(
-      Object.entries(entriesOf(plugins, shell)).map(([name, code]) => [path.join(root, name), code]),
+      Object.entries(entriesOf(plugins, shell)).map(([name, code]) => [
+        path.join(root, name),
+        code,
+      ]),
     );
     const isIn = (dir: string, file: string) => !path.relative(dir, file).startsWith("..");
     const shownIn = (file: string) => {
@@ -123,10 +126,7 @@ export const bundle = (options: {
       });
     }
     const graphs = new Map(
-      plugins.map(({ package: pkg }) => [
-        pkg,
-        reachedFrom(inputs, entryIn(entryOf(pkg))),
-      ]),
+      plugins.map(({ package: pkg }) => [pkg, reachedFrom(inputs, entryIn(entryOf(pkg)))]),
     );
     const stylesheets = new Map(
       [...graphs].map(([pkg, order]) => [

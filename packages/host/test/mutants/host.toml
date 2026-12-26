@@ -143,8 +143,8 @@ catcher = { test = 'packages/host/src/pico-toml.test.ts', title = "fails with Ba
 [[mutant]]
 id = "host: the report shows the kernel's off reason by its tag"
 file = 'packages/host/src/report.ts'
-find = 'problem(Kernel.offMessage(status.reason))'
-replace = 'problem(status.reason._tag)'
+find = 'reason: Kernel.offMessage(status.reason)'
+replace = 'reason: status.reason._tag'
 catcher = { test = 'packages/host/src/pico-toml.test.ts', title = 'turns off a plugin its table disables, creates no data dir for it, and the kernel turns off the plugins that require it' }
 
 [[mutant]]
@@ -284,3 +284,45 @@ file = 'packages/host/src/home.ts'
 find = 'export const userDir = (home: string) => `${home}/user`;'
 replace = 'export const userDir = (home: string) => `${home}/data/user`;'
 catcher = { test = 'packages/host/src/boot.test.ts', title = 'hands each plugin its data dir, the user dir and the homedir it was given' }
+
+[[mutant]]
+id = "host: the page holds a plugin of pico's own that pico.toml turns off"
+file = 'packages/host/src/layer.ts'
+find = 'plugin.off === undefined ? pageHalf("pico", plugin.package, plugin) : []'
+replace = 'pageHalf("pico", plugin.package, plugin)'
+catcher = { test = 'packages/host/src/page.test.ts', title = "holds the page half of each plugin that may run, pico's own and the user's, and of none that pico.toml turns off" }
+
+[[mutant]]
+id = "host: the page holds none of the user's plugins"
+file = 'packages/host/src/layer.ts'
+find = 'Result.isSuccess(plugin) ? pageHalf("user", pkg, plugin.success) : []'
+replace = '[]'
+catcher = { test = 'packages/host/src/page.test.ts', title = "holds the page half of each plugin that may run, pico's own and the user's, and of none that pico.toml turns off" }
+
+[[mutant]]
+id = "host: a user's plugin runs without the page half that did not build"
+file = 'packages/host/src/layer.ts'
+find = 'reason !== undefined'
+replace = 'false'
+catcher = { test = 'packages/host/src/page.test.ts', title = "leaves out a user's plugin whose page half does not build: it is off with the reason, none of its code runs, and the others start" }
+
+[[mutant]]
+id = "host: a user's plugin without what the user turned off is the user's choice"
+file = 'packages/host/src/report.ts'
+find = 'if (!own.has(pkg)) return false;'
+replace = ''
+catcher = { test = 'packages/host/src/page.test.ts', title = "is off by that choice when it is pico's own, and off for a problem when it is the user's or when another of its needs has one" }
+
+[[mutant]]
+id = "host: one of pico's own without what the user turned off is a problem"
+file = 'packages/host/src/report.ts'
+find = 'problem: !isChosen(plugin.package)'
+replace = 'problem: true'
+catcher = { test = 'packages/host/src/page.test.ts', title = "is off by that choice when it is pico's own, and off for a problem when it is the user's or when another of its needs has one" }
+
+[[mutant]]
+id = 'host: one need the user turned off hides a problem with another'
+file = 'packages/host/src/report.ts'
+find = 'status.reason.plugins.every('
+replace = 'status.reason.plugins.some('
+catcher = { test = 'packages/host/src/page.test.ts', title = "is off by that choice when it is pico's own, and off for a problem when it is the user's or when another of its needs has one" }

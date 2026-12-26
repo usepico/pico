@@ -29,7 +29,10 @@ const typecheck = (files: Record<string, string>) => {
   symlinkSync(join(repo, "node_modules"), join(root, "node_modules"));
   // tsc fails a project that has no files.
   const empty = Object.fromEntries(
-    [...apps, "plugins/empty-ui"].map((dir) => [`${dir}/src/empty.ts`, "export {};\n"]),
+    [...apps, "plugins/empty-ui", "packages/empty"].map((dir) => [
+      `${dir}/src/empty.ts`,
+      "export {};\n",
+    ]),
   );
   const all = { ...empty, ...files };
   for (const [path, text] of Object.entries(all)) {

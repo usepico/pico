@@ -53,9 +53,7 @@ export const setup = Effect.gen(function* () {
   };
   const dirOf = (folder: string) => `${home}/user/plugins/${folder}`;
   const edit = (folder: string, more: Files) =>
-    Effect.forEach(Object.entries(more), ([path, text]) =>
-      write(`${dirOf(folder)}/${path}`, text),
-    );
+    Effect.forEach(Object.entries(more), ([path, text]) => write(`${dirOf(folder)}/${path}`, text));
   return {
     root,
     release,

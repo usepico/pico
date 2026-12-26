@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import { picoRows, row } from "../test/first-party.ts";
 import { inHome } from "../test/plugin-fixtures.ts";
 import { runtimeOf, sharedRelease } from "../test/release.ts";
-import { clientOf, exists, removed, spawned, tempDir, writeFile } from "../test/runtime-process.ts";
+import { clientOf, exists, spawned, tempDir, writeFile } from "../test/runtime-process.ts";
 
 const shared = sharedRelease();
 

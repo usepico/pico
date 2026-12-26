@@ -1,0 +1,98 @@
+import { describe, expect, it } from "@effect/vitest";
+import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import { row } from "../test/first-party.ts";
+import { runtimeOf, sharedRelease } from "../test/release.ts";
+import { entries, exists, fileText, spawned, tempDir, writeFile } from "../test/runtime-process.ts";
+import { bare, manifest, withPageHalf, written } from "../test/user-plugins.ts";
+
+const shared = sharedRelease();
+
+const started = (root: string) =>
+  spawned({ runtime: runtimeOf(shared()), args: ["--home", `${root}/home`, "daemon"], root });
+
+const isRunning = (pid: string) =>
+  Bun.spawnSync(["ps", "-o", "pid=", "-p", pid]).stdout.toString().trim() !== "";
+
+// Copies pico's own UI plugin into the home's user/plugins/ as a plugin of the user's, @me/<name>.
+const copied = (home: string, name: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const from = `${shared()}/plugins/${name}`;
+    const to = `${home}/user/plugins/${name}`;
+    yield* fs.makeDirectory(to, { recursive: true });
+    yield* fs.symlink(`${from}/node_modules`, `${to}/node_modules`);
+    const source = yield* fs.readDirectory(`${from}/src`, { recursive: true });
+    for (const path of ["package.json", ...source.map((file) => `src/${file}`)]) {
+      if (!/\.(?:tsx?|css|json|md)$/u.test(path)) continue;
+      const text = yield* fs.readFileString(`${from}/${path}`);
+      const mine = text.replaceAll(`@usepico/${name}`, `@me/${name}`);
+      yield* writeFile(`${to}/${path}`, mine.replaceAll(`pico/${name}`, `me/${name}`));
+    }
+  }).pipe(Effect.provide(BunFileSystem.layer), Effect.orDie);
+
+describe("the page a start builds", () => {
+  it.live(
+    "takes the source of each of pico's own UI plugins as a user's too",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const names = (yield* entries(`${shared()}/plugins`)).filter((name) =>
+          name.endsWith("-ui"),
+        );
+        for (const name of names) yield* copied(`${root}/home`, name);
+        const daemon = yield* started(root);
+        yield* daemon.ready;
+        const mine = daemon
+          .stdout()
+          .split("\n")
+          .filter((line) => line.startsWith("@me/"));
+        expect(mine).toEqual(names.map((name) => row(`@me/${name}`, `me/${name}`, "on")));
+      }).pipe(Effect.scoped),
+    120_000,
+  );
+
+  it.live(
+    "leaves no build running when the daemon is killed during it, and the next start is ready with no unfinished page",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const slow = {
+          ...bare("slow"),
+          "package.json": manifest("@me/slow", withPageHalf("./src/ui.ts")),
+          "src/ui.ts":
+            'import { wait } from "./macro.ts" with { type: "macro" };\nexport default wait();\n',
+          "src/macro.ts": `export const wait = async () => {
+  await Bun.write("${root}/pid", String(process.pid));
+  while (await Bun.file("${root}/pid").exists()) {}
+  return 1;
+};
+`,
+        };
+        yield* written(`${root}/home`, { slow });
+        const killed = yield* started(root);
+        while (!(yield* exists(`${root}/pid`))) yield* Effect.sleep("20 millis");
+        const pid = yield* fileText(`${root}/pid`);
+        expect(isRunning(pid)).toBe(true);
+        yield* killed.signal("SIGKILL");
+        yield* killed.exited;
+        const end = (yield* Clock.currentTimeMillis) + 5000;
+        while (isRunning(pid) && (yield* Clock.currentTimeMillis) < end)
+          yield* Effect.sleep("20 millis");
+        expect(isRunning(pid)).toBe(false);
+        expect(yield* entries(`${root}/home/page`)).toEqual([
+          expect.stringMatching(/^\.next-\d+$/u),
+        ]);
+        yield* writeFile(`${root}/home/user/plugins/slow/src/ui.ts`, "export default 1;\n");
+        const next = yield* started(root);
+        yield* next.ready;
+        const pages = (yield* entries(`${root}/home/page`)).filter(
+          (name) => name !== "current.json",
+        );
+        expect(pages).toEqual([expect.stringMatching(/^[0-9a-f]{12}$/u)]);
+      }).pipe(Effect.scoped),
+    120_000,
+  );
+});

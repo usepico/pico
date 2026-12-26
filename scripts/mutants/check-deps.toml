@@ -147,7 +147,7 @@ catcher = { test = 'scripts/check-deps.test.ts', title = "passes a plugin's test
 [[mutant]]
 id = 'layer table: host code imports plugins'
 file = 'scripts/check-deps.ts'
-find = 'imports: ["kernel-api", "kernel"],'
+find = 'imports: ["kernel-api", "kernel", "page-build"],'
 replace = 'imports: ["kernel-api", "kernel", "plugin"],'
 catcher = { test = 'scripts/check-deps.test.ts', title = 'passes host importing kernel and kernel-api and its tests importing plugins, and fails host code importing a plugin' }
 
@@ -168,14 +168,14 @@ catcher = { test = 'scripts/check-deps.test.ts', title = "passes the daemon impo
 [[mutant]]
 id = 'layer table: the daemon imports plugins'
 file = 'scripts/check-deps.ts'
-find = 'daemon: { dir: "packages/daemon", imports: ["host", "kernel-api"] },'
+find = 'daemon: { dir: "packages/daemon", imports: ["host", "kernel-api", "page-build"] },'
 replace = 'daemon: { dir: "packages/daemon", imports: ["host", "kernel-api", "plugin"], pluginEntries: "exported" },'
 catcher = { test = 'scripts/check-deps.test.ts', title = "passes the daemon importing host and kernel-api, and fails it importing kernel, sqlite or any entry of a plugin" }
 
 [[mutant]]
 id = 'layer table: the daemon imports kernel'
 file = 'scripts/check-deps.ts'
-find = 'imports: ["host", "kernel-api"] },'
+find = 'imports: ["host", "kernel-api", "page-build"] },'
 replace = 'imports: ["host", "kernel-api", "kernel"] },'
 catcher = { test = 'scripts/check-deps.test.ts', title = "passes the daemon importing host and kernel-api, and fails it importing kernel, sqlite or any entry of a plugin" }
 
@@ -193,7 +193,7 @@ catcher = { test = 'scripts/check-deps.test.ts', title = "passes the runtime imp
 [[mutant]]
 id = 'layer table: host imports the daemon'
 file = 'scripts/check-deps.ts'
-find = 'imports: ["kernel-api", "kernel"],'
+find = 'imports: ["kernel-api", "kernel", "page-build"],'
 replace = 'imports: ["kernel-api", "kernel", "daemon"],'
 catcher = { test = 'scripts/check-deps.test.ts', title = 'fails every other package importing the daemon, its tests among them' }
 
@@ -240,7 +240,7 @@ catcher = { test = 'scripts/check-deps.test.ts', title = "passes the runtime imp
 [[mutant]]
 id = 'layer table: the daemon imports the runtime'
 file = 'scripts/check-deps.ts'
-find = 'imports: ["host", "kernel-api"] },'
+find = 'imports: ["host", "kernel-api", "page-build"] },'
 replace = 'imports: ["host", "kernel-api", "runtime"] },'
 catcher = { test = 'scripts/check-deps.test.ts', title = 'fails every other package importing the runtime, the daemon among them' }
 
@@ -441,7 +441,7 @@ file = 'scripts/check-deps.ts'
 find = '''
   desktop: {
     dir: "plugins/ui/desktop",
-    imports: ["page", "plugin"],
+    imports: ["page", "plugin", "page-build", "daemon"],
     testImports: ["kernel"],
     pluginEntries: "exported",
   },

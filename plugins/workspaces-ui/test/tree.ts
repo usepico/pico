@@ -34,6 +34,11 @@ type Listed = { readonly session: SessionId; readonly title: string | null };
 type Opened = Parameters<typeof Layout.make>[0];
 export const sessionId = (n: number) => SessionId.make(`01KDVDNA006WS0A7AS7VS1T4T${n}`);
 
+const decodeProps = Schema.decodeUnknownSync(Schema.Struct({ session: SessionId }));
+
+// The session of an opened conversation, by its props.
+export const sessionIn = (props: unknown) => decodeProps(props).session;
+
 // A session as pico/loop/titles lists it, named by the last character of its id.
 export const titled = (session: SessionId) => ({ session, title: `Title ${session.at(-1)}` });
 

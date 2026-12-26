@@ -67,7 +67,7 @@ export const openEngine = (
     const outside = yield* Effect.context<never>();
 
     const retried = retriedIn(scope);
-    const { slot, freeing } = openLine(store, retried, groups, [...registrations.keys()]);
+    const { slot, freeing } = openLine(scope, store, retried, groups, [...registrations.keys()]);
     const services = yield* Layer.build(cluster(sql, retried));
     const effect = Context.get(services, WorkflowEngine.WorkflowEngine);
     // Closed in parallel, so that a stop waits for the steps of all workflows at once.
@@ -230,12 +230,16 @@ export const openEngine = (
         // An interrupted run is replayed only to find the compensations of the steps it finished.
         const stopping = !compensating && (yield* store.isInterrupting(instance.executionId));
         if (!stopping) yield* store.startStep(key, yield* Clock.currentTimeMillis);
-        // Effect goes on without waiting for the cleanup of a step it cuts.
+        // Effect goes on without waiting for the cleanup of a step it cuts. The scope of the step closes
+        // last, except that a step which suspends leaves it open.
         const idle = Latch.makeUnsafe(true);
         const watched = Object.assign({}, activity, {
-          executeEncoded: Effect.ensuring(
-            Effect.andThen(idle.close, activity.executeEncoded),
-            idle.open,
+          executeEncoded: Effect.flatMap(WorkflowEngine.WorkflowInstance, (own) =>
+            Scope.addFinalizer(own.scope, idle.open).pipe(
+              Effect.andThen(idle.close),
+              Effect.andThen(activity.executeEncoded),
+              Effect.ensuring(Effect.suspend(() => (own.suspended ? idle.open : Effect.void))),
+            ),
           ),
         });
         const result = yield* effect

@@ -216,21 +216,22 @@ const store = (sql: SqlClient.SqlClient) => {
         WHERE execution = ${execution} AND name = ${name} AND attempt = ${attempt}
           AND status = 'running'
       `),
-    // Answers whether the execution holds the slot. One that asks again keeps its place in the line.
+    // Answers whether the execution holds the slot. One that asks again keeps its place in the line,
+    // with the group and the priority it asked for first.
     enterSlot: (
-      { execution, name, attempt, group, priority }: AskedSlot,
-      limit: number,
+      asked: AskedSlot,
+      groups: ReadonlyMap<string, number>,
       automations: ReadonlyArray<string>,
       at: number,
     ) =>
       atomically(
         Effect.gen(function* () {
-          yield* sql`
+          const { execution, name, attempt } = asked;
+          const [{ group } = asked] = yield* sql<Pick<AskedSlot, "group">>`
             INSERT INTO slots (execution, name, attempt, "group", priority, since)
-            VALUES (${execution}, ${name}, ${attempt}, ${group}, ${priority}, ${at})
-            ON CONFLICT (execution, name) DO UPDATE SET
-              attempt = excluded.attempt, "group" = excluded."group",
-              priority = excluded.priority
+            VALUES (${execution}, ${name}, ${attempt}, ${asked.group}, ${asked.priority}, ${at})
+            ON CONFLICT (execution, name) DO UPDATE SET attempt = excluded.attempt
+            RETURNING "group"
           `;
           yield* sql`
             UPDATE slots SET state = 'held', since = ${at}
@@ -238,7 +239,7 @@ const store = (sql: SqlClient.SqlClient) => {
               SELECT slots.rowid FROM slots JOIN executions ON id = execution
               WHERE "group" = ${group} AND state = 'waiting' AND ${sql.in("automation", automations)}
               ORDER BY priority DESC, slots.rowid
-              LIMIT max(0, ${limit} - (
+              LIMIT max(0, ${groups.get(group) ?? 1} - (
                 SELECT count(*) FROM slots WHERE "group" = ${group} AND state = 'held'
               ))
             )
@@ -252,6 +253,10 @@ const store = (sql: SqlClient.SqlClient) => {
           );
         }),
       ),
+    leaveLine: ({ execution, name }: AskedSlot) =>
+      Effect.orDie(sql`
+        DELETE FROM slots WHERE execution = ${execution} AND name = ${name} AND state = 'waiting'
+      `),
     // A replay gives the slot of an earlier attempt back again, while a later attempt may hold it.
     leaveSlot: ({ execution, name, attempt }: StepKey) =>
       Effect.orDie(sql`

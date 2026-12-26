@@ -40,11 +40,15 @@ const cleanup = (step: string) =>
     ),
   );
 
-// A step that writes when it starts and ends, and can be held between the two, and in its cleanup.
+// A step that writes when it starts and ends, and can be held between the two, in its cleanup, and
+// while it releases the resources file-<name>, in the scope of the effect, and lock-<name>, in the scope
+// Effect gives the Activity.
 const traced = (name: string, of = "") =>
   Activity.make({
     name,
     execute: Effect.gen(function* () {
+      yield* Effect.addFinalizer(() => cleanup(`file-${name}`));
+      yield* Workflow.provideScope(Effect.addFinalizer(() => cleanup(`lock-${name}`)));
       yield* trace(`${name}${of} starts`);
       yield* released(name);
       yield* trace(`${name}${of} ends`);
@@ -309,7 +313,54 @@ const againBody = ({ group, fails }: typeof Again.payloadSchema.Type) =>
       }),
     );
     yield* failsHere("after it");
+    yield* traced("report");
   }).pipe(Activity.retry({ times: 1 }), Effect.orDie);
+
+// Waits for a slot after a step with a compensation, which asks for a slot of the group itself when
+// its payload says so.
+const Late = Workflow.make("acme/ci/late", {
+  payload: {
+    name: Schema.String,
+    group: Schema.String,
+    undoes: Schema.Literals(["in a slot", "in none"]),
+  },
+  idempotencyKey: keyOf,
+});
+
+const lateBody = ({ name, group, undoes }: typeof Late.payloadSchema.Type) =>
+  Effect.gen(function* () {
+    const undo = traced(`undo-${name}`);
+    yield* traced(`prepare-${name}`).pipe(
+      Late.withCompensation(() =>
+        undoes === "in none" ? undo : Automation.slot("undo", { group }, undo),
+      ),
+    );
+    yield* Automation.slot("turn", { group }, traced(`work-${name}`));
+  });
+
+// Waits for a slot beside a step or a sleep of 2 s: for the first of the two to end, or for both.
+const Either = Workflow.make("acme/ci/either", {
+  payload: {
+    name: Schema.String,
+    group: Schema.String,
+    beside: Schema.Literals(["a step", "a sleep"]),
+    awaits: Schema.Literals(["the first", "both"]),
+  },
+  idempotencyKey: keyOf,
+});
+
+const eitherBody = ({ name, group, beside, awaits }: typeof Either.payloadSchema.Type) =>
+  Effect.gen(function* () {
+    const work = Automation.slot("turn", { group }, traced(`work-${name}`));
+    const other =
+      beside === "a step"
+        ? traced(`other-${name}`)
+        : DurableClock.sleep({ name: "settle", duration: "2 seconds" });
+    yield* awaits === "both"
+      ? Effect.all([work, other], { concurrency: "unbounded", discard: true })
+      : Effect.raceFirst(work, other);
+    yield* traced(`note-${name}`);
+  });
 
 const Itself = Workflow.make("acme/ci/itself", named);
 
@@ -326,11 +377,11 @@ const unlinkedBody = ({ name }: typeof Unlinked.payloadSchema.Type) =>
 export interface CiOptions {
   readonly crons?: ReadonlyArray<Cron<{ readonly repo: string }>>;
   readonly twice?: boolean;
-  // The group that acme/ci/queued asks for instead of the one in its payload.
-  readonly group?: string;
+  // What acme/ci/queued asks for instead of what is in its payload.
+  readonly asks?: { readonly group: string; readonly priority: number };
 }
 
-export const ci = ({ crons = [], twice = false, group }: CiOptions = {}) =>
+export const ci = ({ crons = [], twice = false, asks }: CiOptions = {}) =>
   Plugin.define(CiApi, {
     requires: [KernelApi, AutomationApi],
     setup: () =>
@@ -352,10 +403,12 @@ export const ci = ({ crons = [], twice = false, group }: CiOptions = {}) =>
         yield* Automation.define(Unwind, unwindBody);
         yield* Automation.define(Relay, relayBody);
         yield* Automation.define(queued("acme/ci/queued"), (payload) =>
-          queuedBody({ ...payload, group: group ?? payload.group }),
+          queuedBody({ ...payload, ...asks }),
         );
         yield* Automation.define(Merge, mergeBody);
         yield* Automation.define(Again, againBody);
+        yield* Automation.define(Late, lateBody);
+        yield* Automation.define(Either, eitherBody);
         yield* Automation.define(Itself, itselfBody);
         yield* Automation.define(Unlinked, unlinkedBody);
         return {

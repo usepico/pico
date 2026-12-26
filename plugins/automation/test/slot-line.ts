@@ -1,10 +1,35 @@
 import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { started } from "./own-process.ts";
-import { type Client, nth, tempDir } from "./pico.ts";
+import { type Client, nth, type PicoOptions, tempDir, world } from "./pico.ts";
 
 export const runs = (...names: ReadonlyArray<string>) =>
   names.flatMap((name) => [`${name} starts`, `${name} ends`]);
+
+export const picoWith = (options: PicoOptions = {}) =>
+  Effect.flatMap(world(), ({ quiet, moveTo, now, sql, pico }) =>
+    Effect.map(pico(options), (client) => ({
+      ...client,
+      quiet,
+      moveTo,
+      now,
+      sql,
+      // Starts one after another, each once the one before it has asked for its slot.
+      line: (group: string, executions: ReadonlyArray<readonly [name: string, more?: object]>) =>
+        Effect.forEach(
+          executions.entries(),
+          ([n, [name, more]]) =>
+            Effect.gen(function* () {
+              yield* client.hold(`work-${name}`);
+              yield* client.start(nth(n + 1), "acme/ci/queued", { name, group, ...more });
+              yield* Effect.repeat(Effect.tap(client.execution(nth(n + 1)), quiet), {
+                until: ({ slots }) => slots.length > 0,
+              });
+            }),
+          { discard: true },
+        ),
+    })),
+  );
 
 // Starts one after another, each once the one before it has asked for its slot in the group G.
 const line = (

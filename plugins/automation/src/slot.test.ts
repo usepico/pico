@@ -4,34 +4,13 @@ import * as Exit from "effect/Exit";
 import * as Scheduler from "effect/Scheduler";
 import * as Schema from "effect/Schema";
 import { automation } from "@usepico/automation";
-import { runs } from "../test/slot-line.ts";
-import { type Client, nth, type PicoOptions, world } from "../test/pico.ts";
+import { picoWith, runs } from "../test/slot-line.ts";
+import { type Client, nth, world } from "../test/pico.ts";
 
 const queued = "acme/ci/queued";
 const merge = "acme/ci/merge";
 const again = "acme/ci/again";
-
-const picoWith = (options: PicoOptions = {}) =>
-  Effect.flatMap(world(), ({ quiet, pico }) =>
-    Effect.map(pico(options), (client) => ({
-      ...client,
-      quiet,
-      // Starts one after another, each once the one before it has asked for its slot.
-      line: (group: string, executions: ReadonlyArray<readonly [name: string, more?: object]>) =>
-        Effect.forEach(
-          executions.entries(),
-          ([n, [name, more]]) =>
-            Effect.gen(function* () {
-              yield* client.hold(`work-${name}`);
-              yield* client.start(nth(n + 1), queued, { name, group, ...more });
-              yield* Effect.repeat(Effect.tap(client.execution(nth(n + 1)), quiet), {
-                until: ({ slots }) => slots.length > 0,
-              });
-            }),
-          { discard: true },
-        ),
-    })),
-  );
+const testsQueued = "acme/tests/queued";
 
 const mostAtOnce = (lines: ReadonlyArray<string>) => {
   let now = 0;
@@ -205,19 +184,21 @@ describe("a slot whose work does not succeed", () => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect("stays held until a step that the interrupt cut has cleaned up", () =>
-    Effect.gen(function* () {
-      const { line, hold, release, interrupt, quiet, ended, did } = yield* picoWith();
-      yield* line("G", [["a"], ["b"]]);
-      yield* release("work-b");
-      yield* hold("cleanup-work-a");
-      yield* interrupt(nth(1));
-      yield* quiet;
-      yield* release("cleanup-work-a");
-      yield* ended(nth(2));
-      expect((yield* ended(nth(1))).status).toBe("interrupted");
-      expect(yield* did).toEqual(["work-a starts", "work-a is cleaned up", ...runs("work-b")]);
-    }).pipe(Effect.scoped),
+  it.effect.each(["work-a", "file-work-a", "lock-work-a"])(
+    "stays held until a step that the interrupt cut has cleaned up: %s",
+    (what) =>
+      Effect.gen(function* () {
+        const { line, hold, release, interrupt, quiet, ended, did } = yield* picoWith();
+        yield* line("G", [["a"], ["b"]]);
+        yield* release("work-b");
+        yield* hold(`cleanup-${what}`);
+        yield* interrupt(nth(1));
+        yield* quiet;
+        yield* release(`cleanup-${what}`);
+        yield* ended(nth(2));
+        expect((yield* ended(nth(1))).status).toBe("interrupted");
+        expect(yield* did).toEqual(["work-a starts", `${what} is cleaned up`, ...runs("work-b")]);
+      }).pipe(Effect.scoped),
   );
 
   it.effect("stays held until a child that the interrupt stops has stopped", () =>
@@ -307,17 +288,22 @@ describe("a slot in a body that runs again", () => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect("is entered again at once by a retry after its work failed", () =>
+  it.effect("is entered again at once by a retry after its work failed, and then given back", () =>
     Effect.gen(function* () {
       const { start, hold, release, until, slotted, ended, did } = yield* picoWith();
       yield* hold("try-1");
+      yield* hold("report");
       yield* start(nth(1), again, { group: "G", fails: "in the slot" });
       yield* until("try-1 starts");
       yield* start(nth(2), queued, { name: "b", group: "G" });
       yield* slotted(nth(2), "waiting");
       yield* release("try-1");
-      for (const n of [1, 2]) expect((yield* ended(nth(n))).status).toBe("succeeded");
-      expect(yield* did).toEqual(runs("try-1", "try-2", "close", "work-b"));
+      expect((yield* ended(nth(2))).status).toBe("succeeded");
+      yield* release("report");
+      expect((yield* ended(nth(1))).status).toBe("succeeded");
+      expect((yield* did).filter((line) => !line.startsWith("report"))).toEqual(
+        runs("try-1", "try-2", "close", "work-b"),
+      );
     }).pipe(Effect.scoped),
   );
 
@@ -337,7 +323,9 @@ describe("a slot in a body that runs again", () => {
       yield* slotted(nth(3), "waiting");
       yield* release("work-b");
       for (const n of [1, 2, 3]) expect((yield* ended(nth(n))).status).toBe("succeeded");
-      expect(yield* did).toEqual(runs("try-1", "work-b", "try-2", "close", "work-c"));
+      expect((yield* did).filter((line) => !line.startsWith("report"))).toEqual(
+        runs("try-1", "work-b", "try-2", "close", "work-c"),
+      );
     }).pipe(Effect.scoped),
   );
 });
@@ -394,20 +382,26 @@ describe("a slot after pico starts again", () => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect("is waited for in the group its body names now", () =>
+  it.effect("is waited for as its body first asked, also when the body now asks otherwise", () =>
     Effect.gen(function* () {
       const { pico } = yield* world();
       yield* Effect.gen(function* () {
         const { start, hold, slotted } = yield* pico();
         yield* hold("work-a");
-        yield* start(nth(1), "acme/tests/queued", { name: "a", group: "G" });
+        yield* hold("work-h");
+        yield* start(nth(1), testsQueued, { name: "a", group: "G" });
         yield* slotted(nth(1), "held");
-        yield* start(nth(2), queued, { name: "b", group: "G" });
+        yield* start(nth(2), testsQueued, { name: "c", group: "G", priority: 3 });
         yield* slotted(nth(2), "waiting");
+        yield* start(nth(3), queued, { name: "b", group: "G", priority: 5 });
+        yield* slotted(nth(3), "waiting");
+        yield* start(nth(4), testsQueued, { name: "h", group: "H" });
+        yield* slotted(nth(4), "held");
       }).pipe(Effect.scoped);
-      const { ended, execution } = yield* pico({ group: "H" });
-      expect((yield* ended(nth(2))).status).toBe("succeeded");
-      expect((yield* execution(nth(1))).slots).toMatchObject([{ state: "held" }]);
+      const { release, ended, did } = yield* pico({ asks: { group: "H", priority: 0 } });
+      yield* release("work-a");
+      for (const n of [1, 2, 3]) expect((yield* ended(nth(n))).status).toBe("succeeded");
+      expect((yield* did).filter((line) => /-[bc]/u.test(line))).toEqual(runs("work-b", "work-c"));
     }).pipe(Effect.scoped),
   );
 });
@@ -421,7 +415,7 @@ describe("a slot whose plugin is off", () => {
         yield* hold("work-a");
         yield* start(nth(1), queued, { name: "a", group: "G" });
         yield* slotted(nth(1), "held");
-        yield* start(nth(2), "acme/tests/queued", { name: "b", group: "G" });
+        yield* start(nth(2), testsQueued, { name: "b", group: "G" });
         yield* slotted(nth(2), "waiting");
       }).pipe(Effect.scoped);
       yield* Effect.gen(function* () {
@@ -446,8 +440,7 @@ describe("a slot whose plugin is off", () => {
   it.effect("goes to others while its execution waits, which keeps its place in the line", () =>
     Effect.gen(function* () {
       const { quiet, pico } = yield* world();
-      const tests = "acme/tests/queued";
-      const line = { a: tests, b: queued, c: tests, d: tests };
+      const line = { a: testsQueued, b: queued, c: testsQueued, d: testsQueued };
       yield* Effect.gen(function* () {
         const { start, hold, slotted } = yield* pico();
         for (const [n, [name, automation]] of Object.entries(line).entries()) {

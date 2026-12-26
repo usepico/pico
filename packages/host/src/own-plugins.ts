@@ -13,14 +13,19 @@ const decodeManifest = Schema.decodeUnknownEffect(
 );
 
 // Each package in the release's plugins/, with its entry module. git leaves the ignored node_modules
-// of a plugin a checkout no longer has, a directory with no package.json.
+// of a plugin a checkout no longer has, a directory with no package.json. Finder writes a .DS_Store
+// file into a directory it opens, and looking for a package.json under a file is a BadResource.
 const ownPackages = (release: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const dirs = (yield* fs.readDirectory(`${release}/plugins`)).map(
       (name) => `${release}/plugins/${name}`,
     );
-    const packages = yield* Effect.filter(dirs, (dir) => fs.exists(`${dir}/package.json`));
+    const packages = yield* Effect.filter(dirs, (dir) =>
+      fs
+        .exists(`${dir}/package.json`)
+        .pipe(Effect.catchReason("PlatformError", "BadResource", () => Effect.succeed(false))),
+    );
     return yield* Effect.forEach(packages, (dir) =>
       Effect.gen(function* () {
         const manifest = yield* decodeManifest(yield* fs.readFileString(`${dir}/package.json`));

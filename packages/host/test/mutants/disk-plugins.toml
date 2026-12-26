@@ -325,9 +325,16 @@ catcher = { test = 'packages/host/src/own-plugins.test.ts', title = "load from t
 [[mutant]]
 id = "host: a directory of a release's plugins/ without a package.json fails the boot"
 file = 'packages/host/src/own-plugins.ts'
-find = 'fs.exists(`${dir}/package.json`)'
-replace = 'Effect.succeed(dir !== "")'
+find = '.exists(`${dir}/package.json`)'
+replace = '.exists(dir)'
 catcher = { test = 'packages/host/src/own-plugins.test.ts', title = 'leave out a directory of plugins/ without a package.json' }
+
+[[mutant]]
+id = "host: a plain file in a release's plugins/ fails the boot"
+file = 'packages/host/src/own-plugins.ts'
+find = '"BadResource", () => Effect.succeed(false)'
+replace = '"NotFound", () => Effect.succeed(false)'
+catcher = { test = 'packages/host/src/own-plugins.test.ts', title = 'leave out a plain file in plugins/, such as the .DS_Store Finder writes' }
 
 [[mutant]]
 id = "host: one of pico's own that pico.toml turns off is imported"

@@ -37,6 +37,15 @@ describe("pico's own plugins", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect("leave out a plain file in plugins/, such as the .DS_Store Finder writes", () =>
+    Effect.gen(function* () {
+      const home = yield* tempHome;
+      yield* writeFile(`${home}/finder`, "");
+      const report = yield* reportOf(home, [], { ...quiet, ".DS_Store": `${home}/finder` });
+      expect(report.plugins.map((row) => row.package)).toEqual(["@acme/plugin-quiet"]);
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("are not imported when pico.toml turns them off", () =>
     Effect.gen(function* () {
       const home = yield* tempHome;

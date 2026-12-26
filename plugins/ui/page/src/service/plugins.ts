@@ -17,7 +17,16 @@ import * as Feature from "effect/ui/Feature";
 import * as Query from "effect/ui/Query";
 import * as QueryPersistence from "effect/ui/QueryPersistence";
 import { UiApi } from "@usepico/ui/api";
-import { Daemon, Drafts, Entries, Layout, Tabs, type UiHook, UiPlugin } from "@usepico/ui/client";
+import {
+  Daemon,
+  Drafts,
+  Entries,
+  FolderDialog,
+  Layout,
+  Tabs,
+  type UiHook,
+  UiPlugin,
+} from "@usepico/ui/client";
 import { Connection } from "./connection.ts";
 import { leaseOn } from "./lease.ts";
 import { loadedFrom } from "./loaded.ts";
@@ -140,7 +149,7 @@ export class Plugins extends Context.Service<
             Tabs,
           )(yield* Effect.context<Daemon | Drafts | Entries | Layout | Tabs>()),
           loadedFrom(published),
-        );
+        ).pipe(Context.add(FolderDialog, yield* FolderDialog));
         const daemon = yield* Daemon;
         const connection = yield* Connection;
         const outer = yield* Effect.scope;

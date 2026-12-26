@@ -163,3 +163,10 @@ file = 'scripts/release.ts'
 find = 'mkdirSync(to);'
 replace = 'mkdirSync(to, { recursive: true });'
 catcher = { test = 'scripts/release.test.ts', title = 'fails, and changes nothing there, when the directory to write exists' }
+
+[[mutant]]
+id = 'release: files a nested repository ignores ship'
+file = 'scripts/release/version.ts'
+find = 'listed(join(top, path), unignored)'
+replace = 'listed(join(top, path), ["--cached", "--others"])'
+catcher = { test = 'scripts/release.test.ts', title = 'ships a repository nested in plugins/ that git does not track, and one nested in a plugin, without their node_modules' }

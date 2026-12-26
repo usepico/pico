@@ -1,13 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import {
-  existsSync,
-  lstatSync,
-  readdirSync,
-  readFileSync,
-  readlinkSync,
-  realpathSync,
-} from "node:fs";
+import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 
 const git = (root: string, args: ReadonlyArray<string>): Buffer => {
@@ -19,28 +12,23 @@ const git = (root: string, args: ReadonlyArray<string>): Buffer => {
   return run.stdout;
 };
 
-// git lists an untracked nested repository as its directory, whose files it does not look into.
-const nestedFiles = (top: string, dir: string): ReadonlyArray<string> =>
-  readdirSync(join(top, dir), { withFileTypes: true }).flatMap((entry) =>
-    entry.name === ".git"
-      ? []
-      : entry.isDirectory()
-        ? nestedFiles(top, `${dir}${entry.name}/`)
-        : entry.isFile() || entry.isSymbolicLink()
-          ? [`${dir}${entry.name}`]
-          : [],
-  );
+const unignored = ["--cached", "--others", "--exclude-standard"];
 
-const listed = (top: string, args: ReadonlyArray<string>) =>
+// git lists an untracked nested repository as its directory, whose files only a git run there lists.
+const listed = (top: string, args: ReadonlyArray<string>): ReadonlyArray<string> =>
   git(top, ["ls-files", "-z", ...args])
     .toString()
     .split("\0")
     .filter((path) => path !== "")
-    .flatMap((path) => (path.endsWith("/") ? nestedFiles(top, path) : [path]));
+    .flatMap((path) =>
+      path.endsWith("/")
+        ? listed(join(top, path), unignored).map((file) => `${path}${file}`)
+        : [path],
+    );
 
 // git's files and those it would add, without what an install put into a nested repository.
 export const checkoutFiles = (root: string): ReadonlyArray<string> =>
-  listed(root, ["--cached", "--others", "--exclude-standard"]).filter(
+  listed(root, unignored).filter(
     (path) => !path.split("/").includes("node_modules") && existsSync(join(root, path)),
   );
 

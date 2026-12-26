@@ -257,13 +257,19 @@ describe("writeRelease from a checkout with other things in it", () => {
     nested(root, "plugins/mine", {
       "package.json": '{ "name": "@acme/mine", "exports": { ".": "./src/index.ts" } }',
       "src/index.ts": "",
+      ".gitignore": ".env\n",
+      ".env": "KEY=1\n",
     });
     mkdirSync(join(root, "plugins/mine/node_modules"));
     symlinkSync("../../../packages/kit", join(root, "plugins/mine/node_modules/kit"));
     nested(root, "plugins/board/src/icons", { "bell.svg": "<svg/>" });
     const out = join(dirname(root), "out");
     await writeRelease(root, out);
-    expect(filesUnder(join(out, "plugins/mine"))).toEqual(["package.json", "src/index.ts"]);
+    expect(filesUnder(join(out, "plugins/mine"))).toEqual([
+      ".gitignore",
+      "package.json",
+      "src/index.ts",
+    ]);
     expect(existsSync(join(out, "plugins/board/src/icons/bell.svg"))).toBe(true);
   });
 

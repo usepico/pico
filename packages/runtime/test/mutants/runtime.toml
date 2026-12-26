@@ -410,22 +410,15 @@ catcher = { test = 'scripts/release/version.test.ts', title = "appends -dirty an
 [[mutant]]
 id = 'runtime: the version reads an untracked nested repository as a file'
 file = 'scripts/release/version.ts'
-find = '.flatMap((path) => (path.endsWith("/") ? nestedFiles(top, path) : [path]))'
-replace = ''
-catcher = { test = 'scripts/release/version.test.ts', title = 'hashes an untracked nested git repository by its files, leaving out its .git' }
-
-[[mutant]]
-id = "runtime: a nested repository's .git changes the version"
-file = 'scripts/release/version.ts'
-find = 'entry.name === ".git"'
+find = 'path.endsWith("/")'
 replace = 'false'
 catcher = { test = 'scripts/release/version.test.ts', title = 'hashes an untracked nested git repository by its files, leaving out its .git' }
 
 [[mutant]]
 id = 'runtime: the version follows a symlink in an untracked nested repository'
 file = 'scripts/release/version.ts'
-find = '      : entry.isDirectory()'
-replace = '      : require("node:fs").statSync(join(top, dir, entry.name)).isDirectory()'
+find = 'lstatSync(file, {'
+replace = 'require("node:fs").statSync(file, {'
 catcher = { test = 'scripts/release/version.test.ts', title = 'hashes a symlink in an untracked nested git repository by its target, without following it, even when it loops' }
 
 [[mutant]]
@@ -434,13 +427,6 @@ file = 'packages/runtime/src/main.ts'
 find = 'const parsed = commands(MaybeHome, Flag.optional(checkoutFlag), {'
 replace = 'const parsed = commands(MaybeHome, checkoutFlag, {'
 catcher = { test = 'packages/runtime/src/cli.test.ts', title = "pico-runtime > prints the help, which lists --help and --home as its only flags, and exits 0 on --help, before or after a subcommand, without --home" }
-
-[[mutant]]
-id = 'runtime: a socket in an untracked nested repository breaks the version'
-file = 'scripts/release/version.ts'
-find = ': entry.isFile() || entry.isSymbolicLink()'
-replace = ': true'
-catcher = { test = 'scripts/release/version.test.ts', title = 'hashes the regular files of an untracked nested git repository and leaves out a socket there' }
 
 [[mutant]]
 id = 'runtime: a file whose stat changed but whose content did not makes the version dirty'

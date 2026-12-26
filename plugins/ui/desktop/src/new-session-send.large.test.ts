@@ -10,6 +10,7 @@ import { click, launch, promise, settled, texts } from "../test/layout-window.ts
 import {
   betweenPico,
   chooseModel,
+  chooseWorkspace,
   newPage,
   pressNew,
   rowsOf,
@@ -54,7 +55,7 @@ layer(Layer.mergeAll(BuiltTestApp.layer, FirstParty.layer), {
         yield* promise(() => page.field.press("Enter"));
         expect(yield* promise(() => page.field.inputValue())).toBe("hello");
         yield* chooseModel(window, "sonnet-5");
-        yield* promise(() => page.workspace.selectOption({ label: "site" }));
+        yield* chooseWorkspace(window, "site");
         yield* attach(window, "shelf.png", yield* drawn(quarters(640, 400)));
         const tabs = yield* tabTitles(window);
         yield* send(window);
@@ -168,7 +169,7 @@ layer(Layer.mergeAll(BuiltTestApp.layer, FirstParty.layer), {
         yield* Effect.andThen(pico.release, pico.hold("pico/workspaces/open"));
         yield* settled(pico.waiting, (waiting) => waiting === 1);
         expect((yield* unsentLines(window))[1]).toBe("hello");
-        yield* promise(() => newPage(window).workspace.selectOption({ label: "site" }));
+        yield* chooseWorkspace(window, "site");
         yield* settled(pico.waiting, (waiting) => waiting === 2);
         yield* pico.release;
         const conversation = started(window);
@@ -212,7 +213,7 @@ layer(Layer.mergeAll(BuiltTestApp.layer, FirstParty.layer), {
           "Sending failed: this workspace is archived. Choose another one, then retry.",
           "hello",
         ]);
-        yield* promise(() => newPage(window).workspace.selectOption({ label: "site" }));
+        yield* chooseWorkspace(window, "site");
         yield* click(newPage(window).unsent, "Retry");
         yield* promise(() => started(window).getByText(replyTo("hello")).waitFor());
         expect(yield* sessionsOf(home.home)).toStrictEqual(["site | claude-fable-5 | hello +0"]);

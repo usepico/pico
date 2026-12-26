@@ -6,9 +6,12 @@ import type { AnyAction } from "@usepico/kernel-api";
 type InputOf<A extends AnyAction> = A["input"]["Type"];
 type OutputOf<A extends AnyAction> = A["output"]["Type"];
 
-export type DaemonFailed =
+// mayHaveRun is on the failure of a call that reached for pico and got no answer the window can read. A
+// command that is not safe to repeat then waits for the user, who can look whether it ran.
+export type DaemonFailed = (
   | { readonly _tag: "Failed"; readonly message: string }
-  | { readonly _tag: "Offline"; readonly reason: string };
+  | { readonly _tag: "Offline"; readonly reason: string }
+) & { readonly mayHaveRun?: true };
 
 export class Daemon extends Context.Service<
   Daemon,

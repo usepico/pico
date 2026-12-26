@@ -4,10 +4,12 @@ import { Conversation, ConversationUi, RowList } from "./api.ts";
 import { foldRows } from "./rows.ts";
 import { ConversationView, restore, rows } from "./ui/conversation.ts";
 import { HeldEntries } from "./ui/held-entries.ts";
-import { choose, workspaces } from "./ui/new-page.ts";
+import { choose } from "./ui/new-page.ts";
+import { newWorkspace } from "./ui/new-workspace.ts";
 import { pages } from "./ui/page.ts";
 import { RowListView } from "./ui/row-list.ts";
 import { rowViews } from "./ui/row-views.ts";
+import { workspaces } from "./ui/workspaces.ts";
 
 export default UiPlugin.define(ConversationUi, {
   features: Layer.mergeAll(
@@ -16,6 +18,9 @@ export default UiPlugin.define(ConversationUi, {
     ),
     RowList.toLayer(RowListView),
     ...rowViews,
-  ).pipe(Layer.provideMerge(Layer.provideMerge(rows, HeldEntries.layer))),
+  ).pipe(
+    Layer.provideMerge(Layer.provideMerge(rows, HeldEntries.layer)),
+    Layer.merge(newWorkspace.pipe(Layer.provide(workspaces))),
+  ),
   hooks: [ConversationUi.hooks.rows.on("init", foldRows)],
 });

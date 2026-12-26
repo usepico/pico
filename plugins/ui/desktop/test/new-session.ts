@@ -68,6 +68,10 @@ export const sessionsOf = (home: string) =>
     );
   }).pipe(Effect.orDie, Effect.scoped);
 
+// Waits until pico has the sessions, as one is there before its model and its first input are.
+export const hasSessions = (home: string, sessions: ReadonlyArray<string>) =>
+  settled(sessionsOf(home), (all) => Equal.equals(all, sessions));
+
 const sessionTree = ({ page }: Window) => page.getByRole("navigation", { name: "Sessions" });
 
 export const showSidebarTree = (window: Window) =>
@@ -102,7 +106,7 @@ export const newPage = ({ page }: Window) => {
     section,
     field: section.getByRole("textbox", { name: "Message" }),
     heading: section.getByRole("heading"),
-    workspace: section.getByRole("combobox", { name: "Workspace" }),
+    workspace: section.getByRole("button", { name: /^(?:Workspace: |Choose a workspace$)/u }),
     model: section.getByRole("button", { name: /^(?:Model: |Select model)/u }),
     images: section.getByLabel("Attached images").locator("img"),
     unsent: section.getByLabel("Unsent message"),
@@ -117,7 +121,7 @@ export const shownDraft = (window: Window) =>
     return [
       await field.inputValue(),
       await model.innerText(),
-      await workspace.evaluate((select) => (select as HTMLSelectElement).selectedOptions[0]?.text),
+      await workspace.innerText(),
       await images.count(),
     ];
   });
@@ -168,6 +172,14 @@ export const chooseModel = (window: Window, search: string) =>
       window.page.getByRole("dialog", { name: "Model" }).waitFor({ state: "detached" }),
     ),
   );
+
+// Chooses the workspace as a mouse does, and waits until the menu is gone.
+export const chooseWorkspace = (window: Window, name: string) =>
+  promise(async () => {
+    await newPage(window).workspace.click();
+    await window.page.getByRole("menuitemradio", { name, exact: true }).click();
+    await window.page.getByRole("menu").waitFor({ state: "hidden" });
+  });
 
 export const send = (window: Window) => promise(() => newPage(window).send.click());
 

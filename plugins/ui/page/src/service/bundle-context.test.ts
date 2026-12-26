@@ -11,7 +11,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
 import * as Query from "effect/ui/Query";
 import { naming } from "@acme/naming";
-import { Daemon, Drafts, Entries, Layout, UiPlugin } from "@usepico/ui/client";
+import { Daemon, Drafts, Entries, FolderDialog, Layout, UiPlugin } from "@usepico/ui/client";
 import { Leaving } from "@usepico/ui-page/front-end";
 import { deviceDbAt, picoHome, startServer, writeFile } from "@usepico/ui-page/testing";
 import {
@@ -133,5 +133,31 @@ describe("what the window gives a bundle", () => {
         expect(yield* reviewOf(plugin)).toStrictEqual(services);
       }).pipe(Effect.scoped),
     30_000,
+  );
+
+  it.effect(
+    "gives a bundle's layer the folder dialog of the shell, and null in a shell without one",
+    () =>
+      Effect.gen(function* () {
+        const { home, serverDir } = yield* picoHome;
+        const file = `${home}/todo.js`;
+        yield* writeFile(file, textA);
+        yield* startServer(home, serverDir, [withUi, naming("todo", file)]);
+        const { importBundle } = bundles([], {
+          [textA]: uiModule(
+            "acme/todo",
+            Layer.effect(Review, Effect.map(FolderDialog, Effect.succeed)),
+          ),
+        });
+        const seenWith = (dialog: Layer.Layer<never>) =>
+          Effect.gen(function* () {
+            const { until } = yield* pluginsWith(serverDir, yield* deviceStore, importBundle);
+            const [plugin] = yield* until(loaded("acme/todo", sha256Of(textA)));
+            return yield* reviewOf(plugin);
+          }).pipe(Effect.scoped, Effect.provide(dialog));
+        const dialog = { choose: Effect.succeed("/a") };
+        expect(yield* seenWith(Layer.succeed(FolderDialog, dialog))).toBe(dialog);
+        expect(yield* seenWith(Layer.empty)).toBeNull();
+      }).pipe(Effect.scoped),
   );
 });

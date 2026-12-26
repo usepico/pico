@@ -823,12 +823,8 @@ catcher = { test = 'plugins/conversation-ui/src/new-session.test.ts', title = "l
 [[mutant]]
 id = "conversation-ui: a workspace that is not open is left without a word"
 file = 'plugins/conversation-ui/src/ui/new-page.ts'
-find = '''
-          chosen === undefined &&
-'''
-replace = '''
-          chosen !== undefined &&
-'''
+find = 'chosen?.name ?? "Choose a workspace"'
+replace = 'chosen?.name ?? ""'
 catcher = { test = 'plugins/conversation-ui/src/new-session.test.ts', title = "lets the user choose the workspace by its name, beside the folder of the chosen one, and asks for another one while the draft's is not open" }
 
 [[mutant]]
@@ -837,3 +833,186 @@ file = 'plugins/conversation-ui/src/ui.ts'
 find = 'restore, choose, workspaces]'
 replace = 'restore, choose, workspaces].slice(0, -1) as [typeof pages]'
 catcher = { test = 'plugins/conversation-ui/src/new-session.test.ts', title = "lets the user choose the workspace by its name, beside the folder of the chosen one, and asks for another one while the draft's is not open" }
+
+[[mutant]]
+id = 'conversation-ui: the form for a new workspace is not provided'
+file = 'plugins/conversation-ui/src/ui.ts'
+find = 'newWorkspace.pipe(Layer.provide(workspaces))'
+replace = 'Layer.empty'
+catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = "without a folder dialog, as on the phone, takes a typed path alone, and its workspace gets the draft and the focus, before pico's list has it and until a list of pico leaves it out" }
+
+[[mutant]]
+id = 'conversation-ui: a made workspace does not get the draft'
+file = 'plugins/conversation-ui/src/ui/conversation.ts'
+find = 'Choose.make({ session: $.props.session, workspace }).pipe('
+replace = 'Restore.make({ session: $.props.session }).pipe('
+catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = "without a folder dialog, as on the phone, takes a typed path alone, and its workspace gets the draft and the focus, before pico's list has it and until a list of pico leaves it out" }
+
+[[mutant]]
+id = 'conversation-ui: New workspace in the menu does nothing'
+file = 'plugins/conversation-ui/src/ui/new-page.ts'
+find = 'return $.set({ menu: "asking" });'
+replace = 'return $.model;'
+catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = "without a folder dialog, as on the phone, takes a typed path alone, and its workspace gets the draft and the focus, before pico's list has it and until a list of pico leaves it out" }
+
+[[mutant]]
+id = "conversation-ui: a made workspace is not in the list until pico's list has it"
+file = 'plugins/conversation-ui/src/ui/workspaces.ts'
+find = 'PubSub.publish(made, { id, name, projects, archived: false })'
+replace = 'Effect.succeed(id)'
+catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = "without a folder dialog, as on the phone, takes a typed path alone, and its workspace gets the draft and the focus, before pico's list has it and until a list of pico leaves it out" }
+
+[[mutant]]
+id = "conversation-ui: a made workspace stays in the list after pico's list left it out"
+file = 'plugins/conversation-ui/src/ui/workspaces.ts'
+find = 'list: listed ? list : early.reduce(withMade, list),'
+replace = 'list: early.reduce(withMade, list),'
+catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = "without a folder dialog, as on the phone, takes a typed path alone, and its workspace gets the draft and the focus, before pico's list has it and until a list of pico leaves it out" }
+
+[[mutant]]
+id = 'conversation-ui: the list is not followed while the form is open'
+file = 'plugins/conversation-ui/src/ui/new-workspace.ts'
+find = '''
+    queries: { workspaces: { query: Workspaces, args: () => ({}) } },
+'''
+replace = '''
+    queries: {},
+'''
+catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = "gives a page that opens in its workspace the name, though pico's list does not have it yet" }
+
+[[mutant]]
+id = 'conversation-ui: a creation that may have run reads as refused'
+file = 'plugins/conversation-ui/src/ui/workspaces.ts'
+find = 'if (failed.mayHaveRun)'
+replace = 'if (failed._tag === "Offline" && failed.mayHaveRun)'
+catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = 'tells apart that pico refused, that it was not reached and that it may have made the workspace, keeps what was typed each time, and tries again only when asked' }
+
+[[mutant]]
+id = 'conversation-ui: a creation that never left reads as one that may have run'
+file = 'plugins/conversation-ui/src/ui/workspaces.ts'
+find = 'if (failed.mayHaveRun)'
+replace = 'if (failed._tag === "Offline")'
+catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = 'tells apart that pico refused, that it was not reached and that it may have made the workspace, keeps what was typed each time, and tries again only when asked' }
+
+[[mutant]]
+id = "conversation-ui: the form does not know the shell's folder dialog"
+file = 'plugins/conversation-ui/src/ui/new-workspace.ts'
+find = 'NewWorkspace.toLayer(viewOver(dialog))'
+replace = 'NewWorkspace.toLayer(viewOver(dialog && null))'
+catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = 'fills in the folder of the dialog as it is, and names the workspace after it until the user edits the name' }
+
+[[mutant]]
+id = 'conversation-ui: the form offers a folder dialog the shell does not have'
+file = 'plugins/conversation-ui/src/ui/new-workspace.ts'
+find = '''
+dialog !== null &&
+'''
+replace = '''
+dialog !== undefined &&
+'''
+catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = "without a folder dialog, as on the phone, takes a typed path alone, and its workspace gets the draft and the focus, before pico's list has it and until a list of pico leaves it out" }
+
+[[mutant]]
+id = 'conversation-ui: the folder of the dialog loses the spaces of its name'
+file = 'plugins/conversation-ui/src/ui/new-workspace.ts'
+find = 'folder === chosen ? folder : folder.trim()'
+replace = 'chosen === undefined ? folder : folder.trim()'
+catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = 'fills in the folder of the dialog as it is, and names the workspace after it until the user edits the name' }
+
+[[mutant]]
+id = 'conversation-ui: a typed folder keeps the spaces around it'
+file = 'plugins/conversation-ui/src/ui/new-workspace.ts'
+find = 'folder === chosen ? folder : folder.trim()'
+replace = 'chosen === undefined ? folder.trim() : folder'
+catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = "without a folder dialog, as on the phone, takes a typed path alone, and its workspace gets the draft and the focus, before pico's list has it and until a list of pico leaves it out" }
+
+[[mutant]]
+id = 'conversation-ui: another folder takes away the name the user typed'
+file = 'plugins/conversation-ui/src/ui/new-workspace.ts'
+find = '{ choosing: false, folder, chosen: folder, attempt'
+replace = '{ choosing: false, folder, chosen: folder, name: null, attempt'
+catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = 'fills in the folder of the dialog as it is, and names the workspace after it until the user edits the name' }
+
+[[mutant]]
+id = 'conversation-ui: a wrong field is not named'
+file = 'plugins/conversation-ui/src/ui/new-workspace.ts'
+find = 'if (projects === null) return $.evolve({ tried: true })'
+replace = 'if (projects === null) return $.evolve({ tried: false })'
+catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = 'names each wrong field and asks pico for nothing, and takes a name without a folder' }
+
+[[mutant]]
+id = 'conversation-ui: a wrong folder does not get the focus'
+file = 'plugins/conversation-ui/src/ui/new-workspace.ts'
+find = '.run(focus(Folder));'
+replace = '.run(focus(Name));'
+catcher = { test = 'plugins/ui/desktop/src/new-workspace.large.test.ts', harness = 'vitest-large', title = 'is made once however often the user presses Create, and the form with what was typed stays until pico answers, whatever the keys and however many workspaces come meanwhile' }
+
+[[mutant]]
+id = 'conversation-ui: a second press on Create makes a second workspace'
+file = 'plugins/conversation-ui/src/ui/new-workspace.ts'
+find = 'if (isBusy($.model)) return $.model;'
+replace = 'if ($.model.end !== null) return $.model;'
+catcher = { test = 'plugins/ui/desktop/src/new-workspace.large.test.ts', harness = 'vitest-large', title = 'is made once however often the user presses Create, and the form with what was typed stays until pico answers, whatever the keys and however many workspaces come meanwhile' }
+
+[[mutant]]
+id = 'conversation-ui: the form closes while pico makes the workspace'
+file = 'plugins/conversation-ui/src/ui/new-workspace.ts'
+find = '        isBusy($.model) ? $.model : $.evolve({ end: NewWorkspaceEvent.Closed() }),'
+replace = '        $.evolve({ end: NewWorkspaceEvent.Closed() }),'
+catcher = { test = 'plugins/ui/desktop/src/new-workspace.large.test.ts', harness = 'vitest-large', title = 'is made once however often the user presses Create, and the form with what was typed stays until pico answers, whatever the keys and however many workspaces come meanwhile' }
+
+[[mutant]]
+id = 'conversation-ui: the form opens while the menu still has the keys'
+file = 'plugins/conversation-ui/src/ui/new-page.ts'
+find = 'return $.set({ menu: "asking" });'
+replace = 'return $.set({ menu: "closed" }).emit(ChoiceEvent.AskedForNew());'
+catcher = { test = 'plugins/ui/desktop/src/new-workspace.large.test.ts', harness = 'vitest-large', title = 'takes keys that come faster than the menu closes: Escape gives up with the focus back on the button of the menu, and no other key reaches the menu again or the message field' }
+
+[[mutant]]
+id = 'conversation-ui: Escape on the way to the form is lost'
+file = 'plugins/conversation-ui/src/ui/new-page.ts'
+find = 'PressedEscape: ($) => ($.model.menu === "asking" ? $.set({ menu: "closed" }) : $.model)'
+replace = 'PressedEscape: ($) => $.model'
+catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = 'opens only once its menu is gone, unless Escape comes first, and the menu does not open again on the way to it or while it is there' }
+
+[[mutant]]
+id = 'conversation-ui: the menu opens again on the way to the form'
+file = 'plugins/conversation-ui/src/ui/new-page.ts'
+find = '$.model.menu === "asking" || $.props.creating ? $.model : $.set({ menu: "open" })'
+replace = '$.props.creating ? $.model : $.set({ menu: "open" })'
+catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = 'opens only once its menu is gone, unless Escape comes first, and the menu does not open again on the way to it or while it is there' }
+
+[[mutant]]
+id = 'conversation-ui: the menu opens over the form'
+file = 'plugins/conversation-ui/src/ui/new-page.ts'
+find = '$.model.menu === "asking" || $.props.creating ? $.model : $.set({ menu: "open" })'
+replace = '$.model.menu === "asking" ? $.model : $.set({ menu: "open" })'
+catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = 'opens only once its menu is gone, unless Escape comes first, and the menu does not open again on the way to it or while it is there' }
+
+[[mutant]]
+id = 'conversation-ui: a made workspace takes the place of what pico says about it'
+file = 'plugins/conversation-ui/src/ui/workspaces.ts'
+find = 'list.some(({ id }) => id === workspace.id) ? list : [...list, workspace]'
+replace = '[...list.filter(({ id }) => id !== workspace.id), workspace]'
+catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = 'shows the workspace it made as the list of pico that came before the answer has it' }
+
+[[mutant]]
+id = "conversation-ui: a workspace made before pico's first list hides the kept ones"
+file = 'plugins/conversation-ui/src/ui/workspaces.ts'
+find = 'Stream.filter(({ listed }) => listed),'
+replace = 'Stream.filter(({ listed, list }) => listed || list.length > 0),'
+catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = "keeps the workspaces that the device kept while pico has sent no list yet, and adds the one it made to pico's first" }
+
+[[mutant]]
+id = "conversation-ui: a workspace made before pico's first list is not added to it"
+file = 'plugins/conversation-ui/src/ui/workspaces.ts'
+find = 'list: listed ? list : early.reduce(withMade, list),'
+replace = 'list: listed ? list : early.slice(0, 0).reduce(withMade, list),'
+catcher = { test = 'plugins/conversation-ui/src/new-workspace.test.ts', title = "keeps the workspaces that the device kept while pico has sent no list yet, and adds the one it made to pico's first" }
+
+[[mutant]]
+id = 'conversation-ui: an Enter that stays down makes a second workspace after a lost answer'
+file = 'plugins/conversation-ui/src/ui/new-workspace.ts'
+find = 'key === "Enter" && repeat ? Message.HeldEnter() : undefined'
+replace = 'key === "Escape" && repeat ? Message.HeldEnter() : undefined'
+catcher = { test = 'plugins/ui/desktop/src/new-workspace.large.test.ts', harness = 'vitest-large', title = 'is made again after a lost answer only by a new press: an Enter that stays down in a field or on Create acts once' }

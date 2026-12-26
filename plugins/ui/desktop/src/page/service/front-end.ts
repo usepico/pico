@@ -4,15 +4,18 @@ import * as KeyValueStore from "effect/persistence/KeyValueStore";
 import type * as PubSub from "effect/PubSub";
 import type * as Queue from "effect/Queue";
 import * as Random from "effect/Random";
-import type { ShownTabs } from "@usepico/ui/client";
+import { FolderDialog, type ShownTabs } from "@usepico/ui/client";
 import * as Page from "@usepico/ui-page/front-end";
 import { homeKeys, type Launch } from "@usepico/ui-page/launch";
+import { bridge } from "../../bridge.ts";
 import { Probe, probeKey, WriteProbe } from "../api.ts";
 import { Closing } from "./closing.ts";
 import { LayoutStore } from "./layout-store.ts";
+import { folderDialogOver } from "./folder-dialog.ts";
 import { fromServerJson } from "./server-file.ts";
 
 export { launchIn, pageWritten } from "../../launch.ts";
+export { folderDialogOver } from "./folder-dialog.ts";
 export { LayoutStore, type Saved } from "./layout-store.ts";
 export { fromServerJson } from "./server-file.ts";
 
@@ -64,5 +67,8 @@ export const FrontEnd = ({
         tabs,
       }),
     ),
-    Layer.provide(store),
+    Layer.provide([
+      store,
+      Layer.succeed(FolderDialog, folderDialogOver(Reflect.get(globalThis, bridge))),
+    ]),
   );

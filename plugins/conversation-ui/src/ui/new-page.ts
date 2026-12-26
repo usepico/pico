@@ -1,33 +1,16 @@
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import * as Stream from "effect/Stream";
 import * as Command from "effect/ui/Command";
-import * as Query from "effect/ui/Query";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
+import * as Menu from "effect/ui/kit/Menu";
 import { SessionId } from "@usepico/transcript/api";
-import { Daemon, Drafts } from "@usepico/ui/client";
-import { Workspace, WorkspaceId, WorkspacesApi } from "@usepico/workspaces/api";
+import { Drafts } from "@usepico/ui/client";
+import { type Workspace, WorkspaceId } from "@usepico/workspaces/api";
 import styles from "./new-page.module.css";
+import { Workspaces } from "./workspaces.ts";
 
-class Workspaces extends Query.StreamService<Workspaces>()("pico/conversation-ui/Workspaces", {
-  success: Schema.Array(Workspace),
-  error: Schema.String,
-  persist: true,
-}) {}
-
-export const workspaces = Workspaces.toLayer(
-  Daemon.useSync(
-    (daemon) => () =>
-      daemon
-        .subscribe(WorkspacesApi.actions.watch, {})
-        .pipe(
-          Stream.mapError((failed) => (failed._tag === "Failed" ? failed.message : failed.reason)),
-        ),
-  ),
-);
-
-class Choose extends Command.Service<Choose>()("pico/conversation-ui/Choose", {
+export class Choose extends Command.Service<Choose>()("pico/conversation-ui/Choose", {
   args: { session: SessionId, workspace: WorkspaceId },
 }) {}
 
@@ -67,21 +50,47 @@ export const NewHeading = Html.component({
   },
 });
 
-const ChoiceMessage = UiSchema.TaggedEnum({ Chose: { workspace: Schema.String } });
+const ChoiceMessage = UiSchema.TaggedEnum({
+  RequestedOpen: {},
+  RequestedClose: {},
+  Picked: { value: Schema.String },
+  PressedEscape: {},
+  Closed: {},
+});
+
+const ChoiceEvent = UiSchema.TaggedEnum({ AskedForNew: {} });
+
+const newItem = "new";
+
+const escaped = ({ key }: Html.KeyPayload) =>
+  key === "Escape" ? ChoiceMessage.PressedEscape() : undefined;
 
 // The workspace the first message goes to. An archived one is not in the list, and pico would refuse it.
 export const WorkspaceChoice = Html.component({
   name: "WorkspaceChoice",
-  props: Schema.Struct({ session: SessionId, workspace: WorkspaceId }),
-  model: Schema.Struct({}),
+  // creating is that the form is open, which has the keys only some frames later.
+  props: Schema.Struct({ session: SessionId, workspace: WorkspaceId, creating: Schema.Boolean }),
+  // asking is that New workspace… was picked and the menu is on its way out. The form opens once the menu is
+  // gone, as the menu keeps the focus and Escape from it until then.
+  model: Schema.Struct({ menu: Schema.Literals(["closed", "open", "asking"]) }),
   message: ChoiceMessage,
+  events: ChoiceEvent,
   queries,
 }).make({
-  init: () => ({}),
+  init: () => ({ menu: "closed" }),
   update: {
-    Chose: ($, { workspace }) => {
+    RequestedOpen: ($) =>
+      $.model.menu === "asking" || $.props.creating ? $.model : $.set({ menu: "open" }),
+    RequestedClose: ($) => ($.model.menu === "asking" ? $.model : $.set({ menu: "closed" })),
+    PressedEscape: ($) => ($.model.menu === "asking" ? $.set({ menu: "closed" }) : $.model),
+    Closed: ($) =>
+      $.model.menu === "asking"
+        ? $.set({ menu: "closed" }).emit(ChoiceEvent.AskedForNew())
+        : $.model,
+    Picked: ($, { value }) => {
+      if (value === newItem) return $.set({ menu: "asking" });
       const chosen = AsyncResult.getOrElse($.queries.workspaces, () => []).find(
-        ({ id }) => id === workspace,
+        ({ id }) => id === value,
       );
       return chosen === undefined
         ? $.model
@@ -90,21 +99,63 @@ export const WorkspaceChoice = Html.component({
           );
     },
   },
-  view: (h) => {
-    const list = AsyncResult.getOrElse(h.queries.workspaces, () => []);
-    const chosen = chosenIn(h.queries.workspaces, h.props.workspace);
-    return h.div.class(styles.choice).children(
-      h.select
-        .class(styles.select)
-        .attr("aria-label", "Workspace")
-        .value(chosen?.id ?? "")
-        .on("change", ({ value }) => ChoiceMessage.Chose({ workspace: value }))
-        .children(
-          chosen === undefined &&
-            h.option.key("none").attrs({ value: "", disabled: "" }).children("Choose a workspace"),
-          ...list.map(({ id, name }) => h.option.key(id).attr("value", id).children(name)),
+  view: (h, { menu }) => {
+    const { workspaces } = h.queries;
+    // Whether the draft's workspace is open is not known yet.
+    if (AsyncResult.isInitial(workspaces)) return h.div.class(styles.choice);
+    const list = AsyncResult.getOrElse(workspaces, () => []);
+    const chosen = chosenIn(workspaces, h.props.workspace);
+    const label = chosen?.name ?? "Choose a workspace";
+    return Menu.Menu(h, {
+      props: {
+        open: menu === "open",
+        align: "start",
+        items: [
+          ...list.map(({ id, name }) => ({ value: id, label: name, checked: id === chosen?.id })),
+          { value: newItem, label: "New workspace…" },
+        ],
+      },
+      onEmit: {
+        RequestedOpen: () => ChoiceMessage.RequestedOpen(),
+        RequestedClose: () => ChoiceMessage.RequestedClose(),
+        Picked: ({ value }) => ChoiceMessage.Picked({ value }),
+        Highlighted: () => undefined,
+        RequestedQuery: () => undefined,
+        Settled: ({ open }) => (open ? undefined : ChoiceMessage.Closed()),
+      },
+      view: (parts) =>
+        h.div.class(styles.choice).children(
+          parts
+            .trigger({ element: h.button.class(styles.chip) })
+            .on("keydown", escaped)
+            .attr("aria-label", chosen === undefined ? label : `Workspace: ${label}`)
+            .children(h.span.class(styles.label).children(label)),
+          chosen !== undefined && h.span.class(styles.path).children(chosen.projects.join(", ")),
+          parts.positioner(h.div.class(styles.positioner)).children(
+            parts.popup(h.div.class(styles.menu)).children(
+              list.length > 0 &&
+                parts
+                  .radioGroup(h.div)
+                  .attr("aria-label", "Workspace")
+                  .children(
+                    ...list.map(({ id, name }) =>
+                      parts
+                        .radioItem({
+                          element: h.div.class(styles.item),
+                          value: id,
+                          closeOnClick: true,
+                        })
+                        .children(name),
+                    ),
+                  ),
+              list.length > 0 && parts.separator(h.div.class(styles.separator)),
+              parts
+                .item({ element: h.div.class(styles.item), value: newItem })
+                .on("keydown", escaped)
+                .children("New workspace…"),
+            ),
+          ),
         ),
-      chosen !== undefined && h.span.class(styles.path).children(chosen.projects.join(", ")),
-    );
+    });
   },
 });

@@ -23,7 +23,12 @@
     "plugins/automation": { "entry": ["test/host.ts"] },
     "plugins/automation-tools": { "entry": ["test/host.ts"] },
     "plugins/ui/desktop": {
-      "entry": ["src/main/main.ts", "src/page/page.ts", "test/electron-main.ts"]
+      "entry": [
+        "src/main/main.ts",
+        "src/main/preload.ts",
+        "src/page/page.ts",
+        "test/electron-main.ts"
+      ]
     },
     "plugins/ui/page": { "entry": ["src/worker.ts"] }
   }

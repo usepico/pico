@@ -6,11 +6,13 @@ import * as Html from "effect/ui/html/Html";
 import {
   Conversation,
   ConversationUi,
+  type NewWorkspaceEvent,
   type Row,
   RowList,
   RowView,
 } from "@usepico/conversation-ui/api";
 import { UiPlugin } from "@usepico/ui/client";
+import type { WorkspaceId } from "@usepico/workspaces/api";
 
 export const kept = ConversationUi.hooks.rows.on("filter", (rows) =>
   rows.filter((row: Row) => row.type !== "pico/conversation-ui/entry"),
@@ -85,3 +87,6 @@ export const replacesWithOtherProps = UiPlugin.define(UiPlugin.api("acme/fancy-c
 
 // @ts-expect-error an api that lists conversation-ui's RowView of its own row type
 export const listsConversationUis = UiPlugin.api("acme/bubbles-ui", { features: [User] });
+
+type Created = Extract<typeof NewWorkspaceEvent.Type, { readonly _tag: "Created" }>;
+export const idOfCreated = ({ workspace }: Created): WorkspaceId => workspace;
